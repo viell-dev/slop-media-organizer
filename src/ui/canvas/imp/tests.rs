@@ -1,0 +1,263 @@
+use std::time::{Duration, Instant};
+
+use gtk::{gdk, glib, prelude::*};
+use slop_media_player::grid::{Cell, Select};
+
+use super::{DEFAULT_WIDTH, GUTTER, HEADER_HEIGHT, ROW_HEIGHT, Widget, visible_rows};
+
+#[test]
+#[ignore = "requires a GTK display"]
+fn gtk_smoke() {
+    gtk::init().expect("display for GTK smoke test");
+    let layout = crate::ui::build(50_000);
+    let viewport = layout
+        .first_child()
+        .and_downcast::<gtk::Grid>()
+        .expect("viewport");
+    let canvas = viewport
+        .child_at(0, 0)
+        .and_downcast::<Widget>()
+        .expect("canvas");
+    let toolbar = layout.last_child().expect("toolbar");
+    let fill = toolbar
+        .first_child()
+        .and_downcast::<gtk::Button>()
+        .expect("Fill Down button");
+    let window = gtk::Window::builder()
+        .default_width(1180)
+        .default_height(720)
+        .child(&layout)
+        .build();
+    let paint = canvas.track_paint();
+    window.present();
+    wait_for(|| paint.get().1 > 0);
+    assert!(gtk::test_accessible_has_role(
+        &canvas,
+        gtk::AccessibleRole::Grid
+    ));
+    assert!(gtk::test_accessible_has_relation(
+        &canvas,
+        gtk::AccessibleRelation::RowCount
+    ));
+    assert!(gtk::test_accessible_has_relation(
+        &canvas,
+        gtk::AccessibleRelation::ColCount
+    ));
+    assert!(canvas.first_child().is_none());
+
+    edit_focus(&canvas, &window, &fill);
+    click_selection(&canvas);
+    keyboard_navigation(&canvas);
+
+    assert_eq!(
+        canvas.resize_handle(GUTTER + DEFAULT_WIDTH - 2, 10),
+        Some((0, DEFAULT_WIDTH))
+    );
+    canvas
+        .activate_action("grid.move-column-right", None)
+        .unwrap();
+    assert_eq!(canvas.grid().borrow().field(2), 1);
+    canvas.activate_action("grid.sort-column", None).unwrap();
+    assert_eq!(canvas.grid().borrow().sort_order(), Some((2, false)));
+
+    key(&canvas, gdk::Key::End, gdk::ModifierType::CONTROL_MASK);
+    wait_for(|| paint.get().0 > 49_900);
+    assert!((1..450).contains(&paint.get().1));
+    assert_eq!(canvas.grid().borrow().cursor(), cell(49_999, 14));
+    window.close();
+}
+
+fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
+    use gdk::{Key, ModifierType as Mod};
+
+    key(canvas, Key::Right, Mod::empty());
+
+    let entry = edit(canvas);
+    assert_eq!(entry.accessible_role(), gtk::AccessibleRole::TextBox);
+    entry.set_text("Café 東京");
+    entry.emit_activate();
+    assert_finished(canvas, cell(0, 1), "Café 東京");
+
+    let entry = edit(canvas);
+    entry.set_text("Discarded");
+    assert!(editor_key(&entry, Key::Escape, Mod::empty()));
+    assert_finished(canvas, cell(0, 1), "Café 東京");
+
+    let entry = edit(canvas);
+    entry.set_text("Tab commit");
+    assert!(editor_key(&entry, Key::Tab, Mod::empty()));
+    assert_finished(canvas, cell(0, 1), "Tab commit");
+    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 2));
+
+    let entry = edit(canvas);
+    entry.set_text("BackTab commit");
+    assert!(editor_key(&entry, Key::ISO_Left_Tab, Mod::SHIFT_MASK));
+    assert_finished(canvas, cell(0, 2), "BackTab commit");
+    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 1));
+
+    let entry = edit(canvas);
+    entry.set_text("Focus leave commit");
+    assert!(!editor_key(&entry, Key::Tab, Mod::CONTROL_MASK));
+    assert!(!editor_key(
+        &entry,
+        Key::ISO_Left_Tab,
+        Mod::CONTROL_MASK | Mod::SHIFT_MASK
+    ));
+    assert!(fill.grab_focus());
+    wait_for(|| canvas.first_child().is_none());
+    assert_finished(canvas, cell(0, 1), "Focus leave commit");
+    assert_eq!(
+        gtk::prelude::RootExt::focus(window),
+        Some(fill.clone().upcast())
+    );
+    assert_eq!(canvas.grid().borrow().text(cell(1, 1)), "Track 000002");
+
+    key(canvas, Key::Down, Mod::SHIFT_MASK);
+    fill.emit_clicked();
+    assert_eq!(
+        canvas.grid().borrow().text(cell(1, 1)),
+        "Focus leave commit"
+    );
+    key(canvas, Key::Up, Mod::empty());
+
+    let entry = edit(canvas);
+    entry.set_text("Click commit");
+    canvas.press(
+        1,
+        f64::from(GUTTER + DEFAULT_WIDTH + 10),
+        f64::from(HEADER_HEIGHT + 10),
+        Mod::empty(),
+    );
+    assert!(
+        canvas.first_child().is_some(),
+        "click in editor must keep it open"
+    );
+    canvas.press(
+        1,
+        f64::from(GUTTER + 2 * DEFAULT_WIDTH + 10),
+        f64::from(HEADER_HEIGHT + 10),
+        Mod::empty(),
+    );
+    assert_finished(canvas, cell(0, 1), "Click commit");
+    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 2));
+}
+
+fn click_selection(canvas: &Widget) {
+    let second_column = GUTTER + DEFAULT_WIDTH + 10;
+    let third_row = HEADER_HEIGHT + 2 * ROW_HEIGHT + 10;
+    assert!(canvas.select_hit(second_column, third_row, Select::Replace));
+    assert_eq!(canvas.grid().borrow().cursor(), cell(2, 1));
+
+    assert!(!canvas.select_hit(10, third_row, Select::Replace));
+    assert!(canvas.grid().borrow().is_selected(cell(2, 14)));
+    assert!(!canvas.grid().borrow().is_selected(cell(3, 14)));
+
+    assert!(!canvas.select_hit(second_column, 10, Select::Add));
+    assert!(canvas.grid().borrow().is_selected(cell(49_999, 1)));
+    assert!(canvas.grid().borrow().is_selected(cell(2, 14)));
+    assert!(!canvas.grid().borrow().is_selected(cell(49_999, 14)));
+
+    assert!(!canvas.select_hit(10, 10, Select::Replace));
+    assert_eq!(canvas.grid().borrow().cursor(), cell(2, 1));
+}
+
+fn keyboard_navigation(canvas: &Widget) {
+    use gdk::{Key, ModifierType as Mod};
+
+    assert_eq!(
+        canvas.handle_grid_key(Key::Tab, Mod::CONTROL_MASK),
+        glib::Propagation::Proceed
+    );
+    assert_eq!(
+        canvas.handle_grid_key(Key::ISO_Left_Tab, Mod::CONTROL_MASK | Mod::SHIFT_MASK),
+        glib::Propagation::Proceed
+    );
+    key(canvas, Key::Down, Mod::CONTROL_MASK);
+    assert_eq!(canvas.grid().borrow().cursor(), cell(49_999, 1));
+    assert!(!canvas.grid().borrow().is_selected(cell(2, 1)));
+    key(canvas, Key::Up, Mod::CONTROL_MASK | Mod::SHIFT_MASK);
+    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 1));
+    assert!(canvas.grid().borrow().is_selected(cell(25_000, 1)));
+    assert!(!canvas.grid().borrow().is_selected(cell(25_000, 0)));
+    key(canvas, Key::Right, Mod::CONTROL_MASK);
+    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 14));
+    key(canvas, Key::Left, Mod::CONTROL_MASK);
+    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 0));
+
+    key(canvas, Key::Down, Mod::SHIFT_MASK);
+    key(canvas, Key::space, Mod::SHIFT_MASK);
+    key(canvas, Key::Down, Mod::SHIFT_MASK);
+    assert!(canvas.grid().borrow().is_selected(cell(2, 14)));
+    assert!(!canvas.grid().borrow().is_selected(cell(3, 14)));
+    key(canvas, Key::Right, Mod::empty());
+}
+
+fn edit(canvas: &Widget) -> gtk::Entry {
+    canvas.activate_action("grid.edit", None).unwrap();
+    let entry = canvas
+        .first_child()
+        .and_downcast::<gtk::Entry>()
+        .expect("native editor");
+    let root = canvas.root().expect("mapped canvas root");
+    wait_for(|| {
+        entry.width() > 0
+            && root
+                .focus()
+                .is_some_and(|widget| widget == entry || widget.is_ancestor(&entry))
+    });
+    entry
+}
+
+fn assert_finished(canvas: &Widget, cell: Cell, text: &str) {
+    assert!(canvas.first_child().is_none(), "editor must be removed");
+    assert_eq!(canvas.grid().borrow().text(cell), text);
+}
+
+fn editor_key(entry: &gtk::Entry, key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
+    let controllers = entry.observe_controllers();
+    let keys = (0..controllers.n_items())
+        .find_map(|index| {
+            controllers
+                .item(index)
+                .and_downcast::<gtk::EventControllerKey>()
+        })
+        .expect("editor key controller");
+    keys.emit_by_name("key-pressed", &[&key, &0u32, &modifiers])
+}
+
+fn key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) {
+    assert_eq!(
+        canvas.handle_grid_key(key, modifiers),
+        glib::Propagation::Stop
+    );
+}
+
+const fn cell(row: u32, column: usize) -> Cell {
+    Cell { row, column }
+}
+
+fn wait_for(condition: impl Fn() -> bool) {
+    let context = glib::MainContext::default();
+    let start = Instant::now();
+    while !condition() {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "GTK did not update"
+        );
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn viewport_work_is_bounded_even_near_the_end() {
+    assert_eq!(visible_rows(0, ROW_HEIGHT * 3, 500_000), 0..3);
+    assert_eq!(
+        visible_rows(ROW_HEIGHT * 49_997 + 1, ROW_HEIGHT * 3, 50_000),
+        49_997..50_000
+    );
+    assert_eq!(
+        visible_rows(ROW_HEIGHT * 50 + 1, ROW_HEIGHT * 3, 500_000),
+        50..54
+    );
+}

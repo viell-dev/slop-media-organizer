@@ -27,6 +27,12 @@ jobs:
           persist-credentials: false
       - name: Install pinned toolchain
         run: rustup show active-toolchain
+      - name: Install GTK4 and virtual X11 display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev pkg-config xvfb xauth
+          pkg-config --modversion gtk4
       - name: Check formatting
         run: cargo fmt --all --check
       - name: Clippy
@@ -35,5 +41,9 @@ jobs:
         run: cargo test --all-targets --all-features --locked
       - name: Documentation
         run: cargo doc --no-deps --all-features --locked
-      - name: Run scaffold
-        run: cargo run --locked
+      - name: Grid smoke test
+        env:
+          GDK_BACKEND: x11
+          GTK_A11Y: test
+          G_DEBUG: fatal-criticals
+        run: xvfb-run -a cargo test --locked --bin slop-media-player gtk_smoke -- --ignored
