@@ -25,7 +25,7 @@ type PaintSample = Rc<Value<(u32, usize)>>;
 #[derive(glib::Properties)]
 #[properties(wrapper_type = Widget)]
 pub struct Canvas {
-    #[property(get, default_value = 50_000, construct_only)]
+    #[property(get, default_value = 1, construct_only)]
     rows: OnceCell<u32>,
     grid: OnceCell<RefCell<Grid>>,
     horizontal: gtk::Adjustment,

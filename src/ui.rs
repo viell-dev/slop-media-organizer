@@ -26,6 +26,8 @@ pub(crate) fn build(rows: u32) -> gtk::Box {
             &gtk::Button::builder()
                 .label(label)
                 .action_name(&action_name)
+                // Clicking a toolbar button keeps keyboard focus in the grid.
+                .focus_on_click(false)
                 .build(),
         );
 

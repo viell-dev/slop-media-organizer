@@ -140,6 +140,34 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
     );
     assert_finished(canvas, cell(0, 1), "Click commit");
     assert_eq!(canvas.grid().borrow().cursor(), cell(0, 2));
+
+    let grid_focused = || gtk::prelude::RootExt::focus(window) == Some(canvas.clone().upcast());
+    let entry = edit(canvas);
+    entry.set_text("Resize commit");
+    canvas.press(1, f64::from(GUTTER + DEFAULT_WIDTH - 2), 10.0, Mod::empty());
+    assert_finished(canvas, cell(0, 2), "Resize commit");
+    assert!(
+        grid_focused(),
+        "a resize press must return focus to the grid"
+    );
+
+    let entry = edit(canvas);
+    entry.set_text("Action commit");
+    canvas.activate_action("grid.fill-down", None).unwrap();
+    assert_finished(canvas, cell(0, 2), "Action commit");
+    assert!(
+        grid_focused(),
+        "a toolbar action must return focus to the grid"
+    );
+
+    let entry = edit(canvas);
+    entry.set_text("Escape discard");
+    assert!(editor_key(&entry, Key::Escape, Mod::empty()));
+    assert!(grid_focused(), "Escape must return focus to the grid");
+    assert!(
+        !fill.gets_focus_on_click(),
+        "toolbar clicks must not take focus"
+    );
 }
 
 fn click_selection(canvas: &Widget) {

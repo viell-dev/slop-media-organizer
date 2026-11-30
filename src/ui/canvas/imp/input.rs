@@ -119,10 +119,7 @@ impl Widget {
         entry.connect_activate(glib::clone!(
             #[weak(rename_to = canvas)]
             self,
-            move |_| {
-                canvas.finish_edit(true);
-                canvas.grab_focus();
-            }
+            move |_| canvas.finish_edit(true)
         ));
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
@@ -156,7 +153,12 @@ impl Widget {
                             .borrow()
                             .as_ref()
                             .is_some_and(|(_, current)| *current == entry);
-                        if same_editor && !focus.contains_focus() {
+                        // Switching to another window keeps the edit open, as spreadsheets do.
+                        let window_active = canvas
+                            .root()
+                            .and_downcast::<gtk::Window>()
+                            .is_none_or(|window| window.is_active());
+                        if same_editor && window_active && !focus.contains_focus() {
                             canvas.finish_edit(true);
                         }
                     }
@@ -177,7 +179,6 @@ impl Widget {
 
         if key == gdk::Key::Escape {
             self.finish_edit(false);
-            self.grab_focus();
             return Stop;
         }
         if modifiers.intersects(
@@ -189,7 +190,6 @@ impl Widget {
         }
         if let Some(movement) = tab_movement(key, modifiers) {
             self.finish_edit(true);
-            self.grab_focus();
             self.navigate(movement, Select::Replace);
             Stop
         } else {
@@ -197,14 +197,27 @@ impl Widget {
         }
     }
 
+    /// Closes the editor, committing its text when `commit` is true.
+    ///
+    /// Focus returns to the grid when the editor held it, or when nothing in the window has focus,
+    /// so keyboard navigation keeps working on every close path. Focus that already moved to
+    /// another widget, such as a toolbar button, stays there.
     pub(super) fn finish_edit(&self, commit: bool) {
-        if let Some((cell, entry)) = self.imp().editor.take() {
-            if commit {
-                self.grid().borrow_mut().edit(cell, entry.text().as_str());
-            }
-            entry.unparent();
-            self.queue_draw();
+        let Some((cell, entry)) = self.imp().editor.take() else {
+            return;
+        };
+        if commit {
+            self.grid().borrow_mut().edit(cell, entry.text().as_str());
         }
+        let editor_had_focus = self
+            .root()
+            .and_then(|root| root.focus())
+            .is_none_or(|widget| widget == entry || widget.is_ancestor(&entry));
+        entry.unparent();
+        if editor_had_focus {
+            self.grab_focus();
+        }
+        self.queue_draw();
     }
 
     fn install_pointer(&self) {
