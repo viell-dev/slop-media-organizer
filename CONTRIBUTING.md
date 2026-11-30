@@ -1,0 +1,26 @@
+# Contributing
+
+The current scope is a Rust binary scaffold. Discuss playback features and major
+dependencies in an issue before implementing them.
+
+Use a task branch from `main` and submit a pull request. Run every check listed in
+[README.md](./README.md#development); CI must pass before merge. Review the whole
+diff for correctness, idiomatic Rust, privacy, and agreement with documentation.
+For this scaffold, author review is sufficient. Request independent review when
+complexity or sensitivity warrants it.
+
+Keep `Cargo.lock` tracked. Use the pinned toolchain and stable rustfmt options.
+Define lints in `Cargo.toml`. Prefer narrowly scoped `#[expect(..., reason = "...")]`
+over blanket lint suppression. Unsafe code is denied by default; any exception
+needs a specific safety justification and review.
+
+Every issue and pull request uses one `Type:` label and at most one `Status:`
+label. `Needs: Owner` and `Needs: Human` identify required action and are mutually
+exclusive. The catalog is [.github/labels.json](./.github/labels.json).
+
+Agent-authored issues, pull requests, and reviews must prominently disclose the
+authoring and submitting agent, model and harness, and the owner's actual review
+status. Use an `Assisted-by: <model> via <harness>` commit trailer for agent work.
+
+Contributions are provided under `MIT OR Apache-2.0`, unless explicitly stated
+otherwise. Keep third-party license notices when incorporating existing work.

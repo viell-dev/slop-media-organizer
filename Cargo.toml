@@ -1,0 +1,26 @@
+[package]
+name = "slop-media-player"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.100.1"
+description = "Media Player application scaffold"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/viell-dev/slop-media-player"
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+unfulfilled_lint_expectations = "warn"
+unused_lifetimes = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "warn"
+bare_urls = "warn"
