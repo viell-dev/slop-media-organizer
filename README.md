@@ -49,5 +49,5 @@ Use the [security policy](./SECURITY.md) for security-sensitive reports.
 
 ## License
 
-Licensed under either the [MIT license](./LICENSE-MIT) or the
-[Apache License, Version 2.0](./LICENSE-APACHE), at your option.
+Licensed under the [GNU General Public License](./LICENSE), version 3 or (at your
+option) any later version (`GPL-3.0-or-later`).

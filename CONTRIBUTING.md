@@ -22,5 +22,5 @@ Agent-authored issues, pull requests, and reviews must prominently disclose the
 authoring and submitting agent, model and harness, and the owner's actual review
 status. Use an `Assisted-by: <model> via <harness>` commit trailer for agent work.
 
-Contributions are provided under `MIT OR Apache-2.0`, unless explicitly stated
+Contributions are provided under `GPL-3.0-or-later`, unless explicitly stated
 otherwise. Keep third-party license notices when incorporating existing work.
