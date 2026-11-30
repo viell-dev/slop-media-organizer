@@ -7,8 +7,8 @@ it, including playback, and major dependencies in an issue before implementing t
 Use a task branch from `main` and submit a pull request. Run every check listed in
 [README.md](./README.md#development); CI must pass before merge. Review the whole
 diff for correctness, idiomatic Rust, privacy, and agreement with documentation.
-For this scaffold, author review is sufficient. Request independent review when
-complexity or sensitivity warrants it.
+The author reviews every change after verification. Request an independent
+review when complexity or sensitivity warrants it.
 
 Keep `Cargo.lock` tracked. Use the pinned toolchain and stable rustfmt options.
 Define lints in `Cargo.toml`. Prefer narrowly scoped `#[expect(..., reason = "...")]`
