@@ -29,10 +29,10 @@ cargo test --all-targets --all-features --locked
 cargo doc --no-deps --all-features --locked
 ```
 
-CI checks the scaffold on Linux, macOS, and Windows, with Rust and Rustdoc warnings
-treated as errors. These checks establish build compatibility for the starter
-binary, not media playback support. Clippy's default and pedantic lint groups are
-enabled; experimental nursery and blanket restriction groups are not enabled.
+CI checks the scaffold on Linux, the only target platform for now, with Rust and
+Rustdoc warnings treated as errors. These checks establish build compatibility for the
+starter binary, not media playback support. Clippy's default and pedantic lint groups
+are enabled; experimental nursery and blanket restriction groups are not enabled.
 
 There are no releases or installable player packages. This README describes the
 unreleased default branch. To update a checkout, use `git pull --rebase` and rerun
