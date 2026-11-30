@@ -1,8 +1,9 @@
 # Agent Notes
 
 Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before changes.
-This is scaffolding only; do not infer media behavior or add dependencies without
-an assigned implementation scope.
+The assigned scope is the tag editor milestone in
+[#2](https://github.com/viell-dev/slop-media-player/issues/2). Do not add playback or
+other behavior outside it, or dependencies it does not need, without an assigned issue.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.
 Use task branches from `main`. CI runs formatting, Clippy, tests, and documentation
