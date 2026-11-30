@@ -1,8 +1,14 @@
 # Media Player
 
-An unreleased Rust binary scaffold for a media player. The binary currently prints
-`Hello, world!` and exits. Playback, a user interface, supported media formats, and
-product platform support are not implemented or specified yet.
+Media Player is planned as a music-first library manager and tag editor for the Linux
+desktop that also plays music and video. Organizing and tagging files is its main
+purpose; playback is secondary.
+
+The project is unreleased and in early development: the binary is still a scaffold that
+prints `Hello, world!` and exits. The first milestone is a spreadsheet-style tag editor
+for audio files, without playback, tracked in
+[#2](https://github.com/viell-dev/slop-media-player/issues/2). Nothing in this
+description is implemented yet.
 
 Agents write and maintain this project. No person reviews the code.
 
