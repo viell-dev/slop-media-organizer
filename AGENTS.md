@@ -6,8 +6,9 @@ an assigned implementation scope.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.
 Use task branches from `main`. CI runs formatting, Clippy, tests, and documentation
-on Linux, macOS, and Windows with the pinned toolchain. Review the complete diff
-after checks pass and record evidence and any remaining limits in the pull request.
+on Linux with the pinned toolchain; macOS and Windows checks return only when those
+platforms become targets. Review the complete diff after checks pass and record
+evidence and any remaining limits in the pull request.
 
 Do not publish stable builds before a person installs and uses a representative
 candidate and reports on its main workflow. Repeat that check after substantial
