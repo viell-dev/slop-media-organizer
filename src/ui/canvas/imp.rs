@@ -11,7 +11,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_player::grid::{Cell, FIELDS, Grid, Select};
+use slop_media_organizer::grid::{Cell, FIELDS, Grid, Select};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH, ROW_HEIGHT};
 
