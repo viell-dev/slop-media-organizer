@@ -1,7 +1,7 @@
 # Contributing
 
 The current milestone is the tag editor in
-[#2](https://github.com/viell-dev/slop-media-player/issues/2). Discuss features outside
+[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). Discuss features outside
 it, including playback, and major dependencies in an issue before implementing them.
 
 Use a task branch from `main` and submit a pull request. Run every check listed in

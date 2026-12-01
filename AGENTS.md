@@ -2,7 +2,7 @@
 
 Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before changes.
 The assigned scope is the tag editor milestone in
-[#2](https://github.com/viell-dev/slop-media-player/issues/2). Do not add playback or
+[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). Do not add playback or
 other behavior outside it, or dependencies it does not need, without an assigned issue.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.

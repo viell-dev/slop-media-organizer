@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use gtk::{gdk, glib, prelude::*};
-use slop_media_player::grid::{Cell, Select};
+use slop_media_organizer::grid::{Cell, Select};
 
 use super::{DEFAULT_WIDTH, GUTTER, HEADER_HEIGHT, ROW_HEIGHT, Widget, visible_rows};
 

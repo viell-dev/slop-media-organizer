@@ -1,12 +1,12 @@
-# Media Player
+# Media Organizer
 
-Media Player is planned as a music-first library manager and tag editor for the Linux
-desktop that also plays music and video. Organizing and tagging files is its main
-purpose; playback is secondary.
+Media Organizer is planned as a music-first library manager and tag editor for the
+Linux desktop that also plays music and video. Organizing and tagging files is its
+main purpose; playback is secondary.
 
 The project is unreleased and in early development. The first milestone is a
 spreadsheet-style tag editor for audio files, without playback, tracked in
-[#2](https://github.com/viell-dev/slop-media-player/issues/2). The binary opens
+[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary opens
 the grid prototype with synthetic data.
 
 Agents write and maintain this project. No person reviews the code.
@@ -21,8 +21,8 @@ the development headers (`libgtk-4-dev` on Ubuntu). `Cargo.lock` is committed fo
 reproducible application builds.
 
 ```sh
-git clone https://github.com/viell-dev/slop-media-player.git
-cd slop-media-player
+git clone https://github.com/viell-dev/slop-media-organizer.git
+cd slop-media-organizer
 cargo run --locked
 ```
 
@@ -62,7 +62,7 @@ on a GTK display using the same Cargo command without `xvfb-run -a`:
 
 ```sh
 GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
-  --bin slop-media-player gtk_smoke -- --ignored
+  --bin slop-media-organizer gtk_smoke -- --ignored
 ```
 
 To compare the custom grid and `GtkColumnView`, run both benchmarks on the same
@@ -88,7 +88,7 @@ requires them.
 ## Contributing and reporting problems
 
 Read [CONTRIBUTING.md](./CONTRIBUTING.md) for verification and contribution rules.
-Report build problems through [GitHub issues](https://github.com/viell-dev/slop-media-player/issues),
+Report build problems through [GitHub issues](https://github.com/viell-dev/slop-media-organizer/issues),
 including the revision, operating system, `rustc --version`, command, and output.
 Use the [security policy](./SECURITY.md) for security-sensitive reports.
 

@@ -5,7 +5,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
-use slop_media_player::grid::{FIELDS, synthetic_text};
+use slop_media_organizer::grid::{FIELDS, synthetic_text};
 
 use super::{
     canvas::{DEFAULT_WIDTH, ROW_HEIGHT},

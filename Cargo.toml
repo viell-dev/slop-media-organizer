@@ -1,11 +1,11 @@
 [package]
-name = "slop-media-player"
+name = "slop-media-organizer"
 version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.100.1"
 description = "Music library manager and tag editor in early development"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/viell-dev/slop-media-player"
+repository = "https://github.com/viell-dev/slop-media-organizer"
 publish = false
 
 [dependencies]

@@ -1,5 +1,5 @@
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
-use slop_media_player::grid::{Cell, FIELDS, Move, Select};
+use slop_media_organizer::grid::{Cell, FIELDS, Move, Select};
 
 use super::{HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, Widget, pixel};
 

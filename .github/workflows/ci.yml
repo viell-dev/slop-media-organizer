@@ -46,4 +46,4 @@ jobs:
           GDK_BACKEND: x11
           GTK_A11Y: test
           G_DEBUG: fatal-criticals
-        run: xvfb-run -a cargo test --locked --bin slop-media-player gtk_smoke -- --ignored
+        run: xvfb-run -a cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored

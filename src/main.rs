@@ -34,12 +34,12 @@ fn main() -> ExitCode {
             Some(Benchmark::ColumnView)
         }
         _ => {
-            eprintln!("Usage: slop-media-player [--benchmark snapshot|column-view]");
+            eprintln!("Usage: slop-media-organizer [--benchmark snapshot|column-view]");
             return ExitCode::FAILURE;
         }
     };
     let app = gtk::Application::builder()
-        .application_id("io.github.viell_dev.SlopMediaPlayer")
+        .application_id("io.github.viell_dev.SlopMediaOrganizer")
         .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
         .build();
     let success = Rc::new(Cell::new(benchmark.is_none()));
@@ -51,7 +51,7 @@ fn main() -> ExitCode {
             } else {
                 let window = gtk::ApplicationWindow::builder()
                     .application(app)
-                    .title("Media Player — Tag Grid")
+                    .title("Media Organizer — Tag Grid")
                     .default_width(1180)
                     .default_height(720)
                     .child(&ui::build(rows))
@@ -60,7 +60,7 @@ fn main() -> ExitCode {
             }
         }
     });
-    let code = app.run_with_args(&["slop-media-player"]);
+    let code = app.run_with_args(&["slop-media-organizer"]);
     if success.get() {
         ExitCode::from(code)
     } else {
