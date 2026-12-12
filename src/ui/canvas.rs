@@ -1,6 +1,6 @@
 mod imp;
 
-use gtk::glib;
+use gtk::{glib, subclass::prelude::ObjectSubclassIsExt};
 use slop_media_organizer::grid::Grid;
 
 pub(super) const ROW_HEIGHT: i32 = 34;
@@ -15,7 +15,18 @@ glib::wrapper! {
 impl Canvas {
     pub(super) fn new(grid: Grid) -> Self {
         let canvas: Self = glib::Object::new();
-        canvas.set_grid(grid);
+        canvas.imp().set_grid(grid);
         canvas
+    }
+    pub(super) fn horizontal_adjustment(&self) -> &gtk::Adjustment {
+        self.imp().horizontal_adjustment()
+    }
+
+    pub(super) fn vertical_adjustment(&self) -> &gtk::Adjustment {
+        self.imp().vertical_adjustment()
+    }
+
+    pub(super) fn track_paint(&self) -> imp::PaintSample {
+        self.imp().track_paint()
     }
 }
