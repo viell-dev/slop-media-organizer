@@ -9,12 +9,14 @@ mod edits;
 mod order;
 mod selection;
 
-use std::{borrow::Cow, rc::Rc};
+use std::{any::Any, borrow::Cow, rc::Rc};
+
+use crate::natural::Natural;
 
 pub use self::selection::{Move, Range, Select};
 use self::{
     edits::Edits,
-    order::{Natural, Order},
+    order::Order,
     selection::{Selection, Size},
 };
 
@@ -47,8 +49,8 @@ pub struct Position {
 /// Original record values shown by a [`Grid`].
 ///
 /// Record IDs run from zero below [`records`](Self::records) and field IDs from zero below
-/// [`fields`](Self::fields).
-pub trait Source {
+/// [`fields`](Self::fields). Both counts stay fixed while a grid shows the source.
+pub trait Source: Any {
     /// Return the number of records.
     fn records(&self) -> u32;
 
@@ -60,6 +62,12 @@ pub trait Source {
 
     /// Return the original text of a valid record field.
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str>;
+
+    /// Return whether a valid cell accepts edits.
+    fn editable(&self, cell: CellId) -> bool {
+        let _ = cell;
+        true
+    }
 }
 
 /// The sort applied to the display order.
@@ -69,9 +77,9 @@ pub struct Sort {
     pub column: usize,
     /// Whether the order is descending.
     pub descending: bool,
-    /// Whether an edit to the sorted field may have left rows out of order.
+    /// Whether an edit or a source update may have left rows out of order.
     ///
-    /// Rows stay in place after an edit, so a value being edited does not jump away.
+    /// Rows stay in place after a change, so a value being edited does not jump away.
     pub stale: bool,
 }
 
@@ -195,6 +203,35 @@ impl Grid {
         })
     }
 
+    /// Return whether a valid cell accepts edits.
+    #[must_use]
+    pub fn editable(&self, cell: CellId) -> bool {
+        self.source.editable(cell)
+    }
+
+    /// Change the source in place if it has type `T`, and return the closure's result.
+    ///
+    /// Original values may change, so a sort becomes stale. The closure must keep the numbers of
+    /// records and fields.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the closure changes the number of records or fields.
+    pub fn update_source<T: Source, R>(&mut self, update: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let (records, fields) = (self.source.records(), self.source.fields());
+        let source: &mut dyn Any = self.source.as_mut();
+        let result = update(source.downcast_mut()?);
+        assert_eq!(
+            (records, fields),
+            (self.source.records(), self.source.fields()),
+            "a source update keeps its shape"
+        );
+        if let Some(sort) = &mut self.sort {
+            sort.stale = true;
+        }
+        Some(result)
+    }
+
     /// Return the number of pending edits.
     #[must_use]
     pub fn pending_edits(&self) -> usize {
@@ -236,12 +273,12 @@ impl Grid {
         )
     }
 
-    /// Replace the text of a valid cell.
-    pub fn edit(&mut self, cell: CellId, value: &str) {
-        self.write(cell, Rc::from(value));
+    /// Replace the text of a valid cell, returning whether the cell accepted the edit.
+    pub fn edit(&mut self, cell: CellId, value: &str) -> bool {
+        self.write(cell, Rc::from(value))
     }
 
-    /// Copy the top row of the active range down, field by field.
+    /// Copy the top row of the active range down, field by field, skipping read-only cells.
     ///
     /// Returns the number of cells written below the source row.
     pub fn fill_down(&mut self) -> u64 {
@@ -257,8 +294,9 @@ impl Grid {
             });
             let value: Rc<str> = self.value(source).into();
             for row in first.row + 1..=last.row {
-                self.write(self.cell(Position { row, column }), Rc::clone(&value));
-                written += 1;
+                if self.write(self.cell(Position { row, column }), Rc::clone(&value)) {
+                    written += 1;
+                }
             }
         }
         written
@@ -321,7 +359,10 @@ impl Grid {
         }
     }
 
-    fn write(&mut self, cell: CellId, value: Rc<str>) {
+    fn write(&mut self, cell: CellId, value: Rc<str>) -> bool {
+        if !self.editable(cell) {
+            return false;
+        }
         let sorted = self
             .sort
             .is_some_and(|sort| sort.field == cell.field && !sort.stale);
@@ -333,6 +374,7 @@ impl Grid {
         }
         let original = self.source.text(cell.record, cell.field);
         self.edits.set(cell, value, &original);
+        true
     }
 }
 

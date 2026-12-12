@@ -1,5 +1,7 @@
 //! Display-independent state and data for the tag editor.
 
+pub mod folder;
 pub mod grid;
+pub mod natural;
 pub mod synthetic;
 pub mod tags;

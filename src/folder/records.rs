@@ -1,0 +1,317 @@
+//! One grid record per audio file, filled in as its tags are read.
+
+use std::{
+    borrow::Cow,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use lofty::file::FileType;
+
+use crate::{
+    grid::{CellId, FieldId, RecordId, Source},
+    tags::{Field, Metadata},
+};
+
+/// What a column of [`Records`] shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Column {
+    /// The file name with its extension.
+    FileName,
+    /// An editable tag field.
+    Tag(Field),
+    /// The container format.
+    Format,
+    /// The duration in minutes and seconds.
+    Duration,
+    /// The audio bitrate in kilobits per second.
+    Bitrate,
+    /// The sample rate in hertz.
+    SampleRate,
+    /// The number of channels.
+    Channels,
+    /// The file size in megabytes.
+    Size,
+    /// The containing folder, relative to the opened folder.
+    Folder,
+    /// Whether the file is still loading, or why it could not be read.
+    Status,
+}
+
+/// The columns of [`Records`], indexed by field ID.
+pub const COLUMNS: [Column; 26] = [
+    Column::FileName,
+    Column::Tag(Field::Title),
+    Column::Tag(Field::Artist),
+    Column::Tag(Field::Album),
+    Column::Tag(Field::AlbumArtist),
+    Column::Tag(Field::TrackNumber),
+    Column::Tag(Field::TrackTotal),
+    Column::Tag(Field::DiscNumber),
+    Column::Tag(Field::DiscTotal),
+    Column::Tag(Field::Date),
+    Column::Tag(Field::Genre),
+    Column::Tag(Field::Composer),
+    Column::Tag(Field::Comment),
+    Column::Tag(Field::TitleSort),
+    Column::Tag(Field::ArtistSort),
+    Column::Tag(Field::AlbumSort),
+    Column::Tag(Field::AlbumArtistSort),
+    Column::Tag(Field::ComposerSort),
+    Column::Format,
+    Column::Duration,
+    Column::Bitrate,
+    Column::SampleRate,
+    Column::Channels,
+    Column::Size,
+    Column::Folder,
+    Column::Status,
+];
+
+/// Separates the values of a multi-valued field in its cell text.
+const SEPARATOR: &str = "; ";
+
+/// The audio files of a folder as grid records, in the order they were given.
+#[derive(Debug)]
+pub struct Records {
+    root: PathBuf,
+    entries: Vec<Entry>,
+    progress: Progress,
+}
+
+#[derive(Debug)]
+struct Entry {
+    path: PathBuf,
+    state: State,
+}
+
+#[derive(Debug)]
+enum State {
+    Loading,
+    Loaded(Box<Metadata>),
+    Failed(Box<str>),
+}
+
+/// How many files have been read.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Progress {
+    /// Files whose tags were read.
+    pub loaded: u32,
+    /// Files that could not be read.
+    pub failed: u32,
+    /// All files.
+    pub total: u32,
+}
+
+impl Progress {
+    /// Return whether every file has been read or has failed.
+    #[must_use]
+    pub const fn done(self) -> bool {
+        self.loaded + self.failed == self.total
+    }
+}
+
+impl Records {
+    /// Show files, given relative to `root`, as records that are still loading.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are more files than fit in a `u32`.
+    #[must_use]
+    pub fn new(root: PathBuf, files: Vec<PathBuf>) -> Self {
+        let total = u32::try_from(files.len()).expect("file count fits u32");
+        Self {
+            root,
+            entries: files
+                .into_iter()
+                .map(|path| Entry {
+                    path,
+                    state: State::Loading,
+                })
+                .collect(),
+            progress: Progress {
+                total,
+                ..Progress::default()
+            },
+        }
+    }
+
+    /// Return the folder the files are relative to.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Return the full path of a valid record's file.
+    #[must_use]
+    pub fn path(&self, record: RecordId) -> PathBuf {
+        self.root.join(&self.entries[record.0 as usize].path)
+    }
+
+    /// Return the full paths of all files in record order.
+    #[must_use]
+    pub fn paths(&self) -> Vec<PathBuf> {
+        self.entries
+            .iter()
+            .map(|entry| self.root.join(&entry.path))
+            .collect()
+    }
+
+    /// Return how many files have been read.
+    #[must_use]
+    pub const fn progress(&self) -> Progress {
+        self.progress
+    }
+
+    /// Record the outcome of reading a valid record's file. A file is read once; later outcomes
+    /// for the same record are ignored.
+    pub fn set(&mut self, record: RecordId, result: Result<Metadata, String>) {
+        let entry = &mut self.entries[record.0 as usize];
+        if !matches!(entry.state, State::Loading) {
+            return;
+        }
+        entry.state = match result {
+            Ok(metadata) => {
+                self.progress.loaded += 1;
+                State::Loaded(Box::new(metadata))
+            }
+            Err(error) => {
+                self.progress.failed += 1;
+                State::Failed(error.into())
+            }
+        };
+    }
+}
+
+impl Source for Records {
+    fn records(&self) -> u32 {
+        self.progress.total
+    }
+
+    fn fields(&self) -> usize {
+        COLUMNS.len()
+    }
+
+    fn title(&self, field: FieldId) -> Cow<'_, str> {
+        let title = match COLUMNS[field.0] {
+            Column::FileName => "File name",
+            Column::Tag(field) => tag_title(field),
+            Column::Format => "Format",
+            Column::Duration => "Duration",
+            Column::Bitrate => "Bitrate",
+            Column::SampleRate => "Sample rate",
+            Column::Channels => "Channels",
+            Column::Size => "Size",
+            Column::Folder => "Folder",
+            Column::Status => "Status",
+        };
+        title.into()
+    }
+
+    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+        let entry = &self.entries[record.0 as usize];
+        let column = COLUMNS[field.0];
+        match (column, &entry.state) {
+            (Column::FileName, _) => entry
+                .path
+                .file_name()
+                .map_or(Cow::Borrowed(""), |name| name.to_string_lossy()),
+            (Column::Folder, _) => entry
+                .path
+                .parent()
+                .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
+            (Column::Status, State::Loading) => "Loading…".into(),
+            (Column::Status, State::Failed(error)) => Cow::Borrowed(error),
+            (_, State::Loaded(metadata)) => metadata_text(column, metadata),
+            _ => "".into(),
+        }
+    }
+
+    fn editable(&self, cell: CellId) -> bool {
+        let Column::Tag(field) = COLUMNS[cell.field.0] else {
+            return false;
+        };
+        matches!(
+            &self.entries[cell.record.0 as usize].state,
+            State::Loaded(metadata) if metadata.supports(field)
+        )
+    }
+}
+
+fn tag_title(field: Field) -> &'static str {
+    match field {
+        Field::Title => "Title",
+        Field::Artist => "Artist",
+        Field::Album => "Album",
+        Field::AlbumArtist => "Album artist",
+        Field::TrackNumber => "Track",
+        Field::TrackTotal => "Total tracks",
+        Field::DiscNumber => "Disc",
+        Field::DiscTotal => "Total discs",
+        Field::Date => "Date",
+        Field::Genre => "Genre",
+        Field::Composer => "Composer",
+        Field::Comment => "Comment",
+        Field::TitleSort => "Title sort",
+        Field::ArtistSort => "Artist sort",
+        Field::AlbumSort => "Album sort",
+        Field::AlbumArtistSort => "Album artist sort",
+        Field::ComposerSort => "Composer sort",
+    }
+}
+
+fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
+    let properties = &metadata.properties;
+    match column {
+        Column::Tag(field) => match metadata.fields.get(&field).map(Vec::as_slice) {
+            None | Some([]) => "".into(),
+            Some([value]) => Cow::Borrowed(value),
+            Some(values) => values.join(SEPARATOR).into(),
+        },
+        Column::Format => format_name(metadata.format),
+        Column::Duration => duration(properties.duration()).into(),
+        Column::Bitrate => properties
+            .audio_bitrate()
+            .or_else(|| properties.overall_bitrate())
+            .map_or(Cow::Borrowed(""), |rate| format!("{rate} kbps").into()),
+        Column::SampleRate => properties
+            .sample_rate()
+            .map_or(Cow::Borrowed(""), |rate| format!("{rate} Hz").into()),
+        Column::Channels => properties
+            .channels()
+            .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
+        Column::Size => megabytes(metadata.size).into(),
+        Column::FileName | Column::Folder | Column::Status => "".into(),
+    }
+}
+
+fn format_name(format: FileType) -> Cow<'static, str> {
+    match format {
+        FileType::Aiff => "AIFF".into(),
+        FileType::Ape => "Monkey's Audio".into(),
+        FileType::Flac => "FLAC".into(),
+        FileType::Mpeg => "MPEG audio".into(),
+        FileType::Mp4 => "MP4".into(),
+        FileType::Opus => "Opus".into(),
+        FileType::Vorbis => "Ogg Vorbis".into(),
+        FileType::Wav => "WAV".into(),
+        FileType::WavPack => "WavPack".into(),
+        other => format!("{other:?}").into(),
+    }
+}
+
+/// Format a duration as whole minutes and seconds, so that natural sorting orders it by length.
+pub(super) fn duration(duration: Duration) -> String {
+    if duration.is_zero() {
+        return String::new();
+    }
+    let seconds = duration.as_secs();
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Format a size in decimal megabytes with one decimal place, so that natural sorting orders it
+/// by size.
+pub(super) fn megabytes(bytes: u64) -> String {
+    let tenths = bytes.saturating_add(50_000) / 100_000;
+    format!("{}.{} MB", tenths / 10, tenths % 10)
+}
