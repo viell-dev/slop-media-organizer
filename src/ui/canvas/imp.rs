@@ -21,7 +21,7 @@ const GUTTER: i32 = 64;
 const MIN_WIDTH: i32 = 100;
 const MAX_WIDTH: i32 = 600;
 
-type PaintSample = Rc<Value<(u32, usize)>>;
+pub(in crate::ui) type PaintSample = Rc<Value<(u32, usize)>>;
 
 #[derive(Default)]
 pub struct Canvas {
@@ -47,16 +47,18 @@ impl ObjectSubclass for Canvas {
         use gdk::{Key, ModifierType as Mod};
 
         class.set_accessible_role(gtk::AccessibleRole::Grid);
-        class.install_action("grid.edit", None, |canvas, _, _| canvas.start_edit());
-        class.install_action("grid.fill-down", None, |canvas, _, _| canvas.fill_down());
+        class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
+        class.install_action("grid.fill-down", None, |canvas, _, _| {
+            canvas.imp().fill_down()
+        });
         class.install_action("grid.sort-column", None, |canvas, _, _| {
-            canvas.sort_column();
+            canvas.imp().sort_column();
         });
         class.install_action("grid.move-column-left", None, |canvas, _, _| {
-            canvas.move_column(false);
+            canvas.imp().move_column(false);
         });
         class.install_action("grid.move-column-right", None, |canvas, _, _| {
-            canvas.move_column(true);
+            canvas.imp().move_column(true);
         });
         for key in [Key::F2, Key::Return, Key::KP_Enter] {
             class.add_binding_action(key, Mod::empty(), "grid.edit");
@@ -96,7 +98,7 @@ impl ObjectImpl for Canvas {
                 }
             ));
         }
-        canvas.install_controllers();
+        self.install_controllers();
     }
 
     fn dispose(&self) {
@@ -108,16 +110,15 @@ impl ObjectImpl for Canvas {
 
 impl WidgetImpl for Canvas {
     fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
-        let obj = self.obj();
-        obj.configure_adjustments(width, height);
+        self.configure_adjustments(width, height);
 
         if let Some((cell, entry)) = &*self.editor.borrow() {
             // Every command that could remove the edited cell's column closes the editor first,
             // so a missing position only hides it.
-            let position = obj.grid().borrow().position(*cell);
+            let position = self.grid().borrow().position(*cell);
             entry.set_child_visible(position.is_some());
             if let Some(position) = position {
-                let (x, y, width) = obj.cell_bounds(position);
+                let (x, y, width) = self.cell_bounds(position);
                 let transform =
                     gsk::Transform::new().translate(&graphene::Point::new(unit(x), unit(y)));
                 entry.allocate(width, ROW_HEIGHT, -1, Some(transform));
@@ -126,42 +127,41 @@ impl WidgetImpl for Canvas {
     }
 
     fn snapshot(&self, snapshot: &gtk::Snapshot) {
-        self.obj().draw(snapshot);
+        self.draw(snapshot);
     }
 }
 
-impl Widget {
+impl Canvas {
     pub(in crate::ui) fn set_grid(&self, grid: Grid) {
         let (rows, columns) = (grid.rows(), grid.columns());
         assert!(
-            self.imp().grid.set(RefCell::new(grid)).is_ok(),
+            self.grid.set(RefCell::new(grid)).is_ok(),
             "the grid is set once"
         );
-        self.update_relation(&[
+        self.obj().update_relation(&[
             Relation::RowCount(row_number(rows)),
             Relation::ColCount(i32::try_from(columns).unwrap_or(i32::MAX)),
         ]);
     }
 
     pub(in crate::ui) fn horizontal_adjustment(&self) -> &gtk::Adjustment {
-        &self.imp().horizontal
+        &self.horizontal
     }
 
     pub(in crate::ui) fn vertical_adjustment(&self) -> &gtk::Adjustment {
-        &self.imp().vertical
+        &self.vertical
     }
 
     pub(in crate::ui) fn track_paint(&self) -> PaintSample {
-        Rc::clone(self.imp().paint_sample.get_or_init(Rc::default))
+        Rc::clone(self.paint_sample.get_or_init(Rc::default))
     }
 
     fn grid(&self) -> &RefCell<Grid> {
-        self.imp().grid.get().expect("Canvas::new sets the grid")
+        self.grid.get().expect("Canvas::new sets the grid")
     }
 
     fn column_width(&self, field: FieldId) -> i32 {
-        self.imp()
-            .widths
+        self.widths
             .borrow()
             .get(&field)
             .copied()
@@ -202,11 +202,11 @@ impl Widget {
     }
 
     fn draw(&self, snapshot: &gtk::Snapshot) {
-        let foreground = self.color();
+        let foreground = self.obj().color();
         let palette = Palette::new(foreground);
-        let area = Viewport::new(self);
+        let area = Viewport::new(&self.obj());
         let grid = self.grid().borrow();
-        let layout = self.create_pango_layout(None);
+        let layout = self.obj().create_pango_layout(None);
         layout.set_single_paragraph_mode(true);
         layout.set_ellipsize(pango::EllipsizeMode::End);
 
@@ -242,7 +242,7 @@ impl Widget {
         }
         snapshot.pop();
 
-        let editor = self.imp().editor.borrow();
+        let editor = self.editor.borrow();
         let editing = editor.as_ref().and_then(|(cell, _)| grid.position(*cell));
         let cursor = grid.cursor();
         snapshot.push_clip(&rect(
@@ -282,7 +282,7 @@ impl Widget {
             );
         }
         if let Some((_, entry)) = &*editor {
-            self.snapshot_child(entry, snapshot);
+            self.obj().snapshot_child(entry, snapshot);
         }
         snapshot.pop();
 
@@ -301,22 +301,26 @@ impl Widget {
         snapshot.pop();
         snapshot.append_color(&palette.line, &rect(0, HEADER_HEIGHT - 1, area.width, 1));
         snapshot.append_color(&palette.line, &rect(GUTTER - 1, 0, 1, area.height));
-        if let Some(sample) = self.imp().paint_sample.get() {
+        if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
         }
     }
 
     fn configure_adjustments(&self, width: i32, height: i32) {
-        let imp = self.imp();
         let grid = self.grid().borrow();
         let scroll_width = (0..grid.columns())
             .map(|column| self.column_width(grid.field(column)))
             .sum();
         let scroll_height = row_number(grid.rows()) * ROW_HEIGHT;
         drop(grid);
-        configure(&imp.horizontal, scroll_width, width - GUTTER, DEFAULT_WIDTH);
         configure(
-            &imp.vertical,
+            &self.horizontal,
+            scroll_width,
+            width - GUTTER,
+            DEFAULT_WIDTH,
+        );
+        configure(
+            &self.vertical,
             scroll_height,
             height - HEADER_HEIGHT,
             ROW_HEIGHT,
@@ -324,20 +328,19 @@ impl Widget {
     }
 
     fn reveal_cursor(&self) {
-        let imp = self.imp();
         let Some(cursor) = self.grid().borrow().cursor() else {
-            self.queue_draw();
+            self.obj().queue_draw();
             return;
         };
         let (x, y, width) = self.cell_bounds(cursor);
         let (left, top) = self.offsets();
         let start = f64::from(x - GUTTER + left);
-        let horizontal_span = f64::from(width).min(imp.horizontal.page_size());
-        imp.horizontal.clamp_page(start, start + horizontal_span);
+        let horizontal_span = f64::from(width).min(self.horizontal.page_size());
+        self.horizontal.clamp_page(start, start + horizontal_span);
         let start = f64::from(y - HEADER_HEIGHT + top);
-        imp.vertical
+        self.vertical
             .clamp_page(start, start + f64::from(ROW_HEIGHT));
-        self.queue_draw();
+        self.obj().queue_draw();
     }
 
     fn hit_column(&self, x: i32) -> Option<(usize, i32, i32)> {
@@ -380,15 +383,12 @@ impl Widget {
             }
             _ => return false,
         }
-        self.queue_draw();
+        self.obj().queue_draw();
         row.is_some() && column.is_some()
     }
 
     fn offsets(&self) -> (i32, i32) {
-        (
-            pixel(self.imp().horizontal.value()),
-            pixel(self.imp().vertical.value()),
-        )
+        (pixel(self.horizontal.value()), pixel(self.vertical.value()))
     }
 
     fn cell_bounds(&self, position: Position) -> (i32, i32, i32) {

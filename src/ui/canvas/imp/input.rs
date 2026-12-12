@@ -1,19 +1,20 @@
-use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
+use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{FieldId, Move, Position, Select};
 
-use super::{HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, Widget, pixel};
+use super::{Canvas, HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, pixel};
 
-impl Widget {
+impl Canvas {
     pub(super) fn install_controllers(&self) {
+        let obj = self.obj();
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             #[upgrade_or]
             glib::Propagation::Proceed,
-            move |_, key, _, modifiers| canvas.handle_grid_key(key, modifiers)
+            move |_, key, _, modifiers| canvas.imp().handle_grid_key(key, modifiers)
         ));
-        self.add_controller(keys);
+        self.obj().add_controller(keys);
         self.install_pointer();
         self.install_scroll();
     }
@@ -30,9 +31,7 @@ impl Widget {
             // An empty grid has nothing to navigate, so keys such as Tab move focus onward.
             return Proceed;
         };
-        if self.imp().editor.borrow().is_some()
-            || modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK)
-        {
+        if self.editor.borrow().is_some() || modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK) {
             return Proceed;
         }
         let ctrl = modifiers.contains(Mod::CONTROL_MASK);
@@ -41,7 +40,7 @@ impl Widget {
         if ctrl && tab.is_some() {
             return Proceed;
         }
-        let page = u32::try_from(((self.height() - HEADER_HEIGHT) / ROW_HEIGHT).max(1))
+        let page = u32::try_from(((self.obj().height() - HEADER_HEIGHT) / ROW_HEIGHT).max(1))
             .expect("page size is positive");
         let movement = match (key, tab) {
             (_, Some(tab)) => tab,
@@ -64,12 +63,12 @@ impl Widget {
                 } else {
                     grid.select_column_at(cursor, Select::Extend);
                 }
-                self.queue_draw();
+                self.obj().queue_draw();
                 return Stop;
             }
             (Key::Escape, _) => {
                 self.grid().borrow_mut().select(cursor, Select::Replace);
-                self.queue_draw();
+                self.obj().queue_draw();
                 return Stop;
             }
             _ => return Proceed,
@@ -101,7 +100,7 @@ impl Widget {
     }
 
     pub(super) fn start_edit(&self) {
-        if self.imp().editor.borrow().is_some() {
+        if self.editor.borrow().is_some() {
             return;
         }
         self.reveal_cursor();
@@ -110,6 +109,7 @@ impl Widget {
             return;
         };
         let cell = grid.cell(cursor);
+        let obj = self.obj();
         let entry = gtk::Entry::builder()
             .has_frame(false)
             .text(grid.value(cell).as_ref())
@@ -123,23 +123,23 @@ impl Widget {
 
         entry.connect_activate(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
-            move |_| canvas.finish_edit(true)
+            obj,
+            move |_| canvas.imp().finish_edit(true)
         ));
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             #[upgrade_or]
             glib::Propagation::Proceed,
-            move |_, key, _, modifiers| canvas.handle_editor_key(key, modifiers)
+            move |_, key, _, modifiers| canvas.imp().handle_editor_key(key, modifiers)
         ));
         entry.add_controller(keys);
 
         let focus = gtk::EventControllerFocus::new();
         focus.connect_leave(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             #[weak]
             entry,
             move |focus| {
@@ -164,7 +164,7 @@ impl Widget {
                             .and_downcast::<gtk::Window>()
                             .is_none_or(|window| window.is_active());
                         if same_editor && window_active && !focus.contains_focus() {
-                            canvas.finish_edit(true);
+                            canvas.imp().finish_edit(true);
                         }
                     }
                 ));
@@ -172,9 +172,9 @@ impl Widget {
         ));
         entry.add_controller(focus);
 
-        entry.set_parent(self);
-        self.imp().editor.replace(Some((cell, entry.clone())));
-        self.queue_allocate();
+        entry.set_parent(&*obj);
+        self.editor.replace(Some((cell, entry.clone())));
+        self.obj().queue_allocate();
         entry.grab_focus();
         entry.select_region(0, -1);
     }
@@ -208,43 +208,50 @@ impl Widget {
     /// so keyboard navigation keeps working on every close path. Focus that already moved to
     /// another widget, such as a toolbar button, stays there.
     pub(super) fn finish_edit(&self, commit: bool) {
-        let Some((cell, entry)) = self.imp().editor.take() else {
+        let Some((cell, entry)) = self.editor.take() else {
             return;
         };
         if commit {
             self.grid().borrow_mut().edit(cell, entry.text().as_str());
         }
         let editor_had_focus = self
+            .obj()
             .root()
             .and_then(|root| root.focus())
             .is_none_or(|widget| widget == entry || widget.is_ancestor(&entry));
         entry.unparent();
         if editor_had_focus {
-            self.grab_focus();
+            self.obj().grab_focus();
         }
-        self.queue_draw();
+        self.obj().queue_draw();
     }
 
     fn install_pointer(&self) {
+        let obj = self.obj();
         let clicks = gtk::GestureClick::new();
         clicks.set_button(gdk::BUTTON_PRIMARY);
         clicks.connect_pressed(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
-            move |gesture, count, x, y| canvas.press(count, x, y, gesture.current_event_state())
+            obj,
+            move |gesture, count, x, y| canvas.imp().press(
+                count,
+                x,
+                y,
+                gesture.current_event_state()
+            )
         ));
-        self.add_controller(clicks);
+        self.obj().add_controller(clicks);
 
         let drag = gtk::GestureDrag::new();
         drag.set_button(gdk::BUTTON_PRIMARY);
         drag.connect_drag_begin(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             move |gesture, x, y| {
-                let resize = canvas.resize_handle(pixel(x), pixel(y));
+                let resize = canvas.imp().resize_handle(pixel(x), pixel(y));
                 canvas.imp().resize.set(resize);
                 if resize.is_some() {
-                    canvas.finish_edit(true);
+                    canvas.imp().finish_edit(true);
                     gesture.set_state(gtk::EventSequenceState::Claimed);
                 } else {
                     gesture.set_state(gtk::EventSequenceState::Denied);
@@ -253,7 +260,7 @@ impl Widget {
         ));
         drag.connect_drag_update(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             move |_, dx, _| {
                 if let Some((field, original)) = canvas.imp().resize.get() {
                     canvas.imp().widths.borrow_mut().insert(
@@ -262,7 +269,9 @@ impl Widget {
                             .saturating_add(pixel(dx))
                             .clamp(MIN_WIDTH, MAX_WIDTH),
                     );
-                    canvas.configure_adjustments(canvas.width(), canvas.height());
+                    canvas
+                        .imp()
+                        .configure_adjustments(canvas.width(), canvas.height());
                     canvas.queue_allocate();
                     canvas.queue_draw();
                 }
@@ -270,34 +279,30 @@ impl Widget {
         ));
         drag.connect_drag_end(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             move |_, _, _| canvas.imp().resize.set(None)
         ));
-        self.add_controller(drag);
+        self.obj().add_controller(drag);
 
         let motion = gtk::EventControllerMotion::new();
         motion.connect_motion(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             move |_, x, y| {
                 let resize = canvas.imp().resize.get().is_some()
-                    || canvas.resize_handle(pixel(x), pixel(y)).is_some();
+                    || canvas.imp().resize_handle(pixel(x), pixel(y)).is_some();
                 canvas.set_cursor_from_name(resize.then_some("col-resize"));
             }
         ));
-        self.add_controller(motion);
+        self.obj().add_controller(motion);
     }
 
     pub(super) fn press(&self, count: i32, x: f64, y: f64, modifiers: gdk::ModifierType) {
-        let inside_editor = self
-            .imp()
-            .editor
-            .borrow()
-            .as_ref()
-            .is_some_and(|(_, entry)| {
-                self.pick(x, y, gtk::PickFlags::DEFAULT)
-                    .is_some_and(|widget| widget == *entry || widget.is_ancestor(entry))
-            });
+        let inside_editor = self.editor.borrow().as_ref().is_some_and(|(_, entry)| {
+            self.obj()
+                .pick(x, y, gtk::PickFlags::DEFAULT)
+                .is_some_and(|widget| widget == *entry || widget.is_ancestor(entry))
+        });
         if inside_editor {
             return;
         }
@@ -306,7 +311,7 @@ impl Widget {
         if self.resize_handle(x, y).is_some() {
             return;
         }
-        self.grab_focus();
+        self.obj().grab_focus();
         let how = if modifiers.contains(gdk::ModifierType::SHIFT_MASK) {
             Select::Extend
         } else if modifiers.contains(gdk::ModifierType::CONTROL_MASK) {
@@ -328,10 +333,11 @@ impl Widget {
     }
 
     fn install_scroll(&self) {
+        let obj = self.obj();
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
         scroll.connect_scroll(glib::clone!(
             #[weak(rename_to = canvas)]
-            self,
+            obj,
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |event, mut dx, mut dy| {
@@ -347,14 +353,14 @@ impl Widget {
                 } else {
                     1.0
                 };
-                let horizontal = canvas.horizontal_adjustment();
-                let vertical = canvas.vertical_adjustment();
+                let horizontal = canvas.imp().horizontal_adjustment();
+                let vertical = canvas.imp().vertical_adjustment();
                 horizontal.set_value(horizontal.value() + dx * scale);
                 vertical.set_value(vertical.value() + dy * scale);
                 glib::Propagation::Stop
             }
         ));
-        self.add_controller(scroll);
+        self.obj().add_controller(scroll);
     }
 }
 
