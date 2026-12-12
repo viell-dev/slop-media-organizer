@@ -1,4 +1,4 @@
-//! Generated tag-like records for the grid prototype and its benchmarks.
+//! Generated tag-like records for the grid prototype.
 
 use std::borrow::Cow;
 

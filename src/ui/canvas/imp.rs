@@ -1,4 +1,8 @@
+mod columns;
 mod input;
+mod scroll;
+
+use self::{columns::ColumnLayout, scroll::Axis};
 
 use std::{
     cell::{Cell as Value, OnceCell, RefCell},
@@ -23,16 +27,24 @@ const MAX_WIDTH: i32 = 600;
 
 pub(in crate::ui) type PaintSample = Rc<Value<(u32, usize)>>;
 
+struct Editor {
+    cell: CellId,
+    entry: gtk::Entry,
+    clip: gtk::Box,
+}
+
 #[derive(Default)]
 pub struct Canvas {
     grid: OnceCell<RefCell<Grid>>,
-    horizontal: gtk::Adjustment,
-    vertical: gtk::Adjustment,
+    horizontal: Axis,
+    vertical: Axis,
+    hpolicy: Value<Option<gtk::ScrollablePolicy>>,
+    vpolicy: Value<Option<gtk::ScrollablePolicy>>,
     /// Column widths that differ from [`DEFAULT_WIDTH`], keyed by field so they follow a moved
     /// column.
     widths: RefCell<HashMap<FieldId, i32>>,
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
-    editor: RefCell<Option<(CellId, gtk::Entry)>>,
+    editor: RefCell<Option<Editor>>,
     resize: Value<Option<(FieldId, i32)>>,
     paint_sample: OnceCell<PaintSample>,
 }
@@ -42,6 +54,7 @@ impl ObjectSubclass for Canvas {
     const NAME: &'static str = "SlopTagGrid";
     type Type = Widget;
     type ParentType = gtk::Widget;
+    type Interfaces = (gtk::Scrollable,);
 
     fn class_init(class: &mut Self::Class) {
         use gdk::{Key, ModifierType as Mod};
@@ -49,7 +62,7 @@ impl ObjectSubclass for Canvas {
         class.set_accessible_role(gtk::AccessibleRole::Grid);
         class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
         class.install_action("grid.fill-down", None, |canvas, _, _| {
-            canvas.imp().fill_down()
+            canvas.imp().fill_down();
         });
         class.install_action("grid.sort-column", None, |canvas, _, _| {
             canvas.imp().sort_column();
@@ -77,6 +90,52 @@ impl ObjectSubclass for Canvas {
 }
 
 impl ObjectImpl for Canvas {
+    fn properties() -> &'static [glib::ParamSpec] {
+        static PROPERTIES: std::sync::LazyLock<Vec<glib::ParamSpec>> =
+            std::sync::LazyLock::new(|| {
+                [
+                    "hadjustment",
+                    "vadjustment",
+                    "hscroll-policy",
+                    "vscroll-policy",
+                ]
+                .into_iter()
+                .map(glib::ParamSpecOverride::for_interface::<gtk::Scrollable>)
+                .collect()
+            });
+        &PROPERTIES
+    }
+
+    fn set_property(&self, _id: usize, value: &glib::Value, spec: &glib::ParamSpec) {
+        let obj = self.obj();
+        match spec.name() {
+            "hadjustment" => self.horizontal.replace(&obj, value.get().unwrap()),
+            "vadjustment" => self.vertical.replace(&obj, value.get().unwrap()),
+            "hscroll-policy" => self.hpolicy.set(Some(value.get().unwrap())),
+            "vscroll-policy" => self.vpolicy.set(Some(value.get().unwrap())),
+            _ => unreachable!(),
+        }
+        obj.queue_resize();
+    }
+
+    fn property(&self, _id: usize, spec: &glib::ParamSpec) -> glib::Value {
+        match spec.name() {
+            "hadjustment" => self.horizontal.get().to_value(),
+            "vadjustment" => self.vertical.get().to_value(),
+            "hscroll-policy" => self
+                .hpolicy
+                .get()
+                .unwrap_or(gtk::ScrollablePolicy::Minimum)
+                .to_value(),
+            "vscroll-policy" => self
+                .vpolicy
+                .get()
+                .unwrap_or(gtk::ScrollablePolicy::Minimum)
+                .to_value(),
+            _ => unreachable!(),
+        }
+    }
+
     fn constructed(&self) {
         self.parent_constructed();
 
@@ -86,25 +145,26 @@ impl ObjectImpl for Canvas {
         canvas.set_vexpand(true);
         canvas.set_overflow(gtk::Overflow::Hidden);
         canvas.update_property(&[Property::Label("Tag grid"), Property::MultiSelectable(true)]);
-        for adjustment in [&self.vertical, &self.horizontal] {
-            adjustment.connect_value_changed(glib::clone!(
-                #[weak]
-                canvas,
-                move |_| {
-                    if canvas.imp().editor.borrow().is_some() {
-                        canvas.queue_allocate();
-                    }
-                    canvas.queue_draw();
-                }
-            ));
-        }
+        self.horizontal.ensure(&canvas);
+        self.vertical.ensure(&canvas);
         self.install_controllers();
     }
 
     fn dispose(&self) {
-        if let Some((_, entry)) = self.editor.take() {
-            entry.unparent();
+        if let Some(editor) = self.editor.take() {
+            editor.clip.unparent();
         }
+    }
+}
+
+impl ScrollableImpl for Canvas {
+    fn border(&self) -> Option<gtk::Border> {
+        Some(
+            gtk::Border::builder()
+                .left(i16::try_from(GUTTER).expect("gutter fits in GtkBorder"))
+                .top(i16::try_from(HEADER_HEIGHT).expect("header fits in GtkBorder"))
+                .build(),
+        )
     }
 }
 
@@ -112,16 +172,23 @@ impl WidgetImpl for Canvas {
     fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
         self.configure_adjustments(width, height);
 
-        if let Some((cell, entry)) = &*self.editor.borrow() {
-            // Every command that could remove the edited cell's column closes the editor first,
-            // so a missing position only hides it.
-            let position = self.grid().borrow().position(*cell);
-            entry.set_child_visible(position.is_some());
+        if let Some(editor) = &*self.editor.borrow() {
+            let position = self.grid().borrow().position(editor.cell);
+            editor.clip.set_child_visible(position.is_some());
             if let Some(position) = position {
-                let (x, y, width) = self.cell_bounds(position);
-                let transform =
-                    gsk::Transform::new().translate(&graphene::Point::new(unit(x), unit(y)));
-                entry.allocate(width, ROW_HEIGHT, -1, Some(transform));
+                let (x, y, cell_width) = self.cell_bounds(position);
+                editor.clip.allocate(
+                    (width - GUTTER).max(0),
+                    (height - HEADER_HEIGHT).max(0),
+                    -1,
+                    Some(translation(GUTTER, HEADER_HEIGHT)),
+                );
+                editor.entry.allocate(
+                    cell_width,
+                    ROW_HEIGHT,
+                    -1,
+                    Some(translation(x - GUTTER, y - HEADER_HEIGHT)),
+                );
             }
         }
     }
@@ -144,15 +211,8 @@ impl Canvas {
         ]);
     }
 
-    pub(in crate::ui) fn horizontal_adjustment(&self) -> &gtk::Adjustment {
-        &self.horizontal
-    }
-
-    pub(in crate::ui) fn vertical_adjustment(&self) -> &gtk::Adjustment {
-        &self.vertical
-    }
-
-    pub(in crate::ui) fn track_paint(&self) -> PaintSample {
+    #[cfg(test)]
+    fn track_paint(&self) -> PaintSample {
         Rc::clone(self.paint_sample.get_or_init(Rc::default))
     }
 
@@ -160,12 +220,8 @@ impl Canvas {
         self.grid.get().expect("Canvas::new sets the grid")
     }
 
-    fn column_width(&self, field: FieldId) -> i32 {
-        self.widths
-            .borrow()
-            .get(&field)
-            .copied()
-            .unwrap_or(DEFAULT_WIDTH)
+    fn columns(&self, grid: &Grid) -> ColumnLayout {
+        ColumnLayout::new(grid, &self.widths.borrow())
     }
 
     fn fill_down(&self) {
@@ -218,15 +274,7 @@ impl Canvas {
         );
         let (left, top) = self.offsets();
         let rows = visible_rows(top, area.body_height, grid.rows());
-        let columns: Vec<_> = (0..grid.columns())
-            .scan(GUTTER - left, |x, column| {
-                let width = self.column_width(grid.field(column));
-                let cell = (column, *x, width);
-                *x += width;
-                Some(cell)
-            })
-            .filter(|&(_, x, width)| x + width > GUTTER && x < area.width)
-            .collect();
+        let columns: Vec<_> = self.columns(&grid).visible(left, area.body_width).collect();
 
         snapshot.push_clip(&rect(GUTTER, 0, area.body_width, HEADER_HEIGHT));
         for &(column, x, width) in &columns {
@@ -243,7 +291,9 @@ impl Canvas {
         snapshot.pop();
 
         let editor = self.editor.borrow();
-        let editing = editor.as_ref().and_then(|(cell, _)| grid.position(*cell));
+        let editing = editor
+            .as_ref()
+            .and_then(|editor| grid.position(editor.cell));
         let cursor = grid.cursor();
         snapshot.push_clip(&rect(
             GUTTER,
@@ -281,8 +331,8 @@ impl Canvas {
                 &rect(x + width - 1, HEADER_HEIGHT, 1, area.body_height),
             );
         }
-        if let Some((_, entry)) = &*editor {
-            self.obj().snapshot_child(entry, snapshot);
+        if let Some(editor) = &*editor {
+            self.obj().snapshot_child(&editor.clip, snapshot);
         }
         snapshot.pop();
 
@@ -308,19 +358,17 @@ impl Canvas {
 
     fn configure_adjustments(&self, width: i32, height: i32) {
         let grid = self.grid().borrow();
-        let scroll_width = (0..grid.columns())
-            .map(|column| self.column_width(grid.field(column)))
-            .sum();
+        let scroll_width = self.columns(&grid).extent();
         let scroll_height = row_number(grid.rows()) * ROW_HEIGHT;
         drop(grid);
         configure(
-            &self.horizontal,
+            &self.horizontal.get(),
             scroll_width,
             width - GUTTER,
             DEFAULT_WIDTH,
         );
         configure(
-            &self.vertical,
+            &self.vertical.get(),
             scroll_height,
             height - HEADER_HEIGHT,
             ROW_HEIGHT,
@@ -335,35 +383,29 @@ impl Canvas {
         let (x, y, width) = self.cell_bounds(cursor);
         let (left, top) = self.offsets();
         let start = f64::from(x - GUTTER + left);
-        let horizontal_span = f64::from(width).min(self.horizontal.page_size());
-        self.horizontal.clamp_page(start, start + horizontal_span);
+        let horizontal_span = f64::from(width).min(self.horizontal.get().page_size());
+        self.horizontal
+            .get()
+            .clamp_page(start, start + horizontal_span);
         let start = f64::from(y - HEADER_HEIGHT + top);
         self.vertical
+            .get()
             .clamp_page(start, start + f64::from(ROW_HEIGHT));
         self.obj().queue_draw();
     }
 
     fn hit_column(&self, x: i32) -> Option<(usize, i32, i32)> {
-        if x < GUTTER {
-            return None;
-        }
-        let mut start = GUTTER - self.offsets().0;
-        let grid = self.grid().borrow();
-        for column in 0..grid.columns() {
-            let width = self.column_width(grid.field(column));
-            if x < start + width {
-                return Some((column, start, width));
-            }
-            start += width;
-        }
-        None
+        self.columns(&self.grid().borrow()).hit(x, self.offsets().0)
     }
 
     fn hit_row(&self, y: i32) -> Option<u32> {
         (y >= HEADER_HEIGHT)
             .then(|| {
-                u32::try_from((y - HEADER_HEIGHT + self.offsets().1) / ROW_HEIGHT)
-                    .unwrap_or_default()
+                u32::try_from(
+                    (i64::from(y - HEADER_HEIGHT) + i64::from(self.offsets().1))
+                        / i64::from(ROW_HEIGHT),
+                )
+                .expect("nonnegative pixel coordinates fit in a row index")
             })
             .filter(|&row| row < self.grid().borrow().rows())
     }
@@ -388,21 +430,17 @@ impl Canvas {
     }
 
     fn offsets(&self) -> (i32, i32) {
-        (pixel(self.horizontal.value()), pixel(self.vertical.value()))
+        (
+            pixel(self.horizontal.get().value()),
+            pixel(self.vertical.get().value()),
+        )
     }
 
     fn cell_bounds(&self, position: Position) -> (i32, i32, i32) {
         let grid = self.grid().borrow();
         let (left, top) = self.offsets();
-        let x = GUTTER - left
-            + (0..position.column)
-                .map(|column| self.column_width(grid.field(column)))
-                .sum::<i32>();
-        (
-            x,
-            row_y(position.row, top),
-            self.column_width(grid.field(position.column)),
-        )
+        let (x, width) = self.columns(&grid).bounds(position.column, left);
+        (x, row_y(position.row, top), width)
     }
 }
 
@@ -460,7 +498,8 @@ fn visible_rows(top: i32, height: i32, total: u32) -> std::ops::Range<u32> {
     let first = u32::try_from(top / ROW_HEIGHT)
         .unwrap_or_default()
         .min(total);
-    let last = (top + height + ROW_HEIGHT - 1) / ROW_HEIGHT;
+    let last =
+        (i64::from(top) + i64::from(height) + i64::from(ROW_HEIGHT) - 1) / i64::from(ROW_HEIGHT);
     first..u32::try_from(last).unwrap_or_default().clamp(first, total)
 }
 
@@ -469,8 +508,7 @@ fn row_y(row: u32, top: i32) -> i32 {
 }
 
 fn row_number(row: u32) -> i32 {
-    // The launcher bounds the row count so logical coordinates fit in i32.
-    i32::try_from(row).unwrap_or_default()
+    i32::try_from(row).expect("canvas bounds the row count")
 }
 
 #[expect(
@@ -487,6 +525,10 @@ fn pixel(value: f64) -> i32 {
 )]
 fn unit(value: i32) -> f32 {
     value as f32
+}
+
+fn translation(x: i32, y: i32) -> gsk::Transform {
+    gsk::Transform::new().translate(&graphene::Point::new(unit(x), unit(y)))
 }
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> graphene::Rect {

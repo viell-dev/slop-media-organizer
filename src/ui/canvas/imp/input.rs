@@ -1,7 +1,7 @@
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{FieldId, Move, Position, Select};
 
-use super::{Canvas, HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, pixel};
+use super::{Canvas, Editor, HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, pixel};
 
 impl Canvas {
     pub(super) fn install_controllers(&self) {
@@ -16,7 +16,6 @@ impl Canvas {
         ));
         self.obj().add_controller(keys);
         self.install_pointer();
-        self.install_scroll();
     }
 
     pub(super) fn handle_grid_key(
@@ -157,7 +156,7 @@ impl Canvas {
                             .editor
                             .borrow()
                             .as_ref()
-                            .is_some_and(|(_, current)| *current == entry);
+                            .is_some_and(|editor| editor.entry == entry);
                         // Switching to another window keeps the edit open, as spreadsheets do.
                         let window_active = canvas
                             .root()
@@ -172,8 +171,17 @@ impl Canvas {
         ));
         entry.add_controller(focus);
 
-        entry.set_parent(&*obj);
-        self.editor.replace(Some((cell, entry.clone())));
+        // GTK picking respects the overflow clip before visiting the entry's children.
+        let clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        clip.set_layout_manager(None::<gtk::LayoutManager>);
+        clip.set_overflow(gtk::Overflow::Hidden);
+        clip.set_parent(&*obj);
+        clip.append(&entry);
+        self.editor.replace(Some(Editor {
+            cell,
+            entry: entry.clone(),
+            clip,
+        }));
         self.obj().queue_allocate();
         entry.grab_focus();
         entry.select_region(0, -1);
@@ -208,7 +216,7 @@ impl Canvas {
     /// so keyboard navigation keeps working on every close path. Focus that already moved to
     /// another widget, such as a toolbar button, stays there.
     pub(super) fn finish_edit(&self, commit: bool) {
-        let Some((cell, entry)) = self.editor.take() else {
+        let Some(Editor { cell, entry, clip }) = self.editor.take() else {
             return;
         };
         if commit {
@@ -219,7 +227,7 @@ impl Canvas {
             .root()
             .and_then(|root| root.focus())
             .is_none_or(|widget| widget == entry || widget.is_ancestor(&entry));
-        entry.unparent();
+        clip.unparent();
         if editor_had_focus {
             self.obj().grab_focus();
         }
@@ -298,11 +306,15 @@ impl Canvas {
     }
 
     pub(super) fn press(&self, count: i32, x: f64, y: f64, modifiers: gdk::ModifierType) {
-        let inside_editor = self.editor.borrow().as_ref().is_some_and(|(_, entry)| {
-            self.obj()
-                .pick(x, y, gtk::PickFlags::DEFAULT)
-                .is_some_and(|widget| widget == *entry || widget.is_ancestor(entry))
-        });
+        let inside_editor =
+            self.editor
+                .borrow()
+                .as_ref()
+                .is_some_and(|Editor { entry, .. }| {
+                    self.obj()
+                        .pick(x, y, gtk::PickFlags::DEFAULT)
+                        .is_some_and(|widget| widget == *entry || widget.is_ancestor(entry))
+                });
         if inside_editor {
             return;
         }
@@ -330,37 +342,6 @@ impl Canvas {
         }
         let (column, start, width) = self.hit_column(x)?;
         (x >= start + width - 6).then(|| (self.grid().borrow().field(column), width))
-    }
-
-    fn install_scroll(&self) {
-        let obj = self.obj();
-        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
-        scroll.connect_scroll(glib::clone!(
-            #[weak(rename_to = canvas)]
-            obj,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |event, mut dx, mut dy| {
-                if event
-                    .current_event_state()
-                    .contains(gdk::ModifierType::SHIFT_MASK)
-                    && dx == 0.0
-                {
-                    (dx, dy) = (dy, 0.0);
-                }
-                let scale = if event.unit() == gdk::ScrollUnit::Wheel {
-                    f64::from(ROW_HEIGHT) * 3.0
-                } else {
-                    1.0
-                };
-                let horizontal = canvas.imp().horizontal_adjustment();
-                let vertical = canvas.imp().vertical_adjustment();
-                horizontal.set_value(horizontal.value() + dx * scale);
-                vertical.set_value(vertical.value() + dy * scale);
-                glib::Propagation::Stop
-            }
-        ));
-        self.obj().add_controller(scroll);
     }
 }
 

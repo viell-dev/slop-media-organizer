@@ -1,7 +1,6 @@
-mod benchmark;
 mod canvas;
 
-pub(crate) use benchmark::{Benchmark, run as run_benchmark};
+pub(crate) use canvas::MAX_ROWS;
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::grid::Grid;
@@ -56,19 +55,12 @@ pub(crate) fn build(grid: Grid) -> gtk::Box {
     layout
 }
 
-fn viewport(grid: Grid) -> (gtk::Grid, Canvas) {
+fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
     let canvas = Canvas::new(grid);
-    let horizontal = gtk::Scrollbar::new(
-        gtk::Orientation::Horizontal,
-        Some(canvas.horizontal_adjustment()),
-    );
-    let vertical = gtk::Scrollbar::new(
-        gtk::Orientation::Vertical,
-        Some(canvas.vertical_adjustment()),
-    );
-    let body = gtk::Grid::new();
-    body.attach(&canvas, 0, 0, 1, 1);
-    body.attach(&vertical, 1, 0, 1, 1);
-    body.attach(&horizontal, 0, 1, 1, 1);
+    let body = gtk::ScrolledWindow::builder()
+        .kinetic_scrolling(true)
+        .overlay_scrolling(true)
+        .child(&canvas)
+        .build();
     (body, canvas)
 }
