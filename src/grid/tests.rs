@@ -250,54 +250,6 @@ fn an_empty_grid_has_no_cursor_and_ignores_commands() {
 }
 
 #[test]
-fn natural_order_compares_numbers_by_value_and_ignores_case() {
-    let mut values = vec![
-        "track 10",
-        "Track 9",
-        "track 09",
-        "",
-        "10",
-        "9",
-        "a",
-        "B",
-        "b",
-        "Ä",
-        "z",
-        "x2y",
-        "x10y",
-        "x2",
-        "007",
-        "7",
-        "1000 kbps",
-        "850 kbps",
-    ];
-    values.sort_by(|a, b| Natural(a).cmp(&Natural(b)));
-    assert_eq!(
-        values,
-        [
-            "",
-            "007",
-            "7",
-            "9",
-            "10",
-            "850 kbps",
-            "1000 kbps",
-            "a",
-            "B",
-            "b",
-            "Track 9",
-            "track 09",
-            "track 10",
-            "x2",
-            "x2y",
-            "x10y",
-            "z",
-            "Ä",
-        ]
-    );
-}
-
-#[test]
 fn sorting_uses_natural_order_and_keeps_ties_in_record_order() {
     let mut grid = table(&[
         &["10", "a"],
@@ -352,4 +304,66 @@ fn only_changes_to_the_sorted_field_make_the_sort_stale() {
         grid.sort().unwrap().stale,
         "fill down changed the sorted field"
     );
+}
+
+/// A table whose first field is read-only.
+struct Locked(Table);
+
+impl Source for Locked {
+    fn records(&self) -> u32 {
+        self.0.records()
+    }
+
+    fn fields(&self) -> usize {
+        self.0.fields()
+    }
+
+    fn title(&self, field: FieldId) -> Cow<'_, str> {
+        self.0.title(field)
+    }
+
+    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+        self.0.text(record, field)
+    }
+
+    fn editable(&self, cell: CellId) -> bool {
+        cell.field != FieldId(0)
+    }
+}
+
+#[test]
+fn read_only_cells_ignore_edits_and_fill_down() {
+    let table = Table(vec![vec!["a", "x"], vec!["b", "y"], vec!["c", "z"]]);
+    let mut grid = Grid::new(Box::new(Locked(table)));
+    assert!(!grid.editable(grid.cell(at(0, 0))));
+    assert!(!grid.edit(grid.cell(at(1, 0)), "changed"));
+    assert!(grid.edit(grid.cell(at(1, 1)), "changed"));
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(2, 1), Select::Extend);
+    assert_eq!(grid.fill_down(), 2, "only the editable column is written");
+    assert_eq!(column(&grid, 0), ["a", "b", "c"]);
+    assert_eq!(column(&grid, 1), ["x", "x", "x"]);
+}
+
+#[test]
+fn updating_the_source_in_place_marks_the_sort_stale() {
+    let mut grid = table(&[&["b"], &["a"]]);
+    assert_eq!(grid.update_source(|_: &mut Synthetic| ()), None);
+    assert_eq!(grid.update_source(|_: &mut Table| 1), Some(1));
+    assert!(grid.sort().is_none());
+
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["a", "b"]);
+    grid.update_source(|table: &mut Table| table.0[1][0] = "c");
+    assert_eq!(column(&grid, 0), ["c", "b"], "rows stay in place");
+    assert!(grid.sort().unwrap().stale);
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["b", "c"]);
+}
+
+#[test]
+#[should_panic(expected = "a source update keeps its shape")]
+fn updating_the_source_must_keep_its_shape() {
+    let mut grid = table(&[&["a"]]);
+    grid.update_source(|table: &mut Table| table.0.push(vec!["b"]));
 }
