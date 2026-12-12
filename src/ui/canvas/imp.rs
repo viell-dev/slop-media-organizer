@@ -2,6 +2,7 @@ mod input;
 
 use std::{
     cell::{Cell as Value, OnceCell, RefCell},
+    collections::HashMap,
     rc::Rc,
 };
 
@@ -11,7 +12,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::grid::{Cell, FIELDS, Grid, Select};
+use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, Select};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH, ROW_HEIGHT};
 
@@ -22,33 +23,18 @@ const MAX_WIDTH: i32 = 600;
 
 type PaintSample = Rc<Value<(u32, usize)>>;
 
-#[derive(glib::Properties)]
-#[properties(wrapper_type = Widget)]
+#[derive(Default)]
 pub struct Canvas {
-    #[property(get, default_value = 1, construct_only)]
-    rows: OnceCell<u32>,
     grid: OnceCell<RefCell<Grid>>,
     horizontal: gtk::Adjustment,
     vertical: gtk::Adjustment,
-    widths: RefCell<[i32; FIELDS.len()]>,
-    editor: RefCell<Option<(Cell, gtk::Entry)>>,
-    resize: Value<Option<(usize, i32)>>,
+    /// Column widths that differ from [`DEFAULT_WIDTH`], keyed by field so they follow a moved
+    /// column.
+    widths: RefCell<HashMap<FieldId, i32>>,
+    /// The open editor and the cell it commits to, which keeps its identity if rows move.
+    editor: RefCell<Option<(CellId, gtk::Entry)>>,
+    resize: Value<Option<(FieldId, i32)>>,
     paint_sample: OnceCell<PaintSample>,
-}
-
-impl Default for Canvas {
-    fn default() -> Self {
-        Self {
-            rows: OnceCell::new(),
-            grid: OnceCell::new(),
-            horizontal: gtk::Adjustment::default(),
-            vertical: gtk::Adjustment::default(),
-            widths: RefCell::new([DEFAULT_WIDTH; FIELDS.len()]),
-            editor: RefCell::default(),
-            resize: Value::default(),
-            paint_sample: OnceCell::new(),
-        }
-    }
 }
 
 #[glib::object_subclass]
@@ -88,24 +74,16 @@ impl ObjectSubclass for Canvas {
     }
 }
 
-#[glib::derived_properties]
 impl ObjectImpl for Canvas {
     fn constructed(&self) {
         self.parent_constructed();
 
         let canvas = self.obj();
-        let grid = self
-            .grid
-            .get_or_init(|| RefCell::new(Grid::new(canvas.rows())));
         canvas.set_focusable(true);
         canvas.set_hexpand(true);
         canvas.set_vexpand(true);
         canvas.set_overflow(gtk::Overflow::Hidden);
         canvas.update_property(&[Property::Label("Tag grid"), Property::MultiSelectable(true)]);
-        canvas.update_relation(&[
-            Relation::RowCount(row_number(grid.borrow().rows())),
-            Relation::ColCount(i32::try_from(FIELDS.len()).expect("field count fits i32")),
-        ]);
         for adjustment in [&self.vertical, &self.horizontal] {
             adjustment.connect_value_changed(glib::clone!(
                 #[weak]
@@ -134,10 +112,16 @@ impl WidgetImpl for Canvas {
         obj.configure_adjustments(width, height);
 
         if let Some((cell, entry)) = &*self.editor.borrow() {
-            let (x, y, width) = obj.cell_bounds(*cell);
-            let transform =
-                gsk::Transform::new().translate(&graphene::Point::new(unit(x), unit(y)));
-            entry.allocate(width, ROW_HEIGHT, -1, Some(transform));
+            // Every command that could remove the edited cell's column closes the editor first,
+            // so a missing position only hides it.
+            let position = obj.grid().borrow().position(*cell);
+            entry.set_child_visible(position.is_some());
+            if let Some(position) = position {
+                let (x, y, width) = obj.cell_bounds(position);
+                let transform =
+                    gsk::Transform::new().translate(&graphene::Point::new(unit(x), unit(y)));
+                entry.allocate(width, ROW_HEIGHT, -1, Some(transform));
+            }
         }
     }
 
@@ -147,6 +131,18 @@ impl WidgetImpl for Canvas {
 }
 
 impl Widget {
+    pub(in crate::ui) fn set_grid(&self, grid: Grid) {
+        let (rows, columns) = (grid.rows(), grid.columns());
+        assert!(
+            self.imp().grid.set(RefCell::new(grid)).is_ok(),
+            "the grid is set once"
+        );
+        self.update_relation(&[
+            Relation::RowCount(row_number(rows)),
+            Relation::ColCount(i32::try_from(columns).unwrap_or(i32::MAX)),
+        ]);
+    }
+
     pub(in crate::ui) fn horizontal_adjustment(&self) -> &gtk::Adjustment {
         &self.imp().horizontal
     }
@@ -160,10 +156,16 @@ impl Widget {
     }
 
     fn grid(&self) -> &RefCell<Grid> {
+        self.imp().grid.get().expect("Canvas::new sets the grid")
+    }
+
+    fn column_width(&self, field: FieldId) -> i32 {
         self.imp()
-            .grid
-            .get()
-            .expect("constructed initializes the grid")
+            .widths
+            .borrow()
+            .get(&field)
+            .copied()
+            .unwrap_or(DEFAULT_WIDTH)
     }
 
     fn fill_down(&self) {
@@ -175,8 +177,10 @@ impl Widget {
     fn sort_column(&self) {
         self.finish_edit(true);
         let mut grid = self.grid().borrow_mut();
-        let column = grid.cursor().column;
-        grid.sort_by_column(column);
+        let Some(cursor) = grid.cursor() else {
+            return;
+        };
+        grid.sort_by_column(cursor.column);
         drop(grid);
         self.reveal_cursor();
     }
@@ -184,9 +188,11 @@ impl Widget {
     fn move_column(&self, right: bool) {
         self.finish_edit(true);
         let mut grid = self.grid().borrow_mut();
-        let column = grid.cursor().column;
+        let Some(Position { column, .. }) = grid.cursor() else {
+            return;
+        };
         let target = if right {
-            (column + 1).min(FIELDS.len() - 1)
+            (column + 1).min(grid.columns() - 1)
         } else {
             column.saturating_sub(1)
         };
@@ -212,10 +218,9 @@ impl Widget {
         );
         let (left, top) = self.offsets();
         let rows = visible_rows(top, area.body_height, grid.rows());
-        let widths = self.imp().widths.borrow();
-        let columns: Vec<_> = (0..FIELDS.len())
+        let columns: Vec<_> = (0..grid.columns())
             .scan(GUTTER - left, |x, column| {
-                let width = widths[grid.field(column)];
+                let width = self.column_width(grid.field(column));
                 let cell = (column, *x, width);
                 *x += width;
                 Some(cell)
@@ -238,7 +243,8 @@ impl Widget {
         snapshot.pop();
 
         let editor = self.imp().editor.borrow();
-        let editing = editor.as_ref().map(|(cell, _)| *cell);
+        let editing = editor.as_ref().and_then(|(cell, _)| grid.position(*cell));
+        let cursor = grid.cursor();
         snapshot.push_clip(&rect(
             GUTTER,
             HEADER_HEIGHT,
@@ -247,22 +253,22 @@ impl Widget {
         ));
         for &(column, x, width) in &columns {
             for row in rows.clone() {
-                let cell = Cell { row, column };
+                let position = Position { row, column };
                 let y = row_y(row, top);
-                if grid.is_selected(cell) {
+                if grid.is_selected(position) {
                     snapshot
                         .append_color(&palette.selection, &rect(x, y, width - 1, ROW_HEIGHT - 1));
                 }
-                if editing != Some(cell) {
+                if editing != Some(position) {
                     label(
                         snapshot,
                         &layout,
                         &foreground,
-                        &grid.text(cell),
+                        &grid.text(position),
                         (x, y, width, ROW_HEIGHT),
                     );
                 }
-                if grid.cursor() == cell {
+                if cursor == Some(position) {
                     snapshot.append_border(
                         &gsk::RoundedRect::from_rect(rect(x, y, width, ROW_HEIGHT), 0.0),
                         &[2.0; 4],
@@ -302,8 +308,12 @@ impl Widget {
 
     fn configure_adjustments(&self, width: i32, height: i32) {
         let imp = self.imp();
-        let scroll_width = imp.widths.borrow().iter().sum::<i32>();
-        let scroll_height = row_number(self.grid().borrow().rows()) * ROW_HEIGHT;
+        let grid = self.grid().borrow();
+        let scroll_width = (0..grid.columns())
+            .map(|column| self.column_width(grid.field(column)))
+            .sum();
+        let scroll_height = row_number(grid.rows()) * ROW_HEIGHT;
+        drop(grid);
         configure(&imp.horizontal, scroll_width, width - GUTTER, DEFAULT_WIDTH);
         configure(
             &imp.vertical,
@@ -315,7 +325,11 @@ impl Widget {
 
     fn reveal_cursor(&self) {
         let imp = self.imp();
-        let (x, y, width) = self.cell_bounds(self.grid().borrow().cursor());
+        let Some(cursor) = self.grid().borrow().cursor() else {
+            self.queue_draw();
+            return;
+        };
+        let (x, y, width) = self.cell_bounds(cursor);
         let (left, top) = self.offsets();
         let start = f64::from(x - GUTTER + left);
         let horizontal_span = f64::from(width).min(imp.horizontal.page_size());
@@ -332,9 +346,8 @@ impl Widget {
         }
         let mut start = GUTTER - self.offsets().0;
         let grid = self.grid().borrow();
-        let widths = self.imp().widths.borrow();
-        for column in 0..FIELDS.len() {
-            let width = widths[grid.field(column)];
+        for column in 0..grid.columns() {
+            let width = self.column_width(grid.field(column));
             if x < start + width {
                 return Some((column, start, width));
             }
@@ -356,12 +369,14 @@ impl Widget {
         let column = self.hit_column(x).map(|(column, _, _)| column);
         let row = self.hit_row(y);
         let mut grid = self.grid().borrow_mut();
-        let cursor = grid.cursor();
+        let cursor = grid.cursor().unwrap_or_default();
         match (row, column) {
-            (Some(row), Some(column)) => grid.select(Cell { row, column }, how),
-            (Some(row), None) if x < GUTTER => grid.select_row_at(Cell { row, ..cursor }, how),
+            (Some(row), Some(column)) => grid.select(Position { row, column }, how),
+            (Some(row), None) if x < GUTTER => {
+                grid.select_row_at(Position { row, ..cursor }, how);
+            }
             (None, Some(column)) if y < HEADER_HEIGHT => {
-                grid.select_column_at(Cell { column, ..cursor }, how);
+                grid.select_column_at(Position { column, ..cursor }, how);
             }
             _ => return false,
         }
@@ -376,24 +391,36 @@ impl Widget {
         )
     }
 
-    fn cell_bounds(&self, cell: Cell) -> (i32, i32, i32) {
+    fn cell_bounds(&self, position: Position) -> (i32, i32, i32) {
         let grid = self.grid().borrow();
-        let widths = self.imp().widths.borrow();
         let (left, top) = self.offsets();
-        let x = GUTTER - left + (0..cell.column).map(|c| widths[grid.field(c)]).sum::<i32>();
-        (x, row_y(cell.row, top), widths[grid.field(cell.column)])
+        let x = GUTTER - left
+            + (0..position.column)
+                .map(|column| self.column_width(grid.field(column)))
+                .sum::<i32>();
+        (
+            x,
+            row_y(position.row, top),
+            self.column_width(grid.field(position.column)),
+        )
     }
 }
 
-fn column_heading(grid: &Grid, column: usize) -> std::borrow::Cow<'static, str> {
-    let title = FIELDS[grid.field(column)];
-    if let Some((sorted, descending)) = grid.sort_order()
-        && sorted == column
-    {
-        let arrow = if descending { "▼" } else { "▲" };
-        format!("{title} {arrow}").into()
-    } else {
-        title.into()
+/// Return a column's title with an arrow for the sort direction, hollow when an edit has left
+/// the sort stale.
+fn column_heading(grid: &Grid, column: usize) -> std::borrow::Cow<'_, str> {
+    let title = grid.title(grid.field(column));
+    match grid.sort() {
+        Some(sort) if sort.column == column => {
+            let arrow = match (sort.descending, sort.stale) {
+                (false, false) => "▲",
+                (true, false) => "▼",
+                (false, true) => "△",
+                (true, true) => "▽",
+            };
+            format!("{title} {arrow}").into()
+        }
+        _ => title,
     }
 }
 

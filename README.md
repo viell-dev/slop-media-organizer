@@ -26,8 +26,8 @@ cd slop-media-organizer
 cargo run --locked
 ```
 
-The prototype starts with 50,000 synthetic rows and 15 columns. Set `GRID_ROWS`
-to an integer from 1 to 1,000,000 to change the row count.
+The prototype starts with 50,000 synthetic rows and 15 columns. Set `GRID_ROWS` to
+an integer from 0 to 1,000,000 to change the row count.
 
 Use the arrows, Tab, Shift+Tab, Home, End, Page Up and Page Down to move between
 cells. Ctrl+arrow jumps to the data edge in that direction. Ctrl+Home and
@@ -39,14 +39,16 @@ range to whole rows and Ctrl+Space expands it to whole columns. Ctrl+Tab and
 Ctrl+Shift+Tab move focus out of the grid.
 
 Press F2 or Enter, or double-click a cell, to edit it. Enter commits the edit,
-Escape cancels it, and Tab or Shift+Tab commits and moves to the next or
-previous cell. Clicking elsewhere or moving focus out of the editor also
-commits. Ctrl+D or **Fill Down** copies the top row of the active
-range into the rows below it. Drag the right edge of a column heading to resize
-it. The buttons move the current column left or right and sort by its displayed
-text. Press **Sort Column** again to reverse the order. The grid exposes a named
-table region and a native editor to assistive technology. Cell contents and
-selection are drawn and have no corresponding accessible objects.
+Escape cancels it, and Tab or Shift+Tab commits and moves to the next or previous
+cell. Clicking elsewhere or moving focus out of the editor also commits. Ctrl+D or
+**Fill Down** copies the top row of the active range into the rows below it. Drag
+the right edge of a column heading to resize it. The buttons move the current column
+left or right and sort by its displayed text. Sorting compares numbers by value and
+ignores case, so `9` sorts before `10`. Press **Sort Column** again to reverse the
+order. Rows stay in place when an edit changes the sorted column, and its heading
+shows a hollow arrow until **Sort Column** sorts again in the same direction. The
+grid exposes a named table region and a native editor to assistive technology. Cell
+contents and selection are drawn and have no corresponding accessible objects.
 
 Run the same checks as CI:
 

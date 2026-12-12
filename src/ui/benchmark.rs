@@ -5,7 +5,10 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
-use slop_media_organizer::grid::{FIELDS, synthetic_text};
+use slop_media_organizer::{
+    grid::Grid,
+    synthetic::{self, FIELDS, Synthetic},
+};
 
 use super::{
     canvas::{DEFAULT_WIDTH, ROW_HEIGHT},
@@ -25,7 +28,7 @@ pub(crate) fn run(app: &gtk::Application, rows: u32, kind: Benchmark, passed: &R
     let start = Instant::now();
     let (body, adjustment, paint_sample) = match kind {
         Benchmark::Snapshot => {
-            let (body, canvas) = viewport(rows);
+            let (body, canvas) = viewport(Grid::new(Box::new(Synthetic::new(rows))));
             (
                 body.upcast::<gtk::Widget>(),
                 canvas.vertical_adjustment().clone(),
@@ -181,7 +184,7 @@ fn column_view(rows: u32) -> gtk::ScrolledWindow {
                 .child()
                 .and_downcast::<gtk::Label>()
                 .expect("the setup label");
-            label.set_label(&synthetic_text(item.position(), field));
+            label.set_label(&synthetic::text(item.position(), field));
         });
         let column = gtk::ColumnViewColumn::new(Some(name), Some(factory));
         column.set_fixed_width(DEFAULT_WIDTH);

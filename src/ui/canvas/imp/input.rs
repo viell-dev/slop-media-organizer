@@ -1,5 +1,5 @@
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
-use slop_media_organizer::grid::{Cell, FIELDS, Move, Select};
+use slop_media_organizer::grid::{FieldId, Move, Position, Select};
 
 use super::{HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, Widget, pixel};
 
@@ -26,6 +26,10 @@ impl Widget {
         use gdk::{Key, ModifierType as Mod};
         use glib::Propagation::{Proceed, Stop};
 
+        let Some(cursor) = self.grid().borrow().cursor() else {
+            // An empty grid has nothing to navigate, so keys such as Tab move focus onward.
+            return Proceed;
+        };
         if self.imp().editor.borrow().is_some()
             || modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK)
         {
@@ -55,32 +59,30 @@ impl Widget {
             (Key::Page_Down, _) => Move::PageDown(page),
             (Key::space, _) if shift || ctrl => {
                 let mut grid = self.grid().borrow_mut();
-                let cell = grid.cursor();
                 if shift {
-                    grid.select_row_at(cell, Select::Extend);
+                    grid.select_row_at(cursor, Select::Extend);
                 } else {
-                    grid.select_column_at(cell, Select::Extend);
+                    grid.select_column_at(cursor, Select::Extend);
                 }
                 self.queue_draw();
                 return Stop;
             }
             (Key::Escape, _) => {
-                let mut grid = self.grid().borrow_mut();
-                let cell = grid.cursor();
-                grid.select(cell, Select::Replace);
+                self.grid().borrow_mut().select(cursor, Select::Replace);
                 self.queue_draw();
                 return Stop;
             }
             _ => return Proceed,
         };
-        let (cursor, rows) = {
+        let last = {
             let grid = self.grid().borrow();
-            (grid.cursor(), grid.rows())
+            Position {
+                row: grid.rows() - 1,
+                column: grid.columns() - 1,
+            }
         };
-        if matches!(movement, Move::Tab)
-            && cursor.row == rows - 1
-            && cursor.column == FIELDS.len() - 1
-            || matches!(movement, Move::BackTab) && cursor == Cell::default()
+        if matches!(movement, Move::Tab) && cursor == last
+            || matches!(movement, Move::BackTab) && cursor == Position::default()
         {
             return Proceed;
         }
@@ -104,15 +106,18 @@ impl Widget {
         }
         self.reveal_cursor();
         let grid = self.grid().borrow();
-        let cell = grid.cursor();
+        let Some(cursor) = grid.cursor() else {
+            return;
+        };
+        let cell = grid.cell(cursor);
         let entry = gtk::Entry::builder()
             .has_frame(false)
-            .text(grid.text(cell).as_ref())
+            .text(grid.value(cell).as_ref())
             .build();
         entry.update_property(&[Property::Label(&format!(
             "{}, row {}",
-            FIELDS[grid.field(cell.column)],
-            cell.row + 1
+            grid.title(cell.field),
+            cursor.row + 1
         ))]);
         drop(grid);
 
@@ -251,9 +256,12 @@ impl Widget {
             self,
             move |_, dx, _| {
                 if let Some((field, original)) = canvas.imp().resize.get() {
-                    canvas.imp().widths.borrow_mut()[field] = original
-                        .saturating_add(pixel(dx))
-                        .clamp(MIN_WIDTH, MAX_WIDTH);
+                    canvas.imp().widths.borrow_mut().insert(
+                        field,
+                        original
+                            .saturating_add(pixel(dx))
+                            .clamp(MIN_WIDTH, MAX_WIDTH),
+                    );
                     canvas.configure_adjustments(canvas.width(), canvas.height());
                     canvas.queue_allocate();
                     canvas.queue_draw();
@@ -311,7 +319,7 @@ impl Widget {
         }
     }
 
-    pub(super) fn resize_handle(&self, x: i32, y: i32) -> Option<(usize, i32)> {
+    pub(super) fn resize_handle(&self, x: i32, y: i32) -> Option<(FieldId, i32)> {
         if y >= HEADER_HEIGHT {
             return None;
         }

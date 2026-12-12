@@ -1,323 +1,267 @@
-//! Cell selection, navigation, and the synthetic data source.
+//! Display-independent grid state: records from a data source, their display order, pending
+//! edits, and the cell selection.
+//!
+//! Records and fields have stable IDs from the [`Source`]. Display positions change when rows are
+//! sorted or columns move, so anything that must follow a value, such as a pending edit or an
+//! open editor, is keyed by [`CellId`] rather than by [`Position`].
 
-use std::{borrow::Cow, collections::HashMap, rc::Rc};
+mod edits;
+mod order;
+mod selection;
 
-/// Field names in their initial display order.
-pub const FIELDS: [&str; 15] = [
-    "File name",
-    "Title",
-    "Artist",
-    "Album",
-    "Album artist",
-    "Track",
-    "Disc",
-    "Year",
-    "Genre",
-    "Composer",
-    "Comment",
-    "Format",
-    "Duration",
-    "Bitrate",
-    "Folder",
-];
+use std::{borrow::Cow, rc::Rc};
+
+pub use self::selection::{Move, Range, Select};
+use self::{
+    edits::Edits,
+    order::{Natural, Order},
+    selection::{Selection, Size},
+};
+
+/// The stable identity of a record in a [`Source`], independent of display order.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RecordId(pub u32);
+
+/// The stable identity of a field in a [`Source`], independent of column order.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct FieldId(pub usize);
+
+/// The value of one field of one record.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct CellId {
+    /// The record holding the value.
+    pub record: RecordId,
+    /// The field of the record.
+    pub field: FieldId,
+}
 
 /// A zero-based location in display order.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct Cell {
+pub struct Position {
     /// Display row.
     pub row: u32,
     /// Display column.
     pub column: usize,
 }
 
+/// Original record values shown by a [`Grid`].
+///
+/// Record IDs run from zero below [`records`](Self::records) and field IDs from zero below
+/// [`fields`](Self::fields).
+pub trait Source {
+    /// Return the number of records.
+    fn records(&self) -> u32;
+
+    /// Return the number of fields.
+    fn fields(&self) -> usize;
+
+    /// Return the display title of a valid field.
+    fn title(&self, field: FieldId) -> Cow<'_, str>;
+
+    /// Return the original text of a valid record field.
+    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str>;
+}
+
+/// The sort applied to the display order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Extent {
-    Cells,
-    Rows,
-    Columns,
+pub struct Sort {
+    /// The display column whose field was sorted.
+    pub column: usize,
+    /// Whether the order is descending.
+    pub descending: bool,
+    /// Whether an edit to the sorted field may have left rows out of order.
+    ///
+    /// Rows stay in place after an edit, so a value being edited does not jump away.
+    pub stale: bool,
 }
 
-/// A cell rectangle or a span of whole rows or columns in display order.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Range {
-    first: Cell,
-    last: Cell,
-    extent: Extent,
+#[derive(Clone, Copy, Debug)]
+struct SortState {
+    field: FieldId,
+    descending: bool,
+    stale: bool,
 }
 
-impl Range {
-    fn between(a: Cell, b: Cell, extent: Extent) -> Self {
-        let mut first = Cell {
-            row: a.row.min(b.row),
-            column: a.column.min(b.column),
-        };
-        let mut last = Cell {
-            row: a.row.max(b.row),
-            column: a.column.max(b.column),
-        };
-        // Normalize the unused axis so identical whole-axis selections compare equal.
-        match extent {
-            Extent::Cells => {}
-            Extent::Rows => (first.column, last.column) = (0, 0),
-            Extent::Columns => (first.row, last.row) = (0, 0),
-        }
-        Self {
-            first,
-            last,
-            extent,
-        }
-    }
-
-    /// Whether a valid grid cell lies within the selection.
-    #[must_use]
-    pub fn contains(self, cell: Cell) -> bool {
-        (self.extent == Extent::Columns || (self.first.row..=self.last.row).contains(&cell.row))
-            && (self.extent == Extent::Rows
-                || (self.first.column..=self.last.column).contains(&cell.column))
-    }
-
-    fn bounds(self, rows: u32) -> (Cell, Cell) {
-        let mut last = self.last;
-        match self.extent {
-            Extent::Cells => {}
-            Extent::Rows => last.column = FIELDS.len() - 1,
-            Extent::Columns => last.row = rows - 1,
-        }
-        (self.first, last)
-    }
-}
-
-/// How a selection gesture combines with the current selection.
-#[derive(Clone, Copy)]
-pub enum Select {
-    /// Start a new selection.
-    Replace,
-    /// Keep other ranges and move the active edge.
-    Extend,
-    /// Preserve the active range and start another one.
-    Add,
-}
-
-/// Keyboard navigation commands independent of the windowing system.
-#[derive(Clone, Copy)]
-pub enum Move {
-    /// Move one row up.
-    Up,
-    /// Move one row down.
-    Down,
-    /// Move one column left.
-    Left,
-    /// Move one column right.
-    Right,
-    /// Move right, wrapping to the next row.
-    Tab,
-    /// Move left, wrapping to the previous row.
-    BackTab,
-    /// Move to the first column.
-    Home,
-    /// Move to the last column.
-    End,
-    /// Move to the first row in this column.
-    Top,
-    /// Move to the last row in this column.
-    Bottom,
-    /// Move to the first cell.
-    First,
-    /// Move to the last cell.
-    Last,
-    /// Move up by the number of visible rows.
-    PageUp(u32),
-    /// Move down by the number of visible rows.
-    PageDown(u32),
-}
-
-/// The view's selection and ordering, with lazily generated data and sparse edits.
+/// Records from a source in display order, with pending edits and a cell selection.
 pub struct Grid {
-    rows: u32,
-    row_order: Option<Vec<u32>>,
-    columns: [usize; FIELDS.len()],
-    sort: Option<(usize, bool)>,
-    edits: HashMap<Cell, Rc<str>>,
-    anchor: Cell,
-    cursor: Cell,
-    active: Range,
-    extra: Vec<Range>,
+    source: Box<dyn Source>,
+    columns: Vec<FieldId>,
+    order: Order,
+    sort: Option<SortState>,
+    edits: Edits,
+    selection: Selection,
 }
 
 impl Grid {
-    /// Construct a grid with at least one row.
+    /// Show every record and field of a source in its original order.
     #[must_use]
-    pub fn new(rows: u32) -> Self {
-        Self {
-            rows: rows.max(1),
-            row_order: None,
-            columns: std::array::from_fn(|i| i),
+    pub fn new(source: Box<dyn Source>) -> Self {
+        let columns = (0..source.fields()).map(FieldId).collect();
+        let mut grid = Self {
+            source,
+            columns,
+            order: Order::default(),
             sort: None,
-            edits: HashMap::new(),
-            anchor: Cell::default(),
-            cursor: Cell::default(),
-            active: Range::between(Cell::default(), Cell::default(), Extent::Cells),
-            extra: Vec::new(),
+            edits: Edits::default(),
+            selection: Selection::default(),
+        };
+        grid.selection = Selection::new(grid.size());
+        grid
+    }
+
+    /// Return the number of display rows.
+    #[must_use]
+    pub fn rows(&self) -> u32 {
+        self.source.records()
+    }
+
+    /// Return the number of display columns.
+    #[must_use]
+    pub fn columns(&self) -> usize {
+        self.columns.len()
+    }
+
+    fn size(&self) -> Size {
+        Size {
+            rows: self.rows(),
+            columns: self.columns(),
         }
     }
 
-    /// Return the number of data rows.
+    /// Return the focused position, or `None` when the grid has no cells.
     #[must_use]
-    pub fn rows(&self) -> u32 {
-        self.rows
+    pub fn cursor(&self) -> Option<Position> {
+        self.selection.cursor()
     }
 
-    /// Return the focused cell.
+    /// Return the currently actionable range, or `None` when the grid has no cells.
     #[must_use]
-    pub fn cursor(&self) -> Cell {
-        self.cursor
+    pub fn active_range(&self) -> Option<Range> {
+        self.selection.active_range()
     }
 
-    /// Return the currently actionable range.
+    /// Return whether a position is in any selected range.
     #[must_use]
-    pub fn active_range(&self) -> Range {
-        self.active
+    pub fn is_selected(&self, position: Position) -> bool {
+        self.selection.contains(position, self.size())
     }
 
-    /// Return whether a cell is in any selected range.
+    /// Return the field shown in a valid display column.
     #[must_use]
-    pub fn is_selected(&self, cell: Cell) -> bool {
-        cell.row < self.rows
-            && cell.column < FIELDS.len()
-            && (self.active.contains(cell) || self.extra.iter().any(|range| range.contains(cell)))
-    }
-
-    /// Return the field index of a valid display column.
-    #[must_use]
-    pub fn field(&self, column: usize) -> usize {
+    pub fn field(&self, column: usize) -> FieldId {
         self.columns[column]
     }
 
-    /// Return the displayed sort column and whether it is descending.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the sorted field is missing from the column order.
+    /// Return the display title of a valid field.
     #[must_use]
-    pub fn sort_order(&self) -> Option<(usize, bool)> {
-        self.sort.map(|(field, descending)| {
-            let column = self
-                .columns
-                .iter()
-                .position(|&id| id == field)
-                .expect("column order contains every field");
-            (column, descending)
+    pub fn title(&self, field: FieldId) -> Cow<'_, str> {
+        self.source.title(field)
+    }
+
+    /// Return the record and field at a valid display position.
+    #[must_use]
+    pub fn cell(&self, position: Position) -> CellId {
+        CellId {
+            record: self.order.record(position.row),
+            field: self.field(position.column),
+        }
+    }
+
+    /// Return where a cell is displayed, or `None` when its field has no column.
+    #[must_use]
+    pub fn position(&self, cell: CellId) -> Option<Position> {
+        let column = self.columns.iter().position(|&field| field == cell.field)?;
+        (cell.record.0 < self.rows()).then(|| Position {
+            row: self.order.row(cell.record),
+            column,
         })
     }
 
+    /// Return the current sort, or `None` when rows are in source order.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the sorted field has no column.
+    #[must_use]
+    pub fn sort(&self) -> Option<Sort> {
+        self.sort.map(|sort| Sort {
+            column: self
+                .columns
+                .iter()
+                .position(|&field| field == sort.field)
+                .expect("the sorted field keeps its column"),
+            descending: sort.descending,
+            stale: sort.stale,
+        })
+    }
+
+    /// Return the number of pending edits.
+    #[must_use]
+    pub fn pending_edits(&self) -> usize {
+        self.edits.len()
+    }
+
     /// Select a cell or extend the active range to it.
-    pub fn select(&mut self, cell: Cell, how: Select) {
-        let extent = if matches!(how, Select::Extend) {
-            self.active.extent
-        } else {
-            Extent::Cells
-        };
-        self.select_with_extent(cell, how, extent);
+    pub fn select(&mut self, position: Position, how: Select) {
+        self.selection.select(position, how, self.size());
     }
 
-    fn select_with_extent(&mut self, cell: Cell, how: Select, extent: Extent) {
-        let cell = Cell {
-            row: cell.row.min(self.rows - 1),
-            column: cell.column.min(FIELDS.len() - 1),
-        };
-        match how {
-            Select::Replace => self.extra.clear(),
-            Select::Add => {
-                if !self.extra.contains(&self.active) {
-                    self.extra.push(self.active);
-                }
-            }
-            Select::Extend => {}
-        }
-        if !matches!(how, Select::Extend) {
-            self.anchor = cell;
-        }
-        self.cursor = cell;
-        self.active = Range::between(self.anchor, cell, extent);
+    /// Select the whole row at a position.
+    pub fn select_row_at(&mut self, position: Position, how: Select) {
+        self.selection.select_rows(position, how, self.size());
     }
 
-    /// Select the whole row at a cell.
-    pub fn select_row_at(&mut self, cell: Cell, how: Select) {
-        self.select_with_extent(cell, how, Extent::Rows);
-    }
-
-    /// Select the whole column at a cell.
-    pub fn select_column_at(&mut self, cell: Cell, how: Select) {
-        self.select_with_extent(cell, how, Extent::Columns);
+    /// Select the whole column at a position.
+    pub fn select_column_at(&mut self, position: Position, how: Select) {
+        self.selection.select_columns(position, how, self.size());
     }
 
     /// Move the cursor, clamping to the grid on every edge.
     pub fn navigate(&mut self, movement: Move, how: Select) {
-        let Cell {
-            mut row,
-            mut column,
-        } = self.cursor;
-        let last = FIELDS.len() - 1;
-        match movement {
-            Move::Up => row = row.saturating_sub(1),
-            Move::Down => row += 1,
-            Move::Tab if column == last && row < self.rows - 1 => {
-                row += 1;
-                column = 0;
-            }
-            Move::Right | Move::Tab => column += 1,
-            Move::BackTab if column == 0 && row > 0 => {
-                row -= 1;
-                column = last;
-            }
-            Move::Left | Move::BackTab => column = column.saturating_sub(1),
-            Move::Home => column = 0,
-            Move::End => column = last,
-            Move::Top => row = 0,
-            Move::Bottom => row = self.rows - 1,
-            Move::First => (row, column) = (0, 0),
-            Move::Last => (row, column) = (self.rows - 1, last),
-            Move::PageUp(page) => row = row.saturating_sub(page),
-            Move::PageDown(page) => row = row.saturating_add(page),
-        }
-        self.select(Cell { row, column }, how);
+        self.selection.navigate(movement, how, self.size());
     }
 
-    /// Return the text of a valid display cell.
+    /// Return the current text of a valid display position.
     #[must_use]
-    pub fn text(&self, cell: Cell) -> Cow<'_, str> {
-        self.record_text(self.record(cell))
+    pub fn text(&self, position: Position) -> Cow<'_, str> {
+        self.value(self.cell(position))
     }
 
-    /// Replace the text of a valid display cell.
-    pub fn edit(&mut self, cell: Cell, value: &str) {
-        self.write(self.record(cell), Rc::from(value));
+    /// Return the current text of a valid cell, including any pending edit.
+    #[must_use]
+    pub fn value(&self, cell: CellId) -> Cow<'_, str> {
+        self.edits.get(cell).map_or_else(
+            || self.source.text(cell.record, cell.field),
+            |value| Cow::Borrowed(value),
+        )
+    }
+
+    /// Replace the text of a valid cell.
+    pub fn edit(&mut self, cell: CellId, value: &str) {
+        self.write(cell, Rc::from(value));
     }
 
     /// Copy the top row of the active range down, field by field.
     ///
-    /// Returns the number of cells visited below the source row.
+    /// Returns the number of cells written below the source row.
     pub fn fill_down(&mut self) -> u64 {
-        let (first, last) = self.active.bounds(self.rows);
-        let mut visited = 0;
-        if first.row == last.row {
-            return visited;
-        }
+        let Some(range) = self.active_range() else {
+            return 0;
+        };
+        let (first, last) = range.bounds(self.size());
+        let mut written = 0;
         for column in first.column..=last.column {
-            let source = self.record(Cell {
+            let source = self.cell(Position {
                 row: first.row,
                 column,
             });
-            let value =
-                self.edits.get(&source).cloned().unwrap_or_else(|| {
-                    Rc::from(synthetic_text(source.row, source.column).as_ref())
-                });
+            let value: Rc<str> = self.value(source).into();
             for row in first.row + 1..=last.row {
-                self.write(self.record(Cell { row, column }), Rc::clone(&value));
-                visited += 1;
+                self.write(self.cell(Position { row, column }), Rc::clone(&value));
+                written += 1;
             }
         }
-        visited
+        written
     }
 
     /// Move a display column to another valid position.
@@ -326,110 +270,69 @@ impl Grid {
     ///
     /// # Panics
     ///
-    /// Panics on an invalid position or if the column order loses the focused field.
+    /// Panics on an invalid position.
     pub fn move_column(&mut self, from: usize, to: usize) {
         if from == to {
             return;
         }
-        let focused_field = self.field(self.cursor.column);
+        let focused = self.cursor().map(|cursor| self.cell(cursor));
         if from < to {
             self.columns[from..=to].rotate_left(1);
         } else {
             self.columns[to..=from].rotate_right(1);
         }
-        let column = self
-            .columns
-            .iter()
-            .position(|&id| id == focused_field)
-            .expect("reordering retains the focused field");
-        self.select(
-            Cell {
-                row: self.cursor.row,
-                column,
-            },
-            Select::Replace,
-        );
+        self.focus(focused);
     }
 
-    /// Sort by the displayed text of a valid column, alternating direction.
+    /// Sort rows by the current text of a valid column.
     ///
-    /// Retain the focused record and start a fresh selection in the new display order.
-    ///
-    /// # Panics
-    ///
-    /// Panics on an invalid column or if sorting loses the focused record.
+    /// Sorting the column that is already sorted reverses the order, unless an edit has left it
+    /// stale; then it sorts again in the same direction. Retain the focused cell and start a fresh
+    /// selection in the new display order.
     pub fn sort_by_column(&mut self, column: usize) {
         let field = self.field(column);
-        let descending = self.sort == Some((field, false));
-        let focused = self.record(self.cursor).row;
-        let mut order: Vec<_> = (0..self.rows).collect();
-        let text = |&row: &u32| self.record_text(Cell { row, column: field });
-        // Stable sort preserves record ID order for ties in either direction.
+        let descending = match self.sort {
+            Some(sort) if sort.field == field && sort.stale => sort.descending,
+            Some(sort) if sort.field == field => !sort.descending,
+            _ => false,
+        };
+        let focused = self.cursor().map(|cursor| self.cell(cursor));
+        let mut records: Vec<_> = (0..self.rows()).map(RecordId).collect();
+        let text = |&record: &RecordId| Natural(self.value(CellId { record, field }));
+        // The stable sort keeps record order for equal values in either direction.
         if descending {
-            order.sort_by_cached_key(|row| std::cmp::Reverse(text(row)));
+            records.sort_by_cached_key(|record| std::cmp::Reverse(text(record)));
         } else {
-            order.sort_by_cached_key(text);
+            records.sort_by_cached_key(text);
         }
-        let row = order
-            .iter()
-            .zip(0..)
-            .find_map(|(&id, row)| (id == focused).then_some(row))
-            .expect("sorting retains every record");
-        self.row_order = Some(order);
-        self.sort = Some((field, descending));
-        self.select(
-            Cell {
-                row,
-                column: self.cursor.column,
-            },
-            Select::Replace,
-        );
+        self.order = Order::from_records(records);
+        self.sort = Some(SortState {
+            field,
+            descending,
+            stale: false,
+        });
+        self.focus(focused);
     }
 
-    fn record(&self, cell: Cell) -> Cell {
-        Cell {
-            row: self
-                .row_order
-                .as_ref()
-                .map_or(cell.row, |rows| rows[cell.row as usize]),
-            column: self.field(cell.column),
+    /// Select the current position of a cell, if any, as a fresh selection.
+    fn focus(&mut self, cell: Option<CellId>) {
+        if let Some(position) = cell.and_then(|cell| self.position(cell)) {
+            self.select(position, Select::Replace);
         }
     }
 
-    fn record_text(&self, cell: Cell) -> Cow<'_, str> {
-        self.edits.get(&cell).map_or_else(
-            || synthetic_text(cell.row, cell.column),
-            |value| Cow::Borrowed(value.as_ref()),
-        )
-    }
-
-    fn write(&mut self, cell: Cell, value: Rc<str>) {
-        if value.as_ref() == synthetic_text(cell.row, cell.column) {
-            self.edits.remove(&cell);
-        } else {
-            self.edits.insert(cell, value);
+    fn write(&mut self, cell: CellId, value: Rc<str>) {
+        let sorted = self
+            .sort
+            .is_some_and(|sort| sort.field == cell.field && !sort.stale);
+        if sorted
+            && *value != *self.value(cell)
+            && let Some(sort) = &mut self.sort
+        {
+            sort.stale = true;
         }
-    }
-}
-
-/// Generate one original cell value from its stable record and field indices.
-#[must_use]
-pub fn synthetic_text(row: u32, field: usize) -> Cow<'static, str> {
-    let n = u64::from(row) + 1;
-    match field {
-        0 => format!("track-{n:06}.flac").into(),
-        1 => format!("Track {n:06}").into(),
-        2 | 4 => format!("Artist {:03}", n % 400).into(),
-        3 => format!("Album {:04}", n % 2000).into(),
-        5 => format!("{:02}", (n - 1) % 12 + 1).into(),
-        6 => "01".into(),
-        7 => (1980 + n % 47).to_string().into(),
-        8 => ["Ambient", "Classical", "Electronic", "Jazz", "Rock"][row as usize % 5].into(),
-        9 | 10 => "".into(),
-        11 => "FLAC".into(),
-        12 => format!("{}:{:02}", 2 + n % 5, n % 60).into(),
-        13 => format!("{} kbps", 850 + n % 151).into(),
-        _ => format!("Music / {:03}", n % 400).into(),
+        let original = self.source.text(cell.record, cell.field);
+        self.edits.set(cell, value, &original);
     }
 }
 
