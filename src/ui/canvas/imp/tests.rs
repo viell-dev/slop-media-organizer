@@ -18,20 +18,22 @@ fn gtk_smoke() {
     let layout = crate::ui::build(synthetic(50_000));
     let viewport = layout
         .first_child()
-        .and_downcast::<gtk::Grid>()
+        .and_downcast::<gtk::ScrolledWindow>()
         .expect("viewport");
-    let canvas = viewport
-        .child_at(0, 0)
-        .and_downcast::<Widget>()
-        .expect("canvas");
+    let canvas = viewport.child().and_downcast::<Widget>().expect("canvas");
     let toolbar = layout.last_child().expect("toolbar");
     let fill = toolbar
         .first_child()
         .and_downcast::<gtk::Button>()
         .expect("Fill Down button");
+    let size = if std::env::var_os("GRID_SMOKE_LARGE").is_some() {
+        (1500, 1000)
+    } else {
+        (1180, 720)
+    };
     let window = gtk::Window::builder()
-        .default_width(1180)
-        .default_height(720)
+        .default_width(size.0)
+        .default_height(size.1)
         .child(&layout)
         .build();
     let paint = canvas.imp().track_paint();
@@ -55,10 +57,17 @@ fn gtk_smoke() {
     click_selection(&canvas);
     keyboard_navigation(&canvas);
 
+    let drag = controller::<gtk::GestureDrag>(&canvas);
+    let edge = f64::from(GUTTER + DEFAULT_WIDTH - 2);
+    drag.emit_by_name::<()>("drag-begin", &[&edge, &10.0f64]);
+    drag.emit_by_name::<()>("drag-update", &[&50.0f64, &0.0f64]);
+    drag.emit_by_name::<()>("drag-end", &[&50.0f64, &0.0f64]);
     assert_eq!(
-        canvas.imp().resize_handle(GUTTER + DEFAULT_WIDTH - 2, 10),
-        Some((FieldId(0), DEFAULT_WIDTH))
+        canvas.imp().widths.borrow().get(&FieldId(0)),
+        Some(&(DEFAULT_WIDTH + 50))
     );
+
+    scroll_and_clip(&viewport, &canvas);
     canvas
         .activate_action("grid.move-column-right", None)
         .unwrap();
@@ -69,7 +78,12 @@ fn gtk_smoke() {
 
     key(&canvas, gdk::Key::End, gdk::ModifierType::CONTROL_MASK);
     wait_for(|| paint.get().0 > 49_900);
-    assert!((1..450).contains(&paint.get().1));
+    let body_width = (canvas.width() - GUTTER).max(0);
+    let body_height = (canvas.height() - HEADER_HEIGHT).max(0);
+    let max_columns =
+        usize::try_from(((body_width + super::MIN_WIDTH - 1) / super::MIN_WIDTH) + 1).unwrap();
+    let max_rows = usize::try_from(((body_height + ROW_HEIGHT - 1) / ROW_HEIGHT) + 1).unwrap();
+    assert!((1..=max_columns * max_rows).contains(&paint.get().1));
     assert_eq!(
         canvas.imp().grid().borrow().cursor(),
         Some(cell(49_999, 14))
@@ -84,8 +98,8 @@ fn empty_grid() {
     let layout = crate::ui::build(synthetic(0));
     let canvas = layout
         .first_child()
-        .and_downcast::<gtk::Grid>()
-        .and_then(|viewport| viewport.child_at(0, 0))
+        .and_downcast::<gtk::ScrolledWindow>()
+        .and_then(|viewport| viewport.child())
         .and_downcast::<Widget>()
         .expect("canvas");
     let window = gtk::Window::builder()
@@ -103,7 +117,7 @@ fn empty_grid() {
         (Key::Escape, Mod::empty()),
     ] {
         assert_eq!(
-            canvas.imp().handle_grid_key(key, modifiers),
+            grid_key(&canvas, key, modifiers),
             glib::Propagation::Proceed
         );
     }
@@ -244,14 +258,10 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
 fn click_selection(canvas: &Widget) {
     let second_column = GUTTER + DEFAULT_WIDTH + 10;
     let third_row = HEADER_HEIGHT + 2 * ROW_HEIGHT + 10;
-    assert!(
-        canvas
-            .imp()
-            .select_hit(second_column, third_row, Select::Replace)
-    );
+    click(canvas, 1, second_column, third_row);
     assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(2, 1)));
 
-    assert!(!canvas.imp().select_hit(10, third_row, Select::Replace));
+    click(canvas, 1, 10, third_row);
     assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
     assert!(!canvas.imp().grid().borrow().is_selected(cell(3, 14)));
 
@@ -300,9 +310,13 @@ fn keyboard_navigation(canvas: &Widget) {
 fn edit(canvas: &Widget) -> gtk::Entry {
     canvas.activate_action("grid.edit", None).unwrap();
     let entry = canvas
-        .first_child()
-        .and_downcast::<gtk::Entry>()
-        .expect("native editor");
+        .imp()
+        .editor
+        .borrow()
+        .as_ref()
+        .expect("native editor")
+        .entry
+        .clone();
     let root = canvas.root().expect("mapped canvas root");
     wait_for(|| {
         entry.width() > 0
@@ -319,22 +333,86 @@ fn assert_finished(canvas: &Widget, cell: Position, text: &str) {
 }
 
 fn editor_key(entry: &gtk::Entry, key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
-    let controllers = entry.observe_controllers();
-    let keys = (0..controllers.n_items())
-        .find_map(|index| {
+    controller::<gtk::EventControllerKey>(entry)
+        .emit_by_name("key-pressed", &[&key, &0u32, &modifiers])
+}
+
+fn controller<T: IsA<glib::Object>>(widget: &impl IsA<gtk::Widget>) -> T {
+    let controllers = widget.observe_controllers();
+    (0..controllers.n_items())
+        .find_map(|index| controllers.item(index).and_downcast())
+        .expect("widget controller")
+}
+
+fn grid_key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
+    let handled: bool = controller::<gtk::EventControllerKey>(canvas)
+        .emit_by_name("key-pressed", &[&key, &0u32, &modifiers]);
+    handled.into()
+}
+
+fn click(canvas: &Widget, count: i32, x: i32, y: i32) {
+    controller::<gtk::GestureClick>(canvas)
+        .emit_by_name::<()>("pressed", &[&count, &f64::from(x), &f64::from(y)]);
+}
+
+fn scroll_and_clip(viewport: &gtk::ScrolledWindow, canvas: &Widget) {
+    let horizontal = viewport.hadjustment();
+    let vertical = viewport.vadjustment();
+    assert_eq!(canvas.hadjustment().as_ref(), Some(&horizontal));
+    assert_eq!(canvas.vadjustment().as_ref(), Some(&vertical));
+    let controllers = viewport.observe_controllers();
+    let scroll = (0..controllers.n_items())
+        .filter_map(|index| {
             controllers
                 .item(index)
-                .and_downcast::<gtk::EventControllerKey>()
+                .and_downcast::<gtk::EventControllerScroll>()
         })
-        .expect("editor key controller");
-    keys.emit_by_name("key-pressed", &[&key, &0u32, &modifiers])
+        .find(|scroll| scroll.propagation_phase() == gtk::PropagationPhase::Bubble)
+        .expect("scrolled window bubble-phase scroll controller");
+    scroll.emit_by_name::<bool>("scroll", &[&0.0f64, &1.0f64]);
+    wait_for(|| vertical.value() > 0.0);
+    vertical.set_value(0.0);
+
+    let cursor = canvas.imp().grid().borrow().cursor();
+    click(canvas, 2, GUTTER + 10, HEADER_HEIGHT + 10);
+    let entry = canvas
+        .imp()
+        .editor
+        .borrow()
+        .as_ref()
+        .expect("double-click opened editor")
+        .entry
+        .clone();
+    entry.set_text("Discarded after scrolling");
+    horizontal.set_value(20.0);
+    vertical.set_value(12.0);
+    let picks_editor = |x, y| {
+        canvas
+            .pick(f64::from(x), f64::from(y), gtk::PickFlags::DEFAULT)
+            .is_some_and(|widget| widget == entry || widget.is_ancestor(&entry))
+    };
+    wait_for(|| {
+        picks_editor(GUTTER + 20, HEADER_HEIGHT + 8)
+            && !picks_editor(GUTTER - 5, HEADER_HEIGHT + 8)
+            && !picks_editor(GUTTER + 20, HEADER_HEIGHT - 5)
+    });
+    assert!(editor_key(
+        &entry,
+        gdk::Key::Escape,
+        gdk::ModifierType::empty()
+    ));
+    assert_finished(canvas, cell(0, 0), "track-000001.flac");
+    horizontal.set_value(0.0);
+    vertical.set_value(0.0);
+    canvas
+        .imp()
+        .grid()
+        .borrow_mut()
+        .select(cursor.unwrap(), Select::Replace);
 }
 
 fn key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) {
-    assert_eq!(
-        canvas.imp().handle_grid_key(key, modifiers),
-        glib::Propagation::Stop
-    );
+    assert_eq!(grid_key(canvas, key, modifiers), glib::Propagation::Stop);
 }
 
 const fn cell(row: u32, column: usize) -> Position {
@@ -365,4 +443,10 @@ fn viewport_work_is_bounded_even_near_the_end() {
         visible_rows(ROW_HEIGHT * 50 + 1, ROW_HEIGHT * 3, 500_000),
         50..54
     );
+}
+
+#[test]
+#[should_panic(expected = "grid supports up to 1000000 rows")]
+fn rejects_row_count_above_widget_limit() {
+    Widget::new(synthetic(crate::ui::MAX_ROWS + 1));
 }

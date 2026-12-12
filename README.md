@@ -42,11 +42,13 @@ Press F2 or Enter, or double-click a cell, to edit it. Enter commits the edit,
 Escape cancels it, and Tab or Shift+Tab commits and moves to the next or previous
 cell. Clicking elsewhere or moving focus out of the editor also commits. Ctrl+D or
 **Fill Down** copies the top row of the active range into the rows below it. Drag
-the right edge of a column heading to resize it. The buttons move the current column
-left or right and sort by its displayed text. Sorting compares numbers by value and
-ignores case, so `9` sorts before `10`. Press **Sort Column** again to reverse the
-order. Rows stay in place when an edit changes the sorted column, and its heading
-shows a hollow arrow until **Sort Column** sorts again in the same direction. The
+the right edge of a column heading to resize it. Scroll with the mouse wheel,
+touchpad, touchscreen, or scrollbars. The headings and row numbers stay fixed.
+The buttons move the current column left or right and sort by its displayed text.
+Sorting compares numbers by value and ignores case, so `9` sorts before `10`.
+Press **Sort Column** again to reverse the order. Rows stay in place when an edit
+changes the sorted column, and its heading shows a hollow arrow until **Sort
+Column** sorts again in the same direction. The
 grid exposes a named table region and a native editor to assistive technology. Cell
 contents and selection are drawn and have no corresponding accessible objects.
 
@@ -65,16 +67,6 @@ on a GTK display using the same Cargo command without `xvfb-run -a`:
 ```sh
 GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
   --bin slop-media-organizer gtk_smoke -- --ignored
-```
-
-To compare the custom grid and `GtkColumnView`, run both benchmarks on the same
-display. Each scrolls a fixed-size window for 180 frame-clock ticks and reports
-frame intervals, process memory, and the number of cells painted or label
-widgets retained.
-
-```sh
-cargo run --release --locked -- --benchmark snapshot
-cargo run --release --locked -- --benchmark column-view
 ```
 
 CI checks the prototype on Linux, the only target platform for now, with Rust and
