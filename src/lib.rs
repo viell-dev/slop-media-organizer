@@ -1,3 +1,4 @@
-//! Display-independent state and commands for the spreadsheet prototype.
+//! Display-independent state and data for the tag editor.
 
 pub mod grid;
+pub mod synthetic;

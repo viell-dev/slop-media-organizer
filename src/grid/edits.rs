@@ -1,0 +1,33 @@
+//! Pending values that differ from the data source.
+
+use std::{collections::HashMap, rc::Rc};
+
+use super::CellId;
+
+/// A sparse overlay of edited values keyed by record and field.
+///
+/// The overlay holds only values that differ from the original, so restoring an original value
+/// releases its entry. It holds no display state, which lets undo snapshot it on its own.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Edits {
+    values: HashMap<CellId, Rc<str>>,
+}
+
+impl Edits {
+    pub fn get(&self, cell: CellId) -> Option<&Rc<str>> {
+        self.values.get(&cell)
+    }
+
+    /// Store a value, or release the entry when the value equals the original.
+    pub fn set(&mut self, cell: CellId, value: Rc<str>, original: &str) {
+        if *value == *original {
+            self.values.remove(&cell);
+        } else {
+            self.values.insert(cell, value);
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+}

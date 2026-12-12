@@ -5,6 +5,7 @@ mod ui;
 use std::{cell::Cell, process::ExitCode, rc::Rc};
 
 use gtk::prelude::*;
+use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
 use ui::Benchmark;
 
 const DEFAULT_ROWS: u32 = 50_000;
@@ -13,8 +14,8 @@ const MAX_ROWS: u32 = 1_000_000;
 fn main() -> ExitCode {
     let rows = match std::env::var("GRID_ROWS") {
         Ok(value) => {
-            let Ok(rows @ 1..=MAX_ROWS) = value.parse::<u32>() else {
-                eprintln!("GRID_ROWS must be an integer from 1 to {MAX_ROWS}");
+            let Ok(rows @ 0..=MAX_ROWS) = value.parse::<u32>() else {
+                eprintln!("GRID_ROWS must be an integer from 0 to {MAX_ROWS}");
                 return ExitCode::FAILURE;
             };
             rows
@@ -54,7 +55,7 @@ fn main() -> ExitCode {
                     .title("Media Organizer — Tag Grid")
                     .default_width(1180)
                     .default_height(720)
-                    .child(&ui::build(rows))
+                    .child(&ui::build(Grid::new(Box::new(Synthetic::new(rows)))))
                     .build();
                 window.present();
             }

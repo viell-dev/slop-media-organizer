@@ -1,7 +1,10 @@
 use std::time::{Duration, Instant};
 
 use gtk::{gdk, glib, prelude::*};
-use slop_media_organizer::grid::{Cell, Select};
+use slop_media_organizer::{
+    grid::{FieldId, Grid, Position, Select},
+    synthetic::Synthetic,
+};
 
 use super::{DEFAULT_WIDTH, GUTTER, HEADER_HEIGHT, ROW_HEIGHT, Widget, visible_rows};
 
@@ -9,7 +12,8 @@ use super::{DEFAULT_WIDTH, GUTTER, HEADER_HEIGHT, ROW_HEIGHT, Widget, visible_ro
 #[ignore = "requires a GTK display"]
 fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
-    let layout = crate::ui::build(50_000);
+    empty_grid();
+    let layout = crate::ui::build(synthetic(50_000));
     let viewport = layout
         .first_child()
         .and_downcast::<gtk::Grid>()
@@ -51,20 +55,73 @@ fn gtk_smoke() {
 
     assert_eq!(
         canvas.resize_handle(GUTTER + DEFAULT_WIDTH - 2, 10),
-        Some((0, DEFAULT_WIDTH))
+        Some((FieldId(0), DEFAULT_WIDTH))
     );
     canvas
         .activate_action("grid.move-column-right", None)
         .unwrap();
-    assert_eq!(canvas.grid().borrow().field(2), 1);
+    assert_eq!(canvas.grid().borrow().field(2), FieldId(1));
     canvas.activate_action("grid.sort-column", None).unwrap();
-    assert_eq!(canvas.grid().borrow().sort_order(), Some((2, false)));
+    let sort = canvas.grid().borrow().sort().expect("sorted column");
+    assert_eq!((sort.column, sort.descending), (2, false));
 
     key(&canvas, gdk::Key::End, gdk::ModifierType::CONTROL_MASK);
     wait_for(|| paint.get().0 > 49_900);
     assert!((1..450).contains(&paint.get().1));
-    assert_eq!(canvas.grid().borrow().cursor(), cell(49_999, 14));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(49_999, 14)));
     window.close();
+}
+
+/// An empty grid draws its headings and lets keys and commands pass without a cursor.
+fn empty_grid() {
+    use gdk::{Key, ModifierType as Mod};
+
+    let layout = crate::ui::build(synthetic(0));
+    let canvas = layout
+        .first_child()
+        .and_downcast::<gtk::Grid>()
+        .and_then(|viewport| viewport.child_at(0, 0))
+        .and_downcast::<Widget>()
+        .expect("canvas");
+    let window = gtk::Window::builder()
+        .default_width(640)
+        .default_height(240)
+        .child(&layout)
+        .build();
+    let paint = canvas.track_paint();
+    window.present();
+    wait_for(|| canvas.is_drawable() && canvas.height() > 0);
+    for (key, modifiers) in [
+        (Key::Down, Mod::empty()),
+        (Key::Tab, Mod::empty()),
+        (Key::space, Mod::SHIFT_MASK),
+        (Key::Escape, Mod::empty()),
+    ] {
+        assert_eq!(
+            canvas.handle_grid_key(key, modifiers),
+            glib::Propagation::Proceed
+        );
+    }
+    for action in [
+        "grid.edit",
+        "grid.fill-down",
+        "grid.sort-column",
+        "grid.move-column-right",
+    ] {
+        canvas.activate_action(action, None).unwrap();
+    }
+    canvas.press(1, 10.0, f64::from(HEADER_HEIGHT + 10), Mod::empty());
+    canvas.press(2, f64::from(GUTTER + 10), 10.0, Mod::empty());
+    assert!(canvas.first_child().is_none(), "no editor without cells");
+    assert_eq!(canvas.grid().borrow().cursor(), None);
+    paint.set((u32::MAX, usize::MAX));
+    canvas.queue_draw();
+    wait_for(|| paint.get() == (0, 0));
+    window.close();
+}
+
+fn synthetic(rows: u32) -> Grid {
+    Grid::new(Box::new(Synthetic::new(rows)))
 }
 
 fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
@@ -87,13 +144,13 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
     entry.set_text("Tab commit");
     assert!(editor_key(&entry, Key::Tab, Mod::empty()));
     assert_finished(canvas, cell(0, 1), "Tab commit");
-    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 2));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(0, 2)));
 
     let entry = edit(canvas);
     entry.set_text("BackTab commit");
     assert!(editor_key(&entry, Key::ISO_Left_Tab, Mod::SHIFT_MASK));
     assert_finished(canvas, cell(0, 2), "BackTab commit");
-    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 1));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(0, 1)));
 
     let entry = edit(canvas);
     entry.set_text("Focus leave commit");
@@ -139,7 +196,7 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
         Mod::empty(),
     );
     assert_finished(canvas, cell(0, 1), "Click commit");
-    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 2));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(0, 2)));
 
     let grid_focused = || gtk::prelude::RootExt::focus(window) == Some(canvas.clone().upcast());
     let entry = edit(canvas);
@@ -174,7 +231,7 @@ fn click_selection(canvas: &Widget) {
     let second_column = GUTTER + DEFAULT_WIDTH + 10;
     let third_row = HEADER_HEIGHT + 2 * ROW_HEIGHT + 10;
     assert!(canvas.select_hit(second_column, third_row, Select::Replace));
-    assert_eq!(canvas.grid().borrow().cursor(), cell(2, 1));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(2, 1)));
 
     assert!(!canvas.select_hit(10, third_row, Select::Replace));
     assert!(canvas.grid().borrow().is_selected(cell(2, 14)));
@@ -186,7 +243,7 @@ fn click_selection(canvas: &Widget) {
     assert!(!canvas.grid().borrow().is_selected(cell(49_999, 14)));
 
     assert!(!canvas.select_hit(10, 10, Select::Replace));
-    assert_eq!(canvas.grid().borrow().cursor(), cell(2, 1));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(2, 1)));
 }
 
 fn keyboard_navigation(canvas: &Widget) {
@@ -201,16 +258,16 @@ fn keyboard_navigation(canvas: &Widget) {
         glib::Propagation::Proceed
     );
     key(canvas, Key::Down, Mod::CONTROL_MASK);
-    assert_eq!(canvas.grid().borrow().cursor(), cell(49_999, 1));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(49_999, 1)));
     assert!(!canvas.grid().borrow().is_selected(cell(2, 1)));
     key(canvas, Key::Up, Mod::CONTROL_MASK | Mod::SHIFT_MASK);
-    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 1));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(0, 1)));
     assert!(canvas.grid().borrow().is_selected(cell(25_000, 1)));
     assert!(!canvas.grid().borrow().is_selected(cell(25_000, 0)));
     key(canvas, Key::Right, Mod::CONTROL_MASK);
-    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 14));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(0, 14)));
     key(canvas, Key::Left, Mod::CONTROL_MASK);
-    assert_eq!(canvas.grid().borrow().cursor(), cell(0, 0));
+    assert_eq!(canvas.grid().borrow().cursor(), Some(cell(0, 0)));
 
     key(canvas, Key::Down, Mod::SHIFT_MASK);
     key(canvas, Key::space, Mod::SHIFT_MASK);
@@ -236,7 +293,7 @@ fn edit(canvas: &Widget) -> gtk::Entry {
     entry
 }
 
-fn assert_finished(canvas: &Widget, cell: Cell, text: &str) {
+fn assert_finished(canvas: &Widget, cell: Position, text: &str) {
     assert!(canvas.first_child().is_none(), "editor must be removed");
     assert_eq!(canvas.grid().borrow().text(cell), text);
 }
@@ -260,8 +317,8 @@ fn key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) {
     );
 }
 
-const fn cell(row: u32, column: usize) -> Cell {
-    Cell { row, column }
+const fn cell(row: u32, column: usize) -> Position {
+    Position { row, column }
 }
 
 fn wait_for(condition: impl Fn() -> bool) {

@@ -4,11 +4,12 @@ mod canvas;
 pub(crate) use benchmark::{Benchmark, run as run_benchmark};
 
 use gtk::{gio, glib, prelude::*};
+use slop_media_organizer::grid::Grid;
 
 use self::canvas::Canvas;
 
-pub(crate) fn build(rows: u32) -> gtk::Box {
-    let (body, canvas) = viewport(rows);
+pub(crate) fn build(grid: Grid) -> gtk::Box {
+    let (body, canvas) = viewport(grid);
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     controls.set_margin_top(6);
     controls.set_margin_bottom(6);
@@ -55,8 +56,8 @@ pub(crate) fn build(rows: u32) -> gtk::Box {
     layout
 }
 
-fn viewport(rows: u32) -> (gtk::Grid, Canvas) {
-    let canvas = Canvas::new(rows);
+fn viewport(grid: Grid) -> (gtk::Grid, Canvas) {
+    let canvas = Canvas::new(grid);
     let horizontal = gtk::Scrollbar::new(
         gtk::Orientation::Horizontal,
         Some(canvas.horizontal_adjustment()),

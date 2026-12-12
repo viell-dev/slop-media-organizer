@@ -1,151 +1,355 @@
 use super::*;
+use crate::synthetic::Synthetic;
 
-const fn cell(row: u32, column: usize) -> Cell {
-    Cell { row, column }
+const fn at(row: u32, column: usize) -> Position {
+    Position { row, column }
+}
+
+fn synthetic(records: u32) -> Grid {
+    Grid::new(Box::new(Synthetic::new(records)))
+}
+
+/// A small source with one field per column of literal text.
+struct Table(Vec<Vec<&'static str>>);
+
+impl Source for Table {
+    fn records(&self) -> u32 {
+        u32::try_from(self.0.len()).unwrap()
+    }
+
+    fn fields(&self) -> usize {
+        self.0.first().map_or(0, Vec::len)
+    }
+
+    fn title(&self, field: FieldId) -> Cow<'_, str> {
+        format!("Field {}", field.0).into()
+    }
+
+    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+        self.0[record.0 as usize][field.0].into()
+    }
+}
+
+fn table(rows: &[&[&'static str]]) -> Grid {
+    Grid::new(Box::new(Table(
+        rows.iter().map(|row| row.to_vec()).collect(),
+    )))
+}
+
+fn column(grid: &Grid, column: usize) -> Vec<String> {
+    (0..grid.rows())
+        .map(|row| grid.text(at(row, column)).into_owned())
+        .collect()
 }
 
 #[test]
 fn keyboard_wraps_and_clamps_at_edges() {
-    let mut grid = Grid::new(50_000);
+    let mut grid = synthetic(50_000);
     grid.navigate(Move::End, Select::Replace);
-    assert_eq!(grid.cursor(), cell(0, 14));
+    assert_eq!(grid.cursor(), Some(at(0, 14)));
     grid.navigate(Move::Tab, Select::Replace);
-    assert_eq!(grid.cursor(), cell(1, 0));
+    assert_eq!(grid.cursor(), Some(at(1, 0)));
     grid.navigate(Move::BackTab, Select::Replace);
-    assert_eq!(grid.cursor(), cell(0, 14));
+    assert_eq!(grid.cursor(), Some(at(0, 14)));
     grid.navigate(Move::PageDown(24), Select::Replace);
-    assert_eq!(grid.cursor(), cell(24, 14));
+    assert_eq!(grid.cursor(), Some(at(24, 14)));
     grid.navigate(Move::PageUp(100), Select::Replace);
-    assert_eq!(grid.cursor(), cell(0, 14));
+    assert_eq!(grid.cursor(), Some(at(0, 14)));
     grid.navigate(Move::Last, Select::Replace);
     grid.navigate(Move::Tab, Select::Replace);
-    assert_eq!(grid.cursor(), cell(49_999, 14));
+    assert_eq!(grid.cursor(), Some(at(49_999, 14)));
+    grid.navigate(Move::PageDown(u32::MAX), Select::Replace);
+    assert_eq!(grid.cursor(), Some(at(49_999, 14)));
     grid.navigate(Move::First, Select::Replace);
     grid.navigate(Move::BackTab, Select::Replace);
-    assert_eq!(grid.cursor(), cell(0, 0));
+    assert_eq!(grid.cursor(), Some(at(0, 0)));
 }
 
 #[test]
 fn extending_backward_keeps_additive_ranges() {
-    let mut grid = Grid::new(8);
-    grid.select(cell(7, 7), Select::Replace);
-    grid.select(cell(5, 5), Select::Add);
+    let mut grid = synthetic(8);
+    grid.select(at(7, 7), Select::Replace);
+    grid.select(at(5, 5), Select::Add);
     grid.navigate(Move::Up, Select::Extend);
     grid.navigate(Move::Left, Select::Extend);
-    assert_eq!(
-        grid.active_range(),
-        Range::between(cell(4, 4), cell(5, 5), Extent::Cells)
-    );
-    assert!(grid.is_selected(cell(7, 7)));
-    assert!(!grid.is_selected(cell(6, 6)));
-    grid.select(cell(0, 0), Select::Replace);
-    assert!(!grid.is_selected(cell(7, 7)));
+    let (first, last) = grid.active_range().unwrap().bounds(grid.size());
+    assert_eq!((first, last), (at(4, 4), at(5, 5)));
+    assert!(grid.is_selected(at(7, 7)));
+    assert!(!grid.is_selected(at(6, 6)));
+    grid.select(at(0, 0), Select::Replace);
+    assert!(!grid.is_selected(at(7, 7)));
 }
 
 #[test]
 fn entire_rows_and_columns_are_ranges() {
-    let mut grid = Grid::new(50_000);
-    grid.select(cell(5, 2), Select::Replace);
-    grid.select_row_at(grid.cursor(), Select::Replace);
-    assert!(grid.is_selected(cell(5, 14)));
-    grid.select_column_at(grid.cursor(), Select::Add);
-    assert!(grid.is_selected(cell(49_999, 2)));
-    assert!(grid.is_selected(cell(5, 14)));
-    assert!(!grid.is_selected(cell(49_999, 14)));
+    let mut grid = synthetic(50_000);
+    grid.select(at(5, 2), Select::Replace);
+    grid.select_row_at(at(5, 2), Select::Replace);
+    assert!(grid.is_selected(at(5, 14)));
+    grid.select_column_at(at(5, 2), Select::Add);
+    assert!(grid.is_selected(at(49_999, 2)));
+    assert!(grid.is_selected(at(5, 14)));
+    assert!(!grid.is_selected(at(49_999, 14)));
 }
 
 #[test]
 fn fill_down_uses_each_column_and_leaves_other_ranges_alone() {
-    let mut grid = Grid::new(5);
-    grid.edit(cell(1, 1), "Source");
-    grid.edit(cell(1, 2), "");
-    grid.select(cell(4, 1), Select::Replace);
-    grid.select(cell(3, 2), Select::Add);
-    grid.select(cell(1, 1), Select::Extend);
+    let mut grid = synthetic(5);
+    grid.edit(grid.cell(at(1, 1)), "Source");
+    grid.edit(grid.cell(at(1, 2)), "");
+    grid.select(at(4, 1), Select::Replace);
+    grid.select(at(3, 2), Select::Add);
+    grid.select(at(1, 1), Select::Extend);
     assert_eq!(grid.fill_down(), 4);
-    assert_eq!(grid.text(cell(2, 1)), "Source");
-    assert_eq!(grid.text(cell(3, 2)), "");
-    assert_eq!(grid.text(cell(4, 1)), "Track 000005");
-    assert_eq!(grid.text(cell(2, 0)), "track-000003.flac");
+    assert_eq!(grid.text(at(2, 1)), "Source");
+    assert_eq!(grid.text(at(3, 2)), "");
+    assert_eq!(grid.text(at(4, 1)), "Track 000005");
+    assert_eq!(grid.text(at(2, 0)), "track-000003.flac");
 }
 
 #[test]
 fn sort_and_reorder_keep_edits_attached_to_record_and_field() {
-    let mut grid = Grid::new(3);
-    grid.edit(cell(1, 1), "AAA");
-    grid.select(cell(1, 1), Select::Replace);
+    let mut grid = synthetic(3);
+    let edited = grid.cell(at(1, 1));
+    grid.edit(edited, "AAA");
+    grid.select(at(1, 1), Select::Replace);
     grid.sort_by_column(1);
-    assert_eq!(grid.cursor(), cell(0, 1));
-    assert_eq!(grid.text(cell(0, 1)), "AAA");
+    assert_eq!(grid.cursor(), Some(at(0, 1)));
+    assert_eq!(grid.position(edited), Some(at(0, 1)));
+    assert_eq!(grid.text(at(0, 1)), "AAA");
     grid.move_column(1, 3);
-    assert_eq!(grid.cursor(), cell(0, 3));
-    assert_eq!(grid.sort_order(), Some((3, false)));
+    assert_eq!(grid.cursor(), Some(at(0, 3)));
+    assert_eq!(grid.position(edited), Some(at(0, 3)));
+    assert_eq!(grid.sort().map(|sort| sort.column), Some(3));
     grid.sort_by_column(3);
-    assert_eq!(grid.sort_order(), Some((3, true)));
-    assert_eq!(grid.text(cell(2, 3)), "AAA");
-    assert_eq!(grid.text(cell(2, 0)), "track-000002.flac");
+    assert!(grid.sort().unwrap().descending);
+    assert_eq!(grid.position(edited), Some(at(2, 3)));
+    assert_eq!(grid.value(edited), "AAA");
+    assert_eq!(grid.text(at(2, 0)), "track-000002.flac");
+}
+
+#[test]
+fn cell_identity_survives_column_moves_without_a_sort() {
+    let mut grid = synthetic(4);
+    let cell = grid.cell(at(2, 5));
+    assert_eq!(
+        cell,
+        CellId {
+            record: RecordId(2),
+            field: FieldId(5),
+        }
+    );
+    grid.move_column(5, 0);
+    assert_eq!(grid.position(cell), Some(at(2, 0)));
+    assert_eq!(grid.cell(at(2, 0)), cell);
+    assert_eq!(
+        grid.position(CellId {
+            record: RecordId(4),
+            ..cell
+        }),
+        None
+    );
 }
 
 #[test]
 fn restoring_original_value_releases_sparse_edit() {
-    let mut grid = Grid::new(50_000);
-    assert!(grid.row_order.is_none() && grid.edits.is_empty());
-    grid.edit(cell(49_999, 1), "Edited");
-    grid.edit(cell(49_999, 1), "Track 050000");
-    assert!(grid.edits.is_empty());
+    let mut grid = synthetic(50_000);
+    let cell = grid.cell(at(49_999, 1));
+    grid.edit(cell, "Edited");
+    assert_eq!(grid.pending_edits(), 1);
+    grid.edit(cell, "Track 050000");
+    assert_eq!(grid.pending_edits(), 0);
 }
 
 #[test]
 fn extending_rows_keeps_the_whole_width() {
-    let mut grid = Grid::new(8);
-    grid.select(cell(3, 5), Select::Replace);
-    grid.select_row_at(grid.cursor(), Select::Extend);
+    let mut grid = synthetic(8);
+    grid.select(at(3, 5), Select::Replace);
+    grid.select_row_at(at(3, 5), Select::Extend);
     grid.navigate(Move::Down, Select::Extend);
-    assert!(grid.is_selected(cell(3, 0)));
-    assert!(grid.is_selected(cell(4, 14)));
-    assert!(!grid.is_selected(cell(5, 5)));
+    assert!(grid.is_selected(at(3, 0)));
+    assert!(grid.is_selected(at(4, 14)));
+    assert!(!grid.is_selected(at(5, 5)));
 }
 
 #[test]
 fn row_shortcut_expands_an_existing_multi_row_range() {
-    let mut grid = Grid::new(8);
-    grid.select(cell(4, 4), Select::Replace);
-    grid.select(cell(2, 2), Select::Extend);
-    grid.select_row_at(grid.cursor(), Select::Extend);
+    let mut grid = synthetic(8);
+    grid.select(at(4, 4), Select::Replace);
+    grid.select(at(2, 2), Select::Extend);
+    grid.select_row_at(at(2, 2), Select::Extend);
     assert_eq!(
-        grid.active_range().bounds(grid.rows()),
-        (cell(2, 0), cell(4, 14))
+        grid.active_range().unwrap().bounds(grid.size()),
+        (at(2, 0), at(4, 14))
     );
     assert_eq!(grid.fill_down(), 30);
-    assert_eq!(grid.text(cell(4, 0)), "track-000003.flac");
+    assert_eq!(grid.text(at(4, 0)), "track-000003.flac");
 }
 
 #[test]
 fn extending_columns_uses_the_current_row_extent() {
-    let mut grid = Grid::new(8);
-    grid.select(cell(3, 5), Select::Replace);
-    grid.select_column_at(grid.cursor(), Select::Extend);
+    let mut grid = synthetic(8);
+    grid.select(at(3, 5), Select::Replace);
+    grid.select_column_at(at(3, 5), Select::Extend);
     grid.navigate(Move::Left, Select::Extend);
-    assert_eq!(
-        grid.active_range().bounds(grid.rows()),
-        (cell(0, 4), cell(7, 5))
-    );
-    assert_eq!(grid.active_range().bounds(20), (cell(0, 4), cell(19, 5)));
-    assert!(grid.is_selected(cell(7, 4)));
-    assert!(!grid.is_selected(cell(8, 4)));
-    assert!(!grid.is_selected(cell(7, 3)));
+    let range = grid.active_range().unwrap();
+    assert_eq!(range.bounds(grid.size()), (at(0, 4), at(7, 5)));
+    let taller = Size {
+        rows: 20,
+        columns: 15,
+    };
+    assert_eq!(range.bounds(taller), (at(0, 4), at(19, 5)));
+    assert!(grid.is_selected(at(7, 4)));
+    assert!(!grid.is_selected(at(8, 4)));
+    assert!(!grid.is_selected(at(7, 3)));
 }
 
 #[test]
 fn data_edge_moves_keep_the_other_axis() {
-    let mut grid = Grid::new(8);
-    grid.select(cell(3, 5), Select::Replace);
+    let mut grid = synthetic(8);
+    grid.select(at(3, 5), Select::Replace);
     grid.navigate(Move::Bottom, Select::Replace);
-    assert_eq!(grid.cursor(), cell(7, 5));
+    assert_eq!(grid.cursor(), Some(at(7, 5)));
     grid.navigate(Move::Top, Select::Extend);
     assert_eq!(
-        grid.active_range().bounds(grid.rows()),
-        (cell(0, 5), cell(7, 5))
+        grid.active_range().unwrap().bounds(grid.size()),
+        (at(0, 5), at(7, 5))
     );
-    assert!(!grid.is_selected(cell(3, 4)));
+    assert!(!grid.is_selected(at(3, 4)));
+}
+
+#[test]
+fn an_empty_grid_has_no_cursor_and_ignores_commands() {
+    for mut grid in [synthetic(0), table(&[])] {
+        assert_eq!(grid.cursor(), None);
+        assert_eq!(grid.active_range(), None);
+        grid.select(at(0, 0), Select::Replace);
+        grid.select_row_at(at(0, 0), Select::Add);
+        grid.select_column_at(at(0, 0), Select::Extend);
+        for movement in [
+            Move::Down,
+            Move::Tab,
+            Move::BackTab,
+            Move::Last,
+            Move::PageDown(5),
+        ] {
+            grid.navigate(movement, Select::Extend);
+        }
+        assert_eq!(grid.cursor(), None);
+        assert!(!grid.is_selected(at(0, 0)));
+        assert_eq!(grid.fill_down(), 0);
+        if grid.columns() > 0 {
+            grid.sort_by_column(0);
+            grid.move_column(0, grid.columns() - 1);
+        }
+        assert_eq!(grid.cursor(), None);
+        assert_eq!(grid.pending_edits(), 0);
+    }
+    assert_eq!(synthetic(0).columns(), 15);
+    assert_eq!(table(&[]).columns(), 0);
+}
+
+#[test]
+fn natural_order_compares_numbers_by_value_and_ignores_case() {
+    let mut values = vec![
+        "track 10",
+        "Track 9",
+        "track 09",
+        "",
+        "10",
+        "9",
+        "a",
+        "B",
+        "b",
+        "Ä",
+        "z",
+        "x2y",
+        "x10y",
+        "x2",
+        "007",
+        "7",
+        "1000 kbps",
+        "850 kbps",
+    ];
+    values.sort_by(|a, b| Natural(a).cmp(&Natural(b)));
+    assert_eq!(
+        values,
+        [
+            "",
+            "007",
+            "7",
+            "9",
+            "10",
+            "850 kbps",
+            "1000 kbps",
+            "a",
+            "B",
+            "b",
+            "Track 9",
+            "track 09",
+            "track 10",
+            "x2",
+            "x2y",
+            "x10y",
+            "z",
+            "Ä",
+        ]
+    );
+}
+
+#[test]
+fn sorting_uses_natural_order_and_keeps_ties_in_record_order() {
+    let mut grid = table(&[
+        &["10", "a"],
+        &["9", "b"],
+        &["1", "c"],
+        &["9", "d"],
+        &["02", "e"],
+    ]);
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["1", "02", "9", "9", "10"]);
+    assert_eq!(column(&grid, 1), ["c", "e", "b", "d", "a"]);
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["10", "9", "9", "02", "1"]);
+    assert_eq!(column(&grid, 1), ["a", "b", "d", "e", "c"]);
+
+    let mut grid = synthetic(200);
+    grid.sort_by_column(13);
+    assert_eq!(grid.text(at(0, 13)), "850 kbps");
+    assert_eq!(grid.text(at(199, 13)), "1000 kbps");
+}
+
+#[test]
+fn sorting_again_after_an_edit_resorts_in_the_same_direction() {
+    let mut grid = table(&[&["b"], &["a"], &["c"]]);
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["a", "b", "c"]);
+    let unchanged = grid.cell(at(0, 0));
+    grid.edit(unchanged, "a");
+    assert!(!grid.sort().unwrap().stale);
+
+    grid.edit(grid.cell(at(0, 0)), "d");
+    assert_eq!(column(&grid, 0), ["d", "b", "c"], "rows stay in place");
+    let sort = grid.sort().unwrap();
+    assert!(sort.stale && !sort.descending);
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["b", "c", "d"]);
+    assert!(!grid.sort().unwrap().stale);
+    grid.sort_by_column(0);
+    assert_eq!(column(&grid, 0), ["d", "c", "b"]);
+}
+
+#[test]
+fn only_changes_to_the_sorted_field_make_the_sort_stale() {
+    let mut grid = table(&[&["b", "x"], &["a", "y"]]);
+    grid.sort_by_column(0);
+    grid.edit(grid.cell(at(0, 1)), "changed");
+    assert!(!grid.sort().unwrap().stale);
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(1, 1), Select::Extend);
+    assert_eq!(grid.fill_down(), 2);
+    assert!(
+        grid.sort().unwrap().stale,
+        "fill down changed the sorted field"
+    );
 }
