@@ -35,7 +35,7 @@ pub enum Column {
     Size,
     /// The containing folder, relative to the opened folder.
     Folder,
-    /// Whether the file is still loading, or why it could not be read.
+    /// Loading progress, read errors or the latest save or undo result.
     Status,
 }
 
@@ -71,6 +71,18 @@ pub const COLUMNS: [Column; 26] = [
 
 /// Separates the values of a multi-valued field in its cell text.
 pub const SEPARATOR: &str = "; ";
+
+/// Interpret an edited cell according to the selected native tag's cardinality.
+#[must_use]
+pub fn cell_values(tag: crate::tags::TagKind, field: Field, text: &str) -> Vec<String> {
+    if text.is_empty() {
+        Vec::new()
+    } else if tag.multiple(field) {
+        text.split(SEPARATOR).map(str::to_owned).collect()
+    } else {
+        vec![text.to_owned()]
+    }
+}
 
 /// The audio files of a folder as grid records, in the order they were given.
 #[derive(Debug)]
@@ -353,4 +365,43 @@ pub(super) fn duration(duration: Duration) -> String {
 pub(super) fn megabytes(bytes: u64) -> String {
     let tenths = bytes.saturating_add(50_000) / 100_000;
     format!("{}.{} MB", tenths / 10, tenths % 10)
+}
+
+#[test]
+fn cell_values_follow_the_selected_tag() {
+    use crate::tags::{
+        Field::{Artist, Comment, Title, TrackNumber},
+        TagKind::*,
+    };
+    let mut data = crate::tags::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/tone.flac")
+            .as_path(),
+    )
+    .unwrap();
+    for (tag, field, multiple) in [
+        (Id3v23, Artist, false),
+        (Id3v24, Artist, true),
+        (Id3v22, Comment, false),
+        (Id3v24, Comment, false),
+        (Riff, Title, false),
+        (Aiff, Artist, false),
+        (Aiff, Title, false),
+        (Aiff, Comment, true),
+        (Vorbis, Artist, true),
+        (Ape, TrackNumber, false),
+        (Mp4, TrackNumber, false),
+    ] {
+        data.tag = tag;
+        let values = cell_values(tag, field, "A; B");
+        if multiple {
+            assert_eq!(values, ["A", "B"]);
+        } else {
+            assert_eq!(values, ["A; B"]);
+        }
+        data.fields.insert(field, values);
+        assert_eq!(metadata_text(Column::Tag(field), &data), "A; B");
+        assert_eq!(cell_values(tag, field, ""), Vec::<String>::new());
+    }
+    assert_eq!(cell_values(Vorbis, Artist, "A; "), ["A", ""]);
 }
