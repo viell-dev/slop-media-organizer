@@ -33,9 +33,21 @@ impl Canvas {
         self.imp().set_grid(grid);
     }
 
-    /// The number of edited cells that have not been saved.
+    /// Commit the text of an open cell editor, as clicking elsewhere would, and close it.
+    pub(super) fn commit_edit(&self) {
+        self.imp().finish_edit(true);
+    }
+
+    /// The number of edited cells that have not been saved. An open editor's text is not counted
+    /// until it is committed.
     pub(super) fn pending_edits(&self) -> usize {
         self.imp().pending_edits()
+    }
+
+    /// Give a test direct access to the grid.
+    #[cfg(test)]
+    pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
+        self.imp().with_grid(f)
     }
 
     /// Update the grid's data source in place, if it is a `T`, and redraw.
@@ -43,12 +55,6 @@ impl Canvas {
     /// # Panics
     ///
     /// Panics if the update changes the number of records or fields.
-    /// Give a test direct access to the grid.
-    #[cfg(test)]
-    pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
-        self.imp().with_grid(f)
-    }
-
     pub(super) fn update_source<T: Source, R>(
         &self,
         update: impl FnOnce(&mut T) -> R,

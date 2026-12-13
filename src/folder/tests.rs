@@ -2,7 +2,11 @@ use std::{
     fs,
     num::NonZeroUsize,
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 
@@ -13,7 +17,7 @@ use super::{
     *,
 };
 use crate::{
-    grid::{CellId, FieldId, Grid, Position, RecordId, Source},
+    grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     tags::{Field, Fields, Metadata, TagKind},
 };
 
@@ -75,11 +79,16 @@ fn scanning_lists_file_links_but_not_folder_links() {
     symlink(root.join("Real"), root.join("Linked folder")).unwrap();
     symlink(root, root.join("Real/Loop")).unwrap();
     symlink(root.join("missing.mp3"), root.join("Dangling.mp3")).unwrap();
+    symlink(root.join("missing.jpg"), root.join("Dangling cover.jpg")).unwrap();
 
     let found = scan(root, true).unwrap();
     assert_eq!(found.files, paths(&["Linked song.mp3", "Real/song.mp3"]));
     let errors: Vec<_> = found.errors.iter().map(|(path, _)| path.clone()).collect();
-    assert_eq!(errors, paths(&["Dangling.mp3"]));
+    assert_eq!(
+        errors,
+        paths(&["Dangling.mp3"]),
+        "links to other files are not resolved"
+    );
 }
 
 #[cfg(unix)]
@@ -131,8 +140,80 @@ fn tagged(tag: TagKind, fields: Fields) -> Metadata {
 }
 
 fn text(records: &Records, record: u32, column: Column) -> String {
-    let field = COLUMNS.iter().position(|&c| c == column).unwrap();
-    records.text(RecordId(record), FieldId(field)).into_owned()
+    records.text(RecordId(record), field(column)).into_owned()
+}
+
+fn field(column: Column) -> FieldId {
+    FieldId(COLUMNS.iter().position(|&c| c == column).unwrap())
+}
+
+#[test]
+fn nul_characters_are_shown_and_make_the_cell_read_only() {
+    let mut records = Records::new(PathBuf::new(), paths(&["a.flac"]));
+    records.set(
+        RecordId(0),
+        Ok(metadata(Fields::from([
+            (Field::Title, vec!["foo\0bar".into()]),
+            (Field::Artist, vec!["Someone".into()]),
+        ]))),
+    );
+    assert_eq!(
+        text(&records, 0, Column::Tag(Field::Title)),
+        "foo\u{2400}bar"
+    );
+    let editable = |column| {
+        records.editable(CellId {
+            record: RecordId(0),
+            field: field(column),
+        })
+    };
+    assert!(!editable(Column::Tag(Field::Title)));
+    assert!(editable(Column::Tag(Field::Artist)));
+}
+
+#[test]
+fn fill_down_never_copies_from_a_file_that_failed_or_is_loading() {
+    let mut records = Records::new(PathBuf::new(), paths(&["a.mp3", "b.mp3", "c.mp3", "d.mp3"]));
+    records.set(RecordId(0), Err("broken".into()));
+    for record in [1, 3] {
+        let artist = vec![format!("Artist {record}")];
+        records.set(
+            RecordId(record),
+            Ok(metadata(Fields::from([(Field::Artist, artist)]))),
+        );
+    }
+    let artist = field(Column::Tag(Field::Artist)).0;
+    let mut grid = Grid::new(Box::new(records));
+    for (top, expected) in [
+        (0, ["", "Artist 1", "", "Artist 3"]),
+        (2, ["", "Artist 1", "", "Artist 3"]),
+    ] {
+        grid.select(
+            Position {
+                row: top,
+                column: artist,
+            },
+            Select::Replace,
+        );
+        grid.select(
+            Position {
+                row: 3,
+                column: artist,
+            },
+            Select::Extend,
+        );
+        assert_eq!(grid.fill_down(), 0, "row {top} has no value to copy");
+        let values: Vec<_> = (0..4)
+            .map(|row| {
+                grid.text(Position {
+                    row,
+                    column: artist,
+                })
+                .into_owned()
+            })
+            .collect();
+        assert_eq!(values, expected);
+    }
 }
 
 #[test]
@@ -196,8 +277,7 @@ fn only_loaded_tag_cells_the_tag_can_store_are_editable() {
     records.set(RecordId(2), Err("broken".into()));
     records.set(RecordId(3), Ok(tagged(TagKind::Riff, Fields::new())));
     let title = FieldId(1);
-    let column = |wanted| FieldId(COLUMNS.iter().position(|&c| c == wanted).unwrap());
-    let album_artist = column(Column::Tag(Field::AlbumArtist));
+    let album_artist = field(Column::Tag(Field::AlbumArtist));
     let editable = |records: &Records, record, field| {
         records.editable(CellId {
             record: RecordId(record),
@@ -297,10 +377,34 @@ fn loading_reads_every_file_and_reports_failures() {
 #[test]
 fn loading_stops_when_delivery_fails() {
     let paths = vec![PathBuf::from("/nonexistent/a.mp3"); 1_000];
-    let (sender, receiver) = mpsc::channel();
-    let loading = load(paths, NonZeroUsize::new(2).unwrap(), move |loaded| {
-        sender.send(loaded).is_ok()
+    let deliveries = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&deliveries);
+    let loading = load(paths, NonZeroUsize::new(1).unwrap(), move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        false
     });
-    drop(receiver);
     loading.wait();
+    assert_eq!(deliveries.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn cancelled_loading_stops_after_the_files_being_read() {
+    let paths = vec![PathBuf::from("/nonexistent/a.mp3"); 1_000];
+    let (started, first) = mpsc::channel();
+    let (resume, resumed) = mpsc::channel::<()>();
+    let resumed = Mutex::new(resumed);
+    let deliveries = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&deliveries);
+    let loading = load(paths, NonZeroUsize::new(1).unwrap(), move |_| {
+        if counted.fetch_add(1, Ordering::Relaxed) == 0 {
+            started.send(()).unwrap();
+            resumed.lock().unwrap().recv().unwrap();
+        }
+        true
+    });
+    first.recv().unwrap();
+    loading.cancel();
+    resume.send(()).unwrap();
+    loading.wait();
+    assert_eq!(deliveries.load(Ordering::Relaxed), 1);
 }

@@ -36,8 +36,9 @@ followed. Rows appear at once in natural path order, and their tags and file
 properties fill in as background threads read the files. The status line shows
 progress and how many files or folders could not be read, and the **Status** column
 says why a file failed. Tag cells become editable once their file has loaded. File
-names, folders, and file properties are read-only. Opening another folder asks
-before discarding unsaved edits. The grid shows at most 1,000,000 files.
+names, folders, and file properties are read-only, and so are tag values containing
+NUL characters, which are shown as `␀`. Opening another folder asks before
+discarding unsaved edits. The grid shows at most 1,000,000 files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.
@@ -54,16 +55,17 @@ Ctrl+Shift+Tab move focus out of the grid.
 Press F2 or Enter, or double-click a cell, to edit it. Enter commits the edit,
 Escape cancels it, and Tab or Shift+Tab commits and moves to the next or previous
 cell. Clicking elsewhere or moving focus out of the editor also commits. Ctrl+D or
-**Fill Down** copies the top row of the active range into the rows below it. Drag
-the right edge of a column heading to resize it. Scroll with the mouse wheel,
-touchpad, touchscreen, or scrollbars. The headings and row numbers stay fixed.
-The buttons move the current column left or right and sort by its displayed text.
-Sorting compares numbers by value and ignores case, so `9` sorts before `10`.
-Press **Sort Column** again to reverse the order. Rows stay in place when an edit
-changes the sorted column, and its heading shows a hollow arrow until **Sort
-Column** sorts again in the same direction. The
-grid exposes a named table region and a native editor to assistive technology. Cell
-contents and selection are drawn and have no corresponding accessible objects.
+**Fill Down** copies the top row of the active range into the rows below it,
+skipping read-only cells and any column whose top cell is read-only. Drag the right
+edge of a column heading to resize it. Scroll with the mouse wheel, touchpad,
+touchscreen, or scrollbars. The headings and row numbers stay fixed. The buttons
+move the current column left or right and sort by its displayed text. Sorting
+compares numbers by value and ignores case, so `9` sorts before `10`. Press
+**Sort Column** again to reverse the order. Rows stay in place when an edit changes
+the sorted column, and its heading shows a hollow arrow until **Sort Column** sorts
+again in the same direction. The grid exposes a named table region and a native
+editor to assistive technology. Cell contents and selection are drawn and have no
+corresponding accessible objects.
 
 Run the same checks as CI:
 

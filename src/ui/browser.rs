@@ -41,7 +41,8 @@ struct State {
     subfolders: bool,
     /// Counts opened folders, so a scan that finishes after another folder was opened is ignored.
     generation: u64,
-    unlisted_folders: usize,
+    /// Folders, and links named like audio files, that the scan could not read.
+    unlisted: usize,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
 }
@@ -99,20 +100,20 @@ impl Browser {
         }
     }
 
-    /// Change whether subfolders are listed, reopening the current folder if one is open.
+    /// Change whether subfolders are listed, and start reopening the current folder if one is
+    /// open. Returns once the change is accepted, without waiting for the folder to load.
     ///
     /// Returns `false`, keeping the current setting, if the user chose to keep unsaved edits.
     pub(super) async fn set_subfolders(self: &Rc<Self>, subfolders: bool) -> bool {
         let folder = self.state.borrow().folder.clone();
-        let Some(folder) = folder else {
-            self.state.borrow_mut().subfolders = subfolders;
-            return true;
-        };
-        if !self.confirm_discard().await {
+        if folder.is_some() && !self.confirm_discard().await {
             return false;
         }
         self.state.borrow_mut().subfolders = subfolders;
-        self.load(folder).await;
+        if let Some(folder) = folder {
+            let browser = Rc::clone(self);
+            glib::spawn_future_local(async move { browser.load(folder).await });
+        }
         true
     }
 
@@ -121,6 +122,8 @@ impl Browser {
     }
 
     async fn confirm_discard(&self) -> bool {
+        // Text typed into an open editor counts as an edit, as it would on clicking elsewhere.
+        self.canvas.commit_edit();
         let edits = self.canvas.pending_edits();
         if edits == 0 {
             return true;
@@ -147,7 +150,7 @@ impl Browser {
             let mut state = self.state.borrow_mut();
             state.generation += 1;
             state.folder = Some(folder.clone());
-            state.unlisted_folders = 0;
+            state.unlisted = 0;
             (state.generation, state.subfolders)
         };
         if let Some(window) = self.window() {
@@ -192,7 +195,7 @@ impl Browser {
         let records = Records::new(folder, scan.files);
         let progress = records.progress();
         self.canvas.set_grid(Grid::new(Box::new(records)));
-        self.state.borrow_mut().unlisted_folders = scan.errors.len();
+        self.state.borrow_mut().unlisted = scan.errors.len();
         self.status.set_text(&self.describe(progress));
         if progress.done() {
             return;
@@ -244,7 +247,7 @@ impl Browser {
     }
 
     fn describe(&self, progress: Progress) -> String {
-        status(progress, self.state.borrow().unlisted_folders)
+        status(progress, self.state.borrow().unlisted)
     }
 
     /// Stop loading the current folder. Workers finish the files they are reading and exit.
@@ -284,7 +287,7 @@ fn folder_name(folder: &Path) -> String {
 }
 
 /// The status line for a folder's loading progress.
-fn status(progress: Progress, unlisted_folders: usize) -> String {
+fn status(progress: Progress, unlisted: usize) -> String {
     let read = progress.loaded + progress.failed;
     let mut parts = vec![if progress.total == 0 {
         "No audio files found".to_owned()
@@ -299,10 +302,10 @@ fn status(progress: Progress, unlisted_folders: usize) -> String {
     if progress.failed > 0 {
         parts.push(format!("{} could not be read", progress.failed));
     }
-    if unlisted_folders > 0 {
+    if unlisted > 0 {
         parts.push(format!(
             "{} could not be listed",
-            count(unlisted_folders, "folder", "folders")
+            count(unlisted, "item", "items")
         ));
     }
     parts.join(" · ")
@@ -321,9 +324,10 @@ fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
 pub(super) mod tests {
     use std::{cell::Cell, fs};
 
+    use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
     use slop_media_organizer::{
         folder::{COLUMNS, Column},
-        grid::{CellId, FieldId, RecordId},
+        grid::{CellId, FieldId, Position, RecordId, Select},
         tags::Field,
     };
 
@@ -333,6 +337,32 @@ pub(super) mod tests {
     /// Open a folder of fixtures, let it load in the background, and confirm that unsaved edits
     /// are only discarded with consent.
     pub(in crate::ui) fn open_folder() {
+        let dir = fixture_folder();
+        let view = super::super::build(Browser::empty_grid(PathBuf::new()));
+        let window = gtk::Window::builder()
+            .default_width(900)
+            .default_height(400)
+            .child(&view.layout)
+            .build();
+        let browser = Browser::new(&window, view.canvas.clone(), view.status.clone());
+        window.present();
+
+        let root = dir.path().to_owned();
+        let opened = run(&browser, |browser| async move { browser.open(root).await });
+        wait_for(|| opened.get() && view.status.text() == "10 files · 1 could not be read");
+        let name = dir.path().file_name().unwrap().to_string_lossy();
+        assert_eq!(
+            window.title().as_deref(),
+            Some(format!("{name} — {APP_NAME}").as_str())
+        );
+        loaded_cells(&view.canvas);
+        unsaved_edits_need_consent(&browser, &view);
+        window.close();
+    }
+
+    /// A folder with the fixtures in a subfolder, an unreadable file, an unrelated file, and a
+    /// FLAC file whose title contains a NUL character.
+    fn fixture_folder() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let album = dir.path().join("Album");
         fs::create_dir(&album).unwrap();
@@ -345,27 +375,23 @@ pub(super) mod tests {
         }
         fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
         fs::write(dir.path().join("notes.txt"), b"not listed").unwrap();
+        // Vorbis comments may contain NUL characters, which GTK text cannot hold.
+        let nul = dir.path().join("nul.flac");
+        fs::copy(fixtures.join("tone.flac"), &nul).unwrap();
+        let mut comments = VorbisComments::default();
+        comments.insert("TITLE".into(), "foo\0bar".into());
+        comments
+            .save_to_path(&nul, WriteOptions::default())
+            .unwrap();
 
-        let view = super::super::build(Browser::empty_grid(PathBuf::new()));
-        let window = gtk::Window::builder()
-            .default_width(900)
-            .default_height(400)
-            .child(&view.layout)
-            .build();
-        let browser = Browser::new(&window, view.canvas.clone(), view.status.clone());
-        window.present();
+        dir
+    }
 
-        let root = dir.path().to_owned();
-        let opened = run(&browser, |browser| async move { browser.open(root).await });
-        wait_for(|| opened.get() && view.status.text() == "9 files · 1 could not be read");
-        let name = dir.path().file_name().unwrap().to_string_lossy();
-        assert_eq!(
-            window.title().as_deref(),
-            Some(format!("{name} — {APP_NAME}").as_str())
-        );
+    /// Loaded values appear, and only tag cells the file can store are editable.
+    fn loaded_cells(canvas: &Canvas) {
         let title = field(Column::Tag(Field::Title));
         let format = field(Column::Format);
-        let (first, broken) = view.canvas.with_grid(|grid| {
+        let (first, broken) = canvas.with_grid(|grid| {
             (
                 grid.value(CellId {
                     record: RecordId(0),
@@ -380,7 +406,7 @@ pub(super) mod tests {
         });
         assert_eq!(first, "AIFF", "the first file, Album/tone.aiff, has loaded");
         assert!(!broken, "a file that failed to load stays read-only");
-        assert!(view.canvas.with_grid(|grid| {
+        assert!(canvas.with_grid(|grid| {
             grid.editable(CellId {
                 record: RecordId(0),
                 field: title,
@@ -390,32 +416,61 @@ pub(super) mod tests {
             })
         }));
 
-        view.canvas.with_grid(|grid| {
-            grid.edit(
-                CellId {
-                    record: RecordId(0),
-                    field: title,
-                },
-                "Edited",
-            )
-        });
-        assert_eq!(view.canvas.pending_edits(), 1);
-        let kept = run(&browser, |browser| async move {
+        let nul_title = Position {
+            row: 9,
+            column: title.0,
+        };
+        canvas.with_grid(|grid| grid.select(nul_title, Select::Replace));
+        canvas.activate_action("grid.edit", None).unwrap();
+        assert!(canvas.first_child().is_none(), "no editor for NUL text");
+        assert_eq!(
+            canvas.with_grid(|grid| grid.text(nul_title).into_owned()),
+            "foo\u{2400}bar"
+        );
+    }
+
+    /// Unsaved edits, including text typed into an open editor, are discarded only with consent.
+    fn unsaved_edits_need_consent(browser: &Rc<Browser>, view: &crate::ui::View) {
+        let title = field(Column::Tag(Field::Title));
+        // Text typed into the editor but not committed still counts as an unsaved edit.
+        let first_title = Position {
+            row: 0,
+            column: title.0,
+        };
+        view.canvas
+            .with_grid(|grid| grid.select(first_title, Select::Replace));
+        view.canvas.activate_action("grid.edit", None).unwrap();
+        let entry = view
+            .canvas
+            .first_child()
+            .and_then(|clip| clip.first_child())
+            .and_downcast::<gtk::Entry>()
+            .expect("cell editor");
+        entry.set_text("Typed");
+        assert_eq!(view.canvas.pending_edits(), 0);
+        let kept = run(browser, |browser| async move {
             assert!(!browser.set_subfolders(false).await);
         });
         respond("Cancel");
         wait_for(|| kept.get());
         assert!(browser.subfolders());
         assert_eq!(view.canvas.pending_edits(), 1);
+        assert_eq!(
+            view.canvas
+                .with_grid(|grid| grid.text(first_title).into_owned()),
+            "Typed"
+        );
 
-        let discarded = run(&browser, |browser| async move {
+        let discarded = run(browser, |browser| async move {
             assert!(browser.set_subfolders(false).await);
         });
         respond("Discard Edits");
-        wait_for(|| discarded.get() && view.status.text() == "1 file · 1 could not be read");
+        wait_for(|| discarded.get());
+        // The setting changes as soon as the user agrees, before the folder has been listed.
+        assert!(!browser.subfolders());
+        wait_for(|| view.status.text() == "2 files · 1 could not be read");
         assert!(!browser.subfolders());
         assert_eq!(view.canvas.pending_edits(), 0);
-        window.close();
     }
 
     fn field(column: Column) -> FieldId {
@@ -475,7 +530,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn status_reports_progress_failures_and_unlisted_folders() {
+    fn status_reports_progress_failures_and_unlisted() {
         assert_eq!(status(progress(0, 0, 0), 0), "No audio files found");
         assert_eq!(status(progress(0, 0, 1), 0), "Reading tags: 0 of 1 file");
         assert_eq!(
@@ -485,11 +540,11 @@ pub(super) mod tests {
         assert_eq!(status(progress(1, 0, 1), 0), "1 file");
         assert_eq!(
             status(progress(8, 2, 10), 1),
-            "10 files · 2 could not be read · 1 folder could not be listed"
+            "10 files · 2 could not be read · 1 item could not be listed"
         );
         assert_eq!(
             status(progress(0, 0, 0), 3),
-            "No audio files found · 3 folders could not be listed"
+            "No audio files found · 3 items could not be listed"
         );
     }
 }
