@@ -4,7 +4,7 @@ Media Organizer is planned as a music-first library manager and tag editor for t
 Linux desktop that also plays music and video. Organizing and tagging files is its
 main purpose; playback is secondary.
 
-The project is unreleased and in early development. The first milestone is a
+The project is in early development. The first milestone is a
 spreadsheet-style tag editor for audio files, without playback, tracked in
 [#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary
 lists the audio files of a folder with their tags and file properties. It can
@@ -167,11 +167,44 @@ CI checks the application on Linux, the only target platform for now, with Rust 
 Rustdoc warnings treated as errors. Clippy's default and pedantic lint groups are
 enabled. The nursery and restriction groups are disabled.
 
-There are no releases or installable player packages. This README describes the
-unreleased default branch. To update a checkout, use `git pull --rebase` and rerun
-the checks. Remove the clone to remove the application. It creates no settings or
-user data. A documentation site and release procedures are deferred until distribution
-requires them.
+To update a source checkout, use `git pull --rebase` and rerun the checks.
+Remove the clone to remove a source checkout.
+
+## Installing a test build
+
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.1`. Stable
+versions omit the suffix. You need GTK 4.12 or newer and glibc 2.39 or newer (Ubuntu
+24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
+4 runtime installed.
+
+Download the tarball and matching `.sha256` file from the [Releases
+page](https://github.com/viell-dev/slop-media-organizer/releases). In your download
+directory, substitute the version you downloaded and run:
+
+```sh
+version=0.1.0-alpha.1
+archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
+sha256sum --check "$archive.sha256" &&
+  mkdir -p "$HOME/.local" &&
+  tar -xzf "$archive" -C "$HOME/.local"
+```
+
+Open **Media Organizer** from your application menu or run
+`~/.local/bin/slop-media-organizer`. The menu entry uses `slop-media-organizer` from
+your desktop session's `PATH`, which must include `~/.local/bin`.
+
+To update, verify and extract the newer build over the existing installation. To go
+back, verify and extract the older build into the same directory. Settings and data
+live outside the installed paths. There are no application settings yet, and your
+audio files remain in their original folders.
+
+To remove the build, delete these installed files and its documentation directory:
+
+```sh
+rm -f ~/.local/bin/slop-media-organizer \
+  ~/.local/share/applications/io.github.viell_dev.SlopMediaOrganizer.desktop
+rm -r ~/.local/share/doc/slop-media-organizer
+```
 
 ## Contributing and reporting problems
 

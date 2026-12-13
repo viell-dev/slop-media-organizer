@@ -10,6 +10,8 @@ diff for correctness, idiomatic Rust, privacy, and agreement with documentation.
 The author reviews every change after verification. Request an independent
 review when complexity or sensitivity warrants it.
 
+Follow [RELEASING.md](./RELEASING.md) to prepare and publish a prerelease.
+
 Keep `Cargo.lock` tracked. Use the pinned toolchain and stable rustfmt options.
 Define lints in `Cargo.toml`. Prefer narrowly scoped `#[expect(..., reason = "...")]`
 over blanket lint suppression. Unsafe code is denied by default; any exception

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# != 1 || $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
+    echo "Usage on x86-64 Linux: $0 OUTPUT_DIRECTORY" >&2
+    exit 1
+fi
+
+mkdir -p -- "$1"
+output=$(realpath -- "$1")
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+version=$(python3 packaging/release_version.py)
+archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
+desktop=io.github.viell_dev.SlopMediaOrganizer.desktop
+
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate "packaging/$desktop"
+fi
+cargo build --release --locked --target x86_64-unknown-linux-gnu --target-dir "$stage/target"
+install -Dm755 "$stage/target/x86_64-unknown-linux-gnu/release/slop-media-organizer" \
+    "$stage/package/bin/slop-media-organizer"
+install -Dm644 "packaging/$desktop" "$stage/package/share/applications/$desktop"
+install -Dm644 -t "$stage/package/share/doc/slop-media-organizer" README.md LICENSE CHANGELOG.md
+
+tar -czf "$output/$archive" -C "$stage/package" bin share
+(cd -- "$output" && sha256sum -- "$archive" > "$archive.sha256")
+printf '%s\n' "$output/$archive" "$output/$archive.sha256"
