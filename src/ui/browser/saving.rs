@@ -17,17 +17,24 @@ use slop_media_organizer::{
 
 use super::{Browser, DELIVERY_INTERVAL};
 
+mod rename;
+
 const BATCH_SIZE: usize = 128;
 
 struct Outcome {
-    job: Job,
-    result: Result<(Metadata, Option<Change>), String>,
+    record: RecordId,
+    data: Option<Metadata>,
+    renamed: Option<PathBuf>,
+    error: Option<String>,
+    next: Option<Job>,
+    irreversible: bool,
 }
 
 pub(super) struct Job {
     record: RecordId,
     path: PathBuf,
     change: Change,
+    target: Option<PathBuf>,
 }
 
 impl Browser {
@@ -78,16 +85,20 @@ impl Browser {
             let Some(records) = grid.source::<Records>() else {
                 return Vec::new();
             };
-            let mut rows = BTreeMap::<RecordId, Fields>::new();
+            let mut rows = BTreeMap::<RecordId, (Fields, Option<PathBuf>)>::new();
             for (cell, text) in grid.changes() {
-                if let Column::Tag(field) = COLUMNS[cell.field.0] {
+                let row = rows.entry(cell.record).or_default();
+                if COLUMNS[cell.field.0] == Column::FileName {
+                    row.1 = Some(records.path(cell.record).with_file_name(text));
+                } else if let Column::Tag(field) = COLUMNS[cell.field.0] {
                     let tag = records.metadata(cell.record).expect("editable record").tag;
                     let values = cell_values(tag, field, text);
-                    rows.entry(cell.record).or_default().insert(field, values);
+                    row.0.insert(field, values);
                 }
             }
             rows.into_iter()
-                .map(|(record, edits)| Job {
+                .map(|(record, (edits, target))| Job {
+                    target,
                     record,
                     path: records.path(record),
                     change: Change::new(records.metadata(record).expect("editable record"), edits),
@@ -164,7 +175,10 @@ impl Browser {
         content.set_sensitive(false);
         let browser = Rc::clone(self);
         glib::spawn_future_local(async move {
-            if jobs.iter().any(|job| job.change.is_id3()) {
+            if jobs
+                .iter()
+                .any(|job| job.change.has_edits() && job.change.is_id3())
+            {
                 let dialog = gtk::AlertDialog::builder()
                     .modal(true)
                     .message("Rewrite ID3 tags?")
@@ -208,11 +222,12 @@ impl Browser {
         };
         let total = jobs.len() + missing;
         let (sender, receiver) = mpsc::sync_channel(BATCH_SIZE);
-        let worker = gio::spawn_blocking(move || write_jobs(jobs, &sender));
+        let worker = gio::spawn_blocking(move || write_jobs(jobs, undo, &sender));
         let mut next = Vec::new();
         let mut done = missing;
         let mut failed = missing;
         let mut irreversible = 0;
+        let mut wrote = false;
         let verb = if undo { "Undoing" } else { "Saving" };
         let success = if undo { "Restored" } else { "Saved" };
         'receive: while done < total {
@@ -220,7 +235,14 @@ impl Browser {
                 .set_text(&format!("{verb} {done} of {total} · {failed} failed"));
             glib::timeout_future(DELIVERY_INTERVAL).await;
             for _ in 0..BATCH_SIZE {
-                let Outcome { job, result } = match receiver.try_recv() {
+                let Outcome {
+                    record,
+                    data,
+                    renamed,
+                    error,
+                    next: follow_up,
+                    irreversible: lost,
+                } = match receiver.try_recv() {
                     Ok(outcome) => outcome,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => {
@@ -229,31 +251,29 @@ impl Browser {
                     }
                 };
                 done += 1;
-                let record = job.record;
-                let (message, data) = match result {
-                    Ok((data, inverse)) => {
-                        let message = if undo {
-                            success
-                        } else if let Some(change) = inverse {
-                            next.push(Job { change, ..job });
-                            success
-                        } else {
-                            irreversible += 1;
-                            "Saved. Undo Save cannot restore this file's previous values"
-                        };
-                        (message.to_owned(), Some(data))
+                let refresh = data.is_some() || renamed.is_some();
+                wrote |= refresh;
+                next.extend(follow_up);
+                let mut message = if let Some(error) = error {
+                    failed += 1;
+                    if data.is_some() {
+                        let tags = if undo { "restored" } else { "saved" };
+                        format!("Tags {tags}. Rename failed: {error}")
+                    } else {
+                        format!("{verb} failed: {error}")
                     }
-                    Err(error) => {
-                        failed += 1;
-                        if undo {
-                            next.push(job);
-                        }
-                        (format!("{verb} failed: {error}"), None)
-                    }
+                } else {
+                    success.to_owned()
                 };
+                if lost {
+                    irreversible += 1;
+                    message.push_str(". Undo Save cannot restore this file's previous values");
+                }
                 self.canvas.with_grid(|grid| {
-                    let refresh = data.is_some();
                     grid.update_source(|records: &mut Records| {
+                        if let Some(path) = renamed {
+                            records.renamed(record, &path);
+                        }
                         records.saved(record, message, data);
                     });
                     if refresh {
@@ -269,7 +289,7 @@ impl Browser {
             let mut state = self.state.borrow_mut();
             if undo {
                 state.undo.extend(next);
-            } else if succeeded > 0 {
+            } else if wrote {
                 state.undo = next;
             }
             state.saving = false;
@@ -293,21 +313,90 @@ impl Browser {
     }
 }
 
-fn write_jobs(jobs: Vec<Job>, sender: &mpsc::SyncSender<Outcome>) {
+fn write_jobs(jobs: Vec<Job>, undo: bool, sender: &mpsc::SyncSender<Outcome>) {
     let mut counts = HashMap::new();
     for job in &jobs {
         *counts.entry(job.change.file_id()).or_insert(0usize) += 1;
     }
+    let conflicts = rename::conflicts(&jobs);
     for job in jobs {
-        let result = if counts[&job.change.file_id()] > 1 {
-            Err("Multiple edited rows point to this file. Edit only one".into())
-        } else {
-            std::panic::catch_unwind(|| job.change.save(&job.path))
-                .map_err(|_| "Metadata writer panicked".to_owned())
-                .and_then(|result| result.map_err(|error| error.to_string()))
-        };
-        if sender.send(Outcome { job, result }).is_err() {
+        let duplicate = counts[&job.change.file_id()] > 1;
+        let conflict = conflicts.contains(&job.record);
+        if sender
+            .send(write_job(job, undo, duplicate, conflict))
+            .is_err()
+        {
             break;
         }
     }
 }
+
+fn write_job(mut job: Job, undo: bool, duplicate: bool, conflict: bool) -> Outcome {
+    let mut outcome = Outcome {
+        record: job.record,
+        data: None,
+        renamed: None,
+        error: None,
+        next: None,
+        irreversible: false,
+    };
+    if duplicate {
+        outcome.error = Some("Multiple edited rows point to this file. Edit only one".into());
+        outcome.next = undo.then_some(job);
+        return outcome;
+    }
+
+    // After replacement, even a rename-only retry must use the new inode.
+    let mut inverse = None;
+    if job.change.has_edits() {
+        let result = std::panic::catch_unwind(|| job.change.save(&job.path))
+            .map_err(|_| "Metadata writer panicked".to_owned())
+            .and_then(|result| result.map_err(|error| error.to_string()));
+        match result {
+            Err(error) => {
+                outcome.error = Some(error);
+                outcome.next = undo.then_some(job);
+                return outcome;
+            }
+            Ok((data, previous)) => {
+                if job.target.is_some() {
+                    job.change = Change::new(&data, Fields::new());
+                }
+                outcome.data = Some(data);
+                outcome.irreversible = !undo && previous.is_none();
+                inverse = previous;
+            }
+        }
+    }
+    if let Some(target) = &mut job.target {
+        let result = if conflict {
+            Err("Conflicting names in this batch".into())
+        } else {
+            rename::move_file(&job.path, target, job.change.file_id())
+        };
+        match result {
+            Ok(()) => {
+                outcome.renamed = Some(target.clone());
+                std::mem::swap(&mut job.path, target);
+            }
+            Err(error) => {
+                outcome.error = Some(error);
+                if undo {
+                    outcome.next = Some(job);
+                    return outcome;
+                }
+                job.target = None;
+            }
+        }
+    }
+    if !undo && (inverse.is_some() || job.target.is_some()) {
+        if let Some(change) = inverse {
+            job.change = change;
+        }
+        outcome.next = Some(job);
+    }
+    outcome
+}
+
+#[cfg(test)]
+mod tests;

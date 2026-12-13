@@ -332,31 +332,7 @@ fn display_settings(canvas: &Widget) {
 }
 
 fn bulk_actions() {
-    fn apply(canvas: &Widget, action: &str, title: &str, value: &str) {
-        canvas.activate_action(action, None).unwrap();
-        let dialog = gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-            .find(|window| window.title().as_deref() == Some(title))
-            .expect("bulk input window");
-        let content = dialog.child().and_downcast::<gtk::Box>().unwrap();
-        let entry = content
-            .first_child()
-            .unwrap()
-            .next_sibling()
-            .and_downcast::<gtk::Entry>()
-            .unwrap();
-        entry.set_text(value);
-        let button = content
-            .last_child()
-            .unwrap()
-            .last_child()
-            .and_downcast::<gtk::Button>()
-            .unwrap();
-        button.emit_clicked();
-        assert!(!dialog.is_visible());
-    }
-
+    use crate::ui::apply_dialog as apply;
     let view = crate::ui::build(synthetic(4));
     let canvas = view.canvas;
     let window = gtk::Window::builder().child(&view.layout).build();

@@ -9,6 +9,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Expose visible grid rows, cells and column headings to screen readers, and
   announce cursor and selection changes.
+- Convert between tags and file names, preview edits and undo saved renames.
 
 ### Changed
 

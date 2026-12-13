@@ -35,10 +35,10 @@ subfolders too. Names starting with a dot are skipped, and links to folders are 
 followed. Rows appear at once in natural path order, and their tags and file
 properties fill in as background threads read the files. The status line shows
 progress and how many files or folders could not be read, and the **Status** column
-says why a file failed. Tag cells become editable once their file has loaded. File
-names, folders, and file properties are read-only, and so are tag values containing
-NUL characters, which are shown as `␀`. Opening another folder asks before
-discarding unsaved edits. The grid shows at most 1,000,000 files.
+says why a file failed. Tag cells and UTF-8 file names become editable once their
+file has loaded. Folders and file properties are read-only, and so are tag values
+containing NUL characters, which are shown as `␀`. Opening another folder asks
+before discarding unsaved edits. The grid shows at most 1,000,000 files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.
@@ -97,6 +97,37 @@ value when its text returns to empty. To clear a mixed field, press Delete or
 Backspace while it is empty to remove the placeholder, then commit. Close the form
 with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
 
+### Converting tags and file names
+
+Select cells in the rows to change and use the **Edit** menu. Both commands read
+current grid values, including pending edits. Check the preview in the grid, use
+Ctrl+Z to undo the whole conversion or choose **Save** to write it. The status line
+counts changed cells and skipped rows. Check **Status** for each skipped file.
+
+- **Tags from File Name…** matches the entire name without its extension. For
+  example, `%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`,
+  artist `A` and title `B - C`. Each field matches the shortest nonempty text that
+  lets the rest match. Use each field once. Literal text is case sensitive. Track
+  and disc numbers and totals lose leading zeros when all digits. Unmatched rows and
+  read-only cells stay unchanged.
+- **File Name from Tags…** builds the name without its extension. For example,
+  `%track:2% - %title%` gives `01 - B - C.flac`. On track and disc numbers and
+  totals, a width from 1 to 20 pads digits with zeros. Missing fields expand to
+  empty text. Multiple values use the grid separator `; `.
+
+Use `%%` for a percent sign and include at least one of `%title%`, `%artist%`,
+`%album%`, `%albumartist%`, `%track%`, `%tracktotal%`, `%disc%`, `%disctotal%`,
+`%date%`, `%genre%`, `%composer%`, `%comment%`, `%titlesort%`, `%artistsort%`,
+`%albumsort%`, `%albumartistsort%` or `%composersort%`.
+
+**File name** includes the extension. Keep it exactly as shown when typing or using
+other bulk commands. Templates append it automatically. Names must fit 255 UTF-8
+bytes including the extension. Empty stems and names starting with a dot are refused
+because the folder scan skips hidden files. Templates replace each control
+character, each of `/ \ : * ? " < > |` and each trailing space or dot before the
+extension with `_`. Typed names with these characters are refused. Bulk edits skip
+invalid names. Files stay in their current folder.
+
 ### Saving edits
 
 Once the folder has loaded, choose **Save** (Ctrl+S) to commit the open cell and tag
@@ -113,16 +144,24 @@ leading zeros. Use a minimum digit count of one when auto-numbering these fields
 
 Editing and folder changes pause during a save. Wait for the batch to finish before
 closing the window. Follow progress on the status line and check **Status** for each
-result. A failed file keeps its original bytes and pending edits. Correct the
-problem and save again. Written edits leave the Ctrl+Z history.
+result. A failed tag write leaves the file and pending edits unchanged and prevents
+renaming. If only the rename fails, written tags stay saved and the rename stays
+pending. Correct the problem and save again. Written edits leave the Ctrl+Z history.
 
-**Undo Save** restores previous field values from the last batch with successful
-writes in this session. A save can repair a value the writer cannot put back.
-**Status** identifies each file excluded from undo and the status line counts them.
-Undo restores listed files first. Reopen the folder for missing files and retry
-**Undo Save** for outstanding failures. Later pending edits stay visible over
-restored values. Closing asks before discarding unsaved edits and ends the session’s
-undo history.
+Save and Undo Save never overwrite another file during a rename. Both refuse linked
+files and require filesystem support for atomic no-replace renames. Duplicate
+destinations, chains and swaps block all involved renames, comparing lowercased
+names within each folder. Case-only changes on case-insensitive storage use a
+temporary name in the same folder. If interrupted, check for a file starting with
+`rename-` and the original extension.
+
+**Undo Save** restores previous names and field values from the last batch with
+successful changes in this session. A save can repair a value the writer cannot put
+back. **Status** identifies those files and the status line counts them. Their
+renames can still be undone. Undo restores listed files first. Reopen the folder for
+missing files and retry **Undo Save** for outstanding failures. Later pending edits
+stay visible over restored values. Closing asks before discarding unsaved edits and
+ends the session’s undo history.
 
 Each file needs space for a temporary copy beside the original. The editor checks
 the selected tag’s fields on the copy, then replaces the target, following symbolic

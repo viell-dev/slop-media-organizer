@@ -373,6 +373,7 @@ pub(super) mod tests {
         loaded_cells(&view.canvas);
         save_and_undo(&view, dir.path());
         id3_cancellation(&view, dir.path());
+        conversions(&browser, &view);
         partial_undo(&browser, &view);
         repair_without_undo(&browser, &view);
         reopen(
@@ -629,6 +630,114 @@ pub(super) mod tests {
         });
         view.canvas.activate_action("batch.undo", None).unwrap();
         assert_eq!(view.status.text(), "No save to undo");
+    }
+
+    fn blocked_rename(view: &crate::ui::View) {
+        let canvas = &view.canvas;
+        let name = Position { row: 2, column: 0 };
+        canvas.with_grid(|grid| {
+            grid.select(name, Select::Replace);
+            assert_eq!(grid.fill("Other.flac"), 1);
+            assert!(grid.edit(grid.cell(Position { row: 2, column: 1 }), "Saved title"));
+        });
+        canvas.activate_action("batch.save", None).unwrap();
+        wait_for(|| view.status.text() == "Saved 0 of 1 · 1 failed");
+        assert_eq!(canvas.pending_edits(), 1);
+        canvas.with_grid(|grid| {
+            assert_eq!(grid.text(name), "Other.flac");
+            assert!(
+                grid.text(Position {
+                    row: 2,
+                    column: field(Column::Status).0
+                })
+                .contains("Rename failed")
+            );
+        });
+        canvas.activate_action("batch.undo", None).unwrap();
+        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
+        canvas.with_grid(|grid| {
+            assert_eq!(grid.text(Position { row: 2, column: 1 }), "");
+            assert_eq!(grid.text(name), "Other.flac");
+            assert_eq!(grid.undo(), 1);
+            assert_eq!(grid.text(name), "01 - First.flac");
+        });
+    }
+
+    fn conversions(browser: &Rc<Browser>, view: &crate::ui::View) {
+        use crate::ui::apply_dialog;
+        use slop_media_organizer::tags;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let original = root.join("01 - First.flac");
+        let target = root.join("Song 01 First.flac");
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac"),
+            &original,
+        )
+        .unwrap();
+        fs::copy(&original, root.join("Other.flac")).unwrap();
+        fs::copy(&original, root.join("02 - Unselected.flac")).unwrap();
+        reopen(browser, view, root, "3 files");
+        let canvas = &view.canvas;
+        let action = |name| canvas.activate_action(name, None).unwrap();
+        let text =
+            |row, column| canvas.with_grid(|grid| grid.text(Position { row, column }).into_owned());
+        canvas.with_grid(|grid| {
+            grid.select(Position { row: 0, column: 3 }, Select::Replace);
+            grid.select(Position { row: 2, column: 3 }, Select::Add);
+            let name = grid.cell(Position { row: 0, column: 0 });
+            assert!(!grid.edit(name, "bad.mp3"));
+            assert!(!grid.edit(name, "../bad.flac"));
+        });
+        let import = || {
+            apply_dialog(
+                canvas,
+                "grid.from-name",
+                "Tags from File Name",
+                "%track% - %title%",
+            );
+        };
+        let expand = || {
+            apply_dialog(
+                canvas,
+                "grid.to-name",
+                "File Name from Tags",
+                "Song %track:2% %title%",
+            );
+        };
+        import();
+        assert_eq!(canvas.pending_edits(), 2);
+        assert_eq!(text(0, 5), "1");
+        assert_eq!(text(0, 1), "First");
+        assert_eq!(
+            text(2, field(Column::Status).0),
+            "File name did not match pattern"
+        );
+        action("grid.undo");
+        assert_eq!(canvas.pending_edits(), 0);
+        import();
+        canvas.with_grid(|grid| grid.select(Position { row: 0, column: 3 }, Select::Replace));
+        expand();
+        assert_eq!(text(0, 0), "Song 01 First.flac");
+        action("grid.undo");
+        assert_eq!(text(0, 0), "01 - First.flac");
+        expand();
+        action("batch.save");
+        wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
+        assert_eq!(canvas.pending_edits(), 0);
+        assert_eq!(
+            tags::read(&target).unwrap().fields[&Field::Title],
+            ["First"]
+        );
+        assert_eq!(text(0, 0), "Song 01 First.flac");
+        reopen(browser, view, root, "3 files");
+        assert_eq!(text(2, 0), "Song 01 First.flac");
+        action("batch.undo");
+        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
+        assert_eq!(text(2, 0), "01 - First.flac");
+        assert_eq!(text(2, 1), "");
+        assert!(original.exists() && !target.exists());
+        blocked_rename(view);
     }
 
     fn partial_undo(browser: &Rc<Browser>, view: &crate::ui::View) {

@@ -8,6 +8,7 @@
 mod bulk;
 mod edits;
 mod form;
+mod names;
 mod order;
 mod selection;
 
@@ -70,6 +71,11 @@ pub trait Source: Any {
     /// Return whether the field is a tag shown in the form.
     fn tag_field(&self, _field: FieldId) -> bool {
         false
+    }
+
+    /// Explain why a proposed value is invalid.
+    fn invalid_value(&self, _cell: CellId, _value: &str) -> Option<&'static str> {
+        None
     }
 
     /// Return whether a valid cell accepts edits.
@@ -335,9 +341,15 @@ impl Grid {
         )
     }
 
+    /// Explain a value rejected by the source.
+    #[must_use]
+    pub fn invalid_value(&self, cell: CellId, value: &str) -> Option<&'static str> {
+        self.source.invalid_value(cell, value)
+    }
+
     /// Replace the text of a valid cell, returning whether the cell accepted the edit.
     pub fn edit(&mut self, cell: CellId, value: &str) -> bool {
-        if !self.editable(cell) {
+        if !self.editable(cell) || self.invalid_value(cell, value).is_some() {
             return false;
         }
         let mut command = Command::new();
@@ -436,7 +448,10 @@ impl Grid {
     }
 
     fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
-        if self.editable(cell) && *value != *self.value(cell) {
+        if self.editable(cell)
+            && *value != *self.value(cell)
+            && self.invalid_value(cell, &value).is_none()
+        {
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }

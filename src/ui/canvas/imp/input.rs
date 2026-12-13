@@ -227,7 +227,12 @@ impl Canvas {
             return;
         };
         if commit {
-            self.grid_mut().edit(cell, entry.text().as_str());
+            let value = entry.text();
+            if let Some(reason) = self.grid().borrow().invalid_value(cell, &value) {
+                self.report(reason);
+            } else {
+                self.grid_mut().edit(cell, &value);
+            }
         }
         let editor_had_focus = self
             .obj()

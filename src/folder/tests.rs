@@ -272,7 +272,7 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
 }
 
 #[test]
-fn only_loaded_tag_cells_the_tag_can_store_are_editable() {
+fn only_loaded_names_and_supported_tags_are_editable() {
     let mut records = Records::new(PathBuf::new(), paths(&["a.mp3", "b.mp3", "c.mp3", "d.wav"]));
     records.set(RecordId(0), Ok(metadata(Fields::new())));
     records.set(RecordId(2), Err("broken".into()));
@@ -294,7 +294,9 @@ fn only_loaded_tag_cells_the_tag_can_store_are_editable() {
         "RIFF INFO has no album artist"
     );
     for (field, column) in COLUMNS.iter().enumerate() {
-        if !matches!(column, Column::Tag(_)) {
+        if *column == Column::FileName {
+            assert!(editable(&records, 0, FieldId(field)));
+        } else if !matches!(column, Column::Tag(_)) {
             assert!(!editable(&records, 0, FieldId(field)), "{column:?}");
         }
     }

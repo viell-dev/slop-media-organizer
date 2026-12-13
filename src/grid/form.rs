@@ -62,7 +62,7 @@ impl FormSummary {
 }
 
 impl Grid {
-    fn selected_rows(&self) -> Vec<Range<u32>> {
+    pub(super) fn selected_rows(&self) -> Vec<Range<u32>> {
         let mut spans: Vec<_> = self
             .selection
             .ranges()
