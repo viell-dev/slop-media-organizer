@@ -1,3 +1,5 @@
+mod bulk;
+pub(in crate::ui) use bulk::BULK_ACTIONS;
 mod columns;
 mod input;
 mod scroll;
@@ -47,6 +49,8 @@ pub struct Canvas {
     editor: RefCell<Option<Editor>>,
     resize: Value<Option<(FieldId, i32)>>,
     paint_sample: OnceCell<PaintSample>,
+    grid_generation: Value<u64>,
+    pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
 }
 
 #[glib::object_subclass]
@@ -73,6 +77,7 @@ impl ObjectSubclass for Canvas {
         class.install_action("grid.move-column-right", None, |canvas, _, _| {
             canvas.imp().move_column(true);
         });
+        bulk::install(class);
         for key in [Key::F2, Key::Return, Key::KP_Enter] {
             class.add_binding_action(key, Mod::empty(), "grid.edit");
         }
@@ -200,6 +205,11 @@ impl WidgetImpl for Canvas {
 
 impl Canvas {
     pub(in crate::ui) fn set_grid(&self, grid: Grid) {
+        self.grid_generation
+            .set(self.grid_generation.get().wrapping_add(1));
+        if let Some(status) = self.edit_status.upgrade() {
+            status.set_text("");
+        }
         if let Some(current) = self.grid.get() {
             self.finish_edit(false);
             self.resize.set(None);
@@ -251,7 +261,8 @@ impl Canvas {
 
     fn fill_down(&self) {
         self.finish_edit(true);
-        self.grid().borrow_mut().fill_down();
+        let count = self.grid().borrow_mut().fill_down();
+        self.report(format!("{count} cells changed"));
         self.reveal_cursor();
     }
 

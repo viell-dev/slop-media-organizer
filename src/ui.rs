@@ -150,6 +150,26 @@ pub(crate) fn build(grid: Grid) -> View {
         ));
         actions.add_action(&action);
     }
+    let edit_menu = gio::Menu::new();
+    for (label, name) in canvas::BULK_ACTIONS {
+        let action_name = format!("grid.{name}");
+        edit_menu.append(Some(label), Some(&action_name));
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(glib::clone!(
+            #[weak]
+            canvas,
+            move |_, _| canvas
+                .activate_action(&action_name, None)
+                .expect("bulk action is installed")
+        ));
+        actions.add_action(&action);
+    }
+    controls.append(
+        &gtk::MenuButton::builder()
+            .label("Edit")
+            .menu_model(&edit_menu)
+            .build(),
+    );
     controls.insert_action_group("grid", Some(&actions));
 
     let status = gtk::Label::builder()
@@ -163,6 +183,9 @@ pub(crate) fn build(grid: Grid) -> View {
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
     layout.append(&body);
     layout.append(&controls);
+    let edit_status = gtk::Label::builder().xalign(0.0).margin_start(6).build();
+    canvas.set_edit_status(&edit_status);
+    layout.insert_child_after(&edit_status, Some(&body));
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });

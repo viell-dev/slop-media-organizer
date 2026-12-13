@@ -5,6 +5,7 @@
 //! sorted or columns move, so anything that must follow a value, such as a pending edit or an
 //! open editor, is keyed by [`CellId`] rather than by [`Position`].
 
+mod bulk;
 mod edits;
 mod order;
 mod selection;
@@ -13,6 +14,7 @@ use std::{any::Any, borrow::Cow, rc::Rc};
 
 use crate::natural::Natural;
 
+pub use self::bulk::LetterCase;
 pub use self::selection::{Move, Range, Select};
 use self::{
     edits::Edits,
@@ -98,7 +100,11 @@ pub struct Grid {
     sort: Option<SortState>,
     edits: Edits,
     selection: Selection,
+    undo: Vec<Command>,
+    redo: Vec<Command>,
 }
+
+type Command = Vec<(CellId, Option<Rc<str>>)>;
 
 impl Grid {
     /// Show every record and field of a source in its original order.
@@ -112,6 +118,8 @@ impl Grid {
             sort: None,
             edits: Edits::default(),
             selection: Selection::default(),
+            undo: Vec::new(),
+            redo: Vec::new(),
         };
         grid.selection = Selection::new(grid.size());
         grid
@@ -275,7 +283,13 @@ impl Grid {
 
     /// Replace the text of a valid cell, returning whether the cell accepted the edit.
     pub fn edit(&mut self, cell: CellId, value: &str) -> bool {
-        self.write(cell, Rc::from(value))
+        if !self.editable(cell) {
+            return false;
+        }
+        let mut command = Command::new();
+        self.change(&mut command, cell, Rc::from(value));
+        self.record(command);
+        true
     }
 
     /// Copy the top row of the active range down, field by field, skipping read-only cells.
@@ -283,13 +297,13 @@ impl Grid {
     /// A column whose top cell is read-only is skipped entirely: its text may stand for a value
     /// that is missing, such as a file that has not loaded, rather than an empty one.
     ///
-    /// Returns the number of cells written below the source row.
+    /// Returns the number of cells changed below the source row.
     pub fn fill_down(&mut self) -> u64 {
         let Some(range) = self.active_range() else {
             return 0;
         };
         let (first, last) = range.bounds(self.size());
-        let mut written = 0;
+        let mut command = Command::new();
         for column in first.column..=last.column {
             let source = self.cell(Position {
                 row: first.row,
@@ -300,12 +314,14 @@ impl Grid {
             }
             let value: Rc<str> = self.value(source).into();
             for row in first.row + 1..=last.row {
-                if self.write(self.cell(Position { row, column }), Rc::clone(&value)) {
-                    written += 1;
-                }
+                self.change(
+                    &mut command,
+                    self.cell(Position { row, column }),
+                    Rc::clone(&value),
+                );
             }
         }
-        written
+        self.record(command) as u64
     }
 
     /// Move a display column to another valid position.
@@ -365,22 +381,26 @@ impl Grid {
         }
     }
 
-    fn write(&mut self, cell: CellId, value: Rc<str>) -> bool {
-        if !self.editable(cell) {
-            return false;
+    fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
+        if self.editable(cell) && *value != *self.value(cell) {
+            command.push((cell, self.edits.get(cell).cloned()));
+            self.write(cell, value);
         }
+    }
+
+    fn write(&mut self, cell: CellId, value: Rc<str>) {
+        self.invalidate_sort(cell);
+        let original = self.source.text(cell.record, cell.field);
+        self.edits.set(cell, value, &original);
+    }
+
+    fn invalidate_sort(&mut self, cell: CellId) {
         let sorted = self
             .sort
             .is_some_and(|sort| sort.field == cell.field && !sort.stale);
-        if sorted
-            && *value != *self.value(cell)
-            && let Some(sort) = &mut self.sort
-        {
+        if sorted && let Some(sort) = &mut self.sort {
             sort.stale = true;
         }
-        let original = self.source.text(cell.record, cell.field);
-        self.edits.set(cell, value, &original);
-        true
     }
 }
 

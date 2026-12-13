@@ -67,6 +67,20 @@ again in the same direction. The grid exposes a named table region and a native
 editor to assistive technology. Cell contents and selection are drawn and have no
 corresponding accessible objects.
 
+The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
+cells to one value. Leave it empty to clear them. **Auto-number** numbers selected
+editable cells in the current column from the start value in display order. Set a
+minimum digit count to add leading zeros. **Find and Replace** (Ctrl+H) works on the
+selection or the entire grid. Enable regular expressions to use captures such as `$1`
+or `${name}` in the replacement. The menu also offers upper, lower, title, and sentence
+case for selected cells.
+
+Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctrl+V
+pastes a block from the current cell, clipping it at the grid edges. A single value
+fills all selected ranges. Bulk operations skip read-only cells and report the number
+of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
+operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+
 Run the same checks as CI:
 
 ```sh

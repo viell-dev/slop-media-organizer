@@ -7,7 +7,7 @@ use super::CellId;
 /// A sparse overlay of edited values keyed by record and field.
 ///
 /// The overlay holds only values that differ from the original, so restoring an original value
-/// releases its entry. It holds no display state, which lets undo snapshot it on its own.
+/// releases its entry.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Edits {
     values: HashMap<CellId, Rc<str>>,
@@ -24,6 +24,13 @@ impl Edits {
             self.values.remove(&cell);
         } else {
             self.values.insert(cell, value);
+        }
+    }
+
+    pub fn swap(&mut self, cell: CellId, pending: Option<Rc<str>>) -> Option<Rc<str>> {
+        match pending {
+            Some(value) => self.values.insert(cell, value),
+            None => self.values.remove(&cell),
         }
     }
 

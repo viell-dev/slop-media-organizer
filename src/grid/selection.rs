@@ -155,6 +155,12 @@ impl Selection {
         self.focus.as_ref().map(|focus| focus.active)
     }
 
+    pub fn ranges(&self) -> impl Iterator<Item = Range> + '_ {
+        self.focus
+            .iter()
+            .flat_map(|focus| std::iter::once(focus.active).chain(focus.extra.iter().copied()))
+    }
+
     pub fn contains(&self, position: Position, size: Size) -> bool {
         position.row < size.rows
             && position.column < size.columns
