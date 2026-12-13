@@ -500,13 +500,7 @@ pub(super) mod tests {
         });
         let form_artist = artist_entry(view);
         canvas.activate_action("grid.edit", None).unwrap();
-        let entry = canvas
-            .first_child()
-            .unwrap()
-            .first_child()
-            .unwrap()
-            .downcast::<gtk::Entry>()
-            .unwrap();
+        let entry = canvas.editor().expect("cell editor");
         entry.set_text("First; Second");
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| view.status.text().starts_with("Saving "));
