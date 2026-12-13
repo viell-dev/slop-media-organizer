@@ -298,7 +298,7 @@ impl Grid {
     /// that is missing, such as a file that has not loaded, rather than an empty one.
     ///
     /// Returns the number of cells changed below the source row.
-    pub fn fill_down(&mut self) -> u64 {
+    pub fn fill_down(&mut self) -> usize {
         let Some(range) = self.active_range() else {
             return 0;
         };
@@ -321,7 +321,7 @@ impl Grid {
                 );
             }
         }
-        self.record(command) as u64
+        self.record(command)
     }
 
     /// Move a display column to another valid position.

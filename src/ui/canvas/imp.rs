@@ -262,7 +262,7 @@ impl Canvas {
     fn fill_down(&self) {
         self.finish_edit(true);
         let count = self.grid().borrow_mut().fill_down();
-        self.report(format!("{count} cells changed"));
+        self.report(bulk::changed(count));
         self.reveal_cursor();
     }
 

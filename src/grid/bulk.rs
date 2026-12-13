@@ -11,7 +11,8 @@ pub enum LetterCase {
     Upper,
     /// Lowercase every letter.
     Lower,
-    /// Uppercase the first letter of each alphanumeric word.
+    /// Uppercase the first letter of each word. Apostrophes belong to the word, so `don't`
+    /// becomes `Don't`.
     Title,
     /// Uppercase the first letter and the first letter after sentence punctuation.
     Sentence,
@@ -24,18 +25,22 @@ impl LetterCase {
             Self::Lower => text.to_lowercase(),
             Self::Title | Self::Sentence => {
                 let mut capitalize = true;
-                let mut result = String::new();
+                let mut result = String::with_capacity(text.len());
                 for letter in text.to_lowercase().chars() {
                     if capitalize && letter.is_alphabetic() {
                         result.extend(letter.to_uppercase());
-                        capitalize = false;
                     } else {
                         result.push(letter);
                     }
-                    capitalize |= match self {
-                        Self::Title => !letter.is_alphanumeric(),
+                    // A digit starts a word too, so `2nd` stays lower case.
+                    if letter.is_alphanumeric() {
+                        capitalize = false;
+                    } else if match self {
+                        Self::Title => !matches!(letter, '\'' | '’'),
                         _ => matches!(letter, '.' | '!' | '?'),
-                    };
+                    } {
+                        capitalize = true;
+                    }
                 }
                 result
             }
@@ -230,7 +235,8 @@ impl Grid {
         (self.cursor(), self.selection.ranges().collect())
     }
 
-    /// Paste TSV at the cursor. A single value fills all selected editable cells.
+    /// Paste TSV at the cursor. A single value fills all selected editable cells, and empty text
+    /// changes nothing.
     ///
     /// # Errors
     ///
@@ -272,7 +278,7 @@ impl Grid {
             rows.push(row.clone());
         }
         match rows.as_slice() {
-            [] => return Ok(self.fill("")),
+            [] => return Ok(0),
             [row] if row.len() == 1 => return Ok(self.fill(&row[0])),
             _ => {}
         }
