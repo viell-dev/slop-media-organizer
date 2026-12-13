@@ -102,7 +102,8 @@ with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
 Select cells in the rows to change and use the **Edit** menu. Both commands read
 current grid values, including pending edits. Check the preview in the grid, use
 Ctrl+Z to undo the whole conversion or choose **Save** to write it. The status line
-counts changed cells and skipped rows. Check **Status** for each skipped file.
+counts changed cells and skipped rows. **Status** explains each skip until you edit
+that row, undo or redo a change to it, or run another conversion.
 
 - **Tags from File Name…** matches the entire name without its extension. For
   example, `%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`,
@@ -112,21 +113,23 @@ counts changed cells and skipped rows. Check **Status** for each skipped file.
   read-only cells stay unchanged.
 - **File Name from Tags…** builds the name without its extension. For example,
   `%track:2% - %title%` gives `01 - B - C.flac`. On track and disc numbers and
-  totals, a width from 1 to 20 pads digits with zeros. Missing fields expand to
-  empty text. Multiple values use the grid separator `; `.
+  totals, a width from 1 to 20 pads digits with zeros. Missing fields contribute
+  empty text. If every placeholder is empty, the command skips the file even when
+  the template contains literal text. Multiple values use the grid separator `; `.
 
 Use `%%` for a percent sign and include at least one of `%title%`, `%artist%`,
 `%album%`, `%albumartist%`, `%track%`, `%tracktotal%`, `%disc%`, `%disctotal%`,
 `%date%`, `%genre%`, `%composer%`, `%comment%`, `%titlesort%`, `%artistsort%`,
 `%albumsort%`, `%albumartistsort%` or `%composersort%`.
 
-**File name** includes the extension. Keep it exactly as shown when typing or using
-other bulk commands. Templates append it automatically. Names must fit 255 UTF-8
+**File name** includes the extension. Case conversion and **Find and Replace** act
+only on the part before the extension. Templates append the original extension. Keep
+it exactly as shown when typing, pasting or filling names. Names must fit 255 UTF-8
 bytes including the extension. Empty stems and names starting with a dot are refused
 because the folder scan skips hidden files. Templates replace each control
 character, each of `/ \ : * ? " < > |` and each trailing space or dot before the
 extension with `_`. Typed names with these characters are refused. Bulk edits skip
-invalid names. Files stay in their current folder.
+invalid names and report the count. Files stay in their current folder.
 
 ### Saving edits
 
@@ -145,15 +148,16 @@ leading zeros. Use a minimum digit count of one when auto-numbering these fields
 Editing and folder changes pause during a save. Wait for the batch to finish before
 closing the window. Follow progress on the status line and check **Status** for each
 result. A failed tag write leaves the file and pending edits unchanged and prevents
-renaming. If only the rename fails, written tags stay saved and the rename stays
-pending. Correct the problem and save again. Written edits leave the Ctrl+Z history.
+renaming. If only the rename fails, the summary counts a partial save. Written tags
+stay saved and the rename stays pending. Correct the problem and save again. Written
+edits leave the Ctrl+Z history.
 
 Save and Undo Save never overwrite another file during a rename. Both refuse linked
 files and require filesystem support for atomic no-replace renames. Duplicate
 destinations, chains and swaps block all involved renames, comparing lowercased
-names within each folder. Case-only changes on case-insensitive storage use a
-temporary name in the same folder. If interrupted, check for a file starting with
-`rename-` and the original extension.
+names within each folder. If the new spelling already refers to the same file on
+case-insensitive storage, the editor uses a temporary name in the same folder. If
+interrupted, check for a file starting with `rename-` and the original extension.
 
 **Undo Save** restores previous names and field values from the last batch with
 successful changes in this session. A save can repair a value the writer cannot put
@@ -163,11 +167,12 @@ missing files and retry **Undo Save** for outstanding failures. Later pending ed
 stay visible over restored values. Closing asks before discarding unsaved edits and
 ends the session’s undo history.
 
-Each file needs space for a temporary copy beside the original. The editor checks
-the selected tag’s fields on the copy, then replaces the target, following symbolic
-links. Edit only one row per target and reopen to refresh aliases. Read-only files,
-hard links, special mode bits and replacements that would change owner or group are
-refused. The editor preserves Unix permission bits, POSIX access control lists and
+A rename alone can succeed on a read-only file if the folder allows it. Writing tags
+needs space for a temporary copy beside the original. The editor checks the selected
+tag’s fields on the copy, then replaces the target, following symbolic links. Edit
+only one row per target and reopen to refresh aliases. Tag writes refuse read-only
+files, hard links, special mode bits and replacements that would change owner or
+group. The editor preserves Unix permission bits, POSIX access control lists and
 `user.*` extended attributes. It does not copy NFSv4 or SMB access control lists or
 other extended attributes.
 
