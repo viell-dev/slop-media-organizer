@@ -14,6 +14,7 @@ use crate::ui::wait_for;
 fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
+    bulk_actions();
     crate::ui::browser::tests::open_folder();
     let layout = crate::ui::build(synthetic(50_000)).layout;
     let viewport = layout
@@ -88,6 +89,76 @@ fn gtk_smoke() {
         canvas.imp().grid().borrow().cursor(),
         Some(cell(49_999, 14))
     );
+    window.close();
+}
+
+fn bulk_actions() {
+    fn apply(canvas: &Widget, action: &str, title: &str, value: &str) {
+        canvas.activate_action(action, None).unwrap();
+        let dialog = gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+            .find(|window| window.title().as_deref() == Some(title))
+            .expect("bulk input window");
+        let content = dialog.child().and_downcast::<gtk::Box>().unwrap();
+        let entry = content
+            .first_child()
+            .unwrap()
+            .next_sibling()
+            .and_downcast::<gtk::Entry>()
+            .unwrap();
+        entry.set_text(value);
+        let button = content
+            .last_child()
+            .unwrap()
+            .last_child()
+            .and_downcast::<gtk::Button>()
+            .unwrap();
+        button.emit_clicked();
+        assert!(!dialog.is_visible());
+    }
+
+    let view = crate::ui::build(synthetic(4));
+    let canvas = view.canvas;
+    let window = gtk::Window::builder().child(&view.layout).build();
+    window.present();
+    wait_for(|| canvas.is_drawable());
+    canvas.with_grid(|grid| {
+        grid.select(cell(0, 1), Select::Replace);
+        grid.select(cell(1, 1), Select::Extend);
+    });
+    apply(&canvas, "grid.number", "Auto-number", "7");
+    assert_eq!(
+        canvas.with_grid(|grid| grid.text(cell(1, 1)).into_owned()),
+        "8"
+    );
+    apply(&canvas, "grid.replace", "Find and Replace", "8");
+    assert_eq!(
+        canvas.with_grid(|grid| grid.text(cell(1, 1)).into_owned()),
+        ""
+    );
+    apply(
+        &canvas,
+        "grid.fill",
+        "Fill with Value",
+        "second sentence. next",
+    );
+    for action in ["upper", "lower", "title", "sentence", "copy"] {
+        canvas
+            .activate_action(&format!("grid.{action}"), None)
+            .unwrap();
+    }
+    canvas.with_grid(|grid| grid.select(cell(2, 1), Select::Replace));
+    canvas.activate_action("grid.paste", None).unwrap();
+    wait_for(|| canvas.with_grid(|grid| grid.text(cell(3, 1)) == "Second sentence. Next"));
+    assert_eq!(
+        canvas.imp().edit_status.upgrade().unwrap().text(),
+        "2 cells changed"
+    );
+    canvas.activate_action("grid.undo", None).unwrap();
+    assert!(canvas.with_grid(|grid| grid.text(cell(3, 1)) != "Second sentence. Next"));
+    canvas.activate_action("grid.redo", None).unwrap();
+    assert!(canvas.with_grid(|grid| grid.text(cell(3, 1)) == "Second sentence. Next"));
     window.close();
 }
 

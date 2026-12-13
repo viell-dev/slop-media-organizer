@@ -1,5 +1,7 @@
 mod imp;
 
+pub(super) use imp::BULK_ACTIONS;
+
 use gtk::{glib, subclass::prelude::ObjectSubclassIsExt};
 use slop_media_organizer::grid::{Grid, Source};
 
@@ -15,6 +17,10 @@ glib::wrapper! {
 }
 
 impl Canvas {
+    pub(super) fn set_edit_status(&self, label: &gtk::Label) {
+        self.imp().edit_status.set(Some(label));
+    }
+
     pub(super) fn new(grid: Grid) -> Self {
         check_rows(&grid);
         let canvas: Self = glib::Object::new();

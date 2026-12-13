@@ -182,7 +182,11 @@ fn row_shortcut_expands_an_existing_multi_row_range() {
         grid.active_range().unwrap().bounds(grid.size()),
         (at(2, 0), at(4, 14))
     );
-    assert_eq!(grid.fill_down(), 30);
+    assert_eq!(
+        grid.fill_down(),
+        22,
+        "eight cells already match the top row"
+    );
     assert_eq!(grid.text(at(4, 0)), "track-000003.flac");
 }
 
@@ -401,4 +405,113 @@ fn updating_the_source_in_place_marks_the_sort_stale() {
 fn updating_the_source_must_keep_its_shape() {
     let mut grid = table(&[&["a"]]);
     grid.update_source(|table: &mut Table| table.0.push(vec!["b"]));
+}
+
+#[test]
+fn bulk_commands_follow_display_order_and_undo_by_cell_identity() {
+    let source = Table(vec![vec!["c", "one"], vec!["a", "two"], vec!["b", "three"]]);
+    let mut grid = Grid::new(Box::new(Locked(source)));
+    grid.sort_by_column(0);
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(2, 1), Select::Extend);
+    assert_eq!(grid.number(8, 3), 3);
+    assert_eq!(column(&grid, 1), ["008", "009", "010"]);
+    assert_eq!(grid.fill(""), 3);
+    assert_eq!(column(&grid, 0), ["a", "b", "c"]);
+    grid.move_column(1, 0);
+    assert_eq!(grid.undo(), 3);
+    assert_eq!(column(&grid, 0), ["008", "009", "010"]);
+    assert_eq!(grid.undo(), 3);
+    assert_eq!(column(&grid, 0), ["two", "three", "one"]);
+    assert_eq!(grid.pending_edits(), 0);
+    assert_eq!(grid.redo(), 3);
+    assert_eq!(grid.fill("010"), 0);
+    assert_eq!(grid.redo(), 3);
+    assert_eq!(grid.fill("branch"), 1);
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(grid.undo(), 3);
+    assert_eq!(grid.fill("another branch"), 1);
+    assert_eq!(grid.redo(), 0);
+}
+
+#[test]
+fn replace_and_case_conversion_use_the_union_of_selected_ranges() {
+    use super::LetterCase;
+
+    let mut grid = table(&[&["Track 10", "TRACK 20"], &["track 30", "track 40"]]);
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(1, 1), Select::Add);
+    assert_eq!(
+        grid.replace(r"track (\d+)", "#$1", true, false, false)
+            .unwrap(),
+        2
+    );
+    assert_eq!(grid.text(at(0, 0)), "#10");
+    assert_eq!(grid.text(at(1, 1)), "#40");
+    assert_eq!(grid.replace("track", "$1", false, true, true).unwrap(), 1);
+    assert_eq!(grid.text(at(1, 0)), "$1 30");
+    assert_eq!(grid.text(at(0, 1)), "TRACK 20");
+    assert!(grid.replace("[", "", true, true, true).is_err());
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(0, 1), Select::Extend);
+    grid.select(at(0, 1), Select::Add);
+    grid.select(at(1, 1), Select::Extend);
+    assert_eq!(grid.fill("éLAN world! next"), 3);
+    for (case, expected) in [
+        (LetterCase::Upper, "ÉLAN WORLD! NEXT"),
+        (LetterCase::Lower, "élan world! next"),
+        (LetterCase::Title, "Élan World! Next"),
+        (LetterCase::Sentence, "Élan world! Next"),
+    ] {
+        assert_eq!(grid.convert_case(case), 3);
+        assert_eq!(grid.text(at(0, 1)), expected);
+    }
+    assert_eq!(grid.undo(), 3);
+    assert_eq!(grid.text(at(0, 1)), "Élan World! Next");
+}
+
+#[test]
+fn clipboard_round_trip_preserves_delimiters_and_clips_at_grid_edges() {
+    let mut source = table(&[&["a\tb", "quote \""], &["line\nnext", ""]]);
+    source.select(at(1, 1), Select::Extend);
+    let text = source.copy().unwrap();
+    let mut target = Grid::new(Box::new(Locked(Table(vec![vec!["locked", "old"]]))));
+    assert_eq!(target.paste(&text).unwrap(), 1);
+    assert_eq!(target.text(at(0, 0)), "locked");
+    assert_eq!(target.text(at(0, 1)), "quote \"");
+    assert_eq!(target.undo(), 1);
+    assert_eq!(target.text(at(0, 1)), "old");
+    let mut target = table(&[&["", ""], &["", "x"]]);
+    assert_eq!(target.paste(&text).unwrap(), 4);
+    assert_eq!(target.text(at(0, 0)), "a\tb");
+    assert_eq!(target.text(at(1, 0)), "line\nnext");
+    assert_eq!(target.text(at(1, 1)), "");
+    target.select(at(1, 1), Select::Add);
+    assert_eq!(target.paste("same\r\n").unwrap(), 2);
+    assert_eq!(target.text(at(0, 1)), "quote \"");
+}
+
+#[test]
+fn fill_down_and_typing_are_separate_undo_steps() {
+    let mut grid = table(&[&["a"], &["b"], &["c"]]);
+    grid.edit(grid.cell(at(0, 0)), "typed");
+    grid.select(at(2, 0), Select::Extend);
+    assert_eq!(grid.fill_down(), 2);
+    assert_eq!(grid.fill_down(), 0);
+    assert_eq!(grid.undo(), 2);
+    assert_eq!(column(&grid, 0), ["typed", "b", "c"]);
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(column(&grid, 0), ["a", "b", "c"]);
+    assert_eq!(grid.redo(), 1);
+    assert_eq!(grid.redo(), 2);
+}
+
+#[test]
+fn pasting_blank_spreadsheet_rows_preserves_row_alignment() {
+    for newline in ["\n", "\r\n", "\r"] {
+        let mut grid = table(&[&["old"], &["old"], &["old"], &["old"]]);
+        let text = ["first", "", "third", "", ""].join(newline);
+        assert_eq!(grid.paste(&text).unwrap(), 4);
+        assert_eq!(column(&grid, 0), ["first", "", "third", ""]);
+    }
 }
