@@ -1,5 +1,6 @@
 mod browser;
 mod canvas;
+mod form;
 
 pub(crate) use canvas::MAX_ROWS;
 
@@ -172,6 +173,12 @@ pub(crate) fn build(grid: Grid) -> View {
     );
     controls.insert_action_group("grid", Some(&actions));
 
+    let toggle = gtk::ToggleButton::builder()
+        .label("Tag Form")
+        .tooltip_text("Show or hide the tag form (Ctrl+Shift+E)")
+        .build();
+    controls.append(&toggle);
+
     let status = gtk::Label::builder()
         .hexpand(true)
         .xalign(1.0)
@@ -181,11 +188,16 @@ pub(crate) fn build(grid: Grid) -> View {
     controls.append(&status);
 
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    layout.append(&body);
+    let workspace = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    body.set_hexpand(true);
+    body.set_vexpand(true);
+    workspace.append(&body);
+    workspace.append(&form::panel(&canvas, &toggle, &layout));
+    layout.append(&workspace);
     layout.append(&controls);
     let edit_status = gtk::Label::builder().xalign(0.0).margin_start(6).build();
     canvas.set_edit_status(&edit_status);
-    layout.insert_child_after(&edit_status, Some(&body));
+    layout.insert_child_after(&edit_status, Some(&workspace));
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });

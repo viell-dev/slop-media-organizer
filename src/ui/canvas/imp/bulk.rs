@@ -67,8 +67,8 @@ impl Canvas {
         }
     }
 
-    fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
-        let count = apply(&mut self.grid().borrow_mut());
+    pub(in crate::ui) fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
+        let count = apply(&mut self.grid_mut());
         self.report(changed(count));
         self.obj().queue_draw();
     }
@@ -105,7 +105,7 @@ impl Canvas {
                 }
                 match text {
                     Ok(Some(text)) => {
-                        let result = imp.grid().borrow_mut().paste(&text);
+                        let result = imp.grid_mut().paste(&text);
                         match result {
                             Ok(count) => imp.report(changed(count)),
                             Err(error) => imp.report(error.to_string()),
@@ -167,7 +167,7 @@ impl Canvas {
             move |_| {
                 let imp = canvas.imp();
                 if generation == imp.grid_generation.get() {
-                    let result = apply(&mut imp.grid().borrow_mut());
+                    let result = apply(&mut imp.grid_mut());
                     match result {
                         Ok(count) => {
                             imp.report(changed(count));

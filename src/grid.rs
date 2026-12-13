@@ -7,6 +7,7 @@
 
 mod bulk;
 mod edits;
+mod form;
 mod order;
 mod selection;
 
@@ -15,6 +16,7 @@ use std::{any::Any, borrow::Cow, rc::Rc};
 use crate::natural::Natural;
 
 pub use self::bulk::LetterCase;
+pub use self::form::{FieldSummary, FormSummary, SharedValue};
 pub use self::selection::{Move, Range, Select};
 use self::{
     edits::Edits,
@@ -65,6 +67,11 @@ pub trait Source: Any {
     /// Return the original text of a valid record field.
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str>;
 
+    /// Return whether the field is a tag shown in the form.
+    fn tag_field(&self, _field: FieldId) -> bool {
+        false
+    }
+
     /// Return whether a valid cell accepts edits.
     fn editable(&self, cell: CellId) -> bool {
         let _ = cell;
@@ -100,6 +107,7 @@ pub struct Grid {
     sort: Option<SortState>,
     edits: Edits,
     selection: Selection,
+    selection_revision: u64,
     undo: Vec<Command>,
     redo: Vec<Command>,
 }
@@ -118,6 +126,7 @@ impl Grid {
             sort: None,
             edits: Edits::default(),
             selection: Selection::default(),
+            selection_revision: 0,
             undo: Vec::new(),
             redo: Vec::new(),
         };
@@ -249,21 +258,25 @@ impl Grid {
     /// Select a cell or extend the active range to it.
     pub fn select(&mut self, position: Position, how: Select) {
         self.selection.select(position, how, self.size());
+        self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     /// Select the whole row at a position.
     pub fn select_row_at(&mut self, position: Position, how: Select) {
         self.selection.select_rows(position, how, self.size());
+        self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     /// Select the whole column at a position.
     pub fn select_column_at(&mut self, position: Position, how: Select) {
         self.selection.select_columns(position, how, self.size());
+        self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     /// Move the cursor, clamping to the grid on every edge.
     pub fn navigate(&mut self, movement: Move, how: Select) {
         self.selection.navigate(movement, how, self.size());
+        self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     /// Return the current text of a valid display position.

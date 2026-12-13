@@ -50,7 +50,7 @@ impl Canvas {
         self.imp().pending_edits()
     }
 
-    /// Give a test direct access to the grid.
+    /// Mutate the grid and invalidate the form summary.
     #[cfg(test)]
     pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         self.imp().with_grid(f)

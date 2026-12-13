@@ -188,6 +188,10 @@ impl Source for Records {
         self.progress.total
     }
 
+    fn tag_field(&self, field: FieldId) -> bool {
+        matches!(COLUMNS[field.0], Column::Tag(_))
+    }
+
     fn fields(&self) -> usize {
         COLUMNS.len()
     }

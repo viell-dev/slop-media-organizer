@@ -49,7 +49,8 @@ pub struct Canvas {
     editor: RefCell<Option<Editor>>,
     resize: Value<Option<(FieldId, i32)>>,
     paint_sample: OnceCell<PaintSample>,
-    grid_generation: Value<u64>,
+    pub(in crate::ui) grid_generation: Value<u64>,
+    pub(in crate::ui) grid_revision: Value<u64>,
     pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
 }
 
@@ -230,7 +231,7 @@ impl Canvas {
 
     #[cfg(test)]
     pub(in crate::ui) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
-        f(&mut self.grid().borrow_mut())
+        f(&mut self.grid_mut())
     }
 
     pub(in crate::ui) fn pending_edits(&self) -> usize {
@@ -241,7 +242,7 @@ impl Canvas {
         &self,
         update: impl FnOnce(&mut T) -> R,
     ) -> Option<R> {
-        let result = self.grid().borrow_mut().update_source(update);
+        let result = self.grid_mut().update_source(update);
         self.obj().queue_draw();
         result
     }
@@ -251,7 +252,13 @@ impl Canvas {
         Rc::clone(self.paint_sample.get_or_init(Rc::default))
     }
 
-    fn grid(&self) -> &RefCell<Grid> {
+    fn grid_mut(&self) -> std::cell::RefMut<'_, Grid> {
+        self.grid_revision
+            .set(self.grid_revision.get().wrapping_add(1));
+        self.grid().borrow_mut()
+    }
+
+    pub(in crate::ui) fn grid(&self) -> &RefCell<Grid> {
         self.grid.get().expect("Canvas::new sets the grid")
     }
 
@@ -261,14 +268,14 @@ impl Canvas {
 
     fn fill_down(&self) {
         self.finish_edit(true);
-        let count = self.grid().borrow_mut().fill_down();
+        let count = self.grid_mut().fill_down();
         self.report(bulk::changed(count));
         self.reveal_cursor();
     }
 
     fn sort_column(&self) {
         self.finish_edit(true);
-        let mut grid = self.grid().borrow_mut();
+        let mut grid = self.grid_mut();
         let Some(cursor) = grid.cursor() else {
             return;
         };
@@ -279,7 +286,7 @@ impl Canvas {
 
     fn move_column(&self, right: bool) {
         self.finish_edit(true);
-        let mut grid = self.grid().borrow_mut();
+        let mut grid = self.grid_mut();
         let Some(Position { column, .. }) = grid.cursor() else {
             return;
         };
@@ -449,7 +456,7 @@ impl Canvas {
     fn select_hit(&self, x: i32, y: i32, how: Select) -> bool {
         let column = self.hit_column(x).map(|(column, _, _)| column);
         let row = self.hit_row(y);
-        let mut grid = self.grid().borrow_mut();
+        let mut grid = self.grid_mut();
         let cursor = grid.cursor().unwrap_or_default();
         match (row, column) {
             (Some(row), Some(column)) => grid.select(Position { row, column }, how),
