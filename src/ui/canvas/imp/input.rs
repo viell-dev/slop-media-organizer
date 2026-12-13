@@ -109,6 +109,10 @@ impl Canvas {
         };
         let cell = grid.cell(cursor);
         let obj = self.obj();
+        if !grid.editable(cell) {
+            obj.error_bell();
+            return;
+        }
         let entry = gtk::Entry::builder()
             .has_frame(false)
             .text(grid.value(cell).as_ref())

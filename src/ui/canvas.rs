@@ -1,7 +1,7 @@
 mod imp;
 
 use gtk::{glib, subclass::prelude::ObjectSubclassIsExt};
-use slop_media_organizer::grid::Grid;
+use slop_media_organizer::grid::{Grid, Source};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
@@ -16,12 +16,50 @@ glib::wrapper! {
 
 impl Canvas {
     pub(super) fn new(grid: Grid) -> Self {
-        assert!(
-            grid.rows() <= MAX_ROWS,
-            "grid supports up to {MAX_ROWS} rows"
-        );
+        check_rows(&grid);
         let canvas: Self = glib::Object::new();
         canvas.imp().set_grid(grid);
         canvas
     }
+
+    /// Show `grid` instead of the current one, discarding any open editor, column widths, and
+    /// scroll position.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the grid has more than [`MAX_ROWS`] rows.
+    pub(super) fn set_grid(&self, grid: Grid) {
+        check_rows(&grid);
+        self.imp().set_grid(grid);
+    }
+
+    /// The number of edited cells that have not been saved.
+    pub(super) fn pending_edits(&self) -> usize {
+        self.imp().pending_edits()
+    }
+
+    /// Update the grid's data source in place, if it is a `T`, and redraw.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the update changes the number of records or fields.
+    /// Give a test direct access to the grid.
+    #[cfg(test)]
+    pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
+        self.imp().with_grid(f)
+    }
+
+    pub(super) fn update_source<T: Source, R>(
+        &self,
+        update: impl FnOnce(&mut T) -> R,
+    ) -> Option<R> {
+        self.imp().update_source(update)
+    }
+}
+
+fn check_rows(grid: &Grid) {
+    assert!(
+        grid.rows() <= MAX_ROWS,
+        "grid supports up to {MAX_ROWS} rows"
+    );
 }

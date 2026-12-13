@@ -16,7 +16,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, Select};
+use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, Select, Source};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH, ROW_HEIGHT};
 
@@ -200,15 +200,40 @@ impl WidgetImpl for Canvas {
 
 impl Canvas {
     pub(in crate::ui) fn set_grid(&self, grid: Grid) {
-        let (rows, columns) = (grid.rows(), grid.columns());
-        assert!(
-            self.grid.set(RefCell::new(grid)).is_ok(),
-            "the grid is set once"
-        );
+        if let Some(current) = self.grid.get() {
+            self.finish_edit(false);
+            self.resize.set(None);
+            self.widths.borrow_mut().clear();
+            *current.borrow_mut() = grid;
+            self.horizontal.get().set_value(0.0);
+            self.vertical.get().set_value(0.0);
+            self.obj().queue_resize();
+        } else {
+            self.grid.set(RefCell::new(grid)).ok();
+        }
+        let grid = self.grid().borrow();
         self.obj().update_relation(&[
-            Relation::RowCount(row_number(rows)),
-            Relation::ColCount(i32::try_from(columns).unwrap_or(i32::MAX)),
+            Relation::RowCount(row_number(grid.rows())),
+            Relation::ColCount(i32::try_from(grid.columns()).unwrap_or(i32::MAX)),
         ]);
+    }
+
+    #[cfg(test)]
+    pub(in crate::ui) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
+        f(&mut self.grid().borrow_mut())
+    }
+
+    pub(in crate::ui) fn pending_edits(&self) -> usize {
+        self.grid().borrow().pending_edits()
+    }
+
+    pub(in crate::ui) fn update_source<T: Source, R>(
+        &self,
+        update: impl FnOnce(&mut T) -> R,
+    ) -> Option<R> {
+        let result = self.grid().borrow_mut().update_source(update);
+        self.obj().queue_draw();
+        result
     }
 
     #[cfg(test)]
