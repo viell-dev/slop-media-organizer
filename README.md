@@ -94,39 +94,59 @@ with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
 
 ### Saving edits
 
-Once the folder has loaded, choose **Save** (Ctrl+S) to commit the open cell and
-write all pending edits. An empty cell clears the field. In edited text, a
-semicolon followed by one space (`;` plus a space) separates values. For
-example, `A; B` writes two values and `A;B` writes one. There is no escape for a
-literal separator. Other whitespace stays intact. Unsupported combinations such
-as multiple titles in a single-value field fail for that file.
+Once the folder has loaded, choose **Save** (Ctrl+S) to commit the open cell and tag
+form and write all pending edits. An empty cell clears the field. For fields that
+accept multiple values, a semicolon followed by one space separates values. `A; B`
+writes two values and `A;B` writes one. There is no escape for a literal separator
+in these fields. A trailing separator creates an empty value and fails validation.
+Other whitespace stays intact.
 
-Editing and folder changes pause during a save. Follow progress on the status
-line and check **Status** for each result. A failed file keeps its original
-bytes and pending edits. Correct the problem and save again. Written edits
-leave the Ctrl+Z history. **Undo Save** restores the previous field values for
-the last batch with successful writes in this session. Keep those files listed
-or reopen their folder first. Failed restores can be retried. Later pending
-edits stay visible over restored values. Closing the application loses pending
-edits and undo history.
+Single-value fields keep the text together. For example, `A; B` is one value in
+ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A stores
+track and disc numbers and totals as integers from 1 to 65535. Omit signs and
+leading zeros. Use a minimum digit count of one when auto-numbering these fields.
 
-Each file needs space for a temporary copy beside the original. The editor
-checks the selected tag's fields on the copy, then atomically replaces the file,
-following symbolic links and retaining Unix permission bits. Edit only one row
-per target and reopen to refresh aliases. Hard links, special mode bits and
-replacements that would change owner or group are refused. POSIX access control
-lists are preserved. Other extended attributes are not copied. Avoid concurrent
-writers.
+Editing and folder changes pause during a save. Wait for the batch to finish before
+closing the window. Follow progress on the status line and check **Status** for each
+result. A failed file keeps its original bytes and pending edits. Correct the
+problem and save again. Written edits leave the Ctrl+Z history.
+
+**Undo Save** restores previous field values from the last batch with successful
+writes in this session. A save can repair a value the writer cannot put back.
+**Status** identifies each file excluded from undo and the status line counts them.
+Undo restores listed files first. Reopen the folder for missing files and retry
+**Undo Save** for outstanding failures. Later pending edits stay visible over
+restored values. Closing asks before discarding unsaved edits and ends the session’s
+undo history.
+
+Each file needs space for a temporary copy beside the original. The editor checks
+the selected tag’s fields on the copy, then replaces the target, following symbolic
+links. Edit only one row per target and reopen to refresh aliases. Read-only files,
+hard links, special mode bits and replacements that would change owner or group are
+refused. The editor preserves Unix permission bits, POSIX access control lists and
+`user.*` extended attributes. It does not copy NFSv4 or SMB access control lists or
+other extended attributes.
+
+Atomic replacement has been verified on local filesystems only. Network shares are
+unverified. Avoid concurrent writers. File identity checks require stable inode
+numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesystems,
+the editor may report “File replaced” even when the file has not changed.
 
 Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
-values. ID3v2.3 edits that would discard sort frames are refused. Before
-rewriting ID3 tags the editor warns that malformed or duplicate frames can
-disappear and dates can change representation. Verification covers the fields
-the parser reads. Undo cannot recover skipped frames or the original encoding.
+values. The ID3v2.3 writer refuses tags containing any of 14 ID3v2.4-only frame
+types it would discard, including sort frames. **Status** lists the affected frame
+IDs.
+
+Before rewriting ID3 tags, the editor warns that malformed or duplicate frames can
+disappear and date normalization can lose precision. For example, `2004-6-5` reads
+as `2004-06`. Verification covers the fields the parser reads and blocks further
+loss on write. For ID3v2.3, use a year or a full date, or clear the date. Undo
+cannot recover skipped frames or the original encoding.
 
 ### Verification
 
-Run the same checks as CI:
+Install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
+support. Run the same checks as CI:
 
 ```sh
 cargo fmt --all --check
