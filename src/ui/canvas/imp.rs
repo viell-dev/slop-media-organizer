@@ -1,5 +1,6 @@
 mod accessibility;
 mod bulk;
+mod column_menu;
 mod columns;
 mod input;
 mod scroll;
@@ -27,10 +28,9 @@ use gtk::{
 use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, Select, Source};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
+use crate::ui::column_settings::{MAX_WIDTH, MIN_WIDTH};
 
 const GUTTER: i32 = 64;
-const MIN_WIDTH: i32 = 100;
-const MAX_WIDTH: i32 = 600;
 
 pub(in crate::ui) type PaintSample = Rc<Value<(u32, usize)>>;
 
@@ -53,9 +53,9 @@ pub struct Canvas {
     vertical: Axis,
     hpolicy: Value<Option<gtk::ScrollablePolicy>>,
     vpolicy: Value<Option<gtk::ScrollablePolicy>>,
-    /// Column widths that differ from [`DEFAULT_WIDTH`], keyed by field so they follow a moved
-    /// column.
+    /// Stored column widths keyed by field so they follow a moved or hidden column.
     widths: RefCell<HashMap<FieldId, i32>>,
+    column_controls: column_menu::Controls,
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
     editor: RefCell<Option<Editor>>,
     resize: Value<Option<(FieldId, i32)>>,
@@ -294,7 +294,7 @@ impl WidgetImpl for Canvas {
 }
 
 impl Canvas {
-    pub(in crate::ui) fn set_grid(&self, grid: Grid) {
+    pub(in crate::ui) fn set_grid(&self, mut grid: Grid) {
         self.grid_generation
             .set(self.grid_generation.get().wrapping_add(1));
         if let Some(status) = self.edit_status.upgrade() {
@@ -303,7 +303,7 @@ impl Canvas {
         if let Some(current) = self.grid.get() {
             self.finish_edit(false);
             self.resize.set(None);
-            self.widths.borrow_mut().clear();
+            self.prepare_column_layout(&mut grid, &current.borrow());
             *current.borrow_mut() = grid;
             self.horizontal.get().set_value(0.0);
             self.vertical.get().set_value(0.0);
@@ -312,9 +312,14 @@ impl Canvas {
             self.grid.set(RefCell::new(grid)).ok();
         }
         self.notify_grid_changed();
-        let grid = self.grid().borrow();
+        self.rebuild_column_menu();
         self.navigation
-            .replace(accessibility::Navigation::new(&grid));
+            .replace(accessibility::Navigation::new(&self.grid().borrow()));
+        self.update_grid_accessibility();
+    }
+
+    fn update_grid_accessibility(&self) {
+        let grid = self.grid().borrow();
         self.obj().update_property(&[Property::Description(&format!(
             "{} rows, {} columns. Use arrow keys to move and Shift with arrows to extend the selection. Press F2 to edit.",
             grid.rows(), grid.columns()
@@ -408,6 +413,9 @@ impl Canvas {
         };
         grid.move_column(column, target);
         drop(grid);
+        if column != target {
+            self.schedule_column_save();
+        }
         self.reveal_cursor();
     }
 

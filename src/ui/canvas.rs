@@ -33,8 +33,7 @@ impl Canvas {
         canvas
     }
 
-    /// Show `grid` instead of the current one, discarding any open editor, column widths, and
-    /// scroll position.
+    /// Show `grid` instead of the current one, discarding any open editor and scroll position.
     ///
     /// # Panics
     ///
@@ -42,6 +41,22 @@ impl Canvas {
     pub(super) fn set_grid(&self, grid: Grid) {
         check_rows(&grid);
         self.imp().set_grid(grid);
+    }
+
+    pub(super) fn column_menu(&self) -> gtk::MenuButton {
+        self.imp().column_menu()
+    }
+
+    pub(super) fn column_status(&self) -> gtk::Label {
+        self.imp().column_status()
+    }
+
+    pub(super) fn configure_column_settings(&self, path: std::path::PathBuf) {
+        self.imp().configure_column_settings(path);
+    }
+
+    pub(super) fn flush_column_settings(&self) {
+        self.imp().flush_column_settings();
     }
 
     /// Commit pending text in the tag form or cell editor, and close the cell editor.

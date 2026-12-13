@@ -15,6 +15,7 @@ fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
     accessible_grid();
+    column_menu();
     bulk_actions();
     crate::ui::form::smoke();
     crate::ui::browser::tests::open_folder();
@@ -94,6 +95,72 @@ fn gtk_smoke() {
     assert_eq!(
         canvas.imp().grid().borrow().cursor(),
         Some(cell(49_999, 14))
+    );
+    window.close();
+}
+
+fn column_menu() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("columns.ini");
+    let view = crate::ui::build(folder_grid());
+    let canvas = view.canvas;
+    canvas.configure_column_settings(path.clone());
+    let toolbar = view.layout.last_child().unwrap();
+    let mut child = toolbar.first_child();
+    let menu = loop {
+        let widget = child.expect("Columns menu button");
+        child = widget.next_sibling();
+        if let Ok(button) = widget.downcast::<gtk::MenuButton>()
+            && button.label().as_deref() == Some("Columns")
+        {
+            break button;
+        }
+    };
+    let count = canvas.imp().grid().borrow().columns();
+    for field in 2..count {
+        menu.activate_action(&format!("columns.field-{field}"), None)
+            .unwrap();
+    }
+    let paint = canvas.imp().track_paint();
+    let window = gtk::Window::builder().child(&view.layout).build();
+    window.present();
+    wait_for(|| paint.get().1 == 2);
+    let headers = canvas.first_child().unwrap();
+    let row = headers.next_sibling().unwrap();
+    assert_eq!(row.observe_children().n_items(), 2);
+
+    menu.activate_action("columns.field-0", None).unwrap();
+    wait_for(|| {
+        paint.get().1 == 1
+            && crate::ui::column_settings::Layout::load(&path)
+                .is_ok_and(|layout| layout.order.first() == Some(&(FieldId(0), false)))
+    });
+    assert!(row.parent().is_none());
+    let rebuilt_row = canvas.first_child().unwrap().next_sibling().unwrap();
+    assert_eq!(rebuilt_row.observe_children().n_items(), 1);
+    let grid = canvas.imp().grid().borrow();
+    assert_eq!(grid.cursor(), Some(cell(0, 0)));
+    assert_eq!(grid.field(0), FieldId(1));
+    drop(grid);
+    let saved = crate::ui::column_settings::Layout::load(&path).unwrap();
+    assert_eq!(
+        &saved.order[..2],
+        &[(FieldId(0), false), (FieldId(1), true)]
+    );
+
+    menu.activate_action("columns.field-1", None).unwrap();
+    assert_eq!(canvas.imp().grid().borrow().columns(), 1);
+    canvas.set_grid(folder_grid());
+    assert_eq!(canvas.imp().grid().borrow().field(0), FieldId(1));
+    menu.activate_action("columns.reset", None).unwrap();
+    canvas.flush_column_settings();
+    assert_eq!(canvas.imp().grid().borrow().columns(), count);
+    assert!(
+        crate::ui::column_settings::Layout::load(&path)
+            .unwrap()
+            .order
+            .iter()
+            .all(|&(_, shown)| shown)
     );
     window.close();
 }

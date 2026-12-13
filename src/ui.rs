@@ -1,5 +1,6 @@
 mod browser;
 mod canvas;
+mod column_settings;
 mod form;
 
 pub(crate) use canvas::MAX_ROWS;
@@ -46,6 +47,19 @@ pub(crate) fn window(app: &gtk::Application, start: Start) -> gtk::ApplicationWi
         .default_height(720)
         .child(&view.layout)
         .build();
+    view.canvas.configure_column_settings(
+        glib::user_config_dir().join("slop-media-organizer/columns.ini"),
+    );
+    window.connect_close_request(glib::clone!(
+        #[weak(rename_to = canvas)]
+        view.canvas,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_| {
+            canvas.flush_column_settings();
+            glib::Propagation::Proceed
+        }
+    ));
     let browser = Browser::new(
         window.upcast_ref(),
         view.canvas.clone(),
@@ -173,6 +187,7 @@ pub(crate) fn build(grid: Grid) -> View {
             .menu_model(&edit_menu)
             .build(),
     );
+    controls.append(&canvas.column_menu());
     controls.insert_action_group("grid", Some(&actions));
 
     let toggle = gtk::ToggleButton::builder()
@@ -200,6 +215,7 @@ pub(crate) fn build(grid: Grid) -> View {
     let edit_status = gtk::Label::builder().xalign(0.0).margin_start(6).build();
     canvas.set_edit_status(&edit_status);
     layout.insert_child_after(&edit_status, Some(&workspace));
+    layout.insert_child_after(&canvas.column_status(), Some(&edit_status));
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });

@@ -293,6 +293,7 @@ impl Canvas {
                         .imp()
                         .configure_adjustments(canvas.width(), canvas.height());
                     canvas.refresh();
+                    canvas.imp().schedule_column_save();
                 }
             }
         ));

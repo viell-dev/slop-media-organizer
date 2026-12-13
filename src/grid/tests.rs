@@ -543,3 +543,59 @@ fn pasting_blank_spreadsheet_rows_preserves_row_alignment() {
         assert_eq!(column(&grid, 0), ["first", "", "third", ""]);
     }
 }
+
+#[test]
+fn hiding_columns_preserves_edits_and_restricts_grid_commands() {
+    let mut grid = table(&[&["a", "hidden", "c"], &["d", "hidden", "f"]]);
+    grid.select(at(0, 1), Select::Replace);
+    assert_eq!(grid.fill("hidden pending"), 1);
+    grid.select(at(1, 2), Select::Extend);
+
+    assert!(grid.set_column_visible(FieldId(1), false));
+    assert_eq!(grid.cursor().unwrap().column, 1);
+    assert_eq!(grid.field(1), FieldId(2));
+    grid.navigate(Move::Home, Select::Replace);
+    assert_eq!(grid.cursor().unwrap().column, 0);
+    grid.select(at(0, 0), Select::Replace);
+    assert_eq!(grid.paste("x\ty\tz\n").unwrap(), 2);
+    grid.select(at(0, 1), Select::Extend);
+    assert_eq!(grid.copy().unwrap().trim_end(), "x\ty");
+    grid.select(at(1, 1), Select::Extend);
+    assert_eq!(grid.fill_down(), 2);
+    assert_eq!(
+        grid.replace("hidden", "changed", false, true, true)
+            .unwrap(),
+        0
+    );
+    let hidden = CellId {
+        record: RecordId(0),
+        field: FieldId(1),
+    };
+    assert_eq!(grid.value(hidden), "hidden pending");
+    assert!(grid.changes().any(|(cell, _)| cell == hidden));
+
+    assert!(grid.set_column_visible(FieldId(1), true));
+    assert_eq!(grid.field(1), FieldId(1));
+    assert_eq!(grid.cursor().unwrap().column, 2);
+}
+
+#[test]
+fn hiding_sorted_column_keeps_row_order_and_last_visible_column() {
+    let mut grid = table(&[&["first", "z", "a"], &["second", "a", "z"]]);
+    grid.sort_by_column(1);
+    grid.select(at(0, 1), Select::Replace);
+    assert!(grid.set_column_visible(FieldId(1), false));
+    assert!(grid.sort().is_none());
+    assert_eq!(column(&grid, 0), ["second", "first"]);
+    assert_eq!(grid.cursor(), Some(at(0, 1)));
+    grid.move_column(1, 0);
+    assert!(grid.set_column_visible(FieldId(1), true));
+    assert_eq!(
+        (grid.field(0), grid.field(1), grid.field(2)),
+        (FieldId(2), FieldId(1), FieldId(0))
+    );
+    assert!(grid.set_column_visible(FieldId(1), false));
+    assert!(grid.set_column_visible(FieldId(0), false));
+    assert!(!grid.set_column_visible(FieldId(2), false));
+    assert_eq!(grid.cursor(), Some(at(0, 0)));
+}
