@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use gtk::{glib, prelude::*, subclass::prelude::*};
+use gtk::{glib, prelude::*};
 
 use super::Widget;
 
@@ -29,10 +29,7 @@ impl Axis {
             #[weak]
             canvas,
             move |_| {
-                if canvas.imp().editor.borrow().is_some() {
-                    canvas.queue_allocate();
-                }
-                canvas.queue_draw();
+                canvas.refresh();
             }
         ));
         if let Some((old, handler)) = self.0.replace(Some((adjustment, handler))) {

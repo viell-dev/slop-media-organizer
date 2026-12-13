@@ -6,7 +6,7 @@ use slop_media_organizer::{
 
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
-use super::{DEFAULT_WIDTH, GUTTER, HEADER_HEIGHT, ROW_HEIGHT, Widget, visible_rows};
+use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
 use crate::ui::wait_for;
 
 #[test]
@@ -14,6 +14,7 @@ use crate::ui::wait_for;
 fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
+    accessible_grid();
     bulk_actions();
     crate::ui::form::smoke();
     crate::ui::browser::tests::open_folder();
@@ -54,7 +55,7 @@ fn gtk_smoke() {
         &canvas,
         gtk::AccessibleRelation::ColCount
     ));
-    assert!(canvas.first_child().is_none());
+    assert!(canvas.editor().is_none());
 
     edit_focus(&canvas, &window, &fill);
     click_selection(&canvas);
@@ -82,16 +83,140 @@ fn gtk_smoke() {
     key(&canvas, gdk::Key::End, gdk::ModifierType::CONTROL_MASK);
     wait_for(|| paint.get().0 > 49_900);
     let body_width = (canvas.width() - GUTTER).max(0);
-    let body_height = (canvas.height() - HEADER_HEIGHT).max(0);
+    let body_height = (canvas.height() - canvas.imp().row_height()).max(0);
     let max_columns =
         usize::try_from(((body_width + super::MIN_WIDTH - 1) / super::MIN_WIDTH) + 1).unwrap();
-    let max_rows = usize::try_from(((body_height + ROW_HEIGHT - 1) / ROW_HEIGHT) + 1).unwrap();
+    let max_rows = usize::try_from(
+        ((body_height + canvas.imp().row_height() - 1) / canvas.imp().row_height()) + 1,
+    )
+    .unwrap();
     assert!((1..=max_columns * max_rows).contains(&paint.get().1));
     assert_eq!(
         canvas.imp().grid().borrow().cursor(),
         Some(cell(49_999, 14))
     );
     window.close();
+}
+
+fn accessible_grid() {
+    use gtk::{
+        AccessibleProperty as Property, AccessibleRelation as Relation, AccessibleRole as Role,
+    };
+    let canvas = Widget::new(synthetic(1_000_000));
+    let window = gtk::Window::builder()
+        .default_width(640)
+        .default_height(320)
+        .child(&canvas)
+        .build();
+    let paint = canvas.imp().track_paint();
+    window.present();
+    wait_for(|| paint.get().1 > 0);
+    let headers = canvas.first_accessible_child().unwrap();
+    let header = headers.first_accessible_child().unwrap();
+    let row = headers.next_accessible_sibling().unwrap();
+    let first = row.first_accessible_child().unwrap();
+    assert!(gtk::test_accessible_has_role(&header, Role::ColumnHeader));
+    assert!(gtk::test_accessible_has_property(&header, Property::Label));
+    assert!(gtk::test_accessible_has_role(&row, Role::Row));
+    assert!(gtk::test_accessible_has_role(&first, Role::GridCell));
+    assert!(gtk::test_accessible_has_relation(
+        &first,
+        Relation::RowIndex
+    ));
+    assert!(gtk::test_accessible_has_relation(
+        &first,
+        Relation::ColIndex
+    ));
+    assert!(gtk::test_accessible_has_property(&first, Property::Label));
+    assert!(gtk::test_accessible_has_state(
+        &first,
+        gtk::AccessibleState::Selected
+    ));
+    assert!(gtk::test_accessible_has_property(
+        &canvas,
+        Property::Description
+    ));
+    assert!(gtk::test_accessible_has_relation(
+        &canvas,
+        Relation::ActiveDescendant
+    ));
+
+    let height = canvas.imp().row_height();
+    let rows = || canvas.imp().accessible_rows.borrow().len();
+    let bound = usize::try_from(canvas.height() / height + 3).unwrap();
+    assert!(rows() <= bound);
+    canvas.vadjustment().unwrap().set_value(f64::MAX);
+    wait_for(|| paint.get().0 > 999_900);
+    assert!(rows() <= bound);
+    assert!(gtk::test_accessible_has_relation(
+        &canvas,
+        Relation::ActiveDescendant
+    ));
+    key(
+        &canvas,
+        gdk::Key::End,
+        gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
+    );
+    let description = canvas.with_grid(|grid| super::accessibility::description(grid));
+    assert_eq!(
+        description,
+        "1000000 rows, 15 columns. Cursor at row 1000000, column 15 (Folder), Music / 000. Selected row 1, column 1 through row 1000000, column 15."
+    );
+    display_settings(&canvas);
+    canvas.set_grid(synthetic(0));
+    wait_for(|| rows() == 1);
+    assert!(!gtk::test_accessible_has_relation(
+        &canvas,
+        Relation::ActiveDescendant
+    ));
+    window.close();
+}
+
+fn display_settings(canvas: &Widget) {
+    let settings = canvas.settings();
+    let font = settings.gtk_font_name();
+    let theme = settings.gtk_theme_name();
+    let paint = canvas.imp().track_paint();
+    paint.set((0, 0));
+    settings.set_gtk_font_name(Some("Sans 10"));
+    canvas.queue_draw();
+    wait_for(|| paint.get().1 > 0);
+    let small = canvas.imp().row_height();
+    settings.set_gtk_font_name(Some("Sans 36"));
+    wait_for(|| canvas.imp().row_height() > small);
+    let tall = canvas.imp().row_height();
+    assert!(tall > canvas.create_pango_layout(Some("Mg")).pixel_size().1);
+    canvas.vadjustment().unwrap().set_value(0.0);
+    assert_eq!(canvas.imp().hit_row(2 * tall - 1), Some(0));
+    assert_eq!(canvas.imp().hit_row(2 * tall), Some(1));
+    settings.set_gtk_font_name(font.as_deref());
+
+    settings.set_gtk_theme_name(Some("HighContrast"));
+    let palette = super::Palette::new(canvas);
+    #[expect(deprecated, reason = "verify the GTK 4.12 named theme fallback")]
+    let selected = {
+        let style = canvas.style_context();
+        style
+            .lookup_color("accent_bg_color")
+            .or_else(|| style.lookup_color("theme_selected_bg_color"))
+    };
+    assert_eq!(Some(palette.selection), selected);
+    assert_ne!(palette.selection, palette.selected_text);
+    assert_ne!(palette.background, palette.line);
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("@define-color accent_bg_color #123456; @define-color accent_fg_color #fedcba; @define-color borders #abcdef;");
+    let display = gtk::prelude::WidgetExt::display(canvas);
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
+    );
+    let palette = super::Palette::new(canvas);
+    assert_eq!(palette.selection, gdk::RGBA::parse("#123456").unwrap());
+    assert_eq!(palette.selected_text, gdk::RGBA::parse("#fedcba").unwrap());
+    assert_eq!(palette.line, gdk::RGBA::parse("#abcdef").unwrap());
+    gtk::style_context_remove_provider_for_display(&display, &provider);
+    settings.set_gtk_theme_name(theme.as_deref());
 }
 
 fn bulk_actions() {
@@ -198,13 +323,16 @@ fn empty_grid() {
     ] {
         canvas.activate_action(action, None).unwrap();
     }
-    canvas
-        .imp()
-        .press(1, 10.0, f64::from(HEADER_HEIGHT + 10), Mod::empty());
+    canvas.imp().press(
+        1,
+        10.0,
+        f64::from(canvas.imp().row_height() + 10),
+        Mod::empty(),
+    );
     canvas
         .imp()
         .press(2, f64::from(GUTTER + 10), 10.0, Mod::empty());
-    assert!(canvas.first_child().is_none(), "no editor without cells");
+    assert!(canvas.editor().is_none(), "no editor without cells");
     assert_eq!(canvas.imp().grid().borrow().cursor(), None);
     paint.set((u32::MAX, usize::MAX));
     canvas.queue_draw();
@@ -253,7 +381,7 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
         Mod::CONTROL_MASK | Mod::SHIFT_MASK
     ));
     assert!(fill.grab_focus());
-    wait_for(|| canvas.first_child().is_none());
+    wait_for(|| canvas.editor().is_none());
     assert_finished(canvas, cell(0, 1), "Focus leave commit");
     assert_eq!(
         gtk::prelude::RootExt::focus(window),
@@ -277,17 +405,17 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
     canvas.imp().press(
         1,
         f64::from(GUTTER + DEFAULT_WIDTH + 10),
-        f64::from(HEADER_HEIGHT + 10),
+        f64::from(canvas.imp().row_height() + 10),
         Mod::empty(),
     );
     assert!(
-        canvas.first_child().is_some(),
+        canvas.editor().is_some(),
         "click in editor must keep it open"
     );
     canvas.imp().press(
         1,
         f64::from(GUTTER + 2 * DEFAULT_WIDTH + 10),
-        f64::from(HEADER_HEIGHT + 10),
+        f64::from(canvas.imp().row_height() + 10),
         Mod::empty(),
     );
     assert_finished(canvas, cell(0, 1), "Click commit");
@@ -326,7 +454,7 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
 
 fn click_selection(canvas: &Widget) {
     let second_column = GUTTER + DEFAULT_WIDTH + 10;
-    let third_row = HEADER_HEIGHT + 2 * ROW_HEIGHT + 10;
+    let third_row = canvas.imp().row_height() + 2 * canvas.imp().row_height() + 10;
     click(canvas, 1, second_column, third_row);
     assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(2, 1)));
 
@@ -378,14 +506,7 @@ fn keyboard_navigation(canvas: &Widget) {
 
 fn edit(canvas: &Widget) -> gtk::Entry {
     canvas.activate_action("grid.edit", None).unwrap();
-    let entry = canvas
-        .imp()
-        .editor
-        .borrow()
-        .as_ref()
-        .expect("native editor")
-        .entry
-        .clone();
+    let entry = canvas.editor().expect("native editor");
     let root = canvas.root().expect("mapped canvas root");
     wait_for(|| {
         entry.width() > 0
@@ -397,7 +518,7 @@ fn edit(canvas: &Widget) -> gtk::Entry {
 }
 
 fn assert_finished(canvas: &Widget, cell: Position, text: &str) {
-    assert!(canvas.first_child().is_none(), "editor must be removed");
+    assert!(canvas.editor().is_none(), "editor must be removed");
     assert_eq!(canvas.imp().grid().borrow().text(cell), text);
 }
 
@@ -443,15 +564,8 @@ fn scroll_and_clip(viewport: &gtk::ScrolledWindow, canvas: &Widget) {
     vertical.set_value(0.0);
 
     let cursor = canvas.imp().grid().borrow().cursor();
-    click(canvas, 2, GUTTER + 10, HEADER_HEIGHT + 10);
-    let entry = canvas
-        .imp()
-        .editor
-        .borrow()
-        .as_ref()
-        .expect("double-click opened editor")
-        .entry
-        .clone();
+    click(canvas, 2, GUTTER + 10, canvas.imp().row_height() + 10);
+    let entry = canvas.editor().expect("double-click opened editor");
     entry.set_text("Discarded after scrolling");
     horizontal.set_value(20.0);
     vertical.set_value(12.0);
@@ -461,9 +575,9 @@ fn scroll_and_clip(viewport: &gtk::ScrolledWindow, canvas: &Widget) {
             .is_some_and(|widget| widget == entry || widget.is_ancestor(&entry))
     };
     wait_for(|| {
-        picks_editor(GUTTER + 20, HEADER_HEIGHT + 8)
-            && !picks_editor(GUTTER - 5, HEADER_HEIGHT + 8)
-            && !picks_editor(GUTTER + 20, HEADER_HEIGHT - 5)
+        picks_editor(GUTTER + 20, canvas.imp().row_height() + 8)
+            && !picks_editor(GUTTER - 5, canvas.imp().row_height() + 8)
+            && !picks_editor(GUTTER + 20, canvas.imp().row_height() - 5)
     });
     assert!(editor_key(
         &entry,
@@ -490,13 +604,14 @@ const fn cell(row: u32, column: usize) -> Position {
 
 #[test]
 fn viewport_work_is_bounded_even_near_the_end() {
-    assert_eq!(visible_rows(0, ROW_HEIGHT * 3, 500_000), 0..3);
+    const ROW_HEIGHT: i32 = 47;
+    assert_eq!(visible_rows(ROW_HEIGHT, 0, ROW_HEIGHT * 3, 500_000), 0..3);
     assert_eq!(
-        visible_rows(ROW_HEIGHT * 49_997 + 1, ROW_HEIGHT * 3, 50_000),
+        visible_rows(ROW_HEIGHT, ROW_HEIGHT * 49_997 + 1, ROW_HEIGHT * 3, 50_000),
         49_997..50_000
     );
     assert_eq!(
-        visible_rows(ROW_HEIGHT * 50 + 1, ROW_HEIGHT * 3, 500_000),
+        visible_rows(ROW_HEIGHT, ROW_HEIGHT * 50 + 1, ROW_HEIGHT * 3, 500_000),
         50..54
     );
 }

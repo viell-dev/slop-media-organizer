@@ -1,5 +1,8 @@
+mod accessibility;
 mod bulk;
+mod style;
 pub(in crate::ui) use bulk::BULK_ACTIONS;
+use style::{Palette, Rules};
 mod columns;
 mod input;
 mod scroll;
@@ -20,9 +23,8 @@ use gtk::{
 };
 use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, Select, Source};
 
-use super::{Canvas as Widget, DEFAULT_WIDTH, ROW_HEIGHT};
+use super::{Canvas as Widget, DEFAULT_WIDTH};
 
-const HEADER_HEIGHT: i32 = 36;
 const GUTTER: i32 = 64;
 const MIN_WIDTH: i32 = 100;
 const MAX_WIDTH: i32 = 600;
@@ -37,6 +39,10 @@ struct Editor {
 
 #[derive(Default)]
 pub struct Canvas {
+    row_height: Value<i32>,
+    accessible_rows: RefCell<Vec<accessibility::Row>>,
+    settings_handler: RefCell<Option<glib::SignalHandlerId>>,
+    scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
     grid: OnceCell<RefCell<Grid>>,
     horizontal: Axis,
     vertical: Axis,
@@ -167,6 +173,7 @@ impl ObjectImpl for Canvas {
     }
 
     fn dispose(&self) {
+        self.accessible_rows.borrow_mut().clear();
         if let Some(editor) = self.editor.take() {
             editor.clip.unparent();
         }
@@ -178,15 +185,67 @@ impl ScrollableImpl for Canvas {
         Some(
             gtk::Border::builder()
                 .left(i16::try_from(GUTTER).expect("gutter fits in GtkBorder"))
-                .top(i16::try_from(HEADER_HEIGHT).expect("header fits in GtkBorder"))
+                .top(i16::try_from(self.row_height()).expect("header fits in GtkBorder"))
                 .build(),
         )
     }
 }
 
 impl WidgetImpl for Canvas {
+    fn realize(&self) {
+        self.parent_realize();
+        let canvas = self.obj();
+        // A theme swap can change only named colors, leaving the widget's
+        // computed CSS unchanged and therefore its cached snapshot intact.
+        let settings = canvas.settings();
+        let handler = settings.connect_notify_local(
+            None,
+            glib::clone!(
+                #[weak]
+                canvas,
+                move |_, _| {
+                    canvas.queue_resize();
+                    canvas.queue_draw();
+                }
+            ),
+        );
+        self.settings_handler.replace(Some(handler));
+        if let Some(surface) = canvas.native().and_then(|native| native.surface()) {
+            let handler = surface.connect_scale_notify(glib::clone!(
+                #[weak]
+                canvas,
+                move |_| {
+                    canvas.queue_resize();
+                    canvas.queue_draw();
+                }
+            ));
+            self.scale_handler.replace(Some((surface, handler)));
+        }
+    }
+
+    fn unrealize(&self) {
+        if let Some(handler) = self.settings_handler.take() {
+            self.obj().settings().disconnect(handler);
+        }
+        if let Some((surface, handler)) = self.scale_handler.take() {
+            surface.disconnect(handler);
+        }
+        self.parent_unrealize();
+    }
+
     fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
+        let previous = self.row_height.get();
+        let height_px = self.measure_row();
+        self.row_height.set(height_px);
+        let top = self.vertical.get().value();
         self.configure_adjustments(width, height);
+        if previous > 0 && previous != height_px {
+            // Keep the same fractional row at the top after a font change.
+            self.vertical
+                .get()
+                .set_value(top * f64::from(height_px) / f64::from(previous));
+        }
+        self.sync_accessibility();
 
         if let Some(editor) = &*self.editor.borrow() {
             let position = self.grid().borrow().position(editor.cell);
@@ -195,15 +254,15 @@ impl WidgetImpl for Canvas {
                 let (x, y, cell_width) = self.cell_bounds(position);
                 editor.clip.allocate(
                     (width - GUTTER).max(0),
-                    (height - HEADER_HEIGHT).max(0),
+                    (height - self.row_height()).max(0),
                     -1,
-                    Some(translation(GUTTER, HEADER_HEIGHT)),
+                    Some(translation(GUTTER, self.row_height())),
                 );
                 editor.entry.allocate(
                     cell_width,
-                    ROW_HEIGHT,
+                    self.row_height(),
                     -1,
-                    Some(translation(x - GUTTER, y - HEADER_HEIGHT)),
+                    Some(translation(x - GUTTER, y - self.row_height())),
                 );
             }
         }
@@ -252,9 +311,15 @@ impl Canvas {
         &self,
         update: impl FnOnce(&mut T) -> R,
     ) -> Option<R> {
-        let result = self.grid_mut().update_source(update);
-        self.obj().queue_draw();
-        result
+        self.grid_mut().update_source(update)
+    }
+
+    #[cfg(test)]
+    pub(in crate::ui) fn editor(&self) -> Option<gtk::Entry> {
+        self.editor
+            .borrow()
+            .as_ref()
+            .map(|editor| editor.entry.clone())
     }
 
     #[cfg(test)]
@@ -270,6 +335,8 @@ impl Canvas {
 
     // Listeners must defer grid access until the mutation has finished.
     fn notify_grid_changed(&self) {
+        // Every grid mutation needs allocation for accessibility sync as well as a redraw.
+        self.obj().refresh();
         self.grid_revision
             .set(self.grid_revision.get().wrapping_add(1));
         self.obj().emit_by_name::<()>("grid-changed", &[]);
@@ -317,9 +384,25 @@ impl Canvas {
         self.reveal_cursor();
     }
 
+    fn measure_row(&self) -> i32 {
+        // Pango reports logical pixels, already adjusted for font DPI. Leave space
+        // for padding and the entry. Bound the million-row adjustment to i32.
+        let line = self.obj().create_pango_layout(Some("Mg")).pixel_size().1;
+        (line + 16).clamp(34, 2000)
+    }
+
+    fn row_height(&self) -> i32 {
+        match self.row_height.get() {
+            0 => self.measure_row(),
+            height => height,
+        }
+    }
+
     fn draw(&self, snapshot: &gtk::Snapshot) {
+        let height = self.row_height();
         let foreground = self.obj().color();
-        let palette = Palette::new(foreground);
+        let palette = Palette::new(&self.obj());
+        let rules = Rules::new(&self.obj());
         let area = Viewport::new(&self.obj());
         let grid = self.grid().borrow();
         let layout = self.obj().create_pango_layout(None);
@@ -327,16 +410,13 @@ impl Canvas {
         layout.set_ellipsize(pango::EllipsizeMode::End);
 
         snapshot.append_color(&palette.background, &rect(0, 0, area.width, area.height));
-        snapshot.append_color(&palette.header, &rect(0, 0, area.width, HEADER_HEIGHT));
-        snapshot.append_color(
-            &palette.header,
-            &rect(0, HEADER_HEIGHT, GUTTER, area.body_height),
-        );
+        snapshot.append_color(&palette.header, &rect(0, 0, area.width, height));
+        snapshot.append_color(&palette.header, &rect(0, height, GUTTER, area.body_height));
         let (left, top) = self.offsets();
-        let rows = visible_rows(top, area.body_height, grid.rows());
+        let rows = visible_rows(height, top, area.body_height, grid.rows());
         let columns: Vec<_> = self.columns(&grid).visible(left, area.body_width).collect();
 
-        snapshot.push_clip(&rect(GUTTER, 0, area.body_width, HEADER_HEIGHT));
+        snapshot.push_clip(&rect(GUTTER, 0, area.body_width, height));
         for &(column, x, width) in &columns {
             let heading = column_heading(&grid, column);
             label(
@@ -344,9 +424,9 @@ impl Canvas {
                 &layout,
                 &foreground,
                 &heading,
-                (x, 0, width, HEADER_HEIGHT),
+                (x, 0, width, height),
             );
-            snapshot.append_color(&palette.line, &rect(x + width - 1, 0, 1, HEADER_HEIGHT));
+            snapshot.append_color(&palette.line, &rules.vertical(x + width, 0, height));
         }
         snapshot.pop();
 
@@ -355,40 +435,39 @@ impl Canvas {
             .as_ref()
             .and_then(|editor| grid.position(editor.cell));
         let cursor = grid.cursor();
-        snapshot.push_clip(&rect(
-            GUTTER,
-            HEADER_HEIGHT,
-            area.body_width,
-            area.body_height,
-        ));
+        snapshot.push_clip(&rect(GUTTER, height, area.body_width, area.body_height));
         for &(column, x, width) in &columns {
             for row in rows.clone() {
                 let position = Position { row, column };
-                let y = row_y(row, top);
-                if grid.is_selected(position) {
-                    snapshot
-                        .append_color(&palette.selection, &rect(x, y, width - 1, ROW_HEIGHT - 1));
+                let y = row_y(height, row, top);
+                let selected = grid.is_selected(position);
+                if selected {
+                    snapshot.append_color(&palette.selection, &rect(x, y, width, height));
                 }
                 if editing != Some(position) {
                     label(
                         snapshot,
                         &layout,
-                        &foreground,
+                        if selected {
+                            &palette.selected_text
+                        } else {
+                            &foreground
+                        },
                         &grid.text(position),
-                        (x, y, width, ROW_HEIGHT),
+                        (x, y, width, height),
                     );
                 }
                 if cursor == Some(position) {
                     snapshot.append_border(
-                        &gsk::RoundedRect::from_rect(rect(x, y, width, ROW_HEIGHT), 0.0),
+                        &gsk::RoundedRect::from_rect(rect(x, y, width, height), 0.0),
                         &[2.0; 4],
-                        &[palette.focus; 4],
+                        &[palette.selected_text; 4],
                     );
                 }
             }
             snapshot.append_color(
                 &palette.line,
-                &rect(x + width - 1, HEADER_HEIGHT, 1, area.body_height),
+                &rules.vertical(x + width, height, area.body_height),
             );
         }
         if let Some(editor) = &*editor {
@@ -396,21 +475,21 @@ impl Canvas {
         }
         snapshot.pop();
 
-        snapshot.push_clip(&rect(0, HEADER_HEIGHT, area.width, area.body_height));
+        snapshot.push_clip(&rect(0, height, area.width, area.body_height));
         for row in rows.clone() {
-            let y = row_y(row, top);
+            let y = row_y(height, row, top);
             label(
                 snapshot,
                 &layout,
                 &foreground,
                 &(row + 1).to_string(),
-                (0, y, GUTTER, ROW_HEIGHT),
+                (0, y, GUTTER, height),
             );
-            snapshot.append_color(&palette.line, &rect(0, y + ROW_HEIGHT - 1, area.width, 1));
+            snapshot.append_color(&palette.line, &rules.horizontal(y + height, area.width));
         }
         snapshot.pop();
-        snapshot.append_color(&palette.line, &rect(0, HEADER_HEIGHT - 1, area.width, 1));
-        snapshot.append_color(&palette.line, &rect(GUTTER - 1, 0, 1, area.height));
+        snapshot.append_color(&palette.line, &rules.horizontal(height, area.width));
+        snapshot.append_color(&palette.line, &rules.vertical(GUTTER, 0, area.height));
         if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
         }
@@ -419,7 +498,7 @@ impl Canvas {
     fn configure_adjustments(&self, width: i32, height: i32) {
         let grid = self.grid().borrow();
         let scroll_width = self.columns(&grid).extent();
-        let scroll_height = row_number(grid.rows()) * ROW_HEIGHT;
+        let scroll_height = row_number(grid.rows()) * self.row_height();
         drop(grid);
         configure(
             &self.horizontal.get(),
@@ -430,14 +509,14 @@ impl Canvas {
         configure(
             &self.vertical.get(),
             scroll_height,
-            height - HEADER_HEIGHT,
-            ROW_HEIGHT,
+            height - self.row_height(),
+            self.row_height(),
         );
     }
 
     fn reveal_cursor(&self) {
         let Some(cursor) = self.grid().borrow().cursor() else {
-            self.obj().queue_draw();
+            self.obj().refresh();
             return;
         };
         let (x, y, width) = self.cell_bounds(cursor);
@@ -447,11 +526,11 @@ impl Canvas {
         self.horizontal
             .get()
             .clamp_page(start, start + horizontal_span);
-        let start = f64::from(y - HEADER_HEIGHT + top);
+        let start = f64::from(y - self.row_height() + top);
         self.vertical
             .get()
-            .clamp_page(start, start + f64::from(ROW_HEIGHT));
-        self.obj().queue_draw();
+            .clamp_page(start, start + f64::from(self.row_height()));
+        self.obj().refresh();
     }
 
     fn hit_column(&self, x: i32) -> Option<(usize, i32, i32)> {
@@ -459,11 +538,11 @@ impl Canvas {
     }
 
     fn hit_row(&self, y: i32) -> Option<u32> {
-        (y >= HEADER_HEIGHT)
+        (y >= self.row_height())
             .then(|| {
                 u32::try_from(
-                    (i64::from(y - HEADER_HEIGHT) + i64::from(self.offsets().1))
-                        / i64::from(ROW_HEIGHT),
+                    (i64::from(y - self.row_height()) + i64::from(self.offsets().1))
+                        / i64::from(self.row_height()),
                 )
                 .expect("nonnegative pixel coordinates fit in a row index")
             })
@@ -480,12 +559,12 @@ impl Canvas {
             (Some(row), None) if x < GUTTER => {
                 grid.select_row_at(Position { row, ..cursor }, how);
             }
-            (None, Some(column)) if y < HEADER_HEIGHT => {
+            (None, Some(column)) if y < self.row_height() => {
                 grid.select_column_at(Position { column, ..cursor }, how);
             }
             _ => return false,
         }
-        self.obj().queue_draw();
+        self.obj().refresh();
         row.is_some() && column.is_some()
     }
 
@@ -500,7 +579,7 @@ impl Canvas {
         let grid = self.grid().borrow();
         let (left, top) = self.offsets();
         let (x, width) = self.columns(&grid).bounds(position.column, left);
-        (x, row_y(position.row, top), width)
+        (x, row_y(self.row_height(), position.row, top), width)
     }
 }
 
@@ -536,7 +615,7 @@ impl Viewport {
             width,
             height,
             body_width: (width - GUTTER).max(0),
-            body_height: (height - HEADER_HEIGHT).max(0),
+            body_height: (height - widget.imp().row_height()).max(0),
         }
     }
 }
@@ -554,17 +633,17 @@ fn configure(adjustment: &gtk::Adjustment, extent: i32, viewport: i32, step: i32
     );
 }
 
-fn visible_rows(top: i32, height: i32, total: u32) -> std::ops::Range<u32> {
-    let first = u32::try_from(top / ROW_HEIGHT)
+fn visible_rows(row_height: i32, top: i32, height: i32, total: u32) -> std::ops::Range<u32> {
+    let first = u32::try_from(top / row_height)
         .unwrap_or_default()
         .min(total);
     let last =
-        (i64::from(top) + i64::from(height) + i64::from(ROW_HEIGHT) - 1) / i64::from(ROW_HEIGHT);
+        (i64::from(top) + i64::from(height) + i64::from(row_height) - 1) / i64::from(row_height);
     first..u32::try_from(last).unwrap_or_default().clamp(first, total)
 }
 
-fn row_y(row: u32, top: i32) -> i32 {
-    HEADER_HEIGHT + row_number(row) * ROW_HEIGHT - top
+fn row_y(row_height: i32, row: u32, top: i32) -> i32 {
+    row_height + row_number(row) * row_height - top
 }
 
 fn row_number(row: u32) -> i32 {
@@ -612,36 +691,6 @@ fn label(
     ));
     snapshot.append_layout(layout, color);
     snapshot.restore();
-}
-
-struct Palette {
-    background: gdk::RGBA,
-    header: gdk::RGBA,
-    line: gdk::RGBA,
-    selection: gdk::RGBA,
-    focus: gdk::RGBA,
-}
-
-impl Palette {
-    fn new(text: gdk::RGBA) -> Self {
-        if text.red() + text.green() + text.blue() > 1.5 {
-            Self {
-                background: gdk::RGBA::new(0.10, 0.11, 0.13, 1.0),
-                header: gdk::RGBA::new(0.17, 0.18, 0.21, 1.0),
-                line: gdk::RGBA::new(0.26, 0.27, 0.30, 1.0),
-                selection: gdk::RGBA::new(0.16, 0.27, 0.41, 1.0),
-                focus: gdk::RGBA::new(0.45, 0.68, 0.98, 1.0),
-            }
-        } else {
-            Self {
-                background: gdk::RGBA::WHITE,
-                header: gdk::RGBA::new(0.93, 0.94, 0.96, 1.0),
-                line: gdk::RGBA::new(0.84, 0.86, 0.89, 1.0),
-                selection: gdk::RGBA::new(0.85, 0.92, 1.0, 1.0),
-                focus: gdk::RGBA::new(0.16, 0.37, 0.70, 1.0),
-            }
-        }
-    }
 }
 
 #[cfg(test)]

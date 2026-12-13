@@ -63,9 +63,14 @@ move the current column left or right and sort by its displayed text. Sorting
 compares numbers by value and ignores case, so `9` sorts before `10`. Press
 **Sort Column** again to reverse the order. Rows stay in place when an edit changes
 the sorted column, and its heading shows a hollow arrow until **Sort Column** sorts
-again in the same direction. The grid exposes a named table region and a native
-editor to assistive technology. Cell contents and selection are drawn and have no
-corresponding accessible objects.
+again in the same direction.
+
+The grid follows the GTK font and theme, including high contrast and the theme's
+selection or accent colors. Row height adjusts to the font. Assistive technology can
+read the grid size, column headers, visible rows, cursor cell, and selected ranges.
+Move the cursor with the keyboard to reach other rows. The grid keeps the cursor row
+available even when scrolled out of view. Editing opens a native text entry. Support
+for table navigation and announcements varies by screen reader and GTK version.
 
 The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
 cells to one value. Leave it empty to clear them. **Auto-number** numbers selected

@@ -447,7 +447,7 @@ pub(super) mod tests {
         };
         canvas.with_grid(|grid| grid.select(nul_title, Select::Replace));
         canvas.activate_action("grid.edit", None).unwrap();
-        assert!(canvas.first_child().is_none(), "no editor for NUL text");
+        assert!(canvas.editor().is_none(), "no editor for NUL text");
         assert_eq!(
             canvas.with_grid(|grid| grid.text(nul_title).into_owned()),
             "foo\u{2400}bar"
@@ -735,12 +735,7 @@ pub(super) mod tests {
         view.canvas
             .with_grid(|grid| grid.select(first_title, Select::Replace));
         view.canvas.activate_action("grid.edit", None).unwrap();
-        let entry = view
-            .canvas
-            .first_child()
-            .and_then(|clip| clip.first_child())
-            .and_downcast::<gtk::Entry>()
-            .expect("cell editor");
+        let entry = view.canvas.editor().expect("cell editor");
         entry.set_text("Typed");
         assert_eq!(view.canvas.pending_edits(), 0);
         let kept = run(browser, |browser| async move {
