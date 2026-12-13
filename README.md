@@ -6,9 +6,11 @@ main purpose; playback is secondary.
 
 The project is in early development. The first milestone is a
 spreadsheet-style tag editor for audio files, without playback, tracked in
-[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary
-lists the audio files of a folder with their tags and file properties. It can
-save pending edits and undo the last save.
+[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). Its browsing,
+editing, saving and file name features are in place, and `0.1.0-alpha.1` is the
+first [test build](#installing-a-test-build). No stable release exists yet. This
+README describes the `main` branch; each build installs the README for its version
+in `~/.local/share/doc/slop-media-organizer`.
 
 Agents write and maintain this project. No person reviews the code.
 
