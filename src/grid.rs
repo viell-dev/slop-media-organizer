@@ -118,6 +118,7 @@ struct SortState {
 pub struct Grid {
     source: Box<dyn Source>,
     columns: Vec<FieldId>,
+    column_order: Vec<FieldId>,
     order: Order,
     sort: Option<SortState>,
     edits: Edits,
@@ -136,9 +137,10 @@ impl Grid {
     /// Show every record and field of a source in its original order.
     #[must_use]
     pub fn new(source: Box<dyn Source>) -> Self {
-        let columns = (0..source.fields()).map(FieldId).collect();
+        let columns: Vec<_> = (0..source.fields()).map(FieldId).collect();
         let mut grid = Self {
             source,
+            column_order: columns.clone(),
             columns,
             order: Order::default(),
             sort: None,
@@ -229,7 +231,7 @@ impl Grid {
         })
     }
 
-    /// Return the current sort, or `None` when rows are in source order.
+    /// Return the current sort indicator, if its field is visible.
     ///
     /// # Panics
     ///
@@ -401,6 +403,72 @@ impl Grid {
         self.record(command)
     }
 
+    /// All fields in layout order with their visibility.
+    pub fn column_layout(&self) -> impl Iterator<Item = (FieldId, bool)> + '_ {
+        self.column_order
+            .iter()
+            .map(|&field| (field, self.columns.contains(&field)))
+    }
+
+    /// Apply a layout and start a fresh selection at the focused cell or its neighbour.
+    /// Omitted fields are appended, visible, in source order.
+    pub fn set_column_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
+        let focused = self.cursor().map(|cursor| (cursor, self.cell(cursor)));
+        let mut order = Vec::new();
+        let mut visible = Vec::new();
+        for (field, shown) in layout {
+            if field.0 < self.source.fields() && !order.contains(&field) {
+                order.push(field);
+                if shown {
+                    visible.push(field);
+                }
+            }
+        }
+        for field in (0..self.source.fields()).map(FieldId) {
+            if !order.contains(&field) {
+                order.push(field);
+                visible.push(field);
+            }
+        }
+        if visible.is_empty()
+            && let Some(&first) = order.first()
+        {
+            visible.push(first);
+        }
+        self.columns = visible;
+        self.column_order = order;
+        if self
+            .sort
+            .is_some_and(|sort| !self.columns.contains(&sort.field))
+        {
+            self.sort = None;
+        }
+        if let Some((cursor, cell)) = focused {
+            let position = self.position(cell).unwrap_or(Position {
+                column: cursor.column.min(self.columns.len().saturating_sub(1)),
+                ..cursor
+            });
+            self.select(position, Select::Replace);
+        }
+    }
+
+    /// Show or hide a field, keeping its position in the full order.
+    /// Return whether visibility changed. The last visible field cannot be hidden.
+    pub fn set_column_visible(&mut self, field: FieldId, visible: bool) -> bool {
+        if field.0 >= self.source.fields()
+            || self.columns.contains(&field) == visible
+            || (!visible && self.columns.len() == 1)
+        {
+            return false;
+        }
+        let layout: Vec<_> = self
+            .column_layout()
+            .map(|(id, shown)| (id, if id == field { visible } else { shown }))
+            .collect();
+        self.set_column_layout(layout);
+        true
+    }
+
     /// Move a display column to another valid position.
     ///
     /// Retain the focused field and start a fresh selection in the new display order.
@@ -417,6 +485,12 @@ impl Grid {
             self.columns[from..=to].rotate_left(1);
         } else {
             self.columns[to..=from].rotate_right(1);
+        }
+        let mut remaining = self.columns.iter().copied();
+        for field in &mut self.column_order {
+            if self.columns.contains(field) {
+                *field = remaining.next().expect("one field per visible slot");
+            }
         }
         self.focus(focused);
     }

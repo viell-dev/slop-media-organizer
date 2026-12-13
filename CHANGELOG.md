@@ -7,6 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Choose which grid columns to show and remember their order, widths and visibility.
 - Expose visible grid rows, cells and column headings to screen readers, and
   announce cursor and selection changes.
 - Convert between tags and file names, preview edits and undo saved renames.

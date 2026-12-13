@@ -39,6 +39,41 @@ pub enum Column {
     Status,
 }
 
+impl Column {
+    /// Stable settings key, independent of the display title and source order.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::FileName => "file-name",
+            Self::Format => "format",
+            Self::Duration => "duration",
+            Self::Bitrate => "bitrate",
+            Self::SampleRate => "sample-rate",
+            Self::Channels => "channels",
+            Self::Size => "size",
+            Self::Folder => "folder",
+            Self::Status => "status",
+            Self::Tag(Field::Title) => "title",
+            Self::Tag(Field::Artist) => "artist",
+            Self::Tag(Field::Album) => "album",
+            Self::Tag(Field::AlbumArtist) => "album-artist",
+            Self::Tag(Field::TrackNumber) => "track-number",
+            Self::Tag(Field::TrackTotal) => "track-total",
+            Self::Tag(Field::DiscNumber) => "disc-number",
+            Self::Tag(Field::DiscTotal) => "disc-total",
+            Self::Tag(Field::Date) => "date",
+            Self::Tag(Field::Genre) => "genre",
+            Self::Tag(Field::Composer) => "composer",
+            Self::Tag(Field::Comment) => "comment",
+            Self::Tag(Field::TitleSort) => "title-sort",
+            Self::Tag(Field::ArtistSort) => "artist-sort",
+            Self::Tag(Field::AlbumSort) => "album-sort",
+            Self::Tag(Field::AlbumArtistSort) => "album-artist-sort",
+            Self::Tag(Field::ComposerSort) => "composer-sort",
+        }
+    }
+}
+
 /// The columns of [`Records`], indexed by field ID.
 pub const COLUMNS: [Column; 26] = [
     Column::FileName,

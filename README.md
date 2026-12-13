@@ -65,6 +65,13 @@ compares numbers by value and ignores case, so `9` sorts before `10`. Press
 the sorted column, and its heading shows a hollow arrow until **Sort Column** sorts
 again in the same direction.
 
+Use **Columns** to show or hide fields. At least one column stays visible. Showing a
+field restores its slot in the column order. Changing visibility starts a new
+selection at the cursor or the nearest visible column. Grid navigation, bulk edits,
+copy and paste use visible columns. Hidden fields keep their pending edits and are
+included in **Save**. **Reset Columns** restores the default visibility, order and
+widths. The folder grid remembers one layout across folders and sessions.
+
 The grid follows the GTK font and theme, including high contrast and the theme's
 selection or accent colors. Row height adjusts to the font. Use the arrow keys to
 move between cells and F2 to open a native text entry. The grid exposes the visible
@@ -87,15 +94,16 @@ of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
 Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
-includes every row touched by any selection range. It shows shared tag values and
-marks differing values as **Multiple values**. Use Ctrl+Tab to leave the grid and
-Tab to reach the fields. Enter or moving focus away applies a changed field to all
-selected files that accept it. Grid commands and the check for unsaved edits also
-commit pending form text. Escape restores the field before it is applied. Clear a
-shared value by deleting its text and committing. A mixed field keeps each file’s
-value when its text returns to empty. To clear a mixed field, press Delete or
-Backspace while it is empty to remove the placeholder, then commit. Close the form
-with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
+lists every tag field regardless of grid visibility and includes every row touched
+by any selection range. It shows shared tag values and marks differing values as
+**Multiple values**. Use Ctrl+Tab to leave the grid and Tab to reach the fields.
+Enter or moving focus away applies a changed field to all selected files that accept
+it. Grid commands and the check for unsaved edits also commit pending form text.
+Escape restores the field before it is applied. Clear a shared value by deleting its
+text and committing. A mixed field keeps each file’s value when its text returns to
+empty. To clear a mixed field, press Delete or Backspace while it is empty to remove
+the placeholder, then commit. Close the form with Ctrl+Shift+E to return focus to
+the grid, where Ctrl+Z undoes a form edit.
 
 ### Converting tags and file names
 
@@ -243,9 +251,10 @@ Open **Media Organizer** from your application menu or run
 your desktop session's `PATH`, which must include `~/.local/bin`.
 
 To update, verify and extract the newer build over the existing installation. To go
-back, verify and extract the older build into the same directory. Settings and data
-live outside the installed paths. There are no application settings yet, and your
-audio files remain in their original folders.
+back, verify and extract the older build into the same directory. Both operations
+keep the column layout in `$XDG_CONFIG_HOME/slop-media-organizer/columns.ini`
+(`~/.config/slop-media-organizer/columns.ini` by default) and leave audio files in
+their original folders.
 
 To remove the build, delete these installed files and its documentation directory:
 
