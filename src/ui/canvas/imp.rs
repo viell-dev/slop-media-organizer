@@ -112,6 +112,16 @@ impl ObjectImpl for Canvas {
         &PROPERTIES
     }
 
+    fn signals() -> &'static [glib::subclass::Signal] {
+        static SIGNALS: std::sync::LazyLock<Vec<glib::subclass::Signal>> =
+            std::sync::LazyLock::new(|| {
+                ["grid-changed", "commit-form"]
+                    .map(|name| glib::subclass::Signal::builder(name).build())
+                    .into()
+            });
+        &SIGNALS
+    }
+
     fn set_property(&self, _id: usize, value: &glib::Value, spec: &glib::ParamSpec) {
         let obj = self.obj();
         match spec.name() {
@@ -222,6 +232,7 @@ impl Canvas {
         } else {
             self.grid.set(RefCell::new(grid)).ok();
         }
+        self.notify_grid_changed();
         let grid = self.grid().borrow();
         self.obj().update_relation(&[
             Relation::RowCount(row_number(grid.rows())),
@@ -253,9 +264,16 @@ impl Canvas {
     }
 
     fn grid_mut(&self) -> std::cell::RefMut<'_, Grid> {
+        let grid = self.grid().borrow_mut();
+        self.notify_grid_changed();
+        grid
+    }
+
+    // Listeners must defer grid access until the mutation has finished.
+    fn notify_grid_changed(&self) {
         self.grid_revision
             .set(self.grid_revision.get().wrapping_add(1));
-        self.grid().borrow_mut()
+        self.obj().emit_by_name::<()>("grid-changed", &[]);
     }
 
     pub(in crate::ui) fn grid(&self) -> &RefCell<Grid> {

@@ -39,7 +39,7 @@ impl Canvas {
         self.imp().set_grid(grid);
     }
 
-    /// Commit the text of an open cell editor, as clicking elsewhere would, and close it.
+    /// Commit pending text in the tag form or cell editor, and close the cell editor.
     pub(super) fn commit_edit(&self) {
         self.imp().finish_edit(true);
     }

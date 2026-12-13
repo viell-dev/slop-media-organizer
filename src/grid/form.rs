@@ -30,6 +30,12 @@ pub struct FormSummary {
 }
 
 impl FormSummary {
+    /// Take ownership of the fields collected by a completed summary.
+    #[must_use]
+    pub fn into_fields(self) -> Vec<(FieldId, FieldSummary)> {
+        self.fields
+    }
+
     /// Inspect up to `budget` selected rows, returning the fields when complete.
     pub fn advance(&mut self, grid: &Grid, budget: usize) -> Option<&[(FieldId, FieldSummary)]> {
         for row in self.rows.by_ref().take(budget) {
