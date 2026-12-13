@@ -73,8 +73,12 @@ impl Canvas {
     }
 
     pub(in crate::ui) fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
-        let message = with_skips(&mut self.grid_mut(), |grid| changed(apply(grid)));
-        self.report(message);
+        self.report_bulk(|grid| Ok(changed(apply(grid))));
+    }
+
+    fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
+        let result = with_skips(&mut self.grid_mut(), apply);
+        self.report(result.unwrap_or_else(|error| error));
     }
 
     fn copy(&self) {
@@ -109,10 +113,9 @@ impl Canvas {
                 }
                 match text {
                     Ok(Some(text)) => {
-                        let message = with_skips(&mut imp.grid_mut(), |grid| {
-                            grid.paste(&text).map_or_else(|e| e.to_string(), changed)
+                        imp.report_bulk(|grid| {
+                            grid.paste(&text).map(changed).map_err(|e| e.to_string())
                         });
-                        imp.report(message);
                     }
                     Ok(None) => imp.report("Clipboard has no text"),
                     Err(error) => imp.report(error.to_string()),
@@ -169,7 +172,7 @@ impl Canvas {
             move |_| {
                 let imp = canvas.imp();
                 if generation == imp.grid_generation.get() {
-                    let result = apply(&mut imp.grid_mut());
+                    let result = with_skips(&mut imp.grid_mut(), &apply);
                     match result {
                         Ok(message) => {
                             imp.report(message);
@@ -204,23 +207,23 @@ impl Canvas {
     }
 }
 
-fn with_skips(grid: &mut Grid, apply: impl FnOnce(&mut Grid) -> String) -> String {
+fn with_skips(
+    grid: &mut Grid,
+    apply: impl FnOnce(&mut Grid) -> Result<String, String>,
+) -> Result<String, String> {
     let before = grid.rejected();
-    let message = apply(grid);
-    skips(message, grid.rejected().wrapping_sub(before))
-}
-fn skips(message: String, skipped: usize) -> String {
-    match skipped {
+    let message = apply(grid)?;
+    Ok(match grid.rejected().wrapping_sub(before) {
         0 => message,
         1 => format!("{message} · 1 invalid file name skipped"),
         n => format!("{message} · {n} invalid file names skipped"),
-    }
+    })
 }
 
 type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
 
 /// The status message after a command changed `count` cells.
-pub(super) fn changed(count: usize) -> String {
+fn changed(count: usize) -> String {
     format!(
         "{count} {} changed",
         if count == 1 { "cell" } else { "cells" }
@@ -267,7 +270,7 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
         }
         "fill" => {
             let value = entry(content, "Value");
-            Box::new(move |grid| Ok(with_skips(grid, |grid| changed(grid.fill(&value.text())))))
+            Box::new(move |grid| Ok(changed(grid.fill(&value.text()))))
         }
         "number" => {
             let start = entry(content, "Start value for the current column");
@@ -286,12 +289,10 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     .text()
                     .parse()
                     .map_err(|_| "Enter a nonnegative integer for the start value.")?;
-                Ok(with_skips(grid, |grid| {
-                    changed(grid.number(
-                        start,
-                        usize::try_from(width.value_as_int()).unwrap_or_default(),
-                    ))
-                }))
+                Ok(changed(grid.number(
+                    start,
+                    usize::try_from(width.value_as_int()).unwrap_or_default(),
+                )))
             })
         }
         _ => {
@@ -301,7 +302,6 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
             let sensitive = check(content, "Match case");
             let all = check(content, "Entire grid");
             Box::new(move |grid| {
-                let before = grid.rejected();
                 grid.replace(
                     &pattern.text(),
                     &replacement.text(),
@@ -309,7 +309,7 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     sensitive.is_active(),
                     all.is_active(),
                 )
-                .map(|count| skips(changed(count), grid.rejected().wrapping_sub(before)))
+                .map(changed)
                 .map_err(|error| error.to_string())
             })
         }

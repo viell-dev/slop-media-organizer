@@ -147,10 +147,12 @@ fn case_only_rename_preserves_spelling() {
 fn symlink_rename_only() {
     check_symlink(None);
 }
+
 #[test]
 fn symlink_tags_and_rename() {
     check_symlink(Some("Edited"));
 }
+
 fn check_symlink(title: Option<&str>) {
     let dir = tempfile::tempdir().unwrap();
     let path = fixture(dir.path(), "real.flac");

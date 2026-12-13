@@ -680,6 +680,29 @@ pub(super) mod tests {
         });
     }
 
+    fn bulk_file_names(canvas: &crate::ui::Canvas) {
+        use crate::ui::apply_dialog;
+        use gtk::subclass::prelude::ObjectSubclassIsExt;
+        let first = Position {
+            row: 0,
+            column: field(Column::FileName).0,
+        };
+        canvas.with_grid(|grid| {
+            let name = grid.cell(first);
+            assert!(!grid.edit(name, "bad.mp3"));
+            assert!(!grid.edit(name, "../bad.flac"));
+            grid.select(first, Select::Replace);
+        });
+        canvas.activate_action("grid.upper", None).unwrap();
+        canvas.with_grid(|grid| assert_eq!(grid.text(first), "01 - FIRST.flac"));
+        canvas.activate_action("grid.undo", None).unwrap();
+        apply_dialog(canvas, "grid.fill", "Fill with Value", "wrong.mp3");
+        assert_eq!(
+            canvas.imp().edit_status.upgrade().unwrap().text(),
+            "0 cells changed · 1 invalid file name skipped"
+        );
+    }
+
     fn conversions(browser: &Rc<Browser>, view: &crate::ui::View) {
         use crate::ui::apply_dialog;
         use gtk::subclass::prelude::ObjectSubclassIsExt;
@@ -704,21 +727,7 @@ pub(super) mod tests {
             row,
             column: field(column).0,
         };
-        canvas.with_grid(|grid| {
-            let first = position(0, Column::FileName);
-            let name = grid.cell(first);
-            assert!(!grid.edit(name, "bad.mp3"));
-            assert!(!grid.edit(name, "../bad.flac"));
-            grid.select(first, Select::Replace);
-        });
-        action("grid.upper");
-        assert_eq!(text(0, field(Column::FileName).0), "01 - FIRST.flac");
-        action("grid.undo");
-        apply_dialog(canvas, "grid.fill", "Fill with Value", "wrong.mp3");
-        assert_eq!(
-            canvas.imp().edit_status.upgrade().unwrap().text(),
-            "0 cells changed · 1 invalid file name skipped"
-        );
+        bulk_file_names(canvas);
         canvas.with_grid(|grid| {
             grid.select(position(0, Column::Tag(Field::Album)), Select::Replace);
             grid.select(position(2, Column::Tag(Field::Album)), Select::Add);
@@ -739,6 +748,15 @@ pub(super) mod tests {
                 "Song %track:2% %title%",
             );
         };
+        expand();
+        assert_eq!(
+            canvas.imp().edit_status.upgrade().unwrap().text(),
+            "0 cells changed · 2 skipped · See Status"
+        );
+        assert_eq!(
+            text(0, field(Column::Status).0),
+            "All template fields are empty"
+        );
         import();
         assert_eq!(canvas.pending_edits(), 2);
         assert_eq!(text(0, field(Column::Tag(Field::TrackNumber)).0), "1");
