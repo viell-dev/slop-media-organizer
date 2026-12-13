@@ -21,13 +21,35 @@ mod rename;
 
 const BATCH_SIZE: usize = 128;
 
+#[derive(Default)]
+struct Pending {
+    edits: Fields,
+    target: Option<PathBuf>,
+}
+
+struct WrittenTags {
+    data: Metadata,
+    irreversible: bool,
+}
+
+enum ResultKind {
+    Failed(String),
+    Tags(WrittenTags),
+    Renamed {
+        path: PathBuf,
+        tags: Option<WrittenTags>,
+    },
+    Partial {
+        tags: WrittenTags,
+        error: String,
+    },
+}
+
 struct Outcome {
     record: RecordId,
-    data: Option<Metadata>,
-    renamed: Option<PathBuf>,
-    error: Option<String>,
+    result: ResultKind,
+    // Save builds the inverse of completed work. Undo keeps only work still to retry.
     next: Option<Job>,
-    irreversible: bool,
 }
 
 pub(super) struct Job {
@@ -85,19 +107,19 @@ impl Browser {
             let Some(records) = grid.source::<Records>() else {
                 return Vec::new();
             };
-            let mut rows = BTreeMap::<RecordId, (Fields, Option<PathBuf>)>::new();
+            let mut rows = BTreeMap::<RecordId, Pending>::new();
             for (cell, text) in grid.changes() {
                 let row = rows.entry(cell.record).or_default();
                 if COLUMNS[cell.field.0] == Column::FileName {
-                    row.1 = Some(records.path(cell.record).with_file_name(text));
+                    row.target = Some(records.path(cell.record).with_file_name(text));
                 } else if let Column::Tag(field) = COLUMNS[cell.field.0] {
                     let tag = records.metadata(cell.record).expect("editable record").tag;
                     let values = cell_values(tag, field, text);
-                    row.0.insert(field, values);
+                    row.edits.insert(field, values);
                 }
             }
             rows.into_iter()
-                .map(|(record, (edits, target))| Job {
+                .map(|(record, Pending { edits, target })| Job {
                     target,
                     record,
                     path: records.path(record),
@@ -227,6 +249,7 @@ impl Browser {
         let mut done = missing;
         let mut failed = missing;
         let mut irreversible = 0;
+        let mut partial = 0;
         let mut wrote = false;
         let verb = if undo { "Undoing" } else { "Saving" };
         let success = if undo { "Restored" } else { "Saved" };
@@ -237,11 +260,8 @@ impl Browser {
             for _ in 0..BATCH_SIZE {
                 let Outcome {
                     record,
-                    data,
-                    renamed,
-                    error,
+                    result,
                     next: follow_up,
-                    irreversible: lost,
                 } = match receiver.try_recv() {
                     Ok(outcome) => outcome,
                     Err(mpsc::TryRecvError::Empty) => break,
@@ -251,24 +271,34 @@ impl Browser {
                     }
                 };
                 done += 1;
-                let refresh = data.is_some() || renamed.is_some();
-                wrote |= refresh;
                 next.extend(follow_up);
-                let mut message = if let Some(error) = error {
-                    failed += 1;
-                    if data.is_some() {
-                        let tags = if undo { "restored" } else { "saved" };
-                        format!("Tags {tags}. Rename failed: {error}")
-                    } else {
-                        format!("{verb} failed: {error}")
+                let mut message = success.to_owned();
+                let mut renamed = None;
+                let tags = match result {
+                    ResultKind::Failed(error) => {
+                        failed += 1;
+                        message = format!("{verb} failed: {error}");
+                        None
                     }
-                } else {
-                    success.to_owned()
+                    ResultKind::Partial { tags, error } => {
+                        partial += 1;
+                        let action = if undo { "restored" } else { "saved" };
+                        message = format!("Tags {action}. Rename failed: {error}");
+                        Some(tags)
+                    }
+                    ResultKind::Tags(tags) => Some(tags),
+                    ResultKind::Renamed { path, tags } => {
+                        renamed = Some(path);
+                        tags
+                    }
                 };
-                if lost {
+                let refresh = tags.is_some() || renamed.is_some();
+                wrote |= refresh;
+                if tags.as_ref().is_some_and(|tags| tags.irreversible) {
                     irreversible += 1;
                     message.push_str(". Undo Save cannot restore this file's previous values");
                 }
+                let data = tags.map(|tags| tags.data);
                 self.canvas.with_grid(|grid| {
                     grid.update_source(|records: &mut Records| {
                         if let Some(path) = renamed {
@@ -284,7 +314,7 @@ impl Browser {
             self.canvas.queue_draw();
         }
         let interrupted = worker.await.is_err() || done != total;
-        let succeeded = done - failed;
+        let succeeded = done - failed - partial;
         {
             let mut state = self.state.borrow_mut();
             if undo {
@@ -294,25 +324,35 @@ impl Browser {
             }
             state.saving = false;
         }
-        let mut summary = format!("{success} {succeeded} of {total} · {failed} failed");
-        if missing > 0 {
-            let files = super::count(
-                missing,
-                "missing or unreadable file",
-                "missing or unreadable files",
-            );
-            let _ = write!(summary, " · Reopen the folder for {files}");
-        }
-        if irreversible > 0 {
-            let _ = write!(summary, " · {irreversible} cannot be undone");
-        }
-        if interrupted {
-            summary.push_str(" · Worker stopped early. Reopen the folder to check files");
-        }
+        let mut summary = if partial == 0 {
+            format!("{success} {succeeded} of {total} · {failed} failed")
+        } else {
+            let action = if undo { "restored" } else { "saved" };
+            format!(
+                "{succeeded} fully {action} · {partial} partial (tags {action}, rename failed) · {failed} failed"
+            )
+        };
+        append_limits(&mut summary, missing, irreversible, interrupted);
         self.status.set_text(&summary);
     }
 }
 
+fn append_limits(summary: &mut String, missing: usize, irreversible: usize, interrupted: bool) {
+    if missing > 0 {
+        let files = super::count(
+            missing,
+            "missing or unreadable file",
+            "missing or unreadable files",
+        );
+        let _ = write!(summary, " · Reopen the folder for {files}");
+    }
+    if irreversible > 0 {
+        let _ = write!(summary, " · {irreversible} cannot be undone");
+    }
+    if interrupted {
+        summary.push_str(" · Worker stopped early. Reopen the folder to check files");
+    }
+}
 fn write_jobs(jobs: Vec<Job>, undo: bool, sender: &mpsc::SyncSender<Outcome>) {
     let mut counts = HashMap::new();
     for job in &jobs {
@@ -331,72 +371,102 @@ fn write_jobs(jobs: Vec<Job>, undo: bool, sender: &mpsc::SyncSender<Outcome>) {
     }
 }
 
-fn write_job(mut job: Job, undo: bool, duplicate: bool, conflict: bool) -> Outcome {
-    let mut outcome = Outcome {
-        record: job.record,
-        data: None,
-        renamed: None,
-        error: None,
-        next: None,
-        irreversible: false,
+fn write_job(job: Job, undo: bool, duplicate: bool, conflict: bool) -> Outcome {
+    let record = job.record;
+    let failed = |job, error| Outcome {
+        record,
+        result: ResultKind::Failed(error),
+        next: undo.then_some(job),
     };
     if duplicate {
-        outcome.error = Some("Multiple edited rows point to this file. Edit only one".into());
-        outcome.next = undo.then_some(job);
-        return outcome;
+        return failed(
+            job,
+            "Multiple edited rows point to this file. Edit only one".into(),
+        );
     }
-
-    // After replacement, even a rename-only retry must use the new inode.
-    let mut inverse = None;
-    if job.change.has_edits() {
+    let (tags, inverse) = if job.change.has_edits() {
         let result = std::panic::catch_unwind(|| job.change.save(&job.path))
             .map_err(|_| "Metadata writer panicked".to_owned())
             .and_then(|result| result.map_err(|error| error.to_string()));
         match result {
-            Err(error) => {
-                outcome.error = Some(error);
-                outcome.next = undo.then_some(job);
-                return outcome;
-            }
-            Ok((data, previous)) => {
-                if job.target.is_some() {
-                    job.change = Change::new(&data, Fields::new());
-                }
-                outcome.data = Some(data);
-                outcome.irreversible = !undo && previous.is_none();
-                inverse = previous;
-            }
+            Err(error) => return failed(job, error),
+            Ok((data, previous)) => (
+                Some(WrittenTags {
+                    data,
+                    irreversible: !undo && previous.is_none(),
+                }),
+                previous,
+            ),
         }
-    }
-    if let Some(target) = &mut job.target {
-        let result = if conflict {
-            Err("Conflicting names in this batch".into())
-        } else {
-            slop_media_organizer::folder::rename::move_file(&job.path, target, job.change.file_id())
-                .map_err(|e| e.to_string())
+    } else {
+        (None, None)
+    };
+    let undo_tags = |path, inverse: Option<Change>| {
+        inverse.map(|change| Job {
+            record,
+            path,
+            change,
+            target: None,
+        })
+    };
+    let Some(target) = &job.target else {
+        return Outcome {
+            record,
+            result: ResultKind::Tags(tags.expect("a job changes tags or name")),
+            next: if undo {
+                None
+            } else {
+                undo_tags(job.path, inverse)
+            },
         };
-        match result {
-            Ok(()) => {
-                outcome.renamed = Some(target.clone());
-                std::mem::swap(&mut job.path, target);
-            }
-            Err(error) => {
-                outcome.error = Some(error);
-                if undo {
-                    outcome.next = Some(job);
-                    return outcome;
-                }
-                job.target = None;
-            }
-        }
+    };
+    // Tag replacement creates a new inode. A retry must use it without rewriting tags.
+    let id = tags
+        .as_ref()
+        .map_or_else(|| job.change.file_id(), |tags| tags.data.file_id);
+    let result = if conflict {
+        Err("Conflicting names in this batch".into())
+    } else {
+        slop_media_organizer::folder::rename::move_file(&job.path, target, id)
+            .map_err(|e| e.to_string())
+    };
+    if let Err(error) = result {
+        let Some(tags) = tags else {
+            return failed(job, error);
+        };
+        let next = if undo {
+            Some(Job {
+                change: Change::new(&tags.data, Fields::new()),
+                ..job
+            })
+        } else {
+            undo_tags(job.path, inverse)
+        };
+        return Outcome {
+            record,
+            result: ResultKind::Partial { tags, error },
+            next,
+        };
     }
-    if !undo && (inverse.is_some() || job.target.is_some()) {
-        if let Some(change) = inverse {
-            job.change = change;
-        }
-        outcome.next = Some(job);
+    // An inverse starts at the new name and restores the old one, even if the
+    // previous tags cannot be restored.
+    let next = (!undo).then(|| Job {
+        record,
+        path: target.clone(),
+        target: Some(job.path),
+        change: inverse.unwrap_or_else(|| match &tags {
+            Some(tags) => Change::new(&tags.data, Fields::new()),
+            None => job.change,
+        }),
+    });
+    Outcome {
+        record,
+        result: ResultKind::Renamed {
+            path: target.clone(),
+            tags,
+        },
+        next,
     }
-    outcome
 }
 
 #[cfg(test)]
