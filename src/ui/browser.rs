@@ -466,6 +466,27 @@ pub(super) mod tests {
                 Select::Replace,
             );
         });
+        let panel = view.layout.first_child().unwrap().last_child().unwrap();
+        panel.set_visible(true);
+        let content = panel
+            .downcast::<gtk::ScrolledWindow>()
+            .unwrap()
+            .child()
+            .and_downcast::<gtk::Viewport>()
+            .unwrap()
+            .child()
+            .unwrap();
+        wait_for(|| content.first_child().unwrap().next_sibling().is_some());
+        let form_artist = content
+            .first_child()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .last_child()
+            .and_downcast::<gtk::Entry>()
+            .unwrap();
         canvas.activate_action("grid.edit", None).unwrap();
         let entry = canvas
             .first_child()
@@ -480,6 +501,7 @@ pub(super) mod tests {
         assert!(!canvas.is_sensitive());
         wait_for(|| view.status.text() == "Saved 1 of 2 · 1 failed");
         assert!(canvas.is_sensitive());
+        wait_for(|| form_artist.text() == "First; Second");
         assert_eq!(
             tags::read(&path).unwrap().fields[&Field::Artist],
             ["First", "Second"]
@@ -498,6 +520,7 @@ pub(super) mod tests {
         canvas.activate_action("batch.undo", None).unwrap();
         wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
         assert_eq!(tags::read(&path).unwrap().fields, before);
+        wait_for(|| form_artist.text().is_empty());
         assert_eq!(canvas.pending_edits(), 1);
         canvas.with_grid(|grid| {
             assert!(grid.edit(invalid, ""));

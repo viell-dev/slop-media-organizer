@@ -91,6 +91,7 @@ shared value by deleting its text and committing. A mixed field keeps each fileâ
 value when its text returns to empty. To clear a mixed field, press Delete or
 Backspace while it is empty to remove the placeholder, then commit. Close the form
 with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
+
 ### Saving edits
 
 Once the folder has loaded, choose **Save** (Ctrl+S) to commit the open cell and
