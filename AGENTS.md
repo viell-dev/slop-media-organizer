@@ -15,5 +15,6 @@ Do not publish stable builds before a person installs and uses a representative
 candidate and reports on its main workflow. Repeat that check after substantial
 UI or workflow changes. Track any required human action in an assigned issue;
 automation and agent review do not replace it. Before leaving alpha, obtain an
-agreed stable release goal. Release packaging and a documentation site are deferred
-until distribution requires them; keep public claims accurate in the meantime.
+agreed stable release goal. Publish prereleases by following
+[RELEASING.md](./RELEASING.md). A documentation site is deferred until a release is
+intended for general use; keep public claims accurate in the meantime.
