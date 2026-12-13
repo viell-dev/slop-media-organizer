@@ -1,4 +1,5 @@
 use super::{
+    Error,
     Field::{
         self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Comment,
         Composer, ComposerSort, Date, DiscNumber, DiscTotal, Genre, Title, TitleSort, TrackNumber,
@@ -10,7 +11,9 @@ use lofty::{
     TextEncoding,
     ape::{ApeItem, ApeTag},
     config::WriteOptions,
-    id3::v2::{Frame, FrameId, Id3v2Tag, Id3v2Version, TextInformationFrame, TimestampFrame},
+    id3::v2::{
+        CommentFrame, Frame, FrameId, Id3v2Tag, Id3v2Version, TextInformationFrame, TimestampFrame,
+    },
     iff::{aiff::AiffTextChunks, wav::RiffInfoList},
     mp4::{Atom, AtomData, AtomIdent, Ilst},
     ogg::tag::VorbisComments,
@@ -27,37 +30,112 @@ pub(super) enum Native {
     Aiff(AiffTextChunks),
 }
 
-// Picard Appendix A. Empty RIFF keys are unsupported. Combined pairs
-// share a key and are processed together, including one-sided edits.
-struct Keys(
-    Field,
-    &'static str,
-    &'static str,
-    &'static str,
-    [u8; 4],
-    &'static str,
-);
+pub(super) fn from_legacy(legacy: Option<lofty::id3::v1::Id3v1Tag>) -> Native {
+    let mut tag = Id3v2Tag::new();
+    if let Some(old) = legacy {
+        if let Some(genre) = old.genre() {
+            tag.set_genre(genre.into_owned());
+        }
+        if let Some(title) = old.title {
+            tag.set_title(title);
+        }
+        if let Some(artist) = old.artist {
+            tag.set_artist(artist);
+        }
+        if let Some(album) = old.album {
+            tag.set_album(album);
+        }
+        if let Some(comment) = old.comment {
+            tag.set_comment(comment);
+        }
+        if let Some(track) = old.track_number {
+            tag.set_track(track.into());
+        }
+        if let Some(year) = old.year {
+            tag.insert(Frame::Timestamp(TimestampFrame::new(
+                FrameId::Valid("TDRC".into()),
+                TextEncoding::UTF8,
+                Timestamp {
+                    year,
+                    ..Timestamp::default()
+                },
+            )));
+        }
+    }
+    Native::Id3(tag)
+}
+
+// Mirrors Lofty's private FRAMES_TO_DISCARD in id3/v2/write/frame.rs.
+// Recheck this list on every Lofty upgrade.
+const V24_ONLY: &[&str] = &[
+    "ASPI", "EQU2", "RVA2", "SEEK", "SIGN", "TDEN", "TDRL", "TDTG", "TMOO", "TPRO", "TSOA", "TSOP",
+    "TSOT", "TSST",
+];
+
+/// Native tag selected for display and editing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TagKind {
+    /// ID3v2.2, upgraded to ID3v2.4 on write.
+    Id3v22,
+    /// ID3v2.3, retained on write.
+    Id3v23,
+    /// ID3v2.4, including new MPEG tags.
+    Id3v24,
+    /// Vorbis comments in FLAC, Vorbis or Opus.
+    Vorbis,
+    /// MP4 item list.
+    Mp4,
+    /// APE items.
+    Ape,
+    /// RIFF INFO.
+    Riff,
+    /// AIFF text chunks.
+    Aiff,
+}
+
+impl TagKind {
+    pub(super) fn supports(self, field: Field) -> bool {
+        KEYS.iter().any(|keys| {
+            keys.field == field
+                && match self {
+                    Self::Id3v22 | Self::Id3v24 | Self::Vorbis | Self::Mp4 | Self::Ape => true,
+                    Self::Id3v23 => !V24_ONLY.contains(&keys.id),
+                    Self::Riff => keys.riff.is_some(),
+                    Self::Aiff => matches!(field, Title | Artist | Comment),
+                }
+        })
+    }
+}
+
+// Picard Appendix A. Combined pairs share a key and are processed together.
+struct Keys {
+    field: Field,
+    id: &'static str,
+    vorbis: &'static str,
+    ape: &'static str,
+    mp4: [u8; 4],
+    riff: Option<&'static str>,
+}
 
 #[rustfmt::skip]
 const KEYS: &[Keys] = &[
-    //   Field            ID3     Vorbis             APE                MP4         RIFF
-    Keys(Title,           "TIT2", "TITLE",           "Title",           *b"\xa9nam", "INAM"),
-    Keys(Artist,          "TPE1", "ARTIST",          "Artist",          *b"\xa9ART", "IART"),
-    Keys(Album,           "TALB", "ALBUM",           "Album",           *b"\xa9alb", "IPRD"),
-    Keys(AlbumArtist,     "TPE2", "ALBUMARTIST",     "Album Artist",    *b"aART",    ""),
-    Keys(TrackNumber,     "TRCK", "TRACKNUMBER",     "Track",           *b"trkn",    "ITRK"),
-    Keys(TrackTotal,      "TRCK", "TRACKTOTAL",      "Track",           *b"trkn",    ""),
-    Keys(DiscNumber,      "TPOS", "DISCNUMBER",      "Disc",            *b"disk",    ""),
-    Keys(DiscTotal,       "TPOS", "DISCTOTAL",       "Disc",            *b"disk",    ""),
-    Keys(Date,            "TDRC", "DATE",            "Year",            *b"\xa9day", "ICRD"),
-    Keys(Genre,           "TCON", "GENRE",           "Genre",           *b"\xa9gen", "IGNR"),
-    Keys(Composer,        "TCOM", "COMPOSER",        "Composer",        *b"\xa9wrt", "IMUS"),
-    Keys(Comment,         "COMM", "COMMENT",         "Comment",         *b"\xa9cmt", "ICMT"),
-    Keys(TitleSort,       "TSOT", "TITLESORT",       "Titlesort",       *b"sonm",    ""),
-    Keys(ArtistSort,      "TSOP", "ARTISTSORT",      "Artistsort",      *b"soar",    ""),
-    Keys(AlbumSort,       "TSOA", "ALBUMSORT",       "Albumsort",       *b"soal",    ""),
-    Keys(AlbumArtistSort, "TSO2", "ALBUMARTISTSORT", "Albumartistsort", *b"soaa",    ""),
-    Keys(ComposerSort,    "TSOC", "COMPOSERSORT",    "Composersort",    *b"soco",    ""),
+    Keys { field: Title,           id: "TIT2", vorbis: "TITLE",            ape: "Title",           mp4: *b"\xa9nam", riff: Some("INAM") },
+    Keys { field: Artist,          id: "TPE1", vorbis: "ARTIST",           ape: "Artist",          mp4: *b"\xa9ART", riff: Some("IART") },
+    Keys { field: Album,           id: "TALB", vorbis: "ALBUM",            ape: "Album",           mp4: *b"\xa9alb", riff: Some("IPRD") },
+    Keys { field: AlbumArtist,     id: "TPE2", vorbis: "ALBUMARTIST",      ape: "Album Artist",    mp4: *b"aART",   riff: None },
+    Keys { field: TrackNumber,     id: "TRCK", vorbis: "TRACKNUMBER",      ape: "Track",           mp4: *b"trkn",   riff: Some("ITRK") },
+    Keys { field: TrackTotal,      id: "TRCK", vorbis: "TRACKTOTAL",       ape: "Track",           mp4: *b"trkn",   riff: None },
+    Keys { field: DiscNumber,      id: "TPOS", vorbis: "DISCNUMBER",       ape: "Disc",            mp4: *b"disk",   riff: None },
+    Keys { field: DiscTotal,       id: "TPOS", vorbis: "DISCTOTAL",        ape: "Disc",            mp4: *b"disk",   riff: None },
+    Keys { field: Date,            id: "TDRC", vorbis: "DATE",             ape: "Year",            mp4: *b"\xa9day", riff: Some("ICRD") },
+    Keys { field: Genre,           id: "TCON", vorbis: "GENRE",            ape: "Genre",           mp4: *b"\xa9gen", riff: Some("IGNR") },
+    Keys { field: Composer,        id: "TCOM", vorbis: "COMPOSER",         ape: "Composer",        mp4: *b"\xa9wrt", riff: Some("IMUS") },
+    Keys { field: Comment,         id: "COMM", vorbis: "COMMENT",          ape: "Comment",         mp4: *b"\xa9cmt", riff: Some("ICMT") },
+    Keys { field: TitleSort,       id: "TSOT", vorbis: "TITLESORT",        ape: "Titlesort",       mp4: *b"sonm",   riff: None },
+    Keys { field: ArtistSort,      id: "TSOP", vorbis: "ARTISTSORT",       ape: "Artistsort",      mp4: *b"soar",   riff: None },
+    Keys { field: AlbumSort,       id: "TSOA", vorbis: "ALBUMSORT",        ape: "Albumsort",       mp4: *b"soal",   riff: None },
+    Keys { field: AlbumArtistSort, id: "TSO2", vorbis: "ALBUMARTISTSORT",  ape: "Albumartistsort", mp4: *b"soaa",   riff: None },
+    Keys { field: ComposerSort,    id: "TSOC", vorbis: "COMPOSERSORT",     ape: "Composersort",    mp4: *b"soco",   riff: None },
 ];
 
 fn alias(field: Field) -> Option<&'static str> {
@@ -68,11 +146,11 @@ fn alias(field: Field) -> Option<&'static str> {
     }
 }
 
-fn single(values: &[String]) -> Result<Option<&str>> {
+fn single(field: Field, values: &[String]) -> Result<Option<&str>> {
     match values {
         [] => Ok(None),
         [value] => Ok(Some(value)),
-        _ => Err("Expected at most one value".into()),
+        _ => Err(Error::invalid(field, "Expected at most one value")),
     }
 }
 
@@ -85,6 +163,21 @@ fn pair(field: Field) -> Option<(Field, Field)> {
 }
 
 impl Native {
+    pub(super) fn kind(&self) -> TagKind {
+        match self {
+            Self::Id3(tag) => match tag.original_version() {
+                Id3v2Version::V2 => TagKind::Id3v22,
+                Id3v2Version::V3 => TagKind::Id3v23,
+                Id3v2Version::V4 => TagKind::Id3v24,
+            },
+            Self::Riff(_) => TagKind::Riff,
+            Self::Aiff(_) => TagKind::Aiff,
+            Self::Vorbis(_) => TagKind::Vorbis,
+            Self::Ape(_) => TagKind::Ape,
+            Self::Mp4(_) => TagKind::Mp4,
+        }
+    }
+
     pub(super) fn save(&self, path: &Path) -> Result<()> {
         let mut options = WriteOptions::new()
             .implicit_truncation(false)
@@ -92,29 +185,15 @@ impl Native {
         match self {
             Self::Id3(tag) => {
                 let v3 = tag.original_version() == Id3v2Version::V3;
-                // Lofty's v2.3 encoder silently discards these v2.4 frames.
-                if v3
-                    && tag.into_iter().any(|frame| {
-                        matches!(
-                            frame.id_str(),
-                            "ASPI"
-                                | "EQU2"
-                                | "RVA2"
-                                | "SEEK"
-                                | "SIGN"
-                                | "TDEN"
-                                | "TDRL"
-                                | "TDTG"
-                                | "TMOO"
-                                | "TPRO"
-                                | "TSOA"
-                                | "TSOP"
-                                | "TSOT"
-                                | "TSST"
-                        )
-                    })
-                {
-                    return Err("ID3v2.3 cannot preserve a v2.4-only frame".into());
+                if v3 {
+                    let lost: Vec<_> = tag
+                        .into_iter()
+                        .filter(|frame| V24_ONLY.contains(&frame.id_str()))
+                        .map(|frame| frame.id_str().to_owned())
+                        .collect();
+                    if !lost.is_empty() {
+                        return Err(Error::Id3v23Incompatible(lost));
+                    }
                 }
                 tag.save_to_path(path, options.use_id3v23(v3))?;
             }
@@ -130,7 +209,7 @@ impl Native {
     pub(super) fn fields(&self) -> Fields {
         let mut fields = Fields::new();
         for keys in KEYS {
-            let field = keys.0;
+            let field = keys.field;
             if matches!(self, Self::Id3(_) | Self::Ape(_))
                 && let Some((number, total)) = pair(field)
             {
@@ -146,7 +225,25 @@ impl Native {
                 }
                 continue;
             }
-            let values = self.values(keys);
+            let mut values = self.values(keys);
+            if matches!(self, Self::Vorbis(_))
+                && let Some((number, total)) = pair(field)
+                && field == number
+            {
+                let mut totals = Vec::new();
+                for value in &mut values {
+                    if let Some((n, t)) = value.split_once('/') {
+                        if !t.is_empty() {
+                            totals.push(t.to_owned());
+                        }
+                        value.truncate(n.len());
+                    }
+                }
+                // A separate total key later in KEYS takes precedence.
+                if !totals.is_empty() {
+                    fields.insert(total, totals);
+                }
+            }
             if !values.is_empty() {
                 fields.insert(field, values);
             }
@@ -154,7 +251,17 @@ impl Native {
         fields
     }
 
-    fn values(&self, &Keys(field, id, vorbis, ape, mp4, riff): &Keys) -> Vec<String> {
+    fn values(
+        &self,
+        &Keys {
+            field,
+            id,
+            vorbis,
+            ape,
+            mp4,
+            riff,
+        }: &Keys,
+    ) -> Vec<String> {
         match self {
             Self::Id3(tag) => match field {
                 Date => tag.date().map(|d| d.to_string()).into_iter().collect(),
@@ -184,7 +291,11 @@ impl Native {
                 .map(String::from)
                 .collect(),
             Self::Mp4(tag) => mp4_values(tag, field, mp4),
-            Self::Riff(tag) => tag.get(riff).map(String::from).into_iter().collect(),
+            Self::Riff(tag) => riff
+                .and_then(|key| tag.get(key))
+                .map(String::from)
+                .into_iter()
+                .collect(),
             Self::Aiff(tag) => match field {
                 Title => tag.name.iter().cloned().collect(),
                 Artist => tag.author.iter().cloned().collect(),
@@ -198,7 +309,28 @@ impl Native {
         let mut edits = changes.clone();
         for (&field, values) in changes {
             if values.iter().any(|v| v.is_empty() || v.contains('\0')) {
-                return Err(format!("Empty or NUL-containing {field:?} value").into());
+                return Err(Error::invalid(
+                    field,
+                    "Use an empty list to clear a field and omit NUL characters",
+                ));
+            }
+        }
+        if let Self::Vorbis(tag) = &*self {
+            // Materialize both halves only when editing a combined pair.
+            for (key, number, total) in [
+                ("TRACKNUMBER", TrackNumber, TrackTotal),
+                ("DISCNUMBER", DiscNumber, DiscTotal),
+            ] {
+                if (changes.contains_key(&number) || changes.contains_key(&total))
+                    && tag.get_all(key).any(|s| s.contains('/'))
+                {
+                    let current = self.fields();
+                    for field in [number, total] {
+                        edits
+                            .entry(field)
+                            .or_insert_with(|| current.get(&field).cloned().unwrap_or_default());
+                    }
+                }
             }
         }
         if matches!(self, Self::Id3(_) | Self::Ape(_)) {
@@ -211,23 +343,31 @@ impl Native {
                     changes
                         .get(&key)
                         .or_else(|| current.get(&key))
-                        .map_or(Ok(None), |v| single(v))
+                        .map_or(Ok(None), |v| single(key, v))
                 };
                 let combined = match (get(number)?, get(total)?) {
                     (None, None) => vec![],
                     (Some(n), t) if !n.contains('/') && !t.is_some_and(|s| s.contains('/')) => {
                         vec![t.map_or_else(|| n.to_owned(), |t| format!("{n}/{t}"))]
                     }
-                    _ => return Err(format!("Invalid {number:?} and {total:?} pair").into()),
+                    _ => {
+                        return Err(Error::invalid(
+                            if changes.contains_key(&number) {
+                                number
+                            } else {
+                                total
+                            },
+                            "Supply a number with a total and omit slashes",
+                        ));
+                    }
                 };
                 edits.insert(number, combined);
                 edits.remove(&total);
             }
         }
         for keys in KEYS {
-            if let Some(values) = edits.get(&keys.0) {
-                self.replace(keys, values)
-                    .map_err(|e| format!("{:?}: {e}", keys.0))?;
+            if let Some(values) = edits.get(&keys.field) {
+                self.replace(keys, values)?;
             }
         }
         Ok(())
@@ -235,7 +375,14 @@ impl Native {
 
     fn replace(
         &mut self,
-        &Keys(field, id, vorbis, ape, mp4, riff): &Keys,
+        &Keys {
+            field,
+            id,
+            vorbis,
+            ape,
+            mp4,
+            riff,
+        }: &Keys,
         values: &[String],
     ) -> Result<()> {
         match self {
@@ -258,30 +405,30 @@ impl Native {
             }
             Self::Ape(tag) => {
                 if tag.read_only || tag.get(ape).is_some_and(|item| item.read_only) {
-                    return Err("Read-only APE metadata".into());
+                    return Err(Error::invalid(field, "Read-only APE metadata"));
                 }
                 tag.remove(ape);
                 if !values.is_empty() {
-                    tag.insert(ApeItem::new(
-                        ape.into(),
-                        ItemValue::Text(values.join("\0")),
-                    )?);
+                    tag.insert(
+                        ApeItem::new(ape.into(), ItemValue::Text(values.join("\0")))
+                            .map_err(|_| Error::invalid(field, "Invalid APE item"))?,
+                    );
                 }
             }
             Self::Mp4(tag) => replace_mp4(tag, field, mp4, values)?,
-            Self::Riff(tag) if !riff.is_empty() => {
+            Self::Riff(tag) => {
+                let riff = riff.ok_or(Error::UnsupportedField(field))?;
                 tag.remove(riff);
-                if let Some(value) = single(values)? {
+                if let Some(value) = single(field, values)? {
                     tag.insert(riff.into(), value.into());
                 }
             }
             Self::Aiff(tag) => match field {
-                Title => tag.name = single(values)?.map(String::from),
-                Artist => tag.author = single(values)?.map(String::from),
+                Title => tag.name = single(field, values)?.map(String::from),
+                Artist => tag.author = single(field, values)?.map(String::from),
                 Comment => tag.annotations = (!values.is_empty()).then(|| values.to_vec()),
-                _ => return Err("Unsupported AIFF field".into()),
+                _ => return Err(Error::UnsupportedField(field)),
             },
-            Self::Riff(_) => return Err("Unsupported RIFF field".into()),
         }
         Ok(())
     }
@@ -295,22 +442,41 @@ fn replace_id3(
 ) -> Result<()> {
     let v3 = tag.original_version() == Id3v2Version::V3;
     if v3 && values.len() > 1 {
-        return Err("Multiple values are ambiguous in ID3v2.3".into());
+        return Err(Error::invalid(
+            field,
+            "Multiple values are ambiguous in ID3v2.3",
+        ));
     }
     if (&*tag)
         .into_iter()
         .any(|frame| frame.id_str() == key && frame.flags().read_only)
     {
-        return Err("Read-only ID3 frame".into());
+        return Err(Error::invalid(field, "Read-only ID3 frame"));
     }
+    let encoding = if v3 {
+        TextEncoding::UTF16
+    } else {
+        TextEncoding::UTF8
+    };
     if field == Comment {
         if tag.comments().count() > 1 {
-            return Err("Ambiguous ID3 comments in multiple languages".into());
+            return Err(Error::invalid(
+                field,
+                "Ambiguous ID3 comments in multiple languages",
+            ));
         }
-        if let Some(value) = single(values)? {
-            tag.set_comment(value.into());
-        } else {
-            tag.remove_comment();
+        let language = tag
+            .comments()
+            .next()
+            .map_or(*b"XXX", |frame| frame.language);
+        tag.remove_comment();
+        if let Some(value) = single(field, values)? {
+            tag.insert(Frame::Comment(CommentFrame::new(
+                encoding,
+                language,
+                "",
+                value.to_owned(),
+            )));
         }
         return Ok(());
     }
@@ -319,21 +485,23 @@ fn replace_id3(
     if values.is_empty() {
         return Ok(());
     }
-    let encoding = if v3 {
-        TextEncoding::UTF16
-    } else {
-        TextEncoding::UTF8
-    };
     let frame = if field == Date {
-        let value = single(values)?.ok_or("Missing date")?;
-        let timestamp: Timestamp = value.parse()?;
+        let [value] = values else {
+            return Err(Error::invalid(field, "Supply one date"));
+        };
+        let reason = if v3 {
+            "Use YYYY or YYYY-MM-DD for ID3v2.3"
+        } else {
+            "Use YYYY, YYYY-MM or YYYY-MM-DD"
+        };
+        let timestamp: Timestamp = value.parse().map_err(|_| Error::invalid(field, reason))?;
         if !matches!(value.len(), 4 | 7 | 10)
-            || timestamp.to_string() != value
+            || timestamp.to_string() != *value
             || timestamp.month.is_some_and(|m| !(1..=12).contains(&m))
             || timestamp.day.is_some_and(|d| !(1..=31).contains(&d))
             || (v3 && value.len() == 7)
         {
-            return Err("Unrepresentable ID3 date".into());
+            return Err(Error::invalid(field, reason));
         }
         Frame::Timestamp(TimestampFrame::new(id, encoding, timestamp))
     } else {
@@ -371,16 +539,17 @@ fn mp4_values(tag: &Ilst, field: Field, key: [u8; 4]) -> Vec<String> {
 fn replace_mp4(tag: &mut Ilst, field: Field, key: [u8; 4], values: &[String]) -> Result<()> {
     let id = AtomIdent::Fourcc(key);
     if pair(field).is_some() {
-        let n = single(values)?
+        let n = single(field, values)?
             .map(str::parse::<std::num::NonZeroU16>)
-            .transpose()?
+            .transpose()
+            .map_err(|_| Error::invalid(field, "Use an integer from 1 to 65535"))?
             .map_or(0, |v| u32::from(v.get()));
         match field {
             TrackNumber => tag.set_track(n),
             TrackTotal => tag.set_track_total(n),
             DiscNumber => tag.set_disk(n),
             DiscTotal => tag.set_disk_total(n),
-            _ => return Err("Invalid pair".into()),
+            _ => return Err(Error::invalid(field, "Invalid pair")),
         }
         if n == 0
             && match field {
