@@ -42,6 +42,10 @@ impl Source for Synthetic {
         self.records
     }
 
+    fn tag_field(&self, field: FieldId) -> bool {
+        (1..=10).contains(&field.0)
+    }
+
     fn fields(&self) -> usize {
         FIELDS.len()
     }

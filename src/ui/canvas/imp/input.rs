@@ -56,7 +56,7 @@ impl Canvas {
             (Key::Page_Up, _) => Move::PageUp(page),
             (Key::Page_Down, _) => Move::PageDown(page),
             (Key::space, _) if shift || ctrl => {
-                let mut grid = self.grid().borrow_mut();
+                let mut grid = self.grid_mut();
                 if shift {
                     grid.select_row_at(cursor, Select::Extend);
                 } else {
@@ -66,7 +66,7 @@ impl Canvas {
                 return Stop;
             }
             (Key::Escape, _) => {
-                self.grid().borrow_mut().select(cursor, Select::Replace);
+                self.grid_mut().select(cursor, Select::Replace);
                 self.obj().queue_draw();
                 return Stop;
             }
@@ -94,7 +94,7 @@ impl Canvas {
     }
 
     fn navigate(&self, movement: Move, how: Select) {
-        self.grid().borrow_mut().navigate(movement, how);
+        self.grid_mut().navigate(movement, how);
         self.reveal_cursor();
     }
 
@@ -225,7 +225,7 @@ impl Canvas {
             return;
         };
         if commit {
-            self.grid().borrow_mut().edit(cell, entry.text().as_str());
+            self.grid_mut().edit(cell, entry.text().as_str());
         }
         let editor_had_focus = self
             .obj()

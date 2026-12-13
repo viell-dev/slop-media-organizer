@@ -15,13 +15,15 @@ fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
     bulk_actions();
+    crate::ui::form::smoke();
     crate::ui::browser::tests::open_folder();
-    let layout = crate::ui::build(synthetic(50_000)).layout;
-    let viewport = layout
-        .first_child()
+    let view = crate::ui::build(synthetic(50_000));
+    let layout = view.layout;
+    let canvas = view.canvas;
+    let viewport = canvas
+        .parent()
         .and_downcast::<gtk::ScrolledWindow>()
-        .expect("viewport");
-    let canvas = viewport.child().and_downcast::<Widget>().expect("canvas");
+        .unwrap();
     let toolbar = layout.last_child().expect("toolbar");
     let fill = toolbar
         .first_child()
@@ -166,13 +168,9 @@ fn bulk_actions() {
 fn empty_grid() {
     use gdk::{Key, ModifierType as Mod};
 
-    let layout = crate::ui::build(synthetic(0)).layout;
-    let canvas = layout
-        .first_child()
-        .and_downcast::<gtk::ScrolledWindow>()
-        .and_then(|viewport| viewport.child())
-        .and_downcast::<Widget>()
-        .expect("canvas");
+    let view = crate::ui::build(synthetic(0));
+    let layout = view.layout;
+    let canvas = view.canvas;
     let window = gtk::Window::builder()
         .default_width(640)
         .default_height(240)

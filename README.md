@@ -81,6 +81,16 @@ fills all selected ranges. Bulk operations skip read-only cells and report the n
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
+Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
+includes every row touched by any selection range. It shows shared tag values and
+marks differing values as **Multiple values**. Use Ctrl+Tab to leave the grid and
+Tab to reach the fields. Enter or moving focus away applies a changed field to all
+selected files that accept it. Escape restores the field before it is applied.
+Delete the field text and commit to clear it. For a field showing **Multiple
+values**, press Delete and commit to clear the field. Untouched fields keep each
+file’s own tag. Close the form with Ctrl+Shift+E to return focus to the grid, where
+Ctrl+Z undoes a form edit.
+
 Run the same checks as CI:
 
 ```sh
