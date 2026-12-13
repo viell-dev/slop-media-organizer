@@ -24,6 +24,24 @@ pub enum Error {
     },
     /// Frame identifiers the ID3v2.3 encoder would discard.
     Id3v23Incompatible(Vec<String>),
+    /// The path now refers to another file.
+    Replaced,
+    /// The original cannot safely be replaced.
+    FileKind,
+    /// The original cannot be opened for writing.
+    NotWritable,
+    /// The temporary file has different ownership.
+    Ownership,
+    /// The source length changed while copying.
+    SizeChanged,
+    /// The selected tag no longer matches the loaded fields.
+    TagsChanged,
+    /// The source changed after it was opened.
+    ChangedDuringSave,
+    /// The written copy did not match the requested fields.
+    Verification,
+    /// An existing date would lose precision on rewrite.
+    DatePrecision,
     /// The encoder could not save the tag.
     Write(Cause),
 }
@@ -46,6 +64,26 @@ impl StdError for Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Replaced => write!(f, "File replaced or link retargeted. Reopen the folder")?,
+            Self::FileKind => write!(
+                f,
+                "Expected a regular file without hard links or special mode bits"
+            )?,
+            Self::NotWritable => write!(f, "File is read-only or not writable")?,
+            Self::Ownership => write!(f, "Replacement would change file owner or group")?,
+            Self::SizeChanged => write!(f, "File size changed during copy")?,
+            Self::TagsChanged => {
+                write!(f, "Tags changed on disk. Refused to overwrite newer values")?;
+            }
+            Self::ChangedDuringSave => write!(f, "File changed during save")?,
+            Self::Verification => write!(
+                f,
+                "Verification failed. The saved fields differ from the requested values"
+            )?,
+            Self::DatePrecision => write!(
+                f,
+                "ID3v2.3 cannot preserve this date. Enter YYYY or YYYY-MM-DD or clear the date"
+            )?,
             Self::Io(_) => write!(f, "Cannot access audio file")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,

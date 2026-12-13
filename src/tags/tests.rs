@@ -39,7 +39,7 @@ fn freeform() -> AtomIdent<'static> {
 }
 
 pub(super) fn seed(path: &Path) -> Result<()> {
-    let mut tag = open(path, true)?.3;
+    let mut tag = open(path, true)?.tag;
     match &mut tag {
         Native::Id3(t) => {
             t.insert_user_text("EXTRA".into(), "keep".into());
@@ -177,7 +177,7 @@ fn round_trip(ext: &str) -> Result<()> {
         edits.remove(&DiscTotal);
         assert_eq!(read(&path)?.fields, edits);
     }
-    assert_extra(&open(&path, true)?.3);
+    assert_extra(&open(&path, true)?.tag);
     let bytes = fs::read(path)?;
     assert_ne!(payload(ext, &before), []);
     assert_eq!(payload(ext, &before), payload(ext, &bytes));
@@ -233,7 +233,7 @@ fn existing_v23() -> Result<()> {
         .unwrap();
     assert_eq!(&fs::read(&path)?[..4], b"ID3\x03");
     assert_eq!(read(&path)?.fields, edits);
-    undo.save(&path).unwrap();
+    undo.unwrap().save(&path).unwrap();
     assert_eq!(read(&path)?.fields, initial.fields);
     for (field, values) in [
         (TitleSort, vec!["A".into()]),
@@ -410,7 +410,7 @@ fn ape_only_stays_ape() -> Result<()> {
     assert_eq!(read(&path)?.fields[&Title], ["First"]);
     seed(&path)?;
     write(&path, &Fields::from([(Title, vec!["New".into()])]))?;
-    let tag = open(&path, true)?.3;
+    let tag = open(&path, true)?.tag;
     assert!(matches!(tag, Native::Ape(_)));
     assert_extra(&tag);
     assert_eq!(tag.fields()[&Title], ["New"]);
@@ -465,7 +465,7 @@ fn native_frames_survive_edit() -> Result<()> {
         frame(*b"APIC", 0, b"\0image/jpeg\0\x03\0\xff\xd8\xff\xd9"),
     ];
     seed_frames(&path, 4, &frames)?;
-    let Native::Id3(tag) = open(&path, false)?.3 else {
+    let Native::Id3(tag) = open(&path, false)?.tag else {
         unreachable!()
     };
     assert!(!(&tag).into_iter().any(|f| f.id_str() == "APIC"));
@@ -502,7 +502,9 @@ fn v23_sort_frames_block_unrelated_edits() -> Result<()> {
     assert!(metadata.supports(Title));
     let edits = Fields::from([(Title, vec!["Changed".into()])]);
     let change = super::save::Change::new(&metadata, edits.clone());
-    assert!(change.save(&path).unwrap_err().to_string().contains("TSOP"));
+    assert!(
+        matches!(change.save(&path), Err(Error::Id3v23Incompatible(ids)) if ids == ["TSOP", "TSOA", "TSOT"])
+    );
     let err = write(&path, &edits).unwrap_err();
     assert!(matches!(err, Error::Id3v23Incompatible(ids) if ids == ["TSOP", "TSOA", "TSOT"]));
     assert_eq!(fs::read(path)?, before);
@@ -522,7 +524,7 @@ fn latin1_comment_accepts_unicode() -> Result<()> {
             ],
         )?;
         write(&path, &Fields::from([(Comment, vec!["Dvořák".into()])]))?;
-        let Native::Id3(tag) = open(&path, true)?.3 else {
+        let Native::Id3(tag) = open(&path, true)?.tag else {
             unreachable!()
         };
         let comment = tag.comments().next().unwrap();
@@ -540,7 +542,7 @@ fn latin1_comment_accepts_unicode() -> Result<()> {
 fn vorbis_preserves_number_items() -> Result<()> {
     for ext in ["flac", "ogg", "opus"] {
         let (_dir, path) = fixture(ext)?;
-        let Native::Vorbis(mut tag) = open(&path, true)?.3 else {
+        let Native::Vorbis(mut tag) = open(&path, true)?.tag else {
             unreachable!()
         };
         let items = [
@@ -559,7 +561,7 @@ fn vorbis_preserves_number_items() -> Result<()> {
         assert_eq!(fields[&DiscTotal], ["12"]);
         write(&path, &Fields::from([(Title, vec!["Changed".into()])]))?;
         let bytes = fs::read(&path)?;
-        let Native::Vorbis(after) = open(&path, true)?.3 else {
+        let Native::Vorbis(after) = open(&path, true)?.tag else {
             unreachable!()
         };
         assert_eq!(
@@ -594,7 +596,7 @@ fn flac_picture_survives_write() -> Result<()> {
         picture::{MimeType, Picture, PictureInformation},
     };
     let (_dir, path) = fixture("flac")?;
-    let Native::Vorbis(mut tag) = open(&path, true)?.3 else {
+    let Native::Vorbis(mut tag) = open(&path, true)?.tag else {
         unreachable!()
     };
     let picture = Picture::unchecked(vec![0xff, 0xd8, 0xff, 0xd9])
@@ -602,16 +604,16 @@ fn flac_picture_survives_write() -> Result<()> {
         .build();
     tag.insert_picture(picture, Some(PictureInformation::default()))?;
     tag.save_to_path(&path, WriteOptions::new())?;
-    let Native::Vorbis(light) = open(&path, false)?.3 else {
+    let Native::Vorbis(light) = open(&path, false)?.tag else {
         unreachable!()
     };
     assert_eq!(light.pictures(), []);
-    let Native::Vorbis(before) = open(&path, true)?.3 else {
+    let Native::Vorbis(before) = open(&path, true)?.tag else {
         unreachable!()
     };
     assert_eq!(before.pictures().len(), 1);
     write(&path, &Fields::from([(Title, vec!["Changed".into()])]))?;
-    let Native::Vorbis(after) = open(&path, true)?.3 else {
+    let Native::Vorbis(after) = open(&path, true)?.tag else {
         unreachable!()
     };
     assert_eq!(before.pictures(), after.pictures());
@@ -644,7 +646,7 @@ fn errors_include_causes_and_fields() -> Result<()> {
 #[test]
 fn legacy_mp4_genre_is_read() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
-    let Native::Mp4(mut tag) = open(&path, true)?.3 else {
+    let Native::Mp4(mut tag) = open(&path, true)?.tag else {
         unreachable!()
     };
     tag.insert(Atom::new(
@@ -681,6 +683,32 @@ fn reject_padded_m4a_numbers_and_empty_values() -> Result<()> {
             reason: "Text contains an empty value"
         })
     ));
+    assert_eq!(fs::read(path)?, original);
+    Ok(())
+}
+
+#[test]
+fn repair_unwritable_artist_without_undo() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 3, &[frame(*b"TPE1", 0, b"\0A\0B")])?;
+    let data = read(&path)?;
+    assert_eq!(data.fields[&Artist], ["A", "B"]);
+    let change = super::save::Change::new(&data, Fields::from([(Artist, vec!["C".into()])]));
+    let (_, undo) = change.save(&path)?;
+    assert!(undo.is_none());
+    assert_eq!(read(&path)?.fields[&Artist], ["C"]);
+    Ok(())
+}
+
+#[test]
+fn v23_date_precision_loss_blocks_replacement() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 3, &[frame(*b"TDRC", 0, b"\x002004-06")])?;
+    let original = fs::read(&path)?;
+    let data = read(&path)?;
+    assert_eq!(data.fields[&Date], ["2004-06"]);
+    let change = super::save::Change::new(&data, Fields::from([(Title, vec!["C".into()])]));
+    assert!(matches!(change.save(&path), Err(Error::DatePrecision)));
     assert_eq!(fs::read(path)?, original);
     Ok(())
 }
