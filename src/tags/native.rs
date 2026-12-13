@@ -94,6 +94,18 @@ pub enum TagKind {
 }
 
 impl TagKind {
+    pub(crate) fn multiple(self, field: Field) -> bool {
+        match self {
+            Self::Id3v23 | Self::Riff => false,
+            Self::Id3v22 | Self::Id3v24 => {
+                !matches!(field, Comment | Date) && pair(field).is_none()
+            }
+            Self::Aiff => field == Comment,
+            Self::Mp4 | Self::Ape => pair(field).is_none(),
+            Self::Vorbis => true,
+        }
+    }
+
     pub(super) fn supports(self, field: Field) -> bool {
         KEYS.iter().any(|keys| {
             keys.field == field
@@ -308,11 +320,11 @@ impl Native {
     pub(super) fn apply(&mut self, changes: &Fields) -> Result<()> {
         let mut edits = changes.clone();
         for (&field, values) in changes {
-            if values.iter().any(|v| v.is_empty() || v.contains('\0')) {
-                return Err(Error::invalid(
-                    field,
-                    "Use an empty list to clear a field and omit NUL characters",
-                ));
+            if values.iter().any(String::is_empty) {
+                return Err(Error::invalid(field, "Text contains an empty value"));
+            }
+            if values.iter().any(|v| v.contains('\0')) {
+                return Err(Error::invalid(field, "Text contains a NUL character"));
             }
         }
         if let Self::Vorbis(tag) = &*self {
@@ -539,7 +551,14 @@ fn mp4_values(tag: &Ilst, field: Field, key: [u8; 4]) -> Vec<String> {
 fn replace_mp4(tag: &mut Ilst, field: Field, key: [u8; 4], values: &[String]) -> Result<()> {
     let id = AtomIdent::Fourcc(key);
     if pair(field).is_some() {
-        let n = single(field, values)?
+        let value = single(field, values)?;
+        if value.is_some_and(|s| s.starts_with('+') || (s.starts_with('0') && s.len() > 1)) {
+            return Err(Error::invalid(
+                field,
+                "M4A stores numbers without leading zeros or signs",
+            ));
+        }
+        let n = value
             .map(str::parse::<std::num::NonZeroU16>)
             .transpose()
             .map_err(|_| Error::invalid(field, "Use an integer from 1 to 65535"))?

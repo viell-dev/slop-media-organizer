@@ -658,3 +658,29 @@ fn legacy_mp4_genre_is_read() -> Result<()> {
     assert_eq!(read(&path)?.fields[&Genre], ["Rock"]);
     Ok(())
 }
+
+#[test]
+fn reject_padded_m4a_numbers_and_empty_values() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let original = fs::read(&path)?;
+    for field in [TrackNumber, TrackTotal, DiscNumber, DiscTotal] {
+        for value in ["01", "+1"] {
+            assert!(
+                matches!(write(&path, &Fields::from([(field, vec![value.into()])])),
+                Err(Error::InvalidValue {field: key, reason: "M4A stores numbers without leading zeros or signs"}) if key == field)
+            );
+        }
+    }
+    assert!(matches!(
+        write(
+            &path,
+            &Fields::from([(Artist, vec!["A".into(), String::new()])])
+        ),
+        Err(Error::InvalidValue {
+            field: Artist,
+            reason: "Text contains an empty value"
+        })
+    ));
+    assert_eq!(fs::read(path)?, original);
+    Ok(())
+}

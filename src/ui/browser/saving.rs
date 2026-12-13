@@ -9,7 +9,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{COLUMNS, Column, Records, SEPARATOR},
+    folder::{COLUMNS, Column, Records, cell_values},
     grid::RecordId,
     tags::{Fields, Metadata, save::Change},
 };
@@ -59,11 +59,8 @@ impl Browser {
             let mut rows = BTreeMap::<RecordId, Fields>::new();
             for (cell, text) in grid.changes() {
                 if let Column::Tag(field) = COLUMNS[cell.field.0] {
-                    let values = if text.is_empty() {
-                        Vec::new()
-                    } else {
-                        text.split(SEPARATOR).map(str::to_owned).collect()
-                    };
+                    let tag = records.metadata(cell.record).expect("editable record").tag;
+                    let values = cell_values(tag, field, text);
                     rows.entry(cell.record).or_default().insert(field, values);
                 }
             }

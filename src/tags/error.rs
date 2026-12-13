@@ -56,7 +56,7 @@ impl fmt::Display for Error {
             Self::InvalidValue { field, reason } => write!(f, "Cannot edit {field:?}: {reason}")?,
             Self::Id3v23Incompatible(ids) => write!(
                 f,
-                "Saving as ID3v2.3 would discard {}. Convert the tag to ID3v2.4 first",
+                "The ID3v2.3 writer cannot preserve these frames: {}",
                 ids.join(", ")
             )?,
         }

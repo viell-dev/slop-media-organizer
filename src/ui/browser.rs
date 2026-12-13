@@ -453,11 +453,11 @@ pub(super) mod tests {
         let path = root.join("Album/tone.flac");
         let before = tags::read(&path).unwrap().fields;
         let invalid = CellId {
-            record: RecordId(0),
-            field: artist,
+            record: RecordId(2),
+            field: field(Column::Tag(Field::TrackNumber)),
         };
         canvas.with_grid(|grid| {
-            assert!(grid.edit(invalid, "A; B"));
+            assert!(grid.edit(invalid, "01"));
             grid.select(
                 Position {
                     row: 1,
@@ -508,10 +508,10 @@ pub(super) mod tests {
         );
         assert_eq!(canvas.pending_edits(), 1);
         canvas.with_grid(|grid| {
-            assert_eq!(grid.value(invalid), "A; B");
+            assert_eq!(grid.value(invalid), "01");
             assert!(
                 grid.value(CellId {
-                    record: RecordId(0),
+                    record: invalid.record,
                     field: field(Column::Status)
                 })
                 .starts_with("Saving failed")
