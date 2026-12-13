@@ -1,11 +1,15 @@
 //! Read audio properties and edit one native tag per file without a display.
 //!
 //! MPEG, WAV and AIFF prefer an existing `ID3v2` tag. Otherwise MPEG uses
-//! an existing APE tag or creates `ID3v2`. WAV and AIFF use native text.
+//! an existing APE tag or seeds a new `ID3v2.4` tag from any `ID3v1` data.
+//! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF use native text.
 //! Other containers use their native tag. Secondary tags are never merged.
 
+mod error;
+pub use error::Error;
 mod native;
 use native::Native;
+pub use native::TagKind;
 
 use lofty::{
     ape::ApeFile,
@@ -75,33 +79,46 @@ pub struct Metadata {
     pub size: u64,
     /// Values from the selected tag.
     pub fields: Fields,
+    /// Selected native tag, including the version before any edit.
+    pub tag: TagKind,
 }
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+impl Metadata {
+    /// Whether the selected tag can store this field. Individual values, read-only
+    /// flags and conflicts with existing frames are checked at write time.
+    #[must_use]
+    pub fn supports(&self, field: Field) -> bool {
+        self.tag.supports(field)
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
 
 /// Inspect the file without writing it.
 ///
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path) -> Result<Metadata> {
-    let (format, properties, size, tag) = open(path)?;
+    let (format, properties, size, tag) = open(path, false)?;
     Ok(Metadata {
         format,
         properties,
         size,
         fields: tag.fields(),
+        tag: tag.kind(),
     })
 }
 
 /// Replace only the supplied fields. Use an empty list to delete a field.
-/// Dates use YYYY, YYYY-MM or YYYY-MM-DD. `ID3v2.3` requires a year or full date.
+/// Only ID3 validates date syntax (YYYY, YYYY-MM or YYYY-MM-DD).
+/// Other tags store dates as text. `ID3v2.3` requires a year or full date.
 /// Combined text pairs require a number when setting a total.
 ///
 /// # Errors
 /// Fails for unsupported fields or values, parsing errors and write failures.
 /// Writes directly to the given path. An I/O failure can leave a partial write.
 pub fn write(path: &Path, changes: &Fields) -> Result<()> {
-    let (_, _, _, mut tag) = open(path)?;
+    let (_, _, _, mut tag) = open(path, true)?;
     if changes.is_empty() {
         return Ok(());
     }
@@ -109,23 +126,35 @@ pub fn write(path: &Path, changes: &Fields) -> Result<()> {
     tag.save(path)
 }
 
-fn open(path: &Path) -> Result<(FileType, FileProperties, u64, Native)> {
+fn open(path: &Path, read_art: bool) -> Result<(FileType, FileProperties, u64, Native)> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
     let mut reader = BufReader::new(file);
     let format = Probe::new(&mut reader)
         .guess_file_type()?
         .file_type()
-        .ok_or("Unknown audio format")?;
-    let options = ParseOptions::new().parsing_mode(ParsingMode::Strict);
+        .ok_or_else(|| Error::Unreadable(lofty::error::UnknownFormatError.into()))?;
+    // Strict mode rejects a blank year even in a secondary MPEG ID3v1 tag.
+    let mode = if format == FileType::Mpeg {
+        ParsingMode::BestAttempt
+    } else {
+        ParsingMode::Strict
+    };
+    // Keep TYER and gnre upgrades, but never normalize Vorbis number strings.
+    let options = ParseOptions::new()
+        .read_cover_art(read_art)
+        .parsing_mode(mode)
+        .implicit_conversions(!matches!(
+            format,
+            FileType::Flac | FileType::Vorbis | FileType::Opus
+        ));
     let (properties, tag) = match format {
         FileType::Mpeg => {
-            // Strict mode rejects a blank year even in a secondary ID3v1 tag.
-            let mut file = MpegFile::read_from(&mut reader, ParseOptions::new())?;
+            let mut file = MpegFile::read_from(&mut reader, options)?;
             let tag = match (file.remove_id3v2(), file.remove_ape()) {
                 (Some(tag), _) => Native::Id3(tag),
                 (_, Some(tag)) => Native::Ape(tag),
-                _ => Native::Id3(lofty::id3::v2::Id3v2Tag::new()),
+                _ => native::from_legacy(file.remove_id3v1()),
             };
             ((*file.properties()).into(), tag)
         }
@@ -134,7 +163,8 @@ fn open(path: &Path) -> Result<(FileType, FileProperties, u64, Native)> {
             let mut tag = file.remove_vorbis_comments().unwrap_or_default();
             // The comments writer replaces FLAC picture blocks too.
             for (picture, info) in file.pictures() {
-                tag.insert_picture(picture.clone(), Some(*info))?;
+                tag.insert_picture(picture.clone(), Some(*info))
+                    .map_err(|e| Error::Unreadable(e.into()))?;
             }
             ((*file.properties()).into(), Native::Vorbis(tag))
         }
@@ -189,7 +219,7 @@ fn open(path: &Path) -> Result<(FileType, FileProperties, u64, Native)> {
             );
             (file.properties().clone().into(), tag)
         }
-        _ => return Err(format!("Unsupported audio format {format:?}").into()),
+        _ => return Err(Error::UnsupportedFormat(format)),
     };
     Ok((format, properties, size, tag))
 }
