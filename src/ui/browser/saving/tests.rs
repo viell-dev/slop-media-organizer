@@ -135,3 +135,39 @@ fn case_only_rename_preserves_spelling() {
     assert!(one(saved.next.unwrap(), true).error.is_none());
     assert_eq!(spelling(), "tone.flac");
 }
+
+#[test]
+fn symlink_rename_only() {
+    check_symlink(None);
+}
+#[test]
+fn symlink_tags_and_rename() {
+    check_symlink(Some("Edited"));
+}
+fn check_symlink(title: Option<&str>) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture(dir.path(), "real.flac");
+    let link = dir.path().join("link.flac");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let saved = one(job(0, &link, "new.flac", title), false);
+    assert!(saved.error.is_some());
+    assert_eq!(fs::read_link(&link).unwrap(), path);
+    assert!(!dir.path().join("new.flac").exists());
+    if title.is_some() {
+        assert_eq!(tags::read(&path).unwrap().fields[&Field::Title], ["Edited"]);
+        assert!(one(saved.next.unwrap(), true).error.is_none());
+    } else {
+        assert!(saved.next.is_none());
+    }
+    assert!(tags::read(&path).unwrap().fields.is_empty());
+}
+
+#[test]
+fn rename_only_accepts_read_only_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture(dir.path(), "a.flac");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    assert!(one(job(0, &path, "b.flac", None), false).error.is_none());
+    assert!(dir.path().join("b.flac").exists());
+}
