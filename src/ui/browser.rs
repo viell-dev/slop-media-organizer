@@ -641,7 +641,9 @@ pub(super) mod tests {
             assert!(grid.edit(grid.cell(Position { row: 2, column: 1 }), "Saved title"));
         });
         canvas.activate_action("batch.save", None).unwrap();
-        wait_for(|| view.status.text() == "Saved 0 of 1 · 1 failed");
+        wait_for(|| {
+            view.status.text() == "0 fully saved · 1 partial (tags saved, rename failed) · 0 failed"
+        });
         assert_eq!(canvas.pending_edits(), 1);
         canvas.with_grid(|grid| {
             assert_eq!(grid.text(name), "Other.flac");

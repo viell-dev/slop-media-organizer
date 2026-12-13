@@ -74,7 +74,7 @@ fn move_once(source: &Path, target: &Path) -> Result<(), Error> {
 ///
 /// # Errors
 /// Rejects changed device/inode pairs, links, invalid targets and filesystem errors.
-/// [Error::Recovery] gives the file location if rollback fails.
+/// [`Error::Recovery`] gives the file location if rollback fails.
 pub fn move_file(source: &Path, target: &Path, id: (u64, u64)) -> Result<(), Error> {
     if source.parent() != target.parent() || source.extension() != target.extension() {
         return Err(Error::InvalidTarget);
@@ -144,7 +144,7 @@ fn staging_rolls_back_without_overwriting() {
 mod tests {
     use super::*;
 
-    fn check_refusal(setup: impl FnOnce(&Path) -> PathBuf, expected: Error) {
+    fn check_refusal(setup: impl FnOnce(&Path) -> PathBuf) -> Error {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.flac");
         fs::write(&path, "music").unwrap();
@@ -152,47 +152,47 @@ mod tests {
         let target = setup(&path);
         let before = fs::read(&path).unwrap();
         let error = move_file(&path, &target, (stat.dev(), stat.ino())).unwrap_err();
-        assert_eq!(
-            std::mem::discriminant(&error),
-            std::mem::discriminant(&expected)
-        );
         assert_eq!(fs::read(path).unwrap(), before);
         assert!(!target.exists());
+        error
     }
 
     #[test]
     fn refuses_hard_link() {
-        check_refusal(
-            |path| {
+        assert!(matches!(
+            check_refusal(|path| {
                 fs::hard_link(path, path.with_file_name("link.flac")).unwrap();
                 path.with_file_name("b.flac")
-            },
-            Error::InvalidSource,
-        );
+            }),
+            Error::InvalidSource
+        ));
     }
 
     #[test]
     fn refuses_replaced_inode() {
-        check_refusal(
-            |path| {
+        assert!(matches!(
+            check_refusal(|path| {
                 fs::rename(path, path.with_file_name("old.flac")).unwrap();
                 fs::write(path, "replacement").unwrap();
                 path.with_file_name("b.flac")
-            },
-            Error::InvalidSource,
-        );
+            }),
+            Error::InvalidSource
+        ));
     }
 
     #[test]
     fn refuses_folder_or_extension_change() {
-        check_refusal(
-            |path| {
+        assert!(matches!(
+            check_refusal(|path| {
                 let folder = path.with_file_name("sub");
                 fs::create_dir(&folder).unwrap();
                 folder.join("b.flac")
-            },
-            Error::InvalidTarget,
-        );
-        check_refusal(|path| path.with_extension("FLAC"), Error::InvalidTarget);
+            }),
+            Error::InvalidTarget
+        ));
+        assert!(matches!(
+            check_refusal(|path| path.with_extension("FLAC")),
+            Error::InvalidTarget
+        ));
     }
 }

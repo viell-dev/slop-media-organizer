@@ -44,7 +44,7 @@ fn rename_and_undo_without_overwrite() {
         let before = fs::read(&path).unwrap();
         let renamed = dir.path().join("Renamed.flac");
         let saved = one(job(0, &path, "Renamed.flac", title), false);
-        assert!(saved.error.is_none());
+        assert!(saved.succeeded());
         assert!(!path.exists());
         if title.is_none() {
             assert_eq!(fs::read(&renamed).unwrap(), before);
@@ -53,13 +53,16 @@ fn rename_and_undo_without_overwrite() {
         }
         fs::write(&path, "occupied").unwrap();
         let blocked = one(saved.next.unwrap(), true);
-        assert!(blocked.error.is_some());
+        assert!(matches!(
+            blocked.result,
+            ResultKind::Failed(_) | ResultKind::Partial { .. }
+        ));
         assert_eq!(fs::read(&path).unwrap(), b"occupied");
         assert!(tags::read(&renamed).unwrap().fields.is_empty());
         fs::remove_file(&path).unwrap();
         let retry = blocked.next.unwrap();
         assert!(!retry.change.has_edits());
-        assert!(one(retry, true).error.is_none());
+        assert!(one(retry, true).succeeded());
         assert!(path.exists() && !renamed.exists());
     }
 }
@@ -84,7 +87,7 @@ fn refuse_overlapping_renames_in_either_order() {
             assert!(
                 results
                     .iter()
-                    .all(|r| r.error.is_some() && r.next.is_none())
+                    .all(|r| matches!(r.result, ResultKind::Failed(_)) && r.next.is_none())
             );
             assert!(a.exists() && b.exists());
         }
@@ -97,7 +100,7 @@ fn failed_write_stops_rename() {
     let path = fixture(dir.path(), "a.flac");
     let before = fs::read(&path).unwrap();
     let failed = one(job(0, &path, "b.flac", Some("")), false);
-    assert!(failed.error.is_some() && failed.next.is_none());
+    assert!(matches!(failed.result, ResultKind::Failed(_)) && failed.next.is_none());
     assert_eq!(fs::read(&path).unwrap(), before);
     assert!(!dir.path().join("b.flac").exists());
 }
@@ -109,11 +112,13 @@ fn occupied_target_keeps_tag_undo() {
     let occupied = dir.path().join("b.flac");
     fs::write(&occupied, "occupied").unwrap();
     let saved = one(job(0, &path, "b.flac", Some("Changed")), false);
-    assert!(saved.error.is_some());
-    assert_eq!(saved.data.unwrap().fields[&Field::Title], ["Changed"]);
+    let ResultKind::Partial { tags, .. } = saved.result else {
+        panic!("expected partial save")
+    };
+    assert_eq!(tags.data.fields[&Field::Title], ["Changed"]);
     let undo = saved.next.unwrap();
     assert!(undo.target.is_none());
-    assert!(one(undo, true).error.is_none());
+    assert!(one(undo, true).succeeded());
     assert!(tags::read(&path).unwrap().fields.is_empty());
     assert_eq!(fs::read(occupied).unwrap(), b"occupied");
 }
@@ -130,9 +135,9 @@ fn case_only_rename_preserves_spelling() {
         name
     };
     let saved = one(job(0, &path, "Tone.flac", None), false);
-    assert!(saved.error.is_none());
+    assert!(saved.succeeded());
     assert_eq!(spelling(), "Tone.flac");
-    assert!(one(saved.next.unwrap(), true).error.is_none());
+    assert!(one(saved.next.unwrap(), true).succeeded());
     assert_eq!(spelling(), "tone.flac");
 }
 
@@ -150,12 +155,15 @@ fn check_symlink(title: Option<&str>) {
     let link = dir.path().join("link.flac");
     std::os::unix::fs::symlink(&path, &link).unwrap();
     let saved = one(job(0, &link, "new.flac", title), false);
-    assert!(saved.error.is_some());
+    assert!(matches!(
+        saved.result,
+        ResultKind::Failed(_) | ResultKind::Partial { .. }
+    ));
     assert_eq!(fs::read_link(&link).unwrap(), path);
     assert!(!dir.path().join("new.flac").exists());
     if title.is_some() {
         assert_eq!(tags::read(&path).unwrap().fields[&Field::Title], ["Edited"]);
-        assert!(one(saved.next.unwrap(), true).error.is_none());
+        assert!(one(saved.next.unwrap(), true).succeeded());
     } else {
         assert!(saved.next.is_none());
     }
@@ -168,6 +176,15 @@ fn rename_only_accepts_read_only_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = fixture(dir.path(), "a.flac");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
-    assert!(one(job(0, &path, "b.flac", None), false).error.is_none());
+    assert!(one(job(0, &path, "b.flac", None), false).succeeded());
     assert!(dir.path().join("b.flac").exists());
+}
+
+impl Outcome {
+    fn succeeded(&self) -> bool {
+        matches!(
+            self.result,
+            ResultKind::Tags(_) | ResultKind::Renamed { .. }
+        )
+    }
 }
