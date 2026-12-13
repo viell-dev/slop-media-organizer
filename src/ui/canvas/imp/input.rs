@@ -1,7 +1,7 @@
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{FieldId, Move, Position, Select};
 
-use super::{Canvas, Editor, HEADER_HEIGHT, MAX_WIDTH, MIN_WIDTH, ROW_HEIGHT, pixel};
+use super::{Canvas, Editor, MAX_WIDTH, MIN_WIDTH, pixel};
 
 impl Canvas {
     pub(super) fn install_controllers(&self) {
@@ -39,8 +39,9 @@ impl Canvas {
         if ctrl && tab.is_some() {
             return Proceed;
         }
-        let page = u32::try_from(((self.obj().height() - HEADER_HEIGHT) / ROW_HEIGHT).max(1))
-            .expect("page size is positive");
+        let page =
+            u32::try_from(((self.obj().height() - self.row_height()) / self.row_height()).max(1))
+                .expect("page size is positive");
         let movement = match (key, tab) {
             (_, Some(tab)) => tab,
             (Key::Up, _) if ctrl => Move::Top,
@@ -62,12 +63,11 @@ impl Canvas {
                 } else {
                     grid.select_column_at(cursor, Select::Extend);
                 }
-                self.obj().queue_draw();
+                self.obj().refresh();
                 return Stop;
             }
             (Key::Escape, _) => {
                 self.grid_mut().select(cursor, Select::Replace);
-                self.obj().queue_draw();
                 return Stop;
             }
             _ => return Proceed,
@@ -239,7 +239,7 @@ impl Canvas {
         if editor_had_focus {
             self.obj().grab_focus();
         }
-        self.obj().queue_draw();
+        self.obj().refresh();
     }
 
     fn install_pointer(&self) {
@@ -288,8 +288,7 @@ impl Canvas {
                     canvas
                         .imp()
                         .configure_adjustments(canvas.width(), canvas.height());
-                    canvas.queue_allocate();
-                    canvas.queue_draw();
+                    canvas.refresh();
                 }
             }
         ));
@@ -345,7 +344,7 @@ impl Canvas {
     }
 
     pub(super) fn resize_handle(&self, x: i32, y: i32) -> Option<(FieldId, i32)> {
-        if y >= HEADER_HEIGHT {
+        if y >= self.row_height() {
             return None;
         }
         let (column, start, width) = self.hit_column(x)?;

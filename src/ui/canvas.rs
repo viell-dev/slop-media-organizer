@@ -2,12 +2,11 @@ mod imp;
 
 pub(super) use imp::BULK_ACTIONS;
 
-use gtk::{glib, subclass::prelude::ObjectSubclassIsExt};
+use gtk::{glib, prelude::WidgetExt, subclass::prelude::ObjectSubclassIsExt};
 use slop_media_organizer::grid::{Grid, Source};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
-pub(super) const ROW_HEIGHT: i32 = 34;
 pub(super) const DEFAULT_WIDTH: i32 = 154;
 
 glib::wrapper! {
@@ -17,6 +16,12 @@ glib::wrapper! {
 }
 
 impl Canvas {
+    // Update the accessible children during allocation, before painting the same state.
+    fn refresh(&self) {
+        self.queue_allocate();
+        self.queue_draw();
+    }
+
     pub(super) fn set_edit_status(&self, label: &gtk::Label) {
         self.imp().edit_status.set(Some(label));
     }
@@ -50,8 +55,12 @@ impl Canvas {
         self.imp().pending_edits()
     }
 
-    /// Mutate the grid and invalidate the form summary. Queue a redraw after changes.
-    /// Nested calls panic because the grid is already borrowed.
+    #[cfg(test)]
+    pub(super) fn editor(&self) -> Option<gtk::Entry> {
+        self.imp().editor()
+    }
+
+    /// Mutate the grid and invalidate the form summary. Nested calls panic.
     pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         self.imp().with_grid(f)
     }

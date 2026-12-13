@@ -168,6 +168,13 @@ impl Grid {
         self.selection.active_range()
     }
 
+    /// Inclusive corners of each selected rectangle in display order, active range first.
+    pub fn selected_ranges(&self) -> impl Iterator<Item = (Position, Position)> + '_ {
+        self.selection
+            .ranges()
+            .map(|range| range.bounds(self.size()))
+    }
+
     /// Return whether a position is in any selected range.
     #[must_use]
     pub fn is_selected(&self, position: Position) -> bool {
