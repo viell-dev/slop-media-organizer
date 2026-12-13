@@ -221,6 +221,9 @@ impl Canvas {
     /// so keyboard navigation keeps working on every close path. Focus that already moved to
     /// another widget, such as a toolbar button, stays there.
     pub(in crate::ui) fn finish_edit(&self, commit: bool) {
+        if commit {
+            self.obj().emit_by_name::<()>("commit-form", &[]);
+        }
         let Some(Editor { cell, entry, clip }) = self.editor.take() else {
             return;
         };

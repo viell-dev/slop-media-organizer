@@ -85,11 +85,12 @@ Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The f
 includes every row touched by any selection range. It shows shared tag values and
 marks differing values as **Multiple values**. Use Ctrl+Tab to leave the grid and
 Tab to reach the fields. Enter or moving focus away applies a changed field to all
-selected files that accept it. Escape restores the field before it is applied.
-Delete the field text and commit to clear it. For a field showing **Multiple
-values**, press Delete and commit to clear the field. Untouched fields keep each
-file’s own tag. Close the form with Ctrl+Shift+E to return focus to the grid, where
-Ctrl+Z undoes a form edit.
+selected files that accept it. Grid commands and the check for unsaved edits also
+commit pending form text. Escape restores the field before it is applied. Clear a
+shared value by deleting its text and committing. A mixed field keeps each file’s
+value when its text returns to empty. To clear a mixed field, press Delete or
+Backspace while it is empty to remove the placeholder, then commit. Close the form
+with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
 
 Run the same checks as CI:
 
