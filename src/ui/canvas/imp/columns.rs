@@ -30,20 +30,23 @@ impl ColumnLayout {
         (GUTTER + start - left, self.edges[column + 1] - start)
     }
 
+    /// Columns overlapping the `width` pixels of body that start at scroll offset `left`.
     pub(super) fn visible(&self, left: i32, width: i32) -> impl Iterator<Item = (usize, i32, i32)> {
         let first = self
             .edges
             .partition_point(|&edge| edge <= left)
             .saturating_sub(1);
-        let end = self
-            .edges
-            .partition_point(|&edge| edge < left.saturating_add(width));
-        (first..end.min(self.edges.len() - 1))
-            .map(move |column| {
-                let (x, width) = self.bounds(column, left);
-                (column, x, width)
-            })
-            .filter(move |_| width > 0)
+        let end = if width > 0 {
+            self.edges
+                .partition_point(|&edge| edge < left.saturating_add(width))
+                .min(self.edges.len() - 1)
+        } else {
+            first
+        };
+        (first..end.max(first)).map(move |column| {
+            let (x, column_width) = self.bounds(column, left);
+            (column, x, column_width)
+        })
     }
 
     pub(super) fn hit(&self, x: i32, left: i32) -> Option<(usize, i32, i32)> {
