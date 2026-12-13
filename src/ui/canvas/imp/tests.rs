@@ -105,6 +105,11 @@ fn column_menu() {
     let view = crate::ui::build(folder_grid());
     let canvas = view.canvas;
     canvas.configure_column_settings(path.clone());
+    let status = canvas.imp().column_controls.status.upgrade().unwrap();
+    assert!(
+        !status.is_visible(),
+        "a missing settings file is the normal first run"
+    );
     let toolbar = view.layout.last_child().unwrap();
     let mut child = toolbar.first_child();
     let menu = loop {

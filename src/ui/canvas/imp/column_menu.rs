@@ -16,7 +16,7 @@ use super::Canvas;
 #[derive(Default)]
 pub(super) struct Controls {
     menu: glib::WeakRef<gtk::MenuButton>,
-    status: glib::WeakRef<gtk::Label>,
+    pub(super) status: glib::WeakRef<gtk::Label>,
     path: OnceCell<PathBuf>,
     dirty: Cell<bool>,
     scheduled: Cell<bool>,
@@ -64,6 +64,10 @@ impl Canvas {
         let Some(path) = self.column_controls.path.get() else {
             return;
         };
+        // No file is the normal state until the layout is first changed. Only report other failures.
+        if matches!(path.try_exists(), Ok(false)) {
+            return;
+        }
         match Layout::load(path) {
             Ok(layout) => {
                 grid.set_column_layout(layout.order);
