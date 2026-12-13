@@ -468,6 +468,12 @@ fn replace_and_case_conversion_use_the_union_of_selected_ranges() {
     }
     assert_eq!(grid.undo(), 3);
     assert_eq!(grid.text(at(0, 1)), "Élan World! Next");
+
+    assert_eq!(grid.fill("DON'T stop ’til it's 2ND"), 3);
+    assert_eq!(grid.convert_case(LetterCase::Title), 3);
+    assert_eq!(grid.text(at(0, 1)), "Don't Stop ’Til It's 2nd");
+    assert_eq!(grid.convert_case(LetterCase::Sentence), 3);
+    assert_eq!(grid.text(at(0, 1)), "Don't stop ’til it's 2nd");
 }
 
 #[test]
@@ -488,6 +494,7 @@ fn clipboard_round_trip_preserves_delimiters_and_clips_at_grid_edges() {
     assert_eq!(target.text(at(1, 1)), "");
     target.select(at(1, 1), Select::Add);
     assert_eq!(target.paste("same\r\n").unwrap(), 2);
+    assert_eq!(target.paste("").unwrap(), 0, "empty text changes nothing");
     assert_eq!(target.text(at(0, 1)), "quote \"");
 }
 

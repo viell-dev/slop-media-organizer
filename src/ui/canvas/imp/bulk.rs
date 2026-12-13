@@ -69,7 +69,7 @@ impl Canvas {
 
     fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
         let count = apply(&mut self.grid().borrow_mut());
-        self.report(format!("{count} cells changed"));
+        self.report(changed(count));
         self.obj().queue_draw();
     }
 
@@ -107,7 +107,7 @@ impl Canvas {
                     Ok(Some(text)) => {
                         let result = imp.grid().borrow_mut().paste(&text);
                         match result {
-                            Ok(count) => imp.report(format!("{count} cells changed")),
+                            Ok(count) => imp.report(changed(count)),
                             Err(error) => imp.report(error.to_string()),
                         }
                         canvas.queue_draw();
@@ -170,7 +170,7 @@ impl Canvas {
                     let result = apply(&mut imp.grid().borrow_mut());
                     match result {
                         Ok(count) => {
-                            imp.report(format!("{count} cells changed"));
+                            imp.report(changed(count));
                             canvas.queue_draw();
                         }
                         Err(message) => {
@@ -204,6 +204,14 @@ impl Canvas {
 }
 
 type Apply = Box<dyn Fn(&mut Grid) -> Result<usize, String>>;
+
+/// The status message after a command changed `count` cells.
+pub(super) fn changed(count: usize) -> String {
+    format!(
+        "{count} {} changed",
+        if count == 1 { "cell" } else { "cells" }
+    )
+}
 
 fn fields(content: &gtk::Box, action: &str) -> Apply {
     match action {
