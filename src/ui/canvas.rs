@@ -50,8 +50,8 @@ impl Canvas {
         self.imp().pending_edits()
     }
 
-    /// Mutate the grid and invalidate the form summary.
-    #[cfg(test)]
+    /// Mutate the grid and invalidate the form summary. Queue a redraw after changes.
+    /// Nested calls panic because the grid is already borrowed.
     pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         self.imp().with_grid(f)
     }

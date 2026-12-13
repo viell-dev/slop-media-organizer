@@ -1,5 +1,7 @@
 //! Opening a folder and filling the grid from it in the background.
 
+mod saving;
+
 use std::{
     cell::RefCell,
     num::NonZeroUsize,
@@ -43,6 +45,8 @@ struct State {
     generation: u64,
     /// Folders, and links named like audio files, that the scan could not read.
     unlisted: usize,
+    saving: bool,
+    undo: Vec<saving::Job>,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
 }
@@ -71,6 +75,9 @@ impl Browser {
 
     /// Ask for a folder with the desktop's folder chooser, then open it.
     pub(super) fn choose(self: &Rc<Self>) {
+        if self.state.borrow().saving {
+            return;
+        }
         let browser = Rc::clone(self);
         glib::spawn_future_local(async move {
             let dialog = gtk::FileDialog::builder()
@@ -122,6 +129,9 @@ impl Browser {
     }
 
     async fn confirm_discard(&self) -> bool {
+        if self.state.borrow().saving {
+            return false;
+        }
         // Text typed into an open editor counts as an edit, as it would on clicking elsewhere.
         self.canvas.commit_edit();
         let edits = self.canvas.pending_edits();
@@ -145,6 +155,9 @@ impl Browser {
     }
 
     async fn load(self: &Rc<Self>, folder: PathBuf) {
+        if self.state.borrow().saving {
+            return;
+        }
         self.stop();
         let (generation, subfolders) = {
             let mut state = self.state.borrow_mut();
@@ -345,6 +358,9 @@ pub(super) mod tests {
             .child(&view.layout)
             .build();
         let browser = Browser::new(&window, view.canvas.clone(), view.status.clone());
+        let header = gtk::HeaderBar::new();
+        browser.install_save_actions(&window, &header);
+        window.set_titlebar(Some(&header));
         window.present();
 
         let root = dir.path().to_owned();
@@ -356,6 +372,7 @@ pub(super) mod tests {
             Some(format!("{name} — {APP_NAME}").as_str())
         );
         loaded_cells(&view.canvas);
+        save_and_undo(&view, dir.path());
         unsaved_edits_need_consent(&browser, &view);
         window.close();
     }
@@ -427,6 +444,72 @@ pub(super) mod tests {
             canvas.with_grid(|grid| grid.text(nul_title).into_owned()),
             "foo\u{2400}bar"
         );
+    }
+
+    fn save_and_undo(view: &crate::ui::View, root: &Path) {
+        use slop_media_organizer::tags;
+        let canvas = &view.canvas;
+        let artist = field(Column::Tag(Field::Artist));
+        let path = root.join("Album/tone.flac");
+        let before = tags::read(&path).unwrap().fields;
+        let invalid = CellId {
+            record: RecordId(0),
+            field: artist,
+        };
+        canvas.with_grid(|grid| {
+            assert!(grid.edit(invalid, "A; B"));
+            grid.select(
+                Position {
+                    row: 1,
+                    column: artist.0,
+                },
+                Select::Replace,
+            );
+        });
+        canvas.activate_action("grid.edit", None).unwrap();
+        let entry = canvas
+            .first_child()
+            .unwrap()
+            .first_child()
+            .unwrap()
+            .downcast::<gtk::Entry>()
+            .unwrap();
+        entry.set_text("First; Second");
+        canvas.activate_action("batch.save", None).unwrap();
+        wait_for(|| view.status.text().starts_with("Saving "));
+        assert!(!canvas.is_sensitive());
+        wait_for(|| view.status.text() == "Saved 1 of 2 · 1 failed");
+        assert!(canvas.is_sensitive());
+        assert_eq!(
+            tags::read(&path).unwrap().fields[&Field::Artist],
+            ["First", "Second"]
+        );
+        assert_eq!(canvas.pending_edits(), 1);
+        canvas.with_grid(|grid| {
+            assert_eq!(grid.value(invalid), "A; B");
+            assert!(
+                grid.value(CellId {
+                    record: RecordId(0),
+                    field: field(Column::Status)
+                })
+                .starts_with("Saving failed")
+            );
+        });
+        canvas.activate_action("batch.undo", None).unwrap();
+        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
+        assert_eq!(tags::read(&path).unwrap().fields, before);
+        assert_eq!(canvas.pending_edits(), 1);
+        canvas.with_grid(|grid| {
+            assert!(grid.edit(invalid, ""));
+            assert_eq!(
+                grid.value(CellId {
+                    record: RecordId(1),
+                    field: artist
+                }),
+                ""
+            );
+        });
+        assert_eq!(canvas.pending_edits(), 0);
     }
 
     /// Unsaved edits, including text typed into an open editor, are discarded only with consent.

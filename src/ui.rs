@@ -97,6 +97,8 @@ pub(crate) fn window(app: &gtk::Application, start: Start) -> gtk::ApplicationWi
             .action_name("win.include-subfolders")
             .build(),
     );
+    browser.install_save_actions(window.upcast_ref(), &header);
+    app.set_accels_for_action("batch.save", &["<Control>s"]);
     window.set_titlebar(Some(&header));
 
     match start {

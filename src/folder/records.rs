@@ -2,6 +2,7 @@
 
 use std::{
     borrow::Cow,
+    collections::HashMap,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -69,7 +70,7 @@ pub const COLUMNS: [Column; 26] = [
 ];
 
 /// Separates the values of a multi-valued field in its cell text.
-const SEPARATOR: &str = "; ";
+pub const SEPARATOR: &str = "; ";
 
 /// The audio files of a folder as grid records, in the order they were given.
 #[derive(Debug)]
@@ -77,6 +78,7 @@ pub struct Records {
     root: PathBuf,
     entries: Vec<Entry>,
     progress: Progress,
+    results: HashMap<RecordId, String>,
 }
 
 #[derive(Debug)]
@@ -129,10 +131,28 @@ impl Records {
                     state: State::Loading,
                 })
                 .collect(),
+            results: HashMap::new(),
             progress: Progress {
                 total,
                 ..Progress::default()
             },
+        }
+    }
+
+    /// The last metadata read for a loaded record.
+    #[must_use]
+    pub fn metadata(&self, record: RecordId) -> Option<&Metadata> {
+        match &self.entries[record.0 as usize].state {
+            State::Loaded(data) => Some(data),
+            _ => None,
+        }
+    }
+
+    /// Report a save or undo, refreshing the row only on success.
+    pub fn saved(&mut self, record: RecordId, status: String, data: Option<Metadata>) {
+        self.results.insert(record, status);
+        if let Some(data) = data {
+            self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
         }
     }
 
@@ -226,6 +246,10 @@ impl Source for Records {
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
             (Column::Status, State::Loading) => "Loading…".into(),
             (Column::Status, State::Failed(error)) => Cow::Borrowed(error),
+            (Column::Status, State::Loaded(_)) => self
+                .results
+                .get(&record)
+                .map_or(Cow::Borrowed(""), |s| Cow::Borrowed(s)),
             (_, State::Loaded(metadata)) => metadata_text(column, metadata),
             _ => "".into(),
         };

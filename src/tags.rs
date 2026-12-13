@@ -6,6 +6,7 @@
 //! Other containers use their native tag. Secondary tags are never merged.
 
 mod error;
+pub mod save;
 pub use error::Error;
 mod native;
 use native::Native;
@@ -24,7 +25,7 @@ use lofty::{
     properties::FileProperties,
     wavpack::WavPackFile,
 };
-use std::{collections::BTreeMap, fs::File, io::BufReader, path::Path};
+use std::{collections::BTreeMap, fs::File, io::BufReader, os::unix::fs::MetadataExt, path::Path};
 
 /// An editable metadata field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -75,6 +76,8 @@ pub struct Metadata {
     pub format: FileType,
     /// Duration, bitrate, sample rate and channel count where available.
     pub properties: FileProperties,
+    /// Device and inode of the file that supplied the displayed tag.
+    pub file_id: (u64, u64),
     /// File length in bytes, including metadata.
     pub size: u64,
     /// Values from the selected tag.
@@ -99,11 +102,12 @@ type Result<T> = std::result::Result<T, Error>;
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path) -> Result<Metadata> {
-    let (format, properties, size, tag) = open(path, false)?;
+    let (format, properties, stat, tag) = open(path, false)?;
     Ok(Metadata {
         format,
         properties,
-        size,
+        size: stat.len(),
+        file_id: (stat.dev(), stat.ino()),
         fields: tag.fields(),
         tag: tag.kind(),
     })
@@ -126,9 +130,12 @@ pub fn write(path: &Path, changes: &Fields) -> Result<()> {
     tag.save(path)
 }
 
-fn open(path: &Path, read_art: bool) -> Result<(FileType, FileProperties, u64, Native)> {
+fn open(
+    path: &Path,
+    read_art: bool,
+) -> Result<(FileType, FileProperties, std::fs::Metadata, Native)> {
     let file = File::open(path)?;
-    let size = file.metadata()?.len();
+    let stat = file.metadata()?;
     let mut reader = BufReader::new(file);
     let format = Probe::new(&mut reader)
         .guess_file_type()?
@@ -221,7 +228,7 @@ fn open(path: &Path, read_art: bool) -> Result<(FileType, FileProperties, u64, N
         }
         _ => return Err(Error::UnsupportedFormat(format)),
     };
-    Ok((format, properties, size, tag))
+    Ok((format, properties, stat, tag))
 }
 
 #[cfg(test)]

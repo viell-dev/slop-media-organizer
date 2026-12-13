@@ -21,7 +21,7 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-fn fixture(ext: &str) -> Result<(tempfile::TempDir, PathBuf)> {
+pub(super) fn fixture(ext: &str) -> Result<(tempfile::TempDir, PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     fs::create_dir_all(root.join("target"))?;
     let dir = tempfile::tempdir_in(root.join("target"))?;
@@ -38,7 +38,7 @@ fn freeform() -> AtomIdent<'static> {
     }
 }
 
-fn seed(path: &Path) -> Result<()> {
+pub(super) fn seed(path: &Path) -> Result<()> {
     let mut tag = open(path, true)?.3;
     match &mut tag {
         Native::Id3(t) => {
@@ -60,7 +60,7 @@ fn seed(path: &Path) -> Result<()> {
     Ok(tag.save(path)?)
 }
 
-fn assert_extra(tag: &Native) {
+pub(super) fn assert_extra(tag: &Native) {
     let value = match tag {
         Native::Id3(t) => t.get_user_text("EXTRA"),
         Native::Ape(t) => t.get("Extra").and_then(|i| i.text_values()?.next()),
@@ -80,7 +80,7 @@ fn assert_extra(tag: &Native) {
 // These tiny, single-stream fixtures have contiguous audio. Ogg has a
 // separate final audio page. Compare its body, excluding the page header,
 // lacing table and checksum which can change when headers are repaginated.
-fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
+pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
     let find = |key: &[u8]| data.windows(key.len()).position(|w| w == key).unwrap();
     let word = |offset| <[u8; 4]>::try_from(&data[offset..offset + 4]).unwrap();
     match ext {
@@ -227,9 +227,14 @@ fn existing_v23() -> Result<()> {
         (Title, vec!["Second".into()]),
         (Date, vec!["2024-06-05".into()]),
     ]);
-    write(&path, &edits)?;
+    let initial = read(&path)?;
+    let (_, undo) = super::save::Change::new(&initial, edits.clone())
+        .save(&path)
+        .unwrap();
     assert_eq!(&fs::read(&path)?[..4], b"ID3\x03");
     assert_eq!(read(&path)?.fields, edits);
+    undo.save(&path).unwrap();
+    assert_eq!(read(&path)?.fields, initial.fields);
     for (field, values) in [
         (TitleSort, vec!["A".into()]),
         (Date, vec!["2024-06".into()]),
@@ -495,7 +500,10 @@ fn v23_sort_frames_block_unrelated_edits() -> Result<()> {
     assert_eq!(metadata.fields[&Date], ["2004"]);
     assert!(!metadata.supports(ArtistSort));
     assert!(metadata.supports(Title));
-    let err = write(&path, &Fields::from([(Title, vec!["Changed".into()])])).unwrap_err();
+    let edits = Fields::from([(Title, vec!["Changed".into()])]);
+    let change = super::save::Change::new(&metadata, edits.clone());
+    assert!(change.save(&path).unwrap_err().to_string().contains("TSOP"));
+    let err = write(&path, &edits).unwrap_err();
     assert!(matches!(err, Error::Id3v23Incompatible(ids) if ids == ["TSOP", "TSOA", "TSOT"]));
     assert_eq!(fs::read(path)?, before);
     Ok(())

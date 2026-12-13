@@ -6,9 +6,9 @@ main purpose; playback is secondary.
 
 The project is unreleased and in early development. The first milestone is a
 spreadsheet-style tag editor for audio files, without playback, tracked in
-[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary lists
-the audio files of a folder with their tags and file properties. Edits are not saved
-to the files yet.
+[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary
+lists the audio files of a folder with their tags and file properties. It can
+save pending edits and undo the last save.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -91,6 +91,38 @@ shared value by deleting its text and committing. A mixed field keeps each fileâ
 value when its text returns to empty. To clear a mixed field, press Delete or
 Backspace while it is empty to remove the placeholder, then commit. Close the form
 with Ctrl+Shift+E to return focus to the grid, where Ctrl+Z undoes a form edit.
+### Saving edits
+
+Once the folder has loaded, choose **Save** (Ctrl+S) to commit the open cell and
+write all pending edits. An empty cell clears the field. In edited text, a
+semicolon followed by one space (`;` plus a space) separates values. For
+example, `A; B` writes two values and `A;B` writes one. There is no escape for a
+literal separator. Other whitespace stays intact. Unsupported combinations such
+as multiple titles in a single-value field fail for that file.
+
+Editing and folder changes pause during a save. Follow progress on the status
+line and check **Status** for each result. A failed file keeps its original
+bytes and pending edits. Correct the problem and save again. **Undo Save**
+restores the previous field values for the last batch with successful writes in
+this session. Keep those files listed or reopen their folder first. Failed
+restores can be retried. Later pending edits stay visible over restored values.
+Closing the application loses pending edits and undo history.
+
+Each file needs space for a temporary copy beside the original. The editor
+checks the selected tag's fields on the copy, then atomically replaces the file,
+following symbolic links and retaining Unix permission bits. Edit only one row
+per target and reopen to refresh aliases. Hard links, special mode bits and
+replacements that would change owner or group are refused. POSIX access control
+lists are preserved. Other extended attributes are not copied. Avoid concurrent
+writers.
+
+Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
+values. ID3v2.3 edits that would discard sort frames are refused. Before
+rewriting ID3 tags the editor warns that malformed or duplicate frames can
+disappear and dates can change representation. Verification covers the fields
+the parser reads. Undo cannot recover skipped frames or the original encoding.
+
+### Verification
 
 Run the same checks as CI:
 

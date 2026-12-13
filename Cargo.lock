@@ -769,6 +769,7 @@ dependencies = [
  "gtk4",
  "lofty",
  "regex",
+ "rustix",
  "tempfile",
 ]
 
