@@ -372,8 +372,17 @@ pub(super) mod tests {
         );
         loaded_cells(&view.canvas);
         save_and_undo(&view, dir.path());
+        id3_cancellation(&view, dir.path());
+        partial_undo(&browser, &view);
+        repair_without_undo(&browser, &view);
+        reopen(
+            &browser,
+            &view,
+            dir.path(),
+            "10 files · 1 could not be read",
+        );
         unsaved_edits_need_consent(&browser, &view);
-        window.close();
+        close_with_form_edit(&window, &view);
     }
 
     /// A folder with the fixtures in a subfolder, an unreadable file, an unrelated file, and a
@@ -445,6 +454,30 @@ pub(super) mod tests {
         );
     }
 
+    fn artist_entry(view: &crate::ui::View) -> gtk::Entry {
+        let panel = view.layout.first_child().unwrap().last_child().unwrap();
+        panel.set_visible(true);
+        let content = panel
+            .downcast::<gtk::ScrolledWindow>()
+            .unwrap()
+            .child()
+            .and_downcast::<gtk::Viewport>()
+            .unwrap()
+            .child()
+            .unwrap();
+        wait_for(|| content.first_child().unwrap().next_sibling().is_some());
+        content
+            .first_child()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .last_child()
+            .and_downcast::<gtk::Entry>()
+            .unwrap()
+    }
+
     fn save_and_undo(view: &crate::ui::View, root: &Path) {
         use slop_media_organizer::tags;
         let canvas = &view.canvas;
@@ -465,27 +498,7 @@ pub(super) mod tests {
                 Select::Replace,
             );
         });
-        let panel = view.layout.first_child().unwrap().last_child().unwrap();
-        panel.set_visible(true);
-        let content = panel
-            .downcast::<gtk::ScrolledWindow>()
-            .unwrap()
-            .child()
-            .and_downcast::<gtk::Viewport>()
-            .unwrap()
-            .child()
-            .unwrap();
-        wait_for(|| content.first_child().unwrap().next_sibling().is_some());
-        let form_artist = content
-            .first_child()
-            .unwrap()
-            .next_sibling()
-            .unwrap()
-            .next_sibling()
-            .unwrap()
-            .last_child()
-            .and_downcast::<gtk::Entry>()
-            .unwrap();
+        let form_artist = artist_entry(view);
         canvas.activate_action("grid.edit", None).unwrap();
         let entry = canvas
             .first_child()
@@ -498,6 +511,13 @@ pub(super) mod tests {
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| view.status.text().starts_with("Saving "));
         assert!(!canvas.is_sensitive());
+        let window = canvas.root().and_downcast::<gtk::Window>().unwrap();
+        window.close();
+        assert_eq!(
+            view.status.text(),
+            "Wait for the current batch to finish before closing"
+        );
+        assert!(window.is_visible());
         wait_for(|| view.status.text() == "Saved 1 of 2 · 1 failed");
         assert!(canvas.is_sensitive());
         wait_for(|| form_artist.text() == "First; Second");
@@ -508,12 +528,15 @@ pub(super) mod tests {
         assert_eq!(canvas.pending_edits(), 1);
         canvas.with_grid(|grid| {
             assert_eq!(grid.value(invalid), "01");
-            assert!(
+            assert_eq!(
                 grid.value(CellId {
                     record: invalid.record,
                     field: field(Column::Status)
-                })
-                .starts_with("Saving failed")
+                }),
+                concat!(
+                    "Saving failed: Cannot edit TrackNumber: ",
+                    "M4A stores numbers without leading zeros or signs"
+                )
             );
         });
         canvas.activate_action("batch.undo", None).unwrap();
@@ -532,6 +555,173 @@ pub(super) mod tests {
             );
         });
         assert_eq!(canvas.pending_edits(), 0);
+    }
+
+    fn id3_cancellation(view: &crate::ui::View, root: &Path) {
+        use slop_media_organizer::tags;
+        let path = root.join("Album/tone.mp3");
+        let before = fs::read(&path).unwrap();
+        let cell = CellId {
+            record: RecordId(3),
+            field: field(Column::Tag(Field::Comment)),
+        };
+        view.canvas
+            .with_grid(|grid| assert!(grid.edit(cell, "x; y")));
+        let action = |name| view.canvas.activate_action(name, None).unwrap();
+        action("batch.save");
+        respond("Cancel");
+        wait_for(|| view.status.text() == "Save cancelled");
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert_eq!(view.canvas.pending_edits(), 1);
+        action("batch.save");
+        respond("Save");
+        wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
+        assert_eq!(tags::read(&path).unwrap().fields[&Field::Comment], ["x; y"]);
+        let saved = fs::read(&path).unwrap();
+        action("batch.undo");
+        respond("Cancel");
+        wait_for(|| view.status.text() == "Undo Save cancelled");
+        assert_eq!(fs::read(&path).unwrap(), saved);
+        action("batch.undo");
+        respond("Undo Save");
+        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
+        assert!(
+            !tags::read(&path)
+                .unwrap()
+                .fields
+                .contains_key(&Field::Comment)
+        );
+    }
+
+    fn reopen(browser: &Rc<Browser>, view: &crate::ui::View, path: &Path, status: &str) {
+        let path = path.to_owned();
+        let opened = run(browser, |browser| async move { browser.open(path).await });
+        wait_for(|| opened.get() && view.status.text() == status);
+    }
+
+    fn repair_without_undo(browser: &Rc<Browser>, view: &crate::ui::View) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("repair.mp3");
+        let fixture =
+            fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3"))
+                .unwrap();
+        // Replace the fixture's empty ID3 header with a v2.3 artist containing two values.
+        let audio = fixture
+            .windows(2)
+            .position(|bytes| bytes == [0xff, 0xfb])
+            .unwrap();
+        let header = b"ID3\x03\0\0\0\0\0\x0eTPE1\0\0\0\x04\0\0\0A\0B";
+        fs::write(&path, [header.as_slice(), &fixture[audio..]].concat()).unwrap();
+        reopen(browser, view, dir.path(), "1 file");
+        let cell = CellId {
+            record: RecordId(0),
+            field: field(Column::Tag(Field::Artist)),
+        };
+        view.canvas.with_grid(|grid| {
+            assert_eq!(grid.value(cell), "A; B");
+            assert!(grid.edit(cell, "C"));
+        });
+        view.canvas.activate_action("batch.save", None).unwrap();
+        respond("Save");
+        wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed · 1 cannot be undone");
+        view.canvas.with_grid(|grid| {
+            assert_eq!(
+                grid.value(CellId {
+                    field: field(Column::Status),
+                    ..cell
+                }),
+                "Saved. Undo Save cannot restore this file's previous values"
+            );
+        });
+        view.canvas.activate_action("batch.undo", None).unwrap();
+        assert_eq!(view.status.text(), "No save to undo");
+    }
+
+    fn partial_undo(browser: &Rc<Browser>, view: &crate::ui::View) {
+        use slop_media_organizer::tags;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let album = root.join("sub");
+        fs::create_dir(&album).unwrap();
+        let first = root.join("a.flac");
+        let second = album.join("b.flac");
+        let alias = root.join("alias.flac");
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac"),
+            &first,
+        )
+        .unwrap();
+        fs::copy(&first, &second).unwrap();
+        std::os::unix::fs::symlink(&first, &alias).unwrap();
+        let original = fs::read(&first).unwrap();
+        let title = |row| CellId {
+            record: RecordId(row),
+            field: field(Column::Tag(Field::Title)),
+        };
+        reopen(browser, view, root, "3 files");
+        let action = |name| view.canvas.activate_action(name, None).unwrap();
+        view.canvas.with_grid(|grid| {
+            assert!(grid.edit(title(0), "First"));
+            assert!(grid.edit(title(1), "Alias"));
+        });
+        action("batch.save");
+        wait_for(|| view.status.text() == "Saved 0 of 2 · 2 failed");
+        assert_eq!(fs::read(&first).unwrap(), original);
+        assert_eq!(view.canvas.pending_edits(), 2);
+        view.canvas.with_grid(|grid| {
+            for row in 0..2 {
+                assert_eq!(
+                    grid.value(CellId {
+                        field: field(Column::Status),
+                        ..title(row)
+                    }),
+                    "Saving failed: Multiple edited rows point to this file. Edit only one"
+                );
+            }
+            assert!(grid.edit(title(1), ""));
+            assert!(grid.edit(title(2), "Second"));
+        });
+        action("batch.save");
+        wait_for(|| view.status.text() == "Saved 2 of 2 · 0 failed");
+        reopen(browser, view, &album, "1 file");
+        action("batch.undo");
+        wait_for(|| {
+            view.status.text()
+                == "Restored 1 of 2 · 1 failed · Reopen the folder for 1 missing or unreadable file"
+        });
+        assert_eq!(tags::read(&first).unwrap().fields[&Field::Title], ["First"]);
+        assert!(
+            !tags::read(&second)
+                .unwrap()
+                .fields
+                .contains_key(&Field::Title)
+        );
+        view.canvas
+            .with_grid(|grid| assert_eq!(grid.value(title(0)), ""));
+        reopen(browser, view, root, "3 files");
+        action("batch.undo");
+        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
+        assert!(
+            !tags::read(&first)
+                .unwrap()
+                .fields
+                .contains_key(&Field::Title)
+        );
+    }
+
+    fn close_with_form_edit(window: &gtk::Window, view: &crate::ui::View) {
+        view.canvas
+            .with_grid(|grid| grid.select(Position { row: 1, column: 2 }, Select::Replace));
+        let entry = artist_entry(view);
+        wait_for(|| entry.is_editable());
+        entry.set_text("Unsaved");
+        window.close();
+        respond("Cancel");
+        wait_for(|| view.canvas.pending_edits() == 1);
+        assert!(window.is_visible());
+        window.close();
+        respond("Discard Edits");
+        wait_for(|| !window.is_visible());
     }
 
     /// Unsaved edits, including text typed into an open editor, are discarded only with consent.
@@ -604,10 +794,14 @@ pub(super) mod tests {
                 .into_iter()
                 .filter_map(|window| window.downcast::<gtk::Window>().ok())
                 .filter(gtk::prelude::WidgetExt::is_visible)
+                .filter(|window| window.is_modal() && window.transient_for().is_some())
                 .find_map(|window| button(window.upcast_ref(), label))
         };
         wait_for(|| find().is_some());
-        find().unwrap().emit_clicked();
+        let button = find().unwrap();
+        let dialog = button.root().and_downcast::<gtk::Window>().unwrap();
+        button.emit_clicked();
+        wait_for(|| !dialog.is_visible());
     }
 
     fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
