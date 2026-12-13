@@ -104,6 +104,12 @@ impl Change {
         self.file_id
     }
 
+    /// Whether the job needs a tag rewrite in addition to any rename.
+    #[must_use]
+    pub fn has_edits(&self) -> bool {
+        !self.edits.is_empty()
+    }
+
     /// Whether to warn about ID3 frame conversion before starting the batch.
     #[must_use]
     pub fn is_id3(&self) -> bool {

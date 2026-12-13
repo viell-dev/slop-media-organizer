@@ -6,6 +6,7 @@
 
 mod load;
 mod records;
+pub(crate) use records::forbidden;
 mod scan;
 
 pub use self::{

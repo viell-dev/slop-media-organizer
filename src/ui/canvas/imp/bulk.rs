@@ -3,7 +3,7 @@ use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::Canvas;
 
-pub(in crate::ui) const BULK_ACTIONS: [(&str, &str); 11] = [
+pub(in crate::ui) const BULK_ACTIONS: [(&str, &str); 13] = [
     ("Undo", "undo"),
     ("Redo", "redo"),
     ("Copy", "copy"),
@@ -11,6 +11,8 @@ pub(in crate::ui) const BULK_ACTIONS: [(&str, &str); 11] = [
     ("Fill with Value…", "fill"),
     ("Auto-number…", "number"),
     ("Find and Replace…", "replace"),
+    ("Tags from File Name…", "from-name"),
+    ("File Name from Tags…", "to-name"),
     ("Uppercase", "upper"),
     ("Lowercase", "lower"),
     ("Title Case", "title"),
@@ -29,7 +31,9 @@ pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
                 "redo" => imp.run_bulk(Grid::redo),
                 "copy" => imp.copy(),
                 "paste" => imp.paste(),
-                "fill" | "number" | "replace" => imp.bulk_dialog(label, name),
+                "fill" | "number" | "replace" | "from-name" | "to-name" => {
+                    imp.bulk_dialog(label, name);
+                }
                 "upper" => imp.run_bulk(|grid| grid.convert_case(LetterCase::Upper)),
                 "lower" => imp.run_bulk(|grid| grid.convert_case(LetterCase::Lower)),
                 "title" => imp.run_bulk(|grid| grid.convert_case(LetterCase::Title)),
@@ -167,8 +171,8 @@ impl Canvas {
                 if generation == imp.grid_generation.get() {
                     let result = apply(&mut imp.grid_mut());
                     match result {
-                        Ok(count) => {
-                            imp.report(changed(count));
+                        Ok(message) => {
+                            imp.report(message);
                         }
                         Err(message) => {
                             error.set_text(&message);
@@ -200,7 +204,7 @@ impl Canvas {
     }
 }
 
-type Apply = Box<dyn Fn(&mut Grid) -> Result<usize, String>>;
+type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
 
 /// The status message after a command changed `count` cells.
 pub(super) fn changed(count: usize) -> String {
@@ -212,9 +216,45 @@ pub(super) fn changed(count: usize) -> String {
 
 fn fields(content: &gtk::Box, action: &str) -> Apply {
     match action {
+        "from-name" | "to-name" => {
+            let from_name = action == "from-name";
+            let pattern = entry(content, "Pattern without extension");
+            let example = if from_name {
+                "%track% - %artist% - %title%"
+            } else {
+                "%track:2% - %artist% - %title%"
+            };
+            pattern.set_placeholder_text(Some(example));
+            let legend = if from_name {
+                "%track%, %artist%, %title%, %album%, %date% · %% for %"
+            } else {
+                "%track:2% pads to two digits · %artist%, %title%, %album%, %date% · %% for %"
+            };
+            content.append(
+                &gtk::Label::builder()
+                    .label(legend)
+                    .wrap(true)
+                    .xalign(0.0)
+                    .build(),
+            );
+            Box::new(move |grid| {
+                let (count, skipped) = grid.convert_names(&pattern.text(), from_name)?;
+                let mut message = changed(count);
+                if skipped > 0 {
+                    use std::fmt::Write;
+                    let reason = if from_name {
+                        "unmatched or unavailable"
+                    } else {
+                        "invalid or unavailable"
+                    };
+                    let _ = write!(message, " · {skipped} {reason} · See Status");
+                }
+                Ok(message)
+            })
+        }
         "fill" => {
             let value = entry(content, "Value");
-            Box::new(move |grid| Ok(grid.fill(&value.text())))
+            Box::new(move |grid| Ok(changed(grid.fill(&value.text()))))
         }
         "number" => {
             let start = entry(content, "Start value for the current column");
@@ -233,10 +273,10 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     .text()
                     .parse()
                     .map_err(|_| "Enter a nonnegative integer for the start value.")?;
-                Ok(grid.number(
+                Ok(changed(grid.number(
                     start,
                     usize::try_from(width.value_as_int()).unwrap_or_default(),
-                ))
+                )))
             })
         }
         _ => {
@@ -253,6 +293,7 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     sensitive.is_active(),
                     all.is_active(),
                 )
+                .map(changed)
                 .map_err(|error| error.to_string())
             })
         }
