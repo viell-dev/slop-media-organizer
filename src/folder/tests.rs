@@ -133,6 +133,7 @@ fn tagged(tag: TagKind, fields: Fields) -> Metadata {
             Some(2),
             None,
         ),
+        file_id: (0, 0),
         size: 12_345_678,
         fields,
         tag,

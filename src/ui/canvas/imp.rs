@@ -240,7 +240,6 @@ impl Canvas {
         ]);
     }
 
-    #[cfg(test)]
     pub(in crate::ui) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         f(&mut self.grid_mut())
     }

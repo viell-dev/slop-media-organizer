@@ -10,7 +10,7 @@ mod scan;
 
 pub use self::{
     load::{Loaded, Loading, load},
-    records::{COLUMNS, Column, Progress, Records},
+    records::{COLUMNS, Column, Progress, Records, SEPARATOR},
     scan::{EXTENSIONS, Scan, scan},
 };
 

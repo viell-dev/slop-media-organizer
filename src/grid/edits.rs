@@ -34,6 +34,12 @@ impl Edits {
         }
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = (CellId, &str)> {
+        self.values
+            .iter()
+            .map(|(&cell, text)| (cell, text.as_ref()))
+    }
+
     pub fn len(&self) -> usize {
         self.values.len()
     }

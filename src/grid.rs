@@ -226,6 +226,13 @@ impl Grid {
         self.source.editable(cell)
     }
 
+    /// Read the source without marking the sort stale.
+    #[must_use]
+    pub fn source<T: Source>(&self) -> Option<&T> {
+        let source: &dyn Any = self.source.as_ref();
+        source.downcast_ref()
+    }
+
     /// Change the source in place if it has type `T`, and return the closure's result.
     ///
     /// Original values may change, so a sort becomes stale. The closure must keep the numbers of
@@ -247,6 +254,22 @@ impl Grid {
             sort.stale = true;
         }
         Some(result)
+    }
+
+    /// Pending changes by stable identity, independent of display order.
+    pub fn changes(&self) -> impl Iterator<Item = (CellId, &str)> {
+        self.edits.iter()
+    }
+
+    /// Drop edits now matching a refreshed record. Other pending values survive save undo.
+    pub fn reconcile(&mut self, record: RecordId) {
+        for field in (0..self.columns()).map(FieldId) {
+            let cell = CellId { record, field };
+            if let Some(value) = self.edits.get(cell) {
+                self.edits
+                    .set(cell, Rc::clone(value), &self.source.text(record, field));
+            }
+        }
     }
 
     /// Return the number of pending edits.
