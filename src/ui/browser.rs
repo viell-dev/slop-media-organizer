@@ -142,10 +142,9 @@ impl Browser {
             .modal(true)
             .message("Discard unsaved edits?")
             .detail(format!(
-                "{} {} not been saved. Opening a folder discards {}.",
+                "{} {} not been saved.",
                 count(edits, "edited cell", "edited cells"),
                 if edits == 1 { "has" } else { "have" },
-                if edits == 1 { "it" } else { "them" },
             ))
             .buttons(["Cancel", "Discard Edits"])
             .cancel_button(0)

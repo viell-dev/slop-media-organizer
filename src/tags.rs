@@ -102,15 +102,27 @@ type Result<T> = std::result::Result<T, Error>;
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path) -> Result<Metadata> {
-    let (format, properties, stat, tag) = open(path, false)?;
-    Ok(Metadata {
-        format,
-        properties,
-        size: stat.len(),
-        file_id: (stat.dev(), stat.ino()),
-        fields: tag.fields(),
-        tag: tag.kind(),
-    })
+    Ok(open(path, false)?.metadata())
+}
+
+struct Opened {
+    format: FileType,
+    properties: FileProperties,
+    stat: std::fs::Metadata,
+    tag: Native,
+}
+
+impl Opened {
+    fn metadata(&self) -> Metadata {
+        Metadata {
+            format: self.format,
+            properties: self.properties.clone(),
+            size: self.stat.len(),
+            file_id: (self.stat.dev(), self.stat.ino()),
+            fields: self.tag.fields(),
+            tag: self.tag.kind(),
+        }
+    }
 }
 
 /// Replace only the supplied fields. Use an empty list to delete a field.
@@ -122,7 +134,7 @@ pub fn read(path: &Path) -> Result<Metadata> {
 /// Fails for unsupported fields or values, parsing errors and write failures.
 /// Writes directly to the given path. An I/O failure can leave a partial write.
 pub fn write(path: &Path, changes: &Fields) -> Result<()> {
-    let (_, _, _, mut tag) = open(path, true)?;
+    let mut tag = open(path, true)?.tag;
     if changes.is_empty() {
         return Ok(());
     }
@@ -130,10 +142,7 @@ pub fn write(path: &Path, changes: &Fields) -> Result<()> {
     tag.save(path)
 }
 
-fn open(
-    path: &Path,
-    read_art: bool,
-) -> Result<(FileType, FileProperties, std::fs::Metadata, Native)> {
+fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let file = File::open(path)?;
     let stat = file.metadata()?;
     let mut reader = BufReader::new(file);
@@ -228,7 +237,12 @@ fn open(
         }
         _ => return Err(Error::UnsupportedFormat(format)),
     };
-    Ok((format, properties, stat, tag))
+    Ok(Opened {
+        format,
+        properties,
+        stat,
+        tag,
+    })
 }
 
 #[cfg(test)]

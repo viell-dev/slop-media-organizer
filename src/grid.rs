@@ -269,15 +269,16 @@ impl Grid {
     /// A dropped edit is part of the source, so undoing or redoing it would no longer change the
     /// cell. Its steps leave the undo history, and commands left empty disappear.
     pub fn reconcile(&mut self, record: RecordId) {
-        for field in (0..self.columns()).map(FieldId) {
+        for field in (0..self.source.fields()).map(FieldId) {
             let cell = CellId { record, field };
-            if let Some(value) = self.edits.get(cell).cloned() {
-                self.edits
-                    .set(cell, value, &self.source.text(record, field));
-                if self.edits.get(cell).is_none() {
-                    // Pruning here would scan the whole history once per saved file.
-                    self.settled.insert(cell);
-                }
+            if self
+                .edits
+                .get(cell)
+                .is_some_and(|value| value.as_ref() == self.source.text(record, field))
+            {
+                self.edits.swap(cell, None);
+                // Pruning here would scan the whole history once per saved file.
+                self.settled.insert(cell);
             }
         }
     }

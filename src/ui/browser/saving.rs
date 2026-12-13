@@ -2,6 +2,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
+    fmt::Write,
     path::PathBuf,
     rc::Rc,
     sync::mpsc,
@@ -16,9 +17,11 @@ use slop_media_organizer::{
 
 use super::{Browser, DELIVERY_INTERVAL};
 
+const BATCH_SIZE: usize = 128;
+
 struct Outcome {
     job: Job,
-    result: Result<(Metadata, Change), String>,
+    result: Result<(Metadata, Option<Change>), String>,
 }
 
 pub(super) struct Job {
@@ -48,7 +51,26 @@ impl Browser {
         }
         window.insert_action_group("batch", Some(&actions));
         let browser = Rc::clone(self);
-        window.connect_close_request(move |_| browser.state.borrow().saving.into());
+        window.connect_close_request(move |window| {
+            if browser.state.borrow().saving {
+                browser
+                    .status
+                    .set_text("Wait for the current batch to finish before closing");
+                return glib::Propagation::Stop;
+            }
+            browser.canvas.commit_edit();
+            if browser.canvas.pending_edits() == 0 {
+                return glib::Propagation::Proceed;
+            }
+            let browser = Rc::clone(&browser);
+            let window = window.clone();
+            glib::spawn_future_local(async move {
+                if browser.confirm_discard().await {
+                    window.destroy();
+                }
+            });
+            glib::Propagation::Stop
+        });
     }
 
     fn pending(&self) -> Vec<Job> {
@@ -75,40 +97,38 @@ impl Browser {
     }
 
     // Reopening a folder can change record numbers. Never apply an old result to a new row.
-    fn undo_jobs(&self) -> Option<Vec<Job>> {
+    fn undo_jobs(&self) -> Vec<Job> {
         let mut state = self.state.borrow_mut();
         if state.undo.is_empty() {
-            return Some(Vec::new());
+            return Vec::new();
         }
         self.canvas.with_grid(|grid| {
-            grid.source::<Records>().and_then(|records| {
-                let mut missing = HashMap::new();
-                for job in &mut state.undo {
-                    if job.record.0 >= records.progress().total
-                        || records.path(job.record) != job.path
-                    {
-                        missing.insert(&job.path, &mut job.record);
-                    }
+            let Some(records) = grid.source::<Records>() else {
+                return Vec::new();
+            };
+            let total = records.progress().total;
+            let listed = |job: &Job| job.record.0 < total && records.path(job.record) == job.path;
+            let mut missing: HashMap<_, _> = state
+                .undo
+                .iter_mut()
+                .filter(|job| !listed(job))
+                .map(|job| (&job.path, &mut job.record))
+                .collect();
+            for i in 0..total {
+                if missing.is_empty() {
+                    break;
                 }
-                for i in 0..records.progress().total {
-                    if missing.is_empty() {
-                        break;
-                    }
-                    let record = RecordId(i);
-                    if let Some(slot) = missing.remove(&records.path(record)) {
-                        *slot = record;
-                    }
+                let record = RecordId(i);
+                if let Some(slot) = missing.remove(&records.path(record)) {
+                    *slot = record;
                 }
-                if !missing.is_empty()
-                    || state
-                        .undo
-                        .iter()
-                        .any(|job| records.metadata(job.record).is_none())
-                {
-                    return None;
-                }
-                Some(std::mem::take(&mut state.undo))
-            })
+            }
+            let (ready, retry) = state
+                .undo
+                .drain(..)
+                .partition(|job| listed(job) && records.metadata(job.record).is_some());
+            state.undo = retry;
+            ready
         })
     }
 
@@ -122,27 +142,24 @@ impl Browser {
             return;
         }
         self.canvas.commit_edit();
+        let Some(content) = self.window().and_then(|window| window.child()) else {
+            return;
+        };
         let jobs = if undo {
-            let Some(jobs) = self.undo_jobs() else {
-                self.status
-                    .set_text("Reopen the folder containing all files from the last save");
-                return;
-            };
-            jobs
+            self.undo_jobs()
         } else {
             self.pending()
         };
         if jobs.is_empty() {
-            self.status.set_text(if undo {
+            self.status.set_text(if !undo {
+                "No pending edits"
+            } else if self.state.borrow().undo.is_empty() {
                 "No save to undo"
             } else {
-                "No pending edits"
+                "Undo failed. Reopen the folder containing the missing or unreadable files"
             });
             return;
         }
-        let Some(content) = self.window().and_then(|window| window.child()) else {
-            return;
-        };
         self.state.borrow_mut().saving = true;
         content.set_sensitive(false);
         let browser = Rc::clone(self);
@@ -151,16 +168,27 @@ impl Browser {
                 let dialog = gtk::AlertDialog::builder()
                     .modal(true)
                     .message("Rewrite ID3 tags?")
-                    .detail("Malformed or duplicate frames may be lost and dates normalized. Undo restores edited fields only. Other tags such as ID3v1 may still show old values.")
+                    .detail(concat!(
+                        "Malformed or duplicate frames may be lost and dates may lose precision. ",
+                        "Undo restores editable values only. Other tags such as ID3v1 ",
+                        "may still show old values."
+                    ))
                     .buttons(["Cancel", if undo { "Undo Save" } else { "Save" }])
-                    .default_button(0).cancel_button(0).build();
+                    .default_button(0)
+                    .cancel_button(0)
+                    .build();
                 if dialog.choose_future(browser.window().as_ref()).await != Ok(1) {
                     let mut state = browser.state.borrow_mut();
                     if undo {
-                        state.undo = jobs;
+                        state.undo.extend(jobs);
                     }
                     state.saving = false;
                     drop(state);
+                    browser.status.set_text(if undo {
+                        "Undo Save cancelled"
+                    } else {
+                        "Save cancelled"
+                    });
                     content.set_sensitive(true);
                     browser.canvas.grab_focus();
                     return;
@@ -173,44 +201,47 @@ impl Browser {
     }
 
     async fn run_batch(&self, jobs: Vec<Job>, undo: bool) {
-        let total = jobs.len();
-        let (sender, receiver) = mpsc::sync_channel(128);
-        let worker = gio::spawn_blocking(move || {
-            let mut counts = HashMap::new();
-            for job in &jobs {
-                *counts.entry(job.change.file_id()).or_insert(0usize) += 1;
-            }
-            for job in jobs {
-                let result = if counts[&job.change.file_id()] > 1 {
-                    Err("Multiple edited rows point to this file. Edit only one".into())
-                } else {
-                    std::panic::catch_unwind(|| job.change.save(&job.path))
-                        .map_err(|_| "Metadata writer panicked".to_owned())
-                        .and_then(|result| result.map_err(|error| error.to_string()))
-                };
-                if sender.send(Outcome { job, result }).is_err() {
-                    break;
-                }
-            }
-        });
+        let missing = if undo {
+            self.state.borrow().undo.len()
+        } else {
+            0
+        };
+        let total = jobs.len() + missing;
+        let (sender, receiver) = mpsc::sync_channel(BATCH_SIZE);
+        let worker = gio::spawn_blocking(move || write_jobs(jobs, &sender));
         let mut next = Vec::new();
-        let mut done = 0;
-        let mut failed = 0;
+        let mut done = missing;
+        let mut failed = missing;
+        let mut irreversible = 0;
         let verb = if undo { "Undoing" } else { "Saving" };
         let success = if undo { "Restored" } else { "Saved" };
-        while done < total {
+        'receive: while done < total {
             self.status
                 .set_text(&format!("{verb} {done} of {total} · {failed} failed"));
             glib::timeout_future(DELIVERY_INTERVAL).await;
-            for Outcome { job, result } in receiver.try_iter().take(128) {
+            for _ in 0..BATCH_SIZE {
+                let Outcome { job, result } = match receiver.try_recv() {
+                    Ok(outcome) => outcome,
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        self.canvas.queue_draw();
+                        break 'receive;
+                    }
+                };
                 done += 1;
                 let record = job.record;
                 let (message, data) = match result {
-                    Ok((data, change)) => {
-                        if !undo {
+                    Ok((data, inverse)) => {
+                        let message = if undo {
+                            success
+                        } else if let Some(change) = inverse {
                             next.push(Job { change, ..job });
-                        }
-                        (success.to_owned(), Some(data))
+                            success
+                        } else {
+                            irreversible += 1;
+                            "Saved. Undo Save cannot restore this file's previous values"
+                        };
+                        (message.to_owned(), Some(data))
                     }
                     Err(error) => {
                         failed += 1;
@@ -232,17 +263,51 @@ impl Browser {
             }
             self.canvas.queue_draw();
         }
-        worker.await.expect("save worker");
+        let interrupted = worker.await.is_err() || done != total;
+        let succeeded = done - failed;
         {
             let mut state = self.state.borrow_mut();
-            if undo || !next.is_empty() {
+            if undo {
+                state.undo.extend(next);
+            } else if succeeded > 0 {
                 state.undo = next;
             }
             state.saving = false;
         }
-        self.status.set_text(&format!(
-            "{success} {} of {total} · {failed} failed",
-            done - failed
-        ));
+        let mut summary = format!("{success} {succeeded} of {total} · {failed} failed");
+        if missing > 0 {
+            let files = super::count(
+                missing,
+                "missing or unreadable file",
+                "missing or unreadable files",
+            );
+            let _ = write!(summary, " · Reopen the folder for {files}");
+        }
+        if irreversible > 0 {
+            let _ = write!(summary, " · {irreversible} cannot be undone");
+        }
+        if interrupted {
+            summary.push_str(" · Worker stopped early. Reopen the folder to check files");
+        }
+        self.status.set_text(&summary);
+    }
+}
+
+fn write_jobs(jobs: Vec<Job>, sender: &mpsc::SyncSender<Outcome>) {
+    let mut counts = HashMap::new();
+    for job in &jobs {
+        *counts.entry(job.change.file_id()).or_insert(0usize) += 1;
+    }
+    for job in jobs {
+        let result = if counts[&job.change.file_id()] > 1 {
+            Err("Multiple edited rows point to this file. Edit only one".into())
+        } else {
+            std::panic::catch_unwind(|| job.change.save(&job.path))
+                .map_err(|_| "Metadata writer panicked".to_owned())
+                .and_then(|result| result.map_err(|error| error.to_string()))
+        };
+        if sender.send(Outcome { job, result }).is_err() {
+            break;
+        }
     }
 }
