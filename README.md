@@ -16,9 +16,9 @@ Agents write and maintain this project. No person reviews the code.
 
 Install [Rust through rustup](https://rustup.rs/) and your platform's native linker
 and build tools. The repository pins Rust 1.100.1 with Clippy, rust-analyzer, and
-rustfmt in `rust-toolchain.toml`; rustup installs them when you run Cargo here.
-The crate uses edition 2024. Install `pkg-config` and GTK 4.12 or newer, including
-the development headers (`libgtk-4-dev` on Ubuntu). `Cargo.lock` is committed for
+rustfmt in `rust-toolchain.toml`; rustup installs them when you run Cargo here. The
+crate uses edition 2024. Install `pkg-config` and GTK 4.14 or newer, including the
+development headers (`libgtk-4-dev` on Ubuntu). `Cargo.lock` is committed for
 reproducible application builds.
 
 ```sh
@@ -66,11 +66,11 @@ the sorted column, and its heading shows a hollow arrow until **Sort Column** so
 again in the same direction.
 
 The grid follows the GTK font and theme, including high contrast and the theme's
-selection or accent colors. Row height adjusts to the font. Assistive technology can
-read the grid size, column headers, visible rows, cursor cell, and selected ranges.
-Move the cursor with the keyboard to reach other rows. The grid keeps the cursor row
-available even when scrolled out of view. Editing opens a native text entry. Support
-for table navigation and announcements varies by screen reader and GTK version.
+selection or accent colors. Row height adjusts to the font. Use the arrow keys to
+move between cells and F2 to open a native text entry. The grid exposes the visible
+rows and keeps the cursor row available when it scrolls out of view. GTK 4.24's
+AT-SPI backend lacks table navigation commands. Cell names and announcements give
+the column, row and value. Announcements also report selection changes.
 
 The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
 cells to one value. Leave it empty to clear them. **Auto-number** numbers selected

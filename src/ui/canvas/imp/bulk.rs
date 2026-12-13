@@ -70,7 +70,6 @@ impl Canvas {
     pub(in crate::ui) fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
         let count = apply(&mut self.grid_mut());
         self.report(changed(count));
-        self.obj().refresh();
     }
 
     fn copy(&self) {
@@ -110,7 +109,6 @@ impl Canvas {
                             Ok(count) => imp.report(changed(count)),
                             Err(error) => imp.report(error.to_string()),
                         }
-                        canvas.refresh();
                     }
                     Ok(None) => imp.report("Clipboard has no text"),
                     Err(error) => imp.report(error.to_string()),
@@ -171,7 +169,6 @@ impl Canvas {
                     match result {
                         Ok(count) => {
                             imp.report(changed(count));
-                            canvas.refresh();
                         }
                         Err(message) => {
                             error.set_text(&message);

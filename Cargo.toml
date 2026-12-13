@@ -9,7 +9,7 @@ repository = "https://github.com/viell-dev/slop-media-organizer"
 publish = false
 
 [dependencies]
-gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 lofty = "0.26"
 regex = "1"
 csv = "1"
