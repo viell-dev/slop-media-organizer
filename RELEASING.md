@@ -60,9 +60,10 @@ git push origin "refs/tags/$version"
 ```
 
 Check the **Release** workflow in GitHub Actions. It verifies the tag, notes, main
-ancestry and push CI, then builds on Ubuntu 24.04, attests the tarball and uploads
-both assets to a draft before publishing. Versions with a prerelease component
-publish as GitHub prereleases.
+ancestry and push CI, then builds on Ubuntu 24.04 in a job without write
+permissions. A separate job attests the tarball and uploads both assets to a draft
+before publishing. Versions with a prerelease component publish as GitHub
+prereleases.
 
 ## Verify the published build
 
