@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Expose visible grid rows, cells and column headings to screen readers, and
+  announce cursor and selection changes.
+
+### Changed
+
+- Size grid rows from the current font and draw the grid with theme colours,
+  including high contrast and accent colours. Grid lines stay sharp at fractional
+  display scales.
+- Require GTK 4.14 or newer.
+
 ## [0.1.0-alpha.1] - YYYY-MM-DD
 
 ### Added
