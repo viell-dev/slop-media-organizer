@@ -372,7 +372,8 @@ fn write_job(mut job: Job, undo: bool, duplicate: bool, conflict: bool) -> Outco
         let result = if conflict {
             Err("Conflicting names in this batch".into())
         } else {
-            rename::move_file(&job.path, target, job.change.file_id())
+            slop_media_organizer::folder::rename::move_file(&job.path, target, job.change.file_id())
+                .map_err(|e| e.to_string())
         };
         match result {
             Ok(()) => {

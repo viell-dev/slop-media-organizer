@@ -6,8 +6,10 @@
 
 mod load;
 mod records;
-pub(crate) use records::forbidden;
+pub mod rename;
 mod scan;
+
+pub(crate) use records::forbidden;
 
 pub use self::{
     load::{Loaded, Loading, load},
