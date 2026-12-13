@@ -69,6 +69,15 @@ pub const COLUMNS: [Column; 26] = [
     Column::Status,
 ];
 
+pub(super) fn field_id(column: Column) -> FieldId {
+    FieldId(
+        COLUMNS
+            .iter()
+            .position(|c| *c == column)
+            .expect("known column"),
+    )
+}
+
 /// Separates the values of a multi-valued field in its cell text.
 pub const SEPARATOR: &str = "; ";
 
@@ -162,7 +171,11 @@ impl Records {
         }
     }
 
-    pub(crate) fn report_conversion(&mut self, skipped: HashMap<RecordId, &'static str>) {
+    pub(super) fn same_notes(&self, notes: &HashMap<RecordId, &'static str>) -> bool {
+        self.skipped == *notes
+    }
+
+    pub(super) fn report_conversion(&mut self, skipped: HashMap<RecordId, &'static str>) {
         self.skipped = skipped;
     }
 
@@ -272,13 +285,13 @@ impl Source for Records {
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
             (Column::Status, State::Loading) => "Loading…".into(),
             (Column::Status, State::Failed(error)) => Cow::Borrowed(error),
-            (Column::Status, State::Loaded(_)) if self.skipped.contains_key(&record) => {
-                self.skipped[&record].into()
-            }
-            (Column::Status, State::Loaded(_)) => self
-                .results
-                .get(&record)
-                .map_or(Cow::Borrowed(""), |s| Cow::Borrowed(s)),
+            (Column::Status, State::Loaded(_)) => Cow::Borrowed(
+                self.skipped
+                    .get(&record)
+                    .copied()
+                    .or_else(|| self.results.get(&record).map(String::as_str))
+                    .unwrap_or_default(),
+            ),
             (_, State::Loaded(metadata)) => metadata_text(column, metadata),
             _ => "".into(),
         };
@@ -290,15 +303,32 @@ impl Source for Records {
         }
     }
 
+    fn edited(&mut self, record: RecordId) -> Option<FieldId> {
+        self.skipped
+            .remove(&record)
+            .map(|_| field_id(Column::Status))
+    }
+
+    fn transform_len(&self, field: FieldId, value: &str) -> usize {
+        if COLUMNS[field.0] == Column::FileName {
+            value.rsplit_once('.').map_or(0, |(stem, _)| stem.len())
+        } else {
+            value.len()
+        }
+    }
+
     fn invalid_value(&self, cell: CellId, value: &str) -> Option<&'static str> {
         if COLUMNS[cell.field.0] != Column::FileName {
             return None;
         }
         let path = &self.entries[cell.record.0 as usize].path;
+        let Some(ext) = path.extension() else {
+            return Some("File has no extension");
+        };
         if path.file_name() == Some(value.as_ref()) {
             return None;
         }
-        validate_name(value, path.extension()?).err()
+        validate_name(value, ext).err()
     }
 
     fn editable(&self, cell: CellId) -> bool {

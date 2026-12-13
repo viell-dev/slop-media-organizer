@@ -1,8 +1,8 @@
-use std::rc::Rc;
+use std::{collections::BTreeMap, rc::Rc};
 
 use regex::{NoExpand, RegexBuilder};
 
-use super::{CellId, Command, Grid, Position};
+use super::{CellId, Command, FieldId, Grid, Position, RecordId};
 
 /// Letter case to apply to selected values.
 #[derive(Clone, Copy, Debug)]
@@ -76,7 +76,7 @@ impl Grid {
     fn replay(&mut self, command: &mut Command) {
         for (cell, pending) in command {
             *pending = self.edits.swap(*cell, pending.take());
-            self.invalidate_sort(*cell);
+            self.edited(*cell);
         }
     }
 
@@ -102,6 +102,24 @@ impl Grid {
         let count = command.len();
         self.undo.push(command);
         count
+    }
+
+    /// Compute field replacements for each selected row in display order. Apply
+    /// valid edits as one undoable command and return the changed cell count.
+    pub fn edit_selected_rows(
+        &mut self,
+        mut compute: impl FnMut(&Self, RecordId, &mut BTreeMap<FieldId, Rc<str>>),
+    ) -> usize {
+        let mut command = Command::new();
+        let mut values = BTreeMap::new();
+        for row in self.selected_rows().into_iter().flatten() {
+            let record = self.order.record(row);
+            compute(self, record, &mut values);
+            while let Some((field, value)) = values.pop_first() {
+                self.change(&mut command, CellId { record, field }, value);
+            }
+        }
+        self.record(command)
     }
 
     fn transform(
@@ -174,11 +192,23 @@ impl Grid {
         })
     }
 
+    fn transform_text(
+        &mut self,
+        whole_grid: bool,
+        convert: impl Fn(&str) -> Option<String>,
+    ) -> usize {
+        self.transform(whole_grid, |grid, _, cell| {
+            let value = grid.value(cell);
+            let (prefix, suffix) = value.split_at(grid.source.transform_len(cell.field, &value));
+            let mut result = convert(prefix)?;
+            result.push_str(suffix);
+            Some(Rc::from(result))
+        })
+    }
+
     /// Convert selected editable values to the given case, returning the number changed.
     pub fn convert_case(&mut self, case: LetterCase) -> usize {
-        self.transform(false, |grid, _, cell| {
-            Some(Rc::from(case.convert(&grid.value(cell))))
-        })
+        self.transform_text(false, |text| Some(case.convert(text)))
     }
 
     /// Replace all matches in editable cells. Regex replacements expand `$1` and `${name}`.
@@ -207,14 +237,13 @@ impl Grid {
         let matcher = RegexBuilder::new(&pattern)
             .case_insensitive(!case_sensitive)
             .build()?;
-        Ok(self.transform(whole_grid, |grid, _, cell| {
-            let value = grid.value(cell);
+        Ok(self.transform_text(whole_grid, |value| {
             let replaced = if regex {
-                matcher.replace_all(&value, replacement)
+                matcher.replace_all(value, replacement)
             } else {
-                matcher.replace_all(&value, NoExpand(replacement))
+                matcher.replace_all(value, NoExpand(replacement))
             };
-            (replaced != value).then(|| Rc::from(replaced))
+            (replaced != value).then(|| replaced.into_owned())
         }))
     }
 

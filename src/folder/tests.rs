@@ -277,7 +277,7 @@ fn only_loaded_names_and_supported_tags_are_editable() {
     records.set(RecordId(0), Ok(metadata(Fields::new())));
     records.set(RecordId(2), Err("broken".into()));
     records.set(RecordId(3), Ok(tagged(TagKind::Riff, Fields::new())));
-    let title = FieldId(1);
+    let title = field(Column::Tag(Field::Title));
     let album_artist = field(Column::Tag(Field::AlbumArtist));
     let editable = |records: &Records, record, field| {
         records.editable(CellId {
@@ -410,4 +410,87 @@ fn cancelled_loading_stops_after_the_files_being_read() {
     resume.send(()).unwrap();
     loading.wait();
     assert_eq!(deliveries.load(Ordering::Relaxed), 1);
+}
+
+fn untagged(name: &str) -> Grid {
+    let mut records = Records::new(PathBuf::new(), paths(&[name]));
+    records.set(RecordId(0), Ok(metadata(Fields::new())));
+    Grid::new(Box::new(records))
+}
+fn first(column: Column) -> CellId {
+    CellId {
+        record: RecordId(0),
+        field: field(column),
+    }
+}
+
+#[test]
+fn transform_only_the_stem() {
+    use crate::grid::LetterCase;
+    let mut grid = untagged("straße.song.fLaC");
+    let name = first(Column::FileName);
+    grid.select(grid.position(name).unwrap(), Select::Replace);
+    assert_eq!(grid.convert_case(LetterCase::Upper), 1);
+    assert_eq!(grid.value(name), "STRASSE.SONG.fLaC");
+    assert_eq!(grid.convert_case(LetterCase::Title), 1);
+    assert_eq!(grid.value(name), "Strasse.Song.fLaC");
+    assert_eq!(grid.replace("flac", "mp3", false, false, false).unwrap(), 0);
+    assert_eq!(
+        grid.replace("Song$", "Track", true, true, false).unwrap(),
+        1
+    );
+    assert_eq!(grid.value(name), "Strasse.Track.fLaC");
+    assert_eq!(grid.replace("Track", "/", false, true, false).unwrap(), 0);
+    assert_eq!(grid.rejected(), 1);
+    assert_eq!(grid.value(name), "Strasse.Track.fLaC");
+}
+
+#[test]
+fn empty_placeholders_skip_and_notes_follow_edits_and_undo() {
+    let mut grid = untagged("song.flac");
+    let status = first(Column::Status);
+    let title = first(Column::Tag(Field::Title));
+    let name = first(Column::FileName);
+    let template = "%track:3% %artist% - %title%";
+    let result = names::file_name_from_tags(&mut grid, template).unwrap();
+    assert_eq!((result.changed, result.skipped), (0, 1));
+    assert_eq!(grid.value(name), "song.flac");
+    assert_eq!(grid.value(status), "All template fields are empty");
+    assert!(grid.edit(title, "Music"));
+    assert_eq!(grid.value(status), "");
+    assert_eq!(
+        names::file_name_from_tags(&mut grid, template)
+            .unwrap()
+            .changed,
+        1
+    );
+    assert_eq!(grid.value(name), "  - Music.flac");
+    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    assert!(!grid.value(status).is_empty());
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(grid.value(status), "");
+    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    assert!(grid.edit(name, "new.flac"));
+    assert_eq!(grid.value(status), "");
+    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    names::tags_from_file_name(&mut grid, "%artist%").unwrap();
+    assert_eq!(grid.value(status), "");
+}
+
+#[test]
+fn unchanged_conversion_preserves_sort() {
+    let mut grid = untagged("song.flac");
+    grid.sort_by_column(field(Column::FileName).0);
+    names::tags_from_file_name(&mut grid, "%title%").unwrap();
+    assert!(!grid.sort().unwrap().stale);
+    names::file_name_from_tags(&mut grid, "%artist%").unwrap();
+    grid.sort_by_column(field(Column::Status).0);
+    names::file_name_from_tags(&mut grid, "%artist%").unwrap();
+    assert!(!grid.sort().unwrap().stale);
+}
+
+#[test]
+fn missing_extension_refuses_name_edit() {
+    let mut grid = untagged("missing");
+    assert!(!grid.edit(first(Column::FileName), "new.flac"));
 }

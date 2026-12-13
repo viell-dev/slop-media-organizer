@@ -125,20 +125,22 @@ fn occupied_target_keeps_tag_undo() {
 
 #[test]
 fn case_only_rename_preserves_spelling() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = fixture(dir.path(), "tone.flac");
-    // Both spellings can resolve to the same file. Inspect the actual directory entry.
-    let spelling = || {
-        let mut files = fs::read_dir(dir.path()).unwrap();
-        let name = files.next().unwrap().unwrap().file_name();
-        assert!(files.next().is_none());
-        name
-    };
-    let saved = one(job(0, &path, "Tone.flac", None), false);
-    assert!(saved.succeeded());
-    assert_eq!(spelling(), "Tone.flac");
-    assert!(one(saved.next.unwrap(), true).succeeded());
-    assert_eq!(spelling(), "tone.flac");
+    for (old, new) in [("tone.flac", "Tone.flac"), ("straße.flac", "STRASSE.flac")] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = fixture(dir.path(), old);
+        // Both spellings can resolve to the same file. Inspect the actual directory entry.
+        let spelling = || {
+            let mut files = fs::read_dir(dir.path()).unwrap();
+            let name = files.next().unwrap().unwrap().file_name();
+            assert!(files.next().is_none());
+            name
+        };
+        let saved = one(job(0, &path, new, None), false);
+        assert!(saved.succeeded());
+        assert_eq!(spelling(), new);
+        assert!(one(saved.next.unwrap(), true).succeeded());
+        assert_eq!(spelling(), old);
+    }
 }
 
 #[test]

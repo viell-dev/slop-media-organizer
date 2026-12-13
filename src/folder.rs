@@ -5,11 +5,10 @@
 //! worker threads so the caller can fill in the rows as results arrive.
 
 mod load;
+pub mod names;
 mod records;
 pub mod rename;
 mod scan;
-
-pub(crate) use records::forbidden;
 
 pub use self::{
     load::{Loaded, Loading, load},
