@@ -50,12 +50,27 @@ impl LetterCase {
 
 impl Grid {
     pub(super) fn record(&mut self, command: Command) -> usize {
+        self.forget_settled();
         let count = command.len();
         if count != 0 {
             self.undo.push(command);
             self.redo.clear();
         }
         count
+    }
+
+    /// Drop the history steps of cells settled since the history was last used.
+    fn forget_settled(&mut self) {
+        if self.settled.is_empty() {
+            return;
+        }
+        for stack in [&mut self.undo, &mut self.redo] {
+            for command in stack.iter_mut() {
+                command.retain(|(cell, _)| !self.settled.contains(cell));
+            }
+            stack.retain(|command| !command.is_empty());
+        }
+        self.settled.clear();
     }
 
     fn replay(&mut self, command: &mut Command) {
@@ -67,6 +82,7 @@ impl Grid {
 
     /// Undo one command, returning the number of affected cells.
     pub fn undo(&mut self) -> usize {
+        self.forget_settled();
         let Some(mut command) = self.undo.pop() else {
             return 0;
         };
@@ -78,6 +94,7 @@ impl Grid {
 
     /// Redo one command, returning the number of affected cells.
     pub fn redo(&mut self) -> usize {
+        self.forget_settled();
         let Some(mut command) = self.redo.pop() else {
             return 0;
         };

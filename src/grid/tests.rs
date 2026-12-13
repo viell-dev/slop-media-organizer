@@ -514,6 +514,27 @@ fn fill_down_and_typing_are_separate_undo_steps() {
 }
 
 #[test]
+fn saved_edits_leave_the_undo_history() {
+    let mut grid = table(&[&["a", "x"], &["b", "y"]]);
+    grid.select(at(0, 0), Select::Replace);
+    assert_eq!(grid.paste("saved\nkept").unwrap(), 2);
+    assert!(grid.edit(grid.cell(at(0, 1)), "alone"));
+    grid.update_source(|table: &mut Table| table.0[0] = vec!["saved", "alone"]);
+    grid.reconcile(RecordId(0));
+    assert_eq!(grid.pending_edits(), 1);
+
+    assert!(grid.edit(grid.cell(at(0, 0)), "again"));
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(column(&grid, 0), ["saved", "kept"]);
+    assert_eq!(grid.undo(), 1, "only the unsaved cell of the paste remains");
+    assert_eq!(column(&grid, 0), ["saved", "b"]);
+    assert_eq!(grid.undo(), 0, "the fully saved edit left the history");
+    assert_eq!(column(&grid, 1), ["alone", "y"]);
+    assert_eq!(grid.redo(), 1);
+    assert_eq!(column(&grid, 0), ["saved", "kept"]);
+}
+
+#[test]
 fn pasting_blank_spreadsheet_rows_preserves_row_alignment() {
     for newline in ["\n", "\r\n", "\r"] {
         let mut grid = table(&[&["old"], &["old"], &["old"], &["old"]]);
