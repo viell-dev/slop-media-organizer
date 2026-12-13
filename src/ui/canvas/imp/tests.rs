@@ -103,6 +103,8 @@ fn accessible_grid() {
         AccessibleProperty as Property, AccessibleRelation as Relation, AccessibleRole as Role,
     };
     let canvas = Widget::new(synthetic(1_000_000));
+    canvas.set_margin_start(7);
+    canvas.set_margin_top(15);
     let window = gtk::Window::builder()
         .default_width(640)
         .default_height(320)
@@ -119,10 +121,7 @@ fn accessible_grid() {
     assert!(gtk::test_accessible_has_property(&header, Property::Label));
     assert!(gtk::test_accessible_has_role(&row, Role::Row));
     assert!(gtk::test_accessible_has_role(&first, Role::GridCell));
-    assert!(gtk::test_accessible_has_relation(
-        &first,
-        Relation::RowIndex
-    ));
+    assert!(gtk::test_accessible_has_relation(&row, Relation::RowIndex));
     assert!(gtk::test_accessible_has_relation(
         &first,
         Relation::ColIndex
@@ -141,39 +140,147 @@ fn accessible_grid() {
         Relation::ActiveDescendant
     ));
 
-    let height = canvas.imp().row_height();
-    let rows = || canvas.imp().accessible_rows.borrow().len();
-    let bound = usize::try_from(canvas.height() / height + 3).unwrap();
-    assert!(rows() <= bound);
-    canvas.vadjustment().unwrap().set_value(f64::MAX);
-    wait_for(|| paint.get().0 > 999_900);
-    assert!(rows() <= bound);
-    assert!(gtk::test_accessible_has_relation(
-        &canvas,
-        Relation::ActiveDescendant
-    ));
-    key(
-        &canvas,
-        gdk::Key::End,
-        gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK,
-    );
-    let description = canvas.with_grid(|grid| super::accessibility::description(grid));
-    assert_eq!(
-        description,
-        "1000000 rows, 15 columns. Cursor at row 1000000, column 15 (Folder), Music / 000. Selected row 1, column 1 through row 1000000, column 15."
-    );
+    super::style::tests::widget_origin(&canvas);
+    scroll_accessibility(&canvas);
+    let original_height = canvas.imp().row_height();
     display_settings(&canvas);
+    wait_for(|| canvas.imp().row_height() == original_height);
+    let records = folder_grid();
+    let count = records.columns();
+    assert_ne!(count, 15);
+    let old_header = canvas.first_child().unwrap();
+    paint.set((0, 0));
+    canvas.set_grid(records);
+    wait_for(|| paint.get().1 > 0);
+    assert!(old_header.parent().is_none());
+    assert_eq!(
+        canvas.first_child().unwrap().observe_children().n_items() as usize,
+        count
+    );
     canvas.set_grid(synthetic(0));
-    wait_for(|| rows() == 1);
-    assert!(!gtk::test_accessible_has_relation(
-        &canvas,
-        Relation::ActiveDescendant
-    ));
+    wait_for(|| !gtk::test_accessible_has_relation(&canvas, Relation::ActiveDescendant));
+    assert!(
+        canvas
+            .imp()
+            .accessible_rows
+            .borrow()
+            .iter()
+            .skip(1)
+            .all(|row| !row.widget.is_visible())
+    );
     window.close();
+    assert!(canvas.imp().settings_handler.borrow().is_none());
+    assert!(canvas.imp().scale_handler.borrow().is_none());
+}
+
+fn folder_grid() -> Grid {
+    Grid::new(Box::new(slop_media_organizer::folder::Records::new(
+        "music".into(),
+        vec!["music/a.flac".into()],
+    )))
+}
+
+#[test]
+fn accessible_values() {
+    use super::accessibility::{CellData, cell_data};
+    assert_eq!(
+        cell_data(&folder_grid(), cell(0, 0)),
+        CellData {
+            label: "File name, row 1, a.flac".into(),
+            row: 1,
+            selected: true,
+            read_only: true,
+        }
+    );
+    assert_eq!(
+        cell_data(&synthetic(3), cell(1, 1)),
+        CellData {
+            label: "Title, row 2, Track 000002".into(),
+            row: 2,
+            selected: false,
+            read_only: false,
+        }
+    );
+}
+
+#[test]
+fn navigation_reports_changes_once() {
+    let mut grid = synthetic(1_000_000);
+    let mut navigation = super::accessibility::Navigation::new(&grid);
+    assert_eq!(navigation.update(&grid), None);
+    grid.select(cell(999_999, 14), Select::Extend);
+    assert_eq!(
+        navigation.update(&grid).as_deref(),
+        Some(
+            "Folder, row 1000000, Music / 000. Selected row 1, column 1 through row 1000000, column 15."
+        )
+    );
+    assert_eq!(navigation.update(&grid), None);
+    grid.select(cell(999_999, 14), Select::Replace);
+    assert_eq!(
+        navigation.update(&grid).as_deref(),
+        Some("Folder, row 1000000, Music / 000. Selected row 1000000, column 15.")
+    );
+    assert_eq!(navigation.update(&grid), None);
+}
+
+fn scroll_accessibility(canvas: &Widget) {
+    let height = canvas.imp().row_height();
+    let paint = canvas.imp().track_paint();
+    let rows = || {
+        let pool = canvas.imp().accessible_rows.borrow();
+        assert_eq!(
+            pool.len(),
+            usize::try_from(canvas.height() / height + 3).unwrap()
+        );
+        let mut active = pool
+            .iter()
+            .skip(1)
+            .filter(|r| r.widget.is_visible())
+            .map(|r| (r.index.unwrap(), r.widget.clone()))
+            .collect::<Vec<_>>();
+        active.sort_by_key(|r| r.0);
+        active
+    };
+    let original = rows()[1].clone();
+    // In-place changes must reach the accessible rows even without a scroll.
+    let synced = || {
+        canvas.imp().accessible_rows.borrow()[1].revision == Some(canvas.imp().grid_revision.get())
+    };
+    canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
+    wait_for(synced);
+    canvas.update_source::<Synthetic, _>(|source| *source = Synthetic::new(1_000_000));
+    wait_for(synced);
+    canvas.imp().run_bulk(|grid| {
+        grid.select(cell(0, 0), Select::Replace);
+        0
+    });
+    wait_for(synced);
+    let adjustment = canvas.vadjustment().unwrap();
+    adjustment.set_value(f64::from(height));
+    wait_for(|| paint.get().0 == 1);
+    assert_eq!(rows().into_iter().find(|r| r.0 == 1), Some(original));
+    adjustment.set_value(f64::MAX);
+    wait_for(|| paint.get().0 > 999_900);
+    let actual = rows().into_iter().map(|r| r.0).collect::<Vec<_>>();
+    let expected = std::iter::once(0)
+        .chain(paint.get().0..1_000_000)
+        .collect::<Vec<_>>();
+    assert_eq!(actual, expected);
+    assert!(gtk::test_accessible_has_relation(
+        canvas,
+        gtk::AccessibleRelation::ActiveDescendant
+    ));
 }
 
 fn display_settings(canvas: &Widget) {
     let settings = canvas.settings();
+    assert!(canvas.imp().settings_handler.borrow().is_some());
+    let surface = canvas.native().unwrap().surface().unwrap();
+    assert_eq!(
+        canvas.imp().scale_handler.borrow().as_ref().unwrap().0,
+        surface
+    );
     let font = settings.gtk_font_name();
     let theme = settings.gtk_theme_name();
     let paint = canvas.imp().track_paint();
@@ -182,9 +289,14 @@ fn display_settings(canvas: &Widget) {
     canvas.queue_draw();
     wait_for(|| paint.get().1 > 0);
     let small = canvas.imp().row_height();
+    let adjustment = canvas.vadjustment().unwrap();
+    adjustment.set_value(123.25 * f64::from(small));
+    wait_for(|| paint.get().0 == 123);
+    let before = adjustment.value() / f64::from(small);
     settings.set_gtk_font_name(Some("Sans 36"));
     wait_for(|| canvas.imp().row_height() > small);
     let tall = canvas.imp().row_height();
+    assert!((adjustment.value() / f64::from(tall) - before).abs() < 0.0001);
     assert!(tall > canvas.create_pango_layout(Some("Mg")).pixel_size().1);
     canvas.vadjustment().unwrap().set_value(0.0);
     assert_eq!(canvas.imp().hit_row(2 * tall - 1), Some(0));
@@ -193,7 +305,7 @@ fn display_settings(canvas: &Widget) {
 
     settings.set_gtk_theme_name(Some("HighContrast"));
     let palette = super::Palette::new(canvas);
-    #[expect(deprecated, reason = "verify the GTK 4.12 named theme fallback")]
+    #[expect(deprecated, reason = "verify the GTK 4.14 named theme fallback")]
     let selected = {
         let style = canvas.style_context();
         style

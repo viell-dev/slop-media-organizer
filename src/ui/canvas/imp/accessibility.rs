@@ -1,4 +1,4 @@
-//! Reuse a row of non-interactive GTK children per viewport slot. The canvas
+//! Keep visible data rows in a ring of non-interactive GTK children. The canvas
 //! owns painting, picking and keyboard focus. Only the editor takes focus.
 use std::fmt::Write;
 
@@ -13,7 +13,9 @@ use slop_media_organizer::grid::{Grid, Position};
 use super::{Canvas, Viewport, column_heading, row_number, row_y, translation, visible_rows};
 
 pub(super) struct Row {
-    widget: gtk::Box,
+    pub(super) widget: gtk::Box,
+    pub(super) index: Option<u32>,
+    pub(super) revision: Option<u64>,
     cells: Vec<gtk::Box>,
 }
 
@@ -33,6 +35,8 @@ fn node(role: Role) -> gtk::Box {
 impl Row {
     fn new(canvas: &super::Widget, columns: usize, header: bool) -> Self {
         let widget = node(Role::Row);
+        // Allocate cells by hand. GtkBox still unparents them on dispose
+        // even without its usual layout manager.
         widget.set_layout_manager(None::<gtk::LayoutManager>);
         if header {
             widget.update_property(&[Property::Label("Column headers")]);
@@ -45,44 +49,82 @@ impl Row {
                 } else {
                     Role::GridCell
                 });
-                cell.update_relation(&[Relation::ColIndex(i32::try_from(column + 1).unwrap())]);
+                cell.update_relation(&[Relation::ColIndex(
+                    i32::try_from(column + 1).expect("column fits GTK relations"),
+                )]);
                 cell.set_parent(&widget);
                 cell
             })
             .collect();
-        Self { widget, cells }
+        Self {
+            widget,
+            cells,
+            index: None,
+            revision: None,
+        }
     }
 }
 
-// AT-SPI backends may omit the grid's integer relations and active descendant.
-// Keep the same information in the description, including offscreen ranges.
-pub(super) fn description(grid: &Grid) -> String {
-    let mut text = format!("{} rows, {} columns", grid.rows(), grid.columns());
-    if let Some(cursor) = grid.cursor() {
-        write!(
-            text,
-            ". Cursor at row {}, column {} ({}), {}. Selected",
-            cursor.row + 1,
-            cursor.column + 1,
-            grid.title(grid.field(cursor.column)),
-            grid.text(cursor)
-        )
-        .unwrap();
-        for (first, last) in grid.selected_ranges() {
-            write!(text, " row {}, column {}", first.row + 1, first.column + 1).unwrap();
-            if first != last {
-                write!(
-                    text,
-                    " through row {}, column {}",
-                    last.row + 1,
-                    last.column + 1
-                )
-                .unwrap();
-            }
-            text.push('.');
+#[derive(Debug, PartialEq)]
+pub(super) struct CellData {
+    pub(super) label: String,
+    pub(super) row: i32,
+    pub(super) selected: bool,
+    pub(super) read_only: bool,
+}
+
+pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
+    let title = grid.title(grid.field(pos.column));
+    let row = row_number(pos.row) + 1;
+    CellData {
+        label: format!("{title}, row {row}, {}", grid.text(pos)),
+        row,
+        selected: grid.is_selected(pos),
+        read_only: !grid.editable(grid.cell(pos)),
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Navigation {
+    cursor: Option<Position>,
+    ranges: Vec<(Position, Position)>,
+}
+
+impl Navigation {
+    pub(super) fn new(grid: &Grid) -> Self {
+        Self {
+            cursor: grid.cursor(),
+            ranges: grid.selected_ranges().collect(),
         }
     }
-    text
+
+    // One message per allocation, even when both cursor and selection moved.
+    pub(super) fn update(&mut self, grid: &Grid) -> Option<String> {
+        let changed = !grid.selected_ranges().eq(self.ranges.iter().copied());
+        if !changed && grid.cursor() == self.cursor {
+            return None;
+        }
+        *self = Self::new(grid);
+        let mut text = cell_data(grid, self.cursor?).label;
+        if changed {
+            text.push_str(". Selected");
+            for &(first, last) in &self.ranges {
+                write!(text, " row {}, column {}", first.row + 1, first.column + 1)
+                    .expect("write to String");
+                if first != last {
+                    write!(
+                        text,
+                        " through row {}, column {}",
+                        last.row + 1,
+                        last.column + 1
+                    )
+                    .expect("write to String");
+                }
+                text.push('.');
+            }
+        }
+        Some(text)
+    }
 }
 
 impl Canvas {
@@ -99,48 +141,68 @@ impl Canvas {
             .map(|pos| pos.row)
             .filter(|row| !visible.contains(row));
         let mut rows = self.accessible_rows.borrow_mut();
-        if rows
-            .first()
-            .is_some_and(|r| r.cells.len() != grid.columns())
-        {
+        // A partially visible row at each edge, plus a separate header and
+        // offscreen cursor. Fractional scrolling never resizes the pool.
+        let capacity =
+            usize::try_from(area.body_height / height + 2).expect("positive viewport capacity");
+        if rows.len() != capacity + 2 || rows[0].cells.len() != grid.columns() {
             rows.clear();
+            rows.extend((0..capacity + 2).map(|i| Row::new(&canvas, grid.columns(), i == 0)));
         }
-        let count = 1 + visible.len() + usize::from(extra.is_some());
-        rows.truncate(count);
-        while rows.len() < count {
-            let row = Row::new(&canvas, grid.columns(), rows.is_empty());
-            rows.push(row);
+        // GTK 4.24.1 calls a null announce vfunc on its test backend.
+        // Keep computing navigation changes there and skip only delivery.
+        if let Some(text) = self.navigation.borrow_mut().update(&grid)
+            && std::env::var_os("GTK_A11Y").as_deref() != Some(std::ffi::OsStr::new("test"))
+        {
+            canvas.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
         }
-        canvas.update_property(&[Property::Description(&description(&grid))]);
         if grid.cursor().is_none() {
             canvas.reset_relation(gtk::AccessibleRelation::ActiveDescendant);
         }
-        let indices = std::iter::once(None).chain(visible.chain(extra).map(Some));
-        for (row, index) in rows.iter().zip(indices) {
+        // Each visible row r keeps entry r % capacity across scrolls.
+        let start = visible.start as usize % capacity;
+        let mut visible = visible;
+        for slot in 0..capacity + 2 {
+            let (row, index) = match slot {
+                0 => (&mut rows[0], None),
+                n if n > capacity => (&mut rows[n], extra),
+                n => (&mut rows[1 + (start + n - 1) % capacity], visible.next()),
+            };
+            let shown = slot == 0 || index.is_some();
+            row.widget.set_visible(shown);
+            if !shown {
+                row.index = None;
+                continue;
+            }
             let y = index.map_or(0, |r| row_y(height, r, top));
             row.widget
                 .allocate(area.width, height, -1, Some(translation(0, y)));
-            if let Some(r) = index {
-                row.widget
-                    .update_relation(&[Relation::RowIndex(row_number(r) + 1)]);
-                row.widget
-                    .update_property(&[Property::Label(&format!("Row {}", r + 1))]);
-            }
+            let revision = Some(self.grid_revision.get());
+            let update = row.index != index || row.revision != revision;
+            row.index = index;
+            row.revision = revision;
             for (column, cell) in row.cells.iter().enumerate() {
                 let (x, width) = columns.bounds(column, left);
                 cell.allocate(width, height, -1, Some(translation(x, 0)));
+                if !update {
+                    continue;
+                }
                 let Some(r) = index else {
                     cell.update_property(&[Property::Label(&column_heading(&grid, column))]);
                     continue;
                 };
                 let pos = Position { row: r, column };
-                cell.update_relation(&[Relation::RowIndex(row_number(r) + 1)]);
-                let title = grid.title(grid.field(column));
+                let data = cell_data(&grid, pos);
+                if column == 0 {
+                    row.widget.update_relation(&[Relation::RowIndex(data.row)]);
+                    row.widget
+                        .update_property(&[Property::Label(&format!("Row {}", data.row))]);
+                }
                 cell.update_property(&[
-                    Property::Label(&format!("{title}, row {}, {}", r + 1, grid.text(pos))),
-                    Property::ReadOnly(!grid.editable(grid.cell(pos))),
+                    Property::Label(&data.label),
+                    Property::ReadOnly(data.read_only),
                 ]);
-                cell.update_state(&[State::Selected(Some(grid.is_selected(pos)))]);
+                cell.update_state(&[State::Selected(Some(data.selected))]);
                 if Some(pos) == grid.cursor() {
                     canvas.update_relation(&[Relation::ActiveDescendant(cell.upcast_ref())]);
                 }

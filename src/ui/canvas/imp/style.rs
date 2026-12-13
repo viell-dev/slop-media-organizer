@@ -13,10 +13,12 @@ pub(super) struct Palette {
 impl Palette {
     #[expect(
         deprecated,
-        reason = "GTK 4.12 exposes named theme colors through StyleContext"
+        reason = "GTK 4.14 exposes named theme colors through StyleContext"
     )]
     pub(super) fn new(widget: &Widget) -> Self {
         let style = widget.style_context();
+        // Prefer libadwaita-style names where provided, then GTK's built-in
+        // theme names. Use widget colors when neither is available.
         let color = |names: &[&str], fallback| {
             names
                 .iter()
@@ -32,7 +34,7 @@ impl Palette {
         Self {
             background,
             header,
-            line: color(&["borders", "theme_borders_color"], text),
+            line: color(&["borders"], text),
             selection: color(&["accent_bg_color", "theme_selected_bg_color"], text),
             selected_text: color(&["accent_fg_color", "theme_selected_fg_color"], background),
         }
@@ -46,18 +48,23 @@ pub(super) struct Rules {
 }
 
 impl Rules {
-    #[expect(clippy::cast_possible_truncation, reason = "GSK coordinates are f32")]
-    pub(super) fn new(widget: &Widget) -> Self {
-        let native = widget.native();
+    pub(super) fn for_widget(widget: &Widget) -> Self {
         let zero = graphene::Point::new(0.0, 0.0);
+        let Some(native) = widget.native() else {
+            return Self::new(1.0, zero, (0.0, 0.0));
+        };
+        Self::new(
+            native.surface().map_or(1.0, |s| s.scale()),
+            widget.compute_point(&native, &zero).unwrap_or(zero),
+            native.surface_transform(),
+        )
+    }
+
+    #[expect(clippy::cast_possible_truncation, reason = "GSK coordinates are f32")]
+    fn new(scale: f64, point: graphene::Point, (dx, dy): (f64, f64)) -> Self {
         Self {
-            scale: native
-                .as_ref()
-                .and_then(NativeExt::surface)
-                .map_or(1.0, |s| s.scale() as f32),
-            origin: native
-                .and_then(|n| widget.compute_point(&n, &zero))
-                .unwrap_or(zero),
+            scale: scale as f32,
+            origin: graphene::Point::new(point.x() + dx as f32, point.y() + dy as f32),
         }
     }
 
@@ -84,18 +91,38 @@ impl Rules {
     }
 }
 
-#[test]
-fn fractional_rules_cover_one_device_pixel() {
-    for scale in [1.0, 1.25, 1.5, 2.0] {
-        let rules = Rules {
-            scale,
-            origin: graphene::Point::new(7.0, 15.0),
-        };
-        let v = rules.vertical(102, 0, 300);
-        let h = rules.horizontal(77, 300);
-        for (start, width) in [(v.x() + 7.0, v.width()), (h.y() + 15.0, h.height())] {
-            assert!((start * scale).fract().abs() < 0.0001);
-            assert!((width * scale - 1.0).abs() < 0.0001);
+#[cfg(test)]
+pub(super) mod tests {
+    use super::{Rules, Widget, graphene};
+    use gtk::prelude::*;
+
+    pub(in crate::ui::canvas::imp) fn widget_origin(canvas: &Widget) {
+        let native = canvas.native().unwrap();
+        let point = canvas
+            .compute_point(&native, &graphene::Point::new(0.0, 0.0))
+            .unwrap();
+        assert!(point.x() > 0.0 && point.y() > 0.0);
+        let (dx, dy) = native.surface_transform();
+        let origin = Rules::for_widget(canvas).origin;
+        assert!((f64::from(origin.x() - point.x()) - dx).abs() < 0.001);
+        assert!((f64::from(origin.y() - point.y()) - dy).abs() < 0.001);
+    }
+
+    #[test]
+    fn fractional_rules_cover_one_device_pixel() {
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+            let rules = Rules::new(
+                f64::from(scale),
+                graphene::Point::new(7.0, 15.0),
+                (14.0, 12.0),
+            );
+            assert_eq!(rules.origin, graphene::Point::new(21.0, 27.0));
+            let v = rules.vertical(102, 0, 300);
+            let h = rules.horizontal(77, 300);
+            for (start, width) in [(v.x() + 21.0, v.width()), (h.y() + 27.0, h.height())] {
+                assert!((start * scale).fract().abs() < 0.0001);
+                assert!((width * scale - 1.0).abs() < 0.0001);
+            }
         }
     }
 }

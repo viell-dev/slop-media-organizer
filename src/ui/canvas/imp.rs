@@ -1,13 +1,16 @@
 mod accessibility;
 mod bulk;
-mod style;
-pub(in crate::ui) use bulk::BULK_ACTIONS;
-use style::{Palette, Rules};
 mod columns;
 mod input;
 mod scroll;
+mod style;
 
-use self::{columns::ColumnLayout, scroll::Axis};
+use self::{
+    columns::ColumnLayout,
+    scroll::Axis,
+    style::{Palette, Rules},
+};
+pub(in crate::ui) use bulk::BULK_ACTIONS;
 
 use std::{
     cell::{Cell as Value, OnceCell, RefCell},
@@ -41,7 +44,9 @@ struct Editor {
 pub struct Canvas {
     row_height: Value<i32>,
     accessible_rows: RefCell<Vec<accessibility::Row>>,
-    settings_handler: RefCell<Option<glib::SignalHandlerId>>,
+    navigation: RefCell<accessibility::Navigation>,
+    metrics: Value<Option<(u32, i32)>>,
+    settings_handler: RefCell<Option<(gtk::Settings, glib::SignalHandlerId)>>,
     scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
     grid: OnceCell<RefCell<Grid>>,
     horizontal: Axis,
@@ -203,34 +208,49 @@ impl WidgetImpl for Canvas {
             glib::clone!(
                 #[weak]
                 canvas,
-                move |_, _| {
-                    canvas.queue_resize();
-                    canvas.queue_draw();
+                move |_, property| {
+                    if matches!(
+                        property.name(),
+                        "gtk-theme-name" | "gtk-application-prefer-dark-theme"
+                    ) {
+                        canvas.queue_draw();
+                    }
                 }
             ),
         );
-        self.settings_handler.replace(Some(handler));
+        self.settings_handler.replace(Some((settings, handler)));
         if let Some(surface) = canvas.native().and_then(|native| native.surface()) {
             let handler = surface.connect_scale_notify(glib::clone!(
                 #[weak]
                 canvas,
-                move |_| {
-                    canvas.queue_resize();
-                    canvas.queue_draw();
-                }
+                move |_| canvas.queue_draw()
             ));
             self.scale_handler.replace(Some((surface, handler)));
         }
     }
 
     fn unrealize(&self) {
-        if let Some(handler) = self.settings_handler.take() {
-            self.obj().settings().disconnect(handler);
+        if let Some((settings, handler)) = self.settings_handler.take() {
+            settings.disconnect(handler);
         }
         if let Some((surface, handler)) = self.scale_handler.take() {
             surface.disconnect(handler);
         }
         self.parent_unrealize();
+    }
+
+    fn system_setting_changed(&self, setting: &gtk::SystemSetting) {
+        self.parent_system_setting_changed(setting);
+        if matches!(
+            setting,
+            gtk::SystemSetting::FontName
+                | gtk::SystemSetting::Dpi
+                | gtk::SystemSetting::FontConfig
+                | gtk::SystemSetting::Display
+        ) {
+            self.metrics.set(None);
+            self.obj().queue_resize();
+        }
     }
 
     fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
@@ -293,9 +313,17 @@ impl Canvas {
         }
         self.notify_grid_changed();
         let grid = self.grid().borrow();
+        self.navigation
+            .replace(accessibility::Navigation::new(&grid));
+        self.obj().update_property(&[Property::Description(&format!(
+            "{} rows, {} columns. Use arrow keys to move and Shift with arrows to extend the selection. Press F2 to edit.",
+            grid.rows(), grid.columns()
+        ))]);
         self.obj().update_relation(&[
             Relation::RowCount(row_number(grid.rows())),
-            Relation::ColCount(i32::try_from(grid.columns()).unwrap_or(i32::MAX)),
+            Relation::ColCount(
+                i32::try_from(grid.columns()).expect("column count fits GTK relations"),
+            ),
         ]);
     }
 
@@ -387,8 +415,17 @@ impl Canvas {
     fn measure_row(&self) -> i32 {
         // Pango reports logical pixels, already adjusted for font DPI. Leave space
         // for padding and the entry. Bound the million-row adjustment to i32.
+        // GTK updates the Pango context when CSS changes the font.
+        let serial = self.obj().pango_context().serial();
+        if let Some((cached, height)) = self.metrics.get()
+            && cached == serial
+        {
+            return height;
+        }
         let line = self.obj().create_pango_layout(Some("Mg")).pixel_size().1;
-        (line + 16).clamp(34, 2000)
+        let height = (line + 16).clamp(34, 2000);
+        self.metrics.set(Some((serial, height)));
+        height
     }
 
     fn row_height(&self) -> i32 {
@@ -402,7 +439,7 @@ impl Canvas {
         let height = self.row_height();
         let foreground = self.obj().color();
         let palette = Palette::new(&self.obj());
-        let rules = Rules::new(&self.obj());
+        let rules = Rules::for_widget(&self.obj());
         let area = Viewport::new(&self.obj());
         let grid = self.grid().borrow();
         let layout = self.obj().create_pango_layout(None);
@@ -516,7 +553,6 @@ impl Canvas {
 
     fn reveal_cursor(&self) {
         let Some(cursor) = self.grid().borrow().cursor() else {
-            self.obj().refresh();
             return;
         };
         let (x, y, width) = self.cell_bounds(cursor);
@@ -530,7 +566,6 @@ impl Canvas {
         self.vertical
             .get()
             .clamp_page(start, start + f64::from(self.row_height()));
-        self.obj().refresh();
     }
 
     fn hit_column(&self, x: i32) -> Option<(usize, i32, i32)> {
@@ -564,7 +599,6 @@ impl Canvas {
             }
             _ => return false,
         }
-        self.obj().refresh();
         row.is_some() && column.is_some()
     }
 

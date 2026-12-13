@@ -63,7 +63,6 @@ impl Canvas {
                 } else {
                     grid.select_column_at(cursor, Select::Extend);
                 }
-                self.obj().refresh();
                 return Stop;
             }
             (Key::Escape, _) => {
