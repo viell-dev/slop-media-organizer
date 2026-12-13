@@ -178,7 +178,7 @@ Remove the clone to remove a source checkout.
 ## Installing a test build
 
 Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.1`. Stable
-versions omit the suffix. You need GTK 4.12 or newer and glibc 2.39 or newer (Ubuntu
+versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
 
