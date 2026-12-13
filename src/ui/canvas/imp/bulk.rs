@@ -1,4 +1,5 @@
 use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
+use slop_media_organizer::folder::names;
 use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::Canvas;
@@ -72,8 +73,8 @@ impl Canvas {
     }
 
     pub(in crate::ui) fn run_bulk(&self, apply: impl FnOnce(&mut Grid) -> usize) {
-        let count = apply(&mut self.grid_mut());
-        self.report(changed(count));
+        let message = with_skips(&mut self.grid_mut(), |grid| changed(apply(grid)));
+        self.report(message);
     }
 
     fn copy(&self) {
@@ -108,11 +109,10 @@ impl Canvas {
                 }
                 match text {
                     Ok(Some(text)) => {
-                        let result = imp.grid_mut().paste(&text);
-                        match result {
-                            Ok(count) => imp.report(changed(count)),
-                            Err(error) => imp.report(error.to_string()),
-                        }
+                        let message = with_skips(&mut imp.grid_mut(), |grid| {
+                            grid.paste(&text).map_or_else(|e| e.to_string(), changed)
+                        });
+                        imp.report(message);
                     }
                     Ok(None) => imp.report("Clipboard has no text"),
                     Err(error) => imp.report(error.to_string()),
@@ -204,6 +204,19 @@ impl Canvas {
     }
 }
 
+fn with_skips(grid: &mut Grid, apply: impl FnOnce(&mut Grid) -> String) -> String {
+    let before = grid.rejected();
+    let message = apply(grid);
+    skips(message, grid.rejected().wrapping_sub(before))
+}
+fn skips(message: String, skipped: usize) -> String {
+    match skipped {
+        0 => message,
+        1 => format!("{message} · 1 invalid file name skipped"),
+        n => format!("{message} · {n} invalid file names skipped"),
+    }
+}
+
 type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
 
 /// The status message after a command changed `count` cells.
@@ -238,23 +251,23 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     .build(),
             );
             Box::new(move |grid| {
-                let (count, skipped) = grid.convert_names(&pattern.text(), from_name)?;
-                let mut message = changed(count);
-                if skipped > 0 {
+                let convert = if from_name {
+                    names::tags_from_file_name
+                } else {
+                    names::file_name_from_tags
+                };
+                let result = convert(grid, &pattern.text()).map_err(|error| error.to_string())?;
+                let mut message = changed(result.changed);
+                if result.skipped > 0 {
                     use std::fmt::Write;
-                    let reason = if from_name {
-                        "unmatched or unavailable"
-                    } else {
-                        "invalid or unavailable"
-                    };
-                    let _ = write!(message, " · {skipped} {reason} · See Status");
+                    let _ = write!(message, " · {} skipped · See Status", result.skipped);
                 }
                 Ok(message)
             })
         }
         "fill" => {
             let value = entry(content, "Value");
-            Box::new(move |grid| Ok(changed(grid.fill(&value.text()))))
+            Box::new(move |grid| Ok(with_skips(grid, |grid| changed(grid.fill(&value.text())))))
         }
         "number" => {
             let start = entry(content, "Start value for the current column");
@@ -273,10 +286,12 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     .text()
                     .parse()
                     .map_err(|_| "Enter a nonnegative integer for the start value.")?;
-                Ok(changed(grid.number(
-                    start,
-                    usize::try_from(width.value_as_int()).unwrap_or_default(),
-                )))
+                Ok(with_skips(grid, |grid| {
+                    changed(grid.number(
+                        start,
+                        usize::try_from(width.value_as_int()).unwrap_or_default(),
+                    ))
+                }))
             })
         }
         _ => {
@@ -286,6 +301,7 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
             let sensitive = check(content, "Match case");
             let all = check(content, "Entire grid");
             Box::new(move |grid| {
+                let before = grid.rejected();
                 grid.replace(
                     &pattern.text(),
                     &replacement.text(),
@@ -293,7 +309,7 @@ fn fields(content: &gtk::Box, action: &str) -> Apply {
                     sensitive.is_active(),
                     all.is_active(),
                 )
-                .map(changed)
+                .map(|count| skips(changed(count), grid.rejected().wrapping_sub(before)))
                 .map_err(|error| error.to_string())
             })
         }

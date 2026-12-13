@@ -9,6 +9,7 @@ use rustix::{
     fs::{CWD, RenameFlags, renameat_with},
     io::Errno,
 };
+
 /// Failure to rename an audio file.
 #[derive(Debug)]
 pub enum Error {
@@ -32,7 +33,9 @@ pub enum Error {
         staging: PathBuf,
     },
 }
+
 impl std::error::Error for Error {}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -53,6 +56,7 @@ impl std::fmt::Display for Error {
         }
     }
 }
+
 impl From<Errno> for Error {
     fn from(error: Errno) -> Self {
         match error {

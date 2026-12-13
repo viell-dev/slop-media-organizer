@@ -380,8 +380,7 @@ impl Canvas {
 
     fn fill_down(&self) {
         self.finish_edit(true);
-        let count = self.grid_mut().fill_down();
-        self.report(bulk::changed(count));
+        self.run_bulk(Grid::fill_down);
         self.reveal_cursor();
     }
 

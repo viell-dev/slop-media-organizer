@@ -634,11 +634,20 @@ pub(super) mod tests {
 
     fn blocked_rename(view: &crate::ui::View) {
         let canvas = &view.canvas;
-        let name = Position { row: 2, column: 0 };
+        let name = Position {
+            row: 2,
+            column: field(Column::FileName).0,
+        };
         canvas.with_grid(|grid| {
             grid.select(name, Select::Replace);
             assert_eq!(grid.fill("Other.flac"), 1);
-            assert!(grid.edit(grid.cell(Position { row: 2, column: 1 }), "Saved title"));
+            assert!(grid.edit(
+                grid.cell(Position {
+                    row: 2,
+                    column: field(Column::Tag(Field::Title)).0
+                }),
+                "Saved title"
+            ));
         });
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| {
@@ -658,7 +667,13 @@ pub(super) mod tests {
         canvas.activate_action("batch.undo", None).unwrap();
         wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
         canvas.with_grid(|grid| {
-            assert_eq!(grid.text(Position { row: 2, column: 1 }), "");
+            assert_eq!(
+                grid.text(Position {
+                    row: 2,
+                    column: field(Column::Tag(Field::Title)).0
+                }),
+                ""
+            );
             assert_eq!(grid.text(name), "Other.flac");
             assert_eq!(grid.undo(), 1);
             assert_eq!(grid.text(name), "01 - First.flac");
@@ -667,6 +682,7 @@ pub(super) mod tests {
 
     fn conversions(browser: &Rc<Browser>, view: &crate::ui::View) {
         use crate::ui::apply_dialog;
+        use gtk::subclass::prelude::ObjectSubclassIsExt;
         use slop_media_organizer::tags;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -684,12 +700,28 @@ pub(super) mod tests {
         let action = |name| canvas.activate_action(name, None).unwrap();
         let text =
             |row, column| canvas.with_grid(|grid| grid.text(Position { row, column }).into_owned());
+        let position = |row, column| Position {
+            row,
+            column: field(column).0,
+        };
         canvas.with_grid(|grid| {
-            grid.select(Position { row: 0, column: 3 }, Select::Replace);
-            grid.select(Position { row: 2, column: 3 }, Select::Add);
-            let name = grid.cell(Position { row: 0, column: 0 });
+            let first = position(0, Column::FileName);
+            let name = grid.cell(first);
             assert!(!grid.edit(name, "bad.mp3"));
             assert!(!grid.edit(name, "../bad.flac"));
+            grid.select(first, Select::Replace);
+        });
+        action("grid.upper");
+        assert_eq!(text(0, field(Column::FileName).0), "01 - FIRST.flac");
+        action("grid.undo");
+        apply_dialog(canvas, "grid.fill", "Fill with Value", "wrong.mp3");
+        assert_eq!(
+            canvas.imp().edit_status.upgrade().unwrap().text(),
+            "0 cells changed · 1 invalid file name skipped"
+        );
+        canvas.with_grid(|grid| {
+            grid.select(position(0, Column::Tag(Field::Album)), Select::Replace);
+            grid.select(position(2, Column::Tag(Field::Album)), Select::Add);
         });
         let import = || {
             apply_dialog(
@@ -709,8 +741,8 @@ pub(super) mod tests {
         };
         import();
         assert_eq!(canvas.pending_edits(), 2);
-        assert_eq!(text(0, 5), "1");
-        assert_eq!(text(0, 1), "First");
+        assert_eq!(text(0, field(Column::Tag(Field::TrackNumber)).0), "1");
+        assert_eq!(text(0, field(Column::Tag(Field::Title)).0), "First");
         assert_eq!(
             text(2, field(Column::Status).0),
             "File name did not match pattern"
@@ -718,11 +750,13 @@ pub(super) mod tests {
         action("grid.undo");
         assert_eq!(canvas.pending_edits(), 0);
         import();
-        canvas.with_grid(|grid| grid.select(Position { row: 0, column: 3 }, Select::Replace));
+        canvas.with_grid(|grid| {
+            grid.select(position(0, Column::Tag(Field::Album)), Select::Replace);
+        });
         expand();
-        assert_eq!(text(0, 0), "Song 01 First.flac");
+        assert_eq!(text(0, field(Column::FileName).0), "Song 01 First.flac");
         action("grid.undo");
-        assert_eq!(text(0, 0), "01 - First.flac");
+        assert_eq!(text(0, field(Column::FileName).0), "01 - First.flac");
         expand();
         action("batch.save");
         wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
@@ -731,13 +765,13 @@ pub(super) mod tests {
             tags::read(&target).unwrap().fields[&Field::Title],
             ["First"]
         );
-        assert_eq!(text(0, 0), "Song 01 First.flac");
+        assert_eq!(text(0, field(Column::FileName).0), "Song 01 First.flac");
         reopen(browser, view, root, "3 files");
-        assert_eq!(text(2, 0), "Song 01 First.flac");
+        assert_eq!(text(2, field(Column::FileName).0), "Song 01 First.flac");
         action("batch.undo");
         wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-        assert_eq!(text(2, 0), "01 - First.flac");
-        assert_eq!(text(2, 1), "");
+        assert_eq!(text(2, field(Column::FileName).0), "01 - First.flac");
+        assert_eq!(text(2, field(Column::Tag(Field::Title)).0), "");
         assert!(original.exists() && !target.exists());
         blocked_rename(view);
     }

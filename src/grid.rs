@@ -8,7 +8,6 @@
 mod bulk;
 mod edits;
 mod form;
-mod names;
 mod order;
 mod selection;
 
@@ -73,6 +72,16 @@ pub trait Source: Any {
         false
     }
 
+    /// Length in bytes of the prefix to transform, ending at a character boundary.
+    fn transform_len(&self, _field: FieldId, value: &str) -> usize {
+        value.len()
+    }
+
+    /// React to an edit or history replay. Return any additional field changed.
+    fn edited(&mut self, _record: RecordId) -> Option<FieldId> {
+        None
+    }
+
     /// Explain why a proposed value is invalid.
     fn invalid_value(&self, _cell: CellId, _value: &str) -> Option<&'static str> {
         None
@@ -114,6 +123,7 @@ pub struct Grid {
     edits: Edits,
     selection: Selection,
     selection_revision: u64,
+    rejected: usize,
     undo: Vec<Command>,
     redo: Vec<Command>,
     /// Cells whose edits became source values, to drop from the history before its next use.
@@ -135,6 +145,7 @@ impl Grid {
             edits: Edits::default(),
             selection: Selection::default(),
             selection_revision: 0,
+            rejected: 0,
             undo: Vec::new(),
             redo: Vec::new(),
             settled: HashSet::new(),
@@ -447,20 +458,35 @@ impl Grid {
         }
     }
 
+    /// Running count of invalid proposals skipped by bulk commands. Compare
+    /// before and after a command to exclude earlier skips and read-only cells.
+    #[must_use]
+    pub fn rejected(&self) -> usize {
+        self.rejected
+    }
+
     fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
-        if self.editable(cell)
-            && *value != *self.value(cell)
-            && self.invalid_value(cell, &value).is_none()
-        {
+        if self.editable(cell) && *value != *self.value(cell) {
+            if self.invalid_value(cell, &value).is_some() {
+                self.rejected = self.rejected.wrapping_add(1);
+                return;
+            }
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }
     }
 
     fn write(&mut self, cell: CellId, value: Rc<str>) {
-        self.invalidate_sort(cell);
+        self.edited(cell);
         let original = self.source.text(cell.record, cell.field);
         self.edits.set(cell, value, &original);
+    }
+
+    fn edited(&mut self, cell: CellId) {
+        self.invalidate_sort(cell);
+        if let Some(field) = self.source.edited(cell.record) {
+            self.invalidate_sort(CellId { field, ..cell });
+        }
     }
 
     fn invalidate_sort(&mut self, cell: CellId) {
