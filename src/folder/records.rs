@@ -211,7 +211,7 @@ impl Source for Records {
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = &self.entries[record.0 as usize];
         let column = COLUMNS[field.0];
-        match (column, &entry.state) {
+        let text: Cow<'_, str> = match (column, &entry.state) {
             (Column::FileName, _) => entry
                 .path
                 .file_name()
@@ -224,6 +224,12 @@ impl Source for Records {
             (Column::Status, State::Failed(error)) => Cow::Borrowed(error),
             (_, State::Loaded(metadata)) => metadata_text(column, metadata),
             _ => "".into(),
+        };
+        if text.contains('\0') {
+            // GTK text cannot hold NUL characters; show them as a visible symbol instead.
+            text.replace('\0', "\u{2400}").into()
+        } else {
+            text
         }
     }
 
@@ -231,9 +237,14 @@ impl Source for Records {
         let Column::Tag(field) = COLUMNS[cell.field.0] else {
             return false;
         };
+        // A value with NUL characters cannot be shown in a text field, so editing it would
+        // replace a value the user never saw.
         matches!(
             &self.entries[cell.record.0 as usize].state,
             State::Loaded(metadata) if metadata.supports(field)
+                && !metadata.fields.get(&field).is_some_and(|values| {
+                    values.iter().any(|value| value.contains('\0'))
+                })
         )
     }
 }

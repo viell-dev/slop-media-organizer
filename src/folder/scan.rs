@@ -58,6 +58,9 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
             }
             let path = folder.join(&name);
             let kind = match entry.file_type() {
+                // Links to folders are never followed, so only links named like audio files
+                // need resolving.
+                Ok(kind) if kind.is_symlink() && !is_audio(&name) => Ok(Kind::Other),
                 // A link counts as what it points to, if that is a file.
                 Ok(kind) if kind.is_symlink() => fs::metadata(entry.path()).map(|target| {
                     if target.is_file() {

@@ -346,6 +346,41 @@ fn read_only_cells_ignore_edits_and_fill_down() {
 }
 
 #[test]
+fn fill_down_ignores_a_read_only_top_cell_above_editable_cells() {
+    // Only the top cell of the first column is read-only, like a file that failed to load above
+    // files that did.
+    struct TopLocked(Table);
+    impl Source for TopLocked {
+        fn records(&self) -> u32 {
+            self.0.records()
+        }
+        fn fields(&self) -> usize {
+            self.0.fields()
+        }
+        fn title(&self, field: FieldId) -> Cow<'_, str> {
+            self.0.title(field)
+        }
+        fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+            self.0.text(record, field)
+        }
+        fn editable(&self, cell: CellId) -> bool {
+            cell.record != RecordId(0) || cell.field != FieldId(0)
+        }
+    }
+    let table = Table(vec![vec!["", ""], vec!["b", "y"], vec!["c", "z"]]);
+    let mut grid = Grid::new(Box::new(TopLocked(table)));
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(2, 1), Select::Extend);
+    assert_eq!(
+        grid.fill_down(),
+        2,
+        "an editable empty top cell still clears"
+    );
+    assert_eq!(column(&grid, 0), ["", "b", "c"]);
+    assert_eq!(column(&grid, 1), ["", "", ""]);
+}
+
+#[test]
 fn updating_the_source_in_place_marks_the_sort_stale() {
     let mut grid = table(&[&["b"], &["a"]]);
     assert_eq!(grid.update_source(|_: &mut Synthetic| ()), None);

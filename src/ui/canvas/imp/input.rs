@@ -109,7 +109,8 @@ impl Canvas {
         };
         let cell = grid.cell(cursor);
         let obj = self.obj();
-        if !grid.editable(cell) {
+        // GTK text cannot hold NUL characters, so such a value cannot be edited faithfully.
+        if !grid.editable(cell) || grid.value(cell).contains('\0') {
             obj.error_bell();
             return;
         }
@@ -219,7 +220,7 @@ impl Canvas {
     /// Focus returns to the grid when the editor held it, or when nothing in the window has focus,
     /// so keyboard navigation keeps working on every close path. Focus that already moved to
     /// another widget, such as a toolbar button, stays there.
-    pub(super) fn finish_edit(&self, commit: bool) {
+    pub(in crate::ui) fn finish_edit(&self, commit: bool) {
         let Some(Editor { cell, entry, clip }) = self.editor.take() else {
             return;
         };

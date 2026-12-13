@@ -280,6 +280,9 @@ impl Grid {
 
     /// Copy the top row of the active range down, field by field, skipping read-only cells.
     ///
+    /// A column whose top cell is read-only is skipped entirely: its text may stand for a value
+    /// that is missing, such as a file that has not loaded, rather than an empty one.
+    ///
     /// Returns the number of cells written below the source row.
     pub fn fill_down(&mut self) -> u64 {
         let Some(range) = self.active_range() else {
@@ -292,6 +295,9 @@ impl Grid {
                 row: first.row,
                 column,
             });
+            if !self.editable(source) {
+                continue;
+            }
             let value: Rc<str> = self.value(source).into();
             for row in first.row + 1..=last.row {
                 if self.write(self.cell(Position { row, column }), Rc::clone(&value)) {
