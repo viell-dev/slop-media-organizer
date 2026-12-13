@@ -102,11 +102,12 @@ as multiple titles in a single-value field fail for that file.
 
 Editing and folder changes pause during a save. Follow progress on the status
 line and check **Status** for each result. A failed file keeps its original
-bytes and pending edits. Correct the problem and save again. **Undo Save**
-restores the previous field values for the last batch with successful writes in
-this session. Keep those files listed or reopen their folder first. Failed
-restores can be retried. Later pending edits stay visible over restored values.
-Closing the application loses pending edits and undo history.
+bytes and pending edits. Correct the problem and save again. Written edits
+leave the Ctrl+Z history. **Undo Save** restores the previous field values for
+the last batch with successful writes in this session. Keep those files listed
+or reopen their folder first. Failed restores can be retried. Later pending
+edits stay visible over restored values. Closing the application loses pending
+edits and undo history.
 
 Each file needs space for a temporary copy beside the original. The editor
 checks the selected tag's fields on the copy, then atomically replaces the file,

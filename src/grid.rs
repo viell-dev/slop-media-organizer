@@ -11,7 +11,7 @@ mod form;
 mod order;
 mod selection;
 
-use std::{any::Any, borrow::Cow, rc::Rc};
+use std::{any::Any, borrow::Cow, collections::HashSet, rc::Rc};
 
 use crate::natural::Natural;
 
@@ -110,6 +110,8 @@ pub struct Grid {
     selection_revision: u64,
     undo: Vec<Command>,
     redo: Vec<Command>,
+    /// Cells whose edits became source values, to drop from the history before its next use.
+    settled: HashSet<CellId>,
 }
 
 type Command = Vec<(CellId, Option<Rc<str>>)>;
@@ -129,6 +131,7 @@ impl Grid {
             selection_revision: 0,
             undo: Vec::new(),
             redo: Vec::new(),
+            settled: HashSet::new(),
         };
         grid.selection = Selection::new(grid.size());
         grid
@@ -262,12 +265,19 @@ impl Grid {
     }
 
     /// Drop edits now matching a refreshed record. Other pending values survive save undo.
+    ///
+    /// A dropped edit is part of the source, so undoing or redoing it would no longer change the
+    /// cell. Its steps leave the undo history, and commands left empty disappear.
     pub fn reconcile(&mut self, record: RecordId) {
         for field in (0..self.columns()).map(FieldId) {
             let cell = CellId { record, field };
-            if let Some(value) = self.edits.get(cell) {
+            if let Some(value) = self.edits.get(cell).cloned() {
                 self.edits
-                    .set(cell, Rc::clone(value), &self.source.text(record, field));
+                    .set(cell, value, &self.source.text(record, field));
+                if self.edits.get(cell).is_none() {
+                    // Pruning here would scan the whole history once per saved file.
+                    self.settled.insert(cell);
+                }
             }
         }
     }
