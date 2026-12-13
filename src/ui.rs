@@ -1,13 +1,119 @@
+mod browser;
 mod canvas;
 
 pub(crate) use canvas::MAX_ROWS;
 
+use std::{path::PathBuf, rc::Rc};
+
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::grid::Grid;
+use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
 
-use self::canvas::Canvas;
+use self::{
+    browser::{APP_NAME, Browser},
+    canvas::Canvas,
+};
 
-pub(crate) fn build(grid: Grid) -> gtk::Box {
+/// What the window shows when it opens.
+#[derive(Clone, Debug)]
+pub(crate) enum Start {
+    /// No folder yet.
+    Empty,
+    /// The audio files in a folder.
+    Folder(PathBuf),
+    /// Generated rows for trying out the grid.
+    Synthetic(u32),
+}
+
+/// The grid, its toolbar, and the status line.
+pub(crate) struct View {
+    pub(crate) layout: gtk::Box,
+    pub(crate) canvas: Canvas,
+    pub(crate) status: gtk::Label,
+}
+
+/// Build the main window.
+pub(crate) fn window(app: &gtk::Application, start: Start) -> gtk::ApplicationWindow {
+    let grid = match &start {
+        Start::Synthetic(rows) => Grid::new(Box::new(Synthetic::new(*rows))),
+        Start::Empty | Start::Folder(_) => Browser::empty_grid(PathBuf::new()),
+    };
+    let view = build(grid);
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title(APP_NAME)
+        .default_width(1180)
+        .default_height(720)
+        .child(&view.layout)
+        .build();
+    let browser = Browser::new(
+        window.upcast_ref(),
+        view.canvas.clone(),
+        view.status.clone(),
+    );
+
+    let open = gio::SimpleAction::new("open-folder", None);
+    open.connect_activate(glib::clone!(
+        #[strong]
+        browser,
+        move |_, _| browser.choose()
+    ));
+    window.add_action(&open);
+    app.set_accels_for_action("win.open-folder", &["<Control>o"]);
+
+    let subfolders = gio::SimpleAction::new_stateful(
+        "include-subfolders",
+        None,
+        &browser.subfolders().to_variant(),
+    );
+    subfolders.connect_change_state(glib::clone!(
+        #[strong]
+        browser,
+        move |action, requested| {
+            let Some(requested) = requested.and_then(glib::Variant::get::<bool>) else {
+                return;
+            };
+            let (browser, action) = (Rc::clone(&browser), action.clone());
+            glib::spawn_future_local(async move {
+                if browser.set_subfolders(requested).await {
+                    action.set_state(&requested.to_variant());
+                }
+            });
+        }
+    ));
+    window.add_action(&subfolders);
+
+    let header = gtk::HeaderBar::new();
+    header.pack_start(
+        &gtk::Button::builder()
+            .label("Open Folder…")
+            .action_name("win.open-folder")
+            .tooltip_text("Open a folder of audio files (Ctrl+O)")
+            .build(),
+    );
+    header.pack_start(
+        &gtk::CheckButton::builder()
+            .label("Include Subfolders")
+            .action_name("win.include-subfolders")
+            .build(),
+    );
+    window.set_titlebar(Some(&header));
+
+    match start {
+        Start::Empty => view
+            .status
+            .set_text("Open a folder to list its audio files."),
+        Start::Folder(folder) => {
+            glib::spawn_future_local(async move { browser.open(folder).await });
+        }
+        Start::Synthetic(rows) => view
+            .status
+            .set_text(&format!("Synthetic demo with {rows} rows")),
+    }
+    window
+}
+
+/// Build the grid with its toolbar and status line.
+pub(crate) fn build(grid: Grid) -> View {
     let (body, canvas) = viewport(grid);
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     controls.set_margin_top(6);
@@ -46,13 +152,25 @@ pub(crate) fn build(grid: Grid) -> gtk::Box {
     }
     controls.insert_action_group("grid", Some(&actions));
 
+    let status = gtk::Label::builder()
+        .hexpand(true)
+        .xalign(1.0)
+        .ellipsize(gtk::pango::EllipsizeMode::Start)
+        .margin_start(12)
+        .build();
+    controls.append(&status);
+
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
     layout.append(&body);
     layout.append(&controls);
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });
-    layout
+    View {
+        layout,
+        canvas,
+        status,
+    }
 }
 
 fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
@@ -63,4 +181,21 @@ fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
         .child(&canvas)
         .build();
     (body, canvas)
+}
+
+/// Run the main loop until `condition` holds, failing after five seconds.
+#[cfg(test)]
+fn wait_for(condition: impl Fn() -> bool) {
+    use std::time::{Duration, Instant};
+
+    let context = glib::MainContext::default();
+    let start = Instant::now();
+    while !condition() {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "GTK did not update"
+        );
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

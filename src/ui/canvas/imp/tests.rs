@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid, Position, Select},
@@ -9,13 +7,15 @@ use slop_media_organizer::{
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{DEFAULT_WIDTH, GUTTER, HEADER_HEIGHT, ROW_HEIGHT, Widget, visible_rows};
+use crate::ui::wait_for;
 
 #[test]
 #[ignore = "requires a GTK display"]
 fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
-    let layout = crate::ui::build(synthetic(50_000));
+    crate::ui::browser::tests::open_folder();
+    let layout = crate::ui::build(synthetic(50_000)).layout;
     let viewport = layout
         .first_child()
         .and_downcast::<gtk::ScrolledWindow>()
@@ -95,7 +95,7 @@ fn gtk_smoke() {
 fn empty_grid() {
     use gdk::{Key, ModifierType as Mod};
 
-    let layout = crate::ui::build(synthetic(0));
+    let layout = crate::ui::build(synthetic(0)).layout;
     let canvas = layout
         .first_child()
         .and_downcast::<gtk::ScrolledWindow>()
@@ -417,19 +417,6 @@ fn key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) {
 
 const fn cell(row: u32, column: usize) -> Position {
     Position { row, column }
-}
-
-fn wait_for(condition: impl Fn() -> bool) {
-    let context = glib::MainContext::default();
-    let start = Instant::now();
-    while !condition() {
-        assert!(
-            start.elapsed() < Duration::from_secs(5),
-            "GTK did not update"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 #[test]

@@ -6,8 +6,9 @@ main purpose; playback is secondary.
 
 The project is unreleased and in early development. The first milestone is a
 spreadsheet-style tag editor for audio files, without playback, tracked in
-[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary opens
-the grid prototype with synthetic data.
+[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). The binary lists
+the audio files of a folder with their tags and file properties. Edits are not saved
+to the files yet.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -26,8 +27,20 @@ cd slop-media-organizer
 cargo run --locked
 ```
 
-The prototype starts with 50,000 synthetic rows and 15 columns. Set `GRID_ROWS` to
-an integer from 0 to 1,000,000 to change the row count.
+Choose **Open Folder…** (Ctrl+O), or pass a folder as in
+`cargo run --locked -- ~/Music`, to list the audio files it contains: files ending
+in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`, `.oga`, `.ogg`,
+`.opus`, `.wav`, or `.wv`. **Include Subfolders**, on by default, lists the files in
+subfolders too. Names starting with a dot are skipped, and links to folders are not
+followed. Rows appear at once in natural path order, and their tags and file
+properties fill in as background threads read the files. The status line shows
+progress and how many files or folders could not be read, and the **Status** column
+says why a file failed. Tag cells become editable once their file has loaded. File
+names, folders, and file properties are read-only. Opening another folder asks
+before discarding unsaved edits. The grid shows at most 1,000,000 files.
+
+Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
+with 15 columns instead of a folder.
 
 Use the arrows, Tab, Shift+Tab, Home, End, Page Up and Page Down to move between
 cells. Ctrl+arrow jumps to the data edge in that direction. Ctrl+Home and
@@ -69,13 +82,13 @@ GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
   --bin slop-media-organizer gtk_smoke -- --ignored
 ```
 
-CI checks the prototype on Linux, the only target platform for now, with Rust and
+CI checks the application on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. Clippy's default and pedantic lint groups are
 enabled. The nursery and restriction groups are disabled.
 
 There are no releases or installable player packages. This README describes the
 unreleased default branch. To update a checkout, use `git pull --rebase` and rerun
-the checks. Remove the clone to remove the prototype. It creates no settings or
+the checks. Remove the clone to remove the application. It creates no settings or
 user data. A documentation site and release procedures are deferred until distribution
 requires them.
 
