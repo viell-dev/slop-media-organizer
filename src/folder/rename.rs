@@ -185,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_folder_or_extension_change() {
+    fn refuses_folder_change() {
         assert!(matches!(
             check_refusal(|path| {
                 let folder = path.with_file_name("sub");
@@ -194,6 +194,10 @@ mod tests {
             }),
             Error::InvalidTarget
         ));
+    }
+
+    #[test]
+    fn refuses_extension_change() {
         assert!(matches!(
             check_refusal(|path| path.with_extension("FLAC")),
             Error::InvalidTarget
