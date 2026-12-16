@@ -12,9 +12,19 @@ uses [Semantic Versioning](https://semver.org/).
 - **Clear Visible Tags of Selected Files** in the **Edit** menu.
 - A coloured bar and tint on cells with unsaved edits.
 - Keyboard shortcuts in the **Edit** menu, which now groups related commands.
+- Sort by several columns with Shift+click or Ctrl+click on their headings.
+- Drag a column heading to move the column.
+- Double-click the right edge of a heading to fit the column to its longest text.
+- **Manage Columns** in the **Columns** menu, to order, show and hide columns in one
+  list.
 
 ### Changed
 
+- Clicking a column heading sorts by it: ascending, descending, then back to path
+  order. It used to select the column, which Ctrl+Space still does.
+- **Sort Column** is now **Sort by Current Column** in the **Columns** menu.
+- Hiding a sorted column keeps the sort.
+- Columns can be 40 to 1,000 pixels wide instead of 100 to 600.
 - **Fill Down** with one row selected fills every row below it.
 - Selected cells have a translucent accent colour over the whole cell, with an outline
   around the current cell.
@@ -39,6 +49,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Editing file names and building them from tags. Renaming files will return as its
   own feature. **Tags from File Name** still reads tags from names.
+- The **Move Column Left** and **Move Column Right** buttons.
 
 ## [0.1.0-alpha.1] - 2026-12-13
 

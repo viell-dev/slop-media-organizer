@@ -1,6 +1,6 @@
 mod imp;
 
-pub(super) use imp::EDIT_MENU;
+pub(super) use imp::MENUS;
 
 use gtk::{glib, prelude::WidgetExt, subclass::prelude::ObjectSubclassIsExt};
 use slop_media_organizer::grid::{Grid, Source};
@@ -41,10 +41,6 @@ impl Canvas {
     pub(super) fn set_grid(&self, grid: Grid) {
         check_rows(&grid);
         self.imp().set_grid(grid);
-    }
-
-    pub(super) fn column_menu(&self) -> gtk::MenuButton {
-        self.imp().column_menu()
     }
 
     pub(super) fn column_status(&self) -> gtk::Label {

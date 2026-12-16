@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{FieldId, Move, Position, Select};
+use slop_media_organizer::grid::{Move, Position, Select};
 
-use super::{Canvas, Editor, MAX_WIDTH, MIN_WIDTH, pixel};
+use super::{Canvas, Editor, pixel};
 
 impl Canvas {
     pub(super) fn install_controllers(&self) {
@@ -26,6 +26,7 @@ impl Canvas {
         ));
         self.obj().add_controller(keys);
         self.install_pointer();
+        self.install_headings();
     }
 
     pub(super) fn handle_grid_key(
@@ -76,6 +77,9 @@ impl Canvas {
                 return Stop;
             }
             (Key::Escape, _) => {
+                if self.cancel_heading_drag() {
+                    return Stop;
+                }
                 self.grid_mut().select(cursor, Select::Replace);
                 return Stop;
             }
@@ -311,60 +315,6 @@ impl Canvas {
             )
         ));
         self.obj().add_controller(clicks);
-
-        let drag = gtk::GestureDrag::new();
-        drag.set_button(gdk::BUTTON_PRIMARY);
-        drag.connect_drag_begin(glib::clone!(
-            #[weak(rename_to = canvas)]
-            obj,
-            move |gesture, x, y| {
-                let resize = canvas.imp().resize_handle(pixel(x), pixel(y));
-                canvas.imp().resize.set(resize);
-                if resize.is_some() {
-                    canvas.imp().finish_edit(true);
-                    gesture.set_state(gtk::EventSequenceState::Claimed);
-                } else {
-                    gesture.set_state(gtk::EventSequenceState::Denied);
-                }
-            }
-        ));
-        drag.connect_drag_update(glib::clone!(
-            #[weak(rename_to = canvas)]
-            obj,
-            move |_, dx, _| {
-                if let Some((field, original)) = canvas.imp().resize.get() {
-                    canvas.imp().widths.borrow_mut().insert(
-                        field,
-                        original
-                            .saturating_add(pixel(dx))
-                            .clamp(MIN_WIDTH, MAX_WIDTH),
-                    );
-                    canvas
-                        .imp()
-                        .configure_adjustments(canvas.width(), canvas.height());
-                    canvas.refresh();
-                    canvas.imp().schedule_column_save();
-                }
-            }
-        ));
-        drag.connect_drag_end(glib::clone!(
-            #[weak(rename_to = canvas)]
-            obj,
-            move |_, _, _| canvas.imp().resize.set(None)
-        ));
-        self.obj().add_controller(drag);
-
-        let motion = gtk::EventControllerMotion::new();
-        motion.connect_motion(glib::clone!(
-            #[weak(rename_to = canvas)]
-            obj,
-            move |_, x, y| {
-                let resize = canvas.imp().resize.get().is_some()
-                    || canvas.imp().resize_handle(pixel(x), pixel(y)).is_some();
-                canvas.set_cursor_from_name(resize.then_some("col-resize"));
-            }
-        ));
-        self.obj().add_controller(motion);
     }
 
     pub(super) fn press(&self, count: i32, x: f64, y: f64, modifiers: gdk::ModifierType) {
@@ -382,10 +332,12 @@ impl Canvas {
         }
         self.finish_edit(true);
         let (x, y) = (pixel(x), pixel(y));
-        if self.resize_handle(x, y).is_some() {
-            return;
-        }
         self.obj().grab_focus();
+        if count == 2
+            && let Some(column) = self.resize_handle(x, y)
+        {
+            self.fit_column(column);
+        }
         let how = if modifiers.contains(gdk::ModifierType::SHIFT_MASK) {
             Select::Extend
         } else if modifiers.contains(gdk::ModifierType::CONTROL_MASK) {
@@ -396,14 +348,6 @@ impl Canvas {
         if self.select_hit(x, y, how) && count == 2 {
             self.start_edit();
         }
-    }
-
-    pub(super) fn resize_handle(&self, x: i32, y: i32) -> Option<(FieldId, i32)> {
-        if y >= self.row_height() {
-            return None;
-        }
-        let (column, start, width) = self.hit_column(x)?;
-        (x >= start + width - 6).then(|| (self.grid().borrow().field(column), width))
     }
 }
 

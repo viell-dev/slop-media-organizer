@@ -174,7 +174,7 @@ mod tests {
     fn summarizes_and_applies_to_the_union_in_sorted_order() {
         let mut grid = Grid::new(Box::new(Fixture));
         let at = |row, column| Position { row, column };
-        grid.sort_by_column(0);
+        grid.sort_by_column(0, false);
         grid.select(at(0, 1), Select::Replace);
         grid.select(at(1, 1), Select::Extend);
         grid.select(at(1, 0), Select::Add);

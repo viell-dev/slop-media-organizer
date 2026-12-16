@@ -449,11 +449,11 @@ fn conversion_notes_follow_edits_and_undo() {
 #[test]
 fn unchanged_conversion_preserves_sort() {
     let mut grid = untagged("song.flac");
-    grid.sort_by_column(field(Column::FileName).0);
+    grid.sort_by_column(field(Column::FileName).0, false);
     names::tags_from_file_name(&mut grid, "%title%").unwrap();
-    assert!(!grid.sort().unwrap().stale);
+    assert!(!grid.sort(field(Column::FileName).0).unwrap().stale);
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    grid.sort_by_column(field(Column::Status).0);
+    grid.sort_by_column(field(Column::Status).0, false);
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    assert!(!grid.sort().unwrap().stale);
+    assert!(!grid.sort(field(Column::Status).0).unwrap().stale);
 }

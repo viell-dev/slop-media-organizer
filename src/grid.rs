@@ -84,13 +84,13 @@ pub trait Source: Any {
     }
 }
 
-/// The sort applied to the display order.
+/// How one column takes part in the sort.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Sort {
-    /// The display column whose field was sorted.
-    pub column: usize,
     /// Whether the order is descending.
     pub descending: bool,
+    /// The column's place among several sort columns, from one.
+    pub rank: Option<usize>,
     /// Whether an edit or a source update may have left rows out of order.
     ///
     /// Rows stay in place after a change, so a value being edited does not jump away.
@@ -98,10 +98,9 @@ pub struct Sort {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct SortState {
+struct SortKey {
     field: FieldId,
     descending: bool,
-    stale: bool,
 }
 
 /// Records from a source in display order, with pending edits and a cell selection.
@@ -110,7 +109,9 @@ pub struct Grid {
     columns: Vec<FieldId>,
     column_order: Vec<FieldId>,
     order: Order,
-    sort: Option<SortState>,
+    /// Sort fields by priority. Without any, records keep the source's order.
+    sort: Vec<SortKey>,
+    stale: bool,
     edits: Edits,
     selection: Selection,
     selection_revision: u64,
@@ -132,7 +133,8 @@ impl Grid {
             column_order: columns.clone(),
             columns,
             order: Order::default(),
-            sort: None,
+            sort: Vec::new(),
+            stale: false,
             edits: Edits::default(),
             selection: Selection::default(),
             selection_revision: 0,
@@ -219,21 +221,15 @@ impl Grid {
         })
     }
 
-    /// Return the current sort indicator, if its field is visible.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the sorted field has no column.
+    /// Return how a valid display column is sorted, if it is.
     #[must_use]
-    pub fn sort(&self) -> Option<Sort> {
-        self.sort.map(|sort| Sort {
-            column: self
-                .columns
-                .iter()
-                .position(|&field| field == sort.field)
-                .expect("the sorted field keeps its column"),
-            descending: sort.descending,
-            stale: sort.stale,
+    pub fn sort(&self, column: usize) -> Option<Sort> {
+        let field = self.field(column);
+        let index = self.sort.iter().position(|key| key.field == field)?;
+        Some(Sort {
+            descending: self.sort[index].descending,
+            rank: (self.sort.len() > 1).then_some(index + 1),
+            stale: self.stale,
         })
     }
 
@@ -267,9 +263,7 @@ impl Grid {
             (self.source.records(), self.source.fields()),
             "a source update keeps its shape"
         );
-        if let Some(sort) = &mut self.sort {
-            sort.stale = true;
-        }
+        self.stale = true;
         Some(result)
     }
 
@@ -436,12 +430,6 @@ impl Grid {
         }
         self.columns = visible;
         self.column_order = order;
-        if self
-            .sort
-            .is_some_and(|sort| !self.columns.contains(&sort.field))
-        {
-            self.sort = None;
-        }
         if let Some((cursor, cell)) = focused {
             let position = self.position(cell).unwrap_or(Position {
                 column: cursor.column.min(self.columns.len().saturating_sub(1)),
@@ -494,34 +482,64 @@ impl Grid {
         self.focus(focused);
     }
 
-    /// Sort rows by the current text of a valid column.
+    /// Step a valid column through ascending, descending and no sort.
     ///
-    /// Sorting the column that is already sorted reverses the order, unless an edit has left it
-    /// stale; then it sorts again in the same direction. Retain the focused cell and start a fresh
-    /// selection in the new display order.
-    pub fn sort_by_column(&mut self, column: usize) {
+    /// The column becomes the only sort column, or with `add` joins the others as the last
+    /// one. Without sort columns, rows return to the source's order.
+    ///
+    /// When edits have left rows out of order, a sort column first sorts again as it is.
+    pub fn sort_by_column(&mut self, column: usize, add: bool) {
         let field = self.field(column);
-        let descending = match self.sort {
-            Some(sort) if sort.field == field && sort.stale => sort.descending,
-            Some(sort) if sort.field == field => !sort.descending,
-            _ => false,
-        };
-        let focused = self.cursor().map(|cursor| self.cell(cursor));
-        let mut records: Vec<_> = (0..self.rows()).map(RecordId).collect();
-        let text = |&record: &RecordId| Natural(self.value(CellId { record, field }));
-        // The stable sort keeps record order for equal values in either direction.
-        if descending {
-            records.sort_by_cached_key(|record| std::cmp::Reverse(text(record)));
-        } else {
-            records.sort_by_cached_key(text);
+        let index = self.sort.iter().position(|key| key.field == field);
+        let index = index.filter(|_| add || self.sort.len() == 1);
+        if index.is_some() && self.stale && self.arrange() {
+            return;
         }
-        self.order = Order::from_records(records);
-        self.sort = Some(SortState {
-            field,
-            descending,
-            stale: false,
-        });
-        self.focus(focused);
+        match index {
+            Some(index) if self.sort[index].descending => {
+                self.sort.remove(index);
+            }
+            Some(index) => self.sort[index].descending = true,
+            None => {
+                if !add {
+                    self.sort.clear();
+                }
+                self.sort.push(SortKey {
+                    field,
+                    descending: false,
+                });
+            }
+        }
+        self.arrange();
+    }
+
+    /// Put rows in sort order and return whether any moved. A move keeps the focused cell and
+    /// starts a fresh selection.
+    fn arrange(&mut self) -> bool {
+        let mut records: Vec<_> = (0..self.rows()).map(RecordId).collect();
+        // Every sort is stable, so later ones keep earlier ones' order for equal values.
+        for &SortKey { field, descending } in self.sort.iter().rev() {
+            let text = |&record: &RecordId| Natural(self.value(CellId { record, field }));
+            if descending {
+                records.sort_by_cached_key(|record| std::cmp::Reverse(text(record)));
+            } else {
+                records.sort_by_cached_key(text);
+            }
+        }
+        self.stale = false;
+        let moved = (0..)
+            .zip(&records)
+            .any(|(row, &record)| self.order.record(row) != record);
+        if moved {
+            let focused = self.cursor().map(|cursor| self.cell(cursor));
+            self.order = if self.sort.is_empty() {
+                Order::default()
+            } else {
+                Order::from_records(records)
+            };
+            self.focus(focused);
+        }
+        moved
     }
 
     /// Select the current position of a cell, if any, as a fresh selection.
@@ -552,12 +570,7 @@ impl Grid {
     }
 
     fn invalidate_sort(&mut self, cell: CellId) {
-        let sorted = self
-            .sort
-            .is_some_and(|sort| sort.field == cell.field && !sort.stale);
-        if sorted && let Some(sort) = &mut self.sort {
-            sort.stale = true;
-        }
+        self.stale |= self.sort.iter().any(|key| key.field == cell.field);
     }
 }
 
