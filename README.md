@@ -54,12 +54,15 @@ number or a column heading to select it. Shift+Space expands the active
 range to whole rows and Ctrl+Space expands it to whole columns. Ctrl+Tab and
 Ctrl+Shift+Tab move focus out of the grid.
 
-Press F2 or Enter, or double-click a cell, to edit it. Enter commits the edit,
-Escape cancels it, and Tab or Shift+Tab commits and moves to the next or previous
-cell. Clicking elsewhere or moving focus out of the editor also commits. Ctrl+D or
-**Fill Down** copies the top row of the active range into the rows below it,
-skipping read-only cells and any column whose top cell is read-only. Drag the right
-edge of a column heading to resize it. Scroll with the mouse wheel, touchpad,
+Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
+text. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down commit
+and move to the neighbouring cell. Clicking elsewhere or moving focus out of the editor
+also commits. A colored bar and tint mark cells with unsaved edits.
+
+Ctrl+D or **Fill Down** copies the cells of a selected row into every row below it. With
+several rows selected, it copies the top row of the active range into the rest of that
+range. It skips read-only cells and any column whose top cell is read-only. Delete
+clears the selected cells and Ctrl+A selects every cell. Drag the right edge of a column heading to resize it. Scroll with the mouse wheel, touchpad,
 touchscreen, or scrollbars. The headings and row numbers stay fixed. The buttons
 move the current column left or right and sort by its displayed text. Sorting
 compares numbers by value and ignores case, so `9` sorts before `10`. Press
@@ -75,14 +78,15 @@ included in **Save**. **Reset Columns** restores the default visibility, order a
 widths. The folder grid remembers one layout across folders and sessions.
 
 The grid follows the GTK font and theme, including high contrast and the theme's
-selection or accent colors. Row height adjusts to the font. Use the arrow keys to
-move between cells and F2 to open a native text entry. The grid exposes the visible
+accent colors. Row height adjusts to the font. Use the arrow keys to
+move between cells and type or press F2 to open a native text entry. The grid exposes the visible
 rows and keeps the cursor row available when it scrolls out of view. GTK 4.24's
 AT-SPI backend lacks table navigation commands. Cell names and announcements give
 the column, row and value. Announcements also report selection changes.
 
 The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
-cells to one value. Leave it empty to clear them. **Auto-number** numbers selected
+cells to one value. **Clear Visible Tags of Selected Files** clears every tag that has a
+column, in each row with a selected cell, and leaves hidden tags alone. **Auto-number** numbers selected
 editable cells in the current column from the start value in display order. Set a
 minimum digit count to add leading zeros. **Find and Replace** (Ctrl+H) works on the
 selection or the entire grid. Enable regular expressions to use captures such as `$1`
@@ -93,7 +97,8 @@ Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctr
 pastes a block from the current cell, clipping it at the grid edges. A single value
 fills all selected ranges. Bulk operations skip read-only cells and report the number
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
-operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+operation. Ctrl+Shift+Z or Ctrl+Y redoes it. Use [**Undo Save**](#saving-edits) to
+reverse a save.
 
 Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
 lists every tag field regardless of grid visibility and includes every row touched

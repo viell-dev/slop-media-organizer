@@ -11,7 +11,7 @@ use self::{
     scroll::Axis,
     style::{Palette, Rules},
 };
-pub(in crate::ui) use bulk::BULK_ACTIONS;
+pub(in crate::ui) use bulk::EDIT_MENU;
 
 use std::{
     cell::{Cell as Value, OnceCell, RefCell},
@@ -32,10 +32,19 @@ use crate::ui::column_settings::{MAX_WIDTH, MIN_WIDTH};
 
 const GUTTER: i32 = 64;
 
+/// The least width of the cell editor, which extends over the neighbours of a narrower cell.
+const EDITOR_WIDTH: i32 = 150;
+
+/// The width of the bar that marks a cell with an unsaved edit.
+const PENDING_BAR: i32 = 3;
+
 pub(in crate::ui) type PaintSample = Rc<Value<(u32, usize)>>;
 
 struct Editor {
     cell: CellId,
+    /// Whether the text was touched. Closing an untouched editor leaves the cell alone, even
+    /// when typing opened it empty.
+    changed: Rc<Value<bool>>,
     entry: gtk::Entry,
     clip: gtk::Box,
 }
@@ -77,9 +86,6 @@ impl ObjectSubclass for Canvas {
 
         class.set_accessible_role(gtk::AccessibleRole::Grid);
         class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
-        class.install_action("grid.fill-down", None, |canvas, _, _| {
-            canvas.imp().fill_down();
-        });
         class.install_action("grid.sort-column", None, |canvas, _, _| {
             canvas.imp().sort_column();
         });
@@ -93,16 +99,7 @@ impl ObjectSubclass for Canvas {
         for key in [Key::F2, Key::Return, Key::KP_Enter] {
             class.add_binding_action(key, Mod::empty(), "grid.edit");
         }
-        class.add_binding(Key::d, Mod::CONTROL_MASK, |canvas| {
-            if canvas.has_focus() {
-                canvas
-                    .activate_action("grid.fill-down", None)
-                    .expect("fill-down class action is installed");
-                glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
-            }
-        });
+        style::install_editor_css();
     }
 }
 
@@ -271,15 +268,19 @@ impl WidgetImpl for Canvas {
             let position = self.grid().borrow().position(editor.cell);
             editor.clip.set_child_visible(position.is_some());
             if let Some(position) = position {
-                let (x, y, cell_width) = self.cell_bounds(position);
+                let (x, y, editor_width) = self.editor_bounds(position, width);
                 editor.clip.allocate(
                     (width - GUTTER).max(0),
                     (height - self.row_height()).max(0),
                     -1,
                     Some(translation(GUTTER, self.row_height())),
                 );
+                // GTK reads the font metrics that centre the text while measuring.
+                editor
+                    .entry
+                    .measure(gtk::Orientation::Vertical, editor_width);
                 editor.entry.allocate(
-                    cell_width,
+                    editor_width,
                     self.row_height(),
                     -1,
                     Some(translation(x - GUTTER, y - self.row_height())),
@@ -321,7 +322,7 @@ impl Canvas {
     fn update_grid_accessibility(&self) {
         let grid = self.grid().borrow();
         self.obj().update_property(&[Property::Description(&format!(
-            "{} rows, {} columns. Use arrow keys to move and Shift with arrows to extend the selection. Press F2 to edit.",
+            "{} rows, {} columns. Use arrow keys to move and Shift with arrows to extend the selection. Type or press F2 to edit.",
             grid.rows(), grid.columns()
         ))]);
         self.obj().update_relation(&[
@@ -381,12 +382,6 @@ impl Canvas {
 
     fn columns(&self, grid: &Grid) -> ColumnLayout {
         ColumnLayout::new(grid, &self.widths.borrow())
-    }
-
-    fn fill_down(&self) {
-        self.finish_edit(true);
-        self.run_bulk(Grid::fill_down);
-        self.reveal_cursor();
     }
 
     fn sort_column(&self) {
@@ -475,47 +470,30 @@ impl Canvas {
         snapshot.pop();
 
         let editor = self.editor.borrow();
-        let editing = editor
-            .as_ref()
-            .and_then(|editor| grid.position(editor.cell));
-        let cursor = grid.cursor();
         snapshot.push_clip(&rect(GUTTER, height, area.body_width, area.body_height));
         for &(column, x, width) in &columns {
             for row in rows.clone() {
                 let position = Position { row, column };
                 let y = row_y(height, row, top);
-                let selected = grid.is_selected(position);
-                if selected {
+                if grid.is_selected(position) {
                     snapshot.append_color(&palette.selection, &rect(x, y, width, height));
                 }
-                if editing != Some(position) {
-                    label(
-                        snapshot,
-                        &layout,
-                        if selected {
-                            &palette.selected_text
-                        } else {
-                            &foreground
-                        },
-                        &grid.text(position),
-                        (x, y, width, height),
-                    );
+                if grid.is_pending(grid.cell(position)) {
+                    snapshot.append_color(&palette.pending_fill, &rect(x, y, width, height));
+                    snapshot.append_color(&palette.pending, &rect(x, y, PENDING_BAR, height));
                 }
-                if cursor == Some(position) {
-                    snapshot.append_border(
-                        &gsk::RoundedRect::from_rect(rect(x, y, width, height), 0.0),
-                        &[2.0; 4],
-                        &[palette.selected_text; 4],
-                    );
-                }
+                label(
+                    snapshot,
+                    &layout,
+                    &foreground,
+                    &grid.text(position),
+                    (x, y, width, height),
+                );
             }
             snapshot.append_color(
                 &palette.line,
                 &rules.vertical(x + width, height, area.body_height),
             );
-        }
-        if let Some(editor) = &*editor {
-            self.obj().snapshot_child(&editor.clip, snapshot);
         }
         snapshot.pop();
 
@@ -534,6 +512,31 @@ impl Canvas {
         snapshot.pop();
         snapshot.append_color(&palette.line, &rules.horizontal(height, area.width));
         snapshot.append_color(&palette.line, &rules.vertical(GUTTER, 0, area.height));
+
+        // The cursor covers the lines around its cell, including those beside the headings.
+        snapshot.push_clip(&rect(
+            GUTTER - 1,
+            height - 1,
+            area.body_width + 1,
+            area.body_height + 1,
+        ));
+        let mut cursor = grid.cursor().map(|cursor| self.cell_bounds(cursor));
+        if let Some(editor) = &*editor
+            && let Some(position) = grid.position(editor.cell)
+        {
+            let (x, y, width) = self.editor_bounds(position, area.width);
+            snapshot.append_color(&palette.background, &rect(x, y, width, height));
+            self.obj().snapshot_child(&editor.clip, snapshot);
+            cursor = Some((x, y, width));
+        }
+        if let Some((x, y, width)) = cursor {
+            snapshot.append_border(
+                &gsk::RoundedRect::from_rect(rect(x - 1, y - 1, width + 1, height + 1), 0.0),
+                &[2.0; 4],
+                &[palette.cursor; 4],
+            );
+        }
+        snapshot.pop();
         if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
         }
@@ -621,6 +624,18 @@ impl Canvas {
         let (left, top) = self.offsets();
         let (x, width) = self.columns(&grid).bounds(position.column, left);
         (x, row_y(self.row_height(), position.row, top), width)
+    }
+
+    /// Return the bounds of an editor at `position` in a canvas `canvas_width` pixels wide.
+    ///
+    /// A narrow cell's editor is wider than the cell, and shifts left to stay in view.
+    fn editor_bounds(&self, position: Position, canvas_width: i32) -> (i32, i32, i32) {
+        let (x, y, width) = self.cell_bounds(position);
+        if width >= EDITOR_WIDTH || x >= canvas_width {
+            return (x, y, width.max(EDITOR_WIDTH));
+        }
+        let rightmost = (canvas_width - EDITOR_WIDTH).max(GUTTER);
+        (x.min(rightmost), y, EDITOR_WIDTH)
     }
 }
 

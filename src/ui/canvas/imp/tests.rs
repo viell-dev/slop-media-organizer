@@ -378,17 +378,21 @@ fn display_settings(canvas: &Widget) {
     settings.set_gtk_theme_name(Some("HighContrast"));
     let palette = super::Palette::new(canvas);
     #[expect(deprecated, reason = "verify the GTK 4.14 named theme fallback")]
-    let selected = {
+    let accent = {
         let style = canvas.style_context();
         style
-            .lookup_color("accent_bg_color")
+            .lookup_color("accent_color")
+            .or_else(|| style.lookup_color("accent_bg_color"))
             .or_else(|| style.lookup_color("theme_selected_bg_color"))
     };
-    assert_eq!(Some(palette.selection), selected);
-    assert_ne!(palette.selection, palette.selected_text);
+    assert_eq!(
+        Some(palette.selection),
+        accent.map(|accent| accent.with_alpha(0.25))
+    );
+    assert_ne!(palette.cursor, palette.background);
     assert_ne!(palette.background, palette.line);
     let provider = gtk::CssProvider::new();
-    provider.load_from_string("@define-color accent_bg_color #123456; @define-color accent_fg_color #fedcba; @define-color borders #abcdef;");
+    provider.load_from_string("@define-color accent_color #123456; @define-color warning_color #fedcba; @define-color borders #abcdef;");
     let display = gtk::prelude::WidgetExt::display(canvas);
     gtk::style_context_add_provider_for_display(
         &display,
@@ -396,8 +400,9 @@ fn display_settings(canvas: &Widget) {
         gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
     );
     let palette = super::Palette::new(canvas);
-    assert_eq!(palette.selection, gdk::RGBA::parse("#123456").unwrap());
-    assert_eq!(palette.selected_text, gdk::RGBA::parse("#fedcba").unwrap());
+    let accent = gdk::RGBA::parse("#123456").unwrap();
+    assert_eq!(palette.selection, accent.with_alpha(0.25));
+    assert_eq!(palette.pending, gdk::RGBA::parse("#fedcba").unwrap());
     assert_eq!(palette.line, gdk::RGBA::parse("#abcdef").unwrap());
     gtk::style_context_remove_provider_for_display(&display, &provider);
     settings.set_gtk_theme_name(theme.as_deref());
@@ -446,6 +451,26 @@ fn bulk_actions() {
     assert!(canvas.with_grid(|grid| grid.text(cell(3, 1)) != "Second sentence. Next"));
     canvas.activate_action("grid.redo", None).unwrap();
     assert!(canvas.with_grid(|grid| grid.text(cell(3, 1)) == "Second sentence. Next"));
+
+    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let selected =
+        |canvas: &Widget| canvas.with_grid(|grid| grid.selected_ranges().collect::<Vec<_>>());
+    canvas.activate_action("grid.select-all", None).unwrap();
+    assert_eq!(selected(&canvas), [(cell(0, 0), cell(3, 14))]);
+    canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
+    canvas.activate_action("grid.clear", None).unwrap();
+    assert!(canvas.with_grid(|grid| grid.text(cell(0, 1)).is_empty()));
+    canvas
+        .activate_action("grid.clear-visible-tags", None)
+        .unwrap();
+    assert!(canvas.with_grid(|grid| grid.text(cell(0, 2)).is_empty()));
+    assert!(canvas.with_grid(|grid| !grid.text(cell(1, 2)).is_empty()));
+    while canvas.with_grid(Grid::undo) > 0 {}
+    canvas.activate_action("grid.undo", None).unwrap();
+    assert_eq!(
+        status(),
+        "No unsaved change to undo. Undo Save reverses the last save."
+    );
     window.close();
 }
 
@@ -532,6 +557,8 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
     assert_finished(canvas, cell(0, 2), "BackTab commit");
     assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(0, 1)));
 
+    typing(canvas);
+
     let entry = edit(canvas);
     entry.set_text("Focus leave commit");
     assert!(!editor_key(&entry, Key::Tab, Mod::CONTROL_MASK));
@@ -610,6 +637,35 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
         !fill.gets_focus_on_click(),
         "toolbar clicks must not take focus"
     );
+}
+
+/// Typing opens an empty editor over the cell, which keeps its value until text is entered.
+fn typing(canvas: &Widget) {
+    use gdk::{Key, ModifierType as Mod};
+
+    let before = canvas.imp().grid().borrow().text(cell(0, 1)).into_owned();
+    for start in [Key::x, Key::dead_acute] {
+        key(canvas, start, Mod::empty());
+        let entry = canvas.editor().expect("typing opens the editor");
+        assert_eq!(entry.text(), "");
+        assert!(editor_key(&entry, Key::Down, Mod::empty()));
+        assert_finished(canvas, cell(0, 1), &before);
+        assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(1, 1)));
+        key(canvas, Key::Up, Mod::empty());
+    }
+    assert_eq!(
+        grid_key(canvas, Key::x, Mod::CONTROL_MASK),
+        glib::Propagation::Proceed
+    );
+
+    key(canvas, Key::x, Mod::empty());
+    let entry = canvas.editor().unwrap();
+    entry.set_text("x");
+    entry.set_text("");
+    entry.emit_activate();
+    assert_finished(canvas, cell(0, 1), "");
+    canvas.activate_action("grid.undo", None).unwrap();
+    assert_finished(canvas, cell(0, 1), &before);
 }
 
 fn click_selection(canvas: &Widget) {

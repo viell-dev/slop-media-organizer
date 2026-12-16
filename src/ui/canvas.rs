@@ -1,6 +1,6 @@
 mod imp;
 
-pub(super) use imp::BULK_ACTIONS;
+pub(super) use imp::EDIT_MENU;
 
 use gtk::{glib, prelude::WidgetExt, subclass::prelude::ObjectSubclassIsExt};
 use slop_media_organizer::grid::{Grid, Source};

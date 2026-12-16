@@ -1,3 +1,5 @@
+use std::{cell::Cell, rc::Rc};
+
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{FieldId, Move, Position, Select};
 
@@ -12,7 +14,15 @@ impl Canvas {
             obj,
             #[upgrade_or]
             glib::Propagation::Proceed,
-            move |_, key, _, modifiers| canvas.imp().handle_grid_key(key, modifiers)
+            move |keys, key, _, modifiers| {
+                let imp = canvas.imp();
+                match imp.handle_grid_key(key, modifiers) {
+                    glib::Propagation::Proceed if starts_text(key, modifiers) => {
+                        imp.type_into_cell(keys)
+                    }
+                    handled => handled,
+                }
+            }
         ));
         self.obj().add_controller(keys);
         self.install_pointer();
@@ -97,26 +107,57 @@ impl Canvas {
         self.reveal_cursor();
     }
 
+    /// Edit the text of the cell at the cursor.
     pub(super) fn start_edit(&self) {
+        if let Some(entry) = self.open_editor(true) {
+            entry.select_region(0, -1);
+        }
+    }
+
+    /// Replace the text of the cell at the cursor with what is typed, starting with the key
+    /// press that `keys` is handling.
+    fn type_into_cell(&self, keys: &gtk::EventControllerKey) -> glib::Propagation {
+        if self.editor.borrow().is_some() || self.grid().borrow().cursor().is_none() {
+            return glib::Propagation::Proceed;
+        }
+        // The entry's input method must see the key press to compose a dead key or other input.
+        if let Some(text) = self.open_editor(false).and_then(|entry| entry.delegate())
+            && keys.current_event().is_some()
+        {
+            keys.forward(&text);
+        }
+        glib::Propagation::Stop
+    }
+
+    /// Open a focused editor at the cursor, with the cell's text or empty.
+    fn open_editor(&self, keep_text: bool) -> Option<gtk::Entry> {
         if self.editor.borrow().is_some() {
-            return;
+            return None;
         }
         self.reveal_cursor();
         let grid = self.grid().borrow();
-        let Some(cursor) = grid.cursor() else {
-            return;
-        };
+        let cursor = grid.cursor()?;
         let cell = grid.cell(cursor);
         let obj = self.obj();
         // GTK text cannot hold NUL characters, so such a value cannot be edited faithfully.
         if !grid.editable(cell) || grid.value(cell).contains('\0') {
             obj.error_bell();
-            return;
+            self.report("This cell is read-only");
+            return None;
         }
         let entry = gtk::Entry::builder()
             .has_frame(false)
-            .text(grid.value(cell).as_ref())
+            .css_classes(["grid-editor"])
             .build();
+        if keep_text {
+            entry.set_text(&grid.value(cell));
+        }
+        let changed = Rc::new(Cell::new(false));
+        entry.connect_changed(glib::clone!(
+            #[strong]
+            changed,
+            move |_| changed.set(true)
+        ));
         entry.update_property(&[Property::Label(&format!(
             "{}, row {}",
             grid.title(cell.field),
@@ -183,12 +224,14 @@ impl Canvas {
         clip.append(&entry);
         self.editor.replace(Some(Editor {
             cell,
+            changed,
             entry: entry.clone(),
             clip,
         }));
+        self.report("");
         self.obj().queue_allocate();
         entry.grab_focus();
-        entry.select_region(0, -1);
+        Some(entry)
     }
 
     fn handle_editor_key(&self, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
@@ -205,7 +248,13 @@ impl Canvas {
         ) {
             return Proceed;
         }
-        if let Some(movement) = tab_movement(key, modifiers) {
+        let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
+        let movement = match key {
+            gdk::Key::Up if !shift => Some(Move::Up),
+            gdk::Key::Down if !shift => Some(Move::Down),
+            _ => tab_movement(key, modifiers),
+        };
+        if let Some(movement) = movement {
             self.finish_edit(true);
             self.navigate(movement, Select::Replace);
             Stop
@@ -214,7 +263,7 @@ impl Canvas {
         }
     }
 
-    /// Closes the editor, committing its text when `commit` is true.
+    /// Closes the editor, committing changed text when `commit` is true.
     ///
     /// Focus returns to the grid when the editor held it, or when nothing in the window has focus,
     /// so keyboard navigation keeps working on every close path. Focus that already moved to
@@ -223,10 +272,16 @@ impl Canvas {
         if commit {
             self.obj().emit_by_name::<()>("commit-form", &[]);
         }
-        let Some(Editor { cell, entry, clip }) = self.editor.take() else {
+        let Some(Editor {
+            cell,
+            changed,
+            entry,
+            clip,
+        }) = self.editor.take()
+        else {
             return;
         };
-        if commit {
+        if commit && changed.get() {
             self.grid_mut().edit(cell, &entry.text());
         }
         let editor_had_focus = self
@@ -350,6 +405,15 @@ impl Canvas {
         let (column, start, width) = self.hit_column(x)?;
         (x >= start + width - 6).then(|| (self.grid().borrow().field(column), width))
     }
+}
+
+/// Whether a key press in the grid begins text that replaces the cell's value.
+fn starts_text(key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
+    use gdk::ModifierType as Mod;
+
+    let composes = key == gdk::Key::Multi_key || key.name().is_some_and(|n| n.starts_with("dead_"));
+    !modifiers.intersects(Mod::CONTROL_MASK | Mod::ALT_MASK | Mod::SUPER_MASK)
+        && (composes || key.to_unicode().is_some_and(|letter| !letter.is_control()))
 }
 
 fn tab_movement(key: gdk::Key, modifiers: gdk::ModifierType) -> Option<Move> {

@@ -303,6 +303,12 @@ impl Grid {
         self.edits.len()
     }
 
+    /// Return whether a cell has an edit that has not been saved.
+    #[must_use]
+    pub fn is_pending(&self, cell: CellId) -> bool {
+        self.edits.get(cell).is_some()
+    }
+
     /// Select a cell or extend the active range to it.
     pub fn select(&mut self, position: Position, how: Select) {
         self.selection.select(position, how, self.size());
@@ -318,6 +324,12 @@ impl Grid {
     /// Select the whole column at a position.
     pub fn select_column_at(&mut self, position: Position, how: Select) {
         self.selection.select_columns(position, how, self.size());
+        self.selection_revision = self.selection_revision.wrapping_add(1);
+    }
+
+    /// Select every cell, leaving the cursor in place.
+    pub fn select_all(&mut self) {
+        self.selection.select_all(self.size());
         self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
@@ -355,6 +367,8 @@ impl Grid {
 
     /// Copy the top row of the active range down, field by field, skipping read-only cells.
     ///
+    /// A range with a single row fills every row below it.
+    ///
     /// A column whose top cell is read-only is skipped entirely: its text may stand for a value
     /// that is missing, such as a file that has not loaded, rather than an empty one.
     ///
@@ -363,7 +377,10 @@ impl Grid {
         let Some(range) = self.active_range() else {
             return 0;
         };
-        let (first, last) = range.bounds(self.size());
+        let (first, mut last) = range.bounds(self.size());
+        if first.row == last.row {
+            last.row = self.rows() - 1;
+        }
         let mut command = Command::new();
         for column in first.column..=last.column {
             let source = self.cell(Position {

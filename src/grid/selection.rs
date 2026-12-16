@@ -219,6 +219,19 @@ impl Selection {
         focus.active = Range::between(focus.anchor, cursor, extent);
     }
 
+    /// Select every cell as one range from the first cell, leaving the cursor in place.
+    pub fn select_all(&mut self, size: Size) {
+        if let Some(focus) = &mut self.focus {
+            focus.anchor = Position::default();
+            let last = size.clamp(Position {
+                row: u32::MAX,
+                column: usize::MAX,
+            });
+            focus.active = Range::between(focus.anchor, last, Extent::Cells);
+            focus.extra.clear();
+        }
+    }
+
     /// Move the cursor, clamping to the grid on every edge.
     pub fn navigate(&mut self, movement: Move, how: Select, size: Size) {
         let Some(Position {

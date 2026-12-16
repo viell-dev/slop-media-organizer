@@ -138,48 +138,48 @@ pub(crate) fn build(grid: Grid) -> View {
     controls.set_margin_start(6);
     controls.set_margin_end(6);
     let actions = gio::SimpleActionGroup::new();
+    // The toolbar is a sibling of the canvas, so forward its actions to the widget.
+    let forward = |name: &str| {
+        let action_name = format!("grid.{name}");
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(glib::clone!(
+            #[weak]
+            canvas,
+            #[strong]
+            action_name,
+            move |_, _| canvas
+                .activate_action(&action_name, None)
+                .expect("toolbar action is installed on the canvas")
+        ));
+        actions.add_action(&action);
+        action_name
+    };
     for (label, name) in [
         ("Fill Down", "fill-down"),
         ("Sort Column", "sort-column"),
         ("Move Column Left", "move-column-left"),
         ("Move Column Right", "move-column-right"),
     ] {
-        let action_name = format!("grid.{name}");
         controls.append(
             &gtk::Button::builder()
                 .label(label)
-                .action_name(&action_name)
+                .action_name(forward(name))
                 // Clicking a toolbar button keeps keyboard focus in the grid.
                 .focus_on_click(false)
                 .build(),
         );
-
-        // The toolbar is a sibling of the canvas, so forward its actions to the widget.
-        let action = gio::SimpleAction::new(name, None);
-        action.connect_activate(glib::clone!(
-            #[weak]
-            canvas,
-            move |_, _| {
-                canvas
-                    .activate_action(&action_name, None)
-                    .expect("toolbar action is installed on the canvas");
-            }
-        ));
-        actions.add_action(&action);
     }
     let edit_menu = gio::Menu::new();
-    for (label, name) in canvas::BULK_ACTIONS {
-        let action_name = format!("grid.{name}");
-        edit_menu.append(Some(label), Some(&action_name));
-        let action = gio::SimpleAction::new(name, None);
-        action.connect_activate(glib::clone!(
-            #[weak]
-            canvas,
-            move |_, _| canvas
-                .activate_action(&action_name, None)
-                .expect("bulk action is installed")
-        ));
-        actions.add_action(&action);
+    for group in canvas::EDIT_MENU {
+        let section = gio::Menu::new();
+        for command in group {
+            let item = gio::MenuItem::new(Some(command.label), Some(&forward(command.name)));
+            if let Some(key) = command.keys.first() {
+                item.set_attribute_value("accel", Some(&key.to_variant()));
+            }
+            section.append_item(&item);
+        }
+        edit_menu.append_section(None, &section);
     }
     controls.append(
         &gtk::MenuButton::builder()

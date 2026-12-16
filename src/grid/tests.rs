@@ -499,6 +499,74 @@ fn clipboard_round_trip_preserves_delimiters_and_clips_at_grid_edges() {
 }
 
 #[test]
+fn fill_down_from_one_row_fills_every_row_below_it() {
+    let mut grid = table(&[&["a", "1"], &["b", "2"], &["c", "3"], &["d", "4"]]);
+    grid.sort_by_column(0);
+    grid.sort_by_column(0);
+    grid.select(at(1, 0), Select::Replace);
+    assert_eq!(grid.fill_down(), 2);
+    assert_eq!(column(&grid, 0), ["d", "c", "c", "c"]);
+    assert_eq!(column(&grid, 1), ["4", "3", "2", "1"]);
+    grid.select(at(1, 1), Select::Extend);
+    assert_eq!(
+        grid.fill_down(),
+        2,
+        "one row of a wider range fills down too"
+    );
+    assert_eq!(column(&grid, 1), ["4", "3", "3", "3"]);
+    grid.select(at(3, 0), Select::Replace);
+    assert_eq!(grid.fill_down(), 0, "nothing is below the last row");
+}
+
+#[test]
+fn select_all_keeps_the_cursor_and_shrinks_again_on_extend() {
+    let mut grid = synthetic(6);
+    grid.select(at(5, 5), Select::Replace);
+    grid.select(at(2, 3), Select::Add);
+    grid.select_all();
+    assert_eq!(grid.cursor(), Some(at(2, 3)));
+    assert_eq!(
+        grid.selected_ranges().collect::<Vec<_>>(),
+        [(at(0, 0), at(5, 14))]
+    );
+    grid.navigate(Move::Down, Select::Extend);
+    assert_eq!(
+        grid.selected_ranges().collect::<Vec<_>>(),
+        [(at(0, 0), at(3, 3))]
+    );
+
+    let mut empty = synthetic(0);
+    empty.select_all();
+    assert_eq!(empty.cursor(), None);
+}
+
+#[test]
+fn clearing_visible_tags_keeps_hidden_fields_and_other_rows() {
+    let mut grid = synthetic(4);
+    let hidden = CellId {
+        record: RecordId(1),
+        field: FieldId(2),
+    };
+    let artist = grid.value(hidden).into_owned();
+    assert_ne!(artist, "");
+    grid.set_column_layout([(FieldId(2), false)]);
+    grid.select(at(1, 0), Select::Replace);
+    grid.select(at(3, 5), Select::Add);
+    assert!(!grid.is_pending(grid.cell(at(1, 1))));
+    let changed = grid.clear_visible_tags();
+    assert_eq!(changed, grid.pending_edits());
+    for (cell, value) in grid.changes() {
+        assert!([1, 3].contains(&cell.record.0) && (1..=10).contains(&cell.field.0));
+        assert_eq!(value, "");
+    }
+    assert!(grid.is_pending(grid.cell(at(1, 1))));
+    assert_eq!(grid.value(hidden), artist);
+    assert_eq!(grid.text(at(1, 0)), "track-000002.flac");
+    assert_eq!(grid.undo(), changed, "one command");
+    assert_eq!(grid.pending_edits(), 0);
+}
+
+#[test]
 fn fill_down_and_typing_are_separate_undo_steps() {
     let mut grid = table(&[&["a"], &["b"], &["c"]]);
     grid.edit(grid.cell(at(0, 0)), "typed");
