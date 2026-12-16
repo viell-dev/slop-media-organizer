@@ -7,7 +7,6 @@
 mod load;
 pub mod names;
 mod records;
-pub mod rename;
 mod scan;
 
 pub use self::{

@@ -104,12 +104,6 @@ impl Change {
         self.file_id
     }
 
-    /// Whether the job needs a tag rewrite in addition to any rename.
-    #[must_use]
-    pub fn has_edits(&self) -> bool {
-        !self.edits.is_empty()
-    }
-
     /// Whether to warn about ID3 frame conversion before starting the batch.
     #[must_use]
     pub fn is_id3(&self) -> bool {
@@ -138,7 +132,7 @@ impl Change {
         writer: impl FnOnce(&Path, Native, &Fields) -> super::Result<()>,
     ) -> Result<(Metadata, Option<Self>), Error> {
         let target = path.canonicalize()?;
-        // Rename only requires directory access. Require write access to the original too.
+        // Replacement only requires directory access. Require write access to the original too.
         let source = File::options()
             .read(true)
             .write(true)

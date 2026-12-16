@@ -198,11 +198,7 @@ impl Grid {
         convert: impl Fn(&str) -> Option<String>,
     ) -> usize {
         self.transform(whole_grid, |grid, _, cell| {
-            let value = grid.value(cell);
-            let (prefix, suffix) = value.split_at(grid.source.transform_len(cell.field, &value));
-            let mut result = convert(prefix)?;
-            result.push_str(suffix);
-            Some(Rc::from(result))
+            convert(&grid.value(cell)).map(Rc::from)
         })
     }
 

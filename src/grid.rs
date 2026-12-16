@@ -72,18 +72,8 @@ pub trait Source: Any {
         false
     }
 
-    /// Length in bytes of the prefix to transform, ending at a character boundary.
-    fn transform_len(&self, _field: FieldId, value: &str) -> usize {
-        value.len()
-    }
-
     /// React to an edit or history replay. Return any additional field changed.
     fn edited(&mut self, _record: RecordId) -> Option<FieldId> {
-        None
-    }
-
-    /// Explain why a proposed value is invalid.
-    fn invalid_value(&self, _cell: CellId, _value: &str) -> Option<&'static str> {
         None
     }
 
@@ -124,7 +114,6 @@ pub struct Grid {
     edits: Edits,
     selection: Selection,
     selection_revision: u64,
-    rejected: usize,
     undo: Vec<Command>,
     redo: Vec<Command>,
     /// Cells whose edits became source values, to drop from the history before its next use.
@@ -147,7 +136,6 @@ impl Grid {
             edits: Edits::default(),
             selection: Selection::default(),
             selection_revision: 0,
-            rejected: 0,
             undo: Vec::new(),
             redo: Vec::new(),
             settled: HashSet::new(),
@@ -354,15 +342,9 @@ impl Grid {
         )
     }
 
-    /// Explain a value rejected by the source.
-    #[must_use]
-    pub fn invalid_value(&self, cell: CellId, value: &str) -> Option<&'static str> {
-        self.source.invalid_value(cell, value)
-    }
-
     /// Replace the text of a valid cell, returning whether the cell accepted the edit.
     pub fn edit(&mut self, cell: CellId, value: &str) -> bool {
-        if !self.editable(cell) || self.invalid_value(cell, value).is_some() {
+        if !self.editable(cell) {
             return false;
         }
         let mut command = Command::new();
@@ -532,19 +514,8 @@ impl Grid {
         }
     }
 
-    /// Running count of invalid proposals skipped by bulk commands. Compare
-    /// before and after a command to exclude earlier skips and read-only cells.
-    #[must_use]
-    pub fn rejected(&self) -> usize {
-        self.rejected
-    }
-
     fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
         if self.editable(cell) && *value != *self.value(cell) {
-            if self.invalid_value(cell, &value).is_some() {
-                self.rejected = self.rejected.wrapping_add(1);
-                return;
-            }
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }

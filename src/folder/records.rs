@@ -214,13 +214,6 @@ impl Records {
         self.skipped = skipped;
     }
 
-    /// Refresh the relative path after a successful same-folder rename.
-    pub fn renamed(&mut self, record: RecordId, path: &Path) {
-        if let Some(name) = path.file_name() {
-            self.entries[record.0 as usize].path.set_file_name(name);
-        }
-    }
-
     /// Report a save or undo, refreshing the row only on success.
     pub fn saved(&mut self, record: RecordId, status: String, data: Option<Metadata>) {
         self.skipped.remove(&record);
@@ -344,34 +337,7 @@ impl Source for Records {
             .map(|_| field_id(Column::Status))
     }
 
-    fn transform_len(&self, field: FieldId, value: &str) -> usize {
-        if COLUMNS[field.0] == Column::FileName {
-            value.rsplit_once('.').map_or(0, |(stem, _)| stem.len())
-        } else {
-            value.len()
-        }
-    }
-
-    fn invalid_value(&self, cell: CellId, value: &str) -> Option<&'static str> {
-        if COLUMNS[cell.field.0] != Column::FileName {
-            return None;
-        }
-        let path = &self.entries[cell.record.0 as usize].path;
-        let Some(ext) = path.extension() else {
-            return Some("File has no extension");
-        };
-        if path.file_name() == Some(value.as_ref()) {
-            return None;
-        }
-        validate_name(value, ext).err()
-    }
-
     fn editable(&self, cell: CellId) -> bool {
-        if COLUMNS[cell.field.0] == Column::FileName {
-            let entry = &self.entries[cell.record.0 as usize];
-            return matches!(entry.state, State::Loaded(_))
-                && entry.path.file_name().and_then(|n| n.to_str()).is_some();
-        }
         let Column::Tag(field) = COLUMNS[cell.field.0] else {
             return false;
         };
@@ -385,32 +351,6 @@ impl Source for Records {
                 })
         )
     }
-}
-
-pub(crate) fn forbidden(c: char) -> bool {
-    c.is_control() || r#"/\:*?"<>|"#.contains(c)
-}
-
-fn validate_name(name: &str, ext: &std::ffi::OsStr) -> Result<(), &'static str> {
-    if name.is_empty() || name.starts_with('.') {
-        return Err("Enter a nonempty file name that does not start with a dot");
-    }
-    if name.len() > 255 {
-        return Err("File name exceeds 255 bytes");
-    }
-    if name.chars().any(forbidden) {
-        return Err(r#"File names cannot contain controls or / \ : * ? " < > |"#);
-    }
-    if Path::new(name).extension() != Some(ext) {
-        return Err("Keep the original file extension, including its case");
-    }
-    if Path::new(name)
-        .file_stem()
-        .is_some_and(|s| s.to_str().is_some_and(|stem| stem.ends_with(['.', ' '])))
-    {
-        return Err("Remove trailing dots or spaces before the extension");
-    }
-    Ok(())
 }
 
 fn tag_title(field: Field) -> &'static str {
@@ -528,19 +468,4 @@ fn cell_values_follow_the_selected_tag() {
         assert_eq!(cell_values(tag, field, ""), Vec::<String>::new());
     }
     assert_eq!(cell_values(Vorbis, Artist, "A; "), ["A", ""]);
-}
-
-#[test]
-fn portable_names() {
-    let check = |s: &str| validate_name(s, "flac".as_ref());
-    for name in [
-        "", ".", "..", ".flac", "a.mp3", "a.FLAC", "a .flac", "a..flac", "a.flac ", "a.flac.",
-    ] {
-        assert!(check(name).is_err(), "{name}");
-    }
-    for c in "/\\:*?\"<>|\0\n\u{7f}".chars() {
-        assert!(check(&format!("a{c}b.flac")).is_err());
-    }
-    assert!(check(&format!("{}.flac", "é".repeat(125))).is_ok());
-    assert!(check(&format!("{}a.flac", "é".repeat(125))).is_err());
 }

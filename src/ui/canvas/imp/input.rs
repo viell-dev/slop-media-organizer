@@ -227,12 +227,7 @@ impl Canvas {
             return;
         };
         if commit {
-            let value = entry.text();
-            if let Some(reason) = self.grid().borrow().invalid_value(cell, &value) {
-                self.report(reason);
-            } else {
-                self.grid_mut().edit(cell, &value);
-            }
+            self.grid_mut().edit(cell, &entry.text());
         }
         let editor_had_focus = self
             .obj()
