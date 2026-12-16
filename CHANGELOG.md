@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- Editing file names and building them from tags. Renaming files will return as its
+  own feature. **Tags from File Name** still reads tags from names.
+
 ## [0.1.0-alpha.1] - 2026-12-13
 
 The first test build of the tag editor, for x86-64 Linux with GTK 4.14 or newer and

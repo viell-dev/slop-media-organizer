@@ -17,37 +17,16 @@ use slop_media_organizer::{
 
 use super::{Browser, DELIVERY_INTERVAL};
 
-mod rename;
-
 const BATCH_SIZE: usize = 128;
-
-#[derive(Default)]
-struct Pending {
-    edits: Fields,
-    target: Option<PathBuf>,
-}
 
 struct WrittenTags {
     data: Metadata,
     irreversible: bool,
 }
 
-enum ResultKind {
-    Failed(String),
-    Tags(WrittenTags),
-    Renamed {
-        path: PathBuf,
-        tags: Option<WrittenTags>,
-    },
-    Partial {
-        tags: WrittenTags,
-        error: String,
-    },
-}
-
 struct Outcome {
     record: RecordId,
-    result: ResultKind,
+    result: Result<WrittenTags, String>,
     // Save builds the inverse of completed work. Undo keeps only work still to retry.
     next: Option<Job>,
 }
@@ -56,7 +35,6 @@ pub(super) struct Job {
     record: RecordId,
     path: PathBuf,
     change: Change,
-    target: Option<PathBuf>,
 }
 
 impl Browser {
@@ -107,20 +85,16 @@ impl Browser {
             let Some(records) = grid.source::<Records>() else {
                 return Vec::new();
             };
-            let mut rows = BTreeMap::<RecordId, Pending>::new();
+            let mut rows = BTreeMap::<RecordId, Fields>::new();
             for (cell, text) in grid.changes() {
-                let row = rows.entry(cell.record).or_default();
-                if COLUMNS[cell.field.0] == Column::FileName {
-                    row.target = Some(records.path(cell.record).with_file_name(text));
-                } else if let Column::Tag(field) = COLUMNS[cell.field.0] {
+                if let Column::Tag(field) = COLUMNS[cell.field.0] {
                     let tag = records.metadata(cell.record).expect("editable record").tag;
                     let values = cell_values(tag, field, text);
-                    row.edits.insert(field, values);
+                    rows.entry(cell.record).or_default().insert(field, values);
                 }
             }
             rows.into_iter()
-                .map(|(record, Pending { edits, target })| Job {
-                    target,
+                .map(|(record, edits)| Job {
                     record,
                     path: records.path(record),
                     change: Change::new(records.metadata(record).expect("editable record"), edits),
@@ -197,10 +171,7 @@ impl Browser {
         content.set_sensitive(false);
         let browser = Rc::clone(self);
         glib::spawn_future_local(async move {
-            if jobs
-                .iter()
-                .any(|job| job.change.has_edits() && job.change.is_id3())
-            {
+            if jobs.iter().any(|job| job.change.is_id3()) {
                 let dialog = gtk::AlertDialog::builder()
                     .modal(true)
                     .message("Rewrite ID3 tags?")
@@ -248,8 +219,7 @@ impl Browser {
         let mut next = Vec::new();
         let mut done = missing;
         let mut failed = missing;
-        let mut irreversible = 0;
-        let mut partial = 0;
+        let mut unrecoverable = 0;
         let mut wrote = false;
         let verb = if undo { "Undoing" } else { "Saving" };
         let success = if undo { "Restored" } else { "Saved" };
@@ -273,37 +243,25 @@ impl Browser {
                 done += 1;
                 next.extend(follow_up);
                 let mut message = success.to_owned();
-                let mut renamed = None;
-                let tags = match result {
-                    ResultKind::Failed(error) => {
+                let data = match result {
+                    Ok(WrittenTags { data, irreversible }) => {
+                        wrote = true;
+                        if irreversible {
+                            unrecoverable += 1;
+                            message
+                                .push_str(". Undo Save cannot restore this file's previous values");
+                        }
+                        Some(data)
+                    }
+                    Err(error) => {
                         failed += 1;
                         message = format!("{verb} failed: {error}");
                         None
                     }
-                    ResultKind::Partial { tags, error } => {
-                        partial += 1;
-                        let action = if undo { "restored" } else { "saved" };
-                        message = format!("Tags {action}. Rename failed: {error}");
-                        Some(tags)
-                    }
-                    ResultKind::Tags(tags) => Some(tags),
-                    ResultKind::Renamed { path, tags } => {
-                        renamed = Some(path);
-                        tags
-                    }
                 };
-                let refresh = tags.is_some() || renamed.is_some();
-                wrote |= refresh;
-                if tags.as_ref().is_some_and(|tags| tags.irreversible) {
-                    irreversible += 1;
-                    message.push_str(". Undo Save cannot restore this file's previous values");
-                }
-                let data = tags.map(|tags| tags.data);
+                let refresh = data.is_some();
                 self.canvas.with_grid(|grid| {
                     grid.update_source(|records: &mut Records| {
-                        if let Some(path) = renamed {
-                            records.renamed(record, &path);
-                        }
                         records.saved(record, message, data);
                     });
                     if refresh {
@@ -314,7 +272,7 @@ impl Browser {
             self.canvas.queue_draw();
         }
         let interrupted = worker.await.is_err() || done != total;
-        let succeeded = done - failed - partial;
+        let succeeded = done - failed;
         {
             let mut state = self.state.borrow_mut();
             if undo {
@@ -324,20 +282,13 @@ impl Browser {
             }
             state.saving = false;
         }
-        let mut summary = if partial == 0 {
-            format!("{success} {succeeded} of {total} · {failed} failed")
-        } else {
-            let action = if undo { "restored" } else { "saved" };
-            format!(
-                "{succeeded} fully {action} · {partial} partial (tags {action}, rename failed) · {failed} failed"
-            )
-        };
-        append_limits(&mut summary, missing, irreversible, interrupted);
+        let mut summary = format!("{success} {succeeded} of {total} · {failed} failed");
+        append_limits(&mut summary, missing, unrecoverable, interrupted);
         self.status.set_text(&summary);
     }
 }
 
-fn append_limits(summary: &mut String, missing: usize, irreversible: usize, interrupted: bool) {
+fn append_limits(summary: &mut String, missing: usize, unrecoverable: usize, interrupted: bool) {
     if missing > 0 {
         let files = super::count(
             missing,
@@ -346,128 +297,51 @@ fn append_limits(summary: &mut String, missing: usize, irreversible: usize, inte
         );
         let _ = write!(summary, " · Reopen the folder for {files}");
     }
-    if irreversible > 0 {
-        let _ = write!(summary, " · {irreversible} cannot be undone");
+    if unrecoverable > 0 {
+        let _ = write!(summary, " · {unrecoverable} cannot be undone");
     }
     if interrupted {
         summary.push_str(" · Worker stopped early. Reopen the folder to check files");
     }
 }
+
 fn write_jobs(jobs: Vec<Job>, undo: bool, sender: &mpsc::SyncSender<Outcome>) {
     let mut counts = HashMap::new();
     for job in &jobs {
         *counts.entry(job.change.file_id()).or_insert(0usize) += 1;
     }
-    let conflicts = rename::conflicts(&jobs);
     for job in jobs {
         let duplicate = counts[&job.change.file_id()] > 1;
-        let conflict = conflicts.contains(&job.record);
-        if sender
-            .send(write_job(job, undo, duplicate, conflict))
-            .is_err()
-        {
+        if sender.send(write_job(job, undo, duplicate)).is_err() {
             break;
         }
     }
 }
 
-fn write_job(job: Job, undo: bool, duplicate: bool, conflict: bool) -> Outcome {
+fn write_job(job: Job, undo: bool, duplicate: bool) -> Outcome {
     let record = job.record;
-    let failed = |job, error| Outcome {
-        record,
-        result: ResultKind::Failed(error),
-        next: undo.then_some(job),
-    };
-    if duplicate {
-        return failed(
-            job,
-            "Multiple edited rows point to this file. Edit only one".into(),
-        );
-    }
-    let (tags, inverse) = if job.change.has_edits() {
-        let result = std::panic::catch_unwind(|| job.change.save(&job.path))
+    let result = if duplicate {
+        Err("Multiple edited rows point to this file. Edit only one".into())
+    } else {
+        std::panic::catch_unwind(|| job.change.save(&job.path))
             .map_err(|_| "Metadata writer panicked".to_owned())
-            .and_then(|result| result.map_err(|error| error.to_string()));
-        match result {
-            Err(error) => return failed(job, error),
-            Ok((data, previous)) => (
-                Some(WrittenTags {
-                    data,
-                    irreversible: !undo && previous.is_none(),
-                }),
-                previous,
-            ),
-        }
-    } else {
-        (None, None)
+            .and_then(|result| result.map_err(|error| error.to_string()))
     };
-    let undo_tags = |path, inverse: Option<Change>| {
-        inverse.map(|change| Job {
+    match result {
+        Err(error) => Outcome {
             record,
-            path,
-            change,
-            target: None,
-        })
-    };
-    let Some(target) = &job.target else {
-        return Outcome {
-            record,
-            result: ResultKind::Tags(tags.expect("a job changes tags or name")),
-            next: if undo {
-                None
-            } else {
-                undo_tags(job.path, inverse)
-            },
-        };
-    };
-    // Tag replacement creates a new inode. A retry must use it without rewriting tags.
-    let id = tags
-        .as_ref()
-        .map_or_else(|| job.change.file_id(), |tags| tags.data.file_id);
-    let result = if conflict {
-        Err("Conflicting names in this batch".into())
-    } else {
-        slop_media_organizer::folder::rename::move_file(&job.path, target, id)
-            .map_err(|e| e.to_string())
-    };
-    if let Err(error) = result {
-        let Some(tags) = tags else {
-            return failed(job, error);
-        };
-        let next = if undo {
-            Some(Job {
-                change: Change::new(&tags.data, Fields::new()),
-                ..job
-            })
-        } else {
-            undo_tags(job.path, inverse)
-        };
-        return Outcome {
-            record,
-            result: ResultKind::Partial { tags, error },
-            next,
-        };
-    }
-    // An inverse starts at the new name and restores the old one, even if the
-    // previous tags cannot be restored.
-    let next = (!undo).then(|| Job {
-        record,
-        path: target.clone(),
-        target: Some(job.path),
-        change: inverse.unwrap_or_else(|| match &tags {
-            Some(tags) => Change::new(&tags.data, Fields::new()),
-            None => job.change,
-        }),
-    });
-    Outcome {
-        record,
-        result: ResultKind::Renamed {
-            path: target.clone(),
-            tags,
+            result: Err(error),
+            next: undo.then_some(job),
         },
-        next,
+        Ok((data, inverse)) => Outcome {
+            record,
+            result: Ok(WrittenTags {
+                data,
+                irreversible: !undo && inverse.is_none(),
+            }),
+            next: inverse
+                .filter(|_| !undo)
+                .map(|change| Job { change, ..job }),
+        },
     }
 }
-
-#[cfg(test)]
-mod tests;

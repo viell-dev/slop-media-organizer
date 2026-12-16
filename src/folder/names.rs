@@ -1,18 +1,13 @@
-//! Convert selected file names and tags using the current grid values.
-use super::{
-    COLUMNS, Column, Records,
-    records::{field_id, forbidden},
-};
+//! Read tag values from the names of selected files.
+use super::{Column, Records, records::field_id};
 use crate::{
-    grid::{CellId, FieldId, Grid},
+    grid::{FieldId, Grid},
     tags::Field,
 };
 use regex::Regex;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt,
-    num::NonZeroUsize,
-    path::Path,
     rc::Rc,
 };
 
@@ -34,13 +29,9 @@ pub enum PatternError {
     Unclosed,
     /// No field supplied.
     Empty,
-    /// Padding requested outside numeric template fields.
-    Padding,
-    /// Invalid minimum digit count.
-    Width,
     /// Unknown field name.
     Unknown(String),
-    /// Duplicate field in an import pattern.
+    /// Duplicate field.
     Duplicate(String),
     /// The generated matcher could not be compiled.
     Matcher(regex::Error),
@@ -56,20 +47,18 @@ impl fmt::Display for PatternError {
                 f.write_str("Close each placeholder with % or use %% for a literal percent")
             }
             Self::Empty => f.write_str("Include at least one field placeholder"),
-            Self::Padding => {
-                f.write_str("Padding is only available for number fields in file name templates")
-            }
-            Self::Width => f.write_str("Use a width from 1 to 20"),
             Self::Unknown(key) => write!(f, "Unknown placeholder %{key}%"),
-            Self::Duplicate(key) => write!(f, "Use %{key}% only once when matching names"),
+            Self::Duplicate(key) => write!(f, "Use %{key}% only once"),
             Self::Matcher(error) => error.fmt(f),
         }
     }
 }
 
-enum Part<'a> {
-    Text(&'a str),
-    Value(FieldId, Option<NonZeroUsize>),
+/// A pattern such as `%track% - %title%`, matched against a whole name.
+struct Pattern {
+    matcher: Regex,
+    /// The field of each capture group, in order.
+    fields: Vec<Field>,
 }
 
 fn placeholder(key: &str) -> Option<Field> {
@@ -95,224 +84,123 @@ fn placeholder(key: &str) -> Option<Field> {
     })
 }
 
-fn parse(mut pattern: &str, importing: bool) -> Result<Vec<Part<'_>>, PatternError> {
-    let mut parts = Vec::new();
-    let mut fields = Vec::new();
-    while let Some((text, rest)) = pattern.split_once('%') {
-        parts.push(Part::Text(text));
-        let (key, rest) = rest.split_once('%').ok_or(PatternError::Unclosed)?;
-        pattern = rest;
-        if key.is_empty() {
-            parts.push(Part::Text("%"));
-            continue;
-        }
-        let (key, width) = if let Some((key, width)) = key.split_once(':') {
-            if importing || !matches!(key, "track" | "disc" | "tracktotal" | "disctotal") {
-                return Err(PatternError::Padding);
+impl Pattern {
+    fn parse(mut pattern: &str) -> Result<Self, PatternError> {
+        let mut fields = Vec::new();
+        let mut expression = String::from(r"(?s)\A");
+        while let Some((text, rest)) = pattern.split_once('%') {
+            expression.push_str(&regex::escape(text));
+            let (key, rest) = rest.split_once('%').ok_or(PatternError::Unclosed)?;
+            pattern = rest;
+            if key.is_empty() {
+                expression.push('%');
+                continue;
             }
-            (
-                key,
-                Some(
-                    width
-                        .parse::<NonZeroUsize>()
-                        .ok()
-                        .filter(|n| n.get() <= 20)
-                        .ok_or(PatternError::Width)?,
-                ),
-            )
-        } else {
-            (key, None)
-        };
-        let field = placeholder(key).ok_or_else(|| PatternError::Unknown(key.into()))?;
-        if importing && fields.contains(&field) {
-            return Err(PatternError::Duplicate(key.into()));
-        }
-        fields.push(field);
-        parts.push(Part::Value(field_id(Column::Tag(field)), width));
-    }
-    if fields.is_empty() {
-        return Err(PatternError::Empty);
-    }
-    parts.push(Part::Text(pattern));
-    Ok(parts)
-}
-
-fn matcher(parts: &[Part]) -> Result<Regex, PatternError> {
-    let mut expression = String::from(r"(?s)\A");
-    for part in parts {
-        match part {
-            Part::Value(..) => expression.push_str("(.+?)"),
-            Part::Text(text) => expression.push_str(&regex::escape(text)),
-        }
-    }
-    expression.push_str(r"\z");
-    Regex::new(&expression).map_err(PatternError::Matcher)
-}
-
-fn expand<'a>(
-    parts: &[Part],
-    value: impl Fn(FieldId) -> std::borrow::Cow<'a, str>,
-) -> Option<String> {
-    let mut populated = false;
-    let mut name = String::new();
-    for part in parts {
-        match part {
-            Part::Text(text) => name.push_str(text),
-            Part::Value(field, width) => {
-                let text = value(*field);
-                if text.is_empty() {
-                    continue;
-                }
-                populated = true;
-                if let Some(width) = width
-                    && text.bytes().all(|b| b.is_ascii_digit())
-                {
-                    name.extend(std::iter::repeat_n(
-                        '0',
-                        width.get().saturating_sub(text.len()),
-                    ));
-                }
-                name.push_str(&text);
+            let field = placeholder(key).ok_or_else(|| PatternError::Unknown(key.into()))?;
+            if fields.contains(&field) {
+                return Err(PatternError::Duplicate(key.into()));
             }
+            fields.push(field);
+            expression.push_str("(.+?)");
         }
+        if fields.is_empty() {
+            return Err(PatternError::Empty);
+        }
+        expression.push_str(&regex::escape(pattern));
+        expression.push_str(r"\z");
+        let matcher = Regex::new(&expression).map_err(PatternError::Matcher)?;
+        Ok(Self { matcher, fields })
     }
-    if !populated {
-        return None;
+
+    /// The value of each field, or `None` if the name does not match.
+    fn values(&self, name: &str) -> Option<impl Iterator<Item = (FieldId, Rc<str>)>> {
+        let captures = self.matcher.captures(name)?;
+        Some(self.fields.iter().enumerate().map(move |(i, &field)| {
+            let value = strip_zeros(field, &captures[i + 1]);
+            (field_id(Column::Tag(field)), Rc::from(value))
+        }))
     }
-    let end = name.trim_end_matches(['.', ' ']).len();
-    name.replace_range(end.., &"_".repeat(name.len() - end));
-    Some(name.replace(forbidden, "_"))
 }
 
-type Values = BTreeMap<FieldId, Rc<str>>;
+/// Drop the leading zeros of a track or disc number, keeping one digit.
+fn strip_zeros(field: Field, value: &str) -> &str {
+    let number = matches!(
+        field,
+        Field::TrackNumber | Field::TrackTotal | Field::DiscNumber | Field::DiscTotal
+    );
+    if !number || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value;
+    }
+    match value.trim_start_matches('0') {
+        "" => "0",
+        digits => digits,
+    }
+}
 
-/// Extract tags from the whole stem of each selected file.
+/// Set tags from the name of each selected file, without its extension.
 ///
 /// # Errors
-/// Returns a pattern error for invalid matchers or a grid without file records.
+/// Returns a pattern error for invalid patterns or a grid without file records.
 pub fn tags_from_file_name(grid: &mut Grid, pattern: &str) -> Result<Conversion, PatternError> {
-    let parts = parse(pattern, true)?;
-    let regex = matcher(&parts)?;
-    convert(grid, |_, _, path, values| {
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        let captures = regex
-            .captures(stem)
-            .ok_or("File name did not match pattern")?;
-        import_fields(&parts, &captures, values);
-        Ok(())
-    })
-}
-
-/// Build file names from the current tag cells of selected records.
-///
-/// # Errors
-/// Returns a pattern error for invalid templates or a grid without file records.
-pub fn file_name_from_tags(grid: &mut Grid, pattern: &str) -> Result<Conversion, PatternError> {
-    let parts = parse(pattern, false)?;
-    convert(grid, |grid, name, path, values| {
-        let stem = expand(&parts, |field| grid.value(CellId { field, ..name }))
-            .ok_or("All template fields are empty")?;
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .ok_or("File has no extension")?;
-        let target = format!("{stem}.{ext}");
-        if let Some(reason) = grid.invalid_value(name, &target) {
-            return Err(reason);
-        }
-        values.insert(name.field, Rc::from(target));
-        Ok(())
-    })
-}
-
-fn convert(
-    grid: &mut Grid,
-    mut compute: impl FnMut(&Grid, CellId, &Path, &mut Values) -> Result<(), &'static str>,
-) -> Result<Conversion, PatternError> {
+    let pattern = Pattern::parse(pattern)?;
     grid.source::<Records>().ok_or(PatternError::NoFolder)?;
-    let mut notes = HashMap::new();
-    let field = field_id(Column::FileName);
-    let changed = grid.edit_selected_rows(|grid, record, values| {
-        let name = CellId { record, field };
-        if !grid.editable(name) {
-            notes.insert(record, "File name unavailable");
-        } else if let Err(reason) =
-            compute(grid, name, Path::new(grid.value(name).as_ref()), values)
-        {
-            notes.insert(record, reason);
+    let mut skipped = HashMap::new();
+    let changed = grid.edit_selected_rows(|grid, record, values: &mut BTreeMap<_, _>| {
+        let Some(records) = grid.source::<Records>() else {
+            return;
+        };
+        let path = records.path(record);
+        let name = path.file_stem().and_then(|stem| stem.to_str());
+        match name.map(|name| pattern.values(name)) {
+            Some(Some(found)) => values.extend(found),
+            Some(None) => {
+                skipped.insert(record, "File name did not match pattern");
+            }
+            None => {
+                skipped.insert(record, "File name is not valid UTF-8");
+            }
         }
     });
-    let skipped = notes.len();
+    let count = skipped.len();
     if grid
         .source::<Records>()
-        .is_some_and(|records| !records.same_notes(&notes))
+        .is_some_and(|records| !records.same_notes(&skipped))
     {
-        grid.update_source(|records: &mut Records| records.report_conversion(notes));
+        grid.update_source(|records: &mut Records| records.report_conversion(skipped));
     }
-    Ok(Conversion { changed, skipped })
-}
-
-fn import_fields(parts: &[Part], captures: &regex::Captures, values: &mut Values) {
-    let fields = parts.iter().filter_map(|part| match part {
-        Part::Value(id, _) => Some(*id),
-        Part::Text(_) => None,
-    });
-    for (i, field) in fields.enumerate() {
-        let mut value = &captures[i + 1];
-        if matches!(
-            COLUMNS[field.0],
-            Column::Tag(
-                Field::TrackNumber | Field::DiscNumber | Field::TrackTotal | Field::DiscTotal
-            )
-        ) && value.bytes().all(|b| b.is_ascii_digit())
-        {
-            value = value.trim_start_matches('0');
-            if value.is_empty() {
-                value = "0";
-            }
-        }
-        values.insert(field, Rc::from(value));
-    }
+    Ok(Conversion {
+        changed,
+        skipped: count,
+    })
 }
 
 #[test]
 fn match_literals_and_non_greedy_fields() {
-    let parts = parse("%artist% [%%] %title%", true).unwrap();
-    let re = matcher(&parts).unwrap();
-    let hits = re.captures("A [%] B [%] C").unwrap();
-    assert_eq!((&hits[1], &hits[2]), ("A", "B [%] C"));
-    assert!(!re.is_match("A % B"));
-    for bad in ["%unknown%", "%artist", "%%", "%title%%title%", "%track:2%"] {
-        assert!(parse(bad, true).is_err());
-    }
-}
+    use super::COLUMNS;
 
-#[test]
-fn pad_numbers_and_sanitize() {
-    let parts = parse("%track:2% %% %artist%.. ", false).unwrap();
+    let pattern = Pattern::parse("%artist% [%%] %title%").unwrap();
+    let values: Vec<_> = pattern
+        .values("A [%] B [%] C")
+        .unwrap()
+        .map(|(field, value)| (COLUMNS[field.0], value.to_string()))
+        .collect();
     assert_eq!(
-        expand(&parts, |id| {
-            if id == field_id(Column::Tag(Field::TrackNumber)) {
-                "7".into()
-            } else {
-                "A; B/?:".into()
-            }
-        })
-        .unwrap(),
-        "07 % A; B______"
+        values,
+        [
+            (Column::Tag(Field::Artist), "A".to_owned()),
+            (Column::Tag(Field::Title), "B [%] C".to_owned()),
+        ]
     );
-    for bad in ["%track:0%", "%track:200%"] {
-        assert!(matches!(parse(bad, false), Err(PatternError::Width)));
+    assert!(pattern.values("A % B").is_none());
+    for bad in ["%unknown%", "%artist", "%%", "%title%%title%", "%track:2%"] {
+        assert!(Pattern::parse(bad).is_err(), "{bad}");
     }
 }
 
 #[test]
-fn sanitize_dot_stems() {
-    let parts = parse("%title%", false).unwrap();
-    for (stem, expected) in [(".", "_"), ("..", "__")] {
-        assert_eq!(expand(&parts, |_| stem.into()).unwrap(), expected);
+fn numbers_lose_leading_zeros() {
+    for (text, expected) in [("007", "7"), ("00", "0"), ("7a", "7a"), ("A07", "A07")] {
+        assert_eq!(strip_zeros(Field::TrackNumber, text), expected);
     }
+    assert_eq!(strip_zeros(Field::Title, "007"), "007");
 }

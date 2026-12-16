@@ -4,7 +4,7 @@ use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::Canvas;
 
-pub(in crate::ui) const BULK_ACTIONS: [(&str, &str); 13] = [
+pub(in crate::ui) const BULK_ACTIONS: [(&str, &str); 12] = [
     ("Undo", "undo"),
     ("Redo", "redo"),
     ("Copy", "copy"),
@@ -13,7 +13,6 @@ pub(in crate::ui) const BULK_ACTIONS: [(&str, &str); 13] = [
     ("Auto-number…", "number"),
     ("Find and Replace…", "replace"),
     ("Tags from File Name…", "from-name"),
-    ("File Name from Tags…", "to-name"),
     ("Uppercase", "upper"),
     ("Lowercase", "lower"),
     ("Title Case", "title"),
@@ -32,9 +31,7 @@ pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
                 "redo" => imp.run_bulk(Grid::redo),
                 "copy" => imp.copy(),
                 "paste" => imp.paste(),
-                "fill" | "number" | "replace" | "from-name" | "to-name" => {
-                    imp.bulk_dialog(label, name);
-                }
+                "fill" | "number" | "replace" | "from-name" => imp.bulk_dialog(label, name),
                 "upper" => imp.run_bulk(|grid| grid.convert_case(LetterCase::Upper)),
                 "lower" => imp.run_bulk(|grid| grid.convert_case(LetterCase::Lower)),
                 "title" => imp.run_bulk(|grid| grid.convert_case(LetterCase::Title)),
@@ -77,7 +74,7 @@ impl Canvas {
     }
 
     fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
-        let result = with_skips(&mut self.grid_mut(), apply);
+        let result = apply(&mut self.grid_mut());
         self.report(result.unwrap_or_else(|error| error));
     }
 
@@ -172,7 +169,7 @@ impl Canvas {
             move |_| {
                 let imp = canvas.imp();
                 if generation == imp.grid_generation.get() {
-                    let result = with_skips(&mut imp.grid_mut(), &apply);
+                    let result = apply(&mut imp.grid_mut());
                     match result {
                         Ok(message) => {
                             imp.report(message);
@@ -207,19 +204,6 @@ impl Canvas {
     }
 }
 
-fn with_skips(
-    grid: &mut Grid,
-    apply: impl FnOnce(&mut Grid) -> Result<String, String>,
-) -> Result<String, String> {
-    let before = grid.rejected();
-    let message = apply(grid)?;
-    Ok(match grid.rejected().wrapping_sub(before) {
-        0 => message,
-        1 => format!("{message} · 1 invalid file name skipped"),
-        n => format!("{message} · {n} invalid file names skipped"),
-    })
-}
-
 type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
 
 /// The status message after a command changed `count` cells.
@@ -232,34 +216,19 @@ fn changed(count: usize) -> String {
 
 fn fields(content: &gtk::Box, action: &str) -> Apply {
     match action {
-        "from-name" | "to-name" => {
-            let from_name = action == "from-name";
+        "from-name" => {
             let pattern = entry(content, "Pattern without extension");
-            let example = if from_name {
-                "%track% - %artist% - %title%"
-            } else {
-                "%track:2% - %artist% - %title%"
-            };
-            pattern.set_placeholder_text(Some(example));
-            let legend = if from_name {
-                "%track%, %artist%, %title%, %album%, %date% · %% for %"
-            } else {
-                "%track:2% pads to two digits · %artist%, %title%, %album%, %date% · %% for %"
-            };
+            pattern.set_placeholder_text(Some("%track% - %artist% - %title%"));
             content.append(
                 &gtk::Label::builder()
-                    .label(legend)
+                    .label("%track%, %artist%, %title%, %album%, %date% · %% for %")
                     .wrap(true)
                     .xalign(0.0)
                     .build(),
             );
             Box::new(move |grid| {
-                let convert = if from_name {
-                    names::tags_from_file_name
-                } else {
-                    names::file_name_from_tags
-                };
-                let result = convert(grid, &pattern.text()).map_err(|error| error.to_string())?;
+                let result = names::tags_from_file_name(grid, &pattern.text())
+                    .map_err(|error| error.to_string())?;
                 let mut message = changed(result.changed);
                 if result.skipped > 0 {
                     use std::fmt::Write;
