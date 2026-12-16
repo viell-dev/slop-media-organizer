@@ -721,6 +721,24 @@ fn read_only_frames_block_edit() -> Result<()> {
 }
 
 #[test]
+fn audio_is_not_a_tag() -> Result<()> {
+    let inside = tag(4, 0, &frame(*b"TIT2", 0, b"\0Old"));
+    for (inside, saved) in [(&b"ID3 test"[..], true), (&inside, false)] {
+        let (_dir, path) = fixture("mp3")?;
+        bare_mp3(&path)?;
+        let mut audio = fs::read(&path)?;
+        audio[150..][..inside.len()].copy_from_slice(inside);
+        fs::write(&path, &audio)?;
+        assert!(read(&path)?.fields.is_empty());
+        assert_eq!(write(&path, &edit(Title, "Longer")).is_ok(), saved);
+        let after = fs::read(&path)?;
+        assert!(after.ends_with(&audio));
+        assert_eq!(after.len() > audio.len(), saved);
+    }
+    Ok(())
+}
+
+#[test]
 fn long_audio_moves_behind_a_grown_tag() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     let audio: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
