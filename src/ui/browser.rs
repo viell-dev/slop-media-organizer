@@ -89,7 +89,10 @@ impl Browser {
             }
             match dialog.select_folder_future(browser.window().as_ref()).await {
                 Ok(file) => match file.path() {
-                    Some(folder) => browser.open(folder).await,
+                    Some(folder) => {
+                        browser.canvas.grab_focus();
+                        browser.open(folder).await;
+                    }
                     None => browser.status.set_text("Only local folders can be opened."),
                 },
                 Err(error) if is_dismissed(&error) => {}
