@@ -175,6 +175,21 @@ impl Grid {
         self.transform(false, |_, _, _| Some(Rc::clone(&value)))
     }
 
+    /// Clear every tag field that has a column, in each selected row. Return the number of cells
+    /// changed.
+    ///
+    /// Hidden fields keep their values, so a command never removes a value the user cannot see.
+    pub fn clear_visible_tags(&mut self) -> usize {
+        let empty: Rc<str> = Rc::from("");
+        let cleared: BTreeMap<_, _> = self
+            .columns
+            .iter()
+            .filter(|&&field| self.source.tag_field(field))
+            .map(|&field| (field, Rc::clone(&empty)))
+            .collect();
+        self.edit_selected_rows(|_, _, values| values.clone_from(&cleared))
+    }
+
     /// Number selected editable cells in the cursor column in display order.
     ///
     /// The minimum digit width is capped at 20, and numbering stops at the integer limit.

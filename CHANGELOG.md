@@ -5,6 +5,25 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Type on a cell to replace its text, press Delete to clear the selected cells and
+  Ctrl+A to select every cell. Up and Down commit an open edit and move.
+- **Clear Visible Tags of Selected Files** in the **Edit** menu.
+- A coloured bar and tint on cells with unsaved edits.
+- Keyboard shortcuts in the **Edit** menu, which now groups related commands.
+
+### Changed
+
+- **Fill Down** with one row selected fills every row below it.
+- Selected cells have a translucent accent colour over the whole cell, with an outline
+  around the current cell.
+- Ctrl+Z with nothing left to undo points to **Undo Save**.
+
+### Fixed
+
+- The cell editor's text was off-centre and hard to read on the selection colour.
+
 ### Removed
 
 - Editing file names and building them from tags. Renaming files will return as its

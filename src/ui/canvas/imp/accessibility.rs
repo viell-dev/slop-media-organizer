@@ -76,11 +76,17 @@ pub(super) struct CellData {
 pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
     let title = grid.title(grid.field(pos.column));
     let row = row_number(pos.row) + 1;
+    let cell = grid.cell(pos);
+    let unsaved = if grid.is_pending(cell) {
+        ", unsaved"
+    } else {
+        ""
+    };
     CellData {
-        label: format!("{title}, row {row}, {}", grid.text(pos)),
+        label: format!("{title}, row {row}, {}{unsaved}", grid.value(cell)),
         row,
         selected: grid.is_selected(pos),
-        read_only: !grid.editable(grid.cell(pos)),
+        read_only: !grid.editable(cell),
     }
 }
 

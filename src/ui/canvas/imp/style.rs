@@ -6,8 +6,40 @@ pub(super) struct Palette {
     pub background: gdk::RGBA,
     pub header: gdk::RGBA,
     pub line: gdk::RGBA,
+    /// The outline of the cursor's cell.
+    pub cursor: gdk::RGBA,
+    /// Drawn over selected cells, whose text keeps its normal colour.
     pub selection: gdk::RGBA,
-    pub selected_text: gdk::RGBA,
+    /// The mark on cells with unsaved edits, and the tint behind their text.
+    pub pending: gdk::RGBA,
+    pub pending_fill: gdk::RGBA,
+}
+
+/// Fit the cell editor to a grid cell whatever the theme gives other entries.
+///
+/// The canvas paints the editor's background. User style sheets often hold a whole theme, so
+/// these rules need a higher priority than theirs.
+pub(super) fn install_editor_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(
+        "entry.grid-editor, entry.grid-editor > text {
+            min-height: 0;
+            margin: 0;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            outline: none;
+            box-shadow: none;
+            background: none;
+            color: inherit;
+        }
+        entry.grid-editor { padding: 0 8px; }",
+    );
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("a widget class needs a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
+    );
 }
 
 impl Palette {
@@ -31,14 +63,34 @@ impl Palette {
             gdk::RGBA::TRANSPARENT,
         );
         let background = color(&["view_bg_color", "theme_base_color"], header);
+        let accent = color(
+            &["accent_color", "accent_bg_color", "theme_selected_bg_color"],
+            text,
+        );
+        let pending = color(&["warning_color"], text);
+        let translucent = |color: gdk::RGBA, alpha| color.with_alpha(color.alpha() * alpha);
         Self {
             background,
             header,
             line: color(&["borders"], text),
-            selection: color(&["accent_bg_color", "theme_selected_bg_color"], text),
-            selected_text: color(&["accent_fg_color", "theme_selected_fg_color"], background),
+            // Some dark themes have an accent barely lighter than the background.
+            cursor: mix(accent, text, 0.25),
+            selection: translucent(accent, 0.25),
+            pending,
+            pending_fill: translucent(pending, 0.15),
         }
     }
+}
+
+/// Blend `amount` of `other` into an opaque colour.
+fn mix(color: gdk::RGBA, other: gdk::RGBA, amount: f32) -> gdk::RGBA {
+    let blend = |a: f32, b: f32| a + (b - a) * amount;
+    gdk::RGBA::new(
+        blend(color.red(), other.red()),
+        blend(color.green(), other.green()),
+        blend(color.blue(), other.blue()),
+        color.alpha(),
+    )
 }
 
 /// Snap in surface coordinates, including the grid's offset in its window.
