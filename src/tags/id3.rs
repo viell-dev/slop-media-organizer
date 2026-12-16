@@ -74,6 +74,12 @@ fn header(reader: &mut impl Read) -> io::Result<Option<[u8; HEADER]>> {
     }
 }
 
+/// Whether an MPEG frame starts with these bytes: eleven sync bits, then a layer that is
+/// not zero as in AAC.
+fn is_audio(bytes: [u8; 2]) -> bool {
+    bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0 && bytes[1] & 0x06 != 0
+}
+
 /// Whether MPEG audio follows the leading tags and any amount of zero padding.
 /// Lofty's probe handles one tag and 1 KiB of padding.
 pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<bool> {
@@ -89,13 +95,12 @@ pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<b
         return Ok(false);
     }
     reader.seek(SeekFrom::Start(start))?;
-    let mut bytes = reader
+    let bytes: Vec<_> = reader
         .bytes()
         .skip_while(|byte| matches!(byte, Ok(0)))
-        .take(2);
-    let mut next = || bytes.next().transpose();
-    // Eleven sync bits, then a layer that is not zero as in AAC.
-    Ok(next()? == Some(0xff) && next()?.is_some_and(|b| b & 0xe0 == 0xe0 && b & 0x06 != 0))
+        .take(2)
+        .collect::<io::Result<_>>()?;
+    Ok(bytes.try_into().is_ok_and(is_audio))
 }
 
 fn synchronize(bytes: &[u8]) -> Vec<u8> {
@@ -333,10 +338,15 @@ fn shift(file: &File, start: u64, distance: u64) -> io::Result<()> {
 pub(super) fn save(path: &Path, edits: &Edits) -> Result<bool> {
     let mut file = File::options().read(true).write(true).open(path)?;
     let mut junk = Vec::new();
-    (&mut file).take(MAX_JUNK + 3).read_to_end(&mut junk)?;
-    let Some(start) = junk.windows(3).position(|bytes| bytes == b"ID3") else {
+    (&mut file).take(MAX_JUNK + 4).read_to_end(&mut junk)?;
+    let is_header = |bytes: &[u8]| matches!(bytes, [b'I', b'D', b'3', 2..=4]);
+    let Some(start) = junk.windows(4).position(is_header) else {
         return Ok(false);
     };
+    // Lofty, too, would take this for the file's tag and split the audio around it.
+    if junk.first_chunk().copied().is_some_and(is_audio) {
+        return Err(Error::Id3Layout);
+    }
     let mut end = start;
     let mut tags = Vec::new();
     let mut language = None;
