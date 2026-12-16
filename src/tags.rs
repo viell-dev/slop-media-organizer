@@ -2,12 +2,14 @@
 //!
 //! MPEG, WAV and AIFF prefer an existing `ID3v2` tag. Otherwise MPEG uses
 //! an existing APE tag or seeds a new `ID3v2.4` tag from any `ID3v1` data.
+//! Edits to `ID3v2.3` and `ID3v2.4` tags in MPEG files keep all other frames as stored.
 //! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF use native text.
 //! Other containers use their native tag. Secondary tags are never merged.
 
 mod error;
 pub mod save;
 pub use error::Error;
+mod id3;
 mod native;
 use native::Native;
 pub use native::TagKind;
@@ -25,7 +27,13 @@ use lofty::{
     properties::FileProperties,
     wavpack::WavPackFile,
 };
-use std::{collections::BTreeMap, fs::File, io::BufReader, os::unix::fs::MetadataExt, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{BufReader, Seek},
+    os::unix::fs::MetadataExt,
+    path::Path,
+};
 
 /// An editable metadata field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -91,7 +99,9 @@ impl Metadata {
     /// flags and conflicts with existing frames are checked at write time.
     #[must_use]
     pub fn supports(&self, field: Field) -> bool {
-        self.tag.supports(field)
+        // Sort frames postdate ID3v2.3 but are common in its tags. Lofty, which writes
+        // the tags in other containers, would drop them.
+        self.tag.supports(field) || (self.format == FileType::Mpeg && self.tag == TagKind::Id3v23)
     }
 }
 
@@ -123,6 +133,21 @@ impl Opened {
             tag: self.tag.kind(),
         }
     }
+
+    /// Write the edits to the file this was read from or to a copy of it.
+    fn save(mut self, path: &Path, changes: &Fields) -> Result<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        self.tag.apply(changes)?;
+        if self.format == FileType::Mpeg
+            && let Some(edits) = self.tag.id3_edits(changes)
+            && id3::save(path, &edits)?
+        {
+            return Ok(());
+        }
+        self.tag.save(path)
+    }
 }
 
 /// Replace only the supplied fields. Use an empty list to delete a field.
@@ -134,25 +159,23 @@ impl Opened {
 /// Fails for unsupported fields or values, parsing errors and write failures.
 /// Writes directly to the given path. An I/O failure can leave a partial write.
 pub fn write(path: &Path, changes: &Fields) -> Result<()> {
-    let mut tag = open(path, true)?.tag;
-    if changes.is_empty() {
-        return Ok(());
-    }
-    tag.apply(changes)?;
-    tag.save(path)
+    open(path, true)?.save(path, changes)
 }
 
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let file = File::open(path)?;
     let stat = file.metadata()?;
     let mut reader = BufReader::new(file);
-    let format = Probe::new(&mut reader)
-        .guess_file_type()?
-        .file_type()
-        .ok_or_else(|| Error::Unreadable(lofty::error::UnknownFormatError.into()))?;
-    // Strict mode rejects a blank year even in a secondary MPEG ID3v1 tag.
+    let format = match Probe::new(&mut reader).guess_file_type()?.file_type() {
+        Some(format) => format,
+        None if id3::precedes_audio(&mut reader)? => FileType::Mpeg,
+        None => return Err(Error::Unreadable(lofty::error::UnknownFormatError.into())),
+    };
+    reader.rewind()?;
+    // Show what is readable in an imperfect MPEG tag. Saving keeps the other frames, and
+    // Strict would also reject a blank year in a secondary ID3v1 tag.
     let mode = if format == FileType::Mpeg {
-        ParsingMode::BestAttempt
+        ParsingMode::Relaxed
     } else {
         ParsingMode::Strict
     };

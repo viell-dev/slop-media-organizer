@@ -171,14 +171,14 @@ impl Browser {
         content.set_sensitive(false);
         let browser = Rc::clone(self);
         glib::spawn_future_local(async move {
-            if jobs.iter().any(|job| job.change.is_id3()) {
+            if jobs.iter().any(|job| job.change.rewrites_id3()) {
                 let dialog = gtk::AlertDialog::builder()
                     .modal(true)
                     .message("Rewrite ID3 tags?")
                     .detail(concat!(
-                        "Malformed or duplicate frames may be lost and dates may lose precision. ",
-                        "Undo restores editable values only. Other tags such as ID3v1 ",
-                        "may still show old values."
+                        "ID3v2.2 tags and the ID3 tags in WAV and AIFF files are written anew. ",
+                        "This can lose data the editor cannot read, and undo restores ",
+                        "editable values only."
                     ))
                     .buttons(["Cancel", if undo { "Undo Save" } else { "Save" }])
                     .default_button(0)

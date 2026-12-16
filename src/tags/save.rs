@@ -16,11 +16,14 @@ use rustix::{
 };
 use tempfile::NamedTempFile;
 
-use super::{Error, Field, Fields, Metadata, Native, TagKind, open};
+use lofty::file::FileType;
+
+use super::{Error, Fields, Metadata, Opened, TagKind, open};
 
 /// One file's edits and the selected tag as seen by the editor.
 #[derive(Debug)]
 pub struct Change {
+    format: FileType,
     tag: TagKind,
     original: Fields,
     edits: Fields,
@@ -91,6 +94,7 @@ impl Change {
     #[must_use]
     pub fn new(data: &Metadata, edits: Fields) -> Self {
         Self {
+            format: data.format,
             tag: data.tag,
             original: data.fields.clone(),
             edits,
@@ -104,13 +108,15 @@ impl Change {
         self.file_id
     }
 
-    /// Whether to warn about ID3 frame conversion before starting the batch.
+    /// Whether the save encodes a whole ID3 tag again, which can lose frames the editor
+    /// cannot read. Other ID3 saves replace only the edited frames.
     #[must_use]
-    pub fn is_id3(&self) -> bool {
-        matches!(
-            self.tag,
-            TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24
-        )
+    pub fn rewrites_id3(&self) -> bool {
+        match self.tag {
+            TagKind::Id3v22 => true,
+            TagKind::Id3v23 | TagKind::Id3v24 => self.format != FileType::Mpeg,
+            _ => false,
+        }
     }
 
     /// Replace the resolved target and return its verified metadata and, when writable,
@@ -120,16 +126,13 @@ impl Change {
     /// Fails before replacement on I/O errors, conflicting or unsupported edits,
     /// or if the copy does not read back exactly as expected.
     pub fn save(&self, path: &Path) -> Result<(Metadata, Option<Self>), Error> {
-        self.replace(path, |path, mut tag, edits| {
-            tag.apply(edits)?;
-            tag.save(path)
-        })
+        self.replace(path, |path, opened, edits| opened.save(path, edits))
     }
 
     fn replace(
         &self,
         path: &Path,
-        writer: impl FnOnce(&Path, Native, &Fields) -> super::Result<()>,
+        writer: impl FnOnce(&Path, Opened, &Fields) -> super::Result<()>,
     ) -> Result<(Metadata, Option<Self>), Error> {
         let target = path.canonicalize()?;
         // Replacement only requires directory access. Require write access to the original too.
@@ -169,14 +172,9 @@ impl Change {
                 expected.insert(field, values.clone());
             }
         }
-        writer(copy.path(), opened.tag, &self.edits)?;
+        writer(copy.path(), opened, &self.edits)?;
         let mut verified = open(copy.path(), true)?;
         let after = verified.metadata();
-        if self.tag == TagKind::Id3v23
-            && after.fields.get(&Field::Date) != expected.get(&Field::Date)
-        {
-            return Err(Error::DatePrecision);
-        }
         if after.format != before.format || after.fields != expected {
             return Err(Error::Verification);
         }

@@ -172,15 +172,19 @@ numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesyste
 the editor may report “File replaced” even when the file has not changed.
 
 Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
-values. The ID3v2.3 writer refuses tags containing any of 14 ID3v2.4-only frame
-types it would discard, including sort frames. **Status** lists the affected frame
-IDs.
+values.
 
-Before rewriting ID3 tags, the editor warns that malformed or duplicate frames can
-disappear and date normalization can lose precision. For example, `2004-6-5` reads
-as `2004-06`. Verification covers the fields the parser reads and blocks further
-loss on write. For ID3v2.3, use a year or a full date, or clear the date. Undo
-cannot recover skipped frames or the original encoding.
+In MP3 files with an ID3v2.3 or ID3v2.4 tag, a save replaces only the frames of the
+edited fields. Pictures, ratings, lyrics and every other frame stay as stored, even
+those the editor cannot read. ID3v2.3 dates are a year or a full date, and sort
+fields use the ID3v2.4 frames that other taggers also put in ID3v2.3 tags. Genres
+stored as a number, such as `(17)`, show their name. A save refuses a damaged tag it
+could only keep in part.
+
+ID3v2.2 tags become ID3v2.4. These tags, and ID3 tags in WAV and AIFF files, are
+written anew, which can lose frames the editor cannot read. The editor asks before
+such a save. In WAV and AIFF files it refuses ID3v2.3 tags with frames it would lose,
+such as sort frames, and **Status** lists them.
 
 ### Verification
 

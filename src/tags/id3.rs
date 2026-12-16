@@ -1,0 +1,345 @@
+//! Replace single `ID3v2` frames at the start of an MPEG file.
+//!
+//! Lofty encodes a tag from the frames it could parse, which loses or changes the rest.
+//! This writer keeps every frame outside the edit as its original bytes.
+
+use super::{Error, Result};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{self, BufRead, Read, Seek, SeekFrom, Write},
+    path::Path,
+};
+
+/// New text by frame identifier. Empty text removes the frame.
+pub(super) type Edits = BTreeMap<&'static str, String>;
+
+// Tag flags. Unsynchronization covers the whole body in v2.3 and each frame in v2.4.
+const UNSYNCHRONIZED: u8 = 0x80;
+const EXTENDED: u8 = 0x40;
+const EXPERIMENTAL: u8 = 0x20;
+const FOOTER: u8 = 0x10;
+
+const HEADER: usize = 10;
+// Room for later edits when a tag has outgrown its space and the audio moves anyway.
+const PADDING: usize = 1024;
+// Where Lofty looks for a tag that junk precedes.
+const MAX_JUNK: u64 = 1024;
+
+struct Frame {
+    id: [u8; 4],
+    flags: [u8; 2],
+    body: Vec<u8>,
+}
+
+struct Tag {
+    v4: bool,
+    flags: u8,
+    frames: Vec<Frame>,
+    /// Bytes in the file, including the header, padding and any footer.
+    len: usize,
+}
+
+fn synchsafe(bytes: [u8; 4]) -> Option<usize> {
+    bytes.iter().try_fold(0, |size, &byte| {
+        (byte < 0x80).then_some(size << 7 | usize::from(byte))
+    })
+}
+
+fn to_synchsafe(size: usize) -> Option<[u8; 4]> {
+    let byte = |shift: u32| u8::try_from(size >> shift & 0x7f).ok();
+    (size < 1 << 28).then_some([byte(21)?, byte(14)?, byte(7)?, byte(0)?])
+}
+
+/// Length of the body and, when present, the footer after a tag header.
+fn lengths(header: [u8; HEADER]) -> Option<(usize, usize)> {
+    let [b'I', b'D', b'3', version, _, flags, size @ ..] = header else {
+        return None;
+    };
+    let footer = if version == 4 && flags & FOOTER != 0 {
+        HEADER
+    } else {
+        0
+    };
+    Some((synchsafe(size)?, footer))
+}
+
+fn header(reader: &mut impl Read) -> io::Result<Option<[u8; HEADER]>> {
+    let mut bytes = [0; HEADER];
+    match reader.read_exact(&mut bytes) {
+        Ok(()) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether MPEG audio follows the leading tags and any amount of zero padding.
+/// Lofty's probe handles one tag and 1 KiB of padding.
+pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<bool> {
+    let mut start = 0;
+    loop {
+        reader.seek(SeekFrom::Start(start))?;
+        let Some((body, footer)) = header(reader)?.and_then(lengths) else {
+            break;
+        };
+        start += (HEADER + body + footer) as u64;
+    }
+    if start == 0 {
+        return Ok(false);
+    }
+    reader.seek(SeekFrom::Start(start))?;
+    let mut bytes = reader
+        .bytes()
+        .skip_while(|byte| matches!(byte, Ok(0)))
+        .take(2);
+    let mut next = || bytes.next().transpose();
+    // Eleven sync bits, then a layer that is not zero as in AAC.
+    Ok(next()? == Some(0xff) && next()?.is_some_and(|b| b & 0xe0 == 0xe0 && b & 0x06 != 0))
+}
+
+fn synchronize(bytes: &[u8]) -> Vec<u8> {
+    let mut previous = 0;
+    bytes
+        .iter()
+        .copied()
+        .filter(|&byte| {
+            let stuffed = previous == 0xff && byte == 0;
+            previous = byte;
+            !stuffed
+        })
+        .collect()
+}
+
+impl Frame {
+    /// Text uses the simplest encoding the version's readers support.
+    fn text(id: &str, language: Option<[u8; 3]>, text: &str, tag: &Tag) -> Option<Self> {
+        let utf16 = |text: &str| -> Vec<u8> {
+            let units = std::iter::once(0xfeff).chain(text.encode_utf16());
+            units.flat_map(u16::to_le_bytes).collect()
+        };
+        let (encoding, empty, text) = match (tag.v4, text.is_ascii()) {
+            (true, _) => (3, vec![0], text.into()),
+            (false, true) => (0, vec![0], text.into()),
+            (false, false) => (1, utf16("\0"), utf16(text)),
+        };
+        let mut body = vec![encoding];
+        if let Some(language) = language {
+            body.extend(language);
+            body.extend(empty);
+        }
+        body.extend(text);
+        Some(Self {
+            id: id.as_bytes().try_into().ok()?,
+            // UTF-8 has no 0xff bytes, so unsynchronizing it changes nothing.
+            flags: [0, u8::from(tag.v4 && tag.flags & UNSYNCHRONIZED != 0) << 1],
+            body,
+        })
+    }
+
+    /// The language of a comment without a description, the one the editor shows.
+    fn plain_comment(&self, tag: &Tag) -> Result<Option<[u8; 3]>> {
+        if self.id != *b"COMM" {
+            return Ok(None);
+        }
+        let [_, flags] = self.flags;
+        let set = |v3, v4| flags & if tag.v4 { v4 } else { v3 } != 0;
+        let (compressed, encrypted) = (set(0x80, 0x08), set(0x40, 0x04));
+        if compressed || encrypted {
+            return Err(Error::Id3Layout);
+        }
+        let (grouped, sized) = (set(0x20, 0x40), set(0, 0x01));
+        let body = if tag.v4 && (tag.flags & UNSYNCHRONIZED != 0 || flags & 0x02 != 0) {
+            &synchronize(&self.body)
+        } else {
+            &self.body
+        };
+        let skip = usize::from(grouped) + 4 * usize::from(sized);
+        let Some((&[encoding, a, b, c], description)) =
+            body.get(skip..).and_then(<[u8]>::split_first_chunk)
+        else {
+            return Ok(None);
+        };
+        let plain = match (encoding, description) {
+            (1 | 2, [0xff, 0xfe, rest @ ..] | [0xfe, 0xff, rest @ ..] | rest) => {
+                rest.starts_with(&[0, 0])
+            }
+            _ => description.starts_with(&[0]),
+        };
+        Ok(plain.then_some([a, b, c]))
+    }
+}
+
+impl Tag {
+    /// Read the tag at an offset. Anything after the last frame must be padding.
+    fn read(file: &mut File, start: usize) -> Result<Option<Self>> {
+        file.seek(SeekFrom::Start(start as u64))?;
+        let Some(header) = header(file)? else {
+            return Ok(None);
+        };
+        let [_, _, _, version @ (3 | 4), _, flags, ..] = header else {
+            return Ok(None);
+        };
+        let Some((size, footer)) = lengths(header) else {
+            return Ok(None);
+        };
+        let mut body = Vec::new();
+        file.take(size as u64).read_to_end(&mut body)?;
+        if body.len() != size {
+            return Err(Error::Id3Layout);
+        }
+        let v4 = version == 4;
+        if !v4 && flags & UNSYNCHRONIZED != 0 {
+            body = synchronize(&body);
+        }
+        Ok(Some(Self {
+            v4,
+            // The extended header can hold a checksum that an edit invalidates, and a footer
+            // rules out padding. Both are optional and go.
+            flags: flags & (EXPERIMENTAL | if v4 { UNSYNCHRONIZED } else { 0 }),
+            frames: Self::frames(&body, v4, flags).ok_or(Error::Id3Layout)?,
+            len: HEADER + size + footer,
+        }))
+    }
+
+    fn frames(body: &[u8], v4: bool, flags: u8) -> Option<Vec<Frame>> {
+        let size = |bytes| {
+            if v4 {
+                synchsafe(bytes)
+            } else {
+                usize::try_from(u32::from_be_bytes(bytes)).ok()
+            }
+        };
+        let mut rest = body;
+        if flags & EXTENDED != 0 {
+            // The size includes its own four bytes only in v2.4.
+            let len = size(*body.first_chunk()?)?;
+            rest = body.get(if v4 { len } else { len.checked_add(4)? }..)?;
+        }
+        let mut frames = Vec::new();
+        while rest.first().is_some_and(|&byte| byte != 0) {
+            let (&id, data) = rest.split_first_chunk()?;
+            let (&length, data) = data.split_first_chunk()?;
+            let (&flags, data) = data.split_first_chunk()?;
+            let (body, next) = data.split_at_checked(size(length)?)?;
+            frames.push(Frame {
+                id,
+                flags,
+                body: body.to_vec(),
+            });
+            rest = next;
+        }
+        Some(frames)
+    }
+
+    /// Drop every frame the edits replace and return the language of a dropped comment.
+    fn remove(&mut self, edits: &Edits) -> Result<Option<[u8; 3]>> {
+        let mut language = None;
+        let mut kept = Vec::new();
+        for frame in std::mem::take(&mut self.frames) {
+            let replaced = edits.keys().any(|&id| match id {
+                "COMM" => false,
+                // One date can span three v2.3 frames, which also turn up in v2.4 tags.
+                "TDRC" => [b"TDRC", b"TYER", b"TDAT", b"TIME"].contains(&&frame.id),
+                _ => id.as_bytes() == frame.id,
+            });
+            let comment = if edits.contains_key("COMM") {
+                frame.plain_comment(self)?
+            } else {
+                None
+            };
+            if !replaced && comment.is_none() {
+                kept.push(frame);
+            }
+            language = language.or(comment);
+        }
+        self.frames = kept;
+        Ok(language)
+    }
+
+    fn insert(&mut self, edits: &Edits, language: [u8; 3]) -> Option<()> {
+        let mut frames = Vec::new();
+        for (&id, text) in edits.iter().filter(|(_, text)| !text.is_empty()) {
+            let mut push = |id, text| {
+                let language = (id == "COMM").then_some(language);
+                frames.push(Frame::text(id, language, text, self)?);
+                Some(())
+            };
+            match text.split('-').collect::<Vec<_>>()[..] {
+                [year, month, day] if id == "TDRC" && !self.v4 => {
+                    push("TYER", year)?;
+                    push("TDAT", &format!("{day}{month}"))?;
+                }
+                _ if id == "TDRC" && !self.v4 => push("TYER", text)?,
+                _ => push(id, text)?,
+            }
+        }
+        // Text comes before pictures so that readers find it early.
+        self.frames.splice(0..0, frames);
+        Some(())
+    }
+
+    /// Fill the space the tag already had, or grow with padding for later edits.
+    fn encode(&self) -> Option<Vec<u8>> {
+        let mut bytes = vec![0; HEADER];
+        for Frame { id, flags, body } in &self.frames {
+            bytes.extend(id);
+            bytes.extend(if self.v4 {
+                to_synchsafe(body.len())?
+            } else {
+                u32::try_from(body.len()).ok()?.to_be_bytes()
+            });
+            bytes.extend(flags);
+            bytes.extend(body);
+        }
+        let len = if bytes.len() <= self.len {
+            self.len
+        } else {
+            bytes.len() + PADDING
+        };
+        bytes.resize(len, 0);
+        let [a, b, c, d] = to_synchsafe(len - HEADER)?;
+        let version = if self.v4 { 4 } else { 3 };
+        bytes[..HEADER].copy_from_slice(&[b'I', b'D', b'3', version, 0, self.flags, a, b, c, d]);
+        Some(bytes)
+    }
+}
+
+/// Replace frames in the file's `ID3v2.3` or `ID3v2.4` tags. Returns `false` without
+/// writing when the file does not start with one.
+///
+/// Some files have several tags in a row and readers differ in which one they use. The
+/// edit leaves all of them and puts its frames in the first.
+pub(super) fn save(path: &Path, edits: &Edits) -> Result<bool> {
+    let mut file = File::options().read(true).write(true).open(path)?;
+    let mut junk = Vec::new();
+    (&mut file).take(MAX_JUNK + 3).read_to_end(&mut junk)?;
+    let Some(start) = junk.windows(3).position(|bytes| bytes == b"ID3") else {
+        return Ok(false);
+    };
+    let mut end = start;
+    let mut tags = Vec::new();
+    let mut language = None;
+    while let Some(mut tag) = Tag::read(&mut file, end)? {
+        language = tag.remove(edits)?.or(language);
+        end += tag.len;
+        tags.push(tag);
+    }
+    let Some(first) = tags.first_mut() else {
+        return Ok(false);
+    };
+    let language = language
+        .filter(|code| code.iter().all(u8::is_ascii_alphabetic))
+        .unwrap_or(*b"XXX");
+    first.insert(edits, language).ok_or(Error::Id3Layout)?;
+    let mut bytes = Vec::new();
+    for tag in &tags {
+        bytes.extend(tag.encode().ok_or(Error::Id3Layout)?);
+    }
+    if bytes.len() != end - start {
+        file.seek(SeekFrom::Start(end as u64))?;
+        file.read_to_end(&mut bytes)?;
+    }
+    file.seek(SeekFrom::Start(start as u64))?;
+    file.write_all(&bytes)?;
+    Ok(true)
+}
