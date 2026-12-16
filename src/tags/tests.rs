@@ -236,16 +236,11 @@ fn existing_v23() -> Result<()> {
     undo.unwrap().save(&path).unwrap();
     assert_eq!(read(&path)?.fields, initial.fields);
     for (field, values) in [
-        (TitleSort, vec!["A".into()]),
         (Date, vec!["2024-06".into()]),
         (Artist, vec!["A".into(), "B".into()]),
     ] {
         let error = write(&path, &Fields::from([(field, values)])).unwrap_err();
-        if field == TitleSort {
-            assert!(matches!(error, Error::Id3v23Incompatible(ids) if ids == ["TSOT"]));
-        } else {
-            assert!(matches!(error, Error::InvalidValue { field: f, .. } if f == field));
-        }
+        assert!(matches!(error, Error::InvalidValue { field: f, .. } if f == field));
     }
     Ok(())
 }
@@ -420,94 +415,355 @@ fn ape_only_stays_ape() -> Result<()> {
 
 // The test frames are shorter than 128 bytes, so their big-endian and
 // synchsafe sizes coincide. Build them independently of Lofty's encoder.
-fn frame(id: [u8; 4], flags: u8, body: &[u8]) -> Vec<u8> {
-    [
-        id.as_slice(),
-        &[0, 0, 0, u8::try_from(body.len()).unwrap(), flags, 0],
-        body,
-    ]
-    .concat()
+fn frame(id: [u8; 4], flags: u16, body: &[u8]) -> Vec<u8> {
+    let size = u8::try_from(body.len()).unwrap();
+    assert!(size < 128);
+    let [a, b] = flags.to_be_bytes();
+    [id.as_slice(), &[0, 0, 0, size, a, b], body].concat()
+}
+
+fn tag(version: u8, flags: u8, body: &[u8]) -> Vec<u8> {
+    let size = body.len();
+    let [high, low] = [size >> 7, size & 127].map(|size| u8::try_from(size).unwrap());
+    [b"ID3", &[version, 0, flags, 0, 0, high, low][..], body].concat()
+}
+
+fn seed_tag(path: &Path, tag: &[u8]) -> Result<()> {
+    let data = fs::read(path)?;
+    fs::write(path, [tag, payload("mp3", &data)].concat())?;
+    Ok(())
+}
+
+// Lofty still writes the ID3 tags of WAV files.
+fn seed_wav(path: &Path, frames: &[Vec<u8>]) -> Result<()> {
+    let mut data = fs::read(path)?;
+    let mut tag = tag(3, 0, &frames.concat());
+    tag.resize(tag.len().next_multiple_of(2), 0);
+    data.extend(b"ID3 ");
+    data.extend(u32::try_from(tag.len())?.to_le_bytes());
+    data.extend(tag);
+    let size = u32::try_from(data.len() - 8)?.to_le_bytes();
+    data[4..8].copy_from_slice(&size);
+    fs::write(path, data)?;
+    Ok(())
+}
+
+fn contains(data: &[u8], part: &[u8]) -> bool {
+    data.windows(part.len()).any(|window| window == part)
+}
+
+fn edit(field: super::Field, value: &str) -> Fields {
+    Fields::from([(field, vec![value.into()])])
 }
 
 fn seed_frames(path: &Path, version: u8, frames: &[Vec<u8>]) -> Result<()> {
-    let data = fs::read(path)?;
-    let body = frames.concat();
-    let size = body.len();
-    let header = [
-        b"ID3".as_slice(),
-        &[
-            version,
-            0,
-            0,
-            0,
-            0,
-            u8::try_from(size >> 7)?,
-            u8::try_from(size & 127)?,
-        ],
-    ]
-    .concat();
-    fs::write(
-        path,
-        [header.as_slice(), &body, payload("mp3", &data)].concat(),
-    )?;
-    Ok(())
+    seed_tag(path, &tag(version, 0, &frames.concat()))
 }
 
 #[test]
 fn native_frames_survive_edit() -> Result<()> {
-    let (_dir, path) = fixture("mp3")?;
-    let frames = [
-        frame(*b"WOAR", 0, b"https://example.org"),
-        frame(*b"POPM", 0, b"me@example.org\0\xc8\0\0\0\x05"),
-        frame(*b"TKEY", 0x40, b"\0Am"),
-        frame(*b"TPE1", 0, b"\0Caf\xe9"),
-        frame(*b"COMM", 0, b"\0engiTunNORM\0 0000 0001"),
-        frame(*b"APIC", 0, b"\0image/jpeg\0\x03\0\xff\xd8\xff\xd9"),
-    ];
-    seed_frames(&path, 4, &frames)?;
-    let Native::Id3(tag) = open(&path, false)?.tag else {
-        unreachable!()
-    };
-    assert!(!(&tag).into_iter().any(|f| f.id_str() == "APIC"));
-    write(&path, &Fields::from([(Title, vec!["Changed".into()])]))?;
-    let after = fs::read(path)?;
-    for raw in frames {
-        assert!(
-            after.windows(raw.len()).any(|w| w == raw),
-            "changed {}",
-            String::from_utf8_lossy(&raw[..4])
-        );
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let unsynchronized: &[u8] = b"\0\0\0\x05\x01\xff\x00\xfeA\0";
+        let frames = [
+            frame(*b"WOAR", 0, b"https://example.org"),
+            frame(*b"POPM", 0, b"me@example.org\0\xc8\0\0\0\x05"),
+            frame(*b"TKEY", 0x4000, b"\0Am"),
+            frame(*b"TPE1", 0, b"\0Caf\xe9"),
+            frame(*b"COMM", 0, b"\0engiTunNORM\0 0000 0001"),
+            // Frames Lofty drops or damages when it writes a tag.
+            frame(*b"COMM", 0, b"\0\0\0\0ID\0Language"),
+            frame(*b"TSOP", 0, b"\0Cafe"),
+            frame(*b"TXXX", 0, b"\0Same\0First"),
+            frame(*b"TXXX", 0, b"\0Same\0Second"),
+            frame(*b"TCOM", if version == 4 { 3 } else { 0 }, unsynchronized),
+            frame(*b"bad ", 0, b"\xff"),
+            frame(*b"TDRC", 0, b"\x002004-6-5"),
+            frame(*b"APIC", 0, b"\0image/jpeg\0\x03\0\xff\xd8\xff\xd9"),
+        ];
+        seed_frames(&path, version, &frames)?;
+        let before = fs::read(&path)?;
+        let metadata = read(&path)?;
+        assert_eq!(metadata.fields[&ArtistSort], ["Cafe"]);
+        if version == 4 {
+            assert_eq!(metadata.fields[&Composer], ["A"]);
+        }
+        let Native::Id3(tag) = open(&path, false)?.tag else {
+            unreachable!()
+        };
+        assert!(!(&tag).into_iter().any(|f| f.id_str() == "APIC"));
+        let change = super::save::Change::new(&metadata, edit(Title, "Changed"));
+        assert!(!change.rewrites_id3());
+        let (_, undo) = change.save(&path)?;
+        let after = fs::read(&path)?;
+        assert!(after.ends_with(payload("mp3", &before)));
+        assert_eq!(after[3], version);
+        assert!(contains(&after, &frames.concat()));
+        undo.unwrap().save(&path)?;
+        assert_eq!(read(&path)?.fields, metadata.fields);
+        let undone = fs::read(&path)?;
+        // The second edit fits the padding from the first, so the audio stays in place.
+        assert_eq!(undone.len(), after.len());
+        assert_eq!(undone[10..][..frames.concat().len()], frames.concat());
+        assert!(undone.ends_with(payload("mp3", &before)));
     }
     Ok(())
 }
 
 #[test]
-fn v23_sort_frames_block_unrelated_edits() -> Result<()> {
+fn v23_sort_frames() -> Result<()> {
+    let frames = [
+        frame(*b"TSOP", 0, b"\0Artist"),
+        frame(*b"TSOA", 0, b"\0Album"),
+        frame(*b"TSOT", 0, b"\0Title"),
+        frame(*b"TYER", 0, b"\x002004"),
+    ];
     let (_dir, path) = fixture("mp3")?;
-    seed_frames(
-        &path,
-        3,
-        &[
-            frame(*b"TSOP", 0, b"\0Artist"),
-            frame(*b"TSOA", 0, b"\0Album"),
-            frame(*b"TSOT", 0, b"\0Title"),
-            frame(*b"TYER", 0, b"\x002004"),
-        ],
-    )?;
+    seed_frames(&path, 3, &frames)?;
+    assert!(read(&path)?.supports(ArtistSort));
+    write(&path, &edit(ArtistSort, "Dvořák"))?;
+    let after = read(&path)?;
+    assert_eq!(after.tag, super::TagKind::Id3v23);
+    assert_eq!(after.fields[&ArtistSort], ["Dvořák"]);
+    assert!(contains(&fs::read(&path)?, &frames[1..].concat()));
+
+    let (_dir, path) = fixture("wav")?;
+    seed_wav(&path, &frames)?;
     let before = fs::read(&path)?;
     let metadata = read(&path)?;
     assert_eq!(metadata.tag, super::TagKind::Id3v23);
     assert_eq!(metadata.fields[&Date], ["2004"]);
     assert!(!metadata.supports(ArtistSort));
     assert!(metadata.supports(Title));
-    let edits = Fields::from([(Title, vec!["Changed".into()])]);
+    let edits = edit(Title, "Changed");
     let change = super::save::Change::new(&metadata, edits.clone());
-    assert!(
-        matches!(change.save(&path), Err(Error::Id3v23Incompatible(ids)) if ids == ["TSOP", "TSOA", "TSOT"])
-    );
-    let err = write(&path, &edits).unwrap_err();
-    assert!(matches!(err, Error::Id3v23Incompatible(ids) if ids == ["TSOP", "TSOA", "TSOT"]));
+    assert!(change.rewrites_id3());
+    for error in [
+        change.save(&path).unwrap_err(),
+        write(&path, &edits).unwrap_err(),
+    ] {
+        assert!(matches!(error, Error::Id3v23Incompatible(ids) if ids == ["TSOP", "TSOA", "TSOT"]));
+    }
     assert_eq!(fs::read(path)?, before);
+    Ok(())
+}
+
+#[test]
+fn unsynchronized_tags() -> Result<()> {
+    let picture = b"\0image/jpeg\0\x03\0\xff\0\xe0\xff\0\0";
+    let plain = b"\0image/jpeg\0\x03\0\xff\xe0\xff\0";
+    let utf16 = b"\x01eng\xff\0\xfe\0\0\xff\0\xfeA\0";
+    let described = b"\x01eng\xff\0\xfeD\0\0\0\xff\0\xfeB\0";
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let mut frames = [
+            frame(*b"COMM", 0, utf16),
+            frame(*b"COMM", 0, described),
+            frame(*b"APIC", 0, picture),
+        ];
+        if version == 3 {
+            // Sizes count the content before the whole body is unsynchronized.
+            frames[0][7] -= 2;
+            frames[1][7] -= 2;
+            frames[2][7] -= 2;
+        }
+        seed_tag(&path, &tag(version, 0x80, &frames.concat()))?;
+        assert_eq!(read(&path)?.fields, edit(Comment, "A"));
+        write(&path, &edit(Comment, "é"))?;
+        assert_eq!(read(&path)?.fields, edit(Comment, "é"));
+        let after = fs::read(&path)?;
+        if version == 3 {
+            assert_eq!(after[5], 0);
+            assert!(contains(&after, &frame(*b"APIC", 0, plain)));
+            assert!(contains(&after, b"\x01eng\xff\xfeD\0\0\0\xff\xfeB\0"));
+        } else {
+            assert_eq!(after[5], 0x80);
+            assert!(contains(&after, &frames[1..].concat()));
+            assert!(contains(
+                &after,
+                &frame(*b"COMM", 2, "\x03eng\0é".as_bytes())
+            ));
+        }
+        assert!(!contains(&after, &frames[0]));
+    }
+    Ok(())
+}
+
+#[test]
+fn edit_covers_consecutive_tags() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let audio = payload("mp3", &fs::read(&path)?).to_vec();
+    let keep = [frame(*b"TIT2", 0, b"\0One"), frame(*b"TKEY", 0, b"\0Am")];
+    let second = [frame(*b"TIT2", 0, b"\0Two"), frame(*b"TALB", 0, b"\0Album")];
+    // Lofty's probe gives up on a second tag and on long padding.
+    let data = [
+        tag(3, 0, &keep.concat()),
+        tag(4, 0, &second.concat()),
+        vec![0; 3000],
+        audio.clone(),
+    ];
+    fs::write(&path, data.concat())?;
+    let initial = read(&path)?;
+    assert_eq!(initial.format, lofty::file::FileType::Mpeg);
+    assert!(initial.properties.sample_rate().is_some());
+    assert_eq!(initial.fields[&Title], ["Two"]);
+    let (_, undo) = super::save::Change::new(&initial, edit(Title, "New")).save(&path)?;
+    let after = fs::read(&path)?;
+    assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    assert!(contains(&after, &keep[1]) && contains(&after, &second[1]));
+    assert!(!contains(&after, &keep[0]) && !contains(&after, &second[0]));
+    assert!(after.ends_with(&audio));
+    undo.unwrap().save(&path)?;
+    assert_eq!(read(&path)?.fields, initial.fields);
+    Ok(())
+}
+
+#[test]
+fn only_audio_makes_an_unknown_file_mpeg() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    for data in [
+        [tag(4, 0, &[]), vec![0; 3000], b"plain text".to_vec()].concat(),
+        [tag(4, 0, &[]), vec![0; 3000]].concat(),
+        // The sync word of an AAC stream.
+        [tag(4, 0, &[]), vec![0; 3000], vec![0xff, 0xf1, 0x50]].concat(),
+        [vec![0; 3000], vec![0xff, 0xfb, 0x90]].concat(),
+    ] {
+        fs::write(&path, data)?;
+        assert!(matches!(read(&path), Err(Error::Unreadable(_))));
+    }
+    Ok(())
+}
+
+#[test]
+fn optional_tag_parts_are_dropped() -> Result<()> {
+    let body = [frame(*b"TIT2", 0, b"\0Old"), frame(*b"TKEY", 0, b"\0Am")].concat();
+    let footer = [b"3DI", &tag(4, 0x10, &body)[3..10]].concat();
+    for data in [
+        tag(
+            3,
+            0x60,
+            &[&[0, 0, 0, 6, 0, 0, 0, 0, 0, 0], &body[..]].concat(),
+        ),
+        tag(4, 0x60, &[&[0, 0, 0, 6, 1, 0], &body[..]].concat()),
+        [tag(4, 0x10, &body), footer].concat(),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        let audio = payload("mp3", &fs::read(&path)?).to_vec();
+        seed_tag(&path, &data)?;
+        write(&path, &edit(Title, "New"))?;
+        let after = fs::read(&path)?;
+        // The experimental flag stays.
+        assert_eq!(after[5], data[5] & 0x20);
+        assert!(contains(&after, &body[14..]));
+        assert!(after.ends_with(&audio));
+        assert_eq!(after.len(), data.len() + audio.len());
+        assert_eq!(read(&path)?.fields, edit(Title, "New"));
+    }
+    Ok(())
+}
+
+#[test]
+fn damaged_tag_blocks_edit() -> Result<()> {
+    let mut overrun = frame(*b"TKEY", 0, b"\0Am");
+    overrun[7] = 100;
+    // "\0eng\0A" as a stored zlib block after its length.
+    let compressed = frame(
+        *b"COMM",
+        0x0009,
+        b"\0\0\0\x06\x78\x01\x01\x06\0\xf9\xff\0eng\0A\x05\x2d\x01\x7c",
+    );
+    for (damage, field) in [
+        (overrun, Title),
+        (b"junk".to_vec(), Title),
+        (compressed, Comment),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\0Old"), damage])?;
+        let before = fs::read(&path)?;
+        let error = write(&path, &edit(field, "New")).unwrap_err();
+        assert!(matches!(error, Error::Id3Layout), "{error}");
+        assert_eq!(fs::read(&path)?, before);
+    }
+    Ok(())
+}
+
+#[test]
+fn id3_dates() -> Result<()> {
+    // The year frame from v2.3 also turns up in v2.4 tags.
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 4, &[frame(*b"TYER", 0, b"\x002004")])?;
+    assert_eq!(read(&path)?.fields, edit(Date, "2004"));
+    write(&path, &edit(Date, "2005-03"))?;
+    assert_eq!(read(&path)?.fields, edit(Date, "2005-03"));
+    assert!(!contains(&fs::read(&path)?, b"TYER"));
+
+    let dates = [
+        frame(*b"TYER", 0, b"\x002004"),
+        frame(*b"TDAT", 0, b"\x000506"),
+        frame(*b"TIME", 0, b"\x001230"),
+    ];
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 3, &dates)?;
+    write(&path, &edit(Title, "New"))?;
+    let after = fs::read(&path)?;
+    assert!(contains(&after, &dates.concat()));
+    assert_eq!(read(&path)?.fields[&Date], ["2004-06-05T12:30"]);
+    write(&path, &edit(Date, "2005-03-04"))?;
+    assert_eq!(read(&path)?.fields[&Date], ["2005-03-04"]);
+    write(&path, &edit(Date, "2006"))?;
+    let after = fs::read(&path)?;
+    assert!(contains(&after, &frame(*b"TYER", 0, b"\x002006")));
+    assert!(!contains(&after, b"TDAT") && !contains(&after, b"TIME"));
+    assert_eq!(read(&path)?.fields[&Date], ["2006"]);
+
+    // A nonstandard date stays as it is until it is edited.
+    let (_dir, path) = fixture("mp3")?;
+    let odd = [frame(*b"TDRC", 0, b"\x002004-06")];
+    seed_frames(&path, 3, &odd)?;
+    write(&path, &edit(Title, "New"))?;
+    assert_eq!(read(&path)?.fields[&Date], ["2004-06"]);
+    assert!(contains(&fs::read(&path)?, &odd[0]));
+    Ok(())
+}
+
+#[test]
+fn numeric_id3_genres_have_names() -> Result<()> {
+    for (stored, shown) in [
+        ("(17)", "Rock"),
+        ("17", "Rock"),
+        ("(17)Rock", "(17)Rock"),
+        ("999", "999"),
+        ("Rock", "Rock"),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        let body = [b"\0", stored.as_bytes()].concat();
+        seed_frames(&path, 3, &[frame(*b"TCON", 0, &body)])?;
+        assert_eq!(read(&path)?.fields, edit(Genre, shown));
+        write(&path, &edit(Title, "New"))?;
+        assert!(contains(&fs::read(&path)?, &body));
+        for number in ["17", "(17)"] {
+            assert!(matches!(
+                write(&path, &edit(Genre, number)),
+                Err(Error::InvalidValue { field: Genre, .. })
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn empty_vorbis_items_do_not_block_edits() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let Native::Vorbis(mut tag) = open(&path, true)?.tag else {
+        unreachable!()
+    };
+    tag.push("ARTIST".into(), String::new());
+    tag.push("TRACKNUMBER".into(), "/12".into());
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let metadata = read(&path)?;
+    assert_eq!(metadata.fields, edit(TrackTotal, "12"));
+    super::save::Change::new(&metadata, edit(Title, "New")).save(&path)?;
+    assert_eq!(read(&path)?.fields[&Title], ["New"]);
     Ok(())
 }
 
@@ -697,18 +953,5 @@ fn repair_unwritable_artist_without_undo() -> Result<()> {
     let (_, undo) = change.save(&path)?;
     assert!(undo.is_none());
     assert_eq!(read(&path)?.fields[&Artist], ["C"]);
-    Ok(())
-}
-
-#[test]
-fn v23_date_precision_loss_blocks_replacement() -> Result<()> {
-    let (_dir, path) = fixture("mp3")?;
-    seed_frames(&path, 3, &[frame(*b"TDRC", 0, b"\x002004-06")])?;
-    let original = fs::read(&path)?;
-    let data = read(&path)?;
-    assert_eq!(data.fields[&Date], ["2004-06"]);
-    let change = super::save::Change::new(&data, Fields::from([(Title, vec!["C".into()])]));
-    assert!(matches!(change.save(&path), Err(Error::DatePrecision)));
-    assert_eq!(fs::read(path)?, original);
     Ok(())
 }

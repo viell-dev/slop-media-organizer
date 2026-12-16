@@ -5,12 +5,13 @@ use super::{
         Composer, ComposerSort, Date, DiscNumber, DiscTotal, Genre, Title, TitleSort, TrackNumber,
         TrackTotal,
     },
-    Fields, Result,
+    Fields, Result, id3,
 };
 use lofty::{
     TextEncoding,
     ape::{ApeItem, ApeTag},
     config::WriteOptions,
+    id3::v1::GENRES,
     id3::v2::{
         CommentFrame, Frame, FrameId, Id3v2Tag, Id3v2Version, TextInformationFrame, TimestampFrame,
     },
@@ -218,6 +219,16 @@ impl Native {
         Ok(())
     }
 
+    /// The text of every `ID3v2` frame that stores an edited field.
+    pub(super) fn id3_edits(&self, changes: &Fields) -> Option<id3::Edits> {
+        matches!(self, Self::Id3(_)).then(|| {
+            KEYS.iter()
+                .filter(|keys| changes.contains_key(&keys.field))
+                .map(|keys| (keys.id, self.values(keys).join("\0")))
+                .collect()
+        })
+    }
+
     pub(super) fn fields(&self) -> Fields {
         let mut fields = Fields::new();
         for keys in KEYS {
@@ -256,6 +267,8 @@ impl Native {
                     fields.insert(total, totals);
                 }
             }
+            // Some taggers write an empty item for a blank field.
+            values.retain(|value| !value.is_empty());
             if !values.is_empty() {
                 fields.insert(field, values);
             }
@@ -276,7 +289,16 @@ impl Native {
     ) -> Vec<String> {
         match self {
             Self::Id3(tag) => match field {
-                Date => tag.date().map(|d| d.to_string()).into_iter().collect(),
+                // Some ID3v2.4 tags still have the year frame from ID3v2.3.
+                Date => tag
+                    .date()
+                    .map(|date| date.to_string())
+                    .or_else(|| {
+                        tag.get_text(&FrameId::Valid("TYER".into()))
+                            .map(String::from)
+                    })
+                    .into_iter()
+                    .collect(),
                 Comment => tag
                     .comment()
                     .map(std::borrow::Cow::into_owned)
@@ -286,6 +308,7 @@ impl Native {
                     .get_texts(&FrameId::Valid(id.into()))
                     .into_iter()
                     .flatten()
+                    .map(|text| if field == Genre { genre(text) } else { text })
                     .map(String::from)
                     .collect(),
             },
@@ -446,6 +469,19 @@ impl Native {
     }
 }
 
+/// Name a genre stored as an `ID3v1` number, such as `(17)` or `17`.
+fn genre(text: &str) -> &str {
+    let number = text
+        .strip_prefix('(')
+        .and_then(|text| text.strip_suffix(')'))
+        .unwrap_or(text);
+    number
+        .parse()
+        .ok()
+        .and_then(|id: usize| GENRES.get(id).copied())
+        .unwrap_or(text)
+}
+
 fn replace_id3(
     tag: &mut Id3v2Tag,
     field: Field,
@@ -464,6 +500,12 @@ fn replace_id3(
         .any(|frame| frame.id_str() == key && frame.flags().read_only)
     {
         return Err(Error::invalid(field, "Read-only ID3 frame"));
+    }
+    if field == Genre && values.iter().any(|value| genre(value) != value) {
+        return Err(Error::invalid(
+            field,
+            "ID3 reads this as a genre number. Enter the name",
+        ));
     }
     let encoding = if v3 {
         TextEncoding::UTF16
@@ -494,6 +536,9 @@ fn replace_id3(
     }
     let id = FrameId::Valid(key.into());
     drop(tag.remove(&id));
+    if field == Date {
+        drop(tag.remove(&FrameId::Valid("TYER".into())));
+    }
     if values.is_empty() {
         return Ok(());
     }

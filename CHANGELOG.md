@@ -19,10 +19,21 @@ uses [Semantic Versioning](https://semver.org/).
 - Selected cells have a translucent accent colour over the whole cell, with an outline
   around the current cell.
 - Ctrl+Z with nothing left to undo points to **Undo Save**.
+- Saving an MP3 file with an ID3v2.3 or ID3v2.4 tag replaces only the edited frames and
+  keeps all others as stored. The question before a save now appears only for ID3v2.2
+  tags and for ID3 tags in WAV and AIFF files.
+- ID3v2.3 tags in MP3 files accept sort fields.
+- ID3 genres stored as numbers, such as `(17)`, show their name.
 
 ### Fixed
 
 - The cell editor's text was off-centre and hard to read on the selection colour.
+- MP3 files refused every edit when their ID3v2.3 tag had sort frames or their
+  ID3v2.4 tag was unsynchronized.
+- MP3 files could not be read when one frame was invalid or the tag had long padding
+  or a second tag after it.
+- ID3v2.4 tags with the older year frame had an empty date.
+- FLAC files with an empty tag item refused every edit.
 
 ### Removed
 

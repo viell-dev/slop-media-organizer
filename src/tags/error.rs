@@ -24,6 +24,8 @@ pub enum Error {
     },
     /// Frame identifiers the ID3v2.3 encoder would discard.
     Id3v23Incompatible(Vec<String>),
+    /// The ID3 tag holds data that an edit cannot preserve.
+    Id3Layout,
     /// The path now refers to another file.
     Replaced,
     /// The original cannot safely be replaced.
@@ -40,8 +42,6 @@ pub enum Error {
     ChangedDuringSave,
     /// The written copy did not match the requested fields.
     Verification,
-    /// An existing date would lose precision on rewrite.
-    DatePrecision,
     /// The encoder could not save the tag.
     Write(Cause),
 }
@@ -80,10 +80,6 @@ impl fmt::Display for Error {
                 f,
                 "Verification failed. The saved fields differ from the requested values"
             )?,
-            Self::DatePrecision => write!(
-                f,
-                "ID3v2.3 cannot preserve this date. Enter YYYY or YYYY-MM-DD or clear the date"
-            )?,
             Self::Io(_) => write!(f, "Cannot access audio file")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
@@ -96,6 +92,10 @@ impl fmt::Display for Error {
                 f,
                 "The ID3v2.3 writer cannot preserve these frames: {}",
                 ids.join(", ")
+            )?,
+            Self::Id3Layout => write!(
+                f,
+                "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
             )?,
         }
         let mut cause = self.source();

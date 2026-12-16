@@ -336,7 +336,7 @@ fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
 pub(super) mod tests {
     use std::{cell::Cell, fs};
 
-    use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
+    use lofty::{config::WriteOptions, id3::v2::Id3v2Tag, ogg::tag::VorbisComments, prelude::*};
     use slop_media_organizer::{
         folder::{COLUMNS, Column},
         grid::{CellId, FieldId, Position, RecordId, Select},
@@ -400,6 +400,10 @@ pub(super) mod tests {
             }
         }
         fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
+        let mut id3 = Id3v2Tag::new();
+        id3.set_title("Wave".into());
+        id3.save_to_path(dir.path().join("Album/tone.wav"), WriteOptions::new())
+            .unwrap();
         fs::write(dir.path().join("notes.txt"), b"not listed").unwrap();
         // Vorbis comments may contain NUL characters, which GTK text cannot hold.
         let nul = dir.path().join("nul.flac");
@@ -554,10 +558,10 @@ pub(super) mod tests {
 
     fn id3_cancellation(view: &crate::ui::View, root: &Path) {
         use slop_media_organizer::tags;
-        let path = root.join("Album/tone.mp3");
+        let path = root.join("Album/tone.wav");
         let before = fs::read(&path).unwrap();
         let cell = CellId {
-            record: RecordId(3),
+            record: RecordId(6),
             field: field(Column::Tag(Field::Comment)),
         };
         view.canvas
@@ -617,7 +621,6 @@ pub(super) mod tests {
             assert!(grid.edit(cell, "C"));
         });
         view.canvas.activate_action("batch.save", None).unwrap();
-        respond("Save");
         wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed · 1 cannot be undone");
         view.canvas.with_grid(|grid| {
             assert_eq!(
