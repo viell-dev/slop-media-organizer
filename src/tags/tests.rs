@@ -672,18 +672,67 @@ fn damaged_tag_blocks_edit() -> Result<()> {
         0x0009,
         b"\0\0\0\x06\x78\x01\x01\x06\0\xf9\xff\0eng\0A\x05\x2d\x01\x7c",
     );
-    for (damage, field) in [
-        (overrun, Title),
-        (b"junk".to_vec(), Title),
-        (compressed, Comment),
+    let title = frame(*b"TIT2", 0, b"\0Old");
+    let after_title = |data: &[u8]| tag(4, 0, &[&title, data].concat());
+    let mut reaches_audio = after_title(&[0; 20]);
+    reaches_audio[9] += 50;
+    let mut bad_size = after_title(&frame(*b"bad!", 0, b"\xff"));
+    bad_size[6] = 0x80;
+    for (data, field) in [
+        (after_title(&overrun), Title),
+        (after_title(b"junk"), Title),
+        (after_title(&compressed), Comment),
+        (after_title(&[&[0; 4], &title[..]].concat()), Title),
+        (reaches_audio, Title),
+        (bad_size, Title),
+        // The footer is missing.
+        (tag(4, 0x10, &title), Title),
+        ([after_title(&[]), tag(2, 0, &[0; 6])].concat(), Title),
     ] {
         let (_dir, path) = fixture("mp3")?;
-        seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\0Old"), damage])?;
+        seed_tag(&path, &data)?;
         let before = fs::read(&path)?;
         let error = write(&path, &edit(field, "New")).unwrap_err();
         assert!(matches!(error, Error::Id3Layout), "{error}");
         assert_eq!(fs::read(&path)?, before);
     }
+    Ok(())
+}
+
+#[test]
+fn read_only_frames_block_edit() -> Result<()> {
+    for (version, flag) in [(3, 0x2000), (4, 0x1000)] {
+        for (id, body, field, value) in [
+            (*b"TIT2", &b"\0Old"[..], Title, "New"),
+            (*b"TYER", b"\x002004", Date, "2005"),
+            (*b"COMM", b"\0eng\0Old", Comment, "New"),
+        ] {
+            let (_dir, path) = fixture("mp3")?;
+            // Lofty shows the last of several frames.
+            seed_frames(&path, version, &[frame(id, flag, body), frame(id, 0, body)])?;
+            let before = fs::read(&path)?;
+            assert!(write(&path, &edit(field, value)).is_err());
+            assert_eq!(fs::read(&path)?, before);
+            write(&path, &edit(Artist, "New"))?;
+            assert!(contains(&fs::read(&path)?, &frame(id, flag, body)));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn long_audio_moves_behind_a_grown_tag() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let audio: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
+    let data = [
+        &tag(3, 0, &frame(*b"TIT2", 0, b"\0Old"))[..],
+        &fs::read(&path)?,
+        &audio,
+    ];
+    let data = data.concat();
+    fs::write(&path, &data)?;
+    write(&path, &edit(Title, &"Long ".repeat(100)))?;
+    assert!(fs::read(&path)?.ends_with(&data[24..]));
     Ok(())
 }
 

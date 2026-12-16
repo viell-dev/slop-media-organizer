@@ -219,9 +219,9 @@ impl Native {
         Ok(())
     }
 
-    /// The text of every `ID3v2` frame that stores an edited field.
+    /// The text of every `ID3v2.3` or `ID3v2.4` frame that stores an edited field.
     pub(super) fn id3_edits(&self, changes: &Fields) -> Option<id3::Edits> {
-        matches!(self, Self::Id3(_)).then(|| {
+        matches!(self.kind(), TagKind::Id3v23 | TagKind::Id3v24).then(|| {
             KEYS.iter()
                 .filter(|keys| changes.contains_key(&keys.field))
                 .map(|keys| (keys.id, self.values(keys).join("\0")))

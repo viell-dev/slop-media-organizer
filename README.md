@@ -189,7 +189,7 @@ edited fields. Pictures, ratings, lyrics and every other frame stay as stored, e
 those the editor cannot read. ID3v2.3 dates are a year or a full date, and sort
 fields use the ID3v2.4 frames that other taggers also put in ID3v2.3 tags. Genres
 stored as a number, such as `(17)`, show their name. A save refuses a damaged tag it
-could only keep in part.
+could only keep in part, and fields the tag marks as read-only.
 
 ID3v2.2 tags become ID3v2.4. These tags, and ID3 tags in WAV and AIFF files, are
 written anew, which can lose frames the editor cannot read. The editor asks before
