@@ -29,9 +29,10 @@ uses [Semantic Versioning](https://semver.org/).
 - Selected cells have a translucent accent colour over the whole cell, with an outline
   around the current cell.
 - Ctrl+Z with nothing left to undo points to **Undo Save**.
+- The grid takes the keyboard focus after **Open Folder…**.
 - Saving an MP3 file with an ID3v2.3 or ID3v2.4 tag replaces only the edited frames and
   keeps all others as stored. The question before a save now appears only for ID3v2.2
-  tags and for ID3 tags in WAV and AIFF files.
+  tags and for ID3 tags in WAV and AIFF files, and says how many files it is about.
 - ID3v2.3 tags in MP3 files accept sort fields.
 - ID3 genres stored as numbers, such as `(17)`, show their name.
 

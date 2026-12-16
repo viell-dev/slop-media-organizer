@@ -15,7 +15,7 @@ use slop_media_organizer::{
     tags::{Fields, Metadata, save::Change},
 };
 
-use super::{Browser, DELIVERY_INTERVAL};
+use super::{Browser, DELIVERY_INTERVAL, count};
 
 const BATCH_SIZE: usize = 128;
 
@@ -171,14 +171,16 @@ impl Browser {
         content.set_sensitive(false);
         let browser = Rc::clone(self);
         glib::spawn_future_local(async move {
-            if jobs.iter().any(|job| job.change.rewrites_id3()) {
+            let rewrites = jobs.iter().filter(|job| job.change.rewrites_id3()).count();
+            if rewrites > 0 {
                 let dialog = gtk::AlertDialog::builder()
                     .modal(true)
                     .message("Rewrite ID3 tags?")
-                    .detail(concat!(
-                        "ID3v2.2 tags and the ID3 tags in WAV and AIFF files are written anew. ",
-                        "This can lose data the editor cannot read, and undo restores ",
-                        "editable values only."
+                    .detail(format!(
+                        "{} an ID3v2.2 tag, or an ID3 tag in a WAV or AIFF file. The editor writes \
+                         such tags anew. This can lose data it cannot read, and undo restores \
+                         editable values only.",
+                        count(rewrites, "file has", "files have"),
                     ))
                     .buttons(["Cancel", if undo { "Undo Save" } else { "Save" }])
                     .default_button(0)
