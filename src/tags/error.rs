@@ -26,6 +26,8 @@ pub enum Error {
     Id3v23Incompatible(Vec<String>),
     /// The ID3 tag holds data that an edit cannot preserve.
     Id3Layout,
+    /// The ID3 tag marks a frame the edit would replace as read-only.
+    Id3ReadOnly,
     /// The path now refers to another file.
     Replaced,
     /// The original cannot safely be replaced.
@@ -97,6 +99,7 @@ impl fmt::Display for Error {
                 f,
                 "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
             )?,
+            Self::Id3ReadOnly => write!(f, "The ID3 tag marks this field as read-only")?,
         }
         let mut cause = self.source();
         while let Some(error) = cause {

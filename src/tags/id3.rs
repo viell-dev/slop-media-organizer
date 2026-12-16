@@ -7,7 +7,8 @@ use super::{Error, Result};
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{self, BufRead, Read, Seek, SeekFrom, Write},
+    io::{self, BufRead, Read, Seek, SeekFrom},
+    os::unix::fs::FileExt,
     path::Path,
 };
 
@@ -170,21 +171,24 @@ impl Frame {
 }
 
 impl Tag {
-    /// Read the tag at an offset. Anything after the last frame must be padding.
+    /// Read the tag at an offset. The edit writes over all of it, so every byte must be
+    /// accounted for. A wrong size would otherwise take audio with it.
     fn read(file: &mut File, start: usize) -> Result<Option<Self>> {
         file.seek(SeekFrom::Start(start as u64))?;
-        let Some(header) = header(file)? else {
+        let Some(header) = header(file)?.filter(|header| header.starts_with(b"ID3")) else {
             return Ok(None);
         };
         let [_, _, _, version @ (3 | 4), _, flags, ..] = header else {
-            return Ok(None);
+            return Err(Error::Id3Layout);
         };
-        let Some((size, footer)) = lengths(header) else {
-            return Ok(None);
-        };
+        let (size, footer) = lengths(header).ok_or(Error::Id3Layout)?;
         let mut body = Vec::new();
-        file.take(size as u64).read_to_end(&mut body)?;
-        if body.len() != size {
+        file.take((size + footer) as u64).read_to_end(&mut body)?;
+        if body.len() != size + footer {
+            return Err(Error::Id3Layout);
+        }
+        let ending = body.split_off(size);
+        if footer != 0 && (!ending.starts_with(b"3DI") || ending[3..] != header[3..]) {
             return Err(Error::Id3Layout);
         }
         let v4 = version == 4;
@@ -228,7 +232,7 @@ impl Tag {
             });
             rest = next;
         }
-        Some(frames)
+        rest.iter().all(|&byte| byte == 0).then_some(frames)
     }
 
     /// Drop every frame the edits replace and return the language of a dropped comment.
@@ -249,6 +253,8 @@ impl Tag {
             };
             if !replaced && comment.is_none() {
                 kept.push(frame);
+            } else if frame.flags[0] & if self.v4 { 0x10 } else { 0x20 } != 0 {
+                return Err(Error::Id3ReadOnly);
             }
             language = language.or(comment);
         }
@@ -304,8 +310,23 @@ impl Tag {
     }
 }
 
+/// Move everything from an offset back by a distance.
+fn shift(file: &File, start: u64, distance: u64) -> io::Result<()> {
+    let mut chunk = vec![0; 1 << 20];
+    let mut end = file.metadata()?.len();
+    while end > start {
+        let len = chunk
+            .len()
+            .min(usize::try_from(end - start).unwrap_or(usize::MAX));
+        end -= len as u64;
+        file.read_exact_at(&mut chunk[..len], end)?;
+        file.write_all_at(&chunk[..len], end + distance)?;
+    }
+    Ok(())
+}
+
 /// Replace frames in the file's `ID3v2.3` or `ID3v2.4` tags. Returns `false` without
-/// writing when the file does not start with one.
+/// writing when the file does not start with a tag.
 ///
 /// Some files have several tags in a row and readers differ in which one they use. The
 /// edit leaves all of them and puts its frames in the first.
@@ -335,11 +356,10 @@ pub(super) fn save(path: &Path, edits: &Edits) -> Result<bool> {
     for tag in &tags {
         bytes.extend(tag.encode().ok_or(Error::Id3Layout)?);
     }
-    if bytes.len() != end - start {
-        file.seek(SeekFrom::Start(end as u64))?;
-        file.read_to_end(&mut bytes)?;
+    let growth = bytes.len() - (end - start);
+    if growth != 0 {
+        shift(&file, end as u64, growth as u64)?;
     }
-    file.seek(SeekFrom::Start(start as u64))?;
-    file.write_all(&bytes)?;
+    file.write_all_at(&bytes, start as u64)?;
     Ok(true)
 }
