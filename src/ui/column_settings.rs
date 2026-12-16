@@ -6,8 +6,8 @@ use slop_media_organizer::{
     grid::{FieldId, Grid},
 };
 
-pub(super) const MIN_WIDTH: i32 = 100;
-pub(super) const MAX_WIDTH: i32 = 600;
+pub(super) const MIN_WIDTH: i32 = 40;
+pub(super) const MAX_WIDTH: i32 = 1000;
 
 #[derive(Default)]
 pub(super) struct Layout {

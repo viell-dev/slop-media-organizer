@@ -4,6 +4,9 @@ use slop_media_organizer::grid::{FieldId, Grid};
 
 use super::{DEFAULT_WIDTH, GUTTER};
 
+/// How far from a column's edge the pointer can drag it.
+const HANDLE: i32 = 5;
+
 pub(super) struct ColumnLayout {
     edges: Vec<i32>,
 }
@@ -58,6 +61,28 @@ impl ColumnLayout {
         let (x, width) = self.bounds(column, left);
         Some((column, x, width))
     }
+
+    /// The column whose right edge is close enough to `x` to drag.
+    pub(super) fn handle(&self, x: i32, left: i32) -> Option<usize> {
+        if x < GUTTER {
+            return None;
+        }
+        let offset = x - GUTTER + left;
+        let mut ends = self.edges.iter().skip(1);
+        ends.position(|&end| (end - offset).abs() <= HANDLE)
+    }
+
+    /// Where dropping a column at `x` moves it, and the edge it goes to, if it moves at all.
+    pub(super) fn drop_target(&self, column: usize, x: i32, left: i32) -> Option<(usize, i32)> {
+        let offset = x.saturating_sub(GUTTER).saturating_add(left);
+        let middles = self
+            .edges
+            .windows(2)
+            .map(|edges| i32::midpoint(edges[0], edges[1]));
+        let edge = middles.take_while(|&middle| middle < offset).count();
+        let target = edge - usize::from(edge > column);
+        (target != column).then(|| (target, GUTTER + self.edges[edge] - left))
+    }
 }
 
 #[cfg(test)]
@@ -82,5 +107,32 @@ mod tests {
             [(1, GUTTER - 10, 200)]
         );
         assert_eq!(layout.visible(1, 0).count(), 0);
+    }
+
+    #[test]
+    fn edges_take_a_resize_and_middles_a_move() {
+        let grid = Grid::new(Box::new(Synthetic::new(1)));
+        let layout = ColumnLayout::new(&grid, &HashMap::new());
+        let edge = |column| GUTTER + column * DEFAULT_WIDTH;
+        assert_eq!(layout.handle(edge(0), 0), None);
+        for x in [edge(1) - 5, edge(1) + 5] {
+            assert_eq!(layout.handle(x, 0), Some(0));
+        }
+        assert_eq!(layout.handle(edge(1) + 6, 0), None);
+        assert_eq!(layout.handle(edge(0), DEFAULT_WIDTH), Some(0));
+        assert_eq!(layout.handle(edge(0) - 1, DEFAULT_WIDTH), None);
+
+        let middle = |column| edge(column) + DEFAULT_WIDTH / 2;
+        for x in [middle(1) + 1, middle(3)] {
+            assert_eq!(layout.drop_target(2, x, 0), None);
+        }
+        assert_eq!(layout.drop_target(2, middle(1), 0), Some((1, edge(1))));
+        assert_eq!(layout.drop_target(2, i32::MIN, 0), Some((0, edge(0))));
+        assert_eq!(layout.drop_target(2, middle(3) + 1, 0), Some((3, edge(4))));
+        assert_eq!(layout.drop_target(2, i32::MAX, 0), Some((14, edge(15))));
+        assert_eq!(
+            layout.drop_target(2, middle(0), DEFAULT_WIDTH),
+            Some((1, edge(0)))
+        );
     }
 }

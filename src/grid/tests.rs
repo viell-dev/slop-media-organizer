@@ -113,16 +113,16 @@ fn sort_and_reorder_keep_edits_attached_to_record_and_field() {
     let edited = grid.cell(at(1, 1));
     grid.edit(edited, "AAA");
     grid.select(at(1, 1), Select::Replace);
-    grid.sort_by_column(1);
+    grid.sort_by_column(1, false);
     assert_eq!(grid.cursor(), Some(at(0, 1)));
     assert_eq!(grid.position(edited), Some(at(0, 1)));
     assert_eq!(grid.text(at(0, 1)), "AAA");
     grid.move_column(1, 3);
     assert_eq!(grid.cursor(), Some(at(0, 3)));
     assert_eq!(grid.position(edited), Some(at(0, 3)));
-    assert_eq!(grid.sort().map(|sort| sort.column), Some(3));
-    grid.sort_by_column(3);
-    assert!(grid.sort().unwrap().descending);
+    assert!(grid.sort(1).is_none() && grid.sort(3).is_some());
+    grid.sort_by_column(3, false);
+    assert!(grid.sort(3).unwrap().descending);
     assert_eq!(grid.position(edited), Some(at(2, 3)));
     assert_eq!(grid.value(edited), "AAA");
     assert_eq!(grid.text(at(2, 0)), "track-000002.flac");
@@ -243,7 +243,7 @@ fn an_empty_grid_has_no_cursor_and_ignores_commands() {
         assert!(!grid.is_selected(at(0, 0)));
         assert_eq!(grid.fill_down(), 0);
         if grid.columns() > 0 {
-            grid.sort_by_column(0);
+            grid.sort_by_column(0, false);
             grid.move_column(0, grid.columns() - 1);
         }
         assert_eq!(grid.cursor(), None);
@@ -262,15 +262,15 @@ fn sorting_uses_natural_order_and_keeps_ties_in_record_order() {
         &["9", "d"],
         &["02", "e"],
     ]);
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["1", "02", "9", "9", "10"]);
     assert_eq!(column(&grid, 1), ["c", "e", "b", "d", "a"]);
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["10", "9", "9", "02", "1"]);
     assert_eq!(column(&grid, 1), ["a", "b", "d", "e", "c"]);
 
     let mut grid = synthetic(200);
-    grid.sort_by_column(13);
+    grid.sort_by_column(13, false);
     assert_eq!(grid.text(at(0, 13)), "850 kbps");
     assert_eq!(grid.text(at(199, 13)), "1000 kbps");
 }
@@ -278,34 +278,96 @@ fn sorting_uses_natural_order_and_keeps_ties_in_record_order() {
 #[test]
 fn sorting_again_after_an_edit_resorts_in_the_same_direction() {
     let mut grid = table(&[&["b"], &["a"], &["c"]]);
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["a", "b", "c"]);
     let unchanged = grid.cell(at(0, 0));
     grid.edit(unchanged, "a");
-    assert!(!grid.sort().unwrap().stale);
+    assert!(!grid.sort(0).unwrap().stale);
 
     grid.edit(grid.cell(at(0, 0)), "d");
     assert_eq!(column(&grid, 0), ["d", "b", "c"], "rows stay in place");
-    let sort = grid.sort().unwrap();
+    let sort = grid.sort(0).unwrap();
     assert!(sort.stale && !sort.descending);
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["b", "c", "d"]);
-    assert!(!grid.sort().unwrap().stale);
-    grid.sort_by_column(0);
+    assert!(!grid.sort(0).unwrap().stale);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["d", "c", "b"]);
+
+    // A change that keeps the order does not use up a click.
+    grid.edit(grid.cell(at(0, 0)), "e");
+    assert!(grid.sort(0).unwrap().stale);
+    grid.sort_by_column(0, false);
+    assert_eq!(column(&grid, 0), ["b", "e", "c"], "back to source order");
+}
+
+#[test]
+fn sorting_a_column_steps_back_to_the_source_order() {
+    let mut grid = table(&[&["b", "1"], &["a", "2"], &["c", "3"]]);
+    for expected in [["a", "b", "c"], ["c", "b", "a"], ["b", "a", "c"]] {
+        grid.sort_by_column(0, false);
+        assert_eq!(column(&grid, 0), expected);
+    }
+    assert!(grid.sort(0).is_none());
+    grid.sort_by_column(0, false);
+    grid.sort_by_column(1, false);
+    assert!(grid.sort(0).is_none());
+    assert_eq!(column(&grid, 1), ["1", "2", "3"]);
+}
+
+#[test]
+fn added_sort_columns_order_equal_values() {
+    let mut grid = table(&[
+        &["b", "2", "v"],
+        &["a", "1", "w"],
+        &["b", "1", "x"],
+        &["a", "2", "y"],
+        &["b", "1", "z"],
+    ]);
+    let rank = |grid: &Grid, column| grid.sort(column).map(|sort| (sort.rank, sort.descending));
+    grid.sort_by_column(0, true);
+    assert_eq!(rank(&grid, 0), Some((None, false)));
+    grid.sort_by_column(1, true);
+    assert_eq!(rank(&grid, 0), Some((Some(1), false)));
+    assert_eq!(rank(&grid, 1), Some((Some(2), false)));
+    assert_eq!(column(&grid, 2), ["w", "y", "x", "z", "v"]);
+    grid.sort_by_column(1, true);
+    assert_eq!(column(&grid, 2), ["y", "w", "v", "x", "z"]);
+    grid.sort_by_column(0, true);
+    assert_eq!(rank(&grid, 0), Some((Some(1), true)));
+    assert_eq!(column(&grid, 2), ["v", "x", "z", "y", "w"]);
+
+    // An edit to any sort column makes the whole sort stale.
+    let cell = grid.cell(at(0, 1));
+    grid.edit(cell, "0");
+    assert!(grid.sort(0).unwrap().stale);
+    grid.sort_by_column(0, true);
+    assert_eq!(column(&grid, 2), ["x", "z", "v", "y", "w"]);
+    assert_eq!(rank(&grid, 0), Some((Some(1), true)));
+
+    grid.sort_by_column(0, true);
+    assert_eq!(rank(&grid, 0), None);
+    assert_eq!(rank(&grid, 1), Some((None, true)));
+    grid.sort_by_column(0, true);
+    // A plain click on one of several starts over with that column.
+    grid.sort_by_column(0, false);
+    assert_eq!(
+        (rank(&grid, 0), rank(&grid, 1)),
+        (Some((None, false)), None)
+    );
 }
 
 #[test]
 fn only_changes_to_the_sorted_field_make_the_sort_stale() {
     let mut grid = table(&[&["b", "x"], &["a", "y"]]);
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     grid.edit(grid.cell(at(0, 1)), "changed");
-    assert!(!grid.sort().unwrap().stale);
+    assert!(!grid.sort(0).unwrap().stale);
     grid.select(at(0, 0), Select::Replace);
     grid.select(at(1, 1), Select::Extend);
     assert_eq!(grid.fill_down(), 2);
     assert!(
-        grid.sort().unwrap().stale,
+        grid.sort(0).unwrap().stale,
         "fill down changed the sorted field"
     );
 }
@@ -389,14 +451,14 @@ fn updating_the_source_in_place_marks_the_sort_stale() {
     let mut grid = table(&[&["b"], &["a"]]);
     assert_eq!(grid.update_source(|_: &mut Synthetic| ()), None);
     assert_eq!(grid.update_source(|_: &mut Table| 1), Some(1));
-    assert!(grid.sort().is_none());
+    assert!(grid.sort(0).is_none());
 
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["a", "b"]);
     grid.update_source(|table: &mut Table| table.0[1][0] = "c");
     assert_eq!(column(&grid, 0), ["c", "b"], "rows stay in place");
-    assert!(grid.sort().unwrap().stale);
-    grid.sort_by_column(0);
+    assert!(grid.sort(0).unwrap().stale);
+    grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["b", "c"]);
 }
 
@@ -411,7 +473,7 @@ fn updating_the_source_must_keep_its_shape() {
 fn bulk_commands_follow_display_order_and_undo_by_cell_identity() {
     let source = Table(vec![vec!["c", "one"], vec!["a", "two"], vec!["b", "three"]]);
     let mut grid = Grid::new(Box::new(Locked(source)));
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
     grid.select(at(0, 0), Select::Replace);
     grid.select(at(2, 1), Select::Extend);
     assert_eq!(grid.number(8, 3), 3);
@@ -501,8 +563,8 @@ fn clipboard_round_trip_preserves_delimiters_and_clips_at_grid_edges() {
 #[test]
 fn fill_down_from_one_row_fills_every_row_below_it() {
     let mut grid = table(&[&["a", "1"], &["b", "2"], &["c", "3"], &["d", "4"]]);
-    grid.sort_by_column(0);
-    grid.sort_by_column(0);
+    grid.sort_by_column(0, false);
+    grid.sort_by_column(0, false);
     grid.select(at(1, 0), Select::Replace);
     assert_eq!(grid.fill_down(), 2);
     assert_eq!(column(&grid, 0), ["d", "c", "c", "c"]);
@@ -648,16 +710,17 @@ fn hiding_columns_preserves_edits_and_restricts_grid_commands() {
 }
 
 #[test]
-fn hiding_sorted_column_keeps_row_order_and_last_visible_column() {
+fn hiding_sorted_column_keeps_the_sort_and_last_visible_column() {
     let mut grid = table(&[&["first", "z", "a"], &["second", "a", "z"]]);
-    grid.sort_by_column(1);
+    grid.sort_by_column(1, false);
     grid.select(at(0, 1), Select::Replace);
     assert!(grid.set_column_visible(FieldId(1), false));
-    assert!(grid.sort().is_none());
+    assert!(grid.sort(0).is_none() && grid.sort(1).is_none());
     assert_eq!(column(&grid, 0), ["second", "first"]);
     assert_eq!(grid.cursor(), Some(at(0, 1)));
     grid.move_column(1, 0);
     assert!(grid.set_column_visible(FieldId(1), true));
+    assert!(grid.sort(1).is_some());
     assert_eq!(
         (grid.field(0), grid.field(1), grid.field(2)),
         (FieldId(2), FieldId(1), FieldId(0))

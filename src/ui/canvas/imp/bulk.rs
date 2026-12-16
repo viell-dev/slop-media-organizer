@@ -2,10 +2,10 @@ use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::folder::names;
 use slop_media_organizer::grid::{Grid, LetterCase};
 
-use super::Canvas;
+use super::{Canvas, column_menu::COLUMN_MENU};
 
-/// A command in the **Edit** menu, installed on the canvas as the action `grid.<name>`.
-pub(in crate::ui) struct EditCommand {
+/// A command in a toolbar menu, installed on the canvas as the action `grid.<name>`.
+pub(in crate::ui) struct MenuCommand {
     pub label: &'static str,
     pub name: &'static str,
     /// Key bindings in GTK accelerator syntax. The menu shows the first one.
@@ -13,13 +13,13 @@ pub(in crate::ui) struct EditCommand {
     run: fn(&Canvas),
 }
 
-const fn command(
+pub(super) const fn command(
     label: &'static str,
     name: &'static str,
     keys: &'static [&'static str],
     run: fn(&Canvas),
-) -> EditCommand {
-    EditCommand {
+) -> MenuCommand {
+    MenuCommand {
         label,
         name,
         keys,
@@ -27,8 +27,12 @@ const fn command(
     }
 }
 
+/// The toolbar menus with their labels.
+pub(in crate::ui) static MENUS: [(&str, &[&[MenuCommand]]); 2] =
+    [("Edit", &EDIT_MENU), ("Columns", &COLUMN_MENU)];
+
 /// The **Edit** menu, with a separator between the groups.
-pub(in crate::ui) static EDIT_MENU: [&[EditCommand]; 5] = [
+static EDIT_MENU: [&[MenuCommand]; 5] = [
     &[
         command("Undo", "undo", &["<Control>z"], Canvas::undo),
         command(
@@ -93,7 +97,8 @@ pub(in crate::ui) static EDIT_MENU: [&[EditCommand]; 5] = [
 ];
 
 pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
-    for command in EDIT_MENU.into_iter().flatten() {
+    let groups = MENUS.into_iter().flat_map(|(_, groups)| groups);
+    for command in groups.copied().flatten() {
         let action = format!("grid.{}", command.name);
         class.install_action(&action, None, |canvas, _, _| {
             canvas.imp().finish_edit(true);
@@ -101,14 +106,14 @@ pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
         });
         for accelerator in command.keys {
             let (key, modifiers) =
-                gtk::accelerator_parse(*accelerator).expect("edit command keys are valid");
+                gtk::accelerator_parse(*accelerator).expect("command keys are valid");
             let action = action.clone();
             class.add_binding(key, modifiers, move |canvas| {
                 // The cell editor has its own meaning for keys such as Delete and Ctrl+A.
                 if canvas.has_focus() {
                     canvas
                         .activate_action(&action, None)
-                        .expect("edit command is installed");
+                        .expect("command is installed");
                     glib::Propagation::Stop
                 } else {
                     glib::Propagation::Proceed

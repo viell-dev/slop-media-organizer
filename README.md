@@ -49,9 +49,9 @@ Use the arrows, Tab, Shift+Tab, Home, End, Page Up and Page Down to move between
 cells. Ctrl+arrow jumps to the data edge in that direction. Ctrl+Home and
 Ctrl+End jump to the first and last cell. Hold Shift with arrows, Home, End,
 Page Up, Page Down, or a click to extend the active range. Ctrl+click keeps
-that range and starts another at the clicked cell or heading. Click a row
-number or a column heading to select it. Shift+Space expands the active
-range to whole rows and Ctrl+Space expands it to whole columns. Ctrl+Tab and
+that range and starts another at the clicked cell or row number. Click a row
+number to select its row. Shift+Space expands the active range to whole rows and
+Ctrl+Space expands it to whole columns. Ctrl+Tab and
 Ctrl+Shift+Tab move focus out of the grid.
 
 Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
@@ -62,20 +62,30 @@ also commits. A colored bar and tint mark cells with unsaved edits.
 Ctrl+D or **Fill Down** copies the cells of a selected row into every row below it. With
 several rows selected, it copies the top row of the active range into the rest of that
 range. It skips read-only cells and any column whose top cell is read-only. Delete
-clears the selected cells and Ctrl+A selects every cell. Drag the right edge of a column heading to resize it. Scroll with the mouse wheel, touchpad,
-touchscreen, or scrollbars. The headings and row numbers stay fixed. The buttons
-move the current column left or right and sort by its displayed text. Sorting
-compares numbers by value and ignores case, so `9` sorts before `10`. Press
-**Sort Column** again to reverse the order. Rows stay in place when an edit changes
-the sorted column, and its heading shows a hollow arrow until **Sort Column** sorts
-again in the same direction.
+clears the selected cells and Ctrl+A selects every cell. Scroll with the mouse wheel,
+touchpad, touchscreen, or scrollbars. The headings and row numbers stay fixed.
 
-Use **Columns** to show or hide fields. At least one column stays visible. Showing a
-field restores its slot in the column order. Changing visibility starts a new
-selection at the cursor or the nearest visible column. Grid navigation, bulk edits,
-copy and paste use visible columns. Hidden fields keep their pending edits and are
-included in **Save**. **Reset Columns** restores the default visibility, order and
-widths. The folder grid remembers one layout across folders and sessions.
+Click a column heading to sort by its displayed text, again for descending order, and
+a third time to return to path order. Shift+click or Ctrl+click adds another sort
+column for rows with equal values, and numbers show which column comes first. Sorting
+compares numbers by value and ignores case, so `9` sorts before `10`. Rows stay in
+place when an edit changes a sorted column. Its heading then shows a hollow arrow, and
+the next click on it sorts again in the same direction if any row is out of order.
+
+Drag a heading to move its column, or press Escape to leave it where it was. Drag the
+right edge of a heading to resize the column, or double-click the edge to fit the
+column to its longest text.
+
+**Manage Columns** in the **Columns** menu lists all columns in order, from left to
+right. Clear a check box to hide a column, and drag a row or press Alt+Up and Alt+Down
+to move one. Changes apply at once, and at least one column stays visible. The menu
+also has **Sort by Current Column**, which works like a click on its heading, and
+**Reset Columns**, which restores the default visibility, order and widths. The folder
+grid remembers one layout across folders and sessions.
+
+Hiding or showing a column starts a new selection at the cursor or the nearest visible
+column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
+keep their pending edits, which **Save** includes, and their place in the sort.
 
 The grid follows the GTK font and theme, including high contrast and the theme's
 accent colors. Row height adjusts to the font. Use the arrow keys to

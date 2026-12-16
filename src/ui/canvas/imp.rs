@@ -1,7 +1,9 @@
 mod accessibility;
 mod bulk;
+mod column_dialog;
 mod column_menu;
 mod columns;
+mod heading;
 mod input;
 mod scroll;
 mod style;
@@ -11,7 +13,7 @@ use self::{
     scroll::Axis,
     style::{Palette, Rules},
 };
-pub(in crate::ui) use bulk::EDIT_MENU;
+pub(in crate::ui) use bulk::MENUS;
 
 use std::{
     cell::{Cell as Value, OnceCell, RefCell},
@@ -31,6 +33,9 @@ use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::column_settings::{MAX_WIDTH, MIN_WIDTH};
 
 const GUTTER: i32 = 64;
+
+/// The space on either side of a cell's text.
+const PADDING: i32 = 8;
 
 /// The least width of the cell editor, which extends over the neighbours of a narrower cell.
 const EDITOR_WIDTH: i32 = 150;
@@ -67,7 +72,7 @@ pub struct Canvas {
     column_controls: column_menu::Controls,
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
     editor: RefCell<Option<Editor>>,
-    resize: Value<Option<(FieldId, i32)>>,
+    heading_drag: Value<Option<heading::Drag>>,
     paint_sample: OnceCell<PaintSample>,
     pub(in crate::ui) grid_generation: Value<u64>,
     pub(in crate::ui) grid_revision: Value<u64>,
@@ -86,15 +91,6 @@ impl ObjectSubclass for Canvas {
 
         class.set_accessible_role(gtk::AccessibleRole::Grid);
         class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
-        class.install_action("grid.sort-column", None, |canvas, _, _| {
-            canvas.imp().sort_column();
-        });
-        class.install_action("grid.move-column-left", None, |canvas, _, _| {
-            canvas.imp().move_column(false);
-        });
-        class.install_action("grid.move-column-right", None, |canvas, _, _| {
-            canvas.imp().move_column(true);
-        });
         bulk::install(class);
         for key in [Key::F2, Key::Return, Key::KP_Enter] {
             class.add_binding_action(key, Mod::empty(), "grid.edit");
@@ -303,7 +299,7 @@ impl Canvas {
         }
         if let Some(current) = self.grid.get() {
             self.finish_edit(false);
-            self.resize.set(None);
+            self.heading_drag.set(None);
             self.prepare_column_layout(&mut grid, &current.borrow());
             *current.borrow_mut() = grid;
             self.horizontal.get().set_value(0.0);
@@ -313,7 +309,6 @@ impl Canvas {
             self.grid.set(RefCell::new(grid)).ok();
         }
         self.notify_grid_changed();
-        self.rebuild_column_menu();
         self.navigation
             .replace(accessibility::Navigation::new(&self.grid().borrow()));
         self.update_grid_accessibility();
@@ -385,32 +380,12 @@ impl Canvas {
     }
 
     fn sort_column(&self) {
-        self.finish_edit(true);
         let mut grid = self.grid_mut();
         let Some(cursor) = grid.cursor() else {
             return;
         };
-        grid.sort_by_column(cursor.column);
+        grid.sort_by_column(cursor.column, false);
         drop(grid);
-        self.reveal_cursor();
-    }
-
-    fn move_column(&self, right: bool) {
-        self.finish_edit(true);
-        let mut grid = self.grid_mut();
-        let Some(Position { column, .. }) = grid.cursor() else {
-            return;
-        };
-        let target = if right {
-            (column + 1).min(grid.columns() - 1)
-        } else {
-            column.saturating_sub(1)
-        };
-        grid.move_column(column, target);
-        drop(grid);
-        if column != target {
-            self.schedule_column_save();
-        }
         self.reveal_cursor();
     }
 
@@ -437,6 +412,14 @@ impl Canvas {
         }
     }
 
+    /// A layout for the text of a cell or heading.
+    fn text_layout(&self) -> pango::Layout {
+        let layout = self.obj().create_pango_layout(None);
+        layout.set_single_paragraph_mode(true);
+        layout.set_ellipsize(pango::EllipsizeMode::End);
+        layout
+    }
+
     fn draw(&self, snapshot: &gtk::Snapshot) {
         let height = self.row_height();
         let foreground = self.obj().color();
@@ -444,16 +427,15 @@ impl Canvas {
         let rules = Rules::for_widget(&self.obj());
         let area = Viewport::new(&self.obj());
         let grid = self.grid().borrow();
-        let layout = self.obj().create_pango_layout(None);
-        layout.set_single_paragraph_mode(true);
-        layout.set_ellipsize(pango::EllipsizeMode::End);
+        let layout = self.text_layout();
 
         snapshot.append_color(&palette.background, &rect(0, 0, area.width, area.height));
         snapshot.append_color(&palette.header, &rect(0, 0, area.width, height));
         snapshot.append_color(&palette.header, &rect(0, height, GUTTER, area.body_height));
         let (left, top) = self.offsets();
         let rows = visible_rows(height, top, area.body_height, grid.rows());
-        let columns: Vec<_> = self.columns(&grid).visible(left, area.body_width).collect();
+        let column_layout = self.columns(&grid);
+        let columns: Vec<_> = column_layout.visible(left, area.body_width).collect();
 
         snapshot.push_clip(&rect(GUTTER, 0, area.body_width, height));
         for &(column, x, width) in &columns {
@@ -537,6 +519,7 @@ impl Canvas {
             );
         }
         snapshot.pop();
+        self.draw_moved_column(snapshot, &palette, &area, &column_layout);
         if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
         }
@@ -604,9 +587,6 @@ impl Canvas {
             (Some(row), None) if x < GUTTER => {
                 grid.select_row_at(Position { row, ..cursor }, how);
             }
-            (None, Some(column)) if y < self.row_height() => {
-                grid.select_column_at(Position { column, ..cursor }, how);
-            }
             _ => return false,
         }
         row.is_some() && column.is_some()
@@ -640,20 +620,21 @@ impl Canvas {
 }
 
 /// Return a column's title with an arrow for the sort direction, hollow when an edit has left
-/// the sort stale.
+/// the sort stale. With several sort columns, a number gives their priority.
 fn column_heading(grid: &Grid, column: usize) -> std::borrow::Cow<'_, str> {
     let title = grid.title(grid.field(column));
-    match grid.sort() {
-        Some(sort) if sort.column == column => {
+    match grid.sort(column) {
+        Some(sort) => {
             let arrow = match (sort.descending, sort.stale) {
                 (false, false) => "▲",
                 (true, false) => "▼",
                 (false, true) => "△",
                 (true, true) => "▽",
             };
-            format!("{title} {arrow}").into()
+            let rank = sort.rank.map_or_default(|rank| rank.to_string());
+            format!("{title} {arrow}{rank}").into()
         }
-        _ => title,
+        None => title,
     }
 }
 
@@ -737,12 +718,12 @@ fn label(
     text: &str,
     (x, y, width, height): (i32, i32, i32, i32),
 ) {
-    layout.set_width((width - 16) * pango::SCALE);
+    layout.set_width((width - 2 * PADDING) * pango::SCALE);
     layout.set_text(text);
     let (_, text_height) = layout.pixel_size();
     snapshot.save();
     snapshot.translate(&graphene::Point::new(
-        unit(x + 8),
+        unit(x + PADDING),
         unit(y + (height - text_height) / 2),
     ));
     snapshot.append_layout(layout, color);

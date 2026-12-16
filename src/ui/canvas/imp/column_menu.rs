@@ -3,7 +3,7 @@ use std::{
     path::PathBuf,
 };
 
-use gtk::{gio, glib, prelude::*, subclass::prelude::*};
+use gtk::{glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
     folder::Records,
     grid::{FieldId, Grid},
@@ -11,11 +11,37 @@ use slop_media_organizer::{
 
 use crate::ui::column_settings::Layout;
 
-use super::Canvas;
+use super::{
+    Canvas,
+    bulk::{MenuCommand, command},
+};
+
+/// The **Columns** menu, with a separator between the groups.
+pub(super) static COLUMN_MENU: [&[MenuCommand]; 2] = [
+    &[
+        command(
+            "Manage Columns…",
+            "manage-columns",
+            &[],
+            Canvas::manage_columns,
+        ),
+        command(
+            "Sort by Current Column",
+            "sort-column",
+            &[],
+            Canvas::sort_column,
+        ),
+    ],
+    &[command(
+        "Reset Columns",
+        "reset-columns",
+        &[],
+        Canvas::reset_columns,
+    )],
+];
 
 #[derive(Default)]
 pub(super) struct Controls {
-    menu: glib::WeakRef<gtk::MenuButton>,
     pub(super) status: glib::WeakRef<gtk::Label>,
     path: OnceCell<PathBuf>,
     dirty: Cell<bool>,
@@ -24,13 +50,6 @@ pub(super) struct Controls {
 }
 
 impl Canvas {
-    pub(in crate::ui) fn column_menu(&self) -> gtk::MenuButton {
-        let button = gtk::MenuButton::builder().label("Columns").build();
-        self.column_controls.menu.set(Some(&button));
-        self.rebuild_column_menu();
-        button
-    }
-
     pub(in crate::ui) fn column_status(&self) -> gtk::Label {
         let status = gtk::Label::builder()
             .xalign(0.0)
@@ -57,7 +76,6 @@ impl Canvas {
         }
         drop(grid);
         self.columns_changed();
-        self.rebuild_column_menu();
     }
 
     fn load_column_layout(&self, grid: &mut Grid) {
@@ -90,69 +108,26 @@ impl Canvas {
         }
     }
 
-    pub(super) fn rebuild_column_menu(&self) {
-        let Some(button) = self.column_controls.menu.upgrade() else {
-            return;
-        };
-        let grid = self.grid().borrow();
-        let mut fields: Vec<_> = grid.column_layout().collect();
-        fields.sort_unstable_by_key(|&(field, _)| field);
-        let menu = gio::Menu::new();
-        let items = gio::Menu::new();
-        let actions = gio::SimpleActionGroup::new();
-        for (field, shown) in fields {
-            let name = format!("field-{}", field.0);
-            let action = gio::SimpleAction::new_stateful(&name, None, &shown.to_variant());
-            action.connect_change_state(glib::clone!(
-                #[weak(rename_to = canvas)]
-                self.obj(),
-                move |action, value| {
-                    if let Some(shown) = value.and_then(glib::Variant::get::<bool>)
-                        && canvas.imp().set_column_visible(field, shown)
-                    {
-                        action.set_state(&shown.to_variant());
-                    }
-                }
-            ));
-            actions.add_action(&action);
-            items.append(Some(&grid.title(field)), Some(&format!("columns.{name}")));
+    /// Show or hide a column and return whether it is visible. The last one stays.
+    pub(super) fn set_column_visible(&self, field: FieldId, shown: bool) -> bool {
+        if self.grid_mut().set_column_visible(field, shown) {
+            self.columns_changed();
+            self.schedule_column_save();
+        } else if !shown && self.grid().borrow().columns() == 1 {
+            self.report("At least one column must stay visible.");
+            return true;
         }
-        menu.append_section(None, &items);
-        let reset = gio::SimpleAction::new("reset", None);
-        reset.connect_activate(glib::clone!(
-            #[weak(rename_to = canvas)]
-            self.obj(),
-            move |_, _| canvas.imp().reset_columns()
-        ));
-        actions.add_action(&reset);
-        menu.append(Some("Reset Columns"), Some("columns.reset"));
-        button.insert_action_group("columns", Some(&actions));
-        button.set_menu_model(Some(&menu));
-    }
-
-    fn set_column_visible(&self, field: FieldId, shown: bool) -> bool {
-        self.finish_edit(true);
-        if !self.grid_mut().set_column_visible(field, shown) {
-            if !shown && self.grid().borrow().columns() == 1 {
-                self.report("At least one column must stay visible.");
-            }
-            return false;
-        }
-        self.columns_changed();
-        self.schedule_column_save();
-        true
+        shown
     }
 
     fn reset_columns(&self) {
-        self.finish_edit(true);
         self.grid_mut().set_column_layout([]);
         self.widths.borrow_mut().clear();
         self.columns_changed();
-        self.rebuild_column_menu();
         self.schedule_column_save();
     }
 
-    fn columns_changed(&self) {
+    pub(super) fn columns_changed(&self) {
         let obj = self.obj();
         self.update_grid_accessibility();
         self.configure_adjustments(obj.width(), obj.height());

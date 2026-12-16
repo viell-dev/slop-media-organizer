@@ -15,7 +15,7 @@ fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
     accessible_grid();
-    column_menu();
+    column_dialog();
     bulk_actions();
     crate::ui::form::smoke();
     crate::ui::browser::tests::open_folder();
@@ -62,24 +62,8 @@ fn gtk_smoke() {
     click_selection(&canvas);
     keyboard_navigation(&canvas);
 
-    let drag = controller::<gtk::GestureDrag>(&canvas);
-    let edge = f64::from(GUTTER + DEFAULT_WIDTH - 2);
-    drag.emit_by_name::<()>("drag-begin", &[&edge, &10.0f64]);
-    drag.emit_by_name::<()>("drag-update", &[&50.0f64, &0.0f64]);
-    drag.emit_by_name::<()>("drag-end", &[&50.0f64, &0.0f64]);
-    assert_eq!(
-        canvas.imp().widths.borrow().get(&FieldId(0)),
-        Some(&(DEFAULT_WIDTH + 50))
-    );
-
     scroll_and_clip(&viewport, &canvas);
-    canvas
-        .activate_action("grid.move-column-right", None)
-        .unwrap();
-    assert_eq!(canvas.imp().grid().borrow().field(2), FieldId(1));
-    canvas.activate_action("grid.sort-column", None).unwrap();
-    let sort = canvas.imp().grid().borrow().sort().expect("sorted column");
-    assert_eq!((sort.column, sort.descending), (2, false));
+    headings(&canvas);
 
     key(&canvas, gdk::Key::End, gdk::ModifierType::CONTROL_MASK);
     wait_for(|| paint.get().0 > 49_900);
@@ -99,7 +83,61 @@ fn gtk_smoke() {
     window.close();
 }
 
-fn column_menu() {
+/// Sort, move, resize and fit columns with the pointer on their headings.
+fn headings(canvas: &Widget) {
+    let edge = |column: i32| GUTTER + column * DEFAULT_WIDTH;
+    let sort = |column| canvas.imp().grid().borrow().sort(column);
+    let before = canvas.imp().grid().borrow().cursor();
+
+    drag_heading(canvas, edge(1) - 2, 50);
+    let width = || canvas.imp().widths.borrow()[&FieldId(0)];
+    assert_eq!(width(), DEFAULT_WIDTH + 50);
+    assert!(sort(0).is_none(), "resizing does not sort");
+    click(canvas, 2, edge(1) + 50, 10);
+    assert!((super::MIN_WIDTH..DEFAULT_WIDTH + 50).contains(&width()));
+    let layout = canvas.create_pango_layout(Some("track-050000.flac"));
+    assert!(width() >= layout.pixel_size().0 + 2 * super::PADDING);
+    canvas.imp().widths.borrow_mut().clear();
+
+    for descending in [Some(false), Some(true), None] {
+        drag_heading(canvas, edge(1) + 20, 2);
+        assert_eq!(sort(1).map(|sort| sort.descending), descending);
+    }
+    assert_eq!(canvas.imp().grid().borrow().cursor(), before);
+
+    drag_heading(canvas, edge(1) + 20, 2 * DEFAULT_WIDTH + 100);
+    let fields = || {
+        let grid = canvas.imp().grid().borrow();
+        [0, 1, 2, 3].map(|column| grid.field(column).0)
+    };
+    assert_eq!(fields(), [0, 2, 3, 1]);
+    assert!(sort(3).is_none(), "moving does not sort");
+    let drag = controller::<gtk::GestureDrag>(canvas);
+    drag.emit_by_name::<()>("drag-begin", &[&f64::from(edge(3) + 20), &10.0f64]);
+    drag.emit_by_name::<()>("drag-update", &[&f64::from(-DEFAULT_WIDTH), &0.0f64]);
+    key(canvas, gdk::Key::Escape, gdk::ModifierType::empty());
+    drag.emit_by_name::<()>("drag-end", &[&f64::from(-DEFAULT_WIDTH), &0.0f64]);
+    assert_eq!(fields(), [0, 2, 3, 1], "Escape cancels a move");
+    drag_heading(canvas, edge(3) + 20, -2 * DEFAULT_WIDTH);
+    assert_eq!(fields(), [0, 1, 2, 3]);
+
+    canvas.activate_action("grid.sort-column", None).unwrap();
+    let column = canvas.imp().grid().borrow().cursor().unwrap().column;
+    assert!(sort(column).is_some());
+}
+
+fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
+    let drag = controller::<gtk::GestureDrag>(canvas);
+    let distance = f64::from(distance);
+    drag.emit_by_name::<()>("drag-begin", &[&f64::from(x), &10.0f64]);
+    drag.emit_by_name::<()>("drag-update", &[&distance, &0.0f64]);
+    drag.emit_by_name::<()>("drag-end", &[&distance, &0.0f64]);
+}
+
+/// Change the columns in the dialog, and see the grid and the settings file follow.
+fn column_dialog() {
+    use crate::ui::column_settings::Layout;
+
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("columns.ini");
     let view = crate::ui::build(folder_grid());
@@ -110,34 +148,47 @@ fn column_menu() {
         !status.is_visible(),
         "a missing settings file is the normal first run"
     );
-    let toolbar = view.layout.last_child().unwrap();
-    let mut child = toolbar.first_child();
-    let menu = loop {
-        let widget = child.expect("Columns menu button");
-        child = widget.next_sibling();
-        if let Ok(button) = widget.downcast::<gtk::MenuButton>()
-            && button.label().as_deref() == Some("Columns")
-        {
-            break button;
-        }
-    };
-    let count = canvas.imp().grid().borrow().columns();
-    for field in 2..count {
-        menu.activate_action(&format!("columns.field-{field}"), None)
-            .unwrap();
-    }
     let paint = canvas.imp().track_paint();
     let window = gtk::Window::builder().child(&view.layout).build();
     window.present();
+    wait_for(|| paint.get().1 > 0);
+
+    canvas.activate_action("grid.manage-columns", None).unwrap();
+    let dialog = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+        .find(|window| window.title().as_deref() == Some("Manage Columns"))
+        .expect("column dialog");
+    let list = dialog
+        .child()
+        .and_then(|content| content.first_child())
+        .and_downcast::<gtk::ScrolledWindow>()
+        .and_then(|scroller| scroller.child()?.first_child())
+        .and_downcast::<gtk::ListBox>()
+        .unwrap();
+    let toggle = |row| {
+        let row = list.row_at_index(row).unwrap();
+        list.emit_by_name::<()>("row-activated", &[&row]);
+        let check = row.child().unwrap().first_child();
+        check
+            .and_downcast::<gtk::CheckButton>()
+            .unwrap()
+            .is_active()
+    };
+    let columns = || canvas.imp().grid().borrow().columns();
+    let count = i32::try_from(columns()).unwrap();
+    for row in 2..count {
+        assert!(!toggle(row));
+    }
     wait_for(|| paint.get().1 == 2);
     let headers = canvas.first_child().unwrap();
     let row = headers.next_sibling().unwrap();
     assert_eq!(row.observe_children().n_items(), 2);
 
-    menu.activate_action("columns.field-0", None).unwrap();
+    assert!(!toggle(0));
     wait_for(|| {
         paint.get().1 == 1
-            && crate::ui::column_settings::Layout::load(&path)
+            && Layout::load(&path)
                 .is_ok_and(|layout| layout.order.first() == Some(&(FieldId(0), false)))
     });
     assert!(row.parent().is_none());
@@ -147,26 +198,44 @@ fn column_menu() {
     assert_eq!(grid.cursor(), Some(cell(0, 0)));
     assert_eq!(grid.field(0), FieldId(1));
     drop(grid);
-    let saved = crate::ui::column_settings::Layout::load(&path).unwrap();
+    let saved = Layout::load(&path).unwrap();
     assert_eq!(
         &saved.order[..2],
         &[(FieldId(0), false), (FieldId(1), true)]
     );
+    assert!(toggle(1), "the last visible column stays");
+    assert_eq!(columns(), 1);
 
-    menu.activate_action("columns.field-1", None).unwrap();
-    assert_eq!(canvas.imp().grid().borrow().columns(), 1);
+    let order = || -> Vec<_> {
+        let grid = canvas.imp().grid().borrow();
+        grid.column_layout()
+            .map(|(field, _)| field.0)
+            .take(3)
+            .collect()
+    };
+    assert!(toggle(0));
+    list.select_row(list.row_at_index(0).as_ref());
+    let alt = |key| {
+        let _: bool = controller::<gtk::EventControllerKey>(&dialog)
+            .emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::ALT_MASK]);
+    };
+    alt(gdk::Key::Up);
+    assert_eq!(order(), [0, 1, 2]);
+    alt(gdk::Key::Down);
+    alt(gdk::Key::Down);
+    assert_eq!(order(), [1, 2, 0]);
+    assert_eq!(list.selected_row().unwrap().index(), 2);
+    assert_eq!(canvas.imp().grid().borrow().field(1), FieldId(0));
+    dialog.close();
+
     canvas.set_grid(folder_grid());
     assert_eq!(canvas.imp().grid().borrow().field(0), FieldId(1));
-    menu.activate_action("columns.reset", None).unwrap();
+    canvas.activate_action("grid.reset-columns", None).unwrap();
     canvas.flush_column_settings();
-    assert_eq!(canvas.imp().grid().borrow().columns(), count);
-    assert!(
-        crate::ui::column_settings::Layout::load(&path)
-            .unwrap()
-            .order
-            .iter()
-            .all(|&(_, shown)| shown)
-    );
+    assert_eq!(i32::try_from(columns()), Ok(count));
+    let layout = Layout::load(&path).unwrap();
+    assert!(layout.order.iter().all(|&(_, shown)| shown));
+    assert_eq!(layout.order[0].0, FieldId(0));
     window.close();
 }
 
@@ -504,7 +573,8 @@ fn empty_grid() {
         "grid.edit",
         "grid.fill-down",
         "grid.sort-column",
-        "grid.move-column-right",
+        "grid.manage-columns",
+        "grid.reset-columns",
     ] {
         canvas.activate_action(action, None).unwrap();
     }
@@ -678,13 +748,12 @@ fn click_selection(canvas: &Widget) {
     assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
     assert!(!canvas.imp().grid().borrow().is_selected(cell(3, 14)));
 
-    assert!(!canvas.imp().select_hit(second_column, 10, Select::Add));
-    assert!(canvas.imp().grid().borrow().is_selected(cell(49_999, 1)));
-    assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
-    assert!(!canvas.imp().grid().borrow().is_selected(cell(49_999, 14)));
-
-    assert!(!canvas.imp().select_hit(10, 10, Select::Replace));
-    assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(2, 1)));
+    // Headings sort, so a click on one leaves the selection alone.
+    for x in [second_column, 10] {
+        click(canvas, 1, x, 10);
+        assert!(canvas.imp().grid().borrow().is_selected(cell(2, 14)));
+        assert_eq!(canvas.imp().grid().borrow().cursor(), Some(cell(2, 1)));
+    }
 }
 
 fn keyboard_navigation(canvas: &Widget) {

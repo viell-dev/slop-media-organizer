@@ -154,40 +154,34 @@ pub(crate) fn build(grid: Grid) -> View {
         actions.add_action(&action);
         action_name
     };
-    for (label, name) in [
-        ("Fill Down", "fill-down"),
-        ("Sort Column", "sort-column"),
-        ("Move Column Left", "move-column-left"),
-        ("Move Column Right", "move-column-right"),
-    ] {
+    controls.append(
+        &gtk::Button::builder()
+            .label("Fill Down")
+            .action_name(forward("fill-down"))
+            // Clicking a toolbar button keeps keyboard focus in the grid.
+            .focus_on_click(false)
+            .build(),
+    );
+    for (label, groups) in canvas::MENUS {
+        let menu = gio::Menu::new();
+        for group in groups {
+            let section = gio::Menu::new();
+            for command in *group {
+                let item = gio::MenuItem::new(Some(command.label), Some(&forward(command.name)));
+                if let Some(key) = command.keys.first() {
+                    item.set_attribute_value("accel", Some(&key.to_variant()));
+                }
+                section.append_item(&item);
+            }
+            menu.append_section(None, &section);
+        }
         controls.append(
-            &gtk::Button::builder()
+            &gtk::MenuButton::builder()
                 .label(label)
-                .action_name(forward(name))
-                // Clicking a toolbar button keeps keyboard focus in the grid.
-                .focus_on_click(false)
+                .menu_model(&menu)
                 .build(),
         );
     }
-    let edit_menu = gio::Menu::new();
-    for group in canvas::EDIT_MENU {
-        let section = gio::Menu::new();
-        for command in group {
-            let item = gio::MenuItem::new(Some(command.label), Some(&forward(command.name)));
-            if let Some(key) = command.keys.first() {
-                item.set_attribute_value("accel", Some(&key.to_variant()));
-            }
-            section.append_item(&item);
-        }
-        edit_menu.append_section(None, &section);
-    }
-    controls.append(
-        &gtk::MenuButton::builder()
-            .label("Edit")
-            .menu_model(&edit_menu)
-            .build(),
-    );
-    controls.append(&canvas.column_menu());
     controls.insert_action_group("grid", Some(&actions));
 
     let toggle = gtk::ToggleButton::builder()
