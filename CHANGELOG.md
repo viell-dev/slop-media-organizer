@@ -5,6 +5,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-16
+
+The grid now works like a spreadsheet, columns are managed from their headings, and
+saving an MP3 file leaves the rest of its tag alone. This build follows the first test
+report. Say how it works for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/46).
+
+It runs on x86-64 Linux with GTK 4.14 or newer and glibc 2.39 or newer. Extract it over
+an earlier build to update; the column layout stays.
+
 ### Added
 
 - Type on a cell to replace its text, press Delete to clear the selected cells and

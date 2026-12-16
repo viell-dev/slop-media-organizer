@@ -7,8 +7,8 @@ main purpose; playback is secondary.
 The project is in early development. The first milestone is a
 spreadsheet-style tag editor for audio files, without playback, tracked in
 [#2](https://github.com/viell-dev/slop-media-organizer/issues/2). Its browsing,
-editing and saving features are in place, and `0.1.0-alpha.1` is the
-first [test build](#installing-a-test-build). No stable release exists yet. This
+editing and saving features are in place, and `0.1.0-alpha.2` is the
+current [test build](#installing-a-test-build). No stable release exists yet. This
 README describes the `main` branch; each build installs the README for its version
 in `~/.local/share/doc/slop-media-organizer`.
 
@@ -225,7 +225,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.1`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.2`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -235,7 +235,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.1
+version=0.1.0-alpha.2
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&

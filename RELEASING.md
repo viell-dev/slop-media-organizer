@@ -6,14 +6,13 @@ CLI with permission to push tags. GitHub Actions publishes the assets.
 
 ## Prepare the release
 
-1. Choose a bare SemVer version such as `0.1.0-alpha.1`. The first prerelease
-   already has that version in `Cargo.toml` and `Cargo.lock`. For later builds, bump
-   the package version and run `cargo check --offline` to update the lockfile. Check
-   that the lockfile diff only changes the package version.
-2. Update the version's section in [CHANGELOG.md](./CHANGELOG.md) with the actual
-   changes and replace `YYYY-MM-DD` with the release date in UTC. Leave an
-   **Unreleased** section for ongoing work. The workflow copies the dated section's
-   body into the release notes.
+1. Choose a bare SemVer version such as `0.1.0-alpha.2`. Set it in `Cargo.toml` and
+   run `cargo check --offline` to update the lockfile. Check that the lockfile diff
+   only changes the package version. Update the version in the README's status and
+   installation sections.
+2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for
+   the version, dated in UTC, and leave an empty **Unreleased** section. The workflow
+   copies the dated section's body into the release notes.
 3. For a human test build, open and assign the test request before publication. Link
    it from the changelog section, release tracker and preparation PR. State which
    stable release it blocks. Explain what changed and how to use it, then group the
@@ -54,7 +53,7 @@ Check that the result names that SHA, with status `completed` and conclusion
 and push only the release tag.
 
 ```sh
-version=0.1.0-alpha.1
+version=0.1.0-alpha.2
 git tag -a "$version" "$commit" -m "Release $version"
 git push origin "refs/tags/$version"
 ```
@@ -70,7 +69,7 @@ prereleases.
 In an empty download directory, set the release version and run these commands.
 
 ```sh
-version=0.1.0-alpha.1
+version=0.1.0-alpha.2
 repo=viell-dev/slop-media-organizer
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 gh release download "$version" -R "$repo" -p "$archive" -p "$archive.sha256"
