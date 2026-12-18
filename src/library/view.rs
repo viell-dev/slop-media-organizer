@@ -9,11 +9,11 @@ use std::{
     time::Duration,
 };
 
-use super::{Content, Entry, FileId, Info, LibraryId, Root, RootId};
+use super::{Content, Entry, FileId, Info, LibraryId, Root, RootId, browse};
 use crate::{
     folder::{Column, Columns, SEPARATOR, duration, megabytes, path_key},
     grid::{FieldId, RecordId, Source},
-    tags::Custom,
+    tags::{Custom, Field},
 };
 
 /// Which indexed files the file list shows.
@@ -30,6 +30,14 @@ pub enum Scope {
         /// Whether files in its subfolders are included.
         subfolders: bool,
     },
+    /// The files of one library that have each of these values in these standard fields, such
+    /// as those of one album of an artist. `None` stands for files read without a value.
+    Values {
+        /// The library.
+        library: LibraryId,
+        /// The fields and the value of each.
+        values: Vec<(Field, Option<String>)>,
+    },
 }
 
 impl Scope {
@@ -37,7 +45,7 @@ impl Scope {
     /// which library a file belongs to.
     pub fn filter(&self, roots: &[Root]) -> impl Fn(&Entry) -> bool + '_ {
         let members: HashSet<_> = match self {
-            Self::Library(library) => roots
+            Self::Library(library) | Self::Values { library, .. } => roots
                 .iter()
                 .filter(|root| root.library == *library)
                 .map(|root| root.id)
@@ -46,6 +54,12 @@ impl Scope {
         };
         move |entry| match self {
             Self::Library(_) => members.contains(&entry.root),
+            Self::Values { values, .. } => {
+                members.contains(&entry.root)
+                    && values
+                        .iter()
+                        .all(|(field, value)| browse::has(entry, *field, value.as_deref()))
+            }
             Self::Folder {
                 root,
                 path,
