@@ -9,7 +9,7 @@ pub(super) mod dialog;
 
 use std::{
     cell::{Cell, RefCell},
-    fs,
+    fmt, fs,
     path::PathBuf,
     rc::Rc,
 };
@@ -20,6 +20,35 @@ use slop_media_organizer::{
 };
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
+type Editor = Box<dyn Fn(CustomId) -> Option<bool>>;
+
+/// Why a custom tag was not stored.
+#[derive(Debug)]
+pub(super) enum Refused {
+    /// The library refused the definition or could not store it.
+    Library(Error),
+    /// The named tag has unsaved edits, which were made for the keys it has now.
+    PendingEdits(String),
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Library(error) => error.fmt(f),
+            Self::PendingEdits(name) => write!(
+                f,
+                "{name} has unsaved edits, which were made for its current keys. Save or \
+                 discard them in the tag editor before changing a key."
+            ),
+        }
+    }
+}
+
+impl From<Error> for Refused {
+    fn from(error: Error) -> Self {
+        Self::Library(error)
+    }
+}
 
 pub(super) struct CustomTags {
     database: PathBuf,
@@ -27,6 +56,8 @@ pub(super) struct CustomTags {
     store: RefCell<Option<Store>>,
     current: RefCell<Custom>,
     listeners: RefCell<Vec<Listener>>,
+    /// Asks each grid that can hold edits whether it holds any in a tag.
+    editors: RefCell<Vec<Editor>>,
     notifying: Cell<bool>,
 }
 
@@ -39,6 +70,7 @@ impl CustomTags {
             store: RefCell::default(),
             current: RefCell::default(),
             listeners: RefCell::default(),
+            editors: RefCell::default(),
             notifying: Cell::new(false),
         })
     }
@@ -50,6 +82,12 @@ impl CustomTags {
     /// Call `changed` with the definitions after each change, until it returns `false`.
     pub(super) fn connect(&self, changed: impl Fn(&Custom) -> bool + 'static) {
         self.listeners.borrow_mut().push(Box::new(changed));
+    }
+
+    /// Ask `pending` whether its grid holds unsaved edits in a tag before the tag's keys
+    /// change, until it returns `None`.
+    pub(super) fn guard_edits(&self, pending: impl Fn(CustomId) -> Option<bool> + 'static) {
+        self.editors.borrow_mut().push(Box::new(pending));
     }
 
     /// Take the definitions read from the database.
@@ -76,8 +114,28 @@ impl CustomTags {
     }
 
     /// Change a tag's name and locations.
-    pub(super) fn update(&self, id: CustomId, draft: &Draft) -> Result<CustomTag, Error> {
-        self.change(|store| store.update_custom_tag(id, draft))
+    ///
+    /// An unsaved edit was made for the key its file stores the tag under, and saving it under
+    /// another key would replace a value the user never saw. So a change to any key, or
+    /// clearing one, is refused while a grid holds unsaved edits in the tag. A rename keeps
+    /// them.
+    pub(super) fn update(&self, id: CustomId, draft: &Draft) -> Result<CustomTag, Refused> {
+        let current = self.current();
+        let rekeyed = current.get(id).filter(|tag| {
+            draft
+                .check(&current, Some(id))
+                .is_ok_and(|(_, locations)| locations != tag.locations)
+        });
+        if let Some(tag) = rekeyed {
+            let mut pending = false;
+            self.editors
+                .borrow_mut()
+                .retain(|edits| edits(id).map(|edits| pending |= edits).is_some());
+            if pending {
+                return Err(Refused::PendingEdits(tag.name.clone()));
+            }
+        }
+        Ok(self.change(|store| store.update_custom_tag(id, draft))?)
     }
 
     /// Forget a tag. Files keep its values.

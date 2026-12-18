@@ -191,6 +191,18 @@ impl Custom {
         self.0.get(position)
     }
 
+    /// The tags whose native keys differ in `later`, which has them too. What was read or
+    /// edited under such a tag's keys here does not belong to its keys there.
+    pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = CustomId> + 'a {
+        self.iter()
+            .filter(|tag| {
+                later
+                    .get(tag.id)
+                    .is_some_and(|now| now.locations != tag.locations)
+            })
+            .map(|tag| tag.id)
+    }
+
     /// The position of a definition in creation order.
     #[must_use]
     pub fn position(&self, id: CustomId) -> Option<usize> {
@@ -480,5 +492,32 @@ mod tests {
         );
         assert_eq!(custom.position(CustomId(2)), Some(1));
         assert_eq!(custom.at(0).unwrap().name, "Shelf");
+    }
+
+    #[test]
+    fn only_a_changed_or_cleared_key_rekeys_a_tag() {
+        let before: Custom = [
+            tag(1, "Shelf"),
+            tag(2, "Rack"),
+            tag(3, "Box"),
+            tag(4, "Bin"),
+        ]
+        .into_iter()
+        .collect();
+        let mut renamed = tag(1, "Shelf");
+        renamed.name = "Ledge".into();
+        let mut changed = tag(2, "Rack");
+        changed.locations[Location::Vorbis as usize] = Some("OTHER".into());
+        let mut cleared = tag(3, "Box");
+        cleared.locations[Location::Mp4 as usize] = None;
+        // The fourth tag is removed and a fifth added.
+        let after: Custom = [renamed, changed, cleared, tag(5, "Bin")]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            before.rekeyed(&after).collect::<Vec<_>>(),
+            [CustomId(2), CustomId(3)]
+        );
+        assert_eq!(before.rekeyed(&before).count(), 0);
     }
 }

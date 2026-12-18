@@ -15,7 +15,8 @@ uses [Semantic Versioning](https://semver.org/).
 - Custom tags. **Add Custom Tag…** in **Manage Columns**, in the library and the tag
   editor, adds a column for a tag of your own and lets you choose the key each kind of
   file stores it under. **Edit Custom Tag…** renames it or changes its keys, and
-  **Remove Custom Tag…** removes the column without changing any file.
+  **Remove Custom Tag…** removes the column without changing any file. A key cannot
+  change while the tag has unsaved edits.
 
 ### Changed
 

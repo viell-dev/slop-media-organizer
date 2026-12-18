@@ -200,13 +200,7 @@ fn custom_tag_buttons(
         #[weak]
         list,
         move |id: CustomId| {
-            let key = Field::Custom(id).key();
-            let field = {
-                let grid = canvas.imp().grid().borrow();
-                (0..grid.fields())
-                    .map(FieldId)
-                    .find(|&field| grid.field_key(field).as_deref() == Some(&*key))
-            };
+            let field = super::column_menu::custom_field(&canvas.imp().grid().borrow(), id);
             fill(&canvas, &list, field);
         }
     );

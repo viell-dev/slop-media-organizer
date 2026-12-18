@@ -13,7 +13,7 @@ use slop_media_organizer::{
     tags::{CustomId, CustomTag, Draft, Location, Part},
 };
 
-use super::CustomTags;
+use super::{CustomTags, Refused};
 
 /// What a location's key looks like, shown while its entry is empty.
 const fn example(location: Location) -> &'static str {
@@ -32,6 +32,8 @@ struct Form {
     /// The key of each location, in the order of [`Location::ALL`].
     keys: [gtk::Entry; 5],
     message: gtk::Label,
+    /// The part the shown reason is about, which a change to that part clears.
+    reported: Rc<Cell<Option<Part>>>,
     cancel: gtk::Button,
     save: gtk::Button,
 }
@@ -85,7 +87,7 @@ pub(in crate::ui) fn open(
             let draft = form.draft();
             let result = match editing {
                 Some(id) => tags.update(id, &draft),
-                None => tags.add(&draft),
+                None => tags.add(&draft).map_err(Refused::from),
             };
             match result {
                 Ok(tag) => {
@@ -180,14 +182,39 @@ impl Form {
             name,
             keys,
             message,
+            reported: Rc::default(),
             cancel,
             save,
         }
     }
 
-    /// Drop a reported error once its entry changes. With `fill`, as for a new tag, the keys
-    /// also follow the name until the user writes one of their own.
+    /// Drop a reported error once the part it is about changes. With `fill`, as for a new
+    /// tag, the keys also follow the name until the user writes one of their own.
     fn follow_edits(&self, fill: bool) {
+        // Weak, as each entry's handler names the others.
+        let entries: Rc<[glib::WeakRef<gtk::Entry>]> = std::iter::once(&self.name)
+            .chain(&self.keys)
+            .map(ObjectExt::downgrade)
+            .collect();
+        let clear = glib::clone!(
+            #[strong(rename_to = reported)]
+            self.reported,
+            #[weak(rename_to = message)]
+            self.message,
+            move |changed: Part| {
+                let about = match (reported.get(), changed) {
+                    // The keys are wrong together, so a change to any of them answers it.
+                    (Some(Part::Locations), Part::Location(_)) => true,
+                    (part, changed) => part == Some(changed),
+                };
+                if about {
+                    reported.set(None);
+                    let entries: Vec<_> =
+                        entries.iter().filter_map(glib::WeakRef::upgrade).collect();
+                    clear_error(&entries, &message);
+                }
+            }
+        );
         let filling = Rc::new(Cell::new(false));
         for (key, location) in self.keys.iter().zip(Location::ALL) {
             let written = Rc::new(Cell::new(!fill));
@@ -196,13 +223,13 @@ impl Form {
                 filling,
                 #[strong]
                 written,
-                #[weak(rename_to = message)]
-                self.message,
-                move |key| {
+                #[strong]
+                clear,
+                move |_| {
                     if !filling.get() {
                         written.set(true);
                     }
-                    clear_error(key, &message);
+                    clear(Part::Location(location));
                 }
             ));
             self.name.connect_changed(glib::clone!(
@@ -219,11 +246,7 @@ impl Form {
                 }
             ));
         }
-        self.name.connect_changed(glib::clone!(
-            #[weak(rename_to = message)]
-            self.message,
-            move |name| clear_error(name, &message)
-        ));
+        self.name.connect_changed(move |_| clear(Part::Name));
     }
 
     fn draft(&self) -> Draft {
@@ -233,16 +256,28 @@ impl Form {
         }
     }
 
-    /// Show why the definition was refused and move to the entry to correct.
-    fn show_error(&self, error: &Error) {
-        let wrong = match error {
-            Error::InvalidCustomTag(invalid) => Some(match invalid.part {
-                Part::Name => &self.name,
-                Part::Location(location) => &self.keys[location as usize],
-                Part::Locations => &self.keys[0],
-            }),
-            _ => None,
+    /// Show why the definition was refused and move to the entry to correct. An earlier
+    /// error gives way, wherever it was.
+    fn show_error(&self, error: &Refused) {
+        let entries: Vec<_> = std::iter::once(&self.name)
+            .chain(&self.keys)
+            .cloned()
+            .collect();
+        clear_error(&entries, &self.message);
+        let (part, wrong) = match error {
+            Refused::Library(Error::InvalidCustomTag(invalid)) => {
+                let wrong = match invalid.part {
+                    Part::Name => &self.name,
+                    Part::Location(location) => &self.keys[location as usize],
+                    Part::Locations => &self.keys[0],
+                };
+                (Some(invalid.part), Some(wrong))
+            }
+            // Restoring the keys answers it, and no single entry is wrong.
+            Refused::PendingEdits(_) => (Some(Part::Locations), None),
+            Refused::Library(_) => (None, None),
         };
+        self.reported.set(part);
         let text = error.to_string();
         self.message.set_text(&text);
         self.message.set_visible(true);
@@ -257,11 +292,14 @@ impl Form {
     }
 }
 
-fn clear_error(entry: &gtk::Entry, message: &gtk::Label) {
-    if entry.has_css_class("error") {
-        entry.remove_css_class("error");
-        entry.reset_state(AccessibleState::Invalid);
-        entry.reset_relation(gtk::AccessibleRelation::ErrorMessage);
-        message.set_visible(false);
+/// Hide the reason and unmark whichever entry it was about.
+fn clear_error(entries: &[gtk::Entry], message: &gtk::Label) {
+    for entry in entries {
+        if entry.has_css_class("error") {
+            entry.remove_css_class("error");
+            entry.reset_state(AccessibleState::Invalid);
+            entry.reset_relation(gtk::AccessibleRelation::ErrorMessage);
+        }
     }
+    message.set_visible(false);
 }

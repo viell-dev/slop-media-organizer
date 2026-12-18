@@ -16,6 +16,7 @@ use super::{
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
+    custom_tags::Refused,
     editor::tests::{button, respond},
 };
 
@@ -260,6 +261,8 @@ fn define(library: &Library) {
     assert!(focused(&dialog, &keys[1]) && !name.has_css_class("error"));
     assert_eq!(library.canvas.read_grid(Grid::fields), COLUMNS.len());
 
+    error_marks(&dialog, &name, &keys);
+
     keys[1].set_text("occasion");
     keys[3].set_text("");
     WidgetExt::activate_default(&name);
@@ -286,6 +289,128 @@ fn define(library: &Library) {
     columns.close();
 }
 
+/// How the custom tag dialog marks the entry an error is about. Starts with the Vorbis key
+/// refused and ends with the keys of the name and no error.
+fn error_marks(dialog: &gtk::Window, name: &gtk::Entry, keys: &[gtk::Entry; 5]) {
+    // A new error takes the mark from the entry of the one before.
+    let invalid = |entry: &gtk::Entry| {
+        let marked = entry.has_css_class("error");
+        let state = gtk::test_accessible_has_state(entry, AccessibleState::Invalid);
+        assert_eq!(marked, state);
+        marked
+    };
+    assert!(invalid(&keys[1]));
+    name.set_text("Title");
+    assert!(invalid(&keys[1]), "its own error stands until it changes");
+    WidgetExt::activate_default(name);
+    wait_for(|| invalid(name));
+    assert!(!invalid(&keys[1]) && focused(dialog, name));
+    name.set_text("Occasion");
+    assert_eq!(error(dialog), None);
+
+    // Without any key the first one is marked, and a key in any entry answers the error.
+    let filled = keys.each_ref().map(EditableExt::text);
+    for key in keys {
+        key.set_text("");
+    }
+    WidgetExt::activate_default(name);
+    wait_for(|| error(dialog).is_some());
+    assert_eq!(
+        error(dialog).as_deref(),
+        Some("Enter at least one location to store the tag in.")
+    );
+    assert!(invalid(&keys[0]) && focused(dialog, &keys[0]));
+    keys[1].set_text("occasion");
+    assert_eq!(error(dialog), None);
+    assert!(!invalid(&keys[0]));
+    assert!(!gtk::test_accessible_has_relation(
+        &keys[0],
+        AccessibleRelation::ErrorMessage
+    ));
+    keys[0].set_text(&filled[0]);
+    keys[2].set_text(&filled[2]);
+}
+
+/// Open **Edit Custom Tag** for the first custom tag from the **Manage Columns** dialog of a
+/// canvas. Returns both dialogs.
+fn edit_dialog(canvas: &Canvas) -> (gtk::Window, gtk::Window) {
+    let columns = manage_columns_dialog(canvas);
+    let list = column_list(&columns);
+    list.select_row(
+        list.row_at_index(i32::try_from(COLUMNS.len()).unwrap())
+            .as_ref(),
+    );
+    button(columns.upcast_ref(), "_Edit Custom Tag…")
+        .unwrap()
+        .emit_clicked();
+    (columns, window("Edit Custom Tag"))
+}
+
+/// Change a key of the tag in the tag editor while no edit is pending, and see that an
+/// undone edit does not come back under it.
+fn change_key(canvas: &Canvas) {
+    let cell = CellId {
+        record: RecordId(1),
+        field: CUSTOM,
+    };
+    canvas.with_grid(|grid| {
+        assert!(grid.edit(cell, "Undone"));
+        assert_eq!(grid.undo(), 1);
+        assert_eq!(grid.pending_edits(), 0);
+    });
+    let (columns, dialog) = edit_dialog(canvas);
+    let (_, keys) = entries(&dialog);
+    assert_eq!(keys[2].text(), "Occasion");
+    keys[2].set_text("Event");
+    button(dialog.upcast_ref(), "_Save").unwrap().emit_clicked();
+    wait_for(|| !dialog.is_visible());
+    columns.close();
+    // The values under the new key are other values, so the tag's history is gone.
+    canvas.with_grid(|grid| {
+        assert_eq!(grid.redo(), 0, "the undone edit cannot be redone onto them");
+        assert_eq!(grid.value(cell), "Dinner");
+    });
+}
+
+/// Try to change or clear a key of the tag while the first file has the edit `Wedding`
+/// pending in it. The edit was made for the keys the tag has, so each change is refused, also
+/// a key of another kind of file and with a new name.
+fn refused_key_changes(canvas: &Canvas, music: &Path) {
+    for (key, text, new_name) in [
+        (1, "OTHER", "Occasion"),
+        (1, "", "Occasion"),
+        (2, "Occasion", "Event"),
+    ] {
+        let (columns, dialog) = edit_dialog(canvas);
+        let (name, keys) = entries(&dialog);
+        keys[key].set_text(text);
+        name.set_text(new_name);
+        button(dialog.upcast_ref(), "_Save").unwrap().emit_clicked();
+        wait_for(|| error(&dialog).is_some());
+        assert_eq!(
+            error(&dialog).as_deref(),
+            Some(
+                "Occasion has unsaved edits, which were made for its current keys. Save or \
+                 discard them in the tag editor before changing a key."
+            )
+        );
+        assert!(dialog.is_visible());
+        assert!(!keys.iter().any(|key| key.has_css_class("error")));
+        keys[key].set_text("again");
+        assert_eq!(error(&dialog), None, "a change to a key hides the reason");
+        press(&dialog, gdk::Key::Escape);
+        wait_for(|| !dialog.is_visible());
+        columns.close();
+        assert_eq!(
+            canvas.read_grid(|grid| grid.title(CUSTOM).into_owned()),
+            "Occasion"
+        );
+        assert_eq!(value(canvas, 0), "Wedding");
+        assert_eq!(canvas.pending_edits(), 1);
+        assert_eq!(occasion(&music.join("a.flac")), ["Party"]);
+    }
+}
+
 /// Change values in the tag editor, rename the tag there and save.
 fn edit_and_rename(library: &Library, music: &Path) {
     activate(library, "edit-tags");
@@ -296,29 +421,40 @@ fn edit_and_rename(library: &Library, music: &Path) {
         record: RecordId(record),
         field: CUSTOM,
     };
-    let cursor = canvas.with_grid(|grid| {
+    canvas.with_grid(|grid| {
         assert_eq!(grid.title(CUSTOM), "Occasion");
         assert_eq!(grid.value(cell(0)), "Party");
         assert!(grid.editable(cell(0)) && grid.editable(cell(1)));
-        assert!(grid.edit(cell(0), "Wedding"));
+    });
+    change_key(canvas);
+
+    // Type a value and leave it in the cell's editor.
+    let cursor = canvas.with_grid(|grid| {
         let position = grid.position(cell(0)).unwrap();
         grid.select(position, slop_media_organizer::grid::Select::Replace);
         position
     });
+    canvas.activate_action("grid.edit", None).unwrap();
+    canvas.editor().expect("an open editor").set_text("Wedding");
+    assert_eq!(canvas.pending_edits(), 0, "not committed yet");
+    // The text counts as an edit of the tag, as new columns would commit it.
+    let tags = &library.custom_tags;
+    let mut draft = tags.current().get(CustomId(1)).unwrap().draft();
+    draft.locations[1] = "OTHER".into();
+    assert!(matches!(
+        tags.update(CustomId(1), &draft),
+        Err(Refused::PendingEdits(_))
+    ));
+    assert_eq!(canvas.pending_edits(), 1);
 
-    let columns = manage_columns_dialog(canvas);
+    refused_key_changes(canvas, music);
+
+    let (columns, dialog) = edit_dialog(canvas);
     let list = column_list(&columns);
-    list.select_row(
-        list.row_at_index(i32::try_from(COLUMNS.len()).unwrap())
-            .as_ref(),
-    );
-    button(columns.upcast_ref(), "_Edit Custom Tag…")
-        .unwrap()
-        .emit_clicked();
-    let dialog = window("Edit Custom Tag");
     let (name, keys) = entries(&dialog);
     assert_eq!(name.text(), "Occasion");
     assert_eq!(keys[1].text(), "OCCASION", "stored in upper case");
+    assert_eq!(keys[2].text(), "Event", "the refused changes left the keys");
     assert_eq!(keys[3].text(), "");
     name.set_text("Event");
     assert_eq!(keys[0].text(), "TXXX:Occasion", "a rename leaves the keys");
