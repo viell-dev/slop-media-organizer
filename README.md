@@ -103,16 +103,16 @@ Choose a folder under **This PC** to list its audio files at once, with the tags
 in as they are read. Nothing is added to the index, and the status line keeps the
 totals of the library. The columns, sorting, selection and custom tags are the
 library's. **Include Subfolders** has a second setting for **This PC**, which starts
-off, so that choosing a drive does not search all of it. With it on, links to folders
-inside the chosen folder are not followed, and a listing of **File System** passes by
-`/proc`, `/sys` and `/dev`. Choosing another item ends a listing, also while it is
-still looking for files. The summary above the list counts the files and shows the
-progress, how many files could not be read and how many folders and entries could not
-be listed. A folder that cannot be read, such as one without permission, gives the
-reason there instead. When the chosen folder is deleted or its drive unmounted, the
-folder above it is chosen and the summary says that it is no longer available. A folder
-with more than 1,000,000 files lists none, as in the library. **This PC** itself lists
-nothing and asks you to choose a folder.
+off, so that choosing a drive does not search all of it. Changing it keeps the selected
+files that are still listed. With it on, links to folders inside the chosen folder are
+not followed, and a listing of **File System** passes by `/proc`, `/sys` and `/dev`.
+Choosing another item ends a listing, also while it is still looking for files. The
+summary above the list counts the files and shows the progress, how many files could not
+be read and how many folders and entries could not be listed. A folder that cannot be
+read, such as one without permission, gives the reason there instead. When the chosen
+folder is deleted or its drive unmounted, the folder above it is chosen and the summary
+says that it is no longer available. A folder with more than 1,000,000 files lists none,
+as in the library. **This PC** itself lists nothing and asks you to choose a folder.
 
 While a folder under **This PC** is chosen, **Refresh** (F5) lists it again and keeps
 the selected files it still has, without refreshing the library. **Edit Tags…** opens
