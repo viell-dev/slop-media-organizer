@@ -24,6 +24,7 @@ use crate::{
 use std::rc::Rc;
 
 mod live;
+mod search;
 
 /// The library every index starts with.
 const MY_LIBRARY: LibraryId = LibraryId(1);

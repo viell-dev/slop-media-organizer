@@ -173,7 +173,7 @@ impl Files {
 }
 
 /// The folder of a file as lists show it: from the name of its library folder at `root` down.
-fn folder_text<'a>(root: &'a Path, entry: &'a Entry) -> Cow<'a, str> {
+pub(super) fn folder_text<'a>(root: &'a Path, entry: &'a Entry) -> Cow<'a, str> {
     let name = root_name(root);
     match entry.path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => Path::new(name)
