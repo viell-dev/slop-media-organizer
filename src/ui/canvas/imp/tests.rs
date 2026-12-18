@@ -15,7 +15,9 @@ fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
     empty_grid();
     accessible_grid();
+    first_fit();
     column_dialog();
+    fill_while_typing();
     bulk_actions();
     crate::ui::form::smoke();
     crate::ui::browser::tests::open_folder();
@@ -475,6 +477,61 @@ fn display_settings(canvas: &Widget) {
     assert_eq!(palette.line, gdk::RGBA::parse("#abcdef").unwrap());
     gtk::style_context_remove_provider_for_display(&display, &provider);
     settings.set_gtk_theme_name(theme.as_deref());
+}
+
+fn first_fit() {
+    let view = crate::ui::build(folder_grid());
+    let canvas = view.canvas;
+    let window = gtk::Window::builder()
+        .default_width(1180)
+        .child(&view.layout)
+        .build();
+    window.present();
+    wait_for(|| canvas.width() > GUTTER + 7 * DEFAULT_WIDTH);
+    click(&canvas, 2, GUTTER + 7 * DEFAULT_WIDTH, 10);
+    let imp = canvas.imp();
+    assert_eq!(imp.widths.borrow()[&FieldId(6)], super::MIN_WIDTH);
+    assert_eq!(
+        imp.tip_at(GUTTER + 6 * DEFAULT_WIDTH + 5, 10, false)
+            .unwrap()
+            .0,
+        "Total tracks"
+    );
+    assert_eq!(
+        imp.tip_at(GUTTER + 5, 10, false).unwrap().0,
+        "File name (read-only)"
+    );
+    window.close();
+}
+
+fn fill_while_typing() {
+    let view = crate::ui::build(synthetic(4));
+    let canvas = view.canvas;
+    let window = gtk::Window::builder().child(&view.layout).build();
+    window.present();
+    wait_for(|| canvas.is_drawable());
+    canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
+    let entry = edit(&canvas);
+    entry.set_text("Typed");
+    assert!(editor_key(
+        &entry,
+        gdk::Key::d,
+        gdk::ModifierType::CONTROL_MASK
+    ));
+    assert_finished(&canvas, cell(0, 1), "Typed");
+    canvas.with_grid(|grid| {
+        assert_eq!(grid.text(cell(3, 1)), "Typed");
+        assert_eq!(grid.undo(), 3);
+        assert_eq!(grid.text(cell(0, 1)), "Typed");
+        assert_eq!(grid.undo(), 1);
+    });
+    let toolbar = view.layout.last_child().unwrap();
+    toolbar.first_child().unwrap().grab_focus();
+    toolbar
+        .activate_action("grid.clear-visible-tags", None)
+        .unwrap();
+    assert!(canvas.has_focus());
+    window.close();
 }
 
 fn bulk_actions() {

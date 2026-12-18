@@ -5,6 +5,27 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Invalid pending values such as malformed ID3 dates have a red marker, an underline
+  and an explanation on hover. Read-only columns have italic headings and labels in
+  **Manage Columns**.
+
+### Changed
+
+- Double-clicking a column edge fits the data. Hover over the heading for its full
+  text.
+- **Auto-number** runs from a single cell to the bottom of its column. Larger
+  selections still limit numbering. Its dialog and **Fill with Value** explain the
+  selection scope.
+
+### Fixed
+
+- Ctrl+D commits the current cell before filling down. Grid shortcuts work after
+  choosing a menu command.
+- **Save** drops reverted edits from Undo and Redo, including when nothing needs
+  writing. Editing a row clears its stale save error.
+
 ## [0.1.0-alpha.2] - 2026-12-16
 
 The grid now works like a spreadsheet, columns are managed from their headings, and

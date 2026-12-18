@@ -161,6 +161,7 @@ impl ObjectImpl for Canvas {
 
         let canvas = self.obj();
         canvas.set_focusable(true);
+        canvas.set_has_tooltip(true);
         canvas.set_hexpand(true);
         canvas.set_vexpand(true);
         canvas.set_overflow(gtk::Overflow::Hidden);
@@ -283,6 +284,15 @@ impl WidgetImpl for Canvas {
                 );
             }
         }
+    }
+
+    fn query_tooltip(&self, x: i32, y: i32, keyboard: bool, tooltip: &gtk::Tooltip) -> bool {
+        let Some((text, bounds)) = self.tip_at(x, y, keyboard) else {
+            return false;
+        };
+        tooltip.set_text(Some(&text));
+        tooltip.set_tip_area(&bounds);
+        true
     }
 
     fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -437,9 +447,12 @@ impl Canvas {
         let column_layout = self.columns(&grid);
         let columns: Vec<_> = column_layout.visible(left, area.body_width).collect();
 
+        let italic = pango::AttrList::new();
+        italic.insert(pango::AttrInt::new_style(pango::Style::Italic));
         snapshot.push_clip(&rect(GUTTER, 0, area.body_width, height));
         for &(column, x, width) in &columns {
             let heading = column_heading(&grid, column);
+            layout.set_attributes(grid.read_only_field(grid.field(column)).then_some(&italic));
             label(
                 snapshot,
                 &layout,
@@ -450,8 +463,8 @@ impl Canvas {
             snapshot.append_color(&palette.line, &rules.vertical(x + width, 0, height));
         }
         snapshot.pop();
+        layout.set_attributes(None);
 
-        let editor = self.editor.borrow();
         snapshot.push_clip(&rect(GUTTER, height, area.body_width, area.body_height));
         for &(column, x, width) in &columns {
             for row in rows.clone() {
@@ -460,9 +473,13 @@ impl Canvas {
                 if grid.is_selected(position) {
                     snapshot.append_color(&palette.selection, &rect(x, y, width, height));
                 }
-                if grid.is_pending(grid.cell(position)) {
-                    snapshot.append_color(&palette.pending_fill, &rect(x, y, width, height));
-                    snapshot.append_color(&palette.pending, &rect(x, y, PENDING_BAR, height));
+                let cell = grid.cell(position);
+                if grid.is_pending(cell) {
+                    palette.draw_edit(
+                        snapshot,
+                        (x, y, width, height),
+                        grid.invalid_reason(cell).is_some(),
+                    );
                 }
                 label(
                     snapshot,
@@ -495,6 +512,21 @@ impl Canvas {
         snapshot.append_color(&palette.line, &rules.horizontal(height, area.width));
         snapshot.append_color(&palette.line, &rules.vertical(GUTTER, 0, area.height));
 
+        self.draw_cursor(snapshot, &grid, &palette, &area);
+        self.draw_moved_column(snapshot, &palette, &area, &column_layout);
+        if let Some(sample) = self.paint_sample.get() {
+            sample.set((rows.start, rows.len() * columns.len()));
+        }
+    }
+
+    fn draw_cursor(
+        &self,
+        snapshot: &gtk::Snapshot,
+        grid: &Grid,
+        palette: &Palette,
+        area: &Viewport,
+    ) {
+        let height = self.row_height();
         // The cursor covers the lines around its cell, including those beside the headings.
         snapshot.push_clip(&rect(
             GUTTER - 1,
@@ -503,7 +535,7 @@ impl Canvas {
             area.body_height + 1,
         ));
         let mut cursor = grid.cursor().map(|cursor| self.cell_bounds(cursor));
-        if let Some(editor) = &*editor
+        if let Some(editor) = &*self.editor.borrow()
             && let Some(position) = grid.position(editor.cell)
         {
             let (x, y, width) = self.editor_bounds(position, area.width);
@@ -519,10 +551,6 @@ impl Canvas {
             );
         }
         snapshot.pop();
-        self.draw_moved_column(snapshot, &palette, &area, &column_layout);
-        if let Some(sample) = self.paint_sample.get() {
-            sample.set((rows.start, rows.len() * columns.len()));
-        }
     }
 
     fn configure_adjustments(&self, width: i32, height: i32) {

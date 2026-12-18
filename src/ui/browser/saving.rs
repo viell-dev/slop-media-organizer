@@ -11,7 +11,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{COLUMNS, Column, Records, cell_values},
-    grid::RecordId,
+    grid::{Grid, RecordId},
     tags::{Fields, Metadata, save::Change},
 };
 
@@ -158,6 +158,9 @@ impl Browser {
             self.pending()
         };
         if jobs.is_empty() {
+            if !undo {
+                self.canvas.with_grid(Grid::finish_save);
+            }
             self.status.set_text(if !undo {
                 "No pending edits"
             } else if self.state.borrow().undo.is_empty() {
@@ -264,7 +267,7 @@ impl Browser {
                 let refresh = data.is_some();
                 self.canvas.with_grid(|grid| {
                     grid.update_source(|records: &mut Records| {
-                        records.saved(record, message, data);
+                        records.saved(record, message, data, undo);
                     });
                     if refresh {
                         grid.reconcile(record);
@@ -274,6 +277,9 @@ impl Browser {
             self.canvas.queue_draw();
         }
         let interrupted = worker.await.is_err() || done != total;
+        if !undo {
+            self.canvas.with_grid(Grid::finish_save);
+        }
         let succeeded = done - failed;
         {
             let mut state = self.state.borrow_mut();

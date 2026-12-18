@@ -147,9 +147,14 @@ pub(crate) fn build(grid: Grid) -> View {
             canvas,
             #[strong]
             action_name,
-            move |_, _| canvas
-                .activate_action(&action_name, None)
-                .expect("toolbar action is installed on the canvas")
+            move |_, _| {
+                // Menu buttons take focus on click. Give shortcuts back to the grid
+                // before running the command, even when it opens a dialog.
+                canvas.grab_focus();
+                canvas
+                    .activate_action(&action_name, None)
+                    .expect("toolbar action is installed on the canvas");
+            }
         ));
         actions.add_action(&action);
         action_name

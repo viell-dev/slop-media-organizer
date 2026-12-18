@@ -531,6 +531,10 @@ pub(super) mod tests {
         canvas.with_grid(|grid| {
             assert_eq!(grid.value(invalid), "01");
             assert_eq!(
+                grid.invalid_reason(invalid),
+                Some("M4A stores numbers without leading zeros or signs")
+            );
+            assert_eq!(
                 grid.value(CellId {
                     record: invalid.record,
                     field: field(Column::Status)
@@ -548,6 +552,14 @@ pub(super) mod tests {
         assert_eq!(canvas.pending_edits(), 1);
         canvas.with_grid(|grid| {
             assert!(grid.edit(invalid, ""));
+            assert_eq!(grid.invalid_reason(invalid), None);
+            assert_eq!(
+                grid.value(CellId {
+                    field: field(Column::Status),
+                    ..invalid
+                }),
+                ""
+            );
             assert_eq!(
                 grid.value(CellId {
                     record: RecordId(1),
@@ -557,6 +569,9 @@ pub(super) mod tests {
             );
         });
         assert_eq!(canvas.pending_edits(), 0);
+        canvas.activate_action("batch.save", None).unwrap();
+        assert_eq!(view.status.text(), "No pending edits");
+        assert_eq!(canvas.with_grid(Grid::undo), 0);
     }
 
     fn id3_cancellation(view: &crate::ui::View, root: &Path) {

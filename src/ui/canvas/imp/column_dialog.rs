@@ -20,7 +20,11 @@ impl Canvas {
             let current = grid.cursor().map(|cursor| grid.field(cursor.column));
             let mut selected = None;
             for (field, shown) in grid.column_layout() {
-                let row = row(&canvas, field, &grid.title(field), shown);
+                let mut title = grid.title(field);
+                if grid.read_only_field(field) {
+                    title.to_mut().push_str(" (read-only)");
+                }
+                let row = row(&canvas, field, &title, shown);
                 list.append(&row);
                 if Some(field) == current {
                     selected = Some(row);
@@ -51,6 +55,13 @@ impl Canvas {
                 .vexpand(true)
                 .has_frame(true)
                 .child(&list)
+                .build(),
+        );
+        content.append(
+            &gtk::Label::builder()
+                .label("Italic headings in the grid mark read-only columns.")
+                .wrap(true)
+                .xalign(0.0)
                 .build(),
         );
         content.append(&buttons(&canvas, &list));

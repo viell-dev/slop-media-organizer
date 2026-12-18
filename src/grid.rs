@@ -72,6 +72,16 @@ pub trait Source: Any {
         false
     }
 
+    /// Whether this entire field is read-only, independent of which records are loaded.
+    fn read_only_field(&self, _field: FieldId) -> bool {
+        false
+    }
+
+    /// Explain an incompatible edit detectable without accessing the file.
+    fn invalid_reason(&self, _cell: CellId, _text: &str) -> Option<&'static str> {
+        None
+    }
+
     /// React to an edit or history replay. Return any additional field changed.
     fn edited(&mut self, _record: RecordId) -> Option<FieldId> {
         None
@@ -237,6 +247,18 @@ impl Grid {
     #[must_use]
     pub fn editable(&self, cell: CellId) -> bool {
         self.source.editable(cell)
+    }
+
+    /// Whether this field is read-only for all records.
+    #[must_use]
+    pub fn read_only_field(&self, field: FieldId) -> bool {
+        self.source.read_only_field(field)
+    }
+
+    /// Explain an invalid pending value. Unedited source values are left alone.
+    #[must_use]
+    pub fn invalid_reason(&self, cell: CellId) -> Option<&'static str> {
+        self.source.invalid_reason(cell, self.edits.get(cell)?)
     }
 
     /// Read the source without marking the sort stale.

@@ -245,6 +245,15 @@ impl Canvas {
             self.finish_edit(false);
             return Stop;
         }
+        if key.to_lower() == gdk::Key::d
+            && modifiers & gtk::accelerator_get_default_mod_mask()
+                == gdk::ModifierType::CONTROL_MASK
+        {
+            self.obj()
+                .activate_action("grid.fill-down", None)
+                .expect("Fill Down is installed");
+            return Stop;
+        }
         if modifiers.intersects(
             gdk::ModifierType::CONTROL_MASK
                 | gdk::ModifierType::ALT_MASK
@@ -298,6 +307,46 @@ impl Canvas {
             self.obj().grab_focus();
         }
         self.obj().refresh();
+    }
+
+    pub(super) fn tip_at(
+        &self,
+        x: i32,
+        y: i32,
+        keyboard: bool,
+    ) -> Option<(String, gdk::Rectangle)> {
+        let grid = self.grid().borrow();
+        let height = self.row_height();
+        let position = if keyboard {
+            grid.cursor()?
+        } else {
+            let (column, left, width) = self.hit_column(x)?;
+            if y < height {
+                let mut title = super::column_heading(&grid, column).into_owned();
+                if grid.read_only_field(grid.field(column)) {
+                    title.push_str(" (read-only)");
+                }
+                return Some((title, gdk::Rectangle::new(left, 0, width, height)));
+            }
+            Position {
+                row: self.hit_row(y)?,
+                column,
+            }
+        };
+        let cell = grid.cell(position);
+        let text = if let Some(reason) = grid.invalid_reason(cell) {
+            format!("Cannot save this value. {reason}")
+        } else if !grid.editable(cell) {
+            format!(
+                "{} (read-only)\n{}",
+                grid.title(cell.field),
+                grid.value(cell)
+            )
+        } else {
+            return None;
+        };
+        let (left, top, width) = self.cell_bounds(position);
+        Some((text, gdk::Rectangle::new(left, top, width, height)))
     }
 
     fn install_pointer(&self) {

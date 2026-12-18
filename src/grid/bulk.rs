@@ -48,6 +48,19 @@ impl LetterCase {
     }
 }
 
+fn retain_history(
+    undo: &mut Vec<Command>,
+    redo: &mut Vec<Command>,
+    keep: impl Fn(&CellId) -> bool,
+) {
+    for stack in [undo, redo] {
+        for command in stack.iter_mut() {
+            command.retain(|(cell, _)| keep(cell));
+        }
+        stack.retain(|command| !command.is_empty());
+    }
+}
+
 impl Grid {
     pub(super) fn record(&mut self, command: Command) -> usize {
         self.forget_settled();
@@ -64,12 +77,18 @@ impl Grid {
         if self.settled.is_empty() {
             return;
         }
-        for stack in [&mut self.undo, &mut self.redo] {
-            for command in stack.iter_mut() {
-                command.retain(|(cell, _)| !self.settled.contains(cell));
-            }
-            stack.retain(|command| !command.is_empty());
-        }
+        retain_history(&mut self.undo, &mut self.redo, |cell| {
+            !self.settled.contains(cell)
+        });
+        self.settled.clear();
+    }
+
+    /// End a Save command, including a save with no pending edits. A cell changed back
+    /// to its original value had no write job. Only edits still pending may be replayed.
+    pub fn finish_save(&mut self) {
+        retain_history(&mut self.undo, &mut self.redo, |cell| {
+            self.edits.get(*cell).is_some()
+        });
         self.settled.clear();
     }
 
@@ -190,21 +209,47 @@ impl Grid {
         self.edit_selected_rows(|_, _, values| values.clone_from(&cleared))
     }
 
-    /// Number selected editable cells in the cursor column in display order.
+    /// Return the starting row for numbering downwards from a single selected cell.
+    /// Explicit ranges instead limit numbering to their selected cells.
+    #[must_use]
+    pub fn number_from_row(&self) -> Option<u32> {
+        let mut ranges = self.selected_ranges();
+        let (first, last) = ranges.next()?;
+        (first == last && ranges.next().is_none()).then_some(first.row)
+    }
+
+    /// Number editable cells in the cursor column in display order. A single cell
+    /// numbers from there to the bottom. Otherwise number only selected cells.
     ///
     /// The minimum digit width is capped at 20, and numbering stops at the integer limit.
     pub fn number(&mut self, start: u64, width: usize) -> usize {
-        let column = self.cursor().map(|cursor| cursor.column);
+        let Some(cursor) = self.cursor() else {
+            return 0;
+        };
+        let column = cursor.column;
         let width = width.min(20);
-        let mut next = Some(start);
-        self.transform(false, |_, position, _| {
-            if Some(position.column) != column {
-                return None;
+        let mut number = start;
+        let mut command = Command::new();
+        let from = self.number_from_row();
+        let mut rows = self.selected_rows();
+        if from.is_some() {
+            rows[0].end = self.rows();
+        }
+        for row in rows.into_iter().flatten() {
+            let position = Position { row, column };
+            if from.is_none() && !self.is_selected(position) {
+                continue;
             }
-            let number = next?;
-            next = number.checked_add(1);
-            Some(Rc::from(format!("{number:0width$}")))
-        })
+            let cell = self.cell(position);
+            if self.editable(cell) {
+                self.change(&mut command, cell, Rc::from(format!("{number:0width$}")));
+                let Some(next) = number.checked_add(1) else {
+                    break;
+                };
+                number = next;
+            }
+        }
+        self.record(command)
     }
 
     fn transform_text(

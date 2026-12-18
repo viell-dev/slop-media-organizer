@@ -4,13 +4,13 @@ Media Organizer is planned as a music-first library manager and tag editor for t
 Linux desktop that also plays music and video. Organizing and tagging files is its
 main purpose; playback is secondary.
 
-The project is in early development. The first milestone is a
-spreadsheet-style tag editor for audio files, without playback, tracked in
-[#2](https://github.com/viell-dev/slop-media-organizer/issues/2). Its browsing,
-editing and saving features are in place, and `0.1.0-alpha.2` is the
-current [test build](#installing-a-test-build). No stable release exists yet. This
-README describes the `main` branch; each build installs the README for its version
-in `~/.local/share/doc/slop-media-organizer`.
+The standalone [audio tag
+editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in alpha. The
+[library view](https://github.com/viell-dev/slop-media-organizer/issues/48) is the
+next milestone. The current [test build](#installing-a-test-build) is
+`0.1.0-alpha.2`. No stable release exists yet. This README describes `main`,
+including [unreleased changes](./CHANGELOG.md#unreleased). Each build installs its
+own README in `~/.local/share/doc/slop-media-organizer`.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -39,8 +39,10 @@ properties fill in as background threads read the files. The status line shows
 progress and how many files or folders could not be read, and the **Status** column
 says why a file failed. Tag cells become editable once their file has loaded. File
 names, folders and file properties are read-only, and so are tag values containing
-NUL characters, which are shown as `␀`. Opening another folder asks
-before discarding unsaved edits. The grid shows at most 1,000,000 files.
+NUL characters, which are shown as `␀`. Italic headings mark read-only columns.
+Hover over a heading or open **Manage Columns** to see its full name and read-only
+status. Opening another folder asks before discarding unsaved edits. The grid shows
+at most 1,000,000 files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.
@@ -55,15 +57,19 @@ Ctrl+Space expands it to whole columns. Ctrl+Tab and
 Ctrl+Shift+Tab move focus out of the grid.
 
 Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
-text. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down commit
-and move to the neighbouring cell. Clicking elsewhere or moving focus out of the editor
-also commits. A colored bar and tint mark cells with unsaved edits.
+text. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
+commit and move to the neighbouring cell. Clicking elsewhere or moving focus out of
+the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
+underline flag values the file's tag format cannot store, such as `2023-xx-03` in an
+ID3 date. Hover over the cell for the reason. Save checks the complete set of
+changes, including fields that depend on each other.
 
-Ctrl+D or **Fill Down** copies the cells of a selected row into every row below it. With
-several rows selected, it copies the top row of the active range into the rest of that
-range. It skips read-only cells and any column whose top cell is read-only. Delete
-clears the selected cells and Ctrl+A selects every cell. Scroll with the mouse wheel,
-touchpad, touchscreen, or scrollbars. The headings and row numbers stay fixed.
+Ctrl+D commits an open cell edit, then runs **Fill Down**. With one cell or one row
+selected, it copies the selected values into every row below. With several rows
+selected, it copies the top row of the active range into the rest of that range. It
+skips read-only cells and any column whose top cell is read-only. Delete clears the
+selected cells and Ctrl+A selects every cell. Scroll with the mouse wheel, touchpad,
+touchscreen, or scrollbars. The headings and row numbers stay fixed.
 
 Click a column heading to sort by its displayed text, again for descending order, and
 a third time to return to path order. Shift+click or Ctrl+click adds another sort
@@ -72,9 +78,9 @@ compares numbers by value and ignores case, so `9` sorts before `10`. Rows stay 
 place when an edit changes a sorted column. Its heading then shows a hollow arrow, and
 the next click on it sorts again in the same direction if any row is out of order.
 
-Drag a heading to move its column, or press Escape to leave it where it was. Drag the
-right edge of a heading to resize the column, or double-click the edge to fit the
-column to its longest text.
+Drag a heading to move its column, or press Escape to leave it where it was. Drag
+the right edge of a heading to resize the column, or double-click the edge to fit
+the column to its cell contents. Long headings can be clipped. Hover to read them.
 
 **Manage Columns** in the **Columns** menu lists all columns in order, from left to
 right. Clear a check box to hide a column, and drag a row or press Alt+Up and Alt+Down
@@ -95,13 +101,18 @@ AT-SPI backend lacks table navigation commands. Cell names and announcements giv
 the column, row and value. Announcements also report selection changes.
 
 The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
-cells to one value. **Clear Visible Tags of Selected Files** clears every tag that has a
-column, in each row with a selected cell, and leaves hidden tags alone. **Auto-number** numbers selected
-editable cells in the current column from the start value in display order. Set a
-minimum digit count to add leading zeros. **Find and Replace** (Ctrl+H) works on the
-selection or the entire grid. Enable regular expressions to use captures such as `$1`
-or `${name}` in the replacement. The menu also offers upper, lower, title, and sentence
-case for selected cells.
+cells to one value. **Clear Visible Tags of Selected Files** clears every tag that
+has a column, in each row with a selected cell, and leaves hidden tags alone.
+
+**Auto-number** starts at a single selected cell and continues to the bottom of its
+column. Select the first cell to number the entire column. With multiple cells
+selected, it numbers only the selected cells in the current column. Check the scope
+in the dialog before applying. Numbering follows display order and skips read-only
+cells. Set a minimum digit count to add leading zeros.
+
+**Find and Replace** (Ctrl+H) works on the selection or the entire grid. Enable
+regular expressions to use captures such as `$1` or `${name}` in the replacement.
+The menu also offers upper, lower, title, and sentence case for selected cells.
 
 Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctrl+V
 pastes a block from the current cell, clipping it at the grid edges. A single value
@@ -159,7 +170,9 @@ leading zeros. Use a minimum digit count of one when auto-numbering these fields
 Editing and folder changes pause during a save. Wait for the batch to finish before
 closing the window. Follow progress on the status line and check **Status** for each
 result. A failed write leaves the file and its pending edits unchanged. Correct the
-problem and save again. Written edits leave the Ctrl+Z history.
+problem and save again. Editing the row clears the previous failed-save message.
+After Save, Ctrl+Z and Redo keep only edits that are still pending. This also clears
+the history of values you changed back before saving.
 
 **Undo Save** restores previous field values from the last batch with successful
 changes in this session. A save can repair a value the writer cannot put back.

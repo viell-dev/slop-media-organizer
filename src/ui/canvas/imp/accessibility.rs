@@ -82,8 +82,12 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
     } else {
         ""
     };
+    let mut label = format!("{title}, row {row}, {}{unsaved}", grid.value(cell));
+    if let Some(reason) = grid.invalid_reason(cell) {
+        let _ = write!(label, ", invalid. {reason}");
+    }
     CellData {
-        label: format!("{title}, row {row}, {}{unsaved}", grid.value(cell)),
+        label,
         row,
         selected: grid.is_selected(pos),
         read_only: !grid.editable(cell),
@@ -194,7 +198,10 @@ impl Canvas {
                     continue;
                 }
                 let Some(r) = index else {
-                    cell.update_property(&[Property::Label(&column_heading(&grid, column))]);
+                    cell.update_property(&[
+                        Property::Label(&column_heading(&grid, column)),
+                        Property::ReadOnly(grid.read_only_field(grid.field(column))),
+                    ]);
                     continue;
                 };
                 let pos = Position { row: r, column };
