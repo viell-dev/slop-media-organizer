@@ -1,4 +1,4 @@
-//! Verified, per-file replacement for background saves and their inverses.
+//! Verified, per-file replacement for background saves.
 
 use std::{
     fs::{self, File},
@@ -119,13 +119,12 @@ impl Change {
         }
     }
 
-    /// Replace the resolved target and return its verified metadata and, when writable,
-    /// the inverse edit.
+    /// Replace the resolved target and return its verified metadata.
     ///
     /// # Errors
     /// Fails before replacement on I/O errors, conflicting or unsupported edits,
     /// or if the copy does not read back exactly as expected.
-    pub fn save(&self, path: &Path) -> Result<(Metadata, Option<Self>), Error> {
+    pub fn save(&self, path: &Path) -> Result<Metadata, Error> {
         self.replace(path, |path, opened, edits| opened.save(path, edits))
     }
 
@@ -133,7 +132,7 @@ impl Change {
         &self,
         path: &Path,
         writer: impl FnOnce(&Path, Opened, &Fields) -> super::Result<()>,
-    ) -> Result<(Metadata, Option<Self>), Error> {
+    ) -> Result<Metadata, Error> {
         let target = path.canonicalize()?;
         // Replacement only requires directory access. Require write access to the original too.
         let source = File::options()
@@ -165,25 +164,18 @@ impl Change {
         }
 
         let mut expected = before.fields;
-        let mut previous = Fields::new();
         for (&field, values) in &self.edits {
-            previous.insert(field, expected.remove(&field).unwrap_or_default());
-            if !values.is_empty() {
+            if values.is_empty() {
+                expected.remove(&field);
+            } else {
                 expected.insert(field, values.clone());
             }
         }
         writer(copy.path(), opened, &self.edits)?;
-        let mut verified = open(copy.path(), true)?;
-        let after = verified.metadata();
+        let after = open(copy.path(), true)?.metadata();
         if after.format != before.format || after.fields != expected {
             return Err(Error::Verification);
         }
-        // A repair can be valid even when the previous values cannot be written back.
-        let inverse = verified
-            .tag
-            .apply(&previous)
-            .ok()
-            .map(|()| Self::new(&after, previous));
 
         permissions(&source, copy.as_file(), &stat)?;
         // SMB servers may refuse replacement while a handle to the target is open.
@@ -200,7 +192,7 @@ impl Change {
             return Err(Error::ChangedDuringSave);
         }
         copy.persist(target).map_err(|error| error.error)?;
-        Ok((after, inverse))
+        Ok(after)
     }
 }
 
@@ -220,7 +212,7 @@ mod tests {
     }
 
     #[test]
-    fn verified_save_and_undo_through_link() -> Result<(), Failure> {
+    fn verified_save_through_link() -> Result<(), Failure> {
         for ext in ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"] {
             let (dir, path) = fixture(ext).unwrap();
             seed(&path).unwrap();
@@ -230,17 +222,12 @@ mod tests {
             let original = fs::read(&path)?;
             let initial = read(&path)?;
             let change = title(&initial);
-            let (_, undo) = change.save(&link)?;
-            let saved = read(&path)?;
+            let saved = change.save(&link)?;
+            assert_eq!(saved.fields, read(&path)?.fields);
             assert_eq!(saved.fields[&Title], ["Changed"]);
             assert_eq!(saved.fields[&Artist], ["Original"]);
             assert_extra(&open(&path, true)?.tag);
             assert_eq!(payload(ext, &original), payload(ext, &fs::read(&path)?));
-            assert_eq!(fs::metadata(&path)?.mode() & 0o777, 0o640);
-            assert!(link.is_symlink());
-            undo.unwrap().save(&link)?;
-            assert_eq!(read(&path)?.fields, initial.fields);
-            assert_extra(&open(&path, true)?.tag);
             assert_eq!(fs::metadata(&path)?.mode() & 0o777, 0o640);
             assert!(link.is_symlink());
         }
@@ -295,12 +282,12 @@ mod tests {
     }
 
     #[test]
-    fn stale_undo_keeps_external_changes() -> Result<(), Failure> {
+    fn stale_save_keeps_external_changes() -> Result<(), Failure> {
         let (_dir, path) = fixture("flac").unwrap();
-        let (_, undo) = title(&read(&path)?).save(&path)?;
+        let change = title(&read(&path)?);
         write(&path, &Fields::from([(Artist, vec!["External".into()])]))?;
         let original = fs::read(&path)?;
-        assert!(matches!(undo.unwrap().save(&path), Err(Error::TagsChanged)));
+        assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
         assert_eq!(fs::read(&path)?, original);
         Ok(())
     }
@@ -415,9 +402,7 @@ mod tests {
             assert_eq!(&bytes, value);
             Ok(())
         };
-        let (_, undo) = title(&read(&path)?).save(&path)?;
-        check()?;
-        undo.unwrap().save(&path)?;
+        title(&read(&path)?).save(&path)?;
         check()
     }
 
@@ -433,9 +418,7 @@ mod tests {
         );
         let initial = acl(&File::open(&path)?)?;
         assert!(initial.is_some());
-        let (_, undo) = title(&read(&path)?).save(&path)?;
-        assert_eq!(acl(&File::open(&path)?)?, initial);
-        undo.unwrap().save(&path)?;
+        title(&read(&path)?).save(&path)?;
         assert_eq!(acl(&File::open(&path)?)?, initial);
         Ok(())
     }

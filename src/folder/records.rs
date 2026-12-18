@@ -204,21 +204,23 @@ impl Records {
         self.skipped = skipped;
     }
 
-    /// Report a save or undo, refreshing the row only on success.
-    pub fn saved(&mut self, record: RecordId, message: String, data: Option<Metadata>, undo: bool) {
+    /// Report a save, refreshing the row only on success.
+    pub fn saved(&mut self, record: RecordId, result: Result<Metadata, String>) {
         self.skipped.remove(&record);
-        // A failed save describes the submitted edits. Undo failures and warnings
-        // about irreversible writes still matter after further editing.
-        self.results.insert(
-            record,
-            SaveResult {
-                message,
-                clear_on_edit: !undo && data.is_none(),
+        let result = match result {
+            Ok(data) => {
+                self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
+                SaveResult {
+                    message: "Saved".into(),
+                    clear_on_edit: false,
+                }
+            }
+            Err(error) => SaveResult {
+                message: format!("Saving failed: {error}"),
+                clear_on_edit: true,
             },
-        );
-        if let Some(data) = data {
-            self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
-        }
+        };
+        self.results.insert(record, result);
     }
 
     /// Return the folder the files are relative to.

@@ -438,19 +438,14 @@ impl Grid {
         self.edits.iter()
     }
 
-    /// Drop edits now matching a refreshed record. Other pending values survive save undo.
+    /// Drop the pending edits for a successfully saved record.
     ///
     /// A dropped edit is part of the source, so undoing or redoing it would no longer change the
     /// cell. Its steps leave the undo history, and commands left empty disappear.
-    pub fn reconcile(&mut self, record: RecordId) {
+    pub fn mark_saved(&mut self, record: RecordId) {
         for field in (0..self.source.fields()).map(FieldId) {
             let cell = CellId { record, field };
-            if self
-                .edits
-                .get(cell)
-                .is_some_and(|value| value.as_ref() == self.source.text(record, field))
-            {
-                self.edits.swap(cell, None);
+            if self.edits.swap(cell, None).is_some() {
                 // Pruning here would scan the whole history once per saved file.
                 self.settled.insert(cell);
             }

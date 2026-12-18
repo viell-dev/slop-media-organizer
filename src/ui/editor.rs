@@ -1,9 +1,7 @@
-//! The tag editor: the grid on a fixed list of files, read in the background, with Save and
-//! Undo Save. The library opens it as a modal dialog on the selected files.
+//! The tag editor reads a fixed list of files in the background. The library opens it as a
+//! modal window on the selected files.
 
 mod saving;
-
-pub(super) use saving::UndoHistory;
 
 use std::{
     cell::RefCell,
@@ -37,8 +35,6 @@ pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
     status: gtk::Label,
-    /// The session's Undo Save history, shared with the library and later editors.
-    undo: UndoHistory,
     state: RefCell<State>,
 }
 
@@ -59,7 +55,6 @@ struct State {
 pub(super) fn open_dialog(
     parent: &gtk::Window,
     files: Vec<PathBuf>,
-    undo: UndoHistory,
     columns: PathBuf,
     closed: impl FnOnce() + 'static,
 ) -> gtk::Window {
@@ -80,7 +75,7 @@ pub(super) fn open_dialog(
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
     view.canvas.configure_column_settings(columns);
-    let editor = Editor::new(window.upcast_ref(), view.canvas.clone(), view.status, undo);
+    let editor = Editor::new(window.upcast_ref(), view.canvas.clone(), view.status);
     let header = gtk::HeaderBar::new();
     editor.install_save_actions(window.upcast_ref(), &header);
     window.set_titlebar(Some(&header));
@@ -91,17 +86,11 @@ pub(super) fn open_dialog(
 }
 
 impl Editor {
-    pub(super) fn new(
-        window: &gtk::Window,
-        canvas: Canvas,
-        status: gtk::Label,
-        undo: UndoHistory,
-    ) -> Rc<Self> {
+    pub(super) fn new(window: &gtk::Window, canvas: Canvas, status: gtk::Label) -> Rc<Self> {
         Rc::new(Self {
             window: window.downgrade(),
             canvas,
             status,
-            undo,
             state: RefCell::default(),
         })
     }
@@ -299,37 +288,47 @@ pub(super) mod tests {
     use super::*;
     use crate::ui::wait_for;
 
-    /// Open the fixture files, let them load in the background, save and undo, and confirm that
-    /// unsaved edits are only discarded with consent.
+    /// Exercise successful saves, partial failures, and consent to discard unsaved edits.
     pub(in crate::ui) fn open_files() {
         let dir = fixture_folder();
+        let (window, editor, view) = test_editor();
+        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        loaded_cells(&view.canvas);
+        partial_save(&window, &view, dir.path());
+
+        let (window, editor, view) = test_editor();
+        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        id3_cancellation(&window, &view, dir.path());
+
+        let (window, editor, view) = test_editor();
+        conversions(&window, &editor, &view);
+
+        let (window, editor, view) = test_editor();
+        duplicate_targets(&window, &editor, &view);
+
+        let (window, editor, view) = test_editor();
+        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        unsaved_edits_need_consent(&window, &view);
+        close_with_form_edit(&window, &view);
+
+        let (window, _, _) = test_editor();
+        window.activate_action("batch.save", None).unwrap();
+        wait_for(|| !window.is_visible());
+    }
+
+    fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {
         let view = super::super::build(Editor::empty_grid());
         let window = gtk::Window::builder()
             .default_width(900)
             .default_height(400)
             .child(&view.layout)
             .build();
-        let editor = Editor::new(
-            &window,
-            view.canvas.clone(),
-            view.status.clone(),
-            UndoHistory::default(),
-        );
+        let editor = Editor::new(&window, view.canvas.clone(), view.status.clone());
         let header = gtk::HeaderBar::new();
         editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));
         window.present();
-
-        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
-        loaded_cells(&view.canvas);
-        save_and_undo(&view, dir.path());
-        id3_cancellation(&view, dir.path());
-        conversions(&editor, &view);
-        partial_undo(&editor, &view);
-        repair_without_undo(&editor, &view);
-        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
-        unsaved_edits_need_consent(&window, &view);
-        close_with_form_edit(&window, &view);
+        (window, editor, view)
     }
 
     /// A folder with the fixtures in a subfolder, an unreadable file, an unrelated file, and a
@@ -429,12 +428,11 @@ pub(super) mod tests {
             .unwrap()
     }
 
-    fn save_and_undo(view: &crate::ui::View, root: &Path) {
+    fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         use slop_media_organizer::tags;
         let canvas = &view.canvas;
         let artist = field(Column::Tag(Field::Artist));
         let path = root.join("Album/tone.flac");
-        let before = tags::read(&path).unwrap().fields;
         let invalid = CellId {
             record: RecordId(2),
             field: field(Column::Tag(Field::TrackNumber)),
@@ -456,7 +454,6 @@ pub(super) mod tests {
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| view.status.text().starts_with("Saving "));
         assert!(!canvas.is_sensitive());
-        let window = canvas.root().and_downcast::<gtk::Window>().unwrap();
         window.close();
         assert_eq!(
             view.status.text(),
@@ -488,13 +485,9 @@ pub(super) mod tests {
                 )
             );
         });
-        canvas.activate_action("batch.undo", None).unwrap();
-        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-        assert_eq!(tags::read(&path).unwrap().fields, before);
-        wait_for(|| form_artist.text().is_empty());
-        assert_eq!(canvas.pending_edits(), 1);
+        assert!(window.is_visible());
         canvas.with_grid(|grid| {
-            assert!(grid.edit(invalid, ""));
+            assert!(grid.edit(invalid, "1"));
             assert_eq!(grid.invalid_reason(invalid), None);
             assert_eq!(
                 grid.value(CellId {
@@ -503,21 +496,22 @@ pub(super) mod tests {
                 }),
                 ""
             );
-            assert_eq!(
-                grid.value(CellId {
-                    record: RecordId(1),
-                    field: artist
-                }),
-                ""
-            );
+            assert_eq!(grid.undo(), 1);
+            assert_eq!(grid.value(invalid), "01");
+            assert_eq!(grid.redo(), 1);
         });
-        assert_eq!(canvas.pending_edits(), 0);
+        assert_eq!(canvas.pending_edits(), 1);
         canvas.activate_action("batch.save", None).unwrap();
-        assert_eq!(view.status.text(), "No pending edits");
-        assert_eq!(canvas.with_grid(Grid::undo), 0);
+        wait_for(|| !window.is_visible());
+        assert_eq!(view.status.text(), "Saved 1 of 1 · 0 failed");
+        assert_eq!(canvas.pending_edits(), 0);
+        assert_eq!(
+            tags::read(&root.join("Album/tone.m4a")).unwrap().fields[&Field::TrackNumber],
+            ["1"]
+        );
     }
 
-    fn id3_cancellation(view: &crate::ui::View, root: &Path) {
+    fn id3_cancellation(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         use slop_media_organizer::tags;
         let path = root.join("Album/tone.wav");
         let before = fs::read(&path).unwrap();
@@ -535,22 +529,8 @@ pub(super) mod tests {
         assert_eq!(view.canvas.pending_edits(), 1);
         action("batch.save");
         respond("Save");
-        wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
+        wait_for(|| !window.is_visible());
         assert_eq!(tags::read(&path).unwrap().fields[&Field::Comment], ["x; y"]);
-        let saved = fs::read(&path).unwrap();
-        action("batch.undo");
-        respond("Cancel");
-        wait_for(|| view.status.text() == "Undo Save cancelled");
-        assert_eq!(fs::read(&path).unwrap(), saved);
-        action("batch.undo");
-        respond("Undo Save");
-        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-        assert!(
-            !tags::read(&path)
-                .unwrap()
-                .fields
-                .contains_key(&Field::Comment)
-        );
     }
 
     /// Open the audio files in `folder` and its subfolders and wait for `status`.
@@ -565,44 +545,7 @@ pub(super) mod tests {
         wait_for(|| view.status.text() == status);
     }
 
-    fn repair_without_undo(editor: &Rc<Editor>, view: &crate::ui::View) {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("repair.mp3");
-        let fixture =
-            fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3"))
-                .unwrap();
-        // Replace the fixture's empty ID3 header with a v2.3 artist containing two values.
-        let audio = fixture
-            .windows(2)
-            .position(|bytes| bytes == [0xff, 0xfb])
-            .unwrap();
-        let header = b"ID3\x03\0\0\0\0\0\x0eTPE1\0\0\0\x04\0\0\0A\0B";
-        fs::write(&path, [header.as_slice(), &fixture[audio..]].concat()).unwrap();
-        reopen(editor, view, dir.path(), "1 file");
-        let cell = CellId {
-            record: RecordId(0),
-            field: field(Column::Tag(Field::Artist)),
-        };
-        view.canvas.with_grid(|grid| {
-            assert_eq!(grid.value(cell), "A; B");
-            assert!(grid.edit(cell, "C"));
-        });
-        view.canvas.activate_action("batch.save", None).unwrap();
-        wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed · 1 cannot be undone");
-        view.canvas.with_grid(|grid| {
-            assert_eq!(
-                grid.value(CellId {
-                    field: field(Column::Status),
-                    ..cell
-                }),
-                "Saved. Undo Save cannot restore this file's previous values"
-            );
-        });
-        view.canvas.activate_action("batch.undo", None).unwrap();
-        assert_eq!(view.status.text(), "No save to undo");
-    }
-
-    fn conversions(editor: &Rc<Editor>, view: &crate::ui::View) {
+    fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
         use crate::ui::apply_dialog;
         use gtk::subclass::prelude::ObjectSubclassIsExt;
         use slop_media_organizer::tags;
@@ -660,19 +603,15 @@ pub(super) mod tests {
         assert_eq!(canvas.pending_edits(), 0);
         import();
         action("batch.save");
-        wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
+        wait_for(|| !window.is_visible());
         assert_eq!(canvas.pending_edits(), 0);
-        let title = |path: &Path| tags::read(path).unwrap().fields.remove(&Field::Title);
-        assert_eq!(title(&original), Some(vec!["First".to_owned()]));
-        reopen(editor, view, root, "3 files");
-        assert_eq!(text(0, Column::FileName), "01 - First.flac");
-        action("batch.undo");
-        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-        assert_eq!(text(0, Column::Tag(Field::Title)), "");
-        assert_eq!(title(&original), None);
+        assert_eq!(
+            tags::read(&original).unwrap().fields[&Field::Title],
+            ["First"]
+        );
     }
 
-    fn partial_undo(editor: &Rc<Editor>, view: &crate::ui::View) {
+    fn duplicate_targets(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
         use slop_media_organizer::tags;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -717,31 +656,12 @@ pub(super) mod tests {
             assert!(grid.edit(title(2), "Second"));
         });
         action("batch.save");
-        wait_for(|| view.status.text() == "Saved 2 of 2 · 0 failed");
-        reopen(editor, view, &album, "1 file");
-        action("batch.undo");
-        wait_for(|| {
-            view.status.text()
-                == "Restored 1 of 2 · 1 failed · 1 file is not open here or could not be read. \
-                    Use Undo Last Save in the library"
-        });
+        wait_for(|| !window.is_visible());
+        assert_eq!(view.status.text(), "Saved 2 of 2 · 0 failed");
         assert_eq!(tags::read(&first).unwrap().fields[&Field::Title], ["First"]);
-        assert!(
-            !tags::read(&second)
-                .unwrap()
-                .fields
-                .contains_key(&Field::Title)
-        );
-        view.canvas
-            .with_grid(|grid| assert_eq!(grid.value(title(0)), ""));
-        reopen(editor, view, root, "3 files");
-        action("batch.undo");
-        wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-        assert!(
-            !tags::read(&first)
-                .unwrap()
-                .fields
-                .contains_key(&Field::Title)
+        assert_eq!(
+            tags::read(&second).unwrap().fields[&Field::Title],
+            ["Second"]
         );
     }
 
@@ -759,11 +679,12 @@ pub(super) mod tests {
         }
         wait_for(|| entry.is_editable());
         entry.set_text("Unsaved");
-        window.close();
+        let cancel = button(&window.titlebar().unwrap(), "Cancel").unwrap();
+        cancel.emit_clicked();
         respond("Cancel");
         wait_for(|| view.canvas.pending_edits() == 1);
         assert!(window.is_visible());
-        window.close();
+        cancel.emit_clicked();
         respond("Discard Edits");
         wait_for(|| !window.is_visible());
     }

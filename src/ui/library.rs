@@ -34,7 +34,7 @@ use self::{
 use super::{
     MAX_ROWS,
     canvas::{Canvas, MENUS},
-    editor::{self, APP_NAME, UndoHistory, count},
+    editor::{self, APP_NAME, count},
 };
 
 /// How often the window collects news from the index thread while it has work.
@@ -168,8 +168,6 @@ struct Library {
     status: gtk::Label,
     report: gtk::Label,
     paths: Paths,
-    /// The session's Undo Save history, kept between editors.
-    undo: UndoHistory,
     messages: Receiver<Message>,
     state: RefCell<State>,
 }
@@ -246,7 +244,6 @@ impl Library {
                 .build(),
             report: gtk::Label::builder().xalign(0.0).build(),
             paths: paths.clone(),
-            undo: UndoHistory::default(),
             messages,
             state: RefCell::new(state),
         })
@@ -275,7 +272,6 @@ impl Library {
             Some("Remove Folder from Library…"),
             Some("win.remove-folder"),
         );
-        library.append(Some("Undo Last Save…"), Some("win.undo-last-save"));
         menu.append_section(None, &library);
         // The columns commands belong to the file list. Forward them from the header.
         let actions = gio::SimpleActionGroup::new();
@@ -360,7 +356,6 @@ impl Library {
         add("remove-folder", |library| {
             glib::spawn_future_local(Rc::clone(library).remove_folder());
         });
-        add("undo-last-save", Self::edit_last_save);
     }
 
     fn action(&self, name: &str) -> Option<gio::SimpleAction> {
@@ -386,7 +381,6 @@ impl Library {
             ("refresh", idle),
             ("edit-tags", idle && selected),
             ("remove-folder", idle && root && !remove_queued),
-            ("undo-last-save", idle && !self.undo.is_empty()),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -801,29 +795,10 @@ impl Library {
                 .map(|record| (files.entry(record).id, files.path(record)))
                 .collect()
         });
-        let paths = files.iter().map(|(_, path)| path.clone()).collect();
-        self.open_editor(paths, files);
-    }
-
-    /// Open the editor on the files of the last save, so it can be undone after the editor that
-    /// made it has closed. Files the library no longer lists open too, as undoing their save
-    /// needs no index.
-    fn edit_last_save(self: &Rc<Self>) {
-        let paths = self.undo.paths();
-        let ids = self.state.borrow().ids_by_path();
-        let files = paths
-            .iter()
-            .filter_map(|path| Some((*ids.get(path)?, path.clone())))
-            .collect();
-        self.open_editor(paths, files);
-    }
-
-    /// Open the editor on `paths`, and read the indexed `files` among them again once it closes.
-    fn open_editor(self: &Rc<Self>, paths: Vec<PathBuf>, files: Vec<(FileId, PathBuf)>) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        if paths.is_empty() || self.editor().is_some() {
+        if files.is_empty() || self.editor().is_some() {
             return;
         }
         // A folder still waiting to be shown would change the list under the editor.
@@ -831,8 +806,7 @@ impl Library {
         let library = Rc::downgrade(self);
         let editor = editor::open_dialog(
             window.upcast_ref(),
-            paths,
-            self.undo.clone(),
+            files.iter().map(|(_, path)| path.clone()).collect(),
             self.paths.editor_columns.clone(),
             move || {
                 if let Some(library) = library.upgrade() {
@@ -967,18 +941,6 @@ impl State {
             let path = folder.strip_prefix(&root.path).ok()?;
             Some((root.id, path.to_owned()))
         })
-    }
-
-    fn ids_by_path(&self) -> HashMap<PathBuf, FileId> {
-        let roots: HashMap<_, &Path> = self
-            .roots
-            .iter()
-            .map(|root| (root.id, root.path.as_path()))
-            .collect();
-        self.entries
-            .iter()
-            .filter_map(|entry| Some((roots.get(&entry.root)?.join(&entry.path), entry.id)))
-            .collect()
     }
 
     /// The library's totals for the status line.

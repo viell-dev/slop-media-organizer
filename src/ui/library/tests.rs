@@ -17,9 +17,8 @@ use crate::ui::{
 };
 
 /// Index a folder, select files with the pointer and keyboard, sort and rearrange columns, edit
-/// the selection in the editor and return, undo after closing it, find missing files, restart
-/// on a new folder, start again, add a folder under an open editor, remove the music folder and
-/// undo a save of a file it held.
+/// the selection in the editor and return, find missing files, restart on a new folder, start
+/// again, add a folder under an open editor and remove the music folder.
 pub(in crate::ui) fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -66,7 +65,6 @@ pub(in crate::ui) fn round_trip() {
     select_with_input(&library);
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
-    undo_after_closing(&library);
     context_menu(&library);
     navigation(&library);
     row_limit(&library);
@@ -78,7 +76,6 @@ pub(in crate::ui) fn round_trip() {
     let new = music.join("New/e.flac");
     fs::create_dir(music.join("New")).unwrap();
     fs::copy(&fixture, &new).unwrap();
-    let original = tags::read(&new).unwrap().fields.get(&Field::Title).cloned();
     let instance = Instance::default();
     instance.present(&app, &paths, Some(music.join("New")));
     let library = instance.0.borrow().upgrade().unwrap();
@@ -87,7 +84,7 @@ pub(in crate::ui) fn round_trip() {
     // Starting again presents the same window, showing the folder asked for.
     instance.present(&app, &paths, Some(music.join("Album")));
     wait_for(|| library.summary.text() == "Album · 3 files");
-    assert_eq!(title_of(&library, "a.flac"), "Charlie");
+    assert_eq!(title_of(&library, "a.flac"), "Zulu");
     let window = library.window.upgrade().unwrap();
     assert_eq!(app.windows(), [window.clone().upcast::<gtk::Window>()]);
 
@@ -98,7 +95,6 @@ pub(in crate::ui) fn round_trip() {
         |folder| instance.present(&app, &paths, Some(folder)),
     );
     remove_folder(&library, &music, &paths.database);
-    undo_after_removal(&library, &new, original.as_ref());
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -196,15 +192,19 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
         assert!(grid.edit(edited(1), "Zulu"));
     });
     dialog.activate_action("batch.save", None).unwrap();
-    wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
+    wait_for(|| !dialog.is_visible());
+    wait_for(|| title_of(library, "a.flac") == "Zulu");
+    assert_eq!(selected(library), ["c.flac", "a.flac"]);
+
+    activate(library, "edit-tags");
+    let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
+    wait_for(|| view.status.text() == "2 files");
     view.canvas
         .with_grid(|grid| assert!(grid.edit(edited(0), "Discarded")));
     dialog.close();
     respond("Discard Edits");
     wait_for(|| !dialog.is_visible());
-
-    wait_for(|| title_of(library, "a.flac") == "Zulu");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| enabled(library, "refresh") && library.state.borrow().pending.is_empty());
     assert_eq!(
         fs::read(&control).unwrap(),
         control_bytes,
@@ -239,20 +239,6 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
         .collect();
     assert!(titles.contains(&("a.flac".into(), "Zulu".into())));
     assert!(titles.contains(&("c.flac".into(), "Bravo".into())));
-}
-
-/// Undo Last Save reopens the editor on the saved file after the first editor has closed.
-fn undo_after_closing(library: &Library) {
-    assert!(enabled(library, "undo-last-save"));
-    activate(library, "undo-last-save");
-    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text() == "1 file");
-    dialog.activate_action("batch.undo", None).unwrap();
-    wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-    dialog.close();
-    wait_for(|| !dialog.is_visible());
-    wait_for(|| title_of(library, "a.flac") == "Charlie");
-    assert!(!enabled(library, "undo-last-save"));
 }
 
 fn context_menu(library: &Library) {
@@ -374,7 +360,6 @@ fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: imp
     );
     wait_for(|| library.summary.text() == "All Music · 1 of 7 files selected");
 
-    // A save to undo once the folder has left the library.
     let title = CellId {
         record: RecordId(0),
         field: field(Column::Tag(Field::Title)),
@@ -382,26 +367,9 @@ fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: imp
     view.canvas
         .with_grid(|grid| assert!(grid.edit(title, "Echo")));
     dialog.activate_action("batch.save", None).unwrap();
-    wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
-    dialog.close();
     wait_for(|| !dialog.is_visible());
     wait_for(|| library.summary.text() == "New · 1 of 1 file selected");
     wait_for(|| title_of(library, "e.flac") == "Echo");
-}
-
-/// Undo Last Save still reaches a file whose library folder has been removed.
-fn undo_after_removal(library: &Library, file: &Path, original: Option<&Vec<String>>) {
-    activate(library, "undo-last-save");
-    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text() == "1 file");
-    dialog.activate_action("batch.undo", None).unwrap();
-    wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
-    dialog.close();
-    wait_for(|| !dialog.is_visible());
-    assert_eq!(
-        tags::read(file).unwrap().fields.get(&Field::Title),
-        original
-    );
 }
 
 /// A file that disappears stays listed as missing with its last values, and returns.

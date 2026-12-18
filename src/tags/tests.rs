@@ -228,13 +228,11 @@ fn existing_v23() -> Result<()> {
         (Date, vec!["2024-06-05".into()]),
     ]);
     let initial = read(&path)?;
-    let (_, undo) = super::save::Change::new(&initial, edits.clone())
+    super::save::Change::new(&initial, edits.clone())
         .save(&path)
         .unwrap();
     assert_eq!(&fs::read(&path)?[..4], b"ID3\x03");
     assert_eq!(read(&path)?.fields, edits);
-    undo.unwrap().save(&path).unwrap();
-    assert_eq!(read(&path)?.fields, initial.fields);
     for (field, values) in [
         (Date, vec!["2024-06".into()]),
         (Artist, vec!["A".into(), "B".into()]),
@@ -494,18 +492,11 @@ fn native_frames_survive_edit() -> Result<()> {
         assert!(!(&tag).into_iter().any(|f| f.id_str() == "APIC"));
         let change = super::save::Change::new(&metadata, edit(Title, "Changed"));
         assert!(!change.rewrites_id3());
-        let (_, undo) = change.save(&path)?;
+        change.save(&path)?;
         let after = fs::read(&path)?;
         assert!(after.ends_with(payload("mp3", &before)));
         assert_eq!(after[3], version);
         assert!(contains(&after, &frames.concat()));
-        undo.unwrap().save(&path)?;
-        assert_eq!(read(&path)?.fields, metadata.fields);
-        let undone = fs::read(&path)?;
-        // The second edit fits the padding from the first, so the audio stays in place.
-        assert_eq!(undone.len(), after.len());
-        assert_eq!(undone[10..][..frames.concat().len()], frames.concat());
-        assert!(undone.ends_with(payload("mp3", &before)));
     }
     Ok(())
 }
@@ -607,14 +598,12 @@ fn edit_covers_consecutive_tags() -> Result<()> {
     assert_eq!(initial.format, lofty::file::FileType::Mpeg);
     assert!(initial.properties.sample_rate().is_some());
     assert_eq!(initial.fields[&Title], ["Two"]);
-    let (_, undo) = super::save::Change::new(&initial, edit(Title, "New")).save(&path)?;
+    super::save::Change::new(&initial, edit(Title, "New")).save(&path)?;
     let after = fs::read(&path)?;
     assert_eq!(read(&path)?.fields[&Title], ["New"]);
     assert!(contains(&after, &keep[1]) && contains(&after, &second[1]));
     assert!(!contains(&after, &keep[0]) && !contains(&after, &second[0]));
     assert!(after.ends_with(&audio));
-    undo.unwrap().save(&path)?;
-    assert_eq!(read(&path)?.fields, initial.fields);
     Ok(())
 }
 
@@ -1011,14 +1000,13 @@ fn reject_padded_m4a_numbers_and_empty_values() -> Result<()> {
 }
 
 #[test]
-fn repair_unwritable_artist_without_undo() -> Result<()> {
+fn repair_unwritable_artist() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 3, &[frame(*b"TPE1", 0, b"\0A\0B")])?;
     let data = read(&path)?;
     assert_eq!(data.fields[&Artist], ["A", "B"]);
     let change = super::save::Change::new(&data, Fields::from([(Artist, vec!["C".into()])]));
-    let (_, undo) = change.save(&path)?;
-    assert!(undo.is_none());
+    change.save(&path)?;
     assert_eq!(read(&path)?.fields[&Artist], ["C"]);
     Ok(())
 }
