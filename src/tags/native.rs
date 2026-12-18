@@ -929,6 +929,16 @@ fn mp4_text(data: &AtomData) -> Option<String> {
     }
 }
 
+/// Whether an edit of the field may replace this value. Text fields replace only text, so a
+/// number stored under the same key keeps its type; the tempo is a number.
+fn mp4_replaceable(field: Field, data: &AtomData) -> bool {
+    match data {
+        AtomData::UTF8(_) | AtomData::UTF16(_) => true,
+        AtomData::SignedInteger(_) | AtomData::UnsignedInteger(_) => field == Bpm,
+        _ => false,
+    }
+}
+
 fn mp4_number(value: &str) -> std::result::Result<u32, &'static str> {
     if value.starts_with('+') || (value.starts_with('0') && value.len() > 1) {
         return Err("M4A stores numbers without leading zeros or signs");
@@ -991,12 +1001,12 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Re
     } else {
         values.iter().cloned().map(AtomData::UTF8).collect()
     };
-    // Text must not replace data under the same key that the editor cannot show, even beside
-    // text it does show. Every atom of the key goes, so every one is checked.
+    // An edit must not replace data of another type under the same key, even beside text it
+    // does show. Every atom of the key goes, so every one is checked.
     if (&*tag)
         .into_iter()
         .filter(|atom| *atom.ident() == id)
-        .any(|atom| atom.data().any(|data| mp4_text(data).is_none()))
+        .any(|atom| atom.data().any(|data| !mp4_replaceable(field, data)))
     {
         return Err(Error::invalid(
             field,
