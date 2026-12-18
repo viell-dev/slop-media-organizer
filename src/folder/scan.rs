@@ -24,8 +24,8 @@ pub struct Scan {
 
 /// List the audio files in a folder, and in its subfolders when `subfolders` is true.
 ///
-/// Files are recognized by their extension, in any case. Hidden files and folders, whose names
-/// start with a dot, are skipped. Symbolic links to files are listed, but links to folders are not
+/// Files are recognized by their extension, in any case. `AppleDouble` files and trash
+/// folders are skipped. Symbolic links to files are listed, but links to folders are not
 /// followed, which keeps the scan finite. Unreadable subfolders and entries are reported in
 /// [`Scan::errors`] while the scan continues.
 ///
@@ -53,14 +53,14 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
                 }
             };
             let name = entry.file_name();
-            if name.as_encoded_bytes().starts_with(b".") {
-                continue;
-            }
+            let bytes = name.as_encoded_bytes();
+            let audio = !bytes.starts_with(b"._") && is_audio(&name);
+            let trash = bytes == b".Trash" || bytes.starts_with(b".Trash-");
             let path = folder.join(&name);
             let kind = match entry.file_type() {
                 // Links to folders are never followed, so only links named like audio files
                 // need resolving.
-                Ok(kind) if kind.is_symlink() && !is_audio(&name) => Ok(Kind::Other),
+                Ok(kind) if kind.is_symlink() && !audio => Ok(Kind::Other),
                 // A link counts as what it points to, if that is a file.
                 Ok(kind) if kind.is_symlink() => fs::metadata(entry.path()).map(|target| {
                     if target.is_file() {
@@ -75,8 +75,8 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
                 Err(error) => Err(error),
             };
             match kind {
-                Ok(Kind::Folder) if subfolders => pending.push(path),
-                Ok(Kind::File) if is_audio(&name) => found.files.push(path),
+                Ok(Kind::Folder) if subfolders && !trash => pending.push(path),
+                Ok(Kind::File) if audio => found.files.push(path),
                 Ok(_) => {}
                 Err(error) => found.errors.push((path, error)),
             }

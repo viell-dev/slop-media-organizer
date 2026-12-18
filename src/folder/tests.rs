@@ -44,9 +44,6 @@ fn scanning_filters_by_extension_and_sorts_naturally() {
         "Top.wv",
         "notes.txt",
         "no extension",
-        ".hidden.mp3",
-        "._resource fork.mp3",
-        ".cache/hidden folder.mp3",
     ] {
         touch(root, path);
     }
@@ -65,6 +62,31 @@ fn scanning_filters_by_extension_and_sorts_naturally() {
         ])
     );
     assert_eq!(scan(root, false).unwrap().files, paths(&["Top.wv"]));
+}
+
+#[test]
+fn scanning_includes_dot_names_except_appledouble_files_and_trash_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let audio = [
+        ".hack Roots O.S.T. 2/Track 1.mp3",
+        ".hidden.flac",
+        "._Album/Track 2.mp3",
+        ".Trash-song.mp3",
+    ];
+    for path in audio.into_iter().chain([
+        "._song.flac",
+        ".Trash/Track 1.mp3",
+        ".Trash-1000/Track 2.mp3",
+    ]) {
+        touch(root, path);
+    }
+    let found = scan(root, true).unwrap();
+    assert!(found.errors.is_empty());
+    for path in paths(&audio) {
+        assert!(found.files.contains(&path), "missing {path:?}");
+    }
+    assert_eq!(found.files.len(), audio.len());
 }
 
 #[cfg(unix)]
