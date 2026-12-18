@@ -12,7 +12,7 @@ mod scan;
 pub use self::{
     load::{Loaded, Loading, load},
     records::{COLUMNS, Column, Columns, Progress, Records, SEPARATOR, cell_values},
-    scan::{EXTENSIONS, Scan, scan},
+    scan::{EXTENSIONS, Scan, scan, scan_until},
 };
 
 pub(crate) use self::{

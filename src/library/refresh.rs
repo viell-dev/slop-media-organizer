@@ -79,12 +79,9 @@ pub fn refresh(
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let scan = folder::scan(&root.path, true);
-        if stop.load(Ordering::Relaxed) {
-            return Ok(());
-        }
-        let scan = match scan {
-            Ok(scan) => scan,
+        let scan = match folder::scan_until(&root.path, true, &[], stop) {
+            Ok(Some(scan)) => scan,
+            Ok(None) => return Ok(()),
             Err(error) => {
                 if !emit(Event::RootFailed {
                     root: root.id,
@@ -137,7 +134,7 @@ pub fn reread(
             return Ok(());
         }
         match Stamp::of(&path) {
-            Ok(stamp) => reads.push((path, id, stamp)),
+            Ok(stamp) => reads.push((path, (id, stamp))),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let Some(root) = roots.iter().find(|root| path.starts_with(&root.path)) else {
                     continue;
@@ -172,8 +169,7 @@ pub fn reread(
     Ok(())
 }
 
-type ToRead = (PathBuf, FileId, Stamp);
-type Read = (FileId, Stamp, Content);
+type ToRead = (PathBuf, (FileId, Stamp));
 
 fn list_files(
     store: &mut Store,
@@ -209,7 +205,7 @@ fn list_files(
                 // A failed read can succeed without a change the stamp would show, such as
                 // once the permissions allow it.
                 if !file.readable || file.stamp != Some(stamp) {
-                    reads.push((absolute, file.id, stamp));
+                    reads.push((absolute, (file.id, stamp)));
                 }
             }
         } else {
@@ -244,7 +240,7 @@ fn list_files(
     };
     for ((path, id), stamp) in paths.into_iter().zip(ids).zip(new_stamps) {
         if let Some(stamp) = stamp {
-            reads.push((root.path.join(&path), id, stamp));
+            reads.push((root.path.join(&path), (id, stamp)));
         }
         listing.added.push(Entry {
             id,
@@ -259,6 +255,7 @@ fn list_files(
     Ok(Some((listing, reads)))
 }
 
+/// Read files and commit each batch of results before reporting it.
 fn read_files(
     store: &mut Store,
     reads: Vec<ToRead>,
@@ -266,19 +263,47 @@ fn read_files(
     stop: &AtomicBool,
     emit: &mut impl FnMut(Event) -> bool,
 ) -> Result<bool> {
+    read_batches(reads, threads, stop, |batch| {
+        let updates: Vec<_> = batch
+            .iter()
+            .map(|((id, stamp), content)| Update::Read {
+                id: *id,
+                stamp: *stamp,
+                content: content.clone(),
+            })
+            .collect();
+        store.apply(&updates)?;
+        let batch = batch.into_iter();
+        Ok(emit(Event::Read(
+            batch
+                .map(|((id, stamp), content)| (id, stamp, content))
+                .collect(),
+        )))
+    })
+}
+
+/// Read files on worker threads and pass the results to `deliver` in batches, each file with
+/// the value given beside its path. A batch is as many results as arrive within a short time,
+/// up to a fixed number.
+///
+/// Reading stops when `stop` is set, or when `deliver` returns `Ok(false)` or an error. Return
+/// whether every file was read and delivered.
+pub(super) fn read_batches<T: Copy, E>(
+    reads: Vec<(PathBuf, T)>,
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    mut deliver: impl FnMut(Vec<(T, Content)>) -> std::result::Result<bool, E>,
+) -> std::result::Result<bool, E> {
     if reads.is_empty() || stop.load(Ordering::Relaxed) {
         return Ok(!stop.load(Ordering::Relaxed));
     }
-    let (paths, files): (Vec<_>, Vec<_>) = reads
-        .into_iter()
-        .map(|(path, id, stamp)| (path, (id, stamp)))
-        .unzip();
+    let (paths, files): (Vec<_>, Vec<_>) = reads.into_iter().unzip();
     let (sender, receiver) = sync_channel(BATCH_SIZE);
-    // The index keeps the items, so the read needs no custom tag definitions.
+    // Callers keep the items, so the read needs no custom tag definitions.
     let loading = folder::load(paths, &Custom::default(), threads, move |loaded| {
         sender.send(loaded).is_ok()
     });
-    let result = collect_reads(store, &files, &receiver, stop, emit);
+    let result = collect_reads(&files, &receiver, stop, &mut deliver);
     if matches!(result, Ok(true)) {
         loading.wait();
     } else {
@@ -290,15 +315,14 @@ fn read_files(
     result
 }
 
-fn collect_reads(
-    store: &mut Store,
-    files: &[(FileId, Stamp)],
+fn collect_reads<T: Copy, E>(
+    files: &[T],
     receiver: &Receiver<Loaded>,
     stop: &AtomicBool,
-    emit: &mut impl FnMut(Event) -> bool,
-) -> Result<bool> {
+    deliver: &mut impl FnMut(Vec<(T, Content)>) -> std::result::Result<bool, E>,
+) -> std::result::Result<bool, E> {
     loop {
-        let mut batch = Vec::<Read>::new();
+        let mut batch = Vec::new();
         let deadline = Instant::now() + BATCH_TIME;
         let mut done = false;
         while batch.len() < BATCH_SIZE && !stop.load(Ordering::Relaxed) {
@@ -307,12 +331,11 @@ fn collect_reads(
             };
             match receiver.recv_timeout(timeout) {
                 Ok(loaded) => {
-                    let (id, stamp) = files[loaded.record.0 as usize];
                     let content = match &loaded.result {
                         Ok(data) => Content::Readable(Box::new(Info::from(data))),
                         Err(error) => Content::from(error),
                     };
-                    batch.push((id, stamp, content));
+                    batch.push((files[loaded.record.0 as usize], content));
                 }
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => {
@@ -321,19 +344,8 @@ fn collect_reads(
                 }
             }
         }
-        if !batch.is_empty() {
-            let updates: Vec<_> = batch
-                .iter()
-                .map(|(id, stamp, content)| Update::Read {
-                    id: *id,
-                    stamp: *stamp,
-                    content: content.clone(),
-                })
-                .collect();
-            store.apply(&updates)?;
-            if !emit(Event::Read(batch)) {
-                return Ok(false);
-            }
+        if !batch.is_empty() && !deliver(batch)? {
+            return Ok(false);
         }
         if stop.load(Ordering::Relaxed) {
             return Ok(false);
