@@ -8,7 +8,7 @@ use std::{
 use gtk::{glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid},
-    tags::Custom,
+    tags::{Custom, CustomId, Field},
 };
 
 use crate::ui::{column_settings::Layout, custom_tags::CustomTags};
@@ -17,6 +17,14 @@ use super::{
     Canvas,
     bulk::{MenuCommand, command},
 };
+
+/// The field of a custom tag in a grid whose fields have keys.
+pub(super) fn custom_field(grid: &Grid, id: CustomId) -> Option<FieldId> {
+    let key = Field::Custom(id).key();
+    (0..grid.fields())
+        .map(FieldId)
+        .find(|&field| grid.field_key(field).as_deref() == Some(&*key))
+}
 
 /// The **Columns** menu, with a separator between the groups.
 pub(super) static COLUMN_MENU: [&[MenuCommand]; 2] = [
@@ -94,15 +102,38 @@ impl Canvas {
     ) {
         self.custom_tags.replace(Some(Rc::clone(tags)));
         let canvas = self.obj().downgrade();
+        let previous = std::cell::RefCell::new(tags.current());
         let follow = move |custom: &Custom| {
             let Some(canvas) = canvas.upgrade() else {
                 return false;
             };
-            canvas.imp().reshape(|grid| apply(grid, custom));
+            let previous = previous.replace(custom.clone());
+            canvas.imp().reshape(|grid| {
+                let mapping = apply(grid, custom)?;
+                // The values of a tag with other keys are other values. An edit made for the
+                // previous ones must not be saved or redone over them. The tags refuse such
+                // a change while edits are pending, so only history is left to drop, unless
+                // another instance of the program made the change.
+                for id in previous.rekeyed(custom) {
+                    if let Some(field) = custom_field(grid, id) {
+                        grid.forget_field(field);
+                    }
+                }
+                Some(mapping)
+            });
             true
         };
         follow(&tags.current());
         tags.connect(follow);
+        let canvas = self.obj().downgrade();
+        tags.guard_edits(move |id| {
+            let canvas = canvas.upgrade()?;
+            // Text still in an editor would be committed as the columns change.
+            canvas.imp().finish_edit(true);
+            let grid = canvas.imp().grid().borrow();
+            let field = custom_field(&grid, id);
+            Some(grid.changes().any(|(cell, _)| Some(cell.field) == field))
+        });
     }
 
     /// Change which fields the grid's source has. What belongs to a field follows it.

@@ -214,10 +214,13 @@ standard text tags of that file do.
 Select a custom tag's row in **Manage Columns** to use **Edit Custom Tag…** or **Remove
 Custom Tag…**. Renaming a tag keeps its column's place, width and visibility. Changing
 a key makes the column show what files store under the new key. It does not move the
-values stored under the old one. Removing a tag removes its column and any unsaved
-edits in it after you confirm, and never changes a file: the values stay in the files,
-and a new custom tag with the same keys shows them again. Custom tags are kept with the
-library index and apply to every library folder.
+values stored under the old one. Unsaved edits belong to the keys they were made for, so
+save or discard a tag's edits before changing or clearing one of its keys. The dialog
+refuses the change until then. A changed key also clears the tag's undo history.
+Removing a tag removes its column and any unsaved edits in it after you confirm, and
+never changes a file: the values stay in the files, and a new custom tag with the same
+keys shows them again. Custom tags are kept with the library index and apply to every
+library folder.
 
 Hiding or showing a column starts a new selection at the cursor or the nearest visible
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns

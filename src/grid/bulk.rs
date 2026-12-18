@@ -92,6 +92,18 @@ impl Grid {
         self.settled.clear();
     }
 
+    /// Drop a valid field's pending edits and their undo and redo steps, as when the source
+    /// comes to store the field's values elsewhere. An edit made for the previous place must
+    /// not be saved or replayed to the new one.
+    pub fn forget_field(&mut self, field: FieldId) {
+        let cells: Vec<_> = self.edits.iter().map(|(cell, _)| cell).collect();
+        for cell in cells.into_iter().filter(|cell| cell.field == field) {
+            self.edits.swap(cell, None);
+            self.edited(cell);
+        }
+        retain_history(&mut self.undo, &mut self.redo, |cell| cell.field != field);
+    }
+
     fn replay(&mut self, command: &mut Command) {
         for (cell, pending) in command {
             *pending = self.edits.swap(*cell, pending.take());

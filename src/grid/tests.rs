@@ -1095,3 +1095,29 @@ fn reshaping_a_source_moves_what_belongs_to_its_fields() {
     assert_eq!(grid.cursor().map(|cursor| cursor.column), Some(0));
     assert_eq!(grid.pending_edits(), 0);
 }
+
+#[test]
+fn forgetting_a_field_drops_its_edits_and_history() {
+    let mut grid = table(&[&["a0", "b0"], &["a1", "b1"]]);
+    let cell = |record, field| CellId {
+        record: RecordId(record),
+        field: FieldId(field),
+    };
+    assert!(grid.edit(cell(0, 0), "kept"));
+    assert!(grid.edit(cell(0, 1), "pending"));
+    assert!(grid.edit(cell(1, 1), "undone"));
+    assert_eq!(grid.undo(), 1);
+
+    grid.forget_field(FieldId(1));
+    assert_eq!(grid.value(cell(0, 1)), "b0");
+    assert_eq!(grid.pending_edits(), 1);
+    assert_eq!(grid.redo(), 0, "the undone edit cannot return");
+    assert_eq!(grid.value(cell(1, 1)), "b1");
+    // The other field keeps its edit and its step.
+    assert_eq!(grid.value(cell(0, 0)), "kept");
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(grid.value(cell(0, 0)), "a0");
+    assert_eq!(grid.undo(), 0);
+    assert_eq!(grid.redo(), 1);
+    assert_eq!(grid.redo(), 0);
+}
