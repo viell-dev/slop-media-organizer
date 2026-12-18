@@ -102,6 +102,8 @@ README explains
   instead of `TrackTotal`.
 - The library's **Manage Columns** points to **Edit Tags…** for changing tags. Screen
   readers can identify library column headings as read-only.
+- Extracting the Linux archive no longer changes the permissions of existing folders
+  such as `~/.local/share`.
 
 ### Removed
 

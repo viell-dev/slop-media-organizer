@@ -34,6 +34,9 @@ for crate in lofty lofty_attr ogg_pager; do
 done
 install -Dm644 crates/README.md "$doc/crates/README.md"
 
-tar -czf "$output/$archive" -C "$stage/package" bin share
+# Only files: with entries for directories, extracting would change the permissions of those that
+# exist, such as ~/.local/share.
+(cd -- "$stage/package" && find bin share -type f -print0 | sort -z) |
+    tar -czf "$output/$archive" -C "$stage/package" --null -T -
 (cd -- "$output" && sha256sum -- "$archive" > "$archive.sha256")
 printf '%s\n' "$output/$archive" "$output/$archive.sha256"
