@@ -26,8 +26,10 @@ Local changes to Lofty include the following.
   or unreadable frames.
 - Native RIFF INFO lists retain each original payload. For non-UTF-8 values, `chardetng` and
   `encoding_rs` allow a best-effort display of Big5 and other legacy encodings. A fixed Western
-  fallback would garble Chinese text. Detection runs per item so a UTF-8 edit cannot change the
-  interpretation of another value. No guess determines the bytes written for an untouched item.
+  fallback would garble Chinese text. The encoding is guessed once per list from all of its
+  non-UTF-8 values, which one tagger wrote in one encoding: short values alone are often guessed
+  wrong. Values written by an edit are UTF-8 and take no part. No guess determines the bytes
+  written for an untouched item.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.
 

@@ -257,10 +257,10 @@ The editor asks before upgrading ID3v2.2 tags to ID3v2.4 because the conversion
 can lose frames it cannot read. An MP3 with a readable ID3v2 tag can still open
 when a trailing APE item has an invalid size. Saving leaves the APE tag alone.
 
-For WAV files with RIFF INFO tags, the editor tries UTF-8 first and guesses the
-encoding of other text, including Big5. Short values can be ambiguous. Saving
-writes edited values in UTF-8 and keeps the original bytes of every untouched
-item.
+For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
+one legacy encoding, such as Big5, from all of a file's other text. A file with
+little such text can still be guessed wrong. Saving writes edited values in UTF-8
+and keeps the original bytes of every untouched item.
 
 ### Verification
 

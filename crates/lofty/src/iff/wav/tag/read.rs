@@ -17,6 +17,11 @@ pub(in crate::iff::wav) fn parse_riff_info<R>(
 where
 	R: Read + Seek,
 {
+	// Items that are not UTF-8 use the legacy encoding of whatever tagger wrote them.
+	// Guess it once from all of them: a short item alone carries too little signal.
+	// Items written by an edit are UTF-8 and decode as such.
+	let mut items = Vec::new();
+	let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
 	while let Some(mut chunk) = chunks.next(parse_mode)? {
 		let key_str = utf8_decode_str(&chunk.fourcc)?.to_owned();
 
@@ -25,23 +30,26 @@ where
 		}
 
 		let raw = chunk.content()?;
-		let text = match utf8_decode_str(&raw) {
-			Ok(text) => text.to_owned(),
-			Err(_) => {
-				// Guess each item independently: after an edit the same list can
-				// contain UTF-8 alongside several different legacy encodings.
-				let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
-				detector.feed(&raw, true);
-				let encoding: &'static encoding_rs::Encoding =
-					detector.guess(None, Utf8Detection::Deny);
-				encoding
-					.decode_without_bom_handling(&raw)
-					.0
-					.trim_end_matches('\0')
-					.to_owned()
-			},
-		};
-		tag.items.push(((key_str, text), Some(raw)));
+		let text = utf8_decode_str(&raw).ok().map(str::to_owned);
+		if text.is_none() {
+			detector.feed(&raw, false);
+			// Keep the end of one item from pairing with the start of the next.
+			detector.feed(b"\n", false);
+		}
+		items.push((key_str, text, raw));
+	}
+
+	detector.feed(&[], true);
+	let encoding: &'static encoding_rs::Encoding = detector.guess(None, Utf8Detection::Deny);
+	for (key, text, raw) in items {
+		let text = text.unwrap_or_else(|| {
+			encoding
+				.decode_without_bom_handling(&raw)
+				.0
+				.trim_end_matches('\0')
+				.to_owned()
+		});
+		tag.items.push(((key, text), Some(raw)));
 	}
 
 	Ok(())
