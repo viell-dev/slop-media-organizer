@@ -14,12 +14,8 @@ use byteorder::{ByteOrder, ReadBytesExt, WriteBytesExt};
 const FOURCC_LEN: usize = 4;
 /// IFF chunk with a 32-bit size (default)
 pub(crate) const IFF_CHUNK_HEADER_SIZE: u32 = 8;
-/// IFF chunk header with a 64-bit size
-pub(crate) const IFF_CHUNK_HEADER_64_BIT_SIZE: u32 = 12;
 
-/// Marker trait for IFF chunk size fields (`u32` or `u64`)
-///
-/// [`Chunks`] is used in both 32-bit and 64-bit chunked formats
+/// Marker trait for IFF chunk size fields
 pub(crate) trait ChunkSize: Copy {
 	const CHUNK_HEADER_LEN: u64 = (FOURCC_LEN + size_of::<Self>()) as u64;
 
@@ -42,20 +38,6 @@ impl ChunkSize for u32 {
 	}
 }
 
-impl ChunkSize for u64 {
-	fn read<R: Read, B: ByteOrder>(reader: &mut R) -> std::io::Result<u64> {
-		reader.read_u64::<B>()
-	}
-
-	fn try_from_u64(size: u64) -> Option<Self> {
-		Some(size)
-	}
-
-	fn write<W: Write, B: ByteOrder>(self, writer: &mut W) -> std::io::Result<()> {
-		writer.write_u64::<B>(self)
-	}
-}
-
 // <https://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-1.3.pdf>:
 //
 // "the concatenation of four printable ASCII character in the range '
@@ -74,14 +56,12 @@ pub(crate) fn valid_fourcc(fourcc: [u8; 4]) -> bool {
 	})
 }
 
-/// A reader for 64-bit IFF chunks
-pub(crate) type Chunks64<R, B> = Chunks<R, B, u64>;
 /// A reader for 32-bit IFF chunks
 pub(crate) type Chunks32<R, B> = Chunks<R, B, u32>;
 
 /// An IFF chunk reader
 ///
-/// See [`Chunks32`] and [`Chunks64`]
+/// See [`Chunks32`]
 pub(crate) struct Chunks<R, B, Size = u32> {
 	total_size: u64,
 	remaining_size: u64,

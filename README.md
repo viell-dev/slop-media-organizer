@@ -29,6 +29,9 @@ cd slop-media-organizer
 cargo run --locked
 ```
 
+The root package is the GTK application. The Cargo workspace includes the tag library
+and its companion crates under [`crates/`](./crates/README.md).
+
 ### The library
 
 The window opens on the library. Choose **Add Folder…** (Ctrl+O), or pass a folder as
@@ -261,9 +264,9 @@ support. Run the same checks as CI:
 
 ```sh
 cargo fmt --all --check
-cargo clippy --all-targets --all-features --locked -- -D warnings
-cargo test --all-targets --all-features --locked
-cargo doc --no-deps --all-features --locked
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --all-targets --all-features --locked
+cargo doc --workspace --no-deps --all-features --locked
 ```
 
 Run the GTK smoke test with Xvfb (requires `xvfb` and `xauth` on Ubuntu) or
@@ -274,9 +277,10 @@ GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
   --bin slop-media-organizer gtk_smoke -- --ignored
 ```
 
-CI checks the application on Linux, the only target platform for now, with Rust and
-Rustdoc warnings treated as errors. Clippy's default and pedantic lint groups are
-enabled. The nursery and restriction groups are disabled.
+CI checks the workspace on Linux, the only target platform for now, with Rust and
+Rustdoc warnings treated as errors. The application enables Clippy's default and
+pedantic groups and leaves the nursery and restriction groups disabled. The imported
+crates use their upstream lint configuration.
 
 To update a source checkout, use `git pull --rebase` and rerun the checks.
 Remove the clone to remove a source checkout.
@@ -334,3 +338,6 @@ Use the [security policy](./SECURITY.md) for security-sensitive reports.
 
 Licensed under the [GNU General Public License](./LICENSE), version 3 or (at your
 option) any later version (`GPL-3.0-or-later`).
+
+The modified Lofty crates use MIT OR Apache-2.0. See their
+[provenance and licenses](./crates/README.md).

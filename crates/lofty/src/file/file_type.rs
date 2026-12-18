@@ -39,40 +39,28 @@ use std::path::Path;
 /// ```
 pub const EXTENSIONS: &[&str] = &[
 	// Also update `FileType::from_ext()` below
-	"aac", "ape", "aiff", "aif", "afc", "aifc", "dsf", "mp3", "mp2", "mp1", "wav", "wv", "opus",
-	"flac", "ogg", "mp4", "m4a", "m4b", "m4p", "m4r", "m4v", "3gp", "mpc", "mp+", "mpp", "spx",
+	"ape", "aiff", "aif", "afc", "aifc", "mp3", "mp2", "mp1", "wav", "wv", "opus", "flac", "ogg",
+	"mp4", "m4a", "m4b", "m4p", "m4r", "m4v", "3gp",
 ];
 
 /// The type of file read
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(PartialEq, Eq, Copy, Clone, Debug)]
-#[allow(clippy::unsafe_derive_deserialize)]
 #[non_exhaustive]
 pub enum FileType {
-	/// Advanced Audio Coding (AAC/ADTS)
-	Aac,
 	/// Audio Interchange File Format
 	Aiff,
 	/// Monkey's Audio
 	Ape,
-	/// DSD Interchange File Format
-	Dff,
-	/// DSD Stream File
-	Dsf,
 	/// Free Lossless Audio Codec
 	Flac,
 	/// MPEG-1/2 Audio (MP1, MP2, MP3)
 	Mpeg,
 	/// MPEG-4 Audio (M4A, M4B, etc.)
 	Mp4,
-	/// Musepack
-	Mpc,
 	/// Opus
 	Opus,
 	/// Ogg Vorbis
 	Vorbis,
-	/// Speex
-	Speex,
 	/// Waveform Audio
 	Wav,
 	/// WavPack
@@ -86,36 +74,26 @@ impl FileType {
 	#[doc(hidden)]
 	pub const VARIANTS: &[Self] = {
 		match FileType::Ape {
-			FileType::Aac
-			| FileType::Aiff
+			FileType::Aiff
 			| FileType::Ape
-			| FileType::Dff
-			| FileType::Dsf
 			| FileType::Flac
 			| FileType::Mpeg
 			| FileType::Mp4
-			| FileType::Mpc
 			| FileType::Opus
 			| FileType::Vorbis
-			| FileType::Speex
 			| FileType::Wav
 			| FileType::WavPack
 			| FileType::Custom(_) => {},
 		}
 
 		&[
-			FileType::Aac,
 			FileType::Aiff,
 			FileType::Ape,
-			FileType::Dff,
-			FileType::Dsf,
 			FileType::Flac,
 			FileType::Mpeg,
 			FileType::Mp4,
-			FileType::Mpc,
 			FileType::Opus,
 			FileType::Vorbis,
-			FileType::Speex,
 			FileType::Wav,
 			FileType::WavPack,
 		]
@@ -125,9 +103,9 @@ impl FileType {
 	///
 	/// | [`FileType`]                              | [`TagType`]      |
 	/// |-------------------------------------------|------------------|
-	/// | `Aac`, `Aiff`, `Dff`, `Dsf`, `Mp3`, `Wav` | `Id3v2`          |
-	/// | `Ape` , `Mpc`, `WavPack`                  | `Ape`            |
-	/// | `Flac`, `Opus`, `Vorbis`, `Speex`         | `VorbisComments` |
+	/// | `Aiff`, `Mpeg`, `Wav` | `Id3v2`          |
+	/// | `Ape`, `WavPack`                  | `Ape`            |
+	/// | `Flac`, `Opus`, `Vorbis`         | `VorbisComments` |
 	/// | `Mp4`                                     | `Mp4Ilst`        |
 	///
 	/// # Panics
@@ -145,16 +123,9 @@ impl FileType {
 	/// ```
 	pub fn primary_tag_type(&self) -> TagType {
 		match self {
-			FileType::Aac
-			| FileType::Aiff
-			| FileType::Dff
-			| FileType::Dsf
-			| FileType::Mpeg
-			| FileType::Wav => TagType::Id3v2,
-			FileType::Ape | FileType::Mpc | FileType::WavPack => TagType::Ape,
-			FileType::Flac | FileType::Opus | FileType::Vorbis | FileType::Speex => {
-				TagType::VorbisComments
-			},
+			FileType::Aiff | FileType::Mpeg | FileType::Wav => TagType::Id3v2,
+			FileType::Ape | FileType::WavPack => TagType::Ape,
+			FileType::Flac | FileType::Opus | FileType::Vorbis => TagType::VorbisComments,
 			FileType::Mp4 => TagType::Mp4Ilst,
 			FileType::Custom(c) => {
 				let resolver = crate::resolve::lookup_resolver(c);
@@ -210,7 +181,6 @@ impl FileType {
 		tag_support!(
 			tag_type,
 			(Ape, crate::ape::ApeTag),
-			(DffText, crate::iff::dff::DffTextChunks),
 			(Id3v1, crate::id3::v1::Id3v1Tag),
 			(Id3v2, crate::id3::v2::Id3v2Tag),
 			(Lyrics3, crate::id3::lyrics3::v1::Lyrics3Tag),
@@ -251,11 +221,8 @@ impl FileType {
 
 		// Also update `EXTENSIONS` above
 		match ext.as_str() {
-			"aac" => Some(Self::Aac),
 			"ape" => Some(Self::Ape),
 			"aiff" | "aif" | "afc" | "aifc" => Some(Self::Aiff),
-			"dff" => Some(Self::Dff),
-			"dsf" => Some(Self::Dsf),
 			"mp3" | "mp2" | "mp1" => Some(Self::Mpeg),
 			"wav" | "wave" => Some(Self::Wav),
 			"wv" => Some(Self::WavPack),
@@ -263,8 +230,6 @@ impl FileType {
 			"flac" => Some(Self::Flac),
 			"ogg" => Some(Self::Vorbis),
 			"mp4" | "m4a" | "m4b" | "m4p" | "m4r" | "m4v" | "3gp" => Some(Self::Mp4),
-			"mpc" | "mp+" | "mpp" => Some(Self::Mpc),
-			"spx" => Some(Self::Speex),
 			_ => None,
 		}
 	}
@@ -362,40 +327,8 @@ impl FileType {
 		// Safe to index, since we return early on an empty buffer
 		match buf[0] {
 			b'M' if buf.starts_with(b"MAC") => Some(Self::Ape),
-			b'D' if buf.starts_with(b"DSD ") => Some(Self::Dsf),
 			255 if buf.len() >= 2 && verify_frame_sync([buf[0], buf[1]]) => {
-				// ADTS and MPEG frame headers are way too similar
-
-				// ADTS (https://wiki.multimedia.cx/index.php/ADTS#Header):
-				//
-				// AAAAAAAA AAAABCCX
-				//
-				// Letter 	Length (bits) 	Description
-				// A 	    12 	            Syncword, all bits must be set to 1.
-				// B 	    1 	            MPEG Version, set to 0 for MPEG-4 and 1 for MPEG-2.
-				// C 	    2 	            Layer, always set to 0.
-
-				// MPEG (http://www.mp3-tech.org/programmer/frame_header.html):
-				//
-				// AAAAAAAA AAABBCCX
-				//
-				// Letter 	Length (bits) 	Description
-				// A 	    11              Syncword, all bits must be set to 1.
-				// B 	    2 	            MPEG Audio version ID
-				// C 	    2 	            Layer description
-
-				// The subtle overlap in the ADTS header's frame sync and MPEG's version ID
-				// is the first condition to check. However, since 0b10 and 0b11 are valid versions
-				// in MPEG, we have to also check the layer.
-
-				// So, if we have a version 1 (0b11) or version 2 (0b10) MPEG frame AND a layer of 0b00,
-				// we can assume we have an ADTS header. Awesome!
-
-				if buf[1] & 0b10000 > 0 && buf[1] & 0b110 == 0 {
-					return Some(Self::Aac);
-				}
-
-				Some(Self::Mpeg)
+				(!has_adts_frame_sync(buf[1])).then_some(Self::Mpeg)
 			},
 			b'F' if buf.len() >= 12 && &buf[..4] == b"FORM" => {
 				let id = &buf[8..12];
@@ -406,22 +339,11 @@ impl FileType {
 
 				None
 			},
-			b'F' if buf.len() >= 16 && &buf[..4] == b"FRM8" => {
-				let id = &buf[12..16];
-
-				if id == b"DSD " {
-					return Some(Self::Dff);
-				}
-
-				None
-			},
 			b'O' if buf.len() >= 36 && &buf[..4] == b"OggS" => {
 				if &buf[29..35] == b"vorbis" {
 					return Some(Self::Vorbis);
 				} else if &buf[28..36] == b"OpusHead" {
 					return Some(Self::Opus);
-				} else if &buf[28..36] == b"Speex   " {
-					return Some(Self::Speex);
 				}
 
 				None
@@ -436,10 +358,15 @@ impl FileType {
 			},
 			b'w' if buf.len() >= 4 && &buf[..4] == b"wvpk" => Some(Self::WavPack),
 			_ if buf.len() >= 8 && &buf[4..8] == b"ftyp" => Some(Self::Mp4),
-			_ if buf.starts_with(b"MPCK") || buf.starts_with(b"MP+") => Some(Self::Mpc),
 			_ => None,
 		}
 	}
+}
+
+/// Distinguishes an ADTS sync word from an MPEG audio sync word.
+pub(crate) fn has_adts_frame_sync(second_byte: u8) -> bool {
+	// Both use overlapping sync words, but MPEG audio requires a nonzero layer.
+	second_byte & 0b10000 != 0 && second_byte & 0b110 == 0
 }
 
 /// The result of a `FileType` guess

@@ -131,8 +131,6 @@ impl Display for MimeType {
 }
 
 /// The picture type, according to ID3v2 APIC
-#[allow(clippy::unsafe_derive_deserialize)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 #[non_exhaustive]
 pub enum PictureType {

@@ -15,9 +15,12 @@ review when complexity or sensitivity warrants it.
 Follow [RELEASING.md](./RELEASING.md) to prepare and publish a prerelease.
 
 Keep `Cargo.lock` tracked. Use the pinned toolchain and stable rustfmt options.
-Define lints in `Cargo.toml`. Prefer narrowly scoped `#[expect(..., reason = "...")]`
-over blanket lint suppression. Unsafe code is denied by default; any exception
-needs a specific safety justification and review.
+The root package contains the application. The workspace also checks the
+modified [Lofty crates](./crates/README.md), which use their upstream lints and
+stable formatting settings. Define application lints in `Cargo.toml`. Prefer
+narrowly scoped `#[expect(..., reason = "...")]` over blanket lint suppression.
+Unsafe code is denied by default and any exception needs a specific safety
+justification and review.
 
 Every issue and pull request uses one `Type:` label and at most one `Status:`
 label. `Needs: Owner` and `Needs: Human` identify required action and are mutually

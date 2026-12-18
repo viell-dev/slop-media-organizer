@@ -167,13 +167,6 @@ gen_map!(
 );
 
 gen_map!(
-	DFF_TEXT_MAP;
-
-	"DIAR" => TrackArtist,
-	"DITI" => TrackTitle,
-);
-
-gen_map!(
 	ID3V2_MAP;
 
 	"TALB"                                  => AlbumTitle,
@@ -636,7 +629,6 @@ gen_item_keys!(
 
 		[TagType::Ape, APE_MAP],
 
-		[TagType::DffText, DFF_TEXT_MAP],
 
 		[TagType::Id3v2, ID3V2_MAP],
 

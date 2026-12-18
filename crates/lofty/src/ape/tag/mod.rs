@@ -92,7 +92,7 @@ macro_rules! impl_accessor {
 #[tag(
 	description = "An `APE` tag",
 	tag_type = Ape,
-	supported_formats(Ape, Mpeg, Mpc, WavPack)
+	supported_formats(Ape, Mpeg, WavPack)
 )]
 pub struct ApeTag {
 	/// Whether or not to mark the tag as read only

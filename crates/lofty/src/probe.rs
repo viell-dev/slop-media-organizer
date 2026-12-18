@@ -1,22 +1,17 @@
 //! Format-agnostic file parsing tools
 
-use crate::aac::AacFile;
 use crate::ape::ApeFile;
 use crate::config::{ParseOptions, global_options};
-use crate::dsf::DsfFile;
 use crate::error::{FileParseError, UnknownFormatError};
 use crate::file::{AudioFile, BoundTaggedFile, FileType, FileTypeGuessResult, TaggedFile};
 use crate::flac::FlacFile;
 use crate::iff::aiff::AiffFile;
-use crate::iff::dff::DffFile;
 use crate::iff::wav::WavFile;
 use crate::io::FileLike;
 use crate::mp4::Mp4File;
 use crate::mpeg::MpegFile;
 use crate::mpeg::header::search_for_frame_sync;
-use crate::musepack::MpcFile;
 use crate::ogg::opus::OpusFile;
-use crate::ogg::speex::SpeexFile;
 use crate::ogg::vorbis::VorbisFile;
 use crate::resolve::CUSTOM_RESOLVERS;
 use crate::wavpack::WavPackFile;
@@ -382,9 +377,8 @@ impl<R: Read + Seek> Probe<R> {
 				let file_type_after_id3_block = match &ident {
 					[b'M', b'A', b'C', ..] => Ok(Some(FileType::Ape)),
 					b"fLaC" => Ok(Some(FileType::Flac)),
-					b"MPCK" | [b'M', b'P', b'+', ..] => Ok(Some(FileType::Mpc)),
 					// Search for a frame sync, which may be preceded by junk
-					_ => self.check_mpeg_or_aac(max_junk_bytes),
+					_ => self.check_mpeg(max_junk_bytes),
 				};
 
 				// before returning any result for a file type, seek back to the front
@@ -392,14 +386,14 @@ impl<R: Read + Seek> Probe<R> {
 
 				file_type_after_id3_block
 			},
-			// TODO: Check more than MPEG/AAC
+			// TODO: Check more than MPEG
 			FileTypeGuessResult::MaybePrecededByJunk => {
 				log::debug!(
 					"Probe: Possible junk bytes detected, searching up to {} bytes",
 					max_junk_bytes
 				);
 
-				let ret = self.check_mpeg_or_aac(max_junk_bytes);
+				let ret = self.check_mpeg(max_junk_bytes);
 
 				// before returning any result for a file type, seek back to the front
 				self.inner.seek(SeekFrom::Start(starting_position))?;
@@ -409,8 +403,8 @@ impl<R: Read + Seek> Probe<R> {
 		}
 	}
 
-	/// Searches for an MPEG/AAC frame sync, which may be preceded by junk bytes
-	fn check_mpeg_or_aac(&mut self, max_junk_bytes: usize) -> std::io::Result<Option<FileType>> {
+	/// Searches for an MPEG frame sync, which may be preceded by junk bytes
+	fn check_mpeg(&mut self, max_junk_bytes: usize) -> std::io::Result<Option<FileType>> {
 		{
 			let mut restricted_reader = self.inner.by_ref().take(max_junk_bytes as u64);
 			if search_for_frame_sync(&mut restricted_reader)?.is_none() {
@@ -418,19 +412,14 @@ impl<R: Read + Seek> Probe<R> {
 			}
 		}
 
-		// Seek back to the start of the frame sync to check if we are dealing with
-		// an AAC or MPEG file. See `FileType::quick_type_guess` for explanation.
+		// Check the layer bits to avoid mistaking an ADTS frame for MPEG audio.
 		let sync_pos = self.inner.seek(SeekFrom::Current(-2))?;
 		log::debug!("Probe: Found possible frame sync at position {}", sync_pos);
 
 		let mut buf = [0; 2];
 		self.inner.read_exact(&mut buf)?;
 
-		if buf[1] & 0b10000 > 0 && buf[1] & 0b110 == 0 {
-			Ok(Some(FileType::Aac))
-		} else {
-			Ok(Some(FileType::Mpeg))
-		}
+		Ok((!crate::file::has_adts_frame_sync(buf[1])).then_some(FileType::Mpeg))
 	}
 
 	/// Attempts to extract a [`TaggedFile`] from the reader
@@ -478,19 +467,14 @@ impl<R: Read + Seek> Probe<R> {
 
 		let tagged_file = match self.f_ty {
 			Some(f_type) => match f_type {
-				FileType::Aac => AacFile::read_from(reader, options)?.into(),
 				FileType::Aiff => AiffFile::read_from(reader, options)?.into(),
 				FileType::Ape => ApeFile::read_from(reader, options)?.into(),
-				FileType::Dff => DffFile::read_from(reader, options)?.into(),
-				FileType::Dsf => DsfFile::read_from(reader, options)?.into(),
 				FileType::Flac => FlacFile::read_from(reader, options)?.into(),
 				FileType::Mpeg => MpegFile::read_from(reader, options)?.into(),
 				FileType::Opus => OpusFile::read_from(reader, options)?.into(),
 				FileType::Vorbis => VorbisFile::read_from(reader, options)?.into(),
 				FileType::Wav => WavFile::read_from(reader, options)?.into(),
 				FileType::Mp4 => Mp4File::read_from(reader, options)?.into(),
-				FileType::Mpc => MpcFile::read_from(reader, options)?.into(),
-				FileType::Speex => SpeexFile::read_from(reader, options)?.into(),
 				FileType::WavPack => WavPackFile::read_from(reader, options)?.into(),
 				FileType::Custom(c) => {
 					if !unsafe { global_options().use_custom_resolvers } {
@@ -738,16 +722,6 @@ mod tests {
 	}
 
 	#[test_log::test]
-	fn probe_aac() {
-		test_probe("tests/files/assets/minimal/untagged.aac", FileType::Aac);
-	}
-
-	#[test_log::test]
-	fn probe_aac_with_id3v2() {
-		test_probe("tests/files/assets/minimal/full_test.aac", FileType::Aac);
-	}
-
-	#[test_log::test]
 	fn probe_aiff() {
 		test_probe("tests/files/assets/minimal/full_test.aiff", FileType::Aiff);
 	}
@@ -755,11 +729,6 @@ mod tests {
 	#[test_log::test]
 	fn probe_ape_with_id3v2() {
 		test_probe("tests/files/assets/minimal/full_test.ape", FileType::Ape);
-	}
-
-	#[test_log::test]
-	fn probe_dff() {
-		test_probe("tests/files/assets/minimal/full_test.dff", FileType::Dff);
 	}
 
 	#[test_log::test]
@@ -790,11 +759,6 @@ mod tests {
 	#[test_log::test]
 	fn probe_opus() {
 		test_probe("tests/files/assets/minimal/full_test.opus", FileType::Opus);
-	}
-
-	#[test_log::test]
-	fn probe_speex() {
-		test_probe("tests/files/assets/minimal/full_test.spx", FileType::Speex);
 	}
 
 	#[test_log::test]

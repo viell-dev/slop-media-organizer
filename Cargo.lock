@@ -683,7 +683,6 @@ dependencies = [
  "paste",
  "regex",
  "rusty-fork",
- "serde",
  "tempfile",
  "test-log",
 ]
@@ -943,15 +942,6 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
-
-[[package]]
-name = "serde"
-version = "1.0.102"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c4b39bd9b0b087684013a792c59e3e07a46a01d2322518d8a1104641a0b1be0"
-dependencies = [
- "serde_derive",
-]
 
 [[package]]
 name = "serde_core"
