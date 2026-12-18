@@ -147,8 +147,11 @@ fn build(
         } else {
             "Add to Library"
         };
+        // The command names the folder, so that it does not depend on what is selected by then.
+        let item = gio::MenuItem::new(Some(label), None);
+        item.set_action_and_target_value(Some("win.add-to-library"), Some(&folder.to_variant()));
         let menu = gio::Menu::new();
-        menu.append(Some(label), Some("win.add-to-library"));
+        menu.append_item(&item);
         menu.upcast()
     });
     let weak = Rc::downgrade(&library);
@@ -242,8 +245,6 @@ struct State {
     live: Option<Live>,
     /// The number of live lists shown so far, which tells them apart.
     serial: u64,
-    /// The selected files and the focused one to keep when a live list is listed again.
-    keep: Option<(Vec<PathBuf>, Option<PathBuf>)>,
     /// The name of a chosen folder under **This PC** that went away, until another is chosen.
     gone: Option<String>,
 }
@@ -416,15 +417,10 @@ impl Library {
         });
         add("refresh", |library| {
             // A folder under This PC is listed again. The index is not concerned.
-            if matches!(library.navigation.target(), Some(Target::Place(_))) {
-                library.relist();
+            if let Some(Target::Place(folder)) = library.navigation.target() {
+                library.list_place(Some(folder));
             } else {
                 library.send(Job::Refresh(None), Pending::Refresh);
-            }
-        });
-        add("add-to-library", |library| {
-            if let Some(Target::Place(folder)) = library.navigation.target() {
-                library.show_folder(folder);
             }
         });
         add("edit-tags", Self::edit_selection);
@@ -432,6 +428,18 @@ impl Library {
             glib::spawn_future_local(Rc::clone(library).remove_folder());
         });
         add("problem-files", Self::list_problems);
+        // Adds the folder whose path it is given, or goes to it.
+        let action =
+            gio::SimpleAction::new("add-to-library", Some(&PathBuf::static_variant_type()));
+        let library = Rc::downgrade(self);
+        action.connect_activate(move |_, folder| {
+            if let Some(library) = library.upgrade()
+                && let Some(folder) = folder.and_then(glib::Variant::get)
+            {
+                library.show_folder(folder);
+            }
+        });
+        window.add_action(&action);
     }
 
     fn action(&self, name: &str) -> Option<gio::SimpleAction> {
@@ -461,7 +469,7 @@ impl Library {
             ("add-folder", idle),
             ("refresh", if place { free } else { idle && !this_pc }),
             ("edit-tags", (idle || place && free) && selected),
-            ("add-to-library", idle && place),
+            ("add-to-library", idle),
             ("remove-folder", idle && root && !remove_queued),
             ("problem-files", idle && state.has_problems),
         ] {
@@ -576,11 +584,14 @@ impl Library {
             Message::Unavailable(error) => {
                 self.canvas
                     .configure_column_settings(self.paths.columns.clone());
-                let mut state = self.state.borrow_mut();
-                state.jobs = None;
-                state
-                    .notes
-                    .push(format!("Could not open the library index: {error}"));
+                {
+                    let mut state = self.state.borrow_mut();
+                    state.jobs = None;
+                    state
+                        .notes
+                        .push(format!("Could not open the library index: {error}"));
+                }
+                self.update_summary();
             }
             Message::Event(event) => self.apply(event),
             Message::Added(root) => {
@@ -964,9 +975,10 @@ impl Library {
         let state = self.state.borrow();
         let name = self.navigation.name();
         let target = self.navigation.target();
-        // Until the index opens, This PC is selected only for want of a library.
-        let this_pc = target.is_some_and(|target| target.on_this_pc())
-            && (state.ready || state.live.is_some());
+        let opening = !state.ready && state.jobs.is_some();
+        // While the index opens, This PC is selected only for want of a library.
+        let this_pc =
+            target.is_some_and(|target| target.on_this_pc()) && (!opening || state.live.is_some());
         let text = if this_pc {
             let text = state.live.as_ref().map_or_else(
                 || "Choose a folder under This PC to list its files".to_owned(),
@@ -976,7 +988,7 @@ impl Library {
                 Some(gone) => format!("{gone} is no longer available · {text}"),
                 None => text,
             }
-        } else if !state.ready {
+        } else if opening {
             "Opening the library…".to_owned()
         } else if state.roots.is_empty() {
             "Add a music folder to start your library".to_owned()

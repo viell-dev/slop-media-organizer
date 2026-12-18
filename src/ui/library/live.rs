@@ -33,6 +33,9 @@ use super::{
 /// The made-up library folder of a live list.
 const ROOT: RootId = RootId(-1);
 
+/// The number of the run that lists the folder. Later runs read edited files again.
+const LISTING: usize = 0;
+
 /// The files of a folder under **This PC** and the work filling them in.
 pub(super) struct Live {
     /// Which listing this is. A closing editor reads its files again only in the listing it
@@ -48,11 +51,17 @@ pub(super) struct Live {
     unreadable: usize,
     /// The number of subfolders and entries that could not be listed.
     unlisted: usize,
-    /// The files to select once they are listed again, and the one to focus.
-    keep: (Vec<PathBuf>, Option<PathBuf>),
+    /// The files to select once they are listed, and the one to focus.
+    keep: Kept,
     /// The listing, while it runs, and reads of edited files.
     runs: Vec<Run>,
+    /// How many runs have read edited files again, and the last one to read each such file.
+    rereads: usize,
+    latest: HashMap<usize, usize>,
 }
+
+/// Selected files and the focused one, by their paths in the folder.
+type Kept = (Vec<PathBuf>, Option<PathBuf>);
 
 enum Stage {
     Looking,
@@ -65,13 +74,12 @@ enum Stage {
 struct Run {
     stop: Arc<AtomicBool>,
     events: Receiver<LiveEvent>,
-    /// Whether this is the listing rather than a read of edited files.
-    listing: bool,
+    number: usize,
 }
 
 impl Run {
     fn start(
-        listing: bool,
+        number: usize,
         work: impl FnOnce(&AtomicBool, &dyn Fn(LiveEvent) -> bool) + Send + 'static,
     ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
@@ -84,7 +92,7 @@ impl Run {
         Self {
             stop,
             events,
-            listing,
+            number,
         }
     }
 }
@@ -96,12 +104,71 @@ impl Drop for Run {
 }
 
 impl Live {
+    /// A folder about to be listed, with the files to select once they are found.
+    fn new(serial: u64, folder: PathBuf, subfolders: bool, keep: Kept) -> Self {
+        Self {
+            serial,
+            folder,
+            subfolders,
+            stage: Stage::Looking,
+            entries: Vec::new(),
+            read: 0,
+            unreadable: 0,
+            unlisted: 0,
+            keep,
+            runs: Vec::new(),
+            rereads: 0,
+            latest: HashMap::new(),
+        }
+    }
+
     fn root(&self) -> Root {
         Root {
             id: ROOT,
             library: LibraryId(-1),
             path: self.folder.clone(),
         }
+    }
+
+    /// Take the files the listing found, none of them read yet.
+    fn found(&mut self, files: Vec<PathBuf>, unlisted: usize) {
+        let entries = (1..).zip(files).map(|(number, path)| {
+            Rc::new(Entry {
+                id: FileId(-number),
+                root: ROOT,
+                path,
+                stamp: None,
+                content: Content::Unread,
+                missing: false,
+            })
+        });
+        self.entries = entries.collect();
+        self.unlisted = unlisted;
+        self.stage = Stage::Listed;
+    }
+
+    /// Number a run that reads the files at `positions` again.
+    fn read_again(&mut self, positions: impl Iterator<Item = usize>) -> usize {
+        self.rereads += 1;
+        self.latest
+            .extend(positions.map(|position| (position, self.rereads)));
+        self.rereads
+    }
+
+    /// Take what the run with this `number` read and return the new states. Runs overlap, so a
+    /// file that a later run was asked to read keeps waiting for that one: what an earlier run
+    /// reports may be from before the file was edited.
+    fn take(&mut self, number: usize, batch: Vec<(usize, Content)>) -> Vec<Rc<Entry>> {
+        if number == LISTING {
+            self.read += batch.len();
+        }
+        batch
+            .into_iter()
+            .filter_map(|(position, content)| {
+                let latest = self.latest.get(&position).copied().unwrap_or(LISTING);
+                (number == latest).then(|| self.set(position, content))?
+            })
+            .collect()
     }
 
     /// Show what was read of the file at `position` and return its new state.
@@ -123,7 +190,7 @@ impl Live {
     }
 
     fn reading(&self) -> bool {
-        self.runs.iter().any(|run| run.listing)
+        self.runs.iter().any(|run| run.number == LISTING)
     }
 
     /// The summary above the list, for a folder shown as `name` with `selected` files selected
@@ -132,9 +199,7 @@ impl Live {
         let total = self.entries.len();
         let mut text = match &self.stage {
             Stage::Looking => return format!("{name} · Looking for files…"),
-            Stage::Failed(error) => {
-                return format!("Could not read {}: {error}", self.folder.display());
-            }
+            Stage::Failed(error) => return format!("{name} could not be read: {error}"),
             Stage::TooMany(files) => {
                 return format!(
                     "{name} has {}, more than the {max_rows} a list can show. Choose a folder \
@@ -170,42 +235,40 @@ impl Library {
     /// change of Include Subfolders and Refresh list it again.
     pub(super) fn show_place(&self, folder: Option<PathBuf>) {
         let subfolders = self.navigation.subfolders.is_active();
-        let (limit, serial, keep) = {
+        let shown = self.state.borrow().live.as_ref().is_some_and(|live| {
+            Some(&live.folder) == folder.as_ref() && live.subfolders == subfolders
+        });
+        if shown {
+            // Another row may lead to the same folder under another name.
+            self.update_summary();
+        } else {
+            self.list_place(folder);
+        }
+    }
+
+    /// List `folder` under **This PC**, or nothing for **This PC** itself. When it is the
+    /// folder already shown, the selected files it still lists stay selected.
+    pub(super) fn list_place(&self, folder: Option<PathBuf>) {
+        let subfolders = self.navigation.subfolders.is_active();
+        let (limit, serial, previous) = {
             let mut state = self.state.borrow_mut();
             state.hidden = None;
-            let shown = state.live.as_ref().is_some_and(|live| {
-                Some(&live.folder) == folder.as_ref() && live.subfolders == subfolders
-            });
-            if shown {
-                return;
-            }
-            // Ending the previous listing stops its thread and discards its late reports.
-            state.live = None;
             state.serial += 1;
-            (
-                state.max_rows,
-                state.serial,
-                state.keep.take().unwrap_or_default(),
-            )
+            // Ending the previous listing stops its thread and discards its late reports.
+            (state.max_rows, state.serial, state.live.take())
+        };
+        let keep = match previous {
+            Some(live) if Some(&live.folder) == folder.as_ref() => self.kept(live),
+            _ => Kept::default(),
         };
         let live = folder.map(|folder| {
             let top = self.paths.places.file_system.clone();
             let work = folder.clone();
-            let listing = Run::start(true, move |stop, emit| {
+            let mut live = Live::new(serial, folder, subfolders, keep);
+            live.runs.push(Run::start(LISTING, move |stop, emit| {
                 index::list_folder(&work, subfolders, &top, limit, LOADER_THREADS, stop, emit);
-            });
-            Live {
-                serial,
-                folder,
-                subfolders,
-                stage: Stage::Looking,
-                entries: Vec::new(),
-                read: 0,
-                unreadable: 0,
-                unlisted: 0,
-                keep,
-                runs: vec![listing],
-            }
+            }));
+            live
         });
         let roots: Vec<_> = live.iter().map(Live::root).collect();
         self.state.borrow_mut().live = live;
@@ -220,23 +283,19 @@ impl Library {
         self.update_actions();
     }
 
-    /// List the chosen folder under **This PC** again, keeping the selected files it still has.
-    pub(super) fn relist(&self) {
-        let keep = self.canvas.read_grid(|grid| {
+    /// The selected files of the list in view, which is that of `live`.
+    fn kept(&self, live: Live) -> Kept {
+        if matches!(live.stage, Stage::Looking) {
+            // Its files are not listed yet, so it still has those it was to select.
+            return live.keep;
+        }
+        let kept = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
             let path = |record| files.entry(record).path.clone();
             let selected = grid.selected_records().into_iter().map(path).collect();
             Some((selected, grid.cursor_record().map(path)))
         });
-        {
-            let mut state = self.state.borrow_mut();
-            let Some(live) = state.live.take() else {
-                return;
-            };
-            state.keep = keep;
-            drop(live);
-        }
-        self.show_scope();
+        kept.unwrap_or_default()
     }
 
     /// Collect what the threads of the live list report. Return whether any is still at work.
@@ -254,7 +313,7 @@ impl Library {
                 match run.events.try_recv() {
                     Ok(event) => {
                         changed = true;
-                        self.apply_live(run.listing, event);
+                        self.apply_live(run.number, event);
                     }
                     Err(TryRecvError::Empty) => return true,
                     Err(TryRecvError::Disconnected) => {
@@ -278,26 +337,15 @@ impl Library {
         working
     }
 
-    fn apply_live(&self, listing: bool, event: LiveEvent) {
+    /// Show what the run with this `number` reports.
+    fn apply_live(&self, number: usize, event: LiveEvent) {
         let mut state = self.state.borrow_mut();
         let Some(live) = state.live.as_mut() else {
             return;
         };
         match event {
             LiveEvent::Found { files, unlisted } => {
-                let entries = (1..).zip(files).map(|(number, path)| {
-                    Rc::new(Entry {
-                        id: FileId(-number),
-                        root: ROOT,
-                        path,
-                        stamp: None,
-                        content: Content::Unread,
-                        missing: false,
-                    })
-                });
-                live.entries = entries.collect();
-                live.unlisted = unlisted;
-                live.stage = Stage::Listed;
+                live.found(files, unlisted);
                 let files = Files::new(
                     &[live.root()],
                     live.entries.iter().cloned(),
@@ -324,13 +372,7 @@ impl Library {
             LiveEvent::TooMany(files) => live.stage = Stage::TooMany(files),
             LiveEvent::Failed(error) => live.stage = Stage::Failed(error),
             LiveEvent::Read(batch) => {
-                if listing {
-                    live.read += batch.len();
-                }
-                let changed: Vec<_> = batch
-                    .into_iter()
-                    .filter_map(|(position, content)| live.set(position, content))
-                    .collect();
+                let changed = live.take(number, batch);
                 drop(state);
                 self.canvas.with_grid(|grid| {
                     grid.extend_source(|files: &mut Files| {
@@ -368,10 +410,59 @@ impl Library {
                 .into_iter()
                 .filter_map(|(id, path)| Some((live.position(id)?, path)))
                 .collect();
-            live.runs.push(Run::start(false, move |stop, emit| {
+            let number = live.read_again(files.iter().map(|(position, _)| *position));
+            live.runs.push(Run::start(number, move |stop, emit| {
                 index::read_listed(files, LOADER_THREADS, stop, emit);
             }));
         }
         self.start_polling();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, thread, time::Duration};
+
+    use super::*;
+
+    fn unreadable(error: &str) -> Content {
+        Content::Unreadable {
+            reason: error.into(),
+            error: error.into(),
+        }
+    }
+
+    #[test]
+    fn dropping_a_run_stops_its_work() {
+        let (sender, stopped) = mpsc::channel();
+        let run = Run::start(LISTING, move |stop, _| {
+            while !stop.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            let _ = sender.send(());
+        });
+        assert!(stopped.try_recv().is_err(), "nothing else stops it");
+        drop(run);
+        let stopped = stopped.recv_timeout(Duration::from_secs(10));
+        stopped.expect("the thread sees that its run was dropped");
+    }
+
+    #[test]
+    fn a_late_read_does_not_replace_a_newer_one() {
+        let mut live = Live::new(1, "/music".into(), false, Kept::default());
+        live.found(vec!["a.mp3".into(), "b.mp3".into()], 0);
+        let first = live.read_again([0].into_iter());
+        let second = live.read_again([0].into_iter());
+        assert_eq!(live.take(second, vec![(0, unreadable("second"))]).len(), 1);
+        assert_eq!(live.take(first, vec![(0, unreadable("first"))]).len(), 0);
+        let listed = vec![(0, unreadable("old")), (1, unreadable("only"))];
+        assert_eq!(live.take(LISTING, listed).len(), 1);
+        let contents = live.entries.iter().map(|entry| entry.content.clone());
+        assert_eq!(
+            contents.collect::<Vec<_>>(),
+            [unreadable("second"), unreadable("only")]
+        );
+        assert_eq!(live.read, 2, "the listing's progress counts every file");
+        assert_eq!(live.unreadable, 2);
     }
 }

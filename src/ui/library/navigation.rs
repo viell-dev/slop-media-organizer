@@ -114,6 +114,13 @@ impl Shared {
         }
     }
 
+    /// Close the context menu, which is about the row that was selected when it opened.
+    fn close_menu(&self) {
+        if let Some(menu) = &*self.popover.borrow() {
+            menu.popdown();
+        }
+    }
+
     /// Follow a new selected item: remember it, show its side's Include Subfolders setting, and
     /// tell the window unless the change is not the user's.
     fn selected(&self, selection: &gtk::SingleSelection, subfolders: &gtk::CheckButton) {
@@ -127,13 +134,16 @@ impl Shared {
             }
         }
         let previous = self.trail.replace(trail);
+        let target = row.as_ref().and_then(row_target);
+        if target != previous.first().map(trail_target) {
+            self.close_menu();
+        }
         if !self.quiet.get()
             && self.this_pc_setting.get()
             && self.follow_removal(&previous, selection)
         {
             return;
         }
-        let target = row.as_ref().and_then(row_target);
         let this_pc = target.as_ref().is_some_and(Target::on_this_pc);
         if self.this_pc_setting.replace(this_pc) != this_pc {
             let quiet = self.quiet.replace(true);

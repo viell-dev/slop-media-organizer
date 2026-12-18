@@ -102,6 +102,32 @@ pub(super) fn round_trip(app: &gtk::Application) {
     );
     window.close();
     wait_for(|| !window.is_visible());
+
+    // A folder is no index.
+    let database = dir.path().join("drive");
+    without_index(app, &Paths { database, ..paths });
+}
+
+/// Folders under This PC can be listed when the library index cannot be opened.
+fn without_index(app: &gtk::Application, paths: &Paths) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    assert_eq!(library.summary.text(), "Opening the library…");
+    wait_for(|| library.summary.text() == CHOOSE);
+    let text = status(&library);
+    assert!(
+        text.contains("Could not open the library index: "),
+        "{text}"
+    );
+    library.navigation.expand(0, "This PC", true);
+    library.navigation.set_drives(&[("Stick", &paths.database)]);
+    library.navigation.choose(1, "Stick");
+    wait_for(|| library.summary.text() == "Stick · 1 file");
+    wait_for(|| title_of(&library, "d.flac") == "Delta");
+    assert!(enabled(&library, "refresh"));
+    assert!(!enabled(&library, "add-to-library"));
+    window.close();
+    wait_for(|| !window.is_visible());
 }
 
 fn rows(names: &[(u32, &str)]) -> Vec<(u32, String)> {
@@ -135,7 +161,7 @@ fn tree(library: &Library, dir: &Path) {
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
     assert_eq!(navigation.target(), Some(Target::ThisPc));
     assert!(!navigation.subfolders.is_sensitive());
-    for command in ["refresh", "edit-tags", "remove-folder", "add-to-library"] {
+    for command in ["refresh", "edit-tags", "remove-folder"] {
         assert!(
             !enabled(library, command),
             "{command} has nothing to act on"
@@ -210,6 +236,20 @@ fn listings(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 4 files");
     assert_eq!(names(library), ["a.flac", "b.flac", "r.flac", "top.flac"]);
     wait_for(|| title_of(library, "b.flac") == "Bravo");
+
+    // Leaving the subfolders out keeps the selected files that are still listed, also when the
+    // folder is listed again before the first listing has found them.
+    let select_all = library.canvas.activate_action("grid.select-all", None);
+    select_all.unwrap();
+    wait_for(|| library.summary.text() == "Music · 4 of 4 files selected");
+    navigation.subfolders.set_active(false);
+    activate(library, "refresh");
+    assert_eq!(library.summary.text(), "Music · Looking for files…");
+    wait_for(|| library.summary.text() == "Music · 1 of 1 file selected");
+    assert_eq!(selected(library), ["top.flac"]);
+    navigation.subfolders.set_active(true);
+    wait_for(|| library.summary.text() == "Music · 1 of 4 files selected");
+    assert_eq!(selected(library), ["top.flac"]);
 
     // A link to a folder and a folder with a name that is not UTF-8 open like any other.
     navigation.choose(3, "link");
@@ -340,10 +380,8 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
 fn add_and_show(library: &Library) {
     let navigation = &library.navigation;
     let attribute = |menu: &gtk::PopoverMenu, name| {
-        let model = menu.menu_model().unwrap();
-        assert_eq!(model.n_items(), 1);
-        let value = model.item_attribute_value(0, name, None);
-        value.and_then(|value| value.get::<String>()).unwrap()
+        let value = menu_value(menu, name);
+        value.get::<String>().unwrap()
     };
     assert!(navigation.right_click(0, "This PC").is_none());
     assert!(navigation.right_click(0, "My Library").is_none());
@@ -370,7 +408,8 @@ fn add_and_show(library: &Library) {
     let action = attribute(&menu, gio::MENU_ATTRIBUTE_ACTION);
     assert_eq!(action, "win.add-to-library");
     // The menu's own action name reaches the window from where the menu sits.
-    menu.activate_action(&action, None).unwrap();
+    let folder = menu_value(&menu, gio::MENU_ATTRIBUTE_TARGET);
+    menu.activate_action(&action, Some(&folder)).unwrap();
     menu.popdown();
     wait_for(|| library.state.borrow().roots.len() == 2);
     wait_for(|| matches!(navigation.target(), Some(Target::Folder { .. })));
@@ -388,11 +427,22 @@ fn add_and_show(library: &Library) {
         attribute(&menu, gio::MENU_ATTRIBUTE_LABEL),
         "Show in Library"
     );
-    activate(library, "add-to-library");
-    menu.popdown();
+    // The command is about the folder the menu was opened for, whatever is selected by then.
+    let folder = menu_value(&menu, gio::MENU_ATTRIBUTE_TARGET);
+    navigation.choose(2, "Lib");
+    assert!(!menu.is_visible(), "another selection closes the menu");
+    let action = library.action("add-to-library").unwrap();
+    action.activate(Some(&folder));
     wait_for(|| matches!(navigation.target(), Some(Target::Folder { .. })));
     wait_for(|| library.summary.text() == "Other · 1 file");
     assert_eq!(library.state.borrow().roots.len(), 2);
+}
+
+/// An attribute of the only item in a context menu.
+fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
+    let model = menu.menu_model().unwrap();
+    assert_eq!(model.n_items(), 1);
+    model.item_attribute_value(0, name, None).unwrap()
 }
 
 /// A folder without permission, a deleted folder and an unmounted drive each say what
@@ -413,14 +463,16 @@ fn gone(library: &Library, home: &Path) {
     fs::set_permissions(&locked, permissions).unwrap();
     if denied {
         let text = library.summary.text();
-        assert!(text.starts_with("Could not read "), "{text}");
-        assert!(text.contains("Locked: Permission denied"), "{text}");
+        let expected = "Locked could not be read: Permission denied";
+        assert!(text.starts_with(expected), "{text}");
     }
 
     navigation.choose(2, "Gone");
     wait_for(|| library.summary.text() == "Gone · 1 file · 1 could not be read");
+    let menu = navigation.right_click(2, "Gone").expect("a menu opens");
     fs::remove_dir_all(home.join("Gone")).unwrap();
     wait_for(|| library.summary.text() == "Gone is no longer available · Home · 0 files");
+    assert!(!menu.is_visible(), "the menu goes with its folder");
     assert!(!has_row(library, 2, "Gone"));
     // The note lasts until the next choice.
     navigation.choose(2, "Other");
@@ -428,6 +480,13 @@ fn gone(library: &Library, home: &Path) {
 
     navigation.choose(3, "Album");
     wait_for(|| library.summary.text() == "Album · 2 files");
+    // Another row can lead to the folder in view. It goes by that row's name then.
+    let drive = home.with_file_name("drive");
+    navigation.set_drives(&[("Stick", &drive), ("Records", &home.join("Music/Album"))]);
+    navigation.choose(1, "Records");
+    assert_eq!(library.summary.text(), "Records · 2 files");
+    navigation.choose(3, "Album");
+    assert_eq!(library.summary.text(), "Album · 2 files");
     navigation.expand(1, "Home", false);
     wait_for(|| library.summary.text() == "Home · 0 files");
 
