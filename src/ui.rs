@@ -204,6 +204,7 @@ fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
 
 /// Run the main loop until `condition` holds, failing after five seconds.
 #[cfg(test)]
+#[track_caller]
 fn wait_for(condition: impl Fn() -> bool) {
     use std::time::{Duration, Instant};
 
