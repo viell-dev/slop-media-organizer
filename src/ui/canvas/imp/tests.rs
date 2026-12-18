@@ -17,6 +17,7 @@ fn gtk_smoke() {
     gtk::Settings::default()
         .expect("GTK settings")
         .set_gtk_error_bell(false);
+    cancel_first_edit();
     empty_grid();
     accessible_grid();
     first_fit();
@@ -87,6 +88,26 @@ fn gtk_smoke() {
         canvas.imp().grid().borrow().cursor(),
         Some(cell(49_999, 14))
     );
+    window.close();
+}
+
+/// F2 and Escape can arrive together, before GTK dispatches Wayland's text-input setup.
+fn cancel_first_edit() {
+    let canvas = Widget::new(synthetic(1));
+    let window = gtk::Window::builder().child(&canvas).build();
+    window.present();
+    wait_for(|| window.is_active() && canvas.is_drawable());
+    canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
+    canvas.activate_action("grid.edit", None).unwrap();
+    let entry = canvas.editor().unwrap();
+    assert!(editor_key(
+        &entry,
+        gdk::Key::Escape,
+        gdk::ModifierType::empty()
+    ));
+    drop(entry);
+    assert!(canvas.editor().is_none());
+    assert!(canvas.has_focus());
     window.close();
 }
 

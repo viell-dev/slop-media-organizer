@@ -168,9 +168,24 @@ impl ObjectImpl for Canvas {
     }
 
     fn constructed(&self) {
+        static INIT_INPUT: std::sync::Once = std::sync::Once::new();
+
         self.parent_constructed();
 
         let canvas = self.obj();
+        // GTK 4.24.2 on Wayland (#73) can retain a freed input context if the first
+        // edit ends before the text-input registry reply. Request it without taking
+        // focus and finish the round trip before any grid or dialog accepts input.
+        INIT_INPUT.call_once(|| {
+            let display = canvas.display();
+            if display.backend().is_wayland() {
+                let context = gtk::IMMulticontext::new();
+                context.set_client_widget(Some(&*canvas));
+                context.reset();
+                context.set_client_widget(gtk::Widget::NONE);
+                display.sync();
+            }
+        });
         canvas.set_focusable(true);
         canvas.set_has_tooltip(true);
         canvas.set_hexpand(true);
