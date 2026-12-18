@@ -181,7 +181,7 @@ impl Canvas {
         self.report_bulk(|grid| {
             Ok(match grid.undo() {
                 // Saving settles edits, so after a save there may be nothing left here.
-                0 => "No unsaved change to undo. Undo Save reverses the last save.".into(),
+                0 => "No unsaved change to undo.".into(),
                 count => changed(count),
             })
         });

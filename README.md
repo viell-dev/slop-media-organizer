@@ -5,13 +5,12 @@ Linux desktop that also plays music and video. Organizing and tagging files is i
 main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
-in alpha. The [library
-view](https://github.com/viell-dev/slop-media-organizer/issues/48), the current
-milestone, opens the editor on the files you select. The current [test
-build](#installing-a-test-build) is `0.1.0-alpha.3`, the first with the library. No
-stable release exists yet. This README describes `main`, including [unreleased
-changes](./CHANGELOG.md#unreleased). Each build installs its
-own README in `~/.local/share/doc/slop-media-organizer`.
+in alpha. The current milestone is [Library milestone 2: libraries, This PC, more
+tags and search](https://github.com/viell-dev/slop-media-organizer/issues/63). The
+current [test build](#installing-a-test-build) is `0.1.0-alpha.3`, the first with the
+library. No stable release exists yet. This README describes `main`, including
+[unreleased changes](./CHANGELOG.md#unreleased). Each build installs its own README
+in `~/.local/share/doc/slop-media-organizer`.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -47,7 +46,7 @@ The library keeps an index of its files, their tags and file properties in
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, and finds files that have gone missing.
 **Refresh** (F5) runs it again. Building the index never writes to audio files. Only
-**Save** and **Undo Save** in the tag editor do. The status line shows progress and
+**Save** in the tag editor does. The status line shows progress and
 totals. **Status** says *Missing* for a file a refresh did not find, *Not read yet*
 before its first read, or why the file could not be read. A missing file keeps its last
 known values and returns to normal when a refresh finds it again. When a library folder
@@ -91,8 +90,8 @@ column says why a file failed. Tag cells become editable once their file has loa
 File names, folders and file properties are read-only, and so are tag values containing
 NUL characters, which are shown as `␀`. Italic headings mark read-only columns. Hover
 over a heading or open **Manage Columns** to see its full name and read-only status.
-Closing the editor asks before discarding unsaved edits. The grid shows at most
-1,000,000 files.
+Choose **Cancel** or close the window to return to the library. The editor asks before
+discarding pending edits. The grid shows at most 1,000,000 files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.
@@ -171,8 +170,7 @@ Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** an
 **Paste**. Right-clicking a cell outside the selection selects it first. A single value
 fills all selected ranges. Bulk operations skip read-only cells and report the number
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
-operation. Ctrl+Shift+Z or Ctrl+Y redoes it. Use [**Undo Save**](#saving-edits) to
-reverse a save.
+operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
 Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
 lists every tag field regardless of grid visibility and includes every row touched
@@ -220,20 +218,10 @@ ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A st
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields.
 
-Editing pauses during a save. Wait for the batch to finish before closing the editor.
-Follow progress on the status line and check **Status** for each result. A failed write
-leaves the file and its pending edits unchanged. Correct the problem and save again.
-Editing the row clears the previous failed-save message. After Save, Ctrl+Z and Redo
-keep only edits that are still pending. This also clears the history of values you
-changed back before saving.
-
-**Undo Save** restores previous field values from the last batch with successful
-changes in this session. A save can repair a value the writer cannot put back.
-**Status** identifies those files and the status line counts them. Undo restores the
-files open in the editor. After closing the editor, choose **Undo Last Save…** in the
-library menu to open it on the files of the last save, then **Undo Save**. Retry
-**Undo Save** for outstanding failures. Later pending edits stay visible over restored
-values. The history lasts until the library window closes.
+Editing pauses during a save. Once all writes succeed, the editor closes and the
+library rereads the files, keeping them selected. If a write fails, the editor stays
+open and **Status** explains the failure. Correct the failed edits and save again.
+Editing the row clears the previous failed-save message.
 
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.

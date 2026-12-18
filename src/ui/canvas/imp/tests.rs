@@ -594,10 +594,7 @@ fn bulk_actions() {
     assert!(canvas.with_grid(|grid| !grid.text(cell(1, 2)).is_empty()));
     while canvas.with_grid(Grid::undo) > 0 {}
     canvas.activate_action("grid.undo", None).unwrap();
-    assert_eq!(
-        status(),
-        "No unsaved change to undo. Undo Save reverses the last save."
-    );
+    assert_eq!(status(), "No unsaved change to undo.");
     cell_menu(&canvas);
     window.close();
 }

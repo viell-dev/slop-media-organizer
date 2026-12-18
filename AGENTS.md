@@ -2,9 +2,9 @@
 
 Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before changes. The
 standalone tag editor in [#2](https://github.com/viell-dev/slop-media-organizer/issues/2) is the
-first milestone. The current one is the [library
-view](https://github.com/viell-dev/slop-media-organizer/issues/48). Keep changes within the assigned
-issue. Playback is a later milestone.
+first milestone. The current one is [Library milestone 2: libraries, This PC, more tags and
+search](https://github.com/viell-dev/slop-media-organizer/issues/63). Keep changes within the
+assigned issue. Playback is a later milestone.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.
 Use task branches from `main`. CI runs formatting, Clippy, tests, and documentation

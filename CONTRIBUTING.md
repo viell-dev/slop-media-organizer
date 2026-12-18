@@ -1,8 +1,8 @@
 # Contributing
 
 The [tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in
-alpha. The next milestone is the [library
-view](https://github.com/viell-dev/slop-media-organizer/issues/48). Discuss features
+alpha. The current milestone is [Library milestone 2: libraries, This PC, more tags and
+search](https://github.com/viell-dev/slop-media-organizer/issues/63). Discuss features
 outside these areas, including playback, and major dependencies in an issue before
 implementing them.
 

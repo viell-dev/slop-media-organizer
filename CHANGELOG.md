@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Save** (Ctrl+S) closes the tag editor after all writes succeed. The library then
+  shows the saved values and keeps the selected files. If a write fails, the editor
+  stays open and marks the failed files. **Cancel** closes the editor after confirming
+  any pending edits should be discarded.
+
+### Removed
+
+- **Undo Save** in the tag editor and **Undo Last Save…** in the library. Undo and Redo
+  still apply to pending edits.
+
 ## [0.1.0-alpha.3] - 2026-12-18
 
 The app now opens on a music library. It keeps an index of your music folders, lists
