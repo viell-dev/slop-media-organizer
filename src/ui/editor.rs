@@ -538,7 +538,7 @@ pub(super) mod tests {
                     field: field(Column::Status)
                 }),
                 concat!(
-                    "Saving failed: Cannot edit TrackNumber: ",
+                    "Saving failed: Cannot edit Track: ",
                     "M4A stores numbers without leading zeros or signs"
                 )
             );
