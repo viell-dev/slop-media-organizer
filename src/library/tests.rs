@@ -1,0 +1,589 @@
+use std::{
+    ffi::OsString,
+    fs,
+    num::NonZeroUsize,
+    os::unix::{ffi::OsStringExt, fs::PermissionsExt},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+    time::Instant,
+};
+
+use rusqlite::{Connection, config::DbConfig, params};
+use tempfile::tempdir;
+
+use super::*;
+use crate::tags::{self, Field};
+
+const STAMP: Stamp = Stamp {
+    size: u64::MAX,
+    modified_ns: i64::MIN,
+    device: 1 << 63,
+    inode: u64::MAX - 1,
+};
+
+fn readable(fields: Fields) -> Content {
+    Content::Readable(Box::new(Info {
+        format: "FLAC".into(),
+        duration_ms: u64::MAX,
+        bitrate_kbps: Some(999),
+        sample_rate: Some(48_000),
+        channels: Some(2),
+        size: u64::MAX - 10,
+        fields,
+    }))
+}
+
+#[test]
+fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store
+        .add_root(&dir.path().join(OsString::from_vec(b"Music\xff".to_vec())))
+        .unwrap();
+    let path = PathBuf::from(OsString::from_vec(b"Track\xfe.flac".to_vec()));
+    let ids = store
+        .insert_files(root.id, std::slice::from_ref(&path))
+        .unwrap();
+    let content = readable(Fields::from([
+        (
+            Field::Artist,
+            vec!["Zed".into(), "Anna".into(), "Zed".into()],
+        ),
+        (Field::Title, vec!["Title".into()]),
+    ]));
+    store
+        .apply(&[Update::Read {
+            id: ids[0],
+            stamp: STAMP,
+            content: content.clone(),
+        }])
+        .unwrap();
+    drop(store);
+
+    let conn = Connection::open(&db).unwrap();
+    assert_eq!(
+        conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
+            .unwrap(),
+        "wal"
+    );
+    conn.execute(
+        "INSERT INTO tags VALUES (?1, 'future-field', 0, 'ignored')",
+        [ids[0].0],
+    )
+    .unwrap();
+    drop(conn);
+
+    let store = Store::open(&db).unwrap();
+    assert_eq!(store.roots().unwrap(), std::slice::from_ref(&root));
+    assert_eq!(
+        store.entries().unwrap(),
+        [Entry {
+            id: ids[0],
+            root: root.id,
+            path,
+            stamp: Some(STAMP),
+            content,
+            missing: false,
+        }]
+    );
+}
+
+#[test]
+fn newer_schema_is_refused_without_modifying_database() {
+    let dir = tempdir().unwrap();
+    for journal in ["delete", "wal"] {
+        let db = dir.path().join(format!("{journal}.db"));
+        let conn = Connection::open(&db).unwrap();
+        conn.pragma_update(None, "journal_mode", journal).unwrap();
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+            .unwrap();
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 2;")
+            .unwrap();
+        drop(conn);
+        let wal = dir.path().join(format!("{journal}.db-wal"));
+        let original_db = fs::read(&db).unwrap();
+        let original_wal = fs::read(&wal).ok();
+        assert_eq!(original_wal.is_some(), journal == "wal");
+
+        let Err(error) = Store::open(&db) else {
+            panic!("newer library schema was accepted");
+        };
+        assert!(matches!(error, Error::NewerSchema(2)));
+        assert!(error.to_string().contains("version 2"));
+        assert!(
+            fs::read(&db).unwrap() == original_db,
+            "{journal} database bytes changed"
+        );
+        assert!(fs::read(&wal).ok() == original_wal, "{journal} WAL changed");
+    }
+}
+
+#[test]
+fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let base = dir.path().join("parent");
+    let music = base.join("Music");
+    fs::create_dir_all(&music).unwrap();
+    let path = PathBuf::from("track.mp3");
+    fs::write(music.join(&path), b"keep this file").unwrap();
+    let root = store.add_root(&music.join(".")).unwrap();
+    assert_eq!(root.path, music);
+    assert_eq!(store.entries().unwrap(), []);
+    assert!(store.add_root(&base.join("Music2")).is_ok());
+    for candidate in [&music, &music.join("album"), &base] {
+        let error = store.add_root(candidate).unwrap_err();
+        assert!(matches!(&error, Error::OverlappingRoot(existing) if existing == &music));
+        assert!(error.to_string().contains(music.to_str().unwrap()));
+    }
+    let id = store
+        .insert_files(root.id, std::slice::from_ref(&path))
+        .unwrap()[0];
+    store
+        .apply(&[Update::Read {
+            id,
+            stamp: STAMP,
+            content: readable(Fields::from([(Field::Artist, vec!["Anna".into()])])),
+        }])
+        .unwrap();
+    store.remove_root(root.id).unwrap();
+
+    assert_eq!(store.entries().unwrap(), []);
+    assert_eq!(fs::read(music.join(&path)).unwrap(), b"keep this file");
+    let rows = Connection::open(&db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM tags", [], |row| row.get::<_, i64>(0))
+        .unwrap();
+    assert_eq!(rows, 0);
+
+    let new_root = store.add_root(&music).unwrap();
+    let new_id = store.insert_files(new_root.id, &[path]).unwrap()[0];
+    assert_ne!(root.id, new_root.id);
+    assert_ne!(id, new_id);
+}
+
+#[test]
+fn entries_follow_natural_root_and_component_order() {
+    let mut store = Store::open_in_memory().unwrap();
+    let later = store.add_root(Path::new("/Music 10")).unwrap();
+    let earlier = store.add_root(Path::new("/Music 2")).unwrap();
+    let paths = ["Album 10/1.flac", "Album 2/10.flac", "Album 2/2.flac"].map(PathBuf::from);
+    let ids = store.insert_files(earlier.id, &paths).unwrap();
+    let last = store.insert_files(later.id, &["1.flac".into()]).unwrap()[0];
+
+    assert_eq!(store.roots().unwrap(), [earlier, later]);
+    assert_eq!(
+        store
+            .entries()
+            .unwrap()
+            .into_iter()
+            .map(|entry| (entry.id, entry.path))
+            .collect::<Vec<_>>(),
+        [
+            (ids[2], paths[2].clone()),
+            (ids[1], paths[1].clone()),
+            (ids[0], paths[0].clone()),
+            (last, "1.flac".into()),
+        ]
+    );
+}
+
+#[test]
+fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(dir.path()).unwrap();
+    let paths = ["1.flac".into(), "2.flac".into()];
+    let ids = store.insert_files(root.id, &paths).unwrap();
+    let id = ids[0];
+    let full = readable(Fields::from([
+        (Field::Title, vec!["Original".into()]),
+        (Field::Artist, vec!["First".into(), "Second".into()]),
+    ]));
+    store
+        .apply(&[
+            Update::Read {
+                id,
+                stamp: STAMP,
+                content: full.clone(),
+            },
+            Update::Missing(id),
+        ])
+        .unwrap();
+    assert_eq!(store.insert_files(root.id, &paths).unwrap(), ids);
+    let missing = &store.entries().unwrap()[0];
+    assert!(missing.missing);
+    assert_eq!(missing.stamp, Some(STAMP));
+    assert_eq!(missing.content, full);
+
+    store.apply(&[Update::Present(id)]).unwrap();
+    let present = &store.entries().unwrap()[0];
+    assert_eq!(
+        *present,
+        Entry {
+            missing: false,
+            ..missing.clone()
+        }
+    );
+
+    let unknown = FileId(1000);
+    let changed = readable(Fields::from([(Field::Artist, vec!["Only".into()])]));
+    store
+        .apply(&[
+            Update::Missing(id),
+            Update::Missing(unknown),
+            Update::Present(unknown),
+            Update::Read {
+                id: unknown,
+                stamp: STAMP,
+                content: full,
+            },
+            Update::Read {
+                id,
+                stamp: STAMP,
+                content: changed.clone(),
+            },
+        ])
+        .unwrap();
+    let entries = store.entries().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert!(!entries[0].missing);
+    assert_eq!(entries[0].content, changed);
+    assert_eq!(entries[1].content, Content::Unread);
+    assert_eq!(entries[1].stamp, None);
+
+    let broken = Content::Unreadable("broken file".into());
+    store
+        .apply(&[Update::Read {
+            id,
+            stamp: STAMP,
+            content: broken.clone(),
+        }])
+        .unwrap();
+    assert_eq!(store.entries().unwrap()[0].content, broken);
+    let (format, tags) = Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT format, (SELECT count(*) FROM tags WHERE file = ?1)
+             FROM files WHERE id = ?1",
+            params![id.0],
+            |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .unwrap();
+    assert_eq!((format, tags), (None, 0));
+}
+
+#[test]
+fn field_keys_round_trip_and_match_column_settings() {
+    let keys = [
+        "title",
+        "artist",
+        "album",
+        "album-artist",
+        "track-number",
+        "track-total",
+        "disc-number",
+        "disc-total",
+        "date",
+        "genre",
+        "composer",
+        "comment",
+        "title-sort",
+        "artist-sort",
+        "album-sort",
+        "album-artist-sort",
+        "composer-sort",
+    ];
+    for (field, key) in Field::ALL.into_iter().zip(keys) {
+        assert_eq!(field.key(), key);
+        assert_eq!(Field::from_key(key), Some(field));
+        assert_eq!(crate::folder::Column::Tag(field).key(), key);
+    }
+    assert_eq!(Field::from_key("unknown"), None);
+}
+
+fn fixture(name: &str, path: &Path) {
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name),
+        path,
+    )
+    .unwrap();
+}
+
+fn threads() -> NonZeroUsize {
+    NonZeroUsize::new(2).unwrap()
+}
+
+fn run_refresh(store: &mut Store, roots: &[Root]) -> Vec<Event> {
+    let mut events = Vec::new();
+    refresh(store, roots, threads(), &AtomicBool::new(false), |event| {
+        events.push(event);
+        true
+    })
+    .unwrap();
+    events
+}
+
+fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
+    let [Event::Listed(listing), batches @ .., Event::Finished] = events else {
+        panic!("expected listing, reads and completion, got {events:?}");
+    };
+    assert_eq!(listing.root, root);
+    assert_eq!(listing.to_read, to_read);
+    assert_eq!(
+        batches
+            .iter()
+            .map(|batch| match batch {
+                Event::Read(batch) => batch.len(),
+                other => panic!("expected read batch, got {other:?}"),
+            })
+            .sum::<usize>(),
+        to_read
+    );
+    listing
+}
+
+#[test]
+fn refresh_persists_reads_then_only_rereads_changed_files() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    let album = music.join("album");
+    fs::create_dir_all(&album).unwrap();
+    let flac = album.join("tone.flac");
+    let mp3 = album.join("tone.mp3");
+    fixture("tone.flac", &flac);
+    fixture("tone.mp3", &mp3);
+    fs::write(music.join("broken.mp3"), b"not audio").unwrap();
+
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(&music).unwrap();
+    let roots = [root.clone()];
+    let events = run_refresh(&mut store, &roots);
+    let listing = assert_listing(&events, root.id, 3);
+    assert_eq!(listing.added.len(), 3);
+    assert_eq!(listing.unlisted, 0);
+    assert!(listing.added.iter().all(|entry| {
+        entry.stamp.is_none() && !entry.missing && entry.content == Content::Unread
+    }));
+
+    let observer = Store::open(&db).unwrap();
+    let entries = observer.entries().unwrap();
+    assert_eq!(entries.len(), 3);
+    for (entry, added) in entries.iter().zip(&listing.added) {
+        assert_eq!((entry.id, &entry.path), (added.id, &added.path));
+        let path = music.join(&entry.path);
+        assert_eq!(entry.stamp, Some(Stamp::of(&path).unwrap()));
+        if path.file_name().unwrap() == "broken.mp3" {
+            assert!(matches!(&entry.content, Content::Unreadable(error) if !error.is_empty()));
+        } else {
+            let metadata = tags::read(&path).unwrap();
+            let Content::Readable(info) = &entry.content else {
+                panic!("fixture was unreadable");
+            };
+            assert_eq!(info.fields, metadata.fields);
+            assert_eq!(info.size, metadata.size);
+            assert_eq!(
+                info.duration_ms,
+                u64::try_from(metadata.properties.duration().as_millis()).unwrap()
+            );
+        }
+    }
+
+    let events = run_refresh(&mut store, &roots);
+    assert_eq!(assert_listing(&events, root.id, 0).added, []);
+    assert_eq!(observer.entries().unwrap(), entries);
+
+    let title = vec!["A longer title for the edited FLAC file".into()];
+    tags::write(&flac, &Fields::from([(Field::Title, title.clone())])).unwrap();
+    let events = run_refresh(&mut store, &roots);
+    assert_listing(&events, root.id, 1);
+    let [_, Event::Read(batch), _] = &events[..] else {
+        panic!("expected one read batch");
+    };
+    assert_eq!(batch[0].0, entries[0].id);
+    let edited = observer.entries().unwrap();
+    assert_eq!(&edited[1..], &entries[1..]);
+    let Content::Readable(info) = &edited[0].content else {
+        panic!("edited FLAC was unreadable");
+    };
+    assert_eq!(info.fields[&Field::Title], title);
+}
+
+#[test]
+fn refresh_preserves_last_reads_when_files_go_missing_or_scans_fail() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    let album = music.join("album");
+    fs::create_dir_all(&album).unwrap();
+    let path = album.join("track.flac");
+    fixture("tone.flac", &path);
+
+    let mut store = Store::open_in_memory().unwrap();
+    let root = store.add_root(&music).unwrap();
+    let roots = [root.clone()];
+    assert_listing(&run_refresh(&mut store, &roots), root.id, 1);
+    let entries = store.entries().unwrap();
+    let id = entries[0].id;
+
+    let held = dir.path().join("held.flac");
+    fs::rename(&path, &held).unwrap();
+    let events = run_refresh(&mut store, &roots);
+    assert_eq!(assert_listing(&events, root.id, 0).missing, [id]);
+    assert_eq!(
+        store.entries().unwrap(),
+        [Entry {
+            missing: true,
+            ..entries[0].clone()
+        }]
+    );
+
+    fs::rename(&held, &path).unwrap();
+    let events = run_refresh(&mut store, &roots);
+    assert_eq!(assert_listing(&events, root.id, 0).present, [id]);
+    assert_eq!(store.entries().unwrap(), entries);
+
+    let permissions = fs::metadata(&album).unwrap().permissions();
+    fs::set_permissions(&album, fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = fs::read_dir(&album).is_err();
+    let events = run_refresh(&mut store, &roots);
+    fs::set_permissions(&album, permissions).unwrap();
+    if unreadable {
+        let listing = assert_listing(&events, root.id, 0);
+        assert_eq!(listing.unlisted, 1);
+        assert_eq!(listing.missing, []);
+        assert_eq!(store.entries().unwrap(), entries);
+    }
+
+    fs::rename(&music, dir.path().join("unmounted")).unwrap();
+    let events = run_refresh(&mut store, &roots);
+    assert!(matches!(
+        &events[..],
+        [Event::RootFailed { root: failed, error }, Event::Finished]
+            if *failed == root.id && !error.is_empty()
+    ));
+    assert_eq!(store.entries().unwrap(), entries);
+}
+
+#[test]
+fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
+    let dir = tempdir().unwrap();
+    fixture("tone.flac", &dir.path().join("track.flac"));
+
+    let mut store = Store::open_in_memory().unwrap();
+    let roots = [store.add_root(dir.path()).unwrap()];
+    let stop = AtomicBool::new(true);
+    refresh(&mut store, &roots, threads(), &stop, |_| {
+        panic!("emitted an event with stop already set")
+    })
+    .unwrap();
+    assert_eq!(store.entries().unwrap(), []);
+
+    stop.store(false, Ordering::Relaxed);
+    let mut events = Vec::new();
+    refresh(&mut store, &roots, threads(), &stop, |event| {
+        events.push(event);
+        false
+    })
+    .unwrap();
+    assert!(matches!(&events[..], [Event::Listed(listing)] if listing.to_read == 1));
+    let entries = store.entries().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].content, Content::Unread);
+    assert_listing(&run_refresh(&mut store, &roots), roots[0].id, 1);
+}
+
+#[test]
+fn refresh_cancellation_after_a_read_batch_leaves_remaining_files_unread() {
+    let dir = tempdir().unwrap();
+    for index in 0..257 {
+        fs::write(dir.path().join(format!("{index}.mp3")), b"not audio").unwrap();
+    }
+    let mut store = Store::open_in_memory().unwrap();
+    let roots = [store.add_root(dir.path()).unwrap()];
+    let mut events = Vec::new();
+    refresh(
+        &mut store,
+        &roots,
+        threads(),
+        &AtomicBool::new(false),
+        |event| {
+            let keep_going = matches!(event, Event::Listed(_));
+            events.push(event);
+            keep_going
+        },
+    )
+    .unwrap();
+    let [Event::Listed(listing), Event::Read(batch)] = &events[..] else {
+        panic!("expected a listing and one read batch");
+    };
+    assert_eq!(listing.to_read, 257);
+    assert!((1..=256).contains(&batch.len()));
+    let entries = store.entries().unwrap();
+    assert_eq!(
+        entries.iter().filter(|entry| entry.stamp.is_some()).count(),
+        batch.len()
+    );
+    assert_listing(
+        &run_refresh(&mut store, &roots),
+        roots[0].id,
+        257 - batch.len(),
+    );
+}
+
+#[test]
+#[ignore = "manual timing on a 100,000-file index"]
+fn loads_one_million_tag_values() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(dir.path()).unwrap();
+    let paths: Vec<_> = (0..100_000)
+        .rev()
+        .map(|id| format!("Album {}/Track {}.flac", id / 20, id % 20).into())
+        .collect();
+    let ids = store.insert_files(root.id, &paths).unwrap();
+    let content = readable(Fields::from([
+        (
+            Field::Artist,
+            (0..8).map(|id| format!("Artist {id}")).collect(),
+        ),
+        (Field::Album, vec!["Album".into()]),
+        (Field::Title, vec!["Track".into()]),
+    ]));
+    for chunk in ids.chunks(256) {
+        let updates: Vec<_> = chunk
+            .iter()
+            .map(|id| Update::Read {
+                id: *id,
+                stamp: STAMP,
+                content: content.clone(),
+            })
+            .collect();
+        store.apply(&updates).unwrap();
+    }
+    drop(store);
+
+    let store = Store::open(&db).unwrap();
+    let start = Instant::now();
+    let entries = store.entries().unwrap();
+    eprintln!(
+        "Loaded 100,000 files and 1,000,000 tag values in {:?}",
+        start.elapsed()
+    );
+    assert_eq!(entries.len(), 100_000);
+    for (entry, path) in entries.iter().zip(paths.iter().rev()) {
+        assert_eq!(&entry.path, path);
+        assert_eq!(entry.content, content);
+    }
+}

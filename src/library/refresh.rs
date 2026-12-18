@@ -1,0 +1,269 @@
+//! Reconcile scans with the index and read changed files in batches.
+
+use std::{
+    collections::HashSet,
+    num::NonZeroUsize,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, sync_channel},
+    },
+    time::{Duration, Instant},
+};
+
+use super::{Content, Entry, FileId, Info, Result, Root, RootId, Stamp, Store, Update};
+use crate::folder::{self, Loaded, Scan};
+
+const BATCH_SIZE: usize = 256;
+const BATCH_TIME: Duration = Duration::from_millis(50);
+
+/// Changes found by scanning one folder, before metadata reads begin.
+#[derive(Debug)]
+pub struct Listing {
+    /// Folder that was scanned.
+    pub root: RootId,
+    /// Newly indexed files, still unread.
+    pub added: Vec<Entry>,
+    /// Files newly marked missing.
+    pub missing: Vec<FileId>,
+    /// Previously missing files found again.
+    pub present: Vec<FileId>,
+    /// Number of files queued for reading.
+    pub to_read: usize,
+    /// Number of scan and stat errors.
+    pub unlisted: usize,
+}
+
+/// Progress from a refresh.
+#[derive(Debug)]
+pub enum Event {
+    /// Discovery changes for one root have been committed.
+    Listed(Listing),
+    /// The results of these reads have been committed.
+    Read(Vec<(FileId, Stamp, Content)>),
+    /// The root could not be scanned. Its index was left intact.
+    RootFailed {
+        /// Folder that could not be scanned.
+        root: RootId,
+        /// Reason for the scan failure.
+        error: String,
+    },
+    /// All roots have been processed.
+    Finished,
+}
+
+/// Scan each root in order, committing listing changes and then metadata reads.
+///
+/// Sets of roots can be read through separate store connections while refreshing. Serialize
+/// refreshes that write to the same roots. To cancel, set the stop flag or return false from the
+/// event callback. In-flight filesystem operations can finish, and a cancelled run has no
+/// [`Event::Finished`] event.
+///
+/// # Errors
+/// Returns an error if SQLite cannot read or update the index. Scan failures are sent as events.
+pub fn refresh(
+    store: &mut Store,
+    roots: &[Root],
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    mut emit: impl FnMut(Event) -> bool,
+) -> Result<()> {
+    for root in roots {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let scan = folder::scan(&root.path, true);
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let scan = match scan {
+            Ok(scan) => scan,
+            Err(error) => {
+                if !emit(Event::RootFailed {
+                    root: root.id,
+                    error: error.to_string(),
+                }) {
+                    return Ok(());
+                }
+                continue;
+            }
+        };
+        let Some((listing, reads)) = list_files(store, root, scan, stop)? else {
+            continue;
+        };
+        if !emit(Event::Listed(listing)) || !read_files(store, reads, threads, stop, &mut emit)? {
+            return Ok(());
+        }
+    }
+    if !stop.load(Ordering::Relaxed) {
+        emit(Event::Finished);
+    }
+    Ok(())
+}
+
+type ToRead = (PathBuf, FileId, Stamp);
+type Read = (FileId, Stamp, Content);
+
+fn list_files(
+    store: &mut Store,
+    root: &Root,
+    scan: Scan,
+    stop: &AtomicBool,
+) -> Result<Option<(Listing, Vec<ToRead>)>> {
+    let mut tracked = store.tracked(root.id)?;
+    let mut listing = Listing {
+        root: root.id,
+        added: Vec::new(),
+        missing: Vec::new(),
+        present: Vec::new(),
+        to_read: 0,
+        unlisted: scan.errors.len(),
+    };
+    let mut paths = Vec::new();
+    let mut new_stamps = Vec::new();
+    let mut reads = Vec::new();
+    for path in scan.files {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let absolute = root.path.join(&path);
+        let stamp = Stamp::of(&absolute)
+            .inspect_err(|_| listing.unlisted += 1)
+            .ok();
+        if let Some(file) = tracked.remove(&path) {
+            if let Some(stamp) = stamp {
+                if file.missing {
+                    listing.present.push(file.id);
+                }
+                if file.unread || file.stamp != Some(stamp) {
+                    reads.push((absolute, file.id, stamp));
+                }
+            }
+        } else {
+            paths.push(path);
+            new_stamps.push(stamp);
+        }
+    }
+
+    let uncertain: HashSet<_> = scan.errors.iter().map(|(path, _)| path.as_path()).collect();
+    for (path, file) in tracked {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        // A failed directory read tells us nothing about the previous entries underneath it.
+        if !file.missing && !path.ancestors().any(|path| uncertain.contains(path)) {
+            listing.missing.push(file.id);
+        }
+    }
+    listing.missing.sort_unstable();
+    let updates: Vec<_> = listing
+        .missing
+        .iter()
+        .copied()
+        .map(Update::Missing)
+        .chain(listing.present.iter().copied().map(Update::Present))
+        .collect();
+    if stop.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
+    let Some(ids) = store.record_listing(root.id, &paths, &updates)? else {
+        return Ok(None);
+    };
+    for ((path, id), stamp) in paths.into_iter().zip(ids).zip(new_stamps) {
+        if let Some(stamp) = stamp {
+            reads.push((root.path.join(&path), id, stamp));
+        }
+        listing.added.push(Entry {
+            id,
+            root: root.id,
+            path,
+            stamp: None,
+            content: Content::Unread,
+            missing: false,
+        });
+    }
+    listing.to_read = reads.len();
+    Ok(Some((listing, reads)))
+}
+
+fn read_files(
+    store: &mut Store,
+    reads: Vec<ToRead>,
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    emit: &mut impl FnMut(Event) -> bool,
+) -> Result<bool> {
+    if reads.is_empty() || stop.load(Ordering::Relaxed) {
+        return Ok(!stop.load(Ordering::Relaxed));
+    }
+    let (paths, files): (Vec<_>, Vec<_>) = reads
+        .into_iter()
+        .map(|(path, id, stamp)| (path, (id, stamp)))
+        .unzip();
+    let (sender, receiver) = sync_channel(BATCH_SIZE);
+    let loading = folder::load(paths, threads, move |loaded| sender.send(loaded).is_ok());
+    let result = collect_reads(store, &files, &receiver, stop, emit);
+    if matches!(result, Ok(true)) {
+        loading.wait();
+    } else {
+        loading.cancel();
+        // Release any workers blocked delivering to a full queue. A file read already in
+        // progress may finish in the background.
+        drop(receiver);
+    }
+    result
+}
+
+fn collect_reads(
+    store: &mut Store,
+    files: &[(FileId, Stamp)],
+    receiver: &Receiver<Loaded>,
+    stop: &AtomicBool,
+    emit: &mut impl FnMut(Event) -> bool,
+) -> Result<bool> {
+    loop {
+        let mut batch = Vec::<Read>::new();
+        let deadline = Instant::now() + BATCH_TIME;
+        let mut done = false;
+        while batch.len() < BATCH_SIZE && !stop.load(Ordering::Relaxed) {
+            let Some(timeout) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            match receiver.recv_timeout(timeout) {
+                Ok(loaded) => {
+                    let (id, stamp) = files[loaded.record.0 as usize];
+                    let content = match loaded.result {
+                        Ok(data) => Content::Readable(Box::new(Info::from(&data))),
+                        Err(error) => Content::Unreadable(error.into_boxed_str()),
+                    };
+                    batch.push((id, stamp, content));
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    done = true;
+                    break;
+                }
+            }
+        }
+        if !batch.is_empty() {
+            let updates: Vec<_> = batch
+                .iter()
+                .map(|(id, stamp, content)| Update::Read {
+                    id: *id,
+                    stamp: *stamp,
+                    content: content.clone(),
+                })
+                .collect();
+            store.apply(&updates)?;
+            if !emit(Event::Read(batch)) {
+                return Ok(false);
+            }
+        }
+        if stop.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        if done {
+            return Ok(true);
+        }
+    }
+}

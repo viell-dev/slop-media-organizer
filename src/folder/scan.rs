@@ -105,7 +105,7 @@ fn is_audio(name: &OsStr) -> bool {
 }
 
 /// Return a key that sorts paths folder by folder in natural order.
-fn path_key(path: &Path) -> Vec<Natural<String>> {
+pub(crate) fn path_key(path: &Path) -> Vec<Natural<String>> {
     path.iter()
         .map(|name| Natural(name.to_string_lossy().into_owned()))
         .collect()

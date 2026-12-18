@@ -74,6 +74,59 @@ pub enum Field {
     ComposerSort,
 }
 
+impl Field {
+    /// Every field recognized by the tag editor.
+    pub const ALL: [Self; 17] = [
+        Self::Title,
+        Self::Artist,
+        Self::Album,
+        Self::AlbumArtist,
+        Self::TrackNumber,
+        Self::TrackTotal,
+        Self::DiscNumber,
+        Self::DiscTotal,
+        Self::Date,
+        Self::Genre,
+        Self::Composer,
+        Self::Comment,
+        Self::TitleSort,
+        Self::ArtistSort,
+        Self::AlbumSort,
+        Self::AlbumArtistSort,
+        Self::ComposerSort,
+    ];
+
+    /// The stable key used in column settings and the library index.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Title => "title",
+            Self::Artist => "artist",
+            Self::Album => "album",
+            Self::AlbumArtist => "album-artist",
+            Self::TrackNumber => "track-number",
+            Self::TrackTotal => "track-total",
+            Self::DiscNumber => "disc-number",
+            Self::DiscTotal => "disc-total",
+            Self::Date => "date",
+            Self::Genre => "genre",
+            Self::Composer => "composer",
+            Self::Comment => "comment",
+            Self::TitleSort => "title-sort",
+            Self::ArtistSort => "artist-sort",
+            Self::AlbumSort => "album-sort",
+            Self::AlbumArtistSort => "album-artist-sort",
+            Self::ComposerSort => "composer-sort",
+        }
+    }
+
+    /// The field with this stable key, if recognized.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|field| field.key() == key)
+    }
+}
+
 /// Ordered values per field. Missing keys mean absent on read and unchanged on write.
 pub type Fields = BTreeMap<Field, Vec<String>>;
 
