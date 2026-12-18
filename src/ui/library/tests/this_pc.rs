@@ -78,8 +78,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| library.summary.text() == "Lib · 1 file");
     wait_for(|| library.state.borrow().pending.is_empty());
     assert_eq!(
-        library.navigation.rows(),
-        rows(&[(0, "My Library"), (1, "Lib"), (0, "This PC")]),
+        library.navigation.below(&["My Library", "Folders"]),
+        ["Lib"]
+    );
+    assert_eq!(
+        pc_rows(&library),
+        rows(&[(0, "This PC")]),
         "This PC is the last row and starts collapsed"
     );
 
@@ -136,6 +140,12 @@ fn rows(names: &[(u32, &str)]) -> Vec<(u32, String)> {
         .collect()
 }
 
+/// The row of This PC and those after it.
+fn pc_rows(library: &Library) -> Vec<(u32, String)> {
+    let rows = library.navigation.rows().into_iter();
+    rows.skip_while(|(_, name)| name != "This PC").collect()
+}
+
 fn has_row(library: &Library, depth: u32, name: &str) -> bool {
     library
         .navigation
@@ -181,7 +191,7 @@ fn tree(library: &Library, dir: &Path) {
 
     navigation.expand(0, "This PC", true);
     assert_eq!(
-        navigation.rows()[2..],
+        pc_rows(library),
         rows(&[(0, "This PC"), (1, "Home"), (1, "File System")])
     );
     let drive = dir.join("drive");
@@ -190,19 +200,19 @@ fn tree(library: &Library, dir: &Path) {
         ("Again", &drive),
         ("Root", &dir.join("root")),
     ]);
-    assert_eq!(navigation.rows()[5..], rows(&[(1, "Stick")]));
+    assert_eq!(pc_rows(library)[3..], rows(&[(1, "Stick")]));
 
     navigation.expand(1, "Home", true);
     wait_for(|| has_row(library, 2, "Other"));
     assert_eq!(
-        navigation.rows()[4..8],
+        pc_rows(library)[2..6],
         rows(&[(2, "Big"), (2, "Lib"), (2, "Music"), (2, "Other")]),
         "the home folder leaves out names starting with a dot"
     );
     navigation.expand(2, "Music", true);
     wait_for(|| has_row(library, 3, "link"));
     assert_eq!(
-        navigation.rows()[7..11],
+        pc_rows(library)[5..9],
         rows(&[
             (3, ".hidden"),
             (3, "Album"),
@@ -417,7 +427,8 @@ fn add_and_show(library: &Library) {
     wait_for(|| status(library) == "My Library: 2 files");
     wait_for(|| library.state.borrow().pending.is_empty());
     assert!(navigation.subfolders.is_active(), "the library's setting");
-    assert!(has_row(library, 1, "Other") && has_row(library, 2, "Other"));
+    let folders = navigation.below(&["My Library", "Folders"]);
+    assert_eq!(folders, ["Lib", "Other"]);
     assert!(navigation.is_expanded(1, "Home"), "This PC stays as it was");
 
     navigation.choose(2, "Lib");

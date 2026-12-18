@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, Position, Select},
-    library::{Entry, Files, Query},
+    library::{Entry, FileId, Files, Query},
 };
 
 use super::Library;
@@ -112,22 +112,20 @@ impl Library {
         self.canvas.grab_focus();
     }
 
-    /// The files among `changed` that the list does not have. Their new names or tags may be
-    /// what the search asks for.
-    pub(super) fn unlisted(&self, changed: &[Rc<Entry>]) -> Vec<Rc<Entry>> {
+    /// Whether the list in view has a file.
+    pub(super) fn lists(&self, file: FileId) -> bool {
         self.canvas.read_grid(|grid| {
-            let Some(files) = grid.source::<Files>() else {
-                return Vec::new();
-            };
-            let unlisted = changed
-                .iter()
-                .filter(|entry| files.record(entry.id).is_none());
-            unlisted.cloned().collect()
+            let files = grid.source::<Files>();
+            files.is_some_and(|files| files.record(file).is_some())
         })
     }
 
     /// Show the new states of files where they are listed, and list those in `added`.
-    pub(super) fn update_files(&self, changed: Vec<Rc<Entry>>, added: Vec<Rc<Entry>>) {
+    pub(super) fn update_files(
+        &self,
+        changed: impl IntoIterator<Item = Rc<Entry>>,
+        added: Vec<Rc<Entry>>,
+    ) {
         self.canvas.with_grid(|grid| {
             grid.extend_source(|files: &mut Files| {
                 for entry in changed {

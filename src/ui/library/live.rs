@@ -359,7 +359,8 @@ impl Library {
             LiveEvent::Read(batch) => {
                 let changed = live.take(number, batch);
                 drop(state);
-                let found = self.found(self.unlisted(&changed));
+                let unlisted = changed.iter().filter(|entry| !self.lists(entry.id));
+                let found = self.found(unlisted.cloned().collect());
                 self.update_files(changed, found);
             }
             LiveEvent::Finished => {
