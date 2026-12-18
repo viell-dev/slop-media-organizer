@@ -34,16 +34,19 @@ and its companion crates under [`crates/`](./crates/README.md).
 
 ### The library
 
-The window opens on the library. Choose **Add Folder…** (Ctrl+O), or pass a folder as
-in `cargo run --locked -- ~/Music`, to add a music folder. The library lists the audio
-files in the folder and its subfolders: files ending in `.aif`, `.aifc`, `.aiff`,
-`.ape`, `.flac`, `.m4a`, `.mp3`, `.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. The
-scan skips macOS AppleDouble files (names starting with `._`) and folders named
-`.Trash` or starting with `.Trash-`. Other names starting with a dot are included.
-The scan follows links to audio files and skips links to folders. Library folders
-cannot overlap. Adding a folder that is already inside one shows it instead, once a
-refresh has found its files. The library runs once per session: starting the app again
-brings its window forward and shows the folder given on the command line.
+The window opens on the library. Music folders belong to a library, and every index
+starts with one named **My Library**. Choose **Add Folder…** (Ctrl+O), or pass a folder
+as in `cargo run --locked -- ~/Music`, to add a music folder to the library selected in
+the navigation pane, or to the library of the selected folder. Creating further
+libraries is planned. The library lists the audio files in the folder and its
+subfolders: files ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`,
+`.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. The scan skips macOS AppleDouble files (names
+starting with `._`) and folders named `.Trash` or starting with `.Trash-`. Other names
+starting with a dot are included. The scan follows links to audio files and skips links
+to folders. Library folders cannot overlap, in one library or across libraries. Adding
+a folder that is already inside one shows it instead, once a refresh has found its
+files. The library runs once per session: starting the app again brings its window
+forward and shows the folder given on the command line.
 
 The library keeps an index of its files, their tags and file properties in
 `$XDG_DATA_HOME/slop-media-organizer/library.sqlite3`
@@ -53,20 +56,36 @@ immediately, reads new and changed files, and finds files that have gone missing
 **Refresh** (F5) runs it again. Building the index never writes to audio files. Only
 **Save** in the tag editor does. The index holds every text value of a file's tag, so a
 [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it. The
-status line shows progress and totals. **Status**
-says *Missing* for a file a refresh did not find, *Not read yet* before its first read,
-or why the file could not be read. A missing file keeps its last known values and
-returns to normal when a refresh finds it again. When a library folder cannot be read,
-as with a disconnected drive, or a subfolder cannot be listed, its files stay as they
-were. Only **Remove Folder from Library…** in the menu at the top right removes entries:
-it forgets the files of the selected library folder and leaves them on disk.
+status line shows progress and totals. **Status** says _Not read yet_ before a file's
+first read, and gives a short reason for a file with a problem: _Missing: the last
+refresh did not find it_, or why the file could not be read, such as _Cannot access the
+file: permission denied_, _Unsupported audio format_ or _Damaged tags or audio data_.
+Rest the pointer on the reason for the full technical message. A missing file keeps its
+last known values and returns to normal when a refresh finds it again. When a library
+folder cannot be read, as with a disconnected drive, or a subfolder cannot be listed,
+its files stay as they were. Only **Remove Folder from Library…** in the menu at the
+top right removes entries: it forgets the files of the selected library folder and
+leaves them on disk.
 
-The navigation pane lists **All Music** and, under each library folder, its subfolders
-that contain audio files. Choose one to list its files. **Include Subfolders** decides
-whether files in the chosen folder's subfolders are listed too. The summary above the
-list names the folder and counts its files and the selected ones. A list shows at most
-1,000,000 files. When a folder holds more, the list stays empty and the summary asks for
-a smaller folder.
+When files are missing or could not be read, the status line shows their counts as a
+link, such as _1 missing · 2 could not be read_. Click it, reach it with Tab and press
+Enter or Space, or choose **Problem Files…** in the menu at the top right. The
+**Problem Files** window lists each of these files with its folder and short reason.
+Rest the pointer on a reason for the full message, or on a folder for its full path.
+Select files as in the library and choose **Show in Library**, or press Enter in the
+list: the window closes and the library selects those files and scrolls to the first,
+so that you can inspect them or open them in the tag editor. If the folder in view does
+not list them all, the library shows the whole library of the first file instead.
+**Close** or Escape closes the window and leaves the library as it was. The list shows
+the files as they were when it opened.
+
+The navigation pane lists the libraries. Under each library are its library folders,
+and under each of those its subfolders that contain audio files. Choose a library to
+list every file in it, or a folder to list its files. **Include Subfolders** decides
+whether files in a chosen folder's subfolders are listed too. The summary above the
+list names the library or folder and counts its files and the selected ones. A list
+shows at most 1,000,000 files. When a library or folder holds more, the list stays empty
+and the summary asks for a smaller folder.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
 one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move
@@ -420,6 +439,12 @@ delete `library.sqlite3` and the files beside it whose names start with it, in
 `~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. This forgets
 the library folders and the custom tags, and leaves audio files and column layouts
 alone.
+
+The index also changed when libraries arrived. The first start after that update puts
+every library folder into **My Library** and keeps what the index holds, without reading
+files again. Only files that could not be read are read once more, to store their short
+reason. Earlier builds cannot open this index either, and going back to one takes the
+same steps.
 
 To remove the build, delete these installed files and its documentation directory:
 
