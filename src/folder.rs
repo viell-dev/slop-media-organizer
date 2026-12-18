@@ -15,5 +15,7 @@ pub use self::{
     scan::{EXTENSIONS, Scan, scan},
 };
 
+pub(crate) use self::{records::format_name, scan::path_key};
+
 #[cfg(test)]
 mod tests;

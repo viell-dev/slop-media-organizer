@@ -53,23 +53,7 @@ impl Column {
             Self::Size => "size",
             Self::Folder => "folder",
             Self::Status => "status",
-            Self::Tag(Field::Title) => "title",
-            Self::Tag(Field::Artist) => "artist",
-            Self::Tag(Field::Album) => "album",
-            Self::Tag(Field::AlbumArtist) => "album-artist",
-            Self::Tag(Field::TrackNumber) => "track-number",
-            Self::Tag(Field::TrackTotal) => "track-total",
-            Self::Tag(Field::DiscNumber) => "disc-number",
-            Self::Tag(Field::DiscTotal) => "disc-total",
-            Self::Tag(Field::Date) => "date",
-            Self::Tag(Field::Genre) => "genre",
-            Self::Tag(Field::Composer) => "composer",
-            Self::Tag(Field::Comment) => "comment",
-            Self::Tag(Field::TitleSort) => "title-sort",
-            Self::Tag(Field::ArtistSort) => "artist-sort",
-            Self::Tag(Field::AlbumSort) => "album-sort",
-            Self::Tag(Field::AlbumArtistSort) => "album-artist-sort",
-            Self::Tag(Field::ComposerSort) => "composer-sort",
+            Self::Tag(field) => field.key(),
         }
     }
 }
@@ -443,7 +427,7 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
     }
 }
 
-fn format_name(format: FileType) -> Cow<'static, str> {
+pub(crate) fn format_name(format: FileType) -> Cow<'static, str> {
     match format {
         FileType::Aiff => "AIFF".into(),
         FileType::Ape => "Monkey's Audio".into(),
