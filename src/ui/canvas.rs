@@ -2,7 +2,7 @@ mod imp;
 
 pub(super) use imp::MENUS;
 #[cfg(test)]
-pub(super) use imp::tests::input;
+pub(super) use imp::tests::{assert_column_states, input};
 
 use gtk::{
     glib,

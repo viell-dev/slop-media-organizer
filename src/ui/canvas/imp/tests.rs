@@ -137,6 +137,75 @@ fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
     drag.emit_by_name::<()>("drag-end", &[&distance, &0.0f64]);
 }
 
+fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
+    canvas.activate_action("grid.manage-columns", None).unwrap();
+    gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
+        .find(|window| window.title().as_deref() == Some("Manage Columns"))
+        .expect("column dialog")
+}
+
+pub(in crate::ui) fn assert_column_states(canvas: &Widget, note: &str, title_read_only: bool) {
+    use slop_media_organizer::{
+        folder::{COLUMNS, Column},
+        tags::Field,
+    };
+
+    wait_for(|| canvas.first_accessible_child().is_some());
+    let dialog = manage_columns_dialog(canvas);
+    let label = dialog
+        .child()
+        .and_then(|content| content.first_child()?.next_sibling())
+        .and_downcast::<gtk::Label>()
+        .unwrap();
+    assert_eq!(label.text(), note);
+    dialog.close();
+
+    let header = canvas.first_accessible_child().unwrap();
+    for (field, expected) in [
+        (Column::FileName, true),
+        (Column::Tag(Field::Title), title_read_only),
+    ] {
+        let column = canvas.read_grid(|grid| {
+            (0..grid.columns())
+                .find(|&column| COLUMNS[grid.field(column).0] == field)
+                .unwrap()
+        });
+        let mut cell = header.first_accessible_child().unwrap();
+        for _ in 0..column {
+            cell = cell.next_accessible_sibling().unwrap();
+        }
+        assert_header_read_only(&cell, expected);
+    }
+}
+
+#[expect(
+    unsafe_code,
+    reason = "GTK's property value test is only exposed through its C API"
+)]
+fn assert_header_read_only(header: &gtk::Accessible, expected: bool) {
+    use glib::translate::{IntoGlib, ToGlibPtr, from_glib_full};
+
+    assert!(gtk::test_accessible_has_role(
+        header,
+        gtk::AccessibleRole::ColumnHeader
+    ));
+    // SAFETY: The live header supplies a valid GtkAccessible pointer. ReadOnly takes a
+    // gboolean (a C int), and GTK returns an owned GLib string on mismatch, or NULL.
+    let mismatch: Option<glib::GString> = unsafe {
+        from_glib_full(gtk::ffi::gtk_test_accessible_check_property(
+            header.to_glib_none().0,
+            gtk::AccessibleProperty::ReadOnly.into_glib(),
+            expected.into_glib(),
+        ))
+    };
+    assert!(
+        mismatch.is_none(),
+        "expected read-only={expected}: {mismatch:?}"
+    );
+}
+
 /// Change the columns in the dialog, and see the grid and the settings file follow.
 fn column_dialog() {
     use crate::ui::column_settings::Layout;
@@ -156,12 +225,7 @@ fn column_dialog() {
     window.present();
     wait_for(|| paint.get().1 > 0);
 
-    canvas.activate_action("grid.manage-columns", None).unwrap();
-    let dialog = gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-        .find(|window| window.title().as_deref() == Some("Manage Columns"))
-        .expect("column dialog");
+    let dialog = manage_columns_dialog(&canvas);
     let list = dialog
         .child()
         .and_then(|content| content.first_child())
@@ -510,7 +574,7 @@ fn fill_while_typing() {
     let canvas = view.canvas;
     let window = gtk::Window::builder().child(&view.layout).build();
     window.present();
-    wait_for(|| canvas.is_drawable());
+    wait_for(|| window.is_active() && canvas.is_drawable());
     canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
     let entry = edit(&canvas);
     entry.set_text("Typed");

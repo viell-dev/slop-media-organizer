@@ -15,7 +15,7 @@ impl Canvas {
             // A click selects a row. Its check button, Enter and Space show or hide the column.
             .activate_on_single_click(false)
             .build();
-        let current = {
+        let (current, note) = {
             let grid = self.grid().borrow();
             let current = grid.cursor().map(|cursor| grid.field(cursor.column));
             let mut selected = None;
@@ -30,7 +30,12 @@ impl Canvas {
                     selected = Some(row);
                 }
             }
-            selected
+            let note = if grid.selects_rows() {
+                "The library shows tag values. Use Edit Tags… to change them."
+            } else {
+                "Italic headings in the grid mark read-only columns."
+            };
+            (selected, note)
         };
         list.connect_row_activated(|_, row| {
             let check = row
@@ -59,7 +64,7 @@ impl Canvas {
         );
         content.append(
             &gtk::Label::builder()
-                .label("Italic headings in the grid mark read-only columns.")
+                .label(note)
                 .wrap(true)
                 .xalign(0.0)
                 .build(),

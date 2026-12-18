@@ -60,8 +60,14 @@ pub(in crate::ui) fn round_trip() {
     wait_for(|| library.status.text() == "Library: 5 files · 1 could not be read");
     wait_for(|| library.summary.text() == "Music · 5 files");
     assert_eq!(app.accels_for_action("win.edit-tags"), ["<Control>e"]);
+    assert_eq!(app.accels_for_action("batch.save"), ["<Control>s"]);
     assert!(!enabled(&library, "edit-tags"), "nothing is selected yet");
 
+    crate::ui::canvas::assert_column_states(
+        &library.canvas,
+        "The library shows tag values. Use Edit Tags… to change them.",
+        true,
+    );
     select_with_input(&library);
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
