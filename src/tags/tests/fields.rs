@@ -490,7 +490,7 @@ fn secret() -> AtomData {
 #[test]
 fn text_does_not_replace_mp4_data() -> Result<()> {
     // A custom tag's atom with only binary data, a standard field's, and one that also holds
-    // text, which the field shows.
+    // text, which the field shows. Numbers show as text but keep their type.
     for (field, key, data, shown) in [
         (RATING, "My Rating", vec![secret()], &[][..]),
         (Field::Mood, "MOOD", vec![secret()], &[]),
@@ -499,6 +499,21 @@ fn text_does_not_replace_mp4_data() -> Result<()> {
             "My Rating",
             vec![AtomData::UTF8("shown".into()), secret()],
             &["shown"],
+        ),
+        (
+            RATING,
+            "My Rating",
+            vec![AtomData::SignedInteger(42)],
+            &["42"],
+        ),
+        (
+            RATING,
+            "My Rating",
+            vec![
+                AtomData::UTF8("shown".into()),
+                AtomData::UnsignedInteger(42),
+            ],
+            &["shown", "42"],
         ),
     ] {
         let (_dir, path) = fixture("m4a")?;
@@ -522,6 +537,23 @@ fn text_does_not_replace_mp4_data() -> Result<()> {
         };
         assert_eq!(atoms.get(&atom(key)), Some(&stored), "{field:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn mp4_tempo_stays_editable() -> Result<()> {
+    // The tempo is a number, so a stored tempo is replaced rather than refused.
+    let (_dir, path) = fixture("m4a")?;
+    save(&path, Field::Bpm, &["128"])?;
+    assert_eq!(
+        save(&path, Field::Bpm, &["140"])?.fields[&Field::Bpm],
+        ["140"]
+    );
+    assert!(
+        !save(&path, Field::Bpm, &[])?
+            .fields
+            .contains_key(&Field::Bpm)
+    );
     Ok(())
 }
 
