@@ -331,6 +331,24 @@ impl Grid {
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
+    /// Clear the editable cells of the active range, which [`copy`](Self::copy) serializes, and
+    /// return the number changed.
+    pub fn clear_active_range(&mut self) -> usize {
+        let Some(range) = self.active_range() else {
+            return 0;
+        };
+        let (first, last) = range.bounds(self.size());
+        let empty: Rc<str> = Rc::from("");
+        let mut command = Command::new();
+        for row in first.row..=last.row {
+            for column in first.column..=last.column {
+                let cell = self.cell(Position { row, column });
+                self.change(&mut command, cell, Rc::clone(&empty));
+            }
+        }
+        self.record(command)
+    }
+
     /// Return the cursor and ranges used as the destination of a paste.
     #[must_use]
     pub fn selection_for_paste(&self) -> (Option<Position>, Vec<super::Range>) {

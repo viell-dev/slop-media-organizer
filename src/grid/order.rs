@@ -28,6 +28,18 @@ impl Order {
         }
     }
 
+    /// Show the records in `added`, which follow the current ones, below the current rows.
+    pub fn extend(&mut self, added: std::ops::Range<u32>) {
+        if let Some(order) = &mut self.permutation {
+            for record in added {
+                order
+                    .rows
+                    .push(u32::try_from(order.records.len()).expect("record count fits u32"));
+                order.records.push(RecordId(record));
+            }
+        }
+    }
+
     /// Return the record displayed at a valid row.
     pub fn record(&self, row: u32) -> RecordId {
         self.permutation

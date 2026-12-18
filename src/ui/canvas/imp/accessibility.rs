@@ -97,7 +97,10 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
 #[derive(Default)]
 pub(super) struct Navigation {
     cursor: Option<Position>,
+    /// Cell ranges, which are few. A row selection is compared by its revision instead, since
+    /// listing every selected row would grow with the selection.
     ranges: Vec<(Position, Position)>,
+    revision: u64,
 }
 
 impl Navigation {
@@ -105,33 +108,45 @@ impl Navigation {
         Self {
             cursor: grid.cursor(),
             ranges: grid.selected_ranges().collect(),
+            revision: grid.selection_revision(),
         }
     }
 
     // One message per allocation, even when both cursor and selection moved.
     pub(super) fn update(&mut self, grid: &Grid) -> Option<String> {
-        let changed = !grid.selected_ranges().eq(self.ranges.iter().copied());
+        let changed = if grid.selects_rows() {
+            grid.selection_revision() != self.revision
+        } else {
+            !grid.selected_ranges().eq(self.ranges.iter().copied())
+        };
         if !changed && grid.cursor() == self.cursor {
             return None;
         }
         *self = Self::new(grid);
         let mut text = cell_data(grid, self.cursor?).label;
-        if changed {
-            text.push_str(". Selected");
-            for &(first, last) in &self.ranges {
-                write!(text, " row {}, column {}", first.row + 1, first.column + 1)
-                    .expect("write to String");
-                if first != last {
-                    write!(
-                        text,
-                        " through row {}, column {}",
-                        last.row + 1,
-                        last.column + 1
-                    )
-                    .expect("write to String");
-                }
-                text.push('.');
+        if !changed {
+            return Some(text);
+        }
+        if grid.selects_rows() {
+            let selected = grid.selected_count();
+            let rows = if selected == 1 { "row" } else { "rows" };
+            write!(text, ". {selected} {rows} selected.").expect("write to String");
+            return Some(text);
+        }
+        text.push_str(". Selected");
+        for &(first, last) in &self.ranges {
+            write!(text, " row {}, column {}", first.row + 1, first.column + 1)
+                .expect("write to String");
+            if first != last {
+                write!(
+                    text,
+                    " through row {}, column {}",
+                    last.row + 1,
+                    last.column + 1
+                )
+                .expect("write to String");
             }
+            text.push('.');
         }
         Some(text)
     }

@@ -1,26 +1,26 @@
-mod browser;
+//! The GTK interface: the library window, the tag editor it opens, and the grid they share.
+
 mod canvas;
 mod column_settings;
+mod editor;
 mod form;
+mod library;
 
 pub(crate) use canvas::MAX_ROWS;
 
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
 
-use self::{
-    browser::{APP_NAME, Browser},
-    canvas::Canvas,
-};
+use self::{canvas::Canvas, editor::APP_NAME};
 
 /// What the window shows when it opens.
 #[derive(Clone, Debug)]
 pub(crate) enum Start {
-    /// No folder yet.
+    /// The library.
     Empty,
-    /// The audio files in a folder.
+    /// The library, showing this folder. It is added to the library if necessary.
     Folder(PathBuf),
     /// Generated rows for trying out the grid.
     Synthetic(u32),
@@ -35,98 +35,49 @@ pub(crate) struct View {
 
 /// Build the main window.
 pub(crate) fn window(app: &gtk::Application, start: Start) -> gtk::ApplicationWindow {
-    let grid = match &start {
-        Start::Synthetic(rows) => Grid::new(Box::new(Synthetic::new(*rows))),
-        Start::Empty | Start::Folder(_) => Browser::empty_grid(PathBuf::new()),
+    let folder = match start {
+        Start::Synthetic(rows) => return synthetic(app, rows),
+        Start::Empty => None,
+        Start::Folder(folder) => Some(folder),
     };
-    let view = build(grid);
-    let window = gtk::ApplicationWindow::builder()
+    library::window(app, &library::Paths::user(), folder)
+}
+
+/// The grid editor on generated rows, without files.
+fn synthetic(app: &gtk::Application, rows: u32) -> gtk::ApplicationWindow {
+    let view = build(Grid::new(Box::new(Synthetic::new(rows))));
+    view.status
+        .set_text(&format!("Synthetic demo with {rows} rows"));
+    gtk::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
         .default_width(1180)
         .default_height(720)
         .child(&view.layout)
-        .build();
-    view.canvas.configure_column_settings(
-        glib::user_config_dir().join("slop-media-organizer/columns.ini"),
-    );
-    window.connect_close_request(glib::clone!(
-        #[weak(rename_to = canvas)]
-        view.canvas,
-        #[upgrade_or]
-        glib::Propagation::Proceed,
-        move |_| {
-            canvas.flush_column_settings();
-            glib::Propagation::Proceed
-        }
-    ));
-    let browser = Browser::new(
-        window.upcast_ref(),
-        view.canvas.clone(),
-        view.status.clone(),
-    );
+        .build()
+}
 
-    let open = gio::SimpleAction::new("open-folder", None);
-    open.connect_activate(glib::clone!(
+/// Add an action to `actions` that runs the canvas action `grid.<name>`, and return its full
+/// name. Toolbars and menus outside the canvas use it to reach the grid's commands.
+fn forward(canvas: &Canvas, actions: &gio::SimpleActionGroup, name: &str) -> String {
+    let action_name = format!("grid.{name}");
+    let action = gio::SimpleAction::new(name, None);
+    action.connect_activate(glib::clone!(
+        #[weak]
+        canvas,
         #[strong]
-        browser,
-        move |_, _| browser.choose()
-    ));
-    window.add_action(&open);
-    app.set_accels_for_action("win.open-folder", &["<Control>o"]);
-
-    let subfolders = gio::SimpleAction::new_stateful(
-        "include-subfolders",
-        None,
-        &browser.subfolders().to_variant(),
-    );
-    subfolders.connect_change_state(glib::clone!(
-        #[strong]
-        browser,
-        move |action, requested| {
-            let Some(requested) = requested.and_then(glib::Variant::get::<bool>) else {
-                return;
-            };
-            let (browser, action) = (Rc::clone(&browser), action.clone());
-            glib::spawn_future_local(async move {
-                if browser.set_subfolders(requested).await {
-                    action.set_state(&requested.to_variant());
-                }
-            });
+        action_name,
+        move |_, _| {
+            // Menu buttons take focus on click. Give shortcuts back to the grid
+            // before running the command, even when it opens a dialog.
+            canvas.grab_focus();
+            canvas
+                .activate_action(&action_name, None)
+                .expect("forwarded action is installed on the canvas");
         }
     ));
-    window.add_action(&subfolders);
-
-    let header = gtk::HeaderBar::new();
-    header.pack_start(
-        &gtk::Button::builder()
-            .label("Open Folder…")
-            .action_name("win.open-folder")
-            .tooltip_text("Open a folder of audio files (Ctrl+O)")
-            .build(),
-    );
-    header.pack_start(
-        &gtk::CheckButton::builder()
-            .label("Include Subfolders")
-            .action_name("win.include-subfolders")
-            .build(),
-    );
-    browser.install_save_actions(window.upcast_ref(), &header);
-    app.set_accels_for_action("batch.save", &["<Control>s"]);
-    window.set_titlebar(Some(&header));
-
-    match start {
-        Start::Empty => view
-            .status
-            .set_text("Open a folder to list its audio files."),
-        Start::Folder(folder) => {
-            glib::spawn_future_local(async move { browser.open(folder).await });
-        }
-        Start::Synthetic(rows) => view
-            .status
-            .set_text(&format!("Synthetic demo with {rows} rows")),
-    }
-    window
+    actions.add_action(&action);
+    action_name
 }
 
 /// Build the grid with its toolbar and status line.
@@ -139,26 +90,7 @@ pub(crate) fn build(grid: Grid) -> View {
     controls.set_margin_end(6);
     let actions = gio::SimpleActionGroup::new();
     // The toolbar is a sibling of the canvas, so forward its actions to the widget.
-    let forward = |name: &str| {
-        let action_name = format!("grid.{name}");
-        let action = gio::SimpleAction::new(name, None);
-        action.connect_activate(glib::clone!(
-            #[weak]
-            canvas,
-            #[strong]
-            action_name,
-            move |_, _| {
-                // Menu buttons take focus on click. Give shortcuts back to the grid
-                // before running the command, even when it opens a dialog.
-                canvas.grab_focus();
-                canvas
-                    .activate_action(&action_name, None)
-                    .expect("toolbar action is installed on the canvas");
-            }
-        ));
-        actions.add_action(&action);
-        action_name
-    };
+    let forward = |name: &str| forward(&canvas, &actions, name);
     controls.append(
         &gtk::Button::builder()
             .label("Fill Down")

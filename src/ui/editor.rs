@@ -1,130 +1,150 @@
-//! Opening a folder and filling the grid from it in the background.
+//! The tag editor: the grid on a fixed list of files, read in the background, with Save and
+//! Undo Save. The library opens it as a modal dialog on the selected files.
 
 mod saving;
+
+pub(super) use saving::UndoHistory;
 
 use std::{
     cell::RefCell,
     num::NonZeroUsize,
-    path::{Path, PathBuf},
+    path::PathBuf,
     rc::{Rc, Weak},
     sync::mpsc::{self, Receiver, TryRecvError},
     time::Duration,
 };
 
-use gtk::{gio, glib, prelude::*};
+use gtk::{glib, prelude::*};
 use slop_media_organizer::{
-    folder::{self, Loaded, Loading, Progress, Records, Scan},
+    folder::{self, Loaded, Loading, Progress, Records},
     grid::Grid,
 };
 
-use super::{MAX_ROWS, canvas::Canvas};
+use super::canvas::Canvas;
 
 /// The application's name, shown in the window title.
 pub(super) const APP_NAME: &str = "Media Organizer";
 
-/// How often loaded files are moved into the grid while a folder loads.
+/// How often loaded files are moved into the grid while files load.
 const DELIVERY_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Loader threads. Reading tags mostly waits on storage, so this exceeds the core count of small
 /// machines; on a network share, round trips rather than processing set the pace.
-const LOADER_THREADS: NonZeroUsize = NonZeroUsize::new(8).expect("nonzero");
+pub(super) const LOADER_THREADS: NonZeroUsize = NonZeroUsize::new(8).expect("nonzero");
 
-/// The folder shown in the grid and the background work filling it.
-pub(super) struct Browser {
+/// The files shown in the grid and the background work filling it.
+pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
     status: gtk::Label,
+    /// The session's Undo Save history, shared with the library and later editors.
+    undo: UndoHistory,
     state: RefCell<State>,
 }
 
 #[derive(Default)]
 struct State {
-    folder: Option<PathBuf>,
-    subfolders: bool,
-    /// Counts opened folders, so a scan that finishes after another folder was opened is ignored.
+    /// Counts opened file lists, so files read for an earlier list are ignored.
     generation: u64,
-    /// Folders, and links named like audio files, that the scan could not read.
-    unlisted: usize,
     saving: bool,
-    undo: Vec<saving::Job>,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
+    /// Runs once when the window has agreed to close.
+    closed: Option<Box<dyn FnOnce()>>,
 }
 
-impl Browser {
-    pub(super) fn new(window: &gtk::Window, canvas: Canvas, status: gtk::Label) -> Rc<Self> {
+/// Open the editor on `files`, given as full paths in display order, in a modal window over
+/// `parent`. `columns` keeps the editor's column layout.
+///
+/// `closed` runs after the window has closed: once a running save has finished and the user has
+/// agreed to discard any unsaved edits.
+pub(super) fn open_dialog(
+    parent: &gtk::Window,
+    files: Vec<PathBuf>,
+    undo: UndoHistory,
+    columns: PathBuf,
+    closed: impl FnOnce() + 'static,
+) -> gtk::Window {
+    let view = super::build(Editor::empty_grid());
+    let title = match files.len() {
+        1 => "Edit Tags of 1 File".to_owned(),
+        count => format!("Edit Tags of {count} Files"),
+    };
+    let window = gtk::Window::builder()
+        .title(title)
+        .modal(true)
+        .transient_for(parent)
+        .destroy_with_parent(true)
+        .default_width(1100)
+        .default_height(640)
+        .child(&view.layout)
+        .build();
+    // Application shortcuts such as Ctrl+S reach only windows the application knows.
+    window.set_application(parent.application().as_ref());
+    view.canvas.configure_column_settings(columns);
+    let editor = Editor::new(window.upcast_ref(), view.canvas.clone(), view.status, undo);
+    let header = gtk::HeaderBar::new();
+    editor.install_save_actions(window.upcast_ref(), &header);
+    window.set_titlebar(Some(&header));
+    editor.state.borrow_mut().closed = Some(Box::new(closed));
+    editor.open(files);
+    window.present();
+    window
+}
+
+impl Editor {
+    pub(super) fn new(
+        window: &gtk::Window,
+        canvas: Canvas,
+        status: gtk::Label,
+        undo: UndoHistory,
+    ) -> Rc<Self> {
         Rc::new(Self {
             window: window.downgrade(),
             canvas,
             status,
-            state: RefCell::new(State {
-                subfolders: true,
-                ..State::default()
-            }),
+            undo,
+            state: RefCell::default(),
         })
     }
 
-    /// An empty grid with the folder columns.
-    pub(super) fn empty_grid(folder: PathBuf) -> Grid {
-        Grid::new(Box::new(Records::new(folder, Vec::new())))
+    /// An empty grid with the file columns.
+    pub(super) fn empty_grid() -> Grid {
+        Grid::new(Box::new(Records::new(PathBuf::new(), Vec::new())))
     }
 
-    pub(super) fn subfolders(&self) -> bool {
-        self.state.borrow().subfolders
-    }
-
-    /// Ask for a folder with the desktop's folder chooser, then open it.
-    pub(super) fn choose(self: &Rc<Self>) {
+    /// Show `files`, given as full paths, in that order and start reading their tags.
+    ///
+    /// The Folder column is relative to the deepest folder containing them all.
+    pub(super) fn open(self: &Rc<Self>, files: Vec<PathBuf>) {
         if self.state.borrow().saving {
             return;
         }
-        let browser = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let dialog = gtk::FileDialog::builder()
-                .title("Open Folder")
-                .modal(true)
-                .build();
-            if let Some(folder) = &browser.state.borrow().folder {
-                dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
-            }
-            match dialog.select_folder_future(browser.window().as_ref()).await {
-                Ok(file) => match file.path() {
-                    Some(folder) => {
-                        browser.canvas.grab_focus();
-                        browser.open(folder).await;
-                    }
-                    None => browser.status.set_text("Only local folders can be opened."),
-                },
-                Err(error) if is_dismissed(&error) => {}
-                Err(error) => browser
-                    .status
-                    .set_text(&format!("Could not choose a folder: {error}")),
-            }
+        self.stop();
+        self.state.borrow_mut().generation += 1;
+        let root = common_folder(&files);
+        let relative = files
+            .iter()
+            .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
+            .collect();
+        let records = Records::new(root, relative);
+        let progress = records.progress();
+        self.canvas.set_grid(Grid::new(Box::new(records)));
+        self.status.set_text(&status(progress));
+        if progress.done() {
+            return;
+        }
+
+        let (sender, receiver) = mpsc::channel();
+        let loading = folder::load(files, LOADER_THREADS, move |loaded| {
+            sender.send(loaded).is_ok()
         });
-    }
-
-    /// Open `folder` after confirming that unsaved edits may be discarded.
-    pub(super) async fn open(self: &Rc<Self>, folder: PathBuf) {
-        if self.confirm_discard().await {
-            self.load(folder).await;
-        }
-    }
-
-    /// Change whether subfolders are listed, and start reopening the current folder if one is
-    /// open. Returns once the change is accepted, without waiting for the folder to load.
-    ///
-    /// Returns `false`, keeping the current setting, if the user chose to keep unsaved edits.
-    pub(super) async fn set_subfolders(self: &Rc<Self>, subfolders: bool) -> bool {
-        let folder = self.state.borrow().folder.clone();
-        if folder.is_some() && !self.confirm_discard().await {
-            return false;
-        }
-        self.state.borrow_mut().subfolders = subfolders;
-        if let Some(folder) = folder {
-            let browser = Rc::clone(self);
-            glib::spawn_future_local(async move { browser.load(folder).await });
-        }
-        true
+        let editor = Rc::downgrade(self);
+        let delivery =
+            glib::timeout_add_local(DELIVERY_INTERVAL, move || deliver(&editor, &receiver));
+        let mut state = self.state.borrow_mut();
+        state.loading = Some(loading);
+        state.delivery = Some(delivery);
     }
 
     fn window(&self) -> Option<gtk::Window> {
@@ -156,76 +176,14 @@ impl Browser {
         dialog.choose_future(self.window().as_ref()).await == Ok(1)
     }
 
-    async fn load(self: &Rc<Self>, folder: PathBuf) {
-        if self.state.borrow().saving {
-            return;
-        }
+    /// Stop background work and save the column layout as the window closes, then run the
+    /// closing callback once the window is gone.
+    fn closing(&self) {
         self.stop();
-        let (generation, subfolders) = {
-            let mut state = self.state.borrow_mut();
-            state.generation += 1;
-            state.folder = Some(folder.clone());
-            state.unlisted = 0;
-            (state.generation, state.subfolders)
-        };
-        if let Some(window) = self.window() {
-            window.set_title(Some(&format!("{} — {APP_NAME}", folder_name(&folder))));
+        self.canvas.flush_column_settings();
+        if let Some(closed) = self.state.borrow_mut().closed.take() {
+            glib::idle_add_local_once(closed);
         }
-        self.canvas.set_grid(Self::empty_grid(folder.clone()));
-        self.status
-            .set_text(&format!("Listing audio files in {}…", folder_name(&folder)));
-
-        let root = folder.clone();
-        let scanned = gio::spawn_blocking(move || {
-            // Joining hundreds of thousands of paths takes long enough to stall a frame.
-            folder::scan(&root, subfolders).map(|scan| {
-                let paths = scan.files.iter().map(|file| root.join(file)).collect();
-                (scan, paths)
-            })
-        })
-        .await
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        if self.state.borrow().generation != generation {
-            return;
-        }
-        match scanned {
-            Ok((scan, paths)) => self.show(folder, scan, paths),
-            Err(error) => self
-                .status
-                .set_text(&format!("Could not open {}: {error}", folder.display())),
-        }
-    }
-
-    /// Show the files found in `folder` and start reading them from their full `paths`.
-    fn show(self: &Rc<Self>, folder: PathBuf, scan: Scan, paths: Vec<PathBuf>) {
-        let files = scan.files.len();
-        if files > usize::try_from(MAX_ROWS).unwrap_or(usize::MAX) {
-            self.status.set_text(&format!(
-                "{} has {files} audio files. This version shows at most {MAX_ROWS}; \
-                 open a subfolder instead.",
-                folder_name(&folder),
-            ));
-            return;
-        }
-        let records = Records::new(folder, scan.files);
-        let progress = records.progress();
-        self.canvas.set_grid(Grid::new(Box::new(records)));
-        self.state.borrow_mut().unlisted = scan.errors.len();
-        self.status.set_text(&self.describe(progress));
-        if progress.done() {
-            return;
-        }
-
-        let (sender, receiver) = mpsc::channel();
-        let loading = folder::load(paths, LOADER_THREADS, move |loaded| {
-            sender.send(loaded).is_ok()
-        });
-        let browser = Rc::downgrade(self);
-        let delivery =
-            glib::timeout_add_local(DELIVERY_INTERVAL, move || deliver(&browser, &receiver));
-        let mut state = self.state.borrow_mut();
-        state.loading = Some(loading);
-        state.delivery = Some(delivery);
     }
 
     /// Move loaded files into the grid. Stops once every file has been delivered.
@@ -250,7 +208,7 @@ impl Browser {
         let Some(progress) = progress else {
             return glib::ControlFlow::Break;
         };
-        self.status.set_text(&self.describe(progress));
+        self.status.set_text(&status(progress));
         if finished || progress.done() {
             let mut state = self.state.borrow_mut();
             state.loading = None;
@@ -261,11 +219,7 @@ impl Browser {
         glib::ControlFlow::Continue
     }
 
-    fn describe(&self, progress: Progress) -> String {
-        status(progress, self.state.borrow().unlisted)
-    }
-
-    /// Stop loading the current folder. Workers finish the files they are reading and exit.
+    /// Stop reading files. Workers finish the files they are reading and exit.
     fn stop(&self) {
         let mut state = self.state.borrow_mut();
         if let Some(loading) = state.loading.take() {
@@ -277,35 +231,40 @@ impl Browser {
     }
 }
 
-impl Drop for Browser {
+impl Drop for Editor {
     fn drop(&mut self) {
         self.stop();
     }
 }
 
-fn deliver(browser: &Weak<Browser>, receiver: &Receiver<Loaded>) -> glib::ControlFlow {
-    match browser.upgrade() {
-        Some(browser) => browser.receive(receiver),
+fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded>) -> glib::ControlFlow {
+    match editor.upgrade() {
+        Some(editor) => editor.receive(receiver),
         None => glib::ControlFlow::Break,
     }
 }
 
-fn is_dismissed(error: &glib::Error) -> bool {
-    error.matches(gtk::DialogError::Dismissed) || error.matches(gtk::DialogError::Cancelled)
+/// The deepest folder containing every file, or the root of the file system.
+fn common_folder(files: &[PathBuf]) -> PathBuf {
+    let mut folders = files.iter().filter_map(|file| file.parent());
+    let Some(first) = folders.next() else {
+        return PathBuf::new();
+    };
+    folders.fold(first.to_owned(), |common, folder| {
+        common
+            .components()
+            .zip(folder.components())
+            .take_while(|(a, b)| a == b)
+            .map(|(component, _)| component)
+            .collect()
+    })
 }
 
-fn folder_name(folder: &Path) -> String {
-    folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-/// The status line for a folder's loading progress.
-fn status(progress: Progress, unlisted: usize) -> String {
+/// The status line for reading the files' tags.
+fn status(progress: Progress) -> String {
     let read = progress.loaded + progress.failed;
     let mut parts = vec![if progress.total == 0 {
-        "No audio files found".to_owned()
+        "No files".to_owned()
     } else if progress.done() {
         count(progress.total, "file", "files")
     } else {
@@ -317,16 +276,10 @@ fn status(progress: Progress, unlisted: usize) -> String {
     if progress.failed > 0 {
         parts.push(format!("{} could not be read", progress.failed));
     }
-    if unlisted > 0 {
-        parts.push(format!(
-            "{} could not be listed",
-            count(unlisted, "item", "items")
-        ));
-    }
     parts.join(" · ")
 }
 
-fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
+pub(super) fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
     number: T,
     one: &str,
     many: &str,
@@ -337,7 +290,7 @@ fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
 
 #[cfg(test)]
 pub(super) mod tests {
-    use std::{cell::Cell, fs};
+    use std::{fs, path::Path};
 
     use lofty::{config::WriteOptions, id3::v2::Id3v2Tag, ogg::tag::VorbisComments, prelude::*};
     use slop_media_organizer::{
@@ -349,43 +302,36 @@ pub(super) mod tests {
     use super::*;
     use crate::ui::wait_for;
 
-    /// Open a folder of fixtures, let it load in the background, and confirm that unsaved edits
-    /// are only discarded with consent.
-    pub(in crate::ui) fn open_folder() {
+    /// Open the fixture files, let them load in the background, save and undo, and confirm that
+    /// unsaved edits are only discarded with consent.
+    pub(in crate::ui) fn open_files() {
         let dir = fixture_folder();
-        let view = super::super::build(Browser::empty_grid(PathBuf::new()));
+        let view = super::super::build(Editor::empty_grid());
         let window = gtk::Window::builder()
             .default_width(900)
             .default_height(400)
             .child(&view.layout)
             .build();
-        let browser = Browser::new(&window, view.canvas.clone(), view.status.clone());
+        let editor = Editor::new(
+            &window,
+            view.canvas.clone(),
+            view.status.clone(),
+            UndoHistory::default(),
+        );
         let header = gtk::HeaderBar::new();
-        browser.install_save_actions(&window, &header);
+        editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));
         window.present();
 
-        let root = dir.path().to_owned();
-        let opened = run(&browser, |browser| async move { browser.open(root).await });
-        wait_for(|| opened.get() && view.status.text() == "10 files · 1 could not be read");
-        let name = dir.path().file_name().unwrap().to_string_lossy();
-        assert_eq!(
-            window.title().as_deref(),
-            Some(format!("{name} — {APP_NAME}").as_str())
-        );
+        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
         loaded_cells(&view.canvas);
         save_and_undo(&view, dir.path());
         id3_cancellation(&view, dir.path());
-        conversions(&browser, &view);
-        partial_undo(&browser, &view);
-        repair_without_undo(&browser, &view);
-        reopen(
-            &browser,
-            &view,
-            dir.path(),
-            "10 files · 1 could not be read",
-        );
-        unsaved_edits_need_consent(&browser, &view);
+        conversions(&editor, &view);
+        partial_undo(&editor, &view);
+        repair_without_undo(&editor, &view);
+        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        unsaved_edits_need_consent(&window, &view);
         close_with_form_edit(&window, &view);
     }
 
@@ -610,13 +556,19 @@ pub(super) mod tests {
         );
     }
 
-    fn reopen(browser: &Rc<Browser>, view: &crate::ui::View, path: &Path, status: &str) {
-        let path = path.to_owned();
-        let opened = run(browser, |browser| async move { browser.open(path).await });
-        wait_for(|| opened.get() && view.status.text() == status);
+    /// Open the audio files in `folder` and its subfolders and wait for `status`.
+    fn reopen(editor: &Rc<Editor>, view: &crate::ui::View, folder: &Path, status: &str) {
+        let files = folder::scan(folder, true)
+            .unwrap()
+            .files
+            .into_iter()
+            .map(|file| folder.join(file))
+            .collect();
+        editor.open(files);
+        wait_for(|| view.status.text() == status);
     }
 
-    fn repair_without_undo(browser: &Rc<Browser>, view: &crate::ui::View) {
+    fn repair_without_undo(editor: &Rc<Editor>, view: &crate::ui::View) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("repair.mp3");
         let fixture =
@@ -629,7 +581,7 @@ pub(super) mod tests {
             .unwrap();
         let header = b"ID3\x03\0\0\0\0\0\x0eTPE1\0\0\0\x04\0\0\0A\0B";
         fs::write(&path, [header.as_slice(), &fixture[audio..]].concat()).unwrap();
-        reopen(browser, view, dir.path(), "1 file");
+        reopen(editor, view, dir.path(), "1 file");
         let cell = CellId {
             record: RecordId(0),
             field: field(Column::Tag(Field::Artist)),
@@ -653,7 +605,7 @@ pub(super) mod tests {
         assert_eq!(view.status.text(), "No save to undo");
     }
 
-    fn conversions(browser: &Rc<Browser>, view: &crate::ui::View) {
+    fn conversions(editor: &Rc<Editor>, view: &crate::ui::View) {
         use crate::ui::apply_dialog;
         use gtk::subclass::prelude::ObjectSubclassIsExt;
         use slop_media_organizer::tags;
@@ -667,7 +619,7 @@ pub(super) mod tests {
         .unwrap();
         fs::copy(&original, root.join("Other.flac")).unwrap();
         fs::copy(&original, root.join("02 - Unselected.flac")).unwrap();
-        reopen(browser, view, root, "3 files");
+        reopen(editor, view, root, "3 files");
         let canvas = &view.canvas;
         let action = |name| canvas.activate_action(name, None).unwrap();
         let text = |row, column| {
@@ -715,7 +667,7 @@ pub(super) mod tests {
         assert_eq!(canvas.pending_edits(), 0);
         let title = |path: &Path| tags::read(path).unwrap().fields.remove(&Field::Title);
         assert_eq!(title(&original), Some(vec!["First".to_owned()]));
-        reopen(browser, view, root, "3 files");
+        reopen(editor, view, root, "3 files");
         assert_eq!(text(0, Column::FileName), "01 - First.flac");
         action("batch.undo");
         wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
@@ -723,7 +675,7 @@ pub(super) mod tests {
         assert_eq!(title(&original), None);
     }
 
-    fn partial_undo(browser: &Rc<Browser>, view: &crate::ui::View) {
+    fn partial_undo(editor: &Rc<Editor>, view: &crate::ui::View) {
         use slop_media_organizer::tags;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -744,7 +696,7 @@ pub(super) mod tests {
             record: RecordId(row),
             field: field(Column::Tag(Field::Title)),
         };
-        reopen(browser, view, root, "3 files");
+        reopen(editor, view, root, "3 files");
         let action = |name| view.canvas.activate_action(name, None).unwrap();
         view.canvas.with_grid(|grid| {
             assert!(grid.edit(title(0), "First"));
@@ -769,11 +721,12 @@ pub(super) mod tests {
         });
         action("batch.save");
         wait_for(|| view.status.text() == "Saved 2 of 2 · 0 failed");
-        reopen(browser, view, &album, "1 file");
+        reopen(editor, view, &album, "1 file");
         action("batch.undo");
         wait_for(|| {
             view.status.text()
-                == "Restored 1 of 2 · 1 failed · Reopen the folder for 1 missing or unreadable file"
+                == "Restored 1 of 2 · 1 failed · 1 file is not open here or could not be read. \
+                    Use Undo Last Save in the library"
         });
         assert_eq!(tags::read(&first).unwrap().fields[&Field::Title], ["First"]);
         assert!(
@@ -784,7 +737,7 @@ pub(super) mod tests {
         );
         view.canvas
             .with_grid(|grid| assert_eq!(grid.value(title(0)), ""));
-        reopen(browser, view, root, "3 files");
+        reopen(editor, view, root, "3 files");
         action("batch.undo");
         wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
         assert!(
@@ -799,6 +752,14 @@ pub(super) mod tests {
         view.canvas
             .with_grid(|grid| grid.select(Position { row: 1, column: 2 }, Select::Replace));
         let entry = artist_entry(view);
+        // The form still shows the previous selection, which was editable too. Let it catch up
+        // before typing, or the update would replace the text.
+        let context = glib::MainContext::default();
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_millis(100) {
+            context.iteration(false);
+            std::thread::sleep(Duration::from_millis(5));
+        }
         wait_for(|| entry.is_editable());
         entry.set_text("Unsaved");
         window.close();
@@ -810,10 +771,9 @@ pub(super) mod tests {
         wait_for(|| !window.is_visible());
     }
 
-    /// Unsaved edits, including text typed into an open editor, are discarded only with consent.
-    fn unsaved_edits_need_consent(browser: &Rc<Browser>, view: &crate::ui::View) {
+    /// Text typed into an open cell editor counts as an unsaved edit when the window closes.
+    fn unsaved_edits_need_consent(window: &gtk::Window, view: &crate::ui::View) {
         let title = field(Column::Tag(Field::Title));
-        // Text typed into the editor but not committed still counts as an unsaved edit.
         let first_title = Position {
             row: 0,
             column: title.0,
@@ -824,28 +784,16 @@ pub(super) mod tests {
         let entry = view.canvas.editor().expect("cell editor");
         entry.set_text("Typed");
         assert_eq!(view.canvas.pending_edits(), 0);
-        let kept = run(browser, |browser| async move {
-            assert!(!browser.set_subfolders(false).await);
-        });
+        window.close();
         respond("Cancel");
-        wait_for(|| kept.get());
-        assert!(browser.subfolders());
-        assert_eq!(view.canvas.pending_edits(), 1);
+        wait_for(|| view.canvas.pending_edits() == 1);
+        assert!(window.is_visible());
         assert_eq!(
             view.canvas
                 .with_grid(|grid| grid.text(first_title).into_owned()),
             "Typed"
         );
-
-        let discarded = run(browser, |browser| async move {
-            assert!(browser.set_subfolders(false).await);
-        });
-        respond("Discard Edits");
-        wait_for(|| discarded.get());
-        // The setting changes as soon as the user agrees, before the folder has been listed.
-        assert!(!browser.subfolders());
-        wait_for(|| view.status.text() == "2 files · 1 could not be read");
-        assert!(!browser.subfolders());
+        view.canvas.activate_action("grid.undo", None).unwrap();
         assert_eq!(view.canvas.pending_edits(), 0);
     }
 
@@ -853,23 +801,8 @@ pub(super) mod tests {
         FieldId(COLUMNS.iter().position(|&known| known == column).unwrap())
     }
 
-    /// Run `task` on the main loop and return a flag that is set when it finishes.
-    fn run<F: Future<Output = ()> + 'static>(
-        browser: &Rc<Browser>,
-        task: impl FnOnce(Rc<Browser>) -> F,
-    ) -> Rc<Cell<bool>> {
-        let done = Rc::new(Cell::new(false));
-        let future = task(Rc::clone(browser));
-        let flag = Rc::clone(&done);
-        glib::spawn_future_local(async move {
-            future.await;
-            flag.set(true);
-        });
-        done
-    }
-
     /// Press the button labelled `label` in the open alert dialog.
-    fn respond(label: &str) {
+    pub(in crate::ui) fn respond(label: &str) {
         let find = || {
             gtk::Window::list_toplevels()
                 .into_iter()
@@ -910,21 +843,29 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn status_reports_progress_failures_and_unlisted() {
-        assert_eq!(status(progress(0, 0, 0), 0), "No audio files found");
-        assert_eq!(status(progress(0, 0, 1), 0), "Reading tags: 0 of 1 file");
+    fn status_reports_progress_and_failures() {
+        assert_eq!(status(progress(0, 0, 0)), "No files");
+        assert_eq!(status(progress(0, 0, 1)), "Reading tags: 0 of 1 file");
         assert_eq!(
-            status(progress(3, 1, 10), 0),
+            status(progress(3, 1, 10)),
             "Reading tags: 4 of 10 files · 1 could not be read"
         );
-        assert_eq!(status(progress(1, 0, 1), 0), "1 file");
+        assert_eq!(status(progress(1, 0, 1)), "1 file");
+        assert_eq!(status(progress(8, 2, 10)), "10 files · 2 could not be read");
+    }
+
+    #[test]
+    fn common_folder_is_the_deepest_shared_one() {
+        let paths = |paths: &[&str]| paths.iter().map(PathBuf::from).collect::<Vec<_>>();
+        assert_eq!(common_folder(&[]), PathBuf::new());
+        assert_eq!(common_folder(&paths(&["/a/b/c.flac"])), Path::new("/a/b"));
         assert_eq!(
-            status(progress(8, 2, 10), 1),
-            "10 files · 2 could not be read · 1 item could not be listed"
+            common_folder(&paths(&["/a/b/c.flac", "/a/b/d/e.flac", "/a/x.flac"])),
+            Path::new("/a")
         );
         assert_eq!(
-            status(progress(0, 0, 0), 3),
-            "No audio files found · 3 items could not be listed"
+            common_folder(&paths(&["/a/c.flac", "/b/d.flac"])),
+            Path::new("/")
         );
     }
 }

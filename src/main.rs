@@ -1,4 +1,4 @@
-//! GTK frontend for the tag editor.
+//! GTK frontend for the media organizer.
 
 mod ui;
 
@@ -9,7 +9,8 @@ use ui::{MAX_ROWS, Start};
 
 const USAGE: &str = "Usage: slop-media-organizer [FOLDER]
 
-Opens FOLDER, or an empty window, and lists the audio files it contains.
+Opens the music library. With FOLDER, shows that folder, adding it to the library first if no
+library folder contains it.
 
 Environment:
   GRID_ROWS=N  Show N synthetic rows instead, from 0 to 1000000, to try out the grid.";

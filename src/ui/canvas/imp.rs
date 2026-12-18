@@ -3,6 +3,7 @@ mod bulk;
 mod column_dialog;
 mod column_menu;
 mod columns;
+mod context;
 mod heading;
 mod input;
 mod scroll;
@@ -23,7 +24,7 @@ use std::{
 
 use gtk::{
     accessible::{Property, Relation},
-    gdk, glib, graphene, gsk, pango,
+    gdk, gio, glib, graphene, gsk, pango,
     prelude::*,
     subclass::prelude::*,
 };
@@ -77,6 +78,10 @@ pub struct Canvas {
     pub(in crate::ui) grid_generation: Value<u64>,
     pub(in crate::ui) grid_revision: Value<u64>,
     pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
+    /// The context menu, created on first use.
+    context_menu: OnceCell<gtk::PopoverMenu>,
+    /// Builds the menu for selected rows, whose commands belong to the canvas's owner.
+    pub(in crate::ui) row_menu: RefCell<Option<Box<dyn Fn() -> gio::MenuModel>>>,
 }
 
 #[glib::object_subclass]
@@ -176,6 +181,9 @@ impl ObjectImpl for Canvas {
         if let Some(editor) = self.editor.take() {
             editor.clip.unparent();
         }
+        if let Some(menu) = self.context_menu.get() {
+            menu.unparent();
+        }
     }
 }
 
@@ -260,6 +268,9 @@ impl WidgetImpl for Canvas {
                 .set_value(top * f64::from(height_px) / f64::from(previous));
         }
         self.sync_accessibility();
+        if let Some(menu) = self.context_menu.get() {
+            menu.present();
+        }
 
         if let Some(editor) = &*self.editor.borrow() {
             let position = self.grid().borrow().position(editor.cell);
@@ -321,14 +332,39 @@ impl Canvas {
         self.notify_grid_changed();
         self.navigation
             .replace(accessibility::Navigation::new(&self.grid().borrow()));
+        self.apply_selection_mode();
         self.update_grid_accessibility();
+    }
+
+    /// Whether the grid selects whole rows, as the library does, rather than cells to edit.
+    pub(in crate::ui) fn selects_rows(&self) -> bool {
+        self.grid().borrow().selects_rows()
+    }
+
+    /// Enable the commands that apply to the grid's kind of selection.
+    fn apply_selection_mode(&self) {
+        let rows = self.selects_rows();
+        let obj = self.obj();
+        obj.action_set_enabled("grid.edit", !rows);
+        for name in bulk::command_names() {
+            obj.action_set_enabled(&format!("grid.{name}"), bulk::available(name, rows));
+        }
+        obj.update_property(&[Property::Label(if rows { "File list" } else { "Tag grid" })]);
     }
 
     fn update_grid_accessibility(&self) {
         let grid = self.grid().borrow();
+        let help = if grid.selects_rows() {
+            "Use arrow keys to move between rows, Shift to extend the selection, Ctrl to move \
+             without selecting and Ctrl+Space to add or remove a row."
+        } else {
+            "Use arrow keys to move and Shift with arrows to extend the selection. Type or press \
+             F2 to edit."
+        };
         self.obj().update_property(&[Property::Description(&format!(
-            "{} rows, {} columns. Use arrow keys to move and Shift with arrows to extend the selection. Type or press F2 to edit.",
-            grid.rows(), grid.columns()
+            "{} rows, {} columns. {help}",
+            grid.rows(),
+            grid.columns()
         ))]);
         self.obj().update_relation(&[
             Relation::RowCount(row_number(grid.rows())),
@@ -499,6 +535,10 @@ impl Canvas {
         snapshot.push_clip(&rect(0, height, area.width, area.body_height));
         for row in rows.clone() {
             let y = row_y(height, row, top);
+            // A selected file is marked across its row number too.
+            if grid.selects_rows() && grid.is_selected(Position { row, column: 0 }) {
+                snapshot.append_color(&palette.selection, &rect(0, y, GUTTER, height));
+            }
             label(
                 snapshot,
                 &layout,
@@ -534,7 +574,15 @@ impl Canvas {
             area.body_width + 1,
             area.body_height + 1,
         ));
-        let mut cursor = grid.cursor().map(|cursor| self.cell_bounds(cursor));
+        let mut cursor = grid.cursor().map(|cursor| {
+            if grid.selects_rows() {
+                // The focus belongs to the whole file, so it outlines the row.
+                let (_, y, _) = self.cell_bounds(cursor);
+                (GUTTER, y, area.body_width)
+            } else {
+                self.cell_bounds(cursor)
+            }
+        });
         if let Some(editor) = &*self.editor.borrow()
             && let Some(position) = grid.position(editor.cell)
         {
@@ -608,6 +656,9 @@ impl Canvas {
     fn select_hit(&self, x: i32, y: i32, how: Select) -> bool {
         let column = self.hit_column(x).map(|(column, _, _)| column);
         let row = self.hit_row(y);
+        if self.selects_rows() {
+            return self.select_row_hit(row, column, y, how);
+        }
         let mut grid = self.grid_mut();
         let cursor = grid.cursor().unwrap_or_default();
         match (row, column) {
@@ -618,6 +669,28 @@ impl Canvas {
             _ => return false,
         }
         row.is_some() && column.is_some()
+    }
+
+    /// Select the file at a press anywhere in its row, including the row number and the space
+    /// after the last column. A plain press below the last row clears the selection.
+    fn select_row_hit(&self, row: Option<u32>, column: Option<usize>, y: i32, how: Select) -> bool {
+        if y < self.row_height() {
+            return false;
+        }
+        let mut grid = self.grid_mut();
+        let Some(cursor) = grid.cursor() else {
+            return false;
+        };
+        if let Some(row) = row {
+            let column = column.unwrap_or(cursor.column);
+            grid.select(Position { row, column }, how);
+            true
+        } else {
+            if matches!(how, Select::Replace) {
+                grid.select_none();
+            }
+            false
+        }
     }
 
     fn offsets(&self) -> (i32, i32) {
@@ -759,4 +832,4 @@ fn label(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

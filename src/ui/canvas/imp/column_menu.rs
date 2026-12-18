@@ -4,10 +4,7 @@ use std::{
 };
 
 use gtk::{glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::{
-    folder::Records,
-    grid::{FieldId, Grid},
-};
+use slop_media_organizer::grid::{FieldId, Grid};
 
 use crate::ui::column_settings::Layout;
 
@@ -71,7 +68,7 @@ impl Canvas {
     pub(in crate::ui) fn configure_column_settings(&self, path: PathBuf) {
         assert!(self.column_controls.path.set(path).is_ok());
         let mut grid = self.grid_mut();
-        if grid.source::<Records>().is_some() {
+        if grid.file_columns() {
             self.load_column_layout(&mut grid);
         }
         drop(grid);
@@ -97,12 +94,14 @@ impl Canvas {
         }
     }
 
+    /// Carry the column layout and sort over to a grid replacing one of the same kind.
     pub(super) fn prepare_column_layout(&self, next: &mut Grid, current: &Grid) {
-        if next.source::<Records>().is_some() && current.source::<Records>().is_some() {
+        if next.file_columns() && current.file_columns() {
             next.set_column_layout(current.column_layout());
+            next.set_sorting(current.sorting());
         } else {
             self.widths.borrow_mut().clear();
-            if next.source::<Records>().is_some() {
+            if next.file_columns() {
                 self.load_column_layout(next);
             }
         }
@@ -136,7 +135,7 @@ impl Canvas {
 
     pub(super) fn schedule_column_save(&self) {
         let controls = &self.column_controls;
-        if controls.path.get().is_none() || self.grid().borrow().source::<Records>().is_none() {
+        if controls.path.get().is_none() || !self.grid().borrow().file_columns() {
             return;
         }
         controls.dirty.set(true);
@@ -162,7 +161,7 @@ impl Canvas {
             .get()
             .expect("dirty layout has a settings path");
         let grid = self.grid().borrow();
-        if grid.source::<Records>().is_some() {
+        if grid.file_columns() {
             match Layout::save(&grid, &self.widths.borrow(), path) {
                 Ok(()) => {
                     controls.dirty.set(false);

@@ -587,3 +587,223 @@ fn loads_one_million_tag_values() {
         assert_eq!(entry.content, content);
     }
 }
+
+#[test]
+fn reread_commits_new_values_and_marks_vanished_files_missing() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let kept = music.join("kept.flac");
+    let gone = music.join("gone.flac");
+    let control = music.join("control.flac");
+    for path in [&kept, &gone, &control] {
+        fixture("tone.flac", path);
+    }
+    let mut store = Store::open_in_memory().unwrap();
+    let root = store.add_root(&music).unwrap();
+    run_refresh(&mut store, std::slice::from_ref(&root));
+    let entries = store.entries().unwrap();
+    let id = |name: &str| {
+        entries
+            .iter()
+            .find(|entry| entry.path == Path::new(name))
+            .unwrap()
+            .id
+    };
+
+    let title = vec!["Saved".to_owned()];
+    tags::write(&kept, &Fields::from([(Field::Title, title.clone())])).unwrap();
+    tags::write(&control, &Fields::from([(Field::Title, title.clone())])).unwrap();
+    fs::remove_file(&gone).unwrap();
+    let mut events = Vec::new();
+    let missing = reread(
+        &mut store,
+        vec![(id("kept.flac"), kept.clone()), (id("gone.flac"), gone)],
+        threads(),
+        &AtomicBool::new(false),
+        |event| {
+            events.push(event);
+            true
+        },
+    )
+    .unwrap();
+    assert_eq!(missing, [id("gone.flac")]);
+    let [Event::Read(batch)] = &events[..] else {
+        panic!("expected one read batch, got {events:?}");
+    };
+    assert_eq!(batch.len(), 1);
+    assert_eq!(batch[0].0, id("kept.flac"));
+
+    let after = store.entries().unwrap();
+    let find = |name: &str| after.iter().find(|entry| entry.id == id(name)).unwrap();
+    let Content::Readable(info) = &find("kept.flac").content else {
+        panic!("reread file is readable");
+    };
+    assert_eq!(info.fields[&Field::Title], title);
+    assert_eq!(find("kept.flac").stamp, Some(Stamp::of(&kept).unwrap()));
+    assert!(find("gone.flac").missing);
+    assert_eq!(find("gone.flac").content, entries[1].content);
+    // A file that was not reread keeps its indexed values, even though it changed on disk.
+    let original = entries.iter().find(|entry| entry.id == id("control.flac"));
+    assert_eq!(Some(find("control.flac")), original);
+}
+
+fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> Entry {
+    Entry {
+        id: FileId(id),
+        root,
+        path: path.into(),
+        stamp: None,
+        content,
+        missing,
+    }
+}
+
+#[test]
+fn files_show_index_states_and_values() {
+    use std::rc::Rc;
+
+    use crate::{
+        folder::{COLUMNS, Column},
+        grid::{FieldId, RecordId, Source},
+    };
+
+    let music = Root {
+        id: RootId(1),
+        path: "/media/Music".into(),
+    };
+    let other = Root {
+        id: RootId(2),
+        path: "/".into(),
+    };
+    let entries = [
+        entry(
+            1,
+            music.id,
+            "Artist/Album/01.flac",
+            readable(Fields::from([(
+                Field::Artist,
+                vec!["A".into(), "B\0C".into()],
+            )])),
+            false,
+        ),
+        entry(2, music.id, "Artist/Album/02.flac", Content::Unread, false),
+        entry(
+            3,
+            music.id,
+            "Artist/03.flac",
+            Content::Unreadable("Bad".into()),
+            false,
+        ),
+        entry(4, music.id, "04.flac", readable(Fields::new()), true),
+        entry(5, other.id, "Album 10/x.mp3", Content::Unread, false),
+        entry(6, other.id, "Album 9/y.mp3", Content::Unread, false),
+    ];
+    let field = |column| FieldId(COLUMNS.iter().position(|&c| c == column).unwrap());
+    let roots = [music.clone(), other.clone()];
+    let files = Files::new(&roots, entries.iter().cloned().map(Rc::new));
+    let text = |record, column| files.text(RecordId(record), field(column)).into_owned();
+    assert_eq!(files.records(), 6);
+    assert_eq!(text(0, Column::FileName), "01.flac");
+    assert_eq!(text(0, Column::Folder), "Music/Artist/Album");
+    assert_eq!(text(0, Column::Tag(Field::Artist)), "A; B\u{2400}C");
+    assert_eq!(text(0, Column::Format), "FLAC");
+    assert_eq!(text(0, Column::Bitrate), "999 kbps");
+    assert_eq!(text(0, Column::Status), "");
+    assert_eq!(text(1, Column::Status), "Not read yet");
+    assert_eq!(text(2, Column::Status), "Bad");
+    assert_eq!(text(3, Column::Status), "Missing");
+    assert_eq!(
+        text(3, Column::Format),
+        "FLAC",
+        "a missing file keeps its values"
+    );
+    assert_eq!(text(3, Column::Folder), "Music");
+    assert_eq!(text(4, Column::Folder), "/Album 10");
+    assert_eq!(files.path(RecordId(4)), Path::new("/Album 10/x.mp3"));
+    assert_eq!(files.record(FileId(3)), Some(RecordId(2)));
+    assert!(files.file_columns());
+    assert!(!files.editable(crate::grid::CellId {
+        record: RecordId(0),
+        field: field(Column::Tag(Field::Title)),
+    }));
+
+    let mut files = files;
+    let mut changed = entries[1].clone();
+    changed.missing = true;
+    assert!(files.replace(Rc::new(changed)));
+    assert_eq!(files.text(RecordId(1), field(Column::Status)), "Missing");
+    assert!(!files.replace(Rc::new(entry(
+        9,
+        music.id,
+        "new.flac",
+        Content::Unread,
+        false
+    ))));
+    let added = files.push(Rc::new(entry(
+        9,
+        music.id,
+        "new.flac",
+        Content::Unread,
+        false,
+    )));
+    assert_eq!((added, files.records()), (RecordId(6), 7));
+}
+
+#[test]
+fn scopes_and_folders_follow_paths_per_library_folder() {
+    let music = Root {
+        id: RootId(1),
+        path: "/media/Music".into(),
+    };
+    let other = Root {
+        id: RootId(2),
+        path: "/".into(),
+    };
+    let entries = [
+        entry(1, music.id, "Artist/Album/01.flac", Content::Unread, false),
+        entry(2, music.id, "Artist/03.flac", Content::Unread, true),
+        entry(3, music.id, "04.flac", Content::Unread, false),
+        entry(4, other.id, "Album 10/x.mp3", Content::Unread, false),
+        entry(5, other.id, "Album 9/y.mp3", Content::Unread, false),
+    ];
+    let roots = [music, other];
+    let tree = folders(&roots, &entries);
+    let names = |folders: &[Folder]| {
+        folders
+            .iter()
+            .map(|folder| folder.name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&tree), ["Music", "/"]);
+    assert_eq!(names(&tree[0].children), ["Artist"]);
+    assert_eq!(tree[0].children[0].path, Path::new("Artist"));
+    assert_eq!(names(&tree[0].children[0].children), ["Album"]);
+    assert_eq!(
+        tree[0].children[0].children[0].path,
+        Path::new("Artist/Album")
+    );
+    assert_eq!(names(&tree[1].children), ["Album 9", "Album 10"]);
+    assert_eq!(tree[1].children[0].children, []);
+
+    let shown = |scope: &Scope| {
+        entries
+            .iter()
+            .filter(|entry| scope.contains(entry))
+            .map(|entry| entry.id.0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&Scope::All), [1, 2, 3, 4, 5]);
+    let folder = |path: &str, subfolders| Scope::Folder {
+        root: roots[0].id,
+        path: path.into(),
+        subfolders,
+    };
+    assert_eq!(shown(&folder("", true)), [1, 2, 3]);
+    assert_eq!(shown(&folder("", false)), [3]);
+    assert_eq!(shown(&folder("Artist", true)), [1, 2]);
+    assert_eq!(shown(&folder("Artist", false)), [2]);
+    assert_eq!(shown(&folder("Artist/Album", false)), [1]);
+    // A folder name that only shares a prefix is a different folder.
+    assert_eq!(shown(&folder("Art", true)), []);
+}

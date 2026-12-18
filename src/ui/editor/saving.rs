@@ -1,6 +1,7 @@
 //! Snapshot pending cells on GTK's thread. Only owned file jobs cross to the worker.
 
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, HashMap},
     fmt::Write,
     path::PathBuf,
@@ -15,7 +16,7 @@ use slop_media_organizer::{
     tags::{Fields, Metadata, save::Change},
 };
 
-use super::{Browser, DELIVERY_INTERVAL, count};
+use super::{DELIVERY_INTERVAL, Editor, count};
 
 const BATCH_SIZE: usize = 128;
 
@@ -37,7 +38,24 @@ pub(super) struct Job {
     change: Change,
 }
 
-impl Browser {
+/// What Undo Save would restore: the inverse of the session's last save, less what has been
+/// undone. The library and each editor share it, so closing an editor keeps it.
+#[derive(Clone, Default)]
+pub(in crate::ui) struct UndoHistory(Rc<RefCell<Vec<Job>>>);
+
+impl UndoHistory {
+    /// Whether there is a save to undo.
+    pub(in crate::ui) fn is_empty(&self) -> bool {
+        self.0.borrow().is_empty()
+    }
+
+    /// The files whose earlier values Undo Save would restore.
+    pub(in crate::ui) fn paths(&self) -> Vec<PathBuf> {
+        self.0.borrow().iter().map(|job| job.path.clone()).collect()
+    }
+}
+
+impl Editor {
     pub(in crate::ui) fn install_save_actions(
         self: &Rc<Self>,
         window: &gtk::Window,
@@ -46,8 +64,8 @@ impl Browser {
         let actions = gio::SimpleActionGroup::new();
         for (name, label, undo) in [("save", "Save", false), ("undo", "Undo Save", true)] {
             let action = gio::SimpleAction::new(name, None);
-            let browser = Rc::clone(self);
-            action.connect_activate(move |_, _| browser.start_save(undo));
+            let editor = Rc::clone(self);
+            action.connect_activate(move |_, _| editor.start_save(undo));
             actions.add_action(&action);
             header.pack_end(
                 &gtk::Button::builder()
@@ -57,22 +75,24 @@ impl Browser {
             );
         }
         window.insert_action_group("batch", Some(&actions));
-        let browser = Rc::clone(self);
+        let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
-            if browser.state.borrow().saving {
-                browser
+            if editor.state.borrow().saving {
+                editor
                     .status
                     .set_text("Wait for the current batch to finish before closing");
                 return glib::Propagation::Stop;
             }
-            browser.canvas.commit_edit();
-            if browser.canvas.pending_edits() == 0 {
+            editor.canvas.commit_edit();
+            if editor.canvas.pending_edits() == 0 {
+                editor.closing();
                 return glib::Propagation::Proceed;
             }
-            let browser = Rc::clone(&browser);
+            let editor = Rc::clone(&editor);
             let window = window.clone();
             glib::spawn_future_local(async move {
-                if browser.confirm_discard().await {
+                if editor.confirm_discard().await {
+                    editor.closing();
                     window.destroy();
                 }
             });
@@ -103,10 +123,10 @@ impl Browser {
         })
     }
 
-    // Reopening a folder can change record numbers. Never apply an old result to a new row.
+    // Another editor can have other record numbers. Never apply an old result to a new row.
     fn undo_jobs(&self) -> Vec<Job> {
-        let mut state = self.state.borrow_mut();
-        if state.undo.is_empty() {
+        let mut undo = self.undo.0.borrow_mut();
+        if undo.is_empty() {
             return Vec::new();
         }
         self.canvas.with_grid(|grid| {
@@ -115,8 +135,7 @@ impl Browser {
             };
             let total = records.progress().total;
             let listed = |job: &Job| job.record.0 < total && records.path(job.record) == job.path;
-            let mut missing: HashMap<_, _> = state
-                .undo
+            let mut missing: HashMap<_, _> = undo
                 .iter_mut()
                 .filter(|job| !listed(job))
                 .map(|job| (&job.path, &mut job.record))
@@ -130,11 +149,10 @@ impl Browser {
                     *slot = record;
                 }
             }
-            let (ready, retry) = state
-                .undo
+            let (ready, retry) = undo
                 .drain(..)
                 .partition(|job| listed(job) && records.metadata(job.record).is_some());
-            state.undo = retry;
+            *undo = retry;
             ready
         })
     }
@@ -144,8 +162,7 @@ impl Browser {
             return;
         }
         if self.state.borrow().loading.is_some() {
-            self.status
-                .set_text("Wait for the folder to finish loading");
+            self.status.set_text("Wait for the files to finish loading");
             return;
         }
         self.canvas.commit_edit();
@@ -163,16 +180,17 @@ impl Browser {
             }
             self.status.set_text(if !undo {
                 "No pending edits"
-            } else if self.state.borrow().undo.is_empty() {
+            } else if self.undo.0.borrow().is_empty() {
                 "No save to undo"
             } else {
-                "Undo failed. Reopen the folder containing the missing or unreadable files"
+                "The files from the last save are not open here or could not be read. \
+                 Close the editor and choose Undo Last Save in the library"
             });
             return;
         }
         self.state.borrow_mut().saving = true;
         content.set_sensitive(false);
-        let browser = Rc::clone(self);
+        let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
             let rewrites = jobs.iter().filter(|job| job.change.rewrites_id3()).count();
             if rewrites > 0 {
@@ -189,35 +207,29 @@ impl Browser {
                     .default_button(0)
                     .cancel_button(0)
                     .build();
-                if dialog.choose_future(browser.window().as_ref()).await != Ok(1) {
-                    let mut state = browser.state.borrow_mut();
+                if dialog.choose_future(editor.window().as_ref()).await != Ok(1) {
                     if undo {
-                        state.undo.extend(jobs);
+                        editor.undo.0.borrow_mut().extend(jobs);
                     }
-                    state.saving = false;
-                    drop(state);
-                    browser.status.set_text(if undo {
+                    editor.state.borrow_mut().saving = false;
+                    editor.status.set_text(if undo {
                         "Undo Save cancelled"
                     } else {
                         "Save cancelled"
                     });
                     content.set_sensitive(true);
-                    browser.canvas.grab_focus();
+                    editor.canvas.grab_focus();
                     return;
                 }
             }
-            browser.run_batch(jobs, undo).await;
+            editor.run_batch(jobs, undo).await;
             content.set_sensitive(true);
-            browser.canvas.grab_focus();
+            editor.canvas.grab_focus();
         });
     }
 
     async fn run_batch(&self, jobs: Vec<Job>, undo: bool) {
-        let missing = if undo {
-            self.state.borrow().undo.len()
-        } else {
-            0
-        };
+        let missing = if undo { self.undo.0.borrow().len() } else { 0 };
         let total = jobs.len() + missing;
         let (sender, receiver) = mpsc::sync_channel(BATCH_SIZE);
         let worker = gio::spawn_blocking(move || write_jobs(jobs, undo, &sender));
@@ -281,15 +293,12 @@ impl Browser {
             self.canvas.with_grid(Grid::finish_save);
         }
         let succeeded = done - failed;
-        {
-            let mut state = self.state.borrow_mut();
-            if undo {
-                state.undo.extend(next);
-            } else if wrote {
-                state.undo = next;
-            }
-            state.saving = false;
+        if undo {
+            self.undo.0.borrow_mut().extend(next);
+        } else if wrote {
+            *self.undo.0.borrow_mut() = next;
         }
+        self.state.borrow_mut().saving = false;
         let mut summary = format!("{success} {succeeded} of {total} · {failed} failed");
         append_limits(&mut summary, missing, unrecoverable, interrupted);
         self.status.set_text(&summary);
@@ -298,18 +307,17 @@ impl Browser {
 
 fn append_limits(summary: &mut String, missing: usize, unrecoverable: usize, interrupted: bool) {
     if missing > 0 {
-        let files = super::count(
-            missing,
-            "missing or unreadable file",
-            "missing or unreadable files",
+        let files = count(missing, "file is", "files are");
+        let _ = write!(
+            summary,
+            " · {files} not open here or could not be read. Use Undo Last Save in the library"
         );
-        let _ = write!(summary, " · Reopen the folder for {files}");
     }
     if unrecoverable > 0 {
         let _ = write!(summary, " · {unrecoverable} cannot be undone");
     }
     if interrupted {
-        summary.push_str(" · Worker stopped early. Reopen the folder to check files");
+        summary.push_str(" · Worker stopped early. Reopen the files to check them");
     }
 }
 

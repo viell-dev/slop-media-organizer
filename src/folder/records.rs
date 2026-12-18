@@ -282,19 +282,7 @@ impl Source for Records {
     }
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
-        let title = match COLUMNS[field.0] {
-            Column::FileName => "File name",
-            Column::Tag(field) => tag_title(field),
-            Column::Format => "Format",
-            Column::Duration => "Duration",
-            Column::Bitrate => "Bitrate",
-            Column::SampleRate => "Sample rate",
-            Column::Channels => "Channels",
-            Column::Size => "Size",
-            Column::Folder => "Folder",
-            Column::Status => "Status",
-        };
-        title.into()
+        column_title(COLUMNS[field.0]).into()
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
@@ -349,6 +337,10 @@ impl Source for Records {
         !self.tag_field(field)
     }
 
+    fn file_columns(&self) -> bool {
+        true
+    }
+
     fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
         let Column::Tag(field) = COLUMNS[cell.field.0] else {
             return None;
@@ -380,7 +372,23 @@ impl Source for Records {
     }
 }
 
-fn tag_title(field: Field) -> &'static str {
+/// The heading of a file column.
+pub(crate) const fn column_title(column: Column) -> &'static str {
+    match column {
+        Column::FileName => "File name",
+        Column::Tag(field) => tag_title(field),
+        Column::Format => "Format",
+        Column::Duration => "Duration",
+        Column::Bitrate => "Bitrate",
+        Column::SampleRate => "Sample rate",
+        Column::Channels => "Channels",
+        Column::Size => "Size",
+        Column::Folder => "Folder",
+        Column::Status => "Status",
+    }
+}
+
+const fn tag_title(field: Field) -> &'static str {
     match field {
         Field::Title => "Title",
         Field::Artist => "Artist",
@@ -443,7 +451,7 @@ pub(crate) fn format_name(format: FileType) -> Cow<'static, str> {
 }
 
 /// Format a duration as whole minutes and seconds, so that natural sorting orders it by length.
-pub(super) fn duration(duration: Duration) -> String {
+pub(crate) fn duration(duration: Duration) -> String {
     if duration.is_zero() {
         return String::new();
     }
@@ -453,7 +461,7 @@ pub(super) fn duration(duration: Duration) -> String {
 
 /// Format a size in decimal megabytes with one decimal place, so that natural sorting orders it
 /// by size.
-pub(super) fn megabytes(bytes: u64) -> String {
+pub(crate) fn megabytes(bytes: u64) -> String {
     let tenths = bytes.saturating_add(50_000) / 100_000;
     format!("{}.{} MB", tenths / 10, tenths % 10)
 }

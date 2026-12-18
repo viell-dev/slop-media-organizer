@@ -16,6 +16,9 @@ impl Canvas {
             glib::Propagation::Proceed,
             move |keys, key, _, modifiers| {
                 let imp = canvas.imp();
+                if imp.selects_rows() {
+                    return imp.handle_row_key(key, modifiers);
+                }
                 match imp.handle_grid_key(key, modifiers) {
                     glib::Propagation::Proceed if starts_text(key, modifiers) => {
                         imp.type_into_cell(keys)
@@ -27,6 +30,7 @@ impl Canvas {
         self.obj().add_controller(keys);
         self.install_pointer();
         self.install_headings();
+        self.install_context_menu();
     }
 
     pub(super) fn handle_grid_key(
@@ -50,9 +54,11 @@ impl Canvas {
         if ctrl && tab.is_some() {
             return Proceed;
         }
-        let page =
-            u32::try_from(((self.obj().height() - self.row_height()) / self.row_height()).max(1))
-                .expect("page size is positive");
+        if opens_menu(key, modifiers) {
+            self.popup_menu_at_cursor();
+            return Stop;
+        }
+        let page = self.page_rows();
         let movement = match (key, tab) {
             (_, Some(tab)) => tab,
             (Key::Up, _) if ctrl => Move::Top,
@@ -106,13 +112,88 @@ impl Canvas {
         Stop
     }
 
+    /// Keys for a grid of whole rows: the rows of a list, where only the selection changes.
+    ///
+    /// Tab leaves the grid and typing does nothing, as nothing here is edited.
+    pub(super) fn handle_row_key(
+        &self,
+        key: gdk::Key,
+        modifiers: gdk::ModifierType,
+    ) -> glib::Propagation {
+        use gdk::{Key, ModifierType as Mod};
+        use glib::Propagation::{Proceed, Stop};
+
+        let Some(cursor) = self.grid().borrow().cursor() else {
+            return Proceed;
+        };
+        if modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK) {
+            return Proceed;
+        }
+        if opens_menu(key, modifiers) {
+            self.popup_menu_at_cursor();
+            return Stop;
+        }
+        let ctrl = modifiers.contains(Mod::CONTROL_MASK);
+        let shift = modifiers.contains(Mod::SHIFT_MASK);
+        let movement = match key {
+            Key::Up | Key::KP_Up => Move::Up,
+            Key::Down | Key::KP_Down => Move::Down,
+            Key::Page_Up | Key::KP_Page_Up => Move::PageUp(self.page_rows()),
+            Key::Page_Down | Key::KP_Page_Down => Move::PageDown(self.page_rows()),
+            Key::Home | Key::KP_Home => Move::Top,
+            Key::End | Key::KP_End => Move::Bottom,
+            Key::Left | Key::KP_Left => Move::Left,
+            Key::Right | Key::KP_Right => Move::Right,
+            Key::space | Key::KP_Space => {
+                let how = if ctrl {
+                    Select::Add
+                } else if shift {
+                    Select::Extend
+                } else {
+                    Select::Replace
+                };
+                self.grid_mut().select(cursor, how);
+                return Stop;
+            }
+            key if ctrl && shift && key.to_lower() == Key::a => {
+                self.grid_mut().select_none();
+                return Stop;
+            }
+            Key::Escape if self.cancel_heading_drag() => return Stop,
+            _ => return Proceed,
+        };
+        if ctrl && !shift {
+            self.grid_mut().move_focus(movement);
+            self.reveal_cursor();
+        } else {
+            self.navigate(
+                movement,
+                if shift {
+                    Select::Extend
+                } else {
+                    Select::Replace
+                },
+            );
+        }
+        Stop
+    }
+
+    /// The number of whole rows in view, for Page Up and Page Down.
+    fn page_rows(&self) -> u32 {
+        u32::try_from(((self.obj().height() - self.row_height()) / self.row_height()).max(1))
+            .expect("page size is positive")
+    }
+
     fn navigate(&self, movement: Move, how: Select) {
         self.grid_mut().navigate(movement, how);
         self.reveal_cursor();
     }
 
-    /// Edit the text of the cell at the cursor.
+    /// Edit the text of the cell at the cursor. Rows are never edited in place.
     pub(super) fn start_edit(&self) {
+        if self.selects_rows() {
+            return;
+        }
         if let Some(entry) = self.open_editor(true) {
             entry.select_region(0, -1);
         }
@@ -315,6 +396,9 @@ impl Canvas {
         y: i32,
         keyboard: bool,
     ) -> Option<(String, gdk::Rectangle)> {
+        if self.selects_rows() {
+            return self.row_tip_at(x, y, keyboard);
+        }
         let grid = self.grid().borrow();
         let height = self.row_height();
         let position = if keyboard {
@@ -347,6 +431,35 @@ impl Canvas {
         };
         let (left, top, width) = self.cell_bounds(position);
         Some((text, gdk::Rectangle::new(left, top, width, height)))
+    }
+
+    /// Nothing in a row grid is editable, so its tips show headings and clipped text in full.
+    fn row_tip_at(&self, x: i32, y: i32, keyboard: bool) -> Option<(String, gdk::Rectangle)> {
+        let grid = self.grid().borrow();
+        let height = self.row_height();
+        let position = if keyboard {
+            grid.cursor()?
+        } else {
+            let (column, left, width) = self.hit_column(x)?;
+            if y < height {
+                let title = super::column_heading(&grid, column).into_owned();
+                return Some((title, gdk::Rectangle::new(left, 0, width, height)));
+            }
+            Position {
+                row: self.hit_row(y)?,
+                column,
+            }
+        };
+        let text = grid.text(position);
+        let (left, top, width) = self.cell_bounds(position);
+        let layout = self.text_layout();
+        layout.set_text(&text);
+        (layout.pixel_size().0 > width - 2 * super::PADDING).then(|| {
+            (
+                text.into_owned(),
+                gdk::Rectangle::new(left, top, width, height),
+            )
+        })
     }
 
     fn install_pointer(&self) {
@@ -398,6 +511,13 @@ impl Canvas {
             self.start_edit();
         }
     }
+}
+
+/// Whether a key opens the context menu: the Menu key or Shift+F10.
+fn opens_menu(key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
+    let modifiers = modifiers & gtk::accelerator_get_default_mod_mask();
+    key == gdk::Key::Menu && modifiers.is_empty()
+        || key == gdk::Key::F10 && modifiers == gdk::ModifierType::SHIFT_MASK
 }
 
 /// Whether a key press in the grid begins text that replaces the cell's value.
