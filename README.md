@@ -74,7 +74,8 @@ and showing columns and refreshes keep the same files selected. Choosing another
 keeps the selected files it lists and drops the rest, so the selection never includes
 files you cannot see. Typing does not edit anything in the library, and Enter and
 double-click do nothing yet. Headings and the **Columns** commands in the menu work as
-in the editor, described below. The library remembers its own column layout.
+in the editor, described below. The library's **Manage Columns** explains that you
+can change tags through **Edit Tags…**. The library remembers its own column layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…** and

@@ -215,7 +215,9 @@ impl Canvas {
                 let Some(r) = index else {
                     cell.update_property(&[
                         Property::Label(&column_heading(&grid, column)),
-                        Property::ReadOnly(grid.read_only_field(grid.field(column))),
+                        Property::ReadOnly(
+                            grid.selects_rows() || grid.read_only_field(grid.field(column)),
+                        ),
                     ]);
                     continue;
                 };
