@@ -11,18 +11,20 @@ use slop_media_organizer::{
 use super::*;
 use crate::ui::{
     View,
-    canvas::{DEFAULT_WIDTH, input},
+    canvas::{DEFAULT_WIDTH, assert_label, input},
     editor::tests::{button, respond},
     wait_for,
 };
 
 mod custom;
+mod long_list;
 
 /// Index a folder, select files with the pointer and keyboard, sort and rearrange columns, edit
 /// the selection in the editor and return, find missing files, restart on a new folder, start
 /// again, add a folder under an open editor and remove the music folder. On the way, see the
 /// library row above the folders, and reach the missing and unreadable files through the list
-/// of problem files. Then define, use and remove a custom tag in a library of its own.
+/// of problem files. Then show a long list of problem files, and define, use and remove a custom
+/// tag, each in a library of its own.
 pub(in crate::ui) fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -109,6 +111,7 @@ pub(in crate::ui) fn round_trip() {
     remove_folder(&library, &music, &paths.database);
     window.close();
     wait_for(|| !window.is_visible());
+    long_list::show_far_file(&app);
     custom::round_trip(&app);
 }
 
@@ -399,6 +402,12 @@ fn library_rows(library: &Library) {
     assert!(navigation.show(&libraries, &[], &[]));
     assert_eq!(navigation.target(), Some(my_library.clone()), "its library");
     assert_eq!(navigation.rows(), rows(&[(0, "My Library")]));
+    assert!(!library.show_folders());
+    assert_eq!(
+        navigation.rows(),
+        rows(&[(0, "My Library"), (1, "Music")]),
+        "the first folder of a library shows"
+    );
 
     // A collapsed library stays collapsed, and its folders return below it once expanded.
     navigation.set_expanded(0, false);
@@ -414,6 +423,12 @@ fn library_rows(library: &Library) {
     wait_for(|| library.summary.text() == "Other · 1 file");
     assert!(navigation.select(&my_library));
     wait_for(|| library.summary.text() == "My Library · 5 files");
+
+    // So do expanded folders, also where nothing in them is selected.
+    let expanded = rows(&[(0, "My Library"), (1, "Music"), (2, "Album"), (2, "Other")]);
+    assert_eq!(navigation.rows(), expanded);
+    assert!(!library.show_folders());
+    assert_eq!(navigation.rows(), expanded);
 }
 
 /// A scope with more files than the list can show lists none of them and says why, so no command
@@ -494,7 +509,7 @@ fn missing_files(library: &Library, music: &Path) {
     wait_for(|| status(library) == "My Library: 5 files · 1 missing · 1 could not be read");
     assert_eq!(title_of(library, "d.flac"), "Delta");
     assert_eq!(text(library, "d.flac", Column::Status), MISSING);
-    assert_eq!(text(library, "broken.mp3", Column::Status), UNSUPPORTED);
+    assert_eq!(text(library, "broken.mp3", Column::Status), UNRECOGNIZED);
     assert_eq!(
         detail(library, "broken.mp3", Column::Status).as_deref(),
         Some(UNKNOWN_FORMAT),
@@ -510,7 +525,7 @@ fn missing_files(library: &Library, music: &Path) {
 }
 
 const MISSING: &str = "Missing: the last refresh did not find it";
-const UNSUPPORTED: &str = "Unsupported audio format";
+const UNRECOGNIZED: &str = "Not a recognized audio file";
 const UNKNOWN_FORMAT: &str =
     "Cannot read audio metadata: no format could be determined from the provided file";
 
@@ -539,12 +554,11 @@ fn problem_files(library: &Library) {
     control.emit_clicked();
     let (window, list, show) = problems_window();
     assert!(window.is_modal());
-    for property in [
-        gtk::AccessibleProperty::Label,
-        gtk::AccessibleProperty::Description,
-    ] {
-        assert!(gtk::test_accessible_has_property(&list, property));
-    }
+    assert_label(&list, "Problem files");
+    assert!(gtk::test_accessible_has_property(
+        &list,
+        gtk::AccessibleProperty::Description
+    ));
     let cells = |column: usize| -> Vec<String> {
         list.read_grid(|grid| {
             let cells = (0..grid.rows()).map(|row| grid.text(Position { row, column }));
@@ -555,7 +569,7 @@ fn problem_files(library: &Library) {
         list.read_grid(|grid| (0..grid.columns())
             .map(|column| grid.title(grid.field(column)).into_owned())
             .collect::<Vec<_>>()),
-        ["File Name", "Folder", "Reason"]
+        ["File name", "Folder", "Reason"]
     );
     let names = cells(0);
     let missing = u32::try_from(names.iter().position(|name| name == "d.flac").unwrap()).unwrap();
@@ -564,8 +578,8 @@ fn problem_files(library: &Library) {
     assert_eq!(cells(1)[missing as usize], "Music/Other");
     assert_eq!(cells(1)[broken as usize], "Music");
     assert_eq!(cells(2)[missing as usize], MISSING);
-    assert_eq!(cells(2)[broken as usize], UNSUPPORTED);
-    wait_for(|| list.width() > 3 * DEFAULT_WIDTH);
+    assert_eq!(cells(2)[broken as usize], UNRECOGNIZED);
+    wait_for(|| input::text_in_view(&list, missing, 2));
     assert_eq!(
         input::tip(&list, broken, 2).as_deref(),
         Some(UNKNOWN_FORMAT),
@@ -604,7 +618,9 @@ fn show_in_library(library: &Library, my_library: index::LibraryId, missing: u32
         gdk::Key::a,
         gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK
     ));
-    wait_for(|| !show.is_sensitive());
+    wait_for(|| !show.is_sensitive() && list.has_focus());
+    assert!(window_key(&window, gdk::Key::Return));
+    assert!(window.is_visible(), "Enter has nothing to show either");
     list.activate_action("grid.select-all", None).unwrap();
     wait_for(|| show.is_sensitive());
     show.emit_clicked();

@@ -2,7 +2,9 @@ mod imp;
 
 pub(super) use imp::MENUS;
 #[cfg(test)]
-pub(super) use imp::tests::{assert_column_states, column_list, input, manage_columns_dialog};
+pub(super) use imp::tests::{
+    assert_column_states, assert_label, column_list, input, manage_columns_dialog,
+};
 
 use gtk::{
     glib,
@@ -68,6 +70,16 @@ impl Canvas {
         apply: impl Fn(&mut Grid, &Custom) -> Option<Vec<Option<FieldId>>> + 'static,
     ) {
         self.imp().follow_custom_tags(tags, apply);
+    }
+
+    pub(super) fn set_column_width(&self, field: FieldId, width: i32) {
+        self.imp().set_column_width(field, width);
+    }
+
+    /// Make a display column as wide as its longest text, in the font the canvas has once it
+    /// is realized.
+    pub(super) fn fit_column(&self, column: usize) {
+        self.imp().fit_column(column);
     }
 
     pub(super) fn flush_column_settings(&self) {

@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     ffi::OsString,
     fs,
     num::NonZeroUsize,
@@ -586,7 +587,8 @@ fn titles(store: &Store) -> Vec<(String, bool, String)> {
 }
 
 /// Version 3 puts every library folder of a version 2 index into My Library and keeps what
-/// was read. Only files that could not be read are read again, for their short reason.
+/// was read. A read error stored without a short reason is its own reason until the next
+/// refresh, which reads only that file.
 #[test]
 fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
     let dir = tempdir().unwrap();
@@ -616,7 +618,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
         titles(&store),
         [
             ("lost.flac".to_owned(), true, "Lost".to_owned()),
-            ("broken.mp3".to_owned(), false, "unread".to_owned()),
+            ("broken.mp3".to_owned(), false, "Bad | Bad".to_owned()),
             ("tone.flac".to_owned(), false, "Indexed".to_owned()),
         ]
     );
@@ -638,7 +640,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
             (
                 "broken.mp3".to_owned(),
                 false,
-                "Unsupported audio format | Cannot read audio metadata: no format could be \
+                "Not a recognized audio file | Cannot read audio metadata: no format could be \
                  determined from the provided file"
                     .to_owned()
             ),
@@ -758,8 +760,51 @@ fn library_folders_belong_to_one_library_and_never_overlap() {
     assert_eq!((entries[0].id, entries[0].root), (ids[0], books.id));
 }
 
+/// The schema ties a library to its folders, files and their values, which go with it. Its ID
+/// is not used again, and other libraries and the custom tags stay.
+#[test]
+fn deleting_a_library_takes_its_folders_and_files_along() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    store.add_custom_tag(&Draft::named("Occasion")).unwrap();
+    let second = store.add_library("Audiobooks").unwrap();
+    for (library, path) in [(MY_LIBRARY, "/media/Music"), (second.id, "/media/Books")] {
+        let root = store.add_root(library, Path::new(path)).unwrap();
+        let ids = store
+            .insert_files(root.id, &[PathBuf::from("a.flac")])
+            .unwrap();
+        let fields = Fields::from([(Field::Title, vec![path.to_owned()])]);
+        store
+            .apply(&[Update::Read {
+                id: ids[0],
+                stamp: STAMP,
+                content: readable(fields),
+            }])
+            .unwrap();
+    }
+
+    // The app has no command for this yet.
+    let conn = Connection::open(&db).unwrap();
+    conn.pragma_update(None, "foreign_keys", true).unwrap();
+    conn.execute("DELETE FROM libraries WHERE id = ?1", [second.id.0])
+        .unwrap();
+    assert_eq!(store.libraries().unwrap(), [my_library()]);
+    assert_eq!(store.roots().unwrap().len(), 1);
+    assert_eq!(
+        titles(&store),
+        [("a.flac".to_owned(), false, "/media/Music".to_owned())]
+    );
+    let items = "SELECT count(*) FROM items";
+    let items: i64 = conn.query_row(items, [], |row| row.get(0)).unwrap();
+    assert_eq!(items, 1);
+    assert_eq!(store.custom_tags().unwrap().len(), 1);
+    assert_eq!(store.add_library("Later").unwrap().id, LibraryId(3));
+}
+
 /// A refresh stores a short reason and the full message for each file it cannot read, and a
-/// missing file's reason says the refresh did not find it.
+/// missing file's reason says the refresh did not find it. The next refresh tries an unreadable
+/// file again although its size and time are the same.
 #[test]
 fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     let dir = tempdir().unwrap();
@@ -767,21 +812,31 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     fs::create_dir(&music).unwrap();
     fixture("tone.flac", &music.join("gone.flac"));
     fixture("tone.flac", &music.join("locked.flac"));
+    fixture("tone.flac", &music.join("unlocked.flac"));
     fs::write(music.join("unknown.mp3"), b"not audio").unwrap();
     let whole = fs::read(music.join("gone.flac")).unwrap();
     fs::write(music.join("cut.flac"), &whole[..whole.len() / 2]).unwrap();
-    let locked = music.join("locked.flac");
+    let [locked, unlocked] = ["locked.flac", "unlocked.flac"].map(|name| music.join(name));
     let permissions = fs::metadata(&locked).unwrap().permissions();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-    // An administrator can read the file anyway.
+    for path in [&locked, &unlocked] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    // An administrator can read the files anyway.
     let denied = fs::File::open(&locked).is_err();
 
     let mut store = Store::open_in_memory().unwrap();
     let roots = [store.add_root(MY_LIBRARY, &music).unwrap()];
     run_refresh(&mut store, &roots);
-    fs::set_permissions(&locked, permissions).unwrap();
+    let failed = |store: &Store| {
+        let entries = store.entries().unwrap().into_iter();
+        let failed = entries.filter(|entry| matches!(entry.content, Content::Unreadable { .. }));
+        failed.count()
+    };
+    assert_eq!(failed(&store), if denied { 4 } else { 2 });
+    fs::set_permissions(&unlocked, permissions).unwrap();
     fs::remove_file(music.join("gone.flac")).unwrap();
     run_refresh(&mut store, &roots);
+    assert_eq!(failed(&store), if denied { 3 } else { 2 });
 
     let entries = store.entries().unwrap();
     let problem = |name: &str| {
@@ -791,7 +846,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     assert_eq!(
         problem("unknown.mp3"),
         Some((
-            "Unsupported audio format",
+            "Not a recognized audio file",
             "Cannot read audio metadata: no format could be determined from the provided file"
         ))
     );
@@ -806,6 +861,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
             "{error}"
         );
     }
+    assert_eq!(problem("unlocked.flac"), None);
     assert_eq!(problem("gone.flac"), Some((MISSING, MISSING_DETAIL)));
     assert!(MISSING.contains("the last refresh did not find it"));
 
@@ -837,7 +893,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
         (0..3)
             .map(|field| problems.title(FieldId(field)))
             .collect::<Vec<_>>(),
-        ["File Name", "Folder", "Reason"]
+        ["File name", "Folder", "Reason"]
     );
 }
 
@@ -1066,7 +1122,7 @@ fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
 }
 
 #[test]
-fn refresh_persists_reads_then_only_rereads_changed_files() {
+fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
     let dir = tempdir().unwrap();
     let music = dir.path().join("Music");
     let album = music.join("album");
@@ -1100,7 +1156,7 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
             assert_eq!(
                 entry.problem(),
                 Some((
-                    "Unsupported audio format",
+                    "Not a recognized audio file",
                     "Cannot read audio metadata: no format could be determined from the \
                      provided file"
                 ))
@@ -1121,7 +1177,7 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
     }
 
     let events = run_refresh(&mut store, &roots);
-    assert_eq!(assert_listing(&events, root.id, 0).added, []);
+    assert_eq!(assert_listing(&events, root.id, 1).added, []);
     assert_eq!(observer.entries().unwrap(), entries);
 
     let title = vec!["A longer title for the edited FLAC file".into()];
@@ -1132,11 +1188,17 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
     )
     .unwrap();
     let events = run_refresh(&mut store, &roots);
-    assert_listing(&events, root.id, 1);
-    let [_, Event::Read(batch), _] = &events[..] else {
-        panic!("expected one read batch");
-    };
-    assert_eq!(batch[0].0, entries[0].id);
+    assert_listing(&events, root.id, 2);
+    let read: HashSet<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Read(batch) => Some(batch.iter().map(|(id, ..)| *id)),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let broken = entries.iter().find(|entry| entry.problem().is_some());
+    assert_eq!(read, HashSet::from([entries[0].id, broken.unwrap().id]));
     let edited = observer.entries().unwrap();
     assert_eq!(&edited[1..], &entries[1..]);
     let Content::Readable(info) = &edited[0].content else {
@@ -1232,7 +1294,7 @@ fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
 fn refresh_cancellation_after_a_read_batch_leaves_remaining_files_unread() {
     let dir = tempdir().unwrap();
     for index in 0..257 {
-        fs::write(dir.path().join(format!("{index}.mp3")), b"not audio").unwrap();
+        fixture("tone.mp3", &dir.path().join(format!("{index}.mp3")));
     }
     let mut store = Store::open_in_memory().unwrap();
     let roots = [store.add_root(MY_LIBRARY, dir.path()).unwrap()];

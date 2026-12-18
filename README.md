@@ -52,20 +52,20 @@ The library keeps an index of its files, their tags and file properties in
 `$XDG_DATA_HOME/slop-media-organizer/library.sqlite3`
 (`~/.local/share/slop-media-organizer/library.sqlite3` by default). It shows the stored
 index at once when it opens, then refreshes in the background. A refresh lists new files
-immediately, reads new and changed files, and finds files that have gone missing.
-**Refresh** (F5) runs it again. Building the index never writes to audio files. Only
-**Save** in the tag editor does. The index holds every text value of a file's tag, so a
-[custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it. The
-status line shows progress and totals. **Status** says _Not read yet_ before a file's
-first read, and gives a short reason for a file with a problem: _Missing: the last
-refresh did not find it_, or why the file could not be read, such as _Cannot access the
-file: permission denied_, _Unsupported audio format_ or _Damaged tags or audio data_.
-Rest the pointer on the reason for the full technical message. A missing file keeps its
-last known values and returns to normal when a refresh finds it again. When a library
-folder cannot be read, as with a disconnected drive, or a subfolder cannot be listed,
-its files stay as they were. Only **Remove Folder from Library…** in the menu at the
-top right removes entries: it forgets the files of the selected library folder and
-leaves them on disk.
+immediately, reads new and changed files, tries again to read those it could not, and
+finds files that have gone missing. **Refresh** (F5) runs it again. Building the index
+never writes to audio files. Only **Save** in the tag editor does. The index holds every
+text value of a file's tag, so a [custom tag](#more-tags-and-custom-tags) shows its
+values as soon as you define it. The status line shows progress and totals. **Status**
+says _Not read yet_ before a file's first read, and gives a short reason for a file with
+a problem: _Missing: the last refresh did not find it_, or why the file could not be
+read, such as _Cannot access the file: permission denied_, _Not a recognized audio file_
+or _Damaged tags or audio data_. Rest the pointer on the reason for the full technical
+message. A missing file keeps its last known values and returns to normal when a refresh
+finds it again. When a library folder cannot be read, as with a disconnected drive, or a
+subfolder cannot be listed, its files stay as they were. Only **Remove Folder from
+Library…** in the menu at the top right removes entries: it forgets the files of the
+selected library folder and leaves them on disk.
 
 When files are missing or could not be read, the status line shows their counts as a
 link, such as _1 missing · 2 could not be read_. Click it, reach it with Tab and press
@@ -77,7 +77,7 @@ list: the window closes and the library selects those files and scrolls to the f
 so that you can inspect them or open them in the tag editor. If the folder in view does
 not list them all, the library shows the whole library of the first file instead.
 **Close** or Escape closes the window and leaves the library as it was. The list shows
-the files as they were when it opened.
+the files as they were when it opened, and at most the first 1,000,000 of them.
 
 The navigation pane lists the libraries. Under each library are its library folders,
 and under each of those its subfolders that contain audio files. Choose a library to
@@ -431,20 +431,14 @@ the column layouts in `$XDG_CONFIG_HOME/slop-media-organizer/`
 files in their original folders. Builds before `0.1.0-alpha.3` have no library and
 ignore its index.
 
-Builds after `0.1.0-alpha.3` keep more in the index. The first start after such an
-update keeps the library folders and the list of files, shows the tag columns empty and
-reads every file again in the background, as a first refresh does. It writes no audio
-file. `0.1.0-alpha.3` cannot open the newer index and says so. To go back to it, first
-delete `library.sqlite3` and the files beside it whose names start with it, in
-`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. This forgets
-the library folders and the custom tags, and leaves audio files and column layouts
-alone.
-
-The index also changed when libraries arrived. The first start after that update puts
-every library folder into **My Library** and keeps what the index holds, without reading
-files again. Only files that could not be read are read once more, to store their short
-reason. Earlier builds cannot open this index either, and going back to one takes the
-same steps.
+Builds after `0.1.0-alpha.3` keep more in the index. The first start after updating from
+it puts the library folders into **My Library** and keeps the list of files. It shows
+the tag columns empty and reads every file again in the background, as a first refresh
+does. It writes no audio file. `0.1.0-alpha.3` cannot open the newer index and says so.
+To go back to it, first delete `library.sqlite3` and the files beside it whose names
+start with it, in `~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME`
+equivalent. This forgets the library folders and the custom tags, and leaves audio files
+and column layouts alone.
 
 To remove the build, delete these installed files and its documentation directory:
 

@@ -277,7 +277,13 @@ struct Problem {
 }
 
 impl Problems {
-    const TITLES: [&str; 3] = ["File Name", "Folder", "Reason"];
+    /// The column with the file's name.
+    pub const FILE_NAME: FieldId = FieldId(0);
+    /// The column with the file's folder.
+    pub const FOLDER: FieldId = FieldId(1);
+    /// The column with the short reason.
+    pub const REASON: FieldId = FieldId(2);
+    const TITLES: [&str; 3] = ["File name", "Folder", "Reason"];
 
     /// List the files among `entries` that have a [problem](Entry::problem), in their order.
     /// Entries of folders not in `roots` are left out, as their paths are unknown.
@@ -327,18 +333,18 @@ impl Source for Problems {
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let row = &self.rows[record.0 as usize];
-        printable(Cow::Borrowed(match field.0 {
-            0 => &row.name,
-            1 => &row.folder,
+        printable(Cow::Borrowed(match field {
+            Self::FILE_NAME => &row.name,
+            Self::FOLDER => &row.folder,
             _ => &row.reason,
         }))
     }
 
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
         let row = &self.rows[record.0 as usize];
-        match field.0 {
-            0 => None,
-            1 => Some(printable(Cow::Borrowed(&row.path))),
+        match field {
+            Self::FILE_NAME => None,
+            Self::FOLDER => Some(printable(Cow::Borrowed(&row.path))),
             _ => Some(printable(Cow::Borrowed(&row.detail))),
         }
     }

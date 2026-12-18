@@ -192,7 +192,7 @@ impl Canvas {
         snapshot.pop();
     }
 
-    fn set_column_width(&self, field: FieldId, width: i32) {
+    pub(in crate::ui) fn set_column_width(&self, field: FieldId, width: i32) {
         self.widths
             .borrow_mut()
             .insert(field, width.clamp(MIN_WIDTH, MAX_WIDTH));
@@ -203,7 +203,7 @@ impl Canvas {
     }
 
     /// Make a column as wide as its longest text.
-    pub(super) fn fit_column(&self, column: usize) {
+    pub(in crate::ui) fn fit_column(&self, column: usize) {
         // The second press of the double click may also have started a resize.
         self.heading_drag.set(None);
         let grid = self.grid().borrow();
