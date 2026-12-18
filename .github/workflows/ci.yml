@@ -16,7 +16,8 @@ jobs:
       matrix:
         # Linux is the only target platform for now. Add macos-latest and windows-latest
         # here, and to the required checks, when cross-OS builds become a goal.
-        os: [ubuntu-latest]
+        # Ubuntu 24.04 has the oldest GTK and glibc that test builds support.
+        os: [ubuntu-24.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     env:
       RUSTFLAGS: -Dwarnings
