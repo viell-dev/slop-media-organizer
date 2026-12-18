@@ -6,13 +6,17 @@
 //! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF without ID3 use native text.
 //! Other containers use their native tag. Secondary tags are never merged.
 
+mod custom;
 mod error;
+mod items;
 pub mod save;
+pub use custom::{Custom, CustomId, CustomTag, Draft, Invalid, Location, Part};
 pub use error::Error;
+pub use items::Items;
 mod id3;
 mod native;
 use native::Native;
-pub use native::TagKind;
+pub use native::{TagKind, field_values, fields};
 
 use lofty::{
     ape::ApeFile,
@@ -28,6 +32,7 @@ use lofty::{
     wavpack::WavPackFile,
 };
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     fs::File,
     io::{BufReader, Seek},
@@ -72,11 +77,49 @@ pub enum Field {
     AlbumArtistSort,
     /// Sort key for the composer.
     ComposerSort,
+    /// Performers of the original recording.
+    OriginalArtist,
+    /// Title of the original release.
+    OriginalAlbum,
+    /// Date of the original release.
+    OriginalDate,
+    /// Conductor.
+    Conductor,
+    /// Writers of the lyrics.
+    Lyricist,
+    /// Remixers.
+    Remixer,
+    /// Record label.
+    Label,
+    /// The label's catalog number of the release.
+    CatalogNumber,
+    /// Barcode of the release.
+    Barcode,
+    /// International Standard Recording Code.
+    Isrc,
+    /// Beats per minute.
+    Bpm,
+    /// Musical key.
+    Key,
+    /// Mood.
+    Mood,
+    /// Content group.
+    Grouping,
+    /// Subtitle of the track.
+    Subtitle,
+    /// Title of the disc within the release.
+    DiscSubtitle,
+    /// Copyright notice.
+    Copyright,
+    /// Person or organization that encoded the file.
+    EncodedBy,
+    /// A tag the user defined.
+    Custom(CustomId),
 }
 
 impl Field {
-    /// Every field recognized by the tag editor.
-    pub const ALL: [Self; 17] = [
+    /// Every standard field. Custom tags come from their definitions.
+    pub const ALL: [Self; 35] = [
         Self::Title,
         Self::Artist,
         Self::Album,
@@ -94,12 +137,31 @@ impl Field {
         Self::AlbumSort,
         Self::AlbumArtistSort,
         Self::ComposerSort,
+        Self::OriginalArtist,
+        Self::OriginalAlbum,
+        Self::OriginalDate,
+        Self::Conductor,
+        Self::Lyricist,
+        Self::Remixer,
+        Self::Label,
+        Self::CatalogNumber,
+        Self::Barcode,
+        Self::Isrc,
+        Self::Bpm,
+        Self::Key,
+        Self::Mood,
+        Self::Grouping,
+        Self::Subtitle,
+        Self::DiscSubtitle,
+        Self::Copyright,
+        Self::EncodedBy,
     ];
 
-    /// The stable key used in column settings and the library index.
+    /// The stable key used in column settings. A custom tag's key holds its identity, so it
+    /// does not change when the tag is renamed.
     #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
+    pub fn key(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Title => "title",
             Self::Artist => "artist",
             Self::Album => "album",
@@ -117,13 +179,112 @@ impl Field {
             Self::AlbumSort => "album-sort",
             Self::AlbumArtistSort => "album-artist-sort",
             Self::ComposerSort => "composer-sort",
+            Self::OriginalArtist => "original-artist",
+            Self::OriginalAlbum => "original-album",
+            Self::OriginalDate => "original-date",
+            Self::Conductor => "conductor",
+            Self::Lyricist => "lyricist",
+            Self::Remixer => "remixer",
+            Self::Label => "label",
+            Self::CatalogNumber => "catalog-number",
+            Self::Barcode => "barcode",
+            Self::Isrc => "isrc",
+            Self::Bpm => "bpm",
+            Self::Key => "key",
+            Self::Mood => "mood",
+            Self::Grouping => "grouping",
+            Self::Subtitle => "subtitle",
+            Self::DiscSubtitle => "disc-subtitle",
+            Self::Copyright => "copyright",
+            Self::EncodedBy => "encoded-by",
+            Self::Custom(CustomId(id)) => return format!("custom-{id}").into(),
+        })
+    }
+
+    /// The field with this stable key. A custom key is recognized whether or not its tag
+    /// still exists.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        if let Some(id) = key.strip_prefix("custom-") {
+            // Only the form `key` writes, so that each tag has one key.
+            let parsed = id
+                .parse()
+                .ok()
+                .filter(|parsed: &u32| parsed.to_string() == id);
+            return parsed.map(|id| Self::Custom(CustomId(id)));
+        }
+        Self::ALL.into_iter().find(|field| field.key() == key)
+    }
+
+    /// The column title of a standard field. A custom tag's title is its name, which its
+    /// definition holds, so it has a placeholder here.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Title => "Title",
+            Self::Artist => "Artist",
+            Self::Album => "Album",
+            Self::AlbumArtist => "Album artist",
+            Self::TrackNumber => "Track",
+            Self::TrackTotal => "Total tracks",
+            Self::DiscNumber => "Disc",
+            Self::DiscTotal => "Total discs",
+            Self::Date => "Date",
+            Self::Genre => "Genre",
+            Self::Composer => "Composer",
+            Self::Comment => "Comment",
+            Self::TitleSort => "Title sort",
+            Self::ArtistSort => "Artist sort",
+            Self::AlbumSort => "Album sort",
+            Self::AlbumArtistSort => "Album artist sort",
+            Self::ComposerSort => "Composer sort",
+            Self::OriginalArtist => "Original artist",
+            Self::OriginalAlbum => "Original album",
+            Self::OriginalDate => "Original date",
+            Self::Conductor => "Conductor",
+            Self::Lyricist => "Lyricist",
+            Self::Remixer => "Remixer",
+            Self::Label => "Label",
+            Self::CatalogNumber => "Catalog number",
+            Self::Barcode => "Barcode",
+            Self::Isrc => "ISRC",
+            Self::Bpm => "BPM",
+            Self::Key => "Key",
+            Self::Mood => "Mood",
+            Self::Grouping => "Grouping",
+            Self::Subtitle => "Subtitle",
+            Self::DiscSubtitle => "Disc subtitle",
+            Self::Copyright => "Copyright",
+            Self::EncodedBy => "Encoded by",
+            Self::Custom(_) => "Custom tag",
         }
     }
 
-    /// The field with this stable key, if recognized.
+    /// Whether the field's column is shown until the user chooses otherwise. The fields added
+    /// after the first releases start hidden, so that existing layouts keep their look.
     #[must_use]
-    pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|field| field.key() == key)
+    pub const fn shown_by_default(self) -> bool {
+        matches!(
+            self,
+            Self::Title
+                | Self::Artist
+                | Self::Album
+                | Self::AlbumArtist
+                | Self::TrackNumber
+                | Self::TrackTotal
+                | Self::DiscNumber
+                | Self::DiscTotal
+                | Self::Date
+                | Self::Genre
+                | Self::Composer
+                | Self::Comment
+                | Self::TitleSort
+                | Self::ArtistSort
+                | Self::AlbumSort
+                | Self::AlbumArtistSort
+                | Self::ComposerSort
+                | Self::Custom(_)
+        )
     }
 }
 
@@ -141,8 +302,12 @@ pub struct Metadata {
     pub file_id: (u64, u64),
     /// File length in bytes, including metadata.
     pub size: u64,
-    /// Values from the selected tag.
+    /// Values of the standard fields and of the custom tags in `custom`, from the selected tag.
     pub fields: Fields,
+    /// Every text item of the selected tag, from which `fields` derive.
+    pub items: Items,
+    /// The custom tags `fields` was derived with.
+    pub custom: Custom,
     /// Selected native tag, including the version before any edit.
     pub tag: TagKind,
 }
@@ -152,18 +317,26 @@ impl Metadata {
     /// flags and conflicts with existing frames are checked at write time.
     #[must_use]
     pub fn supports(&self, field: Field) -> bool {
-        self.tag.supports(field)
+        self.tag.supports(field, &self.custom)
+    }
+
+    /// Derive the field values again for another set of custom tags, without reading the file.
+    pub fn set_custom(&mut self, custom: &Custom) {
+        if self.custom != *custom {
+            self.custom = custom.clone();
+            self.fields = fields(self.tag, &self.items, custom);
+        }
     }
 }
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// Inspect the file without writing it.
+/// Inspect the file without writing it. `custom` are the custom tags to show values of.
 ///
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
-pub fn read(path: &Path) -> Result<Metadata> {
-    Ok(open(path, false)?.metadata())
+pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
+    Ok(open(path, false)?.metadata(custom))
 }
 
 struct Opened {
@@ -174,24 +347,27 @@ struct Opened {
 }
 
 impl Opened {
-    fn metadata(&self) -> Metadata {
+    fn metadata(&self, custom: &Custom) -> Metadata {
+        let (tag, items) = (self.tag.kind(), self.tag.items());
         Metadata {
             format: self.format,
             properties: self.properties.clone(),
             size: self.stat.len(),
             file_id: (self.stat.dev(), self.stat.ino()),
-            fields: self.tag.fields(),
-            tag: self.tag.kind(),
+            fields: fields(tag, &items, custom),
+            items,
+            custom: custom.clone(),
+            tag,
         }
     }
 
     /// Write the edits to the file this was read from or to a copy of it.
-    fn save(mut self, path: &Path, changes: &Fields) -> Result<()> {
+    fn save(mut self, path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
         if changes.is_empty() {
             return Ok(());
         }
-        self.tag.apply(changes)?;
-        if let Some(edits) = self.tag.id3_edits(changes)
+        self.tag.apply(changes, custom)?;
+        if let Some(edits) = self.tag.id3_edits(changes, custom)
             && id3::save(path, self.format, &edits)?
         {
             return Ok(());
@@ -202,14 +378,15 @@ impl Opened {
 
 /// Replace only the supplied fields. Use an empty list to delete a field.
 /// Only ID3 validates date syntax (YYYY, YYYY-MM or YYYY-MM-DD).
-/// Other tags store dates as text. `ID3v2.3` requires a year or full date.
-/// Combined text pairs require a number when setting a total.
+/// Other tags store dates as text. `ID3v2.3` requires a year or full date, and a year alone
+/// for the original date. Combined text pairs require a number when setting a total.
+/// `custom` defines the custom tags among the fields.
 ///
 /// # Errors
 /// Fails for unsupported fields or values, parsing errors and write failures.
 /// Writes directly to the given path. An I/O failure can leave a partial write.
-pub fn write(path: &Path, changes: &Fields) -> Result<()> {
-    open(path, true)?.save(path, changes)
+pub fn write(path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
+    open(path, true)?.save(path, changes, custom)
 }
 
 fn open(path: &Path, read_art: bool) -> Result<Opened> {

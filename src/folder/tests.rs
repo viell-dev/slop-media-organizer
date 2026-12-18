@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
-    tags::{Field, Fields, Metadata, TagKind},
+    tags::{Custom, Field, Fields, Items, Metadata, TagKind},
 };
 
 fn touch(root: &Path, path: &str) {
@@ -158,6 +158,8 @@ fn tagged(tag: TagKind, fields: Fields) -> Metadata {
         file_id: (0, 0),
         size: 12_345_678,
         fields,
+        items: Items::default(),
+        custom: Custom::default(),
         tag,
     }
 }
@@ -172,7 +174,7 @@ fn field(column: Column) -> FieldId {
 
 #[test]
 fn nul_characters_are_shown_and_make_the_cell_read_only() {
-    let mut records = Records::new(PathBuf::new(), paths(&["a.flac"]));
+    let mut records = Records::new(PathBuf::new(), paths(&["a.flac"]), Custom::default());
     records.set(
         RecordId(0),
         Ok(metadata(Fields::from([
@@ -196,7 +198,11 @@ fn nul_characters_are_shown_and_make_the_cell_read_only() {
 
 #[test]
 fn fill_down_never_copies_from_a_file_that_failed_or_is_loading() {
-    let mut records = Records::new(PathBuf::new(), paths(&["a.mp3", "b.mp3", "c.mp3", "d.mp3"]));
+    let mut records = Records::new(
+        PathBuf::new(),
+        paths(&["a.mp3", "b.mp3", "c.mp3", "d.mp3"]),
+        Custom::default(),
+    );
     records.set(RecordId(0), Err("broken".into()));
     for record in [1, 3] {
         let artist = vec![format!("Artist {record}")];
@@ -244,6 +250,7 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
     let mut records = Records::new(
         PathBuf::from("/music"),
         paths(&["Album/01 Intro.flac", "Loose.mp3", "Album/02 Broken.flac"]),
+        Custom::default(),
     );
     assert_eq!(
         records.progress(),
@@ -295,7 +302,11 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
 
 #[test]
 fn only_loaded_and_supported_tags_are_editable() {
-    let mut records = Records::new(PathBuf::new(), paths(&["a.mp3", "b.mp3", "c.mp3", "d.wav"]));
+    let mut records = Records::new(
+        PathBuf::new(),
+        paths(&["a.mp3", "b.mp3", "c.mp3", "d.wav"]),
+        Custom::default(),
+    );
     records.set(RecordId(0), Ok(metadata(Fields::new())));
     records.set(RecordId(2), Err("broken".into()));
     records.set(RecordId(3), Ok(tagged(TagKind::Riff, Fields::new())));
@@ -361,10 +372,13 @@ fn loading_reads_every_file_and_reports_failures() {
     full.push(dir.path().join("broken.mp3"));
 
     let (sender, receiver) = mpsc::channel();
-    let loading = load(full, NonZeroUsize::new(3).unwrap(), move |loaded| {
-        sender.send(loaded).is_ok()
-    });
-    let mut records = Records::new(PathBuf::new(), files);
+    let loading = load(
+        full,
+        &Custom::default(),
+        NonZeroUsize::new(3).unwrap(),
+        move |loaded| sender.send(loaded).is_ok(),
+    );
+    let mut records = Records::new(PathBuf::new(), files, Custom::default());
     for loaded in receiver.iter().take(9) {
         records.set(loaded.record, loaded.result);
     }
@@ -402,10 +416,15 @@ fn loading_stops_when_delivery_fails() {
     let paths = vec![PathBuf::from("/nonexistent/a.mp3"); 1_000];
     let deliveries = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&deliveries);
-    let loading = load(paths, NonZeroUsize::new(1).unwrap(), move |_| {
-        counted.fetch_add(1, Ordering::Relaxed);
-        false
-    });
+    let loading = load(
+        paths,
+        &Custom::default(),
+        NonZeroUsize::new(1).unwrap(),
+        move |_| {
+            counted.fetch_add(1, Ordering::Relaxed);
+            false
+        },
+    );
     loading.wait();
     assert_eq!(deliveries.load(Ordering::Relaxed), 1);
 }
@@ -418,13 +437,18 @@ fn cancelled_loading_stops_after_the_files_being_read() {
     let resumed = Mutex::new(resumed);
     let deliveries = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&deliveries);
-    let loading = load(paths, NonZeroUsize::new(1).unwrap(), move |_| {
-        if counted.fetch_add(1, Ordering::Relaxed) == 0 {
-            started.send(()).unwrap();
-            resumed.lock().unwrap().recv().unwrap();
-        }
-        true
-    });
+    let loading = load(
+        paths,
+        &Custom::default(),
+        NonZeroUsize::new(1).unwrap(),
+        move |_| {
+            if counted.fetch_add(1, Ordering::Relaxed) == 0 {
+                started.send(()).unwrap();
+                resumed.lock().unwrap().recv().unwrap();
+            }
+            true
+        },
+    );
     first.recv().unwrap();
     loading.cancel();
     resume.send(()).unwrap();
@@ -433,7 +457,7 @@ fn cancelled_loading_stops_after_the_files_being_read() {
 }
 
 fn untagged(name: &str) -> Grid {
-    let mut records = Records::new(PathBuf::new(), paths(&[name]));
+    let mut records = Records::new(PathBuf::new(), paths(&[name]), Custom::default());
     records.set(RecordId(0), Ok(metadata(Fields::new())));
     Grid::new(Box::new(records))
 }
@@ -447,7 +471,11 @@ fn first(column: Column) -> CellId {
 
 #[test]
 fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
-    let mut records = Records::new("music".into(), paths(&["a.mp3", "b.mp3", "c.flac"]));
+    let mut records = Records::new(
+        "music".into(),
+        paths(&["a.mp3", "b.mp3", "c.flac"]),
+        Custom::default(),
+    );
     for (row, tag) in [
         (0, TagKind::Id3v24),
         (1, TagKind::Id3v23),
@@ -524,7 +552,11 @@ fn unchanged_conversion_preserves_sort() {
     names::tags_from_file_name(&mut grid, "%title%").unwrap();
     assert!(!grid.sort(field(Column::FileName).0).unwrap().stale);
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    grid.sort_by_column(field(Column::Status).0, false);
+    // The fields added later are hidden, so the status column is further left than its field.
+    let status = (0..grid.columns())
+        .find(|&column| grid.field(column) == field(Column::Status))
+        .unwrap();
+    grid.sort_by_column(status, false);
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    assert!(!grid.sort(field(Column::Status).0).unwrap().stale);
+    assert!(!grid.sort(status).unwrap().stale);
 }

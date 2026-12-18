@@ -2,7 +2,10 @@ use std::{
     ffi::OsString,
     fs,
     num::NonZeroUsize,
-    os::unix::{ffi::OsStringExt, fs::PermissionsExt},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::PermissionsExt,
+    },
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
@@ -12,7 +15,12 @@ use rusqlite::{Connection, config::DbConfig, params};
 use tempfile::tempdir;
 
 use super::*;
-use crate::tags::{self, Field};
+use crate::{
+    folder::COLUMNS,
+    grid::{FieldId, RecordId, Source},
+    tags::{self, Custom, CustomId, CustomTag, Draft, Field, Location, TagKind},
+};
+use std::rc::Rc;
 
 const STAMP: Stamp = Stamp {
     size: u64::MAX,
@@ -21,7 +29,15 @@ const STAMP: Stamp = Stamp {
     inode: u64::MAX - 1,
 };
 
+/// A FLAC file's content, with the fields as its Vorbis comments.
 fn readable(fields: Fields) -> Content {
+    let items = fields
+        .into_iter()
+        .flat_map(|(field, values)| {
+            let key = field.key().replace('-', "").to_ascii_uppercase();
+            values.into_iter().map(move |value| (key.clone(), value))
+        })
+        .collect();
     Content::Readable(Box::new(Info {
         format: "FLAC".into(),
         duration_ms: u64::MAX,
@@ -29,7 +45,8 @@ fn readable(fields: Fields) -> Content {
         sample_rate: Some(48_000),
         channels: Some(2),
         size: u64::MAX - 10,
-        fields,
+        tag: TagKind::Vorbis,
+        items,
     }))
 }
 
@@ -65,19 +82,25 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        1
+        2
     );
     assert_eq!(
         conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
             .unwrap(),
         "wal"
     );
+    // An item no field uses is kept, as a custom tag may name it later.
     conn.execute(
-        "INSERT INTO tags VALUES (?1, 'future-field', 0, 'ignored')",
+        "INSERT INTO items VALUES (?1, 'MYRATING', 0, 'Five')",
         [ids[0].0],
     )
     .unwrap();
     drop(conn);
+    let Content::Readable(mut info) = content else {
+        unreachable!()
+    };
+    info.items.push("MYRATING", "Five");
+    let content = Content::Readable(info);
 
     let store = Store::open(&db).unwrap();
     assert_eq!(store.roots().unwrap(), std::slice::from_ref(&root));
@@ -103,7 +126,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 2;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 3;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -114,8 +137,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(2)));
-        assert!(error.to_string().contains("version 2"));
+        assert!(matches!(error, Error::NewerSchema(3)));
+        assert!(error.to_string().contains("version 3"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -159,7 +182,7 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
     assert_eq!(fs::read(music.join(&path)).unwrap(), b"keep this file");
     let rows = Connection::open(&db)
         .unwrap()
-        .query_row("SELECT count(*) FROM tags", [], |row| row.get::<_, i64>(0))
+        .query_row("SELECT count(*) FROM items", [], |row| row.get::<_, i64>(0))
         .unwrap();
     assert_eq!(rows, 0);
 
@@ -272,7 +295,7 @@ fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() 
     let (format, tags) = Connection::open(&db)
         .unwrap()
         .query_row(
-            "SELECT format, (SELECT count(*) FROM tags WHERE file = ?1)
+            "SELECT format, (SELECT count(*) FROM items WHERE file = ?1)
              FROM files WHERE id = ?1",
             params![id.0],
             |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, i64>(1)?)),
@@ -301,6 +324,24 @@ fn field_keys_round_trip_and_match_column_settings() {
         "album-sort",
         "album-artist-sort",
         "composer-sort",
+        "original-artist",
+        "original-album",
+        "original-date",
+        "conductor",
+        "lyricist",
+        "remixer",
+        "label",
+        "catalog-number",
+        "barcode",
+        "isrc",
+        "bpm",
+        "key",
+        "mood",
+        "grouping",
+        "subtitle",
+        "disc-subtitle",
+        "copyright",
+        "encoded-by",
     ];
     for (field, key) in Field::ALL.into_iter().zip(keys) {
         assert_eq!(field.key(), key);
@@ -308,6 +349,300 @@ fn field_keys_round_trip_and_match_column_settings() {
         assert_eq!(crate::folder::Column::Tag(field).key(), key);
     }
     assert_eq!(Field::from_key("unknown"), None);
+}
+
+/// The schema of the first index version, which stored field values.
+const SCHEMA_1: &str = "
+    CREATE TABLE roots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path BLOB NOT NULL UNIQUE
+    );
+    CREATE TABLE files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        root INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+        path BLOB NOT NULL,
+        missing INTEGER NOT NULL DEFAULT 0,
+        size INTEGER,
+        modified_ns INTEGER,
+        device INTEGER,
+        inode INTEGER,
+        state INTEGER NOT NULL DEFAULT 0 CHECK (state IN (0, 1, 2)),
+        error TEXT,
+        format TEXT,
+        duration_ms INTEGER,
+        bitrate_kbps INTEGER,
+        sample_rate INTEGER,
+        channels INTEGER,
+        info_size INTEGER,
+        UNIQUE (root, path)
+    );
+    CREATE TABLE tags (
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        field TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, field, position)
+    ) WITHOUT ROWID;
+    PRAGMA user_version = 1;
+";
+
+#[test]
+fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    fixture("tone.flac", &music.join("tone.flac"));
+    fixture("tone.mp3", &music.join("gone.mp3"));
+    let db = dir.path().join("library.db");
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(SCHEMA_1).unwrap();
+    conn.execute(
+        "INSERT INTO roots (path) VALUES (?1)",
+        [music.as_os_str().as_bytes()],
+    )
+    .unwrap();
+    // One file read without trouble, one that failed and one that has since gone missing.
+    conn.execute_batch(
+        "INSERT INTO files (root, path, size, modified_ns, device, inode, state, format,
+                            duration_ms, info_size)
+         VALUES (1, CAST('tone.flac' AS BLOB), 1, 2, 3, 4, 1, 'FLAC', 1000, 1);
+         INSERT INTO files (root, path, size, modified_ns, device, inode, state, error)
+         VALUES (1, CAST('broken.flac' AS BLOB), 1, 2, 3, 4, 2, 'Bad');
+         INSERT INTO files (root, path, missing, state, format, duration_ms, info_size)
+         VALUES (1, CAST('lost.flac' AS BLOB), 1, 1, 'FLAC', 1000, 1);
+         INSERT INTO tags VALUES (1, 'title', 0, 'Stale'), (3, 'title', 0, 'Lost');",
+    )
+    .unwrap();
+    drop(conn);
+
+    let mut store = Store::open(&db).unwrap();
+    let roots = store.roots().unwrap();
+    assert_eq!(roots[0].path, music);
+    let entries = store.entries().unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| (entry.path.to_str().unwrap(), entry.missing, &entry.content))
+            .collect::<Vec<_>>(),
+        [
+            ("broken.flac", false, &Content::Unread),
+            ("lost.flac", true, &Content::Unread),
+            ("tone.flac", false, &Content::Unread),
+        ]
+    );
+    assert_eq!(store.custom_tags().unwrap(), Custom::default());
+    let conn = Connection::open(&db).unwrap();
+    assert_eq!(
+        conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert!(
+        conn.prepare("SELECT * FROM tags").is_err(),
+        "the field values are dropped"
+    );
+
+    // The stamp of the read file would otherwise have let the refresh skip it.
+    run_refresh(&mut store, &roots);
+    let entries = store.entries().unwrap();
+    let read = entries
+        .iter()
+        .find(|entry| entry.path == Path::new("tone.flac"))
+        .unwrap();
+    let Content::Readable(info) = &read.content else {
+        panic!("the file was not read again");
+    };
+    assert_eq!(info.tag, TagKind::Vorbis);
+    assert_eq!(
+        info.fields(&Custom::default()),
+        tags::read(&music.join("tone.flac"), &Custom::default())
+            .unwrap()
+            .fields
+    );
+    // Opening it again changes nothing.
+    drop(store);
+    assert_eq!(Store::open(&db).unwrap().entries().unwrap(), entries);
+}
+
+#[test]
+fn custom_tags_are_checked_stored_and_keep_their_identity() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    assert!(store.custom_tags().unwrap().is_empty());
+
+    let rating = store.add_custom_tag(&Draft::named("My Rating")).unwrap();
+    assert_eq!(rating.name, "My Rating");
+    assert_eq!(rating.location(Location::Id3), Some("TXXX:My Rating"));
+    assert_eq!(rating.location(Location::Vorbis), Some("MY RATING"));
+    assert_eq!(rating.location(Location::Riff), None);
+    let mood = store.add_custom_tag(&Draft::named("Occasion")).unwrap();
+    assert_ne!(mood.id, rating.id);
+
+    // Another connection sees the definitions, and its own are checked against them.
+    let mut other = Store::open(&db).unwrap();
+    assert_eq!(
+        other.custom_tags().unwrap().iter().collect::<Vec<_>>(),
+        [&rating, &mood]
+    );
+    for draft in [
+        Draft::named("my rating"),
+        Draft::named("Title"),
+        Draft {
+            name: "Stars".into(),
+            locations: [
+                String::new(),
+                "MY RATING".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
+        },
+        Draft {
+            name: "Stars".into(),
+            locations: [
+                String::new(),
+                "ARTIST".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
+        },
+        Draft {
+            name: "Stars".into(),
+            locations: Default::default(),
+        },
+    ] {
+        assert!(
+            matches!(
+                other.add_custom_tag(&draft),
+                Err(Error::InvalidCustomTag(_))
+            ),
+            "{draft:?} was accepted"
+        );
+    }
+    assert_eq!(other.custom_tags().unwrap().len(), 2);
+
+    // A rename keeps the identity, and with it the column key.
+    let mut draft = rating.draft();
+    draft.name = "Stars".into();
+    draft.locations[Location::Riff as usize] = "irtg".into();
+    let renamed = other.update_custom_tag(rating.id, &draft).unwrap();
+    assert_eq!(renamed.id, rating.id);
+    assert_eq!(renamed.location(Location::Riff), Some("IRTG"));
+    assert_eq!(
+        Field::Custom(renamed.id).key(),
+        Field::Custom(rating.id).key()
+    );
+    assert_eq!(store.custom_tags().unwrap().get(rating.id), Some(&renamed));
+
+    store.remove_custom_tag(mood.id).unwrap();
+    assert!(matches!(
+        other.update_custom_tag(mood.id, &mood.draft()),
+        Err(Error::UnknownCustomTag)
+    ));
+    // The freed name and locations can be used again, under a new identity.
+    let again = other.add_custom_tag(&Draft::named("Occasion")).unwrap();
+    assert!(again.id > mood.id);
+    drop((store, other));
+    assert_eq!(
+        Store::open(&db)
+            .unwrap()
+            .custom_tags()
+            .unwrap()
+            .iter()
+            .collect::<Vec<_>>(),
+        [&renamed, &again]
+    );
+}
+
+#[test]
+fn a_custom_tag_shows_indexed_values_without_another_read() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let flac = music.join("tone.flac");
+    let mp3 = music.join("tone.mp3");
+    fixture("tone.flac", &flac);
+    fixture("tone.mp3", &mp3);
+    // Written while a definition existed, as by another program.
+    let writing: Custom = [CustomTag {
+        id: CustomId(1),
+        name: "Written".into(),
+        locations: [
+            Some("TXXX:Occasion".into()),
+            Some("OCCASION".into()),
+            None,
+            None,
+            None,
+        ],
+    }]
+    .into_iter()
+    .collect();
+    let value = Fields::from([(Field::Custom(CustomId(1)), vec!["Party".into()])]);
+    tags::write(&flac, &value, &writing).unwrap();
+    tags::write(&mp3, &value, &writing).unwrap();
+
+    let mut store = Store::open(&dir.path().join("library.db")).unwrap();
+    let root = store.add_root(&music).unwrap();
+    let roots = [root];
+    run_refresh(&mut store, &roots);
+    let entries = store.entries().unwrap();
+    let mut files = Files::new(
+        &roots,
+        entries.iter().cloned().map(Rc::new),
+        store.custom_tags().unwrap(),
+    );
+    assert_eq!(files.fields(), COLUMNS.len());
+
+    // Defining the tag after the read shows the values the index already holds.
+    let occasion = store.add_custom_tag(&Draft::named("Occasion")).unwrap();
+    let mapping = files.set_custom(&store.custom_tags().unwrap());
+    assert_eq!(mapping.len(), COLUMNS.len());
+    assert!(
+        mapping
+            .iter()
+            .enumerate()
+            .all(|(from, &to)| to == Some(FieldId(from)))
+    );
+    let field = FieldId(COLUMNS.len());
+    assert_eq!(files.fields(), COLUMNS.len() + 1);
+    assert_eq!(files.title(field), "Occasion");
+    assert_eq!(
+        files.field_key(field).unwrap(),
+        format!("custom-{}", occasion.id.0)
+    );
+    assert!(files.shown_by_default(field));
+    for record in [0, 1] {
+        assert_eq!(files.text(RecordId(record), field), "Party");
+    }
+
+    // Changing where it is stored follows at once too, and the key stays.
+    let mut draft = occasion.draft();
+    draft.name = "Event".into();
+    draft.locations[Location::Vorbis as usize] = "EVENT".into();
+    store.update_custom_tag(occasion.id, &draft).unwrap();
+    let kept = files.set_custom(&store.custom_tags().unwrap());
+    assert_eq!(kept.last(), Some(&Some(field)), "the column stays in place");
+    assert_eq!(files.title(field), "Event");
+    assert_eq!(
+        files.field_key(field).unwrap(),
+        format!("custom-{}", occasion.id.0)
+    );
+    let texts: Vec<_> = [0, 1]
+        .map(|record| files.text(RecordId(record), field).into_owned())
+        .into();
+    assert_eq!(texts, ["", "Party"], "only the MP3 file still has the item");
+
+    // Removing it removes the column and leaves the files alone.
+    store.remove_custom_tag(occasion.id).unwrap();
+    let mapping = files.set_custom(&store.custom_tags().unwrap());
+    assert_eq!(mapping.last(), Some(&None));
+    assert_eq!(files.fields(), COLUMNS.len());
+    assert_eq!(
+        tags::read(&flac, &writing).unwrap().fields[&Field::Custom(CustomId(1))],
+        ["Party"]
+    );
 }
 
 fn fixture(name: &str, path: &Path) {
@@ -387,11 +722,12 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
         if path.file_name().unwrap() == "broken.mp3" {
             assert!(matches!(&entry.content, Content::Unreadable(error) if !error.is_empty()));
         } else {
-            let metadata = tags::read(&path).unwrap();
+            let metadata = tags::read(&path, &Custom::default()).unwrap();
             let Content::Readable(info) = &entry.content else {
                 panic!("fixture was unreadable");
             };
-            assert_eq!(info.fields, metadata.fields);
+            assert_eq!(info.fields(&Custom::default()), metadata.fields);
+            assert_eq!((info.tag, &info.items), (metadata.tag, &metadata.items));
             assert_eq!(info.size, metadata.size);
             assert_eq!(
                 info.duration_ms,
@@ -405,7 +741,12 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
     assert_eq!(observer.entries().unwrap(), entries);
 
     let title = vec!["A longer title for the edited FLAC file".into()];
-    tags::write(&flac, &Fields::from([(Field::Title, title.clone())])).unwrap();
+    tags::write(
+        &flac,
+        &Fields::from([(Field::Title, title.clone())]),
+        &Custom::default(),
+    )
+    .unwrap();
     let events = run_refresh(&mut store, &roots);
     assert_listing(&events, root.id, 1);
     let [_, Event::Read(batch), _] = &events[..] else {
@@ -417,7 +758,7 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
     let Content::Readable(info) = &edited[0].content else {
         panic!("edited FLAC was unreadable");
     };
-    assert_eq!(info.fields[&Field::Title], title);
+    assert_eq!(info.field(Field::Title, &Custom::default()), title);
 }
 
 #[test]
@@ -612,8 +953,18 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     };
 
     let title = vec!["Saved".to_owned()];
-    tags::write(&kept, &Fields::from([(Field::Title, title.clone())])).unwrap();
-    tags::write(&control, &Fields::from([(Field::Title, title.clone())])).unwrap();
+    tags::write(
+        &kept,
+        &Fields::from([(Field::Title, title.clone())]),
+        &Custom::default(),
+    )
+    .unwrap();
+    tags::write(
+        &control,
+        &Fields::from([(Field::Title, title.clone())]),
+        &Custom::default(),
+    )
+    .unwrap();
     fs::remove_file(&gone).unwrap();
     let mut events = Vec::new();
     reread(
@@ -639,7 +990,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     let Content::Readable(info) = &find("kept.flac").content else {
         panic!("reread file is readable");
     };
-    assert_eq!(info.fields[&Field::Title], title);
+    assert_eq!(info.field(Field::Title, &Custom::default()), title);
     assert_eq!(find("kept.flac").stamp, Some(Stamp::of(&kept).unwrap()));
     assert!(find("gone.flac").missing);
     assert_eq!(find("gone.flac").content, entries[1].content);
@@ -698,12 +1049,7 @@ fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> 
 
 #[test]
 fn files_show_index_states_and_values() {
-    use std::rc::Rc;
-
-    use crate::{
-        folder::{COLUMNS, Column},
-        grid::{FieldId, RecordId, Source},
-    };
+    use crate::folder::Column;
 
     let music = Root {
         id: RootId(1),
@@ -742,6 +1088,7 @@ fn files_show_index_states_and_values() {
     let files = Files::new(
         &roots,
         entries.iter().chain([&unknown]).cloned().map(Rc::new),
+        Custom::default(),
     );
     let text = |record, column| files.text(RecordId(record), field(column)).into_owned();
     assert_eq!(
@@ -767,7 +1114,10 @@ fn files_show_index_states_and_values() {
     assert_eq!(text(4, Column::Folder), "/Album 10");
     assert_eq!(files.path(RecordId(4)), Path::new("/Album 10/x.mp3"));
     assert_eq!(files.record(FileId(3)), Some(RecordId(2)));
-    assert!(files.file_columns());
+    assert_eq!(
+        files.field_key(field(Column::Tag(Field::Title))).unwrap(),
+        "title"
+    );
     assert!(!files.editable(crate::grid::CellId {
         record: RecordId(0),
         field: field(Column::Tag(Field::Title)),

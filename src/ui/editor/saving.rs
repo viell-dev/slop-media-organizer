@@ -9,9 +9,9 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{COLUMNS, Column, Records, cell_values},
+    folder::{Column, Records, cell_values},
     grid::{Grid, RecordId},
-    tags::{Fields, Metadata, save::Change},
+    tags::{Custom, Fields, Metadata, save::Change},
 };
 
 use super::{DELIVERY_INTERVAL, Editor, count};
@@ -86,7 +86,7 @@ impl Editor {
             };
             let mut rows = BTreeMap::<RecordId, Fields>::new();
             for (cell, text) in grid.changes() {
-                if let Column::Tag(field) = COLUMNS[cell.field.0] {
+                if let Column::Tag(field) = records.columns().get(cell.field) {
                     let tag = records.metadata(cell.record).expect("editable record").tag;
                     let values = cell_values(tag, field, text);
                     rows.entry(cell.record).or_default().insert(field, values);
@@ -164,7 +164,8 @@ impl Editor {
     async fn run_batch(&self, jobs: Vec<Job>) -> bool {
         let total = jobs.len();
         let (sender, receiver) = mpsc::sync_channel(BATCH_SIZE);
-        let worker = gio::spawn_blocking(move || write_jobs(&jobs, &sender));
+        let custom = self.custom_tags.current();
+        let worker = gio::spawn_blocking(move || write_jobs(&jobs, &custom, &sender));
         let mut done = 0;
         let mut failed = 0;
         'receive: while done < total {
@@ -200,27 +201,28 @@ impl Editor {
     }
 }
 
-fn write_jobs(jobs: &[Job], sender: &mpsc::SyncSender<Outcome>) {
+fn write_jobs(jobs: &[Job], custom: &Custom, sender: &mpsc::SyncSender<Outcome>) {
     let mut counts = HashMap::new();
     for job in jobs {
         *counts.entry(job.change.file_id()).or_insert(0usize) += 1;
     }
     for job in jobs {
         let duplicate = counts[&job.change.file_id()] > 1;
-        if sender.send(write_job(job, duplicate)).is_err() {
+        if sender.send(write_job(job, custom, duplicate)).is_err() {
             break;
         }
     }
 }
 
-fn write_job(job: &Job, duplicate: bool) -> Outcome {
+fn write_job(job: &Job, custom: &Custom, duplicate: bool) -> Outcome {
     let record = job.record;
     let result = if duplicate {
         Err("Multiple edited rows point to this file. Edit only one".into())
     } else {
         std::panic::catch_unwind(|| job.change.save(&job.path))
             .map_err(|_| "Metadata writer panicked".to_owned())
-            .and_then(|result| result.map_err(|error| error.to_string()))
+            // A custom tag is called by its name, which only its definition knows.
+            .and_then(|result| result.map_err(|error| error.describe(custom)))
     };
     Outcome { record, result }
 }

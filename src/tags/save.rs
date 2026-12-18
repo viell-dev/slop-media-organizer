@@ -16,7 +16,7 @@ use rustix::{
 };
 use tempfile::NamedTempFile;
 
-use super::{Error, Fields, Metadata, Opened, TagKind, open};
+use super::{Custom, Error, Fields, Metadata, Opened, TagKind, open};
 
 /// One file's edits and the selected tag as seen by the editor.
 #[derive(Debug)]
@@ -24,6 +24,8 @@ pub struct Change {
     tag: TagKind,
     original: Fields,
     edits: Fields,
+    /// The custom tags the original values were read with and the edits are written with.
+    custom: Custom,
     file_id: (u64, u64),
 }
 
@@ -94,6 +96,7 @@ impl Change {
             tag: data.tag,
             original: data.fields.clone(),
             edits,
+            custom: data.custom.clone(),
             file_id: data.file_id,
         }
     }
@@ -117,7 +120,9 @@ impl Change {
     /// Fails before replacement on I/O errors, conflicting or unsupported edits,
     /// or if the copy does not read back exactly as expected.
     pub fn save(&self, path: &Path) -> Result<Metadata, Error> {
-        self.replace(path, |path, opened, edits| opened.save(path, edits))
+        self.replace(path, |path, opened, edits| {
+            opened.save(path, edits, &self.custom)
+        })
     }
 
     fn replace(
@@ -150,7 +155,7 @@ impl Change {
         }
         copy_contents(&source, copy.as_file_mut(), stat.len())?;
         let opened = open(copy.path(), true)?;
-        let before = opened.metadata();
+        let before = opened.metadata(&self.custom);
         if before.fields != self.original || before.tag != self.tag {
             return Err(Error::TagsChanged);
         }
@@ -164,7 +169,7 @@ impl Change {
             }
         }
         writer(copy.path(), opened, &self.edits)?;
-        let after = open(copy.path(), true)?.metadata();
+        let after = open(copy.path(), true)?.metadata(&self.custom);
         if after.format != before.format || after.fields != expected {
             return Err(Error::Verification);
         }
@@ -191,13 +196,20 @@ impl Change {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tags::{read, write};
     type Failure = Box<dyn std::error::Error>;
     use crate::tags::{
         Field::{Artist, Title},
         tests::{assert_extra, fixture, payload, seed},
     };
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    fn read(path: &Path) -> Result<Metadata, Error> {
+        crate::tags::read(path, &Custom::default())
+    }
+
+    fn write(path: &Path, changes: &Fields) -> Result<(), Error> {
+        crate::tags::write(path, changes, &Custom::default())
+    }
 
     fn title(data: &Metadata) -> Change {
         Change::new(data, Fields::from([(Title, vec!["Changed".into()])]))

@@ -2,6 +2,7 @@
 
 mod canvas;
 mod column_settings;
+mod custom_tags;
 mod editor;
 mod form;
 mod library;

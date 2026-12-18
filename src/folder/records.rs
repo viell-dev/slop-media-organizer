@@ -11,7 +11,7 @@ use lofty::file::FileType;
 
 use crate::{
     grid::{CellId, FieldId, RecordId, Source},
-    tags::{Field, Metadata},
+    tags::{Custom, Field, Metadata},
 };
 
 /// What a column of [`Records`] shows.
@@ -42,8 +42,8 @@ pub enum Column {
 impl Column {
     /// Stable settings key, independent of the display title and source order.
     #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
+    pub fn key(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::FileName => "file-name",
             Self::Format => "format",
             Self::Duration => "duration",
@@ -53,40 +53,37 @@ impl Column {
             Self::Size => "size",
             Self::Folder => "folder",
             Self::Status => "status",
-            Self::Tag(field) => field.key(),
-        }
+            Self::Tag(field) => return field.key(),
+        })
     }
 }
 
-/// The columns of [`Records`], indexed by field ID.
-pub const COLUMNS: [Column; 26] = [
-    Column::FileName,
-    Column::Tag(Field::Title),
-    Column::Tag(Field::Artist),
-    Column::Tag(Field::Album),
-    Column::Tag(Field::AlbumArtist),
-    Column::Tag(Field::TrackNumber),
-    Column::Tag(Field::TrackTotal),
-    Column::Tag(Field::DiscNumber),
-    Column::Tag(Field::DiscTotal),
-    Column::Tag(Field::Date),
-    Column::Tag(Field::Genre),
-    Column::Tag(Field::Composer),
-    Column::Tag(Field::Comment),
-    Column::Tag(Field::TitleSort),
-    Column::Tag(Field::ArtistSort),
-    Column::Tag(Field::AlbumSort),
-    Column::Tag(Field::AlbumArtistSort),
-    Column::Tag(Field::ComposerSort),
-    Column::Format,
-    Column::Duration,
-    Column::Bitrate,
-    Column::SampleRate,
-    Column::Channels,
-    Column::Size,
-    Column::Folder,
-    Column::Status,
-];
+/// The columns every file list has, indexed by field ID. The columns of custom tags follow
+/// them, as [`Columns`] describes.
+pub const COLUMNS: [Column; 44] = {
+    let mut columns = [Column::FileName; 44];
+    let mut index = 0;
+    while index < Field::ALL.len() {
+        columns[1 + index] = Column::Tag(Field::ALL[index]);
+        index += 1;
+    }
+    let rest = [
+        Column::Format,
+        Column::Duration,
+        Column::Bitrate,
+        Column::SampleRate,
+        Column::Channels,
+        Column::Size,
+        Column::Folder,
+        Column::Status,
+    ];
+    let mut offset = 0;
+    while offset < rest.len() {
+        columns[1 + index + offset] = rest[offset];
+        offset += 1;
+    }
+    columns
+};
 
 pub(super) fn field_id(column: Column) -> FieldId {
     FieldId(
@@ -95,6 +92,85 @@ pub(super) fn field_id(column: Column) -> FieldId {
             .position(|c| *c == column)
             .expect("known column"),
     )
+}
+
+/// The columns of a file list: [`COLUMNS`], then one for each custom tag in the order the tags
+/// were created.
+#[derive(Clone, Debug, Default)]
+pub struct Columns {
+    custom: Custom,
+}
+
+impl Columns {
+    /// The columns for a set of custom tags.
+    #[must_use]
+    pub fn new(custom: Custom) -> Self {
+        Self { custom }
+    }
+
+    /// The custom tags that have columns.
+    #[must_use]
+    pub fn custom(&self) -> &Custom {
+        &self.custom
+    }
+
+    /// The number of columns.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        COLUMNS.len() + self.custom.len()
+    }
+
+    /// What a valid field shows.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the field is not one of the columns.
+    #[must_use]
+    pub fn get(&self, field: FieldId) -> Column {
+        COLUMNS.get(field.0).copied().unwrap_or_else(|| {
+            let tag = self.custom.at(field.0 - COLUMNS.len());
+            Column::Tag(Field::Custom(tag.expect("a field of the columns").id))
+        })
+    }
+
+    /// The field that shows a column, if there is one.
+    #[must_use]
+    pub fn field(&self, column: Column) -> Option<FieldId> {
+        if let Column::Tag(Field::Custom(id)) = column {
+            return Some(FieldId(COLUMNS.len() + self.custom.position(id)?));
+        }
+        COLUMNS.iter().position(|c| *c == column).map(FieldId)
+    }
+
+    /// The heading of a valid field.
+    #[must_use]
+    pub fn title(&self, field: FieldId) -> Cow<'_, str> {
+        match self.get(field) {
+            Column::Tag(Field::Custom(id)) => self
+                .custom
+                .get(id)
+                .map_or(Cow::Borrowed(""), |tag| Cow::Borrowed(tag.name.as_str())),
+            column => column_title(column).into(),
+        }
+    }
+
+    /// Whether a valid field is shown until the user chooses otherwise.
+    #[must_use]
+    pub fn shown_by_default(&self, field: FieldId) -> bool {
+        match self.get(field) {
+            Column::Tag(field) => field.shown_by_default(),
+            _ => true,
+        }
+    }
+
+    /// Where each of these fields is among the columns for another set of custom tags, or
+    /// `None` for the column of a tag that set lacks.
+    #[must_use]
+    pub fn mapping(&self, to: &Self) -> Vec<Option<FieldId>> {
+        (0..self.count())
+            .map(|index| to.field(self.get(FieldId(index))))
+            .collect()
+    }
 }
 
 /// Separates the values of a multi-valued field in its cell text.
@@ -116,6 +192,7 @@ pub fn cell_values(tag: crate::tags::TagKind, field: Field, text: &str) -> Vec<S
 #[derive(Debug)]
 pub struct Records {
     root: PathBuf,
+    columns: Columns,
     entries: Vec<Entry>,
     progress: Progress,
     results: HashMap<RecordId, SaveResult>,
@@ -161,16 +238,18 @@ impl Progress {
 }
 
 impl Records {
-    /// Show files, given relative to `root`, as records that are still loading.
+    /// Show files, given relative to `root`, as records that are still loading. Each custom
+    /// tag in `custom` gets a column after the fixed ones.
     ///
     /// # Panics
     ///
     /// Panics if there are more files than fit in a `u32`.
     #[must_use]
-    pub fn new(root: PathBuf, files: Vec<PathBuf>) -> Self {
+    pub fn new(root: PathBuf, files: Vec<PathBuf>, custom: Custom) -> Self {
         let total = u32::try_from(files.len()).expect("file count fits u32");
         Self {
             root,
+            columns: Columns::new(custom),
             entries: files
                 .into_iter()
                 .map(|path| Entry {
@@ -185,6 +264,27 @@ impl Records {
                 ..Progress::default()
             },
         }
+    }
+
+    /// The columns, which depend on the custom tags.
+    #[must_use]
+    pub fn columns(&self) -> &Columns {
+        &self.columns
+    }
+
+    /// Show the columns for another set of custom tags, taking their values from what was
+    /// already read. Returns where each previous field is now, for
+    /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
+    pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
+        let columns = Columns::new(custom.clone());
+        let mapping = self.columns.mapping(&columns);
+        self.columns = columns;
+        for entry in &mut self.entries {
+            if let State::Loaded(metadata) = &mut entry.state {
+                metadata.set_custom(custom);
+            }
+        }
+        mapping
     }
 
     /// The last metadata read for a loaded record.
@@ -208,7 +308,8 @@ impl Records {
     pub fn saved(&mut self, record: RecordId, result: Result<Metadata, String>) {
         self.skipped.remove(&record);
         let result = match result {
-            Ok(data) => {
+            Ok(mut data) => {
+                data.set_custom(self.columns.custom());
                 self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
                 SaveResult {
                     message: "Saved".into(),
@@ -258,7 +359,9 @@ impl Records {
             return;
         }
         entry.state = match result {
-            Ok(metadata) => {
+            Ok(mut metadata) => {
+                // The custom tags may have changed since the read started.
+                metadata.set_custom(self.columns.custom());
                 self.progress.loaded += 1;
                 State::Loaded(Box::new(metadata))
             }
@@ -276,20 +379,28 @@ impl Source for Records {
     }
 
     fn tag_field(&self, field: FieldId) -> bool {
-        matches!(COLUMNS[field.0], Column::Tag(_))
+        matches!(self.columns.get(field), Column::Tag(_))
     }
 
     fn fields(&self) -> usize {
-        COLUMNS.len()
+        self.columns.count()
     }
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
-        column_title(COLUMNS[field.0]).into()
+        self.columns.title(field)
+    }
+
+    fn field_key(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        Some(self.columns.get(field).key())
+    }
+
+    fn shown_by_default(&self, field: FieldId) -> bool {
+        self.columns.shown_by_default(field)
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = &self.entries[record.0 as usize];
-        let column = COLUMNS[field.0];
+        let column = self.columns.get(field);
         let text: Cow<'_, str> = match (column, &entry.state) {
             (Column::FileName, _) => entry
                 .path
@@ -339,12 +450,8 @@ impl Source for Records {
         !self.tag_field(field)
     }
 
-    fn file_columns(&self) -> bool {
-        true
-    }
-
     fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
-        let Column::Tag(field) = COLUMNS[cell.field.0] else {
+        let Column::Tag(field) = self.columns.get(cell.field) else {
             return None;
         };
         let tag = self.metadata(cell.record)?.tag;
@@ -359,7 +466,7 @@ impl Source for Records {
     }
 
     fn editable(&self, cell: CellId) -> bool {
-        let Column::Tag(field) = COLUMNS[cell.field.0] else {
+        let Column::Tag(field) = self.columns.get(cell.field) else {
             return false;
         };
         // A value with NUL characters cannot be shown in a text field, so editing it would
@@ -374,11 +481,12 @@ impl Source for Records {
     }
 }
 
-/// The heading of a file column.
-pub(crate) const fn column_title(column: Column) -> &'static str {
+/// The heading of a file column. A custom tag's heading is its name, which [`Columns::title`]
+/// knows.
+const fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => "File name",
-        Column::Tag(field) => tag_title(field),
+        Column::Tag(field) => field.title(),
         Column::Format => "Format",
         Column::Duration => "Duration",
         Column::Bitrate => "Bitrate",
@@ -387,28 +495,6 @@ pub(crate) const fn column_title(column: Column) -> &'static str {
         Column::Size => "Size",
         Column::Folder => "Folder",
         Column::Status => "Status",
-    }
-}
-
-const fn tag_title(field: Field) -> &'static str {
-    match field {
-        Field::Title => "Title",
-        Field::Artist => "Artist",
-        Field::Album => "Album",
-        Field::AlbumArtist => "Album artist",
-        Field::TrackNumber => "Track",
-        Field::TrackTotal => "Total tracks",
-        Field::DiscNumber => "Disc",
-        Field::DiscTotal => "Total discs",
-        Field::Date => "Date",
-        Field::Genre => "Genre",
-        Field::Composer => "Composer",
-        Field::Comment => "Comment",
-        Field::TitleSort => "Title sort",
-        Field::ArtistSort => "Artist sort",
-        Field::AlbumSort => "Album sort",
-        Field::AlbumArtistSort => "Album artist sort",
-        Field::ComposerSort => "Composer sort",
     }
 }
 
@@ -478,6 +564,7 @@ fn cell_values_follow_the_selected_tag() {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/tone.flac")
             .as_path(),
+        &Custom::default(),
     )
     .unwrap();
     for (tag, field, multiple) in [

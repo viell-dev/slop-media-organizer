@@ -2,14 +2,17 @@ mod imp;
 
 pub(super) use imp::MENUS;
 #[cfg(test)]
-pub(super) use imp::tests::{assert_column_states, input};
+pub(super) use imp::tests::{assert_column_states, column_list, input, manage_columns_dialog};
 
 use gtk::{
     glib,
     prelude::{ObjectExt, WidgetExt},
     subclass::prelude::ObjectSubclassIsExt,
 };
-use slop_media_organizer::grid::{Grid, Source};
+use slop_media_organizer::{
+    grid::{FieldId, Grid, Source},
+    tags::Custom,
+};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
@@ -55,6 +58,16 @@ impl Canvas {
 
     pub(super) fn configure_column_settings(&self, path: std::path::PathBuf) {
         self.imp().configure_column_settings(path);
+    }
+
+    /// Give the grid a column for each custom tag, now and as the tags change. See
+    /// [`imp::Canvas::follow_custom_tags`].
+    pub(super) fn follow_custom_tags(
+        &self,
+        tags: &std::rc::Rc<super::custom_tags::CustomTags>,
+        apply: impl Fn(&mut Grid, &Custom) -> Option<Vec<Option<FieldId>>> + 'static,
+    ) {
+        self.imp().follow_custom_tags(tags, apply);
     }
 
     pub(super) fn flush_column_settings(&self) {

@@ -12,7 +12,7 @@ use std::{
 
 use crate::{
     grid::RecordId,
-    tags::{self, Metadata},
+    tags::{self, Custom, Metadata},
 };
 
 /// The outcome of reading one file.
@@ -50,7 +50,7 @@ impl Loading {
 }
 
 /// Read files on `threads` worker threads, roughly in list order, and pass each outcome to
-/// `deliver`.
+/// `deliver`. The metadata has the values of the custom tags in `custom`.
 ///
 /// Loading stops early when `deliver` returns `false`, for example because the receiving side
 /// closed, or after [`Loading::cancel`].
@@ -60,6 +60,7 @@ impl Loading {
 /// Panics if a thread cannot be started or there are more files than fit in a `u32`.
 pub fn load(
     paths: Vec<PathBuf>,
+    custom: &Custom,
     threads: NonZeroUsize,
     deliver: impl Fn(Loaded) -> bool + Send + Sync + 'static,
 ) -> Loading {
@@ -70,8 +71,9 @@ pub fn load(
     let deliver = Arc::new(deliver);
     let workers = (0..threads.get().min(paths.len().max(1)))
         .map(|index| {
-            let (paths, next, stop, deliver) = (
+            let (paths, custom, next, stop, deliver) = (
                 Arc::clone(&paths),
+                custom.clone(),
                 Arc::clone(&next),
                 Arc::clone(&stop),
                 Arc::clone(&deliver),
@@ -88,7 +90,7 @@ pub fn load(
                             record: RecordId(
                                 u32::try_from(index).expect("checked before spawning"),
                             ),
-                            result: read(path),
+                            result: read(path, &custom),
                         };
                         if !deliver(loaded) {
                             stop.store(true, Ordering::Relaxed);
@@ -102,8 +104,8 @@ pub fn load(
 }
 
 /// Read one file, turning a panic in the tag reader into an error for that file alone.
-fn read(path: &Path) -> Result<Metadata, String> {
-    std::panic::catch_unwind(|| tags::read(path))
+fn read(path: &Path, custom: &Custom) -> Result<Metadata, String> {
+    std::panic::catch_unwind(|| tags::read(path, custom))
         .unwrap_or_else(|_| Err(tags::Error::Unreadable("the tag reader crashed".into())))
         .map_err(|error| error.to_string())
 }

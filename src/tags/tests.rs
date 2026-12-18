@@ -1,11 +1,11 @@
 use super::{
-    Error,
+    Custom, Error,
     Field::{
         Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Comment, Composer,
         ComposerSort, Date, DiscNumber, DiscTotal, Genre, Title, TitleSort, TrackNumber,
         TrackTotal,
     },
-    Fields, Native, open, read, write,
+    Fields, Metadata, Native, open,
 };
 use lofty::{
     ape::ApeItem,
@@ -19,7 +19,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod fields;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn read(path: &Path) -> std::result::Result<Metadata, Error> {
+    super::read(path, &Custom::default())
+}
+
+fn write(path: &Path, changes: &Fields) -> std::result::Result<(), Error> {
+    super::write(path, changes, &Custom::default())
+}
+
+/// The standard fields of a tag that has not been written to a file.
+fn fields_of(tag: &Native) -> Fields {
+    super::fields(tag.kind(), &tag.items(), &Custom::default())
+}
 
 pub(super) fn fixture(ext: &str) -> Result<(tempfile::TempDir, PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -56,7 +71,10 @@ pub(super) fn seed(path: &Path) -> Result<()> {
         Native::Riff(t) => t.insert("IXYZ".into(), "keep".into()),
         Native::Aiff(t) => t.copyright = Some("keep".into()),
     }
-    tag.apply(&Fields::from([(Artist, vec!["Original".into()])]))?;
+    tag.apply(
+        &Fields::from([(Artist, vec!["Original".into()])]),
+        &Custom::default(),
+    )?;
     Ok(tag.save(path)?)
 }
 
@@ -166,6 +184,10 @@ fn round_trip(ext: &str) -> Result<()> {
     }
     write(&path, &edits)?;
     edits.insert(Artist, vec!["Original".into()]);
+    if ext == "aiff" {
+        // The seeded extra of this format is its copyright chunk, which is a field.
+        edits.insert(super::Field::Copyright, vec!["keep".into()]);
+    }
     let after = read(&path)?;
     assert_eq!(after.format, initial.format);
     assert_eq!(after.fields, edits);
@@ -274,9 +296,12 @@ fn id3_keys_and_partial_pairs() -> Result<()> {
         (DiscNumber, vec!["1".into()]),
         (DiscTotal, vec!["2".into()]),
     ]);
-    tag.apply(&edits)?;
-    assert_eq!(tag.fields(), edits);
-    tag.apply(&Fields::from([(DiscNumber, vec!["2".into()])]))?;
+    tag.apply(&edits, &Custom::default())?;
+    assert_eq!(fields_of(&tag), edits);
+    tag.apply(
+        &Fields::from([(DiscNumber, vec!["2".into()])]),
+        &Custom::default(),
+    )?;
     let Native::Id3(id3) = tag else {
         unreachable!()
     };
@@ -291,8 +316,11 @@ fn vorbis_total_aliases() -> Result<()> {
     let mut comments = lofty::ogg::tag::VorbisComments::new();
     comments.push("TotalTracks".into(), "8".into());
     let mut tag = Native::Vorbis(comments);
-    assert_eq!(tag.fields()[&TrackTotal], ["8"]);
-    tag.apply(&Fields::from([(TrackTotal, vec!["9".into()])]))?;
+    assert_eq!(fields_of(&tag)[&TrackTotal], ["8"]);
+    tag.apply(
+        &Fields::from([(TrackTotal, vec!["9".into()])]),
+        &Custom::default(),
+    )?;
     let Native::Vorbis(comments) = tag else {
         unreachable!()
     };
@@ -406,7 +434,7 @@ fn ape_only_stays_ape() -> Result<()> {
     let tag = open(&path, true)?.tag;
     assert!(matches!(tag, Native::Ape(_)));
     assert_extra(&tag);
-    assert_eq!(tag.fields()[&Title], ["New"]);
+    assert_eq!(fields_of(&tag)[&Title], ["New"]);
     assert!(fs::read(path)?.starts_with(&audio));
     Ok(())
 }
@@ -740,7 +768,9 @@ fn optional_tag_parts_are_dropped() -> Result<()> {
         assert!(contains(&after, &body[14..]));
         assert!(after.ends_with(&audio));
         assert_eq!(after.len(), data.len() + audio.len());
-        assert_eq!(read(&path)?.fields, edit(Title, "New"));
+        let mut expected = edit(Title, "New");
+        expected.insert(super::Field::Key, vec!["Am".into()]);
+        assert_eq!(read(&path)?.fields, expected);
     }
     Ok(())
 }

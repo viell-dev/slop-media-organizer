@@ -1,9 +1,15 @@
 //! The dialog that orders, shows and hides columns. Changes apply at once.
 
+use std::rc::Rc;
+
 use gtk::{accessible::Relation, gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::FieldId;
+use slop_media_organizer::{
+    grid::FieldId,
+    tags::{CustomId, Field},
+};
 
 use super::{Canvas, Widget, pixel};
+use crate::ui::custom_tags::{self, CustomTags};
 
 impl Canvas {
     pub(super) fn manage_columns(&self) {
@@ -17,25 +23,12 @@ impl Canvas {
             .build();
         let (current, note) = {
             let grid = self.grid().borrow();
-            let current = grid.cursor().map(|cursor| grid.field(cursor.column));
-            let mut selected = None;
-            for (field, shown) in grid.column_layout() {
-                let mut title = grid.title(field);
-                if grid.read_only_field(field) {
-                    title.to_mut().push_str(" (read-only)");
-                }
-                let row = row(&canvas, field, &title, shown);
-                list.append(&row);
-                if Some(field) == current {
-                    selected = Some(row);
-                }
-            }
             let note = if grid.selects_rows() {
                 "The library shows tag values. Use Edit Tags… to change them."
             } else {
                 "Italic headings in the grid mark read-only columns."
             };
-            (selected, note)
+            (grid.cursor().map(|cursor| grid.field(cursor.column)), note)
         };
         list.connect_row_activated(|_, row| {
             let check = row
@@ -69,7 +62,6 @@ impl Canvas {
                 .xalign(0.0)
                 .build(),
         );
-        content.append(&buttons(&canvas, &list));
         let dialog = gtk::Window::builder()
             .title("Manage Columns")
             .modal(true)
@@ -78,6 +70,10 @@ impl Canvas {
             .default_width(360)
             .child(&content)
             .build();
+        if let Some(tags) = self.custom_tags.borrow().as_ref() {
+            content.append(&custom_tag_buttons(&canvas, &list, &dialog, tags));
+        }
+        content.append(&buttons(&canvas, &list));
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak]
@@ -100,11 +96,18 @@ impl Canvas {
             }
         ));
         dialog.add_controller(keys);
-        if let Some(row) = current {
-            list.select_row(Some(&row));
-            row.grab_focus();
-        }
+        fill(&canvas, &list, current);
         dialog.present();
+    }
+
+    /// The custom tag whose column is at `index` of the full column order.
+    fn custom_tag_at(&self, index: i32) -> Option<CustomId> {
+        let grid = self.grid().borrow();
+        let (field, _) = grid.column_layout().nth(usize::try_from(index).ok()?)?;
+        match Field::from_key(&grid.field_key(field)?)? {
+            Field::Custom(id) => Some(id),
+            _ => None,
+        }
     }
 
     /// Move a field in the full order, which includes hidden columns.
@@ -118,6 +121,192 @@ impl Canvas {
         self.columns_changed();
         self.schedule_column_save();
     }
+}
+
+/// List the columns in their order, replacing any rows, and select the row of `select`.
+fn fill(canvas: &Widget, list: &gtk::ListBox, select: Option<FieldId>) {
+    list.remove_all();
+    let mut selected = None;
+    let grid = canvas.imp().grid().borrow();
+    for (field, shown) in grid.column_layout() {
+        let mut title = grid.title(field);
+        if grid.read_only_field(field) {
+            title.to_mut().push_str(" (read-only)");
+        }
+        let row = row(canvas, field, &title, shown);
+        list.append(&row);
+        if Some(field) == select {
+            selected = Some(row);
+        }
+    }
+    drop(grid);
+    if let Some(row) = selected {
+        list.select_row(Some(&row));
+        row.grab_focus();
+    }
+}
+
+/// The buttons that define, change and remove custom tags. The last two act on the selected
+/// row, when it is the column of a custom tag.
+fn custom_tag_buttons(
+    canvas: &Widget,
+    list: &gtk::ListBox,
+    dialog: &gtk::Window,
+    tags: &Rc<CustomTags>,
+) -> gtk::Box {
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let button = |label, tooltip| {
+        let button = gtk::Button::builder()
+            .label(label)
+            .use_underline(true)
+            .tooltip_text(tooltip)
+            .build();
+        buttons.append(&button);
+        button
+    };
+    let add = button(
+        "_Add Custom Tag…",
+        "Add a column for a tag of your own, stored in the files under keys you choose",
+    );
+    let edit = button(
+        "_Edit Custom Tag…",
+        "Rename the selected custom tag or change where files store it",
+    );
+    let remove = button(
+        "_Remove Custom Tag…",
+        "Remove the selected custom tag's column. Files keep their values",
+    );
+    for button in [&edit, &remove] {
+        button.set_sensitive(false);
+    }
+    list.connect_row_selected(glib::clone!(
+        #[weak]
+        canvas,
+        #[weak]
+        edit,
+        #[weak]
+        remove,
+        move |_, row| {
+            let custom = row.is_some_and(|row| canvas.imp().custom_tag_at(row.index()).is_some());
+            edit.set_sensitive(custom);
+            remove.set_sensitive(custom);
+        }
+    ));
+
+    // Show the column of a tag that was just saved, by when the grid has it.
+    let show = glib::clone!(
+        #[weak]
+        canvas,
+        #[weak]
+        list,
+        move |id: CustomId| {
+            let key = Field::Custom(id).key();
+            let field = {
+                let grid = canvas.imp().grid().borrow();
+                (0..grid.fields())
+                    .map(FieldId)
+                    .find(|&field| grid.field_key(field).as_deref() == Some(&*key))
+            };
+            fill(&canvas, &list, field);
+        }
+    );
+    add.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        #[strong]
+        tags,
+        #[strong]
+        show,
+        move |_| custom_tags::dialog::open(&dialog, &tags, None, show.clone())
+    ));
+    edit.connect_clicked(glib::clone!(
+        #[weak]
+        canvas,
+        #[weak]
+        list,
+        #[weak]
+        dialog,
+        #[strong]
+        tags,
+        move |_| {
+            let selected = list
+                .selected_row()
+                .and_then(|row| canvas.imp().custom_tag_at(row.index()));
+            if let Some(tag) = selected.and_then(|id| tags.current().get(id).cloned()) {
+                custom_tags::dialog::open(&dialog, &tags, Some(&tag), show.clone());
+            }
+        }
+    ));
+    remove.connect_clicked(glib::clone!(
+        #[weak]
+        canvas,
+        #[weak]
+        list,
+        #[weak]
+        dialog,
+        #[strong]
+        tags,
+        move |_| remove_selected(&canvas, &list, &dialog, &tags)
+    ));
+    buttons
+}
+
+/// Remove the custom tag of the selected row once the user has agreed.
+fn remove_selected(
+    canvas: &Widget,
+    list: &gtk::ListBox,
+    dialog: &gtk::Window,
+    tags: &Rc<CustomTags>,
+) {
+    let Some(row) = list.selected_row() else {
+        return;
+    };
+    let Some(tag) = canvas
+        .imp()
+        .custom_tag_at(row.index())
+        .and_then(|id| tags.current().get(id).cloned())
+    else {
+        return;
+    };
+    let index = row.index();
+    let (canvas, list, dialog, tags) = (
+        canvas.clone(),
+        list.clone(),
+        dialog.clone(),
+        Rc::clone(tags),
+    );
+    glib::spawn_future_local(async move {
+        let confirm = gtk::AlertDialog::builder()
+            .modal(true)
+            .message(format!("Remove the custom tag “{}”?", tag.name))
+            .detail(
+                "Its column is removed from the library and the tag editor, along with unsaved \
+                 edits in it. Files keep the values they store.",
+            )
+            .buttons(["Cancel", "Remove"])
+            .cancel_button(0)
+            .default_button(0)
+            .build();
+        if confirm.choose_future(Some(&dialog)).await != Ok(1) {
+            return;
+        }
+        if let Err(error) = tags.remove(tag.id) {
+            gtk::AlertDialog::builder()
+                .modal(true)
+                .message("Could not remove the custom tag")
+                .detail(error.to_string())
+                .build()
+                .show(Some(&dialog));
+            return;
+        }
+        fill(&canvas, &list, None);
+        // Stay where the removed row was, or on the last row.
+        let next = (0..=index).rev().find_map(|index| list.row_at_index(index));
+        if let Some(row) = next {
+            list.select_row(Some(&row));
+            row.grab_focus();
+        }
+    });
 }
 
 fn row(canvas: &Widget, field: FieldId, title: &str, shown: bool) -> gtk::ListBoxRow {

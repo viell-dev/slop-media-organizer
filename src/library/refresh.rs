@@ -13,7 +13,10 @@ use std::{
 };
 
 use super::{Content, Entry, FileId, Info, Result, Root, RootId, Stamp, Store, Update};
-use crate::folder::{self, Loaded, Scan};
+use crate::{
+    folder::{self, Loaded, Scan},
+    tags::Custom,
+};
 
 const BATCH_SIZE: usize = 256;
 const BATCH_TIME: Duration = Duration::from_millis(50);
@@ -268,7 +271,10 @@ fn read_files(
         .map(|(path, id, stamp)| (path, (id, stamp)))
         .unzip();
     let (sender, receiver) = sync_channel(BATCH_SIZE);
-    let loading = folder::load(paths, threads, move |loaded| sender.send(loaded).is_ok());
+    // The index keeps the items, so the read needs no custom tag definitions.
+    let loading = folder::load(paths, &Custom::default(), threads, move |loaded| {
+        sender.send(loaded).is_ok()
+    });
     let result = collect_reads(store, &files, &receiver, stop, emit);
     if matches!(result, Ok(true)) {
         loading.wait();

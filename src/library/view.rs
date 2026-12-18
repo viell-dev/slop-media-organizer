@@ -11,8 +11,9 @@ use std::{
 
 use super::{Content, Entry, FileId, Info, Root, RootId};
 use crate::{
-    folder::{COLUMNS, Column, SEPARATOR, column_title, duration, megabytes, path_key},
+    folder::{Column, Columns, SEPARATOR, duration, megabytes, path_key},
     grid::{FieldId, RecordId, Source},
+    tags::Custom,
 };
 
 /// Which indexed files the file list shows.
@@ -59,21 +60,28 @@ impl Scope {
 /// Records keep the order they were added in. Entries are shared with the caller's own copy of
 /// the index, so showing a subset costs no tag data.
 pub struct Files {
+    columns: Columns,
     roots: HashMap<RootId, PathBuf>,
     entries: Vec<Rc<Entry>>,
     records: HashMap<FileId, RecordId>,
 }
 
 impl Files {
-    /// Show `entries` of the library folders `roots`. Entries of other folders are left out, as
-    /// their paths are unknown.
+    /// Show `entries` of the library folders `roots`, with a column for each custom tag in
+    /// `custom` after the fixed ones. Entries of other folders are left out, as their paths are
+    /// unknown.
     ///
     /// # Panics
     ///
     /// Panics if there are more entries than fit in a `u32`.
     #[must_use]
-    pub fn new(roots: &[Root], entries: impl IntoIterator<Item = Rc<Entry>>) -> Self {
+    pub fn new(
+        roots: &[Root],
+        entries: impl IntoIterator<Item = Rc<Entry>>,
+        custom: Custom,
+    ) -> Self {
         let mut files = Self {
+            columns: Columns::new(custom),
             roots: roots
                 .iter()
                 .map(|root| (root.id, root.path.clone()))
@@ -85,6 +93,22 @@ impl Files {
             files.push(entry);
         }
         files
+    }
+
+    /// The columns, which depend on the custom tags.
+    #[must_use]
+    pub fn columns(&self) -> &Columns {
+        &self.columns
+    }
+
+    /// Show the columns for another set of custom tags. Their values come from the items the
+    /// index already holds. Returns where each previous field is now, for
+    /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
+    pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
+        let columns = Columns::new(custom.clone());
+        let mapping = self.columns.mapping(&columns);
+        self.columns = columns;
+        mapping
     }
 
     /// Learn a library folder added since, so that its files can be shown.
@@ -162,16 +186,24 @@ impl Source for Files {
     }
 
     fn fields(&self) -> usize {
-        COLUMNS.len()
+        self.columns.count()
     }
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
-        column_title(COLUMNS[field.0]).into()
+        self.columns.title(field)
+    }
+
+    fn field_key(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        Some(self.columns.get(field).key())
+    }
+
+    fn shown_by_default(&self, field: FieldId) -> bool {
+        self.columns.shown_by_default(field)
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = self.entry(record);
-        let text: Cow<'_, str> = match (COLUMNS[field.0], &entry.content) {
+        let text: Cow<'_, str> = match (self.columns.get(field), &entry.content) {
             (Column::FileName, _) => entry
                 .path
                 .file_name()
@@ -180,7 +212,7 @@ impl Source for Files {
             (Column::Status, _) if entry.missing => "Missing".into(),
             (Column::Status, Content::Unread) => "Not read yet".into(),
             (Column::Status, Content::Unreadable(error)) => Cow::Borrowed(error),
-            (column, Content::Readable(info)) => info_text(column, info),
+            (column, Content::Readable(info)) => info_text(column, info, self.columns.custom()),
             _ => "".into(),
         };
         if text.contains('\0') {
@@ -194,19 +226,11 @@ impl Source for Files {
     fn editable(&self, _cell: crate::grid::CellId) -> bool {
         false
     }
-
-    fn file_columns(&self) -> bool {
-        true
-    }
 }
 
-fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
+fn info_text<'a>(column: Column, info: &'a Info, custom: &Custom) -> Cow<'a, str> {
     match column {
-        Column::Tag(field) => match info.fields.get(&field).map(Vec::as_slice) {
-            None | Some([]) => "".into(),
-            Some([value]) => Cow::Borrowed(value),
-            Some(values) => values.join(SEPARATOR).into(),
-        },
+        Column::Tag(field) => info.field(field, custom).join(SEPARATOR).into(),
         Column::Format => Cow::Borrowed(&info.format),
         Column::Duration => duration(Duration::from_millis(info.duration_ms)).into(),
         Column::Bitrate => info

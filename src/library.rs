@@ -3,6 +3,10 @@
 //! Use a separate [Store] connection on each thread. [refresh] scans folders and
 //! reads audio files in the background, committing changes before delivering events. [Files]
 //! shows indexed files in a grid, and [folders] builds the folder tree for choosing a [Scope].
+//!
+//! The index keeps each file's text items under their native keys rather than field values.
+//! Fields derive from the items through the tag mappings, so the custom tags the [Store] also
+//! holds can change without reading any file again.
 
 use std::{
     fs, io,
@@ -12,7 +16,7 @@ use std::{
 
 use crate::{
     folder::format_name,
-    tags::{Fields, Metadata},
+    tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
 };
 
 mod refresh;
@@ -87,8 +91,25 @@ pub struct Info {
     pub channels: Option<u8>,
     /// File size in bytes when the metadata was read.
     pub size: u64,
-    /// Tag values from the same read.
-    pub fields: Fields,
+    /// The kind of tag the items come from, which decides how fields derive from them.
+    pub tag: TagKind,
+    /// Every text item of the tag, from the same read. Field values derive from them, so a
+    /// custom tag defined later shows its values without another read.
+    pub items: Items,
+}
+
+impl Info {
+    /// The values of a field. A custom tag takes its definition from `custom`.
+    #[must_use]
+    pub fn field(&self, field: Field, custom: &Custom) -> Vec<String> {
+        tags::field_values(self.tag, &self.items, field, custom)
+    }
+
+    /// The values of every standard field and of the custom tags in `custom`.
+    #[must_use]
+    pub fn fields(&self, custom: &Custom) -> Fields {
+        tags::fields(self.tag, &self.items, custom)
+    }
 }
 
 impl From<&Metadata> for Info {
@@ -101,7 +122,8 @@ impl From<&Metadata> for Info {
             sample_rate: properties.sample_rate(),
             channels: properties.channels(),
             size: metadata.size,
-            fields: metadata.fields.clone(),
+            tag: metadata.tag,
+            items: metadata.items.clone(),
         }
     }
 }

@@ -13,8 +13,9 @@ use std::{
     path::Path,
 };
 
-/// New text by frame identifier. Empty text removes the frame.
-pub(super) type Edits = BTreeMap<&'static str, String>;
+/// New text by frame identifier, or by `TXXX:` and the description of a user text frame.
+/// Empty text removes the frame.
+pub(super) type Edits = BTreeMap<String, String>;
 
 // Tag flags. Unsynchronization covers the whole body in v2.3 and each frame in v2.4.
 const UNSYNCHRONIZED: u8 = 0x80;
@@ -117,22 +118,64 @@ fn synchronize(bytes: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+/// What precedes the text of a new frame.
+enum Lead<'a> {
+    /// Nothing, as in an ordinary text frame.
+    None,
+    /// The language of a comment, which gets an empty description.
+    Language([u8; 3]),
+    /// The description of a user text frame.
+    Description(&'a str),
+}
+
+/// Decode the first string of a frame body in the given ID3 text encoding.
+fn leading_text(encoding: u8, bytes: &[u8]) -> Option<String> {
+    let wide = |bytes: &[u8], big: bool| {
+        let units = bytes.as_chunks::<2>().0.iter().map(|&pair| {
+            if big {
+                u16::from_be_bytes(pair)
+            } else {
+                u16::from_le_bytes(pair)
+            }
+        });
+        String::from_utf16(&units.take_while(|&unit| unit != 0).collect::<Vec<_>>()).ok()
+    };
+    let narrow = || bytes.split(|&byte| byte == 0).next().unwrap_or_default();
+    match (encoding, bytes) {
+        (0, _) => Some(narrow().iter().map(|&byte| char::from(byte)).collect()),
+        (3, _) => String::from_utf8(narrow().to_vec()).ok(),
+        (1, [0xff, 0xfe, rest @ ..]) => wide(rest, false),
+        (1, [0xfe, 0xff, rest @ ..]) | (2, rest) => wide(rest, true),
+        // A terminator alone, without a byte order mark.
+        (1, rest) => wide(rest, false).filter(String::is_empty),
+        _ => None,
+    }
+}
+
 impl Frame {
     /// Text uses the simplest encoding the version's readers support.
-    fn text(id: &str, language: Option<[u8; 3]>, text: &str, tag: &Tag) -> Option<Self> {
+    fn text(id: &str, lead: &Lead<'_>, text: &str, tag: &Tag) -> Option<Self> {
         let utf16 = |text: &str| -> Vec<u8> {
             let units = std::iter::once(0xfeff).chain(text.encode_utf16());
             units.flat_map(u16::to_le_bytes).collect()
         };
-        let (encoding, empty, text) = match (tag.v4, text.is_ascii()) {
-            (true, _) => (3, vec![0], text.into()),
-            (false, true) => (0, vec![0], text.into()),
-            (false, false) => (1, utf16("\0"), utf16(text)),
+        let description = match lead {
+            Lead::Description(description) => description,
+            Lead::None | Lead::Language(_) => "",
+        };
+        let ascii = text.is_ascii() && description.is_ascii();
+        let terminated = format!("{description}\0");
+        let (encoding, description, text) = match (tag.v4, ascii) {
+            (true, _) => (3, terminated.into_bytes(), text.into()),
+            (false, true) => (0, terminated.into_bytes(), text.into()),
+            (false, false) => (1, utf16(&terminated), utf16(text)),
         };
         let mut body = vec![encoding];
-        if let Some(language) = language {
+        if let Lead::Language(language) = lead {
             body.extend(language);
-            body.extend(empty);
+        }
+        if !matches!(lead, Lead::None) {
+            body.extend(description);
         }
         body.extend(text);
         Some(Self {
@@ -143,11 +186,9 @@ impl Frame {
         })
     }
 
-    /// The language of a comment without a description, the one the editor shows.
-    fn plain_comment(&self, tag: &Tag) -> Result<Option<[u8; 3]>> {
-        if self.id != *b"COMM" {
-            return Ok(None);
-        }
+    /// The frame's content after its optional group and length fields, with any
+    /// unsynchronization undone. Compressed and encrypted frames cannot be read.
+    fn content(&self, tag: &Tag) -> Result<Vec<u8>> {
         let [_, flags] = self.flags;
         let set = |v3, v4| flags & if tag.v4 { v4 } else { v3 } != 0;
         let (compressed, encrypted) = (set(0x80, 0x08), set(0x40, 0x04));
@@ -156,23 +197,36 @@ impl Frame {
         }
         let (grouped, sized) = (set(0x20, 0x40), set(0, 0x01));
         let body = if tag.v4 && (tag.flags & UNSYNCHRONIZED != 0 || flags & 0x02 != 0) {
-            &synchronize(&self.body)
+            synchronize(&self.body)
         } else {
-            &self.body
+            self.body.clone()
         };
         let skip = usize::from(grouped) + 4 * usize::from(sized);
-        let Some((&[encoding, a, b, c], description)) =
-            body.get(skip..).and_then(<[u8]>::split_first_chunk)
-        else {
+        Ok(body.get(skip..).unwrap_or_default().to_vec())
+    }
+
+    /// The language of a comment without a description, the one the editor shows.
+    fn plain_comment(&self, tag: &Tag) -> Result<Option<[u8; 3]>> {
+        if self.id != *b"COMM" {
+            return Ok(None);
+        }
+        let content = self.content(tag)?;
+        let Some((&[encoding, a, b, c], description)) = content.split_first_chunk() else {
             return Ok(None);
         };
-        let plain = match (encoding, description) {
-            (1 | 2, [0xff, 0xfe, rest @ ..] | [0xfe, 0xff, rest @ ..] | rest) => {
-                rest.starts_with(&[0, 0])
-            }
-            _ => description.starts_with(&[0]),
-        };
+        let plain = leading_text(encoding, description).is_some_and(|text| text.is_empty());
         Ok(plain.then_some([a, b, c]))
+    }
+
+    /// The description of a user text frame.
+    fn description(&self, tag: &Tag) -> Result<Option<String>> {
+        if self.id != *b"TXXX" {
+            return Ok(None);
+        }
+        let content = self.content(tag)?;
+        Ok(content
+            .split_first()
+            .and_then(|(&encoding, description)| leading_text(encoding, description)))
     }
 }
 
@@ -243,14 +297,24 @@ impl Tag {
 
     /// Drop every frame the edits replace and return the language of a dropped comment.
     fn remove(&mut self, edits: &Edits) -> Result<Option<[u8; 3]>> {
+        let user_text = edits.keys().any(|key| key.starts_with("TXXX:"));
         let mut language = None;
         let mut kept = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let replaced = edits.keys().any(|&id| match id {
+            let description = if user_text {
+                frame.description(self)?
+            } else {
+                None
+            };
+            let replaced = edits.keys().any(|key| match key.as_str() {
                 "COMM" => false,
                 // One date can span three v2.3 frames, which also turn up in v2.4 tags.
                 "TDRC" => [b"TDRC", b"TYER", b"TDAT", b"TIME"].contains(&&frame.id),
-                _ => id.as_bytes() == frame.id,
+                "TDOR" => [b"TDOR", b"TORY"].contains(&&frame.id),
+                id => match id.strip_prefix("TXXX:") {
+                    Some(wanted) => description.as_deref() == Some(wanted),
+                    None => id.as_bytes() == frame.id,
+                },
             });
             let comment = if edits.contains_key("COMM") {
                 frame.plain_comment(self)?
@@ -270,19 +334,29 @@ impl Tag {
 
     fn insert(&mut self, edits: &Edits, language: [u8; 3]) -> Option<()> {
         let mut frames = Vec::new();
-        for (&id, text) in edits.iter().filter(|(_, text)| !text.is_empty()) {
-            let mut push = |id, text| {
-                let language = (id == "COMM").then_some(language);
-                frames.push(Frame::text(id, language, text, self)?);
+        for (id, text) in edits.iter().filter(|(_, text)| !text.is_empty()) {
+            let mut push = |id: &str, text: &str| {
+                let (id, lead) = match id.strip_prefix("TXXX:") {
+                    Some(description) => ("TXXX", Lead::Description(description)),
+                    None if id == "COMM" => (id, Lead::Language(language)),
+                    None => (id, Lead::None),
+                };
+                frames.push(Frame::text(id, &lead, text, self)?);
                 Some(())
             };
-            match text.split('-').collect::<Vec<_>>()[..] {
-                [year, month, day] if id == "TDRC" && !self.v4 => {
+            match (
+                id.as_str(),
+                self.v4,
+                &text.split('-').collect::<Vec<_>>()[..],
+            ) {
+                ("TDRC", false, [year, month, day]) => {
                     push("TYER", year)?;
                     push("TDAT", &format!("{day}{month}"))?;
                 }
-                _ if id == "TDRC" && !self.v4 => push("TYER", text)?,
-                _ => push(id, text)?,
+                ("TDRC", false, _) => push("TYER", text)?,
+                // ID3v2.3 has the year alone.
+                ("TDOR", false, _) => push("TORY", text)?,
+                (id, ..) => push(id, text)?,
             }
         }
         // Text comes before pictures so that readers find it early.

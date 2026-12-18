@@ -982,3 +982,116 @@ fn growing_a_source_keeps_rows_and_selection_in_place() {
         "records outside the source are ignored"
     );
 }
+
+/// A source whose fields can change. A cell shows its field's title and record.
+struct Shaped(Vec<&'static str>);
+
+impl Source for Shaped {
+    fn records(&self) -> u32 {
+        2
+    }
+
+    fn fields(&self) -> usize {
+        self.0.len()
+    }
+
+    fn title(&self, field: FieldId) -> Cow<'_, str> {
+        self.0[field.0].into()
+    }
+
+    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+        format!("{}{}", self.0[field.0], record.0).into()
+    }
+
+    fn shown_by_default(&self, field: FieldId) -> bool {
+        !self.0[field.0].starts_with("hidden")
+    }
+}
+
+#[test]
+fn fields_that_start_hidden_wait_in_the_column_order() {
+    let mut grid = Grid::new(Box::new(Shaped(vec!["a", "hidden", "c"])));
+    let layout = |grid: &Grid| grid.column_layout().collect::<Vec<_>>();
+    let initial = [(FieldId(0), true), (FieldId(1), false), (FieldId(2), true)];
+    assert_eq!(layout(&grid), initial);
+    assert_eq!((grid.columns(), grid.field(1)), (2, FieldId(2)));
+    // A saved layout that predates a field leaves it to its default, after the saved ones.
+    grid.set_column_layout([(FieldId(2), true)]);
+    assert_eq!(
+        layout(&grid),
+        [(FieldId(2), true), (FieldId(0), true), (FieldId(1), false)]
+    );
+    grid.set_column_layout([]);
+    assert_eq!(layout(&grid), initial, "a reset returns to the defaults");
+    assert!(grid.set_column_visible(FieldId(1), true));
+    assert_eq!(grid.field(1), FieldId(1), "shown in its place");
+}
+
+#[test]
+fn reshaping_a_source_moves_what_belongs_to_its_fields() {
+    let mut grid = Grid::new(Box::new(Shaped(vec!["a", "b", "c"])));
+    let cell = |record, field| CellId {
+        record: RecordId(record),
+        field: FieldId(field),
+    };
+    grid.move_column(0, 2);
+    assert!(grid.set_column_visible(FieldId(1), false));
+    assert!(grid.edit(cell(0, 0), "x"));
+    assert!(grid.edit(cell(1, 1), "gone"));
+    assert!(grid.edit(cell(1, 2), "y"));
+    grid.sort_by_column(0, false);
+    assert_eq!(grid.sorting(), [(FieldId(2), false)]);
+    let focused = grid.position(cell(0, 0)).unwrap();
+    grid.select(focused, Select::Replace);
+
+    // Another type of source is left alone.
+    assert_eq!(grid.reshape_source(|_: &mut Table| (Vec::new(), ())), None);
+    // Field b goes, one comes between a and c, and one that starts hidden comes last.
+    let result = grid.reshape_source(|source: &mut Shaped| {
+        source.0 = vec!["a", "new", "c", "hidden"];
+        (vec![Some(FieldId(0)), None, Some(FieldId(2))], "done")
+    });
+    assert_eq!(result, Some("done"));
+    assert_eq!(
+        grid.column_layout().collect::<Vec<_>>(),
+        [
+            (FieldId(2), true),
+            (FieldId(0), true),
+            (FieldId(1), true),
+            (FieldId(3), false)
+        ],
+        "kept columns keep their order and new ones follow"
+    );
+    assert_eq!(grid.value(cell(0, 0)), "x");
+    assert_eq!(grid.value(cell(1, 2)), "y");
+    assert_eq!(
+        grid.value(cell(1, 1)),
+        "new1",
+        "the removed field's edit is gone"
+    );
+    assert_eq!(grid.pending_edits(), 2);
+    assert_eq!(grid.sorting(), [(FieldId(2), false)]);
+    assert_eq!(grid.cursor(), grid.position(cell(0, 0)));
+    assert!(grid.cursor().is_some());
+
+    // The undo steps follow their cells, and the removed field's step is dropped.
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(grid.value(cell(1, 2)), "c1");
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(grid.value(cell(0, 0)), "a0");
+    assert_eq!(grid.undo(), 0);
+    assert_eq!(grid.redo(), 1);
+    assert_eq!(grid.value(cell(0, 0)), "x");
+
+    // Removing the focused field moves the focus to a neighbour. The last field stays shown.
+    grid.reshape_source(|source: &mut Shaped| {
+        source.0 = vec!["hidden"];
+        (vec![None, None, None, Some(FieldId(0))], ())
+    });
+    assert_eq!(
+        grid.column_layout().collect::<Vec<_>>(),
+        [(FieldId(0), true)]
+    );
+    assert_eq!(grid.cursor().map(|cursor| cursor.column), Some(0));
+    assert_eq!(grid.pending_edits(), 0);
+}
