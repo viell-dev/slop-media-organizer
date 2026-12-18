@@ -8,6 +8,7 @@ use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::Rc,
+    time::Duration,
 };
 
 use gtk::{gio, glib, prelude::*};
@@ -17,6 +18,12 @@ use super::{Node, Target};
 
 /// The name of the row.
 pub(super) const NAME: &str = "This PC";
+
+/// How long the fixed places have to appear before the desktop is asked for its drives.
+const DRIVES_DELAY: Duration = Duration::from_millis(50);
+
+/// The file system attribute that tells network drives from local ones.
+const REMOTE: &str = "filesystem::remote";
 
 /// The places **This PC** lists.
 #[derive(Clone, Debug)]
@@ -92,6 +99,20 @@ impl ThisPc {
             self.set_drives(drives);
             return;
         }
+        // The first question to the desktop starts its services, which can take a noticeable
+        // part of a second and only works on this thread. At a low priority it also waits for
+        // the rows above to be drawn.
+        let this = Rc::downgrade(self);
+        glib::timeout_add_local_full(DRIVES_DELAY, glib::Priority::LOW, move || {
+            if let Some(this) = this.upgrade() {
+                this.follow_drives();
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// Show the desktop's drives and follow them as they are mounted and unmounted.
+    fn follow_drives(self: &Rc<Self>) {
         let monitor = gio::VolumeMonitor::get();
         let update = |this: &Rc<Self>| {
             let weak = Rc::downgrade(this);
@@ -170,20 +191,35 @@ fn printable(text: &str) -> String {
     text.replace('\0', "\u{2400}")
 }
 
+/// Whether changes to folders on a drive can be followed, given its [`REMOTE`] attribute.
+/// Following starts on the main thread, which a network drive that has stopped answering would
+/// block. Such a drive would not report what other computers change either.
+fn can_follow(drive: &gio::FileInfo) -> bool {
+    drive.has_attribute(REMOTE) && !drive.boolean(REMOTE)
+}
+
 /// The subfolders of `folder` as rows, in natural order. Links to folders count as folders.
 /// Names starting with a dot are left out when `hide_dots` is set.
 ///
 /// The folder is read off the main thread, and only if the rows are still wanted a moment
 /// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
-/// once.
+/// once. The rows follow changes on disk where [`can_follow`] allows it.
 fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
     let list = gtk::DirectoryList::new(Some("standard::name,standard::type"), gio::File::NONE);
     let weak = list.downgrade();
     let file = gio::File::for_path(folder);
     glib::idle_add_local_once(move || {
-        if let Some(list) = weak.upgrade() {
-            list.set_file(Some(&file));
+        if weak.upgrade().is_none() {
+            return;
         }
+        glib::spawn_future_local(async move {
+            let drive = file.query_filesystem_info_future(REMOTE, glib::Priority::DEFAULT);
+            let follow = drive.await.is_ok_and(|drive| can_follow(&drive));
+            if let Some(list) = weak.upgrade() {
+                list.set_monitored(follow);
+                list.set_file(Some(&file));
+            }
+        });
     });
     let name = |item: &glib::Object| {
         let info = item.downcast_ref::<gio::FileInfo>().expect("file info");
@@ -205,4 +241,19 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
         place(&name.to_string_lossy(), &folder.join(&name)).upcast()
     });
     rows.upcast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_drives_known_to_be_local_are_followed() {
+        let drive = gio::FileInfo::new();
+        assert!(!can_follow(&drive), "not known");
+        drive.set_attribute_boolean(REMOTE, true);
+        assert!(!can_follow(&drive));
+        drive.set_attribute_boolean(REMOTE, false);
+        assert!(can_follow(&drive));
+    }
 }
