@@ -22,13 +22,17 @@ cargo build --release --locked --target x86_64-unknown-linux-gnu --target-dir "$
 install -Dm755 "$stage/target/x86_64-unknown-linux-gnu/release/slop-media-organizer" \
     "$stage/package/bin/slop-media-organizer"
 install -Dm644 "packaging/$desktop" "$stage/package/share/applications/$desktop"
-install -Dm644 -t "$stage/package/share/doc/slop-media-organizer" README.md LICENSE CHANGELOG.md
+doc="$stage/package/share/doc/slop-media-organizer"
+install -Dm644 -t "$doc" README.md LICENSE CHANGELOG.md
+python3 packaging/third_party_licenses.py "$doc/THIRD-PARTY-LICENSES.txt"
+install -m644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
+    "$doc/RUST-LIBRARY-COPYRIGHT.html"
 
 for crate in lofty lofty_attr ogg_pager; do
-    install -Dm644 -t "$stage/package/share/doc/slop-media-organizer/crates/$crate" \
+    install -Dm644 -t "$doc/crates/$crate" \
         "crates/$crate/LICENSE-APACHE" "crates/$crate/LICENSE-MIT"
 done
-install -Dm644 crates/README.md "$stage/package/share/doc/slop-media-organizer/crates/README.md"
+install -Dm644 crates/README.md "$doc/crates/README.md"
 
 tar -czf "$output/$archive" -C "$stage/package" bin share
 (cd -- "$output" && sha256sum -- "$archive" > "$archive.sha256")

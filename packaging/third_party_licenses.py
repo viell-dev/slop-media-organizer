@@ -1,0 +1,96 @@
+"""Write the license notices of the crates that the Linux release binary contains."""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = "x86_64-unknown-linux-gnu"
+NOTICE = re.compile(r"licen[cs]e|copying|copyright|notice|unlicense", re.IGNORECASE)
+RULE = "=" * 80
+INTRODUCTION = """\
+Third-party licenses
+
+The slop-media-organizer binary contains the crates listed below. Their license
+and copyright texts follow, each after the crates that ship it. Where a crate
+offers a choice of licenses, every text it ships is included.
+
+SQLite, which libsqlite3-sys contains, is in the public domain.
+RUST-LIBRARY-COPYRIGHT.html has the notices of the Rust standard library."""
+
+
+def cargo(arguments):
+    command = ["cargo", *arguments.split(), "--locked"]
+    return subprocess.check_output(command, cwd=ROOT, text=True)
+
+
+def linked_packages():
+    """Return the metadata of each crate in the binary, without the application itself."""
+    tree = cargo(
+        f"tree --target {TARGET} --edges normal,no-proc-macro"
+        " --prefix none --no-dedupe --format {p}"
+    )
+    linked = {tuple(line.split()[:2]) for line in tree.splitlines()}
+    metadata = json.loads(
+        cargo(f"metadata --format-version 1 --filter-platform {TARGET}")
+    )
+    packages = [
+        package
+        for package in metadata["packages"]
+        if (package["name"], f"v{package['version']}") in linked
+    ]
+    if len(packages) != len(linked):
+        raise ValueError("Expected one package for each crate in the dependency tree")
+    application = metadata["resolve"]["root"]
+    return [package for package in packages if package["id"] != application]
+
+
+def notices(package):
+    """Return the license and copyright texts that a crate ships, in order of file name."""
+    crate = Path(package["manifest_path"]).parent
+    # Data in the sources can have a license of its own, such as Unicode tables.
+    files = [*crate.iterdir(), *(crate / "src").rglob("*")]
+    files = [
+        file
+        for file in files
+        if file.is_file() and NOTICE.match(file.name) and file.suffix != ".rs"
+    ]
+    if not files:
+        raise ValueError(f"{package['name']} {package['version']} ships no license text")
+    return [tidy(file.read_text(encoding="utf-8")) for file in sorted(files)]
+
+
+def tidy(text):
+    """Remove differences in line endings and outer blank lines."""
+    return "\n".join(line.rstrip() for line in text.splitlines()).strip("\n")
+
+
+def document(packages):
+    """Return the notices of `packages`, with each text once."""
+    crates = []
+    users = {}
+    for package in sorted(packages, key=lambda package: package["name"]):
+        crate = f"{package['name']} {package['version']}"
+        source = package["repository"] or "source in this project's repository"
+        crates.append(f"{crate}: {package['license']}\n    {source}")
+        for text in dict.fromkeys(notices(package)):
+            users.setdefault(text, []).append(crate)
+    sections = [INTRODUCTION, "\n".join(crates)]
+    for text, names in users.items():
+        sections += ["\n".join([RULE, *names, RULE]), text]
+    return "\n\n".join(sections) + "\n"
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise ValueError("Usage: third_party_licenses.py OUTPUT_FILE")
+    Path(sys.argv[1]).write_text(document(linked_packages()), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ValueError as error:
+        sys.exit(str(error))
