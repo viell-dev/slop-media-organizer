@@ -1308,7 +1308,7 @@ fn skip_reading_cover_art() {
 }
 
 #[test_log::test]
-fn remove_id3v24_frames_on_id3v23_save() {
+fn keep_id3v24_frames_on_id3v23_save() {
 	let mut tag = Id3v2Tag::new();
 
 	tag.insert(Frame::RelativeVolumeAdjustment(
@@ -1328,7 +1328,7 @@ fn remove_id3v24_frames_on_id3v23_save() {
 
 	let tag_re_read = dump_and_re_read(&tag, WriteOptions::default().use_id3v23(true));
 
-	assert_eq!(tag_re_read.frames.len(), 0);
+	assert_eq!(tag_re_read.frames, tag.frames);
 }
 
 #[test_log::test]

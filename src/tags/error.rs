@@ -22,8 +22,6 @@ pub enum Error {
         /// Constraint violated by the edit.
         reason: &'static str,
     },
-    /// Frame identifiers the ID3v2.3 encoder would discard.
-    Id3v23Incompatible(Vec<String>),
     /// The ID3 tag holds data that an edit cannot preserve.
     Id3Layout,
     /// The ID3 tag marks a frame the edit would replace as read-only.
@@ -90,11 +88,6 @@ impl fmt::Display for Error {
             }
             Self::UnsupportedField(field) => write!(f, "The selected tag cannot store {field:?}")?,
             Self::InvalidValue { field, reason } => write!(f, "Cannot edit {field:?}: {reason}")?,
-            Self::Id3v23Incompatible(ids) => write!(
-                f,
-                "The ID3v2.3 writer cannot preserve these frames: {}",
-                ids.join(", ")
-            )?,
             Self::Id3Layout => write!(
                 f,
                 "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"

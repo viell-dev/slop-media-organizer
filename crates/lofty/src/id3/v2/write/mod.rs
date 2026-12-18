@@ -96,7 +96,9 @@ pub(super) fn create_tag<'a, I: Iterator<Item = Frame<'a>> + 'a>(
 	tag: &mut Id3v2TagRef<'a, I>,
 	write_options: WriteOptions,
 ) -> Result<Vec<u8>, Id3v2EncodingError> {
-	let flags = tag.flags;
+	// The encoder writes plain payloads, with no byte stuffing.
+	let mut flags = tag.flags;
+	flags.unsynchronisation = false;
 	let frames = &mut tag.frames;
 	let mut peek = frames.peekable();
 
@@ -391,6 +393,31 @@ mod tests {
 	use crate::config::WriteOptions;
 	use crate::id3::v2::{Id3v2Tag, Id3v2TagFlags};
 	use crate::prelude::*;
+
+	#[test_log::test]
+	fn plain_frames_have_no_encoding_flags() {
+		use crate::id3::v2::FrameFlags;
+		let mut tag = Id3v2Tag::default();
+		tag.set_artist("Artist".into());
+		tag.set_flags(Id3v2TagFlags {
+			unsynchronisation: true,
+			..Default::default()
+		});
+		let mut frame = tag[0].clone();
+		frame.set_flags(FrameFlags {
+			data_length_indicator: Some(7),
+			unsynchronisation: true,
+			compression: true,
+			..Default::default()
+		});
+		tag.insert(frame);
+		let mut bytes = Vec::new();
+		tag.dump_to(&mut bytes, WriteOptions::default().preferred_padding(0))
+			.unwrap();
+		assert_eq!(bytes[5], 0);
+		assert_eq!(&bytes[18..20], &[0, 0]);
+		assert_eq!(&bytes[21..], b"Artist");
+	}
 
 	#[test_log::test]
 	fn id3v2_write_crc32_v4() {

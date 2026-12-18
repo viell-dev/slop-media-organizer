@@ -26,6 +26,9 @@ log           = "0.4.35"
 ogg_pager     = { workspace = true }
 # Key maps
 paste         = "1.0.15"
+# Legacy RIFF INFO text
+chardetng     = "1.0.0"
+encoding_rs   = "0.8.44"
 
 [features]
 default                   = ["id3v2_compression_support"]

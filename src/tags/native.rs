@@ -66,13 +66,6 @@ pub(super) fn from_legacy(legacy: Option<lofty::id3::v1::Id3v1Tag>) -> Native {
     Native::Id3(tag)
 }
 
-// Mirrors Lofty's private FRAMES_TO_DISCARD in id3/v2/write/frame.rs.
-// Recheck this list on every Lofty upgrade.
-const V24_ONLY: &[&str] = &[
-    "ASPI", "EQU2", "RVA2", "SEEK", "SIGN", "TDEN", "TDRL", "TDTG", "TMOO", "TPRO", "TSOA", "TSOP",
-    "TSOT", "TSST",
-];
-
 /// Native tag selected for display and editing.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TagKind {
@@ -139,8 +132,12 @@ impl TagKind {
         KEYS.iter().any(|keys| {
             keys.field == field
                 && match self {
-                    Self::Id3v22 | Self::Id3v24 | Self::Vorbis | Self::Mp4 | Self::Ape => true,
-                    Self::Id3v23 => !V24_ONLY.contains(&keys.id),
+                    Self::Id3v22
+                    | Self::Id3v23
+                    | Self::Id3v24
+                    | Self::Vorbis
+                    | Self::Mp4
+                    | Self::Ape => true,
                     Self::Riff => keys.riff.is_some(),
                     Self::Aiff => matches!(field, Title | Artist | Comment),
                 }
@@ -226,16 +223,6 @@ impl Native {
         match self {
             Self::Id3(tag) => {
                 let v3 = tag.original_version() == Id3v2Version::V3;
-                if v3 {
-                    let lost: Vec<_> = tag
-                        .into_iter()
-                        .filter(|frame| V24_ONLY.contains(&frame.id_str()))
-                        .map(|frame| frame.id_str().to_owned())
-                        .collect();
-                    if !lost.is_empty() {
-                        return Err(Error::Id3v23Incompatible(lost));
-                    }
-                }
                 tag.save_to_path(path, options.use_id3v23(v3))?;
             }
             Self::Vorbis(tag) => tag.save_to_path(path, options)?,

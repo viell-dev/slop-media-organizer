@@ -1,9 +1,10 @@
-//! Replace single `ID3v2` frames at the start of an MPEG file.
+//! Replace single `ID3v2` frames in MPEG, WAV and AIFF files.
 //!
 //! Lofty encodes a tag from the frames it could parse, which loses or changes the rest.
 //! This writer keeps every frame outside the edit as its original bytes.
 
 use super::{Error, Result};
+use lofty::file::FileType;
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -178,8 +179,8 @@ impl Frame {
 impl Tag {
     /// Read the tag at an offset. The edit writes over all of it, so every byte must be
     /// accounted for. A wrong size would otherwise take audio with it.
-    fn read(file: &mut File, start: usize) -> Result<Option<Self>> {
-        file.seek(SeekFrom::Start(start as u64))?;
+    fn read(file: &mut File, start: u64) -> Result<Option<Self>> {
+        file.seek(SeekFrom::Start(start))?;
         let Some(header) = header(file)?.filter(|header| header.starts_with(b"ID3")) else {
             return Ok(None);
         };
@@ -331,12 +332,16 @@ fn shift(file: &File, start: u64, distance: u64) -> io::Result<()> {
 }
 
 /// Replace frames in the file's `ID3v2.3` or `ID3v2.4` tags. Returns `false` without
-/// writing when the file does not start with a tag.
+/// writing when an MPEG file does not start with a tag.
 ///
 /// Some files have several tags in a row and readers differ in which one they use. The
 /// edit leaves all of them and puts its frames in the first.
-pub(super) fn save(path: &Path, edits: &Edits) -> Result<bool> {
+pub(super) fn save(path: &Path, format: FileType, edits: &Edits) -> Result<bool> {
     let mut file = File::options().read(true).write(true).open(path)?;
+    if matches!(format, FileType::Wav | FileType::Aiff) {
+        save_chunk(&mut file, format, edits)?;
+        return Ok(true);
+    }
     let mut junk = Vec::new();
     (&mut file).take(MAX_JUNK + 4).read_to_end(&mut junk)?;
     let is_header = |bytes: &[u8]| matches!(bytes, [b'I', b'D', b'3', 2..=4]);
@@ -350,26 +355,93 @@ pub(super) fn save(path: &Path, edits: &Edits) -> Result<bool> {
     let mut end = start;
     let mut tags = Vec::new();
     let mut language = None;
-    while let Some(mut tag) = Tag::read(&mut file, end)? {
+    while let Some(mut tag) = Tag::read(&mut file, end as u64)? {
         language = tag.remove(edits)?.or(language);
         end += tag.len;
         tags.push(tag);
     }
-    let Some(first) = tags.first_mut() else {
-        return Ok(false);
-    };
-    let language = language
-        .filter(|code| code.iter().all(u8::is_ascii_alphabetic))
-        .unwrap_or(*b"XXX");
-    first.insert(edits, language).ok_or(Error::Id3Layout)?;
-    let mut bytes = Vec::new();
-    for tag in &tags {
-        bytes.extend(tag.encode().ok_or(Error::Id3Layout)?);
-    }
+    let bytes = encode(&mut tags, edits, language)?;
     let growth = bytes.len() - (end - start);
     if growth != 0 {
         shift(&file, end as u64, growth as u64)?;
     }
     file.write_all_at(&bytes, start as u64)?;
     Ok(true)
+}
+
+fn encode(tags: &mut [Tag], edits: &Edits, language: Option<[u8; 3]>) -> Result<Vec<u8>> {
+    let first = tags.first_mut().ok_or(Error::Id3Layout)?;
+    let language = language
+        .filter(|code| code.iter().all(u8::is_ascii_alphabetic))
+        .unwrap_or(*b"XXX");
+    first.insert(edits, language).ok_or(Error::Id3Layout)?;
+    let mut bytes = Vec::new();
+    for tag in tags {
+        bytes.extend(tag.encode().ok_or(Error::Id3Layout)?);
+    }
+    Ok(bytes)
+}
+
+/// Locate one bounded ID3 chunk. RIFF and FORM lengths exclude the eight-byte
+/// header, and the alignment byte belongs to the parent, not the child.
+fn save_chunk(file: &mut File, format: FileType, edits: &Edits) -> Result<()> {
+    let (decode, encode_size) = match format {
+        FileType::Wav => (
+            u32::from_le_bytes as fn([u8; 4]) -> u32,
+            u32::to_le_bytes as fn(u32) -> [u8; 4],
+        ),
+        _ => (u32::from_be_bytes as _, u32::to_be_bytes as _),
+    };
+    let mut size = [0; 4];
+    file.read_exact_at(&mut size, 4)?;
+    let parent = decode(size);
+    let end = u64::from(parent) + 8;
+    if end > file.metadata()?.len() {
+        return Err(Error::Id3Layout);
+    }
+    let mut pos = 12;
+    let mut chunk = None;
+    while pos + 8 <= end {
+        let mut id = [0; 4];
+        file.read_exact_at(&mut id, pos)?;
+        file.read_exact_at(&mut size, pos + 4)?;
+        let len = u64::from(decode(size));
+        pos += 8;
+        if matches!(&id, b"ID3 " | b"id3 ") && chunk.replace((pos, len)).is_some() {
+            return Err(Error::Id3Layout);
+        }
+        pos += len.next_multiple_of(2);
+    }
+    let (start, len) = chunk.ok_or(Error::Id3Layout)?;
+    let next = start + len.next_multiple_of(2);
+    if next > end {
+        return Err(Error::Id3Layout);
+    }
+    let mut tag = Tag::read(file, start)?.ok_or(Error::Id3Layout)?;
+    // Some writers include extra zero padding outside the ID3 tag.
+    let padding = len.checked_sub(tag.len as u64).ok_or(Error::Id3Layout)?;
+    if io::BufReader::new(file.take(padding))
+        .bytes()
+        .any(|b| !matches!(b, Ok(0)))
+    {
+        return Err(Error::Id3Layout);
+    }
+    let language = tag.remove(edits)?;
+    let mut bytes = encode(&mut [tag], edits, language)?;
+    if bytes.len() as u64 <= len {
+        // Leave any remaining chunk padding in place.
+        file.write_all_at(&bytes, start)?;
+        return Ok(());
+    }
+    let size = u32::try_from(bytes.len()).map_err(|_| Error::Id3Layout)?;
+    bytes.resize((size as usize).next_multiple_of(2), 0);
+    let growth = bytes.len() as u64 - len.next_multiple_of(2);
+    if growth > 0 {
+        let total = u32::try_from(u64::from(parent) + growth).map_err(|_| Error::Id3Layout)?;
+        shift(file, next, growth)?;
+        file.write_all_at(&encode_size(total), 4)?;
+    }
+    file.write_all_at(&encode_size(size), start - 4)?;
+    file.write_all_at(&bytes, start)?;
+    Ok(())
 }

@@ -1126,49 +1126,49 @@ fn test_downgrade_to_23() {
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TDRL")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TDTG")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TMOO")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TPRO")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TSOA")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TSOT")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TSST")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2.insert(Frame::Text(TextInformationFrame::new(
 			FrameId::Valid(Cow::Borrowed("TSOP")),
 			TextEncoding::Latin1,
-			String::new(),
+			String::from("2012"),
 		)));
 
 		id3v2
@@ -1223,24 +1223,32 @@ fn test_downgrade_to_23() {
 		let tf = id3v2.genres().unwrap().collect::<Vec<_>>();
 		assert_eq!(tf.join("\0"), "Techno-Industrial\0Noise\0Power Noise");
 
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TDRL"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TDTG"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TMOO"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TPRO"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSOA"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSOT"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSST"))));
-		assert!(!id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSOP"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TDRL"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TDTG"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TMOO"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TPRO"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSOA"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSOT"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSST"))));
+		assert!(id3v2.contains(&FrameId::Valid(Cow::Borrowed("TSOP"))));
 	}
 	file.rewind().unwrap();
 	{
 		#[allow(clippy::items_after_statements)]
-		const EXPECTED_ID3V23_DATA: &[u8] = b"ID3\x03\x00\x00\x00\x00\x09\x28\
+		const EXPECTED_ID3V23_DATA: &[u8] = b"ID3\x03\x00\x00\x00\x00\x0a\x20\
 	TORY\x00\x00\x00\x05\x00\x00\x002011\
 	TYER\x00\x00\x00\x05\x00\x00\x002012\
 	TDAT\x00\x00\x00\x05\x00\x00\x001704\
 	TIME\x00\x00\x00\x05\x00\x00\x001201\
 	TCON\x00\x00\x00\x14\x00\x00\x00(51)(39)Power Noise\
+	TDRL\x00\x00\x00\x05\x00\x00\x002012\
+	TDTG\x00\x00\x00\x05\x00\x00\x002012\
+	TMOO\x00\x00\x00\x05\x00\x00\x002012\
+	TPRO\x00\x00\x00\x05\x00\x00\x002012\
+	TSOA\x00\x00\x00\x05\x00\x00\x002012\
+	TSOT\x00\x00\x00\x05\x00\x00\x002012\
+	TSST\x00\x00\x00\x05\x00\x00\x002012\
+	TSOP\x00\x00\x00\x05\x00\x00\x002012\
 	IPLS\x00\x00\x00\x44\x00\x00\x00Guitar\x00\
 	Artist 1\x00Drums\x00Artist 2\x00Producer\x00\
 	Artist 3\x00Mastering\x00Artist 4";

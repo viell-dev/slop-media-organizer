@@ -245,17 +245,22 @@ the editor may report “File replaced” even when the file has not changed.
 Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
 values.
 
-In MP3 files with an ID3v2.3 or ID3v2.4 tag, a save replaces only the frames of the
-edited fields. Pictures, ratings, lyrics and every other frame stay as stored, even
-those the editor cannot read. ID3v2.3 dates are a year or a full date, and sort
-fields use the ID3v2.4 frames that other taggers also put in ID3v2.3 tags. Genres
-stored as a number, such as `(17)`, show their name. A save refuses a damaged tag it
-could only keep in part, and fields the tag marks as read-only.
+In MP3, WAV and AIFF files with an ID3v2.3 or ID3v2.4 tag, a save replaces only
+the frames of the edited fields. Pictures, ratings, lyrics and other frames stay
+as stored. ID3v2.3 dates are a year or a full date, and sort fields use the
+ID3v2.4 frames that other taggers also put in ID3v2.3 tags. Genres stored as a
+number, such as `(17)`, show their name. The editor refuses to change read-only
+frames or save a tag it could only keep in part, including files with several ID3
+chunks in WAV or AIFF.
 
-ID3v2.2 tags become ID3v2.4. These tags, and ID3 tags in WAV and AIFF files, are
-written anew, which can lose frames the editor cannot read. The editor asks before
-such a save. In WAV and AIFF files it refuses ID3v2.3 tags with frames it would lose,
-such as sort frames, and **Status** lists them.
+The editor asks before upgrading ID3v2.2 tags to ID3v2.4 because the conversion
+can lose frames it cannot read. An MP3 with a readable ID3v2 tag can still open
+when a trailing APE item has an invalid size. Saving leaves the APE tag alone.
+
+For WAV files with RIFF INFO tags, the editor tries UTF-8 first and guesses the
+encoding of other text, including Big5. Short values can be ambiguous. Saving
+writes edited values in UTF-8 and keeps the original bytes of every untouched
+item.
 
 ### Verification
 

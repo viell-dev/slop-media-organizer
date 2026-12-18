@@ -135,8 +135,7 @@ impl Editor {
                     .modal(true)
                     .message("Rewrite ID3 tags?")
                     .detail(format!(
-                        "{} an ID3v2.2 tag, or an ID3 tag in a WAV or AIFF file. The editor writes \
-                         such tags anew. This can lose data it cannot read.",
+                        "{} an ID3v2.2 tag. Upgrading to ID3v2.4 can lose frames the editor cannot read.",
                         count(rewrites, "file has", "files have"),
                     ))
                     .buttons(["Cancel", "Save"])
