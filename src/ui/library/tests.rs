@@ -653,7 +653,8 @@ fn show_in_library(library: &Library, my_library: index::LibraryId, missing: u32
     wait_for(|| !window.is_visible());
     wait_for(|| library.summary.text() == "My Library · 1 of 5 files selected");
     assert_eq!(selected(library), ["d.flac"]);
-    wait_for(|| library.canvas.has_focus());
+    // Without a window manager, as in CI, nothing activates the library's window again.
+    assert!(library.canvas.is_focus());
 }
 
 /// The open list of problem files: its window, its list and Show in Library.
