@@ -32,9 +32,12 @@ uses [Semantic Versioning](https://semver.org/).
   are also in a library are updated there. **Refresh** lists the chosen folder again.
   Right-click a folder, or press the Menu key or Shift+F10, for **Add to Library** or
   **Show in Library**.
-- A search field above the file list (Ctrl+F) narrows the library, a folder or a folder
-  under **This PC** to the files that have every word in their name, folder or tags. Case
-  and accents make no difference.
+- **Artists**, **Album Artists**, **Albums** and **Genres** under each library in the
+  navigation pane list its files by the values of their tags. Files without a value are
+  under a last row such as **No Artist**. The library folders are now under **Folders**.
+- A search field above the file list (Ctrl+F) narrows the list to the files that have
+  every word in their name, folder or tags, also under **This PC**. Case and accents make
+  no difference.
 
 ### Changed
 

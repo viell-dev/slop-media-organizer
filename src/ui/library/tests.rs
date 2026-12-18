@@ -16,6 +16,7 @@ use crate::ui::{
     wait_for,
 };
 
+mod browse;
 mod custom;
 mod long_list;
 mod search;
@@ -35,7 +36,7 @@ fn places(dir: &Path) -> Places {
 /// again, add a folder under an open editor and remove the music folder. On the way, see the
 /// library row above the folders, and reach the missing and unreadable files through the list
 /// of problem files. Then show a long list of problem files, define, use and remove a custom
-/// tag, search, and browse This PC, each in a library of its own.
+/// tag, search, browse by artist and album, and browse This PC, each in a library of its own.
 pub(in crate::ui) fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -126,6 +127,7 @@ pub(in crate::ui) fn round_trip() {
     long_list::show_far_file(&app);
     custom::round_trip(&app);
     search::round_trip(&app);
+    browse::round_trip(&app);
     this_pc::round_trip(&app);
 }
 
@@ -359,8 +361,9 @@ fn my_library(library: &Library) -> Target {
     Target::Library(state.libraries[0].id)
 }
 
-/// Libraries are the top rows, with their library folders and subfolders below. Rebuilding the
-/// tree keeps the selected row, or moves to the nearest row above one that has gone.
+/// Libraries are the top rows, with the ways to browse them below, the last of which has their
+/// library folders. Bringing the tree up to date keeps the selected row, or moves to the nearest
+/// row above one that has gone.
 fn library_rows(library: &Library) {
     let navigation = &library.navigation;
     let my_library = my_library(library);
@@ -381,15 +384,25 @@ fn library_rows(library: &Library) {
         root: roots[0].id,
         path: path.into(),
     };
-    let rows = |names: &[(u32, &str)]| -> Vec<(u32, String)> {
-        let rows = names.iter().chain(&[(0, "This PC")]);
+    // All rows, given the ones for folders.
+    let rows = |folders: &[(u32, &str)]| -> Vec<(u32, String)> {
+        let above = [
+            (0, "My Library"),
+            (1, "Artists"),
+            (1, "Album Artists"),
+            (1, "Albums"),
+            (1, "Genres"),
+            (1, "Folders"),
+        ];
+        let rows = above.iter().chain(folders).chain(&[(0, "This PC")]);
         rows.map(|(depth, name)| (*depth, (*name).to_owned()))
             .collect()
     };
-    assert_eq!(
-        navigation.rows(),
-        rows(&[(0, "My Library"), (1, "Music"), (2, "Album"), (2, "Other")])
-    );
+    let expanded = rows(&[(2, "Music"), (3, "Album"), (3, "Other")]);
+    assert_eq!(navigation.rows(), expanded);
+    let album = ["My Library", "Folders", "Music", "Album"];
+    assert!(navigation.is_expandable(&album[..3]));
+    assert!(!navigation.is_expandable(&album), "it has no subfolders");
     assert!(navigation.select(&folder("Album")));
     wait_for(|| library.summary.text() == "Album · 3 files");
     assert_eq!(
@@ -406,31 +419,28 @@ fn library_rows(library: &Library) {
         .filter(|entry| !entry.path.starts_with("Album"))
         .map(AsRef::as_ref)
         .collect();
-    assert!(navigation.show(&libraries, &roots, &folders(&roots, rest)));
+    assert!(navigation.show(&libraries, &roots, folders(&roots, rest)));
     assert_eq!(navigation.target(), Some(folder("")), "the folder above");
-    assert_eq!(
-        navigation.rows(),
-        rows(&[(0, "My Library"), (1, "Music"), (2, "Other")])
-    );
-    assert!(navigation.show(&libraries, &[], &[]));
+    assert_eq!(navigation.rows(), rows(&[(2, "Music"), (3, "Other")]));
+    assert!(navigation.show(&libraries, &[], Vec::new()));
     assert_eq!(navigation.target(), Some(my_library.clone()), "its library");
-    assert_eq!(navigation.rows(), rows(&[(0, "My Library")]));
+    assert_eq!(navigation.rows(), rows(&[]));
     assert!(!library.show_folders());
     assert_eq!(
         navigation.rows(),
-        rows(&[(0, "My Library"), (1, "Music")]),
+        rows(&[(2, "Music")]),
         "the first folder of a library shows"
     );
 
-    // A collapsed library stays collapsed, and its folders return below it once expanded.
+    // A collapsed library stays collapsed, and its rows return below it once expanded.
     navigation.set_expanded(0, false);
     assert!(!library.show_folders());
-    assert_eq!(navigation.rows(), rows(&[(0, "My Library")]));
+    assert_eq!(navigation.rows().len(), 2);
     navigation.set_expanded(0, true);
     assert_eq!(
         navigation.rows(),
-        rows(&[(0, "My Library"), (1, "Music")]),
-        "subfolders show once their folder is expanded or selected"
+        rows(&[]),
+        "folders show once the row above them is expanded or one is selected"
     );
     assert!(navigation.select(&folder("Other")));
     wait_for(|| library.summary.text() == "Other · 1 file");
@@ -438,7 +448,6 @@ fn library_rows(library: &Library) {
     wait_for(|| library.summary.text() == "My Library · 5 files");
 
     // So do expanded folders, also where nothing in them is selected.
-    let expanded = rows(&[(0, "My Library"), (1, "Music"), (2, "Album"), (2, "Other")]);
     assert_eq!(navigation.rows(), expanded);
     assert!(!library.show_folders());
     assert_eq!(navigation.rows(), expanded);

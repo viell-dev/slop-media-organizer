@@ -37,7 +37,7 @@ and its companion crates under [`crates/`](./crates/README.md).
 The window opens on the library. Music folders belong to a library, and every index
 starts with one named **My Library**. Choose **Add Folder…** (Ctrl+O), or pass a folder
 as in `cargo run --locked -- ~/Music`, to add a music folder to the library selected in
-the navigation pane, or to the library of the selected folder. Creating further
+the navigation pane, or to the library of the selected row. Creating further
 libraries is planned. The library lists the audio files in the folder and its
 subfolders: files ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`,
 `.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. The scan skips macOS AppleDouble files (names
@@ -79,13 +79,30 @@ not list them all, the library shows the whole library of the first file instead
 **Close** or Escape closes the window and leaves the library as it was. The list shows
 the files as they were when it opened, and at most the first 1,000,000 of them.
 
-The navigation pane lists the libraries, then **This PC**, described below. Under each
-library are its library folders, and under each of those its subfolders that contain
-audio files. Choose a library to list every file in it, or a folder to list its files.
-**Include Subfolders** decides whether files in a chosen folder's subfolders are listed
-too. The summary above the list names the library or folder and counts its files and the
-selected ones. A list shows at most 1,000,000 files. When a library or folder holds
-more, the list stays empty and the summary asks for a smaller folder.
+The navigation pane lists the libraries, then **This PC**, described below. Choose a
+library to list every file in it. The rows under a library lead to parts of it:
+
+- **Artists** has a row for each artist, and under it one for each of the artist's
+  albums.
+- **Album Artists** does the same by album artist.
+- **Albums** has a row for each album title, which albums of the same title share.
+- **Genres** has a row for each genre, with its artists and their albums below.
+- **Folders** has the library folders, and under each of those its subfolders that
+  contain audio files.
+
+Choose an artist, album, genre or folder to list its files. **Include Subfolders**
+decides whether files in a chosen folder's subfolders are listed too. The summary above
+the list names the chosen row and counts its files and the selected ones. A list shows
+at most 1,000,000 files. When a row stands for more, the list stays empty and the
+summary asks for a smaller folder.
+
+Artists, albums and genres are listed as they are written in the files, so two spellings
+of a name are two rows, and a credit such as _A feat. B_ is an artist of its own. A file
+with several values in a field is listed under each of them. Files without a value are
+under a last row such as **No Artist**. Files that have not been read yet or could not
+be read are only under **Folders** and in the lists of the whole library. The rows
+follow the files as they are read and edited. A file whose new tags belong elsewhere
+stays in the list until you choose another row, so you can go on editing it.
 
 Type in **Search these files**, above the list, to narrow the list to the files that have
 every word you type. Ctrl+F goes there from the list. A word can be anywhere in the file
@@ -93,8 +110,8 @@ name, the folder as the list shows it or a tag field, including custom tags and 
 whose column is hidden. Letter case, accents and typographic quotes and dashes make no
 difference, so `bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes
 on to the files found and selects the first one. The search holds while you choose
-another library or folder, also under **This PC**, and the summary says how many of the
-files are found. Escape or the clear button ends it and keeps the selected files
+another row, also under **This PC**, and the summary says how many of the files are
+found. Escape or the clear button ends it and keeps the selected files
 selected. A file that you edit under a search stays in the list until you change the
 search or choose something else, even when its new tags no longer match. Showing a
 problem file in the library or adding a folder ends a search that would hide it.

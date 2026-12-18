@@ -23,7 +23,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, TryRecvError},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gtk::{gio, glib, prelude::*};
@@ -31,7 +31,7 @@ use slop_media_organizer::{
     grid::Grid,
     library::{
         self as index, Content, Entry, Event, FileId, Files, Problems, Query, Root, RootId, Texts,
-        folders,
+        folders, values,
     },
 };
 
@@ -50,6 +50,9 @@ use super::{
 
 /// How often the window collects news from the index thread while it has work.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+/// How often at most the navigation tree takes new field values while files are being read.
+const VALUES_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Where the library keeps its data and settings.
 #[derive(Clone, Debug)]
@@ -140,6 +143,13 @@ fn build(
             }
             library.show_scope();
         }
+    });
+    let weak = Rc::downgrade(&library);
+    library.navigation.set_values(move |scope, field| {
+        weak.upgrade().map_or_else(Vec::new, |library| {
+            let state = library.state.borrow();
+            values(&state.entries, &state.roots, scope, field)
+        })
     });
     let weak = Rc::downgrade(&library);
     library.navigation.set_place_menu(move |folder| {
@@ -237,8 +247,13 @@ struct State {
     /// What the search field asks for, and the searched text of the indexed files.
     query: Query,
     texts: Texts,
-    /// The number of files in the chosen scope, whether or not the search finds them.
+    /// The number of files in the chosen scope, whether or not the search finds them, and of
+    /// files still listed after they left it.
     in_scope: usize,
+    /// Whether tags have changed since the navigation tree last showed their values, and when
+    /// it may show them again while files are being read.
+    values_changed: bool,
+    values_due: Option<Instant>,
     /// The number of files to list when there are more than the list can show.
     hidden: Option<usize>,
     /// The most files the list shows, [`MAX_ROWS`] outside tests.
@@ -557,6 +572,7 @@ impl Library {
                 }
             }
         }
+        self.refresh_values(false);
         if received {
             self.update_status();
             self.update_actions();
@@ -627,8 +643,10 @@ impl Library {
                     state.entries.retain(|entry| entry.root != root);
                     state.texts = Texts::default();
                     state.index_positions();
+                    state.values_changed = true;
                 }
                 self.show_folders();
+                self.refresh_values(true);
                 // Any scope may have listed the forgotten files, so list it again.
                 self.show_scope();
             }
@@ -649,6 +667,7 @@ impl Library {
                     let finished = state.pending.pop_front().map(|(kind, _)| kind);
                     (finished, state.pending.is_empty())
                 };
+                self.refresh_values(true);
                 if finished == Some(Pending::Reread) {
                     // The edited rows move to where their new values sort, even after a failure
                     // part of the way.
@@ -705,6 +724,7 @@ impl Library {
                     if matches!(state.pending.front(), Some((Pending::Refresh, _))) {
                         state.read += batch.len();
                     }
+                    state.values_changed = true;
                     batch
                         .into_iter()
                         .filter_map(|(id, stamp, content)| {
@@ -728,7 +748,7 @@ impl Library {
     }
 
     /// Show new states of files in the list, and add new files that belong to its scope.
-    fn update_rows(&self, changed: Vec<Rc<Entry>>, added: Vec<Rc<Entry>>) {
+    fn update_rows(&self, changed: Vec<Change>, added: Vec<Rc<Entry>>) {
         // A list of This PC shows no indexed files.
         let Some(scope) = self.navigation.scope() else {
             return;
@@ -736,44 +756,71 @@ impl Library {
         if changed.is_empty() && added.is_empty() {
             return;
         }
-        let unlisted = self.unlisted(&changed);
         let custom = self.custom_tags.current();
         let (added, hidden, max_rows) = {
             let mut state = self.state.borrow_mut();
             let state = &mut *state;
+            let in_scope = scope.filter(&state.roots);
+            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
             let mut added = added;
-            {
-                let listed = scope.filter(&state.roots);
-                added.retain(|entry| listed(entry));
-                state.in_scope += added.len();
-                // A list too long to show has no file of its own to tell the others from.
-                if state.hidden.is_none() {
-                    added.extend(unlisted.into_iter().filter(|entry| listed(entry)));
+            added.retain(|entry| in_scope(entry));
+            state.in_scope += added.len();
+            added.retain(|entry| found(entry));
+            // Other files can enter or leave a scope or a search with their new tags. Those in
+            // the list stay there until it is made again. A list too long to show has none, and
+            // counts the files it would have.
+            let mut left = 0;
+            for change in changed.iter().filter(|change| !self.lists(change.new.id)) {
+                let (before, now) = (in_scope(&change.old), in_scope(&change.new));
+                state.in_scope += usize::from(now);
+                state.in_scope -= usize::from(before);
+                if state.hidden.is_some() && before && found(&change.old) {
+                    left += 1;
+                }
+                if now && found(&change.new) {
+                    added.push(Rc::clone(&change.new));
                 }
             }
-            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
-            added.retain(|entry| found(entry));
-            drop(found);
-            (added, state.hidden, state.max_rows)
+            let hidden = state.hidden.map(|hidden| hidden + added.len() - left);
+            (added, hidden, state.max_rows)
         };
-        if let Some(hidden) = hidden {
-            self.state.borrow_mut().hidden = Some(hidden + added.len());
+        if let Some(hidden) = hidden.filter(|hidden| *hidden > max_rows) {
+            self.state.borrow_mut().hidden = Some(hidden);
             self.update_summary();
             return;
         }
         let rows = self.canvas.read_grid(Grid::rows) as usize;
-        if rows + added.len() > max_rows {
+        if hidden.is_some() || rows + added.len() > max_rows {
             self.show_scope();
             return;
         }
-        self.update_files(changed, added);
+        self.update_files(changed.into_iter().map(|change| change.new), added);
     }
 
-    /// Rebuild the navigation tree. Return whether its selected item changed.
+    /// Show the artists, albums and genres that files have by now in the navigation tree. While
+    /// files are being read this happens now and then, unless it is to be done `at_once`.
+    fn refresh_values(&self, at_once: bool) {
+        let start = Instant::now();
+        {
+            let mut state = self.state.borrow_mut();
+            let due = at_once || state.values_due.is_none_or(|due| due <= start);
+            if !state.values_changed || !due {
+                return;
+            }
+            state.values_changed = false;
+        }
+        self.navigation.refresh_values();
+        // In a large library this takes a pass over all files for each expanded row.
+        let pause = VALUES_INTERVAL.max(start.elapsed() * 20);
+        self.state.borrow_mut().values_due = Some(Instant::now() + pause);
+    }
+
+    /// Bring the libraries and folders in the navigation tree up to date. Return whether its
+    /// selected item changed.
     fn show_folders(&self) -> bool {
         let state = self.state.borrow();
         let tree = folders(&state.roots, state.entries.iter().map(AsRef::as_ref));
-        self.navigation.show(&state.libraries, &state.roots, &tree)
+        self.navigation.show(&state.libraries, &state.roots, tree)
     }
 
     /// Show the files of the selected navigation item that the search finds, keeping those
@@ -782,7 +829,7 @@ impl Library {
         match self.navigation.target() {
             Some(Target::ThisPc) => return self.show_place(None),
             Some(Target::Place(folder)) => return self.show_place(Some(folder)),
-            Some(Target::Library(_) | Target::Folder { .. }) | None => {}
+            _ => {}
         }
         // Leaving This PC ends its listing.
         self.state.borrow_mut().live = None;
@@ -1163,6 +1210,12 @@ impl Library {
     }
 }
 
+/// The states of an indexed file before and after a change.
+struct Change {
+    old: Rc<Entry>,
+    new: Rc<Entry>,
+}
+
 impl State {
     fn index_positions(&mut self) {
         self.positions = (0..)
@@ -1171,16 +1224,17 @@ impl State {
             .collect();
     }
 
-    /// Change an entry and return its new state, or `None` for an unknown file.
-    fn replace(&mut self, id: FileId, change: impl FnOnce(&mut Entry)) -> Option<Rc<Entry>> {
+    /// Change an entry and return its old and new state, or `None` for an unknown file.
+    fn replace(&mut self, id: FileId, change: impl FnOnce(&mut Entry)) -> Option<Change> {
         let slot = &mut self.entries[*self.positions.get(&id)?];
         let mut entry = Entry::clone(slot);
         change(&mut entry);
-        *slot = Rc::new(entry);
-        Some(Rc::clone(slot))
+        let new = Rc::new(entry);
+        let old = std::mem::replace(slot, Rc::clone(&new));
+        Some(Change { old, new })
     }
 
-    fn set_missing(&mut self, ids: &[FileId], missing: bool) -> Vec<Rc<Entry>> {
+    fn set_missing(&mut self, ids: &[FileId], missing: bool) -> Vec<Change> {
         ids.iter()
             .filter_map(|&id| self.replace(id, |entry| entry.missing = missing))
             .collect()

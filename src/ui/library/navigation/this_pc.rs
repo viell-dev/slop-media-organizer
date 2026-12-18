@@ -14,7 +14,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::natural;
 
-use super::{Node, Target};
+use super::{Node, Target, printable};
 
 /// The name of the row.
 pub(super) const NAME: &str = "This PC";
@@ -72,7 +72,7 @@ impl ThisPc {
             target: Target::ThisPc,
             name: NAME.to_owned(),
             tooltip: "Folders on this computer and its drives, outside the library".to_owned(),
-            children: Rc::new([]),
+            leaf: false,
         }
     }
 
@@ -81,7 +81,7 @@ impl ThisPc {
         match target {
             Target::ThisPc => Some(self.rows.clone().upcast()),
             Target::Place(folder) => Some(subfolders(folder, *folder == self.places.home)),
-            Target::Library(_) | Target::Folder { .. } => None,
+            _ => None,
         }
     }
 
@@ -173,7 +173,7 @@ fn place(name: &str, path: &Path) -> glib::BoxedAnyObject {
         target: Target::Place(path.to_owned()),
         name: printable(name),
         tooltip: printable(&path.to_string_lossy()),
-        children: Rc::new([]),
+        leaf: false,
     })
 }
 
@@ -184,11 +184,6 @@ fn mounts(monitor: &gio::VolumeMonitor) -> Vec<(String, PathBuf)> {
         .filter(|mount| !mount.is_shadowed())
         .filter_map(|mount| Some((mount.name().to_string(), mount.root().path()?)))
         .collect()
-}
-
-/// Text as GTK can show it, which is without NUL characters.
-fn printable(text: &str) -> String {
-    text.replace('\0', "\u{2400}")
 }
 
 /// Whether changes to folders on a drive can be followed, given its [`REMOTE`] attribute.
