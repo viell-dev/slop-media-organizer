@@ -471,6 +471,33 @@ fn legacy_riff_info() -> Result<()> {
 }
 
 #[test]
+fn legacy_riff_info_guesses_one_encoding_per_list() -> Result<()> {
+    // Big5 items from a real album. Alone, the two short ones look like Cyrillic and
+    // Central European text; together with the rest of the list they decode as Big5.
+    let items: [(&[u8; 4], &[u8]); 4] = [
+        (b"IART", b"\xa5\xbc\xaa\xbe\xaa\xba\xbat\xa5X\xaa\xcc\0"),
+        (b"IGNR", b"\xb9q\xbcv\xad\xec\xc1n\xb1a\0"),
+        (b"INAM", b"\xba\xa3???????\0"),
+        (b"ICMT", b"A\xa1\xa6\0"),
+    ];
+    let mut list = b"INFO".to_vec();
+    for (id, value) in items {
+        list.extend(id);
+        list.extend(u32::try_from(value.len())?.to_le_bytes());
+        list.extend(value);
+        list.resize(list.len().next_multiple_of(2), 0);
+    }
+    let (_dir, path) = fixture("wav")?;
+    append_chunk(&path, *b"LIST", &list)?;
+    let metadata = read(&path)?;
+    assert_eq!(metadata.fields[&Artist], ["未知的演出者"]);
+    assert_eq!(metadata.fields[&Genre], ["電影原聲帶"]);
+    assert_eq!(metadata.fields[&Title], ["漆???????"]);
+    assert_eq!(metadata.fields[&Comment], ["A’"]);
+    Ok(())
+}
+
+#[test]
 fn damaged_secondary_ape() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
