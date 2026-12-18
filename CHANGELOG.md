@@ -17,8 +17,24 @@ uses [Semantic Versioning](https://semver.org/).
   file stores it under. **Edit Custom Tag…** renames it or changes its keys, and
   **Remove Custom Tag…** removes the column without changing any file. A key cannot
   change while the tag has unsaved edits.
+- Libraries. The navigation pane lists **My Library** above its library folders, and
+  choosing it lists every file in it. **Add Folder…** adds to the selected library.
+  Creating further libraries is planned. Custom tags and column layouts are shared by
+  all libraries.
+- A **Problem Files** window lists the files that are missing or could not be read,
+  each with its folder and a short reason. Open it from their counts in the status
+  line, which are now a link, or with **Problem Files…** in the menu. **Show in
+  Library** selects the chosen files in the library.
 
 ### Changed
+
+- **My Library** replaces **All Music** in the navigation pane, and the status line
+  names the library in its totals. The first start after updating moves every library
+  folder into **My Library** without reading files again, except those that could not
+  be read. Earlier builds cannot open the updated index. The README explains [how to go
+  back](README.md#installing-a-test-build).
+- **Status** gives a short reason for a missing or unreadable file, such as
+  _Unsupported audio format_. Rest the pointer on it for the full message.
 
 - The library index now holds every text value of a file's tag, so a custom tag shows
   its values without reading the files again. The first start after updating keeps the
