@@ -99,7 +99,7 @@ fn build(
         .default_height(760)
         .build();
     let library = Library::new(&window, paths);
-    library.state.borrow_mut().requested = folder;
+    library.state.borrow_mut().deferred = folder;
     library.install_actions(&window);
     for (action, keys) in [
         ("win.add-folder", &["<Control>o"][..]),
@@ -185,9 +185,11 @@ struct State {
     /// Every indexed file, in index order followed by files found since.
     entries: Vec<Rc<Entry>>,
     positions: HashMap<FileId, usize>,
-    /// A folder to show once the index has opened and has found it, until the user navigates or
-    /// opens the editor.
+    /// A folder to show once a refresh has found it, until the user navigates or opens the
+    /// editor.
     requested: Option<PathBuf>,
+    /// A folder to show once the index has opened and the editor has closed.
+    deferred: Option<PathBuf>,
     /// The number of files in the chosen scope when it has more than the list can show.
     hidden: Option<usize>,
     /// The most files the list shows, [`MAX_ROWS`] outside tests.
@@ -477,8 +479,8 @@ impl Library {
                 }
                 self.show_folders();
                 self.show_scope();
-                let requested = self.state.borrow_mut().requested.take();
-                if let Some(folder) = requested {
+                let deferred = self.state.borrow_mut().deferred.take();
+                if let Some(folder) = deferred {
                     self.show_folder(folder);
                 }
             }
@@ -491,6 +493,9 @@ impl Library {
             }
             Message::Event(event) => self.apply(event),
             Message::Added(root) => {
+                // The list in view, such as All Music, may show the folder's files once found.
+                self.canvas
+                    .update_source(|files: &mut Files| files.add_root(&root));
                 self.state.borrow_mut().roots.push(root);
                 self.show_folders();
                 self.show_requested();
@@ -689,7 +694,7 @@ impl Library {
     /// the index opens or the editor is open waits for them.
     fn show_folder(self: &Rc<Self>, folder: PathBuf) {
         if !self.state.borrow().ready || self.editor().is_some() {
-            self.state.borrow_mut().requested = Some(folder);
+            self.state.borrow_mut().deferred = Some(folder);
             return;
         }
         let found = self.state.borrow().locate(&folder);
@@ -849,8 +854,8 @@ impl Library {
         self.update_actions();
         self.canvas.grab_focus();
         // A folder asked for while the editor was open, such as from the command line.
-        let requested = self.state.borrow_mut().requested.take();
-        if let Some(folder) = requested {
+        let deferred = self.state.borrow_mut().deferred.take();
+        if let Some(folder) = deferred {
             self.show_folder(folder);
         }
     }

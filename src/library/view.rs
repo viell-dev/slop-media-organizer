@@ -87,6 +87,11 @@ impl Files {
         files
     }
 
+    /// Learn a library folder added since, so that its files can be shown.
+    pub fn add_root(&mut self, root: &Root) {
+        self.roots.insert(root.id, root.path.clone());
+    }
+
     /// Return the entry shown by a valid record.
     #[must_use]
     pub fn entry(&self, record: RecordId) -> &Entry {

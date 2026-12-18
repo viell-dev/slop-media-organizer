@@ -91,7 +91,12 @@ pub(in crate::ui) fn round_trip() {
     let window = library.window.upgrade().unwrap();
     assert_eq!(app.windows(), [window.clone().upcast::<gtk::Window>()]);
 
-    queued_addition(&library, &dir.path().join("Empty"));
+    queued_addition(
+        &library,
+        &dir.path().join("Extra"),
+        &music.join("New"),
+        |folder| instance.present(&app, &paths, Some(folder)),
+    );
     remove_folder(&library, &music, &paths.database);
     undo_after_removal(&library, &new, original.as_ref());
     window.close();
@@ -345,29 +350,29 @@ fn row_limit(library: &Library) {
     wait_for(|| library.summary.text() == "All Music · 5 files");
 }
 
-/// A folder added before the editor opens joins the library without taking the list, and its
-/// selection, away from the editor.
-fn queued_addition(library: &Rc<Library>, empty: &Path) {
-    let root = library.state.borrow().roots[0].id;
-    assert!(library.navigation.select(&Target::Folder {
-        root,
-        path: "New".into(),
-    }));
-    wait_for(|| library.summary.text() == "New · 1 file");
-    input::click_row(&library.canvas, 0);
-    wait_for(|| library.summary.text() == "New · 1 of 1 file selected");
-    fs::create_dir(empty).unwrap();
-    library.show_folder(empty.to_owned());
+/// A folder added just before the editor opens joins All Music without moving the list, and a
+/// folder asked for while the editor is open, as by starting the app again, is shown once the
+/// editor closes.
+fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: impl Fn(PathBuf)) {
+    assert!(library.navigation.select(&Target::All));
+    wait_for(|| library.summary.text() == "All Music · 6 files");
+    input::click_row(&library.canvas, row(library, "e.flac"));
+    wait_for(|| library.summary.text() == "All Music · 1 of 6 files selected");
+    fs::create_dir(extra).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+    fs::copy(fixture, extra.join("f.flac")).unwrap();
+    library.show_folder(extra.to_owned());
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
     wait_for(|| view.status.text() == "1 file");
+    present(new.to_owned());
     wait_for(|| library.state.borrow().pending.is_empty());
     assert_eq!(
         library.state.borrow().roots.len(),
         2,
         "the folder was added"
     );
-    assert_eq!(library.summary.text(), "New · 1 of 1 file selected");
+    wait_for(|| library.summary.text() == "All Music · 1 of 7 files selected");
 
     // A save to undo once the folder has left the library.
     let title = CellId {
@@ -380,8 +385,8 @@ fn queued_addition(library: &Rc<Library>, empty: &Path) {
     wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
     dialog.close();
     wait_for(|| !dialog.is_visible());
+    wait_for(|| library.summary.text() == "New · 1 of 1 file selected");
     wait_for(|| title_of(library, "e.flac") == "Echo");
-    assert_eq!(library.summary.text(), "New · 1 of 1 file selected");
 }
 
 /// Undo Last Save still reaches a file whose library folder has been removed.
@@ -429,8 +434,8 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
     respond("Remove from Library");
     assert!(library.navigation.select(&Target::All));
     wait_for(|| library.state.borrow().roots.len() == 1);
-    assert_eq!(library.summary.text(), "All Music · 0 files");
-    assert_eq!(library.canvas.read_grid(Grid::rows), 0);
+    assert_eq!(library.summary.text(), "All Music · 1 file");
+    assert_eq!(names(library), ["f.flac"]);
     let left = Store::open(database).unwrap().roots().unwrap();
     assert_eq!(left.len(), roots.len() - 1);
     assert!(left.iter().all(|known| known.id != root));
