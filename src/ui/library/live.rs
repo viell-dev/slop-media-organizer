@@ -21,7 +21,9 @@ use std::{
 use gtk::prelude::*;
 use slop_media_organizer::{
     grid::{Grid, RecordId},
-    library::{self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Root, RootId},
+    library::{
+        self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Root, RootId, Texts,
+    },
 };
 
 use super::{
@@ -58,10 +60,12 @@ pub(super) struct Live {
     /// How many runs have read edited files again, and the last one to read each such file.
     rereads: usize,
     latest: HashMap<usize, usize>,
+    /// The searched text of the files.
+    texts: Texts,
 }
 
 /// Selected files and the focused one, by their paths in the folder.
-type Kept = (Vec<PathBuf>, Option<PathBuf>);
+pub(super) type Kept = (Vec<PathBuf>, Option<PathBuf>);
 
 enum Stage {
     Looking,
@@ -119,6 +123,7 @@ impl Live {
             runs: Vec::new(),
             rereads: 0,
             latest: HashMap::new(),
+            texts: Texts::default(),
         }
     }
 
@@ -193,9 +198,14 @@ impl Live {
         self.runs.iter().any(|run| run.number == LISTING)
     }
 
-    /// The summary above the list, for a folder shown as `name` with `selected` files selected
-    /// in a list of at most `max_rows`.
-    pub(super) fn summary(&self, name: &str, selected: u32, max_rows: usize) -> String {
+    /// The number of files listed.
+    pub(super) fn total(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// The summary above the list, for a folder shown as `name` in a list of at most `max_rows`
+    /// files. `listed` counts the files in the list.
+    pub(super) fn summary(&self, name: &str, listed: String, max_rows: usize) -> String {
         let total = self.entries.len();
         let mut text = match &self.stage {
             Stage::Looking => return format!("{name} · Looking for files…"),
@@ -207,13 +217,7 @@ impl Live {
                     count(*files, "file", "files"),
                 );
             }
-            Stage::Listed if selected == 0 => format!("{name} · {}", count(total, "file", "files")),
-            Stage::Listed => {
-                format!(
-                    "{name} · {selected} of {} selected",
-                    count(total, "file", "files")
-                )
-            }
+            Stage::Listed => listed,
         };
         if self.reading() {
             let _ = write!(text, " · Reading tags: {} of {total}", self.read);
@@ -258,7 +262,11 @@ impl Library {
             (state.max_rows, state.serial, state.live.take())
         };
         let keep = match previous {
-            Some(live) if Some(&live.folder) == folder.as_ref() => self.kept(live),
+            Some(live) if Some(&live.folder) == folder.as_ref() => match live.stage {
+                // Its files are not listed yet, so it still has those it was to select.
+                Stage::Looking => live.keep,
+                _ => self.kept(),
+            },
             _ => Kept::default(),
         };
         let live = folder.map(|folder| {
@@ -283,12 +291,8 @@ impl Library {
         self.update_actions();
     }
 
-    /// The selected files of the list in view, which is that of `live`.
-    fn kept(&self, live: Live) -> Kept {
-        if matches!(live.stage, Stage::Looking) {
-            // Its files are not listed yet, so it still has those it was to select.
-            return live.keep;
-        }
+    /// The selected files of the live list in view.
+    pub(super) fn kept(&self) -> Kept {
         let kept = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
             let path = |record| files.entry(record).path.clone();
@@ -346,41 +350,17 @@ impl Library {
         match event {
             LiveEvent::Found { files, unlisted } => {
                 live.found(files, unlisted);
-                let files = Files::new(
-                    &[live.root()],
-                    live.entries.iter().cloned(),
-                    self.custom_tags.current(),
-                );
-                let (selected, cursor) = std::mem::take(&mut live.keep);
-                let records: HashMap<&Path, RecordId> = if selected.is_empty() && cursor.is_none() {
-                    HashMap::new()
-                } else {
-                    let records = (0..).map(RecordId).zip(&live.entries);
-                    records
-                        .map(|(record, entry)| (entry.path.as_path(), record))
-                        .collect()
-                };
-                let record = |path: &PathBuf| records.get(path.as_path()).copied();
-                let mut grid = Grid::with_row_selection(Box::new(files));
-                grid.select_records(
-                    selected.iter().filter_map(record),
-                    cursor.as_ref().and_then(record),
-                );
+                let keep = std::mem::take(&mut live.keep);
                 drop(state);
-                self.canvas.set_grid(grid);
+                self.show_found(keep);
             }
             LiveEvent::TooMany(files) => live.stage = Stage::TooMany(files),
             LiveEvent::Failed(error) => live.stage = Stage::Failed(error),
             LiveEvent::Read(batch) => {
                 let changed = live.take(number, batch);
                 drop(state);
-                self.canvas.with_grid(|grid| {
-                    grid.extend_source(|files: &mut Files| {
-                        for entry in changed {
-                            files.replace(entry);
-                        }
-                    });
-                });
+                let found = self.found(self.unlisted(&changed));
+                self.update_files(changed, found);
             }
             LiveEvent::Finished => {
                 drop(state);
@@ -388,6 +368,48 @@ impl Library {
                 self.canvas.with_grid(Grid::resort);
             }
         }
+    }
+
+    /// The files among `entries` of the live list that the search finds.
+    fn found(&self, mut entries: Vec<Rc<Entry>>) -> Vec<Rc<Entry>> {
+        let custom = self.custom_tags.current();
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        if let Some(live) = &mut state.live {
+            let roots = [live.root()];
+            let mut found = live.texts.filter(&state.query, &roots, &custom);
+            entries.retain(|entry| found(entry));
+        }
+        entries
+    }
+
+    /// Show the files of the live list that the search finds, with those in `keep` selected.
+    pub(super) fn show_found(&self, (selected, cursor): Kept) {
+        let (root, entries) = {
+            let state = self.state.borrow();
+            let Some(live) = &state.live else {
+                return;
+            };
+            (live.root(), live.entries.clone())
+        };
+        let entries = self.found(entries);
+        let records: HashMap<&Path, RecordId> = if selected.is_empty() && cursor.is_none() {
+            HashMap::new()
+        } else {
+            let records = (0..).map(RecordId).zip(&entries);
+            records
+                .map(|(record, entry)| (entry.path.as_path(), record))
+                .collect()
+        };
+        let record = |path: &PathBuf| records.get(path.as_path()).copied();
+        let files = Files::new(&[root], entries.iter().cloned(), self.custom_tags.current());
+        let mut grid = Grid::with_row_selection(Box::new(files));
+        grid.select_records(
+            selected.iter().filter_map(record),
+            cursor.as_ref().and_then(record),
+        );
+        self.canvas.set_grid(grid);
+        self.update_summary();
     }
 
     /// Take the values now on disk for the files an editor had open from the live list with
