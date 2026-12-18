@@ -25,9 +25,20 @@ uses [Semantic Versioning](https://semver.org/).
   each with its folder and a short reason. Open it from their counts in the status
   line, which are now a link, or with **Problem Files…** in the menu. **Show in
   Library** selects the chosen files in the library.
+- **This PC** in the navigation pane, below the libraries, lists folders outside the
+  library: the home folder, the file system and mounted drives, each with its
+  subfolders. Choosing a folder lists its audio files and reads their tags without
+  adding anything to the index. **Edit Tags…** works on them, and edited files that
+  are also in a library are updated there. **Refresh** lists the chosen folder again.
+  Right-click a folder, or press the Menu key or Shift+F10, for **Add to Library** or
+  **Show in Library**.
 
 ### Changed
 
+- **Include Subfolders** keeps one setting for library folders and one for **This
+  PC**, which starts off.
+- Cancelling a refresh, as when a library folder is removed, also stops it while it is
+  still looking for files.
 - **My Library** replaces **All Music** in the navigation pane, and the status line
   names the library in its totals.
 - **Status** gives a short reason for a missing or unreadable file, such as _Cannot
