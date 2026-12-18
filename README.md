@@ -260,7 +260,9 @@ such as sort frames, and **Status** lists them.
 ### Verification
 
 Install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
-support. Run the same checks as CI:
+support. The tag library's tests check written files with `ffmpeg` and `ffprobe`
+(the `ffmpeg` package), and with `opusinfo` (`opus-tools`) when it is installed.
+Run the same checks as CI:
 
 ```sh
 cargo fmt --all --check
