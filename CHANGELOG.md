@@ -50,6 +50,8 @@ uses [Semantic Versioning](https://semver.org/).
 - The library includes audio files and folders whose names start with a dot, while
   skipping macOS AppleDouble files and trash folders.
 - Starting a save discards any paste still waiting for clipboard text.
+- A failed save names the field as its column heading does, such as **Total tracks**
+  instead of `TrackTotal`.
 - The library's **Manage Columns** points to **Edit Tags…** for changing tags. Screen
   readers can identify library column headings as read-only.
 

@@ -318,6 +318,27 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
 }
 
 #[test]
+fn errors_call_a_field_as_its_column_does() {
+    let custom = rating();
+    let standard = Error::UnsupportedField(Field::CatalogNumber);
+    assert_eq!(
+        standard.to_string(),
+        "The selected tag cannot store Catalog number"
+    );
+    assert_eq!(standard.describe(&custom), standard.to_string());
+    let refused = Error::UnsupportedField(RATING);
+    assert_eq!(
+        refused.describe(&custom),
+        "The selected tag cannot store My Rating"
+    );
+    // A removed tag's edit still has a message.
+    assert_eq!(
+        refused.describe(&Custom::default()),
+        "The selected tag cannot store Custom tag"
+    );
+}
+
+#[test]
 fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
     let custom = rating();
     // Vorbis field names and APE keys differ from the definition only in case.

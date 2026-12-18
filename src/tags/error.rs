@@ -51,33 +51,30 @@ impl Error {
         Self::InvalidValue { field, reason }
     }
 
-    /// The message with a custom tag called by its name, which only its definition knows.
+    /// The message, calling a custom tag by its name, which only its definition knows. The
+    /// plain message calls a field by its column title, which a custom tag lacks.
     #[must_use]
     pub fn describe(&self, custom: &Custom) -> String {
-        let text = self.to_string();
-        let (Self::InvalidValue { field, .. } | Self::UnsupportedField(field)) = self else {
-            return text;
-        };
-        match field {
-            Field::Custom(id) => custom.get(*id).map_or(text.clone(), |tag| {
-                text.replacen(&format!("{field:?}"), &tag.name, 1)
-            }),
-            _ => text,
+        struct Named<'a>(&'a Error, Option<&'a str>);
+        impl fmt::Display for Named<'_> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.write(f, self.1)
+            }
         }
-    }
-}
-
-impl StdError for Error {
-    fn source(&self) -> Option<&(dyn StdError + 'static)> {
-        match self {
-            Self::Io(e) | Self::Unreadable(e) | Self::Write(e) => Some(e.as_ref()),
+        let name = match self {
+            Self::UnsupportedField(Field::Custom(id))
+            | Self::InvalidValue {
+                field: Field::Custom(id),
+                ..
+            } => custom.get(*id).map(|tag| tag.name.as_str()),
             _ => None,
-        }
+        };
+        Named(self, name).to_string()
     }
-}
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// Write the message, calling the field it is about `name`, or else by its title.
+    fn write(&self, f: &mut fmt::Formatter<'_>, name: Option<&str>) -> fmt::Result {
+        let name = |field: &Field| name.unwrap_or(field.title());
         match self {
             Self::Replaced => write!(f, "File replaced or link retargeted. Reopen the folder")?,
             Self::FileKind => write!(
@@ -101,8 +98,12 @@ impl fmt::Display for Error {
             Self::UnsupportedFormat(format) => {
                 write!(f, "Editing {format:?} files is unsupported")?;
             }
-            Self::UnsupportedField(field) => write!(f, "The selected tag cannot store {field:?}")?,
-            Self::InvalidValue { field, reason } => write!(f, "Cannot edit {field:?}: {reason}")?,
+            Self::UnsupportedField(field) => {
+                write!(f, "The selected tag cannot store {}", name(field))?;
+            }
+            Self::InvalidValue { field, reason } => {
+                write!(f, "Cannot edit {}: {reason}", name(field))?;
+            }
             Self::Id3Layout => write!(
                 f,
                 "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
@@ -115,6 +116,21 @@ impl fmt::Display for Error {
             cause = error.source();
         }
         Ok(())
+    }
+}
+
+impl StdError for Error {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        match self {
+            Self::Io(e) | Self::Unreadable(e) | Self::Write(e) => Some(e.as_ref()),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write(f, None)
     }
 }
 
