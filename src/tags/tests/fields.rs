@@ -2,8 +2,19 @@
 
 use std::fs;
 
-use super::{Result, assert_extra, fixture, payload, read, seed};
-use crate::tags::{Custom, CustomId, CustomTag, Error, Field, Fields, Location, TagKind, open};
+use std::path::Path;
+
+use lofty::{
+    ape::ApeItem,
+    mp4::{Atom, AtomData, AtomIdent, DataType},
+    tag::ItemValue,
+};
+
+use super::{Native, Result, append_chunk, assert_extra, fixture, payload, read, seed};
+use crate::tags::{
+    Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, TagKind, open,
+    save::Change,
+};
 
 const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
 
@@ -409,5 +420,171 @@ fn mp3_custom_tags_keep_frames_the_editor_does_not_know() -> Result<()> {
         assert!(!data.items.contains("TXXX:My Rating"));
         assert_eq!(data.items.get("TXXX:Other"), ["stays"]);
     }
+    Ok(())
+}
+
+/// Save one field as the editor does, from the values it read.
+fn save(path: &Path, field: Field, values: &[&str]) -> std::result::Result<Metadata, Error> {
+    let data = crate::tags::read(path, &rating())?;
+    let values = values.iter().map(|&value| value.to_owned()).collect();
+    Change::new(&data, Fields::from([(field, values)])).save(path)
+}
+
+/// An edit and a clear of the field are both refused and leave every byte of the file.
+fn assert_refused(path: &Path, field: Field) -> Result<()> {
+    let before = fs::read(path)?;
+    for values in [&["new"][..], &[]] {
+        let refused = save(path, field, values);
+        assert!(
+            matches!(refused, Err(Error::InvalidValue { field: f, .. }) if f == field),
+            "{refused:?}"
+        );
+        assert_eq!(fs::read(path)?, before, "a refused edit writes nothing");
+    }
+    Ok(())
+}
+
+#[test]
+fn text_does_not_replace_ape_data() -> Result<()> {
+    let (_dir, path) = fixture("wv")?;
+    let mut tag = open(&path, true)?.tag;
+    let Native::Ape(items) = &mut tag else {
+        unreachable!()
+    };
+    items.insert(ApeItem::new(
+        "My Rating".into(),
+        ItemValue::Binary(b"SECRET".to_vec()),
+    )?);
+    tag.save(&path)?;
+    assert!(
+        !crate::tags::read(&path, &rating())?
+            .fields
+            .contains_key(&RATING),
+        "the field shows no text"
+    );
+    assert_refused(&path, RATING)?;
+    // Other fields of the file stay editable, and the item stays as stored.
+    save(&path, Field::Title, &["Changed"])?;
+    let Native::Ape(items) = open(&path, true)?.tag else {
+        unreachable!()
+    };
+    let item = items.get("My Rating").unwrap();
+    assert_eq!(item.value(), &ItemValue::Binary(b"SECRET".to_vec()));
+    Ok(())
+}
+
+fn atom(key: &str) -> AtomIdent<'static> {
+    AtomIdent::Freeform {
+        mean: "com.apple.iTunes".into(),
+        name: key.to_owned().into(),
+    }
+}
+
+fn secret() -> AtomData {
+    AtomData::Unknown {
+        code: DataType::Reserved,
+        data: b"SECRET".to_vec(),
+    }
+}
+
+#[test]
+fn text_does_not_replace_mp4_data() -> Result<()> {
+    // A custom tag's atom with only binary data, a standard field's, and one that also holds
+    // text, which the field shows.
+    for (field, key, data, shown) in [
+        (RATING, "My Rating", vec![secret()], &[][..]),
+        (Field::Mood, "MOOD", vec![secret()], &[]),
+        (
+            RATING,
+            "My Rating",
+            vec![AtomData::UTF8("shown".into()), secret()],
+            &["shown"],
+        ),
+    ] {
+        let (_dir, path) = fixture("m4a")?;
+        let mut tag = open(&path, true)?.tag;
+        let Native::Mp4(atoms) = &mut tag else {
+            unreachable!()
+        };
+        let stored = Atom::from_collection(atom(key), data).unwrap();
+        atoms.insert(stored.clone());
+        tag.save(&path)?;
+        let before = crate::tags::read(&path, &rating())?;
+        assert_eq!(
+            before.fields.get(&field).map_or(&[][..], Vec::as_slice),
+            shown,
+            "{field:?}"
+        );
+        assert_refused(&path, field)?;
+        save(&path, Field::Title, &["Changed"])?;
+        let Native::Mp4(atoms) = open(&path, true)?.tag else {
+            unreachable!()
+        };
+        assert_eq!(atoms.get(&atom(key)), Some(&stored), "{field:?}");
+    }
+    Ok(())
+}
+
+/// Give a WAV file a RIFF INFO list of these items, as another program stored them.
+fn seed_info(path: &Path, items: &[(&[u8; 4], &str)]) -> Result<()> {
+    let mut list = b"INFO".to_vec();
+    for (id, value) in items {
+        list.extend(*id);
+        list.extend(u32::try_from(value.len() + 1)?.to_le_bytes());
+        list.extend(value.as_bytes());
+        list.push(0);
+        list.resize(list.len().next_multiple_of(2), 0);
+    }
+    append_chunk(path, *b"LIST", &list)
+}
+
+#[test]
+fn riff_info_keys_are_read_and_replaced_in_any_case() -> Result<()> {
+    let (_dir, path) = fixture("wav")?;
+    seed_info(&path, &[(b"irtg", "original"), (b"inam", "Lower")])?;
+    let before = crate::tags::read(&path, &rating())?;
+    assert_eq!(before.fields[&RATING], ["original"]);
+    assert_eq!(before.fields[&Field::Title], ["Lower"]);
+
+    let after = save(&path, RATING, &["new"])?;
+    assert_eq!(after.fields[&RATING], ["new"]);
+    assert_eq!(after.items.get("IRTG"), ["new"]);
+    assert!(!after.items.contains("irtg"), "one item replaced the other");
+    assert_eq!(after.fields[&Field::Title], ["Lower"]);
+    let cleared = save(&path, Field::Title, &[])?;
+    assert!(!cleared.items.contains("inam") && !cleared.items.contains("INAM"));
+    assert_eq!(cleared.fields[&RATING], ["new"]);
+    Ok(())
+}
+
+#[test]
+fn riff_info_keys_in_several_spellings_refuse_an_edit() -> Result<()> {
+    let (_dir, path) = fixture("wav")?;
+    seed_info(
+        &path,
+        &[(b"irtg", "one"), (b"IRTG", "two"), (b"INAM", "Title")],
+    )?;
+    let before = crate::tags::read(&path, &rating())?;
+    assert_eq!(before.items.get("irtg"), ["one"]);
+    assert_eq!(before.items.get("IRTG"), ["two"]);
+    assert_eq!(
+        before.fields[&RATING].len(),
+        1,
+        "the field shows one of them"
+    );
+    assert_refused(&path, RATING)?;
+    // Another field's edit keeps both.
+    let after = save(&path, Field::Title, &["Kept"])?;
+    assert_eq!(after.items.get("INAM"), ["Kept"]);
+    assert_eq!(after.items.get("irtg"), ["one"]);
+    assert_eq!(after.items.get("IRTG"), ["two"]);
+
+    // The same spelling twice shows both values, so an edit replaces both.
+    let (_dir, path) = fixture("wav")?;
+    seed_info(&path, &[(b"IRTG", "one"), (b"IRTG", "two"), (b"IRTG", "x")])?;
+    let before = crate::tags::read(&path, &rating())?;
+    assert_eq!(before.fields[&RATING], ["one", "two", "x"]);
+    assert_eq!(save(&path, RATING, &["new"])?.items.get("IRTG"), ["new"]);
+    assert!(!save(&path, RATING, &[])?.items.contains("IRTG"));
     Ok(())
 }
