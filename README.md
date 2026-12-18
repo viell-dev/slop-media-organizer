@@ -4,10 +4,11 @@ Media Organizer is planned as a music-first library manager and tag editor for t
 Linux desktop that also plays music and video. Organizing and tagging files is its
 main purpose; playback is secondary.
 
-The standalone [audio tag
-editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in alpha. The
-[library view](https://github.com/viell-dev/slop-media-organizer/issues/48) is the
-next milestone. The current [test build](#installing-a-test-build) is
+The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
+in alpha. `main` has the first version of the [library
+view](https://github.com/viell-dev/slop-media-organizer/issues/48), the current
+milestone, which opens the editor on the files you select. The current [test
+build](#installing-a-test-build) is
 `0.1.0-alpha.2`. No stable release exists yet. This README describes `main`,
 including [unreleased changes](./CHANGELOG.md#unreleased). Each build installs its
 own README in `~/.local/share/doc/slop-media-organizer`.
@@ -29,20 +30,64 @@ cd slop-media-organizer
 cargo run --locked
 ```
 
-Choose **Open Folder…** (Ctrl+O), or pass a folder as in
-`cargo run --locked -- ~/Music`, to list the audio files it contains: files ending
-in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`, `.oga`, `.ogg`,
-`.opus`, `.wav`, or `.wv`. **Include Subfolders**, on by default, lists the files in
-subfolders too. Names starting with a dot are skipped, and links to folders are not
-followed. Rows appear at once in natural path order, and their tags and file
-properties fill in as background threads read the files. The status line shows
-progress and how many files or folders could not be read, and the **Status** column
-says why a file failed. Tag cells become editable once their file has loaded. File
-names, folders and file properties are read-only, and so are tag values containing
-NUL characters, which are shown as `␀`. Italic headings mark read-only columns.
-Hover over a heading or open **Manage Columns** to see its full name and read-only
-status. Opening another folder asks before discarding unsaved edits. The grid shows
-at most 1,000,000 files.
+### The library
+
+The window opens on the library. Choose **Add Folder…** (Ctrl+O), or pass a folder as
+in `cargo run --locked -- ~/Music`, to add a music folder. The library lists the audio
+files in the folder and its subfolders: files ending in `.aif`, `.aifc`, `.aiff`,
+`.ape`, `.flac`, `.m4a`, `.mp3`, `.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. Names
+starting with a dot are skipped, and links to folders are not followed. Library folders
+cannot overlap. Adding a folder that is already inside one shows it instead.
+
+The library keeps an index of its files, their tags and file properties in
+`$XDG_DATA_HOME/slop-media-organizer/library.sqlite3`
+(`~/.local/share/slop-media-organizer/library.sqlite3` by default). It shows the stored
+index at once when it opens, then refreshes in the background. A refresh lists new files
+immediately, reads new and changed files, and finds files that have gone missing.
+**Refresh** (F5) runs it again. Building the index never writes to audio files. Only
+**Save** in the tag editor does. The status line shows progress and totals. **Status**
+says *Missing* for a file a refresh did not find, *Not read yet* before its first read,
+or why the file could not be read. A missing file keeps its last known values and
+returns to normal when a refresh finds it again. When a library folder cannot be read,
+as with a disconnected drive, or a subfolder cannot be listed, its files stay as they
+were. Only **Remove Folder from Library…** in the menu at the top right removes entries:
+it forgets the files of the selected library folder and leaves them on disk.
+
+The navigation pane lists **All Music** and, under each library folder, its subfolders
+that contain audio files. Choose one to list its files. **Include Subfolders** decides
+whether files in the chosen folder's subfolders are listed too. The summary above the
+list names the folder and counts its files and the selected ones.
+
+The library selects whole files. Click a row to select it, Ctrl+click to add or remove
+one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move
+between rows, Shift extends the selection and Ctrl moves without changing it. Space
+selects the focused row, Ctrl+Space adds or removes it and Shift+Space extends the
+selection to it. Ctrl+A selects all files and Ctrl+Shift+A none. Clicking below the last
+row also clears the selection. Left and Right scroll sideways. Sorting, moving, hiding
+and showing columns and refreshes keep the same files selected. Choosing another folder
+keeps the selected files it lists and drops the rest, so the selection never includes
+files you cannot see. Typing does not edit anything in the library, and Enter and
+double-click do nothing yet. Headings and the **Columns** commands in the menu work as
+in the editor, described below. The library remembers its own column layout.
+
+**Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
+Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…** and
+**Select All**. Right-clicking a file outside the selection selects it first. No library
+command clears tags, deletes, moves or renames files. The editor reads the files again
+and has its own column layout. Close it to return to the library with the same
+selection. The library then reads the edited files again: saved values appear and sort
+into place, and discarded edits never reach the index.
+
+### The tag editor
+
+The editor lists the files it was opened on. Their tags and file properties fill in as
+background threads read the files. The status line shows progress, and the **Status**
+column says why a file failed. Tag cells become editable once their file has loaded.
+File names, folders and file properties are read-only, and so are tag values containing
+NUL characters, which are shown as `␀`. Italic headings mark read-only columns. Hover
+over a heading or open **Manage Columns** to see its full name and read-only status.
+Closing the editor asks before discarding unsaved edits. The grid shows at most
+1,000,000 files.
 
 Set `GRID_ROWS` to an integer from 0 to 1,000,000 to show that many synthetic rows
 with 15 columns instead of a folder.
@@ -71,12 +116,12 @@ skips read-only cells and any column whose top cell is read-only. Delete clears 
 selected cells and Ctrl+A selects every cell. Scroll with the mouse wheel, touchpad,
 touchscreen, or scrollbars. The headings and row numbers stay fixed.
 
-Click a column heading to sort by its displayed text, again for descending order, and
-a third time to return to path order. Shift+click or Ctrl+click adds another sort
+Click a column heading to sort by its displayed text, again for descending order, and a
+third time to return to the original order. Shift+click or Ctrl+click adds another sort
 column for rows with equal values, and numbers show which column comes first. Sorting
-compares numbers by value and ignores case, so `9` sorts before `10`. Rows stay in
-place when an edit changes a sorted column. Its heading then shows a hollow arrow, and
-the next click on it sorts again in the same direction if any row is out of order.
+compares numbers by value and ignores case, so `9` sorts before `10`. Rows stay in place
+when an edit changes a sorted column. Its heading then shows a hollow arrow, and the
+next click on it sorts again in the same direction if any row is out of order.
 
 Drag a heading to move its column, or press Escape to leave it where it was. Drag
 the right edge of a heading to resize the column, or double-click the edge to fit
@@ -86,8 +131,8 @@ the column to its cell contents. Long headings can be clipped. Hover to read the
 right. Clear a check box to hide a column, and drag a row or press Alt+Up and Alt+Down
 to move one. Changes apply at once, and at least one column stays visible. The menu
 also has **Sort by Current Column**, which works like a click on its heading, and
-**Reset Columns**, which restores the default visibility, order and widths. The folder
-grid remembers one layout across folders and sessions.
+**Reset Columns**, which restores the default visibility, order and widths. The editor
+remembers its layout across sessions, separately from the library's.
 
 Hiding or showing a column starts a new selection at the cursor or the nearest visible
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
@@ -114,8 +159,11 @@ cells. Set a minimum digit count to add leading zeros.
 regular expressions to use captures such as `$1` or `${name}` in the replacement.
 The menu also offers upper, lower, title, and sentence case for selected cells.
 
-Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctrl+V
-pastes a block from the current cell, clipping it at the grid edges. A single value
+Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctrl+X
+copies it the same way and clears its editable cells, so Cut never clears cells it did
+not copy. Ctrl+V pastes a block from the current cell, clipping it at the grid edges.
+Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** and
+**Paste**. Right-clicking a cell outside the selection selects it first. A single value
 fills all selected ranges. Bulk operations skip read-only cells and report the number
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it. Use [**Undo Save**](#saving-edits) to
@@ -155,7 +203,7 @@ Use `%%` for a percent sign and include at least one of `%title%`, `%artist%`,
 
 ### Saving edits
 
-Once the folder has loaded, choose **Save** (Ctrl+S) to commit the open cell and tag
+Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and tag
 form and write all pending edits. An empty cell clears the field. For fields that
 accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. There is no escape for a literal separator
@@ -167,27 +215,28 @@ ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A st
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields.
 
-Editing and folder changes pause during a save. Wait for the batch to finish before
-closing the window. Follow progress on the status line and check **Status** for each
-result. A failed write leaves the file and its pending edits unchanged. Correct the
-problem and save again. Editing the row clears the previous failed-save message.
-After Save, Ctrl+Z and Redo keep only edits that are still pending. This also clears
-the history of values you changed back before saving.
+Editing pauses during a save. Wait for the batch to finish before closing the editor.
+Follow progress on the status line and check **Status** for each result. A failed write
+leaves the file and its pending edits unchanged. Correct the problem and save again.
+Editing the row clears the previous failed-save message. After Save, Ctrl+Z and Redo
+keep only edits that are still pending. This also clears the history of values you
+changed back before saving.
 
 **Undo Save** restores previous field values from the last batch with successful
 changes in this session. A save can repair a value the writer cannot put back.
-**Status** identifies those files and the status line counts them. Undo restores
-listed files first. Reopen the folder for missing files and retry **Undo Save** for
-outstanding failures. Later pending edits stay visible over restored values. Closing
-asks before discarding unsaved edits and ends the session’s undo history.
+**Status** identifies those files and the status line counts them. Undo restores the
+files open in the editor. After closing the editor, choose **Undo Last Save…** in the
+library menu to open it on the files of the last save, then **Undo Save**. Retry
+**Undo Save** for outstanding failures. Later pending edits stay visible over restored
+values. The history lasts until the library window closes.
 
-Writing tags needs space for a temporary copy beside the original. The editor checks
-the selected tag’s fields on the copy, then replaces the target, following symbolic
-links. Edit only one row per target and reopen to refresh aliases. Tag writes refuse
-read-only files, hard links, special mode bits and replacements that would change
-owner or group. The editor preserves Unix permission bits, POSIX access control lists
-and `user.*` extended attributes. It does not copy NFSv4 or SMB access control lists
-or other extended attributes.
+Writing tags needs space for a temporary copy beside the original. The editor checks the
+selected tag’s fields on the copy, then replaces the target, following symbolic links.
+Edit only one row per target and reopen the editor to refresh aliases. Tag writes refuse
+read-only files, hard links, special mode bits and replacements that would change owner
+or group. The editor preserves Unix permission bits, POSIX access control lists and
+`user.*` extended attributes. It does not copy NFSv4 or SMB access control lists or
+other extended attributes.
 
 Atomic replacement has been verified on local filesystems only. Network shares are
 unverified. Avoid concurrent writers. File identity checks require stable inode
@@ -260,10 +309,11 @@ Open **Media Organizer** from your application menu or run
 your desktop session's `PATH`, which must include `~/.local/bin`.
 
 To update, verify and extract the newer build over the existing installation. To go
-back, verify and extract the older build into the same directory. Both operations
-keep the column layout in `$XDG_CONFIG_HOME/slop-media-organizer/columns.ini`
-(`~/.config/slop-media-organizer/columns.ini` by default) and leave audio files in
-their original folders.
+back, verify and extract the older build into the same directory. Both operations keep
+the column layouts in `$XDG_CONFIG_HOME/slop-media-organizer/`
+(`~/.config/slop-media-organizer/` by default) and the library index, and leave audio
+files in their original folders. Builds before `0.1.0-alpha.3` have no library and
+ignore its index.
 
 To remove the build, delete these installed files and its documentation directory:
 
@@ -272,6 +322,10 @@ rm -f ~/.local/bin/slop-media-organizer \
   ~/.local/share/applications/io.github.viell_dev.SlopMediaOrganizer.desktop
 rm -r ~/.local/share/doc/slop-media-organizer
 ```
+
+To also forget the library and column layouts, delete
+`~/.local/share/slop-media-organizer` and `~/.config/slop-media-organizer`, or their
+`$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents. This leaves audio files alone.
 
 ## Contributing and reporting problems
 

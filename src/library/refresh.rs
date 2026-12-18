@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashSet,
+    io,
     num::NonZeroUsize,
     path::PathBuf,
     sync::{
@@ -99,6 +100,37 @@ pub fn refresh(
         emit(Event::Finished);
     }
     Ok(())
+}
+
+/// Read files again after they may have changed, such as after an editor saved them, and commit
+/// the results.
+///
+/// Reads arrive as [`Event::Read`] batches, as in [`refresh`]. Files that no longer exist are
+/// marked missing and returned. A file whose status cannot be checked for another reason is left
+/// as it was. Cancelling works as in [`refresh`].
+///
+/// # Errors
+/// Returns an error if SQLite cannot update the index.
+pub fn reread(
+    store: &mut Store,
+    files: Vec<(FileId, PathBuf)>,
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    mut emit: impl FnMut(Event) -> bool,
+) -> Result<Vec<FileId>> {
+    let mut missing = Vec::new();
+    let mut reads = Vec::new();
+    for (id, path) in files {
+        match Stamp::of(&path) {
+            Ok(stamp) => reads.push((path, id, stamp)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => missing.push(id),
+            Err(_) => {}
+        }
+    }
+    let updates: Vec<_> = missing.iter().copied().map(Update::Missing).collect();
+    store.apply(&updates)?;
+    read_files(store, reads, threads, stop, &mut emit)?;
+    Ok(missing)
 }
 
 type ToRead = (PathBuf, FileId, Stamp);

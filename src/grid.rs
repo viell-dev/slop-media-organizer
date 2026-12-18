@@ -1,14 +1,18 @@
 //! Display-independent grid state: records from a data source, their display order, pending
-//! edits, and the cell selection.
+//! edits, and the selection.
 //!
 //! Records and fields have stable IDs from the [`Source`]. Display positions change when rows are
 //! sorted or columns move, so anything that must follow a value, such as a pending edit or an
 //! open editor, is keyed by [`CellId`] rather than by [`Position`].
+//!
+//! A grid selects either cell ranges, for editing, or whole rows by record identity, for views
+//! that act on files. See [`Grid::with_row_selection`].
 
 mod bulk;
 mod edits;
 mod form;
 mod order;
+mod rows;
 mod selection;
 
 use std::{any::Any, borrow::Cow, collections::HashSet, rc::Rc};
@@ -21,6 +25,7 @@ pub use self::selection::{Move, Range, Select};
 use self::{
     edits::Edits,
     order::Order,
+    rows::Rows,
     selection::{Selection, Size},
 };
 
@@ -92,6 +97,12 @@ pub trait Source: Any {
         let _ = cell;
         true
     }
+
+    /// Whether the fields are the file columns of [`crate::folder::COLUMNS`] in that order, so a
+    /// column layout saved by their keys applies.
+    fn file_columns(&self) -> bool {
+        false
+    }
 }
 
 /// How one column takes part in the sort.
@@ -123,7 +134,10 @@ pub struct Grid {
     sort: Vec<SortKey>,
     stale: bool,
     edits: Edits,
+    /// The cell selection, which stays empty when rows are selected instead.
     selection: Selection,
+    /// Whole-row selection by record identity, when the grid selects rows rather than cells.
+    rows: Option<Rows>,
     selection_revision: u64,
     undo: Vec<Command>,
     redo: Vec<Command>,
@@ -147,6 +161,7 @@ impl Grid {
             stale: false,
             edits: Edits::default(),
             selection: Selection::default(),
+            rows: None,
             selection_revision: 0,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -154,6 +169,26 @@ impl Grid {
         };
         grid.selection = Selection::new(grid.size());
         grid
+    }
+
+    /// Show a source whose rows are selected whole, as files are in a library.
+    ///
+    /// The selection is a set of records, so it follows them through sorting, column changes and
+    /// [added records](Self::extend_source). Clicks and keyboard movement select the row at a
+    /// position, whatever its column. The grid starts with the first row focused and nothing
+    /// selected. Cell ranges stay empty, so commands working on them do nothing.
+    #[must_use]
+    pub fn with_row_selection(source: Box<dyn Source>) -> Self {
+        let mut grid = Self::new(source);
+        grid.selection = Selection::default();
+        grid.rows = Some(Rows::new(grid.rows()));
+        grid
+    }
+
+    /// Return whether the grid selects whole rows by record rather than cells.
+    #[must_use]
+    pub const fn selects_rows(&self) -> bool {
+        self.rows.is_some()
     }
 
     /// Return the number of display rows.
@@ -178,7 +213,10 @@ impl Grid {
     /// Return the focused position, or `None` when the grid has no cells.
     #[must_use]
     pub fn cursor(&self) -> Option<Position> {
-        self.selection.cursor()
+        match &self.rows {
+            Some(rows) => rows.cursor(&self.order),
+            None => self.selection.cursor(),
+        }
     }
 
     /// Return the currently actionable range, or `None` when the grid has no cells.
@@ -194,10 +232,82 @@ impl Grid {
             .map(|range| range.bounds(self.size()))
     }
 
-    /// Return whether a position is in any selected range.
+    /// Return whether a position is in any selected range, or in a selected row.
     #[must_use]
     pub fn is_selected(&self, position: Position) -> bool {
-        self.selection.contains(position, self.size())
+        match &self.rows {
+            Some(rows) => {
+                position.row < self.rows() && rows.contains(self.order.record(position.row))
+            }
+            None => self.selection.contains(position, self.size()),
+        }
+    }
+
+    /// Return the selected records in display order. Cell selections have none.
+    #[must_use]
+    pub fn selected_records(&self) -> Vec<RecordId> {
+        let Some(rows) = &self.rows else {
+            return Vec::new();
+        };
+        let mut records: Vec<_> = rows.records().collect();
+        records.sort_by_key(|&record| self.order.row(record));
+        records
+    }
+
+    /// Return the number of selected rows. Cell selections have none.
+    #[must_use]
+    pub fn selected_count(&self) -> u32 {
+        self.rows.as_ref().map_or(0, Rows::len)
+    }
+
+    /// Return the focused record of a row selection.
+    #[must_use]
+    pub fn cursor_record(&self) -> Option<RecordId> {
+        self.rows.as_ref().and_then(Rows::cursor_record)
+    }
+
+    /// Select exactly the given records of a row selection, focusing `cursor` when given.
+    ///
+    /// Records outside the source are ignored.
+    pub fn select_records(
+        &mut self,
+        records: impl IntoIterator<Item = RecordId>,
+        cursor: Option<RecordId>,
+    ) {
+        let total = self.rows();
+        if let Some(rows) = &mut self.rows {
+            rows.set(
+                records.into_iter().filter(|record| record.0 < total),
+                cursor.filter(|record| record.0 < total),
+            );
+            self.selection_revision = self.selection_revision.wrapping_add(1);
+        }
+    }
+
+    /// Clear a row selection, keeping the focus.
+    pub fn select_none(&mut self) {
+        if let Some(rows) = &mut self.rows {
+            rows.clear();
+            self.selection_revision = self.selection_revision.wrapping_add(1);
+        }
+    }
+
+    /// Move the focus of a row selection without changing which rows are selected.
+    ///
+    /// A cell selection moves its cursor and selects the cell instead.
+    pub fn move_focus(&mut self, movement: Move) {
+        let (size, cursor) = (self.size(), self.cursor());
+        match (&mut self.rows, cursor) {
+            // Only the focus moves, so the selection keeps its revision.
+            (Some(rows), Some(cursor)) => {
+                rows.focus(selection::target(cursor, movement, size), &self.order, size);
+            }
+            (Some(_), None) => {}
+            (None, _) => {
+                self.selection.navigate(movement, Select::Replace, size);
+                self.selection_revision = self.selection_revision.wrapping_add(1);
+            }
+        }
     }
 
     /// Return the field shown in a valid display column.
@@ -249,6 +359,12 @@ impl Grid {
         self.source.editable(cell)
     }
 
+    /// Whether the source shows the file columns of [`crate::folder::COLUMNS`].
+    #[must_use]
+    pub fn file_columns(&self) -> bool {
+        self.source.file_columns()
+    }
+
     /// Whether this field is read-only for all records.
     #[must_use]
     pub fn read_only_field(&self, field: FieldId) -> bool {
@@ -285,6 +401,33 @@ impl Grid {
             (self.source.records(), self.source.fields()),
             "a source update keeps its shape"
         );
+        self.stale = true;
+        Some(result)
+    }
+
+    /// Change the source in place if it has type `T`, allowing it to gain records at the end.
+    ///
+    /// New records appear below the existing rows, unselected, so nothing moves under the user.
+    /// A sort becomes stale, as after [`update_source`](Self::update_source).
+    ///
+    /// # Panics
+    ///
+    /// Panics if the closure removes records or changes the number of fields.
+    pub fn extend_source<T: Source, R>(&mut self, update: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let (records, fields) = (self.source.records(), self.source.fields());
+        let source: &mut dyn Any = self.source.as_mut();
+        let result = update(source.downcast_mut()?);
+        let added = self.source.records();
+        assert!(
+            added >= records && fields == self.source.fields(),
+            "a source keeps its records and fields when it grows"
+        );
+        self.order.extend(records..added);
+        if let Some(rows) = &mut self.rows {
+            rows.grow(added);
+        } else if records == 0 && added > 0 {
+            self.selection = Selection::new(self.size());
+        }
         self.stale = true;
         Some(result)
     }
@@ -326,32 +469,65 @@ impl Grid {
     }
 
     /// Select a cell or extend the active range to it.
+    ///
+    /// A row selection selects the row at the position instead. [`Select::Add`] toggles that row
+    /// and [`Select::Extend`] selects the rows from the anchor to it.
     pub fn select(&mut self, position: Position, how: Select) {
-        self.selection.select(position, how, self.size());
+        let size = self.size();
+        match &mut self.rows {
+            Some(rows) => rows.select(position, how, &self.order, size),
+            None => self.selection.select(position, how, size),
+        }
         self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     /// Select the whole row at a position.
     pub fn select_row_at(&mut self, position: Position, how: Select) {
+        if self.rows.is_some() {
+            self.select(position, how);
+            return;
+        }
         self.selection.select_rows(position, how, self.size());
         self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
-    /// Select the whole column at a position.
+    /// Select the whole column at a position. A row selection has no columns to select.
     pub fn select_column_at(&mut self, position: Position, how: Select) {
+        if self.rows.is_some() {
+            return;
+        }
         self.selection.select_columns(position, how, self.size());
         self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
-    /// Select every cell, leaving the cursor in place.
+    /// Select every cell or row, leaving the cursor in place.
     pub fn select_all(&mut self) {
-        self.selection.select_all(self.size());
+        let (size, records) = (self.size(), self.rows());
+        match &mut self.rows {
+            Some(rows) => rows.select_all(records),
+            None => self.selection.select_all(size),
+        }
         self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
     /// Move the cursor, clamping to the grid on every edge.
+    ///
+    /// In a row selection, a movement within the row only changes the focused column, and the
+    /// selection stays as it is.
     pub fn navigate(&mut self, movement: Move, how: Select) {
-        self.selection.navigate(movement, how, self.size());
+        let (size, cursor) = (self.size(), self.cursor());
+        match (&mut self.rows, cursor) {
+            (Some(rows), Some(cursor)) => {
+                let target = size.clamp(selection::target(cursor, movement, size));
+                if target.row == cursor.row {
+                    rows.set_column(target.column);
+                    return;
+                }
+                rows.select(target, how, &self.order, size);
+            }
+            (Some(_), None) => return,
+            (None, _) => self.selection.navigate(movement, how, size),
+        }
         self.selection_revision = self.selection_revision.wrapping_add(1);
     }
 
@@ -452,6 +628,10 @@ impl Grid {
         }
         self.columns = visible;
         self.column_order = order;
+        if self.rows.is_some() {
+            self.refocus_row(focused.map(|(_, cell)| cell));
+            return;
+        }
         if let Some((cursor, cell)) = focused {
             let position = self.position(cell).unwrap_or(Position {
                 column: cursor.column.min(self.columns.len().saturating_sub(1)),
@@ -501,7 +681,11 @@ impl Grid {
                 *field = remaining.next().expect("one field per visible slot");
             }
         }
-        self.focus(focused);
+        if self.rows.is_some() {
+            self.refocus_row(focused);
+        } else {
+            self.focus(focused);
+        }
     }
 
     /// Step a valid column through ascending, descending and no sort.
@@ -535,6 +719,34 @@ impl Grid {
         self.arrange();
     }
 
+    /// The sort fields in priority order, each with whether it is descending.
+    #[must_use]
+    pub fn sorting(&self) -> Vec<(FieldId, bool)> {
+        self.sort
+            .iter()
+            .map(|key| (key.field, key.descending))
+            .collect()
+    }
+
+    /// Sort by these fields in priority order, as another grid on the same kind of source was.
+    /// Fields the source does not have are ignored.
+    pub fn set_sorting(&mut self, keys: impl IntoIterator<Item = (FieldId, bool)>) {
+        let fields = self.source.fields();
+        self.sort = keys
+            .into_iter()
+            .filter(|(field, _)| field.0 < fields)
+            .map(|(field, descending)| SortKey { field, descending })
+            .collect();
+        self.arrange();
+    }
+
+    /// Put rows back in sort order after their values changed.
+    pub fn resort(&mut self) {
+        if self.stale {
+            self.arrange();
+        }
+    }
+
     /// Put rows in sort order and return whether any moved. A move keeps the focused cell and
     /// starts a fresh selection.
     fn arrange(&mut self) -> bool {
@@ -559,9 +771,26 @@ impl Grid {
             } else {
                 Order::from_records(records)
             };
-            self.focus(focused);
+            // A row selection holds records, so it is already where they moved.
+            if self.rows.is_none() {
+                self.focus(focused);
+            }
         }
         moved
+    }
+
+    /// Keep a row selection's focus on the field of `cell`, or the nearest visible column.
+    fn refocus_row(&mut self, cell: Option<CellId>) {
+        let last = self.columns.len().saturating_sub(1);
+        let column = cell.map_or(0, |cell| {
+            self.position(cell).map_or_else(
+                || self.cursor().map_or(0, |cursor| cursor.column),
+                |p| p.column,
+            )
+        });
+        if let Some(rows) = &mut self.rows {
+            rows.set_column(column.min(last));
+        }
     }
 
     /// Select the current position of a cell, if any, as a fresh selection.

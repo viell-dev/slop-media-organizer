@@ -2,7 +2,7 @@
 
 Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before changes. The
 standalone tag editor in [#2](https://github.com/viell-dev/slop-media-organizer/issues/2) is the
-first milestone. The next is the [library
+first milestone. The current one is the [library
 view](https://github.com/viell-dev/slop-media-organizer/issues/48). Keep changes within the assigned
 issue. Playback is a later milestone.
 

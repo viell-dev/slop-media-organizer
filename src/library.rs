@@ -1,7 +1,8 @@
 //! Persistent index of audio files and their last known metadata.
 //!
 //! Use a separate [Store] connection on each thread. [refresh] scans folders and
-//! reads audio files in the background, committing changes before delivering events.
+//! reads audio files in the background, committing changes before delivering events. [Files]
+//! shows indexed files in a grid, and [folders] builds the folder tree for choosing a [Scope].
 
 use std::{
     fs, io,
@@ -16,9 +17,11 @@ use crate::{
 
 mod refresh;
 mod store;
+mod view;
 
-pub use refresh::{Event, Listing, refresh};
+pub use refresh::{Event, Listing, refresh, reread};
 pub use store::{Error, Store};
+pub use view::{Files, Folder, Scope, folders, root_name};
 
 type Result<T> = std::result::Result<T, Error>;
 

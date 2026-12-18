@@ -20,7 +20,8 @@ fn gtk_smoke() {
     fill_while_typing();
     bulk_actions();
     crate::ui::form::smoke();
-    crate::ui::browser::tests::open_folder();
+    crate::ui::editor::tests::open_files();
+    crate::ui::library::tests::round_trip();
     let view = crate::ui::build(synthetic(50_000));
     let layout = view.layout;
     let canvas = view.canvas;
@@ -597,7 +598,45 @@ fn bulk_actions() {
         status(),
         "No unsaved change to undo. Undo Save reverses the last save."
     );
+    cell_menu(&canvas);
     window.close();
+}
+
+/// A right-click outside the selection selects the cell. Cut copies the active range and clears
+/// exactly those cells.
+fn cell_menu(canvas: &Widget) {
+    canvas.with_grid(|grid| grid.select(cell(0, 1), Select::Replace));
+    let (x, y, width) = canvas.imp().cell_bounds(cell(2, 2));
+    button(canvas, gdk::BUTTON_SECONDARY).emit_by_name::<()>(
+        "pressed",
+        &[&1i32, &f64::from(x + width / 2), &f64::from(y + 4)],
+    );
+    let selected = canvas.with_grid(|grid| grid.selected_ranges().collect::<Vec<_>>());
+    assert_eq!(selected, [(cell(2, 2), cell(2, 2))]);
+    let menu = canvas.imp().context_menu.get().cloned().expect("cell menu");
+    let model = menu.menu_model().unwrap();
+    let labels: Vec<_> = (0..model.n_items())
+        .filter_map(|item| {
+            model
+                .item_attribute_value(item, "label", None)?
+                .get::<String>()
+        })
+        .collect();
+    assert_eq!(labels, ["Cut", "Copy", "Paste"]);
+    menu.popdown();
+
+    let before = canvas.with_grid(|grid| grid.text(cell(2, 2)).into_owned());
+    assert_ne!(before, "");
+    canvas.activate_action("grid.cut", None).unwrap();
+    assert!(canvas.with_grid(|grid| grid.text(cell(2, 2)).is_empty()));
+    assert_eq!(
+        canvas.imp().edit_status.upgrade().unwrap().text(),
+        "Cut active range · 1 cell changed"
+    );
+    canvas.with_grid(|grid| grid.select(cell(3, 2), Select::Replace));
+    canvas.activate_action("grid.paste", None).unwrap();
+    wait_for(|| canvas.with_grid(|grid| grid.text(cell(3, 2)) == before));
+    while canvas.with_grid(Grid::undo) > 0 {}
 }
 
 /// An empty grid draws its headings and lets keys and commands pass without a cursor.
@@ -883,8 +922,17 @@ fn grid_key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) -> gli
 }
 
 fn click(canvas: &Widget, count: i32, x: i32, y: i32) {
-    controller::<gtk::GestureClick>(canvas)
+    button(canvas, gdk::BUTTON_PRIMARY)
         .emit_by_name::<()>("pressed", &[&count, &f64::from(x), &f64::from(y)]);
+}
+
+/// The click gesture for a mouse button.
+fn button(canvas: &Widget, button: u32) -> gtk::GestureClick {
+    let controllers = canvas.observe_controllers();
+    (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index).and_downcast::<gtk::GestureClick>())
+        .find(|gesture| gesture.button() == button)
+        .expect("click gesture")
 }
 
 fn scroll_and_clip(viewport: &gtk::ScrolledWindow, canvas: &Widget) {
@@ -962,4 +1010,59 @@ fn viewport_work_is_bounded_even_near_the_end() {
 #[should_panic(expected = "grid supports up to 1000000 rows")]
 fn rejects_row_count_above_widget_limit() {
     Widget::new(synthetic(crate::ui::MAX_ROWS + 1));
+}
+
+/// Pointer and key input for tests of windows that contain a canvas.
+pub(in crate::ui) mod input {
+    use gtk::{gdk, prelude::*, subclass::prelude::*};
+    use slop_media_organizer::grid::Position;
+
+    use super::{Widget, button, click, drag_heading, grid_key};
+
+    /// The middle of a cell, in widget coordinates.
+    fn point(canvas: &Widget, row: u32, column: usize) -> (i32, i32) {
+        let imp = canvas.imp();
+        let (x, y, width) = imp.cell_bounds(Position { row, column });
+        (x + width / 2, y + imp.row_height() / 2)
+    }
+
+    /// Click a display row with the primary button.
+    pub(in crate::ui) fn click_row(canvas: &Widget, row: u32) {
+        let (x, y) = point(canvas, row, 0);
+        click(canvas, 1, x, y);
+    }
+
+    /// Press the secondary button over a display row, opening the context menu.
+    pub(in crate::ui) fn right_click_row(canvas: &Widget, row: u32) -> gtk::PopoverMenu {
+        let (x, y) = point(canvas, row, 0);
+        button(canvas, gdk::BUTTON_SECONDARY)
+            .emit_by_name::<()>("pressed", &[&1i32, &f64::from(x), &f64::from(y)]);
+        canvas
+            .imp()
+            .context_menu
+            .get()
+            .cloned()
+            .expect("context menu")
+    }
+
+    /// Press a key in the canvas and return whether the canvas handled it.
+    pub(in crate::ui) fn press(
+        canvas: &Widget,
+        key: gdk::Key,
+        modifiers: gdk::ModifierType,
+    ) -> bool {
+        grid_key(canvas, key, modifiers) == gtk::glib::Propagation::Stop
+    }
+
+    /// Click the heading of a display column, which sorts by it.
+    pub(in crate::ui) fn click_heading(canvas: &Widget, column: usize) {
+        let (x, _) = point(canvas, 0, column);
+        drag_heading(canvas, x, 2);
+    }
+
+    /// Drag the heading of a display column sideways by `distance` pixels, moving it.
+    pub(in crate::ui) fn drag_column(canvas: &Widget, column: usize, distance: i32) {
+        let (x, _) = point(canvas, 0, column);
+        drag_heading(canvas, x, distance);
+    }
 }

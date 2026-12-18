@@ -7,12 +7,35 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A music library. **Add Folder…** indexes a folder's audio files, their tags and file
+  properties, and the library shows the stored index at once on the next start. A
+  background refresh lists new files, reads new and changed ones and marks missing
+  ones, which keep their last values. **Refresh** (F5) runs it again. **Remove Folder
+  from Library…** forgets a folder and leaves its files on disk.
+- A navigation pane with **All Music** and each library folder's subfolders, and
+  **Include Subfolders** for the chosen folder.
+- The library selects whole files. Sorting, column changes and refreshes keep the same
+  files selected, and a summary counts them. **Edit Tags…** (Ctrl+E) or the
+  right-click menu opens the tag editor on exactly those files. After it closes, the
+  library shows the saved values, keeps the selection and sorts changed rows into
+  place.
+- **Undo Last Save…** in the library menu opens the editor on the files of the last
+  save, so it can still be undone after the editor has closed.
+- Ctrl+X and a right-click menu with **Cut**, **Copy** and **Paste** in the editor.
+  Cut clears exactly the range it copies.
 - Invalid pending values such as malformed ID3 dates have a red marker, an underline
   and an explanation on hover. Read-only columns have italic headings and labels in
   **Manage Columns**.
 
 ### Changed
 
+- The window opens on the library. A folder on the command line is added to it, or
+  shown if a library folder already contains it.
+- The tag editor opens in its own window from the library, with its own column
+  layout. **Open Folder** became **Add Folder…** in the library, and **Include
+  Subfolders** moved to its navigation pane.
+- The Undo Save history lasts until the library window closes rather than until the
+  editor reopens a folder.
 - Double-clicking a column edge fits the data. Hover over the heading for its full
   text.
 - **Auto-number** runs from a single cell to the bottom of its column. Larger

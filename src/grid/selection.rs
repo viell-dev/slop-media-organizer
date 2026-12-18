@@ -10,11 +10,11 @@ pub(super) struct Size {
 }
 
 impl Size {
-    const fn is_empty(self) -> bool {
+    pub(super) const fn is_empty(self) -> bool {
         self.rows == 0 || self.columns == 0
     }
 
-    fn clamp(self, position: Position) -> Position {
+    pub(super) fn clamp(self, position: Position) -> Position {
         Position {
             row: position.row.min(self.rows - 1),
             column: position.column.min(self.columns - 1),
@@ -234,37 +234,41 @@ impl Selection {
 
     /// Move the cursor, clamping to the grid on every edge.
     pub fn navigate(&mut self, movement: Move, how: Select, size: Size) {
-        let Some(Position {
-            mut row,
-            mut column,
-        }) = self.cursor()
-        else {
-            return;
-        };
-        let last_row = size.rows.saturating_sub(1);
-        let last_column = size.columns.saturating_sub(1);
-        match movement {
-            Move::Up => row = row.saturating_sub(1),
-            Move::Down => row = row.saturating_add(1),
-            Move::Tab if column == last_column && row < last_row => {
-                row += 1;
-                column = 0;
-            }
-            Move::Right | Move::Tab => column = column.saturating_add(1),
-            Move::BackTab if column == 0 && row > 0 => {
-                row -= 1;
-                column = last_column;
-            }
-            Move::Left | Move::BackTab => column = column.saturating_sub(1),
-            Move::Home => column = 0,
-            Move::End => column = last_column,
-            Move::Top => row = 0,
-            Move::Bottom => row = last_row,
-            Move::First => (row, column) = (0, 0),
-            Move::Last => (row, column) = (last_row, last_column),
-            Move::PageUp(page) => row = row.saturating_sub(page),
-            Move::PageDown(page) => row = row.saturating_add(page),
+        if let Some(cursor) = self.cursor() {
+            self.select(target(cursor, movement, size), how, size);
         }
-        self.select(Position { row, column }, how, size);
     }
+}
+
+/// Where a movement from `cursor` lands in a non-empty grid of `size`, before clamping.
+pub(super) fn target(cursor: Position, movement: Move, size: Size) -> Position {
+    let Position {
+        mut row,
+        mut column,
+    } = cursor;
+    let last_row = size.rows.saturating_sub(1);
+    let last_column = size.columns.saturating_sub(1);
+    match movement {
+        Move::Up => row = row.saturating_sub(1),
+        Move::Down => row = row.saturating_add(1),
+        Move::Tab if column == last_column && row < last_row => {
+            row += 1;
+            column = 0;
+        }
+        Move::Right | Move::Tab => column = column.saturating_add(1),
+        Move::BackTab if column == 0 && row > 0 => {
+            row -= 1;
+            column = last_column;
+        }
+        Move::Left | Move::BackTab => column = column.saturating_sub(1),
+        Move::Home => column = 0,
+        Move::End => column = last_column,
+        Move::Top => row = 0,
+        Move::Bottom => row = last_row,
+        Move::First => (row, column) = (0, 0),
+        Move::Last => (row, column) = (last_row, last_column),
+        Move::PageUp(page) => row = row.saturating_sub(page),
+        Move::PageDown(page) => row = row.saturating_add(page),
+    }
+    Position { row, column }
 }

@@ -412,6 +412,51 @@ fn read_only_cells_ignore_edits_and_fill_down() {
 }
 
 #[test]
+fn cut_clears_only_the_editable_cells_it_copies() {
+    let table = Table(vec![
+        vec!["a", "x", "1"],
+        vec!["b", "y", "2"],
+        vec!["c", "z", "3"],
+    ]);
+    let mut grid = Grid::new(Box::new(Locked(table)));
+    grid.select(at(2, 2), Select::Replace);
+    grid.select(at(0, 0), Select::Add);
+    grid.select(at(1, 1), Select::Extend);
+    assert_eq!(grid.copy().unwrap(), "a\tx\nb\ty\n");
+    assert_eq!(grid.clear_active_range(), 2, "the read-only column stays");
+    assert_eq!(column(&grid, 0), ["a", "b", "c"]);
+    assert_eq!(column(&grid, 1), ["", "", "z"]);
+    assert_eq!(column(&grid, 2), ["1", "2", "3"], "the other range stays");
+    assert_eq!(grid.undo(), 2);
+    assert_eq!(column(&grid, 1), ["x", "y", "z"]);
+}
+
+#[test]
+fn a_replacement_grid_can_take_over_the_sort() {
+    let rows: &[&[&str]] = &[&["b", "2"], &["a", "3"], &["c", "1"]];
+    let mut grid = table(rows);
+    grid.sort_by_column(1, false);
+    grid.sort_by_column(1, false);
+    let mut next = table(rows);
+    next.set_sorting(grid.sorting());
+    assert_eq!(next.sorting(), [(FieldId(1), true)]);
+    assert_eq!(column(&next, 0), ["a", "b", "c"]);
+    next.set_sorting([(FieldId(9), false)]);
+    assert_eq!(next.sorting(), [], "unknown fields are ignored");
+    assert_eq!(column(&next, 0), ["b", "a", "c"]);
+}
+
+#[test]
+fn resorting_moves_changed_rows_into_place() {
+    let mut grid = table(&[&["b"], &["c"], &["d"]]);
+    grid.sort_by_column(0, false);
+    grid.update_source(|table: &mut Table| table.0[0][0] = "z");
+    assert_eq!(column(&grid, 0), ["z", "c", "d"], "rows stay until asked");
+    grid.resort();
+    assert_eq!(column(&grid, 0), ["c", "d", "z"]);
+}
+
+#[test]
 fn fill_down_ignores_a_read_only_top_cell_above_editable_cells() {
     // Only the top cell of the first column is read-only, like a file that failed to load above
     // files that did.
@@ -767,4 +812,173 @@ fn hiding_sorted_column_keeps_the_sort_and_last_visible_column() {
     assert!(grid.set_column_visible(FieldId(0), false));
     assert!(!grid.set_column_visible(FieldId(2), false));
     assert_eq!(grid.cursor(), Some(at(0, 0)));
+}
+
+fn row_table(rows: &[&[&'static str]]) -> Grid {
+    Grid::with_row_selection(Box::new(Table(
+        rows.iter().map(|row| row.to_vec()).collect(),
+    )))
+}
+
+fn selected(grid: &Grid) -> Vec<u32> {
+    grid.selected_records()
+        .into_iter()
+        .map(|record| record.0)
+        .collect()
+}
+
+#[test]
+fn row_selection_starts_empty_and_selects_whole_rows() {
+    let mut grid = row_table(&[&["c", "1"], &["a", "2"], &["b", "3"], &["d", "4"]]);
+    assert!(grid.selects_rows());
+    assert_eq!(grid.cursor(), Some(at(0, 0)));
+    assert_eq!(grid.selected_count(), 0);
+    assert_eq!(
+        grid.active_range(),
+        None,
+        "no cell range in a row selection"
+    );
+
+    grid.select(at(1, 1), Select::Replace);
+    assert_eq!(selected(&grid), [1]);
+    assert!(grid.is_selected(at(1, 0)) && grid.is_selected(at(1, 1)));
+    grid.select(at(3, 0), Select::Add);
+    assert_eq!(selected(&grid), [1, 3]);
+    grid.select(at(3, 1), Select::Add);
+    assert_eq!(
+        selected(&grid),
+        [1],
+        "a second Ctrl+click on any column toggles the row"
+    );
+    grid.select(at(2, 0), Select::Extend);
+    assert_eq!(
+        selected(&grid),
+        [1, 2, 3],
+        "extends from the toggled row, keeping the first"
+    );
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(2, 0), Select::Extend);
+    assert_eq!(selected(&grid), [0, 1, 2]);
+    grid.select(at(1, 0), Select::Extend);
+    assert_eq!(selected(&grid), [0, 1], "extending back shrinks the range");
+
+    grid.select_all();
+    assert_eq!(grid.selected_count(), 4);
+    grid.select_none();
+    assert_eq!(grid.selected_count(), 0);
+    assert_eq!(grid.cursor(), Some(at(1, 0)), "clearing keeps the focus");
+    grid.select_column_at(at(0, 0), Select::Replace);
+    assert_eq!(grid.selected_count(), 0, "rows have no column selection");
+}
+
+#[test]
+fn row_selection_follows_records_through_sorting_and_columns() {
+    let mut grid = row_table(&[&["c", "1"], &["a", "2"], &["b", "3"], &["d", "4"]]);
+    // Two nonadjacent rows with an unselected one between them.
+    grid.select(at(0, 0), Select::Replace);
+    grid.select(at(2, 1), Select::Add);
+    grid.sort_by_column(0, false);
+    assert_eq!(column(&grid, 0), ["a", "b", "c", "d"]);
+    assert_eq!(selected(&grid), [2, 0], "display order after sorting");
+    assert!(grid.is_selected(at(1, 0)) && grid.is_selected(at(2, 0)));
+    assert!(!grid.is_selected(at(0, 0)));
+    assert_eq!(
+        grid.cursor(),
+        Some(at(1, 1)),
+        "the focus follows its record"
+    );
+
+    grid.move_column(1, 0);
+    grid.set_column_visible(FieldId(1), false);
+    grid.set_column_visible(FieldId(1), true);
+    assert_eq!(selected(&grid), [2, 0]);
+    assert_eq!(grid.cursor().map(|cursor| cursor.row), Some(1));
+
+    // Extending works in the current display order.
+    grid.select(at(3, 0), Select::Extend);
+    assert_eq!(selected(&grid), [2, 0, 3]);
+}
+
+#[test]
+fn row_keyboard_moves_rows_and_keeps_the_selection_sideways() {
+    let mut grid = row_table(&[&["a", "1"], &["b", "2"], &["c", "3"], &["d", "4"]]);
+    grid.navigate(Move::Down, Select::Replace);
+    assert_eq!(selected(&grid), [1]);
+    grid.navigate(Move::Down, Select::Extend);
+    assert_eq!(selected(&grid), [1, 2]);
+    let revision = grid.selection_revision();
+    grid.navigate(Move::Right, Select::Replace);
+    assert_eq!(grid.cursor(), Some(at(2, 1)));
+    assert_eq!(
+        selected(&grid),
+        [1, 2],
+        "moving within the row keeps the selection"
+    );
+    assert_eq!(grid.selection_revision(), revision);
+    grid.navigate(Move::Bottom, Select::Replace);
+    grid.navigate(Move::Down, Select::Replace);
+    assert_eq!(
+        selected(&grid),
+        [3],
+        "the last row stays selected at the edge"
+    );
+
+    let revision = grid.selection_revision();
+    grid.move_focus(Move::Top);
+    assert_eq!(grid.cursor(), Some(at(0, 1)));
+    assert_eq!(
+        selected(&grid),
+        [3],
+        "moving the focus leaves the selection"
+    );
+    assert_eq!(
+        grid.selection_revision(),
+        revision,
+        "screen readers hear only the new focus"
+    );
+    grid.select(grid.cursor().unwrap(), Select::Add);
+    assert_eq!(selected(&grid), [0, 3]);
+}
+
+#[test]
+fn growing_a_source_keeps_rows_and_selection_in_place() {
+    struct Growing(Vec<&'static str>);
+    impl Source for Growing {
+        fn records(&self) -> u32 {
+            u32::try_from(self.0.len()).unwrap()
+        }
+        fn fields(&self) -> usize {
+            1
+        }
+        fn title(&self, _: FieldId) -> Cow<'_, str> {
+            "Name".into()
+        }
+        fn text(&self, record: RecordId, _: FieldId) -> Cow<'_, str> {
+            self.0[record.0 as usize].into()
+        }
+    }
+    let mut grid = Grid::with_row_selection(Box::new(Growing(vec!["b", "c", "a"])));
+    grid.sort_by_column(0, false);
+    grid.select(at(1, 0), Select::Replace);
+    assert_eq!(selected(&grid), [0]);
+    grid.extend_source(|source: &mut Growing| source.0.extend(["0", "z"]));
+    assert_eq!(column(&grid, 0), ["a", "b", "c", "0", "z"]);
+    assert_eq!(grid.sort(0).map(|sort| sort.stale), Some(true));
+    assert_eq!(selected(&grid), [0]);
+    grid.sort_by_column(0, false);
+    assert_eq!(column(&grid, 0), ["0", "a", "b", "c", "z"]);
+    assert_eq!(selected(&grid), [0]);
+    assert_eq!(grid.cursor(), Some(at(2, 0)));
+
+    let mut empty = Grid::with_row_selection(Box::new(Growing(Vec::new())));
+    assert_eq!(empty.cursor(), None);
+    empty.navigate(Move::Down, Select::Replace);
+    empty.extend_source(|source: &mut Growing| source.0.push("x"));
+    assert_eq!(empty.cursor(), Some(at(0, 0)));
+    empty.select_records([RecordId(0), RecordId(7)], Some(RecordId(0)));
+    assert_eq!(
+        selected(&empty),
+        [0],
+        "records outside the source are ignored"
+    );
 }

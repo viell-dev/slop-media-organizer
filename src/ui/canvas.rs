@@ -1,8 +1,14 @@
 mod imp;
 
 pub(super) use imp::MENUS;
+#[cfg(test)]
+pub(super) use imp::tests::input;
 
-use gtk::{glib, prelude::WidgetExt, subclass::prelude::ObjectSubclassIsExt};
+use gtk::{
+    glib,
+    prelude::{ObjectExt, WidgetExt},
+    subclass::prelude::ObjectSubclassIsExt,
+};
 use slop_media_organizer::grid::{Grid, Source};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
@@ -69,6 +75,34 @@ impl Canvas {
     #[cfg(test)]
     pub(super) fn editor(&self) -> Option<gtk::Entry> {
         self.imp().editor()
+    }
+
+    /// Build the context menu of a row selection with `menu` each time it opens.
+    pub(super) fn set_row_menu(&self, menu: impl Fn() -> gtk::gio::MenuModel + 'static) {
+        self.imp().row_menu.replace(Some(Box::new(menu)));
+    }
+
+    /// Call `changed` after the grid or its selection changes, once the change is complete.
+    /// Several changes in a row lead to one call.
+    pub(super) fn connect_grid_changed(&self, changed: impl Fn() + 'static) {
+        let changed = std::rc::Rc::new(changed);
+        let scheduled = std::rc::Rc::new(std::cell::Cell::new(false));
+        self.connect_local("grid-changed", false, move |_| {
+            // The signal arrives while the grid is borrowed for the change.
+            if !scheduled.replace(true) {
+                let (changed, scheduled) = (changed.clone(), scheduled.clone());
+                glib::idle_add_local_once(move || {
+                    scheduled.set(false);
+                    changed();
+                });
+            }
+            None
+        });
+    }
+
+    /// Read the grid without changing it, so no change is announced.
+    pub(super) fn read_grid<R>(&self, f: impl FnOnce(&Grid) -> R) -> R {
+        f(&self.imp().grid().borrow())
     }
 
     /// Mutate the grid and invalidate the form summary. Nested calls panic.

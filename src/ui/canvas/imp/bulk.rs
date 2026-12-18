@@ -45,6 +45,7 @@ static EDIT_MENU: [&[MenuCommand]; 5] = [
         ),
     ],
     &[
+        command("Cut", "cut", &["<Control>x"], Canvas::cut),
         command("Copy", "copy", &["<Control>c"], Canvas::copy),
         command("Paste", "paste", &["<Control>v"], Canvas::paste),
         command("Select All", "select-all", &["<Control>a"], |imp| {
@@ -107,21 +108,47 @@ static EDIT_MENU: [&[MenuCommand]; 5] = [
     ],
 ];
 
+/// Commands that keep a meaning when the grid selects whole rows. The others work on cells.
+const ROW_COMMANDS: [&str; 4] = [
+    "select-all",
+    "manage-columns",
+    "sort-column",
+    "reset-columns",
+];
+
+/// Every command name installed as `grid.<name>`.
+pub(super) fn command_names() -> impl Iterator<Item = &'static str> {
+    MENUS
+        .into_iter()
+        .flat_map(|(_, groups)| groups.iter().copied().flatten())
+        .map(|command| command.name)
+}
+
+/// Whether a command works in a grid that does or does not select whole rows.
+pub(super) fn available(name: &str, rows: bool) -> bool {
+    !rows || ROW_COMMANDS.contains(&name)
+}
+
 pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
     let groups = MENUS.into_iter().flat_map(|(_, groups)| groups);
     for command in groups.copied().flatten() {
         let action = format!("grid.{}", command.name);
         class.install_action(&action, None, |canvas, _, _| {
-            canvas.imp().finish_edit(true);
-            (command.run)(canvas.imp());
+            let imp = canvas.imp();
+            // Row grids disable cell commands. Check again in case an activation slips through.
+            if available(command.name, imp.selects_rows()) {
+                imp.finish_edit(true);
+                (command.run)(imp);
+            }
         });
         for accelerator in command.keys {
             let (key, modifiers) =
                 gtk::accelerator_parse(*accelerator).expect("command keys are valid");
             let action = action.clone();
             class.add_binding(key, modifiers, move |canvas| {
-                // The cell editor has its own meaning for keys such as Delete and Ctrl+A.
-                if canvas.has_focus() {
+                // The cell editor has its own meaning for keys such as Delete and Ctrl+A, and a
+                // row grid leaves cell commands such as Delete to the window.
+                if canvas.has_focus() && available(command.name, canvas.imp().selects_rows()) {
                     canvas
                         .activate_action(&action, None)
                         .expect("command is installed");
@@ -170,6 +197,23 @@ impl Canvas {
                 }
                 Err(error) => self.report(error.to_string()),
             }
+        }
+    }
+
+    /// Copy the active range, then clear the same cells, so Cut never clears what it did not copy.
+    fn cut(&self) {
+        let copied = self.grid().borrow().copy();
+        match copied {
+            Ok(text) => {
+                self.obj().clipboard().set_text(&text);
+                self.report_bulk(|grid| {
+                    Ok(format!(
+                        "Cut active range · {}",
+                        changed(grid.clear_active_range())
+                    ))
+                });
+            }
+            Err(error) => self.report(error.to_string()),
         }
     }
 
