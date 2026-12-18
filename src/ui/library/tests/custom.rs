@@ -326,7 +326,7 @@ fn error_marks(dialog: &gtk::Window, name: &gtk::Entry, keys: &[gtk::Entry; 5]) 
     assert!(!invalid(&keys[0]));
     assert!(!gtk::test_accessible_has_relation(
         &keys[0],
-        AccessibleRelation::ErrorMessage
+        AccessibleRelation::DescribedBy
     ));
     keys[0].set_text(&filled[0]);
     keys[2].set_text(&filled[2]);

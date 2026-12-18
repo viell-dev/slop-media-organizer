@@ -286,7 +286,8 @@ impl Form {
         if let Some(entry) = wrong {
             entry.add_css_class("error");
             entry.update_state(&[State::Invalid(AccessibleInvalidState::True)]);
-            entry.update_relation(&[Relation::ErrorMessage(&[self.message.upcast_ref()])]);
+            // `Relation::ErrorMessage` passes a list, which GTK before 4.16 rejects.
+            entry.update_relation(&[Relation::DescribedBy(&[self.message.upcast_ref()])]);
             entry.grab_focus();
         }
     }
@@ -298,7 +299,7 @@ fn clear_error(entries: &[gtk::Entry], message: &gtk::Label) {
         if entry.has_css_class("error") {
             entry.remove_css_class("error");
             entry.reset_state(AccessibleState::Invalid);
-            entry.reset_relation(gtk::AccessibleRelation::ErrorMessage);
+            entry.reset_relation(gtk::AccessibleRelation::DescribedBy);
         }
     }
     message.set_visible(false);
