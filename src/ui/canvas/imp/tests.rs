@@ -13,6 +13,10 @@ use crate::ui::wait_for;
 #[ignore = "requires a GTK display"]
 fn gtk_smoke() {
     gtk::init().expect("display for GTK smoke test");
+    // The tests try read-only cells on purpose. Keep the error bell off the host's speakers.
+    gtk::Settings::default()
+        .expect("GTK settings")
+        .set_gtk_error_bell(false);
     empty_grid();
     accessible_grid();
     first_fit();

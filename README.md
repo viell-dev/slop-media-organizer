@@ -48,14 +48,13 @@ The library keeps an index of its files, their tags and file properties in
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, and finds files that have gone missing.
 **Refresh** (F5) runs it again. Building the index never writes to audio files. Only
-**Save** in the tag editor does. The status line shows progress and
-totals. **Status** says *Missing* for a file a refresh did not find, *Not read yet*
-before its first read, or why the file could not be read. A missing file keeps its last
-known values and returns to normal when a refresh finds it again. When a library folder
-cannot be read, as with a disconnected drive, or a subfolder cannot be listed, its files
-stay as they were. Only **Remove Folder from Library…** in the menu at the top right
-removes entries: it forgets the files of the selected library folder and leaves them on
-disk.
+**Save** in the tag editor does. The status line shows progress and totals. **Status**
+says *Missing* for a file a refresh did not find, *Not read yet* before its first read,
+or why the file could not be read. A missing file keeps its last known values and
+returns to normal when a refresh finds it again. When a library folder cannot be read,
+as with a disconnected drive, or a subfolder cannot be listed, its files stay as they
+were. Only **Remove Folder from Library…** in the menu at the top right removes entries:
+it forgets the files of the selected library folder and leaves them on disk.
 
 The navigation pane lists **All Music** and, under each library folder, its subfolders
 that contain audio files. Choose one to list its files. **Include Subfolders** decides
@@ -222,10 +221,10 @@ track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields.
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
-discarded. Once all writes succeed, the editor closes and the library rereads the
-files, keeping them selected. If a write fails, the editor stays
-open and **Status** explains the failure. Correct the failed edits and save again.
-Editing the row clears the previous failed-save message.
+discarded. Once all writes succeed, the editor closes and the library rereads the files,
+keeping them selected. If a write fails, the editor stays open and **Status** explains
+the failure. Correct the failed edits and save again. Editing the row clears the
+previous failed-save message.
 
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.
