@@ -1079,6 +1079,68 @@ fn errors_include_causes_and_fields() -> Result<()> {
     Ok(())
 }
 
+/// The short reason tells apart a file that could not be accessed, an unsupported format and
+/// damaged data, while the full message keeps the technical cause.
+#[test]
+fn read_errors_have_a_short_reason_beside_the_full_message() -> Result<()> {
+    use std::io;
+
+    const DAMAGED: &str = "Damaged tags or audio data";
+    let (_dir, path) = fixture("flac")?;
+    let whole = fs::read(&path)?;
+
+    fs::write(&path, b"unrecognized stream")?;
+    let error = read(&path).unwrap_err();
+    assert_eq!(error.reason(), "Unsupported audio format");
+    assert_eq!(
+        error.to_string(),
+        "Cannot read audio metadata: no format could be determined from the provided file"
+    );
+
+    // Cut inside the stream information block and inside the comments.
+    for length in [20, whole.len() / 2] {
+        fs::write(&path, &whole[..length])?;
+        let error = read(&path).unwrap_err();
+        assert_eq!(error.reason(), DAMAGED, "{error}");
+        assert!(error.to_string().len() > DAMAGED.len(), "{error}");
+    }
+
+    fs::remove_file(&path)?;
+    let error = read(&path).unwrap_err();
+    assert_eq!(error.reason(), "Cannot access the file: not found");
+    assert!(error.to_string().starts_with("Cannot access audio file: "));
+
+    let denied = Error::from(io::Error::from(io::ErrorKind::PermissionDenied));
+    assert_eq!(denied.reason(), "Cannot access the file: permission denied");
+    assert_eq!(
+        denied.to_string(),
+        "Cannot access audio file: permission denied"
+    );
+    // Any other system error is named as the system does.
+    let busy = Error::from(io::Error::from_raw_os_error(16));
+    assert_eq!(
+        busy.reason(),
+        format!(
+            "Cannot access the file: {}",
+            io::Error::from_raw_os_error(16)
+        )
+    );
+    let cut = Error::from(io::Error::from(io::ErrorKind::UnexpectedEof));
+    assert_eq!(cut.reason(), DAMAGED);
+
+    assert_eq!(
+        Error::UnsupportedFormat(lofty::file::FileType::Ape).reason(),
+        "Unsupported audio format"
+    );
+    assert_eq!(
+        Error::Unreadable("the tag reader crashed".into()).reason(),
+        DAMAGED
+    );
+    // Failures of editing keep their own short message.
+    assert_eq!(Error::Replaced.reason(), Error::Replaced.to_string());
+    Ok(())
+}
+
 #[test]
 fn legacy_mp4_genre_is_read() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;

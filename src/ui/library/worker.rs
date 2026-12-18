@@ -13,7 +13,7 @@ use std::{
 };
 
 use slop_media_organizer::{
-    library::{self, Entry, Event, FileId, Root, RootId, Store},
+    library::{self, Entry, Event, FileId, Library, LibraryId, Root, RootId, Store},
     tags::Custom,
 };
 
@@ -23,8 +23,8 @@ use super::super::editor::LOADER_THREADS;
 pub(super) enum Job {
     /// Scan library folders, all of them by default, and read new and changed files.
     Refresh(Option<RootId>),
-    /// Add a library folder, then refresh it.
-    Add(PathBuf),
+    /// Add a folder to a library, then refresh it.
+    Add(LibraryId, PathBuf),
     /// Forget a library folder and its files.
     Remove(RootId),
     /// Read files again after the editor may have saved them.
@@ -35,6 +35,7 @@ pub(super) enum Job {
 pub(super) enum Message {
     /// The stored index, sent once at the start.
     Opened {
+        libraries: Vec<Library>,
         roots: Vec<Root>,
         entries: Vec<Entry>,
         /// The custom tags, which decide the columns the entries are shown in.
@@ -69,8 +70,9 @@ pub(super) fn spawn(path: PathBuf) -> (Sender<(Job, Arc<AtomicBool>)>, Receiver<
 
 fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Message>) {
     let mut store = match open(path) {
-        Ok((store, roots, entries, custom)) => {
+        Ok((store, libraries, roots, entries, custom)) => {
             let opened = Message::Opened {
+                libraries,
                 roots,
                 entries,
                 custom,
@@ -91,13 +93,13 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
     }
     let send = |event| out.send(Message::Event(event)).is_ok();
     while let Ok((job, stop)) = jobs.recv() {
-        let adding = matches!(job, Job::Add(_));
+        let adding = matches!(job, Job::Add(..));
         let result = match job {
             Job::Refresh(root) => store.roots().and_then(|mut roots| {
                 roots.retain(|known| root.is_none_or(|root| known.id == root));
                 library::refresh(&mut store, &roots, LOADER_THREADS, &stop, send)
             }),
-            Job::Add(path) => store.add_root(&path).and_then(|root| {
+            Job::Add(library, path) => store.add_root(library, &path).and_then(|root| {
                 if out.send(Message::Added(root.clone())).is_err() {
                     return Ok(());
                 }
@@ -120,15 +122,16 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
     }
 }
 
-type Opened = (Store, Vec<Root>, Vec<Entry>, Custom);
+type Opened = (Store, Vec<Library>, Vec<Root>, Vec<Entry>, Custom);
 
 fn open(path: &Path) -> Result<Opened, String> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
     let store = Store::open(path).map_err(|error| error.to_string())?;
+    let libraries = store.libraries().map_err(|error| error.to_string())?;
     let roots = store.roots().map_err(|error| error.to_string())?;
     let entries = store.entries().map_err(|error| error.to_string())?;
     let custom = store.custom_tags().map_err(|error| error.to_string())?;
-    Ok((store, roots, entries, custom))
+    Ok((store, libraries, roots, entries, custom))
 }

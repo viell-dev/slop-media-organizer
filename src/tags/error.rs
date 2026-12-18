@@ -1,6 +1,6 @@
 use super::{Custom, Field};
-use lofty::error::{FileEncodingError, FileParseError};
-use std::{error::Error as StdError, fmt};
+use lofty::error::{FileEncodingError, FileParseError, UnknownFormatError};
+use std::{error::Error as StdError, fmt, io};
 
 type Cause = Box<dyn StdError + Send + Sync>;
 
@@ -70,6 +70,41 @@ impl Error {
             _ => None,
         };
         Named(self, name).to_string()
+    }
+
+    /// A short reason in plain language for a file that could not be read, for a list of
+    /// files. The full message names the technical cause.
+    ///
+    /// It tells apart a file that could not be accessed, with the system's reason, a format
+    /// that is not supported, and damaged tags or audio data. A truncated file counts as
+    /// damaged, although reading it fails like an access.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        const DAMAGED: &str = "Damaged tags or audio data";
+        const UNSUPPORTED: &str = "Unsupported audio format";
+        let mut causes = std::iter::successors(self.source(), |&error| error.source());
+        match self {
+            Self::Io(_) => {
+                let Some(error) = causes.find_map(|error| error.downcast_ref::<io::Error>()) else {
+                    return "Cannot access the file".to_owned();
+                };
+                match error.kind() {
+                    io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData => DAMAGED.to_owned(),
+                    io::ErrorKind::PermissionDenied => {
+                        "Cannot access the file: permission denied".to_owned()
+                    }
+                    io::ErrorKind::NotFound => "Cannot access the file: not found".to_owned(),
+                    _ => format!("Cannot access the file: {error}"),
+                }
+            }
+            Self::Unreadable(_) if causes.any(<dyn StdError>::is::<UnknownFormatError>) => {
+                UNSUPPORTED.to_owned()
+            }
+            Self::Unreadable(_) => DAMAGED.to_owned(),
+            Self::UnsupportedFormat(_) => UNSUPPORTED.to_owned(),
+            // The other failures come from editing and saving, and are short already.
+            _ => self.to_string(),
+        }
     }
 
     /// Write the message, calling the field it is about `name`, or else by its title.

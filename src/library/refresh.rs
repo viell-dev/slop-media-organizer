@@ -305,9 +305,9 @@ fn collect_reads(
             match receiver.recv_timeout(timeout) {
                 Ok(loaded) => {
                     let (id, stamp) = files[loaded.record.0 as usize];
-                    let content = match loaded.result {
-                        Ok(data) => Content::Readable(Box::new(Info::from(&data))),
-                        Err(error) => Content::Unreadable(error.into_boxed_str()),
+                    let content = match &loaded.result {
+                        Ok(data) => Content::Readable(Box::new(Info::from(data))),
+                        Err(error) => Content::from(error),
                     };
                     batch.push((id, stamp, content));
                 }

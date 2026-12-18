@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use super::{Content, Entry, FileId, Info, Root, RootId};
+use super::{Content, Entry, FileId, Info, LibraryId, Root, RootId};
 use crate::{
     folder::{Column, Columns, SEPARATOR, duration, megabytes, path_key},
     grid::{FieldId, RecordId, Source},
@@ -19,8 +19,8 @@ use crate::{
 /// Which indexed files the file list shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Scope {
-    /// Every file in the library.
-    All,
+    /// Every file of one library.
+    Library(LibraryId),
     /// The files in one folder of a library folder.
     Folder {
         /// The library folder.
@@ -33,11 +33,19 @@ pub enum Scope {
 }
 
 impl Scope {
-    /// Return whether the scope includes the file.
-    #[must_use]
-    pub fn contains(&self, entry: &Entry) -> bool {
-        match self {
-            Self::All => true,
+    /// Return a test of whether the scope includes a file. The library folders `roots` tell
+    /// which library a file belongs to.
+    pub fn filter(&self, roots: &[Root]) -> impl Fn(&Entry) -> bool + '_ {
+        let members: HashSet<_> = match self {
+            Self::Library(library) => roots
+                .iter()
+                .filter(|root| root.library == *library)
+                .map(|root| root.id)
+                .collect(),
+            Self::Folder { .. } => HashSet::new(),
+        };
+        move |entry| match self {
+            Self::Library(_) => members.contains(&entry.root),
             Self::Folder {
                 root,
                 path,
@@ -162,21 +170,27 @@ impl Files {
         self.entries[record.0 as usize] = entry;
         true
     }
+}
 
-    fn folder<'a>(&'a self, entry: &'a Entry) -> Cow<'a, str> {
-        let parent = entry.path.parent().unwrap_or(Path::new(""));
-        let Some(root) = self.roots.get(&entry.root) else {
-            return parent.to_string_lossy();
-        };
-        let name = root_name(root);
-        if parent.as_os_str().is_empty() {
-            return name.to_string_lossy();
-        }
-        Path::new(name)
+/// The folder of a file as lists show it: from the name of its library folder at `root` down.
+fn folder_text<'a>(root: &'a Path, entry: &'a Entry) -> Cow<'a, str> {
+    let name = root_name(root);
+    match entry.path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => Path::new(name)
             .join(parent)
             .to_string_lossy()
             .into_owned()
-            .into()
+            .into(),
+        _ => name.to_string_lossy(),
+    }
+}
+
+/// Show NUL characters, which GTK text cannot hold, as a visible symbol.
+fn printable(text: Cow<'_, str>) -> Cow<'_, str> {
+    if text.contains('\0') {
+        text.replace('\0', "\u{2400}").into()
+    } else {
+        text
     }
 }
 
@@ -208,19 +222,18 @@ impl Source for Files {
                 .path
                 .file_name()
                 .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
-            (Column::Folder, _) => self.folder(entry),
-            (Column::Status, _) if entry.missing => "Missing".into(),
-            (Column::Status, Content::Unread) => "Not read yet".into(),
-            (Column::Status, Content::Unreadable(error)) => Cow::Borrowed(error),
+            (Column::Folder, _) => folder_text(&self.roots[&entry.root], entry),
+            (Column::Status, Content::Unread) if !entry.missing => "Not read yet".into(),
+            (Column::Status, _) => entry.problem().map_or("", |(reason, _)| reason).into(),
             (column, Content::Readable(info)) => info_text(column, info, self.columns.custom()),
             _ => "".into(),
         };
-        if text.contains('\0') {
-            // GTK text cannot hold NUL characters; show them as a visible symbol instead.
-            text.replace('\0', "\u{2400}").into()
-        } else {
-            text
-        }
+        printable(text)
+    }
+
+    fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        let (_, detail) = self.entry(record).problem()?;
+        (self.columns.get(field) == Column::Status).then(|| printable(detail.into()))
     }
 
     fn editable(&self, _cell: crate::grid::CellId) -> bool {
@@ -244,6 +257,94 @@ fn info_text<'a>(column: Column, info: &'a Info, custom: &Custom) -> Cow<'a, str
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Size => megabytes(info.size).into(),
         Column::FileName | Column::Folder | Column::Status => "".into(),
+    }
+}
+
+/// The files that are missing or could not be read, as read-only grid records with each file's
+/// name, its folder and the short reason. The reason's [detail](Source::detail) is the full
+/// message, and the folder's is its full path.
+pub struct Problems {
+    rows: Vec<Problem>,
+}
+
+struct Problem {
+    id: FileId,
+    name: String,
+    folder: String,
+    path: String,
+    reason: String,
+    detail: String,
+}
+
+impl Problems {
+    const TITLES: [&str; 3] = ["File Name", "Folder", "Reason"];
+
+    /// List the files among `entries` that have a [problem](Entry::problem), in their order.
+    /// Entries of folders not in `roots` are left out, as their paths are unknown.
+    #[must_use]
+    pub fn new<'a>(roots: &[Root], entries: impl IntoIterator<Item = &'a Entry>) -> Self {
+        let roots: HashMap<_, _> = roots.iter().map(|root| (root.id, &root.path)).collect();
+        let rows = entries
+            .into_iter()
+            .filter_map(|entry| {
+                let (reason, detail) = entry.problem()?;
+                let root = roots.get(&entry.root)?;
+                let name = entry.path.file_name().unwrap_or_default();
+                let path = root.join(&entry.path);
+                let folder = path.parent().unwrap_or(root);
+                Some(Problem {
+                    id: entry.id,
+                    name: name.to_string_lossy().into_owned(),
+                    folder: folder_text(root, entry).into_owned(),
+                    path: folder.to_string_lossy().into_owned(),
+                    reason: reason.to_owned(),
+                    detail: detail.to_owned(),
+                })
+            })
+            .collect();
+        Self { rows }
+    }
+
+    /// Return the file a valid record lists.
+    #[must_use]
+    pub fn file(&self, record: RecordId) -> FileId {
+        self.rows[record.0 as usize].id
+    }
+}
+
+impl Source for Problems {
+    fn records(&self) -> u32 {
+        u32::try_from(self.rows.len()).expect("file count fits u32")
+    }
+
+    fn fields(&self) -> usize {
+        Self::TITLES.len()
+    }
+
+    fn title(&self, field: FieldId) -> Cow<'_, str> {
+        Self::TITLES[field.0].into()
+    }
+
+    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
+        let row = &self.rows[record.0 as usize];
+        printable(Cow::Borrowed(match field.0 {
+            0 => &row.name,
+            1 => &row.folder,
+            _ => &row.reason,
+        }))
+    }
+
+    fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        let row = &self.rows[record.0 as usize];
+        match field.0 {
+            0 => None,
+            1 => Some(printable(Cow::Borrowed(&row.path))),
+            _ => Some(printable(Cow::Borrowed(&row.detail))),
+        }
+    }
+
+    fn editable(&self, _cell: crate::grid::CellId) -> bool {
+        false
     }
 }
 

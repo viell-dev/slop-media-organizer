@@ -433,7 +433,8 @@ impl Canvas {
         Some((text, gdk::Rectangle::new(left, top, width, height)))
     }
 
-    /// Nothing in a row grid is editable, so its tips show headings and clipped text in full.
+    /// Nothing in a row grid is editable, so its tips show headings, the longer explanation a
+    /// cell has, and otherwise clipped text in full.
     fn row_tip_at(&self, x: i32, y: i32, keyboard: bool) -> Option<(String, gdk::Rectangle)> {
         let grid = self.grid().borrow();
         let height = self.row_height();
@@ -450,8 +451,12 @@ impl Canvas {
                 column,
             }
         };
-        let text = grid.text(position);
         let (left, top, width) = self.cell_bounds(position);
+        if let Some(detail) = grid.detail(grid.cell(position)) {
+            let bounds = gdk::Rectangle::new(left, top, width, height);
+            return Some((detail.into_owned(), bounds));
+        }
+        let text = grid.text(position);
         let layout = self.text_layout();
         layout.set_text(&text);
         (layout.pixel_size().0 > width - 2 * super::PADDING).then(|| {

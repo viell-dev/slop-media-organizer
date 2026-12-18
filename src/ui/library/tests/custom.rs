@@ -66,7 +66,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     };
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| library.status.text() == "Library: 3 files");
+    wait_for(|| library.status.text() == "My Library: 3 files");
     input::click_row(&library.canvas, row(&library, "a.flac"));
     assert!(input::press(
         &library.canvas,
@@ -113,7 +113,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     .unwrap();
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| library.status.text() == "Library: 3 files");
+    wait_for(|| library.status.text() == "My Library: 3 files");
     library.canvas.read_grid(|grid| {
         assert_eq!(grid.title(grid.field(0)), "Title");
         assert_eq!(grid.fields(), COLUMNS.len());
