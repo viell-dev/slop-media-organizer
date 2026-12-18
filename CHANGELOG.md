@@ -59,6 +59,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On Wayland, the program no longer crashes when the first cell edit is cancelled right
+  away and another window then takes the focus. The fault is in GTK 4.24.2.
 - An edit no longer replaces data other than text that an M4A file stores under the
   tag's key. The editor refuses the edit, as it does for APE items.
 - WAV files show RIFF INFO items whose IDs are in lower case. An edit used to replace
