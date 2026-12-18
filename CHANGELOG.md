@@ -5,6 +5,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-18
+
+The app now opens on a music library. It keeps an index of your music folders, lists
+their files and opens the tag editor on the files you select. Say how the library works
+for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/52).
+
+It runs on x86-64 Linux with GTK 4.14 or newer and glibc 2.39 or newer. Extract it over
+an earlier build to update; the editor's column layout stays.
+
 ### Added
 
 - A music library. **Add Folder…** indexes a folder's audio files, their tags and file
