@@ -16,14 +16,11 @@ use rustix::{
 };
 use tempfile::NamedTempFile;
 
-use lofty::file::FileType;
-
 use super::{Error, Fields, Metadata, Opened, TagKind, open};
 
 /// One file's edits and the selected tag as seen by the editor.
 #[derive(Debug)]
 pub struct Change {
-    format: FileType,
     tag: TagKind,
     original: Fields,
     edits: Fields,
@@ -94,7 +91,6 @@ impl Change {
     #[must_use]
     pub fn new(data: &Metadata, edits: Fields) -> Self {
         Self {
-            format: data.format,
             tag: data.tag,
             original: data.fields.clone(),
             edits,
@@ -112,11 +108,7 @@ impl Change {
     /// cannot read. Other ID3 saves replace only the edited frames.
     #[must_use]
     pub fn rewrites_id3(&self) -> bool {
-        match self.tag {
-            TagKind::Id3v22 => true,
-            TagKind::Id3v23 | TagKind::Id3v24 => self.format != FileType::Mpeg,
-            _ => false,
-        }
+        self.tag == TagKind::Id3v22
     }
 
     /// Replace the resolved target and return its verified metadata.

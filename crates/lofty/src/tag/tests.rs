@@ -373,12 +373,7 @@ fn riff_info_supported_items_are_consistent() {
 		TagType::RiffInfo,
 		RiffInfoList::from,
 		Tag::from,
-		|riff| {
-			riff.items
-				.iter()
-				.map(|(key, _)| String::from(key))
-				.collect()
-		},
+		|riff| riff.into_iter().map(|(key, _)| String::from(key)).collect(),
 		|keys| keys.iter().copied().collect(),
 	);
 }

@@ -7,6 +7,7 @@ use crate::id3::v2::tag::Id3v2Tag;
 use crate::iff::chunk::Chunks32;
 use crate::iff::error::ChunkParseError;
 use crate::iff::wav::error::WavParseError;
+use crate::tag::TagExt;
 
 use std::io::{Read, Seek, SeekFrom};
 
@@ -118,7 +119,7 @@ where
 
 	Ok(WavFile {
 		properties,
-		riff_info_tag: (!riff_info.items.is_empty()).then_some(riff_info),
+		riff_info_tag: (!riff_info.is_empty()).then_some(riff_info),
 		id3v2_tag,
 	})
 }

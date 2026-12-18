@@ -173,29 +173,31 @@ where
 		}
 	}
 
-	reader.seek(SeekFrom::Current(-32))?;
-
-	match crate::ape::tag::read::read_ape_tag(reader, true, parse_options)
-		.map_err(TagParseError::from)?
-	{
-		(tag, Some(header)) => {
-			file.ape_tag = tag;
-
-			// Seek back to the start of the tag
-			let pos = reader.stream_position()?;
-			let Some(start_of_tag) = pos.checked_sub(u64::from(header.size)) else {
-				return Err(SizeMismatchError.into());
-			};
-
-			reader.seek(SeekFrom::Start(start_of_tag))?;
+	let footer = reader.seek(SeekFrom::Current(-32))?;
+	let ape = crate::ape::tag::read::read_ape_tag(reader, true, parse_options);
+	let (tag, header) = match ape {
+		Ok(result) => result,
+		Err(err)
+			if file.id3v2_tag.is_some()
+				&& parse_options.parsing_mode == ParsingMode::Relaxed
+				&& err.is_size_mismatch() =>
+		{
+			// Validate the footer independently. A broken item cannot change
+			// the audio boundary or prevent reading the primary ID3 tag.
+			reader.seek(SeekFrom::Start(footer + 8))?;
+			let header = read_ape_header(reader, true).map_err(TagParseError::from)?;
+			(None, Some(header))
 		},
-		_ => {
-			// Correct the position (APE header - Preamble)
-			reader.seek(SeekFrom::Current(24))?;
-		},
+		Err(err) => return Err(TagParseError::from(err).into()),
+	};
+	let mut last_frame_offset = footer + 32;
+	if let Some(header) = header {
+		file.ape_tag = tag;
+		last_frame_offset = last_frame_offset
+			.checked_sub(u64::from(header.size))
+			.ok_or(SizeMismatchError)?;
 	}
-
-	let last_frame_offset = reader.stream_position()?;
+	reader.seek(SeekFrom::Start(last_frame_offset))?;
 	file.properties = MpegProperties::default();
 
 	if parse_options.read_properties {

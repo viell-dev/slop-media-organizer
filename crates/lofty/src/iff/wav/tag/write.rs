@@ -1,4 +1,4 @@
-use super::RIFFInfoListRef;
+use super::{InfoValue, RIFFInfoListRef};
 use crate::config::{ParsingMode, WriteOptions};
 use crate::error::{
 	FileEncodingError, FileParseError, SizeMismatchError, TagEncodingError, TooMuchDataError,
@@ -11,20 +11,19 @@ use crate::iff::wav::tag::error::RiffInfoListEncodingError;
 use crate::io::{Truncate, VerifiedFile};
 use crate::util::io::FileLike;
 
-use std::borrow::Cow;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
 use byteorder::{LittleEndian, WriteBytesExt};
 
 // TODO: Write JUNK chunk for padding
-pub(in crate::iff::wav) fn write_riff_info<'a, F, I>(
+pub(super) fn write_riff_info<'a, F, I>(
 	file: VerifiedFile<'_, F>,
 	tag: &mut RIFFInfoListRef<'a, I>,
 	write_options: WriteOptions,
 ) -> Result<(), FileEncodingError>
 where
 	F: FileLike,
-	I: Iterator<Item = (&'a str, Cow<'a, str>)>,
+	I: Iterator<Item = (&'a str, InfoValue<'a>)>,
 {
 	// The first chunk format is RIFF....WAVE
 	const FIRST_CHUNK_LEN: u32 = IFF_CHUNK_HEADER_SIZE + 4;
@@ -146,7 +145,7 @@ where
 }
 
 pub(super) fn create_riff_info(
-	items: &mut dyn Iterator<Item = (&str, Cow<'_, str>)>,
+	items: &mut dyn Iterator<Item = (&str, InfoValue<'_>)>,
 	bytes: &mut Vec<u8>,
 ) -> Result<(), RiffInfoListEncodingError> {
 	let mut items = items.peekable();
@@ -158,21 +157,21 @@ pub(super) fn create_riff_info(
 
 	bytes.extend(b"LIST\0\0\0\0INFO");
 	for (k, v) in items {
-		if v.is_empty() {
-			continue;
-		}
-
-		let val_b = v.as_bytes();
-		// Account for null terminator
-		let len = val_b.len() + 1;
-
-		// Each value has to be null terminated and have an even length
-		let terminator: &[u8] = if len % 2 == 0 { &[0] } else { &[0, 0] };
-
+		let (payload, terminate) = match &v {
+			InfoValue::Original(bytes) => (*bytes, false),
+			InfoValue::Text(text) if text.is_empty() => continue,
+			InfoValue::Text(text) => (text.as_bytes(), true),
+		};
+		let len = payload.len() + usize::from(terminate);
 		bytes.extend(k.as_bytes());
 		bytes.extend(&(len as u32).to_le_bytes());
-		bytes.extend(val_b);
-		bytes.extend(terminator);
+		bytes.extend(payload);
+		if terminate {
+			bytes.push(0);
+		}
+		if !len.is_multiple_of(2) {
+			bytes.push(0);
+		}
 	}
 
 	let list_size = Vec::len(bytes) - IFF_CHUNK_HEADER_SIZE as usize;

@@ -432,17 +432,67 @@ fn seed_tag(path: &Path, tag: &[u8]) -> Result<()> {
     Ok(())
 }
 
-// Lofty still writes the ID3 tags of WAV files.
-fn seed_wav(path: &Path, frames: &[Vec<u8>]) -> Result<()> {
+fn append_chunk(path: &Path, id: [u8; 4], chunk: &[u8]) -> Result<()> {
     let mut data = fs::read(path)?;
-    let mut tag = tag(3, 0, &frames.concat());
-    tag.resize(tag.len().next_multiple_of(2), 0);
-    data.extend(b"ID3 ");
-    data.extend(u32::try_from(tag.len())?.to_le_bytes());
-    data.extend(tag);
-    let size = u32::try_from(data.len() - 8)?.to_le_bytes();
-    data[4..8].copy_from_slice(&size);
+    let wav = data.starts_with(b"RIFF");
+    let size = |n: u32| {
+        if wav {
+            n.to_le_bytes()
+        } else {
+            n.to_be_bytes()
+        }
+    };
+    data.extend(id);
+    data.extend(size(u32::try_from(chunk.len())?));
+    data.extend(chunk);
+    data.resize(data.len().next_multiple_of(2), 0);
+    let len = size(u32::try_from(data.len() - 8)?);
+    data[4..8].copy_from_slice(&len);
     fs::write(path, data)?;
+    Ok(())
+}
+
+#[test]
+fn legacy_riff_info() -> Result<()> {
+    let (_dir, path) = fixture("wav")?;
+    let artist = b"IART\x0d\0\0\0\xa5\xbc\xaa\xbe\xaa\xba\xbat\xa5X\xaa\xcc\0\0";
+    append_chunk(
+        &path,
+        *b"LIST",
+        &[b"INFO".as_slice(), artist, b"INAM\x04\0\0\0Old\0"].concat(),
+    )?;
+    let before = read(&path)?;
+    assert_eq!(before.fields[&Artist], ["未知的演出者"]);
+    let change = super::save::Change::new(&before, edit(Title, "Été"));
+    let after = change.save(&path)?;
+    assert_eq!(after.fields[&Title], ["Été"]);
+    assert!(contains(&fs::read(path)?, artist));
+    Ok(())
+}
+
+#[test]
+fn damaged_secondary_ape() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
+    let mut bytes = fs::read(&path)?;
+    let mut ape = Vec::from(b"\xff\xff\xff\xff\0\0\0\0Title\0x");
+    let size = u32::try_from(ape.len() + 32)?;
+    ape.extend(b"APETAGEX");
+    for word in [2000, size, 1, 0, 0, 0] {
+        ape.extend(word.to_le_bytes());
+    }
+    bytes.extend(&ape);
+    fs::write(&path, bytes)?;
+    let before = read(&path)?;
+    assert_eq!(before.fields[&Title], ["Old"]);
+    let change = super::save::Change::new(&before, edit(Title, "Changed"));
+    assert_eq!(change.save(&path)?.fields[&Title], ["Changed"]);
+    assert!(fs::read(&path)?.ends_with(&ape));
+    let probe = std::process::Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "stream=codec_name"])
+        .arg(path)
+        .output()?;
+    assert!(probe.status.success() && contains(&probe.stdout, b"codec_name=mp3"));
     Ok(())
 }
 
@@ -518,24 +568,41 @@ fn v23_sort_frames() -> Result<()> {
     assert_eq!(after.fields[&ArtistSort], ["Dvořák"]);
     assert!(contains(&fs::read(&path)?, &frames[1..].concat()));
 
-    let (_dir, path) = fixture("wav")?;
-    seed_wav(&path, &frames)?;
-    let before = fs::read(&path)?;
-    let metadata = read(&path)?;
-    assert_eq!(metadata.tag, super::TagKind::Id3v23);
-    assert_eq!(metadata.fields[&Date], ["2004"]);
-    assert!(!metadata.supports(ArtistSort));
-    assert!(metadata.supports(Title));
-    let edits = edit(Title, "Changed");
-    let change = super::save::Change::new(&metadata, edits.clone());
-    assert!(change.rewrites_id3());
-    for error in [
-        change.save(&path).unwrap_err(),
-        write(&path, &edits).unwrap_err(),
-    ] {
-        assert!(matches!(error, Error::Id3v23Incompatible(ids) if ids == ["TSOP", "TSOA", "TSOT"]));
+    for ext in ["wav", "aiff"] {
+        let (_dir, path) = fixture(ext)?;
+        append_chunk(&path, *b"ID3 ", &tag(3, 0, &frames.concat()))?;
+        let before = fs::read(&path)?;
+        let metadata = read(&path)?;
+        assert_eq!(metadata.tag, super::TagKind::Id3v23);
+        assert_eq!(metadata.fields[&Date], ["2004"]);
+        assert!(metadata.supports(ArtistSort));
+        let change = super::save::Change::new(&metadata, edit(Title, "Changed"));
+        assert!(!change.rewrites_id3());
+        assert_eq!(change.save(&path)?.fields[&Title], ["Changed"]);
+        let after = fs::read(&path)?;
+        assert!(contains(&after, &frames.concat()));
+        assert_eq!(payload(ext, &before), payload(ext, &after));
+        write(&path, &edit(ArtistSort, "Dvořák"))?;
+        assert_eq!(read(&path)?.fields[&ArtistSort], ["Dvořák"]);
     }
-    assert_eq!(fs::read(path)?, before);
+    Ok(())
+}
+
+#[test]
+fn embedded_v24_preserves_frame_flags_and_following_chunk() -> Result<()> {
+    for ext in ["wav", "aiff"] {
+        let (_dir, path) = fixture(ext)?;
+        let artist = frame(*b"TPE1", 1, b"\0\0\0\x04\x03Foo");
+        append_chunk(&path, *b"id3 ", &tag(4, 0, &artist))?;
+        append_chunk(&path, *b"JUNK", b"After")?;
+        let before = fs::read(&path)?;
+        let change = super::save::Change::new(&read(&path)?, edit(Title, "New title"));
+        assert!(!change.rewrites_id3());
+        assert_eq!(change.save(&path)?.fields[&Artist], ["Foo"]);
+        let after = fs::read(&path)?;
+        assert!(contains(&after, &artist));
+        assert!(after.ends_with(&before[before.len() - 14..]));
+    }
     Ok(())
 }
 

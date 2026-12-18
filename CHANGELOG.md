@@ -16,6 +16,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- WAV and AIFF files with ID3v2.3 or ID3v2.4 tags keep unedited frames on save.
+  Sort fields are editable even in ID3v2.3. Only ID3v2.2 upgrades still ask for
+  confirmation.
+- WAV files with legacy RIFF INFO text such as Big5 open and keep unedited items
+  byte for byte.
+- MP3 files with a readable ID3v2 tag open even when a trailing APE item has an
+  invalid size. Saving leaves those APE bytes untouched.
 - The library includes audio files and folders whose names start with a dot, while
   skipping macOS AppleDouble files and trash folders.
 - Starting a save discards any paste still waiting for clipboard text.

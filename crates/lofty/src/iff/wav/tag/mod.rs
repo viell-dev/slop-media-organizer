@@ -58,7 +58,7 @@ macro_rules! impl_accessor {
 /// #### Pictures
 ///
 /// Pictures will be discarded, as they aren't supported in this format.
-#[derive(Default, Debug, PartialEq, Eq, Clone)]
+#[derive(Default, Debug, Clone)]
 #[tag(
 	description = "A RIFF INFO LIST",
 	tag_type = RiffInfo,
@@ -66,8 +66,34 @@ macro_rules! impl_accessor {
 )]
 pub struct RiffInfoList {
 	/// A collection of chunk-value pairs
-	pub(crate) items: Vec<(String, String)>,
+	items: Vec<InfoItem>,
 }
+
+// Keep the public text iterator while carrying the original payload through
+// edits to other items. Newly inserted values have no original bytes.
+type InfoItem = ((String, String), Option<Vec<u8>>);
+
+enum InfoValue<'a> {
+	Text(Cow<'a, str>),
+	Original(&'a [u8]),
+}
+
+fn item_ref(((key, value), original): &InfoItem) -> (&str, InfoValue<'_>) {
+	(
+		key,
+		original.as_deref().map_or_else(
+			|| InfoValue::Text(Cow::Borrowed(value)),
+			InfoValue::Original,
+		),
+	)
+}
+
+impl PartialEq for RiffInfoList {
+	fn eq(&self, other: &Self) -> bool {
+		self.into_iter().eq(other)
+	}
+}
+impl Eq for RiffInfoList {}
 
 impl RiffInfoList {
 	/// Create a new empty `RIFFInfoList`
@@ -89,8 +115,8 @@ impl RiffInfoList {
 	pub fn get(&self, key: &str) -> Option<&str> {
 		self.items
 			.iter()
-			.find(|(k, _)| k == key)
-			.map(|(_, v)| v.as_str())
+			.find(|((k, _), _)| k == key)
+			.map(|((_, v), _)| v.as_str())
 	}
 
 	/// Insert an item
@@ -106,9 +132,9 @@ impl RiffInfoList {
 		if valid_fourcc(fourcc) {
 			self.items
 				.iter()
-				.position(|(k, _)| k.eq_ignore_ascii_case(key.as_str()))
+				.position(|((k, _), _)| k.eq_ignore_ascii_case(key.as_str()))
 				.map(|p| self.items.remove(p));
-			self.items.push((key, value))
+			self.items.push(((key, value), None))
 		}
 	}
 
@@ -117,10 +143,10 @@ impl RiffInfoList {
 	/// This will case-insensitively remove an item with the key, returning it
 	/// if it exists.
 	pub fn remove(&mut self, key: &str) -> Option<String> {
-		if let Some((_, value)) = self
+		if let Some(((_, value), _)) = self
 			.items
 			.iter()
-			.position(|(k, _)| k.eq_ignore_ascii_case(key))
+			.position(|((k, _), _)| k.eq_ignore_ascii_case(key))
 			.map(|p| self.items.remove(p))
 		{
 			return Some(value);
@@ -190,19 +216,19 @@ impl Accessor for RiffInfoList {
 
 impl IntoIterator for RiffInfoList {
 	type Item = (String, String);
-	type IntoIter = std::vec::IntoIter<Self::Item>;
+	type IntoIter = std::iter::Map<std::vec::IntoIter<InfoItem>, fn(InfoItem) -> Self::Item>;
 
 	fn into_iter(self) -> Self::IntoIter {
-		self.items.into_iter()
+		self.items.into_iter().map(|(pair, _)| pair)
 	}
 }
 
 impl<'a> IntoIterator for &'a RiffInfoList {
 	type Item = &'a (String, String);
-	type IntoIter = std::slice::Iter<'a, (String, String)>;
+	type IntoIter = std::iter::Map<std::slice::Iter<'a, InfoItem>, fn(&'a InfoItem) -> Self::Item>;
 
 	fn into_iter(self) -> Self::IntoIter {
-		self.items.iter()
+		self.items.iter().map(|(pair, _)| pair)
 	}
 }
 
@@ -221,7 +247,7 @@ impl TagExt for RiffInfoList {
 	fn contains<'a>(&'a self, key: Self::RefKey<'a>) -> bool {
 		self.items
 			.iter()
-			.any(|(item_key, _)| item_key.eq_ignore_ascii_case(key))
+			.any(|((item_key, _), _)| item_key.eq_ignore_ascii_case(key))
 	}
 
 	fn is_empty(&self) -> bool {
@@ -233,12 +259,7 @@ impl TagExt for RiffInfoList {
 		writer: &mut W,
 		write_options: WriteOptions,
 	) -> std::result::Result<(), TagEncodingError> {
-		RIFFInfoListRef::new(
-			self.items
-				.iter()
-				.map(|(k, v)| (k.as_str(), Cow::Borrowed(v.as_str()))),
-		)
-		.dump_to(writer, write_options)
+		RIFFInfoListRef::new(self.items.iter().map(item_ref)).dump_to(writer, write_options)
 	}
 
 	fn clear(&mut self) {
@@ -255,12 +276,7 @@ impl TagWriteExt for RiffInfoList {
 	where
 		F: FileLike,
 	{
-		RIFFInfoListRef::new(
-			self.items
-				.iter()
-				.map(|(k, v)| (k.as_str(), Cow::Borrowed(v.as_str()))),
-		)
-		.write_to(file, write_options)
+		RIFFInfoListRef::new(self.items.iter().map(item_ref)).write_to(file, write_options)
 	}
 }
 
@@ -273,7 +289,7 @@ impl SplitTag for RiffInfoList {
 	fn split_tag(mut self) -> (Self::Remainder, Tag) {
 		let mut tag = Tag::new(TagType::RiffInfo);
 
-		self.items.retain_mut(|(k, v)| {
+		self.items.retain_mut(|((k, v), _)| {
 			let Some(item_key) = ItemKey::from_key(TagType::RiffInfo, k) else {
 				return true; // Item retained
 			};
@@ -300,7 +316,7 @@ impl MergeTag for SplitTagRemainder {
 			if let ItemValue::Text(val) | ItemValue::Locator(val) = item.item_value
 				&& let Some(key) = item.item_key.map_key(TagType::RiffInfo)
 			{
-				merged.items.push((key.to_string(), val))
+				merged.items.push(((key.to_string(), val), None))
 			}
 		}
 
@@ -356,11 +372,13 @@ impl TagRefExt for RiffInfoList {
 
 					return Some((
 						key,
-						Cow::Owned(popm.mapped_value(TagType::RiffInfo).to_string()),
+						InfoValue::Text(Cow::Owned(
+							popm.mapped_value(TagType::RiffInfo).to_string(),
+						)),
 					));
 				}
 
-				Some((key, Cow::Borrowed(val.as_str())))
+				Some((key, InfoValue::Text(Cow::Borrowed(val.as_str()))))
 			})
 			.chain(
 				tag.companion_tag
@@ -368,32 +386,32 @@ impl TagRefExt for RiffInfoList {
 					.and_then(CompanionTag::riff_info_ref)
 					.map_or(&[][..], |tag| tag.items.as_slice())
 					.iter()
-					.map(|(k, v)| (k.as_str(), Cow::Borrowed(v.as_str()))),
+					.map(item_ref),
 			);
 
 		RIFFInfoListRef { items }
 	}
 }
 
-pub(crate) struct RIFFInfoListRef<'a, I>
+struct RIFFInfoListRef<'a, I>
 where
-	I: Iterator<Item = (&'a str, Cow<'a, str>)>,
+	I: Iterator<Item = (&'a str, InfoValue<'a>)>,
 {
 	pub(crate) items: I,
 }
 
 impl<'a, I> RIFFInfoListRef<'a, I>
 where
-	I: Iterator<Item = (&'a str, Cow<'a, str>)>,
+	I: Iterator<Item = (&'a str, InfoValue<'a>)>,
 {
-	pub(crate) fn new(items: I) -> RIFFInfoListRef<'a, I> {
+	fn new(items: I) -> RIFFInfoListRef<'a, I> {
 		RIFFInfoListRef { items }
 	}
 }
 
 impl<'a, I> TagRef for RIFFInfoListRef<'a, I>
 where
-	I: Iterator<Item = (&'a str, Cow<'a, str>)>,
+	I: Iterator<Item = (&'a str, InfoValue<'a>)>,
 {
 	type EncodingError = RiffInfoListEncodingError;
 

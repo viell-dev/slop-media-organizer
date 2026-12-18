@@ -279,7 +279,7 @@ pub(super) fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
 pub(super) mod tests {
     use std::{fs, path::Path};
 
-    use lofty::{config::WriteOptions, id3::v2::Id3v2Tag, ogg::tag::VorbisComments, prelude::*};
+    use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
     use slop_media_organizer::{
         folder::{COLUMNS, Column},
         grid::{CellId, FieldId, Position, RecordId, Select},
@@ -351,10 +351,13 @@ pub(super) mod tests {
             }
         }
         fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
-        let mut id3 = Id3v2Tag::new();
-        id3.set_title("Wave".into());
-        id3.save_to_path(dir.path().join("Album/tone.wav"), WriteOptions::new())
-            .unwrap();
+        // A v2.2 title exercises the upgrade question and both responses.
+        let wav = album.join("tone.wav");
+        let mut bytes = fs::read(&wav).unwrap();
+        bytes.extend(b"ID3 \x15\0\0\0ID3\x02\0\0\0\0\0\x0bTT2\0\0\x05\0Wave\0");
+        let size = u32::try_from(bytes.len() - 8).unwrap();
+        bytes[4..8].copy_from_slice(&size.to_le_bytes());
+        fs::write(wav, bytes).unwrap();
         fs::write(dir.path().join("notes.txt"), b"not listed").unwrap();
         // Vorbis comments may contain NUL characters, which GTK text cannot hold.
         let nul = dir.path().join("nul.flac");
@@ -553,7 +556,9 @@ pub(super) mod tests {
         action("batch.save");
         respond("Save");
         wait_for(|| !window.is_visible());
-        assert_eq!(tags::read(&path).unwrap().fields[&Field::Comment], ["x; y"]);
+        let after = tags::read(&path).unwrap();
+        assert_eq!(after.tag, tags::TagKind::Id3v24);
+        assert_eq!(after.fields[&Field::Comment], ["x; y"]);
     }
 
     /// Open the audio files in `folder` and its subfolders and wait for `status`.

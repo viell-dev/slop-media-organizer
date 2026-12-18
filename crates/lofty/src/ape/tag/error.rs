@@ -145,6 +145,12 @@ pub(crate) struct ApeTagParseError {
 	source: Box<dyn core::error::Error + Send + Sync + 'static>,
 }
 
+impl ApeTagParseError {
+	pub(crate) fn is_size_mismatch(&self) -> bool {
+		self.source.is::<crate::error::SizeMismatchError>()
+	}
+}
+
 impl From<ApeTagParseError> for TagParseError {
 	fn from(input: ApeTagParseError) -> Self {
 		TagParseError::new(TagType::Ape, input.source)

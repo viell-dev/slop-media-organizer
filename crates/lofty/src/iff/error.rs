@@ -13,11 +13,6 @@ impl ChunkParseError {
 		self.fourcc = Some(fourcc);
 		self
 	}
-
-	/// Whether the chunk failed to parse due to a [`TextDecodingError`]
-	pub fn is_text_decoding_error(&self) -> bool {
-		self.source.is::<TextDecodingError>()
-	}
 }
 
 impl core::fmt::Display for ChunkParseError {

@@ -60,26 +60,12 @@ pub(in crate::id3::v2) fn create_items_v3<W>(
 where
 	W: Write,
 {
-	// These are all frames from ID3v2.4
-	const FRAMES_TO_DISCARD: &[&str] = &[
-		"ASPI", "EQU2", "RVA2", "SEEK", "SIGN", "TDEN", "TDRL", "TDTG", "TMOO", "TPRO", "TSOA",
-		"TSOP", "TSOT", "TSST",
-	];
-
 	const IPLS_ID: &str = "IPLS";
 
 	let mut ipls = None;
 
 	let mut ctx = FrameEncodingContext::new(Id3v2Version::V3, write_options);
 	for mut frame in strip_outdated_frames(frames) {
-		if FRAMES_TO_DISCARD.contains(&frame.id_str()) {
-			log::warn!(
-				"Discarding frame: {}, not supported in ID3v2.3",
-				frame.id_str()
-			);
-			continue;
-		}
-
 		verify_frame(&frame)?;
 
 		match frame.id_str() {
@@ -311,6 +297,13 @@ where
 		return Ok(());
 	}
 
+	// No compression, unsynchronisation or length prefix was applied.
+	let flags = FrameFlags {
+		compression: false,
+		unsynchronisation: false,
+		data_length_indicator: None,
+		..flags
+	};
 	let len = value.len() as u32;
 	let is_grouping_identity = flags.grouping_identity.is_some();
 

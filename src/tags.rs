@@ -2,8 +2,8 @@
 //!
 //! MPEG, WAV and AIFF prefer an existing `ID3v2` tag. Otherwise MPEG uses
 //! an existing APE tag or seeds a new `ID3v2.4` tag from any `ID3v1` data.
-//! Edits to `ID3v2.3` and `ID3v2.4` tags in MPEG files keep all other frames as stored.
-//! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF use native text.
+//! Edits to `ID3v2.3` and `ID3v2.4` tags keep all other frames as stored.
+//! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF without ID3 use native text.
 //! Other containers use their native tag. Secondary tags are never merged.
 
 mod error;
@@ -152,9 +152,7 @@ impl Metadata {
     /// flags and conflicts with existing frames are checked at write time.
     #[must_use]
     pub fn supports(&self, field: Field) -> bool {
-        // Sort frames postdate ID3v2.3 but are common in its tags. Lofty, which writes
-        // the tags in other containers, would drop them.
-        self.tag.supports(field) || (self.format == FileType::Mpeg && self.tag == TagKind::Id3v23)
+        self.tag.supports(field)
     }
 }
 
@@ -193,9 +191,8 @@ impl Opened {
             return Ok(());
         }
         self.tag.apply(changes)?;
-        if self.format == FileType::Mpeg
-            && let Some(edits) = self.tag.id3_edits(changes)
-            && id3::save(path, &edits)?
+        if let Some(edits) = self.tag.id3_edits(changes)
+            && id3::save(path, self.format, &edits)?
         {
             return Ok(());
         }
