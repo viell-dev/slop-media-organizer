@@ -5,6 +5,13 @@
 //! Edits to `ID3v2.3` and `ID3v2.4` tags keep all other frames as stored.
 //! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF without ID3 use native text.
 //! Other containers use their native tag. Secondary tags are never merged.
+//!
+//! A read gives every text item of the selected tag by its native key ([`Items`]). The
+//! values of a [`Field`] derive from the items through one mapping per tag format, which
+//! follows [MusicBrainz Picard's](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html)
+//! for the standard fields. A custom tag ([`CustomTag`]) is a field whose keys the user
+//! chose, read and written through the same mapping. As the items outlive the read,
+//! [`fields`] can derive the values again for other custom tags without the file.
 
 mod custom;
 mod error;

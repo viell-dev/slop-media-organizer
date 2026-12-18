@@ -85,11 +85,13 @@ impl Grid {
         merged
     }
 
-    /// The tag fields shown in the form: those with a visible column, in source order.
+    /// The tag fields shown in the form, in source order: those whose columns are shown by
+    /// default, whether or not they are now, and the others while their column is shown.
     pub fn tag_fields(&self) -> impl Iterator<Item = FieldId> {
-        (0..self.source.fields())
-            .map(FieldId)
-            .filter(|field| self.source.tag_field(*field) && self.columns.contains(field))
+        (0..self.source.fields()).map(FieldId).filter(|field| {
+            self.source.tag_field(*field)
+                && (self.source.shown_by_default(*field) || self.columns.contains(field))
+        })
     }
 
     /// Identify changes to the selection within this grid.
