@@ -16,9 +16,10 @@ use gtk::{glib, prelude::*};
 use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
     grid::Grid,
+    tags::Custom,
 };
 
-use super::canvas::Canvas;
+use super::{canvas::Canvas, custom_tags::CustomTags};
 
 /// The application's name, shown in the window title.
 pub(super) const APP_NAME: &str = "Media Organizer";
@@ -35,6 +36,7 @@ pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
     status: gtk::Label,
+    custom_tags: Rc<CustomTags>,
     state: RefCell<State>,
 }
 
@@ -48,7 +50,8 @@ struct State {
 }
 
 /// Open the editor on `files`, given as full paths in display order, in a modal window over
-/// `parent`. `columns` keeps the editor's column layout.
+/// `parent`. `columns` keeps the editor's column layout, and `custom_tags` are the custom tags
+/// it has columns for.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
@@ -56,9 +59,10 @@ pub(super) fn open_dialog(
     parent: &gtk::Window,
     files: Vec<PathBuf>,
     columns: PathBuf,
+    custom_tags: &Rc<CustomTags>,
     closed: impl FnOnce() + 'static,
 ) -> gtk::Window {
-    let view = super::build(Editor::empty_grid());
+    let view = super::build(Editor::empty_grid(&custom_tags.current()));
     let title = match files.len() {
         1 => "Edit Tags of 1 File".to_owned(),
         count => format!("Edit Tags of {count} Files"),
@@ -74,8 +78,14 @@ pub(super) fn open_dialog(
         .build();
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
+    let editor = Editor::new(
+        window.upcast_ref(),
+        view.canvas.clone(),
+        view.status,
+        custom_tags,
+    );
+    // The settings name the custom tags' columns, which the grid has by now.
     view.canvas.configure_column_settings(columns);
-    let editor = Editor::new(window.upcast_ref(), view.canvas.clone(), view.status);
     let header = gtk::HeaderBar::new();
     editor.install_save_actions(window.upcast_ref(), &header);
     window.set_titlebar(Some(&header));
@@ -86,18 +96,34 @@ pub(super) fn open_dialog(
 }
 
 impl Editor {
-    pub(super) fn new(window: &gtk::Window, canvas: Canvas, status: gtk::Label) -> Rc<Self> {
+    pub(super) fn new(
+        window: &gtk::Window,
+        canvas: Canvas,
+        status: gtk::Label,
+        custom_tags: &Rc<CustomTags>,
+    ) -> Rc<Self> {
+        canvas.follow_custom_tags(custom_tags, |grid, custom| {
+            grid.reshape_source(|records: &mut Records| {
+                let mapping = records.set_custom(custom);
+                (mapping.clone(), mapping)
+            })
+        });
         Rc::new(Self {
             window: window.downgrade(),
             canvas,
             status,
+            custom_tags: Rc::clone(custom_tags),
             state: RefCell::default(),
         })
     }
 
-    /// An empty grid with the file columns.
-    pub(super) fn empty_grid() -> Grid {
-        Grid::new(Box::new(Records::new(PathBuf::new(), Vec::new())))
+    /// An empty grid with the file columns and those of the custom tags.
+    pub(super) fn empty_grid(custom: &Custom) -> Grid {
+        Grid::new(Box::new(Records::new(
+            PathBuf::new(),
+            Vec::new(),
+            custom.clone(),
+        )))
     }
 
     /// Show `files`, given as full paths, in that order and start reading their tags.
@@ -113,7 +139,8 @@ impl Editor {
             .iter()
             .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
             .collect();
-        let records = Records::new(root, relative);
+        let custom = self.custom_tags.current();
+        let records = Records::new(root, relative, custom.clone());
         let progress = records.progress();
         self.canvas.set_grid(Grid::new(Box::new(records)));
         self.status.set_text(&status(progress));
@@ -122,7 +149,7 @@ impl Editor {
         }
 
         let (sender, receiver) = mpsc::channel();
-        let loading = folder::load(files, LOADER_THREADS, move |loaded| {
+        let loading = folder::load(files, &custom, LOADER_THREADS, move |loaded| {
             sender.send(loaded).is_ok()
         });
         let editor = Rc::downgrade(self);
@@ -323,13 +350,20 @@ pub(super) mod tests {
     }
 
     fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {
-        let view = super::super::build(Editor::empty_grid());
+        // No test of the editor defines a custom tag, so the database is never opened.
+        let custom_tags = CustomTags::new(PathBuf::new());
+        let view = super::super::build(Editor::empty_grid(&custom_tags.current()));
         let window = gtk::Window::builder()
             .default_width(900)
             .default_height(400)
             .child(&view.layout)
             .build();
-        let editor = Editor::new(&window, view.canvas.clone(), view.status.clone());
+        let editor = Editor::new(
+            &window,
+            view.canvas.clone(),
+            view.status.clone(),
+            &custom_tags,
+        );
         let header = gtk::HeaderBar::new();
         editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));
@@ -488,7 +522,7 @@ pub(super) mod tests {
         );
         wait_for(|| form_artist.text() == "First; Second");
         assert_eq!(
-            tags::read(&path).unwrap().fields[&Field::Artist],
+            tags::read(&path, &Custom::default()).unwrap().fields[&Field::Artist],
             ["First", "Second"]
         );
         assert_eq!(canvas.pending_edits(), 1);
@@ -532,7 +566,9 @@ pub(super) mod tests {
         assert_eq!(view.status.text(), "Saved 1 of 1 · 0 failed");
         assert_eq!(canvas.pending_edits(), 0);
         assert_eq!(
-            tags::read(&root.join("Album/tone.m4a")).unwrap().fields[&Field::TrackNumber],
+            tags::read(&root.join("Album/tone.m4a"), &Custom::default())
+                .unwrap()
+                .fields[&Field::TrackNumber],
             ["1"]
         );
     }
@@ -556,7 +592,7 @@ pub(super) mod tests {
         action("batch.save");
         respond("Save");
         wait_for(|| !window.is_visible());
-        let after = tags::read(&path).unwrap();
+        let after = tags::read(&path, &Custom::default()).unwrap();
         assert_eq!(after.tag, tags::TagKind::Id3v24);
         assert_eq!(after.fields[&Field::Comment], ["x; y"]);
     }
@@ -591,8 +627,14 @@ pub(super) mod tests {
         let canvas = &view.canvas;
         let action = |name| canvas.activate_action(name, None).unwrap();
         let text = |row, column| {
-            let column = field(column).0;
-            canvas.with_grid(|grid| grid.text(Position { row, column }).into_owned())
+            // The fields that start hidden put later columns left of their field's number.
+            let field = field(column);
+            canvas.with_grid(|grid| {
+                let column = (0..grid.columns())
+                    .find(|&column| grid.field(column) == field)
+                    .expect("the column is shown");
+                grid.text(Position { row, column }).into_owned()
+            })
         };
         let album = |row| Position {
             row,
@@ -634,7 +676,7 @@ pub(super) mod tests {
         wait_for(|| !window.is_visible());
         assert_eq!(canvas.pending_edits(), 0);
         assert_eq!(
-            tags::read(&original).unwrap().fields[&Field::Title],
+            tags::read(&original, &Custom::default()).unwrap().fields[&Field::Title],
             ["First"]
         );
     }
@@ -686,9 +728,12 @@ pub(super) mod tests {
         action("batch.save");
         wait_for(|| !window.is_visible());
         assert_eq!(view.status.text(), "Saved 2 of 2 · 0 failed");
-        assert_eq!(tags::read(&first).unwrap().fields[&Field::Title], ["First"]);
         assert_eq!(
-            tags::read(&second).unwrap().fields[&Field::Title],
+            tags::read(&first, &Custom::default()).unwrap().fields[&Field::Title],
+            ["First"]
+        );
+        assert_eq!(
+            tags::read(&second, &Custom::default()).unwrap().fields[&Field::Title],
             ["Second"]
         );
     }
@@ -764,7 +809,7 @@ pub(super) mod tests {
         wait_for(|| !dialog.is_visible());
     }
 
-    fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+    pub(in crate::ui) fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
         if let Some(button) = widget.downcast_ref::<gtk::Button>()
             && button.label().as_deref() == Some(label)
         {

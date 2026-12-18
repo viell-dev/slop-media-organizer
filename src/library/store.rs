@@ -14,10 +14,10 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, config::
 use super::{Content, Entry, FileId, Info, Result, Root, RootId, Stamp, Update};
 use crate::{
     folder::path_key,
-    tags::{Field, Fields},
+    tags::{Custom, CustomId, CustomTag, Draft, Invalid, Items, Location, TagKind},
 };
 
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const SCHEMA: &str = "
     CREATE TABLE roots (
@@ -41,15 +41,39 @@ const SCHEMA: &str = "
         sample_rate INTEGER,
         channels INTEGER,
         info_size INTEGER,
+        tag TEXT,
         UNIQUE (root, path)
     );
-    CREATE TABLE tags (
+";
+
+/// The tables version 2 added. Items are a file's text by native key. Custom tag IDs are never
+/// reused, as column settings name them.
+const SCHEMA_2: &str = "
+    CREATE TABLE items (
         file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
-        field TEXT NOT NULL,
+        key TEXT NOT NULL,
         position INTEGER NOT NULL,
         value TEXT NOT NULL,
-        PRIMARY KEY (file, field, position)
+        PRIMARY KEY (file, key, position)
     ) WITHOUT ROWID;
+    CREATE TABLE custom_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        id3 TEXT,
+        vorbis TEXT,
+        ape TEXT,
+        mp4 TEXT,
+        riff TEXT
+    );
+";
+
+/// Version 1 stored field values, which cannot give the items. Every file becomes unread, so
+/// the next refresh reads it again.
+const UPGRADE_1: &str = "
+    DROP TABLE tags;
+    ALTER TABLE files ADD COLUMN tag TEXT;
+    UPDATE files SET state = 0, error = NULL, format = NULL, duration_ms = NULL,
+                     bitrate_kbps = NULL, sample_rate = NULL, channels = NULL, info_size = NULL;
 ";
 
 /// A library database or path error.
@@ -63,6 +87,10 @@ pub enum Error {
     NewerSchema(i64),
     /// The folder overlaps this existing root.
     OverlappingRoot(PathBuf),
+    /// A custom tag definition breaks a rule or conflicts with another tag.
+    InvalidCustomTag(Invalid),
+    /// The custom tag to change no longer exists.
+    UnknownCustomTag,
 }
 
 impl fmt::Display for Error {
@@ -81,6 +109,8 @@ impl fmt::Display for Error {
                     path.display()
                 )
             }
+            Self::InvalidCustomTag(invalid) => invalid.fmt(f),
+            Self::UnknownCustomTag => f.write_str("This custom tag has been removed."),
         }
     }
 }
@@ -136,11 +166,17 @@ impl Store {
         // A rejected connection must neither change journal mode nor merge a newer index's
         // WAL into the database when SQLite closes it.
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-        if schema_version(&conn)? == 0 {
+        if schema_version(&conn)? < VERSION {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            // Another connection may have created the schema while we waited for the lock.
-            if schema_version(&tx)? == 0 {
+            // Another connection may have changed the schema while we waited for the lock.
+            let version = schema_version(&tx)?;
+            if version == 0 {
                 tx.execute_batch(SCHEMA)?;
+            } else if version == 1 {
+                tx.execute_batch(UPGRADE_1)?;
+            }
+            if version < VERSION {
+                tx.execute_batch(SCHEMA_2)?;
                 tx.pragma_update(None, "user_version", VERSION)?;
             }
             tx.commit()?;
@@ -196,6 +232,78 @@ impl Store {
         Ok(())
     }
 
+    /// The custom tags, in the order they were created.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot read the definitions.
+    pub fn custom_tags(&self) -> Result<Custom> {
+        Ok(query_custom_tags(&self.conn)?)
+    }
+
+    /// Define a custom tag and return it with its new identity.
+    ///
+    /// # Errors
+    /// Returns [`Error::InvalidCustomTag`] if the definition breaks a format's rules or takes a
+    /// name or location that a standard field or another custom tag has, and an error if SQLite
+    /// cannot write it.
+    pub fn add_custom_tag(&mut self, draft: &Draft) -> Result<CustomTag> {
+        self.write_custom_tag(None, draft)
+    }
+
+    /// Replace the name and locations of a custom tag, which keeps its identity.
+    ///
+    /// # Errors
+    /// Returns the errors of [`add_custom_tag`](Self::add_custom_tag), and
+    /// [`Error::UnknownCustomTag`] if the tag has been removed.
+    pub fn update_custom_tag(&mut self, id: CustomId, draft: &Draft) -> Result<CustomTag> {
+        self.write_custom_tag(Some(id), draft)
+    }
+
+    fn write_custom_tag(&mut self, id: Option<CustomId>, draft: &Draft) -> Result<CustomTag> {
+        // Checked against the stored definitions, as another connection may have changed them.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let custom = query_custom_tags(&tx)?;
+        if id.is_some_and(|id| custom.get(id).is_none()) {
+            return Err(Error::UnknownCustomTag);
+        }
+        let (name, locations) = draft.check(&custom, id).map_err(Error::InvalidCustomTag)?;
+        let [id3, vorbis, ape, mp4, riff] = &locations;
+        let id = if let Some(id) = id {
+            tx.execute(
+                "UPDATE custom_tags SET name = ?2, id3 = ?3, vorbis = ?4, ape = ?5, mp4 = ?6,
+                                        riff = ?7
+                 WHERE id = ?1",
+                params![id.0, name, id3, vorbis, ape, mp4, riff],
+            )?;
+            id
+        } else {
+            CustomId(tx.query_row(
+                "INSERT INTO custom_tags (name, id3, vorbis, ape, mp4, riff)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
+                params![name, id3, vorbis, ape, mp4, riff],
+                |row| row.get(0),
+            )?)
+        };
+        tx.commit()?;
+        Ok(CustomTag {
+            id,
+            name,
+            locations,
+        })
+    }
+
+    /// Forget a custom tag. Files keep the values stored in them.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot perform the deletion.
+    pub fn remove_custom_tag(&mut self, id: CustomId) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM custom_tags WHERE id = ?1", [id.0])?;
+        Ok(())
+    }
+
     /// Read all indexed files and their tags, ordered naturally by root and then relative path.
     ///
     /// # Errors
@@ -209,7 +317,7 @@ impl Store {
             .map(|(rank, root)| (root.id, rank))
             .collect();
         let mut entries = query_entries(&tx)?;
-        attach_tags(&tx, &mut entries)?;
+        attach_items(&tx, &mut entries)?;
         tx.commit()?;
         entries.sort_by_cached_key(|entry| (ranks[&entry.root], path_key(&entry.path), entry.id));
         Ok(entries)
@@ -304,10 +412,28 @@ fn query_roots(conn: &Connection) -> rusqlite::Result<Vec<Root>> {
     Ok(roots)
 }
 
+fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
+    let mut stmt =
+        conn.prepare("SELECT id, name, id3, vorbis, ape, mp4, riff FROM custom_tags ORDER BY id")?;
+    stmt.query_map([], |row| {
+        let mut locations = [const { None }; 5];
+        for location in Location::ALL {
+            locations[location as usize] = row.get(2 + location as usize)?;
+        }
+        Ok(CustomTag {
+            id: CustomId(row.get(0)?),
+            name: row.get(1)?,
+            locations,
+        })
+    })?
+    .collect()
+}
+
 fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     let mut stmt = conn.prepare(
         "SELECT id, root, path, missing, size, modified_ns, device, inode,
-                state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size
+                state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size,
+                tag
          FROM files ORDER BY id",
     )?;
     stmt.query_map([], |row| {
@@ -320,7 +446,14 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
                 sample_rate: row.get(13)?,
                 channels: row.get(14)?,
                 size: decode_u64(row.get(15)?),
-                fields: Fields::new(),
+                tag: TagKind::from_code(row.get_ref(16)?.as_str()?).ok_or(
+                    rusqlite::Error::InvalidColumnType(
+                        16,
+                        "tag".into(),
+                        rusqlite::types::Type::Text,
+                    ),
+                )?,
+                items: Items::default(),
             })),
             2 => Content::Unreadable(row.get::<_, String>(9)?.into_boxed_str()),
             value => return Err(rusqlite::Error::IntegralValueOutOfRange(8, value)),
@@ -337,11 +470,11 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     .collect()
 }
 
-fn attach_tags(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()> {
-    // Both streams are in rowid order. The tag primary key supplies that order directly.
+fn attach_items(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()> {
+    // Both streams are in rowid order. The item primary key supplies that order directly.
     let mut entries = entries.iter_mut().peekable();
     let mut stmt =
-        conn.prepare("SELECT file, field, value FROM tags ORDER BY file, field, position")?;
+        conn.prepare("SELECT file, key, value FROM items ORDER BY file, key, position")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let file = FileId(row.get(0)?);
@@ -351,9 +484,9 @@ fn attach_tags(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()>
         if let Some(entry) = entries.peek_mut()
             && entry.id == file
             && let Content::Readable(info) = &mut entry.content
-            && let Some(field) = Field::from_key(row.get_ref(1)?.as_str()?)
         {
-            info.fields.entry(field).or_default().push(row.get(2)?);
+            info.items
+                .push(row.get_ref(1)?.as_str()?, row.get::<_, String>(2)?);
         }
     }
     Ok(())
@@ -432,7 +565,7 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
         .prepare_cached(
             "UPDATE files SET missing = 0, size = ?2, modified_ns = ?3, device = ?4, inode = ?5,
                           state = ?6, error = ?7, format = ?8, duration_ms = ?9, bitrate_kbps = ?10,
-                          sample_rate = ?11, channels = ?12, info_size = ?13
+                          sample_rate = ?11, channels = ?12, info_size = ?13, tag = ?14
          WHERE id = ?1",
         )?
         .execute(params![
@@ -449,20 +582,21 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             info.and_then(|info| info.sample_rate),
             info.and_then(|info| info.channels),
             info.map(|info| encode_u64(info.size)),
+            info.map(|info| info.tag.code()),
         ])?;
     if changed == 0 {
         return Ok(());
     }
 
-    conn.prepare_cached("DELETE FROM tags WHERE file = ?1")?
+    conn.prepare_cached("DELETE FROM items WHERE file = ?1")?
         .execute([id.0])?;
     if let Some(info) = info {
         let mut insert = conn.prepare_cached(
-            "INSERT INTO tags (file, field, position, value) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO items (file, key, position, value) VALUES (?1, ?2, ?3, ?4)",
         )?;
-        for (field, values) in &info.fields {
+        for (key, values) in info.items.iter() {
             for (position, value) in (0_i64..).zip(values) {
-                insert.execute(params![id.0, field.key(), position, value])?;
+                insert.execute(params![id.0, key, position, value])?;
             }
         }
     }

@@ -1,10 +1,7 @@
 use std::{collections::HashMap, fs, path::Path};
 
 use gtk::glib;
-use slop_media_organizer::{
-    folder::COLUMNS,
-    grid::{FieldId, Grid},
-};
+use slop_media_organizer::grid::{FieldId, Grid};
 
 pub(super) const MIN_WIDTH: i32 = 40;
 pub(super) const MAX_WIDTH: i32 = 1000;
@@ -16,7 +13,9 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub(super) fn load(path: &Path) -> Result<Self, String> {
+    /// Read the layout of `grid`'s fields, which the file names by their keys. A name no field
+    /// has is ignored, such as the column of a custom tag that has since been removed.
+    pub(super) fn load(path: &Path, grid: &Grid) -> Result<Self, String> {
         let file = glib::KeyFile::new();
         file.load_from_file(path, glib::KeyFileFlags::NONE)
             .map_err(|error| error.to_string())?;
@@ -26,12 +25,15 @@ impl Layout {
         if order.is_empty() {
             return Err("Empty column order".into());
         }
+        let fields: HashMap<_, _> = (0..grid.fields())
+            .map(FieldId)
+            .filter_map(|field| Some((grid.field_key(field)?, field)))
+            .collect();
         let mut layout = Self::default();
         for name in order.split(',') {
-            let Some(index) = COLUMNS.iter().position(|column| column.key() == name) else {
+            let Some(&field) = fields.get(name) else {
                 continue;
             };
-            let field = FieldId(index);
             if layout.widths.contains_key(&field) {
                 return Err("Duplicate column name".into());
             }
@@ -47,7 +49,9 @@ impl Layout {
             layout.order.push((field, shown));
             layout.widths.insert(field, width);
         }
-        if layout.order.len() == COLUMNS.len() && layout.order.iter().all(|&(_, shown)| !shown) {
+        // Fields the file leaves out are shown or hidden by default. If none of those is
+        // shown either, the grid still keeps one column.
+        if layout.order.len() == grid.fields() && layout.order.iter().all(|&(_, shown)| !shown) {
             return Err("All columns are hidden".into());
         }
         Ok(layout)
@@ -61,17 +65,19 @@ impl Layout {
         let file = glib::KeyFile::new();
         let mut names = Vec::new();
         for (field, shown) in grid.column_layout() {
-            let name = COLUMNS[field.0].key();
-            names.push(name);
-            file.set_boolean(name, "visible", shown);
+            let Some(name) = grid.field_key(field) else {
+                continue;
+            };
+            file.set_boolean(&name, "visible", shown);
             file.set_integer(
-                name,
+                &name,
                 "width",
                 widths
                     .get(&field)
                     .copied()
                     .unwrap_or(super::canvas::DEFAULT_WIDTH),
             );
+            names.push(name);
         }
         file.set_string("Columns", "order", &names.join(","));
         if let Some(parent) = path.parent() {
@@ -83,19 +89,43 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::folder::Records;
+    use slop_media_organizer::{
+        folder::{COLUMNS, Records},
+        tags::{Custom, CustomId, CustomTag, Draft},
+    };
 
     use super::*;
+
+    fn grid(custom: &Custom) -> Grid {
+        Grid::new(Box::new(Records::new(
+            "music".into(),
+            Vec::new(),
+            custom.clone(),
+        )))
+    }
+
+    fn custom(ids: &[u32]) -> Custom {
+        ids.iter()
+            .map(|&id| {
+                let draft = Draft::named(&format!("Tag {id}"));
+                CustomTag {
+                    id: CustomId(id),
+                    name: draft.name,
+                    locations: draft.locations.map(Some),
+                }
+            })
+            .collect()
+    }
 
     #[test]
     fn layout_round_trip() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("settings/columns.ini");
-        let mut grid = Grid::new(Box::new(Records::new("music".into(), Vec::new())));
+        let mut grid = grid(&Custom::default());
         grid.move_column(0, 3);
         assert!(grid.set_column_visible(FieldId(2), false));
         Layout::save(&grid, &HashMap::from([(FieldId(2), 300)]), &path).unwrap();
-        let layout = Layout::load(&path).unwrap();
+        let layout = Layout::load(&path, &grid).unwrap();
         assert_eq!(layout.order, grid.column_layout().collect::<Vec<_>>());
         assert_eq!(layout.widths[&FieldId(2)], 300);
     }
@@ -109,28 +139,69 @@ mod tests {
             "[Columns]\norder=artist,removed\n[artist]\nvisible=false\nwidth=211\n",
         )
         .unwrap();
-        let layout = Layout::load(&path).unwrap();
-        let mut grid = Grid::new(Box::new(Records::new("music".into(), Vec::new())));
+        let mut grid = grid(&Custom::default());
+        let shown = grid.columns();
+        let layout = Layout::load(&path, &grid).unwrap();
         grid.set_column_layout(layout.order);
         assert_eq!(grid.column_layout().next(), Some((FieldId(2), false)));
         assert_eq!(grid.field(0), FieldId(0));
-        assert_eq!(grid.columns(), COLUMNS.len() - 1);
+        assert_eq!(grid.columns(), shown - 1);
         assert_eq!(layout.widths, HashMap::from([(FieldId(2), 211)]));
+        // The fields added since the file was written follow the saved ones, hidden.
+        let conductor = grid
+            .column_layout()
+            .find(|&(field, _)| grid.field_key(field).as_deref() == Some("conductor"));
+        assert!(matches!(conductor, Some((_, false))));
+    }
+
+    #[test]
+    fn custom_tag_columns_are_saved_by_identity_and_ignored_once_removed() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("columns.ini");
+        let mut saved = grid(&custom(&[3, 7]));
+        let (three, seven) = (FieldId(COLUMNS.len()), FieldId(COLUMNS.len() + 1));
+        assert_eq!(saved.field_key(seven).as_deref(), Some("custom-7"));
+        // A custom tag's column starts shown, after the others.
+        assert_eq!(saved.column_layout().last(), Some((seven, true)));
+        let last = saved.columns() - 1;
+        saved.move_column(last, 0);
+        assert!(saved.set_column_visible(three, false));
+        let widths = HashMap::from([(three, 90), (seven, 120)]);
+        Layout::save(&saved, &widths, &path).unwrap();
+
+        // The first tag has been removed and another added. The identities decide, not the
+        // positions among the custom tags.
+        let mut next = grid(&custom(&[7, 9]));
+        let (seven, nine) = (FieldId(COLUMNS.len()), FieldId(COLUMNS.len() + 1));
+        let layout = Layout::load(&path, &next).unwrap();
+        assert_eq!(layout.order.first(), Some(&(seven, true)));
+        assert_eq!(layout.order.len(), COLUMNS.len() + 1);
+        assert_eq!(layout.widths[&seven], 120);
+        assert!(!layout.widths.contains_key(&nine));
+        next.set_column_layout(layout.order);
+        assert_eq!(next.field(0), seven);
+        assert_eq!(next.column_layout().last(), Some((nine, true)));
+
+        // Without any custom tag the file still loads.
+        let layout = Layout::load(&path, &grid(&Custom::default())).unwrap();
+        assert_eq!(layout.order.len(), COLUMNS.len());
+        assert_eq!(layout.widths.len(), COLUMNS.len());
     }
 
     #[test]
     fn missing_unreadable_and_invalid_layouts_fail_to_load() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("columns.ini");
-        assert!(Layout::load(&path).is_err());
-        assert!(Layout::load(directory.path()).is_err());
+        let grid = grid(&Custom::default());
+        assert!(Layout::load(&path, &grid).is_err());
+        assert!(Layout::load(directory.path(), &grid).is_err());
         fs::write(&path, "invalid INI").unwrap();
-        assert!(Layout::load(&path).is_err());
+        assert!(Layout::load(&path, &grid).is_err());
         fs::write(
             &path,
             "[Columns]\norder=title\n[title]\nvisible=true\nwidth=-1\n",
         )
         .unwrap();
-        assert!(Layout::load(&path).is_err());
+        assert!(Layout::load(&path, &grid).is_err());
     }
 }

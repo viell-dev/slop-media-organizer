@@ -12,7 +12,10 @@ use std::{
     thread,
 };
 
-use slop_media_organizer::library::{self, Entry, Event, FileId, Root, RootId, Store};
+use slop_media_organizer::{
+    library::{self, Entry, Event, FileId, Root, RootId, Store},
+    tags::Custom,
+};
 
 use super::super::editor::LOADER_THREADS;
 
@@ -34,6 +37,8 @@ pub(super) enum Message {
     Opened {
         roots: Vec<Root>,
         entries: Vec<Entry>,
+        /// The custom tags, which decide the columns the entries are shown in.
+        custom: Custom,
     },
     /// The index could not be opened. No jobs will run.
     Unavailable(String),
@@ -64,8 +69,13 @@ pub(super) fn spawn(path: PathBuf) -> (Sender<(Job, Arc<AtomicBool>)>, Receiver<
 
 fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Message>) {
     let mut store = match open(path) {
-        Ok((store, roots, entries)) => {
-            if out.send(Message::Opened { roots, entries }).is_err() {
+        Ok((store, roots, entries, custom)) => {
+            let opened = Message::Opened {
+                roots,
+                entries,
+                custom,
+            };
+            if out.send(opened).is_err() {
                 return;
             }
             store
@@ -110,7 +120,7 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
     }
 }
 
-type Opened = (Store, Vec<Root>, Vec<Entry>);
+type Opened = (Store, Vec<Root>, Vec<Entry>, Custom);
 
 fn open(path: &Path) -> Result<Opened, String> {
     if let Some(folder) = path.parent() {
@@ -119,5 +129,6 @@ fn open(path: &Path) -> Result<Opened, String> {
     let store = Store::open(path).map_err(|error| error.to_string())?;
     let roots = store.roots().map_err(|error| error.to_string())?;
     let entries = store.entries().map_err(|error| error.to_string())?;
-    Ok((store, roots, entries))
+    let custom = store.custom_tags().map_err(|error| error.to_string())?;
+    Ok((store, roots, entries, custom))
 }

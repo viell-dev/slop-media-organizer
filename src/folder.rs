@@ -11,12 +11,12 @@ mod scan;
 
 pub use self::{
     load::{Loaded, Loading, load},
-    records::{COLUMNS, Column, Progress, Records, SEPARATOR, cell_values},
+    records::{COLUMNS, Column, Columns, Progress, Records, SEPARATOR, cell_values},
     scan::{EXTENSIONS, Scan, scan},
 };
 
 pub(crate) use self::{
-    records::{column_title, duration, format_name, megabytes},
+    records::{duration, format_name, megabytes},
     scan::path_key,
 };
 

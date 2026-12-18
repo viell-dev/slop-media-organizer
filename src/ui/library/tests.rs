@@ -5,7 +5,7 @@ use slop_media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Position, RecordId},
     library::Store,
-    tags::{self, Field, Fields},
+    tags::{self, Custom, Field, Fields},
 };
 
 use super::*;
@@ -16,9 +16,12 @@ use crate::ui::{
     wait_for,
 };
 
+mod custom;
+
 /// Index a folder, select files with the pointer and keyboard, sort and rearrange columns, edit
 /// the selection in the editor and return, find missing files, restart on a new folder, start
-/// again, add a folder under an open editor and remove the music folder.
+/// again, add a folder under an open editor and remove the music folder. Then define, use and
+/// remove a custom tag in a library of its own.
 pub(in crate::ui) fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -37,6 +40,7 @@ pub(in crate::ui) fn round_trip() {
         tags::write(
             &path,
             &Fields::from([(Field::Title, vec![title.to_owned()])]),
+            &Custom::default(),
         )
         .unwrap();
     }
@@ -103,6 +107,7 @@ pub(in crate::ui) fn round_trip() {
     remove_folder(&library, &music, &paths.database);
     window.close();
     wait_for(|| !window.is_visible());
+    custom::round_trip(&app);
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file
@@ -224,8 +229,12 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
         row(library, "a.flac") > row(library, "d.flac"),
         "the saved title sorts into place"
     );
-    let disk =
-        |name| tags::read(&music.join("Album").join(name)).unwrap().fields[&Field::Title].clone();
+    let disk = |name| {
+        tags::read(&music.join("Album").join(name), &Custom::default())
+            .unwrap()
+            .fields[&Field::Title]
+            .clone()
+    };
     assert_eq!(
         (disk("a.flac"), disk("c.flac")),
         (vec!["Zulu".into()], vec!["Bravo".into()])
@@ -238,7 +247,7 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
         .filter_map(|entry| match entry.content {
             Content::Readable(info) => Some((
                 entry.path.file_name()?.to_string_lossy().into_owned(),
-                info.fields.get(&Field::Title)?.join("; "),
+                info.field(Field::Title, &Custom::default()).join("; "),
             )),
             _ => None,
         })

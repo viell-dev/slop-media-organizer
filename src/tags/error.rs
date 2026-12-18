@@ -1,4 +1,4 @@
-use super::Field;
+use super::{Custom, Field};
 use lofty::error::{FileEncodingError, FileParseError};
 use std::{error::Error as StdError, fmt};
 
@@ -49,6 +49,21 @@ pub enum Error {
 impl Error {
     pub(super) fn invalid(field: Field, reason: &'static str) -> Self {
         Self::InvalidValue { field, reason }
+    }
+
+    /// The message with a custom tag called by its name, which only its definition knows.
+    #[must_use]
+    pub fn describe(&self, custom: &Custom) -> String {
+        let text = self.to_string();
+        let (Self::InvalidValue { field, .. } | Self::UnsupportedField(field)) = self else {
+            return text;
+        };
+        match field {
+            Field::Custom(id) => custom.get(*id).map_or(text.clone(), |tag| {
+                text.replacen(&format!("{field:?}"), &tag.name, 1)
+            }),
+            _ => text,
+        }
     }
 }
 

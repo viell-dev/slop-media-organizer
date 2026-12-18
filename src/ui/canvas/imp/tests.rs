@@ -141,7 +141,7 @@ fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
     drag.emit_by_name::<()>("drag-end", &[&distance, &0.0f64]);
 }
 
-fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
+pub(in crate::ui) fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
     canvas.activate_action("grid.manage-columns", None).unwrap();
     gtk::Window::list_toplevels()
         .into_iter()
@@ -210,6 +210,17 @@ fn assert_header_read_only(header: &gtk::Accessible, expected: bool) {
     );
 }
 
+/// The list of columns in the **Manage Columns** dialog.
+pub(in crate::ui) fn column_list(dialog: &gtk::Window) -> gtk::ListBox {
+    dialog
+        .child()
+        .and_then(|content| content.first_child())
+        .and_downcast::<gtk::ScrolledWindow>()
+        .and_then(|scroller| scroller.child()?.first_child())
+        .and_downcast::<gtk::ListBox>()
+        .unwrap()
+}
+
 /// Change the columns in the dialog, and see the grid and the settings file follow.
 fn column_dialog() {
     use crate::ui::column_settings::Layout;
@@ -230,13 +241,7 @@ fn column_dialog() {
     wait_for(|| paint.get().1 > 0);
 
     let dialog = manage_columns_dialog(&canvas);
-    let list = dialog
-        .child()
-        .and_then(|content| content.first_child())
-        .and_downcast::<gtk::ScrolledWindow>()
-        .and_then(|scroller| scroller.child()?.first_child())
-        .and_downcast::<gtk::ListBox>()
-        .unwrap();
+    let list = column_list(&dialog);
     let toggle = |row| {
         let row = list.row_at_index(row).unwrap();
         list.emit_by_name::<()>("row-activated", &[&row]);
@@ -248,7 +253,15 @@ fn column_dialog() {
     };
     let columns = || canvas.imp().grid().borrow().columns();
     let count = i32::try_from(columns()).unwrap();
-    for row in 2..count {
+    // Hide every column but the first two. The fields that start hidden have rows too.
+    let shown: Vec<_> = canvas
+        .imp()
+        .grid()
+        .borrow()
+        .column_layout()
+        .map(|(_, shown)| shown)
+        .collect();
+    for (row, _) in (0..).zip(shown).skip(2).filter(|&(_, shown)| shown) {
         assert!(!toggle(row));
     }
     wait_for(|| paint.get().1 == 2);
@@ -259,7 +272,7 @@ fn column_dialog() {
     assert!(!toggle(0));
     wait_for(|| {
         paint.get().1 == 1
-            && Layout::load(&path)
+            && Layout::load(&path, &canvas.imp().grid().borrow())
                 .is_ok_and(|layout| layout.order.first() == Some(&(FieldId(0), false)))
     });
     assert!(row.parent().is_none());
@@ -269,7 +282,7 @@ fn column_dialog() {
     assert_eq!(grid.cursor(), Some(cell(0, 0)));
     assert_eq!(grid.field(0), FieldId(1));
     drop(grid);
-    let saved = Layout::load(&path).unwrap();
+    let saved = Layout::load(&path, &canvas.imp().grid().borrow()).unwrap();
     assert_eq!(
         &saved.order[..2],
         &[(FieldId(0), false), (FieldId(1), true)]
@@ -304,8 +317,12 @@ fn column_dialog() {
     canvas.activate_action("grid.reset-columns", None).unwrap();
     canvas.flush_column_settings();
     assert_eq!(i32::try_from(columns()), Ok(count));
-    let layout = Layout::load(&path).unwrap();
-    assert!(layout.order.iter().all(|&(_, shown)| shown));
+    let layout = Layout::load(&path, &canvas.imp().grid().borrow()).unwrap();
+    assert_eq!(
+        layout.order,
+        folder_grid().column_layout().collect::<Vec<_>>(),
+        "a reset shows the columns that start shown, in their first order"
+    );
     assert_eq!(layout.order[0].0, FieldId(0));
     window.close();
 }
@@ -389,6 +406,7 @@ fn folder_grid() -> Grid {
     Grid::new(Box::new(slop_media_organizer::folder::Records::new(
         "music".into(),
         vec!["music/a.flac".into()],
+        slop_media_organizer::tags::Custom::default(),
     )))
 }
 

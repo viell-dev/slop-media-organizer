@@ -34,6 +34,7 @@ use self::{
 use super::{
     MAX_ROWS,
     canvas::{Canvas, MENUS},
+    custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
 };
 
@@ -168,6 +169,8 @@ struct Library {
     status: gtk::Label,
     report: gtk::Label,
     paths: Paths,
+    /// The custom tags, which the file list and the tag editor have columns for.
+    custom_tags: Rc<CustomTags>,
     messages: Receiver<Message>,
     state: RefCell<State>,
 }
@@ -212,11 +215,18 @@ enum Pending {
 impl Library {
     fn new(window: &gtk::ApplicationWindow, paths: &Paths) -> Rc<Self> {
         let (jobs, messages) = worker::spawn(paths.database.clone());
+        let custom_tags = CustomTags::new(paths.database.clone());
         let canvas = Canvas::new(Grid::with_row_selection(Box::new(Files::new(
             &[],
             Vec::new(),
+            custom_tags.current(),
         ))));
-        canvas.configure_column_settings(paths.columns.clone());
+        canvas.follow_custom_tags(&custom_tags, |grid, custom| {
+            grid.reshape_source(|files: &mut Files| {
+                let mapping = files.set_custom(custom);
+                (mapping.clone(), mapping)
+            })
+        });
         let summary = gtk::Label::builder()
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -244,6 +254,7 @@ impl Library {
                 .build(),
             report: gtk::Label::builder().xalign(0.0).build(),
             paths: paths.clone(),
+            custom_tags,
             messages,
             state: RefCell::new(state),
         })
@@ -463,7 +474,16 @@ impl Library {
 
     fn receive(self: &Rc<Self>, message: Message) {
         match message {
-            Message::Opened { roots, entries } => {
+            Message::Opened {
+                roots,
+                entries,
+                custom,
+            } => {
+                // The column settings name the custom tags' columns, so they load once the
+                // grid has those.
+                self.custom_tags.set(&custom);
+                self.canvas
+                    .configure_column_settings(self.paths.columns.clone());
                 {
                     let mut state = self.state.borrow_mut();
                     state.ready = true;
@@ -479,6 +499,8 @@ impl Library {
                 }
             }
             Message::Unavailable(error) => {
+                self.canvas
+                    .configure_column_settings(self.paths.columns.clone());
                 let mut state = self.state.borrow_mut();
                 state.jobs = None;
                 state
@@ -670,7 +692,7 @@ impl Library {
             } else {
                 shown
             };
-            Files::new(&state.roots, shown)
+            Files::new(&state.roots, shown, self.custom_tags.current())
         };
         let records: Vec<_> = selected.iter().filter_map(|id| files.record(*id)).collect();
         let cursor = cursor.and_then(|id| files.record(id));
@@ -808,6 +830,7 @@ impl Library {
             window.upcast_ref(),
             files.iter().map(|(_, path)| path.clone()).collect(),
             self.paths.editor_columns.clone(),
+            &self.custom_tags,
             move || {
                 if let Some(library) = library.upgrade() {
                     library.editor_closed(files);

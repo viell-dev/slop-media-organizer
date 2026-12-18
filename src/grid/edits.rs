@@ -34,6 +34,14 @@ impl Edits {
         }
     }
 
+    /// Move each value to the cell `moved` gives, dropping those it gives none for.
+    pub fn retain_map(&mut self, moved: impl Fn(CellId) -> Option<CellId>) {
+        self.values = std::mem::take(&mut self.values)
+            .into_iter()
+            .filter_map(|(cell, value)| Some((moved(cell)?, value)))
+            .collect();
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (CellId, &str)> {
         self.values
             .iter()

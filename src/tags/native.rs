@@ -1,11 +1,13 @@
 use super::{
-    Error,
+    Custom, Error,
     Field::{
-        self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Comment,
-        Composer, ComposerSort, Date, DiscNumber, DiscTotal, Genre, Title, TitleSort, TrackNumber,
-        TrackTotal,
+        self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Barcode, Bpm,
+        CatalogNumber, Comment, Composer, ComposerSort, Conductor, Copyright, Date, DiscNumber,
+        DiscSubtitle, DiscTotal, EncodedBy, Genre, Grouping, Isrc, Key, Label, Lyricist, Mood,
+        OriginalAlbum, OriginalArtist, OriginalDate, Remixer, Subtitle, Title, TitleSort,
+        TrackNumber, TrackTotal,
     },
-    Fields, Result, id3,
+    Fields, Items, Location, Result, id3,
 };
 use lofty::{
     TextEncoding,
@@ -13,10 +15,11 @@ use lofty::{
     config::WriteOptions,
     id3::v1::GENRES,
     id3::v2::{
-        CommentFrame, Frame, FrameId, Id3v2Tag, Id3v2Version, TextInformationFrame, TimestampFrame,
+        CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, Id3v2Version,
+        TextInformationFrame, TimestampFrame,
     },
     iff::{aiff::AiffTextChunks, wav::RiffInfoList},
-    mp4::{Atom, AtomData, AtomIdent, Ilst},
+    mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
     ogg::tag::VorbisComments,
     tag::{Accessor, ItemValue, TagExt, items::Timestamp},
 };
@@ -88,14 +91,51 @@ pub enum TagKind {
 }
 
 impl TagKind {
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Id3v22 => "id3v2.2",
+            Self::Id3v23 => "id3v2.3",
+            Self::Id3v24 => "id3v2.4",
+            Self::Vorbis => "vorbis",
+            Self::Mp4 => "mp4",
+            Self::Ape => "ape",
+            Self::Riff => "riff",
+            Self::Aiff => "aiff",
+        }
+    }
+
+    /// The tag kind with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        [
+            Self::Id3v22,
+            Self::Id3v23,
+            Self::Id3v24,
+            Self::Vorbis,
+            Self::Mp4,
+            Self::Ape,
+            Self::Riff,
+            Self::Aiff,
+        ]
+        .into_iter()
+        .find(|kind| kind.code() == code)
+    }
+
+    const fn id3(self) -> bool {
+        matches!(self, Self::Id3v22 | Self::Id3v23 | Self::Id3v24)
+    }
+
     pub(crate) fn multiple(self, field: Field) -> bool {
         match self {
             Self::Id3v23 | Self::Riff => false,
             Self::Id3v22 | Self::Id3v24 => {
-                !matches!(field, Comment | Date) && pair(field).is_none()
+                !matches!(field, Comment | Date | OriginalDate) && pair(field).is_none()
             }
             Self::Aiff => field == Comment,
-            Self::Mp4 | Self::Ape => pair(field).is_none(),
+            Self::Mp4 => pair(field).is_none() && field != Bpm,
+            Self::Ape => pair(field).is_none(),
             Self::Vorbis => true,
         }
     }
@@ -107,10 +147,7 @@ impl TagKind {
         if value.contains('\0') {
             return Some("Text contains a NUL character");
         }
-        if matches!(self, Self::Id3v22 | Self::Id3v23 | Self::Id3v24)
-            && field == Genre
-            && genre(value) != value
-        {
+        if self.id3() && field == Genre && genre(value) != value {
             return Some("ID3 reads this as a genre number. Enter the name");
         }
         None
@@ -119,62 +156,173 @@ impl TagKind {
     /// Check one component of an edit without opening the file. Other constraints,
     /// such as the number paired with a total, need the complete change set.
     pub(crate) fn value_error(self, field: Field, value: &str) -> Option<&'static str> {
-        self.text_error(field, value).or_else(|| match self {
-            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 if field == Date => {
-                id3_date(value, self == Self::Id3v23).err()
-            }
-            Self::Mp4 if pair(field).is_some() => mp4_number(value).err(),
+        let v3 = self == Self::Id3v23;
+        self.text_error(field, value).or_else(|| match field {
+            Date if self.id3() => id3_date(value, v3).err(),
+            OriginalDate if self.id3() => original_date(value, v3).err(),
+            Bpm if self == Self::Mp4 => mp4_bpm(value).err(),
+            _ if self == Self::Mp4 && pair(field).is_some() => mp4_number(value).err(),
             _ => None,
         })
     }
 
-    pub(super) fn supports(self, field: Field) -> bool {
-        KEYS.iter().any(|keys| {
-            keys.field == field
-                && match self {
-                    Self::Id3v22
-                    | Self::Id3v23
-                    | Self::Id3v24
-                    | Self::Vorbis
-                    | Self::Mp4
-                    | Self::Ape => true,
-                    Self::Riff => keys.riff.is_some(),
-                    Self::Aiff => matches!(field, Title | Artist | Comment),
-                }
+    pub(super) fn supports(self, field: Field, custom: &Custom) -> bool {
+        Keys::of(field, custom).is_some_and(|keys| match self {
+            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => keys.id3.is_some(),
+            Self::Vorbis => keys.vorbis.is_some(),
+            Self::Mp4 => keys.mp4.is_some(),
+            Self::Ape => keys.ape.is_some(),
+            Self::Riff => keys.riff.is_some(),
+            Self::Aiff => aiff_chunk(field).is_some(),
         })
     }
 }
 
-// Picard Appendix A. Combined pairs share a key and are processed together.
-struct Keys {
+/// The native key that stores a field in each tag format. `None` leaves the field out of the
+/// format. Combined pairs share a key and are processed together.
+///
+/// An ID3 key is a frame ID, or `TXXX:` and the description of a user text frame. An MP4 key
+/// is a four-character atom, or `----:` with the namespace and name of a freeform atom.
+#[derive(Clone, Copy)]
+struct Keys<'a> {
     field: Field,
-    id: &'static str,
-    vorbis: &'static str,
-    ape: &'static str,
-    mp4: [u8; 4],
-    riff: Option<&'static str>,
+    id3: Option<&'a str>,
+    vorbis: Option<&'a str>,
+    ape: Option<&'a str>,
+    mp4: Option<&'a str>,
+    riff: Option<&'a str>,
 }
 
+const fn key(key: &'static str) -> Option<&'static str> {
+    if key.is_empty() { None } else { Some(key) }
+}
+
+const fn row(
+    field: Field,
+    id3: &'static str,
+    vorbis: &'static str,
+    ape: &'static str,
+    mp4: &'static str,
+    riff: &'static str,
+) -> Keys<'static> {
+    Keys {
+        field,
+        id3: key(id3),
+        vorbis: key(vorbis),
+        ape: key(ape),
+        mp4: key(mp4),
+        riff: key(riff),
+    }
+}
+
+// The standard fields follow MusicBrainz Picard's tag mapping:
+// https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html
+//
+// Where that table has no entry, the key is the one Picard's format code still writes: the
+// upper-case internal name in Vorbis comments (ORIGINALARTIST, ORIGINALALBUM) and the
+// title-case one in APE (Originalalbum, Originaldate). MP4 has no place for the original
+// artist, album and date.
+//
+// ID3 differs between versions in two places. ID3v2.3 stores the original date as the year
+// in TORY, and Picard leaves TMOO and TSST out of ID3v2.3, which has neither. The editor
+// writes those two, like the sort frames, wherever its own writer saves the tag.
 #[rustfmt::skip]
-const KEYS: &[Keys] = &[
-    Keys { field: Title,           id: "TIT2", vorbis: "TITLE",            ape: "Title",           mp4: *b"\xa9nam", riff: Some("INAM") },
-    Keys { field: Artist,          id: "TPE1", vorbis: "ARTIST",           ape: "Artist",          mp4: *b"\xa9ART", riff: Some("IART") },
-    Keys { field: Album,           id: "TALB", vorbis: "ALBUM",            ape: "Album",           mp4: *b"\xa9alb", riff: Some("IPRD") },
-    Keys { field: AlbumArtist,     id: "TPE2", vorbis: "ALBUMARTIST",      ape: "Album Artist",    mp4: *b"aART",   riff: None },
-    Keys { field: TrackNumber,     id: "TRCK", vorbis: "TRACKNUMBER",      ape: "Track",           mp4: *b"trkn",   riff: Some("ITRK") },
-    Keys { field: TrackTotal,      id: "TRCK", vorbis: "TRACKTOTAL",       ape: "Track",           mp4: *b"trkn",   riff: None },
-    Keys { field: DiscNumber,      id: "TPOS", vorbis: "DISCNUMBER",       ape: "Disc",            mp4: *b"disk",   riff: None },
-    Keys { field: DiscTotal,       id: "TPOS", vorbis: "DISCTOTAL",        ape: "Disc",            mp4: *b"disk",   riff: None },
-    Keys { field: Date,            id: "TDRC", vorbis: "DATE",             ape: "Year",            mp4: *b"\xa9day", riff: Some("ICRD") },
-    Keys { field: Genre,           id: "TCON", vorbis: "GENRE",            ape: "Genre",           mp4: *b"\xa9gen", riff: Some("IGNR") },
-    Keys { field: Composer,        id: "TCOM", vorbis: "COMPOSER",         ape: "Composer",        mp4: *b"\xa9wrt", riff: Some("IMUS") },
-    Keys { field: Comment,         id: "COMM", vorbis: "COMMENT",          ape: "Comment",         mp4: *b"\xa9cmt", riff: Some("ICMT") },
-    Keys { field: TitleSort,       id: "TSOT", vorbis: "TITLESORT",        ape: "Titlesort",       mp4: *b"sonm",   riff: None },
-    Keys { field: ArtistSort,      id: "TSOP", vorbis: "ARTISTSORT",       ape: "Artistsort",      mp4: *b"soar",   riff: None },
-    Keys { field: AlbumSort,       id: "TSOA", vorbis: "ALBUMSORT",        ape: "Albumsort",       mp4: *b"soal",   riff: None },
-    Keys { field: AlbumArtistSort, id: "TSO2", vorbis: "ALBUMARTISTSORT",  ape: "Albumartistsort", mp4: *b"soaa",   riff: None },
-    Keys { field: ComposerSort,    id: "TSOC", vorbis: "COMPOSERSORT",     ape: "Composersort",    mp4: *b"soco",   riff: None },
+const KEYS: &[Keys<'static>] = &[
+    row(Title,           "TIT2", "TITLE",           "Title",           "©nam", "INAM"),
+    row(Artist,          "TPE1", "ARTIST",          "Artist",          "©ART", "IART"),
+    row(Album,           "TALB", "ALBUM",           "Album",           "©alb", "IPRD"),
+    row(AlbumArtist,     "TPE2", "ALBUMARTIST",     "Album Artist",    "aART", ""),
+    row(TrackNumber,     "TRCK", "TRACKNUMBER",     "Track",           "trkn", "ITRK"),
+    row(TrackTotal,      "TRCK", "TRACKTOTAL",      "Track",           "trkn", ""),
+    row(DiscNumber,      "TPOS", "DISCNUMBER",      "Disc",            "disk", ""),
+    row(DiscTotal,       "TPOS", "DISCTOTAL",       "Disc",            "disk", ""),
+    row(Date,            "TDRC", "DATE",            "Year",            "©day", "ICRD"),
+    row(Genre,           "TCON", "GENRE",           "Genre",           "©gen", "IGNR"),
+    row(Composer,        "TCOM", "COMPOSER",        "Composer",        "©wrt", "IMUS"),
+    row(Comment,         "COMM", "COMMENT",         "Comment",         "©cmt", "ICMT"),
+    row(TitleSort,       "TSOT", "TITLESORT",       "Titlesort",       "sonm", ""),
+    row(ArtistSort,      "TSOP", "ARTISTSORT",      "Artistsort",      "soar", ""),
+    row(AlbumSort,       "TSOA", "ALBUMSORT",       "Albumsort",       "soal", ""),
+    row(AlbumArtistSort, "TSO2", "ALBUMARTISTSORT", "Albumartistsort", "soaa", ""),
+    row(ComposerSort,    "TSOC", "COMPOSERSORT",    "Composersort",    "soco", ""),
+    row(OriginalArtist,  "TOPE", "ORIGINALARTIST",  "Original Artist", "",     ""),
+    row(OriginalAlbum,   "TOAL", "ORIGINALALBUM",   "Originalalbum",   "",     ""),
+    row(OriginalDate,    "TDOR", "ORIGINALDATE",    "Originaldate",    "",     ""),
+    row(Conductor,       "TPE3", "CONDUCTOR",       "Conductor",       "----:com.apple.iTunes:CONDUCTOR", ""),
+    row(Lyricist,        "TEXT", "LYRICIST",        "Lyricist",        "----:com.apple.iTunes:LYRICIST", ""),
+    row(Remixer,         "TPE4", "REMIXER",         "MixArtist",       "----:com.apple.iTunes:REMIXER", ""),
+    row(Label,           "TPUB", "LABEL",           "Label",           "----:com.apple.iTunes:LABEL", ""),
+    row(CatalogNumber,   "TXXX:CATALOGNUMBER", "CATALOGNUMBER", "CatalogNumber", "----:com.apple.iTunes:CATALOGNUMBER", ""),
+    row(Barcode,         "TXXX:BARCODE", "BARCODE", "Barcode",         "----:com.apple.iTunes:BARCODE", ""),
+    row(Isrc,            "TSRC", "ISRC",            "ISRC",            "----:com.apple.iTunes:ISRC", ""),
+    row(Bpm,             "TBPM", "BPM",             "BPM",             "tmpo", ""),
+    row(Key,             "TKEY", "KEY",             "Key",             "----:com.apple.iTunes:initialkey", ""),
+    row(Mood,            "TMOO", "MOOD",            "Mood",            "----:com.apple.iTunes:MOOD", ""),
+    row(Grouping,        "TIT1", "GROUPING",        "Grouping",        "©grp", ""),
+    row(Subtitle,        "TIT3", "SUBTITLE",        "Subtitle",        "----:com.apple.iTunes:SUBTITLE", ""),
+    row(DiscSubtitle,    "TSST", "DISCSUBTITLE",    "DiscSubtitle",    "----:com.apple.iTunes:DISCSUBTITLE", ""),
+    row(Copyright,       "TCOP", "COPYRIGHT",       "Copyright",       "cprt", "ICOP"),
+    row(EncodedBy,       "TENC", "ENCODEDBY",       "EncodedBy",       "©too", "IENC"),
 ];
+
+impl<'a> Keys<'a> {
+    fn of(field: Field, custom: &'a Custom) -> Option<Self> {
+        match field {
+            Field::Custom(id) => custom.get(id).map(|tag| Keys {
+                field,
+                id3: tag.location(Location::Id3),
+                vorbis: tag.location(Location::Vorbis),
+                ape: tag.location(Location::Ape),
+                mp4: tag.location(Location::Mp4),
+                riff: tag.location(Location::Riff),
+            }),
+            _ => KEYS.iter().find(|keys| keys.field == field).copied(),
+        }
+    }
+
+    /// The standard fields, then the custom tags.
+    fn all(custom: &'a Custom) -> impl Iterator<Item = Self> {
+        let custom = custom
+            .iter()
+            .filter_map(|tag| Self::of(Field::Custom(tag.id), custom));
+        KEYS.iter().copied().chain(custom)
+    }
+
+    const fn location(&self, location: Location) -> Option<&'a str> {
+        match location {
+            Location::Id3 => self.id3,
+            Location::Vorbis => self.vorbis,
+            Location::Ape => self.ape,
+            Location::Mp4 => self.mp4,
+            Location::Riff => self.riff,
+        }
+    }
+}
+
+/// The standard field that stores its value under a native key, compared without regard to
+/// ASCII case as most readers do.
+pub(super) fn standard_claim(location: Location, key: &str) -> Option<Field> {
+    KEYS.iter()
+        .find(|keys| {
+            let alias = alias(keys.field).filter(|_| location == Location::Vorbis);
+            keys.location(location)
+                .into_iter()
+                .chain(alias)
+                .any(|taken| taken.eq_ignore_ascii_case(key))
+        })
+        .map(|keys| keys.field)
+}
+
+/// The AIFF text chunk that stores a field.
+fn aiff_chunk(field: Field) -> Option<&'static str> {
+    match field {
+        Title => Some("NAME"),
+        Artist => Some("AUTH"),
+        Comment => Some("ANNO"),
+        Copyright => Some("(c) "),
+        _ => None,
+    }
+}
 
 fn alias(field: Field) -> Option<&'static str> {
     match field {
@@ -234,128 +382,99 @@ impl Native {
         Ok(())
     }
 
-    /// The text of every `ID3v2.3` or `ID3v2.4` frame that stores an edited field.
-    pub(super) fn id3_edits(&self, changes: &Fields) -> Option<id3::Edits> {
+    /// The text of every `ID3v2.3` or `ID3v2.4` frame that stores an edited field, by ID3 key.
+    pub(super) fn id3_edits(&self, changes: &Fields, custom: &Custom) -> Option<id3::Edits> {
         matches!(self.kind(), TagKind::Id3v23 | TagKind::Id3v24).then(|| {
-            KEYS.iter()
+            let items = self.items();
+            Keys::all(custom)
                 .filter(|keys| changes.contains_key(&keys.field))
-                .map(|keys| (keys.id, self.values(keys).join("\0")))
+                .filter_map(|keys| keys.id3)
+                .map(|id| {
+                    // Only the first plain comment is the field. An edit leaves no other.
+                    let values = items.get(id);
+                    let values = if id == "COMM" {
+                        &values[..values.len().min(1)]
+                    } else {
+                        values
+                    };
+                    (id.to_owned(), values.join("\0"))
+                })
                 .collect()
         })
     }
 
-    pub(super) fn fields(&self) -> Fields {
-        let mut fields = Fields::new();
-        for keys in KEYS {
-            let field = keys.field;
-            if matches!(self, Self::Id3(_) | Self::Ape(_))
-                && let Some((number, total)) = pair(field)
-            {
-                if field == number
-                    && let Some(value) = self.values(keys).first()
-                {
-                    let mut parts = value.splitn(2, '/');
-                    for key in [number, total] {
-                        if let Some(part) = parts.next().filter(|s| !s.is_empty()) {
-                            fields.insert(key, vec![part.to_owned()]);
-                        }
-                    }
-                }
-                continue;
-            }
-            let mut values = self.values(keys);
-            if matches!(self, Self::Vorbis(_))
-                && let Some((number, total)) = pair(field)
-                && field == number
-            {
-                let mut totals = Vec::new();
-                for value in &mut values {
-                    if let Some((n, t)) = value.split_once('/') {
-                        if !t.is_empty() {
-                            totals.push(t.to_owned());
-                        }
-                        value.truncate(n.len());
-                    }
-                }
-                // A separate total key later in KEYS takes precedence.
-                if !totals.is_empty() {
-                    fields.insert(total, totals);
-                }
-            }
-            // Some taggers write an empty item for a blank field.
-            values.retain(|value| !value.is_empty());
-            if !values.is_empty() {
-                fields.insert(field, values);
-            }
-        }
-        fields
-    }
-
-    fn values(
-        &self,
-        &Keys {
-            field,
-            id,
-            vorbis,
-            ape,
-            mp4,
-            riff,
-        }: &Keys,
-    ) -> Vec<String> {
+    /// Every text item of the tag by its native key.
+    pub(super) fn items(&self) -> Items {
+        let mut items = Items::default();
         match self {
-            Self::Id3(tag) => match field {
-                // Some ID3v2.4 tags still have the year frame from ID3v2.3.
-                Date => tag
-                    .date()
-                    .map(|date| date.to_string())
-                    .or_else(|| {
-                        tag.get_text(&FrameId::Valid("TYER".into()))
-                            .map(String::from)
-                    })
-                    .into_iter()
-                    .collect(),
-                Comment => tag
-                    .comment()
-                    .map(std::borrow::Cow::into_owned)
-                    .into_iter()
-                    .collect(),
-                _ => tag
-                    .get_texts(&FrameId::Valid(id.into()))
-                    .into_iter()
-                    .flatten()
-                    .map(|text| if field == Genre { genre(text) } else { text })
-                    .map(String::from)
-                    .collect(),
-            },
+            Self::Id3(tag) => id3_items(tag, &mut items),
             Self::Vorbis(tag) => {
-                let key = alias(field)
-                    .filter(|_| tag.get(vorbis).is_none())
-                    .unwrap_or(vorbis);
-                tag.get_all(key).map(String::from).collect()
+                for (key, value) in tag.items() {
+                    items.push(key.to_ascii_uppercase(), value);
+                }
             }
-            Self::Ape(tag) => tag
-                .get(ape)
-                .and_then(ApeItem::text_values)
-                .into_iter()
-                .flatten()
-                .map(String::from)
-                .collect(),
-            Self::Mp4(tag) => mp4_values(tag, field, mp4),
-            Self::Riff(tag) => riff
-                .and_then(|key| tag.get(key))
-                .map(String::from)
-                .into_iter()
-                .collect(),
-            Self::Aiff(tag) => match field {
-                Title => tag.name.iter().cloned().collect(),
-                Artist => tag.author.iter().cloned().collect(),
-                Comment => tag.annotations.clone().unwrap_or_default(),
-                _ => Vec::new(),
-            },
+            Self::Ape(tag) => {
+                for item in tag {
+                    for value in item.text_values().into_iter().flatten() {
+                        items.push(item.key(), value);
+                    }
+                }
+            }
+            Self::Mp4(tag) => {
+                let number = |n: Option<u32>| n.filter(|n| *n != 0).map(|n| n.to_string());
+                for (key, n, total) in [
+                    ("trkn", tag.track(), tag.track_total()),
+                    ("disk", tag.disk(), tag.disk_total()),
+                ] {
+                    let (n, total) = (number(n), number(total));
+                    if n.is_some() || total.is_some() {
+                        let (n, total) = (n.unwrap_or_default(), total.unwrap_or_default());
+                        items.push(key, format!("{n}/{total}"));
+                    }
+                }
+                for atom in tag {
+                    let key = mp4_key(atom.ident());
+                    for data in atom.data() {
+                        match data {
+                            AtomData::UTF8(text) | AtomData::UTF16(text) => {
+                                items.push(key.as_str(), text);
+                            }
+                            AtomData::SignedInteger(n) => items.push(key.as_str(), n.to_string()),
+                            AtomData::UnsignedInteger(n) => {
+                                items.push(key.as_str(), n.to_string());
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Self::Riff(tag) => {
+                for (key, value) in tag {
+                    items.push(key, value);
+                }
+            }
+            Self::Aiff(tag) => {
+                for (key, value) in [
+                    ("NAME", &tag.name),
+                    ("AUTH", &tag.author),
+                    ("(c) ", &tag.copyright),
+                ] {
+                    if let Some(value) = value {
+                        items.push(key, value);
+                    }
+                }
+                for value in tag.annotations.iter().flatten() {
+                    items.push("ANNO", value);
+                }
+                for comment in tag.comments.iter().flatten() {
+                    items.push("COMT", &comment.text);
+                }
+            }
         }
+        items
     }
 
-    pub(super) fn apply(&mut self, changes: &Fields) -> Result<()> {
+    pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<()> {
         let mut edits = changes.clone();
         for (&field, values) in changes {
             for value in values {
@@ -373,28 +492,25 @@ impl Native {
                 if (changes.contains_key(&number) || changes.contains_key(&total))
                     && tag.get_all(key).any(|s| s.contains('/'))
                 {
-                    let current = self.fields();
+                    let items = self.items();
                     for field in [number, total] {
-                        edits
-                            .entry(field)
-                            .or_insert_with(|| current.get(&field).cloned().unwrap_or_default());
+                        edits.entry(field).or_insert_with(|| {
+                            field_values(TagKind::Vorbis, &items, field, custom)
+                        });
                     }
                 }
             }
         }
         if matches!(self, Self::Id3(_) | Self::Ape(_)) {
-            let current = self.fields();
+            let (kind, items) = (self.kind(), self.items());
             for (number, total) in [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)] {
                 if !changes.contains_key(&number) && !changes.contains_key(&total) {
                     continue;
                 }
-                let get = |key| {
-                    changes
-                        .get(&key)
-                        .or_else(|| current.get(&key))
-                        .map_or(Ok(None), |v| single(key, v))
-                };
-                let combined = match (get(number)?, get(total)?) {
+                let current = |key| field_values(kind, &items, key, custom);
+                let (current_number, current_total) = (current(number), current(total));
+                let get = |key, current| single(key, changes.get(&key).unwrap_or(current));
+                let combined = match (get(number, &current_number)?, get(total, &current_total)?) {
                     (None, None) => vec![],
                     (Some(n), t) if !n.contains('/') && !t.is_some_and(|s| s.contains('/')) => {
                         vec![t.map_or_else(|| n.to_owned(), |t| format!("{n}/{t}"))]
@@ -414,29 +530,25 @@ impl Native {
                 edits.remove(&total);
             }
         }
-        for keys in KEYS {
-            if let Some(values) = edits.get(&keys.field) {
-                self.replace(keys, values)?;
+        for keys in Keys::all(custom) {
+            if let Some(values) = edits.remove(&keys.field) {
+                self.replace(&keys, &values)?;
             }
         }
-        Ok(())
+        // Whatever is left names a custom tag that no longer exists.
+        match edits.into_keys().next() {
+            Some(field) => Err(Error::UnsupportedField(field)),
+            None => Ok(()),
+        }
     }
 
-    fn replace(
-        &mut self,
-        &Keys {
-            field,
-            id,
-            vorbis,
-            ape,
-            mp4,
-            riff,
-        }: &Keys,
-        values: &[String],
-    ) -> Result<()> {
+    fn replace(&mut self, keys: &Keys<'_>, values: &[String]) -> Result<()> {
+        let field = keys.field;
+        let unsupported = || Error::UnsupportedField(field);
         match self {
-            Self::Id3(tag) => replace_id3(tag, field, id, values)?,
+            Self::Id3(tag) => replace_id3(tag, field, keys.id3.ok_or_else(unsupported)?, values)?,
             Self::Vorbis(tag) => {
+                let vorbis = keys.vorbis.ok_or_else(unsupported)?;
                 for key in std::iter::once(vorbis).chain(alias(field)) {
                     // Removal matches exact spelling, unlike lookup.
                     let spellings: std::collections::BTreeSet<_> = tag
@@ -453,8 +565,16 @@ impl Native {
                 }
             }
             Self::Ape(tag) => {
+                let ape = keys.ape.ok_or_else(unsupported)?;
                 if tag.read_only || tag.get(ape).is_some_and(|item| item.read_only) {
                     return Err(Error::invalid(field, "Read-only APE metadata"));
+                }
+                // A text value must not replace a picture or other data under the same key.
+                if tag
+                    .get(ape)
+                    .is_some_and(|item| !matches!(item.value(), ItemValue::Text(_)))
+                {
+                    return Err(Error::invalid(field, "This APE item does not hold text"));
                 }
                 tag.remove(ape);
                 if !values.is_empty() {
@@ -464,9 +584,9 @@ impl Native {
                     );
                 }
             }
-            Self::Mp4(tag) => replace_mp4(tag, field, mp4, values)?,
+            Self::Mp4(tag) => replace_mp4(tag, field, keys.mp4.ok_or_else(unsupported)?, values)?,
             Self::Riff(tag) => {
-                let riff = riff.ok_or(Error::UnsupportedField(field))?;
+                let riff = keys.riff.ok_or_else(unsupported)?;
                 tag.remove(riff);
                 if let Some(value) = single(field, values)? {
                     tag.insert(riff.into(), value.into());
@@ -475,12 +595,124 @@ impl Native {
             Self::Aiff(tag) => match field {
                 Title => tag.name = single(field, values)?.map(String::from),
                 Artist => tag.author = single(field, values)?.map(String::from),
+                Copyright => tag.copyright = single(field, values)?.map(String::from),
                 Comment => tag.annotations = (!values.is_empty()).then(|| values.to_vec()),
-                _ => return Err(Error::UnsupportedField(field)),
+                _ => return Err(unsupported()),
             },
         }
         Ok(())
     }
+}
+
+/// The values of every standard field and custom tag that has any, derived from a tag's items.
+#[must_use]
+pub fn fields(tag: TagKind, items: &Items, custom: &Custom) -> Fields {
+    let mut fields = Fields::new();
+    for keys in Keys::all(custom) {
+        let values = values(tag, items, &keys);
+        if !values.is_empty() {
+            fields.insert(keys.field, values);
+        }
+    }
+    fields
+}
+
+/// The values of one field, derived from a tag's items. A field the tag kind does not store,
+/// or a custom tag that is not defined, has none.
+#[must_use]
+pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec<String> {
+    Keys::of(field, custom).map_or_else(Vec::new, |keys| values(tag, items, &keys))
+}
+
+fn values(tag: TagKind, items: &Items, keys: &Keys<'_>) -> Vec<String> {
+    let field = keys.field;
+    let first = |key: &str| {
+        items
+            .get(key)
+            .first()
+            .cloned()
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let mut values = match tag {
+        TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => match (keys.id3, field) {
+            (None, _) => Vec::new(),
+            // Some ID3v2.4 tags still have the year frames from ID3v2.3.
+            (Some(_), Date) => Some(first("TDRC"))
+                .filter(|date| !date.is_empty())
+                .unwrap_or_else(|| first("TYER")),
+            (Some(_), OriginalDate) => Some(first("TDOR"))
+                .filter(|date| !date.is_empty())
+                .unwrap_or_else(|| first("TORY")),
+            // Comments in further languages are not shown.
+            (Some(id), Comment) => first(id),
+            (Some(id), Genre) => items
+                .get(id)
+                .iter()
+                .map(|text| genre(text).to_owned())
+                .collect(),
+            (Some(id), _) => items.get(id).to_vec(),
+        },
+        TagKind::Vorbis => keys.vorbis.map_or_else(Vec::new, |key| {
+            let key = alias(field).filter(|_| !items.contains(key)).unwrap_or(key);
+            items.get(key).to_vec()
+        }),
+        TagKind::Ape => keys
+            .ape
+            .map_or_else(Vec::new, |key| items.get_ignoring_case(key).to_vec()),
+        TagKind::Mp4 => keys
+            .mp4
+            .map_or_else(Vec::new, |key| items.get(key).to_vec()),
+        TagKind::Riff => keys
+            .riff
+            .map_or_else(Vec::new, |key| items.get(key).to_vec()),
+        TagKind::Aiff => aiff_chunk(field).map_or_else(Vec::new, |key| {
+            if field == Comment {
+                items.get(key).to_vec()
+            } else {
+                first(key)
+            }
+        }),
+    };
+    if let Some((number, _)) = pair(field) {
+        let half = |text: &str, total: bool| {
+            let (n, t) = text.split_once('/').unwrap_or((text, ""));
+            if total { t.to_owned() } else { n.to_owned() }
+        };
+        match tag {
+            // One item holds both halves.
+            TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 | TagKind::Ape | TagKind::Mp4 => {
+                values = values
+                    .first()
+                    .map(|text| half(text, field != number))
+                    .into_iter()
+                    .collect();
+            }
+            TagKind::Vorbis if field == number => {
+                for value in &mut values {
+                    *value = half(value, false);
+                }
+            }
+            // A total in the number's field counts when the total's own field has none.
+            TagKind::Vorbis => {
+                values.retain(|value| !value.is_empty());
+                if values.is_empty() {
+                    let number = KEYS.iter().find(|keys| keys.field == number);
+                    values = number
+                        .and_then(|keys| keys.vorbis)
+                        .map_or(&[][..], |key| items.get(key))
+                        .iter()
+                        .filter(|value| value.contains('/'))
+                        .map(|value| half(value, true))
+                        .collect();
+                }
+            }
+            TagKind::Riff | TagKind::Aiff => {}
+        }
+    }
+    // Some taggers write an empty item for a blank field.
+    values.retain(|value| !value.is_empty());
+    values
 }
 
 /// Name a genre stored as an `ID3v1` number, such as `(17)` or `17`.
@@ -514,12 +746,57 @@ fn id3_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static st
     Ok(timestamp)
 }
 
-fn replace_id3(
-    tag: &mut Id3v2Tag,
-    field: Field,
-    key: &'static str,
-    values: &[String],
-) -> Result<()> {
+/// Add the text frames of an ID3 tag. A comment, lyrics or link frame with a description has
+/// it in its key, and a user text frame always does.
+fn id3_items(tag: &Id3v2Tag, items: &mut Items) {
+    let described = |id: &str, description: &str| {
+        if description.is_empty() {
+            id.to_owned()
+        } else {
+            format!("{id}:{description}")
+        }
+    };
+    for frame in tag {
+        let id = frame.id_str();
+        match frame {
+            Frame::Text(text) => {
+                for value in text.value.split('\0') {
+                    items.push(id, value);
+                }
+            }
+            Frame::UserText(text) => {
+                // A description is part of the key even when it is empty.
+                let key = format!("{id}:{}", text.description);
+                for value in text.content.split('\0') {
+                    items.push(key.as_str(), value);
+                }
+            }
+            Frame::Timestamp(time) => items.push(id, time.timestamp.to_string()),
+            Frame::Comment(comment) => {
+                items.push(described(id, &comment.description), &*comment.content);
+            }
+            Frame::UnsynchronizedText(lyrics) => {
+                items.push(described(id, &lyrics.description), &*lyrics.content);
+            }
+            Frame::Url(link) => items.push(id, link.url()),
+            Frame::UserUrl(link) => {
+                items.push(format!("{id}:{}", link.description), &*link.content);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `ID3v2.3` stores only the year of the original date.
+fn original_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static str> {
+    let timestamp = id3_date(value, false)?;
+    if v3 && value.len() != 4 {
+        return Err("Use YYYY for the original date in ID3v2.3");
+    }
+    Ok(timestamp)
+}
+
+fn replace_id3(tag: &mut Id3v2Tag, field: Field, key: &str, values: &[String]) -> Result<()> {
     let v3 = tag.original_version() == Id3v2Version::V3;
     if v3 && values.len() > 1 {
         return Err(Error::invalid(
@@ -527,9 +804,15 @@ fn replace_id3(
             "Multiple values are ambiguous in ID3v2.3",
         ));
     }
+    let description = key.strip_prefix("TXXX:");
+    let stores = |frame: &Frame<'_>| match (description, frame) {
+        (Some(description), Frame::UserText(text)) => text.description == description,
+        (Some(_), _) => false,
+        (None, _) => frame.id_str() == key,
+    };
     if (&*tag)
         .into_iter()
-        .any(|frame| frame.id_str() == key && frame.flags().read_only)
+        .any(|frame| stores(frame) && frame.flags().read_only)
     {
         return Err(Error::invalid(field, "Read-only ID3 frame"));
     }
@@ -560,19 +843,41 @@ fn replace_id3(
         }
         return Ok(());
     }
-    let id = FrameId::Valid(key.into());
+    if let Some(description) = description {
+        while tag.remove_user_text(description).is_some() {}
+        if !values.is_empty() {
+            tag.insert(Frame::UserText(ExtendedTextFrame::new(
+                encoding,
+                description.to_owned(),
+                values.join("\0"),
+            )));
+        }
+        return Ok(());
+    }
+    let id = FrameId::Valid(key.to_owned().into());
     drop(tag.remove(&id));
-    if field == Date {
-        drop(tag.remove(&FrameId::Valid("TYER".into())));
+    // The year frames of ID3v2.3 also turn up in ID3v2.4 tags.
+    let year = match field {
+        Date => Some("TYER"),
+        OriginalDate => Some("TORY"),
+        _ => None,
+    };
+    if let Some(year) = year {
+        drop(tag.remove(&FrameId::Valid(year.into())));
     }
     if values.is_empty() {
         return Ok(());
     }
-    let frame = if field == Date {
+    let frame = if year.is_some() {
         let [value] = values else {
             return Err(Error::invalid(field, "Supply one date"));
         };
-        let timestamp = id3_date(value, v3).map_err(|reason| Error::invalid(field, reason))?;
+        let timestamp = if field == Date {
+            id3_date(value, v3)
+        } else {
+            original_date(value, v3)
+        }
+        .map_err(|reason| Error::invalid(field, reason))?;
         Frame::Timestamp(TimestampFrame::new(id, encoding, timestamp))
     } else {
         Frame::Text(TextInformationFrame::new(id, encoding, values.join("\0")))
@@ -581,29 +886,28 @@ fn replace_id3(
     Ok(())
 }
 
-fn mp4_values(tag: &Ilst, field: Field, key: [u8; 4]) -> Vec<String> {
-    let number = match field {
-        TrackNumber => tag.track(),
-        TrackTotal => tag.track_total(),
-        DiscNumber => tag.disk(),
-        DiscTotal => tag.disk_total(),
-        _ => {
-            return tag
-                .get(&AtomIdent::Fourcc(key))
-                .into_iter()
-                .flat_map(Atom::data)
-                .filter_map(|data| match data {
-                    AtomData::UTF8(s) | AtomData::UTF16(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .collect();
-        }
-    };
-    number
-        .filter(|n| *n != 0)
-        .map(|n| n.to_string())
-        .into_iter()
-        .collect()
+/// The key of an atom: its four characters, with bytes above ASCII as Latin-1 so that `0xA9`
+/// reads as `©`, or `----:mean:name`.
+fn mp4_key(ident: &AtomIdent<'_>) -> String {
+    match ident {
+        AtomIdent::Fourcc(bytes) => bytes.iter().map(|&byte| char::from(byte)).collect(),
+        AtomIdent::Freeform { mean, name } => format!("----:{mean}:{name}"),
+    }
+}
+
+fn mp4_ident(key: &str) -> Option<AtomIdent<'static>> {
+    if let Some(rest) = key.strip_prefix("----:") {
+        let (mean, name) = rest.split_once(':')?;
+        return Some(AtomIdent::Freeform {
+            mean: mean.to_owned().into(),
+            name: name.to_owned().into(),
+        });
+    }
+    let bytes: Vec<u8> = key
+        .chars()
+        .map(|c| u8::try_from(u32::from(c)).ok())
+        .collect::<Option<_>>()?;
+    Some(AtomIdent::Fourcc(bytes.try_into().ok()?))
 }
 
 fn mp4_number(value: &str) -> std::result::Result<u32, &'static str> {
@@ -616,8 +920,16 @@ fn mp4_number(value: &str) -> std::result::Result<u32, &'static str> {
         .map_err(|_| "Use an integer from 1 to 65535")
 }
 
-fn replace_mp4(tag: &mut Ilst, field: Field, key: [u8; 4], values: &[String]) -> Result<()> {
-    let id = AtomIdent::Fourcc(key);
+/// The tempo atom holds a 16-bit integer.
+fn mp4_bpm(value: &str) -> std::result::Result<i16, &'static str> {
+    let bpm = value.parse::<i16>().ok().filter(|bpm| *bpm > 0);
+    // The file must read back as typed, so no other spelling of the number will do.
+    bpm.filter(|bpm| bpm.to_string() == value)
+        .ok_or("M4A stores BPM as a whole number from 1 to 32767")
+}
+
+fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Result<()> {
+    let id = mp4_ident(key).ok_or(Error::UnsupportedField(field))?;
     if pair(field).is_some() {
         let value = single(field, values)?;
         let n = value
@@ -643,13 +955,26 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: [u8; 4], values: &[String]) ->
         {
             drop(tag.remove(&id));
         }
+        return Ok(());
+    }
+    let data = if field == Bpm {
+        let bpm = single(field, values)?
+            .map(|value| mp4_bpm(value).map_err(|reason| Error::invalid(field, reason)))
+            .transpose()?;
+        // Two bytes, as other taggers write the atom. Lofty's own integer type would use one
+        // for a small value.
+        bpm.map(|bpm| AtomData::Unknown {
+            code: DataType::BeSignedInteger,
+            data: bpm.to_be_bytes().to_vec(),
+        })
+        .into_iter()
+        .collect()
     } else {
-        drop(tag.remove(&id));
-        if let Some(atom) =
-            Atom::from_collection(id, values.iter().cloned().map(AtomData::UTF8).collect())
-        {
-            tag.insert(atom);
-        }
+        values.iter().cloned().map(AtomData::UTF8).collect()
+    };
+    drop(tag.remove(&id));
+    if let Some(atom) = Atom::from_collection(id, data) {
+        tag.insert(atom);
     }
     Ok(())
 }

@@ -99,10 +99,16 @@ pub trait Source: Any {
         true
     }
 
-    /// Whether the fields are the file columns of [`crate::folder::COLUMNS`] in that order, so a
-    /// column layout saved by their keys applies.
-    fn file_columns(&self) -> bool {
-        false
+    /// The stable key of a valid field in saved column settings, independent of its title and
+    /// position. A source gives every field a key or none. Without keys its column layout is
+    /// not saved.
+    fn field_key(&self, _field: FieldId) -> Option<Cow<'_, str>> {
+        None
+    }
+
+    /// Whether a valid field has a column until the user chooses otherwise.
+    fn shown_by_default(&self, _field: FieldId) -> bool {
+        true
     }
 }
 
@@ -149,13 +155,20 @@ pub struct Grid {
 type Command = Vec<(CellId, Option<Rc<str>>)>;
 
 impl Grid {
-    /// Show every record and field of a source in its original order.
+    /// Show every record of a source in its original order, with a column for each field the
+    /// source [shows by default](Source::shown_by_default).
     #[must_use]
     pub fn new(source: Box<dyn Source>) -> Self {
-        let columns: Vec<_> = (0..source.fields()).map(FieldId).collect();
+        let column_order: Vec<_> = (0..source.fields()).map(FieldId).collect();
+        let mut columns: Vec<_> = column_order
+            .iter()
+            .copied()
+            .filter(|&field| source.shown_by_default(field))
+            .collect();
+        columns.extend(column_order.first().filter(|_| columns.is_empty()));
         let mut grid = Self {
             source,
-            column_order: columns.clone(),
+            column_order,
             columns,
             order: Order::default(),
             sort: Vec::new(),
@@ -360,10 +373,22 @@ impl Grid {
         self.source.editable(cell)
     }
 
-    /// Whether the source shows the file columns of [`crate::folder::COLUMNS`].
+    /// Whether the source's fields have keys, so that the column layout can be saved.
     #[must_use]
-    pub fn file_columns(&self) -> bool {
-        self.source.file_columns()
+    pub fn has_field_keys(&self) -> bool {
+        self.source.fields() > 0 && self.source.field_key(FieldId(0)).is_some()
+    }
+
+    /// The stable key of a valid field in saved column settings, if the source has keys.
+    #[must_use]
+    pub fn field_key(&self, field: FieldId) -> Option<Cow<'_, str>> {
+        self.source.field_key(field)
+    }
+
+    /// The number of fields of the source, shown or hidden.
+    #[must_use]
+    pub fn fields(&self) -> usize {
+        self.source.fields()
     }
 
     /// Whether this field is read-only for all records.
@@ -598,9 +623,21 @@ impl Grid {
     }
 
     /// Apply a layout and start a fresh selection at the focused cell or its neighbour.
-    /// Omitted fields are appended, visible, in source order.
+    /// Omitted fields are appended in source order, shown or hidden as the source's default.
     pub fn set_column_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
-        let focused = self.cursor().map(|cursor| (cursor, self.cell(cursor)));
+        let focused = self
+            .cursor()
+            .map(|cursor| (cursor, Some(self.cell(cursor))));
+        self.arrange_columns(layout, focused);
+    }
+
+    /// Apply a layout. `focused` is the cursor before the change and its cell, if the cell's
+    /// field still exists.
+    fn arrange_columns(
+        &mut self,
+        layout: impl IntoIterator<Item = (FieldId, bool)>,
+        focused: Option<(Position, Option<CellId>)>,
+    ) {
         let mut order = Vec::new();
         let mut visible = Vec::new();
         for (field, shown) in layout {
@@ -614,7 +651,9 @@ impl Grid {
         for field in (0..self.source.fields()).map(FieldId) {
             if !order.contains(&field) {
                 order.push(field);
-                visible.push(field);
+                if self.source.shown_by_default(field) {
+                    visible.push(field);
+                }
             }
         }
         if visible.is_empty()
@@ -624,17 +663,82 @@ impl Grid {
         }
         self.columns = visible;
         self.column_order = order;
-        if self.rows.is_some() {
-            self.refocus_row(focused.map(|(_, cell)| cell));
+        let Some((cursor, cell)) = focused else {
+            // An empty row selection still remembers a column, which may be gone.
+            if let Some(rows) = &mut self.rows {
+                rows.set_column(0);
+            }
             return;
+        };
+        let last = self.columns.len().saturating_sub(1);
+        let column = cell
+            .and_then(|cell| self.position(cell))
+            .map_or(cursor.column.min(last), |position| position.column);
+        if let Some(rows) = &mut self.rows {
+            rows.set_column(column);
+        } else {
+            self.select(Position { column, ..cursor }, Select::Replace);
         }
-        if let Some((cursor, cell)) = focused {
-            let position = self.position(cell).unwrap_or(Position {
-                column: cursor.column.min(self.columns.len().saturating_sub(1)),
-                ..cursor
-            });
-            self.select(position, Select::Replace);
+    }
+
+    /// Change which fields the source has, if it has type `T`, and return the closure's result.
+    ///
+    /// The closure also returns where each previous field is now, or `None` for a field that
+    /// is gone. Columns, the sort, pending edits and their undo steps follow their fields, and
+    /// those of a removed field are dropped. New fields go after the others in the column
+    /// order, shown or hidden as the source's default. Original values may change, so a sort
+    /// becomes stale. A cell selection starts afresh at the focused cell.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the closure changes the number of records, or its mapping does not cover the
+    /// previous fields or names a field the source lacks.
+    pub fn reshape_source<T: Source, R>(
+        &mut self,
+        update: impl FnOnce(&mut T) -> (Vec<Option<FieldId>>, R),
+    ) -> Option<R> {
+        let (records, fields) = (self.source.records(), self.source.fields());
+        let focused = self.cursor().map(|cursor| (cursor, self.cell(cursor)));
+        let source: &mut dyn Any = self.source.as_mut();
+        let (mapping, result) = update(source.downcast_mut()?);
+        let now = self.source.fields();
+        assert!(
+            records == self.source.records()
+                && mapping.len() == fields
+                && mapping.iter().flatten().all(|field| field.0 < now),
+            "a reshaped source keeps its records and maps its previous fields"
+        );
+        let moved = |cell: CellId| {
+            let field = mapping[cell.field.0]?;
+            Some(CellId { field, ..cell })
+        };
+        self.edits.retain_map(moved);
+        for history in [&mut self.undo, &mut self.redo] {
+            for command in history.iter_mut() {
+                *command = std::mem::take(command)
+                    .into_iter()
+                    .filter_map(|(cell, value)| Some((moved(cell)?, value)))
+                    .collect();
+            }
+            history.retain(|command| !command.is_empty());
         }
+        self.settled = self.settled.iter().copied().filter_map(moved).collect();
+        self.sort.retain_mut(|key| {
+            mapping[key.field.0].is_some_and(|field| {
+                key.field = field;
+                true
+            })
+        });
+        let layout: Vec<_> = self
+            .column_order
+            .iter()
+            .filter_map(|&field| Some((mapping[field.0]?, self.columns.contains(&field))))
+            .collect();
+        // The columns must name current fields before anything looks a cell up.
+        self.columns.clear();
+        self.arrange_columns(layout, focused.map(|(cursor, cell)| (cursor, moved(cell))));
+        self.stale = true;
+        Some(result)
     }
 
     /// Show or hide a field, keeping its position in the full order.
