@@ -4,6 +4,7 @@ use std::{
     ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use crate::natural::Natural;
@@ -33,9 +34,41 @@ pub struct Scan {
 ///
 /// Returns an error if the folder itself cannot be read.
 pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
+    // Nothing cancels this scan, so it always has a result.
+    walk(root, subfolders, &[], || false).map(Option::unwrap_or_default)
+}
+
+/// List audio files as [`scan`] does, until `stop` is set. A cancelled scan returns `None`,
+/// after the folder it was reading.
+///
+/// The subfolders in `skip`, given relative to `root`, are not entered. A scan of a whole file
+/// system uses it to pass by places that hold no user files.
+///
+/// # Errors
+///
+/// Returns an error if the folder itself cannot be read.
+pub fn scan_until(
+    root: &Path,
+    subfolders: bool,
+    skip: &[&Path],
+    stop: &AtomicBool,
+) -> io::Result<Option<Scan>> {
+    walk(root, subfolders, skip, || stop.load(Ordering::Relaxed))
+}
+
+/// Scan until `stopped`, which is asked before each folder is read, says so.
+pub(super) fn walk(
+    root: &Path,
+    subfolders: bool,
+    skip: &[&Path],
+    mut stopped: impl FnMut() -> bool,
+) -> io::Result<Option<Scan>> {
     let mut found = Scan::default();
     let mut pending = vec![PathBuf::new()];
     while let Some(folder) = pending.pop() {
+        if stopped() {
+            return Ok(None);
+        }
         let entries = match fs::read_dir(root.join(&folder)) {
             Ok(entries) => entries,
             Err(error) if folder.as_os_str().is_empty() => return Err(error),
@@ -75,7 +108,9 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
                 Err(error) => Err(error),
             };
             match kind {
-                Ok(Kind::Folder) if subfolders && !trash => pending.push(path),
+                Ok(Kind::Folder) if subfolders && !trash && !skip.contains(&path.as_path()) => {
+                    pending.push(path);
+                }
                 Ok(Kind::File) if audio => found.files.push(path),
                 Ok(_) => {}
                 Err(error) => found.errors.push((path, error)),
@@ -84,7 +119,7 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
     }
     found.files.sort_by_cached_key(|path| path_key(path));
     found.errors.sort_by_cached_key(|(path, _)| path_key(path));
-    Ok(found)
+    Ok(Some(found))
 }
 
 enum Kind {

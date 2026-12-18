@@ -139,6 +139,51 @@ fn scanning_reports_unreadable_subfolders_and_continues() {
     assert!(scan(&root.join("Missing"), true).is_err());
 }
 
+#[test]
+fn a_cancelled_scan_stops_before_the_next_folder() {
+    use std::sync::atomic::AtomicBool;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for path in ["a.mp3", "One/b.mp3", "One/Two/c.mp3", "One/Two/Three/d.mp3"] {
+        touch(root, path);
+    }
+    let stop = AtomicBool::new(true);
+    assert!(scan_until(root, true, &[], &stop).unwrap().is_none());
+    let stop = AtomicBool::new(false);
+    let found = scan_until(root, true, &[], &stop).unwrap().unwrap();
+    assert_eq!(found.files.len(), 4);
+
+    // Stopped while the second of four folders is read, the scan reads no third one.
+    let mut asked = 0;
+    let scan = super::scan::walk(root, true, &[], || {
+        asked += 1;
+        asked == 3
+    });
+    assert!(scan.unwrap().is_none());
+    assert_eq!(asked, 3);
+    // A scan that fails at its own folder reports that, cancelled or not.
+    assert!(scan_until(&root.join("missing"), true, &[], &stop).is_err());
+}
+
+#[test]
+fn a_scan_passes_by_the_folders_it_is_told_to_skip() {
+    use std::sync::atomic::AtomicBool;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for path in ["proc/a.mp3", "home/proc/b.mp3", "home/c.mp3", "dev.mp3"] {
+        touch(root, path);
+    }
+    let skip = [Path::new("proc"), Path::new("dev.mp3")];
+    let found = scan_until(root, true, &skip, &AtomicBool::new(false)).unwrap();
+    assert_eq!(
+        found.unwrap().files,
+        paths(&["dev.mp3", "home/c.mp3", "home/proc/b.mp3"]),
+        "only folders are skipped, and only at the given paths"
+    );
+}
+
 fn metadata(fields: Fields) -> Metadata {
     tagged(TagKind::Vorbis, fields)
 }
