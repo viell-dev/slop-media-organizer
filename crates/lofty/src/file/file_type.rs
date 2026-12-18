@@ -101,12 +101,12 @@ impl FileType {
 
 	/// Returns the file type's "primary" [`TagType`], or the one most likely to be used in the target format
 	///
-	/// | [`FileType`]                              | [`TagType`]      |
-	/// |-------------------------------------------|------------------|
-	/// | `Aiff`, `Mpeg`, `Wav` | `Id3v2`          |
-	/// | `Ape`, `WavPack`                  | `Ape`            |
-	/// | `Flac`, `Opus`, `Vorbis`         | `VorbisComments` |
-	/// | `Mp4`                                     | `Mp4Ilst`        |
+	/// | [`FileType`]             | [`TagType`]      |
+	/// |--------------------------|------------------|
+	/// | `Aiff`, `Mpeg`, `Wav`    | `Id3v2`          |
+	/// | `Ape`, `WavPack`         | `Ape`            |
+	/// | `Flac`, `Opus`, `Vorbis` | `VorbisComments` |
+	/// | `Mp4`                    | `Mp4Ilst`        |
 	///
 	/// # Panics
 	///
