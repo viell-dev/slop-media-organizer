@@ -793,7 +793,13 @@ fn files_show_index_states_and_values() {
         false,
     )));
     assert_eq!((added, files.records()), (Some(RecordId(6)), 7));
-    assert_eq!(files.push(Rc::new(unknown)), None);
+    assert_eq!(files.push(Rc::new(unknown.clone())), None);
+    files.add_root(&Root {
+        id: RootId(9),
+        path: "/new".into(),
+    });
+    assert_eq!(files.push(Rc::new(unknown)), Some(RecordId(7)));
+    assert_eq!(files.path(RecordId(7)), Path::new("/new/a.flac"));
 }
 
 #[test]
