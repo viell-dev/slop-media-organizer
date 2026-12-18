@@ -1,8 +1,8 @@
 //! Reconcile scans with the index and read changed files in batches.
 
 use std::{
-    collections::HashSet,
-    io,
+    collections::{HashMap, HashSet, hash_map},
+    fs, io,
     num::NonZeroUsize,
     path::PathBuf,
     sync::{
@@ -42,6 +42,8 @@ pub enum Event {
     Listed(Listing),
     /// The results of these reads have been committed.
     Read(Vec<(FileId, Stamp, Content)>),
+    /// These files have been marked missing by [`reread`].
+    Missing(Vec<FileId>),
     /// The root could not be scanned. Its index was left intact.
     RootFailed {
         /// Folder that could not be scanned.
@@ -105,9 +107,12 @@ pub fn refresh(
 /// Read files again after they may have changed, such as after an editor saved them, and commit
 /// the results.
 ///
-/// Reads arrive as [`Event::Read`] batches, as in [`refresh`]. Files that no longer exist are
-/// marked missing and returned. A file whose status cannot be checked for another reason is left
-/// as it was. Cancelling works as in [`refresh`].
+/// Files that no longer exist are marked missing and reported in one [`Event::Missing`] event.
+/// Reads then arrive as [`Event::Read`] batches, as in [`refresh`]. Each event follows the commit
+/// of its changes. As in a refresh, files in a library folder that cannot be read, such as one on
+/// a disconnected drive, are left as they were and the folder is reported as
+/// [`Event::RootFailed`]. A file whose status cannot be checked for another reason is left as it
+/// was too. Cancelling works as in [`refresh`].
 ///
 /// # Errors
 /// Returns an error if SQLite cannot update the index.
@@ -117,20 +122,50 @@ pub fn reread(
     threads: NonZeroUsize,
     stop: &AtomicBool,
     mut emit: impl FnMut(Event) -> bool,
-) -> Result<Vec<FileId>> {
+) -> Result<()> {
+    let roots = store.roots()?;
+    // Whether each library folder can be read, checked once a file in it has gone.
+    let mut available = HashMap::new();
     let mut missing = Vec::new();
     let mut reads = Vec::new();
     for (id, path) in files {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         match Stamp::of(&path) {
             Ok(stamp) => reads.push((path, id, stamp)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => missing.push(id),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let Some(root) = roots.iter().find(|root| path.starts_with(&root.path)) else {
+                    continue;
+                };
+                if let hash_map::Entry::Vacant(slot) = available.entry(root.id) {
+                    let result = fs::read_dir(&root.path);
+                    slot.insert(result.is_ok());
+                    if let Err(error) = result
+                        && !emit(Event::RootFailed {
+                            root: root.id,
+                            error: error.to_string(),
+                        })
+                    {
+                        return Ok(());
+                    }
+                }
+                if available[&root.id] {
+                    missing.push(id);
+                }
+            }
             Err(_) => {}
         }
     }
-    let updates: Vec<_> = missing.iter().copied().map(Update::Missing).collect();
-    store.apply(&updates)?;
+    if !missing.is_empty() {
+        let updates: Vec<_> = missing.iter().copied().map(Update::Missing).collect();
+        store.apply(&updates)?;
+        if !emit(Event::Missing(missing)) {
+            return Ok(());
+        }
+    }
     read_files(store, reads, threads, stop, &mut emit)?;
-    Ok(missing)
+    Ok(())
 }
 
 type ToRead = (PathBuf, FileId, Stamp);

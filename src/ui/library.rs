@@ -32,6 +32,7 @@ use self::{
     worker::{Job, Message},
 };
 use super::{
+    MAX_ROWS,
     canvas::{Canvas, MENUS},
     editor::{self, APP_NAME, UndoHistory, count},
 };
@@ -62,14 +63,28 @@ impl Paths {
     }
 }
 
-/// Build the library window. A `folder` from the command line is shown once the index has
-/// opened, and added to the library first if no library folder contains it.
-pub(super) fn window(
-    app: &gtk::Application,
-    paths: &Paths,
-    folder: Option<PathBuf>,
-) -> gtk::ApplicationWindow {
-    build(app, paths, folder).0
+/// The application's library window. There is at most one, as it owns the library index.
+#[derive(Default)]
+pub(super) struct Instance(RefCell<std::rc::Weak<Library>>);
+
+impl Instance {
+    /// Present the library window, building it on first use, and show `folder` in it. The
+    /// folder is added to the library first if no library folder contains it.
+    pub(super) fn present(&self, app: &gtk::Application, paths: &Paths, folder: Option<PathBuf>) {
+        let library = self.0.borrow().upgrade();
+        if let Some(library) = library
+            && let Some(window) = library.window.upgrade()
+        {
+            window.present();
+            if let Some(folder) = folder {
+                library.show_folder(folder);
+            }
+            return;
+        }
+        let (window, library) = build(app, paths, folder);
+        *self.0.borrow_mut() = Rc::downgrade(&library);
+        window.present();
+    }
 }
 
 fn build(
@@ -100,6 +115,8 @@ fn build(
     let weak = Rc::downgrade(&library);
     library.navigation.connect_changed(move || {
         if let Some(library) = weak.upgrade() {
+            // The user's own choice replaces a folder still waiting to be shown.
+            library.state.borrow_mut().requested = None;
             library.show_scope();
         }
     });
@@ -168,8 +185,13 @@ struct State {
     /// Every indexed file, in index order followed by files found since.
     entries: Vec<Rc<Entry>>,
     positions: HashMap<FileId, usize>,
-    /// A folder to show once the index has opened.
+    /// A folder to show once the index has opened and has found it, until the user navigates or
+    /// opens the editor.
     requested: Option<PathBuf>,
+    /// The number of files in the chosen scope when it has more than the list can show.
+    hidden: Option<usize>,
+    /// The most files the list shows, [`MAX_ROWS`] outside tests.
+    max_rows: usize,
     /// Files to read and read in the current run of refreshes.
     to_read: usize,
     read: usize,
@@ -183,6 +205,8 @@ enum Pending {
     Open,
     Refresh,
     Remove,
+    /// Reading the files of a closed editor again.
+    Reread,
 }
 
 impl Library {
@@ -205,6 +229,7 @@ impl Library {
         let state = State {
             jobs: Some(jobs),
             pending: VecDeque::from([(Pending::Open, Arc::default())]),
+            max_rows: usize::try_from(MAX_ROWS).expect("the row limit fits usize"),
             ..State::default()
         };
         Rc::new(Self {
@@ -466,13 +491,9 @@ impl Library {
             }
             Message::Event(event) => self.apply(event),
             Message::Added(root) => {
-                let target = Target::Folder {
-                    root: root.id,
-                    path: PathBuf::new(),
-                };
                 self.state.borrow_mut().roots.push(root);
                 self.show_folders();
-                self.navigation.select(&target);
+                self.show_requested();
             }
             Message::Removed(root) => {
                 {
@@ -481,15 +502,9 @@ impl Library {
                     state.entries.retain(|entry| entry.root != root);
                     state.index_positions();
                 }
-                if self.show_folders() {
-                    self.show_scope();
-                }
-            }
-            Message::Reread(missing) => {
-                let changed = self.state.borrow_mut().set_missing(&missing, true);
-                self.update_rows(changed, Vec::new());
-                // The edited rows move to where their new values sort.
-                self.canvas.with_grid(Grid::resort);
+                self.show_folders();
+                // Any scope may have listed the forgotten files, so list it again.
+                self.show_scope();
             }
             Message::Failed { adding, error } => {
                 self.state.borrow_mut().notes.push(error.clone());
@@ -503,7 +518,20 @@ impl Library {
                 }
             }
             Message::Done => {
-                self.state.borrow_mut().pending.pop_front();
+                let (finished, idle) = {
+                    let mut state = self.state.borrow_mut();
+                    let finished = state.pending.pop_front().map(|(kind, _)| kind);
+                    (finished, state.pending.is_empty())
+                };
+                if finished == Some(Pending::Reread) {
+                    // The edited rows move to where their new values sort, even after a failure
+                    // part of the way.
+                    self.canvas.with_grid(Grid::resort);
+                }
+                if idle {
+                    // A requested folder that nothing found stays at its library folder.
+                    self.state.borrow_mut().requested = None;
+                }
             }
         }
     }
@@ -533,14 +561,24 @@ impl Library {
                 };
                 let grew = !added.is_empty();
                 self.update_rows(changed, added);
-                if grew && self.show_folders() {
-                    self.show_scope();
+                if grew {
+                    if self.show_folders() {
+                        self.show_scope();
+                    }
+                    self.show_requested();
                 }
+            }
+            Event::Missing(missing) => {
+                let changed = self.state.borrow_mut().set_missing(&missing, true);
+                self.update_rows(changed, Vec::new());
             }
             Event::Read(batch) => {
                 let changed = {
                     let mut state = self.state.borrow_mut();
-                    state.read += batch.len();
+                    // Reading the files of a closed editor is not part of a refresh's progress.
+                    if matches!(state.pending.front(), Some((Pending::Refresh, _))) {
+                        state.read += batch.len();
+                    }
                     batch
                         .into_iter()
                         .filter_map(|(id, stamp, content)| {
@@ -569,15 +607,31 @@ impl Library {
             return;
         }
         let scope = self.navigation.scope();
+        let added: Vec<_> = added
+            .into_iter()
+            .filter(|entry| scope.contains(entry))
+            .collect();
+        let (hidden, max_rows) = {
+            let state = self.state.borrow();
+            (state.hidden, state.max_rows)
+        };
+        if let Some(hidden) = hidden {
+            self.state.borrow_mut().hidden = Some(hidden + added.len());
+            self.update_summary();
+            return;
+        }
+        let rows = self.canvas.read_grid(Grid::rows) as usize;
+        if rows + added.len() > max_rows {
+            self.show_scope();
+            return;
+        }
         self.canvas.with_grid(|grid| {
             grid.extend_source(|files: &mut Files| {
                 for entry in changed {
                     files.replace(entry);
                 }
                 for entry in added {
-                    if scope.contains(&entry) {
-                        files.push(entry);
-                    }
+                    files.push(entry);
                 }
             });
         });
@@ -602,9 +656,22 @@ impl Library {
             (selected, grid.cursor_record().map(id))
         });
         let files = {
-            let state = self.state.borrow();
-            let shown = state.entries.iter().filter(|entry| scope.contains(entry));
-            Files::new(&state.roots, shown.cloned())
+            let mut state = self.state.borrow_mut();
+            let shown: Vec<_> = state
+                .entries
+                .iter()
+                .filter(|entry| scope.contains(entry))
+                .cloned()
+                .collect();
+            // A scope too large for the list shows nothing rather than part of it, so that no
+            // command can act on files the user cannot see.
+            state.hidden = (shown.len() > state.max_rows).then_some(shown.len());
+            let shown = if state.hidden.is_some() {
+                Vec::new()
+            } else {
+                shown
+            };
+            Files::new(&state.roots, shown)
         };
         let records: Vec<_> = selected.iter().filter_map(|id| files.record(*id)).collect();
         let cursor = cursor.and_then(|id| files.record(id));
@@ -616,22 +683,45 @@ impl Library {
     }
 
     /// Show a folder, adding it to the library first if no library folder contains it.
+    ///
+    /// A folder the index does not list yet, such as one created since the last refresh, is shown
+    /// once a refresh finds it. Until then its library folder is shown. A folder requested while
+    /// the index opens or the editor is open waits for them.
     fn show_folder(self: &Rc<Self>, folder: PathBuf) {
-        let found = self.state.borrow().roots.iter().find_map(|root| {
-            let path = folder.strip_prefix(&root.path).ok()?;
-            Some((root.id, path.to_owned()))
+        if !self.state.borrow().ready || self.editor().is_some() {
+            self.state.borrow_mut().requested = Some(folder);
+            return;
+        }
+        let found = self.state.borrow().locate(&folder);
+        let Some((root, path)) = found else {
+            self.state.borrow_mut().requested = Some(folder.clone());
+            self.send(Job::Add(folder), Pending::Refresh);
+            return;
+        };
+        if self.navigation.select(&Target::Folder { root, path }) {
+            return;
+        }
+        self.navigation.select(&Target::Folder {
+            root,
+            path: PathBuf::new(),
         });
-        match found {
-            Some((root, path)) => {
-                let target = Target::Folder { root, path };
-                if !self.navigation.select(&target) {
-                    self.navigation.select(&Target::Folder {
-                        root,
-                        path: PathBuf::new(),
-                    });
-                }
-            }
-            None => self.send(Job::Add(folder), Pending::Refresh),
+        // Selecting the library folder ended any earlier request, so this one starts now.
+        self.state.borrow_mut().requested = Some(folder);
+        self.send(Job::Refresh(Some(root)), Pending::Refresh);
+    }
+
+    /// Show the requested folder if the navigation tree lists it by now.
+    fn show_requested(&self) {
+        let Some(folder) = self.state.borrow().requested.clone() else {
+            return;
+        };
+        let found = self.state.borrow().locate(&folder);
+        let Some((root, path)) = found else {
+            return;
+        };
+        let target = Target::Folder { root, path };
+        if self.navigation.target() == target || self.navigation.select(&target) {
+            self.state.borrow_mut().requested = None;
         }
     }
 
@@ -697,7 +787,7 @@ impl Library {
     }
 
     fn edit_selection(self: &Rc<Self>) {
-        let files = self.canvas.read_grid(|grid| {
+        let files: Vec<_> = self.canvas.read_grid(|grid| {
             let Some(files) = grid.source::<Files>() else {
                 return Vec::new();
             };
@@ -706,29 +796,33 @@ impl Library {
                 .map(|record| (files.entry(record).id, files.path(record)))
                 .collect()
         });
-        self.open_editor(files);
+        let paths = files.iter().map(|(_, path)| path.clone()).collect();
+        self.open_editor(paths, files);
     }
 
     /// Open the editor on the files of the last save, so it can be undone after the editor that
-    /// made it has closed.
+    /// made it has closed. Files the library no longer lists open too, as undoing their save
+    /// needs no index.
     fn edit_last_save(self: &Rc<Self>) {
         let paths = self.undo.paths();
         let ids = self.state.borrow().ids_by_path();
         let files = paths
-            .into_iter()
-            .filter_map(|path| Some((*ids.get(&path)?, path)))
+            .iter()
+            .filter_map(|path| Some((*ids.get(path)?, path.clone())))
             .collect();
-        self.open_editor(files);
+        self.open_editor(paths, files);
     }
 
-    fn open_editor(self: &Rc<Self>, files: Vec<(FileId, PathBuf)>) {
+    /// Open the editor on `paths`, and read the indexed `files` among them again once it closes.
+    fn open_editor(self: &Rc<Self>, paths: Vec<PathBuf>, files: Vec<(FileId, PathBuf)>) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        if files.is_empty() || self.editor().is_some() {
+        if paths.is_empty() || self.editor().is_some() {
             return;
         }
-        let paths = files.iter().map(|(_, path)| path.clone()).collect();
+        // A folder still waiting to be shown would change the list under the editor.
+        self.state.borrow_mut().requested = None;
         let library = Rc::downgrade(self);
         let editor = editor::open_dialog(
             window.upcast_ref(),
@@ -749,9 +843,16 @@ impl Library {
     /// index; discarded edits were never written.
     fn editor_closed(self: &Rc<Self>, files: Vec<(FileId, PathBuf)>) {
         self.state.borrow_mut().editor = None;
-        self.send(Job::Reread(files), Pending::Refresh);
+        if !files.is_empty() {
+            self.send(Job::Reread(files), Pending::Reread);
+        }
         self.update_actions();
         self.canvas.grab_focus();
+        // A folder asked for while the editor was open, such as from the command line.
+        let requested = self.state.borrow_mut().requested.take();
+        if let Some(folder) = requested {
+            self.show_folder(folder);
+        }
     }
 
     fn update_summary(&self) {
@@ -764,6 +865,12 @@ impl Library {
             "Opening the library…".to_owned()
         } else if state.roots.is_empty() {
             "Add a music folder to start your library".to_owned()
+        } else if let Some(hidden) = state.hidden {
+            format!(
+                "{name} has {}, more than the {} a list can show. Choose a folder with fewer.",
+                count(hidden, "file", "files"),
+                state.max_rows
+            )
         } else if selected == 0 {
             format!("{name} · {}", count(total, "file", "files"))
         } else {
@@ -779,10 +886,8 @@ impl Library {
 
     fn update_status(&self) {
         let state = self.state.borrow();
-        let refreshing = state
-            .pending
-            .iter()
-            .any(|(kind, _)| *kind == Pending::Refresh);
+        let has = |wanted| state.pending.iter().any(|(kind, _)| *kind == wanted);
+        let refreshing = has(Pending::Refresh);
         let mut text = if !state.ready && !state.pending.is_empty() {
             "Opening the library index".to_owned()
         } else if refreshing && state.to_read > 0 {
@@ -793,6 +898,8 @@ impl Library {
             )
         } else if refreshing {
             "Refreshing · Looking for files".to_owned()
+        } else if has(Pending::Reread) {
+            "Reading the edited files".to_owned()
         } else {
             state.counts()
         };
@@ -847,6 +954,14 @@ impl State {
             .iter()
             .find(|known| known.id == root)
             .map_or_else(String::new, |root| root.path.display().to_string())
+    }
+
+    /// Return the library folder containing `folder` and the folder's path within it.
+    fn locate(&self, folder: &Path) -> Option<(RootId, PathBuf)> {
+        self.roots.iter().find_map(|root| {
+            let path = folder.strip_prefix(&root.path).ok()?;
+            Some((root.id, path.to_owned()))
+        })
     }
 
     fn ids_by_path(&self) -> HashMap<PathBuf, FileId> {

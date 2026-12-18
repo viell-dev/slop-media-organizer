@@ -615,19 +615,29 @@ fn cell_menu(canvas: &Widget) {
     assert_eq!(selected, [(cell(2, 2), cell(2, 2))]);
     let menu = canvas.imp().context_menu.get().cloned().expect("cell menu");
     let model = menu.menu_model().unwrap();
-    let labels: Vec<_> = (0..model.n_items())
-        .filter_map(|item| {
-            model
-                .item_attribute_value(item, "label", None)?
-                .get::<String>()
-        })
+    let attribute = |item, name| {
+        model
+            .item_attribute_value(item, name, None)
+            .and_then(|value| value.get::<String>())
+            .unwrap()
+    };
+    let items: Vec<_> = (0..model.n_items())
+        .map(|item| (attribute(item, "label"), attribute(item, "action")))
         .collect();
-    assert_eq!(labels, ["Cut", "Copy", "Paste"]);
-    menu.popdown();
+    assert_eq!(
+        items,
+        [
+            ("Cut".into(), "grid.cut".into()),
+            ("Copy".into(), "grid.copy".into()),
+            ("Paste".into(), "grid.paste".into())
+        ]
+    );
 
     let before = canvas.with_grid(|grid| grid.text(cell(2, 2)).into_owned());
     assert_ne!(before, "");
-    canvas.activate_action("grid.cut", None).unwrap();
+    // The menu's own action name reaches the grid from where the menu sits.
+    menu.activate_action(&attribute(0, "action"), None).unwrap();
+    menu.popdown();
     assert!(canvas.with_grid(|grid| grid.text(cell(2, 2)).is_empty()));
     assert_eq!(
         canvas.imp().edit_status.upgrade().unwrap().text(),

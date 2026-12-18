@@ -17,8 +17,9 @@ use crate::ui::{
 };
 
 /// Index a folder, select files with the pointer and keyboard, sort and rearrange columns, edit
-/// the selection in the editor and return, undo after closing it, find missing files, restart,
-/// and remove the folder again.
+/// the selection in the editor and return, undo after closing it, find missing files, restart
+/// on a new folder, start again, add a folder under an open editor, remove the music folder and
+/// undo a save of a file it held.
 pub(in crate::ui) fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -68,16 +69,31 @@ pub(in crate::ui) fn round_trip() {
     undo_after_closing(&library);
     context_menu(&library);
     navigation(&library);
+    row_limit(&library);
     missing_files(&library, &music);
-
     window.close();
     wait_for(|| !window.is_visible());
-    let (window, library) = build(&app, &paths, None);
-    window.present();
-    wait_for(|| library.status.text() == "Library: 5 files · 1 could not be read");
-    wait_for(|| library.summary.text() == "All Music · 5 files");
+
+    // The reopened library shows a folder created since, once its refresh finds it.
+    let new = music.join("New/e.flac");
+    fs::create_dir(music.join("New")).unwrap();
+    fs::copy(&fixture, &new).unwrap();
+    let original = tags::read(&new).unwrap().fields.get(&Field::Title).cloned();
+    let instance = Instance::default();
+    instance.present(&app, &paths, Some(music.join("New")));
+    let library = instance.0.borrow().upgrade().unwrap();
+    wait_for(|| library.summary.text() == "New · 1 file");
+    wait_for(|| library.status.text() == "Library: 6 files · 1 could not be read");
+    // Starting again presents the same window, showing the folder asked for.
+    instance.present(&app, &paths, Some(music.join("Album")));
+    wait_for(|| library.summary.text() == "Album · 3 files");
     assert_eq!(title_of(&library, "a.flac"), "Charlie");
+    let window = library.window.upgrade().unwrap();
+    assert_eq!(app.windows(), [window.clone().upcast::<gtk::Window>()]);
+
+    queued_addition(&library, &dir.path().join("Empty"));
     remove_folder(&library, &music, &paths.database);
+    undo_after_removal(&library, &new, original.as_ref());
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -140,6 +156,18 @@ fn sort_and_move_columns(library: &Library) {
 /// Edit both selected files, save one and discard the other, and see the library take the
 /// saved value only.
 fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
+    let indexed = |name: &str| {
+        Store::open(database)
+            .unwrap()
+            .entries()
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.path.file_name() == Some(name.as_ref()))
+            .unwrap()
+    };
+    let control = music.join("Album/b.flac");
+    let control_bytes = fs::read(&control).unwrap();
+    let control_entry = indexed("b.flac");
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
     wait_for(|| view.status.text() == "2 files");
@@ -171,6 +199,13 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
     wait_for(|| !dialog.is_visible());
 
     wait_for(|| title_of(library, "a.flac") == "Zulu");
+    wait_for(|| library.state.borrow().pending.is_empty());
+    assert_eq!(
+        fs::read(&control).unwrap(),
+        control_bytes,
+        "the control stays"
+    );
+    assert_eq!(indexed("b.flac"), control_entry);
     assert_eq!(title_of(library, "c.flac"), "Bravo");
     assert_eq!(title_of(library, "b.flac"), "Alpha");
     assert_eq!(selected(library), ["c.flac", "a.flac"]);
@@ -217,13 +252,14 @@ fn undo_after_closing(library: &Library) {
 
 fn context_menu(library: &Library) {
     let canvas = &library.canvas;
-    let label = |menu: &gtk::PopoverMenu, item| {
+    let attribute = |menu: &gtk::PopoverMenu, item, name| {
         menu.menu_model()
             .unwrap()
-            .item_attribute_value(item, "label", None)
-            .and_then(|label| label.get::<String>())
+            .item_attribute_value(item, name, None)
+            .and_then(|value| value.get::<String>())
             .unwrap()
     };
+    let label = |menu: &gtk::PopoverMenu, item| attribute(menu, item, "label");
     let menu = input::right_click_row(canvas, row(library, "b.flac"));
     assert_eq!(
         selected(library),
@@ -231,9 +267,12 @@ fn context_menu(library: &Library) {
         "right-click selects an unselected row"
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
+    assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
     assert_eq!(label(&menu, 1), "Select All");
+    // The menu's own action names reach the window and the grid from where the menu sits.
+    menu.activate_action(&attribute(&menu, 1, "action"), None)
+        .unwrap();
     menu.popdown();
-    canvas.activate_action("grid.select-all", None).unwrap();
     let menu = input::right_click_row(canvas, row(library, "b.flac"));
     assert_eq!(
         selected(library).len(),
@@ -284,6 +323,82 @@ fn navigation(library: &Library) {
     );
 }
 
+/// A scope with more files than the list can show lists none of them and says why, so no command
+/// acts on files out of sight.
+fn row_limit(library: &Library) {
+    library.state.borrow_mut().max_rows = 4;
+    library.show_scope();
+    assert_eq!(
+        library.summary.text(),
+        "All Music has 5 files, more than the 4 a list can show. Choose a folder with fewer."
+    );
+    assert_eq!(library.canvas.read_grid(Grid::rows), 0);
+    assert!(!enabled(library, "edit-tags"));
+    let root = library.state.borrow().roots[0].id;
+    assert!(library.navigation.select(&Target::Folder {
+        root,
+        path: "Album".into(),
+    }));
+    wait_for(|| library.summary.text() == "Album · 3 files");
+    library.state.borrow_mut().max_rows = usize::try_from(MAX_ROWS).unwrap();
+    assert!(library.navigation.select(&Target::All));
+    wait_for(|| library.summary.text() == "All Music · 5 files");
+}
+
+/// A folder added before the editor opens joins the library without taking the list, and its
+/// selection, away from the editor.
+fn queued_addition(library: &Rc<Library>, empty: &Path) {
+    let root = library.state.borrow().roots[0].id;
+    assert!(library.navigation.select(&Target::Folder {
+        root,
+        path: "New".into(),
+    }));
+    wait_for(|| library.summary.text() == "New · 1 file");
+    input::click_row(&library.canvas, 0);
+    wait_for(|| library.summary.text() == "New · 1 of 1 file selected");
+    fs::create_dir(empty).unwrap();
+    library.show_folder(empty.to_owned());
+    activate(library, "edit-tags");
+    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
+    wait_for(|| view.status.text() == "1 file");
+    wait_for(|| library.state.borrow().pending.is_empty());
+    assert_eq!(
+        library.state.borrow().roots.len(),
+        2,
+        "the folder was added"
+    );
+    assert_eq!(library.summary.text(), "New · 1 of 1 file selected");
+
+    // A save to undo once the folder has left the library.
+    let title = CellId {
+        record: RecordId(0),
+        field: field(Column::Tag(Field::Title)),
+    };
+    view.canvas
+        .with_grid(|grid| assert!(grid.edit(title, "Echo")));
+    dialog.activate_action("batch.save", None).unwrap();
+    wait_for(|| view.status.text() == "Saved 1 of 1 · 0 failed");
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
+    wait_for(|| title_of(library, "e.flac") == "Echo");
+    assert_eq!(library.summary.text(), "New · 1 of 1 file selected");
+}
+
+/// Undo Last Save still reaches a file whose library folder has been removed.
+fn undo_after_removal(library: &Library, file: &Path, original: Option<&Vec<String>>) {
+    activate(library, "undo-last-save");
+    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
+    wait_for(|| view.status.text() == "1 file");
+    dialog.activate_action("batch.undo", None).unwrap();
+    wait_for(|| view.status.text() == "Restored 1 of 1 · 0 failed");
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
+    assert_eq!(
+        tags::read(file).unwrap().fields.get(&Field::Title),
+        original
+    );
+}
+
 /// A file that disappears stays listed as missing with its last values, and returns.
 fn missing_files(library: &Library, music: &Path) {
     let path = music.join("Other/d.flac");
@@ -301,8 +416,10 @@ fn missing_files(library: &Library, music: &Path) {
     assert_eq!(text(library, "d.flac", Column::Status), "");
 }
 
+/// Removing a folder forgets its files in every scope, including one chosen meanwhile.
 fn remove_folder(library: &Library, music: &Path, database: &Path) {
-    let root = Store::open(database).unwrap().roots().unwrap()[0].id;
+    let roots = Store::open(database).unwrap().roots().unwrap();
+    let root = roots.iter().find(|root| root.path == music).unwrap().id;
     assert!(library.navigation.select(&Target::Folder {
         root,
         path: PathBuf::new(),
@@ -310,8 +427,13 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
     assert!(enabled(library, "remove-folder"));
     activate(library, "remove-folder");
     respond("Remove from Library");
-    wait_for(|| library.summary.text() == "Add a music folder to start your library");
-    assert_eq!(Store::open(database).unwrap().roots().unwrap(), []);
+    assert!(library.navigation.select(&Target::All));
+    wait_for(|| library.state.borrow().roots.len() == 1);
+    assert_eq!(library.summary.text(), "All Music · 0 files");
+    assert_eq!(library.canvas.read_grid(Grid::rows), 0);
+    let left = Store::open(database).unwrap().roots().unwrap();
+    assert_eq!(left.len(), roots.len() - 1);
+    assert!(left.iter().all(|known| known.id != root));
     assert!(music.join("Album/a.flac").exists(), "files stay on disk");
 }
 

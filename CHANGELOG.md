@@ -30,7 +30,8 @@ uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The window opens on the library. A folder on the command line is added to it, or
-  shown if a library folder already contains it.
+  shown if a library folder already contains it. Starting the app again while it runs
+  brings its window forward instead of opening another.
 - The tag editor opens in its own window from the library, with its own column
   layout. **Open Folder** became **Add Folder…** in the library, and **Include
   Subfolders** moved to its navigation pane.

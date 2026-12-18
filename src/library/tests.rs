@@ -616,7 +616,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     tags::write(&control, &Fields::from([(Field::Title, title.clone())])).unwrap();
     fs::remove_file(&gone).unwrap();
     let mut events = Vec::new();
-    let missing = reread(
+    reread(
         &mut store,
         vec![(id("kept.flac"), kept.clone()), (id("gone.flac"), gone)],
         threads(),
@@ -627,10 +627,10 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
         },
     )
     .unwrap();
-    assert_eq!(missing, [id("gone.flac")]);
-    let [Event::Read(batch)] = &events[..] else {
-        panic!("expected one read batch, got {events:?}");
+    let [Event::Missing(missing), Event::Read(batch)] = &events[..] else {
+        panic!("expected the missing file, then one read batch, got {events:?}");
     };
+    assert_eq!(missing, &[id("gone.flac")]);
     assert_eq!(batch.len(), 1);
     assert_eq!(batch[0].0, id("kept.flac"));
 
@@ -646,6 +646,43 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     // A file that was not reread keeps its indexed values, even though it changed on disk.
     let original = entries.iter().find(|entry| entry.id == id("control.flac"));
     assert_eq!(Some(find("control.flac")), original);
+}
+
+#[test]
+fn reread_leaves_files_of_an_unreadable_library_folder_alone() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let file = music.join("song.flac");
+    fixture("tone.flac", &file);
+    let mut store = Store::open_in_memory().unwrap();
+    let root = store.add_root(&music).unwrap();
+    run_refresh(&mut store, std::slice::from_ref(&root));
+    let before = store.entries().unwrap();
+
+    // The whole folder goes away, as when its drive is disconnected.
+    fs::rename(&music, dir.path().join("Elsewhere")).unwrap();
+    let mut events = Vec::new();
+    reread(
+        &mut store,
+        vec![(before[0].id, file)],
+        threads(),
+        &AtomicBool::new(false),
+        |event| {
+            events.push(event);
+            true
+        },
+    )
+    .unwrap();
+    let [Event::RootFailed { root: failed, .. }] = &events[..] else {
+        panic!("expected only the folder failure, got {events:?}");
+    };
+    assert_eq!(*failed, root.id);
+    assert_eq!(
+        store.entries().unwrap(),
+        before,
+        "the file is not marked missing"
+    );
 }
 
 fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> Entry {
@@ -701,9 +738,17 @@ fn files_show_index_states_and_values() {
     ];
     let field = |column| FieldId(COLUMNS.iter().position(|&c| c == column).unwrap());
     let roots = [music.clone(), other.clone()];
-    let files = Files::new(&roots, entries.iter().cloned().map(Rc::new));
+    let unknown = entry(7, RootId(9), "a.flac", Content::Unread, false);
+    let files = Files::new(
+        &roots,
+        entries.iter().chain([&unknown]).cloned().map(Rc::new),
+    );
     let text = |record, column| files.text(RecordId(record), field(column)).into_owned();
-    assert_eq!(files.records(), 6);
+    assert_eq!(
+        files.records(),
+        6,
+        "a file of an unknown folder has no path"
+    );
     assert_eq!(text(0, Column::FileName), "01.flac");
     assert_eq!(text(0, Column::Folder), "Music/Artist/Album");
     assert_eq!(text(0, Column::Tag(Field::Artist)), "A; B\u{2400}C");
@@ -747,7 +792,8 @@ fn files_show_index_states_and_values() {
         Content::Unread,
         false,
     )));
-    assert_eq!((added, files.records()), (RecordId(6), 7));
+    assert_eq!((added, files.records()), (Some(RecordId(6)), 7));
+    assert_eq!(files.push(Rc::new(unknown)), None);
 }
 
 #[test]

@@ -58,7 +58,8 @@ pub struct Position {
 /// Original record values shown by a [`Grid`].
 ///
 /// Record IDs run from zero below [`records`](Self::records) and field IDs from zero below
-/// [`fields`](Self::fields). Both counts stay fixed while a grid shows the source.
+/// [`fields`](Self::fields). Both counts stay fixed while a grid shows the source, except that
+/// [`Grid::extend_source`] may add records at the end.
 pub trait Source: Any {
     /// Return the number of records.
     fn records(&self) -> u32;
@@ -660,7 +661,8 @@ impl Grid {
 
     /// Move a display column to another valid position.
     ///
-    /// Retain the focused field and start a fresh selection in the new display order.
+    /// Retain the focused field. A cell selection starts afresh in the new display order; a row
+    /// selection keeps its rows.
     ///
     /// # Panics
     ///

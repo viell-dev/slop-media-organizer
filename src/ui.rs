@@ -8,7 +8,7 @@ mod library;
 
 pub(crate) use canvas::MAX_ROWS;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
@@ -33,14 +33,48 @@ pub(crate) struct View {
     pub(crate) status: gtk::Label,
 }
 
-/// Build the main window.
-pub(crate) fn window(app: &gtk::Application, start: Start) -> gtk::ApplicationWindow {
+const APP_ID: &str = "io.github.viell_dev.SlopMediaOrganizer";
+
+/// The arguments are parsed before GTK starts, so it only sees the program name.
+const ARGS: [&str; 1] = ["slop-media-organizer"];
+
+/// Run the application until its windows close.
+pub(crate) fn run(start: Start) -> glib::ExitCode {
     let folder = match start {
-        Start::Synthetic(rows) => return synthetic(app, rows),
+        Start::Synthetic(rows) => {
+            let app = gtk::Application::builder()
+                .application_id(APP_ID)
+                .flags(gio::ApplicationFlags::NON_UNIQUE)
+                .build();
+            app.connect_activate(move |app| synthetic(app, rows).present());
+            return app.run_with_args(&ARGS);
+        }
         Start::Empty => None,
         Start::Folder(folder) => Some(folder),
     };
-    library::window(app, &library::Paths::user(), folder)
+    // One process per session owns the library. Starting another passes its folder to it.
+    let app = gtk::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
+    let instance = Rc::new(library::Instance::default());
+    app.connect_activate({
+        let instance = Rc::clone(&instance);
+        move |app| instance.present(app, &library::Paths::user(), None)
+    });
+    app.connect_open(move |app, files, _| {
+        let folder = files.first().and_then(gio::prelude::FileExt::path);
+        instance.present(app, &library::Paths::user(), folder);
+    });
+    if let Err(error) = app.register(gio::Cancellable::NONE) {
+        eprintln!("Could not start: {error}");
+        return glib::ExitCode::FAILURE;
+    }
+    if let Some(folder) = folder {
+        // Handled here or, when the library already runs, in that process.
+        app.open(&[gio::File::for_path(folder)], "");
+    }
+    app.run_with_args(&ARGS)
 }
 
 /// The grid editor on generated rows, without files.

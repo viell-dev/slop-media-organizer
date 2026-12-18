@@ -44,8 +44,6 @@ pub(super) struct Editor {
 
 #[derive(Default)]
 struct State {
-    /// Counts opened file lists, so files read for an earlier list are ignored.
-    generation: u64,
     saving: bool,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
@@ -121,7 +119,6 @@ impl Editor {
             return;
         }
         self.stop();
-        self.state.borrow_mut().generation += 1;
         let root = common_folder(&files);
         let relative = files
             .iter()

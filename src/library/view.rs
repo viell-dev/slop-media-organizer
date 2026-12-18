@@ -65,7 +65,8 @@ pub struct Files {
 }
 
 impl Files {
-    /// Show `entries` of the library folders `roots`.
+    /// Show `entries` of the library folders `roots`. Entries of other folders are left out, as
+    /// their paths are unknown.
     ///
     /// # Panics
     ///
@@ -102,24 +103,26 @@ impl Files {
     #[must_use]
     pub fn path(&self, record: RecordId) -> PathBuf {
         let entry = self.entry(record);
-        self.roots
-            .get(&entry.root)
-            .map_or_else(|| entry.path.clone(), |root| root.join(&entry.path))
+        self.roots[&entry.root].join(&entry.path)
     }
 
-    /// Add a file as the last record and return the record.
+    /// Add a file as the last record and return the record, or `None` without adding it when its
+    /// library folder is unknown.
     ///
     /// # Panics
     ///
     /// Panics if the file is already shown or there would be more records than fit in a `u32`.
-    pub fn push(&mut self, entry: Rc<Entry>) -> RecordId {
+    pub fn push(&mut self, entry: Rc<Entry>) -> Option<RecordId> {
+        if !self.roots.contains_key(&entry.root) {
+            return None;
+        }
         let record = RecordId(u32::try_from(self.entries.len()).expect("file count fits u32"));
         assert!(
             self.records.insert(entry.id, record).is_none(),
             "a file is shown once"
         );
         self.entries.push(entry);
-        record
+        Some(record)
     }
 
     /// Show the new state of a file, if it is shown, and return whether it is.

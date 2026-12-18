@@ -375,7 +375,13 @@ impl Canvas {
     }
 
     pub(in crate::ui) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
-        f(&mut self.grid_mut())
+        let rows = self.grid().borrow().rows();
+        let result = f(&mut self.grid_mut());
+        // A growing source changes the totals that assistive technologies announce.
+        if self.grid().borrow().rows() != rows {
+            self.update_grid_accessibility();
+        }
+        result
     }
 
     pub(in crate::ui) fn pending_edits(&self) -> usize {
