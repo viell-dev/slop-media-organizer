@@ -23,13 +23,8 @@ pub(super) fn open(
     // One problem file is the common case, and Enter then shows it.
     grid.select_records([RecordId(0)], Some(RecordId(0)));
     let canvas = Canvas::new(grid);
-    canvas.update_property(&[
-        Property::Label("Problem files"),
-        Property::Description(
-            "Files that are missing or could not be read, each with its folder and a short \
-             reason. Select files and choose Show in Library to select them in the library.",
-        ),
-    ]);
+    // The grid's own description, with its size and keys, stays.
+    canvas.update_property(&[Property::Label("Problem files")]);
     let list = gtk::ScrolledWindow::builder()
         .hexpand(true)
         .vexpand(true)
@@ -70,7 +65,6 @@ pub(super) fn open(
     controls.append(&show_button);
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
     layout.append(&list);
-    layout.append(&canvas.column_status());
     layout.append(&controls);
 
     let window = gtk::Window::builder()
