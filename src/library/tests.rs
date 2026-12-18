@@ -23,6 +23,7 @@ use crate::{
 };
 use std::rc::Rc;
 
+mod browse;
 mod live;
 mod search;
 

@@ -2,7 +2,8 @@
 //!
 //! Use a separate [Store] connection on each thread. [refresh] scans folders and
 //! reads audio files in the background, committing changes before delivering events. [Files]
-//! shows indexed files in a grid, and [folders] builds the folder tree for choosing a [Scope].
+//! shows indexed files in a grid, and [folders] and [values] list the folders and the artists,
+//! albums and other field values for choosing a [Scope].
 //! [`list_folder`] lists a folder that is not in the index, without a store. A [Query] searches
 //! the files of either.
 //!
@@ -24,12 +25,14 @@ use crate::{
     tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
 };
 
+mod browse;
 mod live;
 mod refresh;
 mod search;
 mod store;
 mod view;
 
+pub use browse::values;
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use refresh::{Event, Listing, refresh, reread};
 pub use search::{Query, Texts};
