@@ -58,7 +58,8 @@ pub enum Event {
     Finished,
 }
 
-/// Scan each root in order, committing listing changes and then metadata reads.
+/// Scan each root in order, committing listing changes and then metadata reads. New and changed
+/// files are read, and those whose last read failed.
 ///
 /// Sets of roots can be read through separate store connections while refreshing. Serialize
 /// refreshes that write to the same roots. To cancel, set the stop flag or return false from the
@@ -205,7 +206,9 @@ fn list_files(
                 if file.missing {
                     listing.present.push(file.id);
                 }
-                if file.unread || file.stamp != Some(stamp) {
+                // A failed read can succeed without a change the stamp would show, such as
+                // once the permissions allow it.
+                if !file.readable || file.stamp != Some(stamp) {
                     reads.push((absolute, file.id, stamp));
                 }
             }

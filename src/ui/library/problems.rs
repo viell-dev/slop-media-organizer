@@ -11,20 +11,30 @@ use super::super::{canvas::Canvas, editor::count};
 
 pub(super) const TITLE: &str = "Problem Files";
 
-/// List `problems` in a window over `parent`. **Show in Library** closes it and passes the
-/// selected files to `show`, in the order listed. Closing it any other way changes nothing.
+/// The initial width of the file name and folder columns, which leaves room beside them for the
+/// reason, the column that matters most here.
+const NAME_WIDTH: i32 = 250;
+
+/// List `problems`, the first of `total` there are, in a window over `parent`. **Show in
+/// Library** closes it and passes the selected files to `show`, in the order listed. Closing it
+/// any other way changes nothing.
 pub(super) fn open(
     parent: &gtk::Window,
     problems: Problems,
+    total: usize,
     show: impl Fn(Vec<FileId>) + 'static,
 ) -> gtk::Window {
     let mut grid = Grid::with_row_selection(Box::new(problems));
-    let total = grid.rows();
+    let listed = grid.rows() as usize;
     // One problem file is the common case, and Enter then shows it.
     grid.select_records([RecordId(0)], Some(RecordId(0)));
     let canvas = Canvas::new(grid);
     // The grid's own description, with its size and keys, stays.
     canvas.update_property(&[Property::Label("Problem files")]);
+    for field in [Problems::FILE_NAME, Problems::FOLDER] {
+        canvas.set_column_width(field, NAME_WIDTH);
+    }
+    canvas.connect_realize(|canvas| canvas.fit_column(Problems::REASON.0));
     let list = gtk::ScrolledWindow::builder()
         .hexpand(true)
         .vexpand(true)
@@ -32,7 +42,10 @@ pub(super) fn open(
         .build();
     let files = match total {
         1 => "1 file is".to_owned(),
-        total => format!("{} are", count(total as usize, "file", "files")),
+        total if total > listed => {
+            format!("This list has the first {listed} of {total} files that are")
+        }
+        total => format!("{} are", count(total, "file", "files")),
     };
     let note = gtk::Label::builder()
         .label(format!(
@@ -118,8 +131,9 @@ fn connect_show(
                     .filter_map(|record| Some(problems?.file(record)))
                     .collect()
             });
-            window.close();
+            // Enter reaches this even while the button is insensitive.
             if !files.is_empty() {
+                window.close();
                 show(files);
             }
         }

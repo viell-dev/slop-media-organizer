@@ -29,18 +29,14 @@ uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **My Library** replaces **All Music** in the navigation pane, and the status line
-  names the library in its totals. The first start after updating moves every library
-  folder into **My Library** without reading files again, except those that could not
-  be read. Earlier builds cannot open the updated index. The README explains [how to go
-  back](README.md#installing-a-test-build).
-- **Status** gives a short reason for a missing or unreadable file, such as
-  _Unsupported audio format_. Rest the pointer on it for the full message.
-
+  names the library in its totals.
+- **Status** gives a short reason for a missing or unreadable file, such as _Cannot
+  access the file: permission denied_. Rest the pointer on it for the full message.
 - The library index now holds every text value of a file's tag, so a custom tag shows
-  its values without reading the files again. The first start after updating keeps the
-  library folders and the list of files, then reads every file again in the
-  background. `0.1.0-alpha.3` cannot open the updated index. The README explains [how
-  to go back](README.md#installing-a-test-build).
+  its values without reading the files again. The first start after updating puts the
+  library folders into **My Library** and keeps the list of files, then reads every
+  file again in the background. `0.1.0-alpha.3` cannot open the updated index. The
+  README explains [how to go back](README.md#installing-a-test-build).
 - The tag form lists each of the added tags only while its column is shown. It still
   lists the earlier tags, and custom tags, whether or not their columns are shown.
 - **Save** (Ctrl+S) closes the tag editor after all writes succeed. The library then
@@ -63,6 +59,10 @@ uses [Semantic Versioning](https://semver.org/).
   byte for byte.
 - MP3 files with a readable ID3v2 tag open even when a trailing APE item has an
   invalid size. Saving leaves those APE bytes untouched.
+- A refresh tries again to read the files it could not read before, so one whose
+  permissions you corrected recovers. Such a file used to keep its error until its
+  size or modification time changed.
+- Expanded folders in the navigation pane stay expanded when a refresh finds new files.
 - The library includes audio files and folders whose names start with a dot, while
   skipping macOS AppleDouble files and trash folders.
 - Starting a save discards any paste still waiting for clipboard text.

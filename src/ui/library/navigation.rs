@@ -1,7 +1,7 @@
 //! The navigation pane: the libraries, under each its library folders and their folder trees,
 //! and the choice of including subfolders.
 
-use std::{cell::Cell, collections::HashSet, path::PathBuf, rc::Rc};
+use std::{cell::Cell, collections::HashMap, path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::library::{Folder, Library, LibraryId, Root, RootId, Scope};
@@ -151,17 +151,18 @@ impl Navigation {
     /// of `roots`, in their order.
     ///
     /// The current item stays selected where it remains. Otherwise the nearest remaining folder
-    /// above it is selected, then its library, then the first library. Libraries stay collapsed
-    /// if they were. Return whether the selected item changed. Selection changes here do not
-    /// reach [`connect_changed`](Self::connect_changed).
+    /// above it is selected, then its library, then the first library. Rows stay expanded or
+    /// collapsed as they were, except that the selected one is always in view. New libraries
+    /// start expanded and new folders collapsed. Return whether the selected item changed.
+    /// Selection changes here do not reach [`connect_changed`](Self::connect_changed).
     pub(super) fn show(&self, libraries: &[Library], roots: &[Root], folders: &[Folder]) -> bool {
         let current = self.target();
         let library = self.library();
         let tree = self.tree();
-        let top_rows = || (0..self.top.n_items()).filter_map(|index| tree.child_row(index));
-        let collapsed: HashSet<_> = top_rows()
-            .filter(|row| !row.is_expanded())
-            .filter_map(|row| row_target(&row))
+        let expanded: HashMap<_, _> = (0..tree.n_items())
+            .filter_map(|position| tree.row(position))
+            .filter(gtk::TreeListRow::is_expandable)
+            .filter_map(|row| Some((row_target(&row)?, row.is_expanded())))
             .collect();
         self.rebuilding.set(true);
         let nodes: Vec<_> = libraries
@@ -181,8 +182,14 @@ impl Navigation {
             })
             .collect();
         self.top.splice(0, self.top.n_items(), &nodes);
-        for row in top_rows() {
-            row.set_expanded(row_target(&row).is_none_or(|target| !collapsed.contains(&target)));
+        // Expanding a row puts its children next, so that they get their turn after it.
+        let mut position = 0;
+        while let Some(row) = tree.row(position) {
+            row.set_expanded(row_target(&row).is_some_and(|target| {
+                let new = matches!(target, Target::Library(_));
+                expanded.get(&target).copied().unwrap_or(new)
+            }));
+            position += 1;
         }
         let kept = current.as_ref().is_some_and(|current| {
             self.select(current)

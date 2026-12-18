@@ -922,12 +922,16 @@ impl Library {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        let list = {
+        let (list, total) = {
             let state = self.state.borrow();
-            Problems::new(&state.roots, state.entries.iter().map(AsRef::as_ref))
+            let entries = state.entries.iter().map(AsRef::as_ref);
+            let problems = entries.filter(|entry: &&Entry| entry.problem().is_some());
+            let total = problems.clone().count();
+            let listed = problems.take(state.max_rows);
+            (Problems::new(&state.roots, listed), total)
         };
         let library = Rc::downgrade(self);
-        problems::open(window.upcast_ref(), list, move |files| {
+        problems::open(window.upcast_ref(), list, total, move |files| {
             if let Some(library) = library.upgrade() {
                 library.show_files(&files);
             }
@@ -935,7 +939,7 @@ impl Library {
     }
 
     /// Select `files` in the list, scrolled into view. When the list in view does not have
-    /// them all, the library of the first one is shown instead, which lists every file it has.
+    /// them all, the library of the first one still indexed is shown instead, with every file.
     /// Files of other libraries, or of a library with more files than a list shows, stay
     /// unselected.
     fn show_files(&self, files: &[FileId]) {
@@ -950,7 +954,7 @@ impl Library {
         if found.len() < files.len() {
             let library = {
                 let state = self.state.borrow();
-                files.first().and_then(|id| {
+                files.iter().find_map(|id| {
                     let root = state.entries[*state.positions.get(id)?].root;
                     Some(state.roots.iter().find(|known| known.id == root)?.library)
                 })

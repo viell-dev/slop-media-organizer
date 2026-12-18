@@ -1079,8 +1079,9 @@ fn errors_include_causes_and_fields() -> Result<()> {
     Ok(())
 }
 
-/// The short reason tells apart a file that could not be accessed, an unsupported format and
-/// damaged data, while the full message keeps the technical cause.
+/// The short reason tells apart a file that could not be accessed, one that is no known audio
+/// format, an unsupported format and damaged data, while the full message keeps the technical
+/// cause.
 #[test]
 fn read_errors_have_a_short_reason_beside_the_full_message() -> Result<()> {
     use std::io;
@@ -1091,7 +1092,7 @@ fn read_errors_have_a_short_reason_beside_the_full_message() -> Result<()> {
 
     fs::write(&path, b"unrecognized stream")?;
     let error = read(&path).unwrap_err();
-    assert_eq!(error.reason(), "Unsupported audio format");
+    assert_eq!(error.reason(), "Not a recognized audio file");
     assert_eq!(
         error.to_string(),
         "Cannot read audio metadata: no format could be determined from the provided file"

@@ -210,6 +210,31 @@ fn assert_header_read_only(header: &gtk::Accessible, expected: bool) {
     );
 }
 
+/// Check the name that assistive technology gives the canvas.
+#[expect(
+    unsafe_code,
+    reason = "GTK's property value test is only exposed through its C API"
+)]
+pub(in crate::ui) fn assert_label(canvas: &Widget, expected: &str) {
+    use glib::translate::{IntoGlib, ToGlibPtr, from_glib_full};
+
+    let accessible = canvas.upcast_ref::<gtk::Accessible>();
+    let label = std::ffi::CString::new(expected).unwrap();
+    // SAFETY: The live canvas supplies a valid GtkAccessible pointer. Label takes a C string,
+    // which outlives the call, and GTK returns an owned GLib string on mismatch, or NULL.
+    let mismatch: Option<glib::GString> = unsafe {
+        from_glib_full(gtk::ffi::gtk_test_accessible_check_property(
+            accessible.to_glib_none().0,
+            gtk::AccessibleProperty::Label.into_glib(),
+            label.as_ptr(),
+        ))
+    };
+    assert!(
+        mismatch.is_none(),
+        "expected the label {expected}: {mismatch:?}"
+    );
+}
+
 /// The list of columns in the **Manage Columns** dialog.
 pub(in crate::ui) fn column_list(dialog: &gtk::Window) -> gtk::ListBox {
     dialog
@@ -1110,13 +1135,29 @@ pub(in crate::ui) mod input {
     use gtk::{gdk, prelude::*, subclass::prelude::*};
     use slop_media_organizer::grid::Position;
 
-    use super::{Widget, button, click, drag_heading, grid_key};
+    use super::{super::PADDING, Widget, button, click, drag_heading, grid_key};
 
     /// The middle of a cell, in widget coordinates.
     fn point(canvas: &Widget, row: u32, column: usize) -> (i32, i32) {
         let imp = canvas.imp();
         let (x, y, width) = imp.cell_bounds(Position { row, column });
         (x + width / 2, y + imp.row_height() / 2)
+    }
+
+    /// Whether a display row is entirely between the headings and the end of the canvas.
+    pub(in crate::ui) fn row_in_view(canvas: &Widget, row: u32) -> bool {
+        let imp = canvas.imp();
+        let (_, y, _) = imp.cell_bounds(Position { row, column: 0 });
+        y >= imp.row_height() && y + imp.row_height() <= canvas.height()
+    }
+
+    /// Whether the column is wide enough for the whole text of a cell and in view.
+    pub(in crate::ui) fn text_in_view(canvas: &Widget, row: u32, column: usize) -> bool {
+        let position = Position { row, column };
+        let text = canvas.read_grid(|grid| grid.text(position).into_owned());
+        let text = canvas.create_pango_layout(Some(&text)).pixel_size().0;
+        let (x, _, width) = canvas.imp().cell_bounds(position);
+        text + 2 * PADDING <= width && x + width <= canvas.width()
     }
 
     /// Click a display row with the primary button.

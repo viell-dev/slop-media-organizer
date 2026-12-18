@@ -82,13 +82,13 @@ const UPGRADE_1: &str = "
 ";
 
 /// Version 3 added libraries, which own the library folders, and a short reason beside each
-/// read error.
+/// read error. Errors stored before have none, and stand in for it until the next refresh,
+/// which tries every unreadable file again.
 ///
 /// Every folder of an older index moves into the first library. SQLite cannot add a required
 /// reference to an existing table, so the folders table is rebuilt, with its IDs and their
 /// high-water mark. Foreign keys must be off meanwhile, or dropping the old table would delete
-/// its files. Files that could not be read become unread, so the next refresh reads them
-/// again and stores both texts.
+/// its files.
 const SCHEMA_3: &str = "
     CREATE TABLE libraries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -108,7 +108,6 @@ const SCHEMA_3: &str = "
     DROP TABLE roots;
     ALTER TABLE roots_3 RENAME TO roots;
     ALTER TABLE files ADD COLUMN reason TEXT;
-    UPDATE files SET state = 0, error = NULL WHERE state = 2;
 ";
 
 /// A library database or path error.
@@ -178,7 +177,8 @@ pub struct Store {
 pub(super) struct Tracked {
     pub id: FileId,
     pub stamp: Option<Stamp>,
-    pub unread: bool,
+    /// Whether the last read succeeded.
+    pub readable: bool,
     pub missing: bool,
 }
 
@@ -445,7 +445,7 @@ impl Store {
                 Tracked {
                     id: FileId(row.get(0)?),
                     stamp: read_stamp(row, 2)?,
-                    unread: row.get::<_, i64>(6)? == 0,
+                    readable: row.get::<_, i64>(6)? == 1,
                     missing: row.get(7)?,
                 },
             ))
@@ -521,7 +521,7 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     let mut stmt = conn.prepare(
         "SELECT id, root, path, missing, size, modified_ns, device, inode,
                 state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size,
-                tag, reason
+                tag, COALESCE(reason, error)
          FROM files ORDER BY id",
     )?;
     stmt.query_map([], |row| {

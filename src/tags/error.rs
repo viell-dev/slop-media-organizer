@@ -75,13 +75,12 @@ impl Error {
     /// A short reason in plain language for a file that could not be read, for a list of
     /// files. The full message names the technical cause.
     ///
-    /// It tells apart a file that could not be accessed, with the system's reason, a format
-    /// that is not supported, and damaged tags or audio data. A truncated file counts as
-    /// damaged, although reading it fails like an access.
+    /// It tells apart a file that could not be accessed, with the system's reason, one whose
+    /// content is no known audio format, a format that is not supported, and damaged tags or
+    /// audio data. A truncated file counts as damaged, although reading it fails like an access.
     #[must_use]
     pub fn reason(&self) -> String {
         const DAMAGED: &str = "Damaged tags or audio data";
-        const UNSUPPORTED: &str = "Unsupported audio format";
         let mut causes = std::iter::successors(self.source(), |&error| error.source());
         match self {
             Self::Io(_) => {
@@ -98,10 +97,10 @@ impl Error {
                 }
             }
             Self::Unreadable(_) if causes.any(<dyn StdError>::is::<UnknownFormatError>) => {
-                UNSUPPORTED.to_owned()
+                "Not a recognized audio file".to_owned()
             }
             Self::Unreadable(_) => DAMAGED.to_owned(),
-            Self::UnsupportedFormat(_) => UNSUPPORTED.to_owned(),
+            Self::UnsupportedFormat(_) => "Unsupported audio format".to_owned(),
             // The other failures come from editing and saving, and are short already.
             _ => self.to_string(),
         }
