@@ -117,6 +117,8 @@ impl Editor {
         let Some(content) = window.child() else {
             return;
         };
+        self.canvas
+            .discard_pastes(Some("Paste discarded because a save started"));
         let jobs = self.pending();
         if jobs.is_empty() {
             self.canvas.with_grid(Grid::finish_save);

@@ -16,6 +16,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 - The library includes audio files and folders whose names start with a dot, while
   skipping macOS AppleDouble files and trash folders.
+- Starting a save discards any paste still waiting for clipboard text.
 
 ### Removed
 

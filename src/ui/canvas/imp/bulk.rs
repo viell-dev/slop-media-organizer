@@ -1,8 +1,12 @@
-use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
+use std::rc::Rc;
+
+use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::folder::names;
 use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::{Canvas, column_menu::COLUMN_MENU};
+
+type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
 /// A command in a toolbar menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
@@ -217,18 +221,44 @@ impl Canvas {
         }
     }
 
+    pub(in crate::ui) fn discard_pastes(&self, message: Option<&str>) {
+        // Each pending callback holds a clone until it receives its clipboard result.
+        if Rc::strong_count(&self.paste_reads.borrow()) > 1 {
+            self.paste_reads.take().cancel();
+            if let Some(message) = message {
+                self.report(message);
+            }
+        }
+    }
+
     fn paste(&self) {
         let canvas = self.obj();
+        if canvas.is_sensitive() && canvas.is_mapped() {
+            let (request, apply) = self.paste_request();
+            canvas
+                .clipboard()
+                .read_text_async(Some(request.as_ref()), apply);
+        }
+    }
+
+    pub(in crate::ui) fn paste_request(
+        &self,
+    ) -> (Rc<gio::Cancellable>, impl FnOnce(ClipboardText) + use<>) {
+        let canvas = self.obj().downgrade();
         let generation = self.grid_generation.get();
         let selection = self.grid().borrow().selection_for_paste();
-        let clipboard = canvas.clipboard();
-        glib::spawn_future_local(glib::clone!(
-            #[weak]
-            canvas,
-            async move {
-                let text = clipboard.read_text_future().await;
+        let request = Rc::clone(&self.paste_reads.borrow());
+        let apply = {
+            let request = Rc::clone(&request);
+            move |text: ClipboardText| {
+                let Some(canvas) = canvas.upgrade() else {
+                    return;
+                };
                 let imp = canvas.imp();
-                if generation != imp.grid_generation.get()
+                if request.is_cancelled()
+                    || !canvas.is_mapped()
+                    || !canvas.is_sensitive()
+                    || generation != imp.grid_generation.get()
                     || imp.editor.borrow().is_some()
                     || selection != imp.grid().borrow().selection_for_paste()
                 {
@@ -244,7 +274,8 @@ impl Canvas {
                     Err(error) => imp.report(error.to_string()),
                 }
             }
-        ));
+        };
+        (request, apply)
     }
 
     fn bulk_dialog(&self, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
