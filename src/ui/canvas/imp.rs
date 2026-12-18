@@ -75,6 +75,8 @@ pub struct Canvas {
     editor: RefCell<Option<Editor>>,
     heading_drag: Value<Option<heading::Drag>>,
     paint_sample: OnceCell<PaintSample>,
+    /// Shared by clipboard reads that are still allowed to apply their text.
+    paste_reads: RefCell<Rc<gio::Cancellable>>,
     pub(in crate::ui) grid_generation: Value<u64>,
     pub(in crate::ui) grid_revision: Value<u64>,
     pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,

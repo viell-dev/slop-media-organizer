@@ -165,6 +165,7 @@ impl Editor {
     /// Stop background work and save the column layout as the window closes, then run the
     /// closing callback once the window is gone.
     fn closing(&self) {
+        self.canvas.discard_pastes(None);
         self.stop();
         self.canvas.flush_column_settings();
         if let Some(closed) = self.state.borrow_mut().closed.take() {
@@ -429,9 +430,14 @@ pub(super) mod tests {
     }
 
     fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
+        use gtk::subclass::prelude::ObjectSubclassIsExt;
         use slop_media_organizer::tags;
         let canvas = &view.canvas;
-        let artist = field(Column::Tag(Field::Artist));
+        let artist = CellId {
+            record: RecordId(1),
+            field: field(Column::Tag(Field::Artist)),
+        };
+        let artist_text = || canvas.read_grid(|grid| grid.value(artist).into_owned());
         let path = root.join("Album/tone.flac");
         let invalid = CellId {
             record: RecordId(2),
@@ -442,18 +448,22 @@ pub(super) mod tests {
             grid.select(
                 Position {
                     row: 1,
-                    column: artist.0,
+                    column: artist.field.0,
                 },
                 Select::Replace,
             );
         });
         let form_artist = artist_entry(view);
+        let (_, paste_during_save) = canvas.imp().paste_request();
+        let (_, paste_after_failure) = canvas.imp().paste_request();
         canvas.activate_action("grid.edit", None).unwrap();
         let entry = canvas.editor().expect("cell editor");
         entry.set_text("First; Second");
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| view.status.text().starts_with("Saving "));
         assert!(!canvas.is_sensitive());
+        paste_during_save(Ok(Some("Late clipboard text".into())));
+        assert_eq!(artist_text(), "First; Second");
         window.close();
         assert_eq!(
             view.status.text(),
@@ -462,6 +472,12 @@ pub(super) mod tests {
         assert!(window.is_visible());
         wait_for(|| view.status.text() == "Saved 1 of 2 · 1 failed");
         assert!(canvas.is_sensitive());
+        paste_after_failure(Ok(Some("Another late clipboard result".into())));
+        assert_eq!(artist_text(), "First; Second");
+        assert_eq!(
+            canvas.imp().edit_status.upgrade().unwrap().text(),
+            "Paste discarded because a save started"
+        );
         wait_for(|| form_artist.text() == "First; Second");
         assert_eq!(
             tags::read(&path).unwrap().fields[&Field::Artist],
@@ -501,8 +517,10 @@ pub(super) mod tests {
             assert_eq!(grid.redo(), 1);
         });
         assert_eq!(canvas.pending_edits(), 1);
+        let (_, paste_after_close) = canvas.imp().paste_request();
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| !window.is_visible());
+        paste_after_close(Ok(Some("Clipboard result after close".into())));
         assert_eq!(view.status.text(), "Saved 1 of 1 · 0 failed");
         assert_eq!(canvas.pending_edits(), 0);
         assert_eq!(

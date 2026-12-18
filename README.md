@@ -220,8 +220,9 @@ ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A st
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields.
 
-Editing pauses during a save. Once all writes succeed, the editor closes and the
-library rereads the files, keeping them selected. If a write fails, the editor stays
+Editing pauses during a save, and any paste still waiting for clipboard text is
+discarded. Once all writes succeed, the editor closes and the library rereads the
+files, keeping them selected. If a write fails, the editor stays
 open and **Status** explains the failure. Correct the failed edits and save again.
 Editing the row clears the previous failed-save message.
 

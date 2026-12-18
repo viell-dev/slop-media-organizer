@@ -66,6 +66,10 @@ impl Canvas {
         self.imp().finish_edit(true);
     }
 
+    pub(super) fn discard_pastes(&self, message: Option<&str>) {
+        self.imp().discard_pastes(message);
+    }
+
     /// The number of edited cells that have not been saved. An open editor's text is not counted
     /// until it is committed.
     pub(super) fn pending_edits(&self) -> usize {
