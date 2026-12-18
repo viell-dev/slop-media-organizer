@@ -1138,6 +1138,12 @@ pub(in crate::ui) mod input {
             .expect("context menu")
     }
 
+    /// The tip shown when the pointer rests on a cell, if it has one.
+    pub(in crate::ui) fn tip(canvas: &Widget, row: u32, column: usize) -> Option<String> {
+        let (x, y) = point(canvas, row, column);
+        canvas.imp().tip_at(x, y, false).map(|(text, _)| text)
+    }
+
     /// Press a key in the canvas and return whether the canvas handled it.
     pub(in crate::ui) fn press(
         canvas: &Widget,

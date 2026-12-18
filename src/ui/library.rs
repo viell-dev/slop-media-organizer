@@ -1,10 +1,12 @@
-//! The library window: library folders in a navigation pane, their files in a list that selects
-//! whole files, and the tag editor opened on the selection.
+//! The library window: libraries and their folders in a navigation pane, their files in a list
+//! that selects whole files, the tag editor opened on the selection, and the list of problem
+//! files.
 //!
 //! The index lives on a background thread. The window keeps its own copy of the entries, shares
 //! them with the file list, and updates both as the thread reports changes.
 
 mod navigation;
+mod problems;
 mod worker;
 
 use std::{
@@ -24,7 +26,9 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     grid::Grid,
-    library::{Content, Entry, Event, FileId, Files, Root, RootId, folders},
+    library::{
+        self as index, Content, Entry, Event, FileId, Files, Problems, Root, RootId, folders,
+    },
 };
 
 use self::{
@@ -167,6 +171,8 @@ struct Library {
     navigation: Navigation,
     summary: gtk::Label,
     status: gtk::Label,
+    /// The counts of missing and unreadable files in the status line, which open their list.
+    problems: gtk::Button,
     report: gtk::Label,
     paths: Paths,
     /// The custom tags, which the file list and the tag editor have columns for.
@@ -182,6 +188,7 @@ struct State {
     pending: VecDeque<(Pending, Arc<AtomicBool>)>,
     poll: Option<glib::SourceId>,
     ready: bool,
+    libraries: Vec<index::Library>,
     roots: Vec<Root>,
     /// Every indexed file, in index order followed by files found since.
     entries: Vec<Rc<Entry>>,
@@ -200,6 +207,8 @@ struct State {
     read: usize,
     /// Problems found by the current run of refreshes, for the status line.
     notes: Vec<String>,
+    /// Whether any file is missing or unreadable, as the status line last counted.
+    has_problems: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
 }
 
@@ -252,6 +261,12 @@ impl Library {
                 .xalign(1.0)
                 .ellipsize(gtk::pango::EllipsizeMode::Start)
                 .build(),
+            problems: gtk::Button::builder()
+                .action_name("win.problem-files")
+                .tooltip_text("List the files that are missing or could not be read")
+                .css_classes(["link"])
+                .visible(false)
+                .build(),
             report: gtk::Label::builder().xalign(0.0).build(),
             paths: paths.clone(),
             custom_tags,
@@ -283,6 +298,7 @@ impl Library {
             Some("Remove Folder from Library…"),
             Some("win.remove-folder"),
         );
+        library.append(Some("Problem Files…"), Some("win.problem-files"));
         menu.append_section(None, &library);
         // The columns commands belong to the file list. Forward them from the header.
         let actions = gio::SimpleActionGroup::new();
@@ -328,6 +344,7 @@ impl Library {
             .build();
         bar.append(&self.report);
         bar.append(&self.status);
+        bar.append(&self.problems);
         let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
         files.append(&self.summary);
         files.append(&body);
@@ -367,6 +384,7 @@ impl Library {
         add("remove-folder", |library| {
             glib::spawn_future_local(Rc::clone(library).remove_folder());
         });
+        add("problem-files", Self::list_problems);
     }
 
     fn action(&self, name: &str) -> Option<gio::SimpleAction> {
@@ -381,7 +399,7 @@ impl Library {
         let state = self.state.borrow();
         let idle = state.ready && state.editor.is_none();
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
-        let root = matches!(self.navigation.target(), Target::Folder { path, .. }
+        let root = matches!(self.navigation.target(), Some(Target::Folder { path, .. })
             if path.as_os_str().is_empty());
         let remove_queued = state
             .pending
@@ -392,6 +410,7 @@ impl Library {
             ("refresh", idle),
             ("edit-tags", idle && selected),
             ("remove-folder", idle && root && !remove_queued),
+            ("problem-files", idle && state.has_problems),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -475,6 +494,7 @@ impl Library {
     fn receive(self: &Rc<Self>, message: Message) {
         match message {
             Message::Opened {
+                libraries,
                 roots,
                 entries,
                 custom,
@@ -487,6 +507,7 @@ impl Library {
                 {
                     let mut state = self.state.borrow_mut();
                     state.ready = true;
+                    state.libraries = libraries;
                     state.roots = roots;
                     state.entries = entries.into_iter().map(Rc::new).collect();
                     state.index_positions();
@@ -509,7 +530,7 @@ impl Library {
             }
             Message::Event(event) => self.apply(event),
             Message::Added(root) => {
-                // The list in view, such as All Music, may show the folder's files once found.
+                // The list in view, such as its library's, may show the folder's files once found.
                 self.canvas
                     .update_source(|files: &mut Files| files.add_root(&root));
                 self.state.borrow_mut().roots.push(root);
@@ -628,13 +649,14 @@ impl Library {
             return;
         }
         let scope = self.navigation.scope();
-        let added: Vec<_> = added
-            .into_iter()
-            .filter(|entry| scope.contains(entry))
-            .collect();
-        let (hidden, max_rows) = {
+        let (added, hidden, max_rows) = {
             let state = self.state.borrow();
-            (state.hidden, state.max_rows)
+            let listed = scope.as_ref().map(|scope| scope.filter(&state.roots));
+            let added: Vec<_> = added
+                .into_iter()
+                .filter(|entry| listed.as_ref().is_some_and(|listed| listed(entry)))
+                .collect();
+            (added, state.hidden, state.max_rows)
         };
         if let Some(hidden) = hidden {
             self.state.borrow_mut().hidden = Some(hidden + added.len());
@@ -662,7 +684,7 @@ impl Library {
     fn show_folders(&self) -> bool {
         let state = self.state.borrow();
         let tree = folders(&state.roots, state.entries.iter().map(AsRef::as_ref));
-        self.navigation.show(&state.roots, &tree)
+        self.navigation.show(&state.libraries, &state.roots, &tree)
     }
 
     /// Show the files of the selected navigation item, keeping the selected files it includes.
@@ -678,12 +700,14 @@ impl Library {
         });
         let files = {
             let mut state = self.state.borrow_mut();
+            let listed = scope.as_ref().map(|scope| scope.filter(&state.roots));
             let shown: Vec<_> = state
                 .entries
                 .iter()
-                .filter(|entry| scope.contains(entry))
+                .filter(|entry| listed.as_ref().is_some_and(|listed| listed(entry)))
                 .cloned()
                 .collect();
+            drop(listed);
             // A scope too large for the list shows nothing rather than part of it, so that no
             // command can act on files the user cannot see.
             state.hidden = (shown.len() > state.max_rows).then_some(shown.len());
@@ -703,7 +727,8 @@ impl Library {
         self.update_actions();
     }
 
-    /// Show a folder, adding it to the library first if no library folder contains it.
+    /// Show a folder. If no library folder contains it, it is first added to the selected
+    /// library, or the library of the selected folder.
     ///
     /// A folder the index does not list yet, such as one created since the last refresh, is shown
     /// once a refresh finds it. Until then its library folder is shown. A folder requested while
@@ -715,8 +740,14 @@ impl Library {
         }
         let found = self.state.borrow().locate(&folder);
         let Some((root, path)) = found else {
-            self.state.borrow_mut().requested = Some(folder.clone());
-            self.send(Job::Add(folder), Pending::Refresh);
+            let library = self
+                .navigation
+                .library()
+                .or_else(|| Some(self.state.borrow().libraries.first()?.id));
+            if let Some(library) = library {
+                self.state.borrow_mut().requested = Some(folder.clone());
+                self.send(Job::Add(library, folder), Pending::Refresh);
+            }
             return;
         };
         if self.navigation.select(&Target::Folder { root, path }) {
@@ -741,7 +772,7 @@ impl Library {
             return;
         };
         let target = Target::Folder { root, path };
-        if self.navigation.target() == target || self.navigation.select(&target) {
+        if self.navigation.target().as_ref() == Some(&target) || self.navigation.select(&target) {
             self.state.borrow_mut().requested = None;
         }
     }
@@ -760,7 +791,7 @@ impl Library {
     }
 
     async fn remove_folder(self: Rc<Self>) {
-        let Target::Folder { root, .. } = self.navigation.target() else {
+        let Some(Target::Folder { root, .. }) = self.navigation.target() else {
             return;
         };
         let (path, files) = {
@@ -886,7 +917,65 @@ impl Library {
         self.update_actions();
     }
 
+    /// List the files that are missing or could not be read in their own window.
+    fn list_problems(self: &Rc<Self>) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let list = {
+            let state = self.state.borrow();
+            Problems::new(&state.roots, state.entries.iter().map(AsRef::as_ref))
+        };
+        let library = Rc::downgrade(self);
+        problems::open(window.upcast_ref(), list, move |files| {
+            if let Some(library) = library.upgrade() {
+                library.show_files(&files);
+            }
+        });
+    }
+
+    /// Select `files` in the list, scrolled into view. When the list in view does not have
+    /// them all, the library of the first one is shown instead, which lists every file it has.
+    /// Files of other libraries, or of a library with more files than a list shows, stay
+    /// unselected.
+    fn show_files(&self, files: &[FileId]) {
+        let records = |files: &[FileId]| -> Vec<_> {
+            self.canvas.read_grid(|grid| {
+                let list = grid.source::<Files>();
+                let records = files.iter().filter_map(|id| list?.record(*id));
+                records.collect()
+            })
+        };
+        let mut found = records(files);
+        if found.len() < files.len() {
+            let library = {
+                let state = self.state.borrow();
+                files.first().and_then(|id| {
+                    let root = state.entries[*state.positions.get(id)?].root;
+                    Some(state.roots.iter().find(|known| known.id == root)?.library)
+                })
+            };
+            // Choosing the library lists its files at once.
+            if let Some(library) = library
+                && self.navigation.select(&Target::Library(library))
+            {
+                found = records(files);
+            }
+        }
+        let cursor = found.first().copied();
+        self.canvas
+            .with_grid(|grid| grid.select_records(found, cursor));
+        self.canvas.reveal_cursor();
+        self.canvas.grab_focus();
+    }
+
     fn update_status(&self) {
+        let (counts, problems) = self.state.borrow().counts();
+        self.state.borrow_mut().has_problems = problems.is_some();
+        self.problems.set_visible(problems.is_some());
+        if let Some(problems) = &problems {
+            self.problems.set_label(problems);
+        }
         let state = self.state.borrow();
         let has = |wanted| state.pending.iter().any(|(kind, _)| *kind == wanted);
         let refreshing = has(Pending::Refresh);
@@ -903,7 +992,7 @@ impl Library {
         } else if has(Pending::Reread) {
             "Reading the edited files".to_owned()
         } else {
-            state.counts()
+            counts
         };
         for note in &state.notes {
             let _ = write!(text, " · {note}");
@@ -966,8 +1055,10 @@ impl State {
         })
     }
 
-    /// The library's totals for the status line.
-    fn counts(&self) -> String {
+    /// The totals for the status line, and the counts of missing and unreadable files when
+    /// there are any, which the status line shows as a control. They cover every library, and
+    /// are named after the library while there is only one.
+    fn counts(&self) -> (String, Option<String>) {
         let (mut missing, mut unreadable, mut unread) = (0, 0, 0);
         for entry in &self.entries {
             if entry.missing {
@@ -975,22 +1066,25 @@ impl State {
             } else {
                 match entry.content {
                     Content::Unread => unread += 1,
-                    Content::Unreadable(_) => unreadable += 1,
+                    Content::Unreadable { .. } => unreadable += 1,
                     Content::Readable(_) => {}
                 }
             }
         }
-        let mut text = format!("Library: {}", count(self.entries.len(), "file", "files"));
-        for (number, label) in [
-            (missing, "missing"),
-            (unreadable, "could not be read"),
-            (unread, "not read yet"),
-        ] {
-            if number > 0 {
-                let _ = write!(text, " · {number} {label}");
-            }
+        let label = match self.libraries.as_slice() {
+            [library] => &library.name,
+            _ => "All libraries",
+        };
+        let mut text = format!("{label}: {}", count(self.entries.len(), "file", "files"));
+        if unread > 0 {
+            let _ = write!(text, " · {unread} not read yet");
         }
-        text
+        let problems: Vec<_> = [(missing, "missing"), (unreadable, "could not be read")]
+            .into_iter()
+            .filter(|(number, _)| *number > 0)
+            .map(|(number, label)| format!("{number} {label}"))
+            .collect();
+        (text, (!problems.is_empty()).then(|| problems.join(" · ")))
     }
 }
 

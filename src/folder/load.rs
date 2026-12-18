@@ -21,7 +21,7 @@ pub struct Loaded {
     /// The record whose file was read: its index in the list given to [`load`].
     pub record: RecordId,
     /// The file's tags and properties, or why they could not be read.
-    pub result: Result<Metadata, String>,
+    pub result: Result<Metadata, tags::Error>,
 }
 
 /// Worker threads reading files. Dropping it lets them run to completion in the background.
@@ -104,8 +104,7 @@ pub fn load(
 }
 
 /// Read one file, turning a panic in the tag reader into an error for that file alone.
-fn read(path: &Path, custom: &Custom) -> Result<Metadata, String> {
+fn read(path: &Path, custom: &Custom) -> Result<Metadata, tags::Error> {
     std::panic::catch_unwind(|| tags::read(path, custom))
         .unwrap_or_else(|_| Err(tags::Error::Unreadable("the tag reader crashed".into())))
-        .map_err(|error| error.to_string())
 }

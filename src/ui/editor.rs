@@ -215,7 +215,10 @@ impl Editor {
         }
         let progress = self.canvas.update_source(|records: &mut Records| {
             for loaded in batch {
-                records.set(loaded.record, loaded.result);
+                records.set(
+                    loaded.record,
+                    loaded.result.map_err(|error| error.to_string()),
+                );
             }
             records.progress()
         });

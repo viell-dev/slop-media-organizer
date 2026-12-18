@@ -380,7 +380,10 @@ fn loading_reads_every_file_and_reports_failures() {
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
     for loaded in receiver.iter().take(9) {
-        records.set(loaded.record, loaded.result);
+        records.set(
+            loaded.record,
+            loaded.result.map_err(|error| error.to_string()),
+        );
     }
     loading.wait();
     assert_eq!(

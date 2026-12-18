@@ -22,6 +22,9 @@ use crate::{
 };
 use std::rc::Rc;
 
+/// The library every index starts with.
+const MY_LIBRARY: LibraryId = LibraryId(1);
+
 const STAMP: Stamp = Stamp {
     size: u64::MAX,
     modified_ns: i64::MIN,
@@ -56,7 +59,10 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store
-        .add_root(&dir.path().join(OsString::from_vec(b"Music\xff".to_vec())))
+        .add_root(
+            MY_LIBRARY,
+            &dir.path().join(OsString::from_vec(b"Music\xff".to_vec())),
+        )
         .unwrap();
     let path = PathBuf::from(OsString::from_vec(b"Track\xfe.flac".to_vec()));
     let ids = store
@@ -82,7 +88,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     assert_eq!(
         conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
@@ -126,7 +132,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 3;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 4;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -137,8 +143,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(3)));
-        assert!(error.to_string().contains("version 3"));
+        assert!(matches!(error, Error::NewerSchema(4)));
+        assert!(error.to_string().contains("version 4"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -157,12 +163,12 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
     fs::create_dir_all(&music).unwrap();
     let path = PathBuf::from("track.mp3");
     fs::write(music.join(&path), b"keep this file").unwrap();
-    let root = store.add_root(&music.join(".")).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music.join(".")).unwrap();
     assert_eq!(root.path, music);
     assert_eq!(store.entries().unwrap(), []);
-    assert!(store.add_root(&base.join("Music2")).is_ok());
+    assert!(store.add_root(MY_LIBRARY, &base.join("Music2")).is_ok());
     for candidate in [&music, &music.join("album"), &base] {
-        let error = store.add_root(candidate).unwrap_err();
+        let error = store.add_root(MY_LIBRARY, candidate).unwrap_err();
         assert!(matches!(&error, Error::OverlappingRoot(existing) if existing == &music));
         assert!(error.to_string().contains(music.to_str().unwrap()));
     }
@@ -186,7 +192,7 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
         .unwrap();
     assert_eq!(rows, 0);
 
-    let new_root = store.add_root(&music).unwrap();
+    let new_root = store.add_root(MY_LIBRARY, &music).unwrap();
     let new_id = store.insert_files(new_root.id, &[path]).unwrap()[0];
     assert_ne!(root.id, new_root.id);
     assert_ne!(id, new_id);
@@ -195,8 +201,8 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
 #[test]
 fn entries_follow_natural_root_and_component_order() {
     let mut store = Store::open_in_memory().unwrap();
-    let later = store.add_root(Path::new("/Music 10")).unwrap();
-    let earlier = store.add_root(Path::new("/Music 2")).unwrap();
+    let later = store.add_root(MY_LIBRARY, Path::new("/Music 10")).unwrap();
+    let earlier = store.add_root(MY_LIBRARY, Path::new("/Music 2")).unwrap();
     let paths = ["Album 10/1.flac", "Album 2/10.flac", "Album 2/2.flac"].map(PathBuf::from);
     let ids = store.insert_files(earlier.id, &paths).unwrap();
     let last = store.insert_files(later.id, &["1.flac".into()]).unwrap()[0];
@@ -223,7 +229,7 @@ fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() 
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
-    let root = store.add_root(dir.path()).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
     let paths = ["1.flac".into(), "2.flac".into()];
     let ids = store.insert_files(root.id, &paths).unwrap();
     let id = ids[0];
@@ -283,7 +289,10 @@ fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() 
     assert_eq!(entries[1].content, Content::Unread);
     assert_eq!(entries[1].stamp, None);
 
-    let broken = Content::Unreadable("broken file".into());
+    let broken = Content::Unreadable {
+        reason: "Damaged".into(),
+        error: "broken file".into(),
+    };
     store
         .apply(&[Update::Read {
             id,
@@ -418,6 +427,8 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     let mut store = Store::open(&db).unwrap();
     let roots = store.roots().unwrap();
     assert_eq!(roots[0].path, music);
+    assert_eq!(store.libraries().unwrap(), [my_library()]);
+    assert_eq!(roots[0].library, MY_LIBRARY);
     let entries = store.entries().unwrap();
     assert_eq!(
         entries
@@ -435,7 +446,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -462,6 +473,372 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     // Opening it again changes nothing.
     drop(store);
     assert_eq!(Store::open(&db).unwrap().entries().unwrap(), entries);
+}
+
+/// The index as version 2 created it.
+const SCHEMA_2: &str = "
+    CREATE TABLE roots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path BLOB NOT NULL UNIQUE
+    );
+    CREATE TABLE files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        root INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+        path BLOB NOT NULL,
+        missing INTEGER NOT NULL DEFAULT 0,
+        size INTEGER,
+        modified_ns INTEGER,
+        device INTEGER,
+        inode INTEGER,
+        state INTEGER NOT NULL DEFAULT 0 CHECK (state IN (0, 1, 2)),
+        error TEXT,
+        format TEXT,
+        duration_ms INTEGER,
+        bitrate_kbps INTEGER,
+        sample_rate INTEGER,
+        channels INTEGER,
+        info_size INTEGER,
+        tag TEXT,
+        UNIQUE (root, path)
+    );
+    CREATE TABLE items (
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, key, position)
+    ) WITHOUT ROWID;
+    CREATE TABLE custom_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        id3 TEXT,
+        vorbis TEXT,
+        ape TEXT,
+        mp4 TEXT,
+        riff TEXT
+    );
+    PRAGMA user_version = 2;
+";
+
+/// An index of version 2 at `library.db` in `dir`, with the library folders `Music` and `More`
+/// in it and a third one removed again, so that its ID is used up.
+///
+/// `Music` has a file whose stored title differs from the file on disk, so that reading it
+/// again would show, and one that could not be read. `More` has a file that has gone missing.
+fn index_of_version_2(dir: &Path) -> PathBuf {
+    let music = dir.join("Music");
+    let more = dir.join("More");
+    for folder in [&music, &more] {
+        fs::create_dir(folder).unwrap();
+    }
+    fixture("tone.flac", &music.join("tone.flac"));
+    fs::write(music.join("broken.mp3"), b"not audio").unwrap();
+    let db = dir.join("library.db");
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(SCHEMA_2).unwrap();
+    for folder in [&music, &more, &dir.join("Removed")] {
+        conn.execute(
+            "INSERT INTO roots (path) VALUES (?1)",
+            [folder.as_os_str().as_bytes()],
+        )
+        .unwrap();
+    }
+    conn.execute("DELETE FROM roots WHERE id = 3", []).unwrap();
+    let stamp = Stamp::of(&music.join("tone.flac")).unwrap();
+    conn.execute(
+        "INSERT INTO files (root, path, size, modified_ns, device, inode, state, format,
+                            duration_ms, info_size, tag)
+         VALUES (1, CAST('tone.flac' AS BLOB), ?1, ?2, ?3, ?4, 1, 'FLAC', 1000, 1, 'vorbis')",
+        params![
+            i64::try_from(stamp.size).unwrap(),
+            stamp.modified_ns,
+            i64::from_ne_bytes(stamp.device.to_ne_bytes()),
+            i64::from_ne_bytes(stamp.inode.to_ne_bytes()),
+        ],
+    )
+    .unwrap();
+    conn.execute_batch(
+        "INSERT INTO files (root, path, size, modified_ns, device, inode, state, error)
+         VALUES (1, CAST('broken.mp3' AS BLOB), 1, 2, 3, 4, 2, 'Bad');
+         INSERT INTO files (root, path, missing, size, modified_ns, device, inode, state, format,
+                            duration_ms, info_size, tag)
+         VALUES (2, CAST('lost.flac' AS BLOB), 1, 1, 2, 3, 4, 1, 'FLAC', 1000, 1, 'vorbis');
+         INSERT INTO items VALUES (1, 'TITLE', 0, 'Indexed'), (3, 'TITLE', 0, 'Lost');
+         INSERT INTO custom_tags (name, vorbis) VALUES ('Occasion', 'OCCASION');",
+    )
+    .unwrap();
+    db
+}
+
+/// Each file's name, whether it is missing, and its title or the outcome of its read.
+fn titles(store: &Store) -> Vec<(String, bool, String)> {
+    let entries = store.entries().unwrap();
+    let titles = entries.iter().map(|entry| {
+        let title = match &entry.content {
+            Content::Readable(info) => info.field(Field::Title, &Custom::default()).join("; "),
+            Content::Unread => "unread".to_owned(),
+            Content::Unreadable { reason, error } => format!("{reason} | {error}"),
+        };
+        let name = entry.path.to_str().unwrap().to_owned();
+        (name, entry.missing, title)
+    });
+    titles.collect()
+}
+
+/// Version 3 puts every library folder of a version 2 index into My Library and keeps what
+/// was read. Only files that could not be read are read again, for their short reason.
+#[test]
+fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
+    let dir = tempdir().unwrap();
+    let db = index_of_version_2(dir.path());
+    let (music, more) = (dir.path().join("Music"), dir.path().join("More"));
+
+    let mut store = Store::open(&db).unwrap();
+    assert_eq!(store.libraries().unwrap(), [my_library()]);
+    let roots = store.roots().unwrap();
+    assert_eq!(
+        roots,
+        [
+            Root {
+                id: RootId(2),
+                library: MY_LIBRARY,
+                path: more.clone(),
+            },
+            Root {
+                id: RootId(1),
+                library: MY_LIBRARY,
+                path: music.clone(),
+            },
+        ]
+    );
+    assert_eq!(store.custom_tags().unwrap().len(), 1);
+    assert_eq!(
+        titles(&store),
+        [
+            ("lost.flac".to_owned(), true, "Lost".to_owned()),
+            ("broken.mp3".to_owned(), false, "unread".to_owned()),
+            ("tone.flac".to_owned(), false, "Indexed".to_owned()),
+        ]
+    );
+
+    // The refresh reads only the file that had failed.
+    let events = run_refresh(&mut store, &roots);
+    let read: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Read(batch) => Some(batch.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(read, [1]);
+    assert_eq!(
+        titles(&store),
+        [
+            ("lost.flac".to_owned(), true, "Lost".to_owned()),
+            (
+                "broken.mp3".to_owned(),
+                false,
+                "Unsupported audio format | Cannot read audio metadata: no format could be \
+                 determined from the provided file"
+                    .to_owned()
+            ),
+            ("tone.flac".to_owned(), false, "Indexed".to_owned()),
+        ]
+    );
+}
+
+/// The folders table that the upgrade rebuilds keeps its links: no reference dangles, a
+/// folder's ID is not used again, and removing a folder still removes its files. A new index
+/// has the same schema.
+#[test]
+fn the_upgrade_to_the_third_version_keeps_references_and_used_ids() {
+    let dir = tempdir().unwrap();
+    let db = index_of_version_2(dir.path());
+    let mut store = Store::open(&db).unwrap();
+    let conn = Connection::open(&db).unwrap();
+    assert_eq!(
+        conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .unwrap(),
+        3
+    );
+    let dangling = conn
+        .prepare("PRAGMA foreign_key_check")
+        .unwrap()
+        .query_map([], |_| Ok(()))
+        .unwrap()
+        .count();
+    assert_eq!(dangling, 0);
+    let schema = |conn: &Connection| {
+        conn.prepare("SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'")
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()
+            .unwrap()
+    };
+    let new = dir.path().join("new.db");
+    drop(Store::open(&new).unwrap());
+    assert_eq!(schema(&conn), schema(&Connection::open(&new).unwrap()));
+    drop(conn);
+    let added = store
+        .add_root(MY_LIBRARY, &dir.path().join("Later"))
+        .unwrap();
+    assert_eq!(added.id, RootId(4));
+    store.remove_root(RootId(1)).unwrap();
+    assert_eq!(
+        titles(&store),
+        [("lost.flac".to_owned(), true, "Lost".to_owned())]
+    );
+    // Opening it again changes nothing.
+    drop(store);
+    let store = Store::open(&db).unwrap();
+    assert_eq!(store.libraries().unwrap(), [my_library()]);
+    assert_eq!(store.roots().unwrap().len(), 2);
+    assert_eq!(
+        titles(&store),
+        [("lost.flac".to_owned(), true, "Lost".to_owned())]
+    );
+}
+
+fn my_library() -> Library {
+    Library {
+        id: MY_LIBRARY,
+        name: "My Library".into(),
+    }
+}
+
+/// Each library folder belongs to one library, and folders cannot overlap even across
+/// libraries.
+#[test]
+fn library_folders_belong_to_one_library_and_never_overlap() {
+    let mut store = Store::open_in_memory().unwrap();
+    assert_eq!(store.libraries().unwrap(), [my_library()]);
+    let second = store.add_library("Audiobooks").unwrap();
+    assert_eq!(second.id, LibraryId(2));
+    assert_eq!(
+        store.libraries().unwrap(),
+        [my_library(), second.clone()],
+        "in the order they were created"
+    );
+
+    let music = store
+        .add_root(MY_LIBRARY, Path::new("/media/Music"))
+        .unwrap();
+    let books = store
+        .add_root(second.id, Path::new("/media/Books"))
+        .unwrap();
+    assert_eq!((music.library, books.library), (MY_LIBRARY, second.id));
+    assert_eq!(store.roots().unwrap(), [books.clone(), music.clone()]);
+    for (library, path) in [
+        (second.id, "/media/Music"),
+        (second.id, "/media/Music/Spoken"),
+        (second.id, "/media"),
+        (MY_LIBRARY, "/media/Books/Series"),
+    ] {
+        let error = store.add_root(library, Path::new(path)).unwrap_err();
+        assert!(
+            matches!(&error, Error::OverlappingRoot(existing)
+                if *existing == music.path || *existing == books.path),
+            "{path}: {error}"
+        );
+    }
+    let error = store
+        .add_root(LibraryId(9), Path::new("/else"))
+        .unwrap_err();
+    assert!(matches!(error, Error::UnknownLibrary), "{error}");
+    assert_eq!(store.roots().unwrap().len(), 2);
+
+    // Files stay with their folder, and so with its library.
+    let ids = store
+        .insert_files(books.id, &[PathBuf::from("a.mp3")])
+        .unwrap();
+    let entries = store.entries().unwrap();
+    assert_eq!((entries[0].id, entries[0].root), (ids[0], books.id));
+}
+
+/// A refresh stores a short reason and the full message for each file it cannot read, and a
+/// missing file's reason says the refresh did not find it.
+#[test]
+fn refresh_gives_unreadable_and_missing_files_their_reasons() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    fixture("tone.flac", &music.join("gone.flac"));
+    fixture("tone.flac", &music.join("locked.flac"));
+    fs::write(music.join("unknown.mp3"), b"not audio").unwrap();
+    let whole = fs::read(music.join("gone.flac")).unwrap();
+    fs::write(music.join("cut.flac"), &whole[..whole.len() / 2]).unwrap();
+    let locked = music.join("locked.flac");
+    let permissions = fs::metadata(&locked).unwrap().permissions();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    // An administrator can read the file anyway.
+    let denied = fs::File::open(&locked).is_err();
+
+    let mut store = Store::open_in_memory().unwrap();
+    let roots = [store.add_root(MY_LIBRARY, &music).unwrap()];
+    run_refresh(&mut store, &roots);
+    fs::set_permissions(&locked, permissions).unwrap();
+    fs::remove_file(music.join("gone.flac")).unwrap();
+    run_refresh(&mut store, &roots);
+
+    let entries = store.entries().unwrap();
+    let problem = |name: &str| {
+        let entry = entries.iter().find(|entry| entry.path == Path::new(name));
+        entry.unwrap().problem()
+    };
+    assert_eq!(
+        problem("unknown.mp3"),
+        Some((
+            "Unsupported audio format",
+            "Cannot read audio metadata: no format could be determined from the provided file"
+        ))
+    );
+    let (reason, error) = problem("cut.flac").unwrap();
+    assert_eq!(reason, "Damaged tags or audio data");
+    assert!(error.contains(": "), "{error}");
+    if denied {
+        let (reason, error) = problem("locked.flac").unwrap();
+        assert_eq!(reason, "Cannot access the file: permission denied");
+        assert!(
+            error.starts_with("Cannot access audio file: Permission denied"),
+            "{error}"
+        );
+    }
+    assert_eq!(problem("gone.flac"), Some((MISSING, MISSING_DETAIL)));
+    assert!(MISSING.contains("the last refresh did not find it"));
+
+    // The list of problem files has each of them with its folder, reason and full message.
+    let problems = Problems::new(&roots, &entries);
+    let rows: Vec<_> = (0..problems.records())
+        .map(|record| {
+            let text = |field| problems.text(RecordId(record), FieldId(field)).into_owned();
+            let entry = entries
+                .iter()
+                .find(|entry| entry.id == problems.file(RecordId(record)));
+            assert_eq!(text(0), entry.unwrap().path.to_str().unwrap());
+            assert_eq!(text(1), "Music");
+            let folder = problems.detail(RecordId(record), FieldId(1)).unwrap();
+            assert_eq!(folder, music.to_str().unwrap());
+            assert_eq!(problems.detail(RecordId(record), FieldId(0)), None);
+            let detail = problems.detail(RecordId(record), FieldId(2)).unwrap();
+            assert_eq!(entry.unwrap().problem(), Some((text(2).as_str(), &*detail)));
+            text(0)
+        })
+        .collect();
+    let expected: &[&str] = if denied {
+        &["cut.flac", "gone.flac", "locked.flac", "unknown.mp3"]
+    } else {
+        &["cut.flac", "gone.flac", "unknown.mp3"]
+    };
+    assert_eq!(rows, expected);
+    assert_eq!(
+        (0..3)
+            .map(|field| problems.title(FieldId(field)))
+            .collect::<Vec<_>>(),
+        ["File Name", "Folder", "Reason"]
+    );
 }
 
 #[test]
@@ -584,7 +961,7 @@ fn a_custom_tag_shows_indexed_values_without_another_read() {
     tags::write(&mp3, &value, &writing).unwrap();
 
     let mut store = Store::open(&dir.path().join("library.db")).unwrap();
-    let root = store.add_root(&music).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
     let roots = [root];
     run_refresh(&mut store, &roots);
     let entries = store.entries().unwrap();
@@ -702,7 +1079,7 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
 
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
-    let root = store.add_root(&music).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
     let roots = [root.clone()];
     let events = run_refresh(&mut store, &roots);
     let listing = assert_listing(&events, root.id, 3);
@@ -720,7 +1097,14 @@ fn refresh_persists_reads_then_only_rereads_changed_files() {
         let path = music.join(&entry.path);
         assert_eq!(entry.stamp, Some(Stamp::of(&path).unwrap()));
         if path.file_name().unwrap() == "broken.mp3" {
-            assert!(matches!(&entry.content, Content::Unreadable(error) if !error.is_empty()));
+            assert_eq!(
+                entry.problem(),
+                Some((
+                    "Unsupported audio format",
+                    "Cannot read audio metadata: no format could be determined from the \
+                     provided file"
+                ))
+            );
         } else {
             let metadata = tags::read(&path, &Custom::default()).unwrap();
             let Content::Readable(info) = &entry.content else {
@@ -771,7 +1155,7 @@ fn refresh_preserves_last_reads_when_files_go_missing_or_scans_fail() {
     fixture("tone.flac", &path);
 
     let mut store = Store::open_in_memory().unwrap();
-    let root = store.add_root(&music).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
     let roots = [root.clone()];
     assert_listing(&run_refresh(&mut store, &roots), root.id, 1);
     let entries = store.entries().unwrap();
@@ -822,7 +1206,7 @@ fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
     fixture("tone.flac", &dir.path().join("track.flac"));
 
     let mut store = Store::open_in_memory().unwrap();
-    let roots = [store.add_root(dir.path()).unwrap()];
+    let roots = [store.add_root(MY_LIBRARY, dir.path()).unwrap()];
     let stop = AtomicBool::new(true);
     refresh(&mut store, &roots, threads(), &stop, |_| {
         panic!("emitted an event with stop already set")
@@ -851,7 +1235,7 @@ fn refresh_cancellation_after_a_read_batch_leaves_remaining_files_unread() {
         fs::write(dir.path().join(format!("{index}.mp3")), b"not audio").unwrap();
     }
     let mut store = Store::open_in_memory().unwrap();
-    let roots = [store.add_root(dir.path()).unwrap()];
+    let roots = [store.add_root(MY_LIBRARY, dir.path()).unwrap()];
     let mut events = Vec::new();
     refresh(
         &mut store,
@@ -888,7 +1272,7 @@ fn loads_one_million_tag_values() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
-    let root = store.add_root(dir.path()).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
     let paths: Vec<_> = (0..100_000)
         .rev()
         .map(|id| format!("Album {}/Track {}.flac", id / 20, id % 20).into())
@@ -941,7 +1325,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
         fixture("tone.flac", path);
     }
     let mut store = Store::open_in_memory().unwrap();
-    let root = store.add_root(&music).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
     run_refresh(&mut store, std::slice::from_ref(&root));
     let entries = store.entries().unwrap();
     let id = |name: &str| {
@@ -1007,7 +1391,7 @@ fn reread_leaves_files_of_an_unreadable_library_folder_alone() {
     let file = music.join("song.flac");
     fixture("tone.flac", &file);
     let mut store = Store::open_in_memory().unwrap();
-    let root = store.add_root(&music).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
     run_refresh(&mut store, std::slice::from_ref(&root));
     let before = store.entries().unwrap();
 
@@ -1053,10 +1437,12 @@ fn files_show_index_states_and_values() {
 
     let music = Root {
         id: RootId(1),
+        library: MY_LIBRARY,
         path: "/media/Music".into(),
     };
     let other = Root {
         id: RootId(2),
+        library: MY_LIBRARY,
         path: "/".into(),
     };
     let entries = [
@@ -1071,13 +1457,7 @@ fn files_show_index_states_and_values() {
             false,
         ),
         entry(2, music.id, "Artist/Album/02.flac", Content::Unread, false),
-        entry(
-            3,
-            music.id,
-            "Artist/03.flac",
-            Content::Unreadable("Bad".into()),
-            false,
-        ),
+        entry(3, music.id, "Artist/03.flac", Content::Unread, false),
         entry(4, music.id, "04.flac", readable(Fields::new()), true),
         entry(5, other.id, "Album 10/x.mp3", Content::Unread, false),
         entry(6, other.id, "Album 9/y.mp3", Content::Unread, false),
@@ -1103,8 +1483,6 @@ fn files_show_index_states_and_values() {
     assert_eq!(text(0, Column::Bitrate), "999 kbps");
     assert_eq!(text(0, Column::Status), "");
     assert_eq!(text(1, Column::Status), "Not read yet");
-    assert_eq!(text(2, Column::Status), "Bad");
-    assert_eq!(text(3, Column::Status), "Missing");
     assert_eq!(
         text(3, Column::Format),
         "FLAC",
@@ -1127,7 +1505,7 @@ fn files_show_index_states_and_values() {
     let mut changed = entries[1].clone();
     changed.missing = true;
     assert!(files.replace(Rc::new(changed)));
-    assert_eq!(files.text(RecordId(1), field(Column::Status)), "Missing");
+    assert_eq!(files.text(RecordId(1), field(Column::Status)), MISSING);
     assert!(!files.replace(Rc::new(entry(
         9,
         music.id,
@@ -1146,20 +1524,72 @@ fn files_show_index_states_and_values() {
     assert_eq!(files.push(Rc::new(unknown.clone())), None);
     files.add_root(&Root {
         id: RootId(9),
+        library: MY_LIBRARY,
         path: "/new".into(),
     });
     assert_eq!(files.push(Rc::new(unknown)), Some(RecordId(7)));
     assert_eq!(files.path(RecordId(7)), Path::new("/new/a.flac"));
 }
 
+/// Status shows the short reason of a problem, and its detail is the full message.
 #[test]
-fn scopes_and_folders_follow_paths_per_library_folder() {
+fn status_details_the_full_message_behind_a_short_reason() {
+    use crate::folder::Column;
+
     let music = Root {
         id: RootId(1),
+        library: MY_LIBRARY,
+        path: "/media/Music".into(),
+    };
+    let broken = Content::Unreadable {
+        reason: "Damaged".into(),
+        error: "Bad\0 frame".into(),
+    };
+    let entries = [
+        entry(1, music.id, "01.flac", readable(Fields::new()), false),
+        entry(2, music.id, "02.flac", Content::Unread, false),
+        entry(3, music.id, "03.flac", broken.clone(), false),
+        entry(4, music.id, "04.flac", readable(Fields::new()), true),
+        entry(5, music.id, "05.flac", broken, true),
+        entry(6, music.id, "06.flac", Content::Unread, true),
+    ];
+    let files = Files::new(
+        &[music],
+        entries.iter().cloned().map(Rc::new),
+        Custom::default(),
+    );
+    let field = |column| FieldId(COLUMNS.iter().position(|&c| c == column).unwrap());
+    let status = |record| {
+        let text = files.text(RecordId(record), field(Column::Status));
+        let detail = files.detail(RecordId(record), field(Column::Status));
+        (text.into_owned(), detail.map(std::borrow::Cow::into_owned))
+    };
+    assert_eq!(status(0), (String::new(), None));
+    assert_eq!(status(1), ("Not read yet".to_owned(), None));
+    assert_eq!(
+        status(2),
+        ("Damaged".to_owned(), Some("Bad\u{2400} frame".to_owned()))
+    );
+    // A missing file says so, whatever its last read was.
+    for record in 3..6 {
+        assert_eq!(
+            status(record),
+            (MISSING.to_owned(), Some(MISSING_DETAIL.to_owned()))
+        );
+    }
+    assert_eq!(files.detail(RecordId(2), field(Column::FileName)), None);
+}
+
+#[test]
+fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
+    let music = Root {
+        id: RootId(1),
+        library: MY_LIBRARY,
         path: "/media/Music".into(),
     };
     let other = Root {
         id: RootId(2),
+        library: LibraryId(2),
         path: "/".into(),
     };
     let entries = [
@@ -1189,13 +1619,16 @@ fn scopes_and_folders_follow_paths_per_library_folder() {
     assert_eq!(tree[1].children[0].children, []);
 
     let shown = |scope: &Scope| {
+        let listed = scope.filter(&roots);
         entries
             .iter()
-            .filter(|entry| scope.contains(entry))
+            .filter(|entry| listed(entry))
             .map(|entry| entry.id.0)
             .collect::<Vec<_>>()
     };
-    assert_eq!(shown(&Scope::All), [1, 2, 3, 4, 5]);
+    assert_eq!(shown(&Scope::Library(MY_LIBRARY)), [1, 2, 3]);
+    assert_eq!(shown(&Scope::Library(LibraryId(2))), [4, 5]);
+    assert_eq!(shown(&Scope::Library(LibraryId(3))), []);
     let folder = |path: &str, subfolders| Scope::Folder {
         root: roots[0].id,
         path: path.into(),

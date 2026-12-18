@@ -99,6 +99,12 @@ pub trait Source: Any {
         true
     }
 
+    /// A longer explanation of a valid cell's text, such as the full message behind a short
+    /// reason, for a list to show when the pointer rests on the cell.
+    fn detail(&self, _record: RecordId, _field: FieldId) -> Option<Cow<'_, str>> {
+        None
+    }
+
     /// The stable key of a valid field in saved column settings, independent of its title and
     /// position. A source gives every field a key or none. Without keys its column layout is
     /// not saved.
@@ -556,6 +562,12 @@ impl Grid {
     #[must_use]
     pub fn text(&self, position: Position) -> Cow<'_, str> {
         self.value(self.cell(position))
+    }
+
+    /// Return the source's longer explanation of a valid cell's text, if it has one.
+    #[must_use]
+    pub fn detail(&self, cell: CellId) -> Option<Cow<'_, str>> {
+        self.source.detail(cell.record, cell.field)
     }
 
     /// Return the current text of a valid cell, including any pending edit.

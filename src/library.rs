@@ -4,6 +4,9 @@
 //! reads audio files in the background, committing changes before delivering events. [Files]
 //! shows indexed files in a grid, and [folders] builds the folder tree for choosing a [Scope].
 //!
+//! Files belong to a library folder, a [Root], and each library folder to one [Library]. The
+//! custom tags are shared by all libraries.
+//!
 //! The index keeps each file's text items under their native keys rather than field values.
 //! Fields derive from the items through the tag mappings, so the custom tags the [Store] also
 //! holds can change without reading any file again.
@@ -25,7 +28,7 @@ mod view;
 
 pub use refresh::{Event, Listing, refresh, reread};
 pub use store::{Error, Store};
-pub use view::{Files, Folder, Scope, folders, root_name};
+pub use view::{Files, Folder, Problems, Scope, folders, root_name};
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -37,11 +40,26 @@ pub struct FileId(pub i64);
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RootId(pub i64);
 
-/// A folder included in the library.
+/// Stable identity of a library, never reused for another one.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct LibraryId(pub i64);
+
+/// A named collection of library folders.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Library {
+    /// The library's identity.
+    pub id: LibraryId,
+    /// The name to show.
+    pub name: String,
+}
+
+/// A folder included in a library.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Root {
     /// The indexed folder's identity.
     pub id: RootId,
+    /// The library the folder belongs to.
+    pub library: LibraryId,
     /// Absolute path to the folder.
     pub path: PathBuf,
 }
@@ -135,8 +153,22 @@ pub enum Content {
     Unread,
     /// The read succeeded.
     Readable(Box<Info>),
-    /// The read failed, with a reason for display.
-    Unreadable(Box<str>),
+    /// The read failed.
+    Unreadable {
+        /// A short reason in plain language, from [`tags::Error::reason`].
+        reason: Box<str>,
+        /// The full technical message.
+        error: Box<str>,
+    },
+}
+
+impl From<&tags::Error> for Content {
+    fn from(error: &tags::Error) -> Self {
+        Self::Unreadable {
+            reason: error.reason().into(),
+            error: error.to_string().into(),
+        }
+    }
 }
 
 /// An indexed file and its last known state.
@@ -154,6 +186,24 @@ pub struct Entry {
     pub content: Content,
     /// Whether a scan found that the file is absent.
     pub missing: bool,
+}
+
+/// The short reason shown for a file that a scan did not find.
+const MISSING: &str = "Missing: the last refresh did not find it";
+const MISSING_DETAIL: &str = "The last refresh did not find this file in its folder. It may have \
+                              been moved, renamed or deleted. Its last known values are kept.";
+
+impl Entry {
+    /// Why the file needs attention, as a short reason and the full message: it is missing or
+    /// could not be read. A missing file's last read does not count.
+    #[must_use]
+    pub fn problem(&self) -> Option<(&str, &str)> {
+        match &self.content {
+            _ if self.missing => Some((MISSING, MISSING_DETAIL)),
+            Content::Unreadable { reason, error } => Some((reason, error)),
+            Content::Unread | Content::Readable(_) => None,
+        }
+    }
 }
 
 /// A change to an indexed file.

@@ -117,6 +117,13 @@ impl Canvas {
         });
     }
 
+    /// Scroll the focused row or cell into view once the grid has its size, which a grid set
+    /// just now does not have yet.
+    pub(super) fn reveal_cursor(&self) {
+        self.imp().reveal.set(true);
+        self.queue_allocate();
+    }
+
     /// Read the grid without changing it, so no change is announced.
     pub(super) fn read_grid<R>(&self, f: impl FnOnce(&Grid) -> R) -> R {
         f(&self.imp().grid().borrow())

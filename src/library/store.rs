@@ -11,14 +11,19 @@ use std::{
 
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, config::DbConfig, params};
 
-use super::{Content, Entry, FileId, Info, Result, Root, RootId, Stamp, Update};
+use super::{
+    Content, Entry, FileId, Info, Library, LibraryId, Result, Root, RootId, Stamp, Update,
+};
 use crate::{
     folder::path_key,
     tags::{Custom, CustomId, CustomTag, Draft, Invalid, Items, Location, TagKind},
 };
 
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
+/// The tables of version 1 with the `tag` column of version 2. Later versions change them
+/// through the statements below, which a new index runs too, so that new and upgraded indexes
+/// have one schema.
 const SCHEMA: &str = "
     CREATE TABLE roots (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +81,36 @@ const UPGRADE_1: &str = "
                      bitrate_kbps = NULL, sample_rate = NULL, channels = NULL, info_size = NULL;
 ";
 
+/// Version 3 added libraries, which own the library folders, and a short reason beside each
+/// read error.
+///
+/// Every folder of an older index moves into the first library. SQLite cannot add a required
+/// reference to an existing table, so the folders table is rebuilt, with its IDs and their
+/// high-water mark. Foreign keys must be off meanwhile, or dropping the old table would delete
+/// its files. Files that could not be read become unread, so the next refresh reads them
+/// again and stores both texts.
+const SCHEMA_3: &str = "
+    CREATE TABLE libraries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL
+    );
+    INSERT INTO libraries (name) VALUES ('My Library');
+    CREATE TABLE roots_3 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        library INTEGER NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+        path BLOB NOT NULL UNIQUE
+    );
+    INSERT INTO roots_3 (id, library, path)
+        SELECT id, (SELECT id FROM libraries), path FROM roots;
+    DELETE FROM sqlite_sequence WHERE name = 'roots_3';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'roots_3', seq FROM sqlite_sequence WHERE name = 'roots';
+    DROP TABLE roots;
+    ALTER TABLE roots_3 RENAME TO roots;
+    ALTER TABLE files ADD COLUMN reason TEXT;
+    UPDATE files SET state = 0, error = NULL WHERE state = 2;
+";
+
 /// A library database or path error.
 #[derive(Debug)]
 pub enum Error {
@@ -85,8 +120,10 @@ pub enum Error {
     Path(io::Error),
     /// This build cannot open a newer schema.
     NewerSchema(i64),
-    /// The folder overlaps this existing root.
+    /// The folder overlaps this existing root, of any library.
     OverlappingRoot(PathBuf),
+    /// The library to add a folder to no longer exists.
+    UnknownLibrary,
     /// A custom tag definition breaks a rule or conflicts with another tag.
     InvalidCustomTag(Invalid),
     /// The custom tag to change no longer exists.
@@ -109,6 +146,7 @@ impl fmt::Display for Error {
                     path.display()
                 )
             }
+            Self::UnknownLibrary => f.write_str("This library has been removed."),
             Self::InvalidCustomTag(invalid) => invalid.fmt(f),
             Self::UnknownCustomTag => f.write_str("This custom tag has been removed."),
         }
@@ -167,6 +205,9 @@ impl Store {
         // WAL into the database when SQLite closes it.
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
         if schema_version(&conn)? < VERSION {
+            // Version 3 rebuilds a table that others refer to. The setting cannot change
+            // inside a transaction.
+            conn.pragma_update(None, "foreign_keys", false)?;
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             // Another connection may have changed the schema while we waited for the lock.
             let version = schema_version(&tx)?;
@@ -175,8 +216,11 @@ impl Store {
             } else if version == 1 {
                 tx.execute_batch(UPGRADE_1)?;
             }
-            if version < VERSION {
+            if version < 2 {
                 tx.execute_batch(SCHEMA_2)?;
+            }
+            if version < VERSION {
+                tx.execute_batch(SCHEMA_3)?;
                 tx.pragma_update(None, "user_version", VERSION)?;
             }
             tx.commit()?;
@@ -187,7 +231,41 @@ impl Store {
         Ok(Self { conn })
     }
 
-    /// List included folders in natural path order.
+    /// List the libraries in the order they were created. An index always starts with one,
+    /// named My Library.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot read the libraries.
+    pub fn libraries(&self) -> Result<Vec<Library>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name FROM libraries ORDER BY id")?;
+        let libraries = stmt.query_map([], |row| {
+            Ok(Library {
+                id: LibraryId(row.get(0)?),
+                name: row.get(1)?,
+            })
+        })?;
+        Ok(libraries.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Create an empty library with this name.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot write the library.
+    pub fn add_library(&mut self, name: &str) -> Result<Library> {
+        let id = self.conn.query_row(
+            "INSERT INTO libraries (name) VALUES (?1) RETURNING id",
+            [name],
+            |row| row.get(0),
+        )?;
+        Ok(Library {
+            id: LibraryId(id),
+            name: name.to_owned(),
+        })
+    }
+
+    /// List the folders of every library in natural path order.
     ///
     /// # Errors
     /// Returns an error if SQLite cannot read the folders.
@@ -195,12 +273,13 @@ impl Store {
         Ok(query_roots(&self.conn)?)
     }
 
-    /// Add a folder without scanning it. Relative paths are made absolute without resolving links.
+    /// Add a folder to a library without scanning it. Relative paths are made absolute without
+    /// resolving links.
     ///
     /// # Errors
-    /// Returns an error if the path overlaps an existing root, cannot be made absolute, or
-    /// cannot be written to the index.
-    pub fn add_root(&mut self, path: &Path) -> Result<Root> {
+    /// Returns an error if the path overlaps an existing root of any library, the library does
+    /// not exist, or the path cannot be made absolute or written to the index.
+    pub fn add_root(&mut self, library: LibraryId, path: &Path) -> Result<Root> {
         let path: PathBuf = std::path::absolute(path)
             .map_err(Error::Path)?
             .components()
@@ -208,18 +287,26 @@ impl Store {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let exists = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM libraries WHERE id = ?1)",
+            [library.0],
+            |row| row.get::<_, bool>(0),
+        )?;
+        if !exists {
+            return Err(Error::UnknownLibrary);
+        }
         for root in query_roots(&tx)? {
             if path.starts_with(&root.path) || root.path.starts_with(&path) {
                 return Err(Error::OverlappingRoot(root.path));
             }
         }
         let id = RootId(tx.query_row(
-            "INSERT INTO roots (path) VALUES (?1) RETURNING id",
-            [path.as_os_str().as_bytes()],
+            "INSERT INTO roots (library, path) VALUES (?1, ?2) RETURNING id",
+            params![library.0, path.as_os_str().as_bytes()],
             |row| row.get(0),
         )?);
         tx.commit()?;
-        Ok(Root { id, path })
+        Ok(Root { id, library, path })
     }
 
     /// Remove a folder and its entries from the index. Audio files stay on disk.
@@ -399,12 +486,13 @@ fn schema_version(conn: &Connection) -> Result<i64> {
 }
 
 fn query_roots(conn: &Connection) -> rusqlite::Result<Vec<Root>> {
-    let mut stmt = conn.prepare("SELECT id, path FROM roots")?;
+    let mut stmt = conn.prepare("SELECT id, library, path FROM roots")?;
     let mut roots = stmt
         .query_map([], |row| {
             Ok(Root {
                 id: RootId(row.get(0)?),
-                path: read_path(row, 1)?,
+                library: LibraryId(row.get(1)?),
+                path: read_path(row, 2)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -433,7 +521,7 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     let mut stmt = conn.prepare(
         "SELECT id, root, path, missing, size, modified_ns, device, inode,
                 state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size,
-                tag
+                tag, reason
          FROM files ORDER BY id",
     )?;
     stmt.query_map([], |row| {
@@ -455,7 +543,10 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
                 )?,
                 items: Items::default(),
             })),
-            2 => Content::Unreadable(row.get::<_, String>(9)?.into_boxed_str()),
+            2 => Content::Unreadable {
+                reason: row.get::<_, String>(17)?.into_boxed_str(),
+                error: row.get::<_, String>(9)?.into_boxed_str(),
+            },
             value => return Err(rusqlite::Error::IntegralValueOutOfRange(8, value)),
         };
         Ok(Entry {
@@ -556,16 +647,17 @@ fn apply(conn: &Connection, updates: &[Update]) -> Result<()> {
 }
 
 fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) -> Result<()> {
-    let (state, error, info) = match content {
+    let (state, problem, info) = match content {
         Content::Unread => (0, None, None),
         Content::Readable(info) => (1, None, Some(info.as_ref())),
-        Content::Unreadable(error) => (2, Some(error.as_ref()), None),
+        Content::Unreadable { reason, error } => (2, Some((reason.as_ref(), error.as_ref())), None),
     };
     let changed = conn
         .prepare_cached(
             "UPDATE files SET missing = 0, size = ?2, modified_ns = ?3, device = ?4, inode = ?5,
                           state = ?6, error = ?7, format = ?8, duration_ms = ?9, bitrate_kbps = ?10,
-                          sample_rate = ?11, channels = ?12, info_size = ?13, tag = ?14
+                          sample_rate = ?11, channels = ?12, info_size = ?13, tag = ?14,
+                          reason = ?15
          WHERE id = ?1",
         )?
         .execute(params![
@@ -575,7 +667,7 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             encode_u64(stamp.device),
             encode_u64(stamp.inode),
             state,
-            error,
+            problem.map(|(_, error)| error),
             info.map(|info| &info.format),
             info.map(|info| encode_u64(info.duration_ms)),
             info.and_then(|info| info.bitrate_kbps),
@@ -583,6 +675,7 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             info.and_then(|info| info.channels),
             info.map(|info| encode_u64(info.size)),
             info.map(|info| info.tag.code()),
+            problem.map(|(reason, _)| reason),
         ])?;
     if changed == 0 {
         return Ok(());

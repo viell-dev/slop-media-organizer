@@ -68,6 +68,8 @@ pub struct Canvas {
     vertical: Axis,
     hpolicy: Value<Option<gtk::ScrollablePolicy>>,
     vpolicy: Value<Option<gtk::ScrollablePolicy>>,
+    /// Whether to scroll the cursor into view at the next allocation.
+    pub(in crate::ui) reveal: Value<bool>,
     /// Stored column widths keyed by field so they follow a moved or hidden column.
     widths: RefCell<HashMap<FieldId, i32>>,
     column_controls: column_menu::Controls,
@@ -265,6 +267,9 @@ impl WidgetImpl for Canvas {
         self.row_height.set(height_px);
         let top = self.vertical.get().value();
         self.configure_adjustments(width, height);
+        if self.reveal.take() {
+            self.reveal_cursor();
+        }
         if previous > 0 && previous != height_px {
             // Keep the same fractional row at the top after a font change.
             self.vertical
