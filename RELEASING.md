@@ -16,9 +16,11 @@ CLI with permission to push tags. GitHub Actions publishes the assets.
 3. For a human test build, open and assign the test request before publication. Link
    it from the changelog section, release tracker and preparation PR. State which
    stable release it blocks. Explain what changed and how to use it, then group the
-   feedback prompts at the end. Ask for the build and environment, what the tester
-   tried, confusing controls, feedback, layout and recovery, and any untested areas.
-   Let the tester use their own files and setup.
+   feedback prompts at the end. Report the checks already run, including real input
+   for gestures and shortcuts. Ask which workflows the person tried and where the
+   controls, layout, feedback or recovery differed from their expectations. Request
+   setup details only when they help explain a result. Let the tester use their own
+   files and setup.
 4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
    smoke test from the README and wait for PR CI. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,
