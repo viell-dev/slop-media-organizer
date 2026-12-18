@@ -92,11 +92,12 @@ Expand it for **Home**, **File System** and each mounted drive that has a local 
 network mounts included, under the name the desktop gives it. Drives appear and
 disappear as they are mounted and unmounted. A mount the desktop does not announce is
 found through **File System**. A folder shows its subfolders once you expand it, and
-the rows follow changes on disk. Links to folders are shown and open like folders.
-Names starting with a dot are shown, except directly in the home folder, where programs
-keep their settings. Nothing on disk is read until you expand **This PC**, and
-refreshing the library leaves its rows as they are. A row whose folder changes its
-permissions or other properties on disk may collapse.
+the rows follow changes on disk. On a network drive they do not: collapse and expand a
+folder there to see its subfolders as they are now. Links to folders are shown and open
+like folders. Names starting with a dot are shown, except directly in the home folder,
+where programs keep their settings. Nothing on disk is read until you expand **This
+PC**, and refreshing the library leaves its rows as they are. A row whose folder changes
+its permissions or other properties on disk may collapse.
 
 Choose a folder under **This PC** to list its audio files at once, with the tags filled
 in as they are read. Nothing is added to the index, and the status line keeps the
