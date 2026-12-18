@@ -34,8 +34,12 @@ jobs:
           sudo apt-get install -y libgtk-4-dev pkg-config xvfb xauth acl ffmpeg opus-tools
           pkg-config --modversion gtk4
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Check release version tooling
-        run: python3 -B packaging/test_release_version.py
+      - name: Check release tooling
+        run: |
+          python3 -B packaging/test_release_version.py
+          python3 -B packaging/test_third_party_licenses.py
+      - name: Check that every crate in the binary ships its license text
+        run: python3 -B packaging/third_party_licenses.py "$RUNNER_TEMP/licenses.txt"
       - name: Check formatting
         run: cargo fmt --all --check
       - name: Clippy

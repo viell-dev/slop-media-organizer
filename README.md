@@ -518,3 +518,7 @@ option) any later version (`GPL-3.0-or-later`).
 
 The modified Lofty crates use MIT OR Apache-2.0. See their
 [provenance and licenses](./crates/README.md).
+
+Test builds install the license texts of all third-party code in the program in
+`~/.local/share/doc/slop-media-organizer`: `THIRD-PARTY-LICENSES.txt` for the crates and
+`RUST-LIBRARY-COPYRIGHT.html` for the Rust standard library.

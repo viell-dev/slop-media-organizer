@@ -58,7 +58,8 @@ uses [Semantic Versioning](https://semver.org/).
   stays open and marks the failed files. **Cancel** closes the editor after confirming
   any pending edits should be discarded.
 - The Lofty tag library is now maintained in this repository so its defects can be
-  fixed here. The Linux archive includes its license notices.
+  fixed here.
+- The Linux archive includes the license texts of all third-party code in the program.
 
 ### Fixed
 
