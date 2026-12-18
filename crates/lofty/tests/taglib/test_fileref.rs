@@ -81,11 +81,6 @@ fn file_ref_save(path: &str, expected_file_type: FileType) {
 	//       no need to replicate these.
 }
 
-#[test_log::test]
-fn test_musepack() {
-	file_ref_save("click.mpc", FileType::Mpc);
-}
-
 // TODO: We don't support ASF yet
 #[test_log::test]
 #[ignore = "AFK is not supported yet"]
@@ -96,11 +91,6 @@ fn test_asf() {
 #[test_log::test]
 fn test_vorbis() {
 	file_ref_save("empty.ogg", FileType::Vorbis);
-}
-
-#[test_log::test]
-fn test_speex() {
-	file_ref_save("empty.spx", FileType::Speex);
 }
 
 #[test_log::test]

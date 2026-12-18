@@ -140,6 +140,7 @@ mod tests {
 	use std::panic;
 
 	use lofty_attr::LoftyFile;
+	use rusty_fork::rusty_fork_test;
 
 	#[derive(LoftyFile, Default)]
 	#[lofty(read_fn = "Self::read")]
@@ -191,26 +192,30 @@ mod tests {
 		}
 	}
 
-	#[test_log::test]
-	fn custom_resolver() {
-		register_custom_resolver::<MyFile>("MyFile");
+	// Duplicate registration deliberately panics while holding the resolver lock.
+	// Isolate it so the poisoned lock cannot affect the other tests.
+	rusty_fork_test! {
+		#[test]
+		fn custom_resolver() {
+			register_custom_resolver::<MyFile>("MyFile");
 
-		let global_options = GlobalOptions::new().use_custom_resolvers(true);
-		crate::config::apply_global_options(global_options);
+			let global_options = GlobalOptions::new().use_custom_resolvers(true);
+			crate::config::apply_global_options(global_options);
 
-		let path = "../examples/custom_resolver/test_asset.myfile";
-		let read = crate::read_from_path(path).unwrap();
-		assert_eq!(read.file_type(), FileType::Custom("MyFile"));
+			let path = "tests/resolve/assets/test_asset.myfile";
+			let read = crate::read_from_path(path).unwrap();
+			assert_eq!(read.file_type(), FileType::Custom("MyFile"));
 
-		let read_content = crate::read_from(&mut File::open(path).unwrap()).unwrap();
-		assert_eq!(read_content.file_type(), FileType::Custom("MyFile"));
+			let read_content = crate::read_from(&mut File::open(path).unwrap()).unwrap();
+			assert_eq!(read_content.file_type(), FileType::Custom("MyFile"));
 
-		assert!(
-			panic::catch_unwind(|| {
-				register_custom_resolver::<MyFile>("MyFile");
-			})
-			.is_err(),
-			"We didn't panic on double register!"
-		);
+			assert!(
+				panic::catch_unwind(|| {
+					register_custom_resolver::<MyFile>("MyFile");
+				})
+				.is_err(),
+				"We didn't panic on double register!"
+			);
+		}
 	}
 }

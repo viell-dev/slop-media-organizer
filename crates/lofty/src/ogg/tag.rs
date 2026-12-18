@@ -78,7 +78,7 @@ macro_rules! impl_accessor {
 #[tag(
 	description = "Vorbis comments",
 	tag_type = VorbisComments,
-	supported_formats(Flac, Opus, Speex, Vorbis)
+	supported_formats(Flac, Opus, Vorbis)
 )]
 pub struct VorbisComments {
 	/// An identifier for the encoding software

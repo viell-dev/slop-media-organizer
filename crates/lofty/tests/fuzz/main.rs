@@ -8,18 +8,15 @@ use std::path::Path;
 use std::thread;
 use std::time::Instant;
 
-mod aacfile_read_from;
 mod aifffile_read_from;
 mod apefile_read_from;
 mod flacfile_read_from;
 mod id3v2;
 mod mp4file_read_from;
-mod mpcfile_read_from;
 mod mpegfile_read_from;
 mod opusfile_read_from;
 mod pictureinformation_from_jpeg;
 mod pictureinformation_from_png;
-mod speexfile_read_from;
 mod vorbisfile_read_from;
 mod wavfile_read_from;
 mod wavpackfile_read_from;

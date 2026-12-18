@@ -24,6 +24,12 @@ install -Dm755 "$stage/target/x86_64-unknown-linux-gnu/release/slop-media-organi
 install -Dm644 "packaging/$desktop" "$stage/package/share/applications/$desktop"
 install -Dm644 -t "$stage/package/share/doc/slop-media-organizer" README.md LICENSE CHANGELOG.md
 
+for crate in lofty lofty_attr ogg_pager; do
+    install -Dm644 -t "$stage/package/share/doc/slop-media-organizer/crates/$crate" \
+        "crates/$crate/LICENSE-APACHE" "crates/$crate/LICENSE-MIT"
+done
+install -Dm644 crates/README.md "$stage/package/share/doc/slop-media-organizer/crates/README.md"
+
 tar -czf "$output/$archive" -C "$stage/package" bin share
 (cd -- "$output" && sha256sum -- "$archive" > "$archive.sha256")
 printf '%s\n' "$output/$archive" "$output/$archive.sha256"

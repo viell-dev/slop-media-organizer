@@ -118,15 +118,12 @@ pub mod resolve;
 pub mod tag;
 mod util;
 
-pub mod aac;
 pub mod ape;
-pub mod dsf;
 pub mod flac;
 pub mod id3;
 pub mod iff;
 pub mod mp4;
 pub mod mpeg;
-pub mod musepack;
 pub mod ogg;
 pub mod wavpack;
 

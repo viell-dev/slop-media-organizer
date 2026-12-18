@@ -31,7 +31,6 @@ where
 	let (header_packet_count, comment_signature) = match format {
 		FileType::Opus => (2, Some(OPUSTAGS)),
 		FileType::Vorbis => (3, Some(VORBIS_COMMENT_HEAD)),
-		FileType::Speex => (2, None),
 		_ => unreachable!("file type verified beforehand"),
 	};
 

@@ -111,24 +111,6 @@ fn vorbis_remove() {
 	)
 }
 
-#[test_log::test]
-fn speex_read() {
-	read("tests/files/assets/minimal/full_test.spx", FileType::Speex)
-}
-
-#[test_log::test]
-fn speex_write() {
-	write("tests/files/assets/minimal/full_test.spx", FileType::Speex)
-}
-
-#[test_log::test]
-fn speex_remove() {
-	remove(
-		"tests/files/assets/minimal/full_test.spx",
-		TagType::VorbisComments,
-	)
-}
-
 fn read(path: &str, file_type: FileType) {
 	let file = Probe::open(path)
 		.unwrap()
@@ -291,14 +273,4 @@ fn read_no_properties_vorbis() {
 #[test_log::test]
 fn read_no_tags_vorbis() {
 	crate::util::no_tag_test("tests/files/assets/minimal/full_test.ogg", Some(0));
-}
-
-#[test_log::test]
-fn read_no_properties_speex() {
-	crate::util::no_properties_test("tests/files/assets/minimal/full_test.spx");
-}
-
-#[test_log::test]
-fn read_no_tags_speex() {
-	crate::util::no_tag_test("tests/files/assets/minimal/full_test.spx", Some(0));
 }

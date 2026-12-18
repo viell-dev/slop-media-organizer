@@ -1,11 +1,4 @@
-use crate::temp_file;
-
-use std::io::Seek;
-
 use lofty::ape::{ApeItem, ApeTag};
-use lofty::config::{ParseOptions, WriteOptions};
-use lofty::file::AudioFile;
-use lofty::musepack::MpcFile;
 use lofty::tag::{Accessor, ItemValue, TagExt};
 
 #[test_log::test]
@@ -90,31 +83,4 @@ fn test_invalid_keys() {
 #[ignore = "Marker test, Lofty doesn't replicate this API"]
 fn test_text_binary() {
 	// https://github.com/taglib/taglib/blob/a31356e330674640a07bef7d71d08242cae8e9bf/tests/test_apetag.cpp#L153
-}
-
-// TODO: Does not work! We fall for this collision.
-#[test_log::test]
-#[ignore = "We currently fall for this collision"]
-fn test_id3v1_collision() {
-	let mut file = temp_file!("tests/taglib/data/no-tags.mpc");
-	{
-		let mut mpc_file =
-			MpcFile::read_from(&mut file, ParseOptions::new().read_properties(false)).unwrap();
-		assert!(mpc_file.ape().is_none());
-		assert!(mpc_file.id3v1().is_none());
-
-		let mut ape_tag = ApeTag::default();
-		ape_tag.set_artist(String::from("Filltointersect    "));
-		ape_tag.set_title(String::from("Filltointersect    "));
-		mpc_file.set_ape(ape_tag);
-		mpc_file
-			.save_to(&mut file, WriteOptions::default())
-			.unwrap();
-	}
-	{
-		file.rewind().unwrap();
-		let mpc_file =
-			MpcFile::read_from(&mut file, ParseOptions::new().read_properties(false)).unwrap();
-		assert!(mpc_file.id3v1().is_none());
-	}
 }

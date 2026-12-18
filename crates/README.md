@@ -1,0 +1,23 @@
+# Tag library
+
+This workspace contains a modified copy of [lofty-rs](https://github.com/Serial-ATA/lofty-rs)
+maintained in this repository. The initial import used the following crates.io releases and their
+corresponding upstream commits.
+
+| Crate                      | Version | Upstream commit                            |
+| -------------------------- | ------- | ------------------------------------------ |
+| [lofty](./lofty)           | 0.26.0  | `bdd04c1ee9e89ed1972a8eb9bf6320746748f896` |
+| [ogg_pager](./ogg_pager)   | 0.8.0   | `0c9c8222fb78d870b3b7068645197cc16c63560d` |
+| [lofty_attr](./lofty_attr) | 0.14.0  | `2e7481b7d6fcea998e69be8e8d27ed9fab4910a9` |
+
+Each crate retains its MIT and Apache-2.0 license texts under `LICENSE-MIT` and `LICENSE-APACHE`.
+The library is available under either license. Test fixture notices are kept alongside the fixtures.
+
+The workspace uses local path dependencies and disables publishing these crates. Lofty omits AAC
+ADTS, Musepack, Speex, DSDIFF (DFF), DSF, and the optional Serde feature. MP4 with AAC audio and
+compressed ID3v2 frames remain supported. The crates retain the upstream lints and use the upstream
+formatting options accepted by stable rustfmt.
+
+At each release, review the [upstream
+changelog](https://github.com/Serial-ATA/lofty-rs/blob/main/CHANGELOG.md) for fixes to port and
+record the result in [issue #19](https://github.com/viell-dev/slop-media-organizer/issues/19).
