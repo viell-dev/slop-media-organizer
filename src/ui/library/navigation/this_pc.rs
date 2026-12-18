@@ -230,11 +230,23 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
     });
     let folders = gtk::FilterListModel::new(Some(list), Some(filter));
     let ordered = gtk::SortListModel::new(Some(folders), Some(sorter));
+    // `gtk::MapListModel` would do this, but puts new rows in the wrong place before GTK 4.14.6.
+    let rows = gio::ListStore::new::<glib::BoxedAnyObject>();
     let folder = folder.to_owned();
-    let rows = gtk::MapListModel::new(Some(ordered), move |item| {
-        let name = name(item);
-        place(&name.to_string_lossy(), &folder.join(&name)).upcast()
-    });
+    ordered.connect_items_changed(glib::clone!(
+        #[weak]
+        rows,
+        move |ordered, position, removed, added| {
+            let added: Vec<_> = (position..position + added)
+                .filter_map(|position| ordered.item(position))
+                .map(|item| name(&item))
+                .map(|name| place(&name.to_string_lossy(), &folder.join(&name)))
+                .collect();
+            rows.splice(position, removed, &added);
+        }
+    ));
+    // The rows keep the models they come from.
+    rows.add_weak_ref_notify_local(move || drop(ordered));
     rows.upcast()
 }
 
