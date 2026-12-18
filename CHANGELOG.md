@@ -34,8 +34,8 @@ an earlier build to update; the editor's column layout stays.
 - Ctrl+X and a right-click menu with **Cut**, **Copy** and **Paste** in the editor.
   Cut clears exactly the range it copies.
 - Invalid pending values such as malformed ID3 dates have a red marker, an underline
-  and an explanation on hover. Read-only columns have italic headings and labels in
-  **Manage Columns**.
+  and an explanation on hover. In the editor, read-only columns have italic headings
+  and labels in **Manage Columns**.
 
 ### Changed
 
