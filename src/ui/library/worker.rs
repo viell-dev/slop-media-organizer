@@ -43,8 +43,6 @@ pub(super) enum Message {
     Added(Root),
     /// A library folder and its files were forgotten.
     Removed(RootId),
-    /// A reread has finished. These files were not found.
-    Reread(Vec<FileId>),
     /// A job could not be completed.
     Failed { adding: bool, error: String },
     /// The current job, or opening the index, has ended.
@@ -98,8 +96,7 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
             Job::Remove(root) => store
                 .remove_root(root)
                 .map(|()| drop(out.send(Message::Removed(root)))),
-            Job::Reread(files) => library::reread(&mut store, files, LOADER_THREADS, &stop, send)
-                .map(|missing| drop(out.send(Message::Reread(missing)))),
+            Job::Reread(files) => library::reread(&mut store, files, LOADER_THREADS, &stop, send),
         };
         if let Err(error) = result {
             let error = error.to_string();

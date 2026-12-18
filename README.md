@@ -37,7 +37,9 @@ in `cargo run --locked -- ~/Music`, to add a music folder. The library lists the
 files in the folder and its subfolders: files ending in `.aif`, `.aifc`, `.aiff`,
 `.ape`, `.flac`, `.m4a`, `.mp3`, `.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. Names
 starting with a dot are skipped, and links to folders are not followed. Library folders
-cannot overlap. Adding a folder that is already inside one shows it instead.
+cannot overlap. Adding a folder that is already inside one shows it instead, once a
+refresh has found its files. The library runs once per session: starting the app again
+brings its window forward and shows the folder given on the command line.
 
 The library keeps an index of its files, their tags and file properties in
 `$XDG_DATA_HOME/slop-media-organizer/library.sqlite3`
@@ -56,7 +58,9 @@ it forgets the files of the selected library folder and leaves them on disk.
 The navigation pane lists **All Music** and, under each library folder, its subfolders
 that contain audio files. Choose one to list its files. **Include Subfolders** decides
 whether files in the chosen folder's subfolders are listed too. The summary above the
-list names the folder and counts its files and the selected ones.
+list names the folder and counts its files and the selected ones. A list shows at most
+1,000,000 files. When a folder holds more, the list stays empty and the summary asks for
+a smaller folder.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
 one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move

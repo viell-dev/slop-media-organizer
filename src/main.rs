@@ -4,13 +4,12 @@ mod ui;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
-use gtk::prelude::*;
 use ui::{MAX_ROWS, Start};
 
 const USAGE: &str = "Usage: slop-media-organizer [FOLDER]
 
 Opens the music library. With FOLDER, shows that folder, adding it to the library first if no
-library folder contains it.
+library folder contains it. If the library is open already, its window shows the folder.
 
 Environment:
   GRID_ROWS=N  Show N synthetic rows instead, from 0 to 1000000, to try out the grid.";
@@ -28,13 +27,7 @@ fn main() -> ExitCode {
         }
     };
 
-    let app = gtk::Application::builder()
-        .application_id("io.github.viell_dev.SlopMediaOrganizer")
-        .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.connect_activate(move |app| ui::window(app, start.clone()).present());
-    // The arguments are parsed above, so GTK only sees the program name.
-    ExitCode::from(app.run_with_args(&["slop-media-organizer"]))
+    ExitCode::from(ui::run(start))
 }
 
 /// Work out what to show from the command-line arguments and `GRID_ROWS`, or `None` for help.
