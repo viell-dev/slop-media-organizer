@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-18
+
+You can now find music in the library by searching and by browsing artists, albums and
+genres, open folders outside the library under **This PC**, and edit eighteen more tags
+and tags of your own. Say how it works for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/78).
+
+It runs on x86-64 Linux with GTK 4.14 or newer and glibc 2.39 or newer. Extract it over
+an earlier build to update. The library and the column layouts stay, and the first start
+reads every file again. `0.1.0-alpha.3` cannot open the updated library index. The
+README explains
+[how to go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Eighteen more tag columns: original artist, album and date, conductor, lyricist,
@@ -36,8 +49,8 @@ uses [Semantic Versioning](https://semver.org/).
   navigation pane list its files by the values of their tags. Files without a value are
   under a last row such as **No Artist**. The library folders are now under **Folders**.
 - A search field above the file list (Ctrl+F) narrows the list to the files that have
-  every word in their name, folder or tags, also under **This PC**. Case and accents make
-  no difference.
+  every word in their name, folder or tags, also under **This PC**. Case and accents
+  make no difference.
 
 ### Changed
 
@@ -52,8 +65,7 @@ uses [Semantic Versioning](https://semver.org/).
 - The library index now holds every text value of a file's tag, so a custom tag shows
   its values without reading the files again. The first start after updating puts the
   library folders into **My Library** and keeps the list of files, then reads every
-  file again in the background. `0.1.0-alpha.3` cannot open the updated index. The
-  README explains [how to go back](README.md#installing-a-test-build).
+  file again in the background.
 - The tag form lists each of the added tags only while its column is shown. It still
   lists the earlier tags, and custom tags, whether or not their columns are shown.
 - **Save** (Ctrl+S) closes the tag editor after all writes succeed. The library then
