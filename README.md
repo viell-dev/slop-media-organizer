@@ -463,9 +463,10 @@ GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
 ```
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
-Rustdoc warnings treated as errors. The application enables Clippy's default and
-pedantic groups and leaves the nursery and restriction groups disabled. The imported
-crates use their upstream lint configuration.
+Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
+supported GTK, and on GitHub's latest Ubuntu image. The application enables Clippy's
+default and pedantic groups and leaves the nursery and restriction groups disabled. The
+imported crates use their upstream lint configuration.
 
 To update a source checkout, use `git pull --rebase` and rerun the checks.
 Remove the clone to remove a source checkout.
