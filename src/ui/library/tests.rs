@@ -18,6 +18,16 @@ use crate::ui::{
 
 mod custom;
 mod long_list;
+mod this_pc;
+
+/// Places for **This PC** inside a test's own folder, so that no test lists a real one.
+fn places(dir: &Path) -> Places {
+    Places {
+        home: dir.join("home"),
+        file_system: dir.join("root"),
+        drives: Some(Vec::new()),
+    }
+}
 
 /// Index a folder, select files with the pointer and keyboard, sort and rearrange columns, edit
 /// the selection in the editor and return, find missing files, restart on a new folder, start
@@ -52,6 +62,7 @@ pub(in crate::ui) fn round_trip() {
         database: dir.path().join("data/library.sqlite3"),
         columns: dir.path().join("config/library-columns.ini"),
         editor_columns: dir.path().join("config/columns.ini"),
+        places: places(dir.path()),
     };
     let app = gtk::Application::builder()
         .flags(gio::ApplicationFlags::NON_UNIQUE)
@@ -113,6 +124,7 @@ pub(in crate::ui) fn round_trip() {
     wait_for(|| !window.is_visible());
     long_list::show_far_file(&app);
     custom::round_trip(&app);
+    this_pc::round_trip(&app);
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file
@@ -368,10 +380,9 @@ fn library_rows(library: &Library) {
         path: path.into(),
     };
     let rows = |names: &[(u32, &str)]| -> Vec<(u32, String)> {
-        let rows = names
-            .iter()
-            .map(|(depth, name)| (*depth, (*name).to_owned()));
-        rows.collect()
+        let rows = names.iter().chain(&[(0, "This PC")]);
+        rows.map(|(depth, name)| (*depth, (*name).to_owned()))
+            .collect()
     };
     assert_eq!(
         navigation.rows(),

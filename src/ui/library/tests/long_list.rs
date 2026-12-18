@@ -24,6 +24,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
         database: dir.path().join("data/library.sqlite3"),
         columns: dir.path().join("config/library-columns.ini"),
         editor_columns: dir.path().join("config/columns.ini"),
+        places: super::places(dir.path()),
     };
     let (window, library) = build(app, &paths, Some(music));
     window.present();

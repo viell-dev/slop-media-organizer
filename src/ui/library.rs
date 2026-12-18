@@ -1,10 +1,12 @@
 //! The library window: libraries and their folders in a navigation pane, their files in a list
 //! that selects whole files, the tag editor opened on the selection, and the list of problem
-//! files.
+//! files. Folders outside the library are listed from **This PC** in the same pane.
 //!
 //! The index lives on a background thread. The window keeps its own copy of the entries, shares
-//! them with the file list, and updates both as the thread reports changes.
+//! them with the file list, and updates both as the thread reports changes. The files of a
+//! folder under **This PC** are kept apart from them and never reach the index.
 
+mod live;
 mod navigation;
 mod problems;
 mod worker;
@@ -31,7 +33,9 @@ use slop_media_organizer::{
     },
 };
 
+pub(super) use self::navigation::Places;
 use self::{
+    live::Live,
     navigation::{Navigation, Target},
     worker::{Job, Message},
 };
@@ -54,6 +58,8 @@ pub(super) struct Paths {
     pub(super) columns: PathBuf,
     /// Column settings of the tag editor.
     pub(super) editor_columns: PathBuf,
+    /// What **This PC** lists.
+    pub(super) places: Places,
 }
 
 impl Paths {
@@ -64,6 +70,7 @@ impl Paths {
             database: glib::user_data_dir().join("slop-media-organizer/library.sqlite3"),
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
+            places: Places::system(),
         }
     }
 }
@@ -121,9 +128,28 @@ fn build(
     library.navigation.connect_changed(move || {
         if let Some(library) = weak.upgrade() {
             // The user's own choice replaces a folder still waiting to be shown.
-            library.state.borrow_mut().requested = None;
+            let gone = library.navigation.take_gone();
+            {
+                let mut state = library.state.borrow_mut();
+                state.requested = None;
+                state.gone = gone;
+            }
             library.show_scope();
         }
+    });
+    let weak = Rc::downgrade(&library);
+    library.navigation.set_place_menu(move |folder| {
+        let known = weak
+            .upgrade()
+            .is_some_and(|library| library.state.borrow().locate(folder).is_some());
+        let label = if known {
+            "Show in Library"
+        } else {
+            "Add to Library"
+        };
+        let menu = gio::Menu::new();
+        menu.append(Some(label), Some("win.add-to-library"));
+        menu.upcast()
     });
     let weak = Rc::downgrade(&library);
     library.canvas.connect_grid_changed(move || {
@@ -166,6 +192,8 @@ fn build(
 
 /// The library's widgets and its copy of the index.
 struct Library {
+    /// The library itself, for work that outlives the call starting it.
+    this: std::rc::Weak<Self>,
     window: glib::WeakRef<gtk::ApplicationWindow>,
     canvas: Canvas,
     navigation: Navigation,
@@ -210,6 +238,14 @@ struct State {
     /// Whether any file is missing or unreadable, as the status line last counted.
     has_problems: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
+    /// The files of the chosen folder under **This PC**, while one is chosen.
+    live: Option<Live>,
+    /// The number of live lists shown so far, which tells them apart.
+    serial: u64,
+    /// The selected files and the focused one to keep when a live list is listed again.
+    keep: Option<(Vec<PathBuf>, Option<PathBuf>)>,
+    /// The name of a chosen folder under **This PC** that went away, until another is chosen.
+    gone: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -251,10 +287,11 @@ impl Library {
             max_rows: usize::try_from(MAX_ROWS).expect("the row limit fits usize"),
             ..State::default()
         };
-        Rc::new(Self {
+        Rc::new_cyclic(|this| Self {
+            this: this.clone(),
             window: window.downgrade(),
             canvas,
-            navigation: Navigation::new(),
+            navigation: Navigation::new(paths.places.clone()),
             summary,
             status: gtk::Label::builder()
                 .hexpand(true)
@@ -378,7 +415,17 @@ impl Library {
             glib::spawn_future_local(Rc::clone(library).choose_folder());
         });
         add("refresh", |library| {
-            library.send(Job::Refresh(None), Pending::Refresh);
+            // A folder under This PC is listed again. The index is not concerned.
+            if matches!(library.navigation.target(), Some(Target::Place(_))) {
+                library.relist();
+            } else {
+                library.send(Job::Refresh(None), Pending::Refresh);
+            }
+        });
+        add("add-to-library", |library| {
+            if let Some(Target::Place(folder)) = library.navigation.target() {
+                library.show_folder(folder);
+            }
         });
         add("edit-tags", Self::edit_selection);
         add("remove-folder", |library| {
@@ -397,18 +444,24 @@ impl Library {
     /// Enable the commands that apply now.
     fn update_actions(&self) {
         let state = self.state.borrow();
-        let idle = state.ready && state.editor.is_none();
+        let free = state.editor.is_none();
+        let idle = state.ready && free;
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
-        let root = matches!(self.navigation.target(), Some(Target::Folder { path, .. })
+        let target = self.navigation.target();
+        let root = matches!(&target, Some(Target::Folder { path, .. })
             if path.as_os_str().is_empty());
+        // A folder under This PC needs no index. This PC itself has nothing to refresh.
+        let place = matches!(target, Some(Target::Place(_)));
+        let this_pc = matches!(target, Some(Target::ThisPc));
         let remove_queued = state
             .pending
             .iter()
             .any(|(kind, _)| *kind == Pending::Remove);
         for (name, enabled) in [
             ("add-folder", idle),
-            ("refresh", idle),
-            ("edit-tags", idle && selected),
+            ("refresh", if place { free } else { idle && !this_pc }),
+            ("edit-tags", (idle || place && free) && selected),
+            ("add-to-library", idle && place),
             ("remove-folder", idle && root && !remove_queued),
             ("problem-files", idle && state.has_problems),
         ] {
@@ -450,12 +503,12 @@ impl Library {
         self.update_status();
     }
 
-    fn start_polling(self: &Rc<Self>) {
+    fn start_polling(&self) {
         let mut state = self.state.borrow_mut();
         if state.poll.is_some() {
             return;
         }
-        let library = Rc::downgrade(self);
+        let library = self.this.clone();
         state.poll = Some(glib::timeout_add_local(POLL_INTERVAL, move || {
             library
                 .upgrade()
@@ -482,8 +535,9 @@ impl Library {
             self.update_status();
             self.update_actions();
         }
+        let listing = self.poll_live();
         let mut state = self.state.borrow_mut();
-        if state.pending.is_empty() {
+        if state.pending.is_empty() && !listing {
             // Returning `Break` removes the source, so it must not be removed again.
             state.poll = None;
             return glib::ControlFlow::Break;
@@ -645,10 +699,14 @@ impl Library {
 
     /// Show new states of files in the list, and add new files that belong to its scope.
     fn update_rows(&self, changed: Vec<Rc<Entry>>, added: Vec<Rc<Entry>>) {
+        // A list of This PC shows no indexed files.
+        let Some(scope) = self.navigation.scope() else {
+            return;
+        };
         if changed.is_empty() && added.is_empty() {
             return;
         }
-        let scope = self.navigation.scope();
+        let scope = Some(scope);
         let (added, hidden, max_rows) = {
             let state = self.state.borrow();
             let listed = scope.as_ref().map(|scope| scope.filter(&state.roots));
@@ -689,6 +747,13 @@ impl Library {
 
     /// Show the files of the selected navigation item, keeping the selected files it includes.
     fn show_scope(&self) {
+        match self.navigation.target() {
+            Some(Target::ThisPc) => return self.show_place(None),
+            Some(Target::Place(folder)) => return self.show_place(Some(folder)),
+            Some(Target::Library(_) | Target::Folder { .. }) | None => {}
+        }
+        // Leaving This PC ends its listing.
+        self.state.borrow_mut().live = None;
         let scope = self.navigation.scope();
         let (selected, cursor) = self.canvas.read_grid(|grid| {
             let Some(files) = grid.source::<Files>() else {
@@ -856,6 +921,7 @@ impl Library {
         }
         // A folder still waiting to be shown would change the list under the editor.
         self.state.borrow_mut().requested = None;
+        let live = self.state.borrow().live.as_ref().map(|live| live.serial);
         let library = Rc::downgrade(self);
         let editor = editor::open_dialog(
             window.upcast_ref(),
@@ -864,7 +930,7 @@ impl Library {
             &self.custom_tags,
             move || {
                 if let Some(library) = library.upgrade() {
-                    library.editor_closed(files);
+                    library.editor_closed(files, live);
                 }
             },
         );
@@ -873,10 +939,13 @@ impl Library {
     }
 
     /// Take the values now on disk for the files the editor had open. Saved values reach the
-    /// index; discarded edits were never written.
-    fn editor_closed(self: &Rc<Self>, files: Vec<(FileId, PathBuf)>) {
+    /// index; discarded edits were never written. `live` is the live list the files were opened
+    /// from, if they were not indexed files.
+    fn editor_closed(self: &Rc<Self>, files: Vec<(FileId, PathBuf)>, live: Option<u64>) {
         self.state.borrow_mut().editor = None;
-        if !files.is_empty() {
+        if let Some(serial) = live {
+            self.reread_live(serial, files);
+        } else if !files.is_empty() {
             self.send(Job::Reread(files), Pending::Reread);
         }
         self.update_actions();
@@ -894,7 +963,20 @@ impl Library {
             .read_grid(|grid| (grid.selected_count(), grid.rows()));
         let state = self.state.borrow();
         let name = self.navigation.name();
-        let text = if !state.ready {
+        let target = self.navigation.target();
+        // Until the index opens, This PC is selected only for want of a library.
+        let this_pc = target.is_some_and(|target| target.on_this_pc())
+            && (state.ready || state.live.is_some());
+        let text = if this_pc {
+            let text = state.live.as_ref().map_or_else(
+                || "Choose a folder under This PC to list its files".to_owned(),
+                |live| live.summary(&name, selected, state.max_rows),
+            );
+            match &state.gone {
+                Some(gone) => format!("{gone} is no longer available · {text}"),
+                None => text,
+            }
+        } else if !state.ready {
             "Opening the library…".to_owned()
         } else if state.roots.is_empty() {
             "Add a music folder to start your library".to_owned()
@@ -1013,6 +1095,7 @@ impl Library {
         }
         // The index thread ends after its current job once it has no more to receive.
         state.jobs = None;
+        state.live = None;
         if let Some(poll) = state.poll.take() {
             poll.remove();
         }
@@ -1057,6 +1140,31 @@ impl State {
             let path = folder.strip_prefix(&root.path).ok()?;
             Some((root.id, path.to_owned()))
         })
+    }
+
+    /// Return the indexed files among `paths`, each with its identity. A path matches as it is
+    /// written: a library folder's path, then the file's path within it.
+    fn indexed<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) -> Vec<(FileId, PathBuf)> {
+        let within: Vec<_> = paths
+            .filter_map(|path| {
+                let (root, relative) = self.locate(path)?;
+                Some((root, relative, path))
+            })
+            .collect();
+        if within.is_empty() {
+            return Vec::new();
+        }
+        let roots: std::collections::HashSet<_> = within.iter().map(|(root, ..)| *root).collect();
+        let files: HashMap<_, _> = self
+            .entries
+            .iter()
+            .filter(|entry| roots.contains(&entry.root))
+            .map(|entry| ((entry.root, entry.path.as_path()), entry.id))
+            .collect();
+        let found = within.into_iter().filter_map(|(root, relative, path)| {
+            Some((*files.get(&(root, relative.as_path()))?, path.clone()))
+        });
+        found.collect()
     }
 
     /// The totals for the status line, and the counts of missing and unreadable files when
