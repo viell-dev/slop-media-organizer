@@ -1,0 +1,138 @@
+//! Search files by words in their names, folders and tags.
+
+use std::{
+    collections::{HashMap, hash_map},
+    path::Path,
+    rc::Rc,
+};
+
+use unicode_normalization::UnicodeNormalization;
+
+use super::{Content, Entry, FileId, Root, view::folder_text};
+use crate::tags::Custom;
+
+/// The words of a search. A file matches when it has each of them somewhere in its name, its
+/// folder or a tag field, in any order.
+///
+/// Letter case, accents, full-width forms and typographic quotes and dashes make no difference.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Query {
+    words: Vec<String>,
+}
+
+impl Query {
+    /// Split `text` into its words.
+    #[must_use]
+    pub fn new(text: &str) -> Self {
+        let mut folded = String::new();
+        fold(text, &mut folded);
+        Self {
+            words: folded.split_whitespace().map(str::to_owned).collect(),
+        }
+    }
+
+    /// Whether there are no words, which every file matches.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+}
+
+/// The searched text of files, prepared when a search first needs it and kept for the next.
+///
+/// Preparing it takes most of the time of a search. A file's text is prepared again once its
+/// entry has been replaced, and every text once the custom tags change.
+#[derive(Debug, Default)]
+pub struct Texts {
+    custom: Custom,
+    texts: HashMap<FileId, (Rc<Entry>, Box<str>)>,
+}
+
+impl Texts {
+    /// Return a test of whether a file matches `query`. `roots` supply the names of the library
+    /// folders, and `custom` the custom tags, which are searched like the standard fields.
+    pub fn filter<'a>(
+        &'a mut self,
+        query: &'a Query,
+        roots: &'a [Root],
+        custom: &Custom,
+    ) -> impl FnMut(&Rc<Entry>) -> bool + 'a {
+        if self.custom != *custom {
+            self.custom = custom.clone();
+            self.texts.clear();
+        }
+        let Self { custom, texts } = self;
+        let roots: HashMap<_, _> = roots.iter().map(|root| (root.id, &*root.path)).collect();
+        move |entry| {
+            if query.is_empty() {
+                return true;
+            }
+            let prepare = || {
+                let root = roots.get(&entry.root).copied().unwrap_or(Path::new(""));
+                (Rc::clone(entry), searched(entry, root, custom))
+            };
+            let (_, text) = match texts.entry(entry.id) {
+                hash_map::Entry::Occupied(slot) => {
+                    let known = slot.into_mut();
+                    // Entries are shared and never change in place.
+                    if !Rc::ptr_eq(&known.0, entry) {
+                        *known = prepare();
+                    }
+                    known
+                }
+                hash_map::Entry::Vacant(slot) => slot.insert(prepare()),
+            };
+            query.words.iter().all(|word| text.contains(word.as_str()))
+        }
+    }
+}
+
+/// The folded text of a file: its folder as lists show it, its name and its field values, one
+/// per line. No word has a line break, so none matches across two of them.
+fn searched(entry: &Entry, root: &Path, custom: &Custom) -> Box<str> {
+    let mut text = String::new();
+    fold(&folder_text(root, entry), &mut text);
+    if let Some(name) = entry.path.file_name() {
+        text.push('\n');
+        fold(&name.to_string_lossy(), &mut text);
+    }
+    if let Content::Readable(info) = &entry.content {
+        for value in info.fields(custom).values().flatten() {
+            text.push('\n');
+            fold(value, &mut text);
+        }
+    }
+    text.into()
+}
+
+/// Add `text` to `folded` without the differences a search ignores.
+fn fold(text: &str, folded: &mut String) {
+    if text.is_ascii() {
+        folded.extend(text.chars().map(|letter| letter.to_ascii_lowercase()));
+        return;
+    }
+    // Decomposing takes accents off their letters and turns compatibility forms, such as
+    // full-width letters, into plain ones.
+    for letter in text.nfkd().flat_map(char::to_lowercase) {
+        match letter {
+            // Combining accents of Latin, Greek and Cyrillic. The marks of other scripts, such as
+            // the Japanese voicing marks, tell words apart.
+            '\u{300}'..='\u{36f}' => {}
+            // Letters people also write without their stroke or ligature, which do not decompose.
+            'ø' => folded.push('o'),
+            'đ' | 'ð' => folded.push('d'),
+            'ħ' => folded.push('h'),
+            'ı' => folded.push('i'),
+            'ł' => folded.push('l'),
+            'æ' => folded.push_str("ae"),
+            'œ' => folded.push_str("oe"),
+            'ß' => folded.push_str("ss"),
+            'þ' => folded.push_str("th"),
+            'ς' => folded.push('σ'),
+            '‘' | '’' | 'ʼ' => folded.push('\''),
+            '“' | '”' => folded.push('"'),
+            '\u{2010}'..='\u{2015}' | '\u{2212}' => folded.push('-'),
+            letter => folded.push(letter),
+        }
+    }
+}
