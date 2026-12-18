@@ -340,7 +340,14 @@ when a trailing APE item has an invalid size. Saving leaves the APE tag alone.
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with
 little such text can still be guessed wrong. Saving writes edited values in UTF-8
-and keeps the original bytes of every untouched item.
+and keeps the original bytes of every untouched item. An item's ID matches a tag in
+upper or lower case. The editor refuses to edit a tag whose ID a file stores in several
+spellings, because the field shows only one of them.
+
+A field shows only text. Where a file stores other data under a tag's key, such as a
+binary MP4 freeform atom or a binary APE item, the field is empty or shows only the
+text beside it, and the editor refuses to edit or clear it rather than replace that
+data.
 
 ### Verification
 

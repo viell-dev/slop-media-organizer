@@ -434,17 +434,8 @@ impl Native {
                 }
                 for atom in tag {
                     let key = mp4_key(atom.ident());
-                    for data in atom.data() {
-                        match data {
-                            AtomData::UTF8(text) | AtomData::UTF16(text) => {
-                                items.push(key.as_str(), text);
-                            }
-                            AtomData::SignedInteger(n) => items.push(key.as_str(), n.to_string()),
-                            AtomData::UnsignedInteger(n) => {
-                                items.push(key.as_str(), n.to_string());
-                            }
-                            _ => {}
-                        }
+                    for text in atom.data().filter_map(mp4_text) {
+                        items.push(key.as_str(), text);
                     }
                 }
             }
@@ -587,8 +578,24 @@ impl Native {
             Self::Mp4(tag) => replace_mp4(tag, field, keys.mp4.ok_or_else(unsupported)?, values)?,
             Self::Riff(tag) => {
                 let riff = keys.riff.ok_or_else(unsupported)?;
-                tag.remove(riff);
-                if let Some(value) = single(field, values)? {
+                let value = single(field, values)?;
+                // The field shows one spelling of the key. Lofty replaces any spelling, so
+                // an edit would remove values of another that the field does not show.
+                let mut spellings = (&*tag)
+                    .into_iter()
+                    .map(|(key, _)| key)
+                    .filter(|key| key.eq_ignore_ascii_case(riff));
+                if let Some(first) = spellings.next()
+                    && spellings.any(|other| other != first)
+                {
+                    return Err(Error::invalid(
+                        field,
+                        "This RIFF INFO list has the key in several spellings",
+                    ));
+                }
+                // Each call removes one item.
+                while tag.remove(riff).is_some() {}
+                if let Some(value) = value {
                     tag.insert(riff.into(), value.into());
                 }
             }
@@ -663,9 +670,10 @@ fn values(tag: TagKind, items: &Items, keys: &Keys<'_>) -> Vec<String> {
         TagKind::Mp4 => keys
             .mp4
             .map_or_else(Vec::new, |key| items.get(key).to_vec()),
+        // Other programs also write these IDs in lower case, and an edit replaces any case.
         TagKind::Riff => keys
             .riff
-            .map_or_else(Vec::new, |key| items.get(key).to_vec()),
+            .map_or_else(Vec::new, |key| items.get_ignoring_case(key).to_vec()),
         TagKind::Aiff => aiff_chunk(field).map_or_else(Vec::new, |key| {
             if field == Comment {
                 items.get(key).to_vec()
@@ -910,6 +918,17 @@ fn mp4_ident(key: &str) -> Option<AtomIdent<'static>> {
     Some(AtomIdent::Fourcc(bytes.try_into().ok()?))
 }
 
+/// The text the editor shows for one value of an atom. Pictures, flags and data of other
+/// types have none.
+fn mp4_text(data: &AtomData) -> Option<String> {
+    match data {
+        AtomData::UTF8(text) | AtomData::UTF16(text) => Some(text.clone()),
+        AtomData::SignedInteger(n) => Some(n.to_string()),
+        AtomData::UnsignedInteger(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
 fn mp4_number(value: &str) -> std::result::Result<u32, &'static str> {
     if value.starts_with('+') || (value.starts_with('0') && value.len() > 1) {
         return Err("M4A stores numbers without leading zeros or signs");
@@ -972,6 +991,18 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Re
     } else {
         values.iter().cloned().map(AtomData::UTF8).collect()
     };
+    // Text must not replace data under the same key that the editor cannot show, even beside
+    // text it does show. Every atom of the key goes, so every one is checked.
+    if (&*tag)
+        .into_iter()
+        .filter(|atom| *atom.ident() == id)
+        .any(|atom| atom.data().any(|data| mp4_text(data).is_none()))
+    {
+        return Err(Error::invalid(
+            field,
+            "This MP4 atom holds data that is not text",
+        ));
+    }
     drop(tag.remove(&id));
     if let Some(atom) = Atom::from_collection(id, data) {
         tag.insert(atom);

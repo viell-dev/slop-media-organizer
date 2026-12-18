@@ -35,6 +35,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An edit no longer replaces data other than text that an M4A file stores under the
+  tag's key. The editor refuses the edit, as it does for APE items.
+- WAV files show RIFF INFO items whose IDs are in lower case. An edit used to replace
+  such an item without showing it.
 - WAV and AIFF files with ID3v2.3 or ID3v2.4 tags keep unedited frames on save.
   Sort fields are editable even in ID3v2.3. Only ID3v2.2 upgrades still ask for
   confirmation.

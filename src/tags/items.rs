@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 /// - APE: the item key as stored. Look it up with [`get_ignoring_case`](Self::get_ignoring_case).
 /// - MP4: the four-character atom, such as `©nam`, or `----:mean:name` for a freeform atom.
 ///   Track and disc atoms hold `number/total`, with an unset half left empty.
-/// - RIFF INFO: the four-character ID.
+/// - RIFF INFO: the four-character ID as stored. Look it up with
+///   [`get_ignoring_case`](Self::get_ignoring_case).
 /// - AIFF: the text chunk ID.
 ///
 /// Binary items such as pictures are left out.
