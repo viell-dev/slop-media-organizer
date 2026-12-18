@@ -12,6 +12,11 @@ uses [Semantic Versioning](https://semver.org/).
   stays open and marks the failed files. **Cancel** closes the editor after confirming
   any pending edits should be discarded.
 
+### Fixed
+
+- The library includes audio files and folders whose names start with a dot, while
+  skipping macOS AppleDouble files and trash folders.
+
 ### Removed
 
 - **Undo Save** in the tag editor and **Undo Last Save…** in the library. Undo and Redo
