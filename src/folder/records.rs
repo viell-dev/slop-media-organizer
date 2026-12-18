@@ -134,8 +134,14 @@ pub struct Records {
     root: PathBuf,
     entries: Vec<Entry>,
     progress: Progress,
-    results: HashMap<RecordId, String>,
+    results: HashMap<RecordId, SaveResult>,
     skipped: HashMap<RecordId, &'static str>,
+}
+
+#[derive(Debug)]
+struct SaveResult {
+    message: String,
+    clear_on_edit: bool,
 }
 
 #[derive(Debug)]
@@ -215,9 +221,17 @@ impl Records {
     }
 
     /// Report a save or undo, refreshing the row only on success.
-    pub fn saved(&mut self, record: RecordId, status: String, data: Option<Metadata>) {
+    pub fn saved(&mut self, record: RecordId, message: String, data: Option<Metadata>, undo: bool) {
         self.skipped.remove(&record);
-        self.results.insert(record, status);
+        // A failed save describes the submitted edits. Undo failures and warnings
+        // about irreversible writes still matter after further editing.
+        self.results.insert(
+            record,
+            SaveResult {
+                message,
+                clear_on_edit: !undo && data.is_none(),
+            },
+        );
         if let Some(data) = data {
             self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
         }
@@ -317,7 +331,11 @@ impl Source for Records {
                 self.skipped
                     .get(&record)
                     .copied()
-                    .or_else(|| self.results.get(&record).map(String::as_str))
+                    .or_else(|| {
+                        self.results
+                            .get(&record)
+                            .map(|result| result.message.as_str())
+                    })
                     .unwrap_or_default(),
             ),
             (_, State::Loaded(metadata)) => metadata_text(column, metadata),
@@ -332,9 +350,34 @@ impl Source for Records {
     }
 
     fn edited(&mut self, record: RecordId) -> Option<FieldId> {
-        self.skipped
-            .remove(&record)
-            .map(|_| field_id(Column::Status))
+        let skipped = self.skipped.remove(&record).is_some();
+        let failed = self
+            .results
+            .get(&record)
+            .is_some_and(|result| result.clear_on_edit);
+        if failed {
+            self.results.remove(&record);
+        }
+        (skipped || failed).then(|| field_id(Column::Status))
+    }
+
+    fn read_only_field(&self, field: FieldId) -> bool {
+        !self.tag_field(field)
+    }
+
+    fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
+        let Column::Tag(field) = COLUMNS[cell.field.0] else {
+            return None;
+        };
+        let tag = self.metadata(cell.record)?.tag;
+        if text.is_empty() {
+            None
+        } else if tag.multiple(field) {
+            text.split(SEPARATOR)
+                .find_map(|value| tag.value_error(field, value))
+        } else {
+            tag.value_error(field, text)
+        }
     }
 
     fn editable(&self, cell: CellId) -> bool {

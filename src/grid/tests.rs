@@ -644,6 +644,44 @@ fn fill_down_and_typing_are_separate_undo_steps() {
 }
 
 #[test]
+fn numbering_runs_down_from_a_single_cell_but_respects_explicit_selections() {
+    let mut grid = table(&[&["a", "u"], &["b", "v"], &["c", "w"], &["d", "x"]]);
+    assert_eq!(grid.number(1, 0), 4);
+    assert_eq!(column(&grid, 0), ["1", "2", "3", "4"]);
+    assert_eq!(grid.undo(), 4);
+    grid.select(at(1, 0), Select::Replace);
+    assert_eq!(grid.number(7, 2), 3);
+    assert_eq!(column(&grid, 0), ["a", "07", "08", "09"]);
+    assert_eq!(grid.undo(), 3);
+    grid.select(at(2, 0), Select::Extend);
+    assert_eq!(grid.number(5, 0), 2);
+    assert_eq!(column(&grid, 0), ["a", "5", "6", "d"]);
+    grid.select(at(0, 1), Select::Replace);
+    grid.select(at(1, 0), Select::Add);
+    grid.select(at(2, 1), Select::Add);
+    assert_eq!(grid.number(9, 0), 2);
+    assert_eq!(column(&grid, 1), ["9", "v", "10", "x"]);
+}
+
+#[test]
+fn save_prunes_reverted_cells_from_both_stacks_and_keeps_unsaved_changes() {
+    let mut grid = table(&[&["a"], &["b"]]);
+    assert_eq!(grid.paste("temp\nfailed").unwrap(), 2);
+    assert!(grid.edit(grid.cell(at(0, 0)), "a"));
+    assert_eq!(grid.paste("again\nretry").unwrap(), 2);
+    assert_eq!(grid.undo(), 2);
+    grid.finish_save();
+    assert_eq!(grid.redo(), 1);
+    assert_eq!(column(&grid, 0), ["a", "retry"]);
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(grid.undo(), 1);
+    assert_eq!(column(&grid, 0), ["a", "b"]);
+    assert_eq!(grid.undo(), 0);
+    grid.finish_save();
+    assert_eq!(grid.redo(), 0);
+}
+
+#[test]
 fn saved_edits_leave_the_undo_history() {
     let mut grid = table(&[&["a", "x"], &["b", "y"]]);
     grid.select(at(0, 0), Select::Replace);

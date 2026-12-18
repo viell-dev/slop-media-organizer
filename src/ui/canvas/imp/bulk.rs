@@ -69,7 +69,18 @@ static EDIT_MENU: [&[MenuCommand]; 5] = [
             imp.bulk_dialog("Fill with Value", fill_fields);
         }),
         command("Auto-number…", "number", &[], |imp| {
-            imp.bulk_dialog("Auto-number", number_fields);
+            let grid = imp.grid().borrow();
+            let Some(cursor) = grid.cursor() else {
+                imp.report("Select a column to number");
+                return;
+            };
+            let title = grid.title(grid.field(cursor.column));
+            let scope = match grid.number_from_row() {
+                Some(row) => format!("{title} · rows {} through {}", row + 1, grid.rows()),
+                None => format!("{title} · selected cells only"),
+            };
+            drop(grid);
+            imp.bulk_dialog("Auto-number", |content| number_fields(content, &scope));
         }),
     ],
     &[
@@ -192,7 +203,7 @@ impl Canvas {
         ));
     }
 
-    fn bulk_dialog(&self, title: &str, fields: fn(&gtk::Box) -> Apply) {
+    fn bulk_dialog(&self, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
         let canvas = self.obj();
         let Some(window) = canvas.root().and_downcast::<gtk::Window>() else {
             return;
@@ -309,12 +320,15 @@ fn from_name_fields(content: &gtk::Box) -> Apply {
 }
 
 fn fill_fields(content: &gtk::Box) -> Apply {
-    let value = entry(content, "Value");
+    let value = entry(
+        content,
+        "Value for selected cells only (leave blank to clear)",
+    );
     Box::new(move |grid| Ok(changed(grid.fill(&value.text()))))
 }
 
-fn number_fields(content: &gtk::Box) -> Apply {
-    let start = entry(content, "Start value for the current column");
+fn number_fields(content: &gtk::Box, scope: &str) -> Apply {
+    let start = entry(content, &format!("Start value for {scope}"));
     start.set_text("1");
     let width = gtk::SpinButton::with_range(0.0, 20.0, 1.0);
     let label = gtk::Label::builder()

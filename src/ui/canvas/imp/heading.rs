@@ -6,8 +6,8 @@ use gtk::{gdk, glib, pango, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{FieldId, Position};
 
 use super::{
-    Canvas, GUTTER, MAX_WIDTH, MIN_WIDTH, PADDING, Viewport, column_heading, columns::ColumnLayout,
-    pixel, rect, style::Palette,
+    Canvas, GUTTER, MAX_WIDTH, MIN_WIDTH, PADDING, Viewport, columns::ColumnLayout, pixel, rect,
+    style::Palette,
 };
 
 /// How close to a side of the grid a moved column scrolls it.
@@ -231,7 +231,6 @@ impl Canvas {
             .iter()
             .take(16)
             .map(|&(_, row)| measure(&grid.text(Position { row, column })))
-            .chain([measure(&column_heading(&grid, column))])
             .max()
             .unwrap_or_default();
         let field = grid.field(column);

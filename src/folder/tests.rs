@@ -424,6 +424,55 @@ fn first(column: Column) -> CellId {
 }
 
 #[test]
+fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
+    let mut records = Records::new("music".into(), paths(&["a.mp3", "b.mp3", "c.flac"]));
+    for (row, tag) in [
+        (0, TagKind::Id3v24),
+        (1, TagKind::Id3v23),
+        (2, TagKind::Vorbis),
+    ] {
+        records.set(RecordId(row), Ok(tagged(tag, Fields::new())));
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let date = first(Column::Tag(Field::Date));
+    assert!(grid.read_only_field(field(Column::FileName)));
+    assert!(!grid.read_only_field(date.field));
+    assert!(grid.edit(date, "2023-xx-03"));
+    assert_eq!(
+        grid.invalid_reason(date),
+        Some("Use YYYY, YYYY-MM or YYYY-MM-DD")
+    );
+    assert!(grid.edit(date, "2023-03"));
+    assert_eq!(grid.invalid_reason(date), None);
+    assert_eq!(grid.undo(), 1);
+    assert!(grid.invalid_reason(date).is_some());
+    assert!(grid.edit(date, ""));
+    assert_eq!(grid.invalid_reason(date), None);
+
+    let older = CellId {
+        record: RecordId(1),
+        ..date
+    };
+    assert!(grid.edit(older, "2023-03"));
+    assert_eq!(
+        grid.invalid_reason(older),
+        Some("Use YYYY or YYYY-MM-DD for ID3v2.3")
+    );
+    let free_text = CellId {
+        record: RecordId(2),
+        ..date
+    };
+    assert!(grid.edit(free_text, "2023-xx-03"));
+    assert_eq!(grid.invalid_reason(free_text), None);
+    let artist = first(Column::Tag(Field::Artist));
+    assert!(grid.edit(artist, "A; ; B"));
+    assert_eq!(
+        grid.invalid_reason(artist),
+        Some("Text contains an empty value")
+    );
+}
+
+#[test]
 fn conversion_notes_follow_edits_and_undo() {
     let mut grid = untagged("song.flac");
     let status = first(Column::Status);

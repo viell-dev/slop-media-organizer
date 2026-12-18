@@ -1,6 +1,6 @@
 use gtk::{gdk, graphene, prelude::*};
 
-use super::{Widget, unit};
+use super::{PENDING_BAR, Widget, rect, unit};
 
 pub(super) struct Palette {
     pub background: gdk::RGBA,
@@ -13,6 +13,8 @@ pub(super) struct Palette {
     /// The mark on cells with unsaved edits, and the tint behind their text.
     pub pending: gdk::RGBA,
     pub pending_fill: gdk::RGBA,
+    pub invalid: gdk::RGBA,
+    pub invalid_fill: gdk::RGBA,
 }
 
 /// Fit the cell editor to a grid cell whatever the theme gives other entries.
@@ -43,6 +45,26 @@ pub(super) fn install_editor_css() {
 }
 
 impl Palette {
+    pub(super) fn draw_edit(
+        &self,
+        snapshot: &gtk::Snapshot,
+        bounds: (i32, i32, i32, i32),
+        invalid: bool,
+    ) {
+        let (x, y, width, height) = bounds;
+        let (fill, bar) = if invalid {
+            (self.invalid_fill, self.invalid)
+        } else {
+            (self.pending_fill, self.pending)
+        };
+        snapshot.append_color(&fill, &rect(x, y, width, height));
+        snapshot.append_color(&bar, &rect(x, y, PENDING_BAR, height));
+        if invalid {
+            // Distinguish invalid edits even without colour.
+            snapshot.append_color(&bar, &rect(x, y + height - 3, width, 2));
+        }
+    }
+
     #[expect(
         deprecated,
         reason = "GTK 4.14 exposes named theme colors through StyleContext"
@@ -68,6 +90,7 @@ impl Palette {
             text,
         );
         let pending = color(&["warning_color"], text);
+        let invalid = color(&["error_color", "error_bg_color"], gdk::RGBA::RED);
         let translucent = |color: gdk::RGBA, alpha| color.with_alpha(color.alpha() * alpha);
         Self {
             background,
@@ -78,6 +101,8 @@ impl Palette {
             selection: translucent(accent, 0.25),
             pending,
             pending_fill: translucent(pending, 0.15),
+            invalid,
+            invalid_fill: translucent(invalid, 0.2),
         }
     }
 }

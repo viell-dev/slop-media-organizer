@@ -107,6 +107,34 @@ impl TagKind {
         }
     }
 
+    fn text_error(self, field: Field, value: &str) -> Option<&'static str> {
+        if value.is_empty() {
+            return Some("Text contains an empty value");
+        }
+        if value.contains('\0') {
+            return Some("Text contains a NUL character");
+        }
+        if matches!(self, Self::Id3v22 | Self::Id3v23 | Self::Id3v24)
+            && field == Genre
+            && genre(value) != value
+        {
+            return Some("ID3 reads this as a genre number. Enter the name");
+        }
+        None
+    }
+
+    /// Check one component of an edit without opening the file. Other constraints,
+    /// such as the number paired with a total, need the complete change set.
+    pub(crate) fn value_error(self, field: Field, value: &str) -> Option<&'static str> {
+        self.text_error(field, value).or_else(|| match self {
+            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 if field == Date => {
+                id3_date(value, self == Self::Id3v23).err()
+            }
+            Self::Mp4 if pair(field).is_some() => mp4_number(value).err(),
+            _ => None,
+        })
+    }
+
     pub(super) fn supports(self, field: Field) -> bool {
         KEYS.iter().any(|keys| {
             keys.field == field
@@ -343,11 +371,10 @@ impl Native {
     pub(super) fn apply(&mut self, changes: &Fields) -> Result<()> {
         let mut edits = changes.clone();
         for (&field, values) in changes {
-            if values.iter().any(String::is_empty) {
-                return Err(Error::invalid(field, "Text contains an empty value"));
-            }
-            if values.iter().any(|v| v.contains('\0')) {
-                return Err(Error::invalid(field, "Text contains a NUL character"));
+            for value in values {
+                if let Some(reason) = self.kind().text_error(field, value) {
+                    return Err(Error::invalid(field, reason));
+                }
             }
         }
         if let Self::Vorbis(tag) = &*self {
@@ -482,6 +509,24 @@ fn genre(text: &str) -> &str {
         .unwrap_or(text)
 }
 
+fn id3_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static str> {
+    let reason = if v3 {
+        "Use YYYY or YYYY-MM-DD for ID3v2.3"
+    } else {
+        "Use YYYY, YYYY-MM or YYYY-MM-DD"
+    };
+    let timestamp: Timestamp = value.parse().map_err(|_| reason)?;
+    if !matches!(value.len(), 4 | 7 | 10)
+        || timestamp.to_string() != value
+        || timestamp.month.is_some_and(|m| !(1..=12).contains(&m))
+        || timestamp.day.is_some_and(|d| !(1..=31).contains(&d))
+        || (v3 && value.len() == 7)
+    {
+        return Err(reason);
+    }
+    Ok(timestamp)
+}
+
 fn replace_id3(
     tag: &mut Id3v2Tag,
     field: Field,
@@ -500,12 +545,6 @@ fn replace_id3(
         .any(|frame| frame.id_str() == key && frame.flags().read_only)
     {
         return Err(Error::invalid(field, "Read-only ID3 frame"));
-    }
-    if field == Genre && values.iter().any(|value| genre(value) != value) {
-        return Err(Error::invalid(
-            field,
-            "ID3 reads this as a genre number. Enter the name",
-        ));
     }
     let encoding = if v3 {
         TextEncoding::UTF16
@@ -546,20 +585,7 @@ fn replace_id3(
         let [value] = values else {
             return Err(Error::invalid(field, "Supply one date"));
         };
-        let reason = if v3 {
-            "Use YYYY or YYYY-MM-DD for ID3v2.3"
-        } else {
-            "Use YYYY, YYYY-MM or YYYY-MM-DD"
-        };
-        let timestamp: Timestamp = value.parse().map_err(|_| Error::invalid(field, reason))?;
-        if !matches!(value.len(), 4 | 7 | 10)
-            || timestamp.to_string() != *value
-            || timestamp.month.is_some_and(|m| !(1..=12).contains(&m))
-            || timestamp.day.is_some_and(|d| !(1..=31).contains(&d))
-            || (v3 && value.len() == 7)
-        {
-            return Err(Error::invalid(field, reason));
-        }
+        let timestamp = id3_date(value, v3).map_err(|reason| Error::invalid(field, reason))?;
         Frame::Timestamp(TimestampFrame::new(id, encoding, timestamp))
     } else {
         Frame::Text(TextInformationFrame::new(id, encoding, values.join("\0")))
@@ -593,21 +619,23 @@ fn mp4_values(tag: &Ilst, field: Field, key: [u8; 4]) -> Vec<String> {
         .collect()
 }
 
+fn mp4_number(value: &str) -> std::result::Result<u32, &'static str> {
+    if value.starts_with('+') || (value.starts_with('0') && value.len() > 1) {
+        return Err("M4A stores numbers without leading zeros or signs");
+    }
+    value
+        .parse::<std::num::NonZeroU16>()
+        .map(|v| u32::from(v.get()))
+        .map_err(|_| "Use an integer from 1 to 65535")
+}
+
 fn replace_mp4(tag: &mut Ilst, field: Field, key: [u8; 4], values: &[String]) -> Result<()> {
     let id = AtomIdent::Fourcc(key);
     if pair(field).is_some() {
         let value = single(field, values)?;
-        if value.is_some_and(|s| s.starts_with('+') || (s.starts_with('0') && s.len() > 1)) {
-            return Err(Error::invalid(
-                field,
-                "M4A stores numbers without leading zeros or signs",
-            ));
-        }
         let n = value
-            .map(str::parse::<std::num::NonZeroU16>)
-            .transpose()
-            .map_err(|_| Error::invalid(field, "Use an integer from 1 to 65535"))?
-            .map_or(0, |v| u32::from(v.get()));
+            .map_or(Ok(0), mp4_number)
+            .map_err(|reason| Error::invalid(field, reason))?;
         match field {
             TrackNumber => tag.set_track(n),
             TrackTotal => tag.set_track_total(n),
