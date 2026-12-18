@@ -51,7 +51,9 @@ The library keeps an index of its files, their tags and file properties in
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, and finds files that have gone missing.
 **Refresh** (F5) runs it again. Building the index never writes to audio files. Only
-**Save** in the tag editor does. The status line shows progress and totals. **Status**
+**Save** in the tag editor does. The index holds every text value of a file's tag, so a
+[custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it. The
+status line shows progress and totals. **Status**
 says *Missing* for a file a refresh did not find, *Not read yet* before its first read,
 or why the file could not be read. A missing file keeps its last known values and
 returns to normal when a refresh finds it again. When a library folder cannot be read,
@@ -77,7 +79,9 @@ keeps the selected files it lists and drops the rest, so the selection never inc
 files you cannot see. Typing does not edit anything in the library, and Enter and
 double-click do nothing yet. Headings and the **Columns** commands in the menu work as
 in the editor, described below. The library's **Manage Columns** explains that you
-can change tags through **Edit Tags…**. The library remembers its own column layout.
+can change tags through **Edit Tags…**, and it adds, changes and removes [custom
+tags](#more-tags-and-custom-tags) as the editor's does. The library remembers its own
+column layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…** and
@@ -143,6 +147,78 @@ also has **Sort by Current Column**, which works like a click on its heading, an
 **Reset Columns**, which restores the default visibility, order and widths. The editor
 remembers its layout across sessions, separately from the library's.
 
+### More tags and custom tags
+
+**Manage Columns** also lists the tags below. Their columns start hidden. Check one to
+show it. Each tag is stored under the key [MusicBrainz Picard uses for
+it](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html), so other
+programs read and write the same values.
+
+| Column          | ID3                  | Vorbis comment   | APE               | MP4             |
+| --------------- | -------------------- | ---------------- | ----------------- | --------------- |
+| Original artist | `TOPE`               | `ORIGINALARTIST` | `Original Artist` |                 |
+| Original album  | `TOAL`               | `ORIGINALALBUM`  | `Originalalbum`   |                 |
+| Original date   | `TDOR`               | `ORIGINALDATE`   | `Originaldate`    |                 |
+| Conductor       | `TPE3`               | `CONDUCTOR`      | `Conductor`       | `CONDUCTOR`     |
+| Lyricist        | `TEXT`               | `LYRICIST`       | `Lyricist`        | `LYRICIST`      |
+| Remixer         | `TPE4`               | `REMIXER`        | `MixArtist`       | `REMIXER`       |
+| Label           | `TPUB`               | `LABEL`          | `Label`           | `LABEL`         |
+| Catalog number  | `TXXX:CATALOGNUMBER` | `CATALOGNUMBER`  | `CatalogNumber`   | `CATALOGNUMBER` |
+| Barcode         | `TXXX:BARCODE`       | `BARCODE`        | `Barcode`         | `BARCODE`       |
+| ISRC            | `TSRC`               | `ISRC`           | `ISRC`            | `ISRC`          |
+| BPM             | `TBPM`               | `BPM`            | `BPM`             | `tmpo` atom     |
+| Key             | `TKEY`               | `KEY`            | `Key`             | `initialkey`    |
+| Mood            | `TMOO`               | `MOOD`           | `Mood`            | `MOOD`          |
+| Grouping        | `TIT1`               | `GROUPING`       | `Grouping`        | `©grp` atom     |
+| Subtitle        | `TIT3`               | `SUBTITLE`       | `Subtitle`        | `SUBTITLE`      |
+| Disc subtitle   | `TSST`               | `DISCSUBTITLE`   | `DiscSubtitle`    | `DISCSUBTITLE`  |
+| Copyright       | `TCOP`               | `COPYRIGHT`      | `Copyright`       | `cprt` atom     |
+| Encoded by      | `TENC`               | `ENCODEDBY`      | `EncodedBy`       | `©too` atom     |
+
+Unless marked as an atom, an MP4 key is the name of a freeform atom in the
+`com.apple.iTunes` namespace. MP4 has no place for the three original tags, so those
+cells are read-only in M4A files. WAV files with RIFF INFO store only **Copyright**
+(`ICOP`) and **Encoded by** (`IENC`) of these tags, and AIFF text chunks only
+**Copyright**. In ID3v2.3 the original date is the year in `TORY`.
+
+Where Picard's table has no entry, the editor uses the key Picard writes anyway:
+`ORIGINALARTIST` and `ORIGINALALBUM` in Vorbis comments, `Originalalbum` and
+`Originaldate` in APE. Unlike Picard, it also writes **Mood** and **Disc subtitle** to
+ID3v2.3 tags, as it does the sort tags.
+
+A custom tag is a column of your own for a value the list above lacks, such as a rating
+or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
+editor, and give it a name. The dialog fills in the key under which each kind of file
+stores the value. Change a key to match what another program writes, or empty it to
+leave the tag out of those files:
+
+| Kind of file                      | Key                                | For the name `Occasion`          |
+| --------------------------------- | ---------------------------------- | -------------------------------- |
+| ID3 in MP3, WAV and AIFF          | `TXXX:` and a frame description    | `TXXX:Occasion`                  |
+| Vorbis comment in FLAC, Ogg, Opus | A field name, stored in upper case | `OCCASION`                       |
+| APE in WavPack and Monkey's Audio | An item key                        | `Occasion`                       |
+| MP4 in M4A                        | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
+| RIFF INFO in WAV                  | Four letters or digits             | Empty at first                   |
+
+**Save** refuses a name another tag has, a key the format cannot store, and a key that
+already stores a standard tag or another custom tag. It says which part to correct and
+puts the focus there. A custom tag needs at least one key. Tab moves between the fields,
+each label's underlined letter jumps to its field with Alt, Enter saves and Escape
+cancels.
+
+The new column appears at once in the library and the editor, shown, after the other
+columns. The library fills it from its index without reading the files again. Cells are
+read-only in files whose kind has no key. A custom tag accepts several values where the
+standard text tags of that file do.
+
+Select a custom tag's row in **Manage Columns** to use **Edit Custom Tag…** or **Remove
+Custom Tag…**. Renaming a tag keeps its column's place, width and visibility. Changing
+a key makes the column show what files store under the new key. It does not move the
+values stored under the old one. Removing a tag removes its column and any unsaved
+edits in it after you confirm, and never changes a file: the values stay in the files,
+and a new custom tag with the same keys shows them again. Custom tags are kept with the
+library index and apply to every library folder.
+
 Hiding or showing a column starts a new selection at the cursor or the nearest visible
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
 keep their pending edits, which **Save** includes, and their place in the sort.
@@ -178,8 +254,10 @@ of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
 Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
-lists every tag field regardless of grid visibility and includes every row touched
-by any selection range. It shows shared tag values and marks differing values as
+lists the tags whose columns show by default and the custom tags, regardless of grid
+visibility. Each of the [other tags](#more-tags-and-custom-tags) joins the form while
+its column is shown. The form includes every row touched by any selection range. It
+shows shared tag values and marks differing values as
 **Multiple values**. Use Ctrl+Tab to leave the grid and Tab to reach the fields.
 Enter or moving focus away applies a changed field to all selected files that accept
 it. Grid commands and the check for unsaved edits also commit pending form text.
@@ -221,7 +299,9 @@ Other whitespace stays intact.
 Single-value fields keep the text together. For example, `A; B` is one value in
 ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A stores
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
-leading zeros. Use a minimum digit count of one when auto-numbering these fields.
+leading zeros. Use a minimum digit count of one when auto-numbering these fields. M4A
+also stores **BPM** as one whole number, from 1 to 32767. ID3 takes the original date
+in the forms it takes the date.
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Once all writes succeed, the editor closes and the library rereads the files,
@@ -246,12 +326,12 @@ Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
 values.
 
 In MP3, WAV and AIFF files with an ID3v2.3 or ID3v2.4 tag, a save replaces only
-the frames of the edited fields. Pictures, ratings, lyrics and other frames stay
-as stored. ID3v2.3 dates are a year or a full date, and sort fields use the
-ID3v2.4 frames that other taggers also put in ID3v2.3 tags. Genres stored as a
-number, such as `(17)`, show their name. The editor refuses to change read-only
-frames or save a tag it could only keep in part, including files with several ID3
-chunks in WAV or AIFF.
+the frames of the edited fields, including the `TXXX` frame of a custom tag.
+Pictures, ratings, lyrics and other frames stay as stored. ID3v2.3 dates are a
+year or a full date, and sort fields use the ID3v2.4 frames that other taggers
+also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
+name. The editor refuses to change read-only frames or save a tag it could only
+keep in part, including files with several ID3 chunks in WAV or AIFF.
 
 The editor asks before upgrading ID3v2.2 tags to ID3v2.4 because the conversion
 can lose frames it cannot read. An MP3 with a readable ID3v2 tag can still open
@@ -321,6 +401,15 @@ the column layouts in `$XDG_CONFIG_HOME/slop-media-organizer/`
 (`~/.config/slop-media-organizer/` by default) and the library index, and leave audio
 files in their original folders. Builds before `0.1.0-alpha.3` have no library and
 ignore its index.
+
+Builds after `0.1.0-alpha.3` keep more in the index. The first start after such an
+update keeps the library folders and the list of files, shows the tag columns empty and
+reads every file again in the background, as a first refresh does. It writes no audio
+file. `0.1.0-alpha.3` cannot open the newer index and says so. To go back to it, first
+delete `library.sqlite3` and the files beside it whose names start with it, in
+`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. This forgets
+the library folders and the custom tags, and leaves audio files and column layouts
+alone.
 
 To remove the build, delete these installed files and its documentation directory:
 

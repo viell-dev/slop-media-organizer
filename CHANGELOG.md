@@ -5,8 +5,27 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Eighteen more tag columns: original artist, album and date, conductor, lyricist,
+  remixer, label, catalog number, barcode, ISRC, BPM, key, mood, grouping, subtitle,
+  disc subtitle, copyright and encoded by. They are stored where MusicBrainz Picard
+  stores them and start hidden. Show them in **Manage Columns**. Existing column
+  layouts stay as they are.
+- Custom tags. **Add Custom Tag…** in **Manage Columns**, in the library and the tag
+  editor, adds a column for a tag of your own and lets you choose the key each kind of
+  file stores it under. **Edit Custom Tag…** renames it or changes its keys, and
+  **Remove Custom Tag…** removes the column without changing any file.
+
 ### Changed
 
+- The library index now holds every text value of a file's tag, so a custom tag shows
+  its values without reading the files again. The first start after updating keeps the
+  library folders and the list of files, then reads every file again in the
+  background. `0.1.0-alpha.3` cannot open the updated index. The README explains [how
+  to go back](README.md#installing-a-test-build).
+- The tag form lists each of the added tags only while its column is shown. It still
+  lists the earlier tags, and custom tags, whether or not their columns are shown.
 - **Save** (Ctrl+S) closes the tag editor after all writes succeed. The library then
   shows the saved values and keeps the selected files. If a write fails, the editor
   stays open and marks the failed files. **Cancel** closes the editor after confirming
