@@ -87,6 +87,18 @@ too. The summary above the list names the library or folder and counts its files
 selected ones. A list shows at most 1,000,000 files. When a library or folder holds
 more, the list stays empty and the summary asks for a smaller folder.
 
+Type in **Search these files**, above the list, to narrow the list to the files that have
+every word you type. Ctrl+F goes there from the list. A word can be anywhere in the file
+name, the folder as the list shows it or a tag field, including custom tags and fields
+whose column is hidden. Letter case, accents and typographic quotes and dashes make no
+difference, so `bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes
+on to the files found and selects the first one. The search holds while you choose
+another library or folder, also under **This PC**, and the summary says how many of the
+files are found. Escape or the clear button ends it and keeps the selected files
+selected. A file that you edit under a search stays in the list until you change the
+search or choose something else, even when its new tags no longer match. Showing a
+problem file in the library or adding a folder ends a search that would hide it.
+
 **This PC**, the last row of the navigation pane, reaches folders outside the library.
 Expand it for **Home**, **File System** and each mounted drive that has a local path,
 network mounts included, under the name the desktop gives it. Drives appear and
@@ -124,9 +136,8 @@ Library…** is unavailable there, and **Add Folder…** and **Problem Files…*
 elsewhere. Right-click a folder under **This PC**, or select it and press the Menu key
 or Shift+F10, for **Add to Library**: it adds the folder to the library that was
 selected last and shows it there. For a folder that a library already has, the command
-reads **Show in Library**. Right-clicking a folder selects it first. File operations,
-searching and remembering the last folder between sessions are not part of **This PC**
-yet.
+reads **Show in Library**. Right-clicking a folder selects it first. File operations and
+remembering the last folder between sessions are not part of **This PC** yet.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
 one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move
@@ -135,8 +146,8 @@ selects the focused row, Ctrl+Space adds or removes it and Shift+Space extends t
 selection to it. Ctrl+A selects all files and Ctrl+Shift+A none. Clicking below the last
 row also clears the selection. Left and Right scroll sideways. Sorting, moving, hiding
 and showing columns and refreshes keep the same files selected. Choosing another folder
-keeps the selected files it lists and drops the rest, so the selection never includes
-files you cannot see. Typing does not edit anything in the library, and Enter and
+or searching keeps the selected files that are listed and drops the rest, so the
+selection never includes files you cannot see. Typing does not edit anything in the library, and Enter and
 double-click do nothing yet. Headings and the **Columns** commands in the menu work as
 in the editor, described below. The library's **Manage Columns** explains that you
 can change tags through **Edit Tags…**, and it adds, changes and removes [custom

@@ -9,6 +9,7 @@
 mod live;
 mod navigation;
 mod problems;
+mod search;
 mod worker;
 
 use std::{
@@ -29,7 +30,8 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     grid::Grid,
     library::{
-        self as index, Content, Entry, Event, FileId, Files, Problems, Root, RootId, folders,
+        self as index, Content, Entry, Event, FileId, Files, Problems, Query, Root, RootId, Texts,
+        folders,
     },
 };
 
@@ -113,10 +115,12 @@ fn build(
     let library = Library::new(&window, paths);
     library.state.borrow_mut().deferred = folder;
     library.install_actions(&window);
+    library.connect_search();
     for (action, keys) in [
         ("win.add-folder", &["<Control>o"][..]),
         ("win.refresh", &["F5", "<Control>r"]),
         ("win.edit-tags", &["<Control>e"]),
+        ("win.find", &["<Control>f"]),
         ("batch.save", &["<Control>s"]),
     ] {
         app.set_accels_for_action(action, keys);
@@ -201,6 +205,7 @@ struct Library {
     canvas: Canvas,
     navigation: Navigation,
     summary: gtk::Label,
+    search: gtk::SearchEntry,
     status: gtk::Label,
     /// The counts of missing and unreadable files in the status line, which open their list.
     problems: gtk::Button,
@@ -229,7 +234,12 @@ struct State {
     requested: Option<PathBuf>,
     /// A folder to show once the index has opened and the editor has closed.
     deferred: Option<PathBuf>,
-    /// The number of files in the chosen scope when it has more than the list can show.
+    /// What the search field asks for, and the searched text of the indexed files.
+    query: Query,
+    texts: Texts,
+    /// The number of files in the chosen scope, whether or not the search finds them.
+    in_scope: usize,
+    /// The number of files to list when there are more than the list can show.
     hidden: Option<usize>,
     /// The most files the list shows, [`MAX_ROWS`] outside tests.
     max_rows: usize,
@@ -275,6 +285,7 @@ impl Library {
         });
         let summary = gtk::Label::builder()
             .xalign(0.0)
+            .hexpand(true)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .margin_start(8)
             .margin_end(8)
@@ -294,6 +305,7 @@ impl Library {
             canvas,
             navigation: Navigation::new(paths.places.clone()),
             summary,
+            search: search::field(),
             status: gtk::Label::builder()
                 .hexpand(true)
                 .xalign(1.0)
@@ -383,8 +395,11 @@ impl Library {
         bar.append(&self.report);
         bar.append(&self.status);
         bar.append(&self.problems);
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        top.append(&self.summary);
+        top.append(&self.search);
         let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        files.append(&self.summary);
+        files.append(&top);
         files.append(&body);
         files.append(&self.canvas.column_status());
         files.append(&bar);
@@ -428,6 +443,9 @@ impl Library {
             glib::spawn_future_local(Rc::clone(library).remove_folder());
         });
         add("problem-files", Self::list_problems);
+        add("find", |library| {
+            library.search.grab_focus();
+        });
         // Adds the folder whose path it is given, or goes to it.
         let action =
             gio::SimpleAction::new("add-to-library", Some(&PathBuf::static_variant_type()));
@@ -607,6 +625,7 @@ impl Library {
                     let mut state = self.state.borrow_mut();
                     state.roots.retain(|known| known.id != root);
                     state.entries.retain(|entry| entry.root != root);
+                    state.texts = Texts::default();
                     state.index_positions();
                 }
                 self.show_folders();
@@ -717,14 +736,24 @@ impl Library {
         if changed.is_empty() && added.is_empty() {
             return;
         }
-        let scope = Some(scope);
+        let unlisted = self.unlisted(&changed);
+        let custom = self.custom_tags.current();
         let (added, hidden, max_rows) = {
-            let state = self.state.borrow();
-            let listed = scope.as_ref().map(|scope| scope.filter(&state.roots));
-            let added: Vec<_> = added
-                .into_iter()
-                .filter(|entry| listed.as_ref().is_some_and(|listed| listed(entry)))
-                .collect();
+            let mut state = self.state.borrow_mut();
+            let state = &mut *state;
+            let mut added = added;
+            {
+                let listed = scope.filter(&state.roots);
+                added.retain(|entry| listed(entry));
+                state.in_scope += added.len();
+                // A list too long to show has no file of its own to tell the others from.
+                if state.hidden.is_none() {
+                    added.extend(unlisted.into_iter().filter(|entry| listed(entry)));
+                }
+            }
+            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
+            added.retain(|entry| found(entry));
+            drop(found);
             (added, state.hidden, state.max_rows)
         };
         if let Some(hidden) = hidden {
@@ -737,16 +766,7 @@ impl Library {
             self.show_scope();
             return;
         }
-        self.canvas.with_grid(|grid| {
-            grid.extend_source(|files: &mut Files| {
-                for entry in changed {
-                    files.replace(entry);
-                }
-                for entry in added {
-                    files.push(entry);
-                }
-            });
-        });
+        self.update_files(changed, added);
     }
 
     /// Rebuild the navigation tree. Return whether its selected item changed.
@@ -756,7 +776,8 @@ impl Library {
         self.navigation.show(&state.libraries, &state.roots, &tree)
     }
 
-    /// Show the files of the selected navigation item, keeping the selected files it includes.
+    /// Show the files of the selected navigation item that the search finds, keeping those
+    /// selected that were.
     fn show_scope(&self) {
         match self.navigation.target() {
             Some(Target::ThisPc) => return self.show_place(None),
@@ -774,16 +795,22 @@ impl Library {
             let selected: Vec<_> = grid.selected_records().into_iter().map(id).collect();
             (selected, grid.cursor_record().map(id))
         });
+        let custom = self.custom_tags.current();
         let files = {
             let mut state = self.state.borrow_mut();
+            let state = &mut *state;
             let listed = scope.as_ref().map(|scope| scope.filter(&state.roots));
+            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
+            state.in_scope = 0;
             let shown: Vec<_> = state
                 .entries
                 .iter()
                 .filter(|entry| listed.as_ref().is_some_and(|listed| listed(entry)))
+                .inspect(|_| state.in_scope += 1)
+                .filter(|entry| found(entry))
                 .cloned()
                 .collect();
-            drop(listed);
+            drop(found);
             // A scope too large for the list shows nothing rather than part of it, so that no
             // command can act on files the user cannot see.
             state.hidden = (shown.len() > state.max_rows).then_some(shown.len());
@@ -792,7 +819,7 @@ impl Library {
             } else {
                 shown
             };
-            Files::new(&state.roots, shown, self.custom_tags.current())
+            Files::new(&state.roots, shown, custom)
         };
         let records: Vec<_> = selected.iter().filter_map(|id| files.record(*id)).collect();
         let cursor = cursor.and_then(|id| files.record(id));
@@ -814,6 +841,8 @@ impl Library {
             self.state.borrow_mut().deferred = Some(folder);
             return;
         }
+        // The folder is shown whole, whatever the search asks for.
+        self.end_search();
         let found = self.state.borrow().locate(&folder);
         let Some((root, path)) = found else {
             let library = self
@@ -975,6 +1004,20 @@ impl Library {
         let state = self.state.borrow();
         let name = self.navigation.name();
         let target = self.navigation.target();
+        let in_scope = state.live.as_ref().map_or(state.in_scope, Live::total);
+        let searched = (!state.query.is_empty()).then_some(in_scope);
+        let listed = match (selected, searched) {
+            (0, None) => format!("{name} · {}", count(total, "file", "files")),
+            (0, Some(all)) => format!("{name} · {total} of {} found", count(all, "file", "files")),
+            (_, None) => {
+                let files = count(total, "file", "files");
+                format!("{name} · {selected} of {files} selected")
+            }
+            (_, Some(_)) => {
+                let files = count(total, "found file", "found files");
+                format!("{name} · {selected} of {files} selected")
+            }
+        };
         let opening = !state.ready && state.jobs.is_some();
         // While the index opens, This PC is selected only for want of a library.
         let this_pc =
@@ -982,7 +1025,7 @@ impl Library {
         let text = if this_pc {
             let text = state.live.as_ref().map_or_else(
                 || "Choose a folder under This PC to list its files".to_owned(),
-                |live| live.summary(&name, selected, state.max_rows),
+                |live| live.summary(&name, listed, state.max_rows),
             );
             match &state.gone {
                 Some(gone) => format!("{gone} is no longer available · {text}"),
@@ -993,18 +1036,18 @@ impl Library {
         } else if state.roots.is_empty() {
             "Add a music folder to start your library".to_owned()
         } else if let Some(hidden) = state.hidden {
+            let (files, advice) = if searched.is_some() {
+                let files = count(hidden, "found file", "found files");
+                (files, "Search for more words")
+            } else {
+                (count(hidden, "file", "files"), "Choose a folder with fewer")
+            };
             format!(
-                "{name} has {}, more than the {} a list can show. Choose a folder with fewer.",
-                count(hidden, "file", "files"),
+                "{name} has {files}, more than the {} a list can show. {advice}.",
                 state.max_rows
             )
-        } else if selected == 0 {
-            format!("{name} · {}", count(total, "file", "files"))
         } else {
-            format!(
-                "{name} · {selected} of {} selected",
-                count(total, "file", "files")
-            )
+            listed
         };
         drop(state);
         self.summary.set_text(&text);
@@ -1045,6 +1088,10 @@ impl Library {
             })
         };
         let mut found = records(files);
+        if found.len() < files.len() {
+            self.end_search();
+            found = records(files);
+        }
         if found.len() < files.len() {
             let library = {
                 let state = self.state.borrow();

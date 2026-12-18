@@ -18,6 +18,7 @@ use crate::ui::{
 
 mod custom;
 mod long_list;
+mod search;
 mod this_pc;
 
 /// Places for **This PC** inside a test's own folder, so that no test lists a real one.
@@ -33,8 +34,8 @@ fn places(dir: &Path) -> Places {
 /// the selection in the editor and return, find missing files, restart on a new folder, start
 /// again, add a folder under an open editor and remove the music folder. On the way, see the
 /// library row above the folders, and reach the missing and unreadable files through the list
-/// of problem files. Then show a long list of problem files, and define, use and remove a custom
-/// tag, each in a library of its own.
+/// of problem files. Then show a long list of problem files, define, use and remove a custom
+/// tag, search, and browse This PC, each in a library of its own.
 pub(in crate::ui) fn round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -124,6 +125,7 @@ pub(in crate::ui) fn round_trip() {
     wait_for(|| !window.is_visible());
     long_list::show_far_file(&app);
     custom::round_trip(&app);
+    search::round_trip(&app);
     this_pc::round_trip(&app);
 }
 
