@@ -79,13 +79,53 @@ not list them all, the library shows the whole library of the first file instead
 **Close** or Escape closes the window and leaves the library as it was. The list shows
 the files as they were when it opened, and at most the first 1,000,000 of them.
 
-The navigation pane lists the libraries. Under each library are its library folders,
-and under each of those its subfolders that contain audio files. Choose a library to
-list every file in it, or a folder to list its files. **Include Subfolders** decides
-whether files in a chosen folder's subfolders are listed too. The summary above the
-list names the library or folder and counts its files and the selected ones. A list
-shows at most 1,000,000 files. When a library or folder holds more, the list stays empty
-and the summary asks for a smaller folder.
+The navigation pane lists the libraries, then **This PC**, described below. Under each
+library are its library folders, and under each of those its subfolders that contain
+audio files. Choose a library to list every file in it, or a folder to list its files.
+**Include Subfolders** decides whether files in a chosen folder's subfolders are listed
+too. The summary above the list names the library or folder and counts its files and the
+selected ones. A list shows at most 1,000,000 files. When a library or folder holds
+more, the list stays empty and the summary asks for a smaller folder.
+
+**This PC**, the last row of the navigation pane, reaches folders outside the library.
+Expand it for **Home**, **File System** and each mounted drive that has a local path,
+network mounts included, under the name the desktop gives it. Drives appear and
+disappear as they are mounted and unmounted. A mount the desktop does not announce is
+found through **File System**. A folder shows its subfolders once you expand it, and
+the rows follow changes on disk. Links to folders are shown and open like folders.
+Names starting with a dot are shown, except directly in the home folder, where programs
+keep their settings. Nothing on disk is read until you expand **This PC**, and
+refreshing the library leaves its rows as they are. A row whose folder changes its
+permissions or other properties on disk may collapse.
+
+Choose a folder under **This PC** to list its audio files at once, with the tags filled
+in as they are read. Nothing is added to the index, and the status line keeps the
+totals of the library. The columns, sorting, selection and custom tags are the
+library's. **Include Subfolders** has a second setting for **This PC**, which starts
+off, so that choosing a drive does not search all of it. With it on, links to folders
+inside the chosen folder are not followed, and a listing of **File System** passes by
+`/proc`, `/sys` and `/dev`. Choosing another item ends a listing, also while it is
+still looking for files. The summary above the list counts the files and shows the
+progress, how many files could not be read and how many folders and entries could not
+be listed. A folder that cannot be read, such as one without permission, gives the
+reason there instead. When the chosen folder is deleted or its drive unmounted, the
+folder above it is chosen and the summary says that it is no longer available. A folder
+with more than 1,000,000 files lists none, as in the library. **This PC** itself lists
+nothing and asks you to choose a folder.
+
+While a folder under **This PC** is chosen, **Refresh** (F5) lists it again and keeps
+the selected files it still has, without refreshing the library. **Edit Tags…** opens
+the same editor. When it closes, the list reads the edited files again and keeps the
+selection. Edited files that are also in a library are read into the index as well, if
+their path is the one the library has. A file reached another way, such as through a
+link to its folder, is updated by the library's next refresh. **Remove Folder from
+Library…** is unavailable there, and **Add Folder…** and **Problem Files…** work as
+elsewhere. Right-click a folder under **This PC**, or select it and press the Menu key
+or Shift+F10, for **Add to Library**: it adds the folder to the library that was
+selected last and shows it there. For a folder that a library already has, the command
+reads **Show in Library**. Right-clicking a folder selects it first. File operations,
+searching and remembering the last folder between sessions are not part of **This PC**
+yet.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
 one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move
