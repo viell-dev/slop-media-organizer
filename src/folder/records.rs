@@ -60,8 +60,8 @@ impl Column {
 
 /// The columns every file list has, indexed by field ID. The columns of custom tags follow
 /// them, as [`Columns`] describes.
-pub const COLUMNS: [Column; 44] = {
-    let mut columns = [Column::FileName; 44];
+pub const COLUMNS: [Column; 45] = {
+    let mut columns = [Column::FileName; 45];
     let mut index = 0;
     while index < Field::ALL.len() {
         columns[1 + index] = Column::Tag(Field::ALL[index]);

@@ -66,7 +66,8 @@ pub enum Field {
     DiscNumber,
     /// Discs in the release.
     DiscTotal,
-    /// Release date, retaining the supplied precision.
+    /// Date of the recording or the release, whichever the tagger meant, retaining the supplied
+    /// precision.
     Date,
     /// Musical genre.
     Genre,
@@ -90,6 +91,8 @@ pub enum Field {
     OriginalAlbum,
     /// Date of the original release.
     OriginalDate,
+    /// Date of this release, where it is kept apart from the date.
+    ReleaseDate,
     /// Conductor.
     Conductor,
     /// Writers of the lyrics.
@@ -126,7 +129,7 @@ pub enum Field {
 
 impl Field {
     /// Every standard field. Custom tags come from their definitions.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Title,
         Self::Artist,
         Self::Album,
@@ -147,6 +150,7 @@ impl Field {
         Self::OriginalArtist,
         Self::OriginalAlbum,
         Self::OriginalDate,
+        Self::ReleaseDate,
         Self::Conductor,
         Self::Lyricist,
         Self::Remixer,
@@ -189,6 +193,7 @@ impl Field {
             Self::OriginalArtist => "original-artist",
             Self::OriginalAlbum => "original-album",
             Self::OriginalDate => "original-date",
+            Self::ReleaseDate => "release-date",
             Self::Conductor => "conductor",
             Self::Lyricist => "lyricist",
             Self::Remixer => "remixer",
@@ -248,6 +253,7 @@ impl Field {
             Self::OriginalArtist => "Original artist",
             Self::OriginalAlbum => "Original album",
             Self::OriginalDate => "Original date",
+            Self::ReleaseDate => "Release date",
             Self::Conductor => "Conductor",
             Self::Lyricist => "Lyricist",
             Self::Remixer => "Remixer",
@@ -373,8 +379,8 @@ impl Opened {
         if changes.is_empty() {
             return Ok(());
         }
-        self.tag.apply(changes, custom)?;
-        if let Some(edits) = self.tag.id3_edits(changes, custom)
+        let replaced = self.tag.apply(changes, custom)?;
+        if let Some(edits) = self.tag.id3_edits(replaced)
             && id3::save(path, self.format, &edits)?
         {
             return Ok(());

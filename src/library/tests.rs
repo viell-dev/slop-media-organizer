@@ -341,6 +341,7 @@ fn field_keys_round_trip_and_match_column_settings() {
         "original-artist",
         "original-album",
         "original-date",
+        "release-date",
         "conductor",
         "lyricist",
         "remixer",
