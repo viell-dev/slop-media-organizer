@@ -10,7 +10,7 @@ use crate::tags::{
         TrackTotal,
     },
     Fields, Items, Metadata, Mode, Replaced, TagKind, Writing,
-    save::Change,
+    save::{Change, Loss},
 };
 use lofty::{
     ape::{ApeItem, ApeTag},
@@ -321,9 +321,9 @@ fn what_does_not_fit_is_listed() -> Result<()> {
     let change = Change::new(&data, edits, update);
     let short: Vec<_> = change
         .short()
-        .map(|(kind, field, short)| {
-            assert_eq!(kind, TagKind::Id3v1);
-            (field, short.clone())
+        .map(|Loss { tag, field, key }| {
+            assert_eq!(tag, Some(TagKind::Id3v1));
+            (field, key.clone())
         })
         .collect();
     assert_eq!(
@@ -377,7 +377,7 @@ fn values_that_differ_are_listed() -> Result<()> {
     let change = Change::new(&data, edits(), update);
     let differs: Vec<_> = change
         .differs()
-        .map(|(kind, field, old)| (kind, field, old.clone()))
+        .map(|Loss { tag, field, key }| (tag.unwrap(), field, key.clone()))
         .collect();
     assert_eq!(
         differs,
@@ -620,7 +620,7 @@ fn a_comment_only_changes_for_a_new_track_number() -> Result<()> {
         let before = fs::read(&path)?;
         let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
         let change = Change::new(&read(&path)?, edits, update);
-        let short: Vec<_> = change.short().map(|(_, field, _)| field).collect();
+        let short: Vec<_> = change.short().map(|loss| loss.field).collect();
         let after = change.save(&path)?;
         let stored_now = &after.others[&TagKind::Id3v1];
         let text = |key| stored_now.get(key).first().copied();
@@ -642,7 +642,7 @@ fn a_tag_that_would_hold_nothing_is_not_added() -> Result<()> {
     let always = writing(&[(TagKind::Id3v1, Mode::Always)]);
     let name = "\u{65e5}\u{672c}";
     let change = Change::new(&read(&path)?, edit(Title, name), always);
-    let short: Vec<_> = change.short().map(|(_, _, short)| short.clone()).collect();
+    let short: Vec<_> = change.short().map(|loss| loss.key.clone()).collect();
     assert_eq!(
         short,
         [replaced("Title", name, "")],
