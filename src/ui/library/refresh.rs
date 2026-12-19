@@ -300,7 +300,7 @@ pub(super) mod tests {
     use slop_media_organizer::library::LibraryId;
 
     use super::*;
-    use crate::ui::wait_for;
+    use crate::ui::{wait_for, widgets};
 
     /// Each library has a check box above those of its folders. It switches them all, and
     /// follows when they are switched one by one.
@@ -376,29 +376,11 @@ pub(super) mod tests {
 
     /// Wait for the refresh dialog with this title.
     pub(in super::super) fn opened(title: &str) -> Opened {
-        let find = || {
-            gtk::Window::list_toplevels()
-                .into_iter()
-                .filter_map(|window| window.downcast::<gtk::Window>().ok())
-                .find(|window| window.is_visible() && window.title().as_deref() == Some(title))
-        };
-        wait_for(|| find().is_some());
-        let dialog = find().unwrap();
-        let mut checks = Vec::new();
-        let mut labels = Vec::new();
-        let mut pending = vec![dialog.child().unwrap()];
-        while let Some(widget) = pending.pop() {
-            if let Some(check) = widget.downcast_ref::<gtk::CheckButton>() {
-                checks.push(check.clone());
-            } else if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-                labels.push(label.text().into());
-            }
-            let mut child = widget.last_child();
-            while let Some(widget) = child {
-                child = widget.prev_sibling();
-                pending.push(widget);
-            }
-        }
+        let dialog = crate::ui::opened(title);
+        let content = dialog.child().unwrap();
+        let checks = widgets(&content);
+        let labels = widgets::<gtk::Label>(&content).into_iter();
+        let labels = labels.map(|label| label.text().into()).collect();
         let refresh = dialog.default_widget().and_downcast().unwrap();
         Opened {
             dialog,

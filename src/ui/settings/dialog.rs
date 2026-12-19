@@ -1,0 +1,281 @@
+//! The **Settings** dialog: a list of pages and the chosen one beside it.
+//!
+//! The pages change a draft. **Apply** hands it to the library, and closing the dialog drops it.
+
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::Rc,
+};
+
+use gtk::{accessible::Property, glib, prelude::*};
+use slop_media_organizer::library::Library;
+
+use super::{Settings, navigation};
+use crate::ui::close_on_escape;
+
+/// The settings as the dialog has them.
+pub(super) struct Draft {
+    settings: RefCell<Settings>,
+    changed: OnceCell<Box<dyn Fn()>>,
+}
+
+impl Draft {
+    pub(super) fn read<R>(&self, read: impl FnOnce(&Settings) -> R) -> R {
+        read(&self.settings.borrow())
+    }
+
+    pub(super) fn change(&self, change: impl FnOnce(&mut Settings)) {
+        change(&mut self.settings.borrow_mut());
+        if let Some(changed) = self.changed.get() {
+            changed();
+        }
+    }
+}
+
+/// A page with some of the settings.
+pub(super) struct Page {
+    pub(super) category: &'static str,
+    pub(super) name: &'static str,
+    pub(super) content: gtk::Box,
+    /// Show the settings that the draft has.
+    pub(super) show: Box<dyn Fn()>,
+    /// Put the settings of the page back to their defaults.
+    pub(super) reset: Box<dyn Fn(&mut Settings)>,
+}
+
+/// Open the dialog over `parent` with `settings`. `libraries` are those there are.
+///
+/// `apply` keeps new settings and puts them to use. If it fails, the reason is shown and the
+/// dialog still has them.
+pub(in crate::ui) fn open(
+    parent: &gtk::Window,
+    settings: &Settings,
+    libraries: &[Library],
+    apply: impl Fn(&Settings) -> Result<(), String> + 'static,
+) {
+    let applied = Rc::new(RefCell::new(settings.complete(libraries)));
+    let draft = Rc::new(Draft {
+        settings: RefCell::new(applied.borrow().clone()),
+        changed: OnceCell::new(),
+    });
+    let pages: Rc<[Page]> = Rc::new([navigation::page(&draft, libraries)]);
+    let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
+    for page in &*pages {
+        (page.show)();
+        stack.add_named(&framed(page), Some(page.name));
+    }
+    let list = chooser(&pages, &stack);
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    body.append(&list);
+    body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+    body.append(&stack);
+    let buttons = Buttons::new();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&body);
+    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    content.append(&buttons.row);
+    let dialog = gtk::Window::builder()
+        .title("Settings")
+        .modal(true)
+        .transient_for(parent)
+        .destroy_with_parent(true)
+        .default_width(720)
+        .default_height(660)
+        .child(&content)
+        .build();
+
+    let update = glib::clone!(
+        #[weak]
+        draft,
+        #[strong]
+        applied,
+        #[weak(rename_to = cancel)]
+        buttons.cancel,
+        #[weak(rename_to = apply)]
+        buttons.apply,
+        move || {
+            let changed = draft.read(|draft| *draft != *applied.borrow());
+            apply.set_sensitive(changed);
+            // After Apply there is nothing left to cancel.
+            cancel.set_label(if changed { "_Cancel" } else { "_Close" });
+        }
+    );
+    update();
+    let first = draft.changed.set(Box::new(update.clone())).is_ok();
+    assert!(first, "the draft is this dialog's");
+    buttons.reset.connect_clicked(glib::clone!(
+        #[weak]
+        list,
+        #[strong]
+        draft,
+        move |_| {
+            if let Some(page) = list.selected_row().and_then(|row| page_of(&pages, &row)) {
+                draft.change(|settings| (page.reset)(settings));
+                (page.show)();
+            }
+        }
+    ));
+    buttons.cancel.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| dialog.close()
+    ));
+    buttons.apply.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| {
+            let settings = draft.read(Settings::clone);
+            match apply(&settings) {
+                Ok(()) => {
+                    applied.replace(settings);
+                    update();
+                }
+                Err(error) => gtk::AlertDialog::builder()
+                    .modal(true)
+                    .message("Could not save the settings")
+                    .detail(error)
+                    .build()
+                    .show(Some(&dialog)),
+            }
+        }
+    ));
+    close_on_escape(&dialog);
+    dialog.present();
+}
+
+/// The buttons below the pages.
+struct Buttons {
+    row: gtk::Box,
+    reset: gtk::Button,
+    cancel: gtk::Button,
+    apply: gtk::Button,
+}
+
+impl Buttons {
+    fn new() -> Self {
+        let button = |label, tooltip| {
+            gtk::Button::builder()
+                .label(label)
+                .use_underline(true)
+                .tooltip_text(tooltip)
+                .build()
+        };
+        let reset = button(
+            "_Reset Page",
+            "Put the settings of this page back to their defaults",
+        );
+        let cancel = button("_Cancel", "Close without changes that were not applied");
+        let apply = button("_Apply", "Keep these settings and use them now");
+        let row = gtk::Box::builder()
+            .spacing(6)
+            .margin_top(12)
+            .margin_bottom(12)
+            .margin_start(12)
+            .margin_end(12)
+            .build();
+        reset.set_hexpand(true);
+        reset.set_halign(gtk::Align::Start);
+        for button in [&reset, &cancel, &apply] {
+            row.append(button);
+        }
+        Self {
+            row,
+            reset,
+            cancel,
+            apply,
+        }
+    }
+}
+
+fn page_of<'a>(pages: &'a [Page], row: &gtk::ListBoxRow) -> Option<&'a Page> {
+    pages.get(usize::try_from(row.index()).ok()?)
+}
+
+/// The list that chooses the page to show in `stack`, with the names of the categories above
+/// their first page.
+fn chooser(pages: &Rc<[Page]>, stack: &gtk::Stack) -> gtk::ListBox {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Browse)
+        .css_classes(["navigation-sidebar"])
+        .width_request(180)
+        .build();
+    list.update_property(&[Property::Label("Pages")]);
+    for page in &**pages {
+        let label = gtk::Label::builder().label(page.name).xalign(0.0).build();
+        list.append(&label);
+    }
+    let categories = Rc::clone(pages);
+    list.set_header_func(move |row, before| {
+        let category = |row| page_of(&categories, row).map(|page| page.category);
+        let own = category(row);
+        let header = own.filter(|_| before.and_then(category) != own);
+        let header = header.map(|name| {
+            gtk::Label::builder()
+                .label(name)
+                .css_classes(["heading", "dim-label"])
+                .xalign(0.0)
+                .margin_top(6)
+                .margin_bottom(3)
+                .margin_start(6)
+                .build()
+        });
+        row.set_header(header.as_ref());
+    });
+    list.connect_row_selected(glib::clone!(
+        #[weak]
+        stack,
+        #[strong]
+        pages,
+        move |_, row| {
+            if let Some(page) = row.and_then(|row| page_of(&pages, row)) {
+                stack.set_visible_child_name(page.name);
+            }
+        }
+    ));
+    list.select_row(list.row_at_index(0).as_ref());
+    list
+}
+
+/// The page with its name above it, scrolled if it does not fit.
+fn framed(page: &Page) -> gtk::ScrolledWindow {
+    let title = gtk::Label::builder()
+        .label(page.name)
+        .css_classes(["title-2"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .xalign(0.0)
+        .build();
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
+    content.append(&title);
+    content.append(&page.content);
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&content)
+        .build()
+}
+
+/// A heading within a page.
+pub(super) fn heading(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(["heading"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .xalign(0.0)
+        .build()
+}
+
+/// An explanation within a page.
+pub(super) fn note(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(["dim-label"])
+        .wrap(true)
+        .xalign(0.0)
+        .build()
+}

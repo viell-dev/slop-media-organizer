@@ -291,14 +291,7 @@ pub(super) struct Opened {
 impl Opened {
     /// Wait for the list to open.
     pub(super) fn wait() -> Self {
-        let find = || {
-            gtk::Window::list_toplevels()
-                .into_iter()
-                .filter_map(|window| window.downcast::<gtk::Window>().ok())
-                .find(|window| window.is_visible() && window.title().as_deref() == Some(TITLE))
-        };
-        super::wait_for(|| find().is_some());
-        let window = find().unwrap();
+        let window = super::opened(TITLE);
         let layout = window.child().unwrap();
         let body = layout.first_child().and_downcast::<gtk::ScrolledWindow>();
         let controls = layout.last_child().unwrap();

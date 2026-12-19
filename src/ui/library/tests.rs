@@ -13,7 +13,7 @@ use crate::ui::{
     View,
     canvas::{DEFAULT_WIDTH, assert_label, input},
     editor::tests::respond,
-    wait_for,
+    opened, wait_for,
 };
 
 mod browse;
@@ -24,6 +24,7 @@ mod mpris;
 mod play;
 mod playlist;
 mod search;
+mod settings;
 
 /// Data, settings and the places of **Locations** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
@@ -32,6 +33,7 @@ fn paths(dir: &Path) -> Paths {
         database: dir.join("data/library.sqlite3"),
         columns: dir.join("config/library-columns.ini"),
         editor_columns: dir.join("config/columns.ini"),
+        settings: dir.join("config/settings.ini"),
         player: dir.join("config/player.ini"),
         playlist: dir.join("data/playlist.m3u8"),
         playlist_columns: dir.join("config/playlist-columns.ini"),
@@ -131,14 +133,19 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
 }
 
-/// Show a long list of issues, define, use and remove a custom tag, search, browse by artist and
-/// album, and browse Locations, each in a library of its own.
+/// Show a long list of issues, define, use and remove a custom tag, search, and browse by artist
+/// and album, each in a library of its own.
 pub(in crate::ui) fn find_files(app: &gtk::Application) {
     long_list::show_far_file(app);
     custom::round_trip(app);
     search::round_trip(app);
     browse::round_trip(app);
+}
+
+/// Browse Locations, and arrange the navigation pane in Settings.
+pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
+    settings::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
@@ -894,14 +901,7 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
 }
 
 fn editor_dialog(title: &str) -> (gtk::Window, View) {
-    let find = || {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk::Window>().ok())
-            .find(|window| window.is_visible() && window.title().as_deref() == Some(title))
-    };
-    wait_for(|| find().is_some());
-    let dialog = find().unwrap();
+    let dialog = opened(title);
     let layout = dialog.child().and_downcast::<gtk::Box>().unwrap();
     let canvas = layout
         .first_child()

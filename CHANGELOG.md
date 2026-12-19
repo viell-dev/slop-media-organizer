@@ -5,10 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Settings…** (Ctrl+Comma) in the library's menu. Its first page, **Navigation**, shows,
+  hides and reorders the groups of the navigation pane, and sets whether **Include
+  Subfolders** starts on for library folders.
+
 ### Changed
 
 - **This PC** in the navigation pane is now called **Locations**, as it also has network
   shares and other drives.
+- **Include Subfolders** starts off for each folder under **Locations**, so that choosing a
+  drive or a share never searches all of it. It stays on only for folders inside the one
+  you switched it on for.
 
 ## [0.1.0-alpha.7] - 2026-12-19
 

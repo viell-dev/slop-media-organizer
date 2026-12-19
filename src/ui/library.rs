@@ -40,7 +40,7 @@ use slop_media_organizer::{
     player::Output,
 };
 
-pub(super) use self::navigation::Places;
+pub(super) use self::navigation::{Group, Layout, Places};
 use self::{
     live::Live,
     mpris::Mpris,
@@ -55,6 +55,7 @@ use super::{
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     issues::{self, IssuesButton},
+    settings::{self, Settings},
 };
 
 /// How often the window collects news from the index thread while it has work.
@@ -72,6 +73,8 @@ pub(super) struct Paths {
     pub(super) columns: PathBuf,
     /// Column settings of the tag editor.
     pub(super) editor_columns: PathBuf,
+    /// What the user chooses in **Settings**.
+    pub(super) settings: PathBuf,
     /// Settings of the player.
     pub(super) player: PathBuf,
     /// The songs of the playlist.
@@ -91,6 +94,7 @@ impl Paths {
             database: glib::user_data_dir().join("slop-media-organizer/library.sqlite3"),
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
+            settings: config.join("settings.ini"),
             player: config.join("player.ini"),
             playlist: glib::user_data_dir().join("slop-media-organizer/playlist.m3u8"),
             playlist_columns: config.join("playlist-columns.ini"),
@@ -158,6 +162,7 @@ fn build(
         ("win.next", &["<Control>n"]),
         ("win.shuffle", &["<Control>u"]),
         ("win.repeat", &["<Control>l"]),
+        ("win.settings", &["<Control>comma"]),
         ("batch.save", &["<Control>s"]),
     ] {
         app.set_accels_for_action(action, keys);
@@ -243,6 +248,7 @@ struct Library {
     /// The player as the desktop controls it, until the window closes.
     mpris: RefCell<Option<Rc<Mpris>>>,
     paths: Paths,
+    settings: RefCell<Settings>,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
     messages: Receiver<Message>,
@@ -369,11 +375,16 @@ impl Library {
             max_rows: usize::try_from(MAX_ROWS).expect("the row limit fits usize"),
             ..State::default()
         };
+        let settings = Settings::load(&paths.settings);
         Rc::new_cyclic(|this| Self {
             this: this.clone(),
             window: window.downgrade(),
             canvas,
-            navigation: Navigation::new(paths.places.clone()),
+            navigation: Navigation::new(
+                paths.places.clone(),
+                settings.navigation.clone(),
+                settings.subfolders,
+            ),
             summary,
             search: search::field(),
             status: gtk::Label::builder()
@@ -386,6 +397,7 @@ impl Library {
             mpris: RefCell::new(Mpris::offer(window, &player)),
             player,
             paths: paths.clone(),
+            settings: RefCell::new(settings),
             custom_tags,
             messages,
             order: RefCell::default(),
@@ -427,6 +439,9 @@ impl Library {
             }
             menu.append_section(None, &section);
         }
+        let settings = gio::Menu::new();
+        settings.append(Some("Settings…"), Some("win.settings"));
+        menu.append_section(None, &settings);
         header.insert_action_group("grid", Some(&actions));
         header.pack_end(
             &gtk::MenuButton::builder()
@@ -581,6 +596,7 @@ impl Library {
             library.player.change_repeat();
             library.update_actions();
         });
+        add("settings", |library| library.open_settings());
         // These are given the path of a folder, so that a menu command acts on the row it was
         // opened for.
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
@@ -649,6 +665,8 @@ impl Library {
             ("stop", stoppable),
             ("previous", previous),
             ("next", next),
+            // The libraries are among what there is to choose about, so they have to be known.
+            ("settings", free && state.ready),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -1220,6 +1238,43 @@ impl Library {
                 library.send(Job::Refresh(what));
             }
         });
+    }
+
+    fn open_settings(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let libraries = self.state.borrow().libraries.clone();
+        let library = self.this.clone();
+        let settings = self.settings.borrow();
+        settings::open(
+            window.upcast_ref(),
+            &settings,
+            &libraries,
+            move |settings| {
+                library
+                    .upgrade()
+                    .map_or(Ok(()), |library| library.apply_settings(settings))
+            },
+        );
+    }
+
+    /// Keep new settings and put them to use. Nothing changes if they cannot be stored.
+    fn apply_settings(&self, settings: &Settings) -> Result<(), String> {
+        settings.store(&self.paths.settings)?;
+        let old = self.settings.replace(settings.clone());
+        let mut changed = false;
+        // Include Subfolders can have been switched since, which holds until its default changes.
+        if settings.subfolders != old.subfolders {
+            changed |= self.navigation.set_library_subfolders(settings.subfolders);
+        }
+        if settings.navigation != old.navigation {
+            changed |= self.navigation.set_layout(settings.navigation.clone());
+        }
+        if changed {
+            self.show_scope();
+        }
+        Ok(())
     }
 
     async fn remove_folder(self: Rc<Self>, root: RootId) {

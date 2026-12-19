@@ -6,7 +6,12 @@ mod custom_tags;
 mod editor;
 mod form;
 mod issues;
+mod key_file;
 mod library;
+mod reorder;
+mod settings;
+#[cfg(test)]
+mod testing;
 
 pub(crate) use canvas::MAX_ROWS;
 
@@ -15,6 +20,8 @@ use std::{path::PathBuf, rc::Rc};
 use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{grid::Grid, player, synthetic::Synthetic};
 
+#[cfg(test)]
+use self::testing::{opened, press_key, wait_for, widgets};
 use self::{canvas::Canvas, editor::APP_NAME, issues::IssuesButton};
 
 /// What the window shows when it opens.
@@ -235,32 +242,10 @@ fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
     (body, canvas)
 }
 
-/// Run the main loop until `condition` holds, failing after five seconds.
-#[cfg(test)]
-#[track_caller]
-fn wait_for(condition: impl Fn() -> bool) {
-    use std::time::{Duration, Instant};
-
-    let context = glib::MainContext::default();
-    let start = Instant::now();
-    while !condition() {
-        assert!(
-            start.elapsed() < Duration::from_secs(5),
-            "GTK did not update"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 #[cfg(test)]
 fn apply_dialog(canvas: &Canvas, action: &str, title: &str, value: &str) {
     canvas.activate_action(action, None).unwrap();
-    let dialog = gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-        .find(|window| window.title().as_deref() == Some(title))
-        .expect("bulk input window");
+    let dialog = opened(title);
     let content = dialog.child().and_downcast::<gtk::Box>().unwrap();
     let entry = content
         .first_child()

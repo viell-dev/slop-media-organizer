@@ -11,7 +11,7 @@ use slop_media_organizer::{
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
-use crate::ui::wait_for;
+use crate::ui::{opened, press_key, wait_for};
 
 /// A part of the smoke test, with the application of its windows.
 type Part = fn(&gtk::Application);
@@ -32,10 +32,11 @@ fn gtk_smoke() {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(None::<&gio::Cancellable>).unwrap();
-    let parts: [(&str, Part); 5] = [
+    let parts: [(&str, Part); 6] = [
         ("grid", |_| edit_a_grid()),
         ("library", crate::ui::library::tests::round_trip),
         ("finding", crate::ui::library::tests::find_files),
+        ("arranging", crate::ui::library::tests::arrange),
         ("playing", crate::ui::library::tests::play_files),
         ("playlist", crate::ui::library::tests::play_a_playlist),
     ];
@@ -196,11 +197,7 @@ fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
 
 pub(in crate::ui) fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
     canvas.activate_action("grid.manage-columns", None).unwrap();
-    gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-        .find(|window| window.title().as_deref() == Some("Manage Columns"))
-        .expect("column dialog")
+    opened("Manage Columns")
 }
 
 pub(in crate::ui) fn assert_column_states(canvas: &Widget, note: &str, title_read_only: bool) {
@@ -378,8 +375,7 @@ fn column_dialog() {
     assert!(toggle(0));
     list.select_row(list.row_at_index(0).as_ref());
     let alt = |key| {
-        let _: bool = controller::<gtk::EventControllerKey>(&dialog)
-            .emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::ALT_MASK]);
+        assert!(press_key(&dialog, key, gdk::ModifierType::ALT_MASK));
     };
     alt(gdk::Key::Up);
     assert_eq!(order(), [0, 1, 2]);
