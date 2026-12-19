@@ -4,12 +4,15 @@
 //! the sound system.
 
 use std::{
-    cell::Cell,
     fmt::Write,
     fs::File,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
     thread,
     time::Duration,
 };
@@ -28,6 +31,23 @@ const CLOSE_TIME: Duration = Duration::from_secs(1);
 /// The containers that are played, by `FFmpeg`'s names: those of the files that
 /// [`EXTENSIONS`](crate::folder::EXTENSIONS) lists. Others can name files and addresses to play.
 const CONTAINERS: &str = r#"format_whitelist="aiff,ape,flac,mov,mp3,ogg,wav,wv""#;
+
+/// How much sound libmpv has ready for the sound system, which is heard before any change to it is.
+/// Its own choice is twice that.
+const BUFFER: Duration = Duration::from_millis(100);
+
+/// How long the sound takes to go down to silence before it is stopped or paused, and to come
+/// back. Cut off in the middle of a wave, it clicks. This is too short to be noticed as a fade.
+const FADE: Duration = Duration::from_millis(30);
+
+/// Time for the sound system to take up the silence after a fade.
+const MARGIN: Duration = Duration::from_millis(40);
+
+/// The filter that fades. libmpv's own volume is the same for a whole block of sound, about 20 ms,
+/// so that a fade with it consists of a few audible steps. This one takes 16 samples at a time,
+/// which `fade` relies on.
+const FADE_FILTER: &str =
+    "@fade:lavfi=[asetnsamples=n=16:p=0,volume=volume=1:eval=frame:precision=float]";
 
 /// Where the sound goes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,7 +77,7 @@ pub enum Event {
 #[derive(Debug)]
 pub struct Player {
     /// The number of files played so far, which is the number of the current one.
-    played: Cell<u64>,
+    played: Arc<AtomicU64>,
     messages: Sender<Message>,
     /// Closed when the engine thread ends.
     ended: Receiver<()>,
@@ -95,15 +115,17 @@ impl Player {
         let (messages, inbox) = mpsc::channel();
         let (running, ended) = mpsc::channel();
         let wake = messages.clone();
+        let played = Arc::new(AtomicU64::new(0));
+        let newest = Arc::clone(&played);
         thread::Builder::new()
             .name("player".into())
             .spawn(move || {
-                run(output, &inbox, &wake, &send);
+                run(output, &inbox, &newest, &wake, &send);
                 drop(running);
             })
             .expect("player thread starts");
         Self {
-            played: Cell::new(0),
+            played,
             messages,
             ended,
         }
@@ -111,9 +133,9 @@ impl Player {
 
     /// Play the file at `path`, an absolute path, from its start instead of the current one.
     /// Return the number that news about it have.
+    #[must_use = "news about another file is not to be taken for news about this one"]
     pub fn play(&self, path: PathBuf) -> u64 {
-        let number = self.played.get() + 1;
-        self.played.set(number);
+        let number = self.played.fetch_add(1, Ordering::Relaxed) + 1;
         self.send(Message::Play(number, path));
         number
     }
@@ -152,21 +174,30 @@ impl Drop for Player {
 fn run(
     output: Output,
     inbox: &Receiver<Message>,
+    newest: &AtomicU64,
     wake: &Sender<Message>,
     send: &impl Fn(u64, Event),
 ) {
     let mut volume = 100.0;
     let mut current = 0;
-    let mut engine = None;
+    let mut engine: Option<Engine> = None;
     while let Ok(message) = inbox.recv() {
         let result = match (message, &mut engine) {
-            (Message::Quit, _) => return,
+            (Message::Quit, engine) => {
+                if let Some(engine) = engine {
+                    engine.fade_out();
+                }
+                return;
+            }
             (Message::Volume(new), engine) => {
                 volume = new;
                 engine
                     .as_mut()
-                    .map_or(Ok(()), |engine: &mut Engine| engine.set_volume(volume))
+                    .map_or(Ok(()), |engine| engine.set_volume(volume))
             }
+            // Each file that is heard takes the time of a fade. Of several that wait, only the
+            // last one is to be heard.
+            (Message::Play(number, _), _) if number < newest.load(Ordering::Relaxed) => Ok(()),
             (Message::Play(number, path), engine) => {
                 current = number;
                 let started = match engine.take() {
@@ -175,7 +206,7 @@ fn run(
                 };
                 started.and_then(|started| engine.insert(started).play(path))
             }
-            (Message::Pause(paused), Some(engine)) => engine.mpv.set_property("pause", paused),
+            (Message::Pause(paused), Some(engine)) => engine.pause(paused),
             (Message::Wake, Some(engine)) => {
                 engine.take_events(|event| send(current, event));
                 Ok(())
@@ -210,6 +241,8 @@ impl Engine {
         let mut mpv = Mpv::with_initializer(|options| {
             options.set_option("audio-client-name", "Media Organizer")?;
             options.set_option("volume", volume)?;
+            options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
+            options.set_option("af", FADE_FILTER)?;
             // Pictures in the files, and files beside them, are not to be opened.
             options.set_option("video", "no")?;
             options.set_option("autoload-files", "no")?;
@@ -235,7 +268,42 @@ impl Engine {
         })
     }
 
+    /// Have the sound go from silence to its level or the other way round, from what is added to
+    /// the buffer next.
+    fn fade(&self, up: bool) -> Result<(), Error> {
+        // The first variable of an expression keeps its value from one time to the next.
+        let done = format!("st(0,ld(0)+16/sample_rate/{})", FADE.as_secs_f64());
+        let level = if up {
+            format!("min(1,{done})")
+        } else {
+            format!("max(0,1-{done})")
+        };
+        self.mpv
+            .command("af-command", &["fade", "volume", &level, "volume"])
+    }
+
+    /// Wait until the sound has gone down to silence, if there is any. The next file has its own
+    /// level again.
+    fn fade_out(&self) {
+        let heard = !self.mpv.get_property("core-idle").unwrap_or(true);
+        // Without the fade, it can still be cut off.
+        if heard && self.fade(false).is_ok() {
+            thread::sleep(BUFFER + FADE + MARGIN);
+        }
+    }
+
+    fn pause(&self, paused: bool) -> Result<(), Error> {
+        if paused {
+            self.fade_out();
+        } else {
+            // This fails if the file has ended, which leaves nothing to fade.
+            let _ = self.fade(true);
+        }
+        self.mpv.set_property("pause", paused)
+    }
+
     fn stop(&mut self) -> Result<(), Error> {
+        self.fade_out();
         self.mpv.command("stop", &[])?;
         while self.mpv.wait_event(0.0).is_some() {}
         self.started = false;
@@ -417,6 +485,46 @@ mod tests {
             assert_eq!(after, Event::Ended);
         }
         assert!(events.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
+    #[test]
+    fn a_stopped_file_is_not_heard_of_again() {
+        let (player, events) = player();
+        let number = player.play(fixture("../playback/silence.flac"));
+        wait(&events, number, |event| *event == Event::Position(1));
+        player.stop();
+        while events.recv_timeout(Duration::from_millis(500)).is_ok() {}
+        assert!(events.recv_timeout(Duration::from_millis(1200)).is_err());
+    }
+
+    #[test]
+    fn only_the_last_of_several_files_is_played() {
+        let (player, events) = player();
+        let start = Instant::now();
+        let files = 200;
+        for _ in 1..files {
+            let _ = player.play(fixture("../playback/silence.flac"));
+        }
+        let number = player.play(fixture("tone.flac"));
+        assert_eq!(number, files);
+        while wait_for_number(&events, number) != Event::Ended {}
+        // Each one that was heard would take the time of a fade.
+        assert!(start.elapsed() < FADE * files.try_into().unwrap());
+    }
+
+    #[test]
+    fn the_sound_can_fade_while_a_file_is_played() {
+        let (wake, inbox) = mpsc::channel();
+        let mut engine = Engine::start(Output::Silent, 100.0, wake).unwrap();
+        engine.play(fixture("../playback/silence.flac")).unwrap();
+        let start = Instant::now();
+        while engine.mpv.get_property("core-idle").unwrap_or(true) {
+            assert!(start.elapsed() < TIMEOUT);
+            let _ = inbox.recv_timeout(Duration::from_millis(20));
+        }
+        for up in [false, true] {
+            engine.fade(up).unwrap();
+        }
     }
 
     #[test]
