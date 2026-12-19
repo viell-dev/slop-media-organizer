@@ -1,6 +1,6 @@
 //! Open drives that are not mounted.
 
-use std::{cell::RefCell, future::Future, pin::Pin, rc::Rc, time::Duration};
+use std::{cell::RefCell, future::Future, path::Path, pin::Pin, rc::Rc, time::Duration};
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::mounts;
@@ -46,7 +46,9 @@ async fn open(volume: &gio::Volume, window: Option<gtk::Window>) -> Result<(), S
     // The desktop would mount a network share with a command that only an administrator can use,
     // also where the system mounts it for everyone who opens its folder.
     let name = volume.name();
-    let opened = gio::spawn_blocking(move || mounts::open_automatic(&name));
+    let device = volume.identifier(gio::VOLUME_IDENTIFIER_KIND_UNIX_DEVICE);
+    let opened =
+        gio::spawn_blocking(move || mounts::open_automatic(&name, device.as_ref().map(Path::new)));
     match opened.await.expect("opening a folder does not panic") {
         Ok(true) => return Ok(()),
         Ok(false) => {}
@@ -154,7 +156,11 @@ impl ThisPc {
         drop(progress);
         let this = Rc::downgrade(self);
         glib::timeout_add_local_once(OPEN_DELAY, move || {
-            if let Some(this) = this.upgrade().filter(|this| this.chosen() == Some(number)) {
+            // Expanding the row opens it at once, which may have failed by now.
+            if let Some(this) = this.upgrade()
+                && this.chosen() == Some(number)
+                && !this.progress.borrow().contains_key(&number)
+            {
                 this.open(number);
             }
         });
