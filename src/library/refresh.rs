@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     folder::{self, Loaded, Scan, path_key},
-    tags::Custom,
+    tags,
 };
 
 const BATCH_SIZE: usize = 256;
@@ -180,7 +180,7 @@ fn lose_folder(store: &mut Store, root: &Root, folder: &Path) -> Result<Vec<(Fil
     Ok(changed)
 }
 
-fn presence_updates(changed: &[(FileId, Presence)]) -> Vec<Update> {
+fn presence_updates(changed: &[(FileId, Presence)]) -> Vec<Update<'static>> {
     changed
         .iter()
         .map(|(id, presence)| Update::Presence(*id, *presence))
@@ -354,7 +354,7 @@ fn read_files(
             .map(|((id, stamp), content)| Update::Read {
                 id: *id,
                 stamp: *stamp,
-                content: content.clone(),
+                content,
             })
             .collect();
         store.apply(&updates)?;
@@ -384,8 +384,8 @@ pub(super) fn read_batches<T: Copy, E>(
     }
     let (paths, files): (Vec<_>, Vec<_>) = reads.into_iter().unzip();
     let (sender, receiver) = sync_channel(BATCH_SIZE);
-    // Callers keep the items, so the read needs no custom tag definitions.
-    let loading = folder::load(paths, &Custom::default(), threads, move |loaded| {
+    let read = |path: &Path| tags::summary(path).map(Info::from);
+    let loading = folder::load(paths, threads, read, move |loaded| {
         sender.send(loaded).is_ok()
     });
     let result = collect_reads(&files, &receiver, stop, &mut deliver);
@@ -402,7 +402,7 @@ pub(super) fn read_batches<T: Copy, E>(
 
 fn collect_reads<T: Copy, E>(
     files: &[T],
-    receiver: &Receiver<Loaded>,
+    receiver: &Receiver<Loaded<Info>>,
     stop: &AtomicBool,
     deliver: &mut impl FnMut(Vec<(T, Content)>) -> std::result::Result<bool, E>,
 ) -> std::result::Result<bool, E> {
@@ -416,9 +416,9 @@ fn collect_reads<T: Copy, E>(
             };
             match receiver.recv_timeout(timeout) {
                 Ok(loaded) => {
-                    let content = match &loaded.result {
-                        Ok(data) => Content::Readable(Box::new(Info::from(data))),
-                        Err(error) => Content::from(error),
+                    let content = match loaded.result {
+                        Ok(info) => Content::Readable(Box::new(info)),
+                        Err(error) => Content::from(&error),
                     };
                     batch.push((files[loaded.record.0 as usize], content));
                 }

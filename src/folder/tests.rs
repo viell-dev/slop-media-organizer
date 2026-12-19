@@ -438,8 +438,8 @@ fn loading_reads_every_file_and_reports_failures() {
     let (sender, receiver) = mpsc::channel();
     let loading = load(
         full,
-        &Custom::default(),
         NonZeroUsize::new(3).unwrap(),
+        |path| tags::read(path, &Custom::default()),
         move |loaded| sender.send(loaded).is_ok(),
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
@@ -483,8 +483,8 @@ fn loading_stops_when_delivery_fails() {
     let counted = Arc::clone(&deliveries);
     let loading = load(
         paths,
-        &Custom::default(),
         NonZeroUsize::new(1).unwrap(),
+        |path| tags::read(path, &Custom::default()),
         move |_| {
             counted.fetch_add(1, Ordering::Relaxed);
             false
@@ -504,8 +504,8 @@ fn cancelled_loading_stops_after_the_files_being_read() {
     let counted = Arc::clone(&deliveries);
     let loading = load(
         paths,
-        &Custom::default(),
         NonZeroUsize::new(1).unwrap(),
+        |path| tags::read(path, &Custom::default()),
         move |_| {
             if counted.fetch_add(1, Ordering::Relaxed) == 0 {
                 started.send(()).unwrap();

@@ -7,7 +7,7 @@ mod saving;
 use std::{
     cell::RefCell,
     num::NonZeroUsize,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::{Rc, Weak},
     sync::mpsc::{self, Receiver, TryRecvError},
     time::Duration,
@@ -17,7 +17,7 @@ use gtk::{glib, prelude::*};
 use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
-    tags::{Custom, Writing},
+    tags::{self, Custom, Metadata, Writing},
 };
 
 use super::{
@@ -199,12 +199,13 @@ impl Editor {
 
         let (sender, receiver) = mpsc::channel();
         let new_id3v23 = self.writing.new_id3v23;
-        let loading = folder::load(files, &custom, LOADER_THREADS, move |mut loaded| {
-            if let Ok(data) = &mut loaded.result {
-                data.set_new_id3v23(new_id3v23);
-            }
-            sender.send(loaded).is_ok()
-        });
+        let read = move |path: &Path| {
+            let mut data = tags::read(path, &custom)?;
+            data.set_new_id3v23(new_id3v23);
+            Ok(data)
+        };
+        let deliver_all = move |loaded| sender.send(loaded).is_ok();
+        let loading = folder::load(files, LOADER_THREADS, read, deliver_all);
         let editor = Rc::downgrade(self);
         let delivery =
             glib::timeout_add_local(DELIVERY_INTERVAL, move || deliver(&editor, &receiver));
@@ -254,7 +255,7 @@ impl Editor {
     }
 
     /// Move loaded files into the grid. Stops once every file has been delivered.
-    fn receive(&self, receiver: &Receiver<Loaded>) -> glib::ControlFlow {
+    fn receive(&self, receiver: &Receiver<Loaded<Metadata>>) -> glib::ControlFlow {
         let mut batch = Vec::new();
         let finished = loop {
             match receiver.try_recv() {
@@ -304,7 +305,7 @@ impl Drop for Editor {
     }
 }
 
-fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded>) -> glib::ControlFlow {
+fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded<Metadata>>) -> glib::ControlFlow {
     match editor.upgrade() {
         Some(editor) => editor.receive(receiver),
         None => glib::ControlFlow::Break,
