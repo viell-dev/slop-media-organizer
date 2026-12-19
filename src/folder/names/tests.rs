@@ -125,8 +125,8 @@ fn every_tag_has_a_placeholder() {
         "100% live/mono",
     ]);
     let mut all = HashSet::new();
-    assert_eq!(placeholders(&custom).count(), fields(&custom).count());
-    for (field, (name, placeholder)) in fields(&custom).zip(placeholders(&custom)) {
+    assert_eq!(placeholders(&custom).count(), custom.fields().count());
+    for (field, (name, placeholder)) in custom.fields().zip(placeholders(&custom)) {
         assert_eq!(name, custom.name(field));
         let pattern = Pattern::parse(&placeholder, false, &custom).unwrap();
         assert_eq!(pattern.fields, [field], "{placeholder}");

@@ -9,7 +9,7 @@ use super::{
     Custom,
     Field::{self, Comment, TrackNumber},
     Fields, Items, Metadata, Replaced, SEPARATOR, TagKind, id3v1,
-    native::{PAIRS, Write, owned, pair, same_key, stored_values, writes},
+    native::{DATA, PAIRS, Write, halves, owned, owners, pair, same_key, stored_values, writes},
 };
 
 /// What a save does with another kind of tag.
@@ -22,6 +22,8 @@ pub enum Mode {
     Update,
     /// The same, and add it with every field it has a place for if the file lacks it.
     Always,
+    /// Take it out of the file.
+    Remove,
 }
 
 /// How to write tags.
@@ -72,14 +74,24 @@ fn possible(format: FileType, shown: TagKind, other: TagKind) -> bool {
 #[derive(Debug)]
 pub(super) struct Other {
     pub(super) kind: TagKind,
-    /// What the tag has now, or `None` to add it.
+    /// What the tag has now, or `None` if the file does not have one that can be read.
     pub(super) items: Option<Items>,
-    /// What it gets. Without anything, it stays as it is, and a file without the tag gets none.
-    pub(super) writes: Vec<Write>,
+    pub(super) action: Action,
     /// The values it cannot hold all of, and what it gets of them.
     pub(super) short: Vec<(Field, Replaced)>,
     /// What it has that the shown tag did not, and what replaces that.
     pub(super) differs: Vec<(Field, Replaced)>,
+}
+
+#[derive(Debug)]
+pub(super) enum Action {
+    /// Leave the tag as it is, and a file without it as well.
+    Keep,
+    /// Edit the tag, or add it.
+    Write(Vec<Write>),
+    /// Take the tag out of the file, with these values that the shown tag lacks, and what that has
+    /// for them.
+    Remove(Vec<Replaced>),
 }
 
 /// What saving `edits` does to the other tags of a file.
@@ -96,6 +108,17 @@ pub(super) fn others(data: &Metadata, edits: &Fields, writing: Writing) -> Vec<O
             }
             (Mode::Always, None) if possible(data.format, data.tag, kind) => {
                 after.keys().copied().collect()
+            }
+            (Mode::Remove, Some(items)) => {
+                let lost = lost(kind, items, data, &after);
+                return Some(Other::removed(kind, Some(items), lost));
+            }
+            // A read passes over an APE tag that ends too early. The removal then says why it
+            // fails. It does nothing to a file without the tag.
+            (Mode::Remove, None)
+                if kind == TagKind::Ape && possible(data.format, data.tag, kind) =>
+            {
+                return Some(Other::removed(kind, None, Vec::new()));
             }
             _ => return None,
         };
@@ -155,6 +178,79 @@ fn fit(
     (fitted, short)
 }
 
+/// Whether a tag has nothing under a key of a field that the shown tag lacks. `fitted` is what the
+/// tag has room for of that.
+fn known(kind: TagKind, field: Field, key: &str, old: &[String], fitted: &[String]) -> bool {
+    let [old, fitted] = [old, fitted].map(|values| values.join(SEPARATOR).trim_end().to_owned());
+    old == fitted
+        || kind == TagKind::Id3v1 && id3v1::same(key, &old, &fitted)
+        // It may have only the year of a whole date.
+        || field.is_date() && fitted.starts_with(&old)
+}
+
+/// What a tag has that the shown one lacks, both before and `after` an edit, and what the shown tag
+/// has instead then.
+fn lost(kind: TagKind, items: &Items, data: &Metadata, after: &Fields) -> Vec<Replaced> {
+    let custom = &data.custom;
+    let track = items.contains(id3v1::NUMBER);
+    let mut lost = Vec::new();
+    let mut rest = Vec::new();
+    for (key, mut values) in items.iter() {
+        values.retain(|value| !value.is_empty());
+        let mut fields = owners(kind, key, custom).peekable();
+        if fields.peek().is_none() {
+            rest.extend(lost_item(key, &values, &data.items));
+        }
+        for field in fields {
+            // A RIFF INFO list can have the key in upper and in lower case, with a value in each.
+            let old = owned(&match pair(field) {
+                Some((_, total)) if kind == TagKind::Ape => halves(&values, field == total),
+                _ => values.clone(),
+            });
+            let fields = together(kind, field).collect();
+            let mut shown = [&data.fields, after].into_iter();
+            let shown = shown.any(|shown| {
+                let (fitted, _) = fit(kind, shown, &fields, track, custom);
+                let fitted = fitted.get(&field).map(Vec::as_slice);
+                known(kind, field, key, &old, fitted.unwrap_or_default())
+            });
+            if !old.is_empty() && !shown {
+                lost.push(Replaced {
+                    key: custom.name(field).to_owned(),
+                    old,
+                    new: after.get(&field).cloned().unwrap_or_default(),
+                });
+            }
+        }
+    }
+    lost.extend(rest);
+    lost
+}
+
+/// The same for an item that belongs to no field.
+fn lost_item(key: &str, old: &[&str], shown: &Items) -> Option<Replaced> {
+    let replaced = |new: &[&str]| Replaced {
+        key: key.to_owned(),
+        old: owned(old),
+        new: owned(new),
+    };
+    if old == [DATA] {
+        // Whether the shown tag has a picture as well is not known.
+        return Some(replaced(old));
+    }
+    let new = named(shown, key);
+    (!old.is_empty() && old != new).then(|| replaced(&new))
+}
+
+/// What a tag has under a key that another kind of tag uses for something without a field, such as
+/// `ReplayGain`. `ID3v2` has it as user text.
+fn named<'a>(items: &'a Items, key: &str) -> Vec<&'a str> {
+    let name = |own: &'a str| own.strip_prefix("TXXX:").unwrap_or(own);
+    let mut items = items.iter();
+    let found = items.find(|(own, _)| name(own).eq_ignore_ascii_case(key));
+    found.map_or_else(Vec::new, |(_, values)| values)
+}
+
 fn shortened(field: Field, whole: &[String], fits: &[String], custom: &Custom) -> Replaced {
     Replaced {
         key: custom.name(field).to_owned(),
@@ -164,6 +260,16 @@ fn shortened(field: Field, whole: &[String], fits: &[String], custom: &Custom) -
 }
 
 impl Other {
+    fn removed(kind: TagKind, items: Option<&Items>, lost: Vec<Replaced>) -> Self {
+        Self {
+            kind,
+            items: items.cloned(),
+            action: Action::Remove(lost),
+            short: Vec::new(),
+            differs: Vec::new(),
+        }
+    }
+
     /// What edits of these fields do to a tag, if anything.
     fn new(
         kind: TagKind,
@@ -192,12 +298,8 @@ impl Other {
             let mut expected = expected.iter().filter(|other| other.key == write.key);
             let known = old.is_empty()
                 || old == write.values
-                || expected.any(|expected| match (&old[..], &expected.values[..]) {
-                    ([old], [fitted]) if kind == TagKind::Id3v1 => {
-                        id3v1::same(&write.key, old, fitted)
-                    }
-                    (old, fitted) => old == fitted,
-                });
+                || expected
+                    .any(|expected| known(kind, write.field, &write.key, &old, &expected.values));
             let replaced = Replaced {
                 key: write.key,
                 old,
@@ -215,36 +317,45 @@ impl Other {
                 fitted.insert(Comment, cut);
             }
         }
-        let mut writes = plan(&fitted);
+        let writes = plan(&fitted);
         let changes = writes
             .iter()
             .any(|write| stored_values(kind, stored, write.field, &write.key) != write.values);
-        if !changes {
-            // Writing a tag again could still lose what was not read of it, and one without any
-            // value is not added. The user still has to know of values that do not fit.
-            if short.is_empty() {
-                return None;
-            }
-            writes.clear();
+        // Writing a tag again could still lose what was not read of it, and one without any value is
+        // not added. The user still has to know of values that do not fit.
+        if !changes && short.is_empty() {
+            return None;
         }
         Some(Self {
             kind,
             items: items.cloned(),
-            writes,
+            action: if changes {
+                Action::Write(writes)
+            } else {
+                Action::Keep
+            },
             short,
             differs,
         })
     }
 
-    /// Whether the tag has everything that was to be written, and the rest as it was.
-    pub(super) fn reached(&self, after: &Items) -> bool {
+    /// Whether the file has the tag as it was to be: with everything that was to be written and the
+    /// rest as it was, or not at all.
+    pub(super) fn reached(&self, after: Option<&Items>) -> bool {
+        let writes = match &self.action {
+            Action::Keep => return after == self.items.as_ref(),
+            Action::Remove(_) => return after.is_none(),
+            Action::Write(writes) => writes,
+        };
+        let none = Items::default();
+        let after = after.unwrap_or(&none);
         let same = |a: &str, b: &str| match self.kind.location() {
             Some(location) => same_key(location, a, b),
             None => a == b,
         };
-        let kept = |(key, _): &(&str, _)| !self.writes.iter().any(|write| same(&write.key, key));
+        let kept = |(key, _): &(&str, _)| !writes.iter().any(|write| same(&write.key, key));
         let before = self.items.iter().flat_map(Items::iter).filter(kept);
-        let mut writes = self.writes.iter();
+        let mut writes = writes.iter();
         before.eq(after.iter().filter(kept))
             && writes.all(|write| {
                 stored_values(self.kind, after, write.field, &write.key) == write.values

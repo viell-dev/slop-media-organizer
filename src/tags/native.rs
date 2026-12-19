@@ -36,39 +36,20 @@ pub(super) enum Native {
     Id3v1(id3v1::Tag),
 }
 
-pub(super) fn from_legacy(legacy: Option<lofty::id3::v1::Id3v1Tag>) -> Native {
-    let mut tag = Id3v2Tag::new();
-    if let Some(old) = legacy {
-        if let Some(genre) = old.genre() {
-            tag.set_genre(genre.into_owned());
-        }
-        if let Some(title) = old.title {
-            tag.set_title(title);
-        }
-        if let Some(artist) = old.artist {
-            tag.set_artist(artist);
-        }
-        if let Some(album) = old.album {
-            tag.set_album(album);
-        }
-        if let Some(comment) = old.comment {
-            tag.set_comment(comment);
-        }
-        if let Some(track) = old.track_number {
-            tag.set_track(track.into());
-        }
-        if let Some(year) = old.year {
-            tag.insert(Frame::Timestamp(TimestampFrame::new(
-                FrameId::Valid("TDRC".into()),
-                TextEncoding::UTF8,
-                Timestamp {
-                    year,
-                    ..Timestamp::default()
-                },
-            )));
+/// What stands for an item that holds no text, such as a picture.
+pub(super) const DATA: &str = "(data)";
+
+/// A new `ID3v2` tag with what an `ID3v1` tag has.
+pub(super) fn from_legacy(legacy: Option<&id3v1::Tag>) -> Native {
+    let custom = Custom::default();
+    let mut tag = Native::empty(TagKind::Id3v24);
+    if let Some(legacy) = legacy {
+        for (field, values) in fields(TagKind::Id3v1, &legacy.items(), &custom) {
+            // `ID3v2` has no place for a year such as `99`.
+            let _ = tag.apply(&Fields::from([(field, values)]), &custom);
         }
     }
-    Native::Id3(tag)
+    tag
 }
 
 /// A kind of native tag. One in each file is selected for display and editing.
@@ -585,7 +566,7 @@ fn other_half(
 }
 
 /// The numbers in texts such as `3/12`, or the totals. Empty ones are left out.
-fn halves<'a>(values: &[&'a str], total: bool) -> Vec<&'a str> {
+pub(super) fn halves<'a>(values: &[&'a str], total: bool) -> Vec<&'a str> {
     let half = |text: &&'a str| {
         let (number, rest) = text.split_once('/').unwrap_or((text, ""));
         if total { rest } else { number }
@@ -720,6 +701,35 @@ impl Native {
         }
     }
 
+    /// Every item of the tag by its native key, with [`DATA`] in place of what is not text. That is
+    /// also there when the pictures were not read.
+    pub(super) fn all_items(&self) -> Items {
+        let Self::Ape(tag) = self else {
+            return self.items();
+        };
+        let items = tag.into_iter().flat_map(|item| {
+            let texts = item.text_values().into_iter().flatten();
+            let data = matches!(item.value(), ItemValue::Binary(_)).then_some(DATA);
+            texts.chain(data).map(|value| (item.key(), value))
+        });
+        let skipped = tag.skipped_pictures.iter();
+        items
+            .chain(skipped.map(|key| (key.as_str(), DATA)))
+            .collect()
+    }
+
+    /// Take the tag out of a file, unless something would be lost that the user does not know of.
+    pub(super) fn remove(&self, path: &Path, format: FileType) -> Result<()> {
+        match self {
+            Self::Ape(tag) if tag.read_only || tag.into_iter().any(|item| item.read_only) => {
+                Err(Error::NotRemoved(TagKind::Ape, "it is marked as read-only"))
+            }
+            Self::Id3v1(tag) => tag.remove(path),
+            // Writing it without any items removes it, after the same checks as any other save.
+            _ => Self::empty(self.kind()).save(path, format),
+        }
+    }
+
     /// Replace the values of the changed fields and return the native keys that were written.
     pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<Vec<String>> {
         for (&field, values) in changes {
@@ -816,9 +826,8 @@ impl Native {
 /// The values of every standard field and custom tag that has any, derived from a tag's items.
 #[must_use]
 pub fn fields(tag: TagKind, items: &Items, custom: &Custom) -> Fields {
-    let custom_tags = custom.iter().map(|tag| Field::Custom(tag.id));
-    let fields = Field::ALL.into_iter().chain(custom_tags);
-    let values = fields.map(|field| (field, owned(&field_values(tag, items, field, custom))));
+    let values = custom.fields();
+    let values = values.map(|field| (field, owned(&field_values(tag, items, field, custom))));
     values.filter(|(_, values)| !values.is_empty()).collect()
 }
 
@@ -992,6 +1001,22 @@ pub(super) fn replaced(
     Ok(replaced.collect())
 }
 
+/// Whether an item with this key belongs to a field.
+fn belongs(tag: TagKind, field: Field, key: &str, custom: &Custom) -> bool {
+    let same = |own: &str| match tag.location() {
+        Some(location) => same_key(location, own, key),
+        None => own == key,
+    };
+    let mut keys = tag.keys(field, custom);
+    keys.any(|own| same(own) || tag.id3() && year_frame(own) == Some(key))
+}
+
+/// The fields that an item with this key belongs to. A number and its total can share one.
+pub(super) fn owners(tag: TagKind, key: &str, custom: &Custom) -> impl Iterator<Item = Field> {
+    let fields = custom.fields();
+    fields.filter(move |&field| belongs(tag, field, key, custom))
+}
+
 /// The items of a tag that a field has no part in.
 pub fn unrelated<'a>(
     tag: TagKind,
@@ -999,14 +1024,8 @@ pub fn unrelated<'a>(
     field: Field,
     custom: &'a Custom,
 ) -> impl Iterator<Item = (&'a str, Vec<&'a str>)> {
-    let same = move |own: &str, key: &str| match tag.location() {
-        Some(location) => same_key(location, own, key),
-        None => own == key,
-    };
-    let has =
-        move |own: &str, key: &str| same(own, key) || tag.id3() && year_frame(own) == Some(key);
     let items = items.iter();
-    items.filter(move |(key, _)| !tag.keys(field, custom).any(|own| has(own, key)))
+    items.filter(move |(key, _)| !belongs(tag, field, key, custom))
 }
 
 /// The keys an edit of a field to `values` writes.

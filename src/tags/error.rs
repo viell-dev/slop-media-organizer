@@ -1,4 +1,4 @@
-use super::{Custom, Field};
+use super::{Custom, Field, TagKind};
 use crate::issues::access_reason;
 use lofty::error::{FileEncodingError, FileParseError, UnknownFormatError};
 use std::{error::Error as StdError, fmt, io};
@@ -27,6 +27,8 @@ pub enum Error {
     Id3Layout,
     /// The ID3 tag marks a frame the edit would replace as read-only.
     Id3ReadOnly,
+    /// A tag besides the selected one cannot be removed, with the reason.
+    NotRemoved(TagKind, &'static str),
     /// The path now refers to another file.
     Replaced,
     /// The original cannot safely be replaced.
@@ -136,6 +138,9 @@ impl Error {
                 f,
                 "The ID3 tag is damaged or uses an unsupported feature. Saving could lose part of it"
             )?,
+            Self::NotRemoved(tag, reason) => {
+                write!(f, "The {} tag cannot be removed: {reason}", tag.name())?;
+            }
             Self::Id3ReadOnly => write!(f, "The ID3 tag marks this field as read-only")?,
         }
         let mut cause = self.source();

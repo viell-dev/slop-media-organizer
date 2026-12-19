@@ -99,6 +99,7 @@ where
 
 		if APE_PICTURE_TYPES.contains(&&*key) && !parse_options.read_cover_art {
 			reader.seek(SeekFrom::Current(i64::from(value_size)))?;
+			tag.skipped_pictures.push(key);
 			continue;
 		}
 

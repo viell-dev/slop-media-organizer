@@ -1,6 +1,6 @@
-//! The questions before a save changes or shortens values that the editor does not show: a tag can
-//! be stored in several fields, of which it shows the first one with a value, and a file can have
-//! other tags besides the one it shows.
+//! The questions before a save changes, shortens or removes values that the editor does not show: a
+//! tag can be stored in several fields, of which it shows the first one with a value, and a file
+//! can have other tags besides the one it shows.
 
 use std::{borrow::Cow, cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -43,6 +43,18 @@ pub(in crate::ui) const SHORT: Question = Question {
          and the other one what is listed here.",
     ),
     agree: "_Shorten and Save",
+};
+
+/// Values that go away with another tag of the file.
+pub(in crate::ui) const REMOVED: Question = Question {
+    title: "Remove Values With Other Tags?",
+    list: "Tags to be removed",
+    note: (
+        ["tag that Save removes has", "tags that Save removes have"],
+        "values that you do not see in the editor. The list shows them, and after the arrow what \
+         the file has instead.",
+    ),
+    agree: "_Remove and Save",
 };
 
 /// Values that only the library can hold.

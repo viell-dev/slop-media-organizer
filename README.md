@@ -823,11 +823,17 @@ what an edit does with it:
   tag, which takes the place of the last two characters of a long comment.
 - **Always write** does the same, and adds the tag to files without one when you edit them.
   The new tag gets everything the file has that it can store, not only the edited fields.
+- **Remove** takes the tag out of the files you edit, so that only the one you see is left.
+  That one is never removed, whatever its kind: an MP3 file with only an APE tag keeps it.
 
-Only an edit writes them. Opening or playing a file does not, and neither does a change of
-this setting. **Leave untouched** keeps a tag that **Always write** added. An edit that clears
-the last value of an APE tag, RIFF INFO or the text chunks removes that tag. The other tags
-use the [fields you have chosen](#where-files-store-a-tag) for their format.
+Only an edit writes or removes them. Opening or playing a file does not, and neither does a
+change of this setting. **Leave untouched** keeps a tag that **Always write** added. An edit
+that clears the last value of an APE tag, RIFF INFO or the text chunks removes that tag. The
+other tags use the [fields you have chosen](#where-files-store-a-tag) for their format.
+
+Most files lose nothing with **Remove**, as their other tags repeat what the ID3v2 tag says.
+What can be in one of them alone is ReplayGain or a cover in an APE tag, or the engineer in
+RIFF INFO. Some older players and car radios read only ID3v1 tags.
 
 An ID3v1 tag has little room. It stores the title, artist, album and comment in up to 30
 characters, or 28 for a comment beside a track number, and only the letters and signs of
@@ -837,22 +843,26 @@ ones, and a value that does not fit in any form, such as a title in Japanese, is
 empty. A file gets no new tag if none of its values fit. An APE tag has no place for a total
 without its number.
 
-**Save** asks before either of these happens, with a list of the fields, their old and new
+**Save** asks before any of these happens, with a list of the fields, their old and new
 values and their files:
 
 - **Replace Fields That Differ?** lists fields of another tag that did not have the value
   that the editor showed, so that you would not know what you replace.
+- **Remove Values With Other Tags?** lists what only a tag that is to be removed has, and
+  after the arrow what the tag in the editor has instead. `(data)` stands for a picture or
+  anything else that is not text.
 - **Shorten Values in Other Tags?** lists values that another tag cannot hold in full.
 
-**Cancel** in either goes back to the editor with the edits still pending. The editor reads
-back all tags it writes from the temporary copy, and replaces the file only if they have
-what was listed and their other text is as it was.
+**Cancel** in any of them goes back to the editor with the edits still pending. The editor
+reads back all tags from the temporary copy, and replaces the file only if they have what
+was listed and their other text is as it was.
 
-**Save** reports an error and leaves the file as it was when writing another tag could lose
-something. That is an APE tag that is damaged, read-only or at the start of the file, RIFF
-INFO or text chunks that the file has twice, or a text chunk with the wrong number of
-comments. Unless it is the tag that the editor shows, **Leave untouched** for that kind of
-tag lets you save the edits of such a file.
+**Save** reports an error and leaves the file as it was when writing or removing another tag
+could lose something. That is an APE tag that is damaged, read-only or at the start of the
+file, RIFF INFO or text chunks that the file has twice, or a text chunk with the wrong
+number of comments. An ID3v1 tag behind Lyrics3 text cannot be removed, because programs
+find that text by the tag. Unless it is the tag that the editor shows, **Leave untouched**
+for that kind of tag lets you save the edits of such a file.
 
 **Version of new tags in MP3 files** is for files without an ID3v2 or APE tag. They get an
 ID3v2.4 tag, or an ID3v2.3 one for players that cannot read the newer version. That stores

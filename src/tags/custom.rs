@@ -226,6 +226,12 @@ impl Custom {
         self.0.tags.iter()
     }
 
+    /// Every field there is: the standard ones and then these tags.
+    pub fn fields(&self) -> impl Iterator<Item = Field> {
+        let custom = self.iter().map(|tag| Field::Custom(tag.id));
+        Field::ALL.into_iter().chain(custom)
+    }
+
     /// The number of custom tags.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -486,8 +492,7 @@ impl Custom {
     /// Returns the first part that has to change.
     pub fn checked(&self, before: &Self) -> Result<Self, Invalid> {
         let mut checked = self.clone();
-        let custom = self.iter().map(|tag| Field::Custom(tag.id));
-        for field in Field::ALL.into_iter().chain(custom) {
+        for field in self.fields() {
             let invalid = |part, reason| Invalid {
                 tag: self.name(field).to_owned(),
                 part,
