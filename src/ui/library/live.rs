@@ -366,7 +366,11 @@ impl Library {
             LiveEvent::Failed(error) => live.stage = Stage::Failed(error),
             LiveEvent::Read(batch) => {
                 let changed = live.take(number, batch);
+                let root = live.root();
                 drop(state);
+                for entry in &changed {
+                    self.player.follow(&root, entry);
+                }
                 let unlisted = changed.iter().filter(|entry| !self.lists(entry.id));
                 let found = self.found(unlisted.cloned().collect());
                 self.update_files(changed, found);

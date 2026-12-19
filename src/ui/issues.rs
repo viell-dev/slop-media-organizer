@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gtk::{accessible::Property, gdk, glib, prelude::*};
+use gtk::{accessible::Property, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, Issues},
@@ -155,6 +155,7 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
         move |_| window.close()
     ));
     connect_show(&window, &canvas, &show_button, files, show);
+    super::close_on_escape(&window);
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });
@@ -162,8 +163,8 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     window
 }
 
-/// Make the button, and Enter in the list, close the window and pass the selected ones among
-/// `files` to `show`. Escape closes the window.
+/// Make the button, and Enter and a double-click in the list, close the window and pass the
+/// selected ones among `files` to `show`.
 fn connect_show<T: Copy + PartialEq + 'static>(
     window: &gtk::Window,
     canvas: &Canvas,
@@ -198,38 +199,18 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         window,
         move |_| {
             let files = selected();
-            // Enter reaches this even while the button is insensitive.
+            // The list reaches this even while the button is insensitive.
             if !files.is_empty() {
                 window.close();
                 show(files);
             }
         }
     ));
-    // Before the list sees the key, which it would otherwise keep.
-    let keys = gtk::EventControllerKey::new();
-    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-    keys.connect_key_pressed(glib::clone!(
-        #[weak]
-        window,
-        #[weak]
-        canvas,
+    canvas.connect_row_activated(glib::clone!(
         #[weak]
         button,
-        #[upgrade_or]
-        glib::Propagation::Proceed,
-        move |_, key, _, _| match key {
-            gdk::Key::Escape => {
-                window.close();
-                glib::Propagation::Stop
-            }
-            gdk::Key::Return | gdk::Key::KP_Enter if canvas.has_focus() => {
-                button.emit_clicked();
-                glib::Propagation::Stop
-            }
-            _ => glib::Propagation::Proceed,
-        }
+        move |_| button.emit_clicked()
     ));
-    window.add_controller(keys);
 }
 
 /// The open list: its window, the list and **Show in List**.

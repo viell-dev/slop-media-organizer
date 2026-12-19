@@ -12,7 +12,7 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Canvas, Library, Paths, activate, build, editor_dialog, enabled, row, selected, settled,
+    Canvas, Library, activate, build, editor_dialog, enabled, paths, row, selected, settled,
     wait_for,
 };
 use crate::ui::{
@@ -60,12 +60,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
             tags::write(&path, &edit, &written()).unwrap();
         }
     }
-    let paths = Paths {
-        database: dir.path().join("data/library.sqlite3"),
-        columns: dir.path().join("config/library-columns.ini"),
-        editor_columns: dir.path().join("config/columns.ini"),
-        places: super::places(dir.path()),
-    };
+    let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| settled(&library, 3, 0));

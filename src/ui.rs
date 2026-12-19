@@ -13,7 +13,7 @@ pub(crate) use canvas::MAX_ROWS;
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
+use slop_media_organizer::{grid::Grid, player, synthetic::Synthetic};
 
 use self::{canvas::Canvas, editor::APP_NAME, issues::IssuesButton};
 
@@ -41,8 +41,16 @@ const APP_ID: &str = "io.github.viell_dev.SlopMediaOrganizer";
 /// The arguments are parsed before GTK starts, so it only sees the program name.
 const ARGS: [&str; 1] = ["slop-media-organizer"];
 
+/// Set the locale in place of GTK, which would set one that the player cannot work with. To be
+/// called before anything else starts a thread.
+fn set_locale() {
+    player::set_locale();
+    gtk::disable_setlocale();
+}
+
 /// Run the application until its windows close.
 pub(crate) fn run(start: Start) -> glib::ExitCode {
+    set_locale();
     let folder = match start {
         Start::Synthetic(rows) => {
             let app = gtk::Application::builder()

@@ -22,7 +22,7 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Grid, Library, Paths, Target, activate, build, editor_dialog, enabled, field, names, places,
+    Grid, Library, Paths, Target, activate, build, editor_dialog, enabled, field, names, paths,
     refresh, row, selected, settled, title_of, wait_for,
 };
 use crate::ui::{canvas::input, issues};
@@ -69,12 +69,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     for index in 0..600 {
         fs::write(home.join(format!("Big/{index}.mp3")), b"not audio").unwrap();
     }
-    let paths = Paths {
-        database: dir.path().join("data/library.sqlite3"),
-        columns: dir.path().join("config/library-columns.ini"),
-        editor_columns: dir.path().join("config/columns.ini"),
-        places: places(dir.path()),
-    };
+    let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(home.join("Lib")));
     window.present();
     wait_for(|| library.summary.text() == "Lib · 1 file");

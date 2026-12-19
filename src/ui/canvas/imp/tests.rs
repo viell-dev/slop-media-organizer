@@ -12,6 +12,7 @@ use crate::ui::wait_for;
 #[test]
 #[ignore = "requires a GTK display"]
 fn gtk_smoke() {
+    crate::ui::set_locale();
     gtk::init().expect("display for GTK smoke test");
     // The tests try read-only cells on purpose. Keep the error bell off the host's speakers.
     gtk::Settings::default()
@@ -1187,6 +1188,18 @@ pub(in crate::ui) mod input {
         click(canvas, 1, x, y);
     }
 
+    /// Press the primary button twice over a display row, opening it.
+    pub(in crate::ui) fn double_click_row(canvas: &Widget, row: u32) {
+        let (x, y) = point(canvas, row, 0);
+        click(canvas, 1, x, y);
+        click(canvas, 2, x, y);
+    }
+
+    /// Do what Enter does in the canvas.
+    pub(in crate::ui) fn enter(canvas: &Widget) {
+        canvas.activate_action("grid.open", None).unwrap();
+    }
+
     /// Press the secondary button over a display row, opening the context menu.
     pub(in crate::ui) fn right_click_row(canvas: &Widget, row: u32) -> gtk::PopoverMenu {
         let (x, y) = point(canvas, row, 0);
@@ -1213,6 +1226,17 @@ pub(in crate::ui) mod input {
         modifiers: gdk::ModifierType,
     ) -> bool {
         grid_key(canvas, key, modifiers) == gtk::glib::Propagation::Stop
+    }
+
+    /// Press Escape in a window, where the focused widget leaves it to the window.
+    pub(in crate::ui) fn escape(window: &gtk::Window) {
+        let controllers = window.observe_controllers();
+        let mut keys = (0..controllers.n_items()).filter_map(|index| {
+            let controller = controllers.item(index);
+            controller.and_downcast::<gtk::EventControllerKey>()
+        });
+        let key: [&dyn ToValue; 3] = [&gdk::Key::Escape, &0u32, &gdk::ModifierType::empty()];
+        assert!(keys.any(|keys| keys.emit_by_name("key-pressed", &key)));
     }
 
     /// Click the heading of a display column, which sorts by it.

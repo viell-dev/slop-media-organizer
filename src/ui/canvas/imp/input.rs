@@ -189,6 +189,20 @@ impl Canvas {
         self.reveal_cursor();
     }
 
+    /// Do what Enter and a double-click do: edit the cell at the cursor, or what the canvas's
+    /// owner does with a row.
+    pub(super) fn open(&self) {
+        if !self.selects_rows() {
+            return self.start_edit();
+        }
+        let record = self.grid().borrow().cursor_record();
+        if let Some(record) = record
+            && let Some(activated) = &*self.row_activated.borrow()
+        {
+            activated(record);
+        }
+    }
+
     /// Edit the text of the cell at the cursor. Rows are never edited in place.
     pub(super) fn start_edit(&self) {
         if self.selects_rows() {
@@ -512,8 +526,10 @@ impl Canvas {
         } else {
             Select::Replace
         };
-        if self.select_hit(x, y, how) && count == 2 {
-            self.start_edit();
+        // With Shift or Ctrl the second press of a double-click only changes the selected rows.
+        let opens = count == 2 && (!self.selects_rows() || matches!(how, Select::Replace));
+        if self.select_hit(x, y, how) && opens {
+            self.open();
         }
     }
 }

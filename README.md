@@ -5,11 +5,12 @@ Linux desktop that also plays music and video. Organizing and tagging files is i
 main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
-in alpha. The current milestone is [Library milestone 3: browsing all files by tag,
-refresh options and issues](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.5`, the first with
-**All files**, a choice of what to refresh and the **Issues** window. No stable release
-exists yet. This README describes `main`, including [unreleased
+in alpha. [Library milestone 3](https://github.com/viell-dev/slop-media-organizer/issues/88)
+is in the current [test build](#installing-a-test-build), `0.1.0-alpha.5`, the first with
+**All files**, a choice of what to refresh and the **Issues** window. [Playing
+files](https://github.com/viell-dev/slop-media-organizer/issues/91) has begun, and a
+[playlist](https://github.com/viell-dev/slop-media-organizer/issues/92) comes next. No
+stable release exists yet. This README describes `main`, including [unreleased
 changes](./CHANGELOG.md#unreleased). Each build installs its own README in
 `~/.local/share/doc/slop-media-organizer`.
 
@@ -20,8 +21,9 @@ Agents write and maintain this project. No person reviews the code.
 Install [Rust through rustup](https://rustup.rs/) and your platform's native linker
 and build tools. The repository pins Rust 1.100.1 with Clippy, rust-analyzer, and
 rustfmt in `rust-toolchain.toml`; rustup installs them when you run Cargo here. The
-crate uses edition 2024. Install `pkg-config` and GTK 4.14 or newer, including the
-development headers (`libgtk-4-dev` on Ubuntu). `Cargo.lock` is committed for
+crate uses edition 2024. Install `pkg-config`, GTK 4.14 or newer and the library of the
+[mpv](https://mpv.io/) player, version 0.37 or newer, including their development
+headers (`libgtk-4-dev` and `libmpv-dev` on Ubuntu). `Cargo.lock` is committed for
 reproducible application builds.
 
 ```sh
@@ -95,14 +97,14 @@ the folder it is in and a short reason:
 
 While a folder under **This PC** is chosen, its issues are listed too. Rest the pointer
 on a reason for the full message, or on a folder for its full path. Select issues as you
-select files in the library and choose **Show in List**, or press Enter: the window
-closes and the list behind it selects their files and scrolls to the first, so that you
-can inspect them or open them in the tag editor. If the list in view does not have them
-all, **All files** is shown instead. That has no files from outside the library, so show
-issues under **This PC** and in the library one after the other. **Close** or Escape
-closes the window and leaves the library as it was. The window shows the issues there
-were when it opened, and at most the first 1,000,000 of them. An issue goes away once a
-refresh finds it settled.
+select files in the library and choose **Show in List**, press Enter or double-click:
+the window closes and the list behind it selects their files and scrolls to the first,
+so that you can inspect them or open them in the tag editor. If the list in view does
+not have them all, **All files** is shown instead. That has no files from outside the
+library, so show issues under **This PC** and in the library one after the other.
+**Close** or Escape closes the window and leaves the library as it was. The window shows
+the issues there were when it opened, and at most the first 1,000,000 of them. An issue
+goes away once a refresh finds it settled.
 
 The navigation pane leads to the files in several ways. From the top:
 
@@ -212,12 +214,12 @@ selection to it. Ctrl+A selects all files and Ctrl+Shift+A none. Clicking below 
 row also clears the selection. Left and Right scroll sideways. Sorting, moving, hiding
 and showing columns and refreshes keep the same files selected. Choosing another folder
 or searching keeps the selected files that are listed and drops the rest, so the
-selection never includes files you cannot see. Typing does not edit anything in the library, and Enter and
-double-click do nothing yet. Headings and the **Columns** commands in the menu work as
-in the editor, described below. The library's **Manage Columns** explains that you
-can change tags through **Edit Tags…**, and it adds, changes and removes [custom
-tags](#more-tags-and-custom-tags) as the editor's does. The library remembers its own
-column layout.
+selection never includes files you cannot see. Typing does not edit anything in the
+library, and Enter and a double-click [play a file](#playing-files). Headings and the
+**Columns** commands in the menu work as in the editor, described below. The library's
+**Manage Columns** explains that you can change tags through **Edit Tags…**, and it
+adds, changes and removes [custom tags](#more-tags-and-custom-tags) as the editor's
+does. The library remembers its own column layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…** and
@@ -226,6 +228,32 @@ command clears tags, deletes, moves or renames files. The editor reads the files
 and has its own column layout. Close it to return to the library with the same
 selection. The library then reads the edited files again: saved values appear and sort
 into place, and discarded edits never reach the index.
+
+### Playing files
+
+Double-click a file in the library, or press Enter on the focused one, to play it. This
+works in every list, including those of **This PC**. The bar below the list shows the
+file's title, artists and album, or its name if it has no title, and the time played
+and the length. Hover over the text for all of it and the file's path. The button at
+the start of the bar, or Ctrl+P, pauses the file and continues it. A file plays once,
+and the button then plays it again. Playing another file replaces the current one. With
+several files selected, Enter plays only the focused one. Previous and next, a
+[playlist](https://github.com/viell-dev/slop-media-organizer/issues/92) and moving to
+another place in the file are not there yet.
+
+The slider sets the volume from 0 to 100%, where 100% is the file's own level. It
+belongs to the app, beside the volume of your desktop, and is kept for the next start in
+`$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
+
+Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
+the file that plays: it keeps playing, and the bar shows the new values once the library
+has read them. The bar cannot be reached while the tag editor is open. Closing the
+window ends playing.
+
+If a file cannot be played, the bar says why, such as that it was not found or that
+there is no sound device. Files are played with mpv's library, without the settings you
+may have for mpv. A playlist that has the name of an audio file is not played, so that
+playing a file never opens another file or an address.
 
 ### The tag editor
 
@@ -510,7 +538,7 @@ data.
 ### Verification
 
 Install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
-support. The tag library's tests check written files with `ffmpeg` and `ffprobe`
+support. Tests play files without a sound. The tag library's tests check written files with `ffmpeg` and `ffprobe`
 (the `ffmpeg` package), and with `opusinfo` (`opus-tools`) when it is installed.
 Run the same checks as CI:
 
@@ -545,6 +573,10 @@ versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ub
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
 
+Builds after `0.1.0-alpha.5` also need mpv's library, `libmpv.so.2`, and do not start
+without it. It is in the package `libmpv2` on Ubuntu, `mpv-libs` on Fedora and `mpv` on
+Arch Linux.
+
 Download the tarball and matching `.sha256` file from the [Releases
 page](https://github.com/viell-dev/slop-media-organizer/releases). In your download
 directory, substitute the version you downloaded and run:
@@ -563,7 +595,7 @@ your desktop session's `PATH`, which must include `~/.local/bin`.
 
 To update, verify and extract the newer build over the existing installation. To go
 back, verify and extract the older build into the same directory. Both operations keep
-the column layouts in `$XDG_CONFIG_HOME/slop-media-organizer/`
+the column layouts and the volume in `$XDG_CONFIG_HOME/slop-media-organizer/`
 (`~/.config/slop-media-organizer/` by default) and the library index, and leave audio
 files in their original folders. Builds before `0.1.0-alpha.3` have no library and
 ignore its index.
@@ -589,7 +621,7 @@ rm -f ~/.local/bin/slop-media-organizer \
 rm -r ~/.local/share/doc/slop-media-organizer
 ```
 
-To also forget the library and column layouts, delete
+To also forget the library, the column layouts and the volume, delete
 `~/.local/share/slop-media-organizer` and `~/.config/slop-media-organizer`, or their
 `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents. This leaves audio files alone.
 
