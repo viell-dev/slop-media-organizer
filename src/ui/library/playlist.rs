@@ -21,6 +21,7 @@ use slop_media_organizer::{
     folder::clock,
     grid::{FieldId, Grid, RecordId, Source},
     library::{Playlist, Progress, Song},
+    tags::Custom,
 };
 
 use super::super::{
@@ -393,6 +394,11 @@ impl PlaylistPanel {
     pub(super) fn read<R>(&self, read: impl FnOnce(&Playlist) -> R) -> R {
         self.canvas
             .read_grid(|grid| read(grid.source().expect("the panel has a playlist")))
+    }
+
+    /// The definitions of tags that its songs are shown with.
+    pub(super) fn custom(&self) -> Custom {
+        self.read(|playlist| playlist.custom().clone())
     }
 
     /// Change what the playlist knows, but not its songs.

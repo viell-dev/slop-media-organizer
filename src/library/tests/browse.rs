@@ -275,3 +275,49 @@ fn a_chosen_value_stays_without_files() {
     );
     assert_eq!(found.len(), 2);
 }
+
+#[test]
+fn rows_have_the_values_of_the_chosen_keys() {
+    use Field::{Artist, ArtistSort, Date};
+
+    let stored = [
+        (Artist, &["Björk"][..]),
+        (ArtistSort, &["Xyz"]),
+        (Date, &["1993"]),
+    ];
+    let entries = [file(1, ROOT, &stored)];
+    let mut custom = Custom::default();
+    for (field, key) in [(Artist, "ARTISTSORT"), (ArtistSort, "ARTIST")] {
+        custom.choose(field, Location::Vorbis, Some(vec![key.to_owned()]));
+    }
+    custom.choose(Date, Location::Vorbis, Some(vec!["YEAR".to_owned()]));
+    let groups = |custom: &Custom| {
+        let mut order = SortOrder::new(custom.clone());
+        let mut named = |level| {
+            let found = choices(&entries, &[], level, None, &mut order).into_iter();
+            let found = found.filter(|choice| !choice.empty);
+            found.map(|choice| choice.condition).collect::<Vec<_>>()
+        };
+        [
+            named(Level::Initial(Artist)),
+            named(Level::Value(Artist)),
+            named(Level::Decade),
+        ]
+    };
+    assert_eq!(
+        groups(&Custom::default()),
+        [
+            vec![letter(Artist, 'X')],
+            vec![value(Artist, "Björk")],
+            vec![Condition::Decade(1990)],
+        ]
+    );
+    assert_eq!(
+        groups(&custom),
+        [
+            vec![letter(Artist, 'B')],
+            vec![value(Artist, "Xyz")],
+            vec![Condition::Year(None)],
+        ]
+    );
+}

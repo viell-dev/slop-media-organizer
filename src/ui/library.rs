@@ -367,6 +367,7 @@ impl Library {
         let player = PlayerBar::new(
             paths.player.clone(),
             paths.output,
+            &custom_tags,
             PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
         );
         let settings = Settings::load(&paths.settings);
@@ -1029,12 +1030,30 @@ impl Library {
             }
             state.values_changed = false;
         }
-        self.order.take();
+        self.relearn_order();
         self.navigation.refresh_values();
         self.follow_sort_order();
         // In a large library this takes a pass over all files for each expanded row.
         let pause = VALUES_INTERVAL.max(start.elapsed() * 20);
         self.state.borrow_mut().values_due = Some(Instant::now() + pause);
+    }
+
+    /// Forget which names files have and how they sort them.
+    fn relearn_order(&self) {
+        let order = SortOrder::new(self.custom_tags.current());
+        self.order.replace(order);
+    }
+
+    /// Show the values that files have under tags stored differently now, in the navigation tree
+    /// and the list. Return whether the list was made again.
+    fn follow_definitions(&self) -> bool {
+        self.relearn_order();
+        self.navigation.refresh_values();
+        let tagged = matches!(self.navigation.scope(), Some(index::Scope::Tagged(_)));
+        if tagged {
+            self.show_scope();
+        }
+        tagged
     }
 
     /// Add the files that the chosen group of names has gained with new sort orders to the list,

@@ -14,7 +14,11 @@ use gtk::{
     glib::{self, variant::ObjectPath},
     prelude::*,
 };
-use slop_media_organizer::{folder::SEPARATOR, library::Playlist, tags::Field};
+use slop_media_organizer::{
+    folder::SEPARATOR,
+    library::Playlist,
+    tags::{Custom, Field},
+};
 
 use super::{
     super::{APP_ID, editor::APP_NAME},
@@ -314,7 +318,12 @@ fn property(player: &PlayerBar, name: &str) -> glib::Variant {
         "PlaybackStatus" => status(current).to_variant(),
         "LoopStatus" => loop_status(player.repeats()).to_variant(),
         "Shuffle" => player.playlist.read(Playlist::is_shuffled).to_variant(),
-        "Metadata" => current.map_or_default(metadata).to_variant(),
+        "Metadata" => {
+            let custom = player.playlist.custom();
+            current
+                .map_or_default(|played| metadata(played, &custom))
+                .to_variant()
+        }
         "Volume" => (player.volume.value() / FULL).to_variant(),
         "Position" => microseconds(current.map_or(0, |played| played.position)).to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0.to_variant(),
@@ -344,7 +353,7 @@ const fn loop_status(repeat: Repeat) -> &'static str {
     }
 }
 
-fn metadata(played: &Played) -> BTreeMap<&'static str, glib::Variant> {
+fn metadata(played: &Played, custom: &Custom) -> BTreeMap<&'static str, glib::Variant> {
     // The number tells a file apart from the same one played again.
     let id = format!(
         "/io/github/viell_dev/SlopMediaOrganizer/played/{}",
@@ -353,12 +362,15 @@ fn metadata(played: &Played) -> BTreeMap<&'static str, glib::Variant> {
     let id = ObjectPath::try_from(id).expect("the path of an object");
     let song = &played.song;
     let values = |field| {
-        let values = song.entry.values(field).into_iter();
+        let values = song.entry.values(field, custom).into_iter();
         values.map(|value| printable(&value)).collect::<Vec<_>>()
     };
     let mut metadata = BTreeMap::from([
         ("mpris:trackid", id.to_variant()),
-        ("xesam:title", printable(&song.entry.title()).to_variant()),
+        (
+            "xesam:title",
+            printable(&song.entry.title(custom)).to_variant(),
+        ),
         (
             "xesam:url",
             gio::File::for_path(song.path()).uri().to_variant(),

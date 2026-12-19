@@ -7,6 +7,7 @@ use gtk::{
     glib::{self, variant::ObjectPath},
     prelude::*,
 };
+use slop_media_organizer::tags::{Custom, Field, Location};
 
 use super::{
     super::super::APP_ID, Library, build, input, paths, play::offers, play::tag, row, wait_for,
@@ -135,6 +136,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(desktop.status("Stopped"), "there is nothing to play");
 
     play(&desktop, &library, &music);
+    swap_keys(&desktop, &library);
     change_how(&desktop, &library);
 
     // A file without tags has its name.
@@ -206,6 +208,20 @@ fn play(desktop: &Desktop, library: &Library, music: &Path) {
     desktop.press("Stop");
     wait_for(|| desktop.status("Stopped"));
     assert!(offers(library, "Play"));
+}
+
+/// The desktop shows a song with the keys chosen for its tags.
+fn swap_keys(desktop: &Desktop, library: &Library) {
+    let mut swapped = Custom::default();
+    for (field, key) in [(Field::Title, "ALBUM"), (Field::Album, "TITLE")] {
+        swapped.choose(field, Location::Vorbis, Some(vec![key.to_owned()]));
+    }
+    library.custom_tags.store(&swapped).unwrap();
+    wait_for(|| desktop.title().as_deref() == Some("Homogenic"));
+    let album = desktop.metadata()["xesam:album"].get::<String>();
+    assert_eq!(album.as_deref(), Some("ü c"));
+    library.custom_tags.store(&Custom::default()).unwrap();
+    wait_for(|| desktop.title().as_deref() == Some("ü c"));
 }
 
 fn change_how(desktop: &Desktop, library: &Library) {

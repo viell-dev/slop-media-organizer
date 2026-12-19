@@ -19,7 +19,10 @@ use slop_media_organizer::{
     player::{Event, Output, Player, ReplayGain},
 };
 
-use super::{super::key_file, playlist::PlaylistPanel};
+use super::{
+    super::{custom_tags::CustomTags, key_file},
+    playlist::PlaylistPanel,
+};
 
 /// Where the settings file has the volume and what is repeated.
 const VOLUME: (&str, &str) = ("Player", "volume");
@@ -115,7 +118,12 @@ pub(super) enum State {
 
 impl PlayerBar {
     /// The bar of a window and its playlist, with the volume kept in the file `settings`.
-    pub(super) fn new(settings: PathBuf, output: Output, playlist: Rc<PlaylistPanel>) -> Rc<Self> {
+    pub(super) fn new(
+        settings: PathBuf,
+        output: Output,
+        custom_tags: &CustomTags,
+        playlist: Rc<PlaylistPanel>,
+    ) -> Rc<Self> {
         let play = control::<gtk::Button>("win.play-pause", "Play", "media-playback-start");
         let shuffle = control::<gtk::ToggleButton>(
             "win.shuffle",
@@ -196,7 +204,7 @@ impl PlayerBar {
         bar.volume_changed();
         bar.show();
         bar.show_order();
-        bar.connect();
+        bar.connect(custom_tags);
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
             while let Ok((number, event)) = received.recv().await
@@ -208,7 +216,13 @@ impl PlayerBar {
         bar
     }
 
-    fn connect(self: &Rc<Self>) {
+    fn connect(self: &Rc<Self>, custom_tags: &CustomTags) {
+        // The playlist has followed them by then.
+        let weak = Rc::downgrade(self);
+        custom_tags.connect(move |_| {
+            let bar = weak.upgrade();
+            bar.inspect(|bar| bar.show()).is_some()
+        });
         let weak = Rc::downgrade(self);
         self.playlist.canvas.connect_row_activated(move |record| {
             if let Some(bar) = weak.upgrade() {
@@ -588,7 +602,8 @@ impl PlayerBar {
             // The reason is at the end.
             self.text.set_ellipsize(pango::EllipsizeMode::Middle);
         } else {
-            self.text.set_text(&played.song.entry.summary());
+            self.text
+                .set_text(&played.song.entry.summary(&self.playlist.custom()));
             self.text.set_ellipsize(pango::EllipsizeMode::End);
         }
         self.show_time(played);

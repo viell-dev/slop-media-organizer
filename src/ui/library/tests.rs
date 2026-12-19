@@ -138,6 +138,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
 pub(in crate::ui) fn find_files(app: &gtk::Application) {
     long_list::show_far_file(app);
     custom::round_trip(app);
+    custom::chosen_keys(app);
     search::round_trip(app);
     browse::round_trip(app);
 }
