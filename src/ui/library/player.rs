@@ -16,7 +16,7 @@ use slop_media_organizer::{
     folder::clock,
     grid::{RecordId, Source},
     library::{Content, Entry, Playlist, Song},
-    player::{Event, Output, Player},
+    player::{Event, Output, Player, ReplayGain},
 };
 
 use super::{super::key_file, playlist::PlaylistPanel};
@@ -534,6 +534,13 @@ impl PlayerBar {
         }));
         self.level.set_text(&format!("{volume:.0}%"));
         self.changed();
+    }
+
+    /// Use this stored gain for the file that plays and those after it.
+    pub(super) fn set_replay_gain(&self, gain: ReplayGain) {
+        if let Some(player) = &*self.player.borrow() {
+            player.set_replay_gain(gain);
+        }
     }
 
     /// Show whether the playlist is shuffled, and what is repeated.

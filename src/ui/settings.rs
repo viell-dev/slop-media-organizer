@@ -1,5 +1,6 @@
 //! What the user chooses in **Settings**, the file that keeps it, and the dialog.
 
+mod audio;
 mod dialog;
 mod navigation;
 mod search;
@@ -7,7 +8,7 @@ mod search;
 use std::path::Path;
 
 use gtk::glib;
-use slop_media_organizer::{library::Library, tags::Custom};
+use slop_media_organizer::{library::Library, player::ReplayGain, tags::Custom};
 
 pub(super) use self::dialog::open;
 use self::search::Search;
@@ -31,6 +32,8 @@ pub(super) struct Settings {
     pub(super) subfolders: bool,
     /// What searches look at.
     pub(super) search: Search,
+    /// Which stored gain evens out how loud files are.
+    pub(super) replay_gain: ReplayGain,
 }
 
 impl Default for Settings {
@@ -39,6 +42,7 @@ impl Default for Settings {
             navigation: Layout::default(),
             subfolders: true,
             search: Search::default(),
+            replay_gain: ReplayGain::Off,
         }
     }
 }
@@ -52,6 +56,7 @@ impl Settings {
             navigation: Layout::load(&file),
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
             search: Search::load(&file),
+            replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
         }
     }
 
@@ -60,6 +65,7 @@ impl Settings {
             self.navigation.store(file);
             file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
             self.search.store(file);
+            audio::store(self.replay_gain, file);
         })
     }
 
@@ -69,6 +75,7 @@ impl Settings {
             navigation: self.navigation.complete(&known.libraries),
             subfolders: self.subfolders,
             search: self.search.complete(&known.custom),
+            replay_gain: self.replay_gain,
         }
     }
 }
@@ -94,12 +101,13 @@ mod tests {
         });
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
+        settings.replay_gain = ReplayGain::Album;
         settings.store(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);
 
         fs::write(
             &path,
-            "[Navigation]\ninclude-subfolders=maybe\n[Later]\nnew=1\n",
+            "[Navigation]\ninclude-subfolders=maybe\n[Playback]\nreplay-gain=loud\n[Later]\nnew=1\n",
         )
         .unwrap();
         assert_eq!(Settings::load(&path), Settings::default());

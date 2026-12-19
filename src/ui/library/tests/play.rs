@@ -5,10 +5,13 @@ use std::{fs, path::Path};
 use gtk::prelude::*;
 use slop_media_organizer::tags::{self, Custom, Field, Fields};
 
-use super::{Library, activate, build, enabled, input, paths, refresh, row, wait_for};
+use super::{
+    Library, activate, build, enabled, input, paths, refresh, row, settings::Dialog, wait_for,
+};
 
 /// Play files with the pointer and the keyboard, pause and repeat them, follow an edit of the
-/// file that plays, say why one cannot be played, and keep the volume.
+/// file that plays, say why one cannot be played, and keep the volume and the choice
+/// of the stored gain.
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -75,6 +78,19 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| shows(reason, "0:00"));
     assert!(offers(&library, "Play"));
 
+    let by_album = "By album: the songs of an album keep their differences";
+    input::double_click_row(&library.canvas, row(&library, "long.flac"));
+    let dialog = Dialog::open(&library);
+    dialog.choose("Audio");
+    assert!(
+        dialog
+            .check("Off: every file plays at its own level")
+            .is_active()
+    );
+    dialog.check(by_album).set_active(true);
+    dialog.finish();
+    assert!(offers(&library, "Pause"), "it plays on");
+    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
     library.player.volume.set_value(40.0);
     window.close();
     wait_for(|| !window.is_visible());
@@ -82,6 +98,10 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // A window that was never shown does not close either.
     window.present();
     assert_eq!(library.player.level.text(), "40%");
+    wait_for(|| enabled(&library, "settings"));
+    let dialog = Dialog::open(&library);
+    assert!(dialog.check(by_album).is_active());
+    dialog.window.close();
     window.close();
 }
 

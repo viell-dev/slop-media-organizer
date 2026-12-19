@@ -253,6 +253,9 @@ another file replaces the current one.
 To play several files after each other, add them to [the playlist](#the-playlist). Moving
 to another place in a file is not possible yet.
 
+**ReplayGain** evens out how loud songs are, by values that a scanner has stored in their
+tags. It is off until you choose it in [**Settings…**](#settings).
+
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. It
 belongs to the app, beside the volume of your desktop. The volume and what is repeated
 are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
@@ -376,6 +379,14 @@ None** check or clear all of them. A [custom tag](#more-tags-and-custom-tags) th
 later is not searched until you check it here, unless **Also search custom tags that are
 added later** is on. Renaming a custom tag keeps the choice. A search in view follows when
 you apply changes.
+
+**Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
+changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
+and goes by the song where a file has no value for its album. It starts **Off**, where every
+file plays at its own level, as do files without such values. With mpv older than 0.40,
+which Ubuntu 24.04 has, a file also needs the peak values that scanners store with them. A
+song that would be distorted gets less gain. The playlist does not switch between the two
+by itself, and the program does not scan files for the values or write them.
 
 ### The tag editor
 

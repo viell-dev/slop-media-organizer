@@ -58,6 +58,31 @@ pub enum Output {
     Silent,
 }
 
+/// Which of the gain values that a scanner has stored in the files evens out how loud they are.
+/// A file without them plays at its own level. Before mpv 0.40, so does one that lacks the peak
+/// value that scanners store with a gain.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ReplayGain {
+    /// None: each file plays at its own level.
+    #[default]
+    Off,
+    /// The one of the song, so that all songs are about equally loud.
+    Track,
+    /// The one of the album, so that its songs keep their differences, or else the song's.
+    Album,
+}
+
+impl ReplayGain {
+    /// The value of libmpv's option.
+    const fn option(self) -> &'static str {
+        match self {
+            Self::Off => "no",
+            Self::Track => "track",
+            Self::Album => "album",
+        }
+    }
+}
+
 /// News about a file that is played.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
@@ -99,6 +124,7 @@ enum Message {
     Pause(bool),
     Stop,
     Volume(f64),
+    ReplayGain(ReplayGain),
     /// libmpv has events.
     Wake,
     Quit,
@@ -157,6 +183,12 @@ impl Player {
         self.send(Message::Volume(volume));
     }
 
+    /// Set which stored gain is used, from the current file on. It is lowered where it would
+    /// distort the sound.
+    pub fn set_replay_gain(&self, gain: ReplayGain) {
+        self.send(Message::ReplayGain(gain));
+    }
+
     fn send(&self, message: Message) {
         // The thread runs until it is told to quit.
         let _ = self.messages.send(message);
@@ -179,6 +211,7 @@ fn run(
     send: &impl Fn(u64, Event),
 ) {
     let mut volume = 100.0;
+    let mut gain = ReplayGain::default();
     let mut current = 0;
     let mut engine: Option<Engine> = None;
     while let Ok(message) = inbox.recv() {
@@ -195,6 +228,12 @@ fn run(
                     .as_mut()
                     .map_or(Ok(()), |engine| engine.set_volume(volume))
             }
+            (Message::ReplayGain(new), engine) => {
+                gain = new;
+                engine
+                    .as_mut()
+                    .map_or(Ok(()), |engine| engine.set_replay_gain(gain))
+            }
             // Each file that is heard takes the time of a fade. Of several that wait, only the
             // last one is to be heard.
             (Message::Play(number, _), _) if number < newest.load(Ordering::Relaxed) => Ok(()),
@@ -202,7 +241,7 @@ fn run(
                 current = number;
                 let started = match engine.take() {
                     Some(engine) => Ok(engine),
-                    None => Engine::start(output, volume, wake.clone()),
+                    None => Engine::start(output, volume, gain, wake.clone()),
                 };
                 started.and_then(|started| engine.insert(started).play(path))
             }
@@ -237,10 +276,16 @@ impl Drop for Engine {
 }
 
 impl Engine {
-    fn start(output: Output, volume: f64, wake: Sender<Message>) -> Result<Self, Error> {
+    fn start(
+        output: Output,
+        volume: f64,
+        gain: ReplayGain,
+        wake: Sender<Message>,
+    ) -> Result<Self, Error> {
         let mut mpv = Mpv::with_initializer(|options| {
             options.set_option("audio-client-name", "Media Organizer")?;
             options.set_option("volume", volume)?;
+            options.set_option("replaygain", gain.option())?;
             options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
             options.set_option("af", FADE_FILTER)?;
             // Pictures in the files, and files beside them, are not to be opened.
@@ -323,6 +368,10 @@ impl Engine {
         self.mpv.set_property("volume", volume)
     }
 
+    fn set_replay_gain(&self, gain: ReplayGain) -> Result<(), Error> {
+        self.mpv.set_property("replaygain", gain.option())
+    }
+
     fn take_events(&mut self, send: impl Fn(Event)) {
         while let Some(event) = self.mpv.wait_event(0.0) {
             let news = match event {
@@ -398,6 +447,10 @@ mod tests {
     use rustix::fs::{CWD, Mode};
 
     use super::*;
+    use crate::{
+        library::Store,
+        tags::{self, Draft, Field},
+    };
 
     const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -515,7 +568,7 @@ mod tests {
     #[test]
     fn the_sound_can_fade_while_a_file_is_played() {
         let (wake, inbox) = mpsc::channel();
-        let mut engine = Engine::start(Output::Silent, 100.0, wake).unwrap();
+        let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
         engine.play(fixture("../playback/silence.flac")).unwrap();
         let start = Instant::now();
         while engine.mpv.get_property("core-idle").unwrap_or(true) {
@@ -527,10 +580,85 @@ mod tests {
         }
     }
 
+    /// Play a file into a file of samples and return the loudest one. The engine starts with the
+    /// first gain and changes to the second.
+    fn loudest(path: &Path, start: ReplayGain, gain: ReplayGain) -> f32 {
+        let dir = tempfile::tempdir().unwrap();
+        let samples = dir.path().join("samples");
+        let (wake, inbox) = mpsc::channel();
+        let mut engine = Engine::start(Output::Silent, 100.0, start, wake).unwrap();
+        if gain != start {
+            engine.set_replay_gain(gain).unwrap();
+        }
+        let set = |name, value: &str| engine.mpv.set_property(name, value).unwrap();
+        set("ao", "pcm");
+        set("ao-pcm-file", samples.to_str().unwrap());
+        set("ao-pcm-waveheader", "no");
+        set("audio-format", "float");
+        engine.play(path.to_owned()).unwrap();
+        let ended = RefCell::new(None);
+        while ended.borrow().is_none() {
+            inbox.recv_timeout(TIMEOUT).unwrap();
+            engine.take_events(|event| {
+                if over(&event) {
+                    ended.replace(Some(event));
+                }
+            });
+        }
+        assert_eq!(ended.take(), Some(Event::Ended), "{path:?}");
+        drop(engine);
+        let samples = fs::read(samples).unwrap();
+        let (samples, _) = samples.as_chunks();
+        let samples = samples.iter().map(|sample| f32::from_ne_bytes(*sample));
+        samples.map(f32::abs).fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn the_stored_gain_is_used_in_every_kind_of_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&dir.path().join("library.sqlite3")).unwrap();
+        for name in ["TRACK_GAIN", "TRACK_PEAK", "ALBUM_GAIN", "ALBUM_PEAK"] {
+            let name = format!("REPLAYGAIN_{name}");
+            store.add_custom_tag(&Draft::named(&name)).unwrap();
+        }
+        let custom = store.custom_tags().unwrap();
+        let store = |path: &Path, values: &[&str]| {
+            let values = values.iter().map(|value| vec![(*value).to_owned()]);
+            let tags = custom.iter().map(|tag| Field::Custom(tag.id));
+            tags::write(path, &tags.zip(values).collect(), &custom).unwrap();
+        };
+        // AIFF and WAV files need an ID3 tag for it, which the editor does not add.
+        let tones = ["flac", "m4a", "mp3", "ogg", "opus", "wv"];
+        let mut files: Vec<_> = tones.map(|kind| fixture(&format!("tone.{kind}"))).into();
+        files.push(fixture("../../crates/lofty/tests/taglib/data/mac-399.ape"));
+        for file in files {
+            let path = dir.path().join(file.file_name().unwrap());
+            fs::copy(&file, &path).unwrap();
+            let own = loudest(&path, ReplayGain::Off, ReplayGain::Off);
+            assert!(own > 0.1, "{path:?}");
+            let check = |start, gain, decibels: f32| {
+                let expected = own * 10f32.powf(decibels / 20.0);
+                let level = loudest(&path, start, gain);
+                assert!(
+                    (level / expected - 1.0).abs() < 0.02,
+                    "{path:?} {start:?} {gain:?}: {level}, not {expected}"
+                );
+            };
+            check(ReplayGain::Off, ReplayGain::Track, 0.0);
+            store(&path, &["-12.00 dB", "0.5"]);
+            check(ReplayGain::Album, ReplayGain::Off, 0.0);
+            check(ReplayGain::Track, ReplayGain::Track, -12.0);
+            check(ReplayGain::Album, ReplayGain::Album, -12.0);
+            store(&path, &["-12.00 dB", "0.5", "-6.00 dB", "0.5"]);
+            check(ReplayGain::Off, ReplayGain::Track, -12.0);
+            check(ReplayGain::Track, ReplayGain::Album, -6.0);
+        }
+    }
+
     #[test]
     fn a_failure_is_noticed_however_late_the_events_are_taken() {
         let (wake, _inbox) = mpsc::channel();
-        let mut engine = Engine::start(Output::Silent, 100.0, wake).unwrap();
+        let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
         for _ in 0..2 {
             engine.play("/gone.mp3".into()).unwrap();
             let events = RefCell::new(Vec::new());
