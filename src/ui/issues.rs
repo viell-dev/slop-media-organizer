@@ -3,19 +3,12 @@
 
 use std::rc::Rc;
 
-use gtk::{accessible::Property, glib, prelude::*};
-use slop_media_organizer::{
-    grid::{Grid, RecordId},
-    issues::{Issue, Issues},
-};
+use gtk::{accessible::Property, gio, glib, pango, prelude::*};
+use slop_media_organizer::issues::Issue;
 
-use super::{canvas::Canvas, editor::count};
+use super::editor::count;
 
 pub(super) const TITLE: &str = "Issues";
-
-/// The initial width of the name and folder columns, which leaves room beside them for the
-/// reason, the column that matters most here.
-const NAME_WIDTH: i32 = 250;
 
 /// The button that opens the list. It shows a warning sign, dim while there are no issues, and
 /// otherwise lit up with their number beside it.
@@ -85,32 +78,34 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     total: usize,
     show: impl Fn(Vec<T>) + 'static,
 ) -> gtk::Window {
-    let (issues, files): (Vec<_>, Vec<_>) = issues.into_iter().unzip();
     let listed = issues.len();
-    let mut grid = Grid::with_row_selection(Box::new(Issues::new(issues)));
+    let mut files = Vec::with_capacity(listed);
+    let items = issues.into_iter().map(|(issue, file)| {
+        files.push(file);
+        glib::BoxedAnyObject::new(issue)
+    });
+    let model: gio::ListStore = items.collect();
+    let selection = gtk::MultiSelection::new(Some(model));
     // One issue is a common case, and Enter then shows its file.
-    grid.select_records([RecordId(0)], Some(RecordId(0)));
-    let canvas = Canvas::new(grid);
-    // The grid's own description, with its size and keys, stays.
-    canvas.update_property(&[Property::Label(TITLE)]);
-    for field in [Issues::NAME, Issues::FOLDER] {
-        canvas.set_column_width(field, NAME_WIDTH);
-    }
-    canvas.connect_realize(|canvas| canvas.fit_column(Issues::REASON.0));
-    let list = gtk::ScrolledWindow::builder()
+    selection.select_item(0, true);
+    let list = gtk::ListView::builder()
+        .model(&selection)
+        .factory(&blocks())
+        .show_separators(true)
+        .build();
+    list.update_property(&[Property::Label(TITLE)]);
+    let body = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
         .hexpand(true)
         .vexpand(true)
-        .child(&canvas)
+        .child(&list)
         .build();
-    let number = if total > listed {
-        format!("The first {listed} of {total} issues.")
-    } else {
-        format!("{}.", count(total, "issue", "issues"))
-    };
     let note = gtk::Label::builder()
-        .label(format!(
-            "{number} Rest the pointer on one for the full message."
-        ))
+        .label(if total > listed {
+            format!("The first {listed} of {total} issues")
+        } else {
+            count(total, "issue", "issues")
+        })
         .xalign(0.0)
         .wrap(true)
         .hexpand(true)
@@ -136,7 +131,8 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     controls.append(&close);
     controls.append(&show_button);
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    layout.append(&list);
+    layout.append(&body);
+    layout.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     layout.append(&controls);
 
     let window = gtk::Window::builder()
@@ -144,8 +140,8 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
-        .default_width(900)
-        .default_height(420)
+        .default_width(640)
+        .default_height(480)
         .child(&layout)
         .build();
     window.set_default_widget(Some(&show_button));
@@ -154,32 +150,99 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
         window,
         move |_| window.close()
     ));
-    connect_show(&window, &canvas, &show_button, files, show);
+    connect_show(&window, &list, &selection, &show_button, files, show);
     super::close_on_escape(&window);
-    canvas.connect_map(|canvas| {
-        canvas.grab_focus();
+    list.connect_map(|list| {
+        list.scroll_to(0, gtk::ListScrollFlags::FOCUS, None);
     });
     window.present();
     window
+}
+
+/// Build the blocks of text in the list: what failed, the folder, which has its full path in its
+/// tooltip, the reason, and the full message where it says more.
+fn blocks() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+        let block = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .margin_top(8)
+            .margin_bottom(8)
+            .margin_start(8)
+            .margin_end(8)
+            .build();
+        for class in ["heading", "dim-label", "", "dim-label"] {
+            let line = gtk::Label::builder()
+                .xalign(0.0)
+                .halign(gtk::Align::Start)
+                .wrap(true)
+                .wrap_mode(pango::WrapMode::WordChar)
+                .build();
+            if !class.is_empty() {
+                line.add_css_class(class);
+            }
+            block.append(&line);
+        }
+        item.set_child(Some(&block));
+    });
+    factory.connect_bind(|_, item| {
+        let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+        let (Some(issue), Some(block)) = (
+            item.item().and_downcast::<glib::BoxedAnyObject>(),
+            item.child(),
+        ) else {
+            return;
+        };
+        let issue = issue.borrow::<Issue>();
+        let title = issue.title();
+        let place = issue.place().map(|place| format!("Path: {place}"));
+        let reason = issue.reason();
+        let detail = issue.detail();
+        let lines = [
+            Some(title.as_str()),
+            place.as_deref(),
+            Some(&reason),
+            detail.as_deref(),
+        ];
+        let mut label = block.first_child().and_downcast::<gtk::Label>();
+        for (index, text) in lines.into_iter().enumerate() {
+            let Some(line) = label else {
+                return;
+            };
+            line.set_text(text.unwrap_or_default());
+            line.set_visible(text.is_some());
+            if index == 1 {
+                line.set_tooltip_text(issue.folder().as_deref());
+            }
+            label = line.next_sibling().and_downcast();
+        }
+        item.set_accessible_label(&title);
+        item.set_accessible_description(&reason);
+    });
+    factory
 }
 
 /// Make the button, and Enter and a double-click in the list, close the window and pass the
 /// selected ones among `files` to `show`.
 fn connect_show<T: Copy + PartialEq + 'static>(
     window: &gtk::Window,
-    canvas: &Canvas,
+    list: &gtk::ListView,
+    selection: &gtk::MultiSelection,
     button: &gtk::Button,
     files: Vec<Option<T>>,
     show: impl Fn(Vec<T>) + 'static,
 ) {
-    let weak = canvas.downgrade();
+    let weak = selection.downgrade();
     let selected = Rc::new(move || -> Vec<T> {
-        let records = weak
-            .upgrade()
-            .map_or_else(Vec::new, |canvas| canvas.read_grid(Grid::selected_records));
-        let mut selected: Vec<_> = records
-            .into_iter()
-            .filter_map(|record| files[record.0 as usize])
+        let Some(selection) = weak.upgrade() else {
+            return Vec::new();
+        };
+        let issues = (0..).zip(&files);
+        let mut selected: Vec<_> = issues
+            .filter(|(position, _)| selection.is_selected(*position))
+            .filter_map(|(_, file)| *file)
             .collect();
         // Issues with the same file are listed together.
         selected.dedup();
@@ -193,7 +256,7 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         move || button.set_sensitive(!selected().is_empty())
     );
     update();
-    canvas.connect_grid_changed(update);
+    selection.connect_selection_changed(move |_, _, _| update());
     button.connect_clicked(glib::clone!(
         #[weak]
         window,
@@ -206,47 +269,66 @@ fn connect_show<T: Copy + PartialEq + 'static>(
             }
         }
     ));
-    canvas.connect_row_activated(glib::clone!(
+    list.connect_activate(glib::clone!(
         #[weak]
         button,
-        move |_| button.emit_clicked()
+        move |_, _| button.emit_clicked()
     ));
 }
 
-/// The open list: its window, the list and **Show in List**.
+/// The open list, for tests.
 #[cfg(test)]
-pub(super) fn opened() -> (gtk::Window, Canvas, gtk::Button) {
-    let find = || {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk::Window>().ok())
-            .find(|window| window.is_visible() && window.title().as_deref() == Some(TITLE))
-    };
-    super::wait_for(|| find().is_some());
-    let window = find().unwrap();
-    let layout = window.child().unwrap();
-    let list = layout
-        .first_child()
-        .and_downcast::<gtk::ScrolledWindow>()
-        .and_then(|body| body.child())
-        .and_downcast::<Canvas>()
-        .unwrap();
-    let show = layout
-        .last_child()
-        .and_then(|controls| controls.last_child())
-        .and_downcast::<gtk::Button>()
-        .unwrap();
-    (window, list, show)
+pub(super) struct Opened {
+    pub(super) window: gtk::Window,
+    pub(super) list: gtk::ListView,
+    /// How many issues there are.
+    pub(super) note: gtk::Label,
+    /// **Show in List**.
+    pub(super) show: gtk::Button,
 }
 
-/// The text of every cell in the open list.
 #[cfg(test)]
-pub(super) fn rows(list: &Canvas) -> Vec<[String; 3]> {
-    use slop_media_organizer::grid::Position;
-    list.read_grid(|grid| {
-        let cell = |row, column| grid.text(Position { row, column }).into_owned();
-        (0..grid.rows())
-            .map(|row| [0, 1, 2].map(|column| cell(row, column)))
+impl Opened {
+    /// Wait for the list to open.
+    pub(super) fn wait() -> Self {
+        let find = || {
+            gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|window| window.downcast::<gtk::Window>().ok())
+                .find(|window| window.is_visible() && window.title().as_deref() == Some(TITLE))
+        };
+        super::wait_for(|| find().is_some());
+        let window = find().unwrap();
+        let layout = window.child().unwrap();
+        let body = layout.first_child().and_downcast::<gtk::ScrolledWindow>();
+        let controls = layout.last_child().unwrap();
+        Self {
+            list: body.unwrap().child().and_downcast().unwrap(),
+            note: controls.first_child().and_downcast().unwrap(),
+            show: controls.last_child().and_downcast().unwrap(),
+            window,
+        }
+    }
+
+    /// The title, folder and reason of every issue.
+    pub(super) fn issues(&self) -> Vec<[String; 3]> {
+        let model = self.list.model().unwrap();
+        let items = model.snapshot().into_iter();
+        items
+            .map(|item| {
+                let item = item.downcast::<glib::BoxedAnyObject>().unwrap();
+                let issue = item.borrow::<Issue>();
+                [
+                    issue.title(),
+                    issue.place().unwrap_or_default(),
+                    issue.reason().into_owned(),
+                ]
+            })
             .collect()
-    })
+    }
+
+    /// Select only the issue at `position`, as a click does.
+    pub(super) fn select(&self, position: u32) {
+        self.list.model().unwrap().select_item(position, true);
+    }
 }

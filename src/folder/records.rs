@@ -326,17 +326,20 @@ impl Records {
     pub fn issues(&self) -> Vec<(Issue, RecordId)> {
         let records = (0..).map(RecordId).zip(&self.entries);
         let issues = records.flat_map(|(record, entry)| {
-            let issue = |reason, detail| Issue::within(&self.root, &entry.path, reason, detail);
+            let path = || self.root.join(&entry.path);
             let failed = match &entry.state {
-                State::Failed(error) => Some(issue(error.reason(), error.to_string())),
+                State::Failed(error) => Some(Issue::new(
+                    "Failed to read",
+                    path(),
+                    error.reason(),
+                    error.to_string(),
+                )),
                 _ => None,
             };
-            let unsaved = self.unsaved.get(&record).map(|error| {
-                let message = format!("Saving failed: {error}");
-                issue(message.clone(), message)
-            });
+            let unsaved = self.unsaved.get(&record);
+            let unsaved = unsaved.map(|error| Issue::new("Failed to save", path(), error, error));
             let skipped = self.skipped.get(&record);
-            let skipped = skipped.map(|&reason| issue(reason.into(), reason.into()));
+            let skipped = skipped.map(|&reason| Issue::new("Skipped", path(), reason, reason));
             let issues = [failed, unsaved, skipped].into_iter().flatten();
             issues.map(move |issue| (issue, record))
         });

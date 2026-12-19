@@ -237,12 +237,12 @@ fn assert_header_read_only(header: &gtk::Accessible, expected: bool) {
     unsafe_code,
     reason = "GTK's property value test is only exposed through its C API"
 )]
-pub(in crate::ui) fn assert_label(canvas: &Widget, expected: &str) {
+pub(in crate::ui) fn assert_label(widget: &impl IsA<gtk::Accessible>, expected: &str) {
     use glib::translate::{IntoGlib, ToGlibPtr, from_glib_full};
 
-    let accessible = canvas.upcast_ref::<gtk::Accessible>();
+    let accessible = widget.as_ref();
     let label = std::ffi::CString::new(expected).unwrap();
-    // SAFETY: The live canvas supplies a valid GtkAccessible pointer. Label takes a C string,
+    // SAFETY: The live widget supplies a valid GtkAccessible pointer. Label takes a C string,
     // which outlives the call, and GTK returns an owned GLib string on mismatch, or NULL.
     let mismatch: Option<glib::GString> = unsafe {
         from_glib_full(gtk::ffi::gtk_test_accessible_check_property(

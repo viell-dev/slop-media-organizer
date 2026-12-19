@@ -117,10 +117,15 @@ fn choose(library: &Library, names: &[&str], summary: &str) {
 }
 
 /// Every letter has a row, where names are by their sort order. Each row lists its files, and
-/// those without a name are in a row of their own.
+/// those without a name are in a row of their own. The row above the letters lists nothing.
 fn letters_and_files(library: &Library) {
     let navigation = &library.navigation;
-    choose(library, &["Artist"], "Artist · 5 files");
+    choose(
+        library,
+        &["Artist"],
+        "Choose a row under Artist to list its files",
+    );
+    assert_eq!(names(library), [""; 0]);
     navigation.expand_below(&["Artist"], true);
     wait_for(|| navigation.below(&["Artist"]) == groups(&["No Artist"]));
     let expandable = |group: &str| navigation.is_expandable(&["Artist", group]);
@@ -182,7 +187,7 @@ fn genres_and_years(library: &Library) {
     navigation.expand_below(&songs[..2], false);
     wait_for(|| library.summary.text() == "Pop · 3 files");
     navigation.expand_below(&songs[..1], false);
-    wait_for(|| library.summary.text() == "Genre · 5 files");
+    wait_for(|| library.summary.text() == "Choose a row under Genre to list its files");
 
     navigation.expand_below(&["Release year"], true);
     let decades = ["1990s", "2000s", "No Release Year"];
@@ -196,7 +201,7 @@ fn genres_and_years(library: &Library) {
     navigation.expand_below(&year, true);
     wait_for(|| navigation.below(&year) == ["Debut"]);
     navigation.expand_below(&["Release year"], false);
-    wait_for(|| library.summary.text() == "Release year · 5 files");
+    wait_for(|| library.summary.text() == "Choose a row under Release year to list its files");
 }
 
 /// A file edited so that it leaves the chosen album stays in the list, and the album's row in

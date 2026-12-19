@@ -368,8 +368,7 @@ pub(super) mod tests {
     use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
     use slop_media_organizer::{
         folder::{COLUMNS, Column},
-        grid::{CellId, FieldId, Position, RecordId, Select, Source},
-        issues::Issues,
+        grid::{CellId, FieldId, Position, RecordId, Select},
         tags::Field,
     };
 
@@ -619,17 +618,22 @@ pub(super) mod tests {
         wait_for(|| view.issues.count() == 2);
         assert_eq!(view.issues.widget.tooltip_text().unwrap(), "2 issues");
         view.issues.widget.emit_clicked();
-        let (window, list, show) = issues::opened();
-        let rows = issues::rows(&list);
-        let reasons = [
-            "Saving failed: Cannot edit Track: M4A stores numbers without leading zeros or signs",
-            "Not a recognized audio file",
-        ];
-        assert_eq!([&rows[0][2], &rows[1][2]], reasons);
-        list.activate_action("grid.select-all", None).unwrap();
-        wait_for(|| show.is_sensitive());
-        show.emit_clicked();
-        wait_for(|| !window.is_visible());
+        let opened = issues::Opened::wait();
+        let issues = opened.issues();
+        let [unsaved_file, unread] = &issues[..] else {
+            panic!("two issues, not {issues:?}");
+        };
+        assert_eq!(unsaved_file[0], "Failed to save: tone.m4a");
+        assert_eq!(
+            unsaved_file[2],
+            "Track: M4A stores numbers without leading zeros or signs"
+        );
+        assert!(unread[0].starts_with("Failed to read: "), "{unread:?}");
+        assert_eq!(unread[2], "Not a recognized audio file");
+        opened.list.model().unwrap().select_all();
+        wait_for(|| opened.show.is_sensitive());
+        opened.show.emit_clicked();
+        wait_for(|| !opened.window.is_visible());
         view.canvas.with_grid(|grid| {
             let cell = |column| {
                 grid.cell(Position {
@@ -748,17 +752,13 @@ pub(super) mod tests {
         assert_eq!(text(1, Column::Tag(Field::Title)), "");
         wait_for(|| view.issues.count() == 1);
         view.issues.widget.emit_clicked();
-        let (list, rows, show) = issues::opened();
-        assert_eq!(
-            issues::rows(&rows),
-            [[
-                "Other.flac",
-                &root.file_name().unwrap().to_string_lossy(),
-                "File name did not match pattern"
-            ]]
-        );
-        show.emit_clicked();
-        wait_for(|| !list.is_visible());
+        let opened = issues::Opened::wait();
+        let issues = opened.issues();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0][0], "Skipped: Other.flac");
+        assert_eq!(issues[0][2], "File name did not match pattern");
+        opened.show.emit_clicked();
+        wait_for(|| !opened.window.is_visible());
         canvas.with_grid(|grid| {
             assert_eq!(grid.cursor(), Some(Position { row: 2, column: 0 }));
             let selected = (0..3).map(|row| grid.is_selected(Position { row, column: 3 }));
@@ -813,10 +813,11 @@ pub(super) mod tests {
             let issues = grid.source::<Records>().unwrap().issues();
             let files: Vec<_> = issues.iter().map(|(_, record)| *record).collect();
             assert_eq!(files, [RecordId(0), RecordId(1)]);
-            let reason = "Saving failed: Multiple edited rows point to this file. Edit only one";
-            let issues = Issues::new(issues.into_iter().map(|(issue, _)| issue).collect());
-            for file in files {
-                assert_eq!(issues.text(file, Issues::REASON), reason);
+            for (issue, _) in issues {
+                assert_eq!(
+                    issue.reason(),
+                    "Multiple edited rows point to this file. Edit only one"
+                );
             }
             assert!(grid.edit(title(1), ""));
             assert!(grid.edit(title(2), "Second"));

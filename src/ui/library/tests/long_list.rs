@@ -3,9 +3,9 @@
 use std::fs;
 
 use gtk::prelude::*;
-use slop_media_organizer::{grid::Grid, library::Scope};
+use slop_media_organizer::library::Scope;
 
-use super::{RecordId, build, paths, row, selected, settled, wait_for};
+use super::{build, paths, row, selected, settled, wait_for};
 use crate::ui::{canvas::input, issues};
 
 /// The number of unreadable files, several times what fits in either list.
@@ -33,31 +33,25 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     assert!(!input::row_in_view(&library.canvas, row(&library, &target)));
 
     library.issues.widget.emit_clicked();
-    let (opened, list, show) = issues::opened();
-    wait_for(|| list.height() > 0);
-    assert_eq!(list.read_grid(Grid::rows), FILES);
-    let note = |list: &gtk::Widget| {
-        let body = list.ancestor(gtk::ScrolledWindow::static_type()).unwrap();
-        let controls = body.next_sibling().unwrap();
-        controls.first_child().and_downcast::<gtk::Label>().unwrap()
-    };
-    let text = note(list.upcast_ref()).text();
-    assert!(text.starts_with("120 issues. "), "{text}");
-    list.with_grid(|grid| grid.select_records([RecordId(FILES - 1)], None));
-    wait_for(|| show.is_sensitive());
-    show.emit_clicked();
-    wait_for(|| !opened.is_visible());
+    let opened = issues::Opened::wait();
+    let issues = opened.issues();
+    assert_eq!(issues.len(), FILES as usize);
+    assert_eq!(opened.note.text(), "120 issues");
+    let title = format!("Failed to read: {target}");
+    let position = issues.iter().position(|issue| issue[0] == title).unwrap();
+    opened.select(u32::try_from(position).unwrap());
+    opened.show.emit_clicked();
+    wait_for(|| !opened.window.is_visible());
     assert_eq!(selected(&library), [target.as_str()]);
     wait_for(|| input::row_in_view(&library.canvas, row(&library, &target)));
 
     library.state.borrow_mut().max_rows = 3;
     library.issues.widget.emit_clicked();
-    let (opened, list, _) = issues::opened();
-    assert_eq!(list.read_grid(Grid::rows), 3);
-    let text = note(list.upcast_ref()).text();
-    assert!(text.starts_with("The first 3 of 120 issues. "), "{text}");
-    opened.close();
-    wait_for(|| !opened.is_visible());
+    let opened = issues::Opened::wait();
+    assert_eq!(opened.issues().len(), 3);
+    assert_eq!(opened.note.text(), "The first 3 of 120 issues");
+    opened.window.close();
+    wait_for(|| !opened.window.is_visible());
     window.close();
     wait_for(|| !window.is_visible());
 }

@@ -58,8 +58,9 @@ Only **Save** in the tag editor does. The index holds every text value of a file
 so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
 The status line shows progress while there is work.
 
-**Refresh All…** (F5) runs a refresh again. It lists the library folders, all of them
-checked, and has two options. Enter starts it as it is:
+**Refresh All…** (F5) runs a refresh again. It lists the libraries with their folders, all
+of them checked. The check box of a library switches all its folders. Enter starts the
+refresh as it is. There are two options:
 
 - **Remove missing files** (on) makes the library forget files that are no longer in
   their folder. Switched off, the refresh only marks them.
@@ -85,19 +86,19 @@ all its files and leaves them on disk.
 
 The button with a warning sign in the bottom right corner lights up when something went
 wrong and shows the number of issues. Click it, or reach it with Tab and press Enter or
-Space, to list them in the **Issues** window. Each has the name of the file or folder,
-the folder it is in and a short reason:
+Space, to list them in the **Issues** window. Each says what failed and with which file or
+folder, the two folders it is in, the reason, and the full message where that says more.
+Rest the pointer on the folders for their full path. There are these kinds:
 
-- A file could not be read, such as _Cannot access the file: permission denied_, _Not a
-  recognized audio file_ or _Damaged tags or audio data_.
-- A library folder could not be read, or a file or folder in one could not be listed.
+- **Failed to read**: a file could not be read, such as _Not a recognized audio file_ or
+  _Damaged tags or audio data_, or a library folder could not.
+- **Failed to list**: a file or folder in a library folder could not be listed.
 - The library index could not be opened or updated.
 
-While a folder under **This PC** is chosen, its issues are listed too. Rest the pointer
-on a reason for the full message, or on a folder for its full path. Select issues as you
-select files in the library and choose **Show in List**, press Enter or double-click:
-the window closes and the list behind it selects their files and scrolls to the first,
-so that you can inspect them or open them in the tag editor. If the list in view does
+While a folder under **This PC** is chosen, its issues are listed too. Select issues with
+a click, Ctrl+click or Shift+click, or the arrow keys, and choose **Show in List**, press
+Enter or double-click: the window closes and the list behind it selects their files and
+scrolls to the first, so that you can inspect them or open them in the tag editor. If the list in view does
 not have them all, **All files** is shown instead. That has no files from outside the
 library, so show issues under **This PC** and in the library one after the other.
 **Close** or Escape closes the window and leaves the library as it was. The window shows
@@ -114,7 +115,8 @@ The navigation pane leads to the files in several ways. From the top:
   only while there are any. Below it are the folders they are in. A file leaves it when a
   refresh finds the file again.
 - **Artist**, **Album artist**, **Album**, **Title**, **Genre**, **Release year** and
-  **Label** list the files of every library by their tags.
+  **Label** lead to the files of every library by their tags. Expand one and choose a row
+  below it. These rows themselves list nothing, as **All files** has every file.
 
 Names are grouped under their first character: **0-9**, **A** to **Z** and **Other**,
 which has names that start with anything else, such as a quotation mark or a letter of
@@ -130,7 +132,7 @@ different sort orders, the one that most of them give it counts, so each name ha
 place with all its files. The release year is the year of **Release date**, or of
 **Date** if that gives none.
 
-Choose any row to list its files. **Include Subfolders** decides whether files in a chosen
+Choose a row to list its files. **Include Subfolders** decides whether files in a chosen
 folder's subfolders are listed too. The summary above the list names the chosen row and
 counts its files and the selected ones. A list shows at most 1,000,000 files. When a row
 stands for more, the list stays empty and the summary asks for a row with fewer.

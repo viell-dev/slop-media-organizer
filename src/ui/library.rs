@@ -744,7 +744,7 @@ impl Library {
                     state.jobs = None;
                     state.unavailable = true;
                 }
-                self.index_failed("The library index could not be opened", &error);
+                self.index_failed("Failed to open the library index", &error);
                 self.restore_playlist();
                 self.update_summary();
             }
@@ -771,7 +771,7 @@ impl Library {
             }
             Message::Failed { adding, error } => {
                 if !adding {
-                    self.index_failed("The library index could not be updated", &error);
+                    self.index_failed("Failed to update the library index", &error);
                 } else if let Some(window) = self.window.upgrade() {
                     gtk::AlertDialog::builder()
                         .modal(true)
@@ -878,9 +878,11 @@ impl Library {
                             "folder"
                         };
                         let reason = access_reason(&error);
-                        let reason = format!("The {what} could not be read: {reason}");
-                        let issue = Issue::within(&root.path, &folder, reason, error.to_string());
-                        state.set_failures(root.id, &root.folder(&folder), [issue]);
+                        let reason = format!("Cannot access the {what}: {reason}");
+                        let folder = root.folder(&folder);
+                        let issue =
+                            Issue::new("Failed to read", &folder, reason, error.to_string());
+                        state.set_failures(root.id, &folder, [issue]);
                     }
                     state.set_presence(&changed)
                 };
@@ -1168,8 +1170,11 @@ impl Library {
 
     /// Ask which library folders to refresh, and how.
     fn ask_to_refresh_all(&self) {
-        let roots = self.state.borrow().roots.clone();
-        self.ask(&refresh::Folders::All(&roots));
+        let (libraries, roots) = {
+            let state = self.state.borrow();
+            (state.libraries.clone(), state.roots.clone())
+        };
+        self.ask(&refresh::Folders::All(&libraries, &roots));
     }
 
     /// Ask how to refresh a folder in a library, given by its path.
@@ -1396,6 +1401,8 @@ impl Library {
             "The library could not be opened".to_owned()
         } else if state.roots.is_empty() {
             "Add a music folder to start your library".to_owned()
+        } else if self.navigation.scope().is_none() {
+            format!("Choose a row under {name} to list its files")
         } else if let Some(hidden) = state.hidden {
             let (files, advice) = if searched.is_some() {
                 let files = count(hidden, "found file", "found files");
@@ -1415,9 +1422,9 @@ impl Library {
         self.update_actions();
     }
 
-    /// Keep something that went wrong with the index, such as `what` it could not do, as an issue.
-    fn index_failed(&self, what: &str, error: &str) {
-        let issue = Issue::new(&self.paths.database, format!("{what}: {error}"), error);
+    /// Keep something that went wrong with the index as an issue.
+    fn index_failed(&self, failure: &'static str, error: &str) {
+        let issue = Issue::new(failure, &self.paths.database, error, error);
         self.state.borrow_mut().failures.push((None, issue));
     }
 
@@ -1650,7 +1657,7 @@ impl State {
             let (reason, error) = entry.problem()?;
             let root = self.roots.iter().find(|root| root.id == entry.root)?;
             Some((
-                Issue::within(&root.path, &entry.path, reason, error),
+                Issue::new("Failed to read", root.folder(&entry.path), reason, error),
                 Some(entry.id),
             ))
         });
@@ -1665,8 +1672,13 @@ impl State {
 
 /// The issue of a subfolder or entry of `folder` that could not be listed.
 fn unlisted_issue(folder: &Path, (path, error): &(PathBuf, io::Error)) -> Issue {
-    let reason = format!("Could not be listed: {}", access_reason(error));
-    Issue::within(folder, path, reason, error.to_string())
+    let reason = format!("Cannot access it: {}", access_reason(error));
+    Issue::new(
+        "Failed to list",
+        folder.join(path),
+        reason,
+        error.to_string(),
+    )
 }
 
 #[cfg(test)]

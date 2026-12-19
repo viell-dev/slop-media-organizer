@@ -234,7 +234,12 @@ impl Live {
         let unreadable = self.entries.iter().filter_map(|entry| {
             let (reason, error) = entry.problem()?;
             Some((
-                Issue::within(&self.folder, &entry.path, reason, error),
+                Issue::new(
+                    "Failed to read",
+                    self.folder.join(&entry.path),
+                    reason,
+                    error,
+                ),
                 Some(entry.id),
             ))
         });

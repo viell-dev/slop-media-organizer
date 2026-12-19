@@ -72,16 +72,6 @@ impl Canvas {
         self.imp().follow_custom_tags(tags, apply);
     }
 
-    pub(super) fn set_column_width(&self, field: FieldId, width: i32) {
-        self.imp().set_column_width(field, width);
-    }
-
-    /// Make a display column as wide as its longest text, in the font the canvas has once it
-    /// is realized.
-    pub(super) fn fit_column(&self, column: usize) {
-        self.imp().fit_column(column);
-    }
-
     pub(super) fn flush_column_settings(&self) {
         self.imp().flush_column_settings();
     }
