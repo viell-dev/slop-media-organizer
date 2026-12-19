@@ -737,6 +737,45 @@ fn an_edit_leaves_no_contradicting_key() -> Result<()> {
     Ok(())
 }
 
+/// A tag defined before its key was also read for a standard field stays a tag of its own.
+#[test]
+fn a_custom_tag_keeps_its_key_from_a_standard_field() -> Result<()> {
+    let custom = |keys: [Option<&str>; 5]| {
+        Custom::from_iter([CustomTag {
+            id: CustomId(1),
+            name: "Own".into(),
+            locations: keys.map(|key| key.map(str::to_owned)),
+        }])
+    };
+    let mp4 = "----:com.apple.iTunes:ReleaseDate";
+    let release = [Some("TXXX:ReleaseDate"), None, None, Some(mp4), None];
+    let publisher = [None, Some("PUBLISHER"), None, None, None];
+    for (kind, keys, field) in [
+        ("flac", publisher, Field::Label),
+        ("mp3", release, Field::ReleaseDate),
+        ("m4a", release, Field::ReleaseDate),
+    ] {
+        let custom = custom(keys);
+        let own = Field::Custom(CustomId(1));
+        let (_dir, path) = fixture(kind)?;
+        let edit = |field, values: &[&str]| -> Result<[Option<Vec<String>>; 2]> {
+            let values = values.iter().map(|&value| value.to_owned()).collect();
+            crate::tags::write(&path, &Fields::from([(field, values)]), &custom)?;
+            let fields = crate::tags::read(&path, &custom)?.fields;
+            Ok([own, field].map(|field| fields.get(&field).cloned()))
+        };
+        let value = |text: &str| Some(vec![text.to_owned()]);
+        edit(own, &["1999"])?;
+        assert_eq!(edit(Field::Title, &["New"])?, [value("1999"), value("New")]);
+        assert_eq!(edit(field, &["2004"])?, [value("1999"), value("2004")]);
+        assert_eq!(edit(field, &[])?, [value("1999"), None], "{kind}");
+        edit(field, &["2004"])?;
+        edit(own, &[])?;
+        assert_eq!(edit(field, &["2005"])?, [None, value("2005")], "{kind}");
+    }
+    Ok(())
+}
+
 #[test]
 fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
     use super::{frame, seed_frames};
