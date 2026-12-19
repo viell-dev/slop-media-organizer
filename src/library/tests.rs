@@ -24,6 +24,7 @@ use crate::{
 use std::rc::Rc;
 
 mod browse;
+mod compact;
 mod definitions;
 mod kept;
 mod list;

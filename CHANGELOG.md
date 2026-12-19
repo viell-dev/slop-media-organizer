@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
   milliseconds of silence.
   ([#102](https://github.com/viell-dev/slop-media-organizer/issues/102))
 - The library takes about a quarter of the memory it did for each song, and opens faster.
+- The library index gives back disk space in the background after many files are removed from
+  it. ([#141](https://github.com/viell-dev/slop-media-organizer/issues/141))
 - A refresh recognizes files and folders that were moved or renamed outside the app, also
   between library folders. They keep their place in the playlist.
   ([#137](https://github.com/viell-dev/slop-media-organizer/issues/137))

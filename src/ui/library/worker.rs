@@ -7,9 +7,10 @@ use std::{
     sync::{
         Arc,
         atomic::AtomicBool,
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
+    time::Duration,
 };
 
 use slop_media_organizer::{
@@ -18,6 +19,11 @@ use slop_media_organizer::{
 };
 
 use super::super::editor::LOADER_THREADS;
+
+/// How long no job has come before the index is compacted.
+const QUIET: Duration = Duration::from_secs(1);
+
+type Jobs = Receiver<(Job, Arc<AtomicBool>)>;
 
 /// Work for the index thread.
 pub(super) enum Job {
@@ -70,7 +76,20 @@ pub(super) fn spawn(path: PathBuf) -> (Sender<(Job, Arc<AtomicBool>)>, Receiver<
     (jobs, messages)
 }
 
-fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Message>) {
+/// Wait for the next job. Compact the index meanwhile if there is time for it.
+fn next(jobs: &Jobs, store: &Store) -> Option<(Job, Arc<AtomicBool>)> {
+    match jobs.recv_timeout(QUIET) {
+        Err(RecvTimeoutError::Timeout) => {
+            // Nobody has asked for it, and the index works without. It is tried again after the
+            // next job and the next start.
+            let _ = store.compact();
+            jobs.recv().ok()
+        }
+        job => job.ok(),
+    }
+}
+
+fn run(path: &Path, jobs: &Jobs, out: &Sender<Message>) {
     let mut store = match open(path) {
         Ok((store, libraries, roots, entries, custom)) => {
             let opened = Message::Opened {
@@ -94,7 +113,7 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
         return;
     }
     let send = |event| out.send(Message::Event(event)).is_ok();
-    while let Ok((job, stop)) = jobs.recv() {
+    while let Some((job, stop)) = next(jobs, &store) {
         let adding = matches!(job, Job::Add(..));
         let result = match job {
             Job::Refresh(what) => library::refresh(&mut store, &what, LOADER_THREADS, &stop, send),
@@ -140,4 +159,65 @@ fn open(path: &Path) -> Result<Opened, String> {
     let entries = store.entries().map_err(|error| error.to_string())?;
     let custom = store.custom_tags().map_err(|error| error.to_string())?;
     Ok((store, libraries, roots, entries, custom))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeMap, time::Instant};
+
+    use slop_media_organizer::tags::{self, Field};
+
+    use super::*;
+
+    #[test]
+    fn the_index_gets_smaller_after_a_folder_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (music, index) = (dir.path().join("Music"), dir.path().join("Index"));
+        fs::create_dir(&music).unwrap();
+        let file = music.join("a.flac");
+        let tone = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+        fs::copy(tone, &file).unwrap();
+        let comment = vec!["Long ".repeat(1 << 20)];
+        tags::write(
+            &file,
+            &BTreeMap::from([(Field::Comment, comment)]),
+            &Custom::default(),
+        )
+        .unwrap();
+        let size = || -> u64 {
+            let files = fs::read_dir(&index).unwrap();
+            files
+                .map(|file| file.unwrap().metadata().unwrap().len())
+                .sum()
+        };
+
+        let (jobs, messages) = spawn(index.join("library.sqlite3"));
+        let mut library = None;
+        let mut root = None;
+        let mut finish = |job: Option<Job>| {
+            if let Some(job) = job {
+                jobs.send((job, Arc::default())).unwrap();
+            }
+            loop {
+                match messages.recv().unwrap() {
+                    Message::Opened { libraries, .. } => library = Some(libraries[0].id),
+                    Message::Added(added) => root = Some(added.id),
+                    Message::Failed { error, .. } | Message::Unavailable(error) => {
+                        panic!("{error}")
+                    }
+                    Message::Done => return (library, root),
+                    Message::Event(_) | Message::Removed(_) => {}
+                }
+            }
+        };
+        let (library, _) = finish(None);
+        let (_, root) = finish(Some(Job::Add(library.unwrap(), music.clone())));
+        assert!(size() > 5 << 20);
+        finish(Some(Job::Remove(root.unwrap())));
+        let start = Instant::now();
+        while size() > 1 << 20 {
+            assert!(start.elapsed() < Duration::from_secs(20), "{}", size());
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
 }

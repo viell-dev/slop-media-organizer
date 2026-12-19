@@ -57,7 +57,9 @@ immediately, reads new and changed files, tries again to read those it could not
 marks files that are no longer there. Building the index never writes to audio files.
 Only **Save** in the tag editor does. The index holds every text value of a file's tag,
 so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
-The status line shows progress while there is work.
+The index gets smaller by itself, in the background, when a large part of it is no longer
+needed, such as after you remove a library folder. The status line shows progress while
+there is work.
 
 **Refresh All…** (F5) runs a refresh again. It lists the libraries with their folders, all
 of them checked. The check box of a library switches all its folders. Enter starts the
