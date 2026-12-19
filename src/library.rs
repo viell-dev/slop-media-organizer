@@ -22,7 +22,7 @@ use std::{
 
 use crate::{
     folder::{SEPARATOR, format_name, printable},
-    tags::{self, Custom, Field, Fields, Items, Summary, TagKind},
+    tags::{self, Custom, Field, Items, Summary, TagKind},
 };
 
 mod absence;
@@ -158,8 +158,8 @@ impl Info {
     }
 
     /// The values of every standard field and of the custom tags in `custom`.
-    #[must_use]
-    pub fn fields(&self, custom: &Custom) -> Fields {
+    #[cfg(test)]
+    fn fields(&self, custom: &Custom) -> tags::Fields {
         tags::fields(self.tag, &self.items, custom)
     }
 }

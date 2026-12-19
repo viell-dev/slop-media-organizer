@@ -19,7 +19,7 @@ use super::*;
 use crate::{
     folder::COLUMNS,
     grid::{FieldId, RecordId, Source},
-    tags::{self, Custom, CustomId, CustomTag, Field, Location, TagKind},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location, TagKind},
 };
 use std::rc::Rc;
 

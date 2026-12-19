@@ -339,10 +339,7 @@ impl Library {
             custom_tags.current(),
         ))));
         canvas.follow_custom_tags(&custom_tags, |grid, custom| {
-            grid.reshape_source(|files: &mut Files| {
-                let mapping = files.set_custom(custom);
-                (mapping.clone(), mapping)
-            })
+            grid.reshape_source(|files: &mut Files| files.set_custom(custom))
         });
         let summary = gtk::Label::builder()
             .xalign(0.0)

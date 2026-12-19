@@ -1,4 +1,4 @@
-//! Display-independent state and data for the tag editor.
+//! The library, the tag editor and the player as far as they need no display.
 
 pub mod folder;
 pub mod grid;

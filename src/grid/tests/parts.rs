@@ -265,9 +265,9 @@ fn a_sort_by_months_follows_edits_of_dates() {
     grid.sort_by_column(MONTH.0, false);
     let order = |grid: &Grid| [0, 1, 2].map(|row| grid.record_at(row).unwrap().0);
     assert_eq!(order(&grid), [1, 0, 2]);
-    assert!(!grid.is_stale());
+    assert!(!grid.stale);
     grid.edit(cell(2, DATE), "2001-01");
-    assert!(grid.is_stale());
+    assert!(grid.stale);
     grid.resort();
     assert_eq!(order(&grid), [2, 1, 0]);
 }

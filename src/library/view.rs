@@ -167,10 +167,7 @@ impl Files {
     /// index already holds. Returns where each previous field is now, for
     /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
-        let columns = Columns::new(custom.clone());
-        let mapping = self.columns.mapping(&columns);
-        self.columns = columns;
-        mapping
+        self.columns.set_custom(custom)
     }
 
     /// Learn a library folder added since, so that its files can be shown.

@@ -93,10 +93,7 @@ impl PlaylistPanel {
         let playlist = Playlist::new(custom_tags.current());
         let canvas = Canvas::new(Grid::with_row_selection(Box::new(playlist)));
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
-            grid.reshape_source(|playlist: &mut Playlist| {
-                let mapping = playlist.set_custom(custom);
-                (mapping.clone(), mapping)
-            })
+            grid.reshape_source(|playlist: &mut Playlist| playlist.set_custom(custom))
         });
         let summary = gtk::Label::builder()
             .xalign(0.0)

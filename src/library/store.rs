@@ -226,10 +226,8 @@ impl Store {
     }
 
     /// Create an index that lasts for the lifetime of the connection.
-    ///
-    /// # Errors
-    /// Returns an error if SQLite cannot create the database.
-    pub fn open_in_memory() -> Result<Self> {
+    #[cfg(test)]
+    pub(super) fn open_in_memory() -> Result<Self> {
         Self::initialize(Connection::open_in_memory()?)
     }
 
@@ -286,11 +284,10 @@ impl Store {
         Ok(libraries.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Create an empty library with this name.
-    ///
-    /// # Errors
-    /// Returns an error if SQLite cannot write the library.
-    pub fn add_library(&mut self, name: &str) -> Result<Library> {
+    /// Create an empty library with this name. The app has one library so far, and shows as many
+    /// as there are.
+    #[cfg(test)]
+    pub(super) fn add_library(&mut self, name: &str) -> Result<Library> {
         let id = self.conn.query_row(
             "INSERT INTO libraries (name) VALUES (?1) RETURNING id",
             [name],
@@ -441,11 +438,10 @@ impl Store {
 
     /// Insert relative paths as unread files, returning their IDs in input order.
     ///
-    /// A path already indexed under the root retains its ID and metadata.
-    ///
-    /// # Errors
-    /// Returns an error if the root does not exist or SQLite cannot write the entries.
-    pub fn insert_files(&mut self, root: RootId, paths: &[PathBuf]) -> Result<Vec<FileId>> {
+    /// A path already indexed under the root retains its ID and metadata. A refresh does this with
+    /// [`record_listing`](Self::record_listing).
+    #[cfg(test)]
+    pub(super) fn insert_files(&mut self, root: RootId, paths: &[PathBuf]) -> Result<Vec<FileId>> {
         let tx = self.conn.transaction()?;
         let ids = insert_files(&tx, root, paths)?;
         tx.commit()?;

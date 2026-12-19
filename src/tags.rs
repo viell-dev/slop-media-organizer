@@ -1,7 +1,8 @@
-//! Read audio properties and edit one native tag per file without a display.
+//! Read audio properties and edit the tags of a file without a display.
 //!
-//! MPEG, WAV and AIFF prefer an existing `ID3v2` tag. Otherwise MPEG uses
-//! an existing APE tag or seeds a new `ID3v2.4` tag from any `ID3v1` data.
+//! One native tag per file is the one that is shown. MPEG, WAV and AIFF prefer an existing
+//! `ID3v2` tag. Otherwise MPEG uses an existing APE tag or seeds a new `ID3v2.4` tag from any
+//! `ID3v1` data.
 //! Edits to `ID3v2.3` and `ID3v2.4` tags keep all other frames as stored.
 //! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF without ID3 use native text.
 //! Other containers use their native tag. The values of other tags in a file are never merged in,
@@ -473,7 +474,8 @@ impl Opened {
     }
 }
 
-/// Replace only the supplied fields. Use an empty list to delete a field.
+/// Replace only the supplied fields, directly in the file. The app saves through [`save::Change`]
+/// instead, which changes a copy and checks it first. Use an empty list to delete a field.
 /// Only ID3 validates date syntax (YYYY, YYYY-MM or YYYY-MM-DD).
 /// Other tags store dates as text. `ID3v2.3` requires a year or full date, and a year alone
 /// for the original date. Combined text pairs require a number when setting a total.
