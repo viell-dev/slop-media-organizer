@@ -39,7 +39,7 @@ pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Refresh, refresh, reread};
 pub use search::{Query, Targets, Texts};
-pub use store::{Error, Store};
+pub use store::{Error, StagedTags, Store};
 pub use view::{Files, Folder, Scope, folders, unavailable_folders};
 
 type Result<T> = std::result::Result<T, Error>;

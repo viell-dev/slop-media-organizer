@@ -24,7 +24,8 @@ mod id3;
 mod native;
 use native::Native;
 pub use native::{
-    Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
+    Replaced, Stored, TagKind, combined, conflict, field_values, fields, replaced, stored,
+    unrelated, written,
 };
 
 use lofty::{

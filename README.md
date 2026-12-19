@@ -614,8 +614,8 @@ library that has the tag. **Choose File…** shows another one.
 
 An edit writes all the fields you have chosen for the format of the file, and clearing the
 tag clears them all. If a file has different values in them, **Save** in the tag editor
-lists them and asks before it replaces or clears them. An edit of another tag leaves them
-alone. With the built-in fields it is as described
+lists what each has and gets, and asks before it changes them. An edit of another tag
+leaves them alone. With the built-in fields it is as described
 [above](#more-tags-and-custom-tags): a further field with a different value stays.
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
@@ -691,9 +691,9 @@ numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesyste
 the editor may report “File replaced” even when the file has not changed.
 
 If you have chosen [several fields](#where-files-store-a-tag) for a tag and a file has
-different values in them, the editor lists the files with their values before an edit
-replaces or clears them. **Replace and Save** goes on with all edits, and **Cancel** goes
-back to the editor with the edits still pending.
+different values in them, the editor lists the files with what each field has and gets
+before an edit replaces or clears them. **Replace and Save** goes on with all edits, and
+**Cancel** goes back to the editor with the edits still pending.
 
 Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
 values.

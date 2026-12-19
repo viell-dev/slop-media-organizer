@@ -5,7 +5,7 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use futures_channel::oneshot;
 use gtk::{accessible::Property, gio, glib, pango, prelude::*};
-use slop_media_organizer::{folder::SEPARATOR, tags::Stored};
+use slop_media_organizer::{folder::SEPARATOR, tags::Replaced};
 
 use super::count;
 use crate::ui::{close_on_escape, library::printable};
@@ -16,10 +16,8 @@ pub(in crate::ui) const TITLE: &str = "Replace Fields That Differ?";
 pub(super) struct Conflict {
     pub(super) path: PathBuf,
     pub(super) tag: String,
-    /// What the fields have.
-    pub(super) stored: Vec<Stored>,
-    /// What all of them get, empty to clear them.
-    pub(super) edit: Vec<String>,
+    /// What the fields have and get.
+    pub(super) fields: Vec<Replaced>,
 }
 
 impl Conflict {
@@ -28,19 +26,21 @@ impl Conflict {
         printable(&format!("{}: {}", file.display(), self.tag))
     }
 
-    /// Where the file is, the fields with their values, and what becomes of them.
+    /// Where the file is, and the fields with their values and what those become.
     fn text(&self) -> String {
         let folder = self.path.parent().unwrap_or(&self.path);
         let mut lines = vec![folder.display().to_string()];
-        let present = self.stored.iter().filter(|field| !field.values.is_empty());
-        lines.extend(
-            present.map(|field| format!("{}: {}", field.key, field.values.join(SEPARATOR))),
-        );
-        lines.push(if self.edit.is_empty() {
-            "The edit clears them.".to_owned()
-        } else {
-            format!("New value: {}", self.edit.join(SEPARATOR))
-        });
+        let text = |values: &[String]| match values {
+            [] => "(empty)".to_owned(),
+            _ => values.join(SEPARATOR),
+        };
+        lines.extend(self.fields.iter().map(|Replaced { key, old, new }| {
+            if old == new {
+                format!("{key}: {}", text(old))
+            } else {
+                format!("{key}: {} → {}", text(old), text(new))
+            }
+        }));
         printable(&lines.join("\n"))
     }
 }
@@ -61,7 +61,7 @@ pub(super) async fn confirm(parent: &gtk::Window, conflicts: Vec<Conflict>) -> b
     let note = gtk::Label::builder()
         .label(format!(
             "{} a tag that is stored in several fields, and the fields have different values. \
-             Saving replaces all of them.",
+             Saving changes them as listed.",
             count(total, "edit changes", "edits change")
         ))
         .wrap(true)

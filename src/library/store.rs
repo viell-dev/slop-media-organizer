@@ -9,7 +9,9 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, config::DbConfig, params};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, config::DbConfig, params,
+};
 
 use super::{
     Content, Entry, FileId, Info, Library, LibraryId, Presence, Result, Root, RootId, Stamp, Update,
@@ -142,6 +144,20 @@ pub enum Error {
     InvalidTag(Invalid),
     /// Something else changed the definitions of tags meanwhile.
     TagsChanged,
+}
+
+/// Accepted definitions of tags that are not kept yet, and are dropped with this.
+#[derive(Debug)]
+pub struct StagedTags<'a>(Transaction<'a>);
+
+impl StagedTags<'_> {
+    /// Keep the definitions.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot write them.
+    pub fn commit(self) -> Result<()> {
+        Ok(self.0.commit()?)
+    }
 }
 
 impl fmt::Display for Error {
@@ -364,6 +380,15 @@ impl Store {
     /// [`Error::InvalidTag`] if a changed definition breaks a format's rules or takes a name or
     /// key that another tag has, and an error if SQLite cannot write them.
     pub fn set_custom_tags(&mut self, from: &Custom, to: &Custom) -> Result<()> {
+        self.stage_custom_tags(from, to)?.commit()
+    }
+
+    /// Do the same, but keep the definitions only when they are [committed](StagedTags::commit).
+    /// Nothing else can change the index until then.
+    ///
+    /// # Errors
+    /// Returns the errors of [`set_custom_tags`](Self::set_custom_tags).
+    pub fn stage_custom_tags(&mut self, from: &Custom, to: &Custom) -> Result<StagedTags<'_>> {
         // Compared with the stored definitions, as another connection may have changed them.
         let tx = self
             .conn
@@ -392,8 +417,7 @@ impl Store {
             )?;
         }
         store_keys(&tx, &to)?;
-        tx.commit()?;
-        Ok(())
+        Ok(StagedTags(tx))
     }
 
     /// Read all indexed files and their tags, ordered naturally by root and then relative path.

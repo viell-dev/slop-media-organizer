@@ -72,7 +72,7 @@ impl Sample {
 
     /// Whether the fields of a tag have different values, all of which an edit would replace.
     pub(super) fn disagrees(&self, field: Field, custom: &Custom) -> bool {
-        tags::conflict(self.tag, &self.items, field, custom).is_some()
+        tags::conflict(self.tag, &self.items, field, custom)
     }
 
     /// The fields with text that do not belong to a tag, first those that belong to no other one.
