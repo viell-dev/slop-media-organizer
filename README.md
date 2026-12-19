@@ -154,16 +154,24 @@ something else, even when its new tags no longer match. Adding a folder or showi
 file from the **Issues** window ends a search that would hide it.
 
 **This PC** in the navigation pane reaches folders outside the library. Expand it for
-**Home**, **File System** and each mounted drive that has a local path, network mounts
-included, under the name the desktop gives it. Drives appear and disappear as they are
-mounted and unmounted. A mount the desktop does not announce is found through **File
-System**. A folder shows its subfolders once you expand it, and the rows follow changes
-on disk. On a network drive they do not: collapse and expand a folder there to see its
-subfolders as they are now. Links to folders are shown and open like folders. Names
-starting with a dot are shown, except directly in the home folder, where programs keep
-their settings. Nothing on disk is read until you expand **This PC**, and refreshing the
-library leaves its rows as they are. A row whose folder changes its permissions or other
-properties on disk may collapse.
+**Home**, **File System** and the drives the desktop knows, under the names it gives
+them: connected drives, network shares and other drives in `/etc/fstab`. Mounted ones
+need a local path to be listed. A mount the desktop does not announce is found through
+**File System**.
+
+A drive that is not mounted is dimmed. Choose or expand it to open it. The desktop asks
+for a password if the drive needs one, and a network share that the system mounts on
+demand only has to be opened. This can take a while for a share that does not answer,
+and you can go on working meanwhile. If the drive cannot be opened, the summary above
+the list says why, and F5 tries again.
+
+A folder shows its subfolders once you expand it, and the rows follow changes on disk.
+On a network drive they do not: collapse and expand a folder there to see its subfolders
+as they are now. Links to folders are shown and open like folders. Names starting with a
+dot are shown, except directly in the home folder, where programs keep their settings.
+Nothing on disk is read until you expand **This PC**, and refreshing the library leaves
+its rows as they are. A row whose folder changes its permissions or other properties on
+disk may collapse.
 
 Choose a folder under **This PC** to list its audio files at once, with the tags filled
 in as they are read. Nothing is added to the index. The columns, sorting, selection and

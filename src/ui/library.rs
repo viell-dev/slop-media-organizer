@@ -147,6 +147,12 @@ fn build(
         }
     });
     let weak = Rc::downgrade(&library);
+    library.navigation.connect_progressed(move || {
+        if let Some(library) = weak.upgrade() {
+            library.update_summary();
+        }
+    });
+    let weak = Rc::downgrade(&library);
     library.navigation.set_choices(move |above, level, chosen| {
         weak.upgrade().map_or_else(Vec::new, |library| {
             let entries = &library.state.borrow().entries;
@@ -330,6 +336,12 @@ impl Library {
             .margin_bottom(6)
             .build();
         summary.add_css_class("heading");
+        // Reasons why a folder or drive could not be opened can be long.
+        summary.set_has_tooltip(true);
+        summary.connect_query_tooltip(|summary, _, _, _, tooltip| {
+            tooltip.set_text(Some(&summary.text()));
+            summary.layout().is_ellipsized()
+        });
         let state = State {
             jobs: Some(jobs),
             pending: VecDeque::from([(Pending::Open, Arc::default())]),
@@ -466,7 +478,7 @@ impl Library {
             // A folder under This PC is listed again. The index is not concerned.
             if let Some(Target::Place(folder)) = library.navigation.target() {
                 library.list_place(Some(folder));
-            } else {
+            } else if !library.navigation.open_drive() {
                 library.ask_to_refresh_all();
             }
         });
@@ -523,8 +535,8 @@ impl Library {
         let target = self.navigation.target();
         let root = matches!(&target, Some(Target::Folder { path, .. })
             if path.as_os_str().is_empty());
-        // A folder under This PC needs no index.
-        let place = matches!(target, Some(Target::Place(_)));
+        // A folder or drive under This PC needs no index.
+        let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
         let remove_queued = state
             .pending
             .iter()
@@ -901,7 +913,7 @@ impl Library {
     /// selected that were.
     fn show_scope(&self) {
         match self.navigation.target() {
-            Some(Target::ThisPc) => return self.show_place(None),
+            Some(Target::ThisPc | Target::Drive(_)) => return self.show_place(None),
             Some(Target::Place(folder)) => return self.show_place(Some(folder)),
             _ => {}
         }
@@ -1178,10 +1190,12 @@ impl Library {
         };
         let opening = !state.ready && state.jobs.is_some();
         let text = if target.is_some_and(|target| target.on_this_pc()) {
-            let text = state.live.as_ref().map_or_else(
-                || "Choose a folder under This PC to list its files".to_owned(),
-                |live| live.summary(&name, listed, state.max_rows),
-            );
+            let text = match &state.live {
+                Some(live) => live.summary(&name, listed, state.max_rows),
+                None => self.navigation.drive_status().unwrap_or_else(|| {
+                    "Choose a folder under This PC to list its files".to_owned()
+                }),
+            };
             match &state.gone {
                 Some(gone) => format!("{gone} is no longer available · {text}"),
                 None => text,

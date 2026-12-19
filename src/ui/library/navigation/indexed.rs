@@ -322,7 +322,7 @@ impl Indexed {
                 subfolder_rows(&shown.unavailable, *root, path, unavailable)
             }
             Target::Tagged { by, within } => self.tag_rows(*by, within, chosen),
-            Target::All | Target::ThisPc | Target::Place(_) => Vec::new(),
+            Target::All | Target::ThisPc | Target::Place(_) | Target::Drive(_) => Vec::new(),
         }
     }
 

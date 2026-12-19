@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
   reachable, by the folders they are in. It is there only while there are any.
 - **Title**, **Release year** and **Label** in the navigation pane. Years are grouped by
   decade.
+- Drives that are not mounted are listed under **This PC**, dimmed. Choose or expand one
+  to mount and open it. The summary above the list says why if that fails.
 - A **Release date** column for files that keep the release date apart from the date. It
   starts hidden. Show it in **Manage Columns**.
 - A button with a warning sign in the bottom right corner of the library and the tag
