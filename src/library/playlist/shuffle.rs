@@ -1,6 +1,6 @@
 //! The order in which a shuffled playlist plays its songs.
 
-use std::{collections::HashSet, ops::Range};
+use std::{cell::OnceCell, collections::HashSet, ops::Range};
 
 use crate::grid::RecordId;
 
@@ -13,6 +13,8 @@ pub(super) struct Loop {
     played: usize,
     /// How many of those left keep their places, as what comes next was asked for.
     asked: usize,
+    /// What comes after the end of this loop, once that was looked at.
+    following: OnceCell<Box<Self>>,
 }
 
 impl Loop {
@@ -25,7 +27,7 @@ impl Loop {
         Self {
             songs,
             played: usize::from(first.is_some()),
-            asked: 0,
+            ..Self::default()
         }
     }
 
@@ -46,6 +48,7 @@ impl Loop {
             songs,
             played,
             asked,
+            following: OnceCell::new(),
         })
     }
 
@@ -70,12 +73,29 @@ impl Loop {
         self.played == self.songs.len()
     }
 
-    /// Go to the next song, if one is left.
-    pub(super) fn advance(&mut self) -> Option<RecordId> {
-        let next = self.songs.get(self.played).copied()?;
+    /// The next song, if one is left. In a playlist that repeats, with this many songs in
+    /// `total`, one comes after the end too.
+    pub(super) fn next(&self, total: Option<u32>) -> Option<RecordId> {
+        let order = match total {
+            Some(total) if self.is_over() => self
+                .following
+                .get_or_init(|| Box::new(self.after_end(total))),
+            _ => self,
+        };
+        order.songs.get(order.played).copied()
+    }
+
+    /// Go to the song that [`next`](Self::next) last returned. Returns whether what comes after
+    /// the end of this loop has begun.
+    pub(super) fn advance(&mut self) -> bool {
+        let following = self.following.take().filter(|_| self.is_over());
+        let over = following.is_some();
+        if let Some(following) = following {
+            *self = *following;
+        }
         self.played += 1;
         self.asked = self.asked.saturating_sub(1);
-        Some(next)
+        over
     }
 
     /// Go back to the song before the last one that was played, or to that one itself if it is
@@ -86,6 +106,7 @@ impl Loop {
         // Going on again comes to the same songs.
         self.asked += self.played - played;
         self.played = played;
+        self.following.take();
         Some(song)
     }
 
@@ -101,6 +122,7 @@ impl Loop {
         }
         self.songs.insert(self.played, song);
         self.played += 1;
+        self.following.take();
     }
 
     /// Add a song at a random place among those that are left.
@@ -110,6 +132,7 @@ impl Loop {
         // The order of those left is random, so that another one can take the last place.
         let last = self.songs.len() - 1;
         self.songs.swap(place, last);
+        self.following.take();
     }
 
     /// Add songs to be played next, in this order.
@@ -117,28 +140,36 @@ impl Loop {
         self.asked += songs.len();
         let next = self.played..self.played;
         self.songs.splice(next, songs.map(RecordId));
+        self.following.take();
     }
 
-    /// Go on after every song was played: with those of the playlist that were not in the loop, or
-    /// else with another loop. That one keeps the last songs of this loop from coming first.
-    pub(super) fn go_on(&mut self, total: u32) {
-        let had: HashSet<_> = self.songs.iter().copied().collect();
+    /// What comes after every song was played: those of the playlist that were not in the loop, or
+    /// else another loop. That one keeps the last songs of this loop from coming first.
+    fn after_end(&self, total: u32) -> Self {
+        let mut songs = self.songs.clone();
+        let had: HashSet<_> = songs.iter().copied().collect();
         let missing = (0..total).map(RecordId).filter(|song| !had.contains(song));
         let mut missing: Vec<_> = missing.collect();
         if !missing.is_empty() {
             fastrand::shuffle(&mut missing);
-            self.songs.append(&mut missing);
-            return;
+            songs.append(&mut missing);
+            return Self {
+                songs,
+                played: self.played,
+                ..Self::default()
+            };
         }
-        let apart = apart(self.songs.len());
-        let last = self.songs.split_off(self.songs.len() - apart);
-        fastrand::shuffle(&mut self.songs);
-        let mut rest = self.songs.split_off(apart);
+        let apart = apart(songs.len());
+        let last = songs.split_off(songs.len() - apart);
+        fastrand::shuffle(&mut songs);
+        let mut rest = songs.split_off(apart);
         rest.extend(last);
         fastrand::shuffle(&mut rest);
-        self.songs.append(&mut rest);
-        self.played = 0;
-        self.asked = 0;
+        songs.append(&mut rest);
+        Self {
+            songs,
+            ..Self::default()
+        }
     }
 
     /// The loop in a playlist that has its songs elsewhere now, or not any more.
@@ -148,6 +179,7 @@ impl Loop {
             songs: self.songs.iter().filter_map(|&song| now(song)).collect(),
             played: kept(&self.songs[..self.played]),
             asked: kept(&self.songs[self.played..self.played + self.asked]),
+            following: OnceCell::new(),
         }
     }
 }
