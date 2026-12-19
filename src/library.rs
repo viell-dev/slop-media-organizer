@@ -37,7 +37,7 @@ pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use refresh::{Event, Listing, refresh, reread};
 pub use search::{Query, Texts};
 pub use store::{Error, Store};
-pub use view::{Files, Folder, Problems, Scope, folders, root_name};
+pub use view::{Files, Folder, Scope, folders};
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -197,21 +197,28 @@ pub struct Entry {
     pub missing: bool,
 }
 
-/// The short reason shown for a file that a scan did not find.
-const MISSING: &str = "Missing: the last refresh did not find it";
-const MISSING_DETAIL: &str = "The last refresh did not find this file in its folder. It may have \
-                              been moved, renamed or deleted. Its last known values are kept.";
+const MISSING: &str = "Missing: the last refresh did not find this file in its folder. It may \
+                       have been moved, renamed or deleted. Its last known values are kept.";
 
 impl Entry {
-    /// Why the file needs attention, as a short reason and the full message: it is missing or
-    /// could not be read. A missing file's last read does not count.
+    /// Why the file could not be read, as a short reason and the full message. A missing file
+    /// has no such reason, whatever its last read gave.
     #[must_use]
     pub fn problem(&self) -> Option<(&str, &str)> {
         match &self.content {
-            _ if self.missing => Some((MISSING, MISSING_DETAIL)),
-            Content::Unreadable { reason, error } => Some((reason, error)),
-            Content::Unread | Content::Readable(_) => None,
+            Content::Unreadable { reason, error } if !self.missing => Some((reason, error)),
+            _ => None,
         }
+    }
+
+    /// What to know about the file beside its values: that it is missing, or why it could not
+    /// be read.
+    #[must_use]
+    pub fn note(&self) -> Option<&str> {
+        if self.missing {
+            return Some(MISSING);
+        }
+        self.problem().map(|(reason, _)| reason)
     }
 }
 

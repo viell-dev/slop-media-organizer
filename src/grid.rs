@@ -88,10 +88,8 @@ pub trait Source: Any {
         None
     }
 
-    /// React to an edit or history replay. Return any additional field changed.
-    fn edited(&mut self, _record: RecordId) -> Option<FieldId> {
-        None
-    }
+    /// React to an edit of a record or its replay from the history.
+    fn edited(&mut self, _record: RecordId) {}
 
     /// Return whether a valid cell accepts edits.
     fn editable(&self, cell: CellId) -> bool {
@@ -927,14 +925,8 @@ impl Grid {
     }
 
     fn edited(&mut self, cell: CellId) {
-        self.invalidate_sort(cell);
-        if let Some(field) = self.source.edited(cell.record) {
-            self.invalidate_sort(CellId { field, ..cell });
-        }
-    }
-
-    fn invalidate_sort(&mut self, cell: CellId) {
         self.stale |= self.sort.iter().any(|key| key.field == cell.field);
+        self.source.edited(cell.record);
     }
 }
 

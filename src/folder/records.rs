@@ -3,6 +3,7 @@
 use std::{
     borrow::Cow,
     collections::HashMap,
+    ffi::OsStr,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -11,7 +12,8 @@ use lofty::file::FileType;
 
 use crate::{
     grid::{CellId, FieldId, RecordId, Source},
-    tags::{Custom, Field, Metadata},
+    issues::Issue,
+    tags::{self, Custom, Field, Metadata},
 };
 
 /// What a column of [`Records`] shows.
@@ -35,8 +37,6 @@ pub enum Column {
     Size,
     /// The containing folder, relative to the opened folder.
     Folder,
-    /// Loading progress, read errors or the latest save or undo result.
-    Status,
 }
 
 impl Column {
@@ -52,7 +52,6 @@ impl Column {
             Self::Channels => "channels",
             Self::Size => "size",
             Self::Folder => "folder",
-            Self::Status => "status",
             Self::Tag(field) => return field.key(),
         })
     }
@@ -60,8 +59,8 @@ impl Column {
 
 /// The columns every file list has, indexed by field ID. The columns of custom tags follow
 /// them, as [`Columns`] describes.
-pub const COLUMNS: [Column; 45] = {
-    let mut columns = [Column::FileName; 45];
+pub const COLUMNS: [Column; 44] = {
+    let mut columns = [Column::FileName; 44];
     let mut index = 0;
     while index < Field::ALL.len() {
         columns[1 + index] = Column::Tag(Field::ALL[index]);
@@ -75,7 +74,6 @@ pub const COLUMNS: [Column; 45] = {
         Column::Channels,
         Column::Size,
         Column::Folder,
-        Column::Status,
     ];
     let mut offset = 0;
     while offset < rest.len() {
@@ -195,14 +193,10 @@ pub struct Records {
     columns: Columns,
     entries: Vec<Entry>,
     progress: Progress,
-    results: HashMap<RecordId, SaveResult>,
+    /// Why the last save of a file failed, until the file is edited again.
+    unsaved: HashMap<RecordId, String>,
+    /// Why the last bulk edit skipped a file, until the file is edited.
     skipped: HashMap<RecordId, &'static str>,
-}
-
-#[derive(Debug)]
-struct SaveResult {
-    message: String,
-    clear_on_edit: bool,
 }
 
 #[derive(Debug)]
@@ -215,7 +209,7 @@ struct Entry {
 enum State {
     Loading,
     Loaded(Box<Metadata>),
-    Failed(Box<str>),
+    Failed(tags::Error),
 }
 
 /// How many files have been read.
@@ -257,7 +251,7 @@ impl Records {
                     state: State::Loading,
                 })
                 .collect(),
-            results: HashMap::new(),
+            unsaved: HashMap::new(),
             skipped: HashMap::new(),
             progress: Progress {
                 total,
@@ -304,24 +298,49 @@ impl Records {
         self.skipped = skipped;
     }
 
-    /// Report a save, refreshing the row only on success.
+    /// Take the result of saving a file: its new tags, or why it could not be saved.
     pub fn saved(&mut self, record: RecordId, result: Result<Metadata, String>) {
         self.skipped.remove(&record);
-        let result = match result {
+        match result {
             Ok(mut data) => {
                 data.set_custom(self.columns.custom());
                 self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
-                SaveResult {
-                    message: "Saved".into(),
-                    clear_on_edit: false,
-                }
+                self.unsaved.remove(&record);
             }
-            Err(error) => SaveResult {
-                message: format!("Saving failed: {error}"),
-                clear_on_edit: true,
-            },
-        };
-        self.results.insert(record, result);
+            Err(error) => {
+                self.unsaved.insert(record, error);
+            }
+        }
+    }
+
+    /// The number of [`issues`](Self::issues).
+    #[must_use]
+    pub fn issue_count(&self) -> usize {
+        self.progress.failed as usize + self.unsaved.len() + self.skipped.len()
+    }
+
+    /// What went wrong, each with the record of its file, in record order: files that could not
+    /// be read, whose edits could not be saved, or that a bulk edit skipped. Editing a file
+    /// settles the last two.
+    #[must_use]
+    pub fn issues(&self) -> Vec<(Issue, RecordId)> {
+        let records = (0..).map(RecordId).zip(&self.entries);
+        let issues = records.flat_map(|(record, entry)| {
+            let issue = |reason, detail| Issue::within(&self.root, &entry.path, reason, detail);
+            let failed = match &entry.state {
+                State::Failed(error) => Some(issue(error.reason(), error.to_string())),
+                _ => None,
+            };
+            let unsaved = self.unsaved.get(&record).map(|error| {
+                let message = format!("Saving failed: {error}");
+                issue(message.clone(), message)
+            });
+            let skipped = self.skipped.get(&record);
+            let skipped = skipped.map(|&reason| issue(reason.into(), reason.into()));
+            let issues = [failed, unsaved, skipped].into_iter().flatten();
+            issues.map(move |issue| (issue, record))
+        });
+        issues.collect()
     }
 
     /// Return the folder the files are relative to.
@@ -353,7 +372,7 @@ impl Records {
 
     /// Record the outcome of reading a valid record's file. A file is read once; later outcomes
     /// for the same record are ignored.
-    pub fn set(&mut self, record: RecordId, result: Result<Metadata, String>) {
+    pub fn set(&mut self, record: RecordId, result: Result<Metadata, tags::Error>) {
         let entry = &mut self.entries[record.0 as usize];
         if !matches!(entry.state, State::Loading) {
             return;
@@ -367,7 +386,7 @@ impl Records {
             }
             Err(error) => {
                 self.progress.failed += 1;
-                State::Failed(error.into())
+                State::Failed(error)
             }
         };
     }
@@ -410,40 +429,15 @@ impl Source for Records {
                 .path
                 .parent()
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
-            (Column::Status, State::Loading) => "Loading…".into(),
-            (Column::Status, State::Failed(error)) => Cow::Borrowed(error),
-            (Column::Status, State::Loaded(_)) => Cow::Borrowed(
-                self.skipped
-                    .get(&record)
-                    .copied()
-                    .or_else(|| {
-                        self.results
-                            .get(&record)
-                            .map(|result| result.message.as_str())
-                    })
-                    .unwrap_or_default(),
-            ),
             (_, State::Loaded(metadata)) => metadata_text(column, metadata),
             _ => "".into(),
         };
-        if text.contains('\0') {
-            // GTK text cannot hold NUL characters; show them as a visible symbol instead.
-            text.replace('\0', "\u{2400}").into()
-        } else {
-            text
-        }
+        printable(text)
     }
 
-    fn edited(&mut self, record: RecordId) -> Option<FieldId> {
-        let skipped = self.skipped.remove(&record).is_some();
-        let failed = self
-            .results
-            .get(&record)
-            .is_some_and(|result| result.clear_on_edit);
-        if failed {
-            self.results.remove(&record);
-        }
-        (skipped || failed).then(|| field_id(Column::Status))
+    fn edited(&mut self, record: RecordId) {
+        self.skipped.remove(&record);
+        self.unsaved.remove(&record);
     }
 
     fn read_only_field(&self, field: FieldId) -> bool {
@@ -494,7 +488,6 @@ const fn column_title(column: Column) -> &'static str {
         Column::Channels => "Channels",
         Column::Size => "Size",
         Column::Folder => "Folder",
-        Column::Status => "Status",
     }
 }
 
@@ -519,8 +512,36 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
             .channels()
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Size => megabytes(metadata.size).into(),
-        Column::FileName | Column::Folder | Column::Status => "".into(),
+        Column::FileName | Column::Folder => "".into(),
     }
+}
+
+/// Show NUL characters, which GTK text cannot hold, as a visible symbol.
+pub(crate) fn printable(text: Cow<'_, str>) -> Cow<'_, str> {
+    if text.contains('\0') {
+        text.replace('\0', "\u{2400}").into()
+    } else {
+        text
+    }
+}
+
+/// The folder of a file as lists show it: from the name of the folder at `root` down.
+/// The file's `path` is relative to that folder.
+pub(crate) fn folder_text<'a>(root: &'a Path, path: &'a Path) -> Cow<'a, str> {
+    let name = root_name(root);
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => Path::new(name)
+            .join(parent)
+            .to_string_lossy()
+            .into_owned()
+            .into(),
+        _ => name.to_string_lossy(),
+    }
+}
+
+/// The name shown for a folder: its last component, or the whole path for `/`.
+pub(crate) fn root_name(path: &Path) -> &OsStr {
+    path.file_name().unwrap_or(path.as_os_str())
 }
 
 pub(crate) fn format_name(format: FileType) -> Cow<'static, str> {

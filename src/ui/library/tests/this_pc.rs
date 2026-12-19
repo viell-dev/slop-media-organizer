@@ -15,15 +15,15 @@ use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::Column,
     grid::{CellId, RecordId},
-    library::Store,
+    library::{Content, Store},
     tags::{self, Custom, Field, Fields},
 };
 
 use super::{
-    Content, Grid, Job, Library, Paths, Pending, Target, activate, build, editor_dialog, enabled,
-    field, names, places, row, selected, status, title_of, wait_for,
+    Grid, Job, Library, Paths, Pending, Target, activate, build, editor_dialog, enabled, field,
+    names, places, row, selected, settled, title_of, wait_for,
 };
-use crate::ui::canvas::input;
+use crate::ui::{canvas::input, issues};
 
 const CHOOSE: &str = "Choose a folder under This PC to list its files";
 
@@ -118,11 +118,16 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
     window.present();
     assert_eq!(library.summary.text(), "Opening the library…");
     wait_for(|| library.summary.text() == CHOOSE);
-    let text = status(&library);
+    assert_eq!(library.issues.count(), 1);
+    library.issues.widget.emit_clicked();
+    let (opened, list, _) = issues::opened();
+    let reason = &issues::rows(&list)[0][2];
     assert!(
-        text.contains("Could not open the library index: "),
-        "{text}"
+        reason.starts_with("The library index could not be opened: "),
+        "{reason}"
     );
+    opened.close();
+    wait_for(|| !opened.is_visible());
     library.navigation.expand(0, "This PC", true);
     library.navigation.set_drives(&[("Stick", &paths.database)]);
     library.navigation.choose(1, "Stick");
@@ -183,11 +188,6 @@ fn tree(library: &Library, dir: &Path) {
             .press(gdk::Key::Menu, gdk::ModifierType::empty())
             .is_none()
     );
-    assert_eq!(
-        status(library),
-        "My Library: 1 file",
-        "the index's totals stay"
-    );
 
     navigation.expand(0, "This PC", true);
     assert_eq!(
@@ -240,7 +240,7 @@ fn listings(library: &Library) {
     assert!(!navigation.subfolders.is_active(), "off for This PC");
     assert!(enabled(library, "refresh"));
     assert!(!enabled(library, "remove-folder"));
-    assert_eq!(status(library), "My Library: 1 file");
+    assert!(settled(library, 1, 0), "the index stays as it is");
 
     navigation.subfolders.set_active(true);
     wait_for(|| library.summary.text() == "Music · 4 files");
@@ -324,9 +324,19 @@ fn cancellation(library: &Library) {
     assert_eq!(library.summary.text(), "Other · 1 file");
     assert_eq!(names(library), ["o.flac"]);
 
-    // Left alone, the folder is read to the end and counts what could not be read.
+    // Left alone, the folder is read to the end. Its issues lead to its files.
     navigation.choose(2, "Big");
-    wait_for(|| library.summary.text() == "Big · 600 files · 600 could not be read");
+    wait_for(|| library.summary.text() == "Big · 600 files" && library.issues.count() == 600);
+    library.issues.widget.emit_clicked();
+    let (opened, list, show) = issues::opened();
+    let name = issues::rows(&list)[0][0].clone();
+    show.emit_clicked();
+    wait_for(|| !opened.is_visible());
+    assert_eq!(selected(library), [name]);
+    assert!(matches!(navigation.target(), Some(Target::Place(_))));
+    // They are gone with the folder.
+    navigation.choose(2, "Other");
+    wait_for(|| library.issues.count() == 0);
 }
 
 /// The title of a file as the index has it.
@@ -354,7 +364,7 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     wait_for(|| library.summary.text() == "Lib · 1 of 1 file selected");
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text() == "1 file");
+    wait_for(|| view.status.text().is_empty());
     assert!(!enabled(library, "refresh"), "not under an open editor");
     let title = CellId {
         record: RecordId(0),
@@ -424,8 +434,7 @@ fn add_and_show(library: &Library) {
     wait_for(|| library.state.borrow().roots.len() == 2);
     wait_for(|| matches!(navigation.target(), Some(Target::Folder { .. })));
     wait_for(|| library.summary.text() == "Other · 1 file");
-    wait_for(|| status(library) == "My Library: 2 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| settled(library, 2, 0));
     assert!(navigation.subfolders.is_active(), "the library's setting");
     let folders = navigation.below(&["My Library", "Folders"]);
     assert_eq!(folders, ["Lib", "Other"]);
@@ -479,7 +488,7 @@ fn gone(library: &Library, home: &Path) {
     }
 
     navigation.choose(2, "Gone");
-    wait_for(|| library.summary.text() == "Gone · 1 file · 1 could not be read");
+    wait_for(|| library.summary.text() == "Gone · 1 file" && library.issues.count() == 1);
     let menu = navigation.right_click(2, "Gone").expect("a menu opens");
     fs::remove_dir_all(home.join("Gone")).unwrap();
     wait_for(|| library.summary.text() == "Gone is no longer available · Home · 0 files");

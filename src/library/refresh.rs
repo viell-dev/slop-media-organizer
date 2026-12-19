@@ -34,8 +34,8 @@ pub struct Listing {
     pub present: Vec<FileId>,
     /// Number of files queued for reading.
     pub to_read: usize,
-    /// Number of scan and stat errors.
-    pub unlisted: usize,
+    /// Folders and entries that could not be listed, relative to the scanned folder.
+    pub unlisted: Vec<(PathBuf, io::Error)>,
 }
 
 /// Progress from a refresh.
@@ -52,7 +52,7 @@ pub enum Event {
         /// Folder that could not be scanned.
         root: RootId,
         /// Reason for the scan failure.
-        error: String,
+        error: io::Error,
     },
     /// All roots have been processed.
     Finished,
@@ -85,7 +85,7 @@ pub fn refresh(
             Err(error) => {
                 if !emit(Event::RootFailed {
                     root: root.id,
-                    error: error.to_string(),
+                    error,
                 }) {
                     return Ok(());
                 }
@@ -145,7 +145,7 @@ pub fn reread(
                     if let Err(error) = result
                         && !emit(Event::RootFailed {
                             root: root.id,
-                            error: error.to_string(),
+                            error,
                         })
                     {
                         return Ok(());
@@ -184,7 +184,7 @@ fn list_files(
         missing: Vec::new(),
         present: Vec::new(),
         to_read: 0,
-        unlisted: scan.errors.len(),
+        unlisted: Vec::new(),
     };
     let mut paths = Vec::new();
     let mut new_stamps = Vec::new();
@@ -194,9 +194,13 @@ fn list_files(
             return Ok(None);
         }
         let absolute = root.path.join(&path);
-        let stamp = Stamp::of(&absolute)
-            .inspect_err(|_| listing.unlisted += 1)
-            .ok();
+        let stamp = match Stamp::of(&absolute) {
+            Ok(stamp) => Some(stamp),
+            Err(error) => {
+                listing.unlisted.push((path.clone(), error));
+                None
+            }
+        };
         if let Some(file) = tracked.remove(&path) {
             if let Some(stamp) = stamp {
                 if file.missing {
@@ -225,6 +229,7 @@ fn list_files(
         }
     }
     listing.missing.sort_unstable();
+    listing.unlisted.extend(scan.errors);
     let updates: Vec<_> = listing
         .missing
         .iter()

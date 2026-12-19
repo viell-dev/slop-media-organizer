@@ -867,39 +867,10 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
         );
     }
     assert_eq!(problem("unlocked.flac"), None);
-    assert_eq!(problem("gone.flac"), Some((MISSING, MISSING_DETAIL)));
-    assert!(MISSING.contains("the last refresh did not find it"));
-
-    // The list of problem files has each of them with its folder, reason and full message.
-    let problems = Problems::new(&roots, &entries);
-    let rows: Vec<_> = (0..problems.records())
-        .map(|record| {
-            let text = |field| problems.text(RecordId(record), FieldId(field)).into_owned();
-            let entry = entries
-                .iter()
-                .find(|entry| entry.id == problems.file(RecordId(record)));
-            assert_eq!(text(0), entry.unwrap().path.to_str().unwrap());
-            assert_eq!(text(1), "Music");
-            let folder = problems.detail(RecordId(record), FieldId(1)).unwrap();
-            assert_eq!(folder, music.to_str().unwrap());
-            assert_eq!(problems.detail(RecordId(record), FieldId(0)), None);
-            let detail = problems.detail(RecordId(record), FieldId(2)).unwrap();
-            assert_eq!(entry.unwrap().problem(), Some((text(2).as_str(), &*detail)));
-            text(0)
-        })
-        .collect();
-    let expected: &[&str] = if denied {
-        &["cut.flac", "gone.flac", "locked.flac", "unknown.mp3"]
-    } else {
-        &["cut.flac", "gone.flac", "unknown.mp3"]
-    };
-    assert_eq!(rows, expected);
-    assert_eq!(
-        (0..3)
-            .map(|field| problems.title(FieldId(field)))
-            .collect::<Vec<_>>(),
-        ["File name", "Folder", "Reason"]
-    );
+    assert_eq!(problem("gone.flac"), None, "a missing file is no problem");
+    let gone = entries.iter().find(|entry| entry.missing).unwrap();
+    assert_eq!(gone.path, Path::new("gone.flac"));
+    assert_eq!(gone.note(), Some(MISSING));
 }
 
 #[test]
@@ -1145,7 +1116,7 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
     let events = run_refresh(&mut store, &roots);
     let listing = assert_listing(&events, root.id, 3);
     assert_eq!(listing.added.len(), 3);
-    assert_eq!(listing.unlisted, 0);
+    assert!(listing.unlisted.is_empty());
     assert!(listing.added.iter().all(|entry| {
         entry.stamp.is_none() && !entry.missing && entry.content == Content::Unread
     }));
@@ -1252,7 +1223,11 @@ fn refresh_preserves_last_reads_when_files_go_missing_or_scans_fail() {
     fs::set_permissions(&album, permissions).unwrap();
     if unreadable {
         let listing = assert_listing(&events, root.id, 0);
-        assert_eq!(listing.unlisted, 1);
+        let [(path, error)] = &listing.unlisted[..] else {
+            panic!("one folder could not be listed");
+        };
+        assert_eq!(path, Path::new("album"));
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
         assert_eq!(listing.missing, []);
         assert_eq!(store.entries().unwrap(), entries);
     }
@@ -1262,7 +1237,7 @@ fn refresh_preserves_last_reads_when_files_go_missing_or_scans_fail() {
     assert!(matches!(
         &events[..],
         [Event::RootFailed { root: failed, error }, Event::Finished]
-            if *failed == root.id && !error.is_empty()
+            if *failed == root.id && error.kind() == std::io::ErrorKind::NotFound
     ));
     assert_eq!(store.entries().unwrap(), entries);
 }
@@ -1548,8 +1523,6 @@ fn files_show_index_states_and_values() {
     assert_eq!(text(0, Column::Tag(Field::Artist)), "A; B\u{2400}C");
     assert_eq!(text(0, Column::Format), "FLAC");
     assert_eq!(text(0, Column::Bitrate), "999 kbps");
-    assert_eq!(text(0, Column::Status), "");
-    assert_eq!(text(1, Column::Status), "Not read yet");
     assert_eq!(
         text(3, Column::Format),
         "FLAC",
@@ -1572,7 +1545,8 @@ fn files_show_index_states_and_values() {
     let mut changed = entries[1].clone();
     changed.missing = true;
     assert!(files.replace(Rc::new(changed)));
-    assert_eq!(files.text(RecordId(1), field(Column::Status)), MISSING);
+    let name = field(Column::FileName);
+    assert_eq!(files.detail(RecordId(1), name).unwrap(), MISSING);
     assert!(!files.replace(Rc::new(entry(
         9,
         music.id,
@@ -1598,9 +1572,9 @@ fn files_show_index_states_and_values() {
     assert_eq!(files.path(RecordId(7)), Path::new("/new/a.flac"));
 }
 
-/// Status shows the short reason of a problem, and its detail is the full message.
+/// The detail of a file's name says why the file has no values, or old ones.
 #[test]
-fn status_details_the_full_message_behind_a_short_reason() {
+fn a_file_name_tells_what_is_wrong_with_the_file() {
     use crate::folder::Column;
 
     let music = Root {
@@ -1609,8 +1583,8 @@ fn status_details_the_full_message_behind_a_short_reason() {
         path: "/media/Music".into(),
     };
     let broken = Content::Unreadable {
-        reason: "Damaged".into(),
-        error: "Bad\0 frame".into(),
+        reason: "Bad\0 frame".into(),
+        error: "Everything".into(),
     };
     let entries = [
         entry(1, music.id, "01.flac", readable(Fields::new()), false),
@@ -1626,25 +1600,20 @@ fn status_details_the_full_message_behind_a_short_reason() {
         Custom::default(),
     );
     let field = |column| FieldId(COLUMNS.iter().position(|&c| c == column).unwrap());
-    let status = |record| {
-        let text = files.text(RecordId(record), field(Column::Status));
-        let detail = files.detail(RecordId(record), field(Column::Status));
-        (text.into_owned(), detail.map(std::borrow::Cow::into_owned))
+    let detail = |record, column| {
+        let detail = files.detail(RecordId(record), field(column));
+        detail.map(std::borrow::Cow::into_owned)
     };
-    assert_eq!(status(0), (String::new(), None));
-    assert_eq!(status(1), ("Not read yet".to_owned(), None));
-    assert_eq!(
-        status(2),
-        ("Damaged".to_owned(), Some("Bad\u{2400} frame".to_owned()))
-    );
+    for record in 0..2 {
+        assert_eq!(detail(record, Column::FileName), None);
+    }
+    let note = detail(2, Column::FileName);
+    assert_eq!(note.as_deref(), Some("Bad\u{2400} frame"));
+    assert_eq!(detail(2, Column::Folder), None);
     // A missing file says so, whatever its last read was.
     for record in 3..6 {
-        assert_eq!(
-            status(record),
-            (MISSING.to_owned(), Some(MISSING_DETAIL.to_owned()))
-        );
+        assert_eq!(detail(record, Column::FileName).as_deref(), Some(MISSING));
     }
-    assert_eq!(files.detail(RecordId(2), field(Column::FileName)), None);
 }
 
 #[test]

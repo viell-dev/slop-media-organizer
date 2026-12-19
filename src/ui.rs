@@ -5,6 +5,7 @@ mod column_settings;
 mod custom_tags;
 mod editor;
 mod form;
+mod issues;
 mod library;
 
 pub(crate) use canvas::MAX_ROWS;
@@ -14,7 +15,7 @@ use std::{path::PathBuf, rc::Rc};
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
 
-use self::{canvas::Canvas, editor::APP_NAME};
+use self::{canvas::Canvas, editor::APP_NAME, issues::IssuesButton};
 
 /// What the window shows when it opens.
 #[derive(Clone, Debug)]
@@ -27,11 +28,12 @@ pub(crate) enum Start {
     Synthetic(u32),
 }
 
-/// The grid, its toolbar, and the status line.
+/// The grid, its toolbar with the status line, and the button that lists issues.
 pub(crate) struct View {
     pub(crate) layout: gtk::Box,
     pub(crate) canvas: Canvas,
     pub(crate) status: gtk::Label,
+    issues: IssuesButton,
 }
 
 const APP_ID: &str = "io.github.viell_dev.SlopMediaOrganizer";
@@ -162,6 +164,7 @@ pub(crate) fn build(grid: Grid) -> View {
         .build();
     controls.append(&toggle);
 
+    let issues = IssuesButton::new();
     let status = gtk::Label::builder()
         .hexpand(true)
         .xalign(1.0)
@@ -169,6 +172,7 @@ pub(crate) fn build(grid: Grid) -> View {
         .margin_start(12)
         .build();
     controls.append(&status);
+    controls.append(&issues.widget);
 
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let workspace = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -189,6 +193,7 @@ pub(crate) fn build(grid: Grid) -> View {
         layout,
         canvas,
         status,
+        issues,
     }
 }
 

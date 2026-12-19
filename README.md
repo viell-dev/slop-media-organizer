@@ -56,28 +56,33 @@ immediately, reads new and changed files, tries again to read those it could not
 finds files that have gone missing. **Refresh** (F5) runs it again. Building the index
 never writes to audio files. Only **Save** in the tag editor does. The index holds every
 text value of a file's tag, so a [custom tag](#more-tags-and-custom-tags) shows its
-values as soon as you define it. The status line shows progress and totals. **Status**
-says _Not read yet_ before a file's first read, and gives a short reason for a file with
-a problem: _Missing: the last refresh did not find it_, or why the file could not be
-read, such as _Cannot access the file: permission denied_, _Not a recognized audio file_
-or _Damaged tags or audio data_. Rest the pointer on the reason for the full technical
-message. A missing file keeps its last known values and returns to normal when a refresh
-finds it again. When a library folder cannot be read, as with a disconnected drive, or a
-subfolder cannot be listed, its files stay as they were. Only **Remove Folder from
-Library…** in the menu at the top right removes entries: it forgets the files of the
-selected library folder and leaves them on disk.
+values as soon as you define it. The status line shows progress while there is work. A
+missing file keeps its last known values and returns to normal when a refresh finds it
+again. Until then, rest the pointer on its name to see that it is missing. When a
+library folder cannot be read, as with a disconnected drive, or a subfolder cannot be
+listed, its files stay as they were. Only **Remove Folder from Library…** in the menu at
+the top right removes entries: it forgets the files of the selected library folder and
+leaves them on disk.
 
-When files are missing or could not be read, the status line shows their counts as a
-link, such as _1 missing · 2 could not be read_. Click it, reach it with Tab and press
-Enter or Space, or choose **Problem Files…** in the menu at the top right. The
-**Problem Files** window lists each of these files with its folder and short reason.
-Rest the pointer on a reason for the full message, or on a folder for its full path.
-Select files as in the library and choose **Show in Library**, or press Enter in the
-list: the window closes and the library selects those files and scrolls to the first,
-so that you can inspect them or open them in the tag editor. If the folder in view does
-not list them all, the library shows the whole library of the first file instead.
-**Close** or Escape closes the window and leaves the library as it was. The list shows
-the files as they were when it opened, and at most the first 1,000,000 of them.
+The button with a warning sign in the bottom right corner lights up when something went
+wrong and shows the number of issues. Click it, or reach it with Tab and press Enter or
+Space, to list them in the **Issues** window. Each has the name of the file or folder,
+the folder it is in and a short reason:
+
+- A file could not be read, such as _Cannot access the file: permission denied_, _Not a
+  recognized audio file_ or _Damaged tags or audio data_.
+- A library folder could not be read, or a file or folder in one could not be listed.
+- The library index could not be opened or updated.
+
+While a folder under **This PC** is chosen, its issues are listed too. Rest the pointer
+on a reason for the full message, or on a folder for its full path. Select issues as you
+select files in the library and choose **Show in List**, or press Enter: the window
+closes and the list behind it selects their files and scrolls to the first, so that you
+can inspect them or open them in the tag editor. If the list in view does not have them
+all, the whole library of the first file is shown instead. **Close** or Escape closes the
+window and leaves the library as it was. The window shows the issues there were when it
+opened, and at most the first 1,000,000 of them. An issue goes away once a refresh finds
+it settled.
 
 The navigation pane lists the libraries, then **This PC**, described below. Choose a
 library to list every file in it. The rows under a library lead to parts of it:
@@ -113,8 +118,8 @@ on to the files found and selects the first one. The search holds while you choo
 another row, also under **This PC**, and the summary says how many of the files are
 found. Escape or the clear button ends it and keeps the selected files
 selected. A file that you edit under a search stays in the list until you change the
-search or choose something else, even when its new tags no longer match. Showing a
-problem file in the library or adding a folder ends a search that would hide it.
+search or choose something else, even when its new tags no longer match. Adding a folder
+or showing a file from the **Issues** window ends a search that would hide it.
 
 **This PC**, the last row of the navigation pane, reaches folders outside the library.
 Expand it for **Home**, **File System** and each mounted drive that has a local path,
@@ -129,15 +134,13 @@ PC**, and refreshing the library leaves its rows as they are. A row whose folder
 its permissions or other properties on disk may collapse.
 
 Choose a folder under **This PC** to list its audio files at once, with the tags filled
-in as they are read. Nothing is added to the index, and the status line keeps the
-totals of the library. The columns, sorting, selection and custom tags are the
-library's. **Include Subfolders** has a second setting for **This PC**, which starts
+in as they are read. Nothing is added to the index. The columns, sorting, selection and
+custom tags are the library's. **Include Subfolders** has a second setting for **This PC**, which starts
 off, so that choosing a drive does not search all of it. Changing it keeps the selected
 files that are still listed. With it on, links to folders inside the chosen folder are
 not followed, and a listing of **File System** passes by `/proc`, `/sys` and `/dev`.
 Choosing another item ends a listing, also while it is still looking for files. The
-summary above the list counts the files and shows the progress, how many files could not
-be read and how many folders and entries could not be listed. A folder that cannot be
+summary above the list counts the files and shows the progress. A folder that cannot be
 read, such as one without permission, gives the reason there instead. When the chosen
 folder is deleted or its drive unmounted, the folder above it is chosen and the summary
 says that it is no longer available. A folder with more than 1,000,000 files lists none,
@@ -149,8 +152,7 @@ the same editor. When it closes, the list reads the edited files again and keeps
 selection. Edited files that are also in a library are read into the index as well, if
 their path is the one the library has. A file reached another way, such as through a
 link to its folder, is updated by the library's next refresh. **Remove Folder from
-Library…** is unavailable there, and **Add Folder…** and **Problem Files…** work as
-elsewhere. Right-click a folder under **This PC**, or select it and press the Menu key
+Library…** is unavailable there, and **Add Folder…** works as elsewhere. Right-click a folder under **This PC**, or select it and press the Menu key
 or Shift+F10, for **Add to Library**: it adds the folder to the library that was
 selected last and shows it there. For a folder that a library already has, the command
 reads **Show in Library**. Right-clicking a folder selects it first. File operations and
@@ -182,8 +184,11 @@ into place, and discarded edits never reach the index.
 ### The tag editor
 
 The editor lists the files it was opened on. Their tags and file properties fill in as
-background threads read the files. The status line shows progress, and the **Status**
-column says why a file failed. Tag cells become editable once their file has loaded.
+background threads read the files. The status line shows progress. Tag cells become
+editable once their file has loaded. As in the library, the button in the bottom right
+corner lights up when there are issues: files that could not be read or saved, and files
+that a bulk edit skipped. Click it to list them with their reasons, and choose **Show in
+List** there to select the rows of their files.
 File names, folders and file properties are read-only, and so are tag values containing
 NUL characters, which are shown as `␀`. Italic headings mark read-only columns. Hover
 over a heading or open **Manage Columns** to see its full name and read-only status.
@@ -385,9 +390,9 @@ and totals lose leading zeros when all digits. Unmatched rows and read-only cell
 stay unchanged.
 
 Check the preview in the grid, use Ctrl+Z to undo the whole conversion or choose
-**Save** to write it. The status line counts changed cells and skipped rows.
-**Status** explains each skip until you edit that row, undo or redo a change to it,
-or run another conversion.
+**Save** to write it. The status line counts changed cells and skipped files. The
+**Issues** window has the reason for each skip until you edit that row, undo or redo a
+change to it, or run another conversion.
 
 Use `%%` for a percent sign and include at least one of `%title%`, `%artist%`,
 `%album%`, `%albumartist%`, `%track%`, `%tracktotal%`, `%disc%`, `%disctotal%`,
@@ -412,9 +417,9 @@ in the forms it takes the date.
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Once all writes succeed, the editor closes and the library rereads the files,
-keeping them selected. If a write fails, the editor stays open and **Status** explains
-the failure. Correct the failed edits and save again. Editing the row clears the
-previous failed-save message.
+keeping them selected. If a write fails, the editor stays open and its **Issues** window
+has the reason for each file. Correct the failed edits and save again. Editing the row
+clears the issue.
 
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.

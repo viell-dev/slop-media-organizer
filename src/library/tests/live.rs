@@ -2,7 +2,7 @@
 
 use std::{
     ffi::OsStr,
-    fs,
+    fs, io,
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -29,8 +29,11 @@ fn list(folder: &Path, subfolders: bool, top: &Path) -> Vec<LiveEvent> {
     events
 }
 
-/// The files of a finished listing, each with what was read, in listing order.
-fn listed(events: Vec<LiveEvent>) -> (Vec<(PathBuf, Content)>, usize) {
+type Unlisted = Vec<(PathBuf, io::Error)>;
+
+/// The files of a finished listing, each with what was read, in listing order, and what could
+/// not be listed.
+fn listed(events: Vec<LiveEvent>) -> (Vec<(PathBuf, Content)>, Unlisted) {
     let mut events = events.into_iter();
     let Some(LiveEvent::Found { files, unlisted }) = events.next() else {
         panic!("a listing starts with the files found");
@@ -72,7 +75,7 @@ fn a_folder_is_listed_and_read_without_a_store() {
 
     let (files, unlisted) = listed(list(&music, false, Path::new("/")));
     assert_eq!(names(&files), [Path::new("broken.mp3"), Path::new(raw)]);
-    assert_eq!(unlisted, 0);
+    assert!(unlisted.is_empty());
     assert!(matches!(
         &files[0].1,
         Content::Unreadable { reason, .. } if &**reason == "Not a recognized audio file"
@@ -97,7 +100,8 @@ fn a_folder_is_listed_and_read_without_a_store() {
     fs::create_dir(&empty).unwrap();
     assert!(matches!(
         &list(&empty, true, Path::new("/"))[..],
-        [LiveEvent::Found { files, unlisted: 0 }, LiveEvent::Finished] if files.is_empty()
+        [LiveEvent::Found { files, unlisted }, LiveEvent::Finished]
+            if files.is_empty() && unlisted.is_empty()
     ));
 }
 
@@ -132,7 +136,10 @@ fn folders_that_cannot_be_read_are_reported() {
         ));
         let (files, unlisted) = listed(above);
         assert_eq!(names(&files), [Path::new("a.flac")]);
-        assert_eq!(unlisted, 1, "the subfolder is counted and the rest listed");
+        let [(path, _)] = &unlisted[..] else {
+            panic!("one subfolder could not be listed");
+        };
+        assert_eq!(path, Path::new("Locked"));
     }
 }
 

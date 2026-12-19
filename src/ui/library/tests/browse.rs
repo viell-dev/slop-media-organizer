@@ -161,7 +161,7 @@ fn edited_files(library: &std::rc::Rc<Library>) {
     wait_for(|| library.summary.text() == "Post · 1 of 1 file selected");
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    wait_for(|| view.status.text() == "1 file");
+    wait_for(|| view.status.text().is_empty());
     let artist = CellId {
         record: RecordId(0),
         field: field(Column::Tag(Field::Artist)),

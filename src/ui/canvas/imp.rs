@@ -106,7 +106,7 @@ impl ObjectSubclass for Canvas {
         for key in [Key::F2, Key::Return, Key::KP_Enter] {
             class.add_binding_action(key, Mod::empty(), "grid.edit");
         }
-        style::install_editor_css();
+        style::install_css();
     }
 }
 

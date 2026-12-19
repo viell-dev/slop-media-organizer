@@ -1,4 +1,5 @@
 use super::{Custom, Field};
+use crate::issues::access_reason;
 use lofty::error::{FileEncodingError, FileParseError, UnknownFormatError};
 use std::{error::Error as StdError, fmt, io};
 
@@ -89,11 +90,7 @@ impl Error {
                 };
                 match error.kind() {
                     io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData => DAMAGED.to_owned(),
-                    io::ErrorKind::PermissionDenied => {
-                        "Cannot access the file: permission denied".to_owned()
-                    }
-                    io::ErrorKind::NotFound => "Cannot access the file: not found".to_owned(),
-                    _ => format!("Cannot access the file: {error}"),
+                    _ => format!("Cannot access the file: {}", access_reason(error)),
                 }
             }
             Self::Unreadable(_) if causes.any(<dyn StdError>::is::<UnknownFormatError>) => {

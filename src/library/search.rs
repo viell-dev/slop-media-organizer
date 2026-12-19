@@ -8,8 +8,8 @@ use std::{
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::{Content, Entry, FileId, Root, view::folder_text};
-use crate::tags::Custom;
+use super::{Content, Entry, FileId, Root};
+use crate::{folder::folder_text, tags::Custom};
 
 /// The words of a search. A file matches when it has each of them somewhere in its name, its
 /// folder or a tag field, in any order.
@@ -91,7 +91,7 @@ impl Texts {
 /// per line. No word has a line break, so none matches across two of them.
 fn searched(entry: &Entry, root: &Path, custom: &Custom) -> Box<str> {
     let mut text = String::new();
-    fold(&folder_text(root, entry), &mut text);
+    fold(&folder_text(root, &entry.path), &mut text);
     if let Some(name) = entry.path.file_name() {
         text.push('\n');
         fold(&name.to_string_lossy(), &mut text);
