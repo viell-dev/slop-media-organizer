@@ -19,11 +19,12 @@ use super::*;
 use crate::{
     folder::COLUMNS,
     grid::{FieldId, RecordId, Source},
-    tags::{self, Custom, CustomId, CustomTag, Draft, Field, Location, TagKind},
+    tags::{self, Custom, CustomId, CustomTag, Field, Location, TagKind},
 };
 use std::rc::Rc;
 
 mod browse;
+mod definitions;
 mod live;
 mod search;
 
@@ -800,7 +801,7 @@ fn deleting_a_library_takes_its_folders_and_files_along() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
-    store.add_custom_tag(&Draft::named("Occasion")).unwrap();
+    definitions::define(&mut store, "Occasion");
     let second = store.add_library("Audiobooks").unwrap();
     for (library, path) in [(MY_LIBRARY, "/media/Music"), (second.id, "/media/Books")] {
         let root = store.add_root(library, Path::new(path)).unwrap();
@@ -902,212 +903,6 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
         .unwrap();
     assert_eq!(gone.path, Path::new("gone.flac"));
     assert_eq!(gone.note(), Some(MISSING));
-}
-
-#[test]
-fn custom_tags_are_checked_stored_and_keep_their_identity() {
-    let dir = tempdir().unwrap();
-    let db = dir.path().join("library.db");
-    let mut store = Store::open(&db).unwrap();
-    assert!(store.custom_tags().unwrap().is_empty());
-
-    let rating = store.add_custom_tag(&Draft::named("My Rating")).unwrap();
-    assert_eq!(rating.name, "My Rating");
-    assert_eq!(rating.location(Location::Id3), Some("TXXX:My Rating"));
-    assert_eq!(rating.location(Location::Vorbis), Some("MY RATING"));
-    assert_eq!(rating.location(Location::Riff), None);
-    let mood = store.add_custom_tag(&Draft::named("Occasion")).unwrap();
-    assert_ne!(mood.id, rating.id);
-
-    // Another connection sees the definitions, and its own are checked against them.
-    let mut other = Store::open(&db).unwrap();
-    assert_eq!(
-        other.custom_tags().unwrap().iter().collect::<Vec<_>>(),
-        [&rating, &mood]
-    );
-    for draft in [
-        Draft::named("my rating"),
-        Draft::named("Title"),
-        Draft {
-            name: "Stars".into(),
-            locations: [
-                String::new(),
-                "MY RATING".into(),
-                String::new(),
-                String::new(),
-                String::new(),
-            ],
-        },
-        Draft {
-            name: "Stars".into(),
-            locations: [
-                String::new(),
-                "ARTIST".into(),
-                String::new(),
-                String::new(),
-                String::new(),
-            ],
-        },
-        Draft {
-            name: "Stars".into(),
-            locations: Default::default(),
-        },
-    ] {
-        assert!(
-            matches!(
-                other.add_custom_tag(&draft),
-                Err(Error::InvalidCustomTag(_))
-            ),
-            "{draft:?} was accepted"
-        );
-    }
-    assert_eq!(other.custom_tags().unwrap().len(), 2);
-
-    // A rename keeps the identity, and with it the column key.
-    let mut draft = rating.draft();
-    draft.name = "Stars".into();
-    draft.locations[Location::Riff as usize] = "irtg".into();
-    let renamed = other.update_custom_tag(rating.id, &draft).unwrap();
-    assert_eq!(renamed.id, rating.id);
-    assert_eq!(renamed.location(Location::Riff), Some("IRTG"));
-    assert_eq!(
-        Field::Custom(renamed.id).key(),
-        Field::Custom(rating.id).key()
-    );
-    assert_eq!(store.custom_tags().unwrap().get(rating.id), Some(&renamed));
-
-    store.remove_custom_tag(mood.id).unwrap();
-    assert!(matches!(
-        other.update_custom_tag(mood.id, &mood.draft()),
-        Err(Error::UnknownCustomTag)
-    ));
-    // The freed name and locations can be used again, under a new identity.
-    let again = other.add_custom_tag(&Draft::named("Occasion")).unwrap();
-    assert!(again.id > mood.id);
-    drop((store, other));
-    assert_eq!(
-        Store::open(&db)
-            .unwrap()
-            .custom_tags()
-            .unwrap()
-            .iter()
-            .collect::<Vec<_>>(),
-        [&renamed, &again]
-    );
-}
-
-#[test]
-fn a_custom_tag_gives_up_a_key_that_a_standard_field_took_over() {
-    let dir = tempdir().unwrap();
-    let db = dir.path().join("library.db");
-    let mut store = Store::open(&db).unwrap();
-    let tag = store.add_custom_tag(&Draft::named("Imprint")).unwrap();
-    // What builds accepted before there was a field for the release date.
-    Connection::open(&db)
-        .unwrap()
-        .execute(
-            "UPDATE custom_tags SET vorbis = 'RELEASEDATE', ape = 'RELEASEDATE',
-                id3 = 'TXXX:ReleaseDate', mp4 = '----:com.apple.iTunes:ReleaseDate'",
-            [],
-        )
-        .unwrap();
-    let custom = store.custom_tags().unwrap();
-    let tag = custom.get(tag.id).unwrap();
-    assert_eq!(tag.location(Location::Vorbis), None);
-    assert_eq!(tag.location(Location::Ape), None);
-    // The field is not read from these, which differ in case.
-    assert_eq!(tag.location(Location::Id3), Some("TXXX:ReleaseDate"));
-    let mp4 = "----:com.apple.iTunes:ReleaseDate";
-    assert_eq!(tag.location(Location::Mp4), Some(mp4));
-}
-
-#[test]
-fn a_custom_tag_shows_indexed_values_without_another_read() {
-    let dir = tempdir().unwrap();
-    let music = dir.path().join("Music");
-    fs::create_dir(&music).unwrap();
-    let flac = music.join("tone.flac");
-    let mp3 = music.join("tone.mp3");
-    fixture("tone.flac", &flac);
-    fixture("tone.mp3", &mp3);
-    // Written while a definition existed, as by another program.
-    let writing: Custom = [CustomTag {
-        id: CustomId(1),
-        name: "Written".into(),
-        locations: [
-            Some("TXXX:Occasion".into()),
-            Some("OCCASION".into()),
-            None,
-            None,
-            None,
-        ],
-    }]
-    .into_iter()
-    .collect();
-    let value = Fields::from([(Field::Custom(CustomId(1)), vec!["Party".into()])]);
-    tags::write(&flac, &value, &writing).unwrap();
-    tags::write(&mp3, &value, &writing).unwrap();
-
-    let mut store = Store::open(&dir.path().join("library.db")).unwrap();
-    let root = store.add_root(MY_LIBRARY, &music).unwrap();
-    let roots = [root];
-    run_refresh(&mut store);
-    let entries = store.entries().unwrap();
-    let mut files = Files::new(
-        &roots,
-        entries.iter().cloned().map(Rc::new),
-        store.custom_tags().unwrap(),
-    );
-    assert_eq!(files.fields(), COLUMNS.len());
-
-    // Defining the tag after the read shows the values the index already holds.
-    let occasion = store.add_custom_tag(&Draft::named("Occasion")).unwrap();
-    let mapping = files.set_custom(&store.custom_tags().unwrap());
-    assert_eq!(mapping.len(), COLUMNS.len());
-    assert!(
-        mapping
-            .iter()
-            .enumerate()
-            .all(|(from, &to)| to == Some(FieldId(from)))
-    );
-    let field = FieldId(COLUMNS.len());
-    assert_eq!(files.fields(), COLUMNS.len() + 1);
-    assert_eq!(files.title(field), "Occasion");
-    assert_eq!(
-        files.field_key(field).unwrap(),
-        format!("custom-{}", occasion.id.0)
-    );
-    assert!(files.shown_by_default(field));
-    for record in [0, 1] {
-        assert_eq!(files.text(RecordId(record), field), "Party");
-    }
-
-    // Changing where it is stored follows at once too, and the key stays.
-    let mut draft = occasion.draft();
-    draft.name = "Event".into();
-    draft.locations[Location::Vorbis as usize] = "EVENT".into();
-    store.update_custom_tag(occasion.id, &draft).unwrap();
-    let kept = files.set_custom(&store.custom_tags().unwrap());
-    assert_eq!(kept.last(), Some(&Some(field)), "the column stays in place");
-    assert_eq!(files.title(field), "Event");
-    assert_eq!(
-        files.field_key(field).unwrap(),
-        format!("custom-{}", occasion.id.0)
-    );
-    let texts: Vec<_> = [0, 1]
-        .map(|record| files.text(RecordId(record), field).into_owned())
-        .into();
-    assert_eq!(texts, ["", "Party"], "only the MP3 file still has the item");
-
-    // Removing it removes the column and leaves the files alone.
-    store.remove_custom_tag(occasion.id).unwrap();
-    let mapping = files.set_custom(&store.custom_tags().unwrap());
-    assert_eq!(mapping.last(), Some(&None));
-    assert_eq!(files.fields(), COLUMNS.len());
-    assert_eq!(
-        tags::read(&flac, &writing).unwrap().fields[&Field::Custom(CustomId(1))],
-        ["Party"]
-    );
 }
 
 fn fixture(name: &str, path: &Path) {

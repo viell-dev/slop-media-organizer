@@ -8,7 +8,7 @@ use std::{
 use gtk::{glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid},
-    tags::{Custom, CustomId, Field},
+    tags::{Custom, Field},
 };
 
 use crate::ui::{column_settings::Layout, custom_tags::CustomTags};
@@ -18,9 +18,9 @@ use super::{
     bulk::{MenuCommand, command},
 };
 
-/// The field of a custom tag in a grid whose fields have keys.
-pub(super) fn custom_field(grid: &Grid, id: CustomId) -> Option<FieldId> {
-    let key = Field::Custom(id).key();
+/// The field of the grid that shows a tag, if its fields have keys.
+pub(super) fn tag_field(grid: &Grid, field: Field) -> Option<FieldId> {
+    let key = field.key();
     (0..grid.fields())
         .map(FieldId)
         .find(|&field| grid.field_key(field).as_deref() == Some(&*key))
@@ -114,8 +114,8 @@ impl Canvas {
                 // previous ones must not be saved or redone over them. The tags refuse such
                 // a change while edits are pending, so only history is left to drop, unless
                 // another instance of the program made the change.
-                for id in previous.rekeyed(custom) {
-                    if let Some(field) = custom_field(grid, id) {
+                for field in previous.rekeyed(custom) {
+                    if let Some(field) = tag_field(grid, field) {
                         grid.forget_field(field);
                     }
                 }
@@ -126,12 +126,12 @@ impl Canvas {
         follow(&tags.current());
         tags.connect(follow);
         let canvas = self.obj().downgrade();
-        tags.guard_edits(move |id| {
+        tags.guard_edits(move |field| {
             let canvas = canvas.upgrade()?;
             // Text still in an editor would be committed as the columns change.
             canvas.imp().finish_edit(true);
             let grid = canvas.imp().grid().borrow();
-            let field = custom_field(&grid, id);
+            let field = tag_field(&grid, field);
             Some(grid.changes().any(|(cell, _)| Some(cell.field) == field))
         });
     }

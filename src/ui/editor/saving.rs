@@ -88,7 +88,7 @@ impl Editor {
             for (cell, text) in grid.changes() {
                 if let Column::Tag(field) = records.columns().get(cell.field) {
                     let tag = records.metadata(cell.record).expect("editable record").tag;
-                    let values = cell_values(tag, field, text);
+                    let values = cell_values(tag, field, text, records.columns().custom());
                     rows.entry(cell.record).or_default().insert(field, values);
                 }
             }

@@ -176,10 +176,15 @@ pub const SEPARATOR: &str = "; ";
 
 /// Interpret an edited cell according to the selected native tag's cardinality.
 #[must_use]
-pub fn cell_values(tag: crate::tags::TagKind, field: Field, text: &str) -> Vec<String> {
+pub fn cell_values(
+    tag: crate::tags::TagKind,
+    field: Field,
+    text: &str,
+    custom: &Custom,
+) -> Vec<String> {
     if text.is_empty() {
         Vec::new()
-    } else if tag.multiple(field) {
+    } else if tag.multiple(field, custom) {
         text.split(SEPARATOR).map(str::to_owned).collect()
     } else {
         vec![text.to_owned()]
@@ -452,13 +457,14 @@ impl Source for Records {
             return None;
         };
         let tag = self.metadata(cell.record)?.tag;
+        let custom = self.columns.custom();
         if text.is_empty() {
             None
-        } else if tag.multiple(field) {
+        } else if tag.multiple(field, custom) {
             text.split(SEPARATOR)
-                .find_map(|value| tag.value_error(field, value))
+                .find_map(|value| tag.value_error(field, value, custom))
         } else {
-            tag.value_error(field, text)
+            tag.value_error(field, text, custom)
         }
     }
 
@@ -589,11 +595,12 @@ fn cell_values_follow_the_selected_tag() {
         Field::{Artist, Comment, Title, TrackNumber},
         TagKind::*,
     };
+    let custom = Custom::default();
     let mut data = crate::tags::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/tone.flac")
             .as_path(),
-        &Custom::default(),
+        &custom,
     )
     .unwrap();
     for (tag, field, multiple) in [
@@ -610,7 +617,7 @@ fn cell_values_follow_the_selected_tag() {
         (Mp4, TrackNumber, false),
     ] {
         data.tag = tag;
-        let values = cell_values(tag, field, "A; B");
+        let values = cell_values(tag, field, "A; B", &custom);
         if multiple {
             assert_eq!(values, ["A", "B"]);
         } else {
@@ -618,7 +625,7 @@ fn cell_values_follow_the_selected_tag() {
         }
         data.fields.insert(field, values);
         assert_eq!(metadata_text(Column::Tag(field), &data), "A; B");
-        assert_eq!(cell_values(tag, field, ""), Vec::<String>::new());
+        assert_eq!(cell_values(tag, field, "", &custom), Vec::<String>::new());
     }
-    assert_eq!(cell_values(Vorbis, Artist, "A; "), ["A", ""]);
+    assert_eq!(cell_values(Vorbis, Artist, "A; ", &custom), ["A", ""]);
 }

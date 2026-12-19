@@ -16,13 +16,15 @@ use rustix::{
 };
 use tempfile::NamedTempFile;
 
-use super::{Custom, Error, Fields, Metadata, Opened, TagKind, open};
+use super::{Custom, Error, Fields, Metadata, Opened, Stored, TagKind, open, written};
 
 /// One file's edits and the selected tag as seen by the editor.
 #[derive(Debug)]
 pub struct Change {
     tag: TagKind,
     original: Fields,
+    /// What the keys of the edited fields held, of which the original fields show only one.
+    replaced: Vec<Vec<Stored>>,
     edits: Fields,
     /// The custom tags the original values were read with and the edits are written with.
     custom: Custom,
@@ -88,6 +90,14 @@ fn permissions(source: &File, copy: &File, stat: &fs::Metadata) -> io::Result<()
     copy.set_permissions(stat.permissions())
 }
 
+/// What a file holds under each key of the edited fields.
+fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
+    let fields = edits.keys();
+    fields
+        .map(|&field| super::stored(data.tag, &data.items, field, &data.custom))
+        .collect()
+}
+
 impl Change {
     /// Capture the baseline so an intervening tag change cannot be silently overwritten.
     #[must_use]
@@ -95,6 +105,7 @@ impl Change {
         Self {
             tag: data.tag,
             original: data.fields.clone(),
+            replaced: stored(data, &edits),
             edits,
             custom: data.custom.clone(),
             file_id: data.file_id,
@@ -122,6 +133,21 @@ impl Change {
     pub fn save(&self, path: &Path) -> Result<Metadata, Error> {
         self.replace(path, |path, opened, edits| {
             opened.save(path, edits, &self.custom)
+        })
+    }
+
+    /// Whether every key that an edit writes holds the new value. The fields show the first key
+    /// with a value, so they cannot tell that another one was missed.
+    fn reached(&self, before: &Metadata, after: &Metadata) -> bool {
+        self.edits.iter().all(|(&field, values)| {
+            // A number and its total can share an item, which holds more than the value.
+            if before.tag.combines(field) {
+                return true;
+            }
+            let keys = written(before.tag, &before.items, field, values, &self.custom);
+            let stored = super::stored(after.tag, &after.items, field, &self.custom);
+            let mut reached = stored.iter().filter(|s| keys.contains(&s.key.as_str()));
+            reached.all(|stored| stored.values == *values)
         })
     }
 
@@ -156,11 +182,14 @@ impl Change {
         copy_contents(&source, copy.as_file_mut(), stat.len())?;
         let opened = open(copy.path(), true)?;
         let before = opened.metadata(&self.custom);
-        if before.fields != self.original || before.tag != self.tag {
+        if before.fields != self.original
+            || before.tag != self.tag
+            || stored(&before, &self.edits) != self.replaced
+        {
             return Err(Error::TagsChanged);
         }
 
-        let mut expected = before.fields;
+        let mut expected = before.fields.clone();
         for (&field, values) in &self.edits {
             if values.is_empty() {
                 expected.remove(&field);
@@ -170,7 +199,10 @@ impl Change {
         }
         writer(copy.path(), opened, &self.edits)?;
         let after = open(copy.path(), true)?.metadata(&self.custom);
-        if after.format != before.format || after.fields != expected {
+        if after.format != before.format
+            || after.fields != expected
+            || !self.reached(&before, &after)
+        {
             return Err(Error::Verification);
         }
 
@@ -293,6 +325,43 @@ mod tests {
         let original = fs::read(&path)?;
         assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
         assert_eq!(fs::read(&path)?, original);
+        Ok(())
+    }
+
+    /// The fields show only the first key with a value, so a save looks at the others itself.
+    #[test]
+    fn a_save_checks_every_key_it_writes() -> Result<(), Failure> {
+        use crate::tags::{Field::CatalogNumber, Location};
+
+        let chosen = |keys: &[&str]| {
+            let mut custom = Custom::default();
+            let keys = keys.iter().map(|&key| key.to_owned()).collect();
+            custom.choose(CatalogNumber, Location::Vorbis, Some(keys));
+            custom
+        };
+        let edit = |text: &str| Fields::from([(CatalogNumber, vec![text.to_owned()])]);
+        let custom = chosen(&["CATALOGNUMBER", "LABELNO"]);
+        let (_dir, path) = fixture("flac").unwrap();
+        crate::tags::write(&path, &edit("One"), &custom)?;
+        let change = Change::new(&crate::tags::read(&path, &custom)?, edit("New"));
+
+        let original = fs::read(&path)?;
+        let missed = change.replace(&path, |copy, _, edits| {
+            crate::tags::write(copy, edits, &chosen(&["CATALOGNUMBER"]))
+        });
+        assert!(matches!(missed, Err(Error::Verification)));
+        assert_eq!(fs::read(&path)?, original);
+
+        // Another program changes the key that is not shown.
+        crate::tags::write(&path, &edit("Two"), &chosen(&["LABELNO"]))?;
+        let external = fs::read(&path)?;
+        let data = crate::tags::read(&path, &custom)?;
+        assert_eq!(data.fields[&CatalogNumber], ["One"]);
+        assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
+        assert_eq!(fs::read(&path)?, external);
+
+        let saved = Change::new(&data, edit("New")).save(&path)?;
+        assert_eq!(saved.items.get("LABELNO"), ["New"]);
         Ok(())
     }
 

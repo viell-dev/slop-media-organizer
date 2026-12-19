@@ -294,11 +294,7 @@ mod tests {
     use super::*;
 
     fn custom(ids: &[u32]) -> Custom {
-        let tag = |id: &u32| CustomTag {
-            id: CustomId(*id),
-            name: format!("Tag {id}"),
-            locations: Default::default(),
-        };
+        let tag = |id: &u32| CustomTag::named(CustomId(*id), &format!("Tag {id}"));
         ids.iter().map(tag).collect()
     }
 

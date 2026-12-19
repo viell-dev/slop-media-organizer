@@ -9,7 +9,7 @@ use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, Position, Select},
     library::{Entry, FileId, Files, Query, Targets},
-    tags::{Custom, Field},
+    tags::Custom,
 };
 
 use super::Library;
@@ -77,7 +77,7 @@ impl Library {
             // Files can have values for a tag before it is defined, and after it is gone.
             let old = known.replace(custom.clone());
             let targets = library.targets(custom);
-            let searched = |tag| targets.fields.contains(&Field::Custom(tag));
+            let searched = |field| targets.fields.contains(&field);
             if library.targets(&old) != targets || old.rekeyed(custom).any(searched) {
                 library.follow_targets();
             }
