@@ -16,12 +16,13 @@
 //! [`fields`] can derive the values again for other custom tags without the file.
 
 mod custom;
-pub mod date;
+mod date;
 mod error;
 mod items;
 mod kept;
 pub mod save;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
+pub use date::DatePart;
 pub use error::Error;
 pub use items::Items;
 pub(crate) use items::Packer;
@@ -107,6 +108,8 @@ pub enum Field {
     OriginalDate,
     /// Date of this release, where it is kept apart from the date.
     ReleaseDate,
+    /// Date of the recording, where it is kept apart from the date.
+    RecordingDate,
     /// Conductor.
     Conductor,
     /// Writers of the lyrics.
@@ -143,7 +146,7 @@ pub enum Field {
 
 impl Field {
     /// Every standard field. Custom tags come from their definitions.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Title,
         Self::Artist,
         Self::Album,
@@ -165,6 +168,7 @@ impl Field {
         Self::OriginalAlbum,
         Self::OriginalDate,
         Self::ReleaseDate,
+        Self::RecordingDate,
         Self::Conductor,
         Self::Lyricist,
         Self::Remixer,
@@ -208,6 +212,7 @@ impl Field {
             Self::OriginalAlbum => "original-album",
             Self::OriginalDate => "original-date",
             Self::ReleaseDate => "release-date",
+            Self::RecordingDate => "recording-date",
             Self::Conductor => "conductor",
             Self::Lyricist => "lyricist",
             Self::Remixer => "remixer",
@@ -268,6 +273,7 @@ impl Field {
             Self::OriginalAlbum => "Original album",
             Self::OriginalDate => "Original date",
             Self::ReleaseDate => "Release date",
+            Self::RecordingDate => "Recording date",
             Self::Conductor => "Conductor",
             Self::Lyricist => "Lyricist",
             Self::Remixer => "Remixer",
@@ -285,6 +291,15 @@ impl Field {
             Self::EncodedBy => "Encoded by",
             Self::Custom(_) => "Custom tag",
         }
+    }
+
+    /// Whether the field holds a date.
+    #[must_use]
+    pub const fn is_date(self) -> bool {
+        matches!(
+            self,
+            Self::Date | Self::OriginalDate | Self::ReleaseDate | Self::RecordingDate
+        )
     }
 
     /// Whether the field's column is shown until the user chooses otherwise. The fields added

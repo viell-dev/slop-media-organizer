@@ -17,9 +17,9 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::{
-    folder::COLUMNS,
+    folder::{COLUMNS, Column},
     grid::{FieldId, RecordId, Source},
-    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Kept, Location, TagKind},
+    tags::{self, Custom, CustomId, CustomTag, DatePart, Field, Fields, Kept, Location, TagKind},
 };
 use std::rc::Rc;
 
@@ -374,6 +374,7 @@ fn field_keys_round_trip_and_match_column_settings() {
         "original-album",
         "original-date",
         "release-date",
+        "recording-date",
         "conductor",
         "lyricist",
         "remixer",
@@ -393,9 +394,17 @@ fn field_keys_round_trip_and_match_column_settings() {
     for (field, key) in Field::ALL.into_iter().zip(keys) {
         assert_eq!(field.key(), key);
         assert_eq!(Field::from_key(key), Some(field));
-        assert_eq!(crate::folder::Column::Tag(field).key(), key);
+        assert_eq!(Column::Tag(field).key(), key);
     }
     assert_eq!(Field::from_key("unknown"), None);
+    for (date, part, key) in [
+        (Field::Date, DatePart::Month, "month"),
+        (Field::RecordingDate, DatePart::Day, "recording-date-day"),
+    ] {
+        assert_eq!(Column::DatePart(date, part).key(), key);
+    }
+    let keys: HashSet<_> = COLUMNS.iter().map(|column| column.key()).collect();
+    assert_eq!(keys.len(), COLUMNS.len());
 }
 
 /// The schema of the first index version, which stored field values.
@@ -1502,8 +1511,6 @@ fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> 
 
 #[test]
 fn files_show_index_states_and_values() {
-    use crate::folder::Column;
-
     let music = Root {
         id: RootId(1),
         library: MY_LIBRARY,
@@ -1602,8 +1609,6 @@ fn files_show_index_states_and_values() {
 /// The detail of a file's name says why the file has no values, or old ones.
 #[test]
 fn a_file_name_tells_what_is_wrong_with_the_file() {
-    use crate::folder::Column;
-
     let music = Root {
         id: RootId(1),
         library: MY_LIBRARY,

@@ -18,10 +18,10 @@ use crate::ui::{
 
 mod browse;
 mod custom;
+mod date_parts;
 mod file_names;
 mod locations;
 mod long_list;
-mod month;
 mod mpris;
 mod only_in_library;
 mod play;
@@ -156,7 +156,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
     settings::round_trip(app);
     tag_settings::round_trip(app);
     writing::round_trip(app);
-    month::round_trip(app);
+    date_parts::round_trip(app);
     only_in_library::round_trip(app);
     file_names::round_trip(app);
 }

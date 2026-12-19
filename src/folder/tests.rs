@@ -20,7 +20,7 @@ use super::{
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     issues::Issue,
-    tags::{self, Custom, Field, Fields, Items, KeptChanges, Metadata, TagKind},
+    tags::{self, Custom, DatePart, Field, Fields, Items, KeptChanges, Metadata, TagKind},
 };
 
 /// The message of [`broken`].
@@ -587,10 +587,12 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     );
 }
 
+const MONTH: Column = Column::DatePart(Field::Date, DatePart::Month);
+
 /// What a month makes of the date has to fit the file, as the date itself does.
 #[test]
 fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
-    let names = ["a.mp3", "b.mp3", "c.flac", "d.flac", "e.flac"];
+    let names = ["a.mp3", "b.mp3", "c.flac", "d.flac", "e.flac", "f.flac"];
     let mut records = Records::new("music".into(), paths(&names), Custom::default());
     for (row, tag, date) in [
         (0, TagKind::Id3v24, "2004"),
@@ -598,6 +600,7 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
         (2, TagKind::Vorbis, "2004-01-31"),
         (3, TagKind::Vorbis, "May 2004"),
         (4, TagKind::Vorbis, "2004-06; 2005"),
+        (5, TagKind::Vorbis, "2004-06-05"),
     ] {
         let date = Fields::from([(Field::Date, vec![date.to_owned()])]);
         records.set(RecordId(row), Ok(tagged(tag, date)));
@@ -608,11 +611,11 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
         field: field(column),
     };
     let date = Column::Tag(Field::Date);
-    assert!(!grid.read_only_field(field(Column::Month)));
+    assert!(!grid.read_only_field(field(MONTH)));
     let edit = |grid: &mut Grid, row, month| {
-        let accepted = grid.edit(at(row, Column::Month), month);
+        let accepted = grid.edit(at(row, MONTH), month);
         let date = grid.value(at(row, date)).into_owned();
-        let reason = grid.invalid_reason(at(row, Column::Month));
+        let reason = grid.invalid_reason(at(row, MONTH));
         (accepted, date, reason)
     };
     let mut expect = |row, month, date: &str, reason| {
@@ -632,7 +635,9 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     expect(2, "2", "2004-02-31", day);
     expect(2, "3", "2004-03-31", None);
     expect(4, "7", "2004-07; 2005", None);
-    assert!(!grid.editable(at(3, Column::Month)), "no place for a month");
+    let missing = Some("No tag can store a date without its year or month");
+    expect(5, "", "2004-XX-05", missing);
+    assert!(!grid.editable(at(3, MONTH)), "no place for a month");
 }
 
 /// Set tags from the names of the selected files.
@@ -764,23 +769,26 @@ fn the_form_lists_the_usual_tags_and_added_ones_while_their_columns_show() {
     assert_eq!(titles(&grid), usual);
 }
 
-/// A layout saved before there was a column for the month has no place for it.
+/// A layout saved before there were columns for the parts of a date has no place for them.
 #[test]
-fn a_new_month_column_follows_the_date_in_a_saved_layout() {
+fn new_parts_follow_their_date_in_a_saved_layout() {
     let mut grid = untagged("a.flac");
-    let [title, date, month] = [
-        Column::Tag(Field::Title),
-        Column::Tag(Field::Date),
-        Column::Month,
-    ]
-    .map(field);
-    let order = |grid: &Grid| grid.column_layout().collect::<Vec<_>>();
-    grid.set_column_layout([(date, true), (title, false)]);
-    assert_eq!(
-        order(&grid)[..3],
-        [(date, true), (month, false), (title, false)]
-    );
-    let moved = [(month, true), (title, true), (date, true)];
-    grid.set_column_layout(moved);
-    assert_eq!(order(&grid)[..3], moved);
+    let [title, date] = [Field::Title, Field::Date].map(|tag| field(Column::Tag(tag)));
+    let [year, month, day] = DatePart::ALL.map(|part| field(Column::DatePart(Field::Date, part)));
+    let mut order = |layout: &[(FieldId, bool)]| {
+        grid.set_column_layout(layout.iter().copied());
+        grid.column_layout().take(5).collect::<Vec<_>>()
+    };
+    let hidden = |field| (field, false);
+    let [first, last] = [(date, true), (title, false)];
+    let expected = [first, hidden(year), hidden(month), hidden(day), last];
+    assert_eq!(order(&[first, last]), expected);
+    // There was one for the month already, which can be anywhere.
+    let month = (month, true);
+    let expected = [first, hidden(year), month, hidden(day), last];
+    assert_eq!(order(&[first, month, last]), expected);
+    let expected = [month, first, hidden(year), hidden(day), last];
+    assert_eq!(order(&[month, first, last]), expected);
+    let expected = [first, hidden(year), hidden(day), last, month];
+    assert_eq!(order(&[first, last, month]), expected);
 }

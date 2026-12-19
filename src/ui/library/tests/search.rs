@@ -281,7 +281,7 @@ fn targets(library: &Library, music: &Path, home: &Path) {
     dialog.finish();
     assert_eq!(library.summary.text(), "My Library · 1 of 5 files found");
     assert_eq!(names(library), ["a.flac"]);
-    assert!(tip().contains(" and 28 more."), "{}", tip());
+    assert!(tip().contains(" and 29 more."), "{}", tip());
 
     // A custom tag that is defined later is searched only if that was asked for.
     let define = |name: &str| {
@@ -290,7 +290,7 @@ fn targets(library: &Library, music: &Path, home: &Path) {
         wait_for(|| library.summary.text() == "My Library · 5 files");
         library.search.set_text("jazz");
         wait_for(|| library.summary.text().ends_with("found"));
-        tip().contains(" and 29 more.")
+        tip().contains(" and 30 more.")
     };
     assert!(!define("Occasion"));
     let dialog = Dialog::open(library);
