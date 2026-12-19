@@ -87,9 +87,9 @@ tar -xzf "$archive" -C "$prefix"
 
 Set `commit` to the verified release commit SHA if using a new shell. Run the last
 command on a GTK desktop or suitable virtual display, confirm the window opens, and
-close it. Check the release's version, notes and prerelease flag. Record the results
-and add direct links to the verified assets and the README installation instructions
-to the human test request before handoff.
+close it. Check the release's version, notes and prerelease flag. Record the results in
+the release PR. If the build has a test request, add direct links to the verified assets
+and the README installation instructions to it before handoff.
 
 ## Recover from failure
 
