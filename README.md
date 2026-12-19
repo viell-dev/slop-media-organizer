@@ -686,6 +686,11 @@ unverified. Avoid concurrent writers. File identity checks require stable inode
 numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesystems,
 the editor may report “File replaced” even when the file has not changed.
 
+If you have chosen [several fields](#where-files-store-a-tag) for a tag and a file has
+different values in them, the editor lists the files with their values before an edit
+replaces or clears them. **Replace and Save** goes on with all edits, and **Cancel** goes
+back to the editor with the edits still pending.
+
 Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
 values.
 

@@ -5,16 +5,16 @@ use std::{fs, path::Path};
 use gtk::{gdk, prelude::*};
 use slop_media_organizer::{
     folder::{COLUMNS, Column},
-    grid::Grid,
+    grid::{CellId, Grid, RecordId},
     library::Store,
     tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location},
 };
 
 use super::{
-    Library, build, input, names, paths, row, settings::Dialog, settled, tag_dialog::TagDialog,
-    text, wait_for,
+    Library, View, activate, build, button, editor_dialog, enabled, field, input, names, opened,
+    paths, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
-use crate::ui::widgets;
+use crate::ui::{editor::conflicts, widgets};
 
 const NUMBER: Column = Column::Tag(Field::CatalogNumber);
 
@@ -111,6 +111,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     choose_fields(&library);
     custom_tags(&library);
     reset(&library);
+    differing_values(&library, &music);
     window.close();
     wait_for(|| !window.is_visible());
     let stored = Store::open(&paths.database).unwrap().custom_tags().unwrap();
@@ -258,4 +259,111 @@ fn reset(library: &Library) {
     assert_eq!(numbers(library), ["CN-041", "7"]);
     tags.dialog.finish();
     assert_eq!(numbers(library), ["", "7"]);
+}
+
+/// What a FLAC file has in each field of the catalog number.
+fn stored(path: &Path) -> [String; 3] {
+    let items = tags::read(path, &Custom::default()).unwrap().items;
+    ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"].map(|key| items.get(key).join("; "))
+}
+
+/// Change tags of both files in the tag editor and save.
+fn edit(library: &Library, column: Column, text: &str) -> (gtk::Window, View) {
+    library
+        .canvas
+        .activate_action("grid.select-all", None)
+        .unwrap();
+    wait_for(|| enabled(library, "edit-tags"));
+    activate(library, "edit-tags");
+    let (window, view) = editor_dialog("Edit Tags of 2 Files");
+    wait_for(|| view.status.text().is_empty());
+    view.canvas.with_grid(|grid| {
+        for record in [0, 1].map(RecordId) {
+            let cell = CellId {
+                record,
+                field: field(column),
+            };
+            assert!(grid.edit(cell, text));
+        }
+    });
+    window.activate_action("batch.save", None).unwrap();
+    (window, view)
+}
+
+/// An edit of a tag writes all its fields. Where those have different values, the editor lists
+/// them and asks first.
+fn differing_values(library: &Library, music: &Path) {
+    let mut chosen = library.custom_tags.current();
+    for key in ["LABELNO", "CATALOG NUMBER"] {
+        chosen
+            .add_key(Field::CatalogNumber, Location::Vorbis, key)
+            .unwrap();
+    }
+    library.custom_tags.store(&chosen).unwrap();
+    let files = ["a.flac", "b.flac"].map(|name| music.join(name));
+    let before = files.each_ref().map(|path| stored(path));
+    assert_eq!(before, [["", "CN-041", ""], ["7", "", "CN 7"]]);
+
+    // Another tag leaves them alone, without a question.
+    let (window, _) = edit(library, Column::Tag(Field::Album), "Same");
+    wait_for(|| !window.is_visible());
+    assert_eq!(files.each_ref().map(|path| stored(path)), before);
+
+    let (window, view) = edit(library, NUMBER, "CN-8");
+    let question = opened(conflicts::TITLE);
+    let listed = |question: &gtk::Window| -> Vec<_> {
+        let list = widgets::<gtk::ListView>(question).remove(0);
+        wait_for(|| !widgets::<gtk::Label>(&list).is_empty());
+        let labels = widgets::<gtk::Label>(&list).into_iter();
+        labels.map(|label| label.text().to_string()).collect()
+    };
+    assert_eq!(
+        listed(&question),
+        [
+            "b.flac: Catalog number",
+            "CATALOGNUMBER: 7\nCATALOG NUMBER: CN 7\nNew value: CN-8"
+        ]
+    );
+    let press = |window: &gtk::Window, label| {
+        button(window.upcast_ref(), label).unwrap().emit_clicked();
+    };
+    press(&question, "_Cancel");
+    wait_for(|| view.status.text() == "Save cancelled");
+    assert_eq!(files.each_ref().map(|path| stored(path)), before);
+    assert_eq!(view.canvas.pending_edits(), 2);
+
+    window.activate_action("batch.save", None).unwrap();
+    press(&opened(conflicts::TITLE), "_Replace and Save");
+    wait_for(|| !window.is_visible());
+    for path in &files {
+        assert_eq!(stored(path), ["CN-8"; 3]);
+    }
+    wait_for(|| numbers(library) == ["CN-8", "CN-8"]);
+
+    for path in &files {
+        write(path, &[("CATALOGNUMBER", "1"), ("LABELNO", "2")]);
+    }
+    let (window, _) = edit(library, NUMBER, "CN-9");
+    let question = opened(conflicts::TITLE);
+    let text = "CATALOGNUMBER: 1\nLABELNO: 2\nNew value: CN-9";
+    assert_eq!(
+        listed(&question),
+        [
+            "a.flac: Catalog number",
+            text,
+            "b.flac: Catalog number",
+            text
+        ]
+    );
+    press(&question, "_Replace and Save");
+    wait_for(|| !window.is_visible());
+
+    // They agree now, so clearing them all asks nothing.
+    let (window, _) = edit(library, NUMBER, "");
+    wait_for(|| !window.is_visible());
+    for path in &files {
+        assert_eq!(stored(path), [""; 3]);
+    }
+    chosen.choose(Field::CatalogNumber, Location::Vorbis, None);
+    library.custom_tags.store(&chosen).unwrap();
 }

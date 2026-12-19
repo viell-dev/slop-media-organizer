@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
   one with a value, and an edit writes them all. The dialog shows what a sample file has in
   these fields and in others.
 - A **Tags** page in **Settings…** for the same, and for adding and removing custom tags.
+- The tag editor asks before an edit replaces fields of a tag that have different values in a
+  file.
 - A custom tag can be stored in an ID3 frame that holds plain text, such as `TMED` for the
   kind of medium, besides a `TXXX` frame.
 
