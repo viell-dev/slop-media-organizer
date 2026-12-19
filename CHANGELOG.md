@@ -30,6 +30,11 @@ uses [Semantic Versioning](https://semver.org/).
 - The **Issues** window shows each issue as a block of text, with what failed, the folders
   the file is in, the reason and the full message. The tag editor has the same window.
 
+### Fixed
+
+- Playing another file, pausing and stopping no longer click. They used to cut the sound
+  off in the middle of a wave. Now it goes down to silence first, too fast to notice.
+
 ## [0.1.0-alpha.6] - 2026-12-19
 
 The first build that plays your files: one at a time with a double-click, or after each
