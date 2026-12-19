@@ -10,8 +10,7 @@ use slop_media_organizer::{
 };
 
 use super::{
-    super::super::canvas::Canvas,
-    super::player::settings,
+    super::super::{canvas::Canvas, key_file},
     DEFAULT_WIDTH, Library, MAX_ROWS, Paths, activate, build, enabled, input, paths,
     play::{offers, tag},
     row, wait_for,
@@ -430,7 +429,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     input::click_row(shown(&library, 0), 0);
     wait_for(|| command(&library, "remove"));
     wait_for(|| stored(1, "long1.flac") && !stored(2, "long1.flac"));
-    let row = || settings(&paths.player).uint64("Playlist", "row");
+    let row = || key_file::read(&paths.player).uint64("Playlist", "row");
     wait_for(|| row() == Ok(0));
 
     // What cannot be stored is reported, and tried again with the next change.

@@ -127,6 +127,10 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
     wait_for(|| title_of(&library, "d.flac") == "Delta");
     assert!(enabled(&library, "refresh"));
     assert!(!enabled(&library, "add-to-library"));
+    assert!(
+        !enabled(&library, "settings"),
+        "the places of the libraries would be lost"
+    );
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -266,6 +270,7 @@ fn listings(library: &Library) {
     // A folder with more files than a list shows lists none.
     library.state.borrow_mut().max_rows = 3;
     navigation.choose(2, "Music");
+    navigation.subfolders.set_active(true);
     wait_for(|| {
         library.summary.text()
             == "Music has 4 files, more than the 3 a list can show. Choose a folder with fewer."
@@ -276,7 +281,8 @@ fn listings(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 4 files");
 }
 
-/// Include Subfolders keeps one setting for library folders and one for Locations.
+/// Include Subfolders keeps one setting for library folders. A folder under Locations starts
+/// without, unless it is inside the one that is listed with its subfolders.
 fn settings(library: &Library) {
     let navigation = &library.navigation;
     let root = library.state.borrow().roots[0].id;
@@ -285,26 +291,40 @@ fn settings(library: &Library) {
         path: "".into(),
     };
     assert!(navigation.subfolders.is_active());
-    navigation.subfolders.set_active(false);
+    navigation.choose(3, "Album");
+    wait_for(|| library.summary.text() == "Album · 2 files");
+    assert!(navigation.subfolders.is_active(), "it is inside Music");
+    navigation.choose(2, "Music");
     wait_for(|| library.summary.text() == "Music · 1 file");
+    assert!(
+        !navigation.subfolders.is_active(),
+        "a folder above can have many more files"
+    );
+
     assert!(navigation.select(&lib));
     wait_for(|| library.summary.text() == "Lib · 1 file");
     assert!(navigation.subfolders.is_active(), "on for library folders");
-    navigation.subfolders.set_active(false);
     navigation.choose(2, "Music");
-    wait_for(|| library.summary.text() == "Music · 1 file");
     assert!(!navigation.subfolders.is_active());
     navigation.subfolders.set_active(true);
     wait_for(|| library.summary.text() == "Music · 4 files");
+    navigation.choose(2, "Other");
+    wait_for(|| library.summary.text() == "Other · 1 file");
+    assert!(!navigation.subfolders.is_active(), "it is not inside Music");
+
+    navigation.choose(2, "Music");
+    navigation.subfolders.set_active(true);
+    assert!(navigation.select(&lib));
+    navigation.subfolders.set_active(false);
+    navigation.choose(2, "Music");
+    wait_for(|| library.summary.text() == "Music · 1 file");
     assert!(navigation.select(&lib));
     assert!(
         !navigation.subfolders.is_active(),
-        "each side keeps its own"
+        "library folders keep theirs"
     );
     navigation.subfolders.set_active(true);
     navigation.choose(2, "Music");
-    assert!(navigation.subfolders.is_active());
-    navigation.subfolders.set_active(false);
     wait_for(|| library.summary.text() == "Music · 1 file");
 }
 

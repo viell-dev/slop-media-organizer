@@ -23,13 +23,11 @@ use slop_media_organizer::{
     library::{Playlist, Progress, Song},
 };
 
-use super::{
-    super::{
-        canvas::{Canvas, MAX_ROWS},
-        custom_tags::CustomTags,
-        editor::count,
-    },
-    player::{change_settings, settings},
+use super::super::{
+    canvas::{Canvas, MAX_ROWS},
+    custom_tags::CustomTags,
+    editor::count,
+    key_file,
 };
 
 /// How long after a change it is stored, along with others made meanwhile.
@@ -310,7 +308,7 @@ impl PlaylistPanel {
         };
         self.add(find(files), false);
         let (group, [place, current, played, asked]) = PLACE;
-        let settings = settings(&self.settings);
+        let settings = key_file::read(&self.settings);
         let number = |key| settings.uint64(group, key).unwrap_or_default();
         let progress = Progress {
             place: u32::try_from(number(place)).unwrap_or_default(),
@@ -359,7 +357,7 @@ impl PlaylistPanel {
         if now.progress != stored.progress {
             let (group, [place, current, played, asked]) = PLACE;
             let progress = now.progress;
-            let written = change_settings(&self.settings, |settings| {
+            let written = key_file::change(&self.settings, |settings| {
                 settings.set_uint64(group, place, progress.place.into());
                 settings.set_boolean(group, current, progress.current);
                 settings.set_uint64(group, played, progress.played as u64);

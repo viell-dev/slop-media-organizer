@@ -19,6 +19,7 @@ use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
     custom_tags::Refused,
     editor::tests::{button, respond},
+    opened, press_key,
 };
 
 /// The definition the files were written with, as by another program.
@@ -119,18 +120,6 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
 }
 
-/// The window titled `title`, once it shows.
-fn window(title: &str) -> gtk::Window {
-    let find = || {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk::Window>().ok())
-            .find(|window| window.is_visible() && window.title().as_deref() == Some(title))
-    };
-    wait_for(|| find().is_some());
-    find().unwrap()
-}
-
 /// The name entry and the key entries of the custom tag dialog.
 fn entries(dialog: &gtk::Window) -> (gtk::Entry, [gtk::Entry; 5]) {
     let content = dialog.child().and_downcast::<gtk::Grid>().unwrap();
@@ -169,17 +158,6 @@ fn error(dialog: &gtk::Window) -> Option<String> {
     message.is_visible().then(|| message.text().into())
 }
 
-fn press(dialog: &gtk::Window, key: gdk::Key) {
-    let controller = dialog
-        .observe_controllers()
-        .into_iter()
-        .filter_map(Result::ok)
-        .find_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
-        .unwrap();
-    let _: bool =
-        controller.emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::empty()]);
-}
-
 /// The field of the first custom tag, which follows the fixed columns.
 const CUSTOM: FieldId = FieldId(COLUMNS.len());
 
@@ -208,13 +186,17 @@ fn define(library: &Library) {
 
     // Escape leaves without a tag.
     add.emit_clicked();
-    let dialog = window("Add Custom Tag");
-    press(&dialog, gdk::Key::Escape);
+    let dialog = opened("Add Custom Tag");
+    assert!(press_key(
+        &dialog,
+        gdk::Key::Escape,
+        gdk::ModifierType::empty()
+    ));
     wait_for(|| !dialog.is_visible());
     assert_eq!(library.canvas.read_grid(Grid::fields), COLUMNS.len());
 
     add.emit_clicked();
-    let dialog = window("Add Custom Tag");
+    let dialog = opened("Add Custom Tag");
     let (name, keys) = entries(&dialog);
     wait_for(|| focused(&dialog, &name));
     let texts = || keys.each_ref().map(|key| key.text().to_string());
@@ -340,7 +322,7 @@ fn edit_dialog(canvas: &Canvas) -> (gtk::Window, gtk::Window) {
     button(columns.upcast_ref(), "_Edit Custom Tag…")
         .unwrap()
         .emit_clicked();
-    (columns, window("Edit Custom Tag"))
+    (columns, opened("Edit Custom Tag"))
 }
 
 /// Change a key of the tag in the tag editor while no edit is pending, and see that an
@@ -395,7 +377,11 @@ fn refused_key_changes(canvas: &Canvas, music: &Path) {
         assert!(!keys.iter().any(|key| key.has_css_class("error")));
         keys[key].set_text("again");
         assert_eq!(error(&dialog), None, "a change to a key hides the reason");
-        press(&dialog, gdk::Key::Escape);
+        assert!(press_key(
+            &dialog,
+            gdk::Key::Escape,
+            gdk::ModifierType::empty()
+        ));
         wait_for(|| !dialog.is_visible());
         columns.close();
         assert_eq!(

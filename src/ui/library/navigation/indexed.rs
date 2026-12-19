@@ -18,11 +18,11 @@ use slop_media_organizer::{
     tags::Field,
 };
 
-use super::{Node, Target, printable};
+use super::{Node, Target, layout::Group, printable};
 
 /// A way to browse files by their tags. Each is a row of its own, which lists no files itself.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(in crate::ui::library) enum Browse {
+pub(in crate::ui) enum Browse {
     Artist,
     AlbumArtist,
     Album,
@@ -33,7 +33,7 @@ pub(in crate::ui::library) enum Browse {
 }
 
 impl Browse {
-    const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Artist,
         Self::AlbumArtist,
         Self::Album,
@@ -43,7 +43,7 @@ impl Browse {
         Self::Label,
     ];
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Artist => "Artist",
             Self::AlbumArtist => "Album artist",
@@ -52,6 +52,19 @@ impl Browse {
             Self::Genre => "Genre",
             Self::ReleaseYear => "Release year",
             Self::Label => "Label",
+        }
+    }
+
+    /// Its name in the settings file.
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Self::Artist => "artist",
+            Self::AlbumArtist => "album-artist",
+            Self::Album => "album",
+            Self::Title => "title",
+            Self::Genre => "genre",
+            Self::ReleaseYear => "release-year",
+            Self::Label => "label",
         }
     }
 
@@ -243,40 +256,32 @@ impl Indexed {
         Some(self.shown.borrow().root(root)?.library)
     }
 
-    /// The top rows, with the one of **Locations** at its place among them.
-    pub(super) fn top(&self, locations: Node) -> Vec<Node> {
+    pub(super) fn with_libraries<R>(&self, read: impl FnOnce(&[Library]) -> R) -> R {
+        read(&self.shown.borrow().libraries)
+    }
+
+    /// The row of a group, if there is anything to show in it.
+    pub(super) fn group(&self, group: Group) -> Option<Node> {
         let shown = self.shown.borrow();
-        let mut rows = vec![Node {
-            target: Target::All,
-            name: "All files".to_owned(),
-            tooltip: "Every file of every library".to_owned(),
-            leaf: true,
-        }];
-        rows.extend(shown.libraries.iter().map(|library| Node {
-            target: Target::Library(library.id),
-            name: library.name.clone(),
-            tooltip: format!("Every file in {}", library.name),
-            leaf: false,
-        }));
-        rows.push(locations);
-        if !shown.unavailable.is_empty() {
-            rows.push(Node {
-                target: Target::Unavailable,
-                name: "Unavailable files".to_owned(),
-                tooltip: "Files that are missing or whose folder cannot be read now".to_owned(),
-                leaf: false,
-            });
-        }
-        rows.extend(Browse::ALL.into_iter().map(|by| Node {
-            target: Target::Tagged {
-                by,
-                within: Vec::new(),
-            },
-            name: by.name().to_owned(),
-            tooltip: format!("The files of every library by {}", by.name().to_lowercase()),
-            leaf: false,
-        }));
-        rows
+        let name = group.name(&shown.libraries);
+        let tooltip = match group {
+            Group::AllFiles => "Every file of every library".to_owned(),
+            Group::Library(_) => format!("Every file in {name}"),
+            Group::Locations => {
+                "Folders on this computer and its drives, outside the library".to_owned()
+            }
+            Group::Unavailable if shown.unavailable.is_empty() => return None,
+            Group::Unavailable => {
+                "Files that are missing or whose folder cannot be read now".to_owned()
+            }
+            Group::Tags(_) => format!("The files of every library by {}", name.to_lowercase()),
+        };
+        Some(Node {
+            target: group.target(),
+            name: name.to_owned(),
+            tooltip,
+            leaf: group == Group::AllFiles,
+        })
     }
 
     /// The rows under an item.

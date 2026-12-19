@@ -3,11 +3,13 @@
 //! the choice of including subfolders.
 
 mod indexed;
+mod layout;
 mod locations;
+mod top;
+mod tree;
 
 use std::{
-    cell::{Cell, RefCell},
-    collections::HashSet,
+    cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -18,10 +20,10 @@ use slop_media_organizer::library::{Choice, Condition, Level, LibraryId, RootId,
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
 use self::locations::Drive;
-pub(in crate::ui) use self::locations::Places;
-use self::{
-    indexed::{Indexed, update},
-    locations::Locations,
+use self::tree::Tree;
+pub(in crate::ui) use self::{
+    layout::{Group, Layout},
+    locations::Places,
 };
 
 /// What a navigation item shows.
@@ -53,6 +55,18 @@ impl Target {
     /// Whether this is **Locations** or a folder under it, rather than part of a library.
     pub(super) fn in_locations(&self) -> bool {
         matches!(self, Self::Locations | Self::Place(_) | Self::Drive(_))
+    }
+
+    /// The group it belongs to, if `library_of` finds the library of a library folder.
+    fn group(&self, library_of: impl Fn(RootId) -> Option<LibraryId>) -> Option<Group> {
+        Some(match self {
+            Self::All => Group::AllFiles,
+            Self::Library(library) => Group::Library(*library),
+            Self::Folder { root, .. } => Group::Library(library_of(*root)?),
+            Self::Unavailable | Self::UnavailableIn { .. } => Group::Unavailable,
+            Self::Tagged { by, .. } => Group::Tags(*by),
+            Self::Locations | Self::Place(_) | Self::Drive(_) => Group::Locations,
+        })
     }
 
     /// The items above this one and itself, from the top, where that can be told from the item.
@@ -113,158 +127,28 @@ pub(super) fn printable(text: &str) -> String {
 pub(super) struct Navigation {
     pub(super) widget: gtk::Box,
     pub(super) subfolders: gtk::CheckButton,
-    /// The top rows.
-    top: gio::ListStore,
-    selection: gtk::SingleSelection,
-    indexed: Rc<Indexed>,
     #[cfg(test)]
     list: gtk::ListView,
-    locations: Rc<Locations>,
-    /// The row of **Locations**, held so that its first expansion is noticed.
-    _locations_row: gtk::TreeListRow,
-    shared: Rc<Shared>,
+    tree: Rc<Tree>,
 }
 
 /// Builds the context menu of an item, if it has one.
 type ItemMenu = Box<dyn Fn(&Target) -> Option<gio::MenuModel>>;
 
-/// What the tree's signal handlers share with the pane.
+/// The context menus of the rows.
 #[derive(Default)]
-struct Shared {
-    /// Set while the tree is rebuilt or a setting is put back, when changes are not the user's.
-    quiet: Cell<bool>,
-    /// Whether the Include Subfolders switch shows the setting of **Locations** rather than the
-    /// one of the libraries, and the value of the setting it does not show.
-    locations_setting: Cell<bool>,
-    other_setting: Cell<bool>,
-    /// The library selected last, itself or through one of its folders.
-    library: Cell<Option<LibraryId>>,
-    /// The selected row and the rows above it.
-    trail: RefCell<Trail>,
-    /// The name of a selected folder under **Locations** that went away, until it is asked for.
-    gone: RefCell<Option<String>>,
-    changed: RefCell<Option<Rc<dyn Fn()>>>,
-    menu: RefCell<Option<ItemMenu>>,
+struct Menus {
+    build: RefCell<Option<ItemMenu>>,
     popover: RefCell<Option<gtk::PopoverMenu>>,
 }
 
-impl Shared {
-    /// What the selected row shows.
-    fn chosen_target(&self) -> Option<Target> {
-        self.trail.borrow().first().map(trail_target)
-    }
-
-    fn changed(&self) {
-        let changed = self.changed.borrow().clone();
-        if let Some(changed) = changed {
-            changed();
-        }
-    }
-
-    /// Close the context menu, which is about the row that was selected when it opened.
-    fn close_menu(&self) {
+impl Menus {
+    /// Close the open one, which is about the row that was selected when it opened.
+    fn close(&self) {
         if let Some(menu) = &*self.popover.borrow() {
             menu.popdown();
         }
     }
-
-    /// Follow a new selected item: remember it, show its side's Include Subfolders setting, and
-    /// tell the window unless the change is not the user's.
-    fn selected(
-        &self,
-        selection: &gtk::SingleSelection,
-        subfolders: &gtk::CheckButton,
-        locations: &Locations,
-    ) {
-        let row = selection.selected_item().and_downcast::<gtk::TreeListRow>();
-        let mut trail = Trail::new();
-        let mut above = row.clone();
-        while let Some(row) = above {
-            above = row.parent();
-            if let Some(node) = row_node(&row) {
-                trail.push((row, node));
-            }
-        }
-        let previous = self.trail.replace(trail);
-        let target = row.as_ref().and_then(row_target);
-        if target != previous.first().map(trail_target) {
-            self.close_menu();
-        }
-        if !self.quiet.get() && self.follow_removal(&previous, selection, locations) {
-            return;
-        }
-        let in_locations = target.as_ref().is_some_and(Target::in_locations);
-        if self.locations_setting.replace(in_locations) != in_locations {
-            let quiet = self.quiet.replace(true);
-            subfolders.set_active(self.other_setting.replace(subfolders.is_active()));
-            self.quiet.set(quiet);
-        }
-        subfolders.set_sensitive(matches!(
-            target,
-            Some(Target::Folder { .. } | Target::UnavailableIn { .. } | Target::Place(_))
-        ));
-        let top = self.trail.borrow().last().map(trail_target);
-        if let Some(Target::Library(library)) = top {
-            self.library.set(Some(library));
-        }
-        if !self.quiet.get() {
-            self.changed();
-        }
-    }
-
-    /// When the selected row has gone, as after a row above it collapsed, its folder under
-    /// **Locations** was deleted or its drive unmounted, the tree selects whatever took its place.
-    /// Select the nearest remaining row above it instead, given the rows `previous`ly selected
-    /// and above. Return whether that led to another selection, which is then followed on its
-    /// own.
-    ///
-    /// Rows are found again by what they show: the tree makes a new row for a folder whose
-    /// properties change on disk, and that folder has not gone. Nor has a drive that was opened.
-    fn follow_removal(
-        &self,
-        previous: &Trail,
-        selection: &gtk::SingleSelection,
-        locations: &Locations,
-    ) -> bool {
-        // Only the top rows, which stay, have no row above them.
-        if previous.len() < 2 || previous[0].0.parent().is_some() {
-            return false;
-        }
-        let old = trail_target(&previous[0]);
-        if selection_target(selection)
-            .is_some_and(|new| new == old || locations.has_replaced(&old, &new))
-        {
-            return false;
-        }
-        let rows = || {
-            let rows = (0..selection.n_items()).filter_map(|index| selection.item(index));
-            rows.filter_map(|row| row.downcast::<gtk::TreeListRow>().ok())
-        };
-        let kept = (1..previous.len()).find_map(|index| {
-            let target = Some(trail_target(&previous[index]));
-            let row = rows().find(|row| row_target(row) == target)?;
-            Some((index, row))
-        });
-        let Some((index, row)) = kept else {
-            return false;
-        };
-        // A collapsed row took its folders along. Otherwise the one below it was removed.
-        if row.is_expanded() {
-            self.gone.replace(Some(previous[index - 1].1.name.clone()));
-        }
-        if selection.selected() == row.position() {
-            return false;
-        }
-        selection.set_selected(row.position());
-        true
-    }
-}
-
-/// A selected row and the rows above it, nearest first, each with what it showed.
-type Trail = Vec<(gtk::TreeListRow, Node)>;
-
-fn trail_target((_, node): &(gtk::TreeListRow, Node)) -> Target {
-    node.target.clone()
 }
 
 fn selection_target(selection: &gtk::SingleSelection) -> Option<Target> {
@@ -272,185 +156,75 @@ fn selection_target(selection: &gtk::SingleSelection) -> Option<Target> {
     row_target(&row.and_downcast::<gtk::TreeListRow>()?)
 }
 
-/// The row for the last of `targets`, each in a row below the one before, expanding the rows
-/// above it.
-fn reach(selection: &gtk::SingleSelection, targets: &[Target]) -> Option<gtk::TreeListRow> {
-    let tree = selection.model().and_downcast::<gtk::TreeListModel>()?;
-    let (top, below) = targets.split_first()?;
-    let mut row = (0..tree.model().n_items())
-        .filter_map(|index| tree.child_row(index))
-        .find(|row| row_target(row).as_ref() == Some(top))?;
-    for target in below {
-        row.set_expanded(true);
-        row = (0..row.children()?.n_items())
-            .filter_map(|index| row.child_row(index))
-            .find(|row| row_target(row).as_ref() == Some(target))?;
-    }
-    Some(row)
-}
-
-/// Select an item, expanding the rows above it, and return whether it exists.
-fn select(selection: &gtk::SingleSelection, indexed: &Indexed, target: &Target) -> bool {
-    let trail = target.trail(|root| indexed.library_of(root));
-    let row = trail.and_then(|trail| reach(selection, &trail));
-    if let Some(row) = &row {
-        selection.set_selected(row.position());
-    }
-    row.is_some()
-}
-
-/// Bring the rows for what files have in their tags up to date and keep the selected one, which
-/// may have to be replaced.
-fn refresh_values(shared: &Shared, selection: &gtk::SingleSelection, indexed: &Indexed) {
-    let chosen = shared.chosen_target();
-    let quiet = shared.quiet.replace(true);
-    indexed.refresh_values(chosen.as_ref());
-    let kept = chosen.is_none_or(|chosen| {
-        selection_target(selection).as_ref() == Some(&chosen) || select(selection, indexed, &chosen)
-    });
-    shared.quiet.set(quiet);
-    if !kept {
-        shared.changed();
-    }
-}
-
-/// Follow the selected row: open a drive that is not mounted, and drop rows that were only kept
-/// because they were selected.
-fn follow_selection(
-    selection: &gtk::SingleSelection,
-    shared: &Rc<Shared>,
-    subfolders: &gtk::CheckButton,
-    indexed: &Rc<Indexed>,
-    locations: &Rc<Locations>,
-) {
-    selection.connect_selected_item_notify({
-        let (shared, subfolders) = (Rc::clone(shared), subfolders.clone());
-        let (indexed, locations) = (Rc::clone(indexed), Rc::clone(locations));
-        move |selection| {
-            if let Some(Target::Drive(number)) = selection_target(selection) {
-                locations.choose(number);
-            }
-            shared.selected(selection, &subfolders, &locations);
-            if indexed.outdated() && !shared.quiet.get() {
-                // The rows must not change while the tree still reports this change.
-                let (shared, indexed) = (Rc::clone(&shared), Rc::clone(&indexed));
-                let selection = selection.downgrade();
-                glib::idle_add_local_once(move || {
-                    if let Some(selection) = selection.upgrade() {
-                        refresh_values(&shared, &selection, &indexed);
-                    }
-                });
-            }
-        }
-    });
-}
-
 impl Navigation {
-    /// Build the pane, with **Locations** listing `places`.
-    pub(super) fn new(places: Places) -> Self {
-        let top = gio::ListStore::new::<glib::BoxedAnyObject>();
-        let indexed = Rc::new(Indexed::default());
-        let locations = Locations::new(places);
-        let tree = gtk::TreeListModel::new(top.clone(), false, false, {
-            let (indexed, locations) = (Rc::clone(&indexed), Rc::clone(&locations));
-            move |item| {
-                let node = item
-                    .downcast_ref::<glib::BoxedAnyObject>()?
-                    .borrow::<Node>();
-                if node.target.in_locations() {
-                    locations.children(&node.target)
-                } else {
-                    indexed.children(&node)
-                }
-            }
-        });
-        let selection = gtk::SingleSelection::builder()
-            .model(&tree)
-            .autoselect(true)
-            .can_unselect(false)
-            .build();
-        let shared = Rc::new(Shared::default());
-        shared.quiet.set(true);
-        shared.other_setting.set(false);
-        let list = gtk::ListView::builder()
-            .model(&selection)
-            .css_classes(["navigation-sidebar"])
-            .build();
-        let factory = row_factory(&shared, &list);
-        list.set_factory(Some(&factory));
-        list.update_property(&[gtk::accessible::Property::Label(
-            "Libraries, folders and tags",
-        )]);
-        install_menu_keys(&shared, &list);
-        locations.set_list(&list);
-        let scrolled = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .child(&list)
-            .build();
+    /// Build the pane with its groups arranged by `layout` and **Locations** listing `places`.
+    /// Library folders start with the files in their subfolders if `subfolders` is true.
+    pub(super) fn new(places: Places, layout: Layout, subfolders: bool) -> Self {
         let subfolders = gtk::CheckButton::builder()
             .label("Include Subfolders")
-            .active(true)
+            .active(subfolders)
             .tooltip_text("Also list the files in the subfolders of the selected folder")
             .margin_start(6)
             .margin_end(6)
             .margin_top(6)
             .margin_bottom(6)
             .build();
+        let tree = Tree::new(places, layout, subfolders.clone());
+        let list = gtk::ListView::builder()
+            .model(&tree.selection)
+            .css_classes(["navigation-sidebar"])
+            .build();
+        let factory = row_factory(&tree.menus, &list);
+        list.set_factory(Some(&factory));
+        list.update_property(&[gtk::accessible::Property::Label(
+            "Libraries, folders and tags",
+        )]);
+        install_menu_keys(&tree.menus, &list);
+        tree.locations.set_list(&list);
+        let scrolled = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&list)
+            .build();
         let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
         widget.append(&scrolled);
         widget.append(&subfolders);
-        subfolders.set_sensitive(false);
-        follow_selection(&selection, &shared, &subfolders, &indexed, &locations);
-        subfolders.connect_toggled({
-            let shared = Rc::clone(&shared);
-            move |_| {
-                if !shared.quiet.get() {
-                    shared.changed();
-                }
-            }
-        });
-        // The first row is selected as it arrives, which is not the user's choice.
-        update(&top, &indexed.top(Locations::node()), &HashSet::new());
-        shared.quiet.set(false);
-        let locations_row = reach(&selection, &[Target::Locations]).expect("the row of Locations");
-        locations_row.connect_expanded_notify({
-            let locations = Rc::clone(&locations);
-            move |row| {
-                if row.is_expanded() {
-                    locations.load();
-                }
-            }
-        });
         Self {
             widget,
             subfolders,
-            top,
-            selection,
-            indexed,
             #[cfg(test)]
             list,
-            locations,
-            _locations_row: locations_row,
-            shared,
+            tree,
         }
+    }
+
+    /// Arrange the groups by `layout`. The chosen item stays, unless its group is hidden now.
+    /// Return whether another one is chosen.
+    pub(super) fn set_layout(&self, layout: Layout) -> bool {
+        self.tree.set_layout(layout)
+    }
+
+    /// Have library folders list the files in their subfolders too, or no longer, as the switch
+    /// does. It leaves **Locations** alone. Return whether the files of the chosen item change.
+    pub(super) fn set_library_subfolders(&self, include: bool) -> bool {
+        self.tree.set_library_subfolders(include)
     }
 
     /// Call `changed` when the user chooses another item or switches Include Subfolders, and
     /// when a chosen folder under **Locations** goes away, which selects a row above it.
     pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
-        self.shared.changed.replace(Some(Rc::new(changed)));
+        self.tree.connect_changed(changed);
     }
 
     /// Call `progressed` when a chosen drive is being opened and when that fails.
     pub(super) fn connect_progressed(&self, progressed: impl Fn() + 'static) {
-        self.locations.connect_progressed(progressed);
+        self.tree.locations.connect_progressed(progressed);
     }
 
     /// How opening the chosen drive goes, if one that is not mounted is chosen.
     pub(super) fn drive_status(&self) -> Option<String> {
         match self.target()? {
-            Target::Drive(number) => Some(self.locations.status(number, &self.name())),
+            Target::Drive(number) => Some(self.tree.locations.status(number, &self.name())),
             _ => None,
         }
     }
@@ -460,14 +234,14 @@ impl Navigation {
         let Some(Target::Drive(number)) = self.target() else {
             return false;
         };
-        self.locations.open(number);
+        self.tree.locations.open(number);
         true
     }
 
     /// Build the context menu of an item with `menu` each time it opens. An item for which it
     /// returns `None` has none.
     pub(super) fn set_menu(&self, menu: impl Fn(&Target) -> Option<gio::MenuModel> + 'static) {
-        self.shared.menu.replace(Some(Box::new(menu)));
+        self.tree.menus.build.replace(Some(Box::new(menu)));
     }
 
     /// Find the artists, albums and other rows to browse by with `choices`, which lists those of a
@@ -477,19 +251,19 @@ impl Navigation {
         &self,
         choices: impl Fn(&[Condition], Level, Option<&Condition>) -> Vec<Choice> + 'static,
     ) {
-        self.indexed.set_choices(Box::new(choices));
+        self.tree.indexed.set_choices(Box::new(choices));
     }
 
     /// Show what files have in their tags by now. The selected row stays even if no file has its
     /// value any more, until another row is selected.
     pub(super) fn refresh_values(&self) {
-        refresh_values(&self.shared, &self.selection, &self.indexed);
+        self.tree.refresh_values();
     }
 
     /// The name of a chosen folder under **Locations** that has gone away since it was last
     /// asked for.
     pub(super) fn take_gone(&self) -> Option<String> {
-        self.shared.gone.take()
+        self.tree.take_gone()
     }
 
     /// Show the libraries with their library folders, and the folders with unavailable files.
@@ -502,43 +276,14 @@ impl Navigation {
     ///
     /// **Locations** and the rows under it are left alone, as is a selection there.
     pub(super) fn show(&self, shown: Shown) -> bool {
-        let current = self.target();
-        let library = self.library();
-        self.shared.quiet.set(true);
-        let rows = || {
-            let top = self.top.iter::<glib::BoxedAnyObject>().flatten();
-            top.map(|node| node.borrow::<Node>().target.clone())
-        };
-        let known: HashSet<_> = rows().collect();
-        self.indexed.set(shown, current.as_ref());
-        update(
-            &self.top,
-            &self.indexed.top(Locations::node()),
-            &HashSet::new(),
-        );
-        for target in rows().filter(|target| !known.contains(target)) {
-            if matches!(target, Target::Library(_))
-                && let Some(row) = reach(&self.selection, &[target])
-            {
-                row.set_expanded(true);
-            }
-        }
-        if self.target() != current {
-            // The library of a library folder that was removed is the one it was selected in.
-            let library_of = |root| self.indexed.library_of(root).or(library);
-            let trail = current.as_ref().and_then(|item| item.trail(library_of));
-            let mut above = trail.into_iter().flatten().rev();
-            if !above.any(|target| self.select(&target)) {
-                self.selection.set_selected(0);
-            }
-        }
-        self.shared.quiet.set(false);
-        self.target() != current
+        let chosen = self.target();
+        let tree = &self.tree;
+        tree.change(|| tree.indexed.set(shown, chosen.as_ref()))
     }
 
     /// The selected item.
     pub(super) fn target(&self) -> Option<Target> {
-        Some(self.selected_node()?.borrow::<Node>().target.clone())
+        self.tree.target()
     }
 
     /// The name of the selected item.
@@ -550,7 +295,7 @@ impl Navigation {
     /// The library of the selected row. While **Locations** is selected, it is the library that was
     /// selected last.
     pub(super) fn library(&self) -> Option<LibraryId> {
-        self.shared.library.get()
+        self.tree.library()
     }
 
     /// The indexed files that the selected item shows, if it shows any.
@@ -581,13 +326,19 @@ impl Navigation {
     }
 
     fn selected_node(&self) -> Option<glib::BoxedAnyObject> {
-        selected_node(&self.selection)
+        let row = self.tree.selection.selected_item();
+        row.and_downcast::<gtk::TreeListRow>()?
+            .item()
+            .and_downcast()
     }
 
     /// Select an item for indexed files, expanding the rows above it, and return whether it
     /// exists. Rows for tags exist once the row above them has been expanded for a moment.
+    ///
+    /// If its group is hidden, it is shown until an item of another group is selected.
     pub(super) fn select(&self, target: &Target) -> bool {
-        select(&self.selection, &self.indexed, target)
+        self.tree.reveal(target);
+        self.tree.select(target)
     }
 }
 
@@ -595,8 +346,9 @@ impl Navigation {
 impl Navigation {
     /// The rows in view, each with its depth and name.
     pub(super) fn rows(&self) -> Vec<(u32, String)> {
-        let rows = (0..self.selection.n_items()).filter_map(|index| {
+        let rows = (0..self.tree.selection.n_items()).filter_map(|index| {
             let row = self
+                .tree
                 .selection
                 .item(index)
                 .and_downcast::<gtk::TreeListRow>()?;
@@ -609,8 +361,8 @@ impl Navigation {
     /// The last row in view at `depth` with `name`, which is the one under **Locations** where a
     /// library has the folder too.
     fn row_named(&self, depth: u32, name: &str) -> Option<gtk::TreeListRow> {
-        let rows = (0..self.selection.n_items()).filter_map(|index| {
-            let row = self.selection.item(index);
+        let rows = (0..self.tree.selection.n_items()).filter_map(|index| {
+            let row = self.tree.selection.item(index);
             row.and_downcast::<gtk::TreeListRow>()
         });
         let mut rows = rows.filter(|row| row.depth() == depth);
@@ -619,8 +371,8 @@ impl Navigation {
 
     /// The row in view with the last of `names`, below rows with the others.
     fn row_below(&self, names: &[&str]) -> Option<gtk::TreeListRow> {
-        (0..self.selection.n_items()).find_map(|index| {
-            let row = self.selection.item(index);
+        (0..self.tree.selection.n_items()).find_map(|index| {
+            let row = self.tree.selection.item(index);
             let row = row.and_downcast::<gtk::TreeListRow>()?;
             let above = std::iter::successors(Some(row.clone()), gtk::TreeListRow::parent);
             let path: Vec<_> = above.filter_map(|row| Some(row_node(&row)?.name)).collect();
@@ -645,17 +397,20 @@ impl Navigation {
     }
 
     /// Expand or collapse the row with the last of `names`, below rows with the others.
+    #[track_caller]
     pub(super) fn expand_below(&self, names: &[&str], expanded: bool) {
         self.row_below(names).unwrap().set_expanded(expanded);
     }
 
     /// Choose the row with the last of `names`, below rows with the others.
+    #[track_caller]
     pub(super) fn choose_below(&self, names: &[&str]) {
         let row = self.row_below(names).unwrap();
-        self.selection.set_selected(row.position());
+        self.tree.selection.set_selected(row.position());
     }
 
     /// Expand or collapse the row in view at `depth` with `name`, as its expander does.
+    #[track_caller]
     pub(super) fn expand(&self, depth: u32, name: &str, expanded: bool) {
         self.row_named(depth, name).unwrap().set_expanded(expanded);
     }
@@ -666,9 +421,10 @@ impl Navigation {
     }
 
     /// Choose the row in view at `depth` with `name`, as a click or the arrow keys do.
+    #[track_caller]
     pub(super) fn choose(&self, depth: u32, name: &str) {
         let row = self.row_named(depth, name).unwrap();
-        self.selection.set_selected(row.position());
+        self.tree.selection.set_selected(row.position());
     }
 
     /// Show these drives under **Locations**, as when the desktop mounts and unmounts them.
@@ -678,12 +434,12 @@ impl Navigation {
             name: (*name).to_owned(),
             folder: Some(path.to_path_buf()),
         });
-        self.locations.set_drives(drives.collect());
+        self.tree.locations.set_drives(drives.collect());
     }
 
     /// Show a drive under **Locations** that is mounted at `folder` or not mounted.
     pub(super) fn set_drive(&self, name: &str, folder: Option<&Path>) {
-        self.locations.set_drives(vec![Drive {
+        self.tree.locations.set_drives(vec![Drive {
             number: Some(0),
             name: name.to_owned(),
             folder: folder.map(Path::to_path_buf),
@@ -692,7 +448,7 @@ impl Navigation {
 
     /// Open drives with `opener`.
     pub(super) fn set_opener(&self, opener: impl AsyncFn(u32) -> Result<(), String> + 'static) {
-        self.locations.set_opener(opener);
+        self.tree.locations.set_opener(opener);
     }
 
     /// Right-click the row in view at `depth` with `name` and return its menu, if one opened.
@@ -746,16 +502,16 @@ impl Navigation {
     }
 
     fn open_menu(&self) -> Option<gtk::PopoverMenu> {
-        let menu = self.shared.popover.borrow().clone();
+        let menu = self.tree.menus.popover.borrow().clone();
         menu.filter(WidgetExt::is_visible)
     }
 }
 
 /// Build the rows: a name with an expander, and a right-click that opens the context menu.
-fn row_factory(shared: &Rc<Shared>, list: &gtk::ListView) -> gtk::SignalListItemFactory {
+fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup({
-        let (shared, list) = (Rc::downgrade(shared), list.downgrade());
+        let (menus, list) = (Rc::downgrade(menus), list.downgrade());
         move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
             // A value can have several lines, which show as one.
@@ -769,10 +525,10 @@ fn row_factory(shared: &Rc<Shared>, list: &gtk::ListView) -> gtk::SignalListItem
             let clicks = gtk::GestureClick::builder()
                 .button(gdk::BUTTON_SECONDARY)
                 .build();
-            let (shared, list, item_ref) = (shared.clone(), list.clone(), item.downgrade());
+            let (menus, list, item_ref) = (menus.clone(), list.clone(), item.downgrade());
             clicks.connect_pressed(move |gesture, _, x, y| {
-                let (Some(shared), Some(list), Some(item)) =
-                    (shared.upgrade(), list.upgrade(), item_ref.upgrade())
+                let (Some(menus), Some(list), Some(item)) =
+                    (menus.upgrade(), list.upgrade(), item_ref.upgrade())
                 else {
                     return;
                 };
@@ -793,7 +549,7 @@ fn row_factory(shared: &Rc<Shared>, list: &gtk::ListView) -> gtk::SignalListItem
                     clippy::cast_possible_truncation,
                     reason = "pointer positions are small"
                 )]
-                popup_menu(&shared, &list, point.x() as i32, point.y() as i32);
+                popup_menu(&menus, &list, point.x() as i32, point.y() as i32);
             });
             expander.add_controller(clicks);
             item.set_child(Some(&expander));
@@ -828,17 +584,17 @@ fn row_factory(shared: &Rc<Shared>, list: &gtk::ListView) -> gtk::SignalListItem
 const MENU_KEYS: &str = "navigation-menu-keys";
 
 /// Open the context menu of the selected row with the Menu key and Shift+F10.
-fn install_menu_keys(shared: &Rc<Shared>, list: &gtk::ListView) {
+fn install_menu_keys(menus: &Rc<Menus>, list: &gtk::ListView) {
     let keys = gtk::EventControllerKey::new();
     keys.set_name(Some(MENU_KEYS));
-    let shared = Rc::downgrade(shared);
+    let menus = Rc::downgrade(menus);
     keys.connect_key_pressed(move |keys, key, _, modifiers| {
         let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
         if key != gdk::Key::Menu && !(key == gdk::Key::F10 && shift) {
             return glib::Propagation::Proceed;
         }
-        let (Some(shared), Some(list)) = (
-            shared.upgrade(),
+        let (Some(menus), Some(list)) = (
+            menus.upgrade(),
             keys.widget().and_downcast::<gtk::ListView>(),
         ) else {
             return glib::Propagation::Proceed;
@@ -855,7 +611,7 @@ fn install_menu_keys(shared: &Rc<Shared>, list: &gtk::ListView) {
                 (bounds.y() + bounds.height() / 2.0) as i32,
             )
         });
-        if popup_menu(&shared, &list, x, y) {
+        if popup_menu(&menus, &list, x, y) {
             glib::Propagation::Stop
         } else {
             glib::Propagation::Proceed
@@ -865,15 +621,16 @@ fn install_menu_keys(shared: &Rc<Shared>, list: &gtk::ListView) {
 }
 
 /// Open the context menu of the selected row at a point of the list, if the row has one.
-fn popup_menu(shared: &Shared, list: &gtk::ListView, x: i32, y: i32) -> bool {
-    let Some(target) = shared.chosen_target() else {
+fn popup_menu(menus: &Menus, list: &gtk::ListView, x: i32, y: i32) -> bool {
+    let selection = list.model().and_downcast::<gtk::SingleSelection>();
+    let Some(target) = selection.as_ref().and_then(selection_target) else {
         return false;
     };
-    let model = shared.menu.borrow().as_ref().and_then(|menu| menu(&target));
+    let model = menus.build.borrow().as_ref().and_then(|menu| menu(&target));
     let Some(model) = model else {
         return false;
     };
-    let mut popover = shared.popover.borrow_mut();
+    let mut popover = menus.popover.borrow_mut();
     let menu = popover.get_or_insert_with(|| {
         let menu = gtk::PopoverMenu::builder()
             .has_arrow(false)
@@ -901,12 +658,4 @@ fn row_node(row: &gtk::TreeListRow) -> Option<Node> {
 
 fn row_target(row: &gtk::TreeListRow) -> Option<Target> {
     Some(row_node(row)?.target)
-}
-
-fn selected_node(selection: &gtk::SingleSelection) -> Option<glib::BoxedAnyObject> {
-    selection
-        .selected_item()
-        .and_downcast::<gtk::TreeListRow>()?
-        .item()
-        .and_downcast()
 }

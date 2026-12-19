@@ -6,7 +6,6 @@
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    fs,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -20,7 +19,7 @@ use slop_media_organizer::{
     player::{Event, Output, Player},
 };
 
-use super::playlist::PlaylistPanel;
+use super::{super::key_file, playlist::PlaylistPanel};
 
 /// Where the settings file has the volume and what is repeated.
 const VOLUME: (&str, &str) = ("Player", "volume");
@@ -638,7 +637,7 @@ fn seconds(entry: &Entry) -> u64 {
 
 /// The volume the settings file has, or the files' own level.
 fn stored_volume(path: &Path) -> f64 {
-    match settings(path).double(VOLUME.0, VOLUME.1) {
+    match key_file::read(path).double(VOLUME.0, VOLUME.1) {
         Ok(volume) if volume.is_finite() => volume.clamp(0.0, FULL),
         _ => FULL,
     }
@@ -646,7 +645,7 @@ fn stored_volume(path: &Path) -> f64 {
 
 /// What the settings file has as what is repeated, or nothing.
 fn stored_repeat(path: &Path) -> Repeat {
-    let stored = settings(path).string(REPEAT.0, REPEAT.1);
+    let stored = key_file::read(path).string(REPEAT.0, REPEAT.1);
     let stored = stored.unwrap_or_default();
     let repeat = Repeat::ALL
         .into_iter()
@@ -655,34 +654,16 @@ fn stored_repeat(path: &Path) -> Repeat {
 }
 
 fn store(path: &Path, volume: f64, repeat: Repeat) -> Result<(), String> {
-    change_settings(path, |file| {
+    key_file::change(path, |file| {
         file.set_double(VOLUME.0, VOLUME.1, volume);
         file.set_string(REPEAT.0, REPEAT.1, repeat.key());
     })
 }
 
-/// The settings in the file at `path`, none if it cannot be read.
-pub(super) fn settings(path: &Path) -> glib::KeyFile {
-    let file = glib::KeyFile::new();
-    let _ = file.load_from_file(path, glib::KeyFileFlags::NONE);
-    file
-}
-
-/// Change some of the settings in the file at `path`. The others stay.
-pub(super) fn change_settings(
-    path: &Path,
-    change: impl FnOnce(&glib::KeyFile),
-) -> Result<(), String> {
-    let file = settings(path);
-    change(&file);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    file.save_to_file(path).map_err(|error| error.to_string())
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

@@ -118,6 +118,8 @@ The navigation pane leads to the files in several ways. From the top:
   **Label** lead to the files of every library by their tags. Expand one and choose a row
   below it. These rows themselves list nothing, as **All files** has every file.
 
+[**Settings…**](#settings) can hide these groups and put them in another order.
+
 Names are grouped under their first character: **0-9**, **A** to **Z** and **Other**,
 which has names that start with anything else, such as a quotation mark or a letter of
 another script. Accents and letter case make no difference. The groups are always there,
@@ -133,9 +135,10 @@ place with all its files. The release year is the year of **Release date**, or o
 **Date** if that gives none.
 
 Choose a row to list its files. **Include Subfolders** decides whether files in a chosen
-folder's subfolders are listed too. The summary above the list names the chosen row and
-counts its files and the selected ones. A list shows at most 1,000,000 files. When a row
-stands for more, the list stays empty and the summary asks for a row with fewer.
+folder's subfolders are listed too. It starts on for library folders unless
+[**Settings…**](#settings) says otherwise. The summary above the list names the chosen row
+and counts its files and the selected ones. A list shows at most 1,000,000 files. When a
+row stands for more, the list stays empty and the summary asks for a row with fewer.
 
 Names are listed as they are written in the files, so two spellings of a name are two
 rows, and a credit such as _A feat. B_ is an artist of its own. A file with several
@@ -181,12 +184,14 @@ disk may collapse.
 
 Choose a folder under **Locations** to list its audio files at once, with the tags filled
 in as they are read. Nothing is added to the index. The columns, sorting, selection and
-custom tags are the library's. **Include Subfolders** has a second setting for
-**Locations**, which starts off, so that choosing a drive does not search all of it.
-Changing it keeps the selected files that are still listed. With it on, links to folders inside the
-chosen folder are not followed, and a listing of **File System** passes by `/proc`,
-`/sys` and `/dev`. Choosing another item ends a listing, also while it is still looking
-for files. The summary above the list counts the files and shows the progress. A folder
+custom tags are the library's. **Include Subfolders** starts off for each folder here,
+whatever it is for library folders, so that choosing a drive never searches all of it.
+Switched on, it stays on for folders inside the chosen one and goes off when you choose
+any other. Changing it keeps the selected files that are still listed. With it on, links
+to folders inside the chosen folder are not followed, and a listing of **File System**
+passes by `/proc`, `/sys` and `/dev`. Choosing another item ends a listing, also while it
+is still looking for files. The summary above the list counts the files and shows the
+progress. A folder
 that cannot be read, such as one without permission, gives the reason there instead.
 When the chosen folder is deleted or its drive unmounted, the folder above it is chosen
 and the summary says that it is no longer available. A folder with more than 1,000,000
@@ -336,6 +341,32 @@ changes to the playlist are not saved.
 Between two songs there is a [short
 gap](https://github.com/viell-dev/slop-media-organizer/issues/102) of about 20
 milliseconds.
+
+### Settings
+
+**Settings…** (Ctrl+Comma), in the menu at the top right of the library, has pages with
+settings, listed on the left. It is available once the library has opened and while no tag
+editor is open. Changes on every page wait for **Apply**, which uses them at once and keeps
+them for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini`
+(`~/.config/slop-media-organizer/settings.ini` by default). **Cancel** or Escape closes the
+window without them. **Reset Page** puts the settings of the page in view back to their
+defaults, which then wait for **Apply** too. No setting changes your files.
+
+**Navigation** arranges the [navigation pane](#the-library):
+
+- The check mark of a group shows or hides it. A hidden group keeps its place in the order.
+  **Unavailable files** is always in this list, and in the pane only while there are such
+  files.
+- **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a group change the order.
+- **All files** or one library is always shown, as they lead to your files. The last one of
+  them cannot be hidden.
+- **Include subfolders by default** is whether **Include Subfolders** starts on for library
+  folders. It has no effect on **Locations**.
+
+The chosen row, the selected files and the expanded rows stay when you apply changes. If
+the chosen row was in a group that you hid, **All files** is shown instead, or else the
+first library. A command that leads to a hidden group, such as **Add Folder…** or **Show in
+List**, shows the group until you choose a row of another one.
 
 ### The tag editor
 
@@ -643,8 +674,8 @@ GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -- xvfb-run -a \
 that your media keys and the desktop's player controls do not see it.
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
-display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`, `playing` or
-`playlist`.
+display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
+`arranging`, `playing` or `playlist`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest

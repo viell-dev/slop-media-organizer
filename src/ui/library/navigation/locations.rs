@@ -128,16 +128,6 @@ impl Locations {
         self.list.set(Some(list));
     }
 
-    /// The row of **Locations** itself.
-    pub(super) fn node() -> Node {
-        Node {
-            target: Target::Locations,
-            name: NAME.to_owned(),
-            tooltip: "Folders on this computer and its drives, outside the library".to_owned(),
-            leaf: false,
-        }
-    }
-
     /// The rows under **Locations** or under one of its folders.
     pub(super) fn children(self: &Rc<Self>, target: &Target) -> Option<gio::ListModel> {
         match target {
