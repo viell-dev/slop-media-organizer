@@ -25,6 +25,7 @@ use std::rc::Rc;
 
 mod browse;
 mod definitions;
+mod list;
 mod live;
 mod search;
 
