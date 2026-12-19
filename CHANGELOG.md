@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-19
+
+This build follows the reports on the last two. The playlist can shuffle, repeat and stop,
+media keys work, and songs no longer end with a click. Say how it works for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/114).
+
+It needs the same as `0.1.0-alpha.6`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+playlist and the column layouts stay, and builds from `0.1.0-alpha.4` on can open the
+library again if you go back. They do not know the random order of a shuffled playlist. The
+README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Shuffle** (Ctrl+U) plays the playlist in a random order, with each song once before any
