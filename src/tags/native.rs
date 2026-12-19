@@ -201,6 +201,8 @@ struct Keys<'a> {
     ape: Option<&'a str>,
     mp4: Option<&'a str>,
     riff: Option<&'a str>,
+    /// The custom tags, which can have keys that the field would also be read from.
+    custom: Option<&'a Custom>,
 }
 
 const fn key(key: &'static str) -> Option<&'static str> {
@@ -222,6 +224,7 @@ const fn row(
         ape: key(ape),
         mp4: key(mp4),
         riff: key(riff),
+        custom: None,
     }
 }
 
@@ -287,17 +290,25 @@ impl<'a> Keys<'a> {
                 ape: tag.location(Location::Ape),
                 mp4: tag.location(Location::Mp4),
                 riff: tag.location(Location::Riff),
+                custom: None,
             }),
-            _ => KEYS.iter().find(|keys| keys.field == field).copied(),
+            _ => Self::standard(custom).find(|keys| keys.field == field),
         }
+    }
+
+    fn standard(custom: &'a Custom) -> impl Iterator<Item = Self> {
+        KEYS.iter().map(move |keys| Keys {
+            custom: Some(custom),
+            ..*keys
+        })
     }
 
     /// The standard fields, then the custom tags.
     fn all(custom: &'a Custom) -> impl Iterator<Item = Self> {
-        let custom = custom
+        let tags = custom
             .iter()
             .filter_map(|tag| Self::of(Field::Custom(tag.id), custom));
-        KEYS.iter().copied().chain(custom)
+        Self::standard(custom).chain(tags)
     }
 
     const fn location(&self, location: Location) -> Option<&'a str> {
@@ -308,6 +319,20 @@ impl<'a> Keys<'a> {
             Location::Mp4 => self.mp4,
             Location::Riff => self.riff,
         }
+    }
+
+    /// The same field stored under each of its [`other_keys`] in one format. A custom tag that
+    /// was defined before the field was read from such a key keeps the key to itself.
+    fn others(self, location: Location) -> impl Iterator<Item = Self> {
+        let free = move |key: &&str| {
+            let mut tags = self.custom.into_iter().flat_map(Custom::iter);
+            !tags.any(|tag| {
+                let taken = tag.location(location);
+                taken.is_some_and(|taken| same_key(location, taken, key))
+            })
+        };
+        let others = other_keys(location, self.field).iter().copied();
+        others.filter(free).map(move |key| self.with(location, key))
     }
 
     /// The same field stored under another key of one format.
@@ -326,7 +351,7 @@ impl<'a> Keys<'a> {
 
 /// The standard field that stores its value under a native key, compared without regard to
 /// ASCII case as most readers do.
-pub(super) fn standard_claim(location: Location, key: &str) -> Option<Field> {
+pub(crate) fn standard_claim(location: Location, key: &str) -> Option<Field> {
     KEYS.iter()
         .find(|keys| {
             keys.location(location)
@@ -335,6 +360,24 @@ pub(super) fn standard_claim(location: Location, key: &str) -> Option<Field> {
                 .any(|taken| taken.eq_ignore_ascii_case(key))
         })
         .map(|keys| keys.field)
+}
+
+/// Whether a standard field has exactly this native key for its own, so that the field shows
+/// whatever is stored under it.
+pub(crate) fn is_standard_key(location: Location, key: &str) -> bool {
+    KEYS.iter().any(|keys| {
+        let own = keys.location(location);
+        own.is_some_and(|own| same_key(location, own, key))
+    })
+}
+
+/// Whether two native keys name the same item of a tag.
+fn same_key(location: Location, a: &str, b: &str) -> bool {
+    match location {
+        // User text and freeform items can differ in case alone.
+        Location::Id3 | Location::Mp4 => a == b,
+        Location::Vorbis | Location::Ape | Location::Riff => a.eq_ignore_ascii_case(b),
+    }
 }
 
 /// The AIFF text chunk that stores a field.
@@ -682,9 +725,7 @@ fn stored_under<'a>(
     let shown = self::values(tag, items, keys);
     let mut stored = vec![*keys];
     if let Some(location) = tag.location() {
-        let others = other_keys(location, keys.field).iter();
-        let others = others.map(|key| keys.with(location, key));
-        stored.extend(others.filter(|other| {
+        stored.extend(keys.others(location).filter(|other| {
             let mut held = stored_values(tag, items, other);
             let present = !held.is_empty();
             held.retain(|value| !value.is_empty());
@@ -706,8 +747,7 @@ fn values(tag: TagKind, items: &Items, keys: &Keys<'_>) -> Vec<String> {
     if values.is_empty()
         && let Some(location) = tag.location()
     {
-        let others = other_keys(location, field).iter();
-        let mut others = others.map(|key| found(&keys.with(location, key)));
+        let mut others = keys.others(location).map(|keys| found(&keys));
         values = others.find(|values| !values.is_empty()).unwrap_or_default();
     }
     if let Some((number, _)) = pair(field) {

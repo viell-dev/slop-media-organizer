@@ -23,6 +23,7 @@ pub use items::Items;
 mod id3;
 mod native;
 use native::Native;
+pub(crate) use native::is_standard_key;
 pub use native::{TagKind, field_values, fields};
 
 use lofty::{

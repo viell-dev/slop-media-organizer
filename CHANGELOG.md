@@ -39,11 +39,15 @@ uses [Semantic Versioning](https://semver.org/).
   forget files that are missing, which is on at first, and read every file again, which
   is off. F5 opens it, and Enter starts it.
 - A file whose folder cannot be read, such as on a network share that is not connected,
-  says that it is not reachable. No refresh forgets such files. Before, they looked as
-  if nothing was wrong.
+  says that it is not reachable. So does a file on a drive in `/etc/fstab` that is not
+  mounted. No refresh forgets such files. Before, they looked as if nothing was wrong or
+  as if they were missing.
 - **Title sort**, **Album sort** and **Label** show values that other programs, such as
   Helium Music Manager, store under other keys in FLAC, Ogg Vorbis and Opus files. An
-  edit keeps those keys in step.
+  edit keeps those keys in step, and clearing a field clears them all.
+- A custom tag that had the key `RELEASEDATE` gives it up for **Release date**, whose
+  column shows the values. One that has another key of these fields, such as `PUBLISHER`,
+  keeps it, and the field is not read from there.
 - The status line shows progress while there is work and is empty otherwise. The summary
   above the list still counts the files.
 

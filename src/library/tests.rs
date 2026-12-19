@@ -997,6 +997,31 @@ fn custom_tags_are_checked_stored_and_keep_their_identity() {
 }
 
 #[test]
+fn a_custom_tag_gives_up_a_key_that_a_standard_field_took_over() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let tag = store.add_custom_tag(&Draft::named("Imprint")).unwrap();
+    // What builds accepted before there was a field for the release date.
+    Connection::open(&db)
+        .unwrap()
+        .execute(
+            "UPDATE custom_tags SET vorbis = 'RELEASEDATE', ape = 'RELEASEDATE',
+                id3 = 'TXXX:ReleaseDate', mp4 = '----:com.apple.iTunes:ReleaseDate'",
+            [],
+        )
+        .unwrap();
+    let custom = store.custom_tags().unwrap();
+    let tag = custom.get(tag.id).unwrap();
+    assert_eq!(tag.location(Location::Vorbis), None);
+    assert_eq!(tag.location(Location::Ape), None);
+    // The field is not read from these, which differ in case.
+    assert_eq!(tag.location(Location::Id3), Some("TXXX:ReleaseDate"));
+    let mp4 = "----:com.apple.iTunes:ReleaseDate";
+    assert_eq!(tag.location(Location::Mp4), Some(mp4));
+}
+
+#[test]
 fn a_custom_tag_shows_indexed_values_without_another_read() {
     let dir = tempdir().unwrap();
     let music = dir.path().join("Music");

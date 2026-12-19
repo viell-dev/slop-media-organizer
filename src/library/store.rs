@@ -16,7 +16,9 @@ use super::{
 };
 use crate::{
     folder::path_key,
-    tags::{Custom, CustomId, CustomTag, Draft, Invalid, Items, Location, TagKind},
+    tags::{
+        Custom, CustomId, CustomTag, Draft, Invalid, Items, Location, TagKind, is_standard_key,
+    },
 };
 
 const VERSION: i64 = 3;
@@ -506,7 +508,11 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
     stmt.query_map([], |row| {
         let mut locations = [const { None }; 5];
         for location in Location::ALL {
-            locations[location as usize] = row.get(2 + location as usize)?;
+            // A key that was free when the tag was defined can be a standard field's own in a
+            // later build. That field shows its values, and two fields of one key could not be
+            // saved.
+            let key: Option<String> = row.get(2 + location as usize)?;
+            locations[location as usize] = key.filter(|key| !is_standard_key(location, key));
         }
         Ok(CustomTag {
             id: CustomId(row.get(0)?),
