@@ -40,12 +40,13 @@ starts with one named **My Library**. Choose **Add Folder…** (Ctrl+O), or pass
 as in `cargo run --locked -- ~/Music`, to add a music folder to it. Creating further
 libraries is planned. The library lists the audio files in the folder and its
 subfolders: files ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`,
-`.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. The scan skips macOS AppleDouble files (names
-starting with `._`) and folders named `.Trash` or starting with `.Trash-`. Other names
-starting with a dot are included. The scan follows links to audio files and skips links
-to folders. Library folders cannot overlap, in one library or across libraries. Adding
-a folder that is already inside one shows it instead, once a refresh has found its
-files. The library runs once per session: starting the app again brings its window
+`.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. It reads Vorbis and Opus audio in `.oga` and
+`.ogg` files. Others, such as those with FLAC, are listed as files it cannot read. The
+scan skips macOS AppleDouble files (names starting with `._`) and folders named `.Trash`
+or starting with `.Trash-`. Other names starting with a dot are included. The scan
+follows links to audio files and skips links to folders. Library folders cannot overlap,
+in one library or across libraries. Adding a folder that is already inside one shows it
+instead, once a refresh has found its files. The library runs once per session: starting the app again brings its window
 forward and shows the folder given on the command line.
 
 The library keeps an index of its files, their tags and file properties in

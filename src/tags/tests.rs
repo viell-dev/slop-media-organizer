@@ -531,6 +531,37 @@ fn legacy_riff_info_guesses_one_encoding_per_list() -> Result<()> {
     Ok(())
 }
 
+/// Many `ID3v1` tags have no year. Nothing of such a tag is shown for these formats, so it must not
+/// keep the file from being read, and an edit leaves it as it is.
+#[test]
+fn a_blank_id3v1_year_does_not_keep_wavpack_and_ape_from_being_read() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = root.join("crates/lofty/tests/files/assets/minimal/full_test.ape");
+    for year in [b"\0\0\0\0", b"    ", b"96\0\0"] {
+        let mut legacy = b"TAG".to_vec();
+        legacy.resize(93, 0);
+        legacy.extend(year);
+        legacy.resize(128, 0);
+        let (dir, wavpack) = fixture("wv")?;
+        let ape = dir.path().join("tone.ape");
+        fs::copy(&source, &ape)?;
+        for path in [wavpack, ape] {
+            let bytes = fs::read(&path)?;
+            let (audio, end) = bytes.split_at(bytes.len() - 128);
+            let bare = if end.starts_with(b"TAG") {
+                audio
+            } else {
+                &bytes
+            };
+            fs::write(&path, [bare, &legacy].concat())?;
+            write(&path, &edit(Title, "New"))?;
+            assert_eq!(read(&path)?.fields[&Title], ["New"], "{}", path.display());
+            assert!(fs::read(&path)?.ends_with(&legacy));
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn damaged_secondary_ape() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
@@ -1111,6 +1142,31 @@ fn errors_include_causes_and_fields() -> Result<()> {
     Ok(())
 }
 
+/// The probe does not know other Ogg files. It used to take them for damaged MPEG audio.
+#[test]
+fn other_audio_in_ogg_is_named_as_not_supported() -> Result<()> {
+    let (_dir, path) = fixture("ogg")?;
+    let whole = fs::read(&path)?;
+    for (packet, reason) in [
+        (&b"\x7fFLAC"[..], "FLAC in an Ogg file is not supported"),
+        (b"Speex   ", "This kind of Ogg file is not supported"),
+    ] {
+        let mut bytes = whole.clone();
+        bytes[28..][..packet.len()].copy_from_slice(packet);
+        // A frame header of MPEG audio, as found by chance in compressed audio.
+        bytes.extend([0xff, 0xfb, 0x90, 0x64].repeat(200));
+        fs::write(&path, bytes)?;
+        let error = read(&path).unwrap_err();
+        assert_eq!(error.reason(), reason);
+        assert_eq!(error.to_string(), reason);
+    }
+    // Too short to tell what it holds.
+    fs::write(&path, &whole[..20])?;
+    let error = read(&path).unwrap_err();
+    assert_eq!(error.reason(), "Not a recognized audio file");
+    Ok(())
+}
+
 /// The short reason tells apart a file that could not be accessed, one that is no known audio
 /// format, an unsupported format and damaged data, while the full message keeps the technical
 /// cause.
@@ -1161,10 +1217,6 @@ fn read_errors_have_a_short_reason_beside_the_full_message() -> Result<()> {
     let cut = Error::from(io::Error::from(io::ErrorKind::UnexpectedEof));
     assert_eq!(cut.reason(), DAMAGED);
 
-    assert_eq!(
-        Error::UnsupportedFormat(lofty::file::FileType::Ape).reason(),
-        "Unsupported audio format"
-    );
     assert_eq!(
         Error::Unreadable("the tag reader crashed".into()).reason(),
         DAMAGED
