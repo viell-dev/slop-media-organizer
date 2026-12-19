@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.11] - 2026-12-19
+
+This build has fixes and a cleanup of the library database and of playback, and two things
+that the last test asked for: the library keeps values that a file cannot hold, and the
+other tags of a file can be removed. Say how it works for you in the [test
+request](https://github.com/viell-dev/slop-media-organizer/issues/153).
+
+It needs the same as `0.1.0-alpha.10`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
+open the library again if you go back, but do not show the values that only the library has
+and can forget them. Back up the index first. The README explains [installing, updating and
+going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - The library keeps values that a file cannot hold, such as the original artist of an M4A
