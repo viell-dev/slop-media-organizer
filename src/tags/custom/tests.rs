@@ -348,3 +348,76 @@ fn settled_definitions_leave_every_key_to_one_tag() {
     assert_eq!(custom.chosen(Field::Subtitle, vorbis), None);
     assert_eq!(custom.clone().settled(), custom);
 }
+
+#[test]
+fn added_keys_follow_the_built_in_ones_and_become_chosen() {
+    let mut custom = Custom::default();
+    let vorbis = Location::Vorbis;
+    custom.add_key(Field::Label, vorbis, " imprint ").unwrap();
+    let label = ["LABEL", "PUBLISHER", "ORGANIZATION", "IMPRINT"];
+    assert_eq!(custom.chosen(Field::Label, vorbis).unwrap(), label);
+    for (key, reason) in [
+        ("Imprint", "IMPRINT is in the list already."),
+        ("artist", "ARTIST already stores Artist."),
+    ] {
+        let refused = custom.add_key(Field::Label, vorbis, key);
+        assert_eq!(refused, Err(reason.to_owned()));
+    }
+    assert_eq!(keys(&custom, Field::Label, vorbis), label);
+    assert_eq!(
+        custom.other_owner(Field::Title, vorbis, "imprint"),
+        Some(Field::Label)
+    );
+}
+
+#[test]
+fn one_definition_is_taken_from_another_set() {
+    let mut other = Custom::default();
+    other.insert(tag(3, "Shelf"));
+    other
+        .add_key(Field::Label, Location::Vorbis, "IMPRINT")
+        .unwrap();
+    other
+        .add_key(Field::Mood, Location::Vorbis, "FEELING")
+        .unwrap();
+    let mut custom = Custom::default();
+    custom.insert(tag(1, "Occasion"));
+    custom.adopt(Field::Label, &other);
+    custom.adopt(Field::Custom(CustomId(3)), &other);
+    custom.adopt(Field::Custom(CustomId(1)), &other);
+    let mut expected = other.clone();
+    expected.choose(Field::Mood, Location::Vorbis, None);
+    assert_eq!(custom, expected);
+    custom.adopt(Field::Label, &Custom::default());
+    assert_eq!(custom.chosen_keys().count(), 0);
+}
+
+#[test]
+fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
+    let vorbis = Location::Vorbis;
+    let mut custom = Custom::default();
+    for (field, key) in [
+        // Two fields that swapped keys.
+        (Field::Title, "ALBUM"),
+        (Field::Album, "TITLE"),
+        // One whose key a custom tag took, and one that has the key of that one.
+        (Field::Mood, "FEELING"),
+        (Field::Artist, "PERFORMER"),
+        (Field::Composer, "ARTIST"),
+        (Field::Genre, "STYLE"),
+    ] {
+        custom.choose(field, vorbis, Some(strings(&[key])));
+    }
+    custom.choose(Field::Subtitle, Location::Id3, Some(strings(&["TXXX:Sub"])));
+    let mut shelf = tag(1, "Shelf");
+    shelf.keys[vorbis as usize] = strings(&["MOOD", "COMPOSER"]);
+    custom.insert(shelf.clone());
+    let custom = custom.checked(&Custom::default()).unwrap();
+
+    let reset = custom.reset();
+    assert_eq!(reset.get(CustomId(1)), Some(&shelf));
+    let chosen: Vec<_> = reset.chosen_keys().map(|(field, ..)| field).collect();
+    assert_eq!(chosen, [Field::Artist, Field::Composer, Field::Mood]);
+    assert_eq!(reset.checked(&custom).unwrap(), reset);
+    assert_eq!(reset.reset(), reset);
+}

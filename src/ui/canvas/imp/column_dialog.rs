@@ -5,10 +5,10 @@ use std::rc::Rc;
 use gtk::{accessible::Relation, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
     grid::FieldId,
-    tags::{CustomId, Field},
+    tags::{Custom, CustomId, Field},
 };
 
-use super::{Canvas, Widget};
+use super::{Canvas, Widget, column_menu};
 use crate::ui::{
     close_on_escape,
     custom_tags::{self, CustomTags},
@@ -82,7 +82,7 @@ impl Canvas {
             .child(&content)
             .build();
         if let Some(tags) = self.custom_tags.borrow().as_ref() {
-            content.append(&custom_tag_buttons(&canvas, &list, &dialog, tags));
+            content.append(&tag_buttons(&canvas, &list, &dialog, tags));
         }
         content.append(&buttons(&reorder));
         dialog.add_controller(reorder.keys());
@@ -91,11 +91,16 @@ impl Canvas {
         dialog.present();
     }
 
-    /// The custom tag whose column is at `index` of the full column order.
-    fn custom_tag_at(&self, index: i32) -> Option<CustomId> {
+    /// The tag whose column is at `index` of the full column order.
+    fn tag_at(&self, index: i32) -> Option<Field> {
         let grid = self.grid().borrow();
         let (field, _) = grid.column_layout().nth(usize::try_from(index).ok()?)?;
-        match Field::from_key(&grid.field_key(field)?)? {
+        Field::from_key(&grid.field_key(field)?)
+    }
+
+    /// The custom tag whose column is at `index` of the full column order.
+    fn custom_tag_at(&self, index: i32) -> Option<CustomId> {
+        match self.tag_at(index)? {
             Field::Custom(id) => Some(id),
             _ => None,
         }
@@ -137,9 +142,9 @@ fn fill(canvas: &Widget, list: &gtk::ListBox, select: Option<FieldId>) {
     }
 }
 
-/// The buttons that define, change and remove custom tags. The last two act on the selected
-/// row, when it is the column of a custom tag.
-fn custom_tag_buttons(
+/// The buttons that add a custom tag, say where files store the tag of the selected row, and
+/// remove it if it is a custom one.
+fn tag_buttons(
     canvas: &Widget,
     list: &gtk::ListBox,
     dialog: &gtk::Window,
@@ -157,11 +162,11 @@ fn custom_tag_buttons(
     };
     let add = button(
         "_Add Custom Tag…",
-        "Add a column for a tag of your own, stored in the files under keys you choose",
+        "Add a column for a tag of your own, stored in fields of the files that you choose",
     );
     let edit = button(
-        "_Edit Custom Tag…",
-        "Rename the selected custom tag or change where files store it",
+        "_Edit Tag…",
+        "Choose the fields that files store the selected tag in, or rename a custom tag",
     );
     let remove = button(
         "_Remove Custom Tag…",
@@ -178,48 +183,39 @@ fn custom_tag_buttons(
         #[weak]
         remove,
         move |_, row| {
-            let custom = row.is_some_and(|row| canvas.imp().custom_tag_at(row.index()).is_some());
-            edit.set_sensitive(custom);
-            remove.set_sensitive(custom);
+            let tag = row.and_then(|row| canvas.imp().tag_at(row.index()));
+            edit.set_sensitive(tag.is_some());
+            remove.set_sensitive(matches!(tag, Some(Field::Custom(_))));
         }
     ));
 
-    // Show the column of a tag that was just saved, by when the grid has it.
-    let show = glib::clone!(
-        #[weak]
-        canvas,
-        #[weak]
-        list,
-        move |id: CustomId| {
-            let field =
-                super::column_menu::tag_field(&canvas.imp().grid().borrow(), Field::Custom(id));
-            fill(&canvas, &list, field);
-        }
-    );
+    let define = definer(canvas, list, dialog, tags);
     add.connect_clicked(glib::clone!(
         #[weak]
         dialog,
         #[strong]
         tags,
         #[strong]
-        show,
-        move |_| custom_tags::dialog::open(&dialog, &tags, None, show.clone())
+        define,
+        move |_| match tags.next_id() {
+            Ok(id) => define(Field::Custom(id)),
+            Err(error) => gtk::AlertDialog::builder()
+                .modal(true)
+                .message("Could not add a custom tag")
+                .detail(error.to_string())
+                .build()
+                .show(Some(&dialog)),
+        }
     ));
     edit.connect_clicked(glib::clone!(
         #[weak]
         canvas,
         #[weak]
         list,
-        #[weak]
-        dialog,
-        #[strong]
-        tags,
         move |_| {
-            let selected = list
-                .selected_row()
-                .and_then(|row| canvas.imp().custom_tag_at(row.index()));
-            if let Some(tag) = selected.and_then(|id| tags.current().get(id).cloned()) {
-                custom_tags::dialog::open(&dialog, &tags, Some(&tag), show.clone());
+            let row = list.selected_row();
+            if let Some(tag) = row.and_then(|row| canvas.imp().tag_at(row.index())) {
+                define(tag);
             }
         }
     ));
@@ -235,6 +231,41 @@ fn custom_tag_buttons(
         move |_| remove_selected(&canvas, &list, &dialog, &tags)
     ));
     buttons
+}
+
+/// Opens the dialog that defines a tag, and shows the tag's column once the grid has it.
+fn definer(
+    canvas: &Widget,
+    list: &gtk::ListBox,
+    dialog: &gtk::Window,
+    tags: &Rc<CustomTags>,
+) -> impl Fn(Field) + Clone + use<> {
+    glib::clone!(
+        #[weak]
+        canvas,
+        #[weak]
+        list,
+        #[weak]
+        dialog,
+        #[strong]
+        tags,
+        move |tag: Field| {
+            let current = tags.current();
+            let store = glib::clone!(
+                #[strong]
+                tags,
+                move |custom: &Custom| {
+                    let mut to = tags.current();
+                    to.adopt(tag, custom);
+                    tags.store(&to)?;
+                    let column = column_menu::tag_field(&canvas.imp().grid().borrow(), tag);
+                    fill(&canvas, &list, column);
+                    Ok(())
+                }
+            );
+            custom_tags::dialog::open(&dialog, &tags, &current, tag, store);
+        }
+    )
 }
 
 /// Remove the custom tag of the selected row once the user has agreed.

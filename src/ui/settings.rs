@@ -4,6 +4,7 @@ mod audio;
 mod dialog;
 mod navigation;
 mod search;
+mod tags;
 
 use std::path::Path;
 
@@ -34,6 +35,9 @@ pub(super) struct Settings {
     pub(super) search: Search,
     /// Which stored gain evens out how loud files are.
     pub(super) replay_gain: ReplayGain,
+    /// The definitions of tags. The library keeps these, not the settings file, so they are only
+    /// right once [complete](Self::complete).
+    pub(super) tags: Custom,
 }
 
 impl Default for Settings {
@@ -43,6 +47,7 @@ impl Default for Settings {
             subfolders: true,
             search: Search::default(),
             replay_gain: ReplayGain::Off,
+            tags: Custom::default(),
         }
     }
 }
@@ -57,6 +62,7 @@ impl Settings {
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
             search: Search::load(&file),
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
+            tags: default.tags,
         }
     }
 
@@ -94,6 +100,7 @@ impl Settings {
             subfolders: self.subfolders,
             search: self.search.complete(&known.custom),
             replay_gain: self.replay_gain,
+            tags: known.custom.clone(),
         }
     }
 }

@@ -6,8 +6,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
-use super::{Known, Settings, audio, navigation, search};
-use crate::ui::close_on_escape;
+use super::{Known, Settings, audio, navigation, search, tags};
+use crate::ui::{close_on_escape, custom_tags::CustomTags};
 
 /// Told the settings after each change.
 type Listener = Box<dyn Fn(&Settings)>;
@@ -55,6 +55,7 @@ pub(in crate::ui) fn open(
     parent: &gtk::Window,
     settings: Settings,
     known: &Known,
+    custom_tags: &Rc<CustomTags>,
     apply: impl Fn(&Settings) -> Result<(), String> + 'static,
 ) {
     let draft = Rc::new(Draft {
@@ -64,7 +65,8 @@ pub(in crate::ui) fn open(
     let applied = Rc::new(RefCell::new(settings));
     let pages: Rc<[Page]> = Rc::new([
         navigation::page(&draft, &known.libraries),
-        search::page(&draft, &known.custom),
+        search::page(&draft),
+        tags::page(&draft, custom_tags),
         audio::page(&draft),
     ]);
     let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();

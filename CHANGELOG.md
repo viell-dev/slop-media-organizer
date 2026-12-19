@@ -7,8 +7,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Edit Tag…** in **Manage Columns** chooses which fields a tag is read from and written to
+  in each kind of file, for the standard tags too. For a catalog number that FLAC files have
+  in `CATALOGNUMBER`, `LABELNO` or `CATALOG NUMBER`, list all three. The tag shows the first
+  one with a value, and an edit writes them all. The dialog shows what a sample file has in
+  these fields and in others.
+- A **Tags** page in **Settings…** for the same, and for adding and removing custom tags.
 - A custom tag can be stored in an ID3 frame that holds plain text, such as `TMED` for the
   kind of medium, besides a `TXXX` frame.
+
+### Changed
+
+- **Edit Custom Tag…** is part of **Edit Tag…**. A custom tag can have several fields in each
+  kind of file.
 
 ## [0.1.0-alpha.8] - 2026-12-19
 

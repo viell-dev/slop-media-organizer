@@ -7,6 +7,9 @@
 //! listener.
 
 pub(super) mod dialog;
+mod sample;
+
+pub(super) use self::sample::Sample;
 
 use std::{
     cell::{Cell, RefCell},
@@ -17,11 +20,13 @@ use std::{
 
 use slop_media_organizer::{
     library::{Error, Store},
-    tags::{Custom, CustomId, Field},
+    tags::{Custom, CustomId, Field, Items, Location, TagKind},
 };
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
 type Editor = Box<dyn Fn(Field) -> Option<bool>>;
+type Wanted<'a> = &'a dyn Fn(TagKind, &Items) -> bool;
+type Samples = Box<dyn Fn(Option<Location>, Wanted<'_>) -> Option<Sample>>;
 
 /// Why definitions were not stored.
 #[derive(Debug)]
@@ -60,6 +65,8 @@ pub(super) struct CustomTags {
     /// Asks each grid that can hold edits whether it holds any in a tag.
     editors: RefCell<Vec<Editor>>,
     notifying: Cell<bool>,
+    /// Finds a file with a tag of a format or of any, if possible one that is wanted.
+    samples: RefCell<Option<Samples>>,
 }
 
 impl CustomTags {
@@ -73,6 +80,7 @@ impl CustomTags {
             listeners: RefCell::default(),
             editors: RefCell::default(),
             notifying: Cell::new(false),
+            samples: RefCell::default(),
         })
     }
 
@@ -89,6 +97,19 @@ impl CustomTags {
     /// change, until it returns `None`.
     pub(super) fn guard_edits(&self, pending: impl Fn(Field) -> Option<bool> + 'static) {
         self.editors.borrow_mut().push(Box::new(pending));
+    }
+
+    /// Have `find` supply a file to show the fields of a format with, or those of its own one, if
+    /// possible a file that is wanted.
+    pub(super) fn connect_samples(
+        &self,
+        find: impl Fn(Option<Location>, Wanted<'_>) -> Option<Sample> + 'static,
+    ) {
+        self.samples.replace(Some(Box::new(find)));
+    }
+
+    fn sample(&self, location: Option<Location>, wanted: Wanted<'_>) -> Option<Sample> {
+        self.samples.borrow().as_ref()?(location, wanted)
     }
 
     /// Take the definitions read from the database.

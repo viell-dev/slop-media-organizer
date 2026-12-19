@@ -12,7 +12,7 @@ use super::{refresh::tests::Opened, *};
 use crate::ui::{
     View,
     canvas::{DEFAULT_WIDTH, assert_label, input},
-    editor::tests::respond,
+    editor::tests::{button, respond},
     opened, wait_for,
 };
 
@@ -25,6 +25,8 @@ mod play;
 mod playlist;
 mod search;
 mod settings;
+mod tag_dialog;
+mod tag_settings;
 
 /// Data, settings and the places of **Locations** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
@@ -143,10 +145,11 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     browse::round_trip(app);
 }
 
-/// Browse Locations, and arrange the navigation pane in Settings.
+/// Browse Locations, arrange the navigation pane in Settings, and define tags there.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
+    tag_settings::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {

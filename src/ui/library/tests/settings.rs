@@ -106,6 +106,12 @@ impl Dialog {
         assert_eq!(pages.visible_child_name().as_deref(), Some(name));
     }
 
+    /// The widgets of one kind on the page in view.
+    pub(super) fn page<T: IsA<gtk::Widget>>(&self) -> Vec<T> {
+        let pages = widgets::<gtk::Stack>(&self.window).remove(0);
+        widgets(&pages.visible_child().unwrap())
+    }
+
     /// The check button with this label.
     #[track_caller]
     pub(super) fn check(&self, label: &str) -> gtk::CheckButton {

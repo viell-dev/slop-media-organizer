@@ -122,7 +122,7 @@ struct Node {
 }
 
 /// Text as GTK can show it, which is without NUL characters.
-pub(super) fn printable(text: &str) -> String {
+pub(in crate::ui) fn printable(text: &str) -> String {
     text.replace('\0', "\u{2400}")
 }
 

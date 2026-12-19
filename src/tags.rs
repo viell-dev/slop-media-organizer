@@ -23,7 +23,9 @@ pub use items::Items;
 mod id3;
 mod native;
 use native::Native;
-pub use native::{Stored, TagKind, combined, conflict, field_values, fields, stored, written};
+pub use native::{
+    Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
+};
 
 use lofty::{
     ape::ApeFile,
