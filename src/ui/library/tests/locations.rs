@@ -263,6 +263,9 @@ fn listings(library: &Library) {
     navigation.subfolders.set_active(true);
     wait_for(|| library.summary.text() == "Music · 1 of 4 files selected");
     assert_eq!(selected(library), ["top.flac"]);
+    // It is also the example in the dialog that defines a tag, before any file of the library.
+    let example = || library.sample(None, &|_, _| true).map(|file| file.path);
+    wait_for(|| example().is_some_and(|path| path.ends_with("Music/top.flac")));
 
     // A link to a folder and a folder with a name that is not UTF-8 open like any other.
     navigation.choose(3, "link");

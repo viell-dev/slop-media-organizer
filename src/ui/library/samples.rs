@@ -1,13 +1,13 @@
 //! Files that show what the fields of a tag format are, for the dialog that chooses them.
 
-use std::rc::Rc;
+use std::{path::PathBuf, rc::Rc};
 
 use slop_media_organizer::{
     library::{Content, Entry, Files},
     tags::{Items, Location, TagKind},
 };
 
-use super::{super::custom_tags::Sample, Library, State};
+use super::{super::custom_tags::Sample, Library};
 
 impl Library {
     pub(super) fn connect_samples(self: &Rc<Self>) {
@@ -18,29 +18,37 @@ impl Library {
 
     /// A file with a tag of this format, or of any: a selected one, or else the first one that is
     /// wanted, or else the first one.
-    fn sample(
+    pub(super) fn sample(
         &self,
         location: Option<Location>,
         wanted: &dyn Fn(TagKind, &Items) -> bool,
     ) -> Option<Sample> {
         let selected = self.canvas.read_grid(|grid| {
+            // These can also be files of a folder that is not in the library.
             let files = grid.source::<Files>()?;
             let selected = grid.selected_records().into_iter();
-            let mut samples = selected.filter_map(|id| read(files.entry(id), location));
-            samples.next()?.sample(&self.state.borrow())
+            let mut samples = selected.filter_map(|id| {
+                let file = read(files.entry(id), location)?;
+                Some(file.sample(files.path(id)))
+            });
+            samples.next()
         });
         selected.or_else(|| {
             let state = self.state.borrow();
+            let sample = |file: Found<'_>| {
+                let folder = state.root(file.entry.root)?;
+                Some(file.sample(folder.path.join(&file.entry.path)))
+            };
             let mut files = state
                 .entries
                 .iter()
                 .filter_map(|entry| read(entry, location));
             let first = files.next()?;
             if wanted(first.tag, first.items) {
-                return first.sample(&state);
+                return sample(first);
             }
             let found = files.find(|file| wanted(file.tag, file.items));
-            found.unwrap_or(first).sample(&state)
+            sample(found.unwrap_or(first))
         })
     }
 }
@@ -67,12 +75,11 @@ fn read(entry: &Entry, location: Option<Location>) -> Option<Found<'_>> {
 }
 
 impl Found<'_> {
-    fn sample(self, state: &State) -> Option<Sample> {
-        let folder = state.root(self.entry.root)?;
-        Some(Sample {
-            path: folder.path.join(&self.entry.path),
+    fn sample(&self, path: PathBuf) -> Sample {
+        Sample {
+            path,
             tag: self.tag,
             items: self.items.clone(),
-        })
+        }
     }
 }
