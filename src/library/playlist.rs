@@ -51,6 +51,15 @@ impl Song {
     pub fn path(&self) -> PathBuf {
         self.folder.join(&self.entry.path)
     }
+
+    /// Whether this song is another file than one that has moved away from its path. The library can
+    /// learn late of a move, and a song from **Locations** can be from after it.
+    #[must_use]
+    pub fn is_other_than(&self, moved: &Self) -> bool {
+        let contents = (&self.entry.content, &moved.entry.content);
+        self.entry.stamp.is_none()
+            && matches!(contents, (Content::Readable(own), Content::Readable(other)) if own != other)
+    }
 }
 
 /// How far a playlist has come, to be stored with its songs.
@@ -172,23 +181,39 @@ impl Playlist {
         self.records.contains_key(path)
     }
 
-    /// Take the new state of the file that was at `path` wherever the playlist has it. It can be
-    /// at another path now.
-    pub fn update(&mut self, path: &Path, song: &Song) {
-        let Some(records) = self.records.get(path) else {
-            return;
-        };
-        for record in records {
-            self.songs[record.0 as usize] = song.clone();
+    /// Take the new states of the files that were at these paths wherever the playlist has them.
+    /// They can be at other paths now, also at those of each other.
+    pub fn update(&mut self, files: &[(PathBuf, Song)]) {
+        let mut moved = Vec::new();
+        for (path, song) in files {
+            let Some(records) = self.records.get_mut(path) else {
+                continue;
+            };
+            let now = song.path();
+            if now == *path {
+                for record in records {
+                    self.songs[record.0 as usize] = song.clone();
+                }
+                continue;
+            }
+            let songs = &mut self.songs;
+            let gone = |record: &mut RecordId| !songs[record.0 as usize].is_other_than(song);
+            let gone: Vec<_> = records.extract_if(.., gone).collect();
+            if records.is_empty() {
+                self.records.remove(path);
+            }
+            for record in &gone {
+                songs[record.0 as usize] = song.clone();
+            }
+            if !gone.is_empty() {
+                // It may not have been found in its old place.
+                self.failures.retain(|record, _| !gone.contains(record));
+                moved.push((now, gone));
+            }
         }
-        let now = song.path();
-        if now != path
-            && let Some(records) = self.records.remove(path)
-        {
-            // It may not have been found in its old place.
-            self.failures.retain(|record, _| !records.contains(record));
-            self.records.entry(now).or_default().extend(records);
-            self.revision += 1;
+        self.revision += u64::from(!moved.is_empty());
+        for (path, records) in moved {
+            self.records.entry(path).or_default().extend(records);
         }
     }
 
@@ -962,7 +987,7 @@ mod tests {
             [Column::Duration, Column::Folder].map(|column| columns.field(column).unwrap());
         let update = |grid: &mut Grid, song: &Song| {
             grid.update_source(|playlist: &mut Playlist| {
-                playlist.update(&song.path(), song);
+                playlist.update(&[(song.path(), song.clone())]);
                 playlist.contains(&song.path())
             })
         };
@@ -992,21 +1017,44 @@ mod tests {
             let names = records.map(|record| playlist.text(record, FieldId(0)).into_owned());
             names.collect::<String>()
         };
-        let a = song("a", None).path();
-        playlist.update(&a, &song("d", None));
+        let move_all = |playlist: &mut Playlist, moves: &[(&str, &str)]| {
+            let moves = moves.iter();
+            let moves = moves.map(|(from, to)| (song(from, None).path(), song(to, None)));
+            playlist.update(&moves.collect::<Vec<_>>());
+        };
+        move_all(&mut playlist, &[("a", "d")]);
         assert_eq!(names(&playlist), "dbdc");
         assert_eq!(playlist.mark(RecordId(0)), None, "it may be playable now");
         assert_eq!(playlist.current(), Some(RecordId(1)));
         assert_ne!(playlist.revision(), revision, "it has to be stored");
         // Later news about the new path reaches the song, and that about the old one does not.
-        playlist.update(&a, &song("e", None));
+        move_all(&mut playlist, &[("a", "e")]);
         assert_eq!(names(&playlist), "dbdc");
-        // It may have moved to the place of another song that was gone.
-        let d = song("d", None).path();
-        playlist.update(&d, &song("c", None));
-        let c = song("c", None).path();
-        playlist.update(&c, &song("f", None));
-        assert_eq!(names(&playlist), "fbff");
+        // Files can trade places.
+        for _ in 0..2 {
+            move_all(&mut playlist, &[("d", "b"), ("b", "c"), ("c", "d")]);
+        }
+        assert_eq!(names(&playlist), "cdcb");
+        // One may have moved to the place of another song that was gone.
+        move_all(&mut playlist, &[("c", "b")]);
+        move_all(&mut playlist, &[("b", "f")]);
+        assert_eq!(names(&playlist), "fdff");
+    }
+
+    /// Files can have traded names before one of them was added from **Locations**, and the library
+    /// finds that out later.
+    #[test]
+    fn a_song_that_was_added_after_a_move_stays_where_it_is() {
+        let mut playlist = Playlist::new(Custom::default());
+        let added = |name, seconds| song(name, Some(seconds));
+        playlist.add([added("a", 2), added("a", 1), song("a", None)]);
+        let moves = [("a", "b", 1), ("b", "a", 2)];
+        let moves = moves.map(|(from, to, seconds)| (song(from, None).path(), added(to, seconds)));
+        playlist.update(&moves);
+        let records = (0..3).map(RecordId);
+        let names = records.map(|record| playlist.text(record, FieldId(0)).into_owned());
+        assert_eq!(names.collect::<String>(), "abb");
+        assert!(playlist.contains(&song("a", None).path()));
     }
 
     /// A playlist with this many songs, shuffled.

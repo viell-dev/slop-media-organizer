@@ -130,6 +130,19 @@ fn follow_moves(library: &Library, music: &Path) {
         wait_for(|| library.state.borrow().pending.is_empty());
     }
     fs::remove_dir(music.join("Moved")).unwrap();
+
+    // Two songs trade names and then have their own again.
+    let [one, two, held] = ["long1.flac", "long2.flac", "held"].map(|name| music.join(name));
+    for names in [["long2", "short1", "long1"], ["long1", "short1", "long2"]] {
+        for (from, to) in [(&one, &held), (&two, &one), (&held, &two)] {
+            fs::rename(from, to).unwrap();
+        }
+        refresh(library);
+        wait_for(|| listed(library) == names);
+        assert_eq!(mark(library, 0), "▶");
+        assert!(shows(library, "long1 · Björk · Homogenic"));
+        wait_for(|| library.state.borrow().pending.is_empty());
+    }
 }
 
 fn interrupt(library: &Library) {

@@ -25,8 +25,8 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::Issue,
     library::{
-        self as index, Content, Entry, FileId, Files, LibraryId, ListState, LiveEvent, Presence,
-        Root, RootId, Song, Texts,
+        self as index, Content, Edited, Entry, FileId, Files, LibraryId, ListState, LiveEvent,
+        Presence, Root, RootId, Song, Texts,
     },
     tags::Kept,
 };
@@ -489,13 +489,21 @@ impl Library {
     /// Take the values now on disk for the files an editor had open from the live list with
     /// this `serial`. Those that are also in a library are read again into the index, matched
     /// by their paths as written.
-    pub(super) fn reread_live(self: &Rc<Self>, serial: u64, files: Vec<(FileId, PathBuf)>) {
+    pub(super) fn reread_live(self: &Rc<Self>, serial: u64, files: Vec<Edited>) {
         let indexed = self
             .state
             .borrow()
-            .indexed(files.iter().map(|(_, path)| path));
-        if !indexed.is_empty() {
-            self.send(Job::Reread(indexed.into_iter().map(|(id, _)| id).collect()));
+            .indexed(files.iter().map(|edited| &edited.path));
+        let edited = files.iter().filter_map(|edited| {
+            let file = *indexed.get(&edited.path)?;
+            Some(Edited {
+                file,
+                ..edited.clone()
+            })
+        });
+        let edited: Vec<_> = edited.collect();
+        if !edited.is_empty() {
+            self.send(Job::Reread(edited));
         }
         {
             let mut state = self.state.borrow_mut();
@@ -504,7 +512,7 @@ impl Library {
             };
             let files: Vec<_> = files
                 .into_iter()
-                .filter_map(|(id, path)| Some((live.position(id)?, path)))
+                .filter_map(|edited| Some((live.position(edited.file)?, edited.path)))
                 .collect();
             let number = live.read_again(files.iter().map(|(position, _)| *position));
             live.runs.push(Run::start(number, move |stop, emit| {

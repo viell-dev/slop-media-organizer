@@ -19,7 +19,7 @@ use std::{
 };
 
 use slop_media_organizer::{
-    library::{Error, Store},
+    library::{Error, FileId, RootId, Store},
     tags::{Custom, CustomId, Field, Items, Location, TagKind},
 };
 
@@ -154,6 +154,12 @@ impl CustomTags {
         Some(format!(
             "Only the library has its value for {files}. These values are lost."
         ))
+    }
+
+    /// The files of a library folder of which some values are lost with it, as they are not in the
+    /// files.
+    pub(super) fn kept_in(&self, root: RootId) -> Result<Vec<FileId>, Error> {
+        self.with_store(|store| store.kept_in(root))
     }
 
     /// Keep the definitions `to` in place of `from`, which `to` was made of. The grids have the

@@ -77,15 +77,19 @@ the navigation pane, or select it and press the Menu key or Shift+F10, and choos
 
 A file or folder that you moved or renamed outside the app stays the same one for the
 library, also in another library folder, and its songs stay in the playlist. The refresh
-knows a file again on its drive, and on another drive by its name, size and time. If it
-has changed as well, or several files could be the one, it is a new file.
+knows a file again on its drive, also when files have traded names, and on another drive by
+its name, size and time. If it has changed as well, or several files could be the one, it is
+a new file. The refresh of one folder looks through the others too if a file in it has been
+moved or replaced, and before it removes a missing file.
 
 A file that is not found keeps its last known values. Rest the pointer on its name to
 see what is known about it:
 
 - It is **missing** when its folder could be read and the file was not in it. It has been
   deleted, or moved out of the library. If the library has [values that the file could not
-  hold](#values-that-only-the-library-has), a refresh asks before it removes the file.
+  hold](#values-that-only-the-library-has), a refresh asks before it removes the file. If
+  another file has its name by now, it is listed with **(replaced)** and a number added to
+  its name.
 - It is **not reachable** when its folder could not be read, as with a disconnected drive
   or a network share while you are away from home. No refresh removes such a file. While a
   drive in `/etc/fstab` is not mounted, this goes for everything in its folder, whatever
@@ -658,7 +662,9 @@ leaves them alone. With the built-in fields it is as described
 [above](#more-tags-and-custom-tags): a further field with a different value stays.
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
-too, as in `3/12`. An edit of either one puts each in its own field.
+too, as in `3/12`. An edit of either one puts each in its own field. An edit of the total
+goes in all its fields, also the built-in ones, such as `TRACKTOTAL` and `TOTALTRACKS`.
+**Save** asks first if they have different values.
 
 **Save** in this dialog refuses a name another tag has, a field the format cannot store,
 and one that already stores another tag. It says what to correct and puts the focus there.
@@ -894,13 +900,18 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.
 - Files under **Locations** only take what they can hold, unless they are also in the
   library and you open them from there.
+- A save does not replace the file before the library has taken the values. If either
+  refuses, both stay as they were and the editor keeps your edits. The library refuses if
+  another file was there when it last looked. Refresh it then, and open the editor again.
 
 Other programs do not see these values, and they are nowhere else. They stay with a file
 that you [move or rename](#files-that-are-not-found). The app asks before they are lost
 because a missing file, a library folder or a custom tag is removed. To back them up, close
 the app and copy `library.sqlite3` with any files beside it whose names start with it, in
-`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. Builds before
-`0.1.0-alpha.11` keep them, but show what the files have.
+`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. Do so before you
+go back to a build before `0.1.0-alpha.11`: it shows what the files have instead, and when a
+refresh removes a missing file, also one that you only moved, it forgets these values
+without asking.
 
 ### Verification
 

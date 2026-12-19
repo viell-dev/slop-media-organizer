@@ -839,15 +839,17 @@ fn rule(field: Field, location: Location, custom: &Custom, disagrees: bool) -> S
     if let Some(reason) = tags::combined(field, location) {
         return reason.to_owned();
     }
-    let built_in = custom.chosen(field, location).is_none();
-    let mut rule = match (custom.keys(field, location).count(), built_in) {
+    // The fields that the user chose are written together, and so are those of a total.
+    let together = custom.chosen(field, location).is_some()
+        || matches!(field, Field::TrackTotal | Field::DiscTotal);
+    let mut rule = match (custom.keys(field, location).count(), together) {
         (0, _) => "Files of this format do not store the tag.",
         (1, _) => "The tag is read from this field, and an edit writes it.",
-        (_, true) => {
+        (_, false) => {
             "The tag shows the first field with a value. An edit writes the first field and those \
              that have the same value. Clearing the tag clears all of them."
         }
-        (_, false) => {
+        (_, true) => {
             "The tag shows the first field with a value. An edit writes all of these fields, and \
              clearing the tag clears all of them."
         }
@@ -860,4 +862,23 @@ fn rule(field: Field, location: Location, custom: &Custom, disagrees: bool) -> S
         );
     }
     rule
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rule_says_which_fields_an_edit_writes() {
+        let rule = |field, custom: &Custom| rule(field, Location::Vorbis, custom, false);
+        let custom = Custom::default();
+        let some = "An edit writes the first field and those that have the same value.";
+        let all = "An edit writes all of these fields";
+        assert!(rule(Field::Label, &custom).contains(some));
+        assert!(rule(Field::TrackTotal, &custom).contains(all));
+        let mut custom = custom;
+        let keys = ["LABEL", "PUBLISHER"].map(str::to_owned).to_vec();
+        custom.choose(Field::Label, Location::Vorbis, Some(keys));
+        assert!(rule(Field::Label, &custom).contains(all));
+    }
 }

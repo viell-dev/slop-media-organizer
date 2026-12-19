@@ -3,7 +3,7 @@
 mod kept;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     ffi::OsString,
     fmt, io,
     os::unix::ffi::{OsStrExt, OsStringExt},
@@ -16,7 +16,8 @@ use rusqlite::{
 };
 
 use super::{
-    Content, Entry, FileId, Info, Library, LibraryId, Presence, Result, Root, RootId, Stamp, Update,
+    Content, Edited, Entry, FileId, Info, Library, LibraryId, Moved, Presence, Result, Root,
+    RootId, Stamp, Update,
 };
 use crate::{
     folder::path_key,
@@ -152,14 +153,17 @@ pub enum Error {
     InvalidTag(Invalid),
     /// Something else changed the definitions of tags meanwhile.
     TagsChanged,
+    /// The index does not have the file, or another one was in its place when it last looked.
+    UnknownFile,
 }
 
-/// Accepted definitions of tags that are not kept yet, and are dropped with this.
+/// Accepted changes that are not kept yet, and are dropped with this. Nothing else can change the
+/// index until then.
 #[derive(Debug)]
-pub struct StagedTags<'a>(Transaction<'a>);
+pub struct Staged<'a>(Transaction<'a>);
 
-impl StagedTags<'_> {
-    /// Keep the definitions.
+impl Staged<'_> {
+    /// Keep the changes.
     ///
     /// # Errors
     /// Returns an error if SQLite cannot write them.
@@ -190,6 +194,10 @@ impl fmt::Display for Error {
                 "The tags have been changed elsewhere meanwhile. Open this window again before \
                  changing them.",
             ),
+            Self::UnknownFile => f.write_str(
+                "It does not know the file as it is now. Refresh the library and open the editor \
+                 again.",
+            ),
         }
     }
 }
@@ -215,21 +223,16 @@ pub struct Store {
     conn: Connection,
 }
 
-/// Only the stored information needed to decide whether to refresh a file.
+/// Only the stored information needed to find a file again and decide whether to refresh it.
 pub(super) struct Tracked {
     pub id: FileId,
+    pub root: RootId,
+    pub path: PathBuf,
+    /// The file as it was when it was last read, if it ever was.
     pub stamp: Option<Stamp>,
     /// Whether the last read succeeded.
     pub readable: bool,
     pub presence: Presence,
-}
-
-/// An indexed file, where it was and as it was when it was last read.
-pub(super) struct Known {
-    pub root: RootId,
-    pub path: PathBuf,
-    pub stamp: Stamp,
-    pub file: Tracked,
 }
 
 impl Store {
@@ -248,7 +251,8 @@ impl Store {
     }
 
     fn initialize(mut conn: Connection) -> Result<Self> {
-        conn.busy_timeout(Duration::from_secs(5))?;
+        // Saving a file holds the lock while it is replaced, which a slow drive can take long for.
+        conn.busy_timeout(Duration::from_secs(30))?;
         // A rejected connection must neither change journal mode nor merge a newer index's
         // WAL into the database when SQLite closes it.
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
@@ -364,12 +368,23 @@ impl Store {
 
     /// Remove a folder and its entries from the index. Audio files stay on disk.
     ///
+    /// `lost` are the files of the folder that [`kept_in`](Self::kept_in) returned, whose values
+    /// are lost with it. Return whether the folder was removed, which it is not if there are others
+    /// by now.
+    ///
     /// # Errors
     /// Returns an error if SQLite cannot perform the deletion.
-    pub fn remove_root(&mut self, id: RootId) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM roots WHERE id = ?1", [id.0])?;
-        Ok(())
+    pub fn remove_root(&mut self, id: RootId, lost: &[FileId]) -> Result<bool> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let kept = kept::files_in(&tx, id)?;
+        if !kept.iter().all(|file| lost.binary_search(file).is_ok()) {
+            return Ok(false);
+        }
+        tx.execute("DELETE FROM roots WHERE id = ?1", [id.0])?;
+        tx.commit()?;
+        Ok(true)
     }
 
     /// Give the space of what the index has forgotten back to the drive, if that is a quarter of
@@ -425,12 +440,11 @@ impl Store {
         self.stage_custom_tags(from, to)?.commit()
     }
 
-    /// Do the same, but keep the definitions only when they are [committed](StagedTags::commit).
-    /// Nothing else can change the index until then.
+    /// Do the same, but keep the definitions only when they are [committed](Staged::commit).
     ///
     /// # Errors
     /// Returns the errors of [`set_custom_tags`](Self::set_custom_tags).
-    pub fn stage_custom_tags(&mut self, from: &Custom, to: &Custom) -> Result<StagedTags<'_>> {
+    pub fn stage_custom_tags(&mut self, from: &Custom, to: &Custom) -> Result<Staged<'_>> {
         // Compared with the stored definitions, as another connection may have changed them.
         let tx = self
             .conn
@@ -460,7 +474,7 @@ impl Store {
             )?;
         }
         store_keys(&tx, &to)?;
-        Ok(StagedTags(tx))
+        Ok(Staged(tx))
     }
 
     /// Read all indexed files and their tags, ordered naturally by root and then relative path.
@@ -490,7 +504,7 @@ impl Store {
     /// Insert relative paths as unread files, returning their IDs in input order.
     ///
     /// A path already indexed under the root retains its ID and metadata. A refresh does this with
-    /// [`record_listing`](Self::record_listing).
+    /// [`record_found`](Self::record_found).
     #[cfg(test)]
     pub(super) fn insert_files(&mut self, root: RootId, paths: &[PathBuf]) -> Result<Vec<FileId>> {
         let tx = self.conn.transaction()?;
@@ -516,22 +530,35 @@ impl Store {
     /// Returns an error if SQLite cannot perform the deletion.
     pub fn forget(&mut self, files: &[FileId]) -> Result<Vec<FileId>> {
         let tx = self.conn.transaction()?;
-        let mut forgotten = Vec::new();
-        {
-            let mut stmt = tx.prepare("DELETE FROM files WHERE id = ?1 AND missing = ?2")?;
-            for file in files {
-                if stmt.execute(params![file.0, presence_code(Presence::Missing)])? > 0 {
-                    forgotten.push(*file);
-                }
-            }
-        }
+        let forgotten = forget(&tx, files)?;
         tx.commit()?;
         Ok(forgotten)
     }
 
-    /// The files for which the index has values that are in no file.
-    pub(super) fn files_with_kept(&self) -> Result<HashSet<FileId>> {
-        Ok(kept::files(&self.conn)?.into_iter().collect())
+    /// Do the same, but spare the files for which the index has values that are in no file. Returns
+    /// those that it forgot and those that it spared.
+    pub(super) fn forget_unless_kept(
+        &mut self,
+        files: &[FileId],
+    ) -> Result<(Vec<FileId>, Vec<FileId>)> {
+        // An editor can keep values meanwhile.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let kept = kept::files(&tx)?;
+        let files = files.iter().copied();
+        let (spared, missing): (Vec<_>, Vec<_>) = files.partition(|file| kept.contains(file));
+        let forgotten = forget(&tx, &missing)?;
+        tx.commit()?;
+        Ok((forgotten, spared))
+    }
+
+    /// The files in a library folder for which the index has values that are not in them.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot read the index.
+    pub fn kept_in(&self, root: RootId) -> Result<Vec<FileId>> {
+        Ok(kept::files_in(&self.conn, root)?)
     }
 
     /// The number of files for which only the index has a value of this field.
@@ -551,91 +578,82 @@ impl Store {
         files.iter().map(kept).collect()
     }
 
-    /// Keep values for a file that it cannot hold, or forget those of a field. Nothing happens if
-    /// the index no longer has the file.
+    /// Keep values for a file that it cannot hold, or forget those of a field, once they are
+    /// [committed](Staged::commit). That is to follow right after the file is replaced.
     ///
     /// # Errors
-    /// Returns an error if SQLite cannot write the values.
-    pub fn keep(&mut self, file: FileId, changes: &KeptChanges) -> Result<()> {
+    /// Returns an error if SQLite cannot write the values, or if what the index has for the file
+    /// can be that of another one.
+    pub fn stage_kept(&mut self, edited: &Edited, changes: &KeptChanges) -> Result<Staged<'_>> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        for (field, value) in changes {
-            kept::set(&tx, file, *field, value.as_ref())?;
-        }
-        Ok(tx.commit()?)
-    }
-
-    pub(super) fn tracked(&self, root: RootId) -> Result<HashMap<PathBuf, Tracked>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, size, modified_ns, device, inode, state, missing, path
-             FROM files WHERE root = ?1",
-        )?;
-        let rows = stmt.query_map([root.0], |row| Ok((read_path(row, 7)?, read_tracked(row)?)))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    /// The files of all folders whose stamps pass a test.
-    pub(super) fn known(&self, matches: impl Fn(&Stamp) -> bool) -> Result<Vec<Known>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, size, modified_ns, device, inode, state, missing, path, root FROM files",
-        )?;
-        let mut rows = stmt.query([])?;
-        let mut known = Vec::new();
-        while let Some(row) = rows.next()? {
-            let file = read_tracked(row)?;
-            if let Some(stamp) = file.stamp.filter(&matches) {
-                known.push(Known {
-                    root: RootId(row.get(8)?),
-                    path: read_path(row, 7)?,
-                    stamp,
-                    file,
-                });
+        let known = tracked_file(&tx, edited.file)?;
+        let same = match &known {
+            Some(known) => {
+                let folder = "SELECT path FROM roots WHERE id = ?1";
+                let folder = tx.query_row(folder, [known.root.0], |row| read_path(row, 0))?;
+                edited.is(&folder.join(&known.path), known.stamp)
             }
-        }
-        Ok(known)
-    }
-
-    /// Where files are by now, without those that the index no longer has.
-    pub(super) fn paths(&self, files: &[FileId]) -> Result<Vec<(FileId, PathBuf)>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT roots.path, files.path FROM files JOIN roots ON roots.id = files.root
-             WHERE files.id = ?1",
-        )?;
-        let path = |file: &FileId| {
-            let path = stmt.query_row([file.0], |row| {
-                Ok(read_path(row, 0)?.join(read_path(row, 1)?))
-            });
-            Ok(path.optional()?.map(|path| (*file, path)))
+            // There is nothing left to forget.
+            None => changes.values().all(Option::is_none),
         };
-        files
-            .iter()
-            .map(path)
-            .filter_map(Result::transpose)
-            .collect()
+        if !same {
+            return Err(Error::UnknownFile);
+        }
+        for (field, value) in changes {
+            kept::set(&tx, edited.file, *field, value.as_ref())?;
+        }
+        // A full disk is to show before the file is replaced.
+        tx.cache_flush()?;
+        Ok(Staged(tx))
     }
 
-    pub(super) fn record_listing(
+    /// The files of all folders.
+    pub(super) fn tracked(&self) -> Result<Vec<Tracked>> {
+        let mut stmt = self.conn.prepare(TRACKED)?;
+        let files = stmt.query_map([], read_tracked)?;
+        Ok(files.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The same for one file, if the index has it.
+    pub(super) fn tracked_file(&self, file: FileId) -> Result<Option<Tracked>> {
+        Ok(tracked_file(&self.conn, file)?)
+    }
+
+    /// Commit what a refresh found before it reads any file, and return the identities of the new
+    /// files, which come with their folders. No two files can end up with the same path.
+    pub(super) fn record_found<'a>(
         &mut self,
-        root: RootId,
-        paths: &[PathBuf],
-        updates: &[Update<'_>],
-    ) -> Result<Option<Vec<FileId>>> {
+        moved: &[Moved],
+        presences: &[(FileId, Presence)],
+        new: impl Iterator<Item = (RootId, &'a [PathBuf])>,
+    ) -> Result<Vec<Vec<FileId>>> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let exists = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM roots WHERE id = ?1)",
-            [root.0],
-            |row| row.get::<_, bool>(0),
-        )?;
-        if !exists {
-            return Ok(None);
+        // Files can trade places, so all of them leave theirs first. No path in a folder starts
+        // with a slash.
+        for Moved { file, .. } in moved {
+            tx.prepare_cached("UPDATE files SET path = CAST('/' || id AS BLOB) WHERE id = ?1")?
+                .execute([file.0])?;
         }
-        let ids = insert_files(&tx, root, paths)?;
-        apply(&tx, updates)?;
+        for moved in moved {
+            tx.prepare_cached("UPDATE files SET root = ?2, path = ?3, missing = ?4 WHERE id = ?1")?
+                .execute(params![
+                    moved.file.0,
+                    moved.root.0,
+                    moved.path.as_os_str().as_bytes(),
+                    presence_code(moved.presence)
+                ])?;
+        }
+        for (file, presence) in presences {
+            set_presence(&tx, *file, *presence)?;
+        }
+        let ids = new.map(|(root, paths)| insert_files(&tx, root, paths));
+        let ids = ids.collect::<Result<_>>()?;
         tx.commit()?;
-        Ok(Some(ids))
+        Ok(ids)
     }
 }
 
@@ -816,14 +834,24 @@ fn attach_items(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()
     Ok(())
 }
 
-/// The columns `id`, `size`, `modified_ns`, `device`, `inode`, `state` and `missing`.
+const TRACKED: &str =
+    "SELECT id, root, path, size, modified_ns, device, inode, state, missing FROM files";
+
 fn read_tracked(row: &Row<'_>) -> rusqlite::Result<Tracked> {
     Ok(Tracked {
         id: FileId(row.get(0)?),
-        stamp: read_stamp(row, 1)?,
-        readable: row.get::<_, i64>(5)? == 1,
-        presence: read_presence(row, 6)?,
+        root: RootId(row.get(1)?),
+        path: read_path(row, 2)?,
+        stamp: read_stamp(row, 3)?,
+        readable: row.get::<_, i64>(7)? == 1,
+        presence: read_presence(row, 8)?,
     })
+}
+
+fn tracked_file(conn: &Connection, file: FileId) -> rusqlite::Result<Option<Tracked>> {
+    conn.prepare_cached(&format!("{TRACKED} WHERE id = ?1"))?
+        .query_row([file.0], read_tracked)
+        .optional()
 }
 
 fn read_path(row: &Row<'_>, column: usize) -> rusqlite::Result<PathBuf> {
@@ -894,26 +922,34 @@ fn insert_files(conn: &Connection, root: RootId, paths: &[PathBuf]) -> Result<Ve
         .collect()
 }
 
+fn forget(conn: &Connection, files: &[FileId]) -> rusqlite::Result<Vec<FileId>> {
+    let mut stmt = conn.prepare("DELETE FROM files WHERE id = ?1 AND missing = ?2")?;
+    let mut forgotten = Vec::new();
+    for file in files {
+        if stmt.execute(params![file.0, presence_code(Presence::Missing)])? > 0 {
+            forgotten.push(*file);
+        }
+    }
+    Ok(forgotten)
+}
+
 fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<()> {
     for update in updates {
         match update {
             Update::Read { id, stamp, content } => write_read(conn, *id, *stamp, content)?,
-            Update::Presence(id, presence) => {
-                conn.prepare_cached("UPDATE files SET missing = ?1 WHERE id = ?2")?
-                    .execute(params![presence_code(*presence), id.0])?;
-            }
-            Update::Moved { id, root, path } => {
-                conn.prepare_cached(
-                    "UPDATE files SET root = ?2, path = ?3, missing = 0 WHERE id = ?1",
-                )?
-                .execute(params![id.0, root.0, path.as_os_str().as_bytes()])?;
-            }
+            Update::Presence(id, presence) => set_presence(conn, *id, *presence)?,
             Update::Remove(id) => {
                 conn.prepare_cached("DELETE FROM files WHERE id = ?1")?
                     .execute([id.0])?;
             }
         }
     }
+    Ok(())
+}
+
+fn set_presence(conn: &Connection, file: FileId, presence: Presence) -> rusqlite::Result<()> {
+    conn.prepare_cached("UPDATE files SET missing = ?1 WHERE id = ?2")?
+        .execute(params![presence_code(presence), file.0])?;
     Ok(())
 }
 

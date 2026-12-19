@@ -13,7 +13,7 @@ use lofty::{
 use super::{Native, Result, append_chunk, assert_extra, fixture, payload, read, seed};
 use crate::tags::{
     self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, Opened, TagKind,
-    native::owned, open, save::Change,
+    Writing, native::owned, open, save::Change,
 };
 
 const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
@@ -1191,7 +1191,15 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
     };
     let mut asked = 0;
     let mut saved = 0;
-    for (seed, custom) in seeds.flat_map(|seed| [&number, &total, &both].map(|to| (seed, to))) {
+    let built_in = Custom::default();
+    let own = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "TOTALTRACKS"];
+    let mappings = [
+        (&number, keys),
+        (&total, keys),
+        (&both, keys),
+        (&built_in, own),
+    ];
+    for (seed, (custom, keys)) in seeds.flat_map(|seed| mappings.map(|to| (seed, to))) {
         for (field, value) in [
             (TrackNumber, &["4"][..]),
             (TrackNumber, &[]),
@@ -1238,10 +1246,6 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
                     shown.clone()
                 };
                 assert_eq!(new, expected, "{case}");
-                // The built-in fields of a number drop a total that its own field overrules.
-                if custom.chosen(field, vorbis).is_none() && field == TrackNumber {
-                    continue;
-                }
                 for (index, key) in keys.iter().enumerate() {
                     let old = half(index, seed[index], part);
                     let new = half(index, &after.get(key).concat(), part);
@@ -1254,6 +1258,43 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
         }
     }
     assert!(asked > 100 && saved > 100, "{asked} {saved}");
+    Ok(())
+}
+
+/// The built-in fields have two for a total, which are always written together.
+#[test]
+fn two_totals_that_differ_are_not_replaced_unasked() -> Result<()> {
+    use Field::{CatalogNumber, TrackNumber, TrackTotal};
+
+    let (_dir, path) = fixture("flac")?;
+    let custom = Custom::default();
+    // The app would not write two totals that differ.
+    let mut other = custom.clone();
+    other.choose(
+        CatalogNumber,
+        Location::Vorbis,
+        Some(texts(&["TOTALTRACKS"])),
+    );
+    let write = |field, text, custom: &Custom| {
+        tags::write(&path, &Fields::from([(field, texts(&[text]))]), custom)
+    };
+    write(TrackTotal, "12", &custom)?;
+    write(CatalogNumber, "14", &other)?;
+    let data = tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&TrackTotal], ["12"]);
+    let change = |field, values: &[&str]| {
+        let edits = Fields::from([(field, texts(values))]);
+        Change::new(&data, edits, Writing::default())
+    };
+    for values in [&[][..], &["13"]] {
+        let change = change(TrackTotal, values);
+        let keys = change.differs().map(|loss| &loss.key.key);
+        assert_eq!(keys.collect::<Vec<_>>(), ["TRACKTOTAL", "TOTALTRACKS"]);
+    }
+    let number = change(TrackNumber, &["3"]);
+    assert_eq!(number.differs().count(), 0, "both totals stay");
+    let saved = number.save(&path)?;
+    assert_eq!(saved.items.get("TOTALTRACKS"), ["14"]);
     Ok(())
 }
 
