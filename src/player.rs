@@ -188,6 +188,15 @@ struct Engine {
     started: bool,
 }
 
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // The bindings free the callback while libmpv can still call it, see
+        // https://github.com/kohsine/libmpv2-rs/issues/24. libmpv replaces it under the lock that
+        // it calls it with, and this one captures nothing, so there is nothing of it to free.
+        self.mpv.set_wakeup_callback(|| {});
+    }
+}
+
 impl Engine {
     fn start(output: Output, volume: f64, wake: Sender<Message>) -> Result<Self, Error> {
         let mut mpv = Mpv::with_initializer(|options| {
@@ -195,8 +204,7 @@ impl Engine {
             options.set_option("volume", volume)?;
             // Pictures in the files, and files beside them, are not to be opened.
             options.set_option("video", "no")?;
-            options.set_option("audio-file-auto", "no")?;
-            options.set_option("sub-auto", "no")?;
+            options.set_option("autoload-files", "no")?;
             // What is a playlist or script is not followed to other files and servers.
             options.set_option("demuxer", "lavf")?;
             options.set_option("demuxer-lavf-o", CONTAINERS)?;
@@ -220,12 +228,14 @@ impl Engine {
     }
 
     fn play(&mut self, file: PathBuf) -> Result<(), Error> {
+        // No earlier file starts after this command, so the next start is this file's.
+        self.mpv.command("stop", &[])?;
         while self.mpv.wait_event(0.0).is_some() {}
         self.started = false;
         let address = address(&file);
         self.file = file;
         self.mpv.set_property("pause", false)?;
-        self.mpv.command("loadfile", &[&address, "replace"])
+        self.mpv.command("loadfile", &[&address])
     }
 
     fn set_volume(&self, volume: f64) -> Result<(), Error> {
@@ -236,10 +246,7 @@ impl Engine {
         while let Some(event) = self.mpv.wait_event(0.0) {
             let news = match event {
                 Ok(MpvEvent::StartFile) => {
-                    // An earlier file may have started just before this one replaced it on the
-                    // playlist.
-                    let position = self.mpv.get_property("playlist-playing-pos");
-                    self.started = position.is_ok_and(|position: i64| position >= 0);
+                    self.started = true;
                     continue;
                 }
                 Ok(MpvEvent::PropertyChange {
@@ -305,7 +312,9 @@ fn address(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{ffi::OsStr, fs};
+    use std::{cell::RefCell, ffi::OsStr, fs, time::Instant};
+
+    use rustix::fs::{CWD, Mode};
 
     use super::*;
 
@@ -354,9 +363,9 @@ mod tests {
         let (player, events) = player();
         for kind in ["aiff", "flac", "m4a", "mp3", "ogg", "opus", "wav", "wv"] {
             let number = player.play(fixture(&format!("tone.{kind}")));
+            // They are so short that they can be over before their length and position are asked for.
             let seen = wait(&events, number, over);
             assert_eq!(seen.last(), Some(&Event::Ended), "{kind}: {seen:?}");
-            assert!(seen.contains(&Event::Position(0)), "{kind}: {seen:?}");
         }
     }
 
@@ -395,6 +404,39 @@ mod tests {
             assert_eq!(after, Event::Ended);
         }
         assert!(events.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
+    #[test]
+    fn a_failure_is_noticed_however_late_the_events_are_taken() {
+        let (wake, _inbox) = mpsc::channel();
+        let mut engine = Engine::start(Output::Silent, 100.0, wake).unwrap();
+        for _ in 0..2 {
+            engine.play("/gone.mp3".into()).unwrap();
+            let events = RefCell::new(Vec::new());
+            let start = Instant::now();
+            while events.borrow().is_empty() && start.elapsed() < TIMEOUT {
+                // Usually plenty for libmpv to give up on the file.
+                thread::sleep(Duration::from_millis(200));
+                engine.take_events(|event| events.borrow_mut().push(event));
+            }
+            let expected = [Event::Unplayable("not found".to_owned())];
+            assert_eq!(events.into_inner(), expected);
+        }
+    }
+
+    #[test]
+    fn files_beside_the_one_that_is_played_are_not_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.flac");
+        fs::copy(fixture("tone.flac"), &path).unwrap();
+        // Opening a pipe that nothing writes to takes forever.
+        for name in ["song.jpg", "cover.jpg", "song.srt", "song.mka"] {
+            let mode = Mode::RUSR | Mode::WUSR;
+            rustix::fs::mkfifoat(CWD, dir.path().join(name), mode).unwrap();
+        }
+        let (player, events) = player();
+        let number = player.play(path);
+        assert_eq!(wait(&events, number, over).last(), Some(&Event::Ended));
     }
 
     /// Wait for the first event about the file with this number.
