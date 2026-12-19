@@ -14,6 +14,7 @@
 //! [`fields`] can derive the values again for other custom tags without the file.
 
 mod custom;
+pub mod date;
 mod error;
 mod items;
 pub mod save;

@@ -430,8 +430,9 @@ text. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
 commit and move to the neighbouring cell. Clicking elsewhere or moving focus out of
 the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
 underline flag values the file's tag format cannot store, such as `2023-xx-03` in an
-ID3 date. Hover over the cell for the reason. Save checks the complete set of
-changes, including fields that depend on each other.
+ID3 date, and dates that no calendar has, such as `2004-02-31`. Hover over the cell for
+the reason. Save checks the complete set of changes, including fields that depend on
+each other.
 
 Ctrl+D commits an open cell edit, then runs **Fill Down**. With one cell or one row
 selected, it copies the selected values into every row below. With several rows
