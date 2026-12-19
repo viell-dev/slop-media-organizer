@@ -6,5 +6,6 @@ pub mod issues;
 pub mod library;
 pub mod mounts;
 pub mod natural;
+pub mod player;
 pub mod synthetic;
 pub mod tags;

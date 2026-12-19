@@ -10,6 +10,9 @@ publish = false
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+futures-channel = "0.3"
+libc = "0.2"
+libmpv2 = { version = "7.0.1", default-features = false }
 lofty = { path = "crates/lofty" }
 regex = "1"
 csv = "1"
