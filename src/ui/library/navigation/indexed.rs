@@ -14,7 +14,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    library::{Choice, Condition, Folder, Level, Library, LibraryId, Root, RootId},
+    library::{Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId},
     tags::Field,
 };
 
@@ -122,10 +122,9 @@ fn name(condition: &Condition) -> String {
     }
 }
 
-/// Finds the choices of a level for files that meet some conditions, as
-/// [`choices`](slop_media_organizer::library::choices) does. The last argument is the choice to
-/// keep.
-pub(super) type Choices = Box<dyn Fn(&[Condition], Level, Option<&Condition>) -> Vec<Choice>>;
+/// Finds the choices for several lists of rows at once, as
+/// [`choices`](slop_media_organizer::library::choices) does.
+pub(super) type Choices = Box<dyn Fn(&[Request<'_>]) -> Vec<Vec<Choice>>>;
 
 /// The rows for indexed files.
 #[derive(Default)]
@@ -233,8 +232,10 @@ impl Indexed {
         let lists = self.lists();
         let expanded = lists.iter().map(|(target, _)| target);
         let kept = expanded.chain(chosen).cloned().collect();
-        for (target, list) in lists.iter().filter(|(target, _)| which(target)) {
-            update(list, &self.rows(target, chosen), &kept);
+        let due: Vec<_> = lists.iter().filter(|(target, _)| which(target)).collect();
+        let targets: Vec<_> = due.iter().map(|(target, _)| target).collect();
+        for ((_, list), rows) in due.iter().zip(self.rows(&targets, chosen)) {
+            update(list, &rows, &kept);
         }
     }
 
@@ -303,17 +304,41 @@ impl Indexed {
             let (this, wanted) = (Rc::downgrade(self), list.downgrade());
             glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
                 if let (Some(this), Some(list)) = (this.upgrade(), wanted.upgrade()) {
-                    update(&list, &this.rows(&target, None), &HashSet::new());
+                    this.fill(&list, &target);
                 }
                 glib::ControlFlow::Break
             });
         } else {
-            update(&list, &self.rows(&target, None), &HashSet::new());
+            self.fill(&list, &target);
         }
         Some(list.upcast())
     }
 
-    fn rows(&self, target: &Target, chosen: Option<&Target>) -> Vec<Node> {
+    /// Show the rows under an item in a new list.
+    fn fill(&self, list: &gio::ListStore, target: &Target) {
+        for rows in self.rows(&[target], None) {
+            update(list, &rows, &HashSet::new());
+        }
+    }
+
+    /// The rows under each of these items.
+    fn rows(&self, targets: &[&Target], chosen: Option<&Target>) -> Vec<Vec<Node>> {
+        let tagged = targets.iter().filter_map(|target| match target {
+            Target::Tagged { by, within } => Some((*by, &within[..])),
+            _ => None,
+        });
+        let mut tagged = self
+            .tag_rows(&tagged.collect::<Vec<_>>(), chosen)
+            .into_iter();
+        let rows = targets.iter().map(|target| match target {
+            Target::Tagged { .. } => tagged.next().unwrap_or_default(),
+            _ => self.folder_rows(target),
+        });
+        rows.collect()
+    }
+
+    /// The rows for folders under an item.
+    fn folder_rows(&self, target: &Target) -> Vec<Node> {
         let shown = self.shown.borrow();
         match target {
             Target::Library(library) => {
@@ -328,46 +353,81 @@ impl Indexed {
             Target::UnavailableIn { root, path } => {
                 subfolder_rows(&shown.unavailable, *root, path, unavailable)
             }
-            Target::Tagged { by, within } => self.tag_rows(*by, within, chosen),
-            Target::All | Target::Locations | Target::Place(_) | Target::Drive(_) => Vec::new(),
+            Target::All
+            | Target::Locations
+            | Target::Place(_)
+            | Target::Drive(_)
+            | Target::Tagged { .. } => Vec::new(),
         }
     }
 
-    /// The rows below the one with the conditions `above`.
-    fn tag_rows(&self, by: Browse, above: &[Condition], chosen: Option<&Target>) -> Vec<Node> {
+    /// The rows below each of these, which have a way to browse and the conditions down to them.
+    fn tag_rows(
+        &self,
+        parents: &[(Browse, &[Condition])],
+        chosen: Option<&Target>,
+    ) -> Vec<Vec<Node>> {
+        let requests: Vec<_> = parents
+            .iter()
+            .map(|(by, above)| Request {
+                above,
+                level: by
+                    .below(above)
+                    .expect("only rows with some below them expand"),
+                chosen: chosen_below(chosen, *by, above).first(),
+            })
+            .collect();
         let find = self.choices.borrow();
-        let (Some(level), Some(find)) = (by.below(above), &*find) else {
-            return Vec::new();
-        };
-        // The chosen row below these, if it is, and the rows on the way to it.
-        let chosen = match chosen {
-            Some(Target::Tagged { by: chosen, within }) if *chosen == by => {
-                within.strip_prefix(above).unwrap_or_default()
-            }
-            _ => &[],
-        };
-        let rows = find(above, level, chosen.first())
-            .into_iter()
-            .map(|choice| {
-                let Choice { condition, empty } = choice;
-                let group = matches!(condition, Condition::Initial(..));
-                if empty && !group {
-                    self.outdated.set(true);
-                }
-                let leads_to_chosen = chosen.len() > 1 && chosen[0] == condition;
-                let name = name(&condition);
-                let mut within = above.to_vec();
-                within.push(condition);
-                Node {
-                    // A group without names shows that it has nothing to expand.
-                    leaf: by.below(&within).is_none() || group && empty && !leads_to_chosen,
-                    link: false,
-                    target: Target::Tagged { by, within },
-                    tooltip: name.clone(),
-                    name,
-                }
-            });
+        let lists = find.as_ref().filter(|_| !requests.is_empty());
+        let lists = lists.map_or_else(Vec::new, |find| find(&requests));
+        let rows = parents.iter().zip(lists).map(|((by, above), choices)| {
+            let chosen = chosen_below(chosen, *by, above);
+            let rows = choices.into_iter();
+            rows.map(|choice| self.tag_row(*by, above, choice, chosen))
+                .collect()
+        });
         rows.collect()
+    }
+
+    /// The row for a choice below the conditions `above`, where `chosen` leads to the chosen row.
+    fn tag_row(
+        &self,
+        by: Browse,
+        above: &[Condition],
+        choice: Choice,
+        chosen: &[Condition],
+    ) -> Node {
+        let Choice { condition, empty } = choice;
+        let group = matches!(condition, Condition::Initial(..));
+        if empty && !group {
+            self.outdated.set(true);
+        }
+        let leads_to_chosen = chosen.len() > 1 && chosen[0] == condition;
+        let name = name(&condition);
+        let mut within = above.to_vec();
+        within.push(condition);
+        Node {
+            // A group without names shows that it has nothing to expand.
+            leaf: by.below(&within).is_none() || group && empty && !leads_to_chosen,
+            link: false,
+            target: Target::Tagged { by, within },
+            tooltip: name.clone(),
+            name,
+        }
+    }
+}
+
+/// The chosen row and those on the way to it, if it is below the one with the conditions `above`.
+fn chosen_below<'a>(
+    chosen: Option<&'a Target>,
+    by: Browse,
+    above: &[Condition],
+) -> &'a [Condition] {
+    match chosen {
+        Some(Target::Tagged { by: chosen, within }) if *chosen == by => {
+            within.strip_prefix(above).unwrap_or_default()
+        }
+        _ => &[],
     }
 }
 

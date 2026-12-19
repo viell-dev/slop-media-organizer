@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     folder::path_key,
-    tags::{Custom, CustomId, CustomTag, Field, Invalid, Items, Location, TagKind},
+    tags::{Custom, CustomId, CustomTag, Field, Invalid, Items, Location, Packer, TagKind},
 };
 
 const VERSION: i64 = 3;
@@ -652,24 +652,32 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     .collect()
 }
 
+/// Give each entry its items. The entries are in the order of their IDs.
 fn attach_items(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()> {
-    // Both streams are in rowid order. The item primary key supplies that order directly.
-    let mut entries = entries.iter_mut().peekable();
+    let mut attach = |file: FileId, items| {
+        if let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id)
+            && let Content::Readable(info) = &mut entries[index].content
+        {
+            info.items = items;
+        }
+    };
+    // The primary key supplies this order directly.
     let mut stmt =
         conn.prepare("SELECT file, key, value FROM items ORDER BY file, key, position")?;
     let mut rows = stmt.query([])?;
+    let mut packer = Packer::default();
+    let mut last = None;
     while let Some(row) = rows.next()? {
         let file = FileId(row.get(0)?);
-        while entries.peek().is_some_and(|entry| entry.id < file) {
-            entries.next();
-        }
-        if let Some(entry) = entries.peek_mut()
-            && entry.id == file
-            && let Content::Readable(info) = &mut entry.content
+        if let Some(done) = last.replace(file)
+            && done != file
         {
-            info.items
-                .push(row.get_ref(1)?.as_str()?, row.get::<_, String>(2)?);
+            attach(done, packer.finish());
         }
+        packer.push(row.get_ref(1)?.as_str()?, row.get_ref(2)?.as_str()?);
+    }
+    if let Some(done) = last {
+        attach(done, packer.finish());
     }
     Ok(())
 }

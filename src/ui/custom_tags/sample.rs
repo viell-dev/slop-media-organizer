@@ -84,7 +84,7 @@ impl Sample {
         let mut others: Vec<_> = items
             .map(|(key, values)| Other {
                 key: key.to_owned(),
-                values: values.to_vec(),
+                values: values.into_iter().map(str::to_owned).collect(),
                 owner: custom.other_owner(field, location, key),
             })
             .collect();

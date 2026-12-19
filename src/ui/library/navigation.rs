@@ -15,7 +15,7 @@ use std::{
 };
 
 use gtk::{gdk, gio, glib, graphene, prelude::*};
-use slop_media_organizer::library::{Choice, Condition, Level, LibraryId, RootId, Scope};
+use slop_media_organizer::library::{Choice, Condition, LibraryId, Request, RootId, Scope};
 
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
@@ -247,12 +247,11 @@ impl Navigation {
         self.tree.menus.build.replace(Some(Box::new(menu)));
     }
 
-    /// Find the artists, albums and other rows to browse by with `choices`, which lists those of a
-    /// level for the files that meet some conditions, in the order to show them. It is also given
-    /// the one to keep although no file may have it any more.
+    /// Find the artists, albums and other rows to browse by with `choices`, which lists them for
+    /// each request in the order to show them.
     pub(super) fn set_choices(
         &self,
-        choices: impl Fn(&[Condition], Level, Option<&Condition>) -> Vec<Choice> + 'static,
+        choices: impl Fn(&[Request<'_>]) -> Vec<Vec<Choice>> + 'static,
     ) {
         self.tree.indexed.set_choices(Box::new(choices));
     }

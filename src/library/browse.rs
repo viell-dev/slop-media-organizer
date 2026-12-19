@@ -2,12 +2,13 @@
 //! years under their decade, and what the files with a name or year have in other fields.
 
 use std::{
+    cell::OnceCell,
     collections::{HashMap, HashSet},
     fmt,
     rc::Rc,
 };
 
-use super::{Content, Entry, search::fold};
+use super::{Content, Entry, Info, search::fold};
 use crate::{
     natural::{self, Natural},
     tags::{Custom, Field},
@@ -36,12 +37,16 @@ impl Initial {
     }
 
     fn of(name: &str) -> Self {
-        let Some(first) = name.trim_start().chars().next() else {
-            return Self::Other;
-        };
-        let mut folded = String::new();
-        fold(first.encode_utf8(&mut [0; 4]), &mut folded);
-        match folded.chars().next() {
+        let first = name.trim_start().chars().next();
+        let first = first.and_then(|first| {
+            if first.is_ascii() {
+                return Some(first);
+            }
+            let mut folded = String::new();
+            fold(first.encode_utf8(&mut [0; 4]), &mut folded);
+            folded.chars().next()
+        });
+        match first {
             Some(digit) if digit.is_ascii_digit() => Self::Digit,
             Some(letter) if letter.is_ascii_alphabetic() => {
                 Self::Letter(letter.to_ascii_uppercase())
@@ -79,11 +84,11 @@ pub enum Level {
 /// A file is of the year in its release date, or else in its date. Only dates that start with a
 /// year of four digits count.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum Condition {
+pub enum Condition<Text = String> {
     /// A name of this field is in this group.
     Initial(Field, Initial),
     /// The field has this value, or none.
-    Value(Field, Option<String>),
+    Value(Field, Option<Text>),
     /// The file is of this decade, given as its first year.
     Decade(i32),
     /// The file is of this year, or of none.
@@ -102,23 +107,20 @@ impl Condition {
         }
     }
 
-    /// Whether a file meets this condition. `order` must know the names of its field.
-    pub(super) fn holds(&self, entry: &Entry, order: &SortOrder) -> bool {
+    /// Whether a file meets this condition.
+    pub(super) fn holds(&self, file: &mut Facts<'_>) -> bool {
         match self {
-            Self::Initial(field, initial) => order.values(entry, *field).is_some_and(|names| {
-                let mut initials = names.iter().map(|name| order.initial(*field, name));
-                initials.any(|known| known == *initial)
-            }),
-            Self::Value(field, value) => {
-                order
-                    .values(entry, *field)
-                    .is_some_and(|values| match value {
-                        Some(value) => values.contains(value),
-                        None => values.is_empty(),
-                    })
+            Self::Initial(field, initial) => {
+                let mut names = file.names(*field).iter();
+                names.any(|(_, known)| known == initial)
             }
-            Self::Decade(_) => order.year(entry).map(decade_of).as_ref() == Some(self),
-            Self::Year(_) => order.year(entry).as_ref() == Some(self),
+            Self::Value(field, Some(value)) => {
+                let mut names = file.names(*field).iter();
+                names.any(|(name, _)| name == value)
+            }
+            Self::Value(field, None) => file.names(*field).is_empty(),
+            Self::Decade(decade) => file.year().map(decade_of) == Some(*decade),
+            Self::Year(year) => file.year() == *year,
         }
     }
 
@@ -135,6 +137,17 @@ impl Condition {
             Self::Decade(year) | Self::Year(Some(year)) => (false, *year, text(""), text("")),
             Self::Initial(..) => (false, 0, text(""), text("")),
             Self::Value(_, None) | Self::Year(None) => (true, 0, text(""), text("")),
+        }
+    }
+}
+
+impl Condition<&str> {
+    fn to_owned(&self) -> Condition {
+        match *self {
+            Self::Initial(field, initial) => Condition::Initial(field, initial),
+            Self::Value(field, value) => Condition::Value(field, value.map(str::to_owned)),
+            Self::Decade(decade) => Condition::Decade(decade),
+            Self::Year(year) => Condition::Year(year),
         }
     }
 }
@@ -205,13 +218,13 @@ impl SortOrder {
         field: Field,
         sort: Field,
     ) -> HashMap<String, String> {
-        let mut counts = HashMap::<String, HashMap<String, usize>>::new();
+        let mut counts = HashMap::<&str, HashMap<&str, usize>>::new();
         for entry in entries {
-            let sorts = self.values(entry, sort).unwrap_or_default();
+            let sorts = entry.values(sort, &self.custom);
             if sorts.is_empty() {
                 continue;
             }
-            let names = self.values(entry, field).unwrap_or_default();
+            let names = entry.values(field, &self.custom);
             // With another number of them, nothing says which belongs to which.
             if names.len() == sorts.len() {
                 for (name, sort) in names.into_iter().zip(sorts) {
@@ -219,38 +232,72 @@ impl SortOrder {
                 }
             }
         }
-        let most = |sorts: HashMap<String, usize>| {
-            sorts.into_iter().max_by(|(a, files), (b, other)| {
+        let most = |sorts: HashMap<&str, usize>| {
+            let most = sorts.into_iter().max_by(|(a, files), (b, other)| {
                 files.cmp(other).then_with(|| natural::compare(b, a))
-            })
+            });
+            most.map(|(sort, _)| sort.to_owned())
         };
         let names = counts.into_iter();
         names
-            .filter_map(|(name, sorts)| Some((name, most(sorts)?.0)))
+            .filter_map(|(name, sorts)| Some((name.to_owned(), most(sorts)?)))
             .collect()
     }
 
-    /// The values of a file in a field, or `None` if its tags are not known.
-    fn values(&self, entry: &Entry, field: Field) -> Option<Vec<String>> {
-        match &entry.content {
-            Content::Readable(info) => Some(info.field(field, &self.custom)),
-            Content::Unread | Content::Unreadable { .. } => None,
-        }
+    /// What files are told apart by in a file, or `None` if its tags are not known. The names of
+    /// fields that are looked at must have been learned.
+    pub(super) fn facts<'a>(&'a self, entry: &'a Entry) -> Option<Facts<'a>> {
+        let Content::Readable(info) = &entry.content else {
+            return None;
+        };
+        Some(Facts {
+            info,
+            order: self,
+            names: Vec::new(),
+            year: OnceCell::new(),
+        })
+    }
+}
+
+/// What a file is told apart by, each found when it is first looked at.
+pub(super) struct Facts<'a> {
+    info: &'a Info,
+    order: &'a SortOrder,
+    /// The values of fields, with the group each is listed under as a name.
+    names: Vec<(Field, Vec<(&'a str, Initial)>)>,
+    year: OnceCell<Option<i32>>,
+}
+
+impl<'a> Facts<'a> {
+    fn names(&mut self, field: Field) -> &[(&'a str, Initial)] {
+        let known = self.names.iter().position(|(known, _)| *known == field);
+        let index = known.unwrap_or_else(|| {
+            let names = self.info.field(field, &self.order.custom).into_iter();
+            let names = names.map(|name| (name, self.order.initial(field, name)));
+            self.names.push((field, names.collect()));
+            self.names.len() - 1
+        });
+        &self.names[index].1
     }
 
-    /// The condition on the year that a file meets, or `None` if its tags are not known.
-    fn year(&self, entry: &Entry) -> Option<Condition> {
-        let year = |field| {
-            Some(
-                self.values(entry, field)?
-                    .iter()
-                    .find_map(|date| year(date)),
-            )
-        };
-        Some(Condition::Year(
-            year(Field::ReleaseDate)?.or(year(Field::Date)?),
-        ))
+    fn year(&self) -> Option<i32> {
+        *self.year.get_or_init(|| {
+            let dates = |field| self.info.field(field, &self.order.custom).into_iter();
+            let mut dates = dates(Field::ReleaseDate).chain(dates(Field::Date));
+            dates.find_map(year)
+        })
     }
+}
+
+/// A list of choices to find.
+#[derive(Clone, Copy, Debug)]
+pub struct Request<'a> {
+    /// The conditions that the files meet.
+    pub above: &'a [Condition],
+    /// What to tell these files apart by.
+    pub level: Level,
+    /// A choice that stays although its files may have gone.
+    pub chosen: Option<&'a Condition>,
 }
 
 /// One of the conditions to choose from.
@@ -262,108 +309,125 @@ pub struct Choice {
     pub empty: bool,
 }
 
-/// The choices of a level for the files that meet the conditions `above` it, in order.
+/// The choices for each of the requests, in order.
 ///
 /// Every group of names is a choice, also without files. Otherwise only what files have is one,
-/// and `chosen` if it is given, which is for a choice that should stay although its files may
-/// have gone. Files without a value give the last choice.
+/// and the chosen one if there is any. Files without a value give the last choice.
 #[must_use]
 pub fn choices(
     entries: &[Rc<Entry>],
-    above: &[Condition],
-    level: Level,
-    chosen: Option<&Condition>,
+    requests: &[Request<'_>],
     order: &mut SortOrder,
-) -> Vec<Choice> {
-    for level in above.iter().map(Condition::level).chain([level]) {
-        if let Level::Initial(field) | Level::Value(field) = level {
-            order.learn(field, entries);
+) -> Vec<Vec<Choice>> {
+    for request in requests {
+        let above = request.above.iter().map(Condition::level);
+        for level in above.chain([request.level]) {
+            if let Level::Initial(field) | Level::Value(field) = level {
+                order.learn(field, entries);
+            }
         }
     }
     let order = &*order;
-    let deciding: Vec<_> = deciding(above).collect();
-    let group = match (above.last(), level) {
-        (Some(Condition::Initial(known, initial)), Level::Value(field)) if *known == field => {
-            Some(*initial)
-        }
-        _ => None,
-    };
-    let mut found = HashSet::new();
+    let mut lists: Vec<_> = requests.iter().map(List::new).collect();
     for entry in entries {
-        if !deciding
-            .iter()
-            .all(|condition| condition.holds(entry, order))
-        {
-            continue;
-        }
-        match level {
-            Level::Initial(field) => match order.values(entry, field) {
-                Some(names) if names.is_empty() => {
-                    found.insert(Condition::Value(field, None));
-                }
-                names => found.extend(
-                    names
-                        .iter()
-                        .flatten()
-                        .map(|name| Condition::Initial(field, order.initial(field, name))),
-                ),
-            },
-            Level::Value(field) => match order.values(entry, field) {
-                Some(values) if values.is_empty() => {
-                    found.insert(Condition::Value(field, None));
-                }
-                values => found.extend(
-                    values
-                        .into_iter()
-                        .flatten()
-                        .filter(|name| {
-                            group.is_none_or(|group| order.initial(field, name) == group)
-                        })
-                        .map(|value| Condition::Value(field, Some(value))),
-                ),
-            },
-            Level::Decade => found.extend(order.year(entry).map(decade_of)),
-            Level::Year => found.extend(order.year(entry)),
+        // One look at each file is enough for all lists.
+        if let Some(mut file) = order.facts(entry) {
+            for list in &mut lists {
+                list.add(&mut file);
+            }
         }
     }
-    let mut choices: Vec<_> = found
-        .into_iter()
-        .map(|condition| Choice {
-            condition,
-            empty: false,
-        })
-        .collect();
-    let mut groups = Vec::new();
-    if let Level::Initial(field) = level {
-        groups = Initial::all()
-            .map(|initial| {
-                let condition = Condition::Initial(field, initial);
-                let empty = !choices.iter().any(|choice| choice.condition == condition);
-                Choice { condition, empty }
-            })
-            .collect();
-        choices.retain(|choice| !matches!(choice.condition, Condition::Initial(..)));
-    }
-    if let Some(chosen) = chosen
-        && !matches!(chosen, Condition::Initial(..))
-        && !choices.iter().any(|choice| choice.condition == *chosen)
-    {
-        choices.push(Choice {
-            condition: chosen.clone(),
-            empty: true,
-        });
-    }
-    choices.sort_by_cached_key(|choice| choice.condition.place(order));
-    groups.extend(choices);
-    groups
+    lists.into_iter().map(|list| list.choices(order)).collect()
 }
 
-/// The condition on the decade that a file of this year meets. Having no year is the same.
-fn decade_of(year: Condition) -> Condition {
-    match year {
-        Condition::Year(Some(year)) => Condition::Decade(year - year % 10),
-        none => none,
+/// A list of choices while files are being looked at.
+struct List<'a> {
+    request: &'a Request<'a>,
+    /// The conditions that decide whether a file counts.
+    deciding: Vec<&'a Condition>,
+    found: HashSet<Condition<&'a str>>,
+}
+
+impl<'a> List<'a> {
+    fn new(request: &'a Request<'a>) -> Self {
+        Self {
+            request,
+            deciding: deciding(request.above).collect(),
+            found: HashSet::new(),
+        }
     }
+
+    /// Add what a file has, if it counts.
+    fn add(&mut self, file: &mut Facts<'a>) {
+        if !self.deciding.iter().all(|condition| condition.holds(file)) {
+            return;
+        }
+        match self.request.level {
+            Level::Initial(field) | Level::Value(field) if file.names(field).is_empty() => {
+                self.found.insert(Condition::Value(field, None));
+            }
+            Level::Initial(field) => {
+                let names = file.names(field).iter();
+                let initials = names.map(|(_, initial)| Condition::Initial(field, *initial));
+                self.found.extend(initials);
+            }
+            Level::Value(field) => {
+                // Below a group, a file can also have names of others.
+                let group = match self.request.above.last() {
+                    Some(Condition::Initial(known, group)) if *known == field => Some(group),
+                    _ => None,
+                };
+                let names = file.names(field).iter();
+                let names = names.filter(|(_, initial)| group.is_none_or(|group| group == initial));
+                self.found
+                    .extend(names.map(|(name, _)| Condition::Value(field, Some(*name))));
+            }
+            Level::Decade => {
+                let decade = file.year().map(decade_of);
+                self.found
+                    .insert(decade.map_or(Condition::Year(None), Condition::Decade));
+            }
+            Level::Year => {
+                self.found.insert(Condition::Year(file.year()));
+            }
+        }
+    }
+
+    /// The choices among what was found, in order.
+    fn choices(self, order: &SortOrder) -> Vec<Choice> {
+        let mut groups = Vec::new();
+        if let Level::Initial(field) = self.request.level {
+            groups.extend(Initial::all().map(|initial| Choice {
+                condition: Condition::Initial(field, initial),
+                empty: !self.found.contains(&Condition::Initial(field, initial)),
+            }));
+        }
+        let found = self.found.iter().map(Condition::<&str>::to_owned);
+        let mut choices: Vec<_> = found
+            .filter(|condition| !matches!(condition, Condition::Initial(..)))
+            .map(|condition| Choice {
+                condition,
+                empty: false,
+            })
+            .collect();
+        if let Some(chosen) = self.request.chosen
+            && !matches!(chosen, Condition::Initial(..))
+            && !choices.iter().any(|choice| choice.condition == *chosen)
+        {
+            choices.push(Choice {
+                condition: chosen.clone(),
+                empty: true,
+            });
+        }
+        choices.sort_by_cached_key(|choice| choice.condition.place(order));
+        groups.extend(choices);
+        groups
+    }
+}
+
+/// The first year of the decade that a year is in.
+fn decade_of(year: i32) -> i32 {
+    year - year % 10
 }
 
 /// The year at the start of a date such as `1999`, `1999-12-31` or `19991231`.

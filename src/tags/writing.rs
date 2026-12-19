@@ -9,7 +9,7 @@ use super::{
     Custom,
     Field::{self, Comment, TrackNumber},
     Fields, Items, Metadata, Replaced, SEPARATOR, TagKind, id3v1,
-    native::{PAIRS, Write, pair, same_key, stored_values, writes},
+    native::{PAIRS, Write, owned, pair, same_key, stored_values, writes},
 };
 
 /// What a save does with another kind of tag.
@@ -188,7 +188,7 @@ impl Other {
         };
         let expected = plan(&fit(kind, before, fields, track, custom).0);
         let differs = plan(&fitted).into_iter().filter_map(|write| {
-            let old = stored_values(kind, stored, write.field, &write.key);
+            let old = owned(&stored_values(kind, stored, write.field, &write.key));
             let mut expected = expected.iter().filter(|other| other.key == write.key);
             let known = old.is_empty()
                 || old == write.values
@@ -208,10 +208,10 @@ impl Other {
         let differs = differs.collect();
         if kind == TagKind::Id3v1 && track && !had_track && !fields.contains(&Comment) {
             // The track takes the end of a long comment.
-            let comment = stored.get(id3v1::COMMENT);
+            let comment = owned(&stored.get(id3v1::COMMENT));
             if let Some(cut) = comment.first().and_then(|text| id3v1::beside_track(text)) {
                 let cut = vec![cut];
-                short.push((Comment, shortened(Comment, comment, &cut, custom)));
+                short.push((Comment, shortened(Comment, &comment, &cut, custom)));
                 fitted.insert(Comment, cut);
             }
         }
@@ -242,15 +242,10 @@ impl Other {
             Some(location) => same_key(location, a, b),
             None => a == b,
         };
-        let rest = |items: &Items| {
-            let items = items
-                .iter()
-                .map(|(key, values)| (key.to_owned(), values.to_vec()));
-            let kept = items.filter(|(key, _)| !self.writes.iter().any(|w| same(&w.key, key)));
-            kept.collect::<Vec<_>>()
-        };
+        let kept = |(key, _): &(&str, _)| !self.writes.iter().any(|write| same(&write.key, key));
+        let before = self.items.iter().flat_map(Items::iter).filter(kept);
         let mut writes = self.writes.iter();
-        self.items.as_ref().map_or_else(Vec::new, rest) == rest(after)
+        before.eq(after.iter().filter(kept))
             && writes.all(|write| {
                 stored_values(self.kind, after, write.field, &write.key) == write.values
             })

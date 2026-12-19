@@ -46,6 +46,23 @@ fn letter(field: Field, letter: char) -> Condition {
     Condition::Initial(field, Initial::Letter(letter))
 }
 
+/// The choices of one list.
+fn choices(
+    entries: &[Rc<Entry>],
+    above: &[Condition],
+    level: Level,
+    chosen: Option<&Condition>,
+    order: &mut SortOrder,
+) -> Vec<Choice> {
+    let request = Request {
+        above,
+        level,
+        chosen,
+    };
+    let mut lists = super::choices(entries, &[request], order);
+    lists.pop().expect("one list for one request")
+}
+
 /// What a level has to choose from, by name. Empty groups are left out.
 fn names(entries: &[Rc<Entry>], above: &[Condition], level: Level) -> Vec<String> {
     let found = choices(entries, above, level, None, &mut SortOrder::default());
@@ -247,6 +264,66 @@ fn years_are_grouped_by_decade() {
 }
 
 /// A chosen row keeps its place when its files have gone.
+#[test]
+fn lists_found_together_are_the_same_as_alone() {
+    let entries = [
+        file(
+            1,
+            ROOT,
+            &[(Field::Artist, &["Anna", "Bob"]), (Field::Date, &["1999"])],
+        ),
+        file(
+            2,
+            ROOT,
+            &[(Field::Artist, &["Carl"]), (Field::Album, &["One"])],
+        ),
+        file(
+            3,
+            ROOT,
+            &[(Field::Album, &["Two"]), (Field::ReleaseDate, &["2001"])],
+        ),
+        file(
+            4,
+            ROOT,
+            &[(Field::Artist, &["Bob"]), (Field::Album, &["Two"])],
+        ),
+    ];
+    let entries: Vec<_> = entries.into_iter().chain(unknown()).collect();
+    let (artist, album) = (Level::Value(Field::Artist), Level::Value(Field::Album));
+    let chosen = value(Field::Artist, "Cleo");
+    let above = [
+        (vec![], Level::Initial(Field::Artist), None),
+        (vec![letter(Field::Artist, 'A')], artist, None),
+        (vec![letter(Field::Artist, 'B')], artist, None),
+        (vec![letter(Field::Artist, 'C')], artist, Some(&chosen)),
+        (vec![value(Field::Artist, "Bob")], album, None),
+        (vec![Condition::Value(Field::Artist, None)], album, None),
+        (vec![], Level::Decade, None),
+        (vec![Condition::Decade(1990)], Level::Year, None),
+        (vec![Condition::Year(None)], album, None),
+    ];
+    let requests: Vec<_> = above
+        .iter()
+        .map(|(above, level, chosen)| Request {
+            above,
+            level: *level,
+            chosen: *chosen,
+        })
+        .collect();
+    let together = super::choices(&entries, &requests, &mut SortOrder::default());
+    assert_eq!(together.len(), requests.len());
+    for (request, found) in requests.iter().zip(together) {
+        let Request {
+            above,
+            level,
+            chosen,
+        } = *request;
+        assert!(found.iter().any(|choice| !choice.empty), "{request:?}");
+        let alone = choices(&entries, above, level, chosen, &mut SortOrder::default());
+        assert_eq!(found, alone, "{request:?}");
+    }
+}
+
 #[test]
 fn a_chosen_value_stays_without_files() {
     let entries = ["Anna", "Carl"].map(|name| file(1, ROOT, &[(Field::Genre, &[name])]));

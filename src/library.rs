@@ -34,7 +34,7 @@ mod search;
 mod store;
 mod view;
 
-pub use browse::{Choice, Condition, Initial, Level, SortOrder, choices};
+pub use browse::{Choice, Condition, Initial, Level, Request, SortOrder, choices};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Refresh, refresh, reread};
@@ -153,7 +153,7 @@ pub struct Info {
 impl Info {
     /// The values of a field. A custom tag takes its definition from `custom`.
     #[must_use]
-    pub fn field(&self, field: Field, custom: &Custom) -> Vec<String> {
+    pub fn field(&self, field: Field, custom: &Custom) -> Vec<&str> {
         tags::field_values(self.tag, &self.items, field, custom)
     }
 
@@ -287,7 +287,7 @@ impl Entry {
 
     /// The last known values of a field.
     #[must_use]
-    pub fn values(&self, field: Field, custom: &Custom) -> Vec<String> {
+    pub fn values(&self, field: Field, custom: &Custom) -> Vec<&str> {
         match &self.content {
             Content::Readable(info) => info.field(field, custom),
             Content::Unread | Content::Unreadable { .. } => Vec::new(),

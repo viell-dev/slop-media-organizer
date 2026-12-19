@@ -64,7 +64,7 @@ fn writing(modes: &[(TagKind, Mode)]) -> Writing {
     writing
 }
 
-fn others(data: &Metadata, kind: TagKind) -> Vec<(&str, &[String])> {
+fn others(data: &Metadata, kind: TagKind) -> Vec<(&str, Vec<&str>)> {
     data.others
         .get(&kind)
         .map_or_else(Vec::new, |items| items.iter().collect())
@@ -162,16 +162,15 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
     let change = Change::new(&data, edits, update);
     assert_eq!((change.short().count(), change.differs().count()), (0, 0));
     let after = change.save(&path)?;
-    let one = |text| [text].map(str::to_owned);
     assert_eq!(
         others(&after, TagKind::Ape),
         [
-            ("Artist", &one("Somebody")[..]),
-            ("Composer", &["One", "Two"].map(str::to_owned)),
-            ("Extra", &one("keep")),
-            ("Title", &one("New")),
-            ("Titlesort", &one("New, The")),
-            ("Track", &one("3/13")),
+            ("Artist", vec!["Somebody"]),
+            ("Composer", vec!["One", "Two"]),
+            ("Extra", vec!["keep"]),
+            ("Title", vec!["New"]),
+            ("Titlesort", vec!["New, The"]),
+            ("Track", vec!["3/13"]),
         ]
     );
     let bytes = fs::read(&path)?;
@@ -624,7 +623,7 @@ fn a_comment_only_changes_for_a_new_track_number() -> Result<()> {
         let short: Vec<_> = change.short().map(|(_, field, _)| field).collect();
         let after = change.save(&path)?;
         let stored_now = &after.others[&TagKind::Id3v1];
-        let text = |key| stored_now.get(key).first().map(String::as_str);
+        let text = |key| stored_now.get(key).first().copied();
         assert_eq!(text("Track"), expected);
         assert_eq!(text("Comment"), Some(comment));
         let shortened = stored == 0 && expected.is_some();
