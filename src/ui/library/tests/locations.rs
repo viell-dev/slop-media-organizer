@@ -83,7 +83,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     tree(&library, dir.path());
     listings(&library);
-    settings(&library);
+    settings(&library, dir.path());
     cancellation(&library);
     edit_indexed_file(&library, &paths.database);
     add_and_show(&library);
@@ -107,8 +107,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
     without_index(app, &Paths { database, ..paths });
 }
 
-/// Folders under Locations can be listed when the library index cannot be opened.
+/// Folders under Locations can be listed when the library index cannot be opened, even if the
+/// user has hidden them.
 fn without_index(app: &gtk::Application, paths: &Paths) {
+    let hidden = "[Navigation]\norder=all-files,locations\nhidden=locations\n";
+    fs::create_dir_all(paths.settings.parent().unwrap()).unwrap();
+    fs::write(&paths.settings, hidden).unwrap();
     let (window, library) = build(app, paths, None);
     window.present();
     assert_eq!(library.summary.text(), "Opening the library…");
@@ -131,6 +135,7 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
         !enabled(&library, "settings"),
         "the places of the libraries would be lost"
     );
+    assert_eq!(fs::read_to_string(&paths.settings).unwrap(), hidden);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -263,6 +268,13 @@ fn listings(library: &Library) {
     navigation.choose(3, "link");
     wait_for(|| library.summary.text() == "link · 1 file");
     wait_for(|| title_of(library, "o.flac") == "Oscar");
+    assert!(
+        !navigation.subfolders.is_active(),
+        "the files of Music do not include those behind the link"
+    );
+    navigation.subfolders.set_active(true);
+    wait_for(|| library.summary.text() == "link · 1 file");
+    assert!(navigation.subfolders.is_active());
     navigation.choose(3, "caf\u{fffd}");
     wait_for(|| library.summary.text() == "caf\u{fffd} · 1 file");
     assert_eq!(names(library), ["r.flac"]);
@@ -282,8 +294,8 @@ fn listings(library: &Library) {
 }
 
 /// Include Subfolders keeps one setting for library folders. A folder under Locations starts
-/// without, unless it is inside the one that is listed with its subfolders.
-fn settings(library: &Library) {
+/// without, unless it is below the one that is listed with its subfolders.
+fn settings(library: &Library, dir: &Path) {
     let navigation = &library.navigation;
     let root = library.state.borrow().roots[0].id;
     let lib = Target::Folder {
@@ -311,6 +323,15 @@ fn settings(library: &Library) {
     navigation.choose(2, "Other");
     wait_for(|| library.summary.text() == "Other · 1 file");
     assert!(!navigation.subfolders.is_active(), "it is not inside Music");
+
+    // A drive that has the home folder does not reach to the row of its own that it has.
+    let stick = ("Stick", &*dir.join("drive"));
+    navigation.set_drives(&[stick, ("Disk", dir)]);
+    navigation.choose(1, "Disk");
+    navigation.subfolders.set_active(true);
+    navigation.choose(1, "Home");
+    assert!(!navigation.subfolders.is_active());
+    navigation.set_drives(&[stick]);
 
     navigation.choose(2, "Music");
     navigation.subfolders.set_active(true);

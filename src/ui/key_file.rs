@@ -13,15 +13,20 @@ pub(super) fn read(path: &Path) -> glib::KeyFile {
 
 /// Change some of the settings in the file at `path`. The others stay.
 ///
-/// A file that cannot be read now is left alone, as its settings would be lost. One that is not a
-/// settings file has none and is replaced, as no change could be kept otherwise.
+/// A file that cannot be read now is left alone, as its settings would be lost. One with a line
+/// that is none of a settings file is only read up to there. It is replaced, as no change could
+/// be kept otherwise, and a copy stays beside it.
 pub(super) fn change(path: &Path, change: impl FnOnce(&glib::KeyFile)) -> Result<(), String> {
     let file = glib::KeyFile::new();
-    if let Err(error) = file.load_from_file(path, glib::KeyFileFlags::NONE)
-        && let Some(kind) = error.kind::<glib::FileError>()
-        && kind != glib::FileError::Noent
-    {
-        return Err(error.to_string());
+    if let Err(error) = file.load_from_file(path, glib::KeyFileFlags::NONE) {
+        match error.kind() {
+            Some(glib::FileError::Noent) => {}
+            Some(_) => return Err(error.to_string()),
+            None => {
+                let copy = path.with_added_extension("damaged");
+                fs::copy(path, copy).map_err(|error| error.to_string())?;
+            }
+        }
     }
     change(&file);
     if let Some(parent) = path.parent() {
@@ -51,8 +56,12 @@ mod tests {
         set(&unreadable, "one").unwrap_err();
         assert!(unreadable.is_symlink());
 
-        fs::write(&path, "not settings").unwrap();
+        let damaged = "[Group]\none=x\nnot a setting\ntwo=x\n";
+        fs::write(&path, damaged).unwrap();
         set(&path, "three").unwrap();
-        assert_eq!(read(&path).keys("Group").unwrap().len(), 1);
+        let keys = read(&path).keys("Group").unwrap();
+        assert_eq!(keys.iter().collect::<Vec<_>>(), ["one", "three"]);
+        let copy = directory.path().join("config/some.ini.damaged");
+        assert_eq!(fs::read_to_string(copy).unwrap(), damaged);
     }
 }

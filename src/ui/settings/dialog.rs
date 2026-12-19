@@ -47,21 +47,21 @@ pub(super) struct Page {
     pub(super) reset: Box<dyn Fn(&mut Settings)>,
 }
 
-/// Open the dialog over `parent` with `settings`, which are about what is in `known`.
+/// Open the dialog over `parent` with `settings`, which are complete for what is in `known`.
 ///
 /// `apply` keeps new settings and puts them to use. If it fails, the reason is shown and the
 /// dialog still has them.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
-    settings: &Settings,
+    settings: Settings,
     known: &Known,
     apply: impl Fn(&Settings) -> Result<(), String> + 'static,
 ) {
-    let applied = Rc::new(RefCell::new(settings.complete(known)));
     let draft = Rc::new(Draft {
-        settings: RefCell::new(applied.borrow().clone()),
+        settings: RefCell::new(settings.clone()),
         listeners: RefCell::default(),
     });
+    let applied = Rc::new(RefCell::new(settings));
     let pages: Rc<[Page]> = Rc::new([
         navigation::page(&draft, &known.libraries),
         search::page(&draft, &known.custom),

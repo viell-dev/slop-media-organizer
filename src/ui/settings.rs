@@ -60,17 +60,35 @@ impl Settings {
         }
     }
 
-    pub(super) fn store(&self, path: &Path) -> Result<(), String> {
+    /// Keep the settings in the file at `path`, which has the `old` ones. Those that are the same
+    /// are left alone, as a later version can have put something there that this one passed over.
+    pub(super) fn store(&self, old: &Self, path: &Path) -> Result<(), String> {
+        let [old, new] = [old, self].map(Self::file);
         key_file::change(path, |file| {
-            self.navigation.store(file);
-            file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
-            self.search.store(file);
-            audio::store(self.replay_gain, file);
+            for group in &new.groups() {
+                for key in &new.keys(group).expect("the group is there") {
+                    let value = new.value(group, key).expect("the key is there");
+                    let kept = file.has_key(group, key).unwrap_or(false);
+                    if !kept || old.value(group, key).ok().as_ref() != Some(&value) {
+                        file.set_value(group, key, &value);
+                    }
+                }
+            }
         })
     }
 
+    /// A file with every setting.
+    fn file(&self) -> glib::KeyFile {
+        let file = glib::KeyFile::new();
+        self.navigation.store(&file);
+        file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
+        self.search.store(&file);
+        audio::store(self.replay_gain, &file);
+        file
+    }
+
     /// The settings with each thing there is to choose about, such as every library.
-    fn complete(&self, known: &Known) -> Self {
+    pub(super) fn complete(&self, known: &Known) -> Self {
         Self {
             navigation: self.navigation.complete(&known.libraries),
             subfolders: self.subfolders,
@@ -95,25 +113,34 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("config/settings.ini");
         assert_eq!(Settings::load(&path), Settings::default());
-        let mut settings = Settings::default().complete(&Known {
+        let default = Settings::default().complete(&Known {
             libraries: Vec::new(),
             custom: Custom::default(),
         });
+        let mut settings = default.clone();
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
         settings.replay_gain = ReplayGain::Album;
-        settings.store(&path).unwrap();
+        settings.store(&default, &path).unwrap();
         assert_eq!(Settings::load(&path), settings);
 
-        fs::write(
-            &path,
-            "[Navigation]\ninclude-subfolders=maybe\n[Playback]\nreplay-gain=loud\n[Later]\nnew=1\n",
-        )
-        .unwrap();
+        // What a later version keeps in the file stays there, also in a setting that is the same.
+        let later = "[Navigation]\norder=new-group\ninclude-subfolders=maybe\n[Later]\nnew=1\n";
+        fs::write(&path, later).unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
-        // What a later version keeps in the file stays there.
-        settings.store(&path).unwrap();
-        assert_eq!(key_file::read(&path).string("Later", "new").unwrap(), "1");
-        assert!(settings.store(directory.path()).is_err());
+        settings.navigation = default.navigation.clone();
+        settings.store(&default, &path).unwrap();
+        let file = key_file::read(&path);
+        assert_eq!(file.string("Navigation", "order").unwrap(), "new-group");
+        assert_eq!(file.string("Later", "new").unwrap(), "1");
+        let kept = Settings::load(&path);
+        assert!(!kept.subfolders);
+        assert_eq!(kept.replay_gain, ReplayGain::Album);
+
+        // A file that went away gets every setting again, not only what is changed next.
+        fs::remove_file(&path).unwrap();
+        settings.store(&settings, &path).unwrap();
+        assert_eq!(Settings::load(&path), settings);
+        assert!(settings.store(&default, directory.path()).is_err());
     }
 }

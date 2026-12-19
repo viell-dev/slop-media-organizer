@@ -188,13 +188,13 @@ Choose a folder under **Locations** to list its audio files at once, with the ta
 in as they are read. Nothing is added to the index. The columns, sorting, selection and
 custom tags are the library's. **Include Subfolders** starts off for each folder here,
 whatever it is for library folders, so that choosing a drive never searches all of it.
-Switched on, it stays on for folders inside the chosen one and goes off when you choose
+Switched on, it stays on for the folders below the chosen one and goes off when you choose
 any other. Changing it keeps the selected files that are still listed. With it on, links
-to folders inside the chosen folder are not followed, and a listing of **File System**
-passes by `/proc`, `/sys` and `/dev`. Choosing another item ends a listing, also while it
-is still looking for files. The summary above the list counts the files and shows the
-progress. A folder
-that cannot be read, such as one without permission, gives the reason there instead.
+to folders inside the chosen folder are not followed, and it goes off when you choose such
+a link. A listing of **File System** passes by `/proc`, `/sys` and `/dev`. Choosing
+another item ends a listing, also while it is still looking for files. The summary above
+the list counts the files and shows the progress. A folder that cannot be read, such as
+one without permission, gives the reason there instead.
 When the chosen folder is deleted or its drive unmounted, the folder above it is chosen
 and the summary says that it is no longer available. A folder with more than 1,000,000
 files lists none, as in the library. **Locations** itself lists nothing and asks you to
@@ -355,7 +355,9 @@ editor is open. Changes on every page wait for **Apply**, which uses them at onc
 them for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini`
 (`~/.config/slop-media-organizer/settings.ini` by default). **Cancel** or Escape closes the
 window without them. **Reset Page** puts the settings of the page in view back to their
-defaults, which then wait for **Apply** too. No setting changes your files.
+defaults, which then wait for **Apply** too. No setting changes your files. If the settings
+file has a line that the program cannot read, the settings below it have their defaults,
+and the next **Apply** keeps a copy of the file as `settings.ini.damaged`.
 
 **Navigation** arranges the [navigation pane](#the-library):
 
@@ -371,7 +373,8 @@ defaults, which then wait for **Apply** too. No setting changes your files.
 The chosen row, the selected files and the expanded rows stay when you apply changes. If
 the chosen row was in a group that you hid, **All files** is shown instead, or else the
 first library. A command that leads to a hidden group, such as **Add Folder…** or **Show in
-List**, shows the group until you choose a row of another one.
+List**, shows the group until you choose a row of another one. **Locations** is also shown
+while the library cannot be opened, as it works without.
 
 **Search** chooses what the [search field](#the-library) looks at, both in the library and
 under **Locations**: the file name, the folder and each tag. **Select All** and **Select

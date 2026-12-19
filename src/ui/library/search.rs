@@ -3,13 +3,13 @@
 //! The search holds while the user chooses other items, so the field always shows why files are
 //! left out. Commands that show particular files or folders end it.
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, Position, Select},
     library::{Entry, FileId, Files, Query, Targets},
-    tags::Custom,
+    tags::{Custom, Field},
 };
 
 use super::Library;
@@ -68,17 +68,28 @@ impl Library {
         self.search.add_controller(keys);
         self.update_search_tip();
         let weak = Rc::downgrade(self);
-        self.custom_tags.connect(move |_| {
+        let known = RefCell::new(self.custom_tags.current());
+        self.custom_tags.connect(move |custom| {
             let Some(library) = weak.upgrade() else {
                 return false;
             };
             library.update_search_tip();
             // Files can have values for a tag before it is defined, and after it is gone.
-            if !library.state.borrow().query.is_empty() {
-                library.search_again();
+            let old = known.replace(custom.clone());
+            let targets = library.targets(custom);
+            let searched = |tag| targets.fields.contains(&Field::Custom(tag));
+            if library.targets(&old) != targets || old.rekeyed(custom).any(searched) {
+                library.follow_targets();
             }
             true
         });
+    }
+
+    /// Search again for what is in the field, if anything, as searches look elsewhere now.
+    pub(super) fn follow_targets(&self) {
+        if !self.state.borrow().query.is_empty() {
+            self.search_again();
+        }
     }
 
     /// Have the field's tooltip say what searches look at.
