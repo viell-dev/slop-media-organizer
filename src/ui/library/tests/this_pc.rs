@@ -1,6 +1,7 @@
 //! **This PC**: folders outside the library, listed without the index.
 
 use std::{
+    cell::{Cell, RefCell},
     ffi::OsStr,
     fs,
     os::unix::{
@@ -8,6 +9,7 @@ use std::{
         fs::{PermissionsExt, symlink},
     },
     path::Path,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -90,6 +92,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     cancellation(&library);
     edit_indexed_file(&library, &paths.database);
     add_and_show(&library);
+    unmounted_drive(&library, dir.path());
     gone(&library, &home);
 
     assert_eq!(
@@ -462,6 +465,92 @@ fn menu_value(menu: &gtk::PopoverMenu, name: &str) -> glib::Variant {
     let model = menu.menu_model().unwrap();
     assert_eq!(model.n_items(), 1);
     model.item_attribute_value(0, name, None).unwrap()
+}
+
+/// A drive that is not mounted has a row. Choosing it opens the drive, as does F5 after that has
+/// failed, and expanding it. The row stays chosen and expanded once the drive is mounted.
+fn unmounted_drive(library: &Library, dir: &Path) {
+    let navigation = &library.navigation;
+    let folder = dir.join("share");
+    fs::create_dir_all(folder.join("Sub")).unwrap();
+    fs::copy(dir.join("drive/d.flac"), folder.join("s.flac")).unwrap();
+    let (attempts, answer) = (Rc::new(Cell::new(0)), Rc::new(RefCell::new(None)));
+    navigation.set_opener({
+        let (attempts, answer) = (Rc::clone(&attempts), Rc::clone(&answer));
+        async move |number| {
+            assert_eq!(number, 0);
+            attempts.set(attempts.get() + 1);
+            loop {
+                if let Some(answer) = answer.take() {
+                    return answer;
+                }
+                // Seldom enough for the rows, which wait until nothing else happens.
+                glib::timeout_future(Duration::from_millis(50)).await;
+            }
+        }
+    });
+    navigation.set_drive("Share", None);
+    assert!(has_row(library, 1, "Share"));
+    settle();
+    assert_eq!(attempts.get(), 0, "nothing is opened unasked");
+
+    // Passing by does not open it.
+    navigation.choose(1, "Share");
+    assert_eq!(library.summary.text(), "Share · Opening…");
+    assert!(!navigation.subfolders.is_sensitive());
+    assert_eq!(library.canvas.read_grid(Grid::rows), 0);
+    navigation.choose(1, "Home");
+    settle();
+    assert_eq!(attempts.get(), 0);
+
+    navigation.choose(1, "Share");
+    wait_for(|| attempts.get() == 1);
+    answer.replace(Some(Err("could not be opened: it is far away".to_owned())));
+    let failed = "Share could not be opened: it is far away · Press F5 to try again";
+    wait_for(|| library.summary.text() == failed);
+    activate(library, "refresh");
+    assert_eq!(library.summary.text(), "Share · Opening…");
+    wait_for(|| attempts.get() == 2);
+    answer.replace(Some(Ok(())));
+    wait_for(|| answer.borrow().is_none());
+    navigation.set_drive("Share", Some(&folder));
+    assert_eq!(navigation.target(), Some(Target::Place(folder.clone())));
+    wait_for(|| library.summary.text() == "Share · 1 file");
+    assert!(navigation.subfolders.is_sensitive());
+
+    // Unmounting it closes the list and does not mount it again.
+    navigation.set_drive("Share", None);
+    let text = format!("Share is no longer available · {CHOOSE}");
+    wait_for(|| library.summary.text() == text);
+    settle();
+    assert_eq!(attempts.get(), 2);
+    assert!(has_row(library, 1, "Share"));
+
+    // Expanding chooses it, and its subfolders show once it is mounted.
+    navigation.expand(1, "Share", true);
+    wait_for(|| attempts.get() == 3);
+    assert_eq!(library.summary.text(), "Share · Opening…");
+    answer.replace(Some(Err("was not opened".to_owned())));
+    wait_for(|| library.summary.text().starts_with("Share was not opened"));
+    assert!(!navigation.is_expanded(1, "Share"), "to be expanded again");
+    navigation.expand(1, "Share", true);
+    wait_for(|| attempts.get() == 4);
+    navigation.set_drive("Share", Some(&folder));
+    wait_for(|| has_row(library, 2, "Sub"));
+    wait_for(|| library.summary.text() == "Share · 1 file");
+    answer.replace(Some(Ok(())));
+    wait_for(|| answer.borrow().is_none());
+
+    // Another row stays chosen while the drive is opened.
+    navigation.set_drive("Share", None);
+    navigation.choose(1, "Share");
+    wait_for(|| attempts.get() == 5);
+    navigation.choose(2, "Lib");
+    navigation.set_drive("Share", Some(&folder));
+    wait_for(|| library.summary.text() == "Lib · 1 file");
+    answer.replace(Some(Ok(())));
+    wait_for(|| answer.borrow().is_none());
+    assert!(matches!(navigation.target(), Some(Target::Place(_))));
 }
 
 /// A folder without permission, a deleted folder and an unmounted drive each say what

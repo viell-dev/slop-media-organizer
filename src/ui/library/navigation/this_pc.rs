@@ -1,11 +1,17 @@
-//! The **This PC** part of the navigation tree: the home folder, the file system and the mounted
-//! drives, each with its subfolders.
+//! The **This PC** part of the navigation tree: the home folder, the file system and the drives,
+//! each with its subfolders.
 //!
 //! Nothing is read until a row is expanded. Subfolders are then listed off the main thread and
 //! follow changes on disk.
+//!
+//! A drive that is not mounted has a row too. Choosing or expanding the row mounts the drive, and
+//! a row for its folder takes the place of the row once the desktop announces the mount.
+
+mod open;
 
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
     time::Duration,
@@ -14,7 +20,8 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::natural;
 
-use super::{Node, Target, printable};
+use self::open::{Opener, Progress};
+use super::{Node, Target, printable, selection_target};
 
 /// The name of the row.
 pub(super) const NAME: &str = "This PC";
@@ -32,8 +39,34 @@ pub(in crate::ui) struct Places {
     pub(in crate::ui) home: PathBuf,
     /// The top of the file system.
     pub(in crate::ui) file_system: PathBuf,
-    /// The mounted drives, each with its name, or `None` for those the desktop announces.
-    pub(in crate::ui) drives: Option<Vec<(String, PathBuf)>>,
+    /// The drives, or `None` for those the desktop announces.
+    pub(in crate::ui) drives: Option<Vec<Drive>>,
+}
+
+/// A drive as the desktop knows it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::ui) struct Drive {
+    /// Tells drives apart while the program runs, if the desktop does. Some mounts are all it
+    /// knows of a drive.
+    pub(super) number: Option<u32>,
+    pub(super) name: String,
+    /// Where it is mounted, if it is.
+    pub(super) folder: Option<PathBuf>,
+}
+
+impl Drive {
+    fn node(&self) -> Option<Node> {
+        Some(match (&self.folder, self.number) {
+            (Some(folder), _) => place(&self.name, folder),
+            (None, Some(number)) => Node {
+                target: Target::Drive(number),
+                name: printable(&self.name),
+                tooltip: "Not mounted. Choose it to open it.".to_owned(),
+                leaf: false,
+            },
+            (None, None) => return None,
+        })
+    }
 }
 
 impl Places {
@@ -51,19 +84,48 @@ impl Places {
 pub(super) struct ThisPc {
     places: Places,
     rows: gio::ListStore,
+    /// The drives in the rows after the fixed places.
+    drives: RefCell<Vec<Drive>>,
     loaded: Cell<bool>,
     /// The desktop's list of drives, kept while it is followed.
     monitor: RefCell<Option<gio::VolumeMonitor>>,
+    /// The drives the desktop has listed so far. Their numbers are their places here.
+    volumes: Rc<RefCell<Vec<gio::Volume>>>,
+    opener: RefCell<Opener>,
+    /// How the drives that were to be opened fare.
+    progress: RefCell<HashMap<u32, Progress>>,
+    /// How many times one was to be opened.
+    attempts: Cell<u32>,
+    /// Called when that changes.
+    progressed: RefCell<Option<Box<dyn Fn()>>>,
+    /// The row that another one is taking the place of, and that one, for the same drive.
+    replaced: RefCell<Option<(Target, Target)>>,
+    /// The tree the rows are in.
+    list: glib::WeakRef<gtk::ListView>,
 }
 
 impl ThisPc {
     pub(super) fn new(places: Places) -> Rc<Self> {
+        let volumes = Rc::default();
         Rc::new(Self {
             places,
             rows: gio::ListStore::new::<glib::BoxedAnyObject>(),
+            drives: RefCell::default(),
             loaded: Cell::new(false),
             monitor: RefCell::default(),
+            opener: RefCell::new(open::volumes(&volumes)),
+            volumes,
+            progress: RefCell::default(),
+            attempts: Cell::default(),
+            progressed: RefCell::default(),
+            replaced: RefCell::default(),
+            list: glib::WeakRef::new(),
         })
+    }
+
+    /// Find the rows in this tree from now on, and the window for questions about a drive.
+    pub(super) fn set_list(&self, list: &gtk::ListView) {
+        self.list.set(Some(list));
     }
 
     /// The row of **This PC** itself.
@@ -77,10 +139,11 @@ impl ThisPc {
     }
 
     /// The rows under **This PC** or under one of its folders.
-    pub(super) fn children(&self, target: &Target) -> Option<gio::ListModel> {
+    pub(super) fn children(self: &Rc<Self>, target: &Target) -> Option<gio::ListModel> {
         match target {
             Target::ThisPc => Some(self.rows.clone().upcast()),
             Target::Place(folder) => Some(subfolders(folder, *folder == self.places.home)),
+            Target::Drive(number) => Some(self.unopened(*number)),
             _ => None,
         }
     }
@@ -93,10 +156,11 @@ impl ThisPc {
         }
         let places = &self.places;
         for (name, path) in [("Home", &places.home), ("File System", &places.file_system)] {
-            self.rows.append(&place(name, path));
+            self.rows
+                .append(&glib::BoxedAnyObject::new(place(name, path)));
         }
         if let Some(drives) = &places.drives {
-            self.set_drives(drives);
+            self.set_drives(drives.clone());
             return;
         }
         // The first question to the desktop starts its services, which can take a noticeable
@@ -111,79 +175,191 @@ impl ThisPc {
         });
     }
 
-    /// Show the desktop's drives and follow them as they are mounted and unmounted.
+    /// Show the desktop's drives and follow them as they come, go, and are mounted and unmounted.
     fn follow_drives(self: &Rc<Self>) {
         let monitor = gio::VolumeMonitor::get();
-        let update = |this: &Rc<Self>| {
-            let weak = Rc::downgrade(this);
-            move |monitor: &gio::VolumeMonitor, _: &gio::Mount| {
+        let mount_changed = {
+            let weak = Rc::downgrade(self);
+            move |_: &gio::VolumeMonitor, _: &gio::Mount| {
                 if let Some(this) = weak.upgrade() {
-                    this.set_drives(&mounts(monitor));
+                    this.update_drives();
                 }
             }
         };
-        monitor.connect_mount_added(update(self));
-        monitor.connect_mount_removed(update(self));
-        monitor.connect_mount_changed(update(self));
-        self.set_drives(&mounts(&monitor));
+        let volume_changed = {
+            let weak = Rc::downgrade(self);
+            move |_: &gio::VolumeMonitor, _: &gio::Volume| {
+                if let Some(this) = weak.upgrade() {
+                    this.update_drives();
+                }
+            }
+        };
+        monitor.connect_mount_added(mount_changed.clone());
+        monitor.connect_mount_removed(mount_changed.clone());
+        monitor.connect_mount_changed(mount_changed);
+        monitor.connect_volume_added(volume_changed.clone());
+        monitor.connect_volume_removed(volume_changed.clone());
+        monitor.connect_volume_changed(volume_changed);
         self.monitor.replace(Some(monitor));
+        self.update_drives();
+    }
+
+    /// Show the drives the desktop has now, if it is followed.
+    fn update_drives(&self) {
+        let monitor = self.monitor.borrow().clone();
+        if let Some(monitor) = monitor {
+            self.set_drives(self.listed(&monitor));
+        }
+    }
+
+    /// The desktop's drives by the names it gives them: the mounted ones that have a local path,
+    /// then those that can be mounted.
+    fn listed(&self, monitor: &gio::VolumeMonitor) -> Vec<Drive> {
+        let number = |volume: &gio::Volume| {
+            let mut volumes = self.volumes.borrow_mut();
+            let known = volumes.iter().position(|known| known == volume);
+            let index = known.unwrap_or_else(|| {
+                volumes.push(volume.clone());
+                volumes.len() - 1
+            });
+            u32::try_from(index).expect("fewer drives than that")
+        };
+        let mounts = monitor.mounts().into_iter();
+        let mounted = mounts
+            .filter(|mount| !mount.is_shadowed())
+            .filter_map(|mount| {
+                Some(Drive {
+                    number: mount.volume().as_ref().map(number),
+                    name: mount.name().into(),
+                    folder: Some(mount.root().path()?),
+                })
+            });
+        let volumes = monitor.volumes().into_iter();
+        let others = volumes
+            .filter(|volume| match volume.get_mount() {
+                Some(mount) => mount.root().path().is_none(),
+                None => volume.can_mount(),
+            })
+            .map(|volume| Drive {
+                number: Some(number(&volume)),
+                name: volume.name().into(),
+                folder: None,
+            });
+        mounted.chain(others).collect()
     }
 
     /// Show these drives after the fixed places. Rows of drives that remain stay as they are, so
-    /// that they keep their expanded folders.
-    pub(super) fn set_drives(&self, drives: &[(String, PathBuf)]) {
+    /// that they keep their expanded folders. A drive that was mounted or unmounted keeps its
+    /// place in a new row.
+    pub(super) fn set_drives(&self, drives: Vec<Drive>) {
         if !self.loaded.get() {
             return;
         }
         let fixed = [&self.places.home, &self.places.file_system];
-        let mut wanted: Vec<(String, PathBuf)> = Vec::new();
-        for (name, path) in drives {
-            if !fixed.contains(&path) && !wanted.iter().any(|(_, other)| other == path) {
-                wanted.push((name.clone(), path.clone()));
+        let mut wanted: Vec<Drive> = Vec::new();
+        for drive in drives {
+            let same = |other: &Drive| match &drive.folder {
+                Some(_) => other.folder == drive.folder,
+                None => other.number == drive.number,
+            };
+            let shown = |folder| fixed.contains(&folder);
+            if !drive.folder.as_ref().is_some_and(shown) && !wanted.iter().any(same) {
+                wanted.push(drive);
             }
         }
-        let shown = |index| {
-            let node = self
-                .rows
-                .item(index)
-                .and_downcast::<glib::BoxedAnyObject>()?;
-            let node = node.borrow::<Node>();
-            match &node.target {
-                Target::Place(path) => Some((node.name.clone(), path.clone())),
-                _ => None,
+        let fixed = fixed.len();
+        let mut index = 0;
+        loop {
+            let Some(shown) = self.drives.borrow().get(index).cloned() else {
+                break;
+            };
+            let same = |drive: &Drive| drive.number.is_some() && drive.number == shown.number;
+            let kept = wanted.iter().position(|drive| *drive == shown);
+            let kept = kept.or_else(|| wanted.iter().position(same));
+            let row = u32::try_from(fixed + index).expect("row count fits u32");
+            let Some(kept) = kept else {
+                self.drives.borrow_mut().remove(index);
+                if let Some(number) = shown.number {
+                    self.progress.borrow_mut().remove(&number);
+                }
+                self.rows.remove(row);
+                continue;
+            };
+            let drive = wanted.remove(kept);
+            if drive != shown {
+                self.drives.borrow_mut()[index] = drive.clone();
+                self.replace(row, &shown, &drive);
             }
+            index += 1;
+        }
+        for drive in wanted {
+            if let Some(node) = drive.node() {
+                self.drives.borrow_mut().push(drive);
+                self.rows.append(&glib::BoxedAnyObject::new(node));
+            }
+        }
+    }
+
+    /// Give a drive that has changed another row. A drive that was opened stays chosen and
+    /// expanded, while one that was unmounted has gone as far as the tree is concerned.
+    fn replace(&self, row: u32, old: &Drive, new: &Drive) {
+        let Some(node) = new.node() else {
+            return;
         };
-        let mut index = 2;
-        while let Some(drive) = shown(index) {
-            if let Some(kept) = wanted.iter().position(|known| *known == drive) {
-                wanted.remove(kept);
-                index += 1;
-            } else {
-                self.rows.remove(index);
-            }
+        let opened = old.folder.is_none() && new.folder.is_some();
+        let mut expanded = false;
+        if let Some(number) = old.number.filter(|_| opened) {
+            self.progress.borrow_mut().remove(&number);
+            let row = self.row(&Target::Drive(number));
+            expanded = row.is_some_and(|row| row.is_expanded());
+            let targets = (Target::Drive(number), node.target.clone());
+            self.replaced.replace(Some(targets));
         }
-        for (name, path) in wanted {
-            self.rows.append(&place(&name, &path));
+        let target = node.target.clone();
+        self.rows.splice(row, 1, &[glib::BoxedAnyObject::new(node)]);
+        self.replaced.take();
+        if expanded && let Some(row) = self.row(&target) {
+            row.set_expanded(true);
+        }
+    }
+
+    /// Whether a chosen row for `old` has just been replaced by one for `new`, which shows the
+    /// same drive.
+    pub(super) fn has_replaced(&self, old: &Target, new: &Target) -> bool {
+        let replaced = self.replaced.borrow();
+        replaced
+            .as_ref()
+            .is_some_and(|known| (&known.0, &known.1) == (old, new))
+    }
+
+    fn selection(&self) -> Option<gtk::SingleSelection> {
+        self.list.upgrade()?.model().and_downcast()
+    }
+
+    /// The row directly under **This PC** for this item, if it is in view.
+    fn row(&self, target: &Target) -> Option<gtk::TreeListRow> {
+        let selection = self.selection()?;
+        (0..selection.n_items())
+            .filter_map(|index| selection.item(index).and_downcast::<gtk::TreeListRow>())
+            .find(|row| row.depth() == 1 && super::row_target(row).as_ref() == Some(target))
+    }
+
+    /// The row that is chosen, if it is for a drive that is not mounted.
+    fn chosen(&self) -> Option<u32> {
+        match selection_target(&self.selection()?) {
+            Some(Target::Drive(number)) => Some(number),
+            _ => None,
         }
     }
 }
 
-fn place(name: &str, path: &Path) -> glib::BoxedAnyObject {
-    glib::BoxedAnyObject::new(Node {
+fn place(name: &str, path: &Path) -> Node {
+    Node {
         target: Target::Place(path.to_owned()),
         name: printable(name),
         tooltip: printable(&path.to_string_lossy()),
         leaf: false,
-    })
-}
-
-/// The mounted drives that have a local path, by the names the desktop gives them.
-fn mounts(monitor: &gio::VolumeMonitor) -> Vec<(String, PathBuf)> {
-    let mounts = monitor.mounts().into_iter();
-    mounts
-        .filter(|mount| !mount.is_shadowed())
-        .filter_map(|mount| Some((mount.name().to_string(), mount.root().path()?)))
-        .collect()
+    }
 }
 
 /// Whether changes to folders on a drive can be followed, given its [`REMOTE`] attribute.
@@ -241,6 +417,7 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
                 .filter_map(|position| ordered.item(position))
                 .map(|item| name(&item))
                 .map(|name| place(&name.to_string_lossy(), &folder.join(&name)))
+                .map(glib::BoxedAnyObject::new)
                 .collect();
             rows.splice(position, removed, &added);
         }

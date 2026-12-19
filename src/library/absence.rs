@@ -3,11 +3,12 @@
 use std::{
     collections::HashMap,
     fs, io,
-    os::unix::{ffi::OsStringExt, fs::MetadataExt},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
 use super::Presence;
+use crate::mounts;
 
 /// Tells files that are gone from files that cannot be reached now, remembering what it learns
 /// about their folders.
@@ -26,10 +27,10 @@ pub(super) struct Absences<'a> {
 
 impl<'a> Absences<'a> {
     pub(super) fn new(root: &'a Path) -> Self {
-        let table = fs::read("/etc/fstab").unwrap_or_default();
+        let drives = mounts::drives().into_iter();
         Self {
             root,
-            mount_points: mount_points(&table),
+            mount_points: drives.map(|drive| drive.folder).collect(),
             folders: HashMap::new(),
         }
     }
@@ -84,55 +85,9 @@ pub(super) fn is_gone(error: &io::Error) -> bool {
     matches!(error.kind(), NotFound | NotADirectory)
 }
 
-/// The folders that a file system table, as in `/etc/fstab`, mounts something at.
-fn mount_points(table: &[u8]) -> Vec<PathBuf> {
-    table
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| {
-            let mut fields = line
-                .split(u8::is_ascii_whitespace)
-                .filter(|field| !field.is_empty());
-            let device = fields.next()?;
-            let folder = fields.next()?;
-            (!device.starts_with(b"#") && folder.starts_with(b"/")).then(|| unescape(folder))
-        })
-        .collect()
-}
-
-/// Replace the octal escapes that stand for spaces and other special bytes in the table.
-fn unescape(field: &[u8]) -> PathBuf {
-    let mut bytes = Vec::with_capacity(field.len());
-    let mut rest = field;
-    while let Some((&byte, after)) = rest.split_first() {
-        let code = (byte == b'\\')
-            .then(|| after.get(..3))
-            .flatten()
-            .and_then(|digits| str::from_utf8(digits).ok())
-            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        bytes.push(code.unwrap_or(byte));
-        rest = if code.is_some() { &after[3..] } else { after };
-    }
-    std::ffi::OsString::from_vec(bytes).into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn mount_points_come_from_the_second_field() {
-        let table = b"# <file system> <dir> <type>\n\
-            UUID=1 / ext4 defaults 0 1\n\
-            \n\
-            \t//nas/Music\t/mnt/My\\040Music\\134x cifs noauto 0 0\n\
-            UUID=2 none swap sw 0 0\n\
-            #UUID=3 /old ext4\n\
-            UUID=4";
-        assert_eq!(
-            mount_points(table),
-            [Path::new("/"), Path::new("/mnt/My Music\\x")]
-        );
-    }
 
     #[test]
     fn absent_files_are_missing_only_where_their_folder_can_tell() {
