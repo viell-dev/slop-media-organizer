@@ -19,6 +19,7 @@ use crate::ui::{
 mod browse;
 mod custom;
 mod long_list;
+mod mpris;
 mod play;
 mod playlist;
 mod search;
@@ -142,6 +143,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
     play::round_trip(app);
+    mpris::round_trip(app);
 }
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {

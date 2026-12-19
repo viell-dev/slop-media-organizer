@@ -79,6 +79,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, &paths, None);
+    // A window that was never shown does not close either.
+    window.present();
     assert_eq!(library.player.level.text(), "40%");
     window.close();
 }
