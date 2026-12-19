@@ -11,12 +11,12 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{Column, Records, cell_values},
     grid::{Grid, RecordId},
-    tags::{self, Custom, Fields, Metadata, Writing, save::Change},
+    tags::{self, Custom, Field, Fields, Metadata, Replaced, TagKind, save::Change},
 };
 
 use super::{
     DELIVERY_INTERVAL, Editor,
-    conflicts::{self, Conflict},
+    conflicts::{self, Entry},
     count,
 };
 
@@ -31,6 +31,25 @@ struct Job {
     record: RecordId,
     path: PathBuf,
     change: Change,
+}
+
+/// What to ask about before a save.
+#[derive(Default)]
+struct Losses {
+    differs: Vec<Entry>,
+    short: Vec<Entry>,
+}
+
+/// Add fields of other tags, with the names of those.
+fn add_others<'a>(
+    fields: &mut BTreeMap<Field, Vec<Replaced>>,
+    others: impl Iterator<Item = (TagKind, Field, &'a Replaced)>,
+) {
+    for (kind, field, replaced) in others {
+        let mut replaced = replaced.clone();
+        replaced.key = format!("{} {}", kind.name(), replaced.key);
+        fields.entry(field).or_default().push(replaced);
+    }
 }
 
 impl Editor {
@@ -103,43 +122,55 @@ impl Editor {
                     change: Change::new(
                         records.metadata(record).expect("editable record"),
                         edits,
-                        Writing::default(),
+                        self.writing,
                     ),
                 })
                 .collect()
         })
     }
 
-    /// The edits of tags whose fields have different values in their file, in the grid's order.
-    fn conflicts(&self, jobs: &[Job]) -> Vec<Conflict> {
+    /// The edits that change what the user has not seen, and those that another tag of the file
+    /// cannot hold, in the grid's order.
+    fn losses(&self, jobs: &[Job]) -> Losses {
         self.canvas.with_grid(|grid| {
+            let mut losses = Losses::default();
             let Some(records) = grid.source::<Records>() else {
-                return Vec::new();
+                return losses;
             };
             let custom = records.columns().custom();
             let mut jobs: Vec<_> = jobs.iter().collect();
             jobs.sort_by_key(|job| grid.row_of(job.record));
-            let mut conflicts = Vec::new();
             for job in jobs {
                 let data = records.metadata(job.record).expect("editable record");
                 let edits = job.change.edits();
-                for &field in edits.keys() {
-                    if tags::conflict(data.tag, &data.items, field, custom) {
+                let conflicts = edits.keys().copied();
+                let conflicts =
+                    conflicts.filter(|field| tags::conflict(data.tag, &data.items, *field, custom));
+                let mut differs: BTreeMap<_, _> = conflicts
+                    .map(|field| {
                         let fields = tags::replaced(data.tag, &data.items, edits, field, custom);
-                        conflicts.push(Conflict {
-                            path: job.path.clone(),
-                            tag: custom.name(field).to_owned(),
-                            fields: fields.unwrap_or_default(),
-                        });
-                    }
+                        (field, fields.unwrap_or_default())
+                    })
+                    .collect();
+                add_others(&mut differs, job.change.differs());
+                let mut short = BTreeMap::new();
+                add_others(&mut short, job.change.short());
+                for (entries, fields) in
+                    [(&mut losses.differs, differs), (&mut losses.short, short)]
+                {
+                    entries.extend(fields.into_iter().map(|(field, fields)| Entry {
+                        path: job.path.clone(),
+                        tag: custom.name(field).to_owned(),
+                        fields,
+                    }));
                 }
             }
-            conflicts
+            losses
         })
     }
 
     /// Ask about what saving would lose besides the values in view. Return whether to save.
-    async fn confirm_losses(&self, jobs: &[Job], conflicts: Vec<Conflict>) -> bool {
+    async fn confirm_losses(&self, jobs: &[Job], losses: Losses) -> bool {
         let Some(window) = self.window() else {
             return false;
         };
@@ -160,7 +191,15 @@ impl Editor {
                 return false;
             }
         }
-        conflicts.is_empty() || conflicts::confirm(&window, conflicts).await
+        for (question, entries) in [
+            (conflicts::DIFFERS, losses.differs),
+            (conflicts::SHORT, losses.short),
+        ] {
+            if !entries.is_empty() && !conflicts::confirm(&window, &question, entries).await {
+                return false;
+            }
+        }
+        true
     }
 
     fn start_save(self: &Rc<Self>) {
@@ -186,12 +225,12 @@ impl Editor {
             window.close();
             return;
         }
-        let conflicts = self.conflicts(&jobs);
+        let losses = self.losses(&jobs);
         self.state.borrow_mut().saving = true;
         content.set_sensitive(false);
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
-            if !editor.confirm_losses(&jobs, conflicts).await {
+            if !editor.confirm_losses(&jobs, losses).await {
                 editor.state.borrow_mut().saving = false;
                 editor.status.set_text("Save cancelled");
                 content.set_sensitive(true);

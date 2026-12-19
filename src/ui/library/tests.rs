@@ -28,6 +28,7 @@ mod search;
 mod settings;
 mod tag_dialog;
 mod tag_settings;
+mod writing;
 
 /// Data, settings and the places of **Locations** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
@@ -146,11 +147,13 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     browse::round_trip(app);
 }
 
-/// Browse Locations, arrange the navigation pane in Settings, and define tags there.
+/// Browse Locations, arrange the navigation pane in Settings, define tags there, and choose how they
+/// are written.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
     tag_settings::round_trip(app);
+    writing::round_trip(app);
     month::round_trip(app);
 }
 

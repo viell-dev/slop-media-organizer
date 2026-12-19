@@ -1469,6 +1469,7 @@ impl Library {
             files.iter().map(|(_, path)| path.clone()).collect(),
             self.paths.editor_columns.clone(),
             &self.custom_tags,
+            self.settings.borrow().writing,
             move || {
                 if let Some(library) = library.upgrade() {
                     library.editor_closed(files, live);

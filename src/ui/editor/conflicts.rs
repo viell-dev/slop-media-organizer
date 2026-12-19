@@ -1,5 +1,6 @@
-//! The question before an edit replaces values that differ: a tag that is stored in several
-//! fields shows the first one with a value, so the user has not seen what the others have.
+//! The questions before a save changes or shortens values that the editor does not show: a tag can
+//! be stored in several fields, of which it shows the first one with a value, and a file can have
+//! other tags besides the one it shows.
 
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -10,17 +11,49 @@ use slop_media_organizer::{folder::SEPARATOR, tags::Replaced};
 use super::count;
 use crate::ui::{close_on_escape, library::printable};
 
-pub(in crate::ui) const TITLE: &str = "Replace Fields That Differ?";
+/// What to ask about.
+pub(in crate::ui) struct Question {
+    pub(in crate::ui) title: &'static str,
+    /// What the list has, for a screen reader.
+    list: &'static str,
+    /// The start of the explanation, for one and for more edits, and its rest.
+    note: ([&'static str; 2], &'static str),
+    agree: &'static str,
+}
 
-/// An edit of a tag whose fields have different values in the file.
-pub(super) struct Conflict {
+/// Fields that have other values than the one shown.
+pub(in crate::ui) const DIFFERS: Question = Question {
+    title: "Replace Fields That Differ?",
+    list: "Edits of fields that differ",
+    note: (
+        ["edit changes", "edits change"],
+        "a tag that is stored in several fields, and the fields have different values. Saving \
+         changes them as listed.",
+    ),
+    agree: "_Replace and Save",
+};
+
+/// Values that another tag of the file cannot hold.
+pub(in crate::ui) const SHORT: Question = Question {
+    title: "Shorten Values in Other Tags?",
+    list: "Values that do not fit",
+    note: (
+        ["value does not fit", "values do not fit"],
+        "into another tag of the file. The tag that you see in the editor gets the full text, \
+         and the other one what is listed here.",
+    ),
+    agree: "_Shorten and Save",
+};
+
+/// An edit to ask about.
+pub(super) struct Entry {
     pub(super) path: PathBuf,
     pub(super) tag: String,
     /// What the fields have and get.
     pub(super) fields: Vec<Replaced>,
 }
 
-impl Conflict {
+impl Entry {
     fn title(&self) -> String {
         let file = self.path.file_name().unwrap_or(self.path.as_os_str());
         printable(&format!("{}: {}", file.display(), self.tag))
@@ -45,25 +78,23 @@ impl Conflict {
     }
 }
 
-/// List the conflicts in a window over `parent`. Return whether to replace the values.
-pub(super) async fn confirm(parent: &gtk::Window, conflicts: Vec<Conflict>) -> bool {
-    let total = conflicts.len();
-    let model: gio::ListStore = conflicts
-        .into_iter()
-        .map(glib::BoxedAnyObject::new)
-        .collect();
+/// List the edits in a window over `parent`. Return whether to go on.
+pub(super) async fn confirm(
+    parent: &gtk::Window,
+    question: &Question,
+    entries: Vec<Entry>,
+) -> bool {
+    let total = entries.len();
+    let model: gio::ListStore = entries.into_iter().map(glib::BoxedAnyObject::new).collect();
     let list = gtk::ListView::builder()
         .model(&gtk::NoSelection::new(Some(model)))
         .factory(&blocks())
         .show_separators(true)
         .build();
-    list.update_property(&[Property::Label("Edits of fields that differ")]);
+    list.update_property(&[Property::Label(question.list)]);
+    let ([one, more], rest) = question.note;
     let note = gtk::Label::builder()
-        .label(format!(
-            "{} a tag that is stored in several fields, and the fields have different values. \
-             Saving changes them as listed.",
-            count(total, "edit changes", "edits change")
-        ))
+        .label(format!("{} {rest}", count(total, one, more)))
         .wrap(true)
         .max_width_chars(60)
         .xalign(0.0)
@@ -71,7 +102,7 @@ pub(super) async fn confirm(parent: &gtk::Window, conflicts: Vec<Conflict>) -> b
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     buttons.set_halign(gtk::Align::End);
     let cancel = gtk::Button::with_mnemonic("_Cancel");
-    let replace = gtk::Button::with_mnemonic("_Replace and Save");
+    let replace = gtk::Button::with_mnemonic(question.agree);
     buttons.append(&cancel);
     buttons.append(&replace);
     let content = gtk::Box::builder()
@@ -93,7 +124,7 @@ pub(super) async fn confirm(parent: &gtk::Window, conflicts: Vec<Conflict>) -> b
     );
     content.append(&buttons);
     let window = gtk::Window::builder()
-        .title(TITLE)
+        .title(question.title)
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
@@ -159,12 +190,12 @@ fn blocks() -> gtk::SignalListItemFactory {
     });
     factory.connect_bind(|_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
-        let conflict = item.item().and_downcast::<glib::BoxedAnyObject>();
-        let (Some(conflict), Some(block)) = (conflict, item.child()) else {
+        let entry = item.item().and_downcast::<glib::BoxedAnyObject>();
+        let (Some(entry), Some(block)) = (entry, item.child()) else {
             return;
         };
-        let conflict = conflict.borrow::<Conflict>();
-        let texts = [conflict.title(), conflict.text()];
+        let entry = entry.borrow::<Entry>();
+        let texts = [entry.title(), entry.text()];
         let lines = [block.first_child(), block.last_child()];
         for (line, text) in lines.into_iter().zip(&texts) {
             if let Some(line) = line.and_downcast::<gtk::Label>() {

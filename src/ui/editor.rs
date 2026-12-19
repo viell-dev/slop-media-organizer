@@ -17,7 +17,7 @@ use gtk::{glib, prelude::*};
 use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
-    tags::Custom,
+    tags::{Custom, Writing},
 };
 
 use super::{
@@ -44,6 +44,7 @@ pub(super) struct Editor {
     status: gtk::Label,
     issues: IssuesButton,
     custom_tags: Rc<CustomTags>,
+    writing: Writing,
     state: RefCell<State>,
 }
 
@@ -58,7 +59,7 @@ struct State {
 
 /// Open the editor on `files`, given as full paths in display order, in a modal window over
 /// `parent`. `columns` keeps the editor's column layout, and `custom_tags` are the custom tags
-/// it has columns for.
+/// it has columns for. `writing` is how it saves.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
@@ -67,6 +68,7 @@ pub(super) fn open_dialog(
     files: Vec<PathBuf>,
     columns: PathBuf,
     custom_tags: &Rc<CustomTags>,
+    writing: Writing,
     closed: impl FnOnce() + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
@@ -85,7 +87,7 @@ pub(super) fn open_dialog(
         .build();
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
-    let editor = Editor::new(window.upcast_ref(), &view, custom_tags);
+    let editor = Editor::new(window.upcast_ref(), &view, custom_tags, writing);
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas.configure_column_settings(columns);
     let header = gtk::HeaderBar::new();
@@ -98,7 +100,12 @@ pub(super) fn open_dialog(
 }
 
 impl Editor {
-    pub(super) fn new(window: &gtk::Window, view: &View, custom_tags: &Rc<CustomTags>) -> Rc<Self> {
+    pub(super) fn new(
+        window: &gtk::Window,
+        view: &View,
+        custom_tags: &Rc<CustomTags>,
+        writing: Writing,
+    ) -> Rc<Self> {
         let canvas = view.canvas.clone();
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
             grid.reshape_source(|records: &mut Records| {
@@ -112,6 +119,7 @@ impl Editor {
             status: view.status.clone(),
             issues: view.issues.clone(),
             custom_tags: Rc::clone(custom_tags),
+            writing,
             state: RefCell::default(),
         });
         // Reading, saving and bulk edits raise issues, and editing a file can settle its own.
@@ -188,7 +196,11 @@ impl Editor {
         }
 
         let (sender, receiver) = mpsc::channel();
-        let loading = folder::load(files, &custom, LOADER_THREADS, move |loaded| {
+        let new_id3v23 = self.writing.new_id3v23;
+        let loading = folder::load(files, &custom, LOADER_THREADS, move |mut loaded| {
+            if let Ok(data) = &mut loaded.result {
+                data.set_new_id3v23(new_id3v23);
+            }
             sender.send(loaded).is_ok()
         });
         let editor = Rc::downgrade(self);
@@ -418,7 +430,7 @@ pub(super) mod tests {
             .default_height(400)
             .child(&view.layout)
             .build();
-        let editor = Editor::new(&window, &view, &custom_tags);
+        let editor = Editor::new(&window, &view, &custom_tags, Writing::default());
         let header = gtk::HeaderBar::new();
         editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));
