@@ -7,7 +7,7 @@ use super::{
         OriginalAlbum, OriginalArtist, OriginalDate, ReleaseDate, Remixer, Subtitle, Title,
         TitleSort, TrackNumber, TrackTotal,
     },
-    Fields, Items, Location, Result, id3,
+    Fields, Items, Location, Result, date, id3,
 };
 use lofty::{
     TextEncoding,
@@ -181,6 +181,9 @@ impl TagKind {
         }
         if self.id3() && genre(value) != value && self.keys(field, custom).any(|key| key == GENRE) {
             return Some("ID3 reads this as a genre number. Enter the name");
+        }
+        if matches!(field, Date | OriginalDate | ReleaseDate) {
+            return date::error(value);
         }
         None
     }
