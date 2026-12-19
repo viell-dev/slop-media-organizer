@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
-    issues::{Issue, Issues},
+    issues::Issue,
     tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
 };
 
@@ -348,9 +348,9 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
     assert_eq!(text(&records, 0, Column::SampleRate), "44100 Hz");
     assert_eq!(text(&records, 0, Column::Channels), "2");
     assert_eq!(text(&records, 0, Column::Size), "12.3 MB");
-    let issue = Issue::within(
-        records.root(),
-        Path::new("Album/02 Broken.flac"),
+    let issue = Issue::new(
+        "Failed to read",
+        records.root().join("Album/02 Broken.flac"),
         "Cannot access the file: not found",
         BROKEN,
     );
@@ -582,19 +582,16 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     );
 }
 
-/// The short reasons among the issues of a grid's files.
+/// The issues of a grid's files, each with what failed and the reason.
 fn reasons(grid: &Grid) -> Vec<String> {
     let records = grid.source::<Records>().unwrap();
     let issues = records.issues();
     assert_eq!(records.issue_count(), issues.len());
     let files = issues.iter().map(|(_, record)| *record).collect::<Vec<_>>();
     assert!(files.is_sorted());
-    let issues = Issues::new(issues.into_iter().map(|(issue, _)| issue).collect());
-    (0..issues.records())
-        .map(|record| {
-            let text = issues.text(RecordId(record), Issues::REASON);
-            text.into_owned()
-        })
+    let issues = issues.iter().map(|(issue, _)| issue);
+    issues
+        .map(|issue| format!("{}: {}", issue.title(), issue.reason()))
         .collect()
 }
 
@@ -603,7 +600,7 @@ fn skipped_files_are_issues_until_an_edit_or_undo() {
     let mut grid = untagged("song.flac");
     let title = first(Column::Tag(Field::Title));
     let mismatch = "unmatched %artist%";
-    let note = "File name did not match pattern";
+    let note = "Skipped: song.flac: File name did not match pattern";
     let result = names::tags_from_file_name(&mut grid, mismatch).unwrap();
     assert_eq!((result.changed, result.skipped), (0, 1));
     assert_eq!(reasons(&grid), [note]);
@@ -633,12 +630,12 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     let saved = |grid: &mut Grid, result| {
         grid.update_source(|records: &mut Records| records.saved(RecordId(0), result));
     };
-    let unread = "Cannot access the file: not found";
+    let unread = "Failed to read: b.flac: Cannot access the file: not found";
     saved(&mut grid, Err("disk full".into()));
     // A file can have several issues at once.
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    let skipped = "File name did not match pattern";
-    let failed = "Saving failed: disk full";
+    let skipped = "Skipped: a.flac: File name did not match pattern";
+    let failed = "Failed to save: a.flac: disk full";
     assert_eq!(reasons(&grid), [failed, skipped, unread]);
     assert!(grid.edit(first(Column::Tag(Field::Title)), "Music"));
     assert_eq!(reasons(&grid), [unread]);

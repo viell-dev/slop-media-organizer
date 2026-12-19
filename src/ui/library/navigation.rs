@@ -39,7 +39,7 @@ pub(super) enum Target {
     UnavailableIn { root: RootId, path: PathBuf },
     /// The files of every library that meet these conditions, one for each level of rows from
     /// the top, such as a letter, an artist and one of the artist's albums. Without conditions it
-    /// is the row above them, such as **Artist**, which shows every file.
+    /// is the row above them, such as **Artist**, which lists nothing.
     Tagged { by: Browse, within: Vec<Condition> },
     /// **This PC** itself, which lists nothing.
     ThisPc,
@@ -553,13 +553,13 @@ impl Navigation {
         self.shared.library.get()
     }
 
-    /// The files the selected item shows.
+    /// The indexed files that the selected item shows, if it shows any.
     pub(super) fn scope(&self) -> Option<Scope> {
         Some(match self.target()? {
             Target::All => Scope::All,
             Target::Library(library) => Scope::Library(library),
             Target::Unavailable => Scope::Unavailable,
-            Target::Tagged { within, .. } => Scope::Tagged(within),
+            Target::Tagged { within, .. } if !within.is_empty() => Scope::Tagged(within),
             Target::Folder { root, path } => Scope::Folder {
                 root,
                 path,
@@ -572,8 +572,11 @@ impl Navigation {
                 subfolders: self.subfolders.is_active(),
                 unavailable: true,
             },
-            // Folders under This PC are not in the index.
-            Target::ThisPc | Target::Place(_) | Target::Drive(_) => return None,
+            // A row such as Artist would list what All files does, and folders under This PC are
+            // not in the index.
+            Target::Tagged { .. } | Target::ThisPc | Target::Place(_) | Target::Drive(_) => {
+                return None;
+            }
         })
     }
 

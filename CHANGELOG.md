@@ -5,6 +5,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Artist**, **Album** and the other rows for tags in the navigation pane list nothing
+  themselves. Choose a row below them. **All files** has every file.
+- **Refresh All…** lists the libraries with their folders below them, under the names they
+  have in the navigation pane. The check box of a library switches all its folders.
+- The **Issues** window shows each issue as a block of text, with what failed, the folders
+  the file is in, the reason and the full message. The tag editor has the same window.
+
 ## [0.1.0-alpha.6] - 2026-12-19
 
 The first build that plays your files: one at a time with a double-click, or after each

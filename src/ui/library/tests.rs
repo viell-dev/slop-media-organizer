@@ -103,6 +103,7 @@ pub(in crate::ui) fn round_trip() {
     library_rows(&library);
     row_limit(&library);
     missing_files(&library, &music);
+    refresh::tests::libraries_switch_their_folders(window.upcast_ref());
     refresh_dialogs(&library, &music);
     issue_list(&library, &music);
     window.close();
@@ -650,13 +651,14 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     fs::rename(&path, &held).unwrap();
     let opened = open("refresh-all");
     assert!(opened.dialog.is_modal());
-    assert_eq!(opened.labels[1], music.display().to_string());
-    assert_eq!(active(&opened), [true, true, false]);
+    assert_eq!(active(&opened), [true, true, true, false]);
     let focus = gtk::prelude::GtkWindowExt::focus(&opened.dialog);
     assert_eq!(focus, opened.dialog.default_widget(), "Enter starts it");
-    let [folder, remove, _] = &opened.checks[..] else {
+    let [_, folder, remove, _] = &opened.checks[..] else {
         unreachable!();
     };
+    assert_eq!(opened.labels[1..3], ["My Library", "Music"]);
+    assert_eq!(folder.tooltip_text().unwrap(), music.display().to_string());
     folder.set_active(false);
     assert!(!opened.refresh.is_sensitive(), "nothing to refresh");
     folder.set_active(true);
@@ -671,7 +673,7 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     let opened = open("refresh");
     assert_eq!(
         active(&opened),
-        [true, true, false],
+        [true, true, true, false],
         "the choices start over"
     );
     opened.dialog.close();
@@ -747,48 +749,54 @@ fn issue_list(library: &Library, music: &Path) {
     assert!(button.is_visible() && button.is_sensitive() && button.is_focusable());
     assert_eq!(button.tooltip_text().unwrap(), "2 issues");
     button.emit_clicked();
-    let (window, list, show) = issues::opened();
-    assert!(window.is_modal());
-    assert_label(&list, "Issues");
-    assert!(gtk::test_accessible_has_property(
-        &list,
-        gtk::AccessibleProperty::Description
-    ));
+    let opened = issues::Opened::wait();
+    assert!(opened.window.is_modal());
+    assert_label(&opened.list, "Issues");
+    let folder = music.parent().unwrap().file_name().unwrap();
+    let above = format!("…/{}/Music/", folder.display());
+    let album = "…/Music/Album/".to_owned();
+    let unlisted = "Cannot access it: not found".to_owned();
     assert_eq!(
-        list.read_grid(|grid| (0..grid.columns())
-            .map(|column| grid.title(grid.field(column)).into_owned())
-            .collect::<Vec<_>>()),
-        ["Name", "Folder", "Issue"]
-    );
-    let unlisted = "Could not be listed: not found";
-    assert_eq!(
-        issues::rows(&list),
+        opened.issues(),
         [
-            ["nowhere.flac", "Music/Album", unlisted],
-            ["broken.mp3", "Music", UNRECOGNIZED],
+            ["Failed to list: nowhere.flac".to_owned(), album, unlisted],
+            [
+                "Failed to read: broken.mp3".to_owned(),
+                above.clone(),
+                UNRECOGNIZED.to_owned()
+            ],
         ]
     );
-    wait_for(|| input::text_in_view(&list, 1, 2));
+    wait_for(|| issue_lines(&opened.list).len() == 2);
+    let lines = &issue_lines(&opened.list)[1];
+    let texts: Vec<_> = lines.iter().map(gtk::Label::text).collect();
+    let path = format!("Path: {above}");
     assert_eq!(
-        input::tip(&list, 1, 2).as_deref(),
-        Some(UNKNOWN_FORMAT),
-        "the full message shows on hover"
+        texts,
+        [
+            "Failed to read: broken.mp3",
+            &path,
+            UNRECOGNIZED,
+            UNKNOWN_FORMAT
+        ]
     );
-    assert_eq!(input::tip(&list, 1, 1), Some(music.display().to_string()));
-    assert_eq!(input::tip(&list, 1, 0), None);
-    assert_eq!(list.read_grid(Grid::selected_count), 1);
-    assert!(!show.is_sensitive(), "no list has the unlisted file");
     assert_eq!(
-        window.default_widget().as_ref(),
-        Some(show.upcast_ref::<gtk::Widget>())
+        lines[1].tooltip_text().unwrap(),
+        format!("{}/", music.display()),
+        "the full path shows on hover"
     );
-    wait_for(|| list.has_focus());
-    input::enter(&list);
-    assert!(window.is_visible(), "Enter has nothing to show either");
+    assert!(!opened.show.is_sensitive(), "no list has the unlisted file");
+    assert_eq!(
+        opened.window.default_widget().as_ref(),
+        Some(opened.show.upcast_ref::<gtk::Widget>())
+    );
+    wait_for(|| opened.list.focus_child().is_some());
+    opened.list.emit_by_name::<()>("activate", &[&0u32]);
+    assert!(opened.window.is_visible(), "it has nothing to show either");
 
     // Escape closes the list and the library is as it was.
-    input::escape(&window);
-    wait_for(|| !window.is_visible());
+    input::escape(&opened.window);
+    wait_for(|| !opened.window.is_visible());
     assert_eq!(library.summary.text(), "Album · 1 of 3 files selected");
     assert_eq!(selected(library), ["c.flac"]);
 
@@ -799,15 +807,29 @@ fn issue_list(library: &Library, music: &Path) {
     wait_for(|| settled(library, 5, 1));
 }
 
+/// The lines in view of each issue, from the top.
+fn issue_lines(list: &gtk::ListView) -> Vec<Vec<gtk::Label>> {
+    let children = |widget: &gtk::Widget| {
+        let first = widget.first_child();
+        std::iter::successors(first, WidgetExt::next_sibling)
+    };
+    let blocks = children(list.upcast_ref()).filter_map(|row| row.first_child());
+    let lines = blocks.map(|block| {
+        let lines = children(&block).filter_map(|line| line.downcast::<gtk::Label>().ok());
+        lines.filter(WidgetExt::is_visible).collect()
+    });
+    lines.collect()
+}
+
 /// Show in List selects the files of the chosen issues, moving to all files when the folder in
 /// view lacks them.
 fn show_in_list(library: &Library) {
     library.issues.widget.emit_clicked();
-    let (window, list, show) = issues::opened();
-    list.activate_action("grid.select-all", None).unwrap();
-    wait_for(|| show.is_sensitive());
-    show.emit_clicked();
-    wait_for(|| !window.is_visible());
+    let opened = issues::Opened::wait();
+    opened.list.model().unwrap().select_all();
+    assert!(opened.show.is_sensitive());
+    opened.show.emit_clicked();
+    wait_for(|| !opened.window.is_visible());
     wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
     assert_eq!(library.navigation.target(), Some(Target::All));
     assert_eq!(selected(library), ["broken.mp3"]);
@@ -817,22 +839,23 @@ fn show_in_list(library: &Library) {
         row(library, "broken.mp3"),
         "the shown file has the focus, which is scrolled into view"
     );
+    let name = column(library, Column::FileName);
+    wait_for(|| input::text_in_view(&library.canvas, focused, name));
+    assert_eq!(
+        input::tip(&library.canvas, focused, name).as_deref(),
+        Some(UNRECOGNIZED),
+        "the list has the reason on hover"
+    );
 
     // Enter and a double-click show the file too, here in the list already in view.
-    let enter = |list: &Canvas, row| {
-        input::click_row(list, row);
-        input::enter(list);
-    };
-    for open in [enter, input::double_click_row] {
-        input::click_row(&library.canvas, row(library, "c.flac"));
-        library.issues.widget.emit_clicked();
-        let (window, list, _) = issues::opened();
-        wait_for(|| list.has_focus());
-        open(&list, 1);
-        wait_for(|| !window.is_visible());
-        wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
-        assert_eq!(selected(library), ["broken.mp3"]);
-    }
+    input::click_row(&library.canvas, row(library, "c.flac"));
+    library.issues.widget.emit_clicked();
+    let opened = issues::Opened::wait();
+    opened.select(1);
+    opened.list.emit_by_name::<()>("activate", &[&1u32]);
+    wait_for(|| !opened.window.is_visible());
+    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+    assert_eq!(selected(library), ["broken.mp3"]);
     // Without a window manager, as in CI, nothing activates the library's window again.
     assert!(library.canvas.is_focus());
 }

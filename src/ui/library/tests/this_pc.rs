@@ -115,14 +115,11 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
     wait_for(|| library.summary.text() == "The library could not be opened");
     assert_eq!(library.issues.count(), 1);
     library.issues.widget.emit_clicked();
-    let (opened, list, _) = issues::opened();
-    let reason = &issues::rows(&list)[0][2];
-    assert!(
-        reason.starts_with("The library index could not be opened: "),
-        "{reason}"
-    );
-    opened.close();
-    wait_for(|| !opened.is_visible());
+    let opened = issues::Opened::wait();
+    let title = &opened.issues()[0][0];
+    assert_eq!(title, "Failed to open the library index: drive");
+    opened.window.close();
+    wait_for(|| !opened.window.is_visible());
     library.navigation.expand(0, "This PC", true);
     library.navigation.set_drives(&[("Stick", &paths.database)]);
     library.navigation.choose(1, "Stick");
@@ -325,11 +322,13 @@ fn cancellation(library: &Library) {
     navigation.choose(2, "Big");
     wait_for(|| library.summary.text() == "Big · 600 files" && library.issues.count() == 600);
     library.issues.widget.emit_clicked();
-    let (opened, list, show) = issues::opened();
-    let name = issues::rows(&list)[0][0].clone();
-    show.emit_clicked();
-    wait_for(|| !opened.is_visible());
-    assert_eq!(selected(library), [name]);
+    let opened = issues::Opened::wait();
+    let title = opened.issues()[0][0].clone();
+    opened.show.emit_clicked();
+    wait_for(|| !opened.window.is_visible());
+    let files = selected(library);
+    assert_eq!(files.len(), 1);
+    assert_eq!(title, format!("Failed to read: {}", files[0]));
     assert!(matches!(navigation.target(), Some(Target::Place(_))));
     // They are gone with the folder.
     navigation.choose(2, "Other");

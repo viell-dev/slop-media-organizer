@@ -1,58 +1,39 @@
-//! What went wrong with files and folders, as a list for the user.
+//! What went wrong with files and folders, for the user to read.
 
 use std::{
     borrow::Cow,
+    ffi::OsStr,
     io,
     path::{Path, PathBuf},
 };
 
-use crate::{
-    folder::{folder_text, printable, root_name},
-    grid::{CellId, FieldId, RecordId, Source},
-};
+use crate::folder::{printable, root_name};
 
 /// Something that went wrong, with the file or folder it is about.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Issue {
+    failure: &'static str,
     path: PathBuf,
-    folder: Option<String>,
     reason: String,
-    detail: String,
+    detail: Option<String>,
 }
 
 impl Issue {
-    /// An issue with the file or folder at `path`: a short reason in plain language, and the
-    /// full message.
+    /// An issue with the file or folder at `path`: what failed, such as `Failed to save`, why in
+    /// plain language, and the full message if that says more.
     #[must_use]
     pub fn new(
+        failure: &'static str,
         path: impl Into<PathBuf>,
         reason: impl Into<String>,
         detail: impl Into<String>,
     ) -> Self {
+        let (reason, detail) = (reason.into(), detail.into());
         Self {
+            failure,
             path: path.into(),
-            folder: None,
-            reason: reason.into(),
-            detail: detail.into(),
-        }
-    }
-
-    /// An issue with the file or folder at `path` within the folder at `root`, such as a library
-    /// folder. The list calls the folder it is in by its path from there. An empty path stands
-    /// for the folder at `root` itself.
-    #[must_use]
-    pub fn within(
-        root: &Path,
-        path: &Path,
-        reason: impl Into<String>,
-        detail: impl Into<String>,
-    ) -> Self {
-        if path.as_os_str().is_empty() {
-            return Self::new(root, reason, detail);
-        }
-        Self {
-            folder: Some(folder_text(root, path).into_owned()),
-            ..Self::new(root.join(path), reason, detail)
+            detail: (detail != reason).then_some(detail),
+            reason,
         }
     }
 
@@ -62,71 +43,47 @@ impl Issue {
         &self.path
     }
 
-    fn name(&self) -> Cow<'_, str> {
-        root_name(&self.path).to_string_lossy()
-    }
-
-    fn folder_path(&self) -> Cow<'_, str> {
-        let folder = self.path.parent();
-        folder.map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy())
-    }
-}
-
-/// Issues as read-only grid records: what each is about, the folder that is in, and the short
-/// reason. The reason's [detail](Source::detail) is the full message, and the folder's is its
-/// full path.
-pub struct Issues(Vec<Issue>);
-
-impl Issues {
-    /// The column with the name of the file or folder.
-    pub const NAME: FieldId = FieldId(0);
-    /// The column with the folder that is in.
-    pub const FOLDER: FieldId = FieldId(1);
-    /// The column with the short reason.
-    pub const REASON: FieldId = FieldId(2);
-    const TITLES: [&str; 3] = ["Name", "Folder", "Issue"];
-
-    /// List `issues` in their order.
+    /// What failed, with the name of the file or folder.
     #[must_use]
-    pub fn new(issues: Vec<Issue>) -> Self {
-        Self(issues)
-    }
-}
-
-impl Source for Issues {
-    fn records(&self) -> u32 {
-        u32::try_from(self.0.len()).expect("issue count fits u32")
+    pub fn title(&self) -> String {
+        let name = printable(root_name(&self.path).to_string_lossy());
+        format!("{}: {name}", self.failure)
     }
 
-    fn fields(&self) -> usize {
-        Self::TITLES.len()
-    }
-
-    fn title(&self, field: FieldId) -> Cow<'_, str> {
-        Self::TITLES[field.0].into()
-    }
-
-    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
-        let issue = &self.0[record.0 as usize];
-        printable(match (field, &issue.folder) {
-            (Self::NAME, _) => issue.name(),
-            (Self::FOLDER, Some(folder)) => Cow::Borrowed(folder),
-            (Self::FOLDER, None) => issue.folder_path(),
-            _ => Cow::Borrowed(&issue.reason),
+    /// The folder it is in by its name and the one of the folder above, such as
+    /// `…/Artist/Album/`, or nothing for `/`.
+    #[must_use]
+    pub fn place(&self) -> Option<String> {
+        let folder = self.path.parent()?;
+        let names: Vec<_> = folder.iter().map(OsStr::to_string_lossy).collect();
+        // The first one is the root folder.
+        Some(match &names[..] {
+            [_, .., above, name] if names.len() > 3 => {
+                printable(format!("…/{above}/{name}/").into()).into_owned()
+            }
+            _ => self.folder()?,
         })
     }
 
-    fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
-        let issue = &self.0[record.0 as usize];
-        match field {
-            Self::NAME => None,
-            Self::FOLDER => Some(printable(issue.folder_path())),
-            _ => Some(printable(Cow::Borrowed(&issue.detail))),
-        }
+    /// The full path of the folder it is in, or nothing for `/`.
+    #[must_use]
+    pub fn folder(&self) -> Option<String> {
+        // Joining nothing adds the slash at the end.
+        let folder = self.path.parent()?.join("");
+        Some(printable(folder.to_string_lossy()).into_owned())
     }
 
-    fn editable(&self, _cell: CellId) -> bool {
-        false
+    /// Why it failed, in plain language.
+    #[must_use]
+    pub fn reason(&self) -> Cow<'_, str> {
+        printable(Cow::Borrowed(&self.reason))
+    }
+
+    /// The full message, if it says more than the reason.
+    #[must_use]
+    pub fn detail(&self) -> Option<Cow<'_, str>> {
+        let detail = self.detail.as_deref()?;
+        Some(printable(Cow::Borrowed(detail)))
     }
 }
 
@@ -145,35 +102,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn issues_list_names_folders_and_reasons() {
-        let issues = Issues::new(vec![
-            Issue::within(
-                Path::new("/music"),
-                Path::new("Album/a.flac"),
-                "Damaged",
-                "Bad\0 frame",
+    fn an_issue_names_what_failed_and_where() {
+        let issue = |path: &str| Issue::new("Failed to read", path, "Damaged", "Bad\0 frame");
+        for (path, title, place, folder) in [
+            (
+                "/music/Artist/Album/a.flac",
+                "Failed to read: a.flac",
+                Some("…/Artist/Album/"),
+                Some("/music/Artist/Album/"),
             ),
-            Issue::within(
-                Path::new("/music"),
-                Path::new(""),
-                "Not found",
-                "No such file (os error 2)",
+            // Nothing is left out of a short path.
+            (
+                "/music/Album/a\0.flac",
+                "Failed to read: a\u{2400}.flac",
+                Some("/music/Album/"),
+                Some("/music/Album/"),
             ),
-            Issue::new("/", "Broken", "Everything"),
-        ]);
-        let cells = |record| {
-            let record = RecordId(record);
-            [Issues::NAME, Issues::FOLDER, Issues::REASON]
-                .map(|field| issues.text(record, field).into_owned())
-        };
-        assert_eq!(issues.records(), 3);
-        assert_eq!(cells(0), ["a.flac", "music/Album", "Damaged"]);
-        assert_eq!(cells(1), ["music", "/", "Not found"]);
-        assert_eq!(cells(2), ["/", "", "Broken"]);
-        let detail = |field| issues.detail(RecordId(0), field);
-        assert_eq!(detail(Issues::NAME), None);
-        assert_eq!(detail(Issues::FOLDER).unwrap(), "/music/Album");
-        assert_eq!(detail(Issues::REASON).unwrap(), "Bad\u{2400} frame");
-        assert_eq!(issues.title(Issues::REASON), "Issue");
+            ("/music", "Failed to read: music", Some("/"), Some("/")),
+            ("/", "Failed to read: /", None, None),
+        ] {
+            let issue = issue(path);
+            assert_eq!(issue.title(), title);
+            assert_eq!(issue.place().as_deref(), place);
+            assert_eq!(issue.folder().as_deref(), folder);
+        }
+    }
+
+    #[test]
+    fn the_full_message_is_given_where_it_says_more() {
+        let issue = Issue::new("Failed to read", "/a", "Damaged", "Bad\0 frame");
+        assert_eq!(issue.reason(), "Damaged");
+        assert_eq!(issue.detail().as_deref(), Some("Bad\u{2400} frame"));
+        let issue = Issue::new("Skipped", "/a", "No match", "No match");
+        assert_eq!(
+            (issue.reason().as_ref(), issue.detail()),
+            ("No match", None)
+        );
     }
 }

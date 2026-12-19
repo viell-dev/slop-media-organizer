@@ -133,7 +133,7 @@ impl Error {
                 write!(f, "The selected tag cannot store {}", name(field))?;
             }
             Self::InvalidValue { field, reason } => {
-                write!(f, "Cannot edit {}: {reason}", name(field))?;
+                write!(f, "{}: {reason}", name(field))?;
             }
             Self::Id3Layout => write!(
                 f,

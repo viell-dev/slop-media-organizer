@@ -20,7 +20,7 @@ use slop_media_organizer::{
 
 use super::{Node, Target, printable};
 
-/// A way to browse files by their tags. Each is a row of its own that lists every file.
+/// A way to browse files by their tags. Each is a row of its own, which lists no files itself.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(in crate::ui::library) enum Browse {
     Artist,
@@ -273,7 +273,7 @@ impl Indexed {
                 within: Vec::new(),
             },
             name: by.name().to_owned(),
-            tooltip: format!("Every file, by {}", by.name().to_lowercase()),
+            tooltip: format!("The files of every library by {}", by.name().to_lowercase()),
             leaf: false,
         }));
         rows
