@@ -73,6 +73,8 @@ pub struct Canvas {
     vpolicy: Value<Option<gtk::ScrollablePolicy>>,
     /// Whether to scroll the cursor into view at the next allocation.
     pub(in crate::ui) reveal: Value<bool>,
+    /// The record to scroll to the middle at the next allocation.
+    pub(in crate::ui) centered: Value<Option<RecordId>>,
     /// Stored column widths keyed by field so they follow a moved or hidden column.
     widths: RefCell<HashMap<FieldId, i32>>,
     column_controls: column_menu::Controls,
@@ -292,6 +294,9 @@ impl WidgetImpl for Canvas {
         if self.reveal.take() {
             self.reveal_cursor();
         }
+        if let Some(record) = self.centered.take() {
+            self.center(record);
+        }
         if previous > 0 && previous != height_px {
             // Keep the same fractional row at the top after a font change.
             self.vertical
@@ -472,7 +477,7 @@ impl Canvas {
         self.reveal_cursor();
     }
 
-    fn measure_row(&self) -> i32 {
+    pub(in crate::ui) fn measure_row(&self) -> i32 {
         // Pango reports logical pixels, already adjusted for font DPI. Leave space
         // for padding and the entry. Bound the million-row adjustment to i32.
         // GTK updates the Pango context when CSS changes the font.
@@ -576,9 +581,10 @@ impl Canvas {
             if grid.selects_rows() && grid.is_selected(Position { row, column: 0 }) {
                 snapshot.append_color(&palette.selection, &rect(0, y, GUTTER, height));
             }
-            let number = grid
-                .mark(row)
-                .map_or_else(|| (row + 1).to_string(), |mark| mark.symbol.to_owned());
+            let number = grid.mark(row).map_or_else(
+                || (grid.place(row) + 1).to_string(),
+                |mark| mark.symbol.to_owned(),
+            );
             label(
                 snapshot,
                 &layout,
@@ -675,6 +681,18 @@ impl Canvas {
         self.vertical
             .get()
             .clamp_page(start, start + f64::from(self.row_height()));
+    }
+
+    /// Scroll a record's row to the middle, or as far as the rows reach.
+    fn center(&self, record: RecordId) {
+        let grid = self.grid().borrow();
+        let row = (record.0 < grid.rows()).then(|| grid.row_of(record));
+        drop(grid);
+        if let Some(row) = row {
+            let vertical = self.vertical.get();
+            let middle = (f64::from(row) + 0.5) * f64::from(self.row_height());
+            vertical.set_value((middle - vertical.page_size() / 2.0).round());
+        }
     }
 
     fn hit_column(&self, x: i32) -> Option<(usize, i32, i32)> {

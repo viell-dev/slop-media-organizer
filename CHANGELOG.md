@@ -5,8 +5,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Shuffle** (Ctrl+U) plays the playlist in a random order, with each song once before any
+  comes again. **Repeat** (Ctrl+L) goes on with the playlist after its last song, or
+  repeats one song. Both are kept for the next start.
+- **Stop** (Ctrl+Shift+P) ends playing and has the playlist start over the next time.
+- **Play Next** in the library's context menu (Ctrl+Shift+Enter) adds files to the playlist
+  after the current song.
+- **Randomize Order** in the playlist's context menu puts its songs in a new order.
+
 ### Changed
 
+- Sorting the playlist by a column no longer changes the order in which it plays. The
+  numbers of the rows say what that order is.
+- The playlist keeps the current song in the middle of its panel, with the songs before and
+  after it in view.
+- The volume in percent is always visible beside the slider. The tooltips of the slider and
+  of the song's title are gone.
 - **Artist**, **Album** and the other rows for tags in the navigation pane list nothing
   themselves. Choose a row below them. **All files** has every file.
 - **Refresh All…** lists the libraries with their folders below them, under the names they

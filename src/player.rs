@@ -77,6 +77,7 @@ pub fn set_locale() {
 enum Message {
     Play(u64, PathBuf),
     Pause(bool),
+    Stop,
     Volume(f64),
     /// libmpv has events.
     Wake,
@@ -120,6 +121,12 @@ impl Player {
     /// Pause, or go on from where the file was paused.
     pub fn pause(&self, paused: bool) {
         self.send(Message::Pause(paused));
+    }
+
+    /// Stop playing the file. Further news about it can only be earlier ones that were on their
+    /// way.
+    pub fn stop(&self) {
+        self.send(Message::Stop);
     }
 
     /// Set the volume, from 0 for silence to 100 for the files' own level. Equal steps sound
@@ -173,7 +180,8 @@ fn run(
                 engine.take_events(|event| send(current, event));
                 Ok(())
             }
-            (Message::Pause(_) | Message::Wake, None) => Ok(()),
+            (Message::Stop, Some(engine)) => engine.stop(),
+            (Message::Pause(_) | Message::Stop | Message::Wake, None) => Ok(()),
         };
         if let Err(error) = result {
             send(current, Event::Failed(reason(&error)));
@@ -227,11 +235,16 @@ impl Engine {
         })
     }
 
-    fn play(&mut self, file: PathBuf) -> Result<(), Error> {
-        // No earlier file starts after this command, so the next start is this file's.
+    fn stop(&mut self) -> Result<(), Error> {
         self.mpv.command("stop", &[])?;
         while self.mpv.wait_event(0.0).is_some() {}
         self.started = false;
+        Ok(())
+    }
+
+    fn play(&mut self, file: PathBuf) -> Result<(), Error> {
+        // No earlier file starts after this, so the next start is this file's.
+        self.stop()?;
         let address = address(&file);
         self.file = file;
         self.mpv.set_property("pause", false)?;

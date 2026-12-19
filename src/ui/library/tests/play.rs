@@ -58,6 +58,16 @@ pub(super) fn round_trip(app: &gtk::Application) {
         activate(&library, "play-pause");
     }
 
+    // Stopped, it starts over, and nothing more is heard of it.
+    input::double_click_row(&library.canvas, row(&library, "long.flac"));
+    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
+    activate(&library, "stop");
+    assert!(shows("Longer · Björk · Homogenic", "0:00 / 1:00"));
+    assert!(offers(&library, "Play"));
+    wait_for(|| !enabled(&library, "stop"));
+    activate(&library, "play-pause");
+    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
+
     // The file is named, as it no longer has the tags in the list.
     fs::write(&broken, b"not audio").unwrap();
     input::double_click_row(&library.canvas, row(&library, "broken.mp3"));
@@ -69,8 +79,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, &paths, None);
-    let volume = &library.player.volume;
-    assert_eq!(volume.tooltip_text().unwrap(), "Volume: 40%");
+    assert_eq!(library.player.level.text(), "40%");
     window.close();
 }
 

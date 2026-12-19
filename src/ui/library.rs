@@ -146,9 +146,16 @@ fn build(
             "win.add-to-playlist",
             &["<Control>Return", "<Control>KP_Enter"],
         ),
+        (
+            "win.play-next",
+            &["<Control><Shift>Return", "<Control><Shift>KP_Enter"],
+        ),
         ("win.play-pause", &["<Control>p"]),
+        ("win.stop", &["<Control><Shift>p"]),
         ("win.previous", &["<Control>b"]),
         ("win.next", &["<Control>n"]),
+        ("win.shuffle", &["<Control>u"]),
+        ("win.repeat", &["<Control>l"]),
         ("batch.save", &["<Control>s"]),
     ] {
         app.set_accels_for_action(action, keys);
@@ -512,6 +519,7 @@ impl Library {
                 Some(&format!("Add {files} to Playlist")),
                 Some("win.add-to-playlist"),
             );
+            menu.append(Some(&format!("Play {files} Next")), Some("win.play-next"));
             menu.append(Some("Select All"), Some("grid.select-all"));
             menu.upcast()
         });
@@ -556,10 +564,17 @@ impl Library {
         add("find", |library| {
             library.search.grab_focus();
         });
-        add("add-to-playlist", |library| library.add_to_playlist());
+        add("add-to-playlist", |library| library.add_to_playlist(false));
+        add("play-next", |library| library.add_to_playlist(true));
         add("play-pause", |library| library.player.toggle());
+        add("stop", |library| library.player.stop());
         add("previous", |library| library.player.previous());
         add("next", |library| library.player.next());
+        add("shuffle", |library| library.player.change_shuffle());
+        add("repeat", |library| {
+            library.player.change_repeat();
+            library.update_actions();
+        });
         // These are given the path of a folder, so that a menu command acts on the row it was
         // opened for.
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
@@ -610,7 +625,9 @@ impl Library {
             .iter()
             .any(|(kind, _)| *kind == Pending::Remove);
         let refreshable = idle && !state.roots.is_empty();
-        let [playable, previous, next] = self.player.offers();
+        // Before the stored playlist is there, songs would end up in front of it.
+        let addable = selected && (state.ready || state.unavailable);
+        let [playable, stoppable, previous, next] = self.player.offers();
         for (name, enabled) in [
             ("add-folder", idle),
             ("refresh", if place { free } else { refreshable }),
@@ -620,12 +637,10 @@ impl Library {
             ("add-to-library", idle),
             ("remove-folder", idle && root && !remove_queued),
             ("remove-from-library", idle && !remove_queued),
-            // Before the stored playlist is there, songs would end up in front of it.
-            (
-                "add-to-playlist",
-                selected && (state.ready || state.unavailable),
-            ),
+            ("add-to-playlist", addable),
+            ("play-next", addable),
             ("play-pause", playable),
+            ("stop", stoppable),
             ("previous", previous),
             ("next", next),
         ] {
@@ -1286,17 +1301,19 @@ impl Library {
             });
             songs.collect()
         });
+        self.player.show_order();
         live::read_songs(unknown, Rc::downgrade(&self.player));
     }
 
-    /// Add the selected files to the playlist in the order they are listed.
-    fn add_to_playlist(&self) {
+    /// Add the selected files to the playlist in the order they are listed: at its end, or to be
+    /// played next.
+    fn add_to_playlist(&self, next: bool) {
         let songs = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>();
             let selected = grid.selected_records().into_iter();
             files.map(|files| selected.map(|record| files.song(record)).collect())
         });
-        if !self.player.playlist.add(songs.unwrap_or_default())
+        if !self.player.playlist.add(songs.unwrap_or_default(), next)
             && let Some(window) = self.window.upgrade()
         {
             gtk::AlertDialog::builder()

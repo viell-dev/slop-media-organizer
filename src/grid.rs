@@ -108,6 +108,12 @@ pub trait Source: Any {
         None
     }
 
+    /// The place from zero that a valid record has however the rows are sorted, such as that of a
+    /// song in a playlist. It is shown instead of the number of the row.
+    fn place(&self, _record: RecordId) -> Option<u32> {
+        None
+    }
+
     /// The stable key of a valid field in saved column settings, independent of its title and
     /// position. A source gives every field a key or none. Without keys its column layout is
     /// not saved.
@@ -389,6 +395,13 @@ impl Grid {
     #[must_use]
     pub fn mark(&self, row: u32) -> Option<Mark> {
         self.source.mark(self.order.record(row))
+    }
+
+    /// Return the place from zero of a valid row's record, or of the row itself if the record has
+    /// none.
+    #[must_use]
+    pub fn place(&self, row: u32) -> u32 {
+        self.source.place(self.order.record(row)).unwrap_or(row)
     }
 
     /// Return how a valid display column is sorted, if it is.

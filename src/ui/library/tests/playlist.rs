@@ -9,6 +9,7 @@ use slop_media_organizer::{
 };
 
 use super::{
+    super::super::canvas::Canvas,
     super::player::settings,
     DEFAULT_WIDTH, Library, MAX_ROWS, Paths, activate, build, enabled, input, paths,
     play::{offers, tag},
@@ -42,11 +43,14 @@ pub(super) fn round_trip(app: &gtk::Application) {
     add_and_play(&library);
     interrupt(&library);
     rearrange(&library);
+    repeat_and_shuffle(&library);
+    show_in_the_middle(&library);
     pass_over(&library, &music);
     input::drag_column(&library.player.playlist.canvas, 2, -DEFAULT_WIDTH - 20);
     window.close();
     wait_for(|| !window.is_visible());
     start_again(app, &paths, &music);
+    start_again_shuffled(app, &paths);
     start_with_a_damaged_playlist(app, &paths);
 }
 
@@ -56,6 +60,10 @@ fn add_and_play(library: &Library) {
         ("win.add-to-playlist", "<Control>Return"),
         ("win.previous", "<Control>b"),
         ("win.next", "<Control>n"),
+        ("win.play-next", "<Shift><Control>Return"),
+        ("win.stop", "<Shift><Control>p"),
+        ("win.shuffle", "<Control>u"),
+        ("win.repeat", "<Control>l"),
     ] {
         assert_eq!(app.accels_for_action(action)[0], keys);
     }
@@ -120,21 +128,32 @@ fn interrupt(library: &Library) {
 }
 
 fn rearrange(library: &Library) {
-    let canvas = &library.player.playlist.canvas;
-    // Sorted by file name, then changed by hand from that order.
+    let panel = &library.player.playlist;
+    let canvas = &panel.canvas;
+    // Sorting only changes how it is shown. The songs keep their places, which are not changed by
+    // moving rows then.
+    input::click_row(canvas, 2);
     input::click_heading(canvas, 0);
     assert_eq!(listed(library), ["long1", "long2", "short1"]);
     assert_eq!(mark(library, 1), "▶");
-    wait_for(|| available(library) == [true, true, true, true]);
-    input::click_row(canvas, 2);
-    wait_for(|| command(library, "move-up"));
+    let places = || canvas.read_grid(|grid| [0, 1, 2].map(|row| grid.place(row)));
+    assert_eq!(places(), [0, 2, 1]);
+    wait_for(|| !panel.actions.is_action_enabled("move-up"));
+    assert_eq!(available(library), [true, true, true, false]);
+    input::click_heading(canvas, 0);
+    input::click_heading(canvas, 0);
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
-    canvas.read_grid(|grid| {
-        assert_eq!(grid.sorting(), []);
-        assert!(grid.is_selected(Position { row: 1, column: 0 }));
-    });
-    wait_for(|| available(library) == [true, true, true, false]);
-    assert!(command(library, "move-down"));
+    wait_for(|| command(library, "move-up"));
+    assert_eq!(listed(library), ["long1", "long2", "short1"]);
+    canvas.read_grid(|grid| assert!(grid.is_selected(Position { row: 1, column: 0 })));
+    wait_for(|| available(library) == [true, true, true, true]);
+    for (name, songs) in [
+        ("move-down", ["long1", "short1", "long2"]),
+        ("move-up", ["long1", "long2", "short1"]),
+    ] {
+        assert!(command(library, name));
+        assert_eq!(listed(library), songs);
+    }
 
     // What plays is heard to its end after it was removed, and the song after it follows.
     add(library, &["short2.mp3"]);
@@ -160,6 +179,128 @@ fn rearrange(library: &Library) {
     assert!(!command(library, "clear"));
 }
 
+fn repeat_and_shuffle(library: &Library) {
+    let panel = &library.player.playlist;
+    let bar = &library.player;
+    let repeats = |what: &str| {
+        let tip = bar.repeat.tooltip_text().unwrap();
+        assert_eq!(bar.repeat.is_active(), what != "off");
+        tip == format!("Repeat: {what} (Ctrl+L)")
+    };
+    add(library, &["short1.mp3", "long1.flac"]);
+    assert!(repeats("off"));
+    // One song repeats until another one is asked for.
+    bar.repeat.emit_clicked();
+    assert!(repeats("the playlist"));
+    press(library, "repeat");
+    assert!(repeats("this song"));
+    input::double_click_row(&panel.canvas, 0);
+    let first = bar.number();
+    wait_for(|| bar.number() >= first + 3);
+    assert!(shows(library, "short1 · Björk · Homogenic"));
+    press(library, "next");
+    assert!(shows(library, "long1 · Björk · Homogenic"));
+    wait_for(|| !enabled(library, "next"));
+
+    // The playlist repeats from its start, and goes back to its end.
+    press(library, "repeat");
+    assert!(repeats("off"));
+    press(library, "repeat");
+    press(library, "next");
+    assert!(shows(library, "short1 · Björk · Homogenic"));
+    press(library, "previous");
+    assert!(shows(library, "long1 · Björk · Homogenic"));
+
+    // Shuffled, each song comes once in a loop, with the one to play next in its place.
+    bar.shuffle.emit_clicked();
+    assert!(bar.shuffle.is_active());
+    wait_for(|| !enabled(library, "previous"));
+    for name in ["long2.flac", "x1.mp3"] {
+        select(library, name);
+        press(library, "play-next");
+    }
+    assert_eq!(listed(library), ["short1", "long1", "x1", "long2"]);
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        seen.push(bar.text.text());
+        press(library, "next");
+    }
+    assert!(seen[1].starts_with("x1 "), "{seen:?}");
+    assert!(seen[2].starts_with("long2 "), "{seen:?}");
+    assert!(seen[3].starts_with("short1 "), "{seen:?}");
+
+    // Stopped, it starts with any song. In order again, it starts with the first.
+    press(library, "stop");
+    assert!(offers(library, "Play"));
+    assert_eq!([0, 1, 2, 3].map(|row| mark(library, row)), [""; 4]);
+    press(library, "shuffle");
+    assert!(!bar.shuffle.is_active());
+    wait_for(|| available(library) == [true, true, false, true]);
+    press(library, "play-pause");
+    assert!(shows(library, "short1 · Björk · Homogenic"));
+
+    // A random order takes the place of the one they had, and is shown.
+    input::click_heading(&panel.canvas, 0);
+    let sorted = listed(library);
+    let mut random = Vec::new();
+    while random.is_empty() || random == sorted {
+        assert!(command(library, "randomize"));
+        random = listed(library);
+        panel
+            .canvas
+            .read_grid(|grid| assert_eq!(grid.sorting(), []));
+    }
+    random.sort();
+    assert_eq!(random, sorted);
+    assert!(command(library, "clear"));
+    press(library, "repeat");
+    press(library, "repeat");
+    assert!(repeats("off"));
+}
+
+/// The songs before and after the current one can be seen, as far as there are some.
+fn show_in_the_middle(library: &Library) {
+    let panel = &library.player.playlist;
+    let canvas = &panel.canvas;
+    let scroll = canvas.vadjustment().unwrap();
+    let height = f64::from(canvas.row_height());
+    add(library, &["long1.flac"; 12]);
+    wait_for(|| scroll.upper() > 11.5 * height);
+    let middle = || (scroll.value() + scroll.page_size() / 2.0) / height;
+    let is_at = |row: f64| (middle() - row).abs() * height <= 1.0;
+    input::double_click_row(canvas, 1);
+    assert!(scroll.value() < 1.0);
+    for _ in 2..6 {
+        press(library, "next");
+    }
+    assert_eq!(mark(library, 5), "▶");
+    wait_for(|| is_at(5.5));
+    assert!(
+        scroll.page_size() >= 5.0 * height,
+        "two are seen on each side"
+    );
+
+    // Elsewhere, it stays there until the next song or another order.
+    scroll.set_value(0.0);
+    input::click_row(canvas, 0);
+    wait_for(|| command(library, "remove"));
+    wait_for(|| scroll.upper() < 11.5 * height);
+    assert!(scroll.value() < 1.0);
+    input::click_heading(canvas, 0);
+    wait_for(|| is_at(4.5));
+    // So it does in a panel that was hidden meanwhile.
+    panel.widget.set_visible(false);
+    for _ in 0..2 {
+        press(library, "next");
+    }
+    panel.widget.set_visible(true);
+    wait_for(|| is_at(6.5));
+    input::click_heading(canvas, 0);
+    input::click_heading(canvas, 0);
+    assert!(command(library, "clear"));
+    wait_for(|| scroll.upper() < 2.0 * height + scroll.page_size() && scroll.value() < 1.0);
+}
+
 fn pass_over(library: &Library, music: &Path) {
     let canvas = &library.player.playlist.canvas;
     add(
@@ -172,8 +313,8 @@ fn pass_over(library: &Library, music: &Path) {
         fs::remove_file(music.join(name)).unwrap();
     }
     input::double_click_row(canvas, 0);
-    wait_for(|| shows(library, "long1 · Björk · Homogenic"));
-    assert_eq!([0, 1].map(|row| mark(library, row)), ["⚠", "▶"]);
+    wait_for(|| [0, 1].map(|row| mark(library, row)) == ["⚠", "▶"]);
+    assert!(shows(library, "long1 · Björk · Homogenic"));
     let reason = |row| {
         canvas.read_grid(|grid| {
             let cell = grid.cell(Position { row, column: 0 });
@@ -204,7 +345,7 @@ fn pass_over(library: &Library, music: &Path) {
         canvas.read_grid(|grid| grid.source::<Playlist>().unwrap().song(RecordId(0)).clone());
     let panel = &library.player.playlist;
     assert!(
-        !panel.add(vec![song; MAX_ROWS as usize]),
+        !panel.add(vec![song; MAX_ROWS as usize], false),
         "there is no room"
     );
     assert_eq!(canvas.read_grid(Grid::rows), 6);
@@ -240,7 +381,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     press(&library, "play-pause");
     assert!(shows(&library, "outside · Björk · Homogenic"));
 
-    // Sorted again after a song was added, the playlist is stored in its new order.
+    // A new song is stored after the others, however they are sorted.
     let stored = |row: usize, name: &str| {
         let stored = fs::read_to_string(&paths.playlist).unwrap();
         stored.lines().nth(row) == Some(address(&music.join(name)).as_str())
@@ -249,14 +390,20 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     add(&library, &["long1.flac"]);
     assert_eq!(listed(&library)[6], "long1");
     wait_for(|| stored(7, "long1.flac"));
-    input::click_heading(&panel.canvas, 0);
-    let songs = ["long1", "long1", "outside", "x1", "x1", "x2", "x3"];
-    assert_eq!(listed(&library), songs);
-    wait_for(|| stored(2, "long1.flac"));
+    for songs in [
+        // It takes its place among the sorted ones.
+        ["long1", "long1", "outside", "x1", "x1", "x2", "x3"],
+        ["x3", "x2", "x1", "x1", "outside", "long1", "long1"],
+        ["x1", "long1", "x1", "x2", "x3", "outside", "long1"],
+    ] {
+        input::click_heading(&panel.canvas, 0);
+        assert_eq!(listed(&library), songs);
+    }
+    assert!(stored(2, "long1.flac"));
 
     // Changes are stored soon after they are made.
-    input::double_click_row(&panel.canvas, 1);
-    input::click_row(&panel.canvas, 0);
+    input::double_click_row(shown(&library, 1), 1);
+    input::click_row(shown(&library, 0), 0);
     wait_for(|| command(&library, "remove"));
     wait_for(|| stored(1, "long1.flac") && !stored(2, "long1.flac"));
     let row = || settings(&paths.player).uint64("Playlist", "row");
@@ -267,7 +414,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     fs::remove_file(&paths.playlist).unwrap();
     fs::create_dir(&paths.playlist).unwrap();
     add(&library, &["long1.flac"]);
-    input::double_click_row(&panel.canvas, 6);
+    input::double_click_row(shown(&library, 6), 6);
     wait_for(|| panel.problem.is_visible());
     assert!(
         panel
@@ -284,14 +431,44 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     assert_eq!(after.lines().count(), before.lines().count() + 2);
     fs::remove_file(&paths.player).unwrap();
     fs::create_dir(&paths.player).unwrap();
-    input::double_click_row(&panel.canvas, 0);
+    input::double_click_row(shown(&library, 0), 0);
     wait_for(|| panel.problem.is_visible());
     let problem = "Could not save the place in the playlist:";
     assert!(panel.problem.text().starts_with(problem));
     fs::remove_dir(&paths.player).unwrap();
-    input::double_click_row(&panel.canvas, 1);
+    input::double_click_row(shown(&library, 4), 4);
+    assert!(shows(&library, "outside · Björk · Homogenic"));
     wait_for(|| !panel.problem.is_visible());
-    assert_eq!(row(), Ok(1));
+    assert_eq!(row(), Ok(4));
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// A shuffled playlist goes on in the same order, and what is repeated is kept too.
+fn start_again_shuffled(app: &gtk::Application, paths: &Paths) {
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for(|| enabled(&library, "play-pause"));
+    press(&library, "shuffle");
+    press(&library, "repeat");
+    press(&library, "next");
+    let order = |library: &Library| {
+        let read = |playlist: &Playlist| {
+            let order = playlist.shuffled_order().unwrap().to_vec();
+            (order, playlist.progress())
+        };
+        library.player.playlist.read(read)
+    };
+    let before = order(&library);
+    assert_eq!((before.0.len(), before.1.played), (4, 2));
+    window.close();
+    wait_for(|| !window.is_visible());
+    let (window, library) = build(app, paths, None);
+    window.present();
+    wait_for(|| library.player.playlist.widget.is_visible());
+    assert!(library.player.shuffle.is_active());
+    assert!(library.player.repeat.is_active());
+    assert_eq!(order(&library), before);
     window.close();
 }
 
@@ -313,19 +490,31 @@ fn start_with_a_damaged_playlist(app: &gtk::Application, paths: &Paths) {
     assert_eq!(fs::read_to_string(&paths.playlist).unwrap(), damaged);
 }
 
-/// Select files in the list, the first of them last, and add them to the playlist.
+/// Add files of the list to the end of the playlist.
 fn add(library: &Library, names: &[&str]) {
     for name in names {
-        let record = library.canvas.read_grid(|grid| {
-            let files = grid.source::<Files>().unwrap();
-            let mut records = (0..grid.rows()).map(RecordId);
-            records.find(|&record| files.path(record).ends_with(name))
-        });
-        library
-            .canvas
-            .with_grid(|grid| grid.select_records(record, record));
+        select(library, name);
         press(library, "add-to-playlist");
     }
+}
+
+fn select(library: &Library, name: &str) {
+    let record = library.canvas.read_grid(|grid| {
+        let files = grid.source::<Files>().unwrap();
+        let mut records = (0..grid.rows()).map(RecordId);
+        records.find(|&record| files.path(record).ends_with(name))
+    });
+    library
+        .canvas
+        .with_grid(|grid| grid.select_records(record, record));
+}
+
+/// The list of songs, scrolled to a row.
+fn shown(library: &Library, row: u32) -> &Canvas {
+    let canvas = &library.player.playlist.canvas;
+    let scroll = canvas.vadjustment().unwrap();
+    scroll.set_value(f64::from(row) * f64::from(canvas.row_height()));
+    canvas
 }
 
 /// Use a command of the window once it is enabled, which follows a change when there is time.

@@ -1,19 +1,23 @@
 //! A playlist as grid records: its songs, and how far it has come.
 //!
-//! It is played in the order in which its [`Grid`] shows the songs, so a sorted playlist plays
-//! sorted. What depends on that order therefore takes the grid.
+//! Its order is that of the records. Sorting its [`Grid`] only shows the songs in another one.
+//! Shuffled, it is played in a random order instead.
+
+mod shuffle;
 
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     rc::Rc,
 };
 
+use shuffle::Loop;
+
 use super::{Content, Entry, view::file_text};
 use crate::{
     folder::{Column, Columns, printable},
-    grid::{CellId, FieldId, Grid, Mark, Position, RecordId, Source},
+    grid::{CellId, FieldId, Grid, Mark, RecordId, Source},
     tags::Custom,
 };
 
@@ -46,6 +50,18 @@ impl Song {
     }
 }
 
+/// How far a playlist has come, to be stored with its songs.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Progress {
+    /// The place of the current song, or if there is none, of the next one in the playlist's
+    /// order.
+    pub place: u32,
+    /// Whether there is a current song.
+    pub current: bool,
+    /// How many songs of the [shuffled order](Playlist::shuffled_order) were played.
+    pub played: usize,
+}
+
 /// How far a playlist has come.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 enum Place {
@@ -69,6 +85,8 @@ pub struct Playlist {
     /// Why songs could not be played when they last were to be.
     failures: HashMap<RecordId, String>,
     place: Place,
+    /// The order in which the songs are played while the playlist is shuffled.
+    shuffled: Option<Loop>,
     /// How often the songs or their order have changed.
     revision: u64,
 }
@@ -83,6 +101,7 @@ impl Playlist {
             records: HashMap::new(),
             failures: HashMap::new(),
             place: Place::Start,
+            shuffled: None,
             revision: 0,
         }
     }
@@ -102,7 +121,8 @@ impl Playlist {
         mapping
     }
 
-    /// Add songs at the end, to be used with [`Grid::extend_source`].
+    /// Add songs at the end, to be used with [`Grid::extend_source`]. A shuffled playlist has them
+    /// at random places among those that are left.
     ///
     /// # Panics
     ///
@@ -113,14 +133,16 @@ impl Playlist {
             if self.place == Place::Before(None) {
                 self.place = Place::Before(Some(record));
             }
+            if let Some(order) = &mut self.shuffled {
+                order.add(record);
+            }
             self.records.entry(song.path()).or_default().push(record);
             self.songs.push(song);
         }
         self.revision += 1;
     }
 
-    /// A number that is another one after songs were added, moved or removed. Sorting the grid
-    /// leaves it.
+    /// A number that is another one after songs were added, moved or removed, or shuffled.
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision
@@ -164,33 +186,169 @@ impl Playlist {
         }
     }
 
-    /// Be at a valid record's song, as it is started.
+    /// Whether the playlist has a place to go on from, rather than start with its first song.
+    #[must_use]
+    pub fn is_started(&self) -> bool {
+        self.place != Place::Start
+    }
+
+    /// Be at a valid record's song, as it is started, and go on from there.
     pub fn start(&mut self, record: RecordId) {
+        let others = record.0 + 1..self.records();
+        if let Some(order) = &mut self.shuffled
+            && order.last_played() != Some(record)
+        {
+            if order.played() == 0 || order.is_over() {
+                *order = Loop::begin(Some(record), others);
+            } else {
+                order.play(record);
+            }
+            self.revision += 1;
+        }
+        self.be_at(record);
+    }
+
+    fn be_at(&mut self, record: RecordId) {
         self.failures.remove(&record);
         self.place = Place::At(record);
     }
 
-    /// Go on from where the playlist was when it was stored: the row that [`place`](Self::place)
-    /// gave, in a playlist with the songs in the order they had then.
-    pub fn resume(&mut self, row: u32, current: bool) {
-        let record = (row < self.records()).then_some(RecordId(row));
+    /// Forget the place, so that the playlist starts over.
+    pub fn stop(&mut self) {
+        self.place = Place::Start;
+        self.set_shuffled(self.is_shuffled());
+    }
+
+    /// Whether there is a song to play after the current one. A playlist that `repeats` has one
+    /// after its last song too.
+    #[must_use]
+    pub fn has_next(&self, repeats: bool) -> bool {
+        match &self.shuffled {
+            _ if repeats => !self.songs.is_empty(),
+            Some(order) => !order.is_over(),
+            None => self.after().is_some(),
+        }
+    }
+
+    /// Go to the next song, which is the current one then, and return it.
+    pub fn advance(&mut self, repeats: bool) -> Option<RecordId> {
+        let total = self.records();
+        let record = if let Some(order) = &mut self.shuffled {
+            if repeats && order.is_over() {
+                order.go_on(total);
+                self.revision += 1;
+            }
+            order.advance()
+        } else {
+            let first = (repeats && total > 0).then_some(RecordId(0));
+            self.after().or(first)
+        }?;
+        self.be_at(record);
+        Some(record)
+    }
+
+    /// Whether there is a song to play before the current one. A playlist that `repeats` has one
+    /// before its first song too, but a shuffled one starts with another song each time.
+    #[must_use]
+    pub fn has_previous(&self, repeats: bool) -> bool {
+        match &self.shuffled {
+            Some(order) => order.played() > usize::from(self.current().is_some()),
+            None => self.before(repeats).is_some(),
+        }
+    }
+
+    /// Go to the song before the current one, as [`advance`](Self::advance) does.
+    pub fn go_back(&mut self, repeats: bool) -> Option<RecordId> {
+        let current = self.current().is_some();
+        let record = match &mut self.shuffled {
+            Some(order) => order.go_back(current),
+            None => self.before(repeats),
+        }?;
+        self.be_at(record);
+        Some(record)
+    }
+
+    /// The song after the current one in the order of the playlist.
+    fn after(&self) -> Option<RecordId> {
+        let next = match self.place {
+            Place::Start => RecordId(0),
+            Place::At(record) => RecordId(record.0 + 1),
+            Place::Before(record) => record?,
+        };
+        (next.0 < self.records()).then_some(next)
+    }
+
+    /// The song before the current one in the order of the playlist.
+    fn before(&self, repeats: bool) -> Option<RecordId> {
+        let next = match self.place {
+            Place::Start => return None,
+            Place::At(record) | Place::Before(Some(record)) => record.0,
+            Place::Before(None) => self.records(),
+        };
+        let last = || self.records().checked_sub(1).filter(|_| repeats);
+        next.checked_sub(1).or_else(last).map(RecordId)
+    }
+
+    /// Whether the songs are played in a random order.
+    #[must_use]
+    pub fn is_shuffled(&self) -> bool {
+        self.shuffled.is_some()
+    }
+
+    /// Play the songs in a random order or in that of the playlist, from where it is.
+    ///
+    /// A random order begins with the current song and has those after it, or all of them if the
+    /// playlist was not started. With the end of that order a playlist that repeats goes on with
+    /// the songs it did not have, and then with another order of all songs.
+    pub fn set_shuffled(&mut self, shuffled: bool) {
+        self.shuffled = shuffled.then(|| {
+            let others = self.after().map_or(self.records(), |record| record.0);
+            Loop::begin(self.current(), others..self.records())
+        });
+        self.revision += 1;
+    }
+
+    /// The order in which a shuffled playlist is played, as far as it is known, to be stored.
+    #[must_use]
+    pub fn shuffled_order(&self) -> Option<&[RecordId]> {
+        self.shuffled.as_ref().map(Loop::songs)
+    }
+
+    /// How far the playlist has come.
+    #[must_use]
+    pub fn progress(&self) -> Progress {
+        let (place, current) = match self.place {
+            Place::Start => (0, false),
+            Place::At(record) => (record.0, true),
+            Place::Before(Some(record)) => (record.0, false),
+            Place::Before(None) => (self.records(), false),
+        };
+        Progress {
+            place,
+            current,
+            played: self.shuffled.as_ref().map_or(0, Loop::played),
+        }
+    }
+
+    /// Go on from where the playlist was when it was stored with the songs it has now. If it was
+    /// shuffled, `order` is the order it had then. Another one takes its place if that cannot be.
+    pub fn resume(&mut self, progress: Progress, order: Option<Vec<RecordId>>) {
+        let record = RecordId(progress.place);
+        let record = (record.0 < self.records()).then_some(record);
         self.place = match record {
-            Some(record) if current => Place::At(record),
+            Some(record) if progress.current => Place::At(record),
+            Some(RecordId(0)) => Place::Start,
             None if self.songs.is_empty() => Place::Start,
             record => Place::Before(record),
         };
-    }
-
-    /// Return the row of the current song and `true`, or if there is none, the row of the next
-    /// one and `false`.
-    #[must_use]
-    pub fn place(grid: &Grid) -> Option<(u32, bool)> {
-        Some(match grid.source::<Self>()?.place {
-            Place::Start => (0, false),
-            Place::At(record) => (grid.row_of(record), true),
-            Place::Before(Some(record)) => (grid.row_of(record), false),
-            Place::Before(None) => (grid.rows(), false),
-        })
+        self.set_shuffled(order.is_some());
+        let order = order.filter(|order| !order.is_empty());
+        let order = order.and_then(|order| Loop::resume(order, progress.played, self.records()));
+        if let Some(order) = order
+            && (self.current().is_none() || order.last_played() == self.current())
+        {
+            self.shuffled = Some(order);
+        }
     }
 
     /// Mark the current song as one that could not be played, for this reason.
@@ -200,130 +358,153 @@ impl Playlist {
         }
     }
 
-    /// Return the song to play after the current one, in the order of the grid that shows the
-    /// playlist.
+    /// Make the grid of the playlist with more songs after the current one, which a shuffled
+    /// playlist goes on with too. Returns `None` if there are none.
     #[must_use]
-    pub fn next(grid: &Grid) -> Option<RecordId> {
-        match grid.source::<Self>()?.place {
-            Place::Start => grid.record_at(0),
-            Place::At(record) => grid.record_at(grid.row_of(record) + 1),
-            Place::Before(record) => record,
-        }
-    }
-
-    /// Return the song to play before the current one, as [`next`](Self::next) does.
-    #[must_use]
-    pub fn previous(grid: &Grid) -> Option<RecordId> {
-        let row = match grid.source::<Self>()?.place {
-            Place::Start => 0,
-            Place::At(record) | Place::Before(Some(record)) => grid.row_of(record),
-            Place::Before(None) => grid.rows(),
+    pub fn with_next(grid: &Grid, songs: Vec<Song>) -> Option<Grid> {
+        let old = grid.source::<Self>()?;
+        let count = u32::try_from(songs.len()).ok().filter(|&count| count > 0)?;
+        let next = old.after().map_or(old.records(), |record| record.0);
+        let now = |record: RecordId| {
+            let moves = if record.0 < next { 0 } else { count };
+            Some(RecordId(record.0 + moves))
         };
-        grid.record_at(row.checked_sub(1)?)
+        let mut all = old.songs.clone();
+        all.splice(next as usize..next as usize, songs);
+        let mut playlist = old.rebuilt(all, now);
+        if matches!(old.place, Place::Before(_)) {
+            playlist.place = Place::Before(Some(RecordId(next)));
+        }
+        if let Some(order) = &mut playlist.shuffled {
+            order.add_next(next..next + count);
+        }
+        let selected = grid.selected_records();
+        Some(playlist.shown(now, &selected, grid.cursor_record()))
     }
 
     /// Make the grid of the playlist without any songs.
     #[must_use]
     pub fn cleared(grid: &Grid) -> Option<Grid> {
-        Self::arranged(grid, &[])
+        Self::arranged(grid, &[], &[], None)
     }
 
-    /// Make the grid of the playlist without the selected songs. The song after them is
+    /// Make the grid of the playlist without the selected songs. The song shown after them is
     /// selected, or else the last one. Returns `None` if none is selected.
     #[must_use]
     pub fn without_selected(grid: &Grid) -> Option<Grid> {
-        let rows = shown(grid);
-        let last = rows.iter().rposition(|&(_, selected)| selected)?;
-        let kept = |rows: &[(RecordId, bool)]| -> Vec<_> {
-            let kept = rows.iter().filter(|(_, selected)| !selected);
-            kept.map(|&(record, _)| record).collect()
-        };
-        let mut rest = Self::arranged(grid, &kept(&rows))?;
-        let mut after = (0..rest.rows()).skip(kept(&rows[..last]).len());
-        let row = after.next().or_else(|| rest.rows().checked_sub(1));
-        let record = row.and_then(|row| rest.record_at(row));
-        rest.select_records(record, record);
-        Some(rest)
+        let removed: HashSet<_> = grid.selected_records().into_iter().collect();
+        let stays = |record: &RecordId| !removed.contains(record);
+        let shown: Vec<_> = (0..grid.rows())
+            .filter_map(|row| grid.record_at(row))
+            .collect();
+        let last = shown.iter().rposition(|record| !stays(record))?;
+        let next = shown[last..].iter().find(|record| stays(record));
+        let next = next.or_else(|| shown.iter().rfind(|record| stays(record)));
+        let order: Vec<_> = (0..grid.rows()).map(RecordId).filter(stays).collect();
+        let next = next.copied();
+        Self::arranged(grid, &order, next.as_slice(), next)
     }
 
     /// Make the grid of the playlist with each selected song one row further up, or down. Those
-    /// that are already at that end stay. Returns `None` if no song moves.
+    /// that are already at that end stay. Returns `None` if no song moves, and for a sorted grid,
+    /// where the rows are not the places of the songs.
     #[must_use]
     pub fn with_selected_moved(grid: &Grid, up: bool) -> Option<Grid> {
-        let mut rows = shown(grid);
+        if !grid.sorting().is_empty() {
+            return None;
+        }
+        let selected = grid.selected_records();
+        let mut is_selected = vec![false; grid.rows() as usize];
+        for record in &selected {
+            is_selected[record.0 as usize] = true;
+        }
+        let mut order: Vec<_> = (0..grid.rows()).map(RecordId).collect();
         let mut moved = false;
-        if up {
-            for row in 1..rows.len() {
-                if rows[row].1 && !rows[row - 1].1 {
-                    rows.swap(row - 1, row);
-                    moved = true;
-                }
-            }
-        } else {
-            for row in (1..rows.len()).rev() {
-                if rows[row - 1].1 && !rows[row].1 {
-                    rows.swap(row - 1, row);
-                    moved = true;
-                }
+        for step in 1..order.len() {
+            // From the end that they move to, so that a song makes room for the one behind it.
+            let (to, from) = if up {
+                (step - 1, step)
+            } else {
+                (order.len() - step, order.len() - step - 1)
+            };
+            if is_selected[from] && !is_selected[to] {
+                is_selected.swap(from, to);
+                order.swap(from, to);
+                moved = true;
             }
         }
         if !moved {
             return None;
         }
-        let order: Vec<_> = rows.iter().map(|&(record, _)| record).collect();
-        let mut moved = Self::arranged(grid, &order)?;
-        let records = || (0..).map(RecordId);
-        let mut cursor = records().zip(&order);
-        let cursor = cursor.find(|&(_, &was)| Some(was) == grid.cursor_record());
-        let selected = records().zip(&rows).filter(|(_, (_, selected))| *selected);
-        moved.select_records(
-            selected.map(|(record, _)| record),
-            cursor.map(|(record, _)| record),
-        );
-        Some(moved)
+        Self::arranged(grid, &order, &selected, grid.cursor_record())
     }
 
-    /// Make a grid of the playlist with only these of its songs, in this order. What the
-    /// playlist knows of them stays.
-    fn arranged(grid: &Grid, order: &[RecordId]) -> Option<Grid> {
+    /// Make the grid of the playlist with its songs in a random order. Returns `None` if there
+    /// are not several.
+    #[must_use]
+    pub fn randomized(grid: &Grid) -> Option<Grid> {
+        let mut order: Vec<_> = (0..grid.rows()).map(RecordId).collect();
+        fastrand::shuffle(&mut order);
+        let selected = grid.selected_records();
+        let next = Self::arranged(grid, &order, &selected, grid.cursor_record());
+        next.filter(|_| order.len() > 1)
+    }
+
+    /// Make a grid of the playlist with only these of its songs, in this order, some of them
+    /// selected and one focused.
+    fn arranged(
+        grid: &Grid,
+        order: &[RecordId],
+        selected: &[RecordId],
+        cursor: Option<RecordId>,
+    ) -> Option<Grid> {
         let old = grid.source::<Self>()?;
         let mut now = vec![None; old.songs.len()];
         for (record, was) in (0..).zip(order) {
             now[was.0 as usize] = Some(RecordId(record));
         }
         let now = |record: RecordId| now[record.0 as usize];
-        let first_from = |row| {
-            let rows = row..grid.rows();
-            rows.filter_map(|row| grid.record_at(row)).find_map(now)
-        };
-        let place = match old.place {
-            _ if order.is_empty() => Place::Start,
+        let songs = order.iter().map(|&record| old.song(record).clone());
+        let playlist = old.rebuilt(songs.collect(), now);
+        Some(playlist.shown(now, selected, cursor))
+    }
+
+    /// The playlist with other songs. What it knows of those it had stays, with the records that
+    /// `now` gives them.
+    fn rebuilt(&self, songs: Vec<Song>, now: impl Fn(RecordId) -> Option<RecordId>) -> Self {
+        let first_from = |record: u32| (record..self.records()).map(RecordId).find_map(&now);
+        let place = match self.place {
+            _ if songs.is_empty() => Place::Start,
             Place::Start => Place::Start,
-            Place::At(record) => now(record).map_or_else(
-                || Place::Before(first_from(grid.row_of(record) + 1)),
-                Place::At,
-            ),
-            Place::Before(record) => {
-                Place::Before(record.and_then(|record| first_from(grid.row_of(record))))
+            Place::At(record) => {
+                now(record).map_or_else(|| Place::Before(first_from(record.0 + 1)), Place::At)
             }
+            Place::Before(record) => Place::Before(record.and_then(|record| first_from(record.0))),
         };
-        let mut playlist = Self::new(old.custom().clone());
-        playlist.add(order.iter().map(|&record| old.song(record).clone()));
+        let mut playlist = Self::new(self.custom().clone());
+        playlist.add(songs);
         playlist.place = place;
-        playlist.revision = old.revision + 1;
-        let failures = old.failures.iter();
+        playlist.shuffled = self.shuffled.as_ref().map(|order| order.moved(&now));
+        playlist.revision = self.revision + 1;
+        let failures = self.failures.iter();
         playlist.failures = failures
             .filter_map(|(&record, reason)| Some((now(record)?, reason.clone())))
             .collect();
-        Some(Grid::with_row_selection(Box::new(playlist)))
+        playlist
     }
-}
 
-/// The songs in the order they are shown, each with whether it is selected.
-fn shown(grid: &Grid) -> Vec<(RecordId, bool)> {
-    let rows = (0..grid.rows()).filter_map(|row| Some((row, grid.record_at(row)?)));
-    rows.map(|(row, record)| (record, grid.is_selected(Position { row, column: 0 })))
-        .collect()
+    /// The grid of the playlist, with songs selected and focused that had other records before.
+    fn shown(
+        self,
+        now: impl Fn(RecordId) -> Option<RecordId>,
+        selected: &[RecordId],
+        cursor: Option<RecordId>,
+    ) -> Grid {
+        let mut grid = Grid::with_row_selection(Box::new(self));
+        let selected = selected.iter().filter_map(|&record| now(record));
+        grid.select_records(selected, cursor.and_then(&now));
+        grid
+    }
 }
 
 impl Source for Playlist {
@@ -373,6 +554,10 @@ impl Source for Playlist {
         }
     }
 
+    fn place(&self, record: RecordId) -> Option<u32> {
+        Some(record.0)
+    }
+
     fn editable(&self, _cell: CellId) -> bool {
         false
     }
@@ -380,9 +565,11 @@ impl Source for Playlist {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use super::*;
     use crate::{
-        grid::Select,
+        grid::{Position, Select},
         library::{FileId, Info, Presence, RootId},
         tags::{Items, TagKind},
     };
@@ -425,9 +612,15 @@ mod tests {
         playlist.text(record, FieldId(0)).into_owned()
     }
 
+    /// The names in the order of the playlist.
     fn names(grid: &Grid) -> String {
-        let records = shown(grid).into_iter();
-        records.map(|(record, _)| name(grid, record)).collect()
+        let records = (0..grid.rows()).map(RecordId);
+        records.map(|record| name(grid, record)).collect()
+    }
+
+    fn shown(grid: &Grid) -> String {
+        let records = (0..grid.rows()).filter_map(|row| grid.record_at(row));
+        records.map(|record| name(grid, record)).collect()
     }
 
     fn selected(grid: &Grid) -> String {
@@ -437,21 +630,34 @@ mod tests {
 
     /// The names of the songs before and after the current one, with a dash for none.
     fn around(grid: &Grid) -> String {
-        [Playlist::previous(grid), Playlist::next(grid)]
+        let playlist = grid.source::<Playlist>().unwrap();
+        assert_eq!(
+            playlist.has_previous(false),
+            playlist.before(false).is_some()
+        );
+        assert_eq!(playlist.has_next(false), playlist.after().is_some());
+        [playlist.before(false), playlist.after()]
             .map(|record| record.map_or_else(|| "-".to_owned(), |record| name(grid, record)))
             .concat()
     }
 
+    fn change<R>(grid: &mut Grid, change: impl FnOnce(&mut Playlist) -> R) -> R {
+        grid.update_source(change).unwrap()
+    }
+
+    fn record(grid: &Grid, name: &str) -> RecordId {
+        RecordId(u32::try_from(names(grid).find(name).unwrap()).unwrap())
+    }
+
     fn start(grid: &mut Grid, name: &str) {
-        let row = u32::try_from(names(grid).find(name).unwrap()).unwrap();
-        let record = grid.record_at(row).unwrap();
-        grid.update_source(|playlist: &mut Playlist| playlist.start(record));
+        let record = record(grid, name);
+        change(grid, |playlist| playlist.start(record));
     }
 
     /// Select the songs with these names, the first of them focused.
     fn select(grid: &mut Grid, wanted: &str) {
         let position = |name: char| Position {
-            row: u32::try_from(names(grid).find(name).unwrap()).unwrap(),
+            row: u32::try_from(shown(grid).find(name).unwrap()).unwrap(),
             column: 0,
         };
         let positions: Vec<_> = wanted.chars().map(position).collect();
@@ -462,20 +668,48 @@ mod tests {
     }
 
     #[test]
-    fn songs_follow_each_other_in_the_order_shown() {
+    fn songs_follow_each_other_however_they_are_sorted() {
         let mut grid = playlist(&["b", "c", "a"]);
         assert_eq!(around(&grid), "-b", "nothing was started");
         start(&mut grid, "b");
         assert_eq!(around(&grid), "-c");
         grid.sort_by_column(0, false);
-        assert_eq!(names(&grid), "abc");
-        assert_eq!(around(&grid), "ac");
-        start(&mut grid, "c");
-        assert_eq!(around(&grid), "b-");
+        assert_eq!((shown(&grid), names(&grid)), ("abc".into(), "bca".into()));
+        assert_eq!([0, 1, 2].map(|row| grid.place(row)), [2, 0, 1]);
+        assert_eq!(around(&grid), "-c");
+        start(&mut grid, "a");
+        assert_eq!(around(&grid), "c-");
         // One that is added goes to the end, and plays after the last one.
         grid.extend_source(|playlist: &mut Playlist| playlist.add([song("A", None)]));
-        assert_eq!(around(&grid), "bA");
+        assert_eq!(around(&grid), "cA");
         assert_eq!(around(&playlist(&[])), "--");
+    }
+
+    #[test]
+    fn a_playlist_that_repeats_goes_on_at_its_other_end() {
+        let mut grid = playlist(&["a", "b"]);
+        let has = |grid: &Grid| {
+            let playlist = grid.source::<Playlist>().unwrap();
+            (playlist.has_previous(true), playlist.has_next(true))
+        };
+        assert_eq!(has(&grid), (false, true), "nothing was started");
+        let mut seen = String::new();
+        for forward in [true, true, true, false, false] {
+            let record = change(&mut grid, |playlist| {
+                if forward {
+                    playlist.advance(true)
+                } else {
+                    playlist.go_back(true)
+                }
+            });
+            seen += &name(&grid, record.unwrap());
+            assert_eq!(has(&grid), (true, true));
+        }
+        assert_eq!(seen, "ababa");
+        assert_eq!(has(&playlist(&[])), (false, false));
+        change(&mut grid, Playlist::stop);
+        assert_eq!(around(&grid), "-a");
+        assert!(!grid.source::<Playlist>().unwrap().is_started());
     }
 
     #[test]
@@ -506,25 +740,63 @@ mod tests {
         grid = Playlist::without_selected(&grid).unwrap();
         assert_eq!((names(&grid), grid.selected_count()), (String::new(), 0));
         assert_eq!(around(&grid), "--");
+        // Sorted, the one shown after them is selected, and the rows keep their order.
+        let mut grid = playlist(&["c", "a", "d", "b"]);
+        grid.sort_by_column(0, false);
+        select(&mut grid, "b");
+        let grid = Playlist::without_selected(&grid).unwrap();
+        assert_eq!((names(&grid), selected(&grid)), ("cad".into(), "c".into()));
     }
 
     #[test]
-    fn an_emptied_playlist_starts_again_with_the_first_song_shown() {
+    fn an_emptied_playlist_starts_again_with_the_first_song() {
         let mut grid = playlist(&["x", "y"]);
         start(&mut grid, "x");
         let mut emptied = vec![Playlist::cleared(&grid).unwrap()];
         select(&mut grid, "xy");
         emptied.push(Playlist::without_selected(&grid).unwrap());
-        let (row, current) = Playlist::place(&emptied[0]).unwrap();
+        let progress = emptied[0].source::<Playlist>().unwrap().progress();
         let mut stored = playlist(&[]);
-        stored.update_source(|playlist: &mut Playlist| playlist.resume(row, current));
+        change(&mut stored, |playlist| playlist.resume(progress, None));
         emptied.push(stored);
         for mut grid in emptied {
-            let songs = ["c", "a", "b"].map(|name| song(name, None));
+            let songs = ["c", "a"].map(|name| song(name, None));
             grid.extend_source(|playlist: &mut Playlist| playlist.add(songs));
-            grid.sort_by_column(0, false);
-            assert_eq!((names(&grid), around(&grid)), ("abc".into(), "-a".into()));
+            assert_eq!((names(&grid), around(&grid)), ("ca".into(), "-c".into()));
         }
+    }
+
+    #[test]
+    fn songs_to_play_next_come_after_the_current_one() {
+        let songs = || ["x", "y"].map(|name| song(name, None)).into();
+        let next = |grid: &Grid| Playlist::with_next(grid, songs()).unwrap();
+        assert!(Playlist::with_next(&playlist(&["a"]), Vec::new()).is_none());
+        let mut grid = playlist(&["a", "b", "c"]);
+        let unstarted = next(&grid);
+        assert_eq!(
+            (names(&unstarted), around(&unstarted)),
+            ("xyabc".into(), "-x".into())
+        );
+        start(&mut grid, "b");
+        select(&mut grid, "ca");
+        let mut playing = next(&grid);
+        assert_eq!(
+            (names(&playing), around(&playing)),
+            ("abxyc".into(), "ax".into())
+        );
+        assert_eq!(selected(&playing), "ac");
+        assert_eq!(name(&playing, playing.cursor_record().unwrap()), "c");
+        // With the current song gone, they go where it was.
+        select(&mut playing, "b");
+        let gone = next(&Playlist::without_selected(&playing).unwrap());
+        assert_eq!(
+            (names(&gone), around(&gone)),
+            ("axyxyc".into(), "ax".into())
+        );
+        start(&mut grid, "c");
+        select(&mut grid, "c");
+        let end = next(&Playlist::without_selected(&grid).unwrap());
+        assert_eq!((names(&end), around(&end)), ("abxy".into(), "bx".into()));
     }
 
     #[test]
@@ -556,20 +828,47 @@ mod tests {
         assert_eq!((names(&grid), selected(&grid)), ("acd".into(), "d".into()));
         grid = Playlist::with_selected_moved(&grid, true).unwrap();
         assert_eq!((names(&grid), around(&grid)), ("adc".into(), "ad".into()));
+        grid.sort_by_column(0, false);
+        select(&mut grid, "d");
+        assert!(
+            Playlist::with_selected_moved(&grid, true).is_none(),
+            "it is sorted"
+        );
+    }
+
+    #[test]
+    fn a_random_order_keeps_the_current_song() {
+        assert!(Playlist::randomized(&playlist(&["a"])).is_none());
+        let all: Vec<_> = ('a'..='z').map(|name| name.to_string()).collect();
+        let mut grid = playlist(&all.iter().map(String::as_str).collect::<Vec<_>>());
+        start(&mut grid, "k");
+        select(&mut grid, "km");
+        let random = Playlist::randomized(&grid).unwrap();
+        assert_ne!(names(&random), names(&grid));
+        let mut sorted: Vec<_> = names(&random).chars().collect();
+        sorted.sort_unstable();
+        assert_eq!(sorted, names(&grid).chars().collect::<Vec<_>>());
+        let current = random.source::<Playlist>().unwrap().current().unwrap();
+        assert_eq!(name(&random, current), "k");
+        assert_eq!(random.selected_count(), 2);
     }
 
     #[test]
     fn a_stored_place_is_taken_up_again() {
+        let progress = |grid: &Grid| {
+            let progress = grid.source::<Playlist>().unwrap().progress();
+            (progress.place, progress.current)
+        };
         let mut grid = playlist(&["c", "b", "a"]);
-        assert_eq!(Playlist::place(&grid), Some((0, false)));
-        start(&mut grid, "c");
+        assert_eq!(progress(&grid), (0, false));
+        start(&mut grid, "a");
         grid.sort_by_column(0, false);
-        assert_eq!(Playlist::place(&grid), Some((2, true)));
-        select(&mut grid, "c");
+        assert_eq!(progress(&grid), (2, true));
+        select(&mut grid, "a");
         let removed = Playlist::without_selected(&grid).unwrap();
-        assert_eq!(Playlist::place(&removed), Some((2, false)));
+        assert_eq!(progress(&removed), (2, false));
         assert_eq!(around(&Playlist::cleared(&grid).unwrap()), "--");
-        for (row, current, expected) in [
+        for (place, current, expected) in [
             (0, false, "-a"),
             (1, true, "ac"),
             (1, false, "ab"),
@@ -578,7 +877,12 @@ mod tests {
             (9, true, "c-"),
         ] {
             let mut grid = playlist(&["a", "b", "c"]);
-            grid.update_source(|playlist: &mut Playlist| playlist.resume(row, current));
+            let progress = Progress {
+                place,
+                current,
+                played: 0,
+            };
+            change(&mut grid, |playlist| playlist.resume(progress, None));
             assert_eq!(around(&grid), expected);
         }
     }
@@ -589,7 +893,7 @@ mod tests {
         assert_eq!(grid.mark(0), None);
         start(&mut grid, "b");
         assert_eq!(grid.mark(1), Some(CURRENT));
-        grid.update_source(|playlist: &mut Playlist| playlist.fail("not found".into()));
+        change(&mut grid, |playlist| playlist.fail("not found".into()));
         let reason = |grid: &Grid| {
             let record = grid.record_at(1).unwrap();
             let playlist = grid.source::<Playlist>().unwrap();
@@ -637,5 +941,186 @@ mod tests {
             Path::new("/music/Album/b")
         );
         assert_eq!(playlist.text(RecordId(1), folder), "music/Album");
+    }
+
+    /// A playlist with this many songs, shuffled.
+    fn shuffled(songs: u32) -> Playlist {
+        let mut playlist = Playlist::new(Custom::default());
+        playlist.add((0..songs).map(|index| song(&index.to_string(), None)));
+        playlist.set_shuffled(true);
+        playlist
+    }
+
+    /// Play on until the playlist ends, or until this many songs were played.
+    fn play(playlist: &mut Playlist, repeats: bool, most: u32) -> Vec<u32> {
+        let songs = (0..most).map_while(|_| {
+            let more = playlist.has_next(repeats);
+            let next = playlist.advance(repeats);
+            assert_eq!(next.is_some(), more);
+            assert!(next.is_none() || playlist.current() == next);
+            next.map(|record| record.0)
+        });
+        songs.collect()
+    }
+
+    fn sorted(mut songs: Vec<u32>) -> Vec<u32> {
+        songs.sort_unstable();
+        songs
+    }
+
+    fn range(songs: Range<u32>) -> Vec<u32> {
+        songs.collect()
+    }
+
+    #[test]
+    fn a_shuffled_playlist_plays_each_song_once() {
+        assert_eq!(play(&mut shuffled(0), true, 9), [0; 0]);
+        assert_eq!(play(&mut shuffled(1), true, 3), [0; 3]);
+        let mut playlist = shuffled(50);
+        assert!(!playlist.has_previous(true));
+        let songs = play(&mut playlist, false, 99);
+        assert_ne!(songs, range(0..50));
+        assert_eq!(sorted(songs), range(0..50));
+
+        // From a song on, it plays those after that one, and the others only if it repeats.
+        playlist.stop();
+        playlist.start(RecordId(30));
+        assert_eq!(sorted(play(&mut playlist, false, 99)), range(31..50));
+        playlist.start(RecordId(40));
+        assert_eq!(sorted(play(&mut playlist, true, 9)), range(41..50));
+        let others = play(&mut playlist, true, 40);
+        assert_ne!(others, range(0..40));
+        assert_eq!(sorted(others), range(0..40));
+        assert_eq!(sorted(play(&mut playlist, true, 50)), range(0..50));
+
+        // In order again, it goes on from where it is.
+        playlist.start(RecordId(7));
+        playlist.set_shuffled(false);
+        assert_eq!(play(&mut playlist, false, 99), range(8..50));
+    }
+
+    #[test]
+    fn the_last_songs_of_a_loop_are_not_among_the_first_of_the_next() {
+        for (songs, apart) in [(2, 1), (3, 1), (5, 1), (6, 2), (8, 2), (9, 3), (40, 3)] {
+            let mut playlist = shuffled(songs);
+            let mut last = play(&mut playlist, true, songs);
+            let mut firsts = HashSet::new();
+            for _ in 0..300 {
+                let next = play(&mut playlist, true, songs);
+                assert_eq!(sorted(next.clone()), range(0..songs));
+                let ends = &last[last.len() - apart..];
+                assert!(
+                    next[..apart].iter().all(|song| !ends.contains(song)),
+                    "{last:?} {next:?}"
+                );
+                firsts.insert(next[0]);
+                last = next;
+            }
+            // With two songs, they can only take turns.
+            let expected = if songs == 2 { 1 } else { songs as usize };
+            assert_eq!(firsts.len(), expected, "any song can be the first");
+        }
+    }
+
+    #[test]
+    fn a_shuffled_playlist_goes_back_the_way_it_came() {
+        let mut playlist = shuffled(20);
+        let songs = play(&mut playlist, false, 6);
+        for &song in songs[..5].iter().rev() {
+            assert!(playlist.has_previous(false));
+            assert_eq!(playlist.go_back(false), Some(RecordId(song)));
+        }
+        assert!(!playlist.has_previous(true));
+        assert_eq!(playlist.go_back(true), None);
+        // Songs that are added meanwhile do not come between them.
+        playlist.add((0..50).map(|_| song("new", None)));
+        assert_eq!(play(&mut playlist, false, 5), songs[1..]);
+
+        // One that is chosen comes next, and the rest after it.
+        let chosen = (0..20).find(|song| !songs.contains(song)).unwrap();
+        playlist.start(RecordId(chosen));
+        playlist.start(RecordId(songs[2]));
+        assert_eq!(playlist.go_back(false), Some(RecordId(chosen)));
+        assert_eq!(playlist.go_back(false), Some(RecordId(songs[5])));
+        assert_eq!(play(&mut playlist, false, 2), [chosen, songs[2]]);
+        let mut all = play(&mut playlist, false, 99);
+        all.extend(songs);
+        all.push(chosen);
+        assert_eq!(sorted(all), range(0..70));
+    }
+
+    #[test]
+    fn a_shuffled_playlist_can_be_changed() {
+        let mut playlist = shuffled(10);
+        let played = play(&mut playlist, false, 4);
+        let mut grid = Grid::with_row_selection(Box::new(playlist));
+        // The next songs keep their order, and come before one that is added.
+        for names in [["p", "q"], ["r", "s"]] {
+            let songs = names.map(|name| song(name, None)).into();
+            grid = Playlist::with_next(&grid, songs).unwrap();
+        }
+        grid.extend_source(|playlist: &mut Playlist| playlist.add([song("t", None)]));
+        // Removed ones are not played, and the current one leaves its place.
+        let current = name(&grid, grid.source::<Playlist>().unwrap().current().unwrap());
+        assert_eq!(current, played[3].to_string());
+        let left = (0..10).find(|song| !played.contains(song)).unwrap();
+        let record = |wanted: &str| {
+            let mut records = (0..grid.rows()).map(RecordId);
+            records
+                .find(|&record| name(&grid, record) == wanted)
+                .unwrap()
+        };
+        let removed = [current, left.to_string(), "q".to_owned()].map(|name| record(&name));
+        grid.select_records(removed, None);
+        grid = Playlist::without_selected(&grid).unwrap();
+        grid = Playlist::randomized(&grid).unwrap();
+        let mut seen = Vec::new();
+        while let Some(record) = change(&mut grid, |playlist| playlist.advance(false)) {
+            seen.push(name(&grid, record));
+        }
+        assert_eq!(seen[..3], ["r", "s", "p"]);
+        seen.sort_unstable();
+        let mut rest: Vec<_> = ["p", "r", "s", "t"].map(str::to_owned).into();
+        let others = (0..10).filter(|song| !played.contains(song) && *song != left);
+        rest.extend(others.map(|song| song.to_string()));
+        rest.sort_unstable();
+        assert_eq!(seen, rest);
+        let back = change(&mut grid, |playlist| {
+            while playlist.go_back(false).is_some() {}
+            playlist.current().unwrap()
+        });
+        assert_eq!(name(&grid, back), played[0].to_string());
+    }
+
+    #[test]
+    fn a_stored_loop_is_taken_up_again() {
+        let mut playlist = shuffled(10);
+        play(&mut playlist, false, 4);
+        let (progress, order) = (playlist.progress(), playlist.shuffled_order().unwrap());
+        assert_eq!((progress.played, order.len()), (4, 10));
+        let order = order.to_vec();
+        let resumed = |progress, order: &[RecordId]| {
+            let mut playlist = shuffled(10);
+            playlist.resume(progress, Some(order.to_vec()));
+            playlist
+        };
+        let mut same = resumed(progress, &order);
+        assert_eq!(same.shuffled_order().unwrap(), order);
+        assert_eq!(play(&mut same, true, 20)[..6], play(&mut playlist, true, 6));
+
+        // With an order that cannot be that of the playlist, it is shuffled again from there.
+        let mut twice = order.clone();
+        twice[9] = twice[8];
+        let mut unknown = order.clone();
+        unknown[9] = RecordId(10);
+        let mut other = order.clone();
+        other.swap(3, 4);
+        for order in [&[][..], &order[..3], &twice, &unknown, &other] {
+            let mut playlist = resumed(progress, order);
+            assert!(playlist.is_shuffled());
+            assert_eq!(playlist.current(), Some(RecordId(progress.place)));
+            let rest = play(&mut playlist, false, 20);
+            assert_eq!(sorted(rest), range(progress.place + 1..10));
+        }
     }
 }

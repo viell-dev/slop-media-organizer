@@ -46,10 +46,8 @@ fn paths(dir: &Path) -> Paths {
 /// Index a folder, select files with the pointer and keyboard, sort and rearrange columns, edit
 /// the selection in the editor and return, find missing files, restart on a new folder, start
 /// again, add a folder under an open editor and remove the music folder. On the way, see the
-/// library row above the folders, and reach an unreadable file through the list of issues. Then
-/// show a long list of issues, define, use and remove a custom tag, search, browse by artist and
-/// album, and browse This PC, each in a library of its own.
-pub(in crate::ui) fn round_trip() {
+/// library row above the folders, and reach an unreadable file through the list of issues.
+pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     for folder in ["Album", "Other"] {
@@ -73,16 +71,12 @@ pub(in crate::ui) fn round_trip() {
     }
     fs::write(music.join("broken.mp3"), b"not audio").unwrap();
     let paths = paths(dir.path());
-    let app = gtk::Application::builder()
-        .flags(gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gio::Cancellable>).unwrap();
     assert_eq!(
         app.accels_for_action("win.edit-tags"),
         Vec::<glib::GString>::new()
     );
 
-    let (window, library) = build(&app, &paths, Some(music.clone()));
+    let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| settled(&library, 5, 1));
     wait_for(|| library.summary.text() == "Music · 5 files");
@@ -114,12 +108,12 @@ pub(in crate::ui) fn round_trip() {
     fs::create_dir(music.join("New")).unwrap();
     fs::copy(&fixture, &new).unwrap();
     let instance = Instance::default();
-    instance.present(&app, &paths, Some(music.join("New")));
+    instance.present(app, &paths, Some(music.join("New")));
     let library = instance.0.borrow().upgrade().unwrap();
     wait_for(|| library.summary.text() == "New · 1 file");
     wait_for(|| settled(&library, 6, 1));
     // Starting again presents the same window, showing the folder asked for.
-    instance.present(&app, &paths, Some(music.join("Album")));
+    instance.present(app, &paths, Some(music.join("Album")));
     wait_for(|| library.summary.text() == "Album · 3 files");
     assert_eq!(title_of(&library, "a.flac"), "Zulu");
     let window = library.window.upgrade().unwrap();
@@ -129,18 +123,29 @@ pub(in crate::ui) fn round_trip() {
         &library,
         &dir.path().join("Extra"),
         &music.join("New"),
-        |folder| instance.present(&app, &paths, Some(folder)),
+        |folder| instance.present(app, &paths, Some(folder)),
     );
     remove_folder(&library, &music, &paths.database);
     window.close();
     wait_for(|| !window.is_visible());
-    long_list::show_far_file(&app);
-    custom::round_trip(&app);
-    search::round_trip(&app);
-    browse::round_trip(&app);
-    this_pc::round_trip(&app);
-    play::round_trip(&app);
-    playlist::round_trip(&app);
+}
+
+/// Show a long list of issues, define, use and remove a custom tag, search, browse by artist and
+/// album, and browse This PC, each in a library of its own.
+pub(in crate::ui) fn find_files(app: &gtk::Application) {
+    long_list::show_far_file(app);
+    custom::round_trip(app);
+    search::round_trip(app);
+    browse::round_trip(app);
+    this_pc::round_trip(app);
+}
+
+pub(in crate::ui) fn play_files(app: &gtk::Application) {
+    play::round_trip(app);
+}
+
+pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
+    playlist::round_trip(app);
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file
@@ -309,9 +314,11 @@ fn context_menu(library: &Library) {
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
     assert_eq!(label(&menu, 1), "Add 1 File to Playlist");
     assert_eq!(attribute(&menu, 1, "action"), "win.add-to-playlist");
-    assert_eq!(label(&menu, 2), "Select All");
+    assert_eq!(label(&menu, 2), "Play 1 File Next");
+    assert_eq!(attribute(&menu, 2, "action"), "win.play-next");
+    assert_eq!(label(&menu, 3), "Select All");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 2, "action"), None)
+    menu.activate_action(&attribute(&menu, 3, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_row(canvas, row(library, "b.flac"));
