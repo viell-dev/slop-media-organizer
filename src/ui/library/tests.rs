@@ -20,6 +20,7 @@ mod browse;
 mod custom;
 mod long_list;
 mod play;
+mod playlist;
 mod search;
 mod this_pc;
 
@@ -31,6 +32,8 @@ fn paths(dir: &Path) -> Paths {
         columns: dir.join("config/library-columns.ini"),
         editor_columns: dir.join("config/columns.ini"),
         player: dir.join("config/player.ini"),
+        playlist: dir.join("data/playlist.m3u8"),
+        playlist_columns: dir.join("config/playlist-columns.ini"),
         output: Output::Silent,
         places: Places {
             home: dir.join("home"),
@@ -136,6 +139,7 @@ pub(in crate::ui) fn round_trip() {
     browse::round_trip(&app);
     this_pc::round_trip(&app);
     play::round_trip(&app);
+    playlist::round_trip(&app);
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file
@@ -302,9 +306,11 @@ fn context_menu(library: &Library) {
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
-    assert_eq!(label(&menu, 1), "Select All");
+    assert_eq!(label(&menu, 1), "Add 1 File to Playlist");
+    assert_eq!(attribute(&menu, 1, "action"), "win.add-to-playlist");
+    assert_eq!(label(&menu, 2), "Select All");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 1, "action"), None)
+    menu.activate_action(&attribute(&menu, 2, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_row(canvas, row(library, "b.flac"));

@@ -8,9 +8,8 @@ The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/
 in alpha. [Library milestone 3](https://github.com/viell-dev/slop-media-organizer/issues/88)
 is in the current [test build](#installing-a-test-build), `0.1.0-alpha.5`, the first with
 **All files**, a choice of what to refresh and the **Issues** window. [Playing
-files](https://github.com/viell-dev/slop-media-organizer/issues/91) has begun, and a
-[playlist](https://github.com/viell-dev/slop-media-organizer/issues/92) comes next. No
-stable release exists yet. This README describes `main`, including [unreleased
+files](#playing-files) and a [playlist](#the-playlist) are on `main` and will be in the
+next one. No stable release exists yet. This README describes `main`, including [unreleased
 changes](./CHANGELOG.md#unreleased). Each build installs its own README in
 `~/.local/share/doc/slop-media-organizer`.
 
@@ -222,12 +221,13 @@ adds, changes and removes [custom tags](#more-tags-and-custom-tags) as the edito
 does. The library remembers its own column layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
-Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…** and
-**Select All**. Right-clicking a file outside the selection selects it first. No library
-command clears tags, deletes, moves or renames files. The editor reads the files again
-and has its own column layout. Close it to return to the library with the same
-selection. The library then reads the edited files again: saved values appear and sort
-into place, and discarded edits never reach the index.
+Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
+**Add _n_ Files to Playlist** and **Select All**. Right-clicking a file outside the
+selection selects it first. No library command clears tags, deletes, moves or renames
+files. The editor reads the files again and has its own column layout. Close it to
+return to the library with the same selection. The library then reads the edited files
+again: saved values appear and sort into place, and discarded edits never reach the
+index.
 
 ### Playing files
 
@@ -237,9 +237,9 @@ file's title, artists and album, or its name if it has no title, and the time pl
 and the length. Hover over the text for all of it and the file's path. The button at
 the start of the bar, or Ctrl+P, pauses the file and continues it. A file plays once,
 and the button then plays it again. Playing another file replaces the current one. With
-several files selected, Enter plays only the focused one. Previous and next, a
-[playlist](https://github.com/viell-dev/slop-media-organizer/issues/92) and moving to
-another place in the file are not there yet.
+several files selected, Enter plays only the focused one. To play several files after
+each other, add them to [the playlist](#the-playlist). Moving to another place in a file
+is not possible yet.
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. It
 belongs to the app, beside the volume of your desktop, and is kept for the next start in
@@ -254,6 +254,43 @@ If a file cannot be played, the bar says why, such as that it was not found or t
 there is no sound device. Files are played with mpv's library, without the settings you
 may have for mpv. A playlist that has the name of an audio file is not played, so that
 playing a file never opens another file or an address.
+
+### The playlist
+
+Select files and press Ctrl+Enter, or right-click them and choose **Add to Playlist**, to
+add them at the end of the playlist. It opens between the file list and the player bar,
+where the button at the end of the bar shows and hides it. Drag its upper edge to change
+its height. Adding files does not play them. A file can be in the playlist several times.
+
+Double-click a song in the playlist, or press Enter on the focused one, to play from
+there. The playlist goes on by itself, in the order it shows, and stops after its last
+song. The buttons beside play and pause go to the previous song (Ctrl+B) and the next one
+(Ctrl+N). A ▶ in place of the row number marks the song the playlist is at.
+
+Playing a file from the library does not add it to the playlist and only interrupts it.
+After that file, the playlist goes on with its next song from the start, not within the
+song that was interrupted. If it has no song left, playing stops. While the file plays, the
+button for the previous song returns to the interrupted one, and the one for the next song
+goes on with the playlist at once.
+
+- **Order:** click a column heading to sort the playlist, as in the library. Alt+Up and
+  Alt+Down move the selected songs by a row.
+- **Remove:** Delete takes the selected songs off the playlist. The files stay, and a song
+  that is being played goes on to its end. **Clear Playlist** in the context menu removes
+  all of them.
+- **Columns:** the playlist has the same columns as the library, with a layout of its own.
+  Drag the headings, or choose **Manage Columns…** in the context menu.
+
+A song that cannot be played gets a ⚠ in place of its number, and the playlist goes on
+with the next one. Hover over its file name for the reason. After three such songs in a
+row it stops, as their drive may not be connected.
+
+The playlist is there again when the app starts, with the song it was at, and waits for
+you to play it. It is kept in `$XDG_DATA_HOME/slop-media-organizer/playlist.m3u8`
+(`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players can
+open too. Between two songs there is a [short
+gap](https://github.com/viell-dev/slop-media-organizer/issues/102) of about 20
+milliseconds.
 
 ### The tag editor
 
@@ -538,9 +575,9 @@ data.
 ### Verification
 
 Install `acl` for `setfacl` and use storage with POSIX ACL and user attribute
-support. Tests play files without a sound. The tag library's tests check written files with `ffmpeg` and `ffprobe`
-(the `ffmpeg` package), and with `opusinfo` (`opus-tools`) when it is installed.
-Run the same checks as CI:
+support. Tests play files without a sound. The tag library's tests check written files
+with `ffmpeg` and `ffprobe` (the `ffmpeg` package), and with `opusinfo` (`opus-tools`)
+when it is installed. Run the same checks as CI:
 
 ```sh
 cargo fmt --all --check
@@ -596,9 +633,9 @@ your desktop session's `PATH`, which must include `~/.local/bin`.
 To update, verify and extract the newer build over the existing installation. To go
 back, verify and extract the older build into the same directory. Both operations keep
 the column layouts and the volume in `$XDG_CONFIG_HOME/slop-media-organizer/`
-(`~/.config/slop-media-organizer/` by default) and the library index, and leave audio
-files in their original folders. Builds before `0.1.0-alpha.3` have no library and
-ignore its index.
+(`~/.config/slop-media-organizer/` by default), the library index and the playlist, and
+leave audio files in their original folders. Builds before `0.1.0-alpha.3` have no
+library and ignore its index.
 
 `0.1.0-alpha.5` uses the same index as `0.1.0-alpha.4`, so you can update and go back
 between them. The sort orders that it newly finds in M4A files show once those files
@@ -621,7 +658,7 @@ rm -f ~/.local/bin/slop-media-organizer \
 rm -r ~/.local/share/doc/slop-media-organizer
 ```
 
-To also forget the library, the column layouts and the volume, delete
+To also forget the library, the playlist, the column layouts and the volume, delete
 `~/.local/share/slop-media-organizer` and `~/.config/slop-media-organizer`, or their
 `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents. This leaves audio files alone.
 

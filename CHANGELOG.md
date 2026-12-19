@@ -10,6 +10,11 @@ uses [Semantic Versioning](https://semver.org/).
 - Double-click a file in the library, or press Enter, to play it. A bar below the list
   shows its title, artists and album and the time, with a button to pause and continue
   (Ctrl+P) and a volume slider. The volume is kept for the next start.
+- A playlist between the file list and the player. Select files and press Ctrl+Enter, or
+  use their context menu, to add them. It plays its songs after each other, with buttons
+  for the previous (Ctrl+B) and the next one (Ctrl+N). A double-click in the library still
+  plays only that file. The playlist then goes on with its next song. It is kept for the
+  next start, with the song it was at.
 
 ### Changed
 

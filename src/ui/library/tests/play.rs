@@ -75,7 +75,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 }
 
 /// Give a file a title, and the same artist and album as the others.
-fn tag(path: &Path, title: &str) {
+pub(super) fn tag(path: &Path, title: &str) {
     let values = [
         (Field::Title, title),
         (Field::Artist, "Björk"),
@@ -86,7 +86,7 @@ fn tag(path: &Path, title: &str) {
 }
 
 /// Whether the button of the player offers this.
-fn offers(library: &Library, what: &str) -> bool {
+pub(super) fn offers(library: &Library, what: &str) -> bool {
     let tip = library.player.button.tooltip_text().unwrap();
     tip == format!("{what} (Ctrl+P)")
 }

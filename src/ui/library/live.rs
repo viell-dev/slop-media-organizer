@@ -19,19 +19,22 @@ use std::{
     thread,
 };
 
-use gtk::prelude::*;
+use futures_channel::mpsc::unbounded;
+use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::Issue,
     library::{
         self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Presence, Root, RootId,
-        Texts,
+        Song, Texts,
     },
 };
 
 use super::{
     super::editor::{LOADER_THREADS, count},
-    Library, unlisted_issue,
+    Library,
+    player::PlayerBar,
+    unlisted_issue,
     worker::Job,
 };
 
@@ -239,6 +242,52 @@ impl Live {
     }
 }
 
+/// A file outside the library as a song, not read yet.
+pub(super) fn unread_song(path: &Path) -> Song {
+    Song {
+        folder: path.parent().unwrap_or(Path::new("/")).into(),
+        entry: Rc::new(Entry {
+            id: FileId(-1),
+            root: ROOT,
+            path: path.file_name().unwrap_or_default().into(),
+            stamp: None,
+            content: Content::Unread,
+            presence: Presence::Found,
+        }),
+    }
+}
+
+/// Read the files of songs on a thread of their own and show their tags in the playlist.
+pub(super) fn read_songs(songs: Vec<Song>, player: std::rc::Weak<PlayerBar>) {
+    if songs.is_empty() {
+        return;
+    }
+    let files = songs.iter().map(Song::path).enumerate().collect();
+    let (sender, mut batches) = unbounded();
+    gio::spawn_blocking(move || {
+        index::read_listed(files, LOADER_THREADS, &AtomicBool::new(false), |event| {
+            // Nothing listens any more once the window has closed.
+            sender.unbounded_send(event).is_ok()
+        });
+    });
+    glib::spawn_future_local(async move {
+        while let Ok(LiveEvent::Read(batch)) = batches.recv().await
+            && let Some(player) = player.upgrade()
+        {
+            for (number, content) in batch {
+                let Song { folder, entry } = &songs[number];
+                player.follow(&Song {
+                    folder: Rc::clone(folder),
+                    entry: Rc::new(Entry {
+                        content,
+                        ..Entry::clone(entry)
+                    }),
+                });
+            }
+        }
+    });
+}
+
 impl Library {
     /// Show **This PC**: the files of `folder`, or an empty list while **This PC** itself is
     /// selected. A folder already shown stays as it is, so that only the user's choice, a
@@ -366,10 +415,13 @@ impl Library {
             LiveEvent::Failed(error) => live.stage = Stage::Failed(error),
             LiveEvent::Read(batch) => {
                 let changed = live.take(number, batch);
-                let root = live.root();
+                let folder: Rc<Path> = live.folder.as_path().into();
                 drop(state);
                 for entry in &changed {
-                    self.player.follow(&root, entry);
+                    self.player.follow(&Song {
+                        folder: Rc::clone(&folder),
+                        entry: Rc::clone(entry),
+                    });
                 }
                 let unlisted = changed.iter().filter(|entry| !self.lists(entry.id));
                 let found = self.found(unlisted.cloned().collect());
