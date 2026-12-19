@@ -107,32 +107,30 @@ impl Editor {
     }
 
     /// The edits of tags whose fields have different values in their file, in the grid's order.
-    fn conflicts(&self) -> Vec<Conflict> {
+    fn conflicts(&self, jobs: &[Job]) -> Vec<Conflict> {
         self.canvas.with_grid(|grid| {
             let Some(records) = grid.source::<Records>() else {
                 return Vec::new();
             };
             let custom = records.columns().custom();
-            let changes = grid.changes().filter_map(|(cell, text)| {
-                let Column::Tag(field) = records.columns().get(cell.field) else {
-                    return None;
-                };
-                let metadata = records.metadata(cell.record).expect("editable record");
-                let tag = metadata.tag;
-                let conflict = Conflict {
-                    stored: tags::conflict(tag, &metadata.items, field, custom)?,
-                    path: records.path(cell.record),
-                    tag: custom.name(field).to_owned(),
-                    edit: cell_values(tag, field, text, custom),
-                };
-                Some(((grid.row_of(cell.record), cell.field), conflict))
-            });
-            let mut conflicts: Vec<_> = changes.collect();
-            conflicts.sort_by_key(|(place, _)| *place);
+            let mut jobs: Vec<_> = jobs.iter().collect();
+            jobs.sort_by_key(|job| grid.row_of(job.record));
+            let mut conflicts = Vec::new();
+            for job in jobs {
+                let data = records.metadata(job.record).expect("editable record");
+                let edits = job.change.edits();
+                for &field in edits.keys() {
+                    if tags::conflict(data.tag, &data.items, field, custom) {
+                        let fields = tags::replaced(data.tag, &data.items, edits, field, custom);
+                        conflicts.push(Conflict {
+                            path: job.path.clone(),
+                            tag: custom.name(field).to_owned(),
+                            fields: fields.unwrap_or_default(),
+                        });
+                    }
+                }
+            }
             conflicts
-                .into_iter()
-                .map(|(_, conflict)| conflict)
-                .collect()
         })
     }
 
@@ -184,7 +182,7 @@ impl Editor {
             window.close();
             return;
         }
-        let conflicts = self.conflicts();
+        let conflicts = self.conflicts(&jobs);
         self.state.borrow_mut().saving = true;
         content.set_sensitive(false);
         let editor = Rc::clone(self);

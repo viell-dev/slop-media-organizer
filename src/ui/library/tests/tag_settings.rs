@@ -262,8 +262,9 @@ fn reset(library: &Library) {
     assert_eq!(numbers(library), ["", "7"]);
 }
 
-/// Another program instance adds a tag while the dialog has changes. None of them is applied, also
-/// when it is tried again, and the dialog has the other tag once it is opened again.
+/// Another program instance adds a tag and changes a setting while the dialog has changes. None of
+/// those is applied, also when it is tried again, and the dialog has the other tag once it is
+/// opened again. Neither are changed tags kept when the settings cannot be.
 fn changed_elsewhere(library: &Library, paths: &Paths) {
     let tags = Tags::open(library);
     tags.add("Stale");
@@ -271,6 +272,10 @@ fn changed_elsewhere(library: &Library, paths: &Paths) {
     let folder = tags.dialog.check("Folder");
     folder.set_active(!folder.is_active());
     let settings = fs::read_to_string(&paths.settings).unwrap();
+    let was = format!("folder={}", !folder.is_active());
+    assert!(settings.contains(&was), "{settings}");
+    let settings = settings.replace(&was, &format!("folder={}", folder.is_active()));
+    fs::write(&paths.settings, &settings).unwrap();
     let mut other = Store::open(&paths.database).unwrap();
     let from = other.custom_tags().unwrap();
     let mut to = from.clone();
@@ -292,6 +297,14 @@ fn changed_elsewhere(library: &Library, paths: &Paths) {
     assert_eq!(tags.changed(), custom);
     tags.select("Elsewhere");
     tags.dialog.button("Re_move Custom Tag").emit_clicked();
+    let held = paths.settings.with_extension("held");
+    fs::rename(&paths.settings, &held).unwrap();
+    fs::create_dir(&paths.settings).unwrap();
+    tags.dialog.apply();
+    respond("_Close");
+    assert_eq!(other.custom_tags().unwrap(), to);
+    fs::remove_dir(&paths.settings).unwrap();
+    fs::rename(&held, &paths.settings).unwrap();
     tags.dialog.finish();
     assert_eq!(other.custom_tags().unwrap(), from);
 }
@@ -357,7 +370,9 @@ fn differing_values(library: &Library, music: &Path) {
         listed(&question),
         [
             "b.flac: Catalog number",
-            &in_folder("CATALOGNUMBER: 7\nCATALOG NUMBER: CN 7\nNew value: CN-8")
+            &in_folder(
+                "CATALOGNUMBER: 7 → CN-8\nLABELNO: (empty) → CN-8\nCATALOG NUMBER: CN 7 → CN-8"
+            )
         ]
     );
     let press = |window: &gtk::Window, label| {
@@ -381,7 +396,8 @@ fn differing_values(library: &Library, music: &Path) {
     }
     let (window, _) = edit(library, NUMBER, "CN-9");
     let question = opened(conflicts::TITLE);
-    let text = &in_folder("CATALOGNUMBER: 1\nLABELNO: 2\nNew value: CN-9");
+    let text =
+        &in_folder("CATALOGNUMBER: 1 → CN-9\nLABELNO: 2 → CN-9\nCATALOG NUMBER: (empty) → CN-9");
     assert_eq!(
         listed(&question),
         [

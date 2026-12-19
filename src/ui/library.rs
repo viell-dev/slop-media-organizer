@@ -1301,17 +1301,15 @@ impl Library {
     }
 
     /// Keep new settings that were made of `from` and put them to use, or change nothing if they
-    /// cannot be stored. The definitions of tags are stored last, as that changes the columns at
-    /// once. Returned are the settings as they are kept.
+    /// cannot be stored. Returned are the settings as they are kept.
     fn apply_settings(&self, from: &Settings, to: &Settings) -> Result<Settings, String> {
-        let path = &self.paths.settings;
         let mut settings = to.clone();
-        settings.store(&self.settings.borrow(), path)?;
-        if settings.tags != from.tags {
-            if let Err(error) = self.custom_tags.store(&from.tags, &settings.tags) {
-                self.settings.borrow().store(&settings, path)?;
-                return Err(error.to_string());
-            }
+        let store = || to.store(&self.settings.borrow(), &self.paths.settings);
+        if to.tags == from.tags {
+            store()?;
+        } else {
+            let stored = self.custom_tags.store_with(&from.tags, &to.tags, store);
+            stored.map_err(|error| error.to_string())?;
             settings.tags = self.custom_tags.current();
         }
         let old = self.settings.replace(settings.clone());

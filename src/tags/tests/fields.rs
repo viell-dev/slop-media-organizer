@@ -973,7 +973,7 @@ fn only_chosen_keys_with_different_values_conflict() {
     let custom = chosen(Field::CatalogNumber, Location::Vorbis, &names);
     let conflicting = |items: &[(&str, &str)], custom: &Custom| {
         let items = items.iter().copied().collect();
-        tags::conflict(TagKind::Vorbis, &items, Field::CatalogNumber, custom).is_some()
+        tags::conflict(TagKind::Vorbis, &items, Field::CatalogNumber, custom)
     };
     let one = [("LABELNO", "CN-041")];
     let same = [("LABELNO", "CN-041"), ("CATALOG NUMBER", "CN-041")];
@@ -1000,13 +1000,33 @@ fn only_chosen_keys_with_different_values_conflict() {
     };
     assert_eq!(label(&built_in, &["New"]), ["LABEL"]);
     assert_eq!(label(&built_in, &[]), ["LABEL", "PUBLISHER"]);
-    assert!(tags::conflict(TagKind::Vorbis, &items, Field::Label, &built_in).is_none());
+    assert!(!tags::conflict(
+        TagKind::Vorbis,
+        &items,
+        Field::Label,
+        &built_in
+    ));
     let all = ["LABEL", "PUBLISHER", "ORGANIZATION"];
     let custom = chosen(Field::Label, Location::Vorbis, &all);
     assert_eq!(label(&custom, &["New"]), all);
-    let conflict = tags::conflict(TagKind::Vorbis, &items, Field::Label, &custom).unwrap();
-    assert_eq!(conflict[1].values, ["Other"]);
-    assert_eq!(conflict[2].values, Vec::<String>::new());
+    assert!(tags::conflict(
+        TagKind::Vorbis,
+        &items,
+        Field::Label,
+        &custom
+    ));
+    let edit = Fields::from([
+        (Field::Label, texts(&["New"])),
+        (Field::Title, texts(&["A"])),
+    ]);
+    let replaced = tags::replaced(TagKind::Vorbis, &items, &edit, Field::Label, &custom);
+    let expected = all.into_iter().zip([&["Own"][..], &["Other"], &[]]);
+    let expected = expected.map(|(key, old)| tags::Replaced {
+        key: key.to_owned(),
+        old: texts(old),
+        new: texts(&["New"]),
+    });
+    assert_eq!(replaced.unwrap(), expected.collect::<Vec<_>>());
 }
 
 /// A key decides how its value is stored, whichever field it belongs to. An edit has to fit all
@@ -1136,13 +1156,22 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
             let items = tag.items();
             let shown = |field| tags::field_values(TagKind::Vorbis, &items, field, custom);
             let before = [TrackNumber, TrackTotal].map(shown);
-            if tags::conflict(TagKind::Vorbis, &items, field, custom).is_some() {
+            let edit = Fields::from([(field, texts(value))]);
+            tag.apply(&edit, custom)?;
+            let after = tag.items();
+            // The question lists everything that becomes of the fields.
+            let replaced = tags::replaced(TagKind::Vorbis, &items, &edit, field, custom)?;
+            for key in keys {
+                let listed = replaced.iter().find(|replaced| replaced.key == key);
+                let new = listed.map_or(items.get(key), |listed| &listed.new);
+                assert_eq!(after.get(key), new, "{case} {key}");
+                assert!(listed.is_none_or(|listed| listed.old == items.get(key)));
+            }
+            if tags::conflict(TagKind::Vorbis, &items, field, custom) {
                 asked += 1;
                 continue;
             }
             saved += 1;
-            tag.apply(&Fields::from([(field, texts(value))]), custom)?;
-            let after = tag.items();
             for (part, shown) in [TrackNumber, TrackTotal].into_iter().zip(&before) {
                 let new = tags::field_values(TagKind::Vorbis, &after, part, custom);
                 let expected = if part == field { &texts(value) } else { shown };
@@ -1199,7 +1228,7 @@ fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
         seed_comments(&path, seed)?;
         let change = {
             let data = crate::tags::read(&path, custom)?;
-            assert!(tags::conflict(data.tag, &data.items, field, custom).is_none());
+            assert!(!tags::conflict(data.tag, &data.items, field, custom));
             Change::new(&data, Fields::from([(field, texts(&[value]))]))
         };
         let data = change.save(&path)?;
@@ -1228,7 +1257,8 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
     seed_frames(&path, 4, &[frame(*b"TCON", 0, b"\x0017"), style])?;
     let data = crate::tags::read(&path, &custom)?;
     assert_eq!(data.fields[&Field::Genre], ["Rock"]);
-    let stored = tags::conflict(data.tag, &data.items, Field::Genre, &custom).unwrap();
+    assert!(tags::conflict(data.tag, &data.items, Field::Genre, &custom));
+    let stored = tags::stored(data.tag, &data.items, Field::Genre, &custom);
     assert_eq!(stored[1].values, ["17"]);
     let reason = |field, custom: &Custom| data.tag.value_error(field, "17", custom);
     assert!(reason(Field::Genre, &custom).is_some());

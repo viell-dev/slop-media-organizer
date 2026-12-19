@@ -35,12 +35,15 @@ pub(super) enum Refused {
     Library(Error),
     /// The named tag has unsaved edits, which were made for the keys it has now.
     PendingEdits(String),
+    /// What had to be stored with the definitions could not be, for this reason.
+    Other(String),
 }
 
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Library(error) => error.fmt(f),
+            Self::Other(reason) => f.write_str(reason),
             Self::PendingEdits(name) => write!(
                 f,
                 "{name} has unsaved edits, which were made for its current fields. Save or \
@@ -145,6 +148,17 @@ impl CustomTags {
     /// others would replace values the user never saw. So a tag's keys cannot change while a
     /// grid holds unsaved edits in it. A rename keeps them.
     pub(super) fn store(&self, from: &Custom, to: &Custom) -> Result<(), Refused> {
+        self.store_with(from, to, || Ok(()))
+    }
+
+    /// Do the same together with something `other` that is to be stored. It only runs once the
+    /// definitions are accepted, and they are only kept if it succeeds.
+    pub(super) fn store_with(
+        &self,
+        from: &Custom,
+        to: &Custom,
+        other: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), Refused> {
         let current = self.current();
         if *from != current {
             return Err(Error::TagsChanged.into());
@@ -161,12 +175,16 @@ impl CustomTags {
             }
         }
         let (result, custom) = self.with_store(|store| {
-            let result = store.set_custom_tags(&current, to);
+            let staged = store.stage_custom_tags(&current, to);
+            let result = staged.map_err(Refused::from).and_then(|staged| {
+                other().map_err(Refused::Other)?;
+                Ok(staged.commit()?)
+            });
             // Even a refused change may have found definitions another program instance made.
             Ok((result, store.custom_tags()?))
         })?;
         self.set(&custom);
-        Ok(result?)
+        result
     }
 
     fn with_store<R>(

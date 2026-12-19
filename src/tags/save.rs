@@ -126,6 +126,12 @@ impl Change {
         self.file_id
     }
 
+    /// The new values of the edited fields, none to clear one.
+    #[must_use]
+    pub fn edits(&self) -> &Fields {
+        &self.edits
+    }
+
     /// Whether the save encodes a whole ID3 tag again, which can lose frames the editor
     /// cannot read. Other ID3 saves replace only the edited frames.
     #[must_use]

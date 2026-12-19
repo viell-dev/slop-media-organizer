@@ -791,24 +791,21 @@ pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec
     keys.collect()
 }
 
-/// What a tag holds under the keys of a field, if an edit would replace values that differ from
-/// each other. That only happens under keys the user chose. With the built-in ones, a key with
-/// another value keeps it.
+/// Whether an edit of a field would replace values that differ from each other. That only happens
+/// under keys the user chose. With the built-in ones, a key with another value keeps it.
 #[must_use]
-pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Option<Vec<Stored>> {
+pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     if tag == TagKind::Vorbis
         && let Some(pair) = pair(field)
     {
         return pair_conflict(items, field, pair, custom);
     }
     if !tag.chosen(field, custom) {
-        return None;
+        return false;
     }
-    let stored = stored(tag, items, field, custom);
-    let mut present = stored.iter().filter(|stored| !stored.values.is_empty());
-    let first = present.next()?;
-    let differs = present.any(|stored| stored.values != first.values);
-    differs.then_some(stored)
+    let shown = first_stored(tag, items, field, custom);
+    let mut stored = stored(tag, items, field, custom).into_iter();
+    stored.any(|stored| !stored.values.is_empty() && stored.values != shown)
 }
 
 /// The same for a number or its total in Vorbis comments. An edit of either also replaces the
@@ -818,31 +815,66 @@ fn pair_conflict(
     field: Field,
     (number, total): (Field, Field),
     custom: &Custom,
-) -> Option<Vec<Stored>> {
+) -> bool {
     let tag = TagKind::Vorbis;
     let chosen = tag.chosen(number, custom) || field == total && tag.chosen(total, custom);
     if !chosen {
-        return None;
+        return false;
     }
-    let mut replaced = stored(tag, items, number, custom);
-    let shown = |field| field_values(tag, items, field, custom);
-    let mut differs = replaced.iter().any(|stored| {
-        let totals = halves(&stored.values, true);
-        !totals.is_empty() && totals != shown(total)
+    let [numbers, totals] = [number, total].map(|field| stored(tag, items, field, custom));
+    let differs = |values: &[String], half| {
+        !values.is_empty() && values != field_values(tag, items, half, custom)
+    };
+    let halves_differ = |half| {
+        let mut halves = numbers
+            .iter()
+            .map(|stored| halves(&stored.values, half == total));
+        halves.any(|values| differs(&values, half))
+    };
+    halves_differ(total)
+        || if field == number {
+            halves_differ(number)
+        } else {
+            totals.iter().any(|stored| differs(&stored.values, total))
+        }
+}
+
+/// What an edit does to a native key.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Replaced {
+    /// The native key.
+    pub key: String,
+    /// The values it has, without empty ones.
+    pub old: Vec<String>,
+    /// The values it gets, none to remove it.
+    pub new: Vec<String>,
+}
+
+/// What saving `changes` does to each key that the edit of `field` writes and that has a value
+/// before or after. An edit of a number or a total can write the other one's keys too.
+///
+/// # Errors
+/// Returns an error if the tag cannot store the field, or not with these changes.
+pub fn replaced(
+    tag: TagKind,
+    items: &Items,
+    changes: &Fields,
+    field: Field,
+    custom: &Custom,
+) -> Result<Vec<Replaced>> {
+    let same = |&(other, _): &(&Field, _)| {
+        *other == field || pair(field).is_some_and(|pair| Some(pair) == self::pair(*other))
+    };
+    let changes = changes.iter().filter(same);
+    let changes = changes.map(|(field, values)| (*field, values.clone()));
+    let writes = writes(tag, items, &changes.collect(), custom)?.into_iter();
+    let replaced = writes.map(|Write { field, key, values }| Replaced {
+        old: stored_values(tag, items, field, &key),
+        key,
+        new: values,
     });
-    if field == number {
-        let numbers = replaced.iter().map(|stored| halves(&stored.values, false));
-        differs |= numbers
-            .filter(|numbers| !numbers.is_empty())
-            .any(|numbers| numbers != shown(number));
-    } else {
-        replaced.retain(|stored| stored.values.iter().any(|text| text.contains('/')));
-        let own = stored(tag, items, total, custom);
-        let mut present = own.iter().filter(|stored| !stored.values.is_empty());
-        differs |= present.any(|stored| stored.values != shown(total));
-        replaced.splice(..0, own);
-    }
-    differs.then_some(replaced)
+    let replaced = replaced.filter(|key| !key.old.is_empty() || !key.new.is_empty());
+    Ok(replaced.collect())
 }
 
 /// The items of a tag that a field has no part in.
