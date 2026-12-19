@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use gtk::{accessible::Relation, glib, prelude::*};
+use gtk::{accessible::Relation, gio, glib, prelude::*};
 use slop_media_organizer::{
     library::Error,
     tags::{Custom, CustomId, Field, Location},
@@ -145,19 +145,55 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
     remove.connect_clicked(glib::clone!(
         #[weak]
         draft,
+        #[strong]
+        tags,
         #[weak]
         list,
         move |_| {
-            let Some(row) = list.selected_row() else {
-                return;
-            };
-            if let Some(tag) = tag_of(&draft, &row) {
-                draft.change(|settings| settings.define(tag, &Custom::default()));
-                fill(&list, &draft, row.index());
-            }
+            remove_selected(&draft, &tags, &list);
         }
     ));
     buttons
+}
+
+/// Remove the custom tag of the selected row. Ask before if values are lost with it.
+fn remove_selected(draft: &Rc<Draft>, tags: &CustomTags, list: &gtk::ListBox) {
+    let Some(row) = list.selected_row() else {
+        return;
+    };
+    let Some(tag @ Field::Custom(id)) = tag_of(draft, &row) else {
+        return;
+    };
+    let take_out = glib::clone!(
+        #[weak]
+        draft,
+        #[weak]
+        list,
+        move || {
+            draft.change(|settings| settings.define(tag, &Custom::default()));
+            fill(&list, &draft, row.index());
+        }
+    );
+    let Some(reason) = tags.lost_with(id) else {
+        return take_out();
+    };
+    let dialog = gtk::AlertDialog::builder()
+        .modal(true)
+        .message(format!(
+            "Remove the custom tag “{}”?",
+            draft.read(|settings| settings.tags.name(tag).to_owned())
+        ))
+        .detail(reason)
+        .buttons(["Cancel", "Remove"])
+        .cancel_button(0)
+        .default_button(0)
+        .build();
+    let window = list.root().and_downcast::<gtk::Window>();
+    dialog.choose(window.as_ref(), gio::Cancellable::NONE, move |answer| {
+        if answer == Ok(1) {
+            take_out();
+        }
+    });
 }
 
 /// Opens the dialog that defines a tag, and shows the tag in the list once it is defined.

@@ -23,6 +23,7 @@ mod locations;
 mod long_list;
 mod month;
 mod mpris;
+mod only_in_library;
 mod play;
 mod playlist;
 mod search;
@@ -156,6 +157,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
     tag_settings::round_trip(app);
     writing::round_trip(app);
     month::round_trip(app);
+    only_in_library::round_trip(app);
     file_names::round_trip(app);
 }
 

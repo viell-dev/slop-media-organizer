@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     folder::{self, Loaded, Scan, path_key},
-    tags,
+    tags::{self, Kept},
 };
 
 const BATCH_SIZE: usize = 256;
@@ -32,8 +32,8 @@ pub struct Refresh {
     /// The folders to refresh with their subfolders, each as a library folder and a path in it,
     /// which is empty for the library folder itself. `None` stands for every library folder.
     pub folders: Option<Vec<(RootId, PathBuf)>>,
-    /// Whether to forget missing files instead of marking them. Files that cannot be reached are
-    /// kept.
+    /// Whether to forget missing files instead of marking them. Files that cannot be reached stay,
+    /// and so do those for which only the index has some values.
     pub remove_missing: bool,
     /// Whether to read every file again, also those that look unchanged.
     pub reread: bool,
@@ -66,8 +66,13 @@ pub enum Event {
     Listed(Listing),
     /// The results of these reads have been committed.
     Read(Vec<(FileId, Stamp, Content)>),
+    /// What the index has for the files of a [`reread`] beside what is in them.
+    Kept(Vec<(FileId, Kept)>),
     /// The index has forgotten these files, as they are missing.
     Forgotten(Vec<FileId>),
+    /// The index still has these files although they are missing, as it has values for them that
+    /// are in no file. [`Store::forget`] forgets them.
+    Spared(Vec<FileId>),
     /// [`reread`] did not find these files and has marked them.
     Absent(Vec<(FileId, Presence)>),
     /// A folder could not be scanned. Its files have been marked as not reachable.
@@ -155,11 +160,13 @@ pub fn refresh(
     }
     // Only now is it known that none of them has moved to a folder that came later.
     if what.remove_missing && !lister.missing.is_empty() {
-        let mut forgotten: Vec<_> = lister.missing.into_iter().collect();
-        forgotten.sort_unstable();
-        let updates: Vec<_> = forgotten.iter().copied().map(Update::Remove).collect();
-        store.apply(&updates)?;
-        if !emit(Event::Forgotten(forgotten)) {
+        let kept = store.files_with_kept()?;
+        let mut missing: Vec<_> = lister.missing.into_iter().collect();
+        missing.sort_unstable();
+        let (spared, missing): (Vec<_>, Vec<_>) =
+            missing.into_iter().partition(|file| kept.contains(file));
+        let forgotten = Event::Forgotten(store.forget(&missing)?);
+        if !emit(forgotten) || !spared.is_empty() && !emit(Event::Spared(spared)) {
             return Ok(());
         }
     }
@@ -213,7 +220,8 @@ fn presence_updates(changed: &[(FileId, Presence)]) -> Vec<Update<'static>> {
 /// Read files again after they may have changed, such as after an editor saved them, and commit
 /// the results.
 ///
-/// Files that no longer exist are marked as [`refresh`] marks them and reported in one
+/// First comes an [`Event::Kept`] event, as the editor may have left values to the index. Files
+/// that no longer exist are marked as [`refresh`] marks them and reported in one
 /// [`Event::Absent`] event. Reads then arrive as [`Event::Read`] batches, as in a refresh. Each
 /// event follows the commit of its changes. A file whose status cannot be checked for another
 /// reason is left as it was. Cancelling works as in [`refresh`].
@@ -227,6 +235,9 @@ pub fn reread(
     stop: &AtomicBool,
     mut emit: impl FnMut(Event) -> bool,
 ) -> Result<()> {
+    if !emit(Event::Kept(store.kept(files)?)) {
+        return Ok(());
+    }
     let roots = store.roots()?;
     let mut absences: Vec<_> = roots.iter().map(|root| Absences::new(&root.path)).collect();
     let mut absent = Vec::new();
@@ -419,6 +430,7 @@ impl Lister<'_> {
                 path,
                 stamp: None,
                 content: Content::Unread,
+                kept: Kept::default(),
                 presence: Presence::Found,
             });
         }

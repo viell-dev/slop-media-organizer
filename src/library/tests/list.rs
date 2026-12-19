@@ -13,6 +13,7 @@ fn file(id: i64, name: &str) -> Rc<Entry> {
         path: name.into(),
         stamp: None,
         content: Content::Unread,
+        kept: Kept::default(),
         presence: Presence::Found,
     })
 }

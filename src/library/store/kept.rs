@@ -1,0 +1,119 @@
+//! The table of the values that only the library has.
+
+use std::collections::BTreeMap;
+
+use rusqlite::{Connection, Row, params};
+
+use crate::{
+    library::FileId,
+    tags::{Field, Kept, KeptValue},
+};
+
+/// The values of a field that its file cannot hold, and those that the file had in place of them.
+///
+/// Like the table of further keys, this one has no schema version, so that an earlier build can
+/// still open the index. That build shows what is in the files.
+pub(super) const TABLE: &str = "
+    CREATE TABLE IF NOT EXISTS kept (
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        field TEXT NOT NULL,
+        in_file INTEGER NOT NULL CHECK (in_file IN (0, 1)),
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, field, in_file, position)
+    ) WITHOUT ROWID;
+";
+
+/// Add a row with the columns `field`, `in_file` and `value` to the values of a file.
+fn add(values: &mut BTreeMap<Field, KeptValue>, row: &Row<'_>) -> rusqlite::Result<()> {
+    // A later build can have fields that this one does not know.
+    if let Some(field) = Field::from_key(row.get_ref(0)?.as_str()?) {
+        let kept = values.entry(field).or_default();
+        let values = if row.get(1)? {
+            &mut kept.in_file
+        } else {
+            &mut kept.values
+        };
+        values.push(row.get(2)?);
+    }
+    Ok(())
+}
+
+/// What the library has for a file.
+pub(super) fn of(conn: &Connection, file: FileId) -> rusqlite::Result<Kept> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT field, in_file, value FROM kept WHERE file = ?1 ORDER BY field, in_file, position",
+    )?;
+    let mut rows = stmt.query([file.0])?;
+    let mut values = BTreeMap::new();
+    while let Some(row) = rows.next()? {
+        add(&mut values, row)?;
+    }
+    Ok(values.into_iter().collect())
+}
+
+/// What the library has for every file, in order of the files.
+pub(super) fn all(conn: &Connection) -> rusqlite::Result<Vec<(FileId, Kept)>> {
+    let mut stmt = conn.prepare(
+        "SELECT field, in_file, value, file FROM kept ORDER BY file, field, in_file, position",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut files: Vec<(FileId, BTreeMap<_, _>)> = Vec::new();
+    while let Some(row) = rows.next()? {
+        let file = FileId(row.get(3)?);
+        if files.last().is_none_or(|(last, _)| *last != file) {
+            files.push((file, BTreeMap::new()));
+        }
+        if let Some((_, values)) = files.last_mut() {
+            add(values, row)?;
+        }
+    }
+    let kept = |values: BTreeMap<_, _>| values.into_iter().collect();
+    let files = files.into_iter();
+    Ok(files.map(|(file, values)| (file, kept(values))).collect())
+}
+
+/// The files for which the library has values.
+pub(super) fn files(conn: &Connection) -> rusqlite::Result<Vec<FileId>> {
+    let mut stmt = conn.prepare("SELECT DISTINCT file FROM kept")?;
+    let files = stmt.query_map([], |row| Ok(FileId(row.get(0)?)))?;
+    files.collect()
+}
+
+/// The number of files for which the library has values of a field.
+pub(super) fn count(conn: &Connection, field: Field) -> rusqlite::Result<u32> {
+    let count = "SELECT COUNT(DISTINCT file) FROM kept WHERE field = ?1";
+    conn.query_row(count, [field.key()], |row| row.get(0))
+}
+
+/// Keep other values for a field of a file, or none. A file that the index no longer has gets
+/// none.
+pub(super) fn set(
+    conn: &Connection,
+    file: FileId,
+    field: Field,
+    value: Option<&KeptValue>,
+) -> rusqlite::Result<()> {
+    let key = field.key();
+    conn.prepare_cached("DELETE FROM kept WHERE file = ?1 AND field = ?2")?
+        .execute(params![file.0, key])?;
+    let Some(KeptValue { values, in_file }) = value else {
+        return Ok(());
+    };
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO kept (file, field, in_file, position, value)
+         SELECT id, ?2, ?3, ?4, ?5 FROM files WHERE id = ?1",
+    )?;
+    for (in_file, values) in [(false, values), (true, in_file)] {
+        for (position, value) in (0_i64..).zip(values) {
+            insert.execute(params![file.0, key, in_file, position, value])?;
+        }
+    }
+    Ok(())
+}
+
+/// Forget the values of a field of every file.
+pub(super) fn forget(conn: &Connection, field: Field) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM kept WHERE field = ?1", [field.key()])?;
+    Ok(())
+}

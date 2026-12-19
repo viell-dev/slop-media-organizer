@@ -195,7 +195,8 @@ impl TagKind {
         }
     }
 
-    fn text_error(self, field: Field, value: &str, custom: &Custom) -> Option<&'static str> {
+    /// Why a value is a mistake in any tag of this kind.
+    fn mistake(self, field: Field, value: &str, custom: &Custom) -> Option<&'static str> {
         if value.is_empty() {
             return Some("Text contains an empty value");
         }
@@ -213,29 +214,67 @@ impl TagKind {
 
     /// Check one component of an edit without opening the file. Other constraints,
     /// such as the number paired with a total, need the complete change set.
-    pub(crate) fn value_error(
-        self,
-        field: Field,
-        value: &str,
-        custom: &Custom,
-    ) -> Option<&'static str> {
-        self.text_error(field, value, custom).or_else(|| {
-            if self == Self::Mp4 && pair(field).is_some() {
-                return mp4_number(value).err();
+    pub(crate) fn refusal(self, field: Field, value: &str, custom: &Custom) -> Option<Refusal> {
+        if let Some(mistake) = self.mistake(field, value, custom) {
+            return Some(Refusal::Mistake(mistake));
+        }
+        if self == Self::Mp4 && pair(field).is_some() {
+            return mp4_number(value).err();
+        }
+        // An edit has to fit every key it is written to.
+        self.keys(field, custom).find_map(|key| match self {
+            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => {
+                let reason = id3_key_date(key, value, self == Self::Id3v23)?.err()?;
+                Some(if date::is_complete(value) {
+                    Refusal::NoRoom(reason)
+                } else {
+                    Refusal::Mistake(reason)
+                })
             }
-            // An edit has to fit every key it is written to.
-            self.keys(field, custom).find_map(|key| match self {
-                Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => {
-                    id3_key_date(key, value, self == Self::Id3v23)?.err()
-                }
-                Self::Mp4 if key == TEMPO => mp4_bpm(value).err(),
-                _ => None,
-            })
+            Self::Mp4 if key == TEMPO => mp4_bpm(value).err(),
+            _ => None,
         })
+    }
+
+    /// What such a tag can hold of a value that it has no room for: the year of a date, or a tempo
+    /// as a whole number.
+    pub(super) fn fitting(self, field: Field, value: &str, custom: &Custom) -> Option<String> {
+        let fits = |value: &String| self.refusal(field, value, custom).is_none();
+        if matches!(field, Date | OriginalDate | ReleaseDate) {
+            let shorter = |date: &String| Some(date.rsplit_once('-')?.0.to_owned());
+            let mut dates = std::iter::successors(shorter(&value.to_owned()), shorter);
+            return dates.find(fits);
+        }
+        let tempo = (field == Bpm).then(|| value.parse::<f64>().ok())?;
+        tempo.map(|tempo| tempo.round().to_string()).filter(fits)
+    }
+
+    /// Whether such tags write a total after its number, so that they have none without it.
+    pub(super) fn numbers_totals(self) -> bool {
+        self.id3() || self == Self::Ape
     }
 
     pub(super) fn supports(self, field: Field, custom: &Custom) -> bool {
         self.keys(field, custom).next().is_some()
+    }
+}
+
+/// Why a tag does not take a value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// The value is a mistake, or has to be written in another way.
+    Mistake(&'static str),
+    /// Nothing is wrong with the value, but this kind of tag cannot hold it.
+    NoRoom(&'static str),
+}
+
+impl Refusal {
+    /// The reason in plain language.
+    #[must_use]
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::Mistake(reason) | Self::NoRoom(reason) => reason,
+        }
     }
 }
 
@@ -678,7 +717,7 @@ impl Native {
     pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<Vec<String>> {
         for (&field, values) in changes {
             for value in values {
-                if let Some(reason) = self.kind().text_error(field, value, custom) {
+                if let Some(reason) = self.kind().mistake(field, value, custom) {
                     return Err(Error::invalid(field, reason));
                 }
             }
@@ -1060,7 +1099,7 @@ fn genre(text: &str) -> &str {
 
 fn id3_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static str> {
     let reason = if v3 {
-        "Use YYYY or YYYY-MM-DD for ID3v2.3"
+        "ID3v2.3 stores a date as YYYY or YYYY-MM-DD"
     } else {
         "Use YYYY, YYYY-MM or YYYY-MM-DD"
     };
@@ -1147,7 +1186,7 @@ fn id3_key_date(
 fn original_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static str> {
     let timestamp = id3_date(value, false)?;
     if v3 && value.len() != 4 {
-        return Err("Use YYYY for the original date in ID3v2.3");
+        return Err("ID3v2.3 stores only the year of the original date");
     }
     Ok(timestamp)
 }
@@ -1292,22 +1331,26 @@ fn mp4_replaceable(key: &str, data: &AtomData) -> bool {
     }
 }
 
-fn mp4_number(value: &str) -> std::result::Result<u32, &'static str> {
-    if value.starts_with('+') || (value.starts_with('0') && value.len() > 1) {
-        return Err("M4A stores numbers without leading zeros or signs");
+fn mp4_number(value: &str) -> std::result::Result<u32, Refusal> {
+    let number = value.parse::<std::num::NonZeroU16>();
+    match number.map(|number| u32::from(number.get())) {
+        Ok(number) if number.to_string() == value => Ok(number),
+        Ok(_) => Err(Refusal::Mistake(
+            "M4A stores numbers without leading zeros or signs",
+        )),
+        Err(_) => Err(Refusal::NoRoom("M4A stores only numbers from 1 to 65535")),
     }
-    value
-        .parse::<std::num::NonZeroU16>()
-        .map(|v| u32::from(v.get()))
-        .map_err(|_| "Use an integer from 1 to 65535")
 }
 
 /// The tempo atom holds a 16-bit integer.
-fn mp4_bpm(value: &str) -> std::result::Result<i16, &'static str> {
-    let bpm = value.parse::<i16>().ok().filter(|bpm| *bpm > 0);
-    // The file must read back as typed, so no other spelling of the number will do.
-    bpm.filter(|bpm| bpm.to_string() == value)
-        .ok_or("M4A stores BPM as a whole number from 1 to 32767")
+fn mp4_bpm(value: &str) -> std::result::Result<i16, Refusal> {
+    let reason = "M4A stores BPM as a whole number from 1 to 32767";
+    match value.parse::<i16>() {
+        // The file must read back as typed, so no other spelling of the number will do.
+        Ok(bpm) if bpm > 0 && bpm.to_string() == value => Ok(bpm),
+        Ok(_) => Err(Refusal::Mistake(reason)),
+        Err(_) => Err(Refusal::NoRoom(reason)),
+    }
 }
 
 fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Result<()> {
@@ -1316,7 +1359,7 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Re
         let value = single(field, values)?;
         let n = value
             .map_or(Ok(0), mp4_number)
-            .map_err(|reason| Error::invalid(field, reason))?;
+            .map_err(|refusal| Error::invalid(field, refusal.reason()))?;
         match field {
             TrackNumber => tag.set_track(n),
             TrackTotal => tag.set_track_total(n),
@@ -1341,7 +1384,7 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Re
     }
     let data = if key == TEMPO {
         let bpm = single(field, values)?
-            .map(|value| mp4_bpm(value).map_err(|reason| Error::invalid(field, reason)))
+            .map(|value| mp4_bpm(value).map_err(|refusal| Error::invalid(field, refusal.reason())))
             .transpose()?;
         // Two bytes, as other taggers write the atom. Lofty's own integer type would use one
         // for a small value.

@@ -17,7 +17,8 @@ use gtk::{glib, prelude::*};
 use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
-    tags::{self, Custom, Metadata, Writing},
+    library::FileId,
+    tags::{self, Custom, Kept, Metadata, Writing},
 };
 
 use super::{
@@ -38,6 +39,21 @@ const DELIVERY_INTERVAL: Duration = Duration::from_millis(50);
 /// machines; on a network share, round trips rather than processing set the pace.
 pub(super) const LOADER_THREADS: NonZeroUsize = NonZeroUsize::new(8).expect("nonzero");
 
+/// A file to edit.
+pub(super) struct File {
+    pub(super) path: PathBuf,
+    /// The file in the library, with what that keeps for it. There is none for a file that was
+    /// not opened from there.
+    pub(super) indexed: Option<(FileId, Kept)>,
+}
+
+impl From<PathBuf> for File {
+    fn from(path: PathBuf) -> Self {
+        let indexed = None;
+        Self { path, indexed }
+    }
+}
+
 /// The files shown in the grid and the background work filling it.
 pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
@@ -51,6 +67,8 @@ pub(super) struct Editor {
 
 #[derive(Default)]
 struct State {
+    /// The files in the library, by record.
+    indexed: Vec<Option<FileId>>,
     saving: bool,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
@@ -58,15 +76,15 @@ struct State {
     closed: Option<Box<dyn FnOnce()>>,
 }
 
-/// Open the editor on `files`, given as full paths in display order, in a modal window over
-/// `parent`. `columns` keeps the editor's column layout, and `custom_tags` are the custom tags
-/// it has columns for. `settings` say how it works.
+/// Open the editor on `files`, in display order, in a modal window over `parent`. `columns` keeps
+/// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
+/// say how it works.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
 pub(super) fn open_dialog(
     parent: &gtk::Window,
-    files: Vec<PathBuf>,
+    files: Vec<File>,
     columns: PathBuf,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
@@ -172,24 +190,30 @@ impl Editor {
         )))
     }
 
-    /// Show `files`, given as full paths, in that order and start reading their tags.
+    /// Show `files` in that order and start reading their tags.
     ///
     /// The Folder column is relative to the deepest folder containing them all.
-    pub(super) fn open(self: &Rc<Self>, files: Vec<PathBuf>) {
+    pub(super) fn open(self: &Rc<Self>, files: Vec<File>) {
         if self.state.borrow().saving {
             return;
         }
         self.stop();
+        let (files, indexed): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .map(|file| (file.path, file.indexed))
+            .unzip();
+        let (indexed, kept) = indexed.into_iter().map(Option::unzip).unzip();
         let root = common_folder(&files);
         let relative = files
             .iter()
             .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
             .collect();
         let custom = self.custom_tags.current();
-        let records = Records::new(root, relative, custom.clone());
+        let records = Records::new(root, relative, custom.clone()).with_library(kept);
         let progress = records.progress();
         self.canvas.set_grid(Grid::new(Box::new(records)));
         self.status.set_text(&status(progress));
+        self.state.borrow_mut().indexed = indexed;
         if progress.done() {
             return;
         }
@@ -696,7 +720,7 @@ pub(super) mod tests {
             .unwrap()
             .files
             .into_iter()
-            .map(|file| folder.join(file))
+            .map(|file| folder.join(file).into())
             .collect();
         editor.open(files);
         assert!(view.status.text().starts_with("Reading tags: 0 of "));

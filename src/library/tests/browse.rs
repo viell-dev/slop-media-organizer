@@ -16,6 +16,7 @@ fn file(id: i64, root: RootId, fields: &[(Field, &[&str])]) -> Rc<Entry> {
         path: format!("{id}.flac").into(),
         stamp: None,
         content: readable(fields.collect()),
+        kept: Kept::default(),
         presence: Presence::Found,
     })
 }

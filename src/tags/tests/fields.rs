@@ -1101,11 +1101,7 @@ fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
 
         // Without the date frame, the text is free.
         let text = chosen(Field::Date, Location::Id3, &["TXXX:YEAR"]);
-        assert!(
-            data.tag
-                .value_error(Field::Date, "May 1999", &text)
-                .is_none()
-        );
+        assert!(data.tag.refusal(Field::Date, "May 1999", &text).is_none());
         let data = save_with(&path, Field::Date, &["May 1999"], &text)?;
         assert_eq!(data.fields[&Field::Date], ["May 1999"]);
         assert_eq!(data.items.get("TDRC"), ["2004-06-05"]);
@@ -1337,7 +1333,7 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
         differs.collect::<Vec<_>>(),
         expected.map(|(key, old)| (key, old.to_owned()))
     );
-    let reason = |field, custom: &Custom| data.tag.value_error(field, "17", custom);
+    let reason = |field, custom: &Custom| data.tag.refusal(field, "17", custom);
     assert!(reason(Field::Genre, &custom).is_some());
 
     let style = chosen(Field::Genre, Location::Id3, &["TXXX:Style"]);

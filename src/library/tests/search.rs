@@ -22,6 +22,7 @@ fn file(id: i64, path: &str, fields: &[(Field, &str)]) -> Rc<Entry> {
         path: path.into(),
         stamp: None,
         content: readable(values.collect()),
+        kept: Kept::default(),
         presence: Presence::Found,
     })
 }

@@ -14,7 +14,7 @@ use super::names::Skip;
 use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
-    tags::{self, Custom, Field, Metadata, date},
+    tags::{self, Custom, Field, Kept, KeptChanges, Metadata, Refusal, date},
 };
 
 /// What a column of [`Records`] shows.
@@ -40,6 +40,8 @@ pub enum Column {
     Size,
     /// The containing folder, relative to the opened folder.
     Folder,
+    /// The names of the tags whose values only the library has.
+    Kept,
 }
 
 impl Column {
@@ -56,6 +58,7 @@ impl Column {
             Self::Channels => "channels",
             Self::Size => "size",
             Self::Folder => "folder",
+            Self::Kept => "only-in-library",
             Self::Tag(field) => return field.key(),
         })
     }
@@ -63,8 +66,8 @@ impl Column {
 
 /// The columns every file list has, indexed by field ID. The columns of custom tags follow
 /// them, as [`Columns`] describes.
-pub const COLUMNS: [Column; 45] = {
-    let mut columns = [Column::FileName; 45];
+pub const COLUMNS: [Column; 46] = {
+    let mut columns = [Column::FileName; 46];
     let mut next = 1;
     let mut index = 0;
     while index < Field::ALL.len() {
@@ -84,6 +87,7 @@ pub const COLUMNS: [Column; 45] = {
         Column::Channels,
         Column::Size,
         Column::Folder,
+        Column::Kept,
     ];
     let mut offset = 0;
     while offset < rest.len() {
@@ -167,7 +171,7 @@ impl Columns {
     pub fn shown_by_default(&self, field: FieldId) -> bool {
         match self.get(field) {
             Column::Tag(field) => field.shown_by_default(),
-            Column::Month => false,
+            Column::Month | Column::Kept => false,
             _ => true,
         }
     }
@@ -229,6 +233,61 @@ pub struct Records {
 struct Entry {
     path: PathBuf,
     state: State,
+    /// The values that only the library has, or `None` if it cannot keep any for the file.
+    kept: Option<Kept>,
+}
+
+impl Entry {
+    fn metadata(&self) -> Option<&Metadata> {
+        match &self.state {
+            State::Loaded(data) => Some(data),
+            _ => None,
+        }
+    }
+
+    /// The values of a field in the file.
+    fn in_file(&self, field: Field) -> &[String] {
+        let values = self.metadata().and_then(|data| data.fields.get(&field));
+        values.map_or(&[], Vec::as_slice)
+    }
+
+    /// The values of a field. Those that only the library has take the place of the file's.
+    fn values(&self, field: Field) -> &[String] {
+        let in_file = self.in_file(field);
+        let kept = self.kept.as_ref().filter(|_| self.metadata().is_some());
+        kept.and_then(|kept| kept.values(field, in_file))
+            .unwrap_or(in_file)
+    }
+
+    fn text(&self, column: Column, custom: &Custom) -> Cow<'_, str> {
+        let value = |field| match self.values(field) {
+            [] => Cow::Borrowed(""),
+            [value] => Cow::Borrowed(value.as_str()),
+            values => values.join(SEPARATOR).into(),
+        };
+        match (column, self.metadata()) {
+            (Column::FileName, _) => self
+                .path
+                .file_name()
+                .map_or(Cow::Borrowed(""), |name| name.to_string_lossy()),
+            (Column::Folder, _) => self
+                .path
+                .parent()
+                .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
+            (_, None) => "".into(),
+            (Column::Tag(field), _) => value(field),
+            (Column::Month, _) => date::month(&value(Field::Date))
+                .unwrap_or_default()
+                .to_owned()
+                .into(),
+            (Column::Kept, _) => {
+                let in_file = |field| self.in_file(field).to_vec();
+                let kept = self.kept.as_ref();
+                kept.map_or(Cow::Borrowed(""), |kept| kept.names(in_file, custom).into())
+            }
+            (column, Some(metadata)) => metadata_text(column, metadata),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -275,6 +334,7 @@ impl Records {
                 .map(|path| Entry {
                     path,
                     state: State::Loading,
+                    kept: None,
                 })
                 .collect(),
             unsaved: HashMap::new(),
@@ -284,6 +344,27 @@ impl Records {
                 ..Progress::default()
             },
         }
+    }
+
+    /// Let the library keep what the files cannot hold. `kept` says what it has for each record
+    /// so far, or `None` for a file that it does not know.
+    ///
+    /// # Panics
+    ///
+    /// Panics if that is not the number of records.
+    #[must_use]
+    pub fn with_library(mut self, kept: Vec<Option<Kept>>) -> Self {
+        assert_eq!(kept.len(), self.entries.len(), "one for each record");
+        for (entry, kept) in self.entries.iter_mut().zip(kept) {
+            entry.kept = kept;
+        }
+        self
+    }
+
+    /// What the library has for a valid record, or `None` if it cannot keep anything for it.
+    #[must_use]
+    pub fn kept(&self, record: RecordId) -> Option<&Kept> {
+        self.entries[record.0 as usize].kept.as_ref()
     }
 
     /// The columns, which depend on the custom tags.
@@ -308,10 +389,7 @@ impl Records {
     /// The last metadata read for a loaded record.
     #[must_use]
     pub fn metadata(&self, record: RecordId) -> Option<&Metadata> {
-        match &self.entries[record.0 as usize].state {
-            State::Loaded(data) => Some(data),
-            _ => None,
-        }
+        self.entries[record.0 as usize].metadata()
     }
 
     /// Whether the tags of a valid record are known, or why not.
@@ -331,13 +409,25 @@ impl Records {
         self.skipped = skipped;
     }
 
-    /// Take the result of saving a file: its new tags, or why it could not be saved.
-    pub fn saved(&mut self, record: RecordId, result: Result<Metadata, String>) {
+    /// Take the result of saving the edits of a file: its new tags if they were written, and what
+    /// the library keeps, or why the edits could not be saved.
+    pub fn saved(
+        &mut self,
+        record: RecordId,
+        tags: Option<Metadata>,
+        result: Result<KeptChanges, String>,
+    ) {
         self.skipped.remove(&record);
+        let entry = &mut self.entries[record.0 as usize];
+        if let Some(mut data) = tags {
+            data.set_custom(self.columns.custom());
+            entry.state = State::Loaded(Box::new(data));
+        }
         match result {
-            Ok(mut data) => {
-                data.set_custom(self.columns.custom());
-                self.entries[record.0 as usize].state = State::Loaded(Box::new(data));
+            Ok(changes) => {
+                if let Some(kept) = &mut entry.kept {
+                    kept.apply(changes);
+                }
                 self.unsaved.remove(&record);
             }
             Err(error) => {
@@ -459,20 +549,7 @@ impl Source for Records {
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = &self.entries[record.0 as usize];
-        let column = self.columns.get(field);
-        let text: Cow<'_, str> = match (column, &entry.state) {
-            (Column::FileName, _) => entry
-                .path
-                .file_name()
-                .map_or(Cow::Borrowed(""), |name| name.to_string_lossy()),
-            (Column::Folder, _) => entry
-                .path
-                .parent()
-                .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
-            (_, State::Loaded(metadata)) => metadata_text(column, metadata),
-            _ => "".into(),
-        };
-        printable(text)
+        printable(entry.text(self.columns.get(field), self.columns.custom()))
     }
 
     fn edited(&mut self, record: RecordId) {
@@ -488,31 +565,52 @@ impl Source for Records {
         let Column::Tag(field) = self.columns.get(cell.field) else {
             return None;
         };
-        let tag = self.metadata(cell.record)?.tag;
+        let entry = &self.entries[cell.record.0 as usize];
+        let tag = entry.metadata()?.tag;
         let custom = self.columns.custom();
-        if text.is_empty() {
-            None
-        } else if tag.multiple(field, custom) {
-            text.split(SEPARATOR)
-                .find_map(|value| tag.value_error(field, value, custom))
-        } else {
-            tag.value_error(field, text, custom)
-        }
+        let values = cell_values(tag, field, text, custom);
+        let refusals = values
+            .iter()
+            .filter_map(|value| tag.refusal(field, value, custom));
+        refusals
+            .filter(|refusal| entry.kept.is_none() || matches!(refusal, Refusal::Mistake(_)))
+            .map(Refusal::reason)
+            .next()
+    }
+
+    fn remark(&self, cell: CellId, edit: Option<&str>) -> Option<Cow<'_, str>> {
+        let Column::Tag(field) = self.columns.get(cell.field) else {
+            return None;
+        };
+        let entry = &self.entries[cell.record.0 as usize];
+        let (kept, tag) = (entry.kept.as_ref()?, entry.metadata()?.tag);
+        let custom = self.columns.custom();
+        let remark = match edit {
+            Some("") => None,
+            Some(text) => {
+                let values = cell_values(tag, field, text, custom);
+                tags::no_room(tag, field, &values, custom).map(|reason| tags::only_kept(&reason))
+            }
+            None => kept.remark(field, entry.in_file(field), tag, custom),
+        };
+        Some(remark?.into())
     }
 
     fn editable(&self, cell: CellId) -> bool {
         let Column::Tag(field) = self.columns.get(cell.field) else {
             return false;
         };
+        let entry = &self.entries[cell.record.0 as usize];
+        let Some(metadata) = entry.metadata() else {
+            return false;
+        };
         // A value with NUL characters cannot be shown in a text field, so editing it would
         // replace a value the user never saw.
-        matches!(
-            &self.entries[cell.record.0 as usize].state,
-            State::Loaded(metadata) if metadata.supports(field)
-                && !metadata.fields.get(&field).is_some_and(|values| {
-                    values.iter().any(|value| value.contains('\0'))
-                })
-        )
+        (entry.kept.is_some() || metadata.supports(field))
+            && !entry
+                .in_file(field)
+                .iter()
+                .any(|value| value.contains('\0'))
     }
 }
 
@@ -530,21 +628,14 @@ const fn column_title(column: Column) -> &'static str {
         Column::Channels => "Channels",
         Column::Size => "Size",
         Column::Folder => "Folder",
+        Column::Kept => "Only in the library",
     }
 }
 
+/// What a column of audio properties shows of a file.
 fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
     let properties = &metadata.properties;
     match column {
-        Column::Tag(field) => match metadata.fields.get(&field).map(Vec::as_slice) {
-            None | Some([]) => "".into(),
-            Some([value]) => Cow::Borrowed(value),
-            Some(values) => values.join(SEPARATOR).into(),
-        },
-        Column::Month => {
-            let date = metadata_text(Column::Tag(Field::Date), metadata);
-            date::month(&date).unwrap_or_default().to_owned().into()
-        }
         Column::Format => format_name(metadata.format),
         Column::Duration => duration(properties.duration()).into(),
         Column::Bitrate => properties
@@ -558,7 +649,9 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
             .channels()
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Size => megabytes(metadata.size).into(),
-        Column::FileName | Column::Folder => "".into(),
+        Column::FileName | Column::Folder | Column::Tag(_) | Column::Month | Column::Kept => {
+            "".into()
+        }
     }
 }
 
@@ -633,13 +726,6 @@ fn cell_values_follow_the_selected_tag() {
         TagKind::*,
     };
     let custom = Custom::default();
-    let mut data = crate::tags::read(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/tone.flac")
-            .as_path(),
-        &custom,
-    )
-    .unwrap();
     for (tag, field, multiple) in [
         (Id3v23, Artist, false),
         (Id3v24, Artist, true),
@@ -653,15 +739,13 @@ fn cell_values_follow_the_selected_tag() {
         (Ape, TrackNumber, false),
         (Mp4, TrackNumber, false),
     ] {
-        data.tag = tag;
         let values = cell_values(tag, field, "A; B", &custom);
         if multiple {
             assert_eq!(values, ["A", "B"]);
         } else {
             assert_eq!(values, ["A; B"]);
         }
-        data.fields.insert(field, values);
-        assert_eq!(metadata_text(Column::Tag(field), &data), "A; B");
+        assert_eq!(values.join(SEPARATOR), "A; B");
         assert_eq!(cell_values(tag, field, "", &custom), Vec::<String>::new());
     }
     assert_eq!(cell_values(Vorbis, Artist, "A; ", &custom), ["A", ""]);

@@ -572,6 +572,9 @@ impl Canvas {
                     &grid.text(position),
                     (x, y, width, height),
                 );
+                if grid.remark(cell).is_some() {
+                    palette.draw_remark(snapshot, x + width, y);
+                }
             }
             snapshot.append_color(
                 &palette.line,

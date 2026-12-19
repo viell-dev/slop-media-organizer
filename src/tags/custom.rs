@@ -244,6 +244,16 @@ impl Custom {
         self.0.tags.iter().find(|tag| tag.id == id)
     }
 
+    /// Whether no file has a place for a field, as it is a custom tag without any key.
+    #[must_use]
+    pub fn is_unstored(&self, field: Field) -> bool {
+        let Field::Custom(id) = field else {
+            return false;
+        };
+        self.get(id)
+            .is_some_and(|tag| tag.keys.iter().all(Vec::is_empty))
+    }
+
     /// The custom tag at a position in creation order.
     #[must_use]
     pub fn at(&self, position: usize) -> Option<&CustomTag> {
@@ -491,10 +501,6 @@ impl Custom {
                 if before.get(id).is_none_or(|old| old.name != tag.name) {
                     let name = self.check_name(id, &tag.name);
                     tag.name = name.map_err(|reason| invalid(Part::Name, reason))?;
-                }
-                if tag.keys.iter().all(Vec::is_empty) {
-                    let reason = "Add at least one field to store the tag in.".to_owned();
-                    return Err(invalid(Part::Keys(Location::Id3), reason));
                 }
                 checked.insert(tag);
             }

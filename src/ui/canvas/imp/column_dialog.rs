@@ -294,13 +294,17 @@ fn remove_selected(
         Rc::clone(tags),
     );
     glib::spawn_future_local(async move {
+        let mut detail = "Its column is removed from the library and the tag editor, along with \
+                          unsaved edits in it. Files keep the values they store."
+            .to_owned();
+        if let Some(lost) = tags.lost_with(tag.id) {
+            detail.push_str("\n\n");
+            detail.push_str(&lost);
+        }
         let confirm = gtk::AlertDialog::builder()
             .modal(true)
             .message(format!("Remove the custom tag “{}”?", tag.name))
-            .detail(
-                "Its column is removed from the library and the tag editor, along with unsaved \
-                 edits in it. Files keep the values they store.",
-            )
+            .detail(detail)
             .buttons(["Cancel", "Remove"])
             .cancel_button(0)
             .default_button(0)

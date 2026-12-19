@@ -146,7 +146,7 @@ impl Library {
         if self.navigation.scope().is_some() {
             self.show_scope();
         } else {
-            self.show_found(self.kept());
+            self.show_found(self.selected());
         }
     }
 

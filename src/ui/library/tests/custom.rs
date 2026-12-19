@@ -335,10 +335,7 @@ fn refused_keys(dialog: &TagDialog) {
     for location in Location::ALL {
         dialog.set_keys(location, &[]);
     }
-    let empty = "Add at least one field to store the tag in.";
-    assert_eq!(dialog.refused(), empty);
-    assert_eq!(dialog.format(), Location::Id3);
-    assert!(TagDialog::is_wrong(&dialog.key));
+    assert_eq!(dialog.rows().len(), 0);
     for (location, keys) in Location::ALL.into_iter().zip(&usual) {
         let keys: Vec<_> = keys.iter().map(String::as_str).collect();
         dialog.set_keys(location, &keys);

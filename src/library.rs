@@ -22,7 +22,7 @@ use std::{
 
 use crate::{
     folder::{SEPARATOR, format_name, printable},
-    tags::{self, Custom, Field, Items, Summary, TagKind},
+    tags::{self, Custom, Field, Items, Kept, Summary, TagKind},
 };
 
 mod absence;
@@ -199,6 +199,17 @@ pub enum Content {
     },
 }
 
+impl Content {
+    /// What is known of a file that could be read.
+    #[must_use]
+    pub fn info(&self) -> Option<&Info> {
+        match self {
+            Self::Readable(info) => Some(info),
+            Self::Unread | Self::Unreadable { .. } => None,
+        }
+    }
+}
+
 impl From<&tags::Error> for Content {
     fn from(error: &tags::Error) -> Self {
         Self::Unreadable {
@@ -233,6 +244,8 @@ pub struct Entry {
     pub stamp: Option<Stamp>,
     /// Last known metadata or read error.
     pub content: Content,
+    /// The values that the file cannot hold.
+    pub kept: Kept,
     /// Whether the last look found the file.
     pub presence: Presence,
 }
@@ -289,13 +302,42 @@ impl Entry {
         title
     }
 
-    /// The last known values of a field.
+    /// The last known values of a field. Those that only the library has take the place of the
+    /// file's.
     #[must_use]
     pub fn values(&self, field: Field, custom: &Custom) -> Vec<&str> {
-        match &self.content {
-            Content::Readable(info) => info.field(field, custom),
-            Content::Unread | Content::Unreadable { .. } => Vec::new(),
+        let in_file = self.in_file(field, custom);
+        match self.kept.values(field, &in_file) {
+            Some(values) => values.iter().map(String::as_str).collect(),
+            None => in_file,
         }
+    }
+
+    /// The values that the file had for a field when it was last read.
+    fn in_file(&self, field: Field, custom: &Custom) -> Vec<&str> {
+        self.content
+            .info()
+            .map_or_else(Vec::new, |info| info.field(field, custom))
+    }
+
+    /// Whether only the library has some values of the file.
+    #[must_use]
+    pub fn has_kept(&self, custom: &Custom) -> bool {
+        !self.kept_names(custom).is_empty()
+    }
+
+    /// The names of the tags whose values only the library has.
+    fn kept_names(&self, custom: &Custom) -> String {
+        self.kept.names(|field| self.in_file(field, custom), custom)
+    }
+
+    /// What to know about the value of a field that only the library has. `None` if the file has it
+    /// or could not be read.
+    #[must_use]
+    pub fn remark(&self, field: Field, custom: &Custom) -> Option<String> {
+        let tag = self.content.info()?.tag;
+        let in_file = self.in_file(field, custom);
+        self.kept.remark(field, &in_file, tag, custom)
     }
 }
 

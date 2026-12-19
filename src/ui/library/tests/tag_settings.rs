@@ -315,13 +315,8 @@ fn stored(path: &Path) -> [String; 3] {
     ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"].map(|key| items.get(key).join("; "))
 }
 
-/// Change a tag of all files in the tag editor and save.
-pub(super) fn edit(
-    library: &Library,
-    files: u32,
-    column: Column,
-    text: &str,
-) -> (gtk::Window, View) {
+/// Open the tag editor on all `files` in view.
+pub(super) fn open_editor(library: &Library, files: u32) -> (gtk::Window, View) {
     library
         .canvas
         .activate_action("grid.select-all", None)
@@ -330,6 +325,17 @@ pub(super) fn edit(
     activate(library, "edit-tags");
     let (window, view) = editor_dialog(&format!("Edit Tags of {files} Files"));
     wait_for(|| view.status.text().is_empty());
+    (window, view)
+}
+
+/// Change a tag of all files in the tag editor and save.
+pub(super) fn edit(
+    library: &Library,
+    files: u32,
+    column: Column,
+    text: &str,
+) -> (gtk::Window, View) {
+    let (window, view) = open_editor(library, files);
     view.canvas.with_grid(|grid| {
         for record in (0..files).map(RecordId) {
             let cell = CellId {

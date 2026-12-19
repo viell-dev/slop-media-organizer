@@ -27,6 +27,8 @@ pub(super) enum Job {
     Add(LibraryId, PathBuf),
     /// Forget a library folder and its files.
     Remove(RootId),
+    /// Forget those of these files that are missing.
+    Forget(Vec<FileId>),
     /// Read files again after the editor may have saved them.
     Reread(Vec<FileId>),
 }
@@ -109,6 +111,9 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
             Job::Remove(root) => store
                 .remove_root(root)
                 .map(|()| drop(out.send(Message::Removed(root)))),
+            Job::Forget(files) => store.forget(&files).map(|files| {
+                send(Event::Forgotten(files));
+            }),
             Job::Reread(files) => library::reread(&mut store, &files, LOADER_THREADS, &stop, send),
         };
         if let Err(error) = result {

@@ -109,6 +109,12 @@ pub trait Source: Any {
         None
     }
 
+    /// What to know about the value of a valid cell, such as that it is not in the file. `edit` is
+    /// its pending value. The cell gets a mark in its corner.
+    fn remark(&self, _cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
+        None
+    }
+
     /// A mark for a valid record's row, such as that of the song a playlist is at.
     fn mark(&self, _record: RecordId) -> Option<Mark> {
         None
@@ -675,6 +681,15 @@ impl Grid {
     #[must_use]
     pub fn detail(&self, cell: CellId) -> Option<Cow<'_, str>> {
         self.source.detail(cell.record, cell.field)
+    }
+
+    /// What the source has to say about the value of a valid cell, or about the whole of which the
+    /// cell shows a part.
+    #[must_use]
+    pub fn remark(&self, cell: CellId) -> Option<Cow<'_, str>> {
+        let cell = self.whole(cell).map_or(cell, |(_, whole)| whole);
+        self.source
+            .remark(cell, self.edits.get(cell).map(AsRef::as_ref))
     }
 
     /// Return the current text of a valid cell, including any pending edit.

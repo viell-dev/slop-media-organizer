@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{
-    Condition, Content, Entry, FileId, Info, LibraryId, Presence, Root, RootId, Song, SortOrder,
+    Condition, Entry, FileId, Info, LibraryId, Presence, Root, RootId, Song, SortOrder,
     browse::deciding,
 };
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
         root_name,
     },
-    grid::{FieldId, RecordId, Source},
+    grid::{CellId, FieldId, RecordId, Source},
     tags::{Custom, Field, date},
 };
 
@@ -264,7 +264,11 @@ impl Source for Files {
         (self.columns.get(field) == Column::FileName).then(|| printable(note.into()))
     }
 
-    fn editable(&self, _cell: crate::grid::CellId) -> bool {
+    fn remark(&self, cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
+        file_remark(&self.columns, self.entry(cell.record), cell.field)
+    }
+
+    fn editable(&self, _cell: CellId) -> bool {
         false
     }
 }
@@ -276,25 +280,42 @@ pub(super) fn file_text<'a>(
     entry: &'a Entry,
     field: FieldId,
 ) -> Cow<'a, str> {
-    let text: Cow<'_, str> = match (columns.get(field), &entry.content) {
-        (Column::FileName, _) => entry
+    let custom = columns.custom();
+    let value = |field| entry.values(field, custom).join(SEPARATOR);
+    let text: Cow<'_, str> = match columns.get(field) {
+        Column::FileName => entry
             .path
             .file_name()
             .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
-        (Column::Folder, _) => folder_text(root, &entry.path),
-        (column, Content::Readable(info)) => info_text(column, info, columns.custom()),
-        _ => "".into(),
+        Column::Folder => folder_text(root, &entry.path),
+        Column::Tag(field) => value(field).into(),
+        Column::Month => date::month(&value(Field::Date))
+            .unwrap_or_default()
+            .to_owned()
+            .into(),
+        Column::Kept => entry.kept_names(custom).into(),
+        column => entry
+            .content
+            .info()
+            .map_or(Cow::Borrowed(""), |info| info_text(column, info)),
     };
     printable(text)
 }
 
-fn info_text<'a>(column: Column, info: &'a Info, custom: &Custom) -> Cow<'a, str> {
+/// What to know about the value that a file has in a column.
+pub(super) fn file_remark<'a>(
+    columns: &Columns,
+    entry: &Entry,
+    field: FieldId,
+) -> Option<Cow<'a, str>> {
+    match columns.get(field) {
+        Column::Tag(field) => Some(entry.remark(field, columns.custom())?.into()),
+        _ => None,
+    }
+}
+
+fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
     match column {
-        Column::Tag(field) => info.field(field, custom).join(SEPARATOR).into(),
-        Column::Month => {
-            let date = info.field(Field::Date, custom).join(SEPARATOR);
-            date::month(&date).unwrap_or_default().to_owned().into()
-        }
         Column::Format => Cow::Borrowed(&info.format),
         Column::Duration => duration(Duration::from_millis(info.duration_ms)).into(),
         Column::Bitrate => info
@@ -307,7 +328,9 @@ fn info_text<'a>(column: Column, info: &'a Info, custom: &Custom) -> Cow<'a, str
             .channels
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Size => megabytes(info.size).into(),
-        Column::FileName | Column::Folder => "".into(),
+        Column::FileName | Column::Folder | Column::Tag(_) | Column::Month | Column::Kept => {
+            "".into()
+        }
     }
 }
 

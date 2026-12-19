@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The library keeps values that a file cannot hold, such as the original artist of an M4A
+  file or `2004-06` in ID3v2.3. The file gets what fits, and **Save** lists the rest first.
+  A mark in the corner of a cell and the new column **Only in the library** show which
+  values these are. A custom tag no longer needs a field in files.
+  ([#124](https://github.com/viell-dev/slop-media-organizer/issues/124))
+
 ### Changed
 
 - Songs play one after the other without a gap, also a song that repeats. Nothing is faded or

@@ -172,8 +172,11 @@ fn names_and_keys_cannot_be_taken_twice() {
 
     let mut rack = tag(2, "Rack");
     rack.keys = Default::default();
-    let reason = "Add at least one field to store the tag in.";
-    assert_eq!(rejected(with(&custom, rack)).1, reason);
+    let unstored = with(&custom, rack).unwrap();
+    assert!(
+        unstored.is_unstored(free),
+        "only the library has its values"
+    );
     let twice = with(&custom, {
         let mut rack = tag(2, "Rack");
         rack.keys[Location::Vorbis as usize] = strings(&["RACK", "rack"]);
