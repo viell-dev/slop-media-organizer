@@ -13,14 +13,14 @@ CLI with permission to push tags. GitHub Actions publishes the assets.
 2. Move the **Unreleased** changes in [CHANGELOG.md](./CHANGELOG.md) to a section for
    the version, dated in UTC, and leave an empty **Unreleased** section. The workflow
    copies the dated section's body into the release notes.
-3. For a human test build, open and assign the test request before publication. Link
-   it from the changelog section, release tracker and preparation PR. State which
-   stable release it blocks. Explain what changed and how to use it, then group the
-   feedback prompts at the end. Report the checks already run, including real input
-   for gestures and shortcuts. Ask which workflows the person tried and where the
-   controls, layout, feedback or recovery differed from their expectations. Request
-   setup details only when they help explain a result. Let the tester use their own
-   files and setup.
+3. Decide whether the build has something that only a person can judge: how it looks
+   and feels, or which of several ways to go. Without that, it needs no test request.
+   Otherwise open and assign one before publication. Link it from the changelog section,
+   release tracker and preparation PR. State which stable release it blocks. Explain
+   what changed and how to use it, then group the questions at the end. Ask only what
+   needs a person, not for what a test or an agent can check. Report the checks already
+   run, including real input for gestures and shortcuts. Request setup details only when
+   they help explain a result. Let the tester use their own files and setup.
 4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
    smoke test from the README and wait for PR CI. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,

@@ -1,10 +1,8 @@
 # Contributing
 
-The [tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in
-alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-It also plays files. The current work is the
-[settings](https://github.com/viell-dev/slop-media-organizer/issues/116). Discuss features
-outside these areas and major dependencies in an issue before implementing them.
+The app is in alpha. [README.md](./README.md) says what it does, and the
+[open issues](https://github.com/viell-dev/slop-media-organizer/issues) what is planned.
+Discuss other features and major dependencies in an issue before implementing them.
 
 Use a task branch from `main` and submit a pull request. Run every check listed in
 [README.md](./README.md#development); CI must pass before merge. Review the whole
