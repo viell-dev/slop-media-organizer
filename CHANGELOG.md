@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.10] - 2026-12-19
+
+This build shows what it reads from file names before it changes a tag, and can keep the
+other tags of a file, such as ID3v1, up to date. Say how it works for you in the [test
+request](https://github.com/viell-dev/slop-media-organizer/issues/134).
+
+It needs the same as `0.1.0-alpha.9`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
+open the library again if you go back. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Manage Columns** can show a **Month** column, which edits the month in **Date** and keeps
