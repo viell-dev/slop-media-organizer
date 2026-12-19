@@ -10,7 +10,7 @@ use gtk::{
 };
 use slop_media_organizer::{
     library::Error,
-    tags::{CustomId, CustomTag, Draft, Location, Part},
+    tags::{CustomId, CustomTag, Location, Part},
 };
 
 use super::{super::close_on_escape, CustomTags, Refused};
@@ -84,15 +84,10 @@ pub(in crate::ui) fn open(
         #[strong]
         tags,
         move |_| {
-            let draft = form.draft();
-            let result = match editing {
-                Some(id) => tags.update(id, &draft),
-                None => tags.add(&draft).map_err(Refused::from),
-            };
-            match result {
-                Ok(tag) => {
+            match form.save(&tags, editing) {
+                Ok(id) => {
                     dialog.close();
-                    saved(tag.id);
+                    saved(id);
                 }
                 Err(error) => form.show_error(&error),
             }
@@ -106,7 +101,6 @@ impl Form {
     /// Lay out a labelled entry for the name and for each location's key, an explanation, a
     /// line for the reason a definition is refused, and the buttons.
     fn build(content: &gtk::Grid, editing: Option<&CustomTag>) -> Self {
-        let draft = editing.map_or_default(CustomTag::draft);
         let mut row = 0;
         let mut field = |label: &str, text: &str, placeholder: &str| {
             let label = gtk::Label::builder()
@@ -127,11 +121,14 @@ impl Form {
             row += 1;
             entry
         };
-        let name = field("_Name", &draft.name, "The column title");
+        let name = editing.map_or("", |tag| &tag.name);
+        let name = field("_Name", name, "The column title");
         let keys = Location::ALL.map(|location| {
             field(
                 &format!("_{}", location.title()),
-                &draft.locations[location as usize],
+                editing
+                    .and_then(|tag| tag.keys[location as usize].first())
+                    .map_or("", String::as_str),
                 example(location),
             )
         });
@@ -187,12 +184,8 @@ impl Form {
             #[weak(rename_to = message)]
             self.message,
             move |changed: Part| {
-                let about = match (reported.get(), changed) {
-                    // The keys are wrong together, so a change to any of them answers it.
-                    (Some(Part::Locations), Part::Location(_)) => true,
-                    (part, changed) => part == Some(changed),
-                };
-                if about {
+                // A reason that is about no single part goes with any change.
+                if reported.get().is_none_or(|part| part == changed) {
                     reported.set(None);
                     let entries: Vec<_> =
                         entries.iter().filter_map(glib::WeakRef::upgrade).collect();
@@ -214,7 +207,7 @@ impl Form {
                     if !filling.get() {
                         written.set(true);
                     }
-                    clear(Part::Location(location));
+                    clear(Part::Keys(location));
                 }
             ));
             self.name.connect_changed(glib::clone!(
@@ -234,11 +227,30 @@ impl Form {
         self.name.connect_changed(move |_| clear(Part::Name));
     }
 
-    fn draft(&self) -> Draft {
-        Draft {
-            name: self.name.text().into(),
-            locations: self.keys.each_ref().map(|key| key.text().into()),
+    /// Store the tag as the entries have it and return its identity.
+    fn save(&self, tags: &CustomTags, editing: Option<CustomId>) -> Result<CustomId, Refused> {
+        let mut custom = tags.current();
+        let id = match editing {
+            Some(id) => id,
+            None => tags.next_id()?,
+        };
+        let mut tag = custom.get(id).cloned().unwrap_or(CustomTag {
+            id,
+            name: String::new(),
+            keys: Default::default(),
+        });
+        self.name.text().trim().clone_into(&mut tag.name);
+        for (keys, entry) in tag.keys.iter_mut().zip(&self.keys) {
+            let text = entry.text();
+            let key = Some(text.trim()).filter(|key| !key.is_empty());
+            // The form has no place for the others, which stay with the one it shows.
+            if key != keys.first().map(String::as_str) {
+                *keys = key.map(str::to_owned).into_iter().collect();
+            }
         }
+        custom.insert(tag);
+        tags.store(&custom)?;
+        Ok(id)
     }
 
     /// Show why the definition was refused and move to the entry to correct. An earlier
@@ -250,17 +262,15 @@ impl Form {
             .collect();
         clear_error(&entries, &self.message);
         let (part, wrong) = match error {
-            Refused::Library(Error::InvalidCustomTag(invalid)) => {
+            Refused::Library(Error::InvalidTag(invalid)) => {
                 let wrong = match invalid.part {
                     Part::Name => &self.name,
-                    Part::Location(location) => &self.keys[location as usize],
-                    Part::Locations => &self.keys[0],
+                    Part::Keys(location) => &self.keys[location as usize],
                 };
                 (Some(invalid.part), Some(wrong))
             }
-            // Restoring the keys answers it, and no single entry is wrong.
-            Refused::PendingEdits(_) => (Some(Part::Locations), None),
-            Refused::Library(_) => (None, None),
+            // No single entry is wrong.
+            Refused::PendingEdits(_) | Refused::Library(_) => (None, None),
         };
         self.reported.set(part);
         let text = error.to_string();

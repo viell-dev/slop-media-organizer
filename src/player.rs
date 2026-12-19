@@ -447,10 +447,7 @@ mod tests {
     use rustix::fs::{CWD, Mode};
 
     use super::*;
-    use crate::{
-        library::Store,
-        tags::{self, Draft, Field},
-    };
+    use crate::tags::{self, Custom, CustomId, CustomTag, Field};
 
     const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -616,12 +613,11 @@ mod tests {
     #[test]
     fn the_stored_gain_is_used_in_every_kind_of_file() {
         let dir = tempfile::tempdir().unwrap();
-        let mut store = Store::open(&dir.path().join("library.sqlite3")).unwrap();
-        for name in ["TRACK_GAIN", "TRACK_PEAK", "ALBUM_GAIN", "ALBUM_PEAK"] {
-            let name = format!("REPLAYGAIN_{name}");
-            store.add_custom_tag(&Draft::named(&name)).unwrap();
-        }
-        let custom = store.custom_tags().unwrap();
+        let names = ["TRACK_GAIN", "TRACK_PEAK", "ALBUM_GAIN", "ALBUM_PEAK"];
+        let tags = (0..).map(CustomId).zip(names);
+        let custom: Custom = tags
+            .map(|(id, name)| CustomTag::named(id, &format!("REPLAYGAIN_{name}")))
+            .collect();
         let store = |path: &Path, values: &[&str]| {
             let values = values.iter().map(|value| vec![(*value).to_owned()]);
             let tags = custom.iter().map(|tag| Field::Custom(tag.id));

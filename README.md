@@ -519,6 +519,9 @@ leave the tag out of those files:
 | MP4 in M4A                        | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
 | RIFF INFO in WAV                  | Four letters or digits             | Empty at first                   |
 
+An ID3 key can also be the ID of a frame that holds plain text, such as `TMED` for the
+kind of medium a file was copied from.
+
 **Save** refuses a name another tag has, a key the format cannot store, and a key that
 already stores a standard tag or another custom tag. It says which part to correct and
 puts the focus there. A custom tag needs at least one key. Tab moves between the fields,

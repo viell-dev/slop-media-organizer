@@ -184,7 +184,7 @@ fn texts_follow_replaced_entries_targets_and_custom_tags() {
     assert!(!texts.filter(&query, &targets, &roots, &none)(&entry));
     let dir = tempdir().unwrap();
     let mut store = Store::open(&dir.path().join("library.sqlite3")).unwrap();
-    store.add_custom_tag(&Draft::named("MyTag")).unwrap();
+    super::definitions::define(&mut store, "MyTag");
     let custom = store.custom_tags().unwrap();
     assert!(
         !texts.filter(&query, &targets, &roots, &custom)(&entry),

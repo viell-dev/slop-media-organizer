@@ -6,7 +6,7 @@ use gtk::{gdk, prelude::*};
 use slop_media_organizer::{
     folder::Column,
     library::Query,
-    tags::{self, Custom, Draft, Field, Fields},
+    tags::{self, Custom, Field, Fields},
 };
 
 use super::{
@@ -153,7 +153,7 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
     assert_eq!(selected(library), ["c.flac"]);
 
     // Nor does anything else that leaves the search alone make it again.
-    let tag = library.custom_tags.add(&Draft::named("Occasion")).unwrap();
+    let tag = library.custom_tags.define("Occasion");
     let dialog = Dialog::open(library);
     dialog.choose("Audio");
     let by_track = "By track: all songs are about equally loud";
@@ -164,7 +164,7 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
     dialog.apply();
     dialog.check(later).set_active(false);
     dialog.finish();
-    library.custom_tags.remove(tag.id).unwrap();
+    library.custom_tags.remove(tag);
     assert_eq!(selected(library), ["c.flac"]);
 
     library.search.set_text("covers");
@@ -285,7 +285,7 @@ fn targets(library: &Library, music: &Path, home: &Path) {
 
     // A custom tag that is defined later is searched only if that was asked for.
     let define = |name: &str| {
-        library.custom_tags.add(&Draft::named(name)).unwrap();
+        library.custom_tags.define(name);
         library.search.set_text("");
         wait_for(|| library.summary.text() == "My Library · 5 files");
         library.search.set_text("jazz");
@@ -310,9 +310,9 @@ fn targets(library: &Library, music: &Path, home: &Path) {
     library.search.set_text("winter");
     refresh(library);
     wait_for(|| library.summary.text() == "My Library · 1 of 5 files found");
-    library.custom_tags.remove(season).unwrap();
+    library.custom_tags.remove(season);
     assert_eq!(library.summary.text(), "My Library · 0 of 5 files found");
-    library.custom_tags.add(&Draft::named("Season")).unwrap();
+    library.custom_tags.define("Season");
     assert_eq!(library.summary.text(), "My Library · 1 of 5 files found");
     library.search.set_text("jazz");
     wait_for(|| library.state.borrow().query == Query::new("jazz"));

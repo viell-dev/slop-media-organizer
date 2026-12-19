@@ -91,7 +91,7 @@ impl Layout {
 mod tests {
     use slop_media_organizer::{
         folder::{COLUMNS, Records},
-        tags::{Custom, CustomId, CustomTag, Draft},
+        tags::{Custom, CustomId, CustomTag},
     };
 
     use super::*;
@@ -106,14 +106,7 @@ mod tests {
 
     fn custom(ids: &[u32]) -> Custom {
         ids.iter()
-            .map(|&id| {
-                let draft = Draft::named(&format!("Tag {id}"));
-                CustomTag {
-                    id: CustomId(id),
-                    name: draft.name,
-                    locations: draft.locations.map(Some),
-                }
-            })
+            .map(|&id| CustomTag::named(CustomId(id), &format!("Tag {id}")))
             .collect()
     }
 

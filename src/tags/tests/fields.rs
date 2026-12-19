@@ -12,7 +12,7 @@ use lofty::{
 
 use super::{Native, Result, append_chunk, assert_extra, fixture, payload, read, seed};
 use crate::tags::{
-    Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, TagKind, open,
+    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, TagKind, open,
     save::Change,
 };
 
@@ -259,19 +259,9 @@ fn added_fields_check_their_values() -> Result<()> {
 }
 
 fn rating() -> Custom {
-    [CustomTag {
-        id: CustomId(4),
-        name: "My Rating".into(),
-        locations: [
-            Some("TXXX:My Rating".into()),
-            Some("MY RATING".into()),
-            Some("My Rating".into()),
-            Some("----:com.apple.iTunes:My Rating".into()),
-            Some("IRTG".into()),
-        ],
-    }]
-    .into_iter()
-    .collect()
+    let mut tag = CustomTag::named(CustomId(4), "My Rating");
+    tag.keys[Location::Riff as usize] = vec!["IRTG".into()];
+    [tag].into_iter().collect()
 }
 
 const RATING: Field = Field::Custom(CustomId(4));
@@ -279,7 +269,6 @@ const RATING: Field = Field::Custom(CustomId(4));
 #[test]
 fn custom_tags_round_trip_in_every_format() -> Result<()> {
     let custom = rating();
-    let definition = custom.get(CustomId(4)).unwrap();
     for ext in FORMATS {
         let (_dir, path) = fixture(ext)?;
         seed(&path)?;
@@ -304,7 +293,7 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
                 continue;
             }
         };
-        let key = definition.location(key).unwrap();
+        let key = custom.keys(RATING, key).next().unwrap();
         assert!(before.supports(RATING), "{ext}");
         assert!(!before.fields.contains_key(&RATING));
 
@@ -389,7 +378,7 @@ fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
 
     // A definition without a key for the format leaves its files alone.
     let mut partial = custom.get(CustomId(4)).unwrap().clone();
-    partial.locations[Location::Vorbis as usize] = None;
+    partial.keys[Location::Vorbis as usize].clear();
     let partial: Custom = [partial].into_iter().collect();
     let data = crate::tags::read(&flac, &partial)?;
     assert!(!data.supports(RATING) && !data.fields.contains_key(&RATING));
@@ -744,7 +733,7 @@ fn a_custom_tag_keeps_its_key_from_a_standard_field() -> Result<()> {
         Custom::from_iter([CustomTag {
             id: CustomId(1),
             name: "Own".into(),
-            locations: keys.map(|key| key.map(str::to_owned)),
+            keys: keys.map(|key| key.map(str::to_owned).into_iter().collect()),
         }])
     };
     let mp4 = "----:com.apple.iTunes:ReleaseDate";
@@ -851,5 +840,242 @@ fn m4a_sort_orders_without_a_type_are_text() -> Result<()> {
         assert!(!read(&path)?.fields.contains_key(&field));
         assert_refused(&path, field)?;
     }
+    Ok(())
+}
+
+/// These definitions and the keys of one field in one format.
+fn chosen(field: Field, location: Location, keys: &[&str]) -> Custom {
+    let mut custom = Custom::default();
+    let keys = keys.iter().map(|&key| key.to_owned()).collect();
+    custom.choose(field, location, Some(keys));
+    custom.checked(&Custom::default()).unwrap()
+}
+
+fn texts(values: &[&str]) -> Vec<String> {
+    values.iter().map(|&value| value.to_owned()).collect()
+}
+
+/// Save an edit the way the editor does and return what the file then holds.
+fn save_with(
+    path: &Path,
+    field: Field,
+    values: &[&str],
+    custom: &Custom,
+) -> std::result::Result<Metadata, Error> {
+    let data = crate::tags::read(path, custom)?;
+    Change::new(&data, Fields::from([(field, texts(values))])).save(path)
+}
+
+#[test]
+fn chosen_keys_are_read_in_order_and_all_written_in_every_format() -> Result<()> {
+    for (ext, field, location, keys) in [
+        (
+            "mp3",
+            Field::CatalogNumber,
+            Location::Id3,
+            ["TXXX:CATALOGNUMBER", "TXXX:LabelNo", "TMED"],
+        ),
+        (
+            "flac",
+            Field::CatalogNumber,
+            Location::Vorbis,
+            ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"],
+        ),
+        (
+            "wv",
+            Field::CatalogNumber,
+            Location::Ape,
+            ["CatalogNumber", "LabelNo", "Catalog Number"],
+        ),
+        (
+            "m4a",
+            Field::CatalogNumber,
+            Location::Mp4,
+            [
+                "----:com.apple.iTunes:CATALOGNUMBER",
+                "----:com.apple.iTunes:LABELNO",
+                "----:org.example:Number",
+            ],
+        ),
+        (
+            "wav",
+            Field::Title,
+            Location::Riff,
+            ["INAM", "ITTL", "ISBJ"],
+        ),
+    ] {
+        let custom = chosen(field, location, &keys);
+        let second = chosen(field, location, &keys[1..2]);
+        let (_dir, path) = fixture(ext)?;
+        let other = if ext == "wav" {
+            Field::Artist
+        } else {
+            Field::Title
+        };
+        save_with(&path, other, &["Other"], &custom)?;
+        let audio = payload(ext, &fs::read(&path)?).to_vec();
+
+        // Only the second key has a value, so that is the one shown.
+        save_with(&path, field, &["CN-041"], &second)?;
+        let data = crate::tags::read(&path, &custom)?;
+        assert_eq!(data.fields[&field], ["CN-041"], "{ext}");
+        assert!(!data.items.contains(keys[0]), "{ext}");
+        // An edit of something else leaves all of them alone.
+        let data = save_with(&path, other, &["Changed"], &custom)?;
+        assert!(!data.items.contains(keys[0]) && !data.items.contains(keys[2]));
+
+        let data = save_with(&path, field, &["CN-042"], &custom)?;
+        for key in keys {
+            assert_eq!(data.items.get(key), ["CN-042"], "{ext} {key}");
+        }
+        assert_eq!(data.fields[&field], ["CN-042"]);
+        assert_eq!(data.fields[&other], ["Changed"]);
+        assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
+
+        let data = save_with(&path, field, &[], &custom)?;
+        assert!(keys.iter().all(|key| !data.items.contains(key)), "{ext}");
+        assert_eq!(data.fields[&other], ["Changed"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_whole_list_of_the_first_key_with_a_value_is_shown() -> Result<()> {
+    let keys = ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"];
+    let custom = chosen(Field::CatalogNumber, Location::Vorbis, &keys);
+    let (_dir, path) = fixture("flac")?;
+    seed_comments(
+        &path,
+        &[
+            ("CATALOGNUMBER", ""),
+            ("LABELNO", "One"),
+            ("LabelNo", "Two"),
+            ("CATALOG NUMBER", "Three"),
+        ],
+    )?;
+    let data = crate::tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&Field::CatalogNumber], ["One", "Two"]);
+    let stored = tags::stored(data.tag, &data.items, Field::CatalogNumber, &custom);
+    let stored: Vec<_> = stored
+        .iter()
+        .map(|stored| (stored.key.as_str(), stored.values.len()))
+        .collect();
+    assert_eq!(
+        stored,
+        [("CATALOGNUMBER", 0), ("LABELNO", 2), ("CATALOG NUMBER", 1)]
+    );
+    Ok(())
+}
+
+#[test]
+fn only_chosen_keys_with_different_values_conflict() {
+    let names = ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"];
+    let custom = chosen(Field::CatalogNumber, Location::Vorbis, &names);
+    let conflicting = |items: &[(&str, &str)], custom: &Custom| {
+        let items = items.iter().copied().collect();
+        tags::conflict(TagKind::Vorbis, &items, Field::CatalogNumber, custom).is_some()
+    };
+    let one = [("LABELNO", "CN-041")];
+    let same = [("LABELNO", "CN-041"), ("CATALOG NUMBER", "CN-041")];
+    let blank = [("LABELNO", "CN-041"), ("CATALOG NUMBER", "")];
+    let other = [("LABELNO", "CN-041"), ("CATALOG NUMBER", "CN 41")];
+    for items in [&one[..], &same, &blank, &[]] {
+        assert!(!conflicting(items, &custom), "{items:?}");
+    }
+    assert!(conflicting(&other, &custom));
+
+    // The built-in mapping leaves a key with another value alone.
+    let built_in = Custom::default();
+    let items = [("LABEL", "Own"), ("PUBLISHER", "Other")];
+    let items = items.into_iter().collect();
+    let label = |custom: &Custom, values: &[&str]| {
+        let keys = tags::written(
+            TagKind::Vorbis,
+            &items,
+            Field::Label,
+            &texts(values),
+            custom,
+        );
+        keys.into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(label(&built_in, &["New"]), ["LABEL"]);
+    assert_eq!(label(&built_in, &[]), ["LABEL", "PUBLISHER"]);
+    assert!(tags::conflict(TagKind::Vorbis, &items, Field::Label, &built_in).is_none());
+    let all = ["LABEL", "PUBLISHER", "ORGANIZATION"];
+    let custom = chosen(Field::Label, Location::Vorbis, &all);
+    assert_eq!(label(&custom, &["New"]), all);
+    let conflict = tags::conflict(TagKind::Vorbis, &items, Field::Label, &custom).unwrap();
+    assert_eq!(conflict[1].values, ["Other"]);
+    assert_eq!(conflict[2].values, Vec::<String>::new());
+}
+
+/// A key decides how its value is stored, whichever field it belongs to. An edit has to fit all
+/// of them.
+#[test]
+fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
+    use super::{frame, seed_frames};
+
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_frames(&path, version, &[frame(*b"TXXX", 0, b"\0YEAR\x001999")])?;
+        let custom = chosen(Field::Date, Location::Id3, &["TDRC", "TXXX:YEAR"]);
+        let data = crate::tags::read(&path, &custom)?;
+        assert_eq!(data.fields[&Field::Date], ["1999"]);
+        assert!(!data.tag.multiple(Field::Date, &custom));
+        let refused = save_with(&path, Field::Date, &["May 1999"], &custom);
+        assert!(matches!(refused, Err(Error::InvalidValue { .. })));
+        let data = save_with(&path, Field::Date, &["2004-06-05"], &custom)?;
+        assert_eq!(data.items.get("TDRC"), ["2004-06-05"], "v2.{version}");
+        assert_eq!(data.items.get("TXXX:YEAR"), ["2004-06-05"]);
+
+        // Without the date frame, the text is free.
+        let text = chosen(Field::Date, Location::Id3, &["TXXX:YEAR"]);
+        assert!(
+            data.tag
+                .value_error(Field::Date, "May 1999", &text)
+                .is_none()
+        );
+        let data = save_with(&path, Field::Date, &["May 1999"], &text)?;
+        assert_eq!(data.fields[&Field::Date], ["May 1999"]);
+        assert_eq!(data.items.get("TDRC"), ["2004-06-05"]);
+
+        let custom = chosen(Field::Comment, Location::Id3, &["COMM", "TXXX:Note"]);
+        let data = save_with(&path, Field::Comment, &["Live"], &custom)?;
+        assert_eq!(data.items.get("COMM"), ["Live"]);
+        assert_eq!(data.items.get("TXXX:Note"), ["Live"]);
+        assert!(!data.tag.multiple(Field::Comment, &custom));
+    }
+
+    let (_dir, path) = fixture("m4a")?;
+    let tempo = ["tmpo", "----:com.apple.iTunes:Tempo"];
+    let custom = chosen(Field::Bpm, Location::Mp4, &tempo);
+    let refused = save_with(&path, Field::Bpm, &["128.5"], &custom);
+    assert!(matches!(refused, Err(Error::InvalidValue { .. })));
+    let data = save_with(&path, Field::Bpm, &["128"], &custom)?;
+    assert!(tempo.iter().all(|key| data.items.get(key) == ["128"]));
+    let custom = chosen(Field::Bpm, Location::Mp4, &tempo[1..]);
+    let data = save_with(&path, Field::Bpm, &["128.5"], &custom)?;
+    assert_eq!(data.items.get("tmpo"), ["128"]);
+    assert_eq!(data.fields[&Field::Bpm], ["128.5"]);
+    Ok(())
+}
+
+#[test]
+fn a_chosen_vorbis_number_can_hold_its_total() -> Result<()> {
+    let custom = chosen(
+        Field::TrackNumber,
+        Location::Vorbis,
+        &["TRACKNUMBER", "TRACK"],
+    );
+    let (_dir, path) = fixture("flac")?;
+    seed_comments(&path, &[("TRACK", "3/12")])?;
+    let data = crate::tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&Field::TrackNumber], ["3"]);
+    assert_eq!(data.fields[&Field::TrackTotal], ["12"]);
+    let data = save_with(&path, Field::TrackNumber, &["4"], &custom)?;
+    assert_eq!(data.items.get("TRACK"), ["4"]);
+    assert_eq!(data.items.get("TRACKNUMBER"), ["4"]);
+    assert_eq!(data.items.get("TRACKTOTAL"), ["12"]);
+    assert_eq!(data.fields[&Field::TrackTotal], ["12"]);
     Ok(())
 }

@@ -191,7 +191,8 @@ fn custom_tag_buttons(
         #[weak]
         list,
         move |id: CustomId| {
-            let field = super::column_menu::custom_field(&canvas.imp().grid().borrow(), id);
+            let field =
+                super::column_menu::tag_field(&canvas.imp().grid().borrow(), Field::Custom(id));
             fill(&canvas, &list, field);
         }
     );
@@ -275,7 +276,9 @@ fn remove_selected(
         if confirm.choose_future(Some(&dialog)).await != Ok(1) {
             return;
         }
-        if let Err(error) = tags.remove(tag.id) {
+        let mut custom = tags.current();
+        custom.remove(tag.id);
+        if let Err(error) = tags.store(&custom) {
             gtk::AlertDialog::builder()
                 .modal(true)
                 .message("Could not remove the custom tag")

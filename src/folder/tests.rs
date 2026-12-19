@@ -663,7 +663,13 @@ fn the_form_lists_the_usual_tags_and_added_ones_while_their_columns_show() {
     let custom: Custom = [crate::tags::CustomTag {
         id: crate::tags::CustomId(2),
         name: "Occasion".into(),
-        locations: [None, Some("OCCASION".into()), None, None, None],
+        keys: [
+            Vec::new(),
+            vec!["OCCASION".into()],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ],
     }]
     .into_iter()
     .collect();

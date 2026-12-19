@@ -1,8 +1,8 @@
-//! Tags the user defines: a name, and where each tag format stores the value.
+//! What the user decided about tags: tags of their own, and the native keys of any tag.
 
-use std::{fmt, sync::Arc};
+use std::{collections::BTreeMap, fmt, sync::Arc};
 
-use super::native;
+use super::{Field, native};
 
 /// Stable identity of a custom tag.
 ///
@@ -11,20 +11,28 @@ use super::native;
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CustomId(pub u32);
 
-/// A tag format in which a custom tag can be stored.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A tag format in which the keys of a tag can be chosen.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Location {
-    /// A `TXXX` frame of an ID3 tag, written as `TXXX:` and the frame's description.
+    /// A frame of an ID3 tag: its ID, or `TXXX:` and the description of a user text frame.
     Id3,
     /// A Vorbis comment field in FLAC, Ogg Vorbis or Opus.
     Vorbis,
     /// An APE item.
     Ape,
-    /// A freeform MP4 atom, written as `----:`, its namespace, a colon and its name.
+    /// An MP4 atom, written as its four characters, or as `----:`, its namespace, a colon and
+    /// its name.
     Mp4,
     /// A RIFF INFO chunk ID.
     Riff,
 }
+
+/// ID3 text frames that hold something other than plain text, or that are stored together with
+/// others.
+const SPECIAL_FRAMES: [&str; 16] = [
+    "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TMCL", "TDRC", "TDOR", "TDRL", "TDEN", "TDTG", "TYER",
+    "TDAT", "TIME", "TRDA", "TORY",
+];
 
 impl Location {
     /// Every location, in the order a definition lists them.
@@ -42,7 +50,27 @@ impl Location {
         }
     }
 
-    /// The location a new tag with this name gets, empty where none is filled in.
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Id3 => "id3",
+            Self::Vorbis => "vorbis",
+            Self::Ape => "ape",
+            Self::Mp4 => "mp4",
+            Self::Riff => "riff",
+        }
+    }
+
+    /// The location with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|location| location.code() == code)
+    }
+
+    /// The key a new tag with this name gets, empty where none is filled in.
     #[must_use]
     pub fn default_for(self, name: &str) -> String {
         let name = name.trim();
@@ -58,24 +86,11 @@ impl Location {
         }
     }
 
-    /// Check a location as typed and return it as stored, or say which rule it breaks.
+    /// Check a key as typed and return it as stored, or say which rule it breaks.
     fn normalize(self, text: &str) -> Result<String, &'static str> {
         let control = |text: &str| text.chars().any(char::is_control);
         match self {
-            Self::Id3 => {
-                let description = text
-                    .get(..5)
-                    .filter(|prefix| prefix.eq_ignore_ascii_case("TXXX:"))
-                    .map(|_| &text[5..])
-                    .ok_or("Start with TXXX: and follow it with the frame's description.")?;
-                if description.is_empty() {
-                    return Err("Enter the frame's description after TXXX:");
-                }
-                if control(description) {
-                    return Err("The description cannot contain control characters.");
-                }
-                Ok(format!("TXXX:{description}"))
-            }
+            Self::Id3 => normalize_id3(text),
             Self::Vorbis => {
                 if !text.chars().all(|c| matches!(c, ' '..='}') && c != '=') {
                     return Err(
@@ -126,6 +141,33 @@ impl Location {
     }
 }
 
+fn normalize_id3(text: &str) -> Result<String, &'static str> {
+    let description = text
+        .get(..5)
+        .filter(|prefix| prefix.eq_ignore_ascii_case("TXXX:"))
+        .map(|_| &text[5..]);
+    if let Some(description) = description {
+        if description.is_empty() {
+            return Err("Enter the frame's description after TXXX:");
+        }
+        if description.chars().any(char::is_control) {
+            return Err("The description cannot contain control characters.");
+        }
+        return Ok(format!("TXXX:{description}"));
+    }
+    let frame = text.to_ascii_uppercase();
+    let text_frame = frame.len() == 4
+        && frame.starts_with('T')
+        && frame.chars().all(|c| c.is_ascii_alphanumeric());
+    if !text_frame {
+        return Err("Use TXXX: and a description, or the ID of a text frame, such as TMED.");
+    }
+    if SPECIAL_FRAMES.contains(&frame.as_str()) {
+        return Err("This frame does not hold plain text. Use TXXX: and a description.");
+    }
+    Ok(frame)
+}
+
 /// A tag defined by the user.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CustomTag {
@@ -133,114 +175,403 @@ pub struct CustomTag {
     pub id: CustomId,
     /// The column title.
     pub name: String,
-    /// The native key in each format, by [`Location`] order. `None` leaves the tag out of the
-    /// format.
-    pub locations: [Option<String>; 5],
+    /// The native keys in each format, by [`Location`] order, in the order they are tried. A
+    /// format without any does not store the tag.
+    pub keys: [Vec<String>; 5],
 }
 
 impl CustomTag {
-    /// The native key that stores the tag in a format, if any.
+    /// A new definition with the usual keys for a name, as typed. They still need a
+    /// [check](Custom::check_key).
     #[must_use]
-    pub fn location(&self, location: Location) -> Option<&str> {
-        self.locations[location as usize].as_deref()
-    }
-
-    /// The definition as text to edit.
-    #[must_use]
-    pub fn draft(&self) -> Draft {
-        Draft {
-            name: self.name.clone(),
-            locations: self.locations.clone().map(Option::unwrap_or_default),
+    pub fn named(id: CustomId, name: &str) -> Self {
+        let keys = Location::ALL.map(|location| {
+            let key = location.default_for(name);
+            if key.is_empty() {
+                Vec::new()
+            } else {
+                vec![key]
+            }
+        });
+        Self {
+            id,
+            name: name.trim().to_owned(),
+            keys,
         }
     }
 }
 
-/// The custom tags, in the order they were created.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Definitions {
+    /// In the order of their identities, which is the order they were created in.
+    tags: Vec<CustomTag>,
+    /// The keys chosen for standard fields. The others have their built-in ones.
+    chosen: BTreeMap<(Field, Location), Vec<String>>,
+}
+
+/// The user's definitions: custom tags, in the order they were created, and the native keys
+/// chosen for standard fields.
+///
+/// A tag with chosen keys in a format reads the first one with a value, and an edit writes all of
+/// them. Every custom tag is stored that way. A standard field without chosen keys follows the
+/// built-in mapping.
 ///
 /// Cloning shares the definitions, so every file's metadata can carry the set it was read with.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Custom(Arc<[CustomTag]>);
+pub struct Custom(Arc<Definitions>);
 
 impl Custom {
-    /// The definitions in order.
+    /// The custom tags in order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &CustomTag> {
-        self.0.iter()
+        self.0.tags.iter()
     }
 
-    /// The number of definitions.
+    /// The number of custom tags.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.0.tags.len()
     }
 
-    /// Whether there are no definitions.
+    /// Whether there are no custom tags.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.0.tags.is_empty()
     }
 
-    /// The definition with this identity.
+    /// The custom tag with this identity.
     #[must_use]
     pub fn get(&self, id: CustomId) -> Option<&CustomTag> {
-        self.0.iter().find(|tag| tag.id == id)
+        self.0.tags.iter().find(|tag| tag.id == id)
     }
 
-    /// The definition at a position in creation order.
+    /// The custom tag at a position in creation order.
     #[must_use]
     pub fn at(&self, position: usize) -> Option<&CustomTag> {
-        self.0.get(position)
+        self.0.tags.get(position)
     }
 
-    /// The tags whose native keys differ in `later`, which has them too. What was read or
-    /// edited under such a tag's keys here does not belong to its keys there.
-    pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = CustomId> + 'a {
-        self.iter()
-            .filter(|tag| {
-                later
-                    .get(tag.id)
-                    .is_some_and(|now| now.locations != tag.locations)
-            })
-            .map(|tag| tag.id)
-    }
-
-    /// The position of a definition in creation order.
+    /// The position of a custom tag in creation order.
     #[must_use]
     pub fn position(&self, id: CustomId) -> Option<usize> {
-        self.0.iter().position(|tag| tag.id == id)
+        self.0.tags.iter().position(|tag| tag.id == id)
+    }
+
+    /// The name of a field, empty for a custom tag that is not defined.
+    #[must_use]
+    pub fn name(&self, field: Field) -> &str {
+        match field {
+            Field::Custom(id) => self.get(id).map_or("", |tag| tag.name.as_str()),
+            _ => field.title(),
+        }
+    }
+
+    /// The keys chosen for standard fields.
+    pub fn chosen_keys(&self) -> impl Iterator<Item = (Field, Location, &[String])> {
+        let chosen = self.0.chosen.iter();
+        chosen.map(|(&(field, location), keys)| (field, location, keys.as_slice()))
+    }
+
+    /// The keys chosen for a field in a format, or `None` where it has the built-in ones. A
+    /// custom tag has no others, and none at all in a format that does not store it.
+    #[must_use]
+    pub fn chosen(&self, field: Field, location: Location) -> Option<&[String]> {
+        match field {
+            Field::Custom(id) => Some(
+                self.get(id)
+                    .map_or(&[], |tag| &tag.keys[location as usize][..]),
+            ),
+            _ => self.0.chosen.get(&(field, location)).map(Vec::as_slice),
+        }
+    }
+
+    /// The keys of a field in a format, chosen or built in, in the order they are tried.
+    pub fn keys(&self, field: Field, location: Location) -> impl Iterator<Item = &str> {
+        native::keys(field, Some(location), self)
+    }
+
+    /// Add a custom tag, or replace the one with its identity.
+    pub fn insert(&mut self, tag: CustomTag) {
+        let tags = &mut Arc::make_mut(&mut self.0).tags;
+        match tags.binary_search_by_key(&tag.id, |tag| tag.id) {
+            Ok(position) => tags[position] = tag,
+            Err(position) => tags.insert(position, tag),
+        }
+    }
+
+    /// Forget a custom tag. Files keep the values stored in them.
+    pub fn remove(&mut self, id: CustomId) {
+        Arc::make_mut(&mut self.0).tags.retain(|tag| tag.id != id);
+    }
+
+    /// Store a field under these keys in a format, or with `None` under the built-in ones. A
+    /// custom tag has no built-in ones, so the format no longer stores it then.
+    pub fn choose(&mut self, field: Field, location: Location, keys: Option<Vec<String>>) {
+        let definitions = Arc::make_mut(&mut self.0);
+        if let Field::Custom(id) = field {
+            if let Some(tag) = definitions.tags.iter_mut().find(|tag| tag.id == id) {
+                tag.keys[location as usize] = keys.unwrap_or_default();
+            }
+        } else if let Some(keys) = keys {
+            definitions.chosen.insert((field, location), keys);
+        } else {
+            definitions.chosen.remove(&(field, location));
+        }
+    }
+
+    /// Every key that was chosen, with what it stores.
+    fn claims(&self) -> impl Iterator<Item = (Field, Location, &str)> {
+        let custom = self.iter().flat_map(|tag| {
+            Location::ALL.into_iter().flat_map(move |location| {
+                let keys = tag.keys[location as usize].iter();
+                keys.map(move |key| (Field::Custom(tag.id), location, key.as_str()))
+            })
+        });
+        let standard = self.chosen_keys().flat_map(|(field, location, keys)| {
+            keys.iter().map(move |key| (field, location, key.as_str()))
+        });
+        custom.chain(standard)
+    }
+
+    /// Whether some tag was given this key, so that no built-in mapping reads it.
+    pub(super) fn claimed(&self, location: Location, key: &str) -> bool {
+        self.claims().any(|(_, claimed, taken)| {
+            claimed == location && native::same_key(location, taken, key)
+        })
+    }
+
+    /// The field other than `field` that has a key, compared without regard to ASCII case as
+    /// most readers do. A built-in key counts until other keys are chosen for its field.
+    fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
+        let custom = self.iter().map(|tag| Field::Custom(tag.id));
+        custom.chain(Field::ALL).find(|&other| {
+            let same = |taken: &str| taken.eq_ignore_ascii_case(key);
+            other != field
+                && match self.chosen(other, location) {
+                    Some(keys) => keys.iter().any(|taken| same(taken)),
+                    None => native::built_in(other, location).any(same),
+                }
+        })
+    }
+
+    /// Check a name typed for a custom tag and return it as stored.
+    ///
+    /// # Errors
+    /// Returns why the name cannot be used, as a sentence.
+    pub fn check_name(&self, id: CustomId, text: &str) -> Result<String, String> {
+        let name = text.trim();
+        if name.is_empty() {
+            return Err("Enter a name.".into());
+        }
+        if name.chars().any(char::is_control) {
+            return Err("The name cannot contain control characters.".into());
+        }
+        let same = |other: &str| other.to_lowercase() == name.to_lowercase();
+        if Field::ALL.iter().any(|field| same(field.title()))
+            || self.iter().any(|tag| tag.id != id && same(&tag.name))
+        {
+            return Err(format!("Another tag is already named {name}."));
+        }
+        Ok(name.to_owned())
+    }
+
+    /// Check a key typed for a field against the format's rules and the keys of the other tags,
+    /// and return it as stored.
+    ///
+    /// # Errors
+    /// Returns why the key cannot be used, as a sentence.
+    pub fn check_key(
+        &self,
+        field: Field,
+        location: Location,
+        text: &str,
+    ) -> Result<String, String> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("Enter a field.".into());
+        }
+        if let Some(reason) = native::combined(field, location) {
+            return Err(reason.into());
+        }
+        // The field's own frame or atom need not be one that another tag could use.
+        let own = native::built_in(field, location).find(|own| own.eq_ignore_ascii_case(text));
+        let key = match own {
+            Some(own) => own.to_owned(),
+            None => location.normalize(text)?,
+        };
+        match self.other_owner(field, location, &key) {
+            Some(Field::Custom(id)) => Err(format!(
+                "{key} already stores the custom tag {}.",
+                self.name(Field::Custom(id))
+            )),
+            Some(other) => Err(format!("{key} already stores {}.", other.title())),
+            None => Ok(key),
+        }
+    }
+
+    /// Check what differs from `before` and return the definitions as they are stored. What was
+    /// accepted once does not stand in the way of another change.
+    ///
+    /// # Errors
+    /// Returns the first part that has to change.
+    pub fn checked(&self, before: &Self) -> Result<Self, Invalid> {
+        let mut checked = self.clone();
+        let custom = self.iter().map(|tag| Field::Custom(tag.id));
+        for field in Field::ALL.into_iter().chain(custom) {
+            let invalid = |part, reason| Invalid {
+                tag: self.name(field).to_owned(),
+                part,
+                reason,
+            };
+            if let Field::Custom(id) = field
+                && let Some(tag) = self.get(id)
+                && before.get(id) != Some(tag)
+            {
+                let mut tag = tag.clone();
+                if before.get(id).is_none_or(|old| old.name != tag.name) {
+                    let name = self.check_name(id, &tag.name);
+                    tag.name = name.map_err(|reason| invalid(Part::Name, reason))?;
+                }
+                if tag.keys.iter().all(Vec::is_empty) {
+                    let reason = "Add at least one field to store the tag in.".to_owned();
+                    return Err(invalid(Part::Keys(Location::Id3), reason));
+                }
+                checked.insert(tag);
+            }
+            for location in Location::ALL {
+                let old = before.chosen(field, location);
+                if self.chosen(field, location) != old {
+                    let keys = self.check_keys(field, location, old.unwrap_or_default());
+                    let keys = keys.map_err(|reason| invalid(Part::Keys(location), reason))?;
+                    checked.choose(field, location, keys);
+                }
+            }
+        }
+        Ok(checked)
+    }
+
+    /// Check the keys of a field in a format and return the chosen ones as they are stored. Any of
+    /// the `old` ones can stay.
+    fn check_keys(
+        &self,
+        field: Field,
+        location: Location,
+        old: &[String],
+    ) -> Result<Option<Vec<String>>, String> {
+        let Some(keys) = self.chosen(field, location) else {
+            // The other built-in keys give way to a tag that was given one. The first does not.
+            if native::combined(field, location).is_none()
+                && let Some(own) = native::built_in(field, location).next()
+            {
+                self.check_key(field, location, own)?;
+            }
+            return Ok(None);
+        };
+        if keys.is_empty() && !matches!(field, Field::Custom(_)) {
+            return Err("Add at least one field, or use the built-in ones.".into());
+        }
+        let mut checked: Vec<String> = Vec::new();
+        for key in keys {
+            let key = if old.contains(key) {
+                key.clone()
+            } else {
+                self.check_key(field, location, key)?
+            };
+            if checked
+                .iter()
+                .any(|earlier| native::same_key(location, earlier, &key))
+            {
+                return Err(format!("{key} is listed twice."));
+            }
+            checked.push(key);
+        }
+        Ok(Some(checked))
+    }
+
+    /// The tags stored differently in `later`, which has them too. What was read or edited
+    /// under such a tag's keys here does not belong to its keys there.
+    pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = Field> + 'a {
+        let custom = self.iter().map(|tag| tag.id);
+        let custom = custom.filter(|id| later.get(*id).is_some());
+        let fields = Field::ALL.into_iter().chain(custom.map(Field::Custom));
+        fields.filter(|&field| {
+            Location::ALL.into_iter().any(|location| {
+                // A choice of the built-in keys still changes which of them an edit writes.
+                self.chosen(field, location) != later.chosen(field, location)
+                    || !self.keys(field, location).eq(later.keys(field, location))
+            })
+        })
+    }
+
+    /// These definitions with every key left to one tag, for an index that another build may
+    /// have changed.
+    ///
+    /// A key that was free when it was chosen can be a standard field's own in a later build.
+    /// That field shows its values, and two fields of one key could not be saved. An earlier
+    /// build, which does not know the keys chosen for standard fields, may have given one of them
+    /// to a custom tag, and that is the later choice.
+    #[must_use]
+    pub fn settled(mut self) -> Self {
+        let mut taken: Vec<(Location, String)> = Vec::new();
+        let custom = self.iter().map(|tag| Field::Custom(tag.id));
+        let custom = custom.flat_map(|tag| Location::ALL.map(|location| (tag, location)));
+        let claims: Vec<_> = custom.chain(self.0.chosen.keys().copied()).collect();
+        for (field, location) in claims {
+            let keys = self.chosen(field, location).unwrap_or_default();
+            let mut kept: Vec<String> = Vec::new();
+            for key in keys {
+                let mut others = taken.iter().filter(|(other, _)| *other == location);
+                let free = !others.any(|(_, other)| other.eq_ignore_ascii_case(key))
+                    && !self.is_standard(location, key, field)
+                    && !kept
+                        .iter()
+                        .any(|kept| native::same_key(location, kept, key));
+                if free {
+                    kept.push(key.clone());
+                }
+            }
+            taken.extend(kept.iter().map(|key| (location, key.clone())));
+            self.choose(field, location, (!kept.is_empty()).then_some(kept));
+        }
+        self
+    }
+
+    /// Whether a standard field other than `field` has exactly this key for its own, and reads it
+    /// first as no other keys were chosen.
+    fn is_standard(&self, location: Location, key: &str, field: Field) -> bool {
+        Field::ALL.into_iter().any(|other| {
+            other != field
+                && !self.0.chosen.contains_key(&(other, location))
+                && native::built_in(other, location)
+                    .next()
+                    .is_some_and(|own| native::same_key(location, own, key))
+        })
     }
 }
 
 impl FromIterator<CustomTag> for Custom {
     fn from_iter<T: IntoIterator<Item = CustomTag>>(tags: T) -> Self {
-        let mut tags: Vec<_> = tags.into_iter().collect();
-        tags.sort_by_key(|tag| tag.id);
-        Self(tags.into())
+        let mut custom = Self::default();
+        for tag in tags {
+            custom.insert(tag);
+        }
+        custom
     }
 }
 
-/// A definition as typed. An empty location leaves the tag out of that format.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Draft {
-    /// The column title.
-    pub name: String,
-    /// The location text by [`Location`] order.
-    pub locations: [String; 5],
-}
-
-/// What a rejected definition has to change.
+/// The part of a rejected definition that has to change.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Part {
     /// The name.
     Name,
-    /// One format's location.
-    Location(Location),
-    /// The locations together.
-    Locations,
+    /// The keys in one format.
+    Keys(Location),
 }
 
 /// Why a definition was rejected.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Invalid {
+    /// The name of the tag.
+    pub tag: String,
     /// The part to correct.
     pub part: Part,
     /// What is wrong with it, as a sentence.
@@ -250,276 +581,15 @@ pub struct Invalid {
 impl fmt::Display for Invalid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.part {
-            Part::Name => write!(f, "Name: {}", self.reason),
-            Part::Location(location) => write!(f, "{}: {}", location.title(), self.reason),
-            Part::Locations => f.write_str(&self.reason),
+            Part::Name => f.write_str(&self.reason),
+            Part::Keys(location) => {
+                write!(f, "{}, {}: {}", self.tag, location.title(), self.reason)
+            }
         }
     }
 }
 
 impl std::error::Error for Invalid {}
 
-impl Draft {
-    /// A new definition with the usual locations for a name.
-    #[must_use]
-    pub fn named(name: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            locations: Location::ALL.map(|location| location.default_for(name)),
-        }
-    }
-
-    /// Check the definition against each format's rules, the standard fields and the other
-    /// custom tags, and return its name and locations as they are stored.
-    ///
-    /// `editing` is the tag this definition replaces, which it does not conflict with.
-    ///
-    /// # Errors
-    /// Returns the first part that has to change.
-    pub fn check(
-        &self,
-        custom: &Custom,
-        editing: Option<CustomId>,
-    ) -> Result<(String, [Option<String>; 5]), Invalid> {
-        let invalid = |part, reason: String| Invalid { part, reason };
-        let name = self.name.trim();
-        if name.is_empty() {
-            return Err(invalid(Part::Name, "Enter a name.".into()));
-        }
-        if name.chars().any(char::is_control) {
-            return Err(invalid(
-                Part::Name,
-                "The name cannot contain control characters.".into(),
-            ));
-        }
-        let others = || custom.iter().filter(|tag| Some(tag.id) != editing);
-        let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
-        if super::Field::ALL
-            .iter()
-            .any(|field| same(field.title(), name))
-            || others().any(|tag| same(&tag.name, name))
-        {
-            return Err(invalid(
-                Part::Name,
-                format!("Another tag is already named {name}."),
-            ));
-        }
-
-        let mut locations = [const { None }; 5];
-        for location in Location::ALL {
-            let text = self.locations[location as usize].trim();
-            if text.is_empty() {
-                continue;
-            }
-            let part = Part::Location(location);
-            let key = location
-                .normalize(text)
-                .map_err(|reason| invalid(part, reason.into()))?;
-            let owner = native::standard_claim(location, &key)
-                .map(|field| field.title().to_owned())
-                .or_else(|| {
-                    others()
-                        .find(|tag| {
-                            tag.location(location)
-                                .is_some_and(|taken| taken.eq_ignore_ascii_case(&key))
-                        })
-                        .map(|tag| format!("the custom tag {}", tag.name))
-                });
-            if let Some(owner) = owner {
-                return Err(invalid(part, format!("{key} already stores {owner}.")));
-            }
-            locations[location as usize] = Some(key);
-        }
-        if locations.iter().all(Option::is_none) {
-            return Err(invalid(
-                Part::Locations,
-                "Enter at least one location to store the tag in.".into(),
-            ));
-        }
-        Ok((name.to_owned(), locations))
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tag(id: u32, name: &str) -> CustomTag {
-        let (name, locations) = Draft::named(name).check(&Custom::default(), None).unwrap();
-        CustomTag {
-            id: CustomId(id),
-            name,
-            locations,
-        }
-    }
-
-    fn rejected(draft: &Draft, custom: &Custom) -> (Part, String) {
-        let error = draft.check(custom, None).unwrap_err();
-        (error.part, error.reason)
-    }
-
-    #[test]
-    fn a_name_fills_in_the_usual_locations() {
-        let draft = Draft::named(" Rating source ");
-        assert_eq!(
-            draft.locations,
-            [
-                "TXXX:Rating source",
-                "RATING SOURCE",
-                "Rating source",
-                "----:com.apple.iTunes:Rating source",
-                "",
-            ]
-        );
-        let (name, locations) = draft.check(&Custom::default(), None).unwrap();
-        assert_eq!(name, "Rating source");
-        assert_eq!(
-            locations[Location::Vorbis as usize].as_deref(),
-            Some("RATING SOURCE")
-        );
-        assert_eq!(locations[Location::Riff as usize], None);
-        assert_eq!(Draft::named("  ").locations, [""; 5]);
-    }
-
-    #[test]
-    fn locations_are_normalized_and_can_be_cleared() {
-        let mut draft = Draft::named("Shelf");
-        draft.locations = [
-            "txxx:Shelf mark".into(),
-            "shelf".into(),
-            String::new(),
-            " ".into(),
-            "ishf".into(),
-        ];
-        let (_, locations) = draft.check(&Custom::default(), None).unwrap();
-        assert_eq!(
-            locations,
-            [
-                Some("TXXX:Shelf mark".into()),
-                Some("SHELF".into()),
-                None,
-                None,
-                Some("ISHF".into()),
-            ]
-        );
-    }
-
-    #[test]
-    fn each_format_rejects_keys_it_cannot_store() {
-        let custom = Custom::default();
-        for (location, text) in [
-            (Location::Id3, "TKEY"),
-            (Location::Id3, "TXXX:"),
-            (Location::Id3, "TXXX:a\u{1}"),
-            (Location::Vorbis, "A=B"),
-            (Location::Vorbis, "A~B"),
-            (Location::Vorbis, "Catégorie"),
-            (Location::Vorbis, "metadata_block_picture"),
-            (Location::Ape, "A"),
-            (Location::Ape, "Tag"),
-            (Location::Ape, "Catégorie"),
-            (Location::Mp4, "MOOD"),
-            (Location::Mp4, "----:com.apple.iTunes"),
-            (Location::Mp4, "----::NAME"),
-            (Location::Mp4, "----:com.apple.iTunes:"),
-            (Location::Riff, "ISUBJ"),
-            (Location::Riff, "I-BJ"),
-        ] {
-            let mut draft = Draft {
-                name: "Example".into(),
-                ..Draft::default()
-            };
-            draft.locations[location as usize] = text.into();
-            assert_eq!(
-                rejected(&draft, &custom).0,
-                Part::Location(location),
-                "{text}"
-            );
-        }
-    }
-
-    #[test]
-    fn names_and_locations_cannot_be_taken_twice() {
-        let custom: Custom = [tag(1, "Shelf")].into_iter().collect();
-        assert_eq!(rejected(&Draft::named("shelf"), &custom).0, Part::Name);
-        assert_eq!(
-            rejected(&Draft::named("Album Artist"), &custom).0,
-            Part::Name
-        );
-        assert_eq!(rejected(&Draft::named(" "), &custom).0, Part::Name);
-
-        // A different name still cannot claim another tag's or a standard field's storage.
-        let mut draft = Draft::named("Rack");
-        draft.locations[Location::Ape as usize] = "SHELF".into();
-        assert_eq!(
-            rejected(&draft, &custom),
-            (
-                Part::Location(Location::Ape),
-                "SHELF already stores the custom tag Shelf.".into()
-            )
-        );
-        for (location, text, owner) in [
-            (Location::Id3, "TXXX:barcode", "Barcode"),
-            (Location::Vorbis, "totaltracks", "Total tracks"),
-            (Location::Vorbis, "Mood", "Mood"),
-            (Location::Vorbis, "publisher", "Label"),
-            (Location::Id3, "TXXX:ReleaseDate", "Release date"),
-            (Location::Ape, "album artist", "Album artist"),
-            (Location::Mp4, "----:com.apple.iTunes:INITIALKEY", "Key"),
-            (Location::Riff, "icop", "Copyright"),
-        ] {
-            let mut draft = Draft::named("Rack");
-            draft.locations[location as usize] = text.into();
-            let (part, reason) = rejected(&draft, &custom);
-            assert_eq!(part, Part::Location(location));
-            assert!(
-                reason.ends_with(&format!("already stores {owner}.")),
-                "{reason}"
-            );
-        }
-
-        let mut draft = Draft::named("Rack");
-        draft.locations = Default::default();
-        assert_eq!(rejected(&draft, &custom).0, Part::Locations);
-    }
-
-    #[test]
-    fn an_edited_tag_keeps_its_own_name_and_locations() {
-        let custom: Custom = [tag(1, "Shelf"), tag(2, "Rack")].into_iter().collect();
-        let draft = custom.get(CustomId(1)).unwrap().draft();
-        assert!(draft.check(&custom, Some(CustomId(1))).is_ok());
-        assert_eq!(
-            draft.check(&custom, Some(CustomId(2))).unwrap_err().part,
-            Part::Name
-        );
-        assert_eq!(custom.position(CustomId(2)), Some(1));
-        assert_eq!(custom.at(0).unwrap().name, "Shelf");
-    }
-
-    #[test]
-    fn only_a_changed_or_cleared_key_rekeys_a_tag() {
-        let before: Custom = [
-            tag(1, "Shelf"),
-            tag(2, "Rack"),
-            tag(3, "Box"),
-            tag(4, "Bin"),
-        ]
-        .into_iter()
-        .collect();
-        let mut renamed = tag(1, "Shelf");
-        renamed.name = "Ledge".into();
-        let mut changed = tag(2, "Rack");
-        changed.locations[Location::Vorbis as usize] = Some("OTHER".into());
-        let mut cleared = tag(3, "Box");
-        cleared.locations[Location::Mp4 as usize] = None;
-        // The fourth tag is removed and a fifth added.
-        let after: Custom = [renamed, changed, cleared, tag(5, "Bin")]
-            .into_iter()
-            .collect();
-        assert_eq!(
-            before.rekeyed(&after).collect::<Vec<_>>(),
-            [CustomId(2), CustomId(3)]
-        );
-        assert_eq!(before.rekeyed(&before).count(), 0);
-    }
-}
+mod tests;

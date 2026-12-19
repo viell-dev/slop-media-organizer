@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A custom tag can be stored in an ID3 frame that holds plain text, such as `TMED` for the
+  kind of medium, besides a `TXXX` frame.
+
 ## [0.1.0-alpha.8] - 2026-12-19
 
 This build has the first **Settings**: for the navigation pane, for what the search looks

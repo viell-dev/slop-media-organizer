@@ -1,4 +1,5 @@
-//! The custom tags as every grid of the application sees them.
+//! The definitions of tags as every grid of the application sees them: the custom tags, and the
+//! native keys chosen for any tag.
 //!
 //! The library database holds the definitions. The index thread reads them when it opens the
 //! database, and changes are written here on GTK's thread through a connection of their own, so
@@ -16,16 +17,16 @@ use std::{
 
 use slop_media_organizer::{
     library::{Error, Store},
-    tags::{Custom, CustomId, CustomTag, Draft},
+    tags::{Custom, CustomId, Field},
 };
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
-type Editor = Box<dyn Fn(CustomId) -> Option<bool>>;
+type Editor = Box<dyn Fn(Field) -> Option<bool>>;
 
-/// Why a custom tag was not stored.
+/// Why definitions were not stored.
 #[derive(Debug)]
 pub(super) enum Refused {
-    /// The library refused the definition or could not store it.
+    /// The library refused a definition or could not store it.
     Library(Error),
     /// The named tag has unsaved edits, which were made for the keys it has now.
     PendingEdits(String),
@@ -37,8 +38,8 @@ impl fmt::Display for Refused {
             Self::Library(error) => error.fmt(f),
             Self::PendingEdits(name) => write!(
                 f,
-                "{name} has unsaved edits, which were made for its current keys. Save or \
-                 discard them in the tag editor before changing a key."
+                "{name} has unsaved edits, which were made for its current fields. Save or \
+                 discard them in the tag editor before changing the fields."
             ),
         }
     }
@@ -86,7 +87,7 @@ impl CustomTags {
 
     /// Ask `pending` whether its grid holds unsaved edits in a tag before the tag's keys
     /// change, until it returns `None`.
-    pub(super) fn guard_edits(&self, pending: impl Fn(CustomId) -> Option<bool> + 'static) {
+    pub(super) fn guard_edits(&self, pending: impl Fn(Field) -> Option<bool> + 'static) {
         self.editors.borrow_mut().push(Box::new(pending));
     }
 
@@ -108,42 +109,43 @@ impl CustomTags {
         self.notifying.set(false);
     }
 
-    /// Define a tag. The grids have its column when this returns.
-    pub(super) fn add(&self, draft: &Draft) -> Result<CustomTag, Error> {
-        self.change(|store| store.add_custom_tag(draft))
+    /// The identity for a new tag.
+    pub(super) fn next_id(&self) -> Result<CustomId, Error> {
+        self.with_store(|store| store.next_custom_id())
     }
 
-    /// Change a tag's name and locations.
+    /// Keep these definitions in place of the current ones. The grids have the columns of new
+    /// tags when this returns, and files keep the values of removed ones.
     ///
-    /// An unsaved edit was made for the key its file stores the tag under, and saving it under
-    /// another key would replace a value the user never saw. So a change to any key, or
-    /// clearing one, is refused while a grid holds unsaved edits in the tag. A rename keeps
-    /// them.
-    pub(super) fn update(&self, id: CustomId, draft: &Draft) -> Result<CustomTag, Refused> {
+    /// An unsaved edit was made for the keys its file stores the tag under, and saving it under
+    /// others would replace values the user never saw. So a tag's keys cannot change while a
+    /// grid holds unsaved edits in it. A rename keeps them.
+    pub(super) fn store(&self, to: &Custom) -> Result<(), Refused> {
         let current = self.current();
-        let rekeyed = current.get(id).filter(|tag| {
-            draft
-                .check(&current, Some(id))
-                .is_ok_and(|(_, locations)| locations != tag.locations)
-        });
-        if let Some(tag) = rekeyed {
+        // Asking about edits can commit one, which is no business of a refused change.
+        let to = &to.checked(&current).map_err(Error::InvalidTag)?;
+        for field in current.rekeyed(to) {
             let mut pending = false;
             self.editors
                 .borrow_mut()
-                .retain(|edits| edits(id).map(|edits| pending |= edits).is_some());
+                .retain(|edits| edits(field).map(|edits| pending |= edits).is_some());
             if pending {
-                return Err(Refused::PendingEdits(tag.name.clone()));
+                return Err(Refused::PendingEdits(current.name(field).to_owned()));
             }
         }
-        Ok(self.change(|store| store.update_custom_tag(id, draft))?)
+        let (result, custom) = self.with_store(|store| {
+            let result = store.set_custom_tags(&current, to);
+            // Even a refused change may have found definitions another program instance made.
+            Ok((result, store.custom_tags()?))
+        })?;
+        self.set(&custom);
+        Ok(result?)
     }
 
-    /// Forget a tag. Files keep its values.
-    pub(super) fn remove(&self, id: CustomId) -> Result<(), Error> {
-        self.change(|store| store.remove_custom_tag(id))
-    }
-
-    fn change<R>(&self, change: impl FnOnce(&mut Store) -> Result<R, Error>) -> Result<R, Error> {
+    fn with_store<R>(
+        &self,
+        action: impl FnOnce(&mut Store) -> Result<R, Error>,
+    ) -> Result<R, Error> {
         let mut store = self.store.borrow_mut();
         let store = match &mut *store {
             Some(store) => store,
@@ -154,10 +156,24 @@ impl CustomTags {
                 slot.insert(Store::open(&self.database)?)
             }
         };
-        let result = change(store);
-        // Even a refused change may have found definitions another program instance made.
-        let custom = store.custom_tags()?;
-        self.set(&custom);
-        result
+        action(store)
+    }
+}
+
+#[cfg(test)]
+impl CustomTags {
+    /// Define a tag with the usual keys.
+    pub(super) fn define(&self, name: &str) -> CustomId {
+        let id = self.next_id().unwrap();
+        let mut custom = self.current();
+        custom.insert(slop_media_organizer::tags::CustomTag::named(id, name));
+        self.store(&custom).unwrap();
+        id
+    }
+
+    pub(super) fn remove(&self, id: CustomId) {
+        let mut custom = self.current();
+        custom.remove(id);
+        self.store(&custom).unwrap();
     }
 }

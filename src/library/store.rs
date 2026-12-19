@@ -16,9 +16,7 @@ use super::{
 };
 use crate::{
     folder::path_key,
-    tags::{
-        Custom, CustomId, CustomTag, Draft, Invalid, Items, Location, TagKind, is_standard_key,
-    },
+    tags::{Custom, CustomId, CustomTag, Field, Invalid, Items, Location, TagKind},
 };
 
 const VERSION: i64 = 3;
@@ -112,6 +110,21 @@ const SCHEMA_3: &str = "
     ALTER TABLE files ADD COLUMN reason TEXT;
 ";
 
+/// The native keys chosen for a tag beyond the one key per format that `custom_tags` has. A custom
+/// tag's first key stays there, at position 0.
+///
+/// The table has no schema version of its own, so that an earlier build can still open the index.
+/// That build ignores it and knows only the first key of each custom tag.
+const TAG_KEYS: &str = "
+    CREATE TABLE IF NOT EXISTS tag_keys (
+        tag TEXT NOT NULL,
+        format TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        PRIMARY KEY (tag, format, position)
+    ) WITHOUT ROWID;
+";
+
 /// A library database or path error.
 #[derive(Debug)]
 pub enum Error {
@@ -125,10 +138,10 @@ pub enum Error {
     OverlappingRoot(PathBuf),
     /// The library to add a folder to no longer exists.
     UnknownLibrary,
-    /// A custom tag definition breaks a rule or conflicts with another tag.
-    InvalidCustomTag(Invalid),
-    /// The custom tag to change no longer exists.
-    UnknownCustomTag,
+    /// The definition of a tag breaks a rule or conflicts with another tag.
+    InvalidTag(Invalid),
+    /// Something else changed the definitions of tags meanwhile.
+    TagsChanged,
 }
 
 impl fmt::Display for Error {
@@ -148,8 +161,10 @@ impl fmt::Display for Error {
                 )
             }
             Self::UnknownLibrary => f.write_str("This library has been removed."),
-            Self::InvalidCustomTag(invalid) => invalid.fmt(f),
-            Self::UnknownCustomTag => f.write_str("This custom tag has been removed."),
+            Self::InvalidTag(invalid) => invalid.fmt(f),
+            Self::TagsChanged => f.write_str(
+                "The tags have been changed elsewhere meanwhile. Make the change again.",
+            ),
         }
     }
 }
@@ -226,6 +241,9 @@ impl Store {
                 tx.pragma_update(None, "user_version", VERSION)?;
             }
             tx.commit()?;
+        }
+        if !conn.table_exists(None, "tag_keys")? {
+            conn.execute_batch(TAG_KEYS)?;
         }
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
@@ -321,7 +339,7 @@ impl Store {
         Ok(())
     }
 
-    /// The custom tags, in the order they were created.
+    /// The definitions of tags: the custom tags and the native keys chosen for any tag.
     ///
     /// # Errors
     /// Returns an error if SQLite cannot read the definitions.
@@ -329,67 +347,50 @@ impl Store {
         Ok(query_custom_tags(&self.conn)?)
     }
 
-    /// Define a custom tag and return it with its new identity.
+    /// The identity for the next custom tag, which no tag has had.
     ///
     /// # Errors
-    /// Returns [`Error::InvalidCustomTag`] if the definition breaks a format's rules or takes a
-    /// name or location that a standard field or another custom tag has, and an error if SQLite
-    /// cannot write it.
-    pub fn add_custom_tag(&mut self, draft: &Draft) -> Result<CustomTag> {
-        self.write_custom_tag(None, draft)
+    /// Returns an error if SQLite cannot read the last identity.
+    pub fn next_custom_id(&self) -> Result<CustomId> {
+        Ok(next_custom_id(&self.conn)?)
     }
 
-    /// Replace the name and locations of a custom tag, which keeps its identity.
+    /// Replace the definitions `from` with `to`. A new custom tag has an identity from
+    /// [`next_custom_id`](Self::next_custom_id) on. Files keep the values of a removed one.
     ///
     /// # Errors
-    /// Returns the errors of [`add_custom_tag`](Self::add_custom_tag), and
-    /// [`Error::UnknownCustomTag`] if the tag has been removed.
-    pub fn update_custom_tag(&mut self, id: CustomId, draft: &Draft) -> Result<CustomTag> {
-        self.write_custom_tag(Some(id), draft)
-    }
-
-    fn write_custom_tag(&mut self, id: Option<CustomId>, draft: &Draft) -> Result<CustomTag> {
-        // Checked against the stored definitions, as another connection may have changed them.
+    /// Returns [`Error::TagsChanged`] if the index does not have the definitions `from`,
+    /// [`Error::InvalidTag`] if a changed definition breaks a format's rules or takes a name or
+    /// key that another tag has, and an error if SQLite cannot write them.
+    pub fn set_custom_tags(&mut self, from: &Custom, to: &Custom) -> Result<()> {
+        // Compared with the stored definitions, as another connection may have changed them.
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let custom = query_custom_tags(&tx)?;
-        if id.is_some_and(|id| custom.get(id).is_none()) {
-            return Err(Error::UnknownCustomTag);
+        if query_custom_tags(&tx)? != *from {
+            return Err(Error::TagsChanged);
         }
-        let (name, locations) = draft.check(&custom, id).map_err(Error::InvalidCustomTag)?;
-        let [id3, vorbis, ape, mp4, riff] = &locations;
-        let id = if let Some(id) = id {
+        let to = to.checked(from).map_err(Error::InvalidTag)?;
+        for tag in from.iter().filter(|tag| to.get(tag.id).is_none()) {
+            tx.execute("DELETE FROM custom_tags WHERE id = ?1", [tag.id.0])?;
+        }
+        let next = next_custom_id(&tx)?;
+        for tag in to.iter().filter(|tag| from.get(tag.id) != Some(*tag)) {
+            if from.get(tag.id).is_none() && tag.id < next {
+                return Err(Error::TagsChanged);
+            }
+            let [id3, vorbis, ape, mp4, riff] = tag.keys.each_ref().map(|keys| keys.first());
             tx.execute(
-                "UPDATE custom_tags SET name = ?2, id3 = ?3, vorbis = ?4, ape = ?5, mp4 = ?6,
-                                        riff = ?7
-                 WHERE id = ?1",
-                params![id.0, name, id3, vorbis, ape, mp4, riff],
+                "INSERT INTO custom_tags (id, name, id3, vorbis, ape, mp4, riff)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT (id) DO UPDATE
+                 SET name = excluded.name, id3 = excluded.id3, vorbis = excluded.vorbis,
+                     ape = excluded.ape, mp4 = excluded.mp4, riff = excluded.riff",
+                params![tag.id.0, tag.name, id3, vorbis, ape, mp4, riff],
             )?;
-            id
-        } else {
-            CustomId(tx.query_row(
-                "INSERT INTO custom_tags (name, id3, vorbis, ape, mp4, riff)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
-                params![name, id3, vorbis, ape, mp4, riff],
-                |row| row.get(0),
-            )?)
-        };
+        }
+        store_keys(&tx, &to)?;
         tx.commit()?;
-        Ok(CustomTag {
-            id,
-            name,
-            locations,
-        })
-    }
-
-    /// Forget a custom tag. Files keep the values stored in them.
-    ///
-    /// # Errors
-    /// Returns an error if SQLite cannot perform the deletion.
-    pub fn remove_custom_tag(&mut self, id: CustomId) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM custom_tags WHERE id = ?1", [id.0])?;
         Ok(())
     }
 
@@ -502,25 +503,83 @@ fn query_roots(conn: &Connection) -> rusqlite::Result<Vec<Root>> {
     Ok(roots)
 }
 
+fn next_custom_id(conn: &Connection) -> rusqlite::Result<CustomId> {
+    let last: Option<u32> = conn
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'custom_tags'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(CustomId(last.unwrap_or(0) + 1))
+}
+
 fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
-    let mut stmt =
-        conn.prepare("SELECT id, name, id3, vorbis, ape, mp4, riff FROM custom_tags ORDER BY id")?;
-    stmt.query_map([], |row| {
-        let mut locations = [const { None }; 5];
-        for location in Location::ALL {
-            // A key that was free when the tag was defined can be a standard field's own in a
-            // later build. That field shows its values, and two fields of one key could not be
-            // saved.
-            let key: Option<String> = row.get(2 + location as usize)?;
-            locations[location as usize] = key.filter(|key| !is_standard_key(location, key));
+    let mut stmt = conn.prepare("SELECT id, name, id3, vorbis, ape, mp4, riff FROM custom_tags")?;
+    let tags = stmt.query_map([], |row| {
+        let mut keys = [const { Vec::new() }; 5];
+        for (index, keys) in keys.iter_mut().enumerate() {
+            keys.extend(row.get::<_, Option<String>>(2 + index)?);
         }
         Ok(CustomTag {
             id: CustomId(row.get(0)?),
             name: row.get(1)?,
-            locations,
+            keys,
         })
-    })?
-    .collect()
+    })?;
+    let mut custom: Custom = tags.collect::<rusqlite::Result<_>>()?;
+    let mut stmt =
+        conn.prepare("SELECT tag, format, key FROM tag_keys ORDER BY tag, format, position")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let (tag, format): (String, String) = (row.get(0)?, row.get(1)?);
+        // A later build can have fields and formats that this one does not know.
+        let (Some(field), Some(location)) = (Field::from_key(&tag), Location::from_code(&format))
+        else {
+            continue;
+        };
+        let keys = custom.chosen(field, location).unwrap_or_default();
+        if keys.is_empty() && matches!(field, Field::Custom(_)) {
+            // An earlier build, which knows the first key only, took the tag out of this format.
+            continue;
+        }
+        let keys = keys.iter().cloned().chain([row.get(2)?]).collect();
+        custom.choose(field, location, Some(keys));
+    }
+    Ok(custom.settled())
+}
+
+/// Store the keys that `custom_tags` has no place for.
+fn store_keys(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
+    let mut stored: Vec<_> = conn
+        .prepare("SELECT DISTINCT tag, format FROM tag_keys")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    // What a later build stored for a field of its own stays.
+    stored.retain(|(tag, format): &(String, String)| {
+        Field::from_key(tag).is_some() && Location::from_code(format).is_some()
+    });
+    for (tag, format) in stored {
+        conn.execute(
+            "DELETE FROM tag_keys WHERE tag = ?1 AND format = ?2",
+            [tag, format],
+        )?;
+    }
+    let standard = custom
+        .chosen_keys()
+        .map(|(field, location, keys)| (field, location, 0, keys));
+    let tags = custom.iter().flat_map(|tag| {
+        let keys = move |location: Location| &tag.keys[location as usize][..];
+        Location::ALL.map(|location| (Field::Custom(tag.id), location, 1, keys(location)))
+    });
+    let mut insert =
+        conn.prepare("INSERT INTO tag_keys (tag, format, position, key) VALUES (?1, ?2, ?3, ?4)")?;
+    for (field, location, first, keys) in standard.chain(tags) {
+        for (position, key) in (0_i64..).zip(keys).skip(first) {
+            insert.execute(params![field.key(), location.code(), position, key])?;
+        }
+    }
+    Ok(())
 }
 
 fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {

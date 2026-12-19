@@ -17,14 +17,13 @@ mod custom;
 mod error;
 mod items;
 pub mod save;
-pub use custom::{Custom, CustomId, CustomTag, Draft, Invalid, Location, Part};
+pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
 pub use error::Error;
 pub use items::Items;
 mod id3;
 mod native;
 use native::Native;
-pub(crate) use native::is_standard_key;
-pub use native::{TagKind, field_values, fields};
+pub use native::{Stored, TagKind, combined, conflict, field_values, fields, stored, written};
 
 use lofty::{
     ape::ApeFile,
