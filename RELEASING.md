@@ -16,11 +16,15 @@ CLI with permission to push tags. GitHub Actions publishes the assets.
 3. Decide whether the build has something that only a person can judge: how it looks
    and feels, or which of several ways to go. Without that, it needs no test request.
    Otherwise open and assign one before publication. Link it from the changelog section,
-   release tracker and preparation PR. State which stable release it blocks. Explain
-   what changed and how to use it, then group the questions at the end. Ask only what
-   needs a person, not for what a test or an agent can check. Report the checks already
-   run, including real input for gestures and shortcuts. Request setup details only when
-   they help explain a result. Let the tester use their own files and setup.
+   release tracker and preparation PR. State which stable release it blocks. Ask only
+   what needs a person, not for what a test or an agent can check, and let no other work
+   wait for the answer. Explain each thing that the request asks about for someone who
+   does not know that it exists: what it is for, where to find it and how to use it.
+   Show it in a clear screenshot with made-up songs in GTK's default light theme.
+   `gh issue edit <number> --attach '<file>#<description>'` uploads one, with the
+   description as its alternative text. Report the checks already run, including real
+   input for gestures and shortcuts. Group the questions at the end and say which
+   picture each is about. Let the tester use their own files and setup.
 4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
    smoke test from the README and wait for PR CI. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,
