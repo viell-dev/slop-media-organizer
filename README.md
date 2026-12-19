@@ -224,9 +224,10 @@ or searching keeps the selected files that are listed and drops the rest, so the
 selection never includes files you cannot see. Typing does not edit anything in the
 library, and Enter and a double-click [play a file](#playing-files). Headings and the
 **Columns** commands in the menu work as in the editor, described below. The library's
-**Manage Columns** explains that you can change tags through **Edit Tags…**, and it
-adds, changes and removes [custom tags](#more-tags-and-custom-tags) as the editor's
-does. The library remembers its own column layout.
+**Manage Columns** explains that you can change values through **Edit Tags…**. It also
+adds and removes [custom tags](#more-tags-and-custom-tags) and chooses [where files store a
+tag](#where-files-store-a-tag), as the editor's does. The library remembers its own column
+layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
@@ -383,6 +384,12 @@ later is not searched until you check it here, unless **Also search custom tags 
 added later** is on. Renaming a custom tag keeps the choice. A search in view follows when
 you apply changes.
 
+**Tags** lists every tag, and says which are custom and which have other fields than the
+built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and
+choose [where files store a tag](#where-files-store-a-tag), as those in **Manage Columns**
+do, but nothing changes before **Apply**. Enter or a double-click edits a tag. **Reset
+Page** gives the standard tags their built-in fields again and keeps the custom tags.
+
 **Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
 and goes by the song where a file has no value for its album. It starts **Off**, where every
@@ -450,6 +457,54 @@ also has **Sort by Current Column**, which works like a click on its heading, an
 **Reset Columns**, which restores the default visibility, order and widths. The editor
 remembers its layout across sessions, separately from the library's.
 
+Hiding or showing a column starts a new selection at the cursor or the nearest visible
+column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
+keep their pending edits, which **Save** includes, and their place in the sort.
+
+The grid follows the GTK font and theme, including high contrast and the theme's
+accent colors. Row height adjusts to the font. Use the arrow keys to
+move between cells and type or press F2 to open a native text entry. The grid exposes the visible
+rows and keeps the cursor row available when it scrolls out of view. GTK 4.24's
+AT-SPI backend lacks table navigation commands. Cell names and announcements give
+the column, row and value. Announcements also report selection changes.
+
+The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
+cells to one value. **Clear Visible Tags of Selected Files** clears every tag that
+has a column, in each row with a selected cell, and leaves hidden tags alone.
+
+**Auto-number** starts at a single selected cell and continues to the bottom of its
+column. Select the first cell to number the entire column. With multiple cells
+selected, it numbers only the selected cells in the current column. Check the scope
+in the dialog before applying. Numbering follows display order and skips read-only
+cells. Set a minimum digit count to add leading zeros.
+
+**Find and Replace** (Ctrl+H) works on the selection or the entire grid. Enable
+regular expressions to use captures such as `$1` or `${name}` in the replacement.
+The menu also offers upper, lower, title, and sentence case for selected cells.
+
+Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctrl+X
+copies it the same way and clears its editable cells, so Cut never clears cells it did
+not copy. Ctrl+V pastes a block from the current cell, clipping it at the grid edges.
+Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** and
+**Paste**. Right-clicking a cell outside the selection selects it first. A single value
+fills all selected ranges. Bulk operations skip read-only cells and report the number
+of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
+operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+
+Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
+lists the tags whose columns show by default and the custom tags, regardless of grid
+visibility. Each of the [other tags](#more-tags-and-custom-tags) joins the form while
+its column is shown. The form includes every row touched by any selection range. It
+shows shared tag values and marks differing values as
+**Multiple values**. Use Ctrl+Tab to leave the grid and Tab to reach the fields.
+Enter or moving focus away applies a changed field to all selected files that accept
+it. Grid commands and the check for unsaved edits also commit pending form text.
+Escape restores the field before it is applied. Clear a shared value by deleting its
+text and committing. A mixed field keeps each file’s value when its text returns to
+empty. To clear a mixed field, press Delete or Backspace while it is empty to remove
+the placeholder, then commit. Close the form with Ctrl+Shift+E to return focus to
+the grid, where Ctrl+Z undoes a form edit.
+
 ### More tags and custom tags
 
 **Manage Columns** also lists the tags below. Their columns start hidden. Check one to
@@ -507,11 +562,12 @@ Clearing the tag removes them all.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
 or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
-editor, and give it a name. The dialog fills in the key under which each kind of file
-stores the value. Change a key to match what another program writes, or empty it to
-leave the tag out of those files:
+editor, or on the **Tags** page of [**Settings…**](#settings), and give it a name. The
+dialog fills in a field for each kind of file. Change it to match what another program
+writes, as [below](#where-files-store-a-tag), or remove it to leave the tag out of those
+files:
 
-| Kind of file                      | Key                                | For the name `Occasion`          |
+| Kind of file                      | Field                              | For the name `Occasion`          |
 | --------------------------------- | ---------------------------------- | -------------------------------- |
 | ID3 in MP3, WAV and AIFF          | `TXXX:` and a frame description    | `TXXX:Occasion`                  |
 | Vorbis comment in FLAC, Ogg, Opus | A field name, stored in upper case | `OCCASION`                       |
@@ -519,78 +575,61 @@ leave the tag out of those files:
 | MP4 in M4A                        | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
 | RIFF INFO in WAV                  | Four letters or digits             | Empty at first                   |
 
-An ID3 key can also be the ID of a frame that holds plain text, such as `TMED` for the
+An ID3 field can also be the ID of a frame that holds plain text, such as `TMED` for the
 kind of medium a file was copied from.
 
-**Save** refuses a name another tag has, a key the format cannot store, and a key that
-already stores a standard tag or another custom tag. It says which part to correct and
-puts the focus there. A custom tag needs at least one key. Tab moves between the fields,
-each label's underlined letter jumps to its field with Alt, Enter saves and Escape
-cancels.
-
 The new column appears at once in the library and the editor, shown, after the other
-columns. The library fills it from its index without reading the files again. Cells are
-read-only in files whose kind has no key. A custom tag accepts several values where the
-standard text tags of that file do.
+columns. Cells are read-only in files whose kind has no field for the tag. A custom tag
+accepts several values where the standard text tags of that file do.
 
-Select a custom tag's row in **Manage Columns** to use **Edit Custom Tag…** or **Remove
-Custom Tag…**. Renaming a tag keeps its column's place, width and visibility. Changing
-a key makes the column show what files store under the new key. It does not move the
-values stored under the old one. Unsaved edits belong to the keys they were made for, so
-save or discard a tag's edits before changing or clearing one of its keys. The dialog
-refuses the change until then. A changed key also clears the tag's undo history.
-Removing a tag removes its column and any unsaved edits in it after you confirm, and
-never changes a file: the values stay in the files, and a new custom tag with the same
-keys shows them again. Custom tags are kept with the library index and apply to every
-library folder.
+Select a custom tag's row in **Manage Columns** to use **Edit Tag…**, which can also
+rename it, or **Remove Custom Tag…**. Renaming a tag keeps its column's place, width and
+visibility, and whether searches look at it. Removing a tag removes its column and any
+unsaved edits in it after you confirm, and never changes a file: the values stay in the
+files, and a new custom tag with the same fields shows them again. Custom tags are kept
+with the library index and apply to every library folder.
 
-Hiding or showing a column starts a new selection at the cursor or the nearest visible
-column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
-keep their pending edits, which **Save** includes, and their place in the sort.
+### Where files store a tag
 
-The grid follows the GTK font and theme, including high contrast and the theme's
-accent colors. Row height adjusts to the font. Use the arrow keys to
-move between cells and type or press F2 to open a native text entry. The grid exposes the visible
-rows and keeps the cursor row available when it scrolls out of view. GTK 4.24's
-AT-SPI backend lacks table navigation commands. Cell names and announcements give
-the column, row and value. Announcements also report selection changes.
+Programs do not agree on where a tag belongs. The catalog number of a FLAC file, for
+example, can be in `CATALOGNUMBER`, `LABELNO` or `CATALOG NUMBER`. **Edit Tag…** chooses
+which fields a tag is read from and written to, for the standard tags and for custom ones.
+Select the tag in **Manage Columns** or on the **Tags** page of
+[**Settings…**](#settings) first. Until you change them, the standard tags use the
+built-in fields, which are the keys in the tables above.
 
-The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
-cells to one value. **Clear Visible Tags of Selected Files** clears every tag that
-has a column, in each row with a selected cell, and leaves hidden tags alone.
+Each kind of tag has fields of its own, so choose the **Format** first. The dialog shows
+what a sample file of that format has in them: a selected file, or else one from the
+library that has the tag. **Choose File…** shows another one.
 
-**Auto-number** starts at a single selected cell and continues to the bottom of its
-column. Select the first cell to number the entire column. With multiple cells
-selected, it numbers only the selected cells in the current column. Check the scope
-in the dialog before applying. Numbering follows display order and skips read-only
-cells. Set a minimum digit count to add leading zeros.
+- The list has the fields in the order they are tried. The tag shows the complete value of
+  the first one that has any, which is marked **Shown**.
+- **Other fields of the sample file** has the rest of its text. **Add** puts a field in
+  the list. A field that another tag uses names that tag instead.
+- You can also type a field after **New field** and press Enter.
+- **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change the order.
+  **Remove** or Delete takes a field out of the list.
+- **Use the built-in fields** goes back to those of a standard tag.
 
-**Find and Replace** (Ctrl+H) works on the selection or the entire grid. Enable
-regular expressions to use captures such as `$1` or `${name}` in the replacement.
-The menu also offers upper, lower, title, and sentence case for selected cells.
+An edit writes all the fields you have chosen for the format of the file, and clearing the
+tag clears them all. If a file has different values in them, **Save** in the tag editor
+lists them and asks before it replaces or clears them. An edit of another tag leaves them
+alone. With the built-in fields it is as described
+[above](#more-tags-and-custom-tags): a further field with a different value stays.
 
-Ctrl+C copies the active range as spreadsheet-compatible tab-separated text. Ctrl+X
-copies it the same way and clears its editable cells, so Cut never clears cells it did
-not copy. Ctrl+V pastes a block from the current cell, clipping it at the grid edges.
-Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** and
-**Paste**. Right-clicking a cell outside the selection selects it first. A single value
-fills all selected ranges. Bulk operations skip read-only cells and report the number
-of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
-operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+**Save** in this dialog refuses a name another tag has, a field the format cannot store,
+and one that already stores another tag. It says what to correct and puts the focus there.
+To give a field to another tag, take it from its own tag first. This includes the other
+keys that the standard tags read, such as `PUBLISHER` for the label. In ID3, APE and MP4, a
+track or disc number and its total are always stored together in the same field, and the
+fields in the text chunks of AIFF files are always the same.
 
-Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
-lists the tags whose columns show by default and the custom tags, regardless of grid
-visibility. Each of the [other tags](#more-tags-and-custom-tags) joins the form while
-its column is shown. The form includes every row touched by any selection range. It
-shows shared tag values and marks differing values as
-**Multiple values**. Use Ctrl+Tab to leave the grid and Tab to reach the fields.
-Enter or moving focus away applies a changed field to all selected files that accept
-it. Grid commands and the check for unsaved edits also commit pending form text.
-Escape restores the field before it is applied. Clear a shared value by deleting its
-text and committing. A mixed field keeps each file’s value when its text returns to
-empty. To clear a mixed field, press Delete or Backspace while it is empty to remove
-the placeholder, then commit. Close the form with Ctrl+Shift+E to return focus to
-the grid, where Ctrl+Z undoes a form edit.
+The chosen fields apply at once wherever the tag is shown: in the columns, the navigation
+pane, searches, the playlist, the player and the editor. The library takes the values from
+its index without reading the files again. Nothing moves the values from the old fields to
+the new ones. Unsaved edits belong to the fields they were made for, so save or discard
+the edits of a tag before you change its fields. The dialog refuses the change until then.
+Changed fields also clear the tag's undo history.
 
 ### Reading tags from file names
 

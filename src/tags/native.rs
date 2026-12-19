@@ -128,7 +128,8 @@ impl TagKind {
     }
 
     /// Where the keys of a tag of this kind are defined. AIFF text chunks have none.
-    const fn location(self) -> Option<Location> {
+    #[must_use]
+    pub const fn location(self) -> Option<Location> {
         match self {
             Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => Some(Location::Id3),
             Self::Vorbis => Some(Location::Vorbis),
@@ -743,6 +744,21 @@ pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> O
     let first = present.next()?;
     let differs = present.any(|stored| stored.values != first.values);
     differs.then_some(stored)
+}
+
+/// The items of a tag that a field has no part in.
+pub fn unrelated<'a>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    custom: &'a Custom,
+) -> impl Iterator<Item = (&'a str, &'a [String])> {
+    let same = move |own: &str, key: &str| match tag.location() {
+        Some(location) => same_key(location, own, key),
+        None => own == key,
+    };
+    let items = items.iter();
+    items.filter(move |(key, _)| !tag.keys(field, custom).any(|own| same(own, key)))
 }
 
 /// The keys an edit of a field to `values` writes.

@@ -318,6 +318,44 @@ impl Custom {
         }
     }
 
+    /// Define a field as `other` does, which can be not at all.
+    pub fn adopt(&mut self, field: Field, other: &Self) {
+        if let Field::Custom(id) = field {
+            match other.get(id) {
+                Some(tag) => self.insert(tag.clone()),
+                None => self.remove(id),
+            }
+            return;
+        }
+        for location in Location::ALL {
+            let keys = other.chosen(field, location).map(<[String]>::to_vec);
+            self.choose(field, location, keys);
+        }
+    }
+
+    /// These definitions with the built-in keys for every standard field, as far as no other tag
+    /// has them. Custom tags stay as they are.
+    #[must_use]
+    pub fn reset(&self) -> Self {
+        let mut reset = self.clone();
+        Arc::make_mut(&mut reset.0).chosen.clear();
+        loop {
+            // A field that keeps its keys can have those of another one, which does too then.
+            let taken = |field, location| reset.check_keys(field, location, &[]).is_err();
+            let kept: Vec<_> = self
+                .chosen_keys()
+                .filter(|(field, location, _)| reset.chosen(*field, *location).is_none())
+                .filter(|(field, location, _)| taken(*field, *location))
+                .collect();
+            if kept.is_empty() {
+                return reset;
+            }
+            for (field, location, keys) in kept {
+                reset.choose(field, location, Some(keys.to_vec()));
+            }
+        }
+    }
+
     /// Every key that was chosen, with what it stores.
     fn claims(&self) -> impl Iterator<Item = (Field, Location, &str)> {
         let custom = self.iter().flat_map(|tag| {
@@ -341,7 +379,8 @@ impl Custom {
 
     /// The field other than `field` that has a key, compared without regard to ASCII case as
     /// most readers do. A built-in key counts until other keys are chosen for its field.
-    fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
+    #[must_use]
+    pub fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
         let custom = self.iter().map(|tag| Field::Custom(tag.id));
         custom.chain(Field::ALL).find(|&other| {
             let same = |taken: &str| taken.eq_ignore_ascii_case(key);
@@ -406,6 +445,26 @@ impl Custom {
             Some(other) => Err(format!("{key} already stores {}.", other.title())),
             None => Ok(key),
         }
+    }
+
+    /// Check a key typed for a field and add it after those the field has in a format. Built-in
+    /// keys are chosen ones from then on.
+    ///
+    /// # Errors
+    /// Returns why the key cannot be used, as a sentence.
+    pub fn add_key(&mut self, field: Field, location: Location, text: &str) -> Result<(), String> {
+        let key = self.check_key(field, location, text)?;
+        let keys = self.keys(field, location).map(str::to_owned);
+        let mut keys: Vec<_> = keys.collect();
+        if keys
+            .iter()
+            .any(|listed| native::same_key(location, listed, &key))
+        {
+            return Err(format!("{key} is in the list already."));
+        }
+        keys.push(key);
+        self.choose(field, location, Some(keys));
+        Ok(())
     }
 
     /// Check what differs from `before` and return the definitions as they are stored. What was

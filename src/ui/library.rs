@@ -12,6 +12,7 @@ mod navigation;
 mod player;
 mod playlist;
 mod refresh;
+mod samples;
 mod search;
 mod worker;
 
@@ -40,7 +41,7 @@ use slop_media_organizer::{
     player::Output,
 };
 
-pub(super) use self::navigation::{Group, Layout, Places};
+pub(super) use self::navigation::{Group, Layout, Places, printable};
 use self::{
     live::Live,
     mpris::Mpris,
@@ -143,6 +144,7 @@ fn build(
     library.state.borrow_mut().deferred = folder;
     library.install_actions(&window);
     library.connect_search();
+    library.connect_samples();
     for (action, keys) in [
         ("win.add-folder", &["<Control>o"][..]),
         ("win.refresh", &["F5", "<Control>r"]),
@@ -1285,15 +1287,28 @@ impl Library {
         let settings = self.settings.borrow().complete(&known);
         self.settings.replace(settings.clone());
         let library = self.this.clone();
-        settings::open(window.upcast_ref(), settings, &known, move |settings| {
+        let apply = move |settings: &Settings| {
             library
                 .upgrade()
                 .map_or(Ok(()), |library| library.apply_settings(settings))
-        });
+        };
+        settings::open(
+            window.upcast_ref(),
+            settings,
+            &known,
+            &self.custom_tags,
+            apply,
+        );
     }
 
-    /// Keep new settings and put them to use. Nothing changes if they cannot be stored.
+    /// Keep new settings and put them to use. The definitions of tags come first, as the choice
+    /// of what to search names them. Nothing else changes if those cannot be stored, or if the
+    /// other settings cannot.
     fn apply_settings(&self, settings: &Settings) -> Result<(), String> {
+        if settings.tags != self.custom_tags.current() {
+            let stored = self.custom_tags.store(&settings.tags);
+            stored.map_err(|error| error.to_string())?;
+        }
         settings.store(&self.settings.borrow(), &self.paths.settings)?;
         let old = self.settings.replace(settings.clone());
         let mut listed = false;

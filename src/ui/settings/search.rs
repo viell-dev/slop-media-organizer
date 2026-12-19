@@ -1,6 +1,6 @@
 //! What searches look at, and the page about it.
 
-use std::{collections::BTreeSet, rc::Rc};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 
 use gtk::{glib, prelude::*};
 use slop_media_organizer::{
@@ -162,7 +162,10 @@ enum Target {
     Tag(Field),
 }
 
-pub(super) fn page(draft: &Rc<Draft>, custom: &Custom) -> Page {
+/// The check buttons of the page with what each is about.
+type Checks = Rc<RefCell<Vec<(Target, gtk::CheckButton)>>>;
+
+pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     content.append(&note(
         "A search finds the files that have each of its words in at least one of the places checked \
@@ -170,34 +173,21 @@ pub(super) fn page(draft: &Rc<Draft>, custom: &Custom) -> Page {
     ));
     let files = [(Target::FileName, "File name"), (Target::Folder, "Folder")];
     let tags = Field::ALL.map(|field| (Target::Tag(field), field.title()));
-    let defined = custom.iter();
-    let defined: Vec<_> = defined
-        .map(|tag| (Target::Tag(Field::Custom(tag.id)), tag.name.as_str()))
-        .collect();
     let label = gtk::Label::with_mnemonic("Also search custom tags that are added _later");
     let new_tags = gtk::CheckButton::builder().child(&label).build();
     let nothing = note("Nothing is checked, so a search finds no files.");
 
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.append(&buttons);
+    let checks = Checks::default();
+    content.append(&select_buttons(&checks));
     content.append(&nothing);
-    let mut checks = Vec::new();
-    for (title, targets) in [
-        ("Files", &files[..]),
-        ("Tags", &tags),
-        ("Custom tags", &defined),
-    ] {
+    for (title, targets) in [("Files", &files[..]), ("Tags", &tags)] {
         let title = heading(title);
         content.append(&title);
-        if targets.is_empty() {
-            content.append(&note("There are none yet. Manage Columns can add them."));
-            continue;
-        }
-        let (grid, added) = check_grid(draft, targets);
-        grid.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
-        content.append(&grid);
-        checks.extend(added);
+        content.append(&check_grid(draft, &checks, &title, targets));
     }
+    let title = heading("Custom tags");
+    content.append(&title);
+    content.append(&custom_tags(draft, &checks, &title));
     content.append(&new_tags);
     new_tags.connect_toggled(glib::clone!(
         #[strong]
@@ -205,17 +195,6 @@ pub(super) fn page(draft: &Rc<Draft>, custom: &Custom) -> Page {
         move |check| draft.change(|settings| settings.search.new_tags = check.is_active())
     ));
 
-    let checks: Rc<[_]> = checks.into();
-    for (label, searched) in [("_Select All", true), ("Select _None", false)] {
-        let button = gtk::Button::with_mnemonic(label);
-        let checks = Rc::clone(&checks);
-        button.connect_clicked(move |_| {
-            for (_, check) in &*checks {
-                check.set_active(searched);
-            }
-        });
-        buttons.append(&button);
-    }
     let follow = glib::clone!(
         #[weak]
         nothing,
@@ -231,42 +210,109 @@ pub(super) fn page(draft: &Rc<Draft>, custom: &Custom) -> Page {
         new_tags,
         move || {
             let search = draft.read(|settings| settings.search.clone());
-            for (target, check) in &*checks {
+            for (target, check) in &*checks.borrow() {
                 check.set_active(search.has(*target));
             }
             new_tags.set_active(search.new_tags);
             draft.read(&follow);
         }
     );
-    let custom = custom.clone();
     Page {
         category: "Views",
         name: "Search",
         content,
         show: Box::new(show),
-        reset: Box::new(move |settings| settings.search = Search::default().complete(&custom)),
+        reset: Box::new(|settings| settings.search = Search::default().complete(&settings.tags)),
     }
 }
 
-/// Check buttons that choose whether `targets` are searched.
+/// The buttons that check all or none of `checks`.
+fn select_buttons(checks: &Checks) -> gtk::Box {
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    for (label, searched) in [("_Select All", true), ("Select _None", false)] {
+        let button = gtk::Button::with_mnemonic(label);
+        let checks = Rc::clone(checks);
+        button.connect_clicked(move |_| {
+            for (_, check) in &*checks.borrow() {
+                check.set_active(searched);
+            }
+        });
+        buttons.append(&button);
+    }
+    buttons
+}
+
+/// The check buttons of the custom tags below `title`, which follow those that the **Tags** page
+/// adds, renames and removes.
+fn custom_tags(draft: &Rc<Draft>, checks: &Checks, title: &gtk::Label) -> gtk::Box {
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let list = glib::clone!(
+        #[weak]
+        draft,
+        #[strong]
+        checks,
+        #[weak]
+        section,
+        #[weak]
+        title,
+        move |custom: &Custom| {
+            while let Some(child) = section.first_child() {
+                section.remove(&child);
+            }
+            checks
+                .borrow_mut()
+                .retain(|(target, _)| !matches!(target, Target::Tag(Field::Custom(_))));
+            let tags = custom.iter();
+            let tags: Vec<_> = tags
+                .map(|tag| (Target::Tag(Field::Custom(tag.id)), tag.name.as_str()))
+                .collect();
+            if tags.is_empty() {
+                section.append(&note(
+                    "There are none yet. The Tags page and Manage Columns can add them.",
+                ));
+            } else {
+                section.append(&check_grid(&draft, &checks, &title, &tags));
+            }
+        }
+    );
+    let custom = draft.read(|settings| settings.tags.clone());
+    list(&custom);
+    let known = RefCell::new(custom);
+    draft.connect_changed(move |settings| {
+        if *known.borrow() != settings.tags {
+            known.replace(settings.tags.clone());
+            list(&settings.tags);
+        }
+    });
+    section
+}
+
+/// Check buttons that choose whether `targets` are searched, which are added to `checks`.
 fn check_grid(
     draft: &Rc<Draft>,
+    checks: &Checks,
+    title: &gtk::Label,
     targets: &[(Target, &str)],
-) -> (gtk::Grid, Vec<(Target, gtk::CheckButton)>) {
+) -> gtk::Grid {
     let grid = gtk::Grid::builder()
         .accessible_role(gtk::AccessibleRole::Group)
         .column_homogeneous(true)
         .column_spacing(12)
         .row_spacing(2)
         .build();
-    let checks = targets.iter().enumerate().map(|(index, (target, name))| {
+    grid.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
+    for (index, (target, name)) in targets.iter().enumerate() {
         let label = gtk::Label::builder()
             .label(*name)
             .tooltip_text(*name)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .xalign(0.0)
             .build();
-        let check = gtk::CheckButton::builder().child(&label).build();
+        // It is as chosen from the start, as the draft cannot change while others follow it.
+        let check = gtk::CheckButton::builder()
+            .child(&label)
+            .active(draft.read(|settings| settings.search.has(*target)))
+            .build();
         check.connect_toggled(glib::clone!(
             #[strong]
             draft,
@@ -276,15 +322,14 @@ fn check_grid(
         ));
         let place = |index| i32::try_from(index).expect("there are few tags");
         grid.attach(&check, place(index % COLUMNS), place(index / COLUMNS), 1, 1);
-        (*target, check)
-    });
-    let checks = checks.collect();
+        checks.borrow_mut().push((*target, check));
+    }
     // The columns are as wide as in a grid that fills them.
     for column in targets.len()..COLUMNS {
         let column = i32::try_from(column).expect("there are few columns");
         grid.attach(&gtk::Box::default(), column, 0, 1, 1);
     }
-    (grid, checks)
+    grid
 }
 
 #[cfg(test)]
