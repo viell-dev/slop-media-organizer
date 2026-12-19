@@ -17,8 +17,9 @@ pub(super) struct Palette {
     pub invalid_fill: gdk::RGBA,
 }
 
-/// Fit the cell editor to a grid cell whatever the theme gives other entries, and light up the
-/// button that lists issues while there are any.
+/// Fit the cell editor to a grid cell whatever the theme gives other entries, light up the
+/// button that lists issues while there are any, and line up the names of tree rows with and
+/// without an expander, for which GTK's own theme leaves half the space.
 ///
 /// The canvas paints the editor's background. The button has colours of its own, as a theme's
 /// warning colour can be too close to its background to notice. User style sheets often hold a
@@ -39,7 +40,8 @@ pub(super) fn install_css() {
         }
         entry.grid-editor { padding: 0 8px; }
         button.issues:not(:disabled) { background: #f5c211; color: black; }
-        button.issues:not(:disabled):hover { background: #f8e45c; }",
+        button.issues:not(:disabled):hover { background: #f8e45c; }
+        treeexpander > indent:nth-last-child(2) { -gtk-icon-size: 16px; }",
     );
     gtk::style_context_add_provider_for_display(
         &gdk::Display::default().expect("a widget class needs a display"),

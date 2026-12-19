@@ -9,21 +9,28 @@ use std::{
     time::Duration,
 };
 
-use super::{Content, Entry, FileId, Info, LibraryId, Root, RootId, browse};
+use super::{
+    Condition, Content, Entry, FileId, Info, LibraryId, Presence, Root, RootId, SortOrder,
+    browse::deciding,
+};
 use crate::{
     folder::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
         root_name,
     },
     grid::{FieldId, RecordId, Source},
-    tags::{Custom, Field},
+    tags::Custom,
 };
 
 /// Which indexed files the file list shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Scope {
+    /// Every file of every library.
+    All,
     /// Every file of one library.
     Library(LibraryId),
+    /// The files that were not found when they were last looked for, of every library.
+    Unavailable,
     /// The files in one folder of a library folder.
     Folder {
         /// The library folder.
@@ -32,44 +39,59 @@ pub enum Scope {
         path: PathBuf,
         /// Whether files in its subfolders are included.
         subfolders: bool,
+        /// Whether only files that were not found are included.
+        unavailable: bool,
     },
-    /// The files of one library that have each of these values in these standard fields, such
-    /// as those of one album of an artist. `None` stands for files read without a value.
-    Values {
-        /// The library.
-        library: LibraryId,
-        /// The fields and the value of each.
-        values: Vec<(Field, Option<String>)>,
-    },
+    /// The files of every library that meet each of these conditions, from the top level of
+    /// [`choices`](super::choices) down, such as those of one album of an artist.
+    Tagged(Vec<Condition>),
 }
 
 impl Scope {
-    /// Return a test of whether the scope includes a file. The library folders `roots` tell
-    /// which library a file belongs to.
-    pub fn filter(&self, roots: &[Root]) -> impl Fn(&Entry) -> bool + '_ {
-        let members: HashSet<_> = match self {
-            Self::Library(library) | Self::Values { library, .. } => roots
-                .iter()
-                .filter(|root| root.library == *library)
-                .map(|root| root.id)
-                .collect(),
-            Self::Folder { .. } => HashSet::new(),
-        };
+    /// Return a test of whether the scope includes a file among `entries`, which are all files.
+    /// The library folders `roots` tell which library a file belongs to. `order` learns what it
+    /// needs from the files.
+    pub fn filter<'a>(
+        &'a self,
+        roots: &[Root],
+        entries: &[Rc<Entry>],
+        order: &'a mut SortOrder,
+    ) -> impl Fn(&Entry) -> bool + 'a {
+        let mut members = HashSet::new();
+        let mut conditions = Vec::new();
+        match self {
+            Self::Library(library) => {
+                let roots = roots.iter().filter(|root| root.library == *library);
+                members.extend(roots.map(|root| root.id));
+            }
+            Self::Tagged(all) => {
+                conditions.extend(deciding(all));
+                for condition in &conditions {
+                    if let Condition::Initial(field, _) = condition {
+                        order.learn(*field, entries);
+                    }
+                }
+            }
+            Self::All | Self::Unavailable | Self::Folder { .. } => {}
+        }
+        let order = &*order;
         move |entry| match self {
+            Self::All => true,
             Self::Library(_) => members.contains(&entry.root),
-            Self::Values { values, .. } => {
-                members.contains(&entry.root)
-                    && values
-                        .iter()
-                        .all(|(field, value)| browse::has(entry, *field, value.as_deref()))
+            Self::Unavailable => entry.presence != Presence::Found,
+            Self::Tagged(_) => {
+                let mut conditions = conditions.iter();
+                conditions.all(|condition| condition.holds(entry, order))
             }
             Self::Folder {
                 root,
                 path,
                 subfolders,
+                unavailable,
             } => {
                 let parent = entry.path.parent().unwrap_or(Path::new(""));
                 entry.root == *root
+                    && !(*unavailable && entry.presence == Presence::Found)
                     && if *subfolders {
                         parent.starts_with(path)
                     } else {
@@ -293,6 +315,18 @@ pub fn folders<'a>(roots: &[Root], entries: impl IntoIterator<Item = &'a Entry>)
             children: subfolders(&children, root.id, Path::new("")),
         })
         .collect()
+}
+
+/// Build the trees that [`folders`] builds, of only the library folders and subfolders that
+/// contain files that were not found when they were last looked for.
+#[must_use]
+pub fn unavailable_folders(roots: &[Root], entries: &[Rc<Entry>]) -> Vec<Folder> {
+    let entries = entries.iter().map(AsRef::as_ref);
+    let gone = entries.filter(|entry: &&Entry| entry.presence != Presence::Found);
+    let known: HashSet<_> = gone.clone().map(|entry| entry.root).collect();
+    let mut folders = folders(roots, gone);
+    folders.retain(|folder| known.contains(&folder.root));
+    folders
 }
 
 fn subfolders(

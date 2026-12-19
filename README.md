@@ -36,8 +36,7 @@ and its companion crates under [`crates/`](./crates/README.md).
 
 The window opens on the library. Music folders belong to a library, and every index
 starts with one named **My Library**. Choose **Add Folder…** (Ctrl+O), or pass a folder
-as in `cargo run --locked -- ~/Music`, to add a music folder to the library selected in
-the navigation pane, or to the library of the selected row. Creating further
+as in `cargo run --locked -- ~/Music`, to add a music folder to it. Creating further
 libraries is planned. The library lists the audio files in the folder and its
 subfolders: files ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`,
 `.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. The scan skips macOS AppleDouble files (names
@@ -98,35 +97,49 @@ on a reason for the full message, or on a folder for its full path. Select issue
 select files in the library and choose **Show in List**, or press Enter: the window
 closes and the list behind it selects their files and scrolls to the first, so that you
 can inspect them or open them in the tag editor. If the list in view does not have them
-all, the whole library of the first file is shown instead. **Close** or Escape closes the
-window and leaves the library as it was. The window shows the issues there were when it
+all, **All files** is shown instead. **Close** or Escape closes the window and leaves the
+library as it was. The window shows the issues there were when it
 opened, and at most the first 1,000,000 of them. An issue goes away once a refresh finds
 it settled.
 
-The navigation pane lists the libraries, then **This PC**, described below. Choose a
-library to list every file in it. The rows under a library lead to parts of it:
+The navigation pane leads to the files in several ways. From the top:
 
-- **Artists** has a row for each artist, and under it one for each of the artist's
-  albums.
-- **Album Artists** does the same by album artist.
-- **Albums** has a row for each album title, which albums of the same title share.
-- **Genres** has a row for each genre, with its artists and their albums below.
-- **Folders** has the library folders, and under each of those its subfolders that
-  contain audio files.
+- **All files** lists every file of every library.
+- **My Library** lists every file of that library. Below it are its library folders, and
+  under each of those its subfolders that contain audio files.
+- **This PC** reaches folders outside the library, as described below.
+- **Unavailable files** lists the files that are missing or not reachable, and is there
+  only while there are any. Below it are the folders they are in. A file leaves it when a
+  refresh finds the file again.
+- **Artist**, **Album artist**, **Album**, **Title**, **Genre**, **Release year** and
+  **Label** list the files of every library by their tags.
 
-Choose an artist, album, genre or folder to list its files. **Include Subfolders**
-decides whether files in a chosen folder's subfolders are listed too. The summary above
-the list names the chosen row and counts its files and the selected ones. A list shows
-at most 1,000,000 files. When a row stands for more, the list stays empty and the
-summary asks for a smaller folder.
+Names are grouped under their first character: **0-9**, **A** to **Z** and **Other**,
+which has names that start with anything else, such as a quotation mark or a letter of
+another script. Accents and letter case make no difference. The groups are always there,
+also without a name in them. Genres are listed without groups, and years are grouped by
+decade. Expand an artist, album artist or label for its albums, a genre for its artists
+and their albums, and a year for the albums of that year.
 
-Artists, albums and genres are listed as they are written in the files, so two spellings
-of a name are two rows, and a credit such as _A feat. B_ is an artist of its own. A file
-with several values in a field is listed under each of them. Files without a value are
-under a last row such as **No Artist**. Files that have not been read yet or could not
-be read are only under **Folders** and in the lists of the whole library. The rows
-follow the files as they are read and edited. A file whose new tags belong elsewhere
-stays in the list until you choose another row, so you can go on editing it.
+An artist, album artist, album or title is placed by its sort order if the files have
+one, so _The Beatles_ is under **B** where **Artist sort** says _Beatles, The_, and
+under **T** where it is empty. The row shows the name itself. When files give a name
+different sort orders, the one that most of them give it counts, so each name has one
+place with all its files. The release year is the year of **Release date**, or of
+**Date** if that gives none.
+
+Choose any row to list its files. **Include Subfolders** decides whether files in a chosen
+folder's subfolders are listed too. The summary above the list names the chosen row and
+counts its files and the selected ones. A list shows at most 1,000,000 files. When a row
+stands for more, the list stays empty and the summary asks for a row with fewer.
+
+Names are listed as they are written in the files, so two spellings of a name are two
+rows, and a credit such as _A feat. B_ is an artist of its own. A file with several
+values in a field is listed under each of them. Files without a value are under a last
+row such as **No Artist**. Files that have not been read yet or could not be read are
+not listed by tag. The rows follow the files as they are read and edited. A file whose
+new tags belong elsewhere stays in the list until you choose another row, so you can go
+on editing it.
 
 Type in **Search these files**, above the list, to narrow the list to the files that have
 every word you type. Ctrl+F goes there from the list. A word can be anywhere in the file
@@ -135,35 +148,36 @@ whose column is hidden. Letter case, accents and typographic quotes and dashes m
 difference, so `bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes
 on to the files found and selects the first one. The search holds while you choose
 another row, also under **This PC**, and the summary says how many of the files are
-found. Escape or the clear button ends it and keeps the selected files
-selected. A file that you edit under a search stays in the list until you change the
-search or choose something else, even when its new tags no longer match. Adding a folder
-or showing a file from the **Issues** window ends a search that would hide it.
+found. Escape or the clear button ends it and keeps the selected files selected. A file
+that you edit under a search stays in the list until you change the search or choose
+something else, even when its new tags no longer match. Adding a folder or showing a
+file from the **Issues** window ends a search that would hide it.
 
-**This PC**, the last row of the navigation pane, reaches folders outside the library.
-Expand it for **Home**, **File System** and each mounted drive that has a local path,
-network mounts included, under the name the desktop gives it. Drives appear and
-disappear as they are mounted and unmounted. A mount the desktop does not announce is
-found through **File System**. A folder shows its subfolders once you expand it, and
-the rows follow changes on disk. On a network drive they do not: collapse and expand a
-folder there to see its subfolders as they are now. Links to folders are shown and open
-like folders. Names starting with a dot are shown, except directly in the home folder,
-where programs keep their settings. Nothing on disk is read until you expand **This
-PC**, and refreshing the library leaves its rows as they are. A row whose folder changes
-its permissions or other properties on disk may collapse.
+**This PC** in the navigation pane reaches folders outside the library. Expand it for
+**Home**, **File System** and each mounted drive that has a local path, network mounts
+included, under the name the desktop gives it. Drives appear and disappear as they are
+mounted and unmounted. A mount the desktop does not announce is found through **File
+System**. A folder shows its subfolders once you expand it, and the rows follow changes
+on disk. On a network drive they do not: collapse and expand a folder there to see its
+subfolders as they are now. Links to folders are shown and open like folders. Names
+starting with a dot are shown, except directly in the home folder, where programs keep
+their settings. Nothing on disk is read until you expand **This PC**, and refreshing the
+library leaves its rows as they are. A row whose folder changes its permissions or other
+properties on disk may collapse.
 
 Choose a folder under **This PC** to list its audio files at once, with the tags filled
 in as they are read. Nothing is added to the index. The columns, sorting, selection and
-custom tags are the library's. **Include Subfolders** has a second setting for **This PC**, which starts
-off, so that choosing a drive does not search all of it. Changing it keeps the selected
-files that are still listed. With it on, links to folders inside the chosen folder are
-not followed, and a listing of **File System** passes by `/proc`, `/sys` and `/dev`.
-Choosing another item ends a listing, also while it is still looking for files. The
-summary above the list counts the files and shows the progress. A folder that cannot be
-read, such as one without permission, gives the reason there instead. When the chosen
-folder is deleted or its drive unmounted, the folder above it is chosen and the summary
-says that it is no longer available. A folder with more than 1,000,000 files lists none,
-as in the library. **This PC** itself lists nothing and asks you to choose a folder.
+custom tags are the library's. **Include Subfolders** has a second setting for **This
+PC**, which starts off, so that choosing a drive does not search all of it. Changing it
+keeps the selected files that are still listed. With it on, links to folders inside the
+chosen folder are not followed, and a listing of **File System** passes by `/proc`,
+`/sys` and `/dev`. Choosing another item ends a listing, also while it is still looking
+for files. The summary above the list counts the files and shows the progress. A folder
+that cannot be read, such as one without permission, gives the reason there instead.
+When the chosen folder is deleted or its drive unmounted, the folder above it is chosen
+and the summary says that it is no longer available. A folder with more than 1,000,000
+files lists none, as in the library. **This PC** itself lists nothing and asks you to
+choose a folder.
 
 While a folder under **This PC** is chosen, F5 lists it again and keeps the selected
 files it still has, without refreshing the library. **Edit Tags…** opens the same
