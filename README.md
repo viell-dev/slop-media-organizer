@@ -660,22 +660,39 @@ show the same unsaved date, so undo and **Save** treat them as one.
 ### Reading tags from file names
 
 Select cells in the rows to change and choose **Tags from File Name…** in the **Edit**
-menu. The pattern matches the entire name without its extension. For example,
-`%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A`
-and title `B - C`. Each field matches the shortest nonempty text that lets the rest
-match. Use each field once. Literal text is case sensitive. Track and disc numbers
-and totals lose leading zeros when all digits. Unmatched rows and read-only cells
-stay unchanged.
+menu. The pattern is the name of a file without its extension, with a placeholder for each
+tag. For example, `%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`,
+artist `A` and title `B - C`.
 
-Check the preview in the grid, use Ctrl+Z to undo the whole conversion or choose
-**Save** to write it. The status line counts changed cells and skipped files. The
-**Issues** window has the reason for each skip until you edit that row, undo or redo a
-change to it, or run another conversion.
+- **Insert Tag** lists the placeholders of all tags, also of [custom
+  tags](#more-tags-and-custom-tags). A placeholder is the name of the tag, in which case and
+  spaces do not matter, as in `%albumartist%`. Only the total tracks and total discs are
+  `%tracktotal%` and `%disctotal%`. `%%` is a percent sign.
+- The pattern has to match the whole name. Each placeholder takes the shortest text that
+  lets the rest match, and at least one character. Use each tag once. Other text in the
+  pattern is case sensitive.
+- Track and disc numbers and totals lose leading zeros when all digits.
 
-Use `%%` for a percent sign and include at least one of `%title%`, `%artist%`,
-`%album%`, `%albumartist%`, `%track%`, `%tracktotal%`, `%disc%`, `%disctotal%`,
-`%date%`, `%genre%`, `%composer%`, `%comment%`, `%titlesort%`, `%artistsort%`,
-`%albumsort%`, `%albumartistsort%` or `%composersort%`.
+The options start as you have chosen in [**Settings…**](#settings). A change here is for
+this run only:
+
+- **Apply cleanup rules** tidies a name up before the pattern reads it, so write the pattern
+  for the clean name. At first the only rule replaces `_` with a space. Then the example
+  above also reads `01_-_A_-_B_-_C.flac`. The files keep their names.
+- **Include parent folders** lets the pattern start with folders, with a slash after each, as
+  in `%artist%/%album%/%track% - %title%`. The last folder in the pattern is the one that the
+  file is in. The cleanup applies to the names of these folders too.
+- **Overwrite existing values** replaces values. Otherwise only empty cells get one, and a
+  cell that you have cleared but not saved stays empty.
+
+The preview has a row for each selected file, with its name before and after the cleanup,
+and for each tag the value that was read and what happens to it: `Old → New` replaces a
+value, and a value in gray changes nothing. Files whose names do not match are skipped, and
+keep all their tags. Below it are the cells that would change in all selected files.
+
+**Apply** changes the cells in the grid, which Ctrl+Z undoes in one step. Only **Save**
+writes to files. The **Issues** window has the reason for each skipped file until you edit
+that row, undo or redo a change to it, or run another conversion.
 
 ### Saving edits
 

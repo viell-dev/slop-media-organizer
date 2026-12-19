@@ -246,14 +246,8 @@ fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
 fn apply_dialog(canvas: &Canvas, action: &str, title: &str, value: &str) {
     canvas.activate_action(action, None).unwrap();
     let dialog = opened(title);
+    widgets::<gtk::Entry>(&dialog)[0].set_text(value);
     let content = dialog.child().and_downcast::<gtk::Box>().unwrap();
-    let entry = content
-        .first_child()
-        .unwrap()
-        .next_sibling()
-        .and_downcast::<gtk::Entry>()
-        .unwrap();
-    entry.set_text(value);
     let button = content
         .last_child()
         .unwrap()

@@ -13,6 +13,7 @@ use std::{
 use lofty::{file::FileType, properties::FileProperties};
 
 use super::{
+    names::{Conversion, Reader},
     records::{duration, megabytes},
     *,
 };
@@ -25,7 +26,7 @@ use crate::{
 /// The message of [`broken`].
 const BROKEN: &str = "Cannot access audio file: entity not found";
 
-fn broken() -> tags::Error {
+pub(super) fn broken() -> tags::Error {
     std::io::Error::from(std::io::ErrorKind::NotFound).into()
 }
 
@@ -35,7 +36,7 @@ fn touch(root: &Path, path: &str) {
     fs::write(path, b"").unwrap();
 }
 
-fn paths(names: &[&str]) -> Vec<PathBuf> {
+pub(super) fn paths(names: &[&str]) -> Vec<PathBuf> {
     names.iter().map(PathBuf::from).collect()
 }
 
@@ -192,11 +193,11 @@ fn a_scan_passes_by_the_folders_it_is_told_to_skip() {
     );
 }
 
-fn metadata(fields: Fields) -> Metadata {
+pub(super) fn metadata(fields: Fields) -> Metadata {
     tagged(TagKind::Vorbis, fields)
 }
 
-fn tagged(tag: TagKind, fields: Fields) -> Metadata {
+pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
     Metadata {
         untagged: false,
         others: std::collections::BTreeMap::new(),
@@ -223,7 +224,7 @@ fn text(records: &Records, record: u32, column: Column) -> String {
     records.text(RecordId(record), field(column)).into_owned()
 }
 
-fn field(column: Column) -> FieldId {
+pub(super) fn field(column: Column) -> FieldId {
     FieldId(COLUMNS.iter().position(|&c| c == column).unwrap())
 }
 
@@ -632,6 +633,12 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     assert!(!grid.editable(at(3, Column::Month)), "no place for a month");
 }
 
+/// Set tags from the names of the selected files.
+fn convert(grid: &mut Grid, pattern: &str) -> Conversion {
+    let reader = Reader::new(grid, pattern, names::Options::default());
+    reader.unwrap().apply(grid)
+}
+
 /// The issues of a grid's files, each with what failed and the reason.
 fn reasons(grid: &Grid) -> Vec<String> {
     let records = grid.source::<Records>().unwrap();
@@ -651,17 +658,17 @@ fn skipped_files_are_issues_until_an_edit_or_undo() {
     let title = first(Column::Tag(Field::Title));
     let mismatch = "unmatched %artist%";
     let note = "Skipped: song.flac: File name did not match pattern";
-    let result = names::tags_from_file_name(&mut grid, mismatch).unwrap();
+    let result = convert(&mut grid, mismatch);
     assert_eq!((result.changed, result.skipped), (0, 1));
     assert_eq!(reasons(&grid), [note]);
     assert!(grid.edit(title, "Music"));
     assert_eq!(reasons(&grid), [""; 0]);
-    names::tags_from_file_name(&mut grid, mismatch).unwrap();
+    convert(&mut grid, mismatch);
     assert_eq!(reasons(&grid), [note]);
     assert_eq!(grid.undo(), 1);
     assert_eq!(reasons(&grid), [""; 0]);
-    names::tags_from_file_name(&mut grid, mismatch).unwrap();
-    let result = names::tags_from_file_name(&mut grid, "%artist%").unwrap();
+    convert(&mut grid, mismatch);
+    let result = convert(&mut grid, "%artist%");
     assert_eq!((result.changed, result.skipped), (1, 0));
     assert_eq!(reasons(&grid), [""; 0]);
     assert_eq!(grid.value(first(Column::Tag(Field::Artist))), "song");
@@ -683,7 +690,7 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     let unread = "Failed to read: b.flac: Cannot access the file: not found";
     saved(&mut grid, Err("disk full".into()));
     // A file can have several issues at once.
-    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    convert(&mut grid, "unmatched %artist%");
     let skipped = "Skipped: a.flac: File name did not match pattern";
     let failed = "Failed to save: a.flac: disk full";
     assert_eq!(reasons(&grid), [failed, skipped, unread]);
@@ -700,11 +707,11 @@ fn unchanged_conversion_preserves_sort() {
     let mut grid = untagged("song.flac");
     let name = field(Column::FileName).0;
     grid.sort_by_column(name, false);
-    names::tags_from_file_name(&mut grid, "%title%").unwrap();
+    convert(&mut grid, "%title%");
     assert!(!grid.sort(name).unwrap().stale);
-    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    convert(&mut grid, "unmatched %artist%");
     grid.sort_by_column(name, false);
-    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    convert(&mut grid, "unmatched %artist%");
     assert!(!grid.sort(name).unwrap().stale);
 }
 

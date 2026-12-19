@@ -1,10 +1,9 @@
 use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::folder::names;
 use slop_media_organizer::grid::{FieldId, Grid, LetterCase};
 
-use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU};
+use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU, from_name};
 
 type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
@@ -93,7 +92,7 @@ static EDIT_MENU: [&[MenuCommand]; 5] = [
             imp.bulk_dialog("Find and Replace", replace_fields);
         }),
         command("Tags from File Name…", "from-name", &[], |imp| {
-            imp.bulk_dialog("Tags from File Name", from_name_fields);
+            from_name::open(imp);
         }),
     ],
     &[
@@ -290,10 +289,19 @@ impl Canvas {
     }
 
     fn bulk_dialog(&self, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
+        if let Some((dialog, _)) = self.build_dialog(title, fields) {
+            dialog.present();
+        }
+    }
+
+    /// Build a dialog for a command. Returned with it is its **Apply** button.
+    pub(super) fn build_dialog(
+        &self,
+        title: &str,
+        fields: impl FnOnce(&gtk::Box) -> Apply,
+    ) -> Option<(gtk::Window, gtk::Button)> {
         let canvas = self.obj();
-        let Some(window) = canvas.root().and_downcast::<gtk::Window>() else {
-            return;
-        };
+        let window = canvas.root().and_downcast::<gtk::Window>()?;
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         let dialog = gtk::Window::builder()
             .title(title)
@@ -368,41 +376,19 @@ impl Canvas {
             }
         ));
         dialog.add_controller(keys);
-        dialog.present();
+        Some((dialog, commit))
     }
 }
 
-type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
+/// What a dialog does to the grid, with the message for the status line or what is wrong.
+pub(super) type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
 
 /// The status message after a command changed this number of `cells`.
-fn changed(cells: usize) -> String {
+pub(super) fn changed(cells: usize) -> String {
     match cells {
         0 => "No cells changed".into(),
         _ => format!("{} changed", count(cells, "cell", "cells")),
     }
-}
-
-fn from_name_fields(content: &gtk::Box) -> Apply {
-    let pattern = entry(content, "Pattern without extension");
-    pattern.set_placeholder_text(Some("%track% - %artist% - %title%"));
-    content.append(
-        &gtk::Label::builder()
-            .label("%track%, %artist%, %title%, %album%, %date% · %% for %")
-            .wrap(true)
-            .xalign(0.0)
-            .build(),
-    );
-    Box::new(move |grid| {
-        let result =
-            names::tags_from_file_name(grid, &pattern.text()).map_err(|error| error.to_string())?;
-        let mut message = changed(result.changed);
-        if result.skipped > 0 {
-            use std::fmt::Write;
-            let files = count(result.skipped, "file", "files");
-            let _ = write!(message, " · {files} skipped");
-        }
-        Ok(message)
-    })
 }
 
 fn fill_fields(content: &gtk::Box) -> Apply {
