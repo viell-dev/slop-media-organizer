@@ -1,7 +1,8 @@
 //! The player bar at the bottom: what is played, for how long, and how loud.
 //!
 //! It has one file at a time, which it keeps after the end so that it can be played again. After
-//! each file comes the next song of the playlist, whether that file was one of its songs or not.
+//! each file comes the next song of the playlist, whether that file was one of its songs or not,
+//! unless the file repeats.
 
 use std::{
     cell::{Cell, RefCell},
@@ -14,15 +15,16 @@ use futures_channel::mpsc;
 use gtk::{accessible::Property, glib, pango, prelude::*};
 use slop_media_organizer::{
     folder::clock,
-    grid::RecordId,
-    library::{Content, Entry, Song},
+    grid::{RecordId, Source},
+    library::{Content, Entry, Playlist, Song},
     player::{Event, Output, Player},
 };
 
 use super::playlist::PlaylistPanel;
 
-/// The name and group of the volume in the settings file.
+/// Where the settings file has the volume and what is repeated.
 const VOLUME: (&str, &str) = ("Player", "volume");
+const REPEAT: (&str, &str) = ("Player", "repeat");
 
 /// The files' own level, and the loudest.
 const FULL: f64 = 100.0;
@@ -31,21 +33,55 @@ const FULL: f64 = 100.0;
 /// be connected, and going through all of them would lose the place in the playlist.
 const MAX_FAILURES: u32 = 3;
 
+/// What is played again after its end.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum Repeat {
+    #[default]
+    Nothing,
+    Playlist,
+    Song,
+}
+
+impl Repeat {
+    const ALL: [Self; 3] = [Self::Nothing, Self::Playlist, Self::Song];
+
+    const fn after(self) -> Self {
+        match self {
+            Self::Nothing => Self::Playlist,
+            Self::Playlist => Self::Song,
+            Self::Song => Self::Nothing,
+        }
+    }
+
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Nothing => "off",
+            Self::Playlist => "playlist",
+            Self::Song => "song",
+        }
+    }
+}
+
 pub(super) struct PlayerBar {
     pub(super) widget: gtk::Box,
     pub(super) playlist: Rc<PlaylistPanel>,
     /// Play and pause.
     pub(super) button: gtk::Button,
+    pub(super) shuffle: gtk::ToggleButton,
+    pub(super) repeat: gtk::ToggleButton,
     /// What is played, or why it cannot be.
     pub(super) text: gtk::Label,
     pub(super) time: gtk::Label,
     pub(super) volume: gtk::Scale,
+    /// The volume in percent.
+    pub(super) level: gtk::Label,
     icon: gtk::Image,
-    /// The file that keeps the volume.
+    /// The file that keeps the volume and what is repeated.
     settings: PathBuf,
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
     played: RefCell<Option<Played>>,
+    repeats: Cell<Repeat>,
     /// How many songs in a row could not be played.
     failures: Cell<u32>,
 }
@@ -69,6 +105,7 @@ struct Played {
 enum State {
     Playing,
     Paused,
+    Stopped,
     /// It was played to its end.
     Ended,
     /// It could not be played, for this reason.
@@ -78,16 +115,21 @@ enum State {
 impl PlayerBar {
     /// The bar of a window and its playlist, with the volume kept in the file `settings`.
     pub(super) fn new(settings: PathBuf, output: Output, playlist: Rc<PlaylistPanel>) -> Rc<Self> {
-        let button = control("win.play-pause", "Play", "media-playback-start-symbolic");
+        let play = control::<gtk::Button>("win.play-pause", "Play", "media-playback-start");
+        let shuffle = control::<gtk::ToggleButton>(
+            "win.shuffle",
+            "Shuffle (Ctrl+U)",
+            "media-playlist-shuffle",
+        );
+        let repeat = control::<gtk::ToggleButton>("win.repeat", "Repeat", "media-playlist-repeat");
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         for button in [
-            &control(
-                "win.previous",
-                "Previous (Ctrl+B)",
-                "media-skip-backward-symbolic",
-            ),
-            &button,
-            &control("win.next", "Next (Ctrl+N)", "media-skip-forward-symbolic"),
+            &control("win.previous", "Previous (Ctrl+B)", "media-skip-backward"),
+            &play,
+            &control("win.stop", "Stop (Ctrl+Shift+P)", "media-playback-stop"),
+            &control("win.next", "Next (Ctrl+N)", "media-skip-forward"),
+            shuffle.upcast_ref(),
+            repeat.upcast_ref(),
         ] {
             buttons.append(button);
         }
@@ -98,9 +140,14 @@ impl PlayerBar {
             .label("Double-click a file to play it")
             .build();
         let digits = pango::AttrList::new();
-        // Keeps the time from moving as it counts.
+        // Keeps them from moving as they change.
         digits.insert(pango::AttrFontFeatures::new("tnum=1"));
         let time = gtk::Label::builder().attributes(&digits).build();
+        let level = gtk::Label::builder()
+            .attributes(&digits)
+            .width_chars(4)
+            .xalign(1.0)
+            .build();
         let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, FULL, 5.0);
         volume.set_width_request(120);
         volume.set_round_digits(0);
@@ -119,6 +166,7 @@ impl PlayerBar {
         widget.append(&time);
         widget.append(&icon);
         widget.append(&volume);
+        widget.append(&level);
         widget.append(&playlist_button(&playlist.widget));
 
         let (news, mut received) = mpsc::unbounded();
@@ -129,11 +177,15 @@ impl PlayerBar {
         let bar = Rc::new(Self {
             widget,
             playlist,
-            button,
+            button: play,
+            shuffle,
+            repeat,
             text,
             time,
             volume,
+            level,
             icon,
+            repeats: Cell::new(stored_repeat(&settings)),
             settings,
             player: RefCell::new(Some(player)),
             played: RefCell::default(),
@@ -141,18 +193,8 @@ impl PlayerBar {
         });
         bar.volume_changed();
         bar.show();
-        let weak = Rc::downgrade(&bar);
-        bar.playlist.canvas.connect_row_activated(move |record| {
-            if let Some(bar) = weak.upgrade() {
-                bar.play_listed(record);
-            }
-        });
-        let weak = Rc::downgrade(&bar);
-        bar.volume.connect_value_changed(move |_| {
-            if let Some(bar) = weak.upgrade() {
-                bar.volume_changed();
-            }
-        });
+        bar.show_order();
+        bar.connect();
         let weak = Rc::downgrade(&bar);
         glib::spawn_future_local(async move {
             while let Ok((number, event)) = received.recv().await
@@ -164,6 +206,21 @@ impl PlayerBar {
         bar
     }
 
+    fn connect(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.playlist.canvas.connect_row_activated(move |record| {
+            if let Some(bar) = weak.upgrade() {
+                bar.play_listed(record);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.volume.connect_value_changed(move |_| {
+            if let Some(bar) = weak.upgrade() {
+                bar.volume_changed();
+            }
+        });
+    }
+
     /// Play a file from its start instead of the current one. The playlist stays where it is.
     pub(super) fn play(&self, song: &Song) {
         self.failures.set(0);
@@ -173,7 +230,7 @@ impl PlayerBar {
     /// Play a song of the playlist, which goes on from there.
     fn play_listed(&self, record: RecordId) {
         self.failures.set(0);
-        self.start_listed(record);
+        self.start(&self.playlist.start(record), true);
     }
 
     /// Pause or continue. If nothing is being played, play the file again, or the playlist: from
@@ -182,7 +239,7 @@ impl PlayerBar {
         let pause = match self.played.borrow().as_ref().map(|played| &played.state) {
             Some(State::Playing) => Some(true),
             Some(State::Paused) => Some(false),
-            Some(State::Ended | State::Failed(_)) | None => None,
+            Some(State::Stopped | State::Ended | State::Failed(_)) | None => None,
         };
         if let Some(pause) = pause {
             if let Some(player) = &*self.player.borrow() {
@@ -192,58 +249,130 @@ impl PlayerBar {
                 played.state = if pause { State::Paused } else { State::Playing };
             }
             self.show();
-        } else if let Some(record) = self.resumed() {
-            self.play_listed(record);
-        } else if let Some(played) = self.played.take() {
+        } else if !self.resume() {
             self.failures.set(0);
+            self.play_again();
+        }
+    }
+
+    fn play_again(&self) {
+        // Taken in a statement of its own, as playing sets it.
+        let played = self.played.take();
+        if let Some(played) = played {
             self.restart(played);
         }
     }
 
-    /// The song of the playlist to play when nothing is being played, unless the file played
-    /// last was not one of its songs.
-    fn resumed(&self) -> Option<RecordId> {
-        let played = self.played.borrow();
-        let over = played
+    /// Go on with the playlist where it is, or from its start if it is over. Returns `false` if
+    /// the file that was played last is to be played again, as it was not one of its songs.
+    fn resume(&self) -> bool {
+        let (other, over) = self
+            .played
+            .borrow()
             .as_ref()
-            .is_some_and(|played| played.state == State::Ended);
-        if played.as_ref().is_some_and(|played| !played.listed) {
-            return None;
+            .map_or((false, false), |played| {
+                let stopped = played.state == State::Stopped;
+                (!played.listed && !stopped, played.state == State::Ended)
+            });
+        if other {
+            return false;
         }
-        let current = self.playlist.current().filter(|_| !over);
-        let next = || self.playlist.next();
-        current.or_else(next).or_else(|| self.playlist.first())
+        self.failures.set(0);
+        match self.playlist.current() {
+            Some(current) if !over => {
+                self.start(&self.playlist.start(current), true);
+                true
+            }
+            _ => self.go_on(true),
+        }
+    }
+
+    /// Play the next song of the playlist, if there is one.
+    fn go_on(&self, repeats: bool) -> bool {
+        let next = self.playlist.advance(repeats);
+        if let Some(song) = &next {
+            self.start(song, true);
+        }
+        next.is_some()
     }
 
     /// Play the next song of the playlist.
     pub(super) fn next(&self) {
-        if let Some(record) = self.playlist.next() {
-            self.play_listed(record);
-        }
+        self.failures.set(0);
+        self.go_on(self.repeats_playlist());
     }
 
     /// Play the song before the current one, or the one that another file interrupted.
     pub(super) fn previous(&self) {
-        if let Some(record) = self.before() {
-            self.play_listed(record);
+        self.failures.set(0);
+        let song = match self.interrupted() {
+            Some(current) => Some(self.playlist.start(current)),
+            None => self.playlist.go_back(self.repeats_playlist()),
+        };
+        if let Some(song) = song {
+            self.start(&song, true);
         }
     }
 
-    fn before(&self) -> Option<RecordId> {
+    /// The song of the playlist that another file took the place of.
+    fn interrupted(&self) -> Option<RecordId> {
         let played = self.played.borrow();
-        let interrupted = played.as_ref().is_some_and(|played| !played.listed);
-        let current = self.playlist.current().filter(|_| interrupted);
-        current.or_else(|| self.playlist.previous())
+        let other = played.as_ref().is_some_and(|played| !played.listed);
+        self.playlist.current().filter(|_| other)
     }
 
-    /// Whether there is something to play or pause, and a song to play before and after it.
-    pub(super) fn offers(&self) -> [bool; 3] {
-        let played = self.played.borrow().is_some();
-        [
-            played || self.playlist.first().is_some(),
-            self.before().is_some(),
-            self.playlist.next().is_some(),
-        ]
+    /// Stop playing, and have the playlist start over the next time.
+    pub(super) fn stop(&self) {
+        if let Some(player) = &*self.player.borrow() {
+            player.stop();
+        }
+        if let Some(played) = self.played.borrow_mut().as_mut() {
+            played.state = State::Stopped;
+            played.position = 0;
+        }
+        self.playlist.stop();
+        self.show();
+    }
+
+    /// Change what is repeated to the next of the choices.
+    pub(super) fn change_repeat(&self) {
+        self.repeats.set(self.repeats.get().after());
+        self.show_order();
+    }
+
+    fn repeats_playlist(&self) -> bool {
+        self.repeats.get() == Repeat::Playlist
+    }
+
+    /// Play the playlist in a random order, or in its own one again.
+    pub(super) fn change_shuffle(&self) {
+        let shuffled = self.playlist.read(Playlist::is_shuffled);
+        self.playlist.set_shuffled(!shuffled);
+        self.show_order();
+    }
+
+    /// Whether there is something to play or pause, something to stop, and a song to play before
+    /// and after it.
+    pub(super) fn offers(&self) -> [bool; 4] {
+        let state = self.played.borrow();
+        let state = state.as_ref().map(|played| &played.state);
+        let interrupted = self.interrupted().is_some();
+        let repeats = self.repeats_playlist();
+        self.playlist.read(|playlist| {
+            [
+                state.is_some() || playlist.records() > 0,
+                state.is_some_and(|state| *state != State::Stopped) || playlist.is_started(),
+                interrupted || playlist.has_previous(repeats),
+                playlist.has_next(repeats),
+            ]
+        })
+    }
+
+    /// The number of the file that was played last, which grows each time one is started.
+    #[cfg(test)]
+    pub(super) fn number(&self) -> u64 {
+        let played = self.played.borrow();
+        played.as_ref().map_or(0, |played| played.number)
     }
 
     /// Take the new tags of a file, if it is the current one or in the playlist.
@@ -259,21 +388,16 @@ impl PlayerBar {
         self.show();
     }
 
-    /// Stop playing and keep the playlist and the volume, as the window closes.
+    /// Stop playing and keep the playlist and the settings, as the window closes.
     pub(super) fn close(&self) {
         self.player.take();
         self.playlist.close();
-        let volume = self.volume.value();
-        if volume.to_bits() != stored_volume(&self.settings).to_bits()
-            && let Err(error) = store_volume(&self.settings, volume)
+        let (volume, repeat) = (self.volume.value(), self.repeats.get());
+        let path = &self.settings;
+        if (volume.to_bits(), repeat) != (stored_volume(path).to_bits(), stored_repeat(path))
+            && let Err(error) = store(path, volume, repeat)
         {
-            eprintln!("Could not save the volume: {error}");
-        }
-    }
-
-    fn start_listed(&self, record: RecordId) {
-        if let Some(song) = self.playlist.start(record) {
-            self.start(&song, true);
+            eprintln!("Could not save the settings of the player: {error}");
         }
     }
 
@@ -304,9 +428,13 @@ impl PlayerBar {
 
     fn receive(&self, number: u64, event: Event) {
         let mut current = self.played.borrow_mut();
-        let Some(played) = current.as_mut().filter(|played| played.number == number) else {
+        // Earlier news can arrive after the file was stopped.
+        let is_played =
+            |played: &&mut Played| played.number == number && played.state != State::Stopped;
+        let Some(played) = current.as_mut().filter(is_played) else {
             return;
         };
+        let repeats_song = self.repeats.get() == Repeat::Song;
         let mut goes_on = false;
         played.state = match event {
             Event::Length(length) => {
@@ -327,7 +455,7 @@ impl PlayerBar {
                 if played.listed {
                     self.playlist.fail(&reason);
                     self.failures.update(|failures| failures + 1);
-                    goes_on = self.failures.get() < MAX_FAILURES;
+                    goes_on = !repeats_song && self.failures.get() < MAX_FAILURES;
                 }
                 State::Failed(reason)
             }
@@ -335,9 +463,9 @@ impl PlayerBar {
         };
         played.position = 0;
         drop(current);
-        if goes_on && let Some(next) = self.playlist.next() {
-            self.start_listed(next);
-        } else {
+        if goes_on && repeats_song {
+            self.play_again();
+        } else if !(goes_on && self.go_on(self.repeats_playlist())) {
             self.show();
         }
     }
@@ -353,8 +481,25 @@ impl PlayerBar {
             ..67.0 => "audio-volume-medium-symbolic",
             _ => "audio-volume-high-symbolic",
         }));
-        let tip = format!("Volume: {volume:.0}%");
-        self.volume.set_tooltip_text(Some(&tip));
+        self.level.set_text(&format!("{volume:.0}%"));
+    }
+
+    /// Show whether the playlist is shuffled, and what is repeated.
+    pub(super) fn show_order(&self) {
+        let shuffled = self.playlist.read(Playlist::is_shuffled);
+        self.shuffle.set_active(shuffled);
+        let (what, icon) = match self.repeats.get() {
+            Repeat::Nothing => ("off", "media-playlist-repeat-symbolic"),
+            Repeat::Playlist => ("the playlist", "media-playlist-repeat-symbolic"),
+            Repeat::Song => ("this song", "media-playlist-repeat-song-symbolic"),
+        };
+        self.repeat
+            .set_active(self.repeats.get() != Repeat::Nothing);
+        self.repeat.set_icon_name(icon);
+        let label = format!("Repeat: {what}");
+        self.repeat
+            .set_tooltip_text(Some(&format!("{label} (Ctrl+L)")));
+        self.repeat.update_property(&[Property::Label(&label)]);
     }
 
     fn show(&self) {
@@ -374,15 +519,16 @@ impl PlayerBar {
         let Some(played) = &*played else {
             return;
         };
-        let text = if let State::Failed(reason) = &played.state {
+        if let State::Failed(reason) = &played.state {
             let name = played.path.file_name().unwrap_or_default();
-            format!("Could not play {}: {reason}", name.display())
+            let text = format!("Could not play {}: {reason}", name.display());
+            self.text.set_text(&text);
+            // The reason is at the end.
+            self.text.set_ellipsize(pango::EllipsizeMode::Middle);
         } else {
-            played.summary.clone()
-        };
-        self.text.set_text(&text);
-        let path = played.path.display();
-        self.text.set_tooltip_text(Some(&format!("{text}\n{path}")));
+            self.text.set_text(&played.summary);
+            self.text.set_ellipsize(pango::EllipsizeMode::End);
+        }
         self.show_time(played);
     }
 
@@ -396,17 +542,17 @@ impl PlayerBar {
 }
 
 /// A button of the player for an action of the window.
-fn control(action: &str, label: &str, icon: &str) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .action_name(action)
-        .icon_name(icon)
-        .tooltip_text(label)
-        // Clicking it keeps keyboard focus in the list.
-        .focus_on_click(false)
-        .has_frame(false)
-        .build();
+fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: &str) -> B {
+    let control = B::default();
+    let button: &gtk::Button = control.upcast_ref();
+    button.set_action_name(Some(action));
+    button.set_icon_name(&format!("{icon}-symbolic"));
+    button.set_tooltip_text(Some(label));
+    // Clicking it keeps keyboard focus in the list.
+    button.set_focus_on_click(false);
+    button.set_has_frame(false);
     button.update_property(&[Property::Label(label)]);
-    button
+    control
 }
 
 /// The button that shows and hides the playlist.
@@ -442,8 +588,21 @@ fn stored_volume(path: &Path) -> f64 {
     }
 }
 
-fn store_volume(path: &Path, volume: f64) -> Result<(), String> {
-    change_settings(path, |file| file.set_double(VOLUME.0, VOLUME.1, volume))
+/// What the settings file has as what is repeated, or nothing.
+fn stored_repeat(path: &Path) -> Repeat {
+    let stored = settings(path).string(REPEAT.0, REPEAT.1);
+    let stored = stored.unwrap_or_default();
+    let repeat = Repeat::ALL
+        .into_iter()
+        .find(|repeat| repeat.key() == stored);
+    repeat.unwrap_or_default()
+}
+
+fn store(path: &Path, volume: f64, repeat: Repeat) -> Result<(), String> {
+    change_settings(path, |file| {
+        file.set_double(VOLUME.0, VOLUME.1, volume);
+        file.set_string(REPEAT.0, REPEAT.1, repeat.key());
+    })
 }
 
 /// The settings in the file at `path`, none if it cannot be read.
@@ -471,13 +630,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_volume_is_kept() {
+    fn the_settings_are_kept() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config/player.ini");
         let stored = || format!("{:.1}", stored_volume(&path));
         assert_eq!(stored(), "100.0", "without a file");
-        store_volume(&path, 35.0).unwrap();
+        store(&path, 35.0, Repeat::Song).unwrap();
         assert_eq!(stored(), "35.0");
+        assert_eq!(stored_repeat(&path), Repeat::Song);
         for (text, volume) in [
             ("[Player]\nvolume=250\n", "100.0"),
             ("[Player]\nvolume=-1\n", "0.0"),

@@ -223,28 +223,32 @@ does. The library remembers its own column layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
-**Add _n_ Files to Playlist** and **Select All**. Right-clicking a file outside the
-selection selects it first. No library command clears tags, deletes, moves or renames
-files. The editor reads the files again and has its own column layout. Close it to
-return to the library with the same selection. The library then reads the edited files
-again: saved values appear and sort into place, and discarded edits never reach the
-index.
+**Add _n_ Files to Playlist**, **Play _n_ Files Next** and **Select All**.
+Right-clicking a file outside the selection selects it first. No library command clears
+tags, deletes, moves or renames files. The editor reads the files again and has its own
+column layout. Close it to return to the library with the same selection. The library
+then reads the edited files again: saved values appear and sort into place, and
+discarded edits never reach the index.
 
 ### Playing files
 
 Double-click a file in the library, or press Enter on the focused one, to play it. This
 works in every list, including those of **This PC**. The bar below the list shows the
 file's title, artists and album, or its name if it has no title, and the time played
-and the length. Hover over the text for all of it and the file's path. The button at
-the start of the bar, or Ctrl+P, pauses the file and continues it. A file plays once,
-and the button then plays it again. Playing another file replaces the current one. With
-several files selected, Enter plays only the focused one. To play several files after
-each other, add them to [the playlist](#the-playlist). Moving to another place in a file
-is not possible yet.
+and the length. With several files selected, Enter plays only the focused one. Playing
+another file replaces the current one.
+
+- **Play and pause** (Ctrl+P): after the end, the file or the playlist starts over.
+- **Stop** (Ctrl+Shift+P): ends playing. The playlist then starts over the next time.
+- **Repeat** (Ctrl+L): goes from off to the playlist, then to this song, and back. A song
+  repeats until you turn that off or play another one, also if it is not in the playlist.
+
+To play several files after each other, add them to [the playlist](#the-playlist). Moving
+to another place in a file is not possible yet.
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. It
-belongs to the app, beside the volume of your desktop, and is kept for the next start in
-`$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
+belongs to the app, beside the volume of your desktop. The volume and what is repeated
+are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
 the file that plays: it keeps playing, and the bar shows the new values once the library
@@ -259,14 +263,17 @@ playing a file never opens another file or an address.
 ### The playlist
 
 Select files and press Ctrl+Enter, or right-click them and choose **Add to Playlist**, to
-add them at the end of the playlist. It opens between the file list and the player bar,
-where the button at the end of the bar shows and hides it. Drag its upper edge to change
-its height. Adding files does not play them. A file can be in the playlist several times.
+add them at the end of the playlist. Ctrl+Shift+Enter, or **Play Next** in that menu, adds
+them after the current song instead. The playlist opens between the file list and the
+player bar, where the button at the end of the bar shows and hides it. Drag its upper edge
+to change its height. Adding files does not play them. A file can be in the playlist
+several times.
 
 Double-click a song in the playlist, or press Enter on the focused one, to play from
-there. The playlist goes on by itself, in the order it shows, and stops after its last
-song. The buttons beside play and pause go to the previous song (Ctrl+B) and the next one
-(Ctrl+N). A ▶ in place of the row number marks the song the playlist is at.
+there. The playlist goes on by itself and stops after its last song, unless it repeats.
+The buttons beside play and pause go to the previous song (Ctrl+B) and the next one
+(Ctrl+N). A ▶ in place of its number marks the song the playlist is at. Each time another
+song starts, the playlist scrolls to have it in the middle.
 
 Playing a file from the library does not add it to the playlist and only interrupts it.
 After that file, the playlist goes on with its next song from the start, not within the
@@ -274,23 +281,40 @@ song that was interrupted. If it has no song left, playing stops. While the file
 button for the previous song returns to the interrupted one, and the one for the next song
 goes on with the playlist at once.
 
-- **Order:** click a column heading to sort the playlist, as in the library. Alt+Up and
-  Alt+Down move the selected songs by a row.
+- **Order:** songs play in the order you added them. Alt+Up and Alt+Down move the selected
+  ones by a row, and **Randomize Order** in the context menu puts all of them in a new
+  order.
+- **Sorting:** click a column heading to sort the songs, as in the library. This only
+  changes how they are shown: the numbers still say in which order they play, and they
+  cannot be moved meanwhile. The third click on the heading ends the sorting.
 - **Remove:** Delete takes the selected songs off the playlist. The files stay, and a song
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
   all of them.
 - **Columns:** the playlist has the same columns as the library, with a layout of its own.
   Drag the headings, or choose **Manage Columns…** in the context menu.
 
+**Shuffle** (Ctrl+U) plays the songs in a random order and leaves the playlist as it is.
+
+- It starts with the current song and goes on with those below it. Without a current song,
+  such as after **Stop**, it starts with any song and plays all of them.
+- If the playlist repeats, the songs above follow. Once each song was played, a new random
+  order begins. Up to three of the last songs, fewer in a short playlist, do not come among
+  its first ones.
+- A song that you double-click plays now, and the others that are left follow. The button
+  for the previous song goes back through those that were played.
+- Added songs get random places among those that are left. Those added with **Play Next**
+  come next.
+
 A song that cannot be played gets a ⚠ in place of its number, and the playlist goes on
 with the next one. Hover over its file name for the reason. After three such songs in a
 row it stops, as their drive may not be connected.
 
-The playlist is there again when the app starts, with the song it was at, and waits for
-you to play it. It is kept in `$XDG_DATA_HOME/slop-media-organizer/playlist.m3u8`
-(`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players can
-open too. If that file cannot be read, it is left as it is, and the panel says that changes
-to the playlist are not saved.
+The playlist is there again when the app starts, with the song it was at and the random
+order it was played in, and waits for you to play it. It is kept in
+`$XDG_DATA_HOME/slop-media-organizer/playlist.m3u8`
+(`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players
+can open too. If that file cannot be read, it is left as it is, and the panel says that
+changes to the playlist are not saved.
 
 Between two songs there is a [short
 gap](https://github.com/viell-dev/slop-media-organizer/issues/102) of about 20
@@ -597,6 +621,10 @@ on a GTK display using the same Cargo command without `xvfb-run -a`:
 GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
   --bin slop-media-organizer gtk_smoke -- --ignored
 ```
+
+The test has several parts. To run one alone, or all of them at the same time, each on a
+display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`, `playing` or
+`playlist`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest

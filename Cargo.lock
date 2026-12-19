@@ -1076,6 +1076,7 @@ name = "slop-media-organizer"
 version = "0.1.0-alpha.6"
 dependencies = [
  "csv",
+ "fastrand",
  "futures-channel",
  "gtk4",
  "libc",

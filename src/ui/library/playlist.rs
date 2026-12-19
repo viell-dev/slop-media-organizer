@@ -4,10 +4,12 @@
 //! there.
 //!
 //! The songs are kept in a file that other players can open too: an extended M3U file with the
-//! address of each. The place in the playlist is among the settings of the player.
+//! address of each. A line of it that others ignore has the order of a shuffled playlist. The
+//! place in the playlist is among the settings of the player.
 
 use std::{
     cell::{Cell, RefCell},
+    fmt::Write,
     fs, io,
     path::{Path, PathBuf},
     rc::Rc,
@@ -17,8 +19,8 @@ use std::{
 use gtk::{accessible::Property, gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::clock,
-    grid::{FieldId, Grid, RecordId},
-    library::{Playlist, Song},
+    grid::{FieldId, Grid, RecordId, Source},
+    library::{Playlist, Progress, Song},
 };
 
 use super::{
@@ -33,17 +35,21 @@ use super::{
 /// How long after a change it is stored, along with others made meanwhile.
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 
-/// Where the settings of the player have the row the playlist is at, and whether the song there
-/// is the current one rather than the next.
-const PLACE: (&str, &str, &str) = ("Playlist", "row", "current");
+/// Where the settings of the player have how far the playlist has come: the place it is at,
+/// whether the song there is the current one, and how many of the shuffled ones were played.
+const PLACE: (&str, [&str; 3]) = ("Playlist", ["row", "current", "played"]);
 
-/// Room for the headings and four songs.
-const HEIGHT: i32 = 170;
+/// What the line with the shuffled order starts with. Songs are numbered from zero.
+const SHUFFLED: &str = "#SLOP-MEDIA-ORGANIZER-SHUFFLED:";
+
+/// Room for the headings and five songs, so that two are seen before and after the current one.
+const ROWS: i32 = 6;
 
 /// The commands of the panel, as `playlist.<name>`: label, name and keys.
-const COMMANDS: [(&str, &str, &str); 4] = [
+const COMMANDS: [(&str, &str, &str); 5] = [
     ("Move Up", "move-up", "<Alt>Up|<Alt>KP_Up"),
     ("Move Down", "move-down", "<Alt>Down|<Alt>KP_Down"),
+    ("Randomize Order", "randomize", ""),
     ("Remove from Playlist", "remove", "Delete|KP_Delete"),
     ("Clear Playlist", "clear", ""),
 ];
@@ -61,22 +67,22 @@ pub(super) struct PlaylistPanel {
     /// What was stored last, once the stored playlist has been taken up.
     stored: RefCell<Option<Stored>>,
     saving: Cell<bool>,
+    /// How the songs were sorted when the current one was last brought to the middle.
+    sorting: RefCell<Vec<(FieldId, bool)>>,
 }
 
 /// What tells one state of the playlist from another.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 struct Stored {
-    /// The revision of the songs, how they are sorted, and whether some are out of that order.
-    songs: (u64, Vec<(FieldId, bool)>, bool),
-    place: Option<(u32, bool)>,
+    revision: u64,
+    progress: Progress,
 }
 
 impl Stored {
-    fn of(grid: &Grid) -> Self {
-        let revision = grid.source().map_or(0, Playlist::revision);
+    fn of(playlist: &Playlist) -> Self {
         Self {
-            songs: (revision, grid.sorting(), grid.is_stale()),
-            place: Playlist::place(grid),
+            revision: playlist.revision(),
+            progress: playlist.progress(),
         }
     }
 }
@@ -114,7 +120,6 @@ impl PlaylistPanel {
         let list = gtk::ScrolledWindow::builder()
             .hexpand(true)
             .vexpand(true)
-            .min_content_height(HEIGHT)
             .child(&canvas)
             .build();
         let widget = gtk::Box::builder()
@@ -135,6 +140,7 @@ impl PlaylistPanel {
             settings,
             stored: RefCell::default(),
             saving: Cell::default(),
+            sorting: RefCell::default(),
         });
         panel.install_commands();
         panel.changed();
@@ -143,6 +149,13 @@ impl PlaylistPanel {
             if let Some(panel) = weak.upgrade() {
                 panel.changed();
                 panel.save_soon();
+            }
+        });
+        let weak = Rc::downgrade(&panel);
+        panel.canvas.connect_map(move |canvas| {
+            list.set_min_content_height(ROWS * canvas.row_height());
+            if let Some(panel) = weak.upgrade() {
+                panel.center();
             }
         });
         panel
@@ -184,38 +197,56 @@ impl PlaylistPanel {
         let next = self.canvas.read_grid(|playlist| match name {
             "move-up" => Playlist::with_selected_moved(playlist, true),
             "move-down" => Playlist::with_selected_moved(playlist, false),
+            "randomize" => Playlist::randomized(playlist),
             "remove" => Playlist::without_selected(playlist),
             _ => Playlist::cleared(playlist),
         });
-        if let Some(next) = next {
-            self.show(next);
+        let Some(next) = next else {
+            return;
+        };
+        if name == "randomize" {
+            // Sorted, the new order could not be seen.
+            self.canvas.with_grid(|grid| grid.set_sorting([]));
+        }
+        self.show(next);
+        if name == "randomize" {
+            self.center();
+        } else {
+            self.canvas.reveal_cursor();
         }
     }
 
-    /// Show a changed playlist in the place of the current one, scrolled to the same row.
+    /// Show a changed playlist in the place of the current one, scrolled to the same place and
+    /// sorted in the same way.
     fn show(&self, next: Grid) {
-        let scroll = self
-            .canvas
-            .vadjustment()
-            .map(|scroll| (scroll.value(), scroll));
-        // The songs have their order now, which sorting them again would undo.
-        self.canvas.with_grid(|grid| grid.set_sorting([]));
+        let scrolls = [self.canvas.hadjustment(), self.canvas.vadjustment()];
+        let scrolls = scrolls.map(|scroll| scroll.map(|scroll| (scroll.value(), scroll)));
+        let centers = self.canvas.cancel_center();
         self.canvas.set_grid(next);
-        if let Some((value, scroll)) = scroll {
+        if centers {
+            // The current song has another record now.
+            self.center();
+        }
+        for (value, scroll) in scrolls.into_iter().flatten() {
             scroll.set_value(value);
         }
-        self.canvas.reveal_cursor();
+    }
+
+    /// Scroll the current song to the middle, where the songs before and after it can be seen.
+    fn center(&self) {
+        if let Some(current) = self.current() {
+            self.canvas.center(current);
+        }
     }
 
     /// Show what the playlist has, and enable the commands that apply.
     fn changed(&self) {
         // A new grid names itself after the file list.
         self.canvas.update_property(&[Property::Label("Playlist")]);
-        let (songs, selected, seconds) = self.canvas.read_grid(|grid| {
-            let playlist = grid.source::<Playlist>();
-            let length = playlist.map_or(0, Playlist::duration_ms);
-            (grid.rows(), grid.selected_count() > 0, length / 1000)
-        });
+        let (songs, selected, sorting) = self
+            .canvas
+            .read_grid(|grid| (grid.rows(), grid.selected_count() > 0, grid.sorting()));
+        let seconds = self.read(Playlist::duration_ms) / 1000;
         self.summary.set_text(&if songs == 0 {
             "The playlist is empty. Select files and press Ctrl+Enter to add them.".to_owned()
         } else {
@@ -225,14 +256,23 @@ impl PlaylistPanel {
         for (_, name, _) in COMMANDS {
             let action = self.actions.lookup_action(name);
             if let Some(action) = action.and_downcast::<gio::SimpleAction>() {
-                action.set_enabled(if name == "clear" { songs > 0 } else { selected });
+                action.set_enabled(match name {
+                    "clear" => songs > 0,
+                    "randomize" => songs > 1,
+                    "remove" => selected,
+                    // Sorted, the rows are not the places of the songs.
+                    _ => selected && sorting.is_empty(),
+                });
             }
+        }
+        if self.sorting.replace(sorting.clone()) != sorting {
+            self.center();
         }
     }
 
-    /// Add songs at the end. The first ones bring the panel into view. Return whether there is
-    /// room for them.
-    pub(super) fn add(&self, songs: Vec<Song>) -> bool {
+    /// Add songs at the end, or after the current one. The first ones bring the panel into view.
+    /// Return whether there is room for them.
+    pub(super) fn add(&self, songs: Vec<Song>, next: bool) -> bool {
         let before = self.canvas.read_grid(Grid::rows);
         if before as usize + songs.len() > MAX_ROWS as usize {
             return false;
@@ -240,15 +280,25 @@ impl PlaylistPanel {
         if before == 0 && !songs.is_empty() {
             self.widget.set_visible(true);
         }
-        self.canvas
-            .with_grid(|grid| grid.extend_source(|playlist: &mut Playlist| playlist.add(songs)));
+        if next {
+            let grid = self
+                .canvas
+                .read_grid(|grid| Playlist::with_next(grid, songs));
+            if let Some(grid) = grid {
+                self.show(grid);
+            }
+        } else {
+            self.canvas.with_grid(|grid| {
+                grid.extend_source(|playlist: &mut Playlist| playlist.add(songs))
+            });
+        }
         true
     }
 
     /// Take up the stored playlist: `find` makes songs of its files. Nothing is played.
     pub(super) fn restore(&self, find: impl FnOnce(Vec<PathBuf>) -> Vec<Song>) {
-        let files = match read(&self.file) {
-            Ok(files) => files,
+        let (files, order) = match read(&self.file) {
+            Ok(stored) => stored,
             Err(error) => {
                 // It stays as it is for the user to look at.
                 self.widget.set_visible(true);
@@ -258,18 +308,18 @@ impl PlaylistPanel {
                 ));
             }
         };
-        self.add(find(files));
-        let (group, row, current) = PLACE;
+        self.add(find(files), false);
+        let (group, [place, current, played]) = PLACE;
         let settings = settings(&self.settings);
-        if let (Ok(row), Ok(current)) = (
-            settings.uint64(group, row),
-            settings.boolean(group, current),
-        ) && let Ok(row) = u32::try_from(row)
-        {
-            self.canvas
-                .update_source(|playlist: &mut Playlist| playlist.resume(row, current));
-        }
-        self.stored.replace(Some(self.canvas.read_grid(Stored::of)));
+        let number = |key| settings.uint64(group, key).unwrap_or_default();
+        let progress = Progress {
+            place: u32::try_from(number(place)).unwrap_or_default(),
+            current: settings.boolean(group, current).unwrap_or_default(),
+            played: usize::try_from(number(played)).unwrap_or_default(),
+        };
+        self.change(|playlist| playlist.resume(progress, order));
+        self.stored.replace(Some(self.read(Stored::of)));
+        self.center();
     }
 
     fn save_soon(self: &Rc<Self>) {
@@ -297,34 +347,28 @@ impl PlaylistPanel {
         let Some(stored) = &mut *stored else {
             return;
         };
-        let now = self.canvas.read_grid(Stored::of);
-        if now.songs != stored.songs {
-            let written = self.canvas.read_grid(|grid| {
-                let rows = (0..grid.rows()).filter_map(|row| grid.record_at(row));
-                let playlist = grid.source::<Playlist>();
-                let songs = playlist.map(|playlist| rows.map(|song| playlist.song(song).path()));
-                write(&self.file, songs.into_iter().flatten())
-            });
-            if let Err(error) = written {
+        let now = self.read(Stored::of);
+        if now.revision != stored.revision {
+            if let Err(error) = self.read(|playlist| write(&self.file, playlist)) {
                 // The place would be one in songs that are not stored.
                 return self.report(&format!("Could not save the playlist: {error}"));
             }
-            stored.songs = now.songs;
+            stored.revision = now.revision;
         }
-        if now.place != stored.place
-            && let Some((at, is_current)) = now.place
-        {
-            let (group, row, current) = PLACE;
+        if now.progress != stored.progress {
+            let (group, [place, current, played]) = PLACE;
+            let progress = now.progress;
             let written = change_settings(&self.settings, |settings| {
-                settings.set_uint64(group, row, at.into());
-                settings.set_boolean(group, current, is_current);
+                settings.set_uint64(group, place, progress.place.into());
+                settings.set_boolean(group, current, progress.current);
+                settings.set_uint64(group, played, progress.played as u64);
             });
             if let Err(error) = written {
                 return self.report(&format!(
                     "Could not save the place in the playlist: {error}"
                 ));
             }
-            stored.place = now.place;
+            stored.progress = progress;
         }
         self.problem.set_visible(false);
     }
@@ -340,46 +384,59 @@ impl PlaylistPanel {
     /// Show the new state of a file, if the playlist has it.
     pub(super) fn follow(&self, song: &Song) {
         let path = song.path();
-        let has = |grid: &Grid| {
-            let playlist = grid.source::<Playlist>();
-            playlist.is_some_and(|playlist| playlist.contains(&path))
-        };
-        if self.canvas.read_grid(has) {
-            self.canvas
-                .update_source(|playlist: &mut Playlist| playlist.update(song));
+        if self.read(|playlist| playlist.contains(&path)) {
+            self.change(|playlist| playlist.update(song));
         }
+    }
+
+    /// Ask the playlist something.
+    pub(super) fn read<R>(&self, read: impl FnOnce(&Playlist) -> R) -> R {
+        self.canvas
+            .read_grid(|grid| read(grid.source().expect("the panel has a playlist")))
+    }
+
+    /// Change what the playlist knows, but not its songs.
+    fn change<R>(&self, change: impl FnOnce(&mut Playlist) -> R) -> R {
+        let changed = self.canvas.update_source(change);
+        changed.expect("the panel has a playlist")
     }
 
     /// The song the playlist is at.
     pub(super) fn current(&self) -> Option<RecordId> {
-        self.canvas
-            .read_grid(|grid| grid.source::<Playlist>()?.current())
-    }
-
-    pub(super) fn first(&self) -> Option<RecordId> {
-        self.canvas.read_grid(|grid| grid.record_at(0))
-    }
-
-    pub(super) fn next(&self) -> Option<RecordId> {
-        self.canvas.read_grid(Playlist::next)
-    }
-
-    pub(super) fn previous(&self) -> Option<RecordId> {
-        self.canvas.read_grid(Playlist::previous)
+        self.read(Playlist::current)
     }
 
     /// Be at a song, which is returned to be played.
-    pub(super) fn start(&self, record: RecordId) -> Option<Song> {
-        self.canvas.update_source(|playlist: &mut Playlist| {
-            playlist.start(record);
-            playlist.song(record).clone()
-        })
+    pub(super) fn start(&self, record: RecordId) -> Song {
+        self.change(|playlist| playlist.start(record));
+        self.center();
+        self.read(|playlist| playlist.song(record).clone())
+    }
+
+    /// Go to the next song, if there is one, and return it to be played.
+    pub(super) fn advance(&self, repeats: bool) -> Option<Song> {
+        let record = self.change(|playlist| playlist.advance(repeats));
+        record.map(|record| self.start(record))
+    }
+
+    /// Go to the previous song, if there is one, and return it to be played.
+    pub(super) fn go_back(&self, repeats: bool) -> Option<Song> {
+        let record = self.change(|playlist| playlist.go_back(repeats));
+        record.map(|record| self.start(record))
+    }
+
+    /// Forget the place in the playlist.
+    pub(super) fn stop(&self) {
+        self.change(Playlist::stop);
+    }
+
+    pub(super) fn set_shuffled(&self, shuffled: bool) {
+        self.change(|playlist| playlist.set_shuffled(shuffled));
     }
 
     /// Mark the current song as one that could not be played.
     pub(super) fn fail(&self, reason: &str) {
-        self.canvas
-            .update_source(|playlist: &mut Playlist| playlist.fail(reason.to_owned()));
+        self.change(|playlist| playlist.fail(reason.to_owned()));
     }
 }
 
@@ -393,8 +450,9 @@ fn length(seconds: u64) -> String {
     }
 }
 
-/// The files that the playlist at `path` names. Other addresses are left out.
-fn read(path: &Path) -> io::Result<Vec<PathBuf>> {
+/// The files that the playlist at `path` names, and the order in which it plays them if it is
+/// shuffled. Other addresses are left out.
+fn read(path: &Path) -> io::Result<(Vec<PathBuf>, Option<Vec<RecordId>>)> {
     let text = match fs::read_to_string(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
         text => text?,
@@ -404,6 +462,12 @@ fn read(path: &Path) -> io::Result<Vec<PathBuf>> {
         // GLib cannot take it, and it is no text.
         return invalid("it is damaged");
     }
+    let order = text.lines().find_map(|line| line.strip_prefix(SHUFFLED));
+    let order = order.map(|order| {
+        let songs = order.split(',').map(|song| song.parse().map(RecordId));
+        // Without an order that can be used, the songs are shuffled again.
+        songs.collect::<Result<_, _>>().unwrap_or_default()
+    });
     let files = text.lines().filter(|line| !line.starts_with('#'));
     let files: Vec<_> = files
         .filter_map(|line| Some(glib::filename_from_uri(line).ok()?.0))
@@ -411,14 +475,22 @@ fn read(path: &Path) -> io::Result<Vec<PathBuf>> {
     if files.len() > MAX_ROWS as usize {
         return invalid("it has too many songs");
     }
-    Ok(files)
+    Ok((files, order))
 }
 
-fn write(path: &Path, songs: impl Iterator<Item = PathBuf>) -> Result<(), glib::Error> {
+fn write(path: &Path, playlist: &Playlist) -> Result<(), glib::Error> {
     let mut text = "#EXTM3U\n".to_owned();
-    for song in songs {
+    if let Some(order) = playlist.shuffled_order() {
+        text.push_str(SHUFFLED);
+        for (index, song) in order.iter().enumerate() {
+            let comma = if index == 0 { "" } else { "," };
+            let _ = write!(text, "{comma}{}", song.0);
+        }
+        text.push('\n');
+    }
+    for record in (0..playlist.records()).map(RecordId) {
         // An address names any file, also one whose name is not Unicode or has several lines.
-        text.push_str(&glib::filename_to_uri(song, None)?);
+        text.push_str(&glib::filename_to_uri(playlist.song(record).path(), None)?);
         text.push('\n');
     }
     if let Some(folder) = path.parent() {
@@ -432,7 +504,9 @@ fn write(path: &Path, songs: impl Iterator<Item = PathBuf>) -> Result<(), glib::
 mod tests {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
-    use super::*;
+    use slop_media_organizer::tags::Custom;
+
+    use super::{super::live::unread_song, *};
 
     #[test]
     fn long_playlists_have_hours() {
@@ -444,18 +518,28 @@ mod tests {
     fn stored_songs_are_read_again_whatever_their_names() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("data/playlist.m3u8");
-        assert_eq!(read(&file).unwrap(), [""; 0].map(PathBuf::from));
+        assert_eq!(read(&file).unwrap(), (Vec::new(), None));
         let names: [&[u8]; 4] = [b"a b.flac", b"#1\n50%.mp3", b"\xe9.ogg", "é.ogg".as_bytes()];
         let songs = names.map(|name| Path::new("/music").join(OsStr::from_bytes(name)));
-        write(&file, songs.iter().cloned()).unwrap();
-        assert_eq!(read(&file).unwrap(), songs);
+        let mut playlist = Playlist::new(Custom::default());
+        playlist.add(songs.iter().map(|song| unread_song(song)));
+        write(&file, &playlist).unwrap();
+        assert_eq!(read(&file).unwrap(), (songs.to_vec(), None));
         let text = fs::read_to_string(&file).unwrap();
         assert!(
             text.starts_with("#EXTM3U\nfile:///music/a%20b.flac\n"),
             "{text}"
         );
+        playlist.set_shuffled(true);
+        let order = playlist.shuffled_order().unwrap().to_vec();
+        write(&file, &playlist).unwrap();
+        assert_eq!(read(&file).unwrap(), (songs.to_vec(), Some(order)));
+        for order in ["", "1,,0", "x"] {
+            fs::write(&file, format!("{SHUFFLED}{order}\n")).unwrap();
+            assert_eq!(read(&file).unwrap(), (Vec::new(), Some(Vec::new())));
+        }
         fs::write(&file, "#EXTM3U\n#EXTINF:1,x\n\nhttp://host/a.mp3\nb.mp3\n").unwrap();
-        assert_eq!(read(&file).unwrap(), [""; 0].map(PathBuf::from));
+        assert_eq!(read(&file).unwrap(), (Vec::new(), None));
         assert!(
             read(dir.path()).is_err(),
             "what cannot be read is not an empty playlist"

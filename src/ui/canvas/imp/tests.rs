@@ -1,4 +1,4 @@
-use gtk::{gdk, glib, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid, Position, Select},
     synthetic::Synthetic,
@@ -9,6 +9,9 @@ use gtk::subclass::prelude::ObjectSubclassIsExt;
 use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
 use crate::ui::wait_for;
 
+/// A part of the smoke test, with the application of its windows.
+type Part = fn(&gtk::Application);
+
 #[test]
 #[ignore = "requires a GTK display"]
 fn gtk_smoke() {
@@ -18,6 +21,31 @@ fn gtk_smoke() {
     gtk::Settings::default()
         .expect("GTK settings")
         .set_gtk_error_bell(false);
+    // GTK takes one thread of a process. To run the parts at the same time, start the test several
+    // times, each with the name of one part in this variable.
+    let only = std::env::var("GTK_SMOKE_PART").ok();
+    let app = gtk::Application::builder()
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gio::Cancellable>).unwrap();
+    let parts: [(&str, Part); 5] = [
+        ("grid", |_| edit_a_grid()),
+        ("library", crate::ui::library::tests::round_trip),
+        ("finding", crate::ui::library::tests::find_files),
+        ("playing", crate::ui::library::tests::play_files),
+        ("playlist", crate::ui::library::tests::play_a_playlist),
+    ];
+    let mut ran = false;
+    for (name, part) in parts {
+        if only.as_ref().is_none_or(|only| only == name) {
+            part(&app);
+            ran = true;
+        }
+    }
+    assert!(ran, "no part is called {only:?}");
+}
+
+fn edit_a_grid() {
     cancel_first_edit();
     empty_grid();
     accessible_grid();
@@ -27,7 +55,6 @@ fn gtk_smoke() {
     bulk_actions();
     crate::ui::form::smoke();
     crate::ui::editor::tests::open_files();
-    crate::ui::library::tests::round_trip();
     let view = crate::ui::build(synthetic(50_000));
     let layout = view.layout;
     let canvas = view.canvas;

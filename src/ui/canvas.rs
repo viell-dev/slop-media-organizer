@@ -132,6 +132,24 @@ impl Canvas {
         self.queue_allocate();
     }
 
+    /// The height of a row and of the headings with the current font.
+    pub(super) fn row_height(&self) -> i32 {
+        self.imp().measure_row()
+    }
+
+    /// Scroll a record's row to the middle once the grid has its size, so that those before and
+    /// after it can be seen too.
+    pub(super) fn center(&self, record: RecordId) {
+        self.imp().centered.set(Some(record));
+        self.queue_allocate();
+    }
+
+    /// Give up scrolling to a record that [`center`](Self::center) was called for, if that has
+    /// not been done yet, and return whether it was.
+    pub(super) fn cancel_center(&self) -> bool {
+        self.imp().centered.take().is_some()
+    }
+
     /// Read the grid without changing it, so no change is announced.
     pub(super) fn read_grid<R>(&self, f: impl FnOnce(&Grid) -> R) -> R {
         f(&self.imp().grid().borrow())
