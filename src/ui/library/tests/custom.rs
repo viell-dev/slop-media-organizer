@@ -12,7 +12,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Canvas, Library, Paths, activate, build, editor_dialog, enabled, row, selected, wait_for,
+    Canvas, Library, Paths, activate, build, editor_dialog, enabled, row, selected, settled,
+    wait_for,
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
@@ -67,7 +68,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     };
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
-    wait_for(|| library.status.text() == "My Library: 3 files");
+    wait_for(|| settled(&library, 3, 0));
     input::click_row(&library.canvas, row(&library, "a.flac"));
     assert!(input::press(
         &library.canvas,
@@ -114,7 +115,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     .unwrap();
     let (window, library) = build(app, &paths, None);
     window.present();
-    wait_for(|| library.status.text() == "My Library: 3 files");
+    wait_for(|| settled(&library, 3, 0));
     library.canvas.read_grid(|grid| {
         assert_eq!(grid.title(grid.field(0)), "Title");
         assert_eq!(grid.fields(), COLUMNS.len());
@@ -416,7 +417,7 @@ fn refused_key_changes(canvas: &Canvas, music: &Path) {
 fn edit_and_rename(library: &Library, music: &Path) {
     activate(library, "edit-tags");
     let (editor, view) = editor_dialog("Edit Tags of 2 Files");
-    wait_for(|| view.status.text() == "2 files");
+    wait_for(|| view.status.text().is_empty());
     let canvas = &view.canvas;
     let cell = |record| CellId {
         record: RecordId(record),

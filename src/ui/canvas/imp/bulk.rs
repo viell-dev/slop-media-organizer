@@ -4,7 +4,7 @@ use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::folder::names;
 use slop_media_organizer::grid::{Grid, LetterCase};
 
-use super::{Canvas, column_menu::COLUMN_MENU};
+use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU};
 
 type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
@@ -363,12 +363,11 @@ impl Canvas {
 
 type Apply = Box<dyn Fn(&mut Grid) -> Result<String, String>>;
 
-/// The status message after a command changed `count` cells.
-fn changed(count: usize) -> String {
-    match count {
+/// The status message after a command changed this number of `cells`.
+fn changed(cells: usize) -> String {
+    match cells {
         0 => "No cells changed".into(),
-        1 => "1 cell changed".into(),
-        _ => format!("{count} cells changed"),
+        _ => format!("{} changed", count(cells, "cell", "cells")),
     }
 }
 
@@ -388,7 +387,8 @@ fn from_name_fields(content: &gtk::Box) -> Apply {
         let mut message = changed(result.changed);
         if result.skipped > 0 {
             use std::fmt::Write;
-            let _ = write!(message, " · {} skipped · See Status", result.skipped);
+            let files = count(result.skipped, "file", "files");
+            let _ = write!(message, " · {files} skipped");
         }
         Ok(message)
     })

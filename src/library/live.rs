@@ -3,6 +3,7 @@
 
 use std::{
     convert::Infallible,
+    io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -23,8 +24,8 @@ pub enum LiveEvent {
         /// The audio files, relative to the folder, in natural path order. The reads refer to
         /// them by their position here.
         files: Vec<PathBuf>,
-        /// Number of subfolders and entries that could not be listed.
-        unlisted: usize,
+        /// Subfolders and entries that could not be listed, relative to the folder.
+        unlisted: Vec<(PathBuf, io::Error)>,
     },
     /// The folder has this many audio files, more than the limit. None is read.
     TooMany(usize),
@@ -79,7 +80,7 @@ pub fn list_folder(
         .collect();
     let found = LiveEvent::Found {
         files: scan.files,
-        unlisted: scan.errors.len(),
+        unlisted: scan.errors,
     };
     if emit(found) {
         read_listed(reads, threads, stop, emit);

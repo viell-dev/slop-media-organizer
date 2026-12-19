@@ -18,8 +18,16 @@ use super::{
 };
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
-    tags::{Custom, Field, Fields, Items, Metadata, TagKind},
+    issues::{Issue, Issues},
+    tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
 };
+
+/// The message of [`broken`].
+const BROKEN: &str = "Cannot access audio file: entity not found";
+
+fn broken() -> tags::Error {
+    std::io::Error::from(std::io::ErrorKind::NotFound).into()
+}
 
 fn touch(root: &Path, path: &str) {
     let path = root.join(path);
@@ -248,7 +256,7 @@ fn fill_down_never_copies_from_a_file_that_failed_or_is_loading() {
         paths(&["a.mp3", "b.mp3", "c.mp3", "d.mp3"]),
         Custom::default(),
     );
-    records.set(RecordId(0), Err("broken".into()));
+    records.set(RecordId(0), Err(broken()));
     for record in [1, 3] {
         let artist = vec![format!("Artist {record}")];
         records.set(
@@ -308,7 +316,7 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
     assert_eq!(text(&records, 0, Column::FileName), "01 Intro.flac");
     assert_eq!(text(&records, 0, Column::Folder), "Album");
     assert_eq!(text(&records, 1, Column::Folder), "");
-    assert_eq!(text(&records, 0, Column::Status), "Loading…");
+    assert_eq!(records.issues(), []);
     assert_eq!(text(&records, 0, Column::Tag(Field::Title)), "");
     assert_eq!(records.path(RecordId(1)), Path::new("/music/Loose.mp3"));
 
@@ -319,7 +327,7 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
             (Field::Artist, vec!["One".into(), "Two".into()]),
         ]))),
     );
-    records.set(RecordId(2), Err("Unknown audio format".into()));
+    records.set(RecordId(2), Err(broken()));
     records.set(RecordId(2), Ok(metadata(Fields::new())));
     assert_eq!(
         records.progress(),
@@ -340,8 +348,14 @@ fn records_show_paths_at_once_and_tags_once_loaded() {
     assert_eq!(text(&records, 0, Column::SampleRate), "44100 Hz");
     assert_eq!(text(&records, 0, Column::Channels), "2");
     assert_eq!(text(&records, 0, Column::Size), "12.3 MB");
-    assert_eq!(text(&records, 0, Column::Status), "");
-    assert_eq!(text(&records, 2, Column::Status), "Unknown audio format");
+    let issue = Issue::within(
+        records.root(),
+        Path::new("Album/02 Broken.flac"),
+        "Cannot access the file: not found",
+        BROKEN,
+    );
+    assert_eq!(records.issues(), [(issue, RecordId(2))]);
+    assert_eq!(records.issue_count(), 1);
     assert_eq!(text(&records, 2, Column::Size), "");
 }
 
@@ -353,7 +367,7 @@ fn only_loaded_and_supported_tags_are_editable() {
         Custom::default(),
     );
     records.set(RecordId(0), Ok(metadata(Fields::new())));
-    records.set(RecordId(2), Err("broken".into()));
+    records.set(RecordId(2), Err(broken()));
     records.set(RecordId(3), Ok(tagged(TagKind::Riff, Fields::new())));
     let title = field(Column::Tag(Field::Title));
     let album_artist = field(Column::Tag(Field::AlbumArtist));
@@ -425,10 +439,7 @@ fn loading_reads_every_file_and_reports_failures() {
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
     for loaded in receiver.iter().take(9) {
-        records.set(
-            loaded.record,
-            loaded.result.map_err(|error| error.to_string()),
-        );
+        records.set(loaded.record, loaded.result);
     }
     loading.wait();
     assert_eq!(
@@ -455,7 +466,8 @@ fn loading_reads_every_file_and_reports_failures() {
             "WavPack"
         ]
     );
-    assert_ne!(text(&records, 8, Column::Status), "");
+    let issues = records.issues().into_iter().map(|(_, record)| record);
+    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(8)]);
     assert!(text(&records, 1, Column::Duration).starts_with("0:00"));
 }
 
@@ -570,43 +582,83 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     );
 }
 
+/// The short reasons among the issues of a grid's files.
+fn reasons(grid: &Grid) -> Vec<String> {
+    let records = grid.source::<Records>().unwrap();
+    let issues = records.issues();
+    assert_eq!(records.issue_count(), issues.len());
+    let files = issues.iter().map(|(_, record)| *record).collect::<Vec<_>>();
+    assert!(files.is_sorted());
+    let issues = Issues::new(issues.into_iter().map(|(issue, _)| issue).collect());
+    (0..issues.records())
+        .map(|record| {
+            let text = issues.text(RecordId(record), Issues::REASON);
+            text.into_owned()
+        })
+        .collect()
+}
+
 #[test]
-fn conversion_notes_follow_edits_and_undo() {
+fn skipped_files_are_issues_until_an_edit_or_undo() {
     let mut grid = untagged("song.flac");
-    let status = first(Column::Status);
     let title = first(Column::Tag(Field::Title));
     let mismatch = "unmatched %artist%";
     let note = "File name did not match pattern";
     let result = names::tags_from_file_name(&mut grid, mismatch).unwrap();
     assert_eq!((result.changed, result.skipped), (0, 1));
-    assert_eq!(grid.value(status), note);
+    assert_eq!(reasons(&grid), [note]);
     assert!(grid.edit(title, "Music"));
-    assert_eq!(grid.value(status), "");
+    assert_eq!(reasons(&grid), [""; 0]);
     names::tags_from_file_name(&mut grid, mismatch).unwrap();
-    assert_eq!(grid.value(status), note);
+    assert_eq!(reasons(&grid), [note]);
     assert_eq!(grid.undo(), 1);
-    assert_eq!(grid.value(status), "");
+    assert_eq!(reasons(&grid), [""; 0]);
     names::tags_from_file_name(&mut grid, mismatch).unwrap();
     let result = names::tags_from_file_name(&mut grid, "%artist%").unwrap();
     assert_eq!((result.changed, result.skipped), (1, 0));
-    assert_eq!(grid.value(status), "");
+    assert_eq!(reasons(&grid), [""; 0]);
     assert_eq!(grid.value(first(Column::Tag(Field::Artist))), "song");
+}
+
+#[test]
+fn failed_saves_are_issues_until_an_edit_or_a_save() {
+    let mut records = Records::new(
+        "/music".into(),
+        paths(&["a.flac", "b.flac"]),
+        Custom::default(),
+    );
+    records.set(RecordId(0), Ok(metadata(Fields::new())));
+    records.set(RecordId(1), Err(broken()));
+    let mut grid = Grid::new(Box::new(records));
+    let saved = |grid: &mut Grid, result| {
+        grid.update_source(|records: &mut Records| records.saved(RecordId(0), result));
+    };
+    let unread = "Cannot access the file: not found";
+    saved(&mut grid, Err("disk full".into()));
+    // A file can have several issues at once.
+    names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
+    let skipped = "File name did not match pattern";
+    let failed = "Saving failed: disk full";
+    assert_eq!(reasons(&grid), [failed, skipped, unread]);
+    assert!(grid.edit(first(Column::Tag(Field::Title)), "Music"));
+    assert_eq!(reasons(&grid), [unread]);
+    saved(&mut grid, Err("disk full".into()));
+    assert_eq!(reasons(&grid), [failed, unread]);
+    saved(&mut grid, Ok(metadata(Fields::new())));
+    assert_eq!(reasons(&grid), [unread]);
 }
 
 #[test]
 fn unchanged_conversion_preserves_sort() {
     let mut grid = untagged("song.flac");
-    grid.sort_by_column(field(Column::FileName).0, false);
+    let name = field(Column::FileName).0;
+    grid.sort_by_column(name, false);
     names::tags_from_file_name(&mut grid, "%title%").unwrap();
-    assert!(!grid.sort(field(Column::FileName).0).unwrap().stale);
+    assert!(!grid.sort(name).unwrap().stale);
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    // The fields added later are hidden, so the status column is further left than its field.
-    let status = (0..grid.columns())
-        .find(|&column| grid.field(column) == field(Column::Status))
-        .unwrap();
-    grid.sort_by_column(status, false);
+    grid.sort_by_column(name, false);
     names::tags_from_file_name(&mut grid, "unmatched %artist%").unwrap();
-    assert!(!grid.sort(status).unwrap().stale);
+    assert!(!grid.sort(name).unwrap().stale);
 }
 
 #[test]

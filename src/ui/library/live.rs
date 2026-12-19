@@ -8,6 +8,7 @@
 use std::{
     collections::HashMap,
     fmt::Write as _,
+    io,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -21,6 +22,7 @@ use std::{
 use gtk::prelude::*;
 use slop_media_organizer::{
     grid::{Grid, RecordId},
+    issues::Issue,
     library::{
         self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Root, RootId, Texts,
     },
@@ -28,7 +30,7 @@ use slop_media_organizer::{
 
 use super::{
     super::editor::{LOADER_THREADS, count},
-    Library, Pending,
+    Library, Pending, unlisted_issue,
     worker::Job,
 };
 
@@ -48,11 +50,10 @@ pub(super) struct Live {
     stage: Stage,
     /// The files, in listing order.
     entries: Vec<Rc<Entry>>,
-    /// How many of them the listing has read, and how many could not be read at the last try.
+    /// How many of them the listing has read.
     read: usize,
-    unreadable: usize,
-    /// The number of subfolders and entries that could not be listed.
-    unlisted: usize,
+    /// The subfolders and entries that could not be listed.
+    unlisted: Vec<(PathBuf, io::Error)>,
     /// The files to select once they are listed, and the one to focus.
     keep: Kept,
     /// The listing, while it runs, and reads of edited files.
@@ -117,8 +118,7 @@ impl Live {
             stage: Stage::Looking,
             entries: Vec::new(),
             read: 0,
-            unreadable: 0,
-            unlisted: 0,
+            unlisted: Vec::new(),
             keep,
             runs: Vec::new(),
             rereads: 0,
@@ -136,7 +136,7 @@ impl Live {
     }
 
     /// Take the files the listing found, none of them read yet.
-    fn found(&mut self, files: Vec<PathBuf>, unlisted: usize) {
+    fn found(&mut self, files: Vec<PathBuf>, unlisted: Vec<(PathBuf, io::Error)>) {
         let entries = (1..).zip(files).map(|(number, path)| {
             Rc::new(Entry {
                 id: FileId(-number),
@@ -179,8 +179,6 @@ impl Live {
     /// Show what was read of the file at `position` and return its new state.
     fn set(&mut self, position: usize, content: Content) -> Option<Rc<Entry>> {
         let slot = self.entries.get_mut(position)?;
-        let failed = |content: &Content| usize::from(matches!(content, Content::Unreadable { .. }));
-        self.unreadable = self.unreadable + failed(&content) - failed(&slot.content);
         *slot = Rc::new(Entry {
             content,
             ..Entry::clone(slot)
@@ -222,14 +220,21 @@ impl Live {
         if self.reading() {
             let _ = write!(text, " · Reading tags: {} of {total}", self.read);
         }
-        if self.unreadable > 0 {
-            let _ = write!(text, " · {} could not be read", self.unreadable);
-        }
-        if self.unlisted > 0 {
-            let items = count(self.unlisted, "item", "items");
-            let _ = write!(text, " · {items} could not be listed");
-        }
         text
+    }
+
+    /// What went wrong in the folder, each issue with the file it is about if that is listed.
+    pub(super) fn issues(&self) -> impl Iterator<Item = (Issue, Option<FileId>)> {
+        let unlisted = self.unlisted.iter();
+        let unlisted = unlisted.map(|item| (unlisted_issue(&self.folder, item), None));
+        let unreadable = self.entries.iter().filter_map(|entry| {
+            let (reason, error) = entry.problem()?;
+            Some((
+                Issue::within(&self.folder, &entry.path, reason, error),
+                Some(entry.id),
+            ))
+        });
+        unlisted.chain(unreadable)
     }
 }
 
@@ -288,6 +293,7 @@ impl Library {
             ))));
         self.start_polling();
         self.update_summary();
+        self.update_issues();
         self.update_actions();
     }
 
@@ -337,6 +343,7 @@ impl Library {
         }
         if changed {
             self.update_summary();
+            self.update_issues();
         }
         working
     }
@@ -473,7 +480,7 @@ mod tests {
     #[test]
     fn a_late_read_does_not_replace_a_newer_one() {
         let mut live = Live::new(1, "/music".into(), false, Kept::default());
-        live.found(vec!["a.mp3".into(), "b.mp3".into()], 0);
+        live.found(vec!["a.mp3".into(), "b.mp3".into()], Vec::new());
         let first = live.read_again([0].into_iter());
         let second = live.read_again([0].into_iter());
         assert_eq!(live.take(second, vec![(0, unreadable("second"))]).len(), 1);
@@ -486,6 +493,6 @@ mod tests {
             [unreadable("second"), unreadable("only")]
         );
         assert_eq!(live.read, 2, "the listing's progress counts every file");
-        assert_eq!(live.unreadable, 2);
+        assert_eq!(live.issues().count(), 2);
     }
 }

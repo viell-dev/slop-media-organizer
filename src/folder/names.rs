@@ -16,7 +16,7 @@ use std::{
 pub struct Conversion {
     /// Cells changed in a single undo step.
     pub changed: usize,
-    /// Files skipped with an explanation in Status.
+    /// Files skipped, each with its reason among [`Records::issues`].
     pub skipped: usize,
 }
 
@@ -162,6 +162,7 @@ pub fn tags_from_file_name(grid: &mut Grid, pattern: &str) -> Result<Conversion,
         }
     });
     let count = skipped.len();
+    // An update marks the sort order as out of date, so make none without a reason.
     if grid
         .source::<Records>()
         .is_some_and(|records| !records.same_notes(&skipped))

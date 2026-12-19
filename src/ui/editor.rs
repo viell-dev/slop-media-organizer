@@ -15,11 +15,16 @@ use std::{
 use gtk::{glib, prelude::*};
 use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
-    grid::Grid,
+    grid::{CellId, Grid, Position, RecordId, Select},
     tags::Custom,
 };
 
-use super::{canvas::Canvas, custom_tags::CustomTags};
+use super::{
+    View,
+    canvas::Canvas,
+    custom_tags::CustomTags,
+    issues::{self, IssuesButton},
+};
 
 /// The application's name, shown in the window title.
 pub(super) const APP_NAME: &str = "Media Organizer";
@@ -36,6 +41,7 @@ pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
     status: gtk::Label,
+    issues: IssuesButton,
     custom_tags: Rc<CustomTags>,
     state: RefCell<State>,
 }
@@ -78,12 +84,7 @@ pub(super) fn open_dialog(
         .build();
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
-    let editor = Editor::new(
-        window.upcast_ref(),
-        view.canvas.clone(),
-        view.status,
-        custom_tags,
-    );
+    let editor = Editor::new(window.upcast_ref(), &view, custom_tags);
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas.configure_column_settings(columns);
     let header = gtk::HeaderBar::new();
@@ -96,25 +97,62 @@ pub(super) fn open_dialog(
 }
 
 impl Editor {
-    pub(super) fn new(
-        window: &gtk::Window,
-        canvas: Canvas,
-        status: gtk::Label,
-        custom_tags: &Rc<CustomTags>,
-    ) -> Rc<Self> {
+    pub(super) fn new(window: &gtk::Window, view: &View, custom_tags: &Rc<CustomTags>) -> Rc<Self> {
+        let canvas = view.canvas.clone();
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
             grid.reshape_source(|records: &mut Records| {
                 let mapping = records.set_custom(custom);
                 (mapping.clone(), mapping)
             })
         });
-        Rc::new(Self {
+        let editor = Rc::new(Self {
             window: window.downgrade(),
             canvas,
-            status,
+            status: view.status.clone(),
+            issues: view.issues.clone(),
             custom_tags: Rc::clone(custom_tags),
             state: RefCell::default(),
-        })
+        });
+        // Reading, saving and bulk edits raise issues, and editing a file can settle its own.
+        let weak = Rc::downgrade(&editor);
+        editor.canvas.connect_grid_changed(move || {
+            if let Some(editor) = weak.upgrade() {
+                editor.update_issues();
+            }
+        });
+        let weak = Rc::downgrade(&editor);
+        editor.issues.widget.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.list_issues();
+            }
+        });
+        editor
+    }
+
+    fn update_issues(&self) {
+        let issues = self
+            .canvas
+            .read_grid(|grid| grid.source::<Records>().map_or(0, Records::issue_count));
+        self.issues.set_count(issues);
+    }
+
+    /// List the issues in their own window, from which the files of some can be selected here.
+    fn list_issues(&self) {
+        let Some(window) = self.window() else {
+            return;
+        };
+        let issues: Vec<_> = self.canvas.read_grid(|grid| {
+            let records = grid.source::<Records>();
+            let issues = records.map_or_else(Vec::new, Records::issues).into_iter();
+            issues.map(|(issue, file)| (issue, Some(file))).collect()
+        });
+        let total = issues.len();
+        let canvas = self.canvas.downgrade();
+        issues::open(&window, issues, total, move |files| {
+            if let Some(canvas) = canvas.upgrade() {
+                select_files(&canvas, &files);
+            }
+        });
     }
 
     /// An empty grid with the file columns and those of the custom tags.
@@ -215,10 +253,7 @@ impl Editor {
         }
         let progress = self.canvas.update_source(|records: &mut Records| {
             for loaded in batch {
-                records.set(
-                    loaded.record,
-                    loaded.result.map_err(|error| error.to_string()),
-                );
+                records.set(loaded.record, loaded.result);
             }
             records.progress()
         });
@@ -277,23 +312,44 @@ fn common_folder(files: &[PathBuf]) -> PathBuf {
     })
 }
 
-/// The status line for reading the files' tags.
+/// Select the whole rows of `files`, with the first of them scrolled into view.
+fn select_files(canvas: &Canvas, files: &[RecordId]) {
+    canvas.with_grid(|grid| {
+        let field = grid.field(0);
+        let mut rows: Vec<_> = files
+            .iter()
+            .filter_map(|&record| grid.position(CellId { record, field }))
+            .map(|position| position.row)
+            .collect();
+        rows.sort_unstable();
+        // Neighbouring rows make one range, so that selecting many files stays fast.
+        for (index, run) in rows.chunk_by(|a, b| a + 1 == *b).enumerate() {
+            let at = |row| Position { row, column: 0 };
+            let how = if index == 0 {
+                Select::Replace
+            } else {
+                Select::Add
+            };
+            grid.select_row_at(at(run[0]), how);
+            if let [_, .., last] = run {
+                grid.select_row_at(at(*last), Select::Extend);
+            }
+        }
+    });
+    canvas.reveal_cursor();
+    canvas.grab_focus();
+}
+
+/// The status line for reading the files' tags, which is empty once they are read.
 fn status(progress: Progress) -> String {
-    let read = progress.loaded + progress.failed;
-    let mut parts = vec![if progress.total == 0 {
-        "No files".to_owned()
-    } else if progress.done() {
-        count(progress.total, "file", "files")
-    } else {
-        format!(
-            "Reading tags: {read} of {}",
-            count(progress.total, "file", "files")
-        )
-    }];
-    if progress.failed > 0 {
-        parts.push(format!("{} could not be read", progress.failed));
+    if progress.done() {
+        return String::new();
     }
-    parts.join(" · ")
+    let read = progress.loaded + progress.failed;
+    format!(
+        "Reading tags: {read} of {}",
+        count(progress.total, "file", "files")
+    )
 }
 
 pub(super) fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
@@ -312,7 +368,8 @@ pub(super) mod tests {
     use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
     use slop_media_organizer::{
         folder::{COLUMNS, Column},
-        grid::{CellId, FieldId, Position, RecordId, Select},
+        grid::{CellId, FieldId, Position, RecordId, Select, Source},
+        issues::Issues,
         tags::Field,
     };
 
@@ -323,7 +380,7 @@ pub(super) mod tests {
     pub(in crate::ui) fn open_files() {
         let dir = fixture_folder();
         let (window, editor, view) = test_editor();
-        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        reopen(&editor, &view, dir.path(), 1);
         loaded_cells(&view.canvas);
         crate::ui::canvas::assert_column_states(
             &view.canvas,
@@ -333,7 +390,7 @@ pub(super) mod tests {
         partial_save(&window, &view, dir.path());
 
         let (window, editor, view) = test_editor();
-        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        reopen(&editor, &view, dir.path(), 1);
         id3_cancellation(&window, &view, dir.path());
 
         let (window, editor, view) = test_editor();
@@ -343,7 +400,7 @@ pub(super) mod tests {
         duplicate_targets(&window, &editor, &view);
 
         let (window, editor, view) = test_editor();
-        reopen(&editor, &view, dir.path(), "10 files · 1 could not be read");
+        reopen(&editor, &view, dir.path(), 1);
         unsaved_edits_need_consent(&window, &view);
         close_with_form_edit(&window, &view);
 
@@ -361,12 +418,7 @@ pub(super) mod tests {
             .default_height(400)
             .child(&view.layout)
             .build();
-        let editor = Editor::new(
-            &window,
-            view.canvas.clone(),
-            view.status.clone(),
-            &custom_tags,
-        );
+        let editor = Editor::new(&window, &view, &custom_tags);
         let header = gtk::HeaderBar::new();
         editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));
@@ -535,28 +587,13 @@ pub(super) mod tests {
                 grid.invalid_reason(invalid),
                 Some("M4A stores numbers without leading zeros or signs")
             );
-            assert_eq!(
-                grid.value(CellId {
-                    record: invalid.record,
-                    field: field(Column::Status)
-                }),
-                concat!(
-                    "Saving failed: Cannot edit Track: ",
-                    "M4A stores numbers without leading zeros or signs"
-                )
-            );
         });
         assert!(window.is_visible());
+        issues(view, invalid.record);
         canvas.with_grid(|grid| {
             assert!(grid.edit(invalid, "1"));
             assert_eq!(grid.invalid_reason(invalid), None);
-            assert_eq!(
-                grid.value(CellId {
-                    field: field(Column::Status),
-                    ..invalid
-                }),
-                ""
-            );
+            assert_eq!(grid.source::<Records>().unwrap().issue_count(), 1);
             assert_eq!(grid.undo(), 1);
             assert_eq!(grid.value(invalid), "01");
             assert_eq!(grid.redo(), 1);
@@ -574,6 +611,41 @@ pub(super) mod tests {
                 .fields[&Field::TrackNumber],
             ["1"]
         );
+    }
+
+    /// The button counts the file that could not be read and the one that could not be saved.
+    /// Its window leads to the rows of both. `unsaved` is the latter.
+    fn issues(view: &crate::ui::View, unsaved: RecordId) {
+        wait_for(|| view.issues.count() == 2);
+        assert_eq!(view.issues.widget.tooltip_text().unwrap(), "2 issues");
+        view.issues.widget.emit_clicked();
+        let (window, list, show) = issues::opened();
+        let rows = issues::rows(&list);
+        let reasons = [
+            "Saving failed: Cannot edit Track: M4A stores numbers without leading zeros or signs",
+            "Not a recognized audio file",
+        ];
+        assert_eq!([&rows[0][2], &rows[1][2]], reasons);
+        list.activate_action("grid.select-all", None).unwrap();
+        wait_for(|| show.is_sensitive());
+        show.emit_clicked();
+        wait_for(|| !window.is_visible());
+        view.canvas.with_grid(|grid| {
+            let cell = |column| {
+                grid.cell(Position {
+                    row: unsaved.0,
+                    column,
+                })
+                .record
+            };
+            assert_eq!(cell(0), unsaved, "the rows are in their first order");
+            let selected: Vec<_> = (0..grid.rows())
+                .filter(|&row| grid.is_selected(Position { row, column: 1 }))
+                .collect();
+            assert_eq!(selected.len(), 2);
+            assert_eq!(selected[0], unsaved.0);
+        });
+        assert!(view.canvas.is_focus());
     }
 
     fn id3_cancellation(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
@@ -600,8 +672,9 @@ pub(super) mod tests {
         assert_eq!(after.fields[&Field::Comment], ["x; y"]);
     }
 
-    /// Open the audio files in `folder` and its subfolders and wait for `status`.
-    fn reopen(editor: &Rc<Editor>, view: &crate::ui::View, folder: &Path, status: &str) {
+    /// Open the audio files in `folder` and its subfolders and wait until they are read, when
+    /// this number of `issues` is left.
+    fn reopen(editor: &Rc<Editor>, view: &crate::ui::View, folder: &Path, issues: usize) {
         let files = folder::scan(folder, true)
             .unwrap()
             .files
@@ -609,7 +682,9 @@ pub(super) mod tests {
             .map(|file| folder.join(file))
             .collect();
         editor.open(files);
-        wait_for(|| view.status.text() == status);
+        assert!(view.status.text().starts_with("Reading tags: 0 of "));
+        wait_for(|| view.status.text().is_empty());
+        wait_for(|| view.issues.count() == issues);
     }
 
     fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
@@ -626,7 +701,7 @@ pub(super) mod tests {
         .unwrap();
         fs::copy(&original, root.join("Other.flac")).unwrap();
         fs::copy(&original, root.join("02 - Unselected.flac")).unwrap();
-        reopen(editor, view, root, "3 files");
+        reopen(editor, view, root, 0);
         let canvas = &view.canvas;
         let action = |name| canvas.activate_action(name, None).unwrap();
         let text = |row, column| {
@@ -665,13 +740,32 @@ pub(super) mod tests {
         import();
         assert_eq!(
             canvas.imp().edit_status.upgrade().unwrap().text(),
-            "2 cells changed · 1 skipped · See Status"
+            "2 cells changed · 1 file skipped"
         );
         assert_eq!(canvas.pending_edits(), 2);
         assert_eq!(text(0, Column::Tag(Field::TrackNumber)), "1");
         assert_eq!(text(0, Column::Tag(Field::Title)), "First");
         assert_eq!(text(1, Column::Tag(Field::Title)), "");
-        assert_eq!(text(2, Column::Status), "File name did not match pattern");
+        wait_for(|| view.issues.count() == 1);
+        view.issues.widget.emit_clicked();
+        let (list, rows, show) = issues::opened();
+        assert_eq!(
+            issues::rows(&rows),
+            [[
+                "Other.flac",
+                &root.file_name().unwrap().to_string_lossy(),
+                "File name did not match pattern"
+            ]]
+        );
+        show.emit_clicked();
+        wait_for(|| !list.is_visible());
+        canvas.with_grid(|grid| {
+            assert_eq!(grid.cursor(), Some(Position { row: 2, column: 0 }));
+            let selected = (0..3).map(|row| grid.is_selected(Position { row, column: 3 }));
+            assert_eq!(selected.collect::<Vec<_>>(), [false, false, true]);
+            grid.select(album(0), Select::Replace);
+            grid.select(album(2), Select::Add);
+        });
         action("grid.undo");
         assert_eq!(canvas.pending_edits(), 0);
         import();
@@ -705,7 +799,7 @@ pub(super) mod tests {
             record: RecordId(row),
             field: field(Column::Tag(Field::Title)),
         };
-        reopen(editor, view, root, "3 files");
+        reopen(editor, view, root, 0);
         let action = |name| view.canvas.activate_action(name, None).unwrap();
         view.canvas.with_grid(|grid| {
             assert!(grid.edit(title(0), "First"));
@@ -716,14 +810,13 @@ pub(super) mod tests {
         assert_eq!(fs::read(&first).unwrap(), original);
         assert_eq!(view.canvas.pending_edits(), 2);
         view.canvas.with_grid(|grid| {
-            for row in 0..2 {
-                assert_eq!(
-                    grid.value(CellId {
-                        field: field(Column::Status),
-                        ..title(row)
-                    }),
-                    "Saving failed: Multiple edited rows point to this file. Edit only one"
-                );
+            let issues = grid.source::<Records>().unwrap().issues();
+            let files: Vec<_> = issues.iter().map(|(_, record)| *record).collect();
+            assert_eq!(files, [RecordId(0), RecordId(1)]);
+            let reason = "Saving failed: Multiple edited rows point to this file. Edit only one";
+            let issues = Issues::new(issues.into_iter().map(|(issue, _)| issue).collect());
+            for file in files {
+                assert_eq!(issues.text(file, Issues::REASON), reason);
             }
             assert!(grid.edit(title(1), ""));
             assert!(grid.edit(title(2), "Second"));
@@ -837,15 +930,11 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn status_reports_progress_and_failures() {
-        assert_eq!(status(progress(0, 0, 0)), "No files");
+    fn status_reports_progress_until_every_file_is_read() {
+        assert_eq!(status(progress(0, 0, 0)), "");
         assert_eq!(status(progress(0, 0, 1)), "Reading tags: 0 of 1 file");
-        assert_eq!(
-            status(progress(3, 1, 10)),
-            "Reading tags: 4 of 10 files · 1 could not be read"
-        );
-        assert_eq!(status(progress(1, 0, 1)), "1 file");
-        assert_eq!(status(progress(8, 2, 10)), "10 files · 2 could not be read");
+        assert_eq!(status(progress(3, 1, 10)), "Reading tags: 4 of 10 files");
+        assert_eq!(status(progress(8, 2, 10)), "");
     }
 
     #[test]

@@ -9,12 +9,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 - A **Release date** column for files that keep the release date apart from the date. It
   starts hidden. Show it in **Manage Columns**.
+- A button with a warning sign in the bottom right corner of the library and the tag
+  editor. It lights up when something went wrong and opens a window that lists each issue
+  with its reason: files that could not be read or saved, library folders and entries
+  that could not be read or listed, and files that a bulk edit skipped. **Show in List**
+  selects the files behind it. It replaces the **Problem Files** window.
 
 ### Changed
 
 - **Title sort**, **Album sort** and **Label** show values that other programs, such as
   Helium Music Manager, store under other keys in FLAC, Ogg Vorbis and Opus files. An
   edit keeps those keys in step.
+- The status line shows progress while there is work and is empty otherwise. The summary
+  above the list still counts the files.
+
+### Removed
+
+- The **Status** column. Problems are listed in the new **Issues** window. Rest the
+  pointer on the name of a file to see that it is missing or why it could not be read.
 
 ### Fixed
 

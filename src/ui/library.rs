@@ -1,6 +1,6 @@
 //! The library window: libraries and their folders in a navigation pane, their files in a list
-//! that selects whole files, the tag editor opened on the selection, and the list of problem
-//! files. Folders outside the library are listed from **This PC** in the same pane.
+//! that selects whole files, the tag editor opened on the selection, and the list of issues.
+//! Folders outside the library are listed from **This PC** in the same pane.
 //!
 //! The index lives on a background thread. The window keeps its own copy of the entries, shares
 //! them with the file list, and updates both as the thread reports changes. The files of a
@@ -8,14 +8,13 @@
 
 mod live;
 mod navigation;
-mod problems;
 mod search;
 mod worker;
 
 use std::{
     cell::RefCell,
-    collections::{HashMap, VecDeque},
-    fmt::Write as _,
+    collections::{HashMap, HashSet, VecDeque},
+    io,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -29,9 +28,9 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     grid::Grid,
+    issues::{Issue, access_reason},
     library::{
-        self as index, Content, Entry, Event, FileId, Files, Problems, Query, Root, RootId, Texts,
-        folders, values,
+        self as index, Entry, Event, FileId, Files, Query, Root, RootId, Texts, folders, values,
     },
 };
 
@@ -46,6 +45,7 @@ use super::{
     canvas::{Canvas, MENUS},
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
+    issues::{self, IssuesButton},
 };
 
 /// How often the window collects news from the index thread while it has work.
@@ -200,6 +200,12 @@ fn build(
             glib::Propagation::Proceed
         }
     });
+    let weak = Rc::downgrade(&library);
+    library.issues.widget.connect_clicked(move |_| {
+        if let Some(library) = weak.upgrade() {
+            library.list_issues();
+        }
+    });
     library.start_polling();
     library.send(Job::Refresh(None), Pending::Refresh);
     library.update_summary();
@@ -217,8 +223,7 @@ struct Library {
     summary: gtk::Label,
     search: gtk::SearchEntry,
     status: gtk::Label,
-    /// The counts of missing and unreadable files in the status line, which open their list.
-    problems: gtk::Button,
+    issues: IssuesButton,
     report: gtk::Label,
     paths: Paths,
     /// The custom tags, which the file list and the tag editor have columns for.
@@ -261,10 +266,11 @@ struct State {
     /// Files to read and read in the current run of refreshes.
     to_read: usize,
     read: usize,
-    /// Problems found by the current run of refreshes, for the status line.
-    notes: Vec<String>,
-    /// Whether any file is missing or unreadable, as the status line last counted.
-    has_problems: bool,
+    /// What went wrong other than reading one file: with a library folder in its last refresh,
+    /// or with the index itself.
+    failures: Vec<(Option<RootId>, Issue)>,
+    /// Whether the index could not be opened.
+    unavailable: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
     /// The files of the chosen folder under **This PC**, while one is chosen.
     live: Option<Live>,
@@ -326,12 +332,7 @@ impl Library {
                 .xalign(1.0)
                 .ellipsize(gtk::pango::EllipsizeMode::Start)
                 .build(),
-            problems: gtk::Button::builder()
-                .action_name("win.problem-files")
-                .tooltip_text("List the files that are missing or could not be read")
-                .css_classes(["link"])
-                .visible(false)
-                .build(),
+            issues: IssuesButton::new(),
             report: gtk::Label::builder().xalign(0.0).build(),
             paths: paths.clone(),
             custom_tags,
@@ -363,7 +364,6 @@ impl Library {
             Some("Remove Folder from Library…"),
             Some("win.remove-folder"),
         );
-        library.append(Some("Problem Files…"), Some("win.problem-files"));
         menu.append_section(None, &library);
         // The columns commands belong to the file list. Forward them from the header.
         let actions = gio::SimpleActionGroup::new();
@@ -409,7 +409,7 @@ impl Library {
             .build();
         bar.append(&self.report);
         bar.append(&self.status);
-        bar.append(&self.problems);
+        bar.append(&self.issues.widget);
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         top.append(&self.summary);
         top.append(&self.search);
@@ -457,7 +457,6 @@ impl Library {
         add("remove-folder", |library| {
             glib::spawn_future_local(Rc::clone(library).remove_folder());
         });
-        add("problem-files", Self::list_problems);
         add("find", |library| {
             library.search.grab_focus();
         });
@@ -504,7 +503,6 @@ impl Library {
             ("edit-tags", (idle || place && free) && selected),
             ("add-to-library", idle),
             ("remove-folder", idle && root && !remove_queued),
-            ("problem-files", idle && state.has_problems),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -536,7 +534,7 @@ impl Library {
             {
                 state.to_read = 0;
                 state.read = 0;
-                state.notes.clear();
+                state.failures.retain(|(root, _)| root.is_some());
             }
             state.pending.push_back((kind, stop));
         }
@@ -621,10 +619,9 @@ impl Library {
                 {
                     let mut state = self.state.borrow_mut();
                     state.jobs = None;
-                    state
-                        .notes
-                        .push(format!("Could not open the library index: {error}"));
+                    state.unavailable = true;
                 }
+                self.index_failed("The library index could not be opened", &error);
                 self.update_summary();
             }
             Message::Event(event) => self.apply(event),
@@ -641,6 +638,7 @@ impl Library {
                     let mut state = self.state.borrow_mut();
                     state.roots.retain(|known| known.id != root);
                     state.entries.retain(|entry| entry.root != root);
+                    state.failures.retain(|(known, _)| *known != Some(root));
                     state.texts = Texts::default();
                     state.index_positions();
                     state.values_changed = true;
@@ -651,8 +649,9 @@ impl Library {
                 self.show_scope();
             }
             Message::Failed { adding, error } => {
-                self.state.borrow_mut().notes.push(error.clone());
-                if adding && let Some(window) = self.window.upgrade() {
+                if !adding {
+                    self.index_failed("The library index could not be updated", &error);
+                } else if let Some(window) = self.window.upgrade() {
                     gtk::AlertDialog::builder()
                         .modal(true)
                         .message("Could not add the folder")
@@ -687,12 +686,10 @@ impl Library {
                 let (changed, added) = {
                     let mut state = self.state.borrow_mut();
                     state.to_read += listing.to_read;
-                    if listing.unlisted > 0 {
-                        let path = state.root_path(listing.root);
-                        let items = count(listing.unlisted, "item", "items");
-                        state
-                            .notes
-                            .push(format!("{items} in {path} could not be listed"));
+                    if let Some(folder) = state.root_path(listing.root) {
+                        let unlisted = listing.unlisted.iter();
+                        let issues = unlisted.map(|item| unlisted_issue(&folder, item));
+                        state.set_failures(listing.root, issues);
                     }
                     let mut changed = state.set_missing(&listing.missing, true);
                     changed.extend(state.set_missing(&listing.present, false));
@@ -740,8 +737,13 @@ impl Library {
             }
             Event::RootFailed { root, error } => {
                 let mut state = self.state.borrow_mut();
-                let path = state.root_path(root);
-                state.notes.push(format!("Could not read {path}: {error}"));
+                let reason = format!(
+                    "The library folder could not be read: {}",
+                    access_reason(&error)
+                );
+                if let Some(folder) = state.root_path(root) {
+                    state.set_failures(root, [Issue::new(folder, reason, error.to_string())]);
+                }
             }
             Event::Finished => {}
         }
@@ -874,6 +876,7 @@ impl Library {
         grid.select_records(records, cursor);
         self.canvas.set_grid(grid);
         self.update_summary();
+        self.update_issues();
         self.update_actions();
     }
 
@@ -953,7 +956,8 @@ impl Library {
                 .iter()
                 .filter(|entry| entry.root == root)
                 .count();
-            (state.root_path(root), files)
+            let path = state.root_path(root).unwrap_or_default();
+            (path.display().to_string(), files)
         };
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
@@ -1080,6 +1084,8 @@ impl Library {
             }
         } else if opening {
             "Opening the library…".to_owned()
+        } else if state.unavailable {
+            "The library could not be opened".to_owned()
         } else if state.roots.is_empty() {
             "Add a music folder to start your library".to_owned()
         } else if let Some(hidden) = state.hidden {
@@ -1101,21 +1107,32 @@ impl Library {
         self.update_actions();
     }
 
-    /// List the files that are missing or could not be read in their own window.
-    fn list_problems(self: &Rc<Self>) {
+    /// Keep something that went wrong with the index, such as `what` it could not do, as an issue.
+    fn index_failed(&self, what: &str, error: &str) {
+        let issue = Issue::new(&self.paths.database, format!("{what}: {error}"), error);
+        self.state.borrow_mut().failures.push((None, issue));
+    }
+
+    /// Light the issues button up for the issues there are now.
+    fn update_issues(&self) {
+        let issues = self.state.borrow().issues().len();
+        self.issues.set_count(issues);
+    }
+
+    /// List the issues in their own window.
+    fn list_issues(&self) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        let (list, total) = {
+        let (issues, total) = {
             let state = self.state.borrow();
-            let entries = state.entries.iter().map(AsRef::as_ref);
-            let problems = entries.filter(|entry: &&Entry| entry.problem().is_some());
-            let total = problems.clone().count();
-            let listed = problems.take(state.max_rows);
-            (Problems::new(&state.roots, listed), total)
+            let mut issues = state.issues();
+            let total = issues.len();
+            issues.truncate(state.max_rows);
+            (issues, total)
         };
-        let library = Rc::downgrade(self);
-        problems::open(window.upcast_ref(), list, total, move |files| {
+        let library = self.this.clone();
+        issues::open(window.upcast_ref(), issues, total, move |files| {
             if let Some(library) = library.upgrade() {
                 library.show_files(&files);
             }
@@ -1161,36 +1178,30 @@ impl Library {
         self.canvas.grab_focus();
     }
 
+    /// Show the progress of the index thread, or nothing while it is idle.
     fn update_status(&self) {
-        let (counts, problems) = self.state.borrow().counts();
-        self.state.borrow_mut().has_problems = problems.is_some();
-        self.problems.set_visible(problems.is_some());
-        if let Some(problems) = &problems {
-            self.problems.set_label(problems);
-        }
-        let state = self.state.borrow();
-        let has = |wanted| state.pending.iter().any(|(kind, _)| *kind == wanted);
-        let refreshing = has(Pending::Refresh);
-        let mut text = if !state.ready && !state.pending.is_empty() {
-            "Opening the library index".to_owned()
-        } else if refreshing && state.to_read > 0 {
-            format!(
-                "Refreshing · Reading tags: {} of {}",
-                state.read,
-                count(state.to_read, "file", "files")
-            )
-        } else if refreshing {
-            "Refreshing · Looking for files".to_owned()
-        } else if has(Pending::Reread) {
-            "Reading the edited files".to_owned()
-        } else {
-            counts
+        let text = {
+            let state = self.state.borrow();
+            let has = |wanted| state.pending.iter().any(|(kind, _)| *kind == wanted);
+            let refreshing = has(Pending::Refresh);
+            if !state.ready && !state.pending.is_empty() {
+                "Opening the library index".to_owned()
+            } else if refreshing && state.to_read > 0 {
+                format!(
+                    "Refreshing · Reading tags: {} of {}",
+                    state.read,
+                    count(state.to_read, "file", "files")
+                )
+            } else if refreshing {
+                "Refreshing · Looking for files".to_owned()
+            } else if has(Pending::Reread) {
+                "Reading the edited files".to_owned()
+            } else {
+                String::new()
+            }
         };
-        for note in &state.notes {
-            let _ = write!(text, " · {note}");
-        }
-        drop(state);
         self.status.set_text(&text);
+        self.update_issues();
     }
 
     /// Stop background work and save settings as the window closes.
@@ -1240,11 +1251,9 @@ impl State {
             .collect()
     }
 
-    fn root_path(&self, root: RootId) -> String {
-        self.roots
-            .iter()
-            .find(|known| known.id == root)
-            .map_or_else(String::new, |root| root.path.display().to_string())
+    fn root_path(&self, root: RootId) -> Option<PathBuf> {
+        let root = self.roots.iter().find(|known| known.id == root)?;
+        Some(root.path.clone())
     }
 
     /// Return the library folder containing `folder` and the folder's path within it.
@@ -1280,37 +1289,41 @@ impl State {
         found.collect()
     }
 
-    /// The totals for the status line, and the counts of missing and unreadable files when
-    /// there are any, which the status line shows as a control. They cover every library, and
-    /// are named after the library while there is only one.
-    fn counts(&self) -> (String, Option<String>) {
-        let (mut missing, mut unreadable, mut unread) = (0, 0, 0);
-        for entry in &self.entries {
-            if entry.missing {
-                missing += 1;
-            } else {
-                match entry.content {
-                    Content::Unread => unread += 1,
-                    Content::Unreadable { .. } => unreadable += 1,
-                    Content::Readable(_) => {}
-                }
-            }
-        }
-        let label = match self.libraries.as_slice() {
-            [library] => &library.name,
-            _ => "All libraries",
-        };
-        let mut text = format!("{label}: {}", count(self.entries.len(), "file", "files"));
-        if unread > 0 {
-            let _ = write!(text, " · {unread} not read yet");
-        }
-        let problems: Vec<_> = [(missing, "missing"), (unreadable, "could not be read")]
-            .into_iter()
-            .filter(|(number, _)| *number > 0)
-            .map(|(number, label)| format!("{number} {label}"))
-            .collect();
-        (text, (!problems.is_empty()).then(|| problems.join(" · ")))
+    /// Take what went wrong with a library folder in its last refresh, in place of what did
+    /// before.
+    fn set_failures(&mut self, root: RootId, failures: impl IntoIterator<Item = Issue>) {
+        self.failures.retain(|(known, _)| *known != Some(root));
+        let failures = failures.into_iter().map(|issue| (Some(root), issue));
+        self.failures.extend(failures);
     }
+
+    /// What went wrong, each issue with the file it is about if a list can show that: with the
+    /// index and the library folders, then in the folder in view under **This PC**, then with
+    /// reading indexed files. A path that comes up in several of them is listed once.
+    fn issues(&self) -> Vec<(Issue, Option<FileId>)> {
+        let failures = self.failures.iter().map(|(_, issue)| (issue.clone(), None));
+        let live = self.live.iter().flat_map(Live::issues);
+        let indexed = self.entries.iter().filter_map(|entry| {
+            let (reason, error) = entry.problem()?;
+            let root = self.roots.iter().find(|root| root.id == entry.root)?;
+            Some((
+                Issue::within(&root.path, &entry.path, reason, error),
+                Some(entry.id),
+            ))
+        });
+        let mut known = HashSet::new();
+        failures
+            .chain(live)
+            .chain(indexed)
+            .filter(|(issue, _)| known.insert(issue.path().to_owned()))
+            .collect()
+    }
+}
+
+/// The issue of a subfolder or entry of `folder` that could not be listed.
+fn unlisted_issue(folder: &Path, (path, error): &(PathBuf, io::Error)) -> Issue {
+    let reason = format!("Could not be listed: {}", access_reason(error));
+    Issue::within(folder, path, reason, error.to_string())
 }
 
 #[cfg(test)]

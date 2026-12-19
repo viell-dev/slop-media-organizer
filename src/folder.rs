@@ -16,7 +16,7 @@ pub use self::{
 };
 
 pub(crate) use self::{
-    records::{duration, format_name, megabytes},
+    records::{duration, folder_text, format_name, megabytes, printable, root_name},
     scan::path_key,
 };
 
