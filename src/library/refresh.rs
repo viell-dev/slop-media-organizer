@@ -17,7 +17,7 @@ use super::{
     absence::{Absences, is_gone},
 };
 use crate::{
-    folder::{self, Loaded, Scan},
+    folder::{self, Loaded, Scan, path_key},
     tags::Custom,
 };
 
@@ -255,8 +255,7 @@ fn list_files(
         to_read: 0,
         unlisted: Vec::new(),
     };
-    let mut paths = Vec::new();
-    let mut new_stamps = Vec::new();
+    let mut new = Vec::new();
     let mut reads = Vec::new();
     for path in scan.files {
         if stop.load(Ordering::Relaxed) {
@@ -283,8 +282,7 @@ fn list_files(
                 }
             }
         } else {
-            paths.push(path);
-            new_stamps.push(stamp);
+            new.push((path, stamp));
         }
     }
 
@@ -311,6 +309,12 @@ fn list_files(
     listing.changed.sort_unstable_by_key(|(id, _)| *id);
     listing.removed.sort_unstable();
     listing.unlisted.extend(scan.errors);
+    listing
+        .unlisted
+        .sort_by_cached_key(|(path, _)| path_key(path));
+    // The files known before stay in the order in which they are listed.
+    new.sort_by_cached_key(|(path, _)| path_key(path));
+    let (paths, stamps): (Vec<_>, Vec<_>) = new.into_iter().unzip();
     let mut updates = presence_updates(&listing.changed);
     updates.extend(listing.removed.iter().copied().map(Update::Remove));
     if stop.load(Ordering::Relaxed) {
@@ -319,7 +323,7 @@ fn list_files(
     let Some(ids) = store.record_listing(root.id, &paths, &updates)? else {
         return Ok(None);
     };
-    for ((path, id), stamp) in paths.into_iter().zip(ids).zip(new_stamps) {
+    for ((path, id), stamp) in paths.into_iter().zip(ids).zip(stamps) {
         if let Some(stamp) = stamp {
             reads.push((root.path.join(&path), (id, stamp)));
         }
