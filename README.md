@@ -288,7 +288,10 @@ row it stops, as their drive may not be connected.
 The playlist is there again when the app starts, with the song it was at, and waits for
 you to play it. It is kept in `$XDG_DATA_HOME/slop-media-organizer/playlist.m3u8`
 (`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players can
-open too. Between two songs there is a [short
+open too. If that file cannot be read, it is left as it is, and the panel says that changes
+to the playlist are not saved.
+
+Between two songs there is a [short
 gap](https://github.com/viell-dev/slop-media-organizer/issues/102) of about 20
 milliseconds.
 

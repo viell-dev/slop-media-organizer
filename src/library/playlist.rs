@@ -176,6 +176,7 @@ impl Playlist {
         let record = (row < self.records()).then_some(RecordId(row));
         self.place = match record {
             Some(record) if current => Place::At(record),
+            None if self.songs.is_empty() => Place::Start,
             record => Place::Before(record),
         };
     }
@@ -296,6 +297,7 @@ impl Playlist {
             rows.filter_map(|row| grid.record_at(row)).find_map(now)
         };
         let place = match old.place {
+            _ if order.is_empty() => Place::Start,
             Place::Start => Place::Start,
             Place::At(record) => now(record).map_or_else(
                 || Place::Before(first_from(grid.row_of(record) + 1)),
@@ -504,6 +506,25 @@ mod tests {
         grid = Playlist::without_selected(&grid).unwrap();
         assert_eq!((names(&grid), grid.selected_count()), (String::new(), 0));
         assert_eq!(around(&grid), "--");
+    }
+
+    #[test]
+    fn an_emptied_playlist_starts_again_with_the_first_song_shown() {
+        let mut grid = playlist(&["x", "y"]);
+        start(&mut grid, "x");
+        let mut emptied = vec![Playlist::cleared(&grid).unwrap()];
+        select(&mut grid, "xy");
+        emptied.push(Playlist::without_selected(&grid).unwrap());
+        let (row, current) = Playlist::place(&emptied[0]).unwrap();
+        let mut stored = playlist(&[]);
+        stored.update_source(|playlist: &mut Playlist| playlist.resume(row, current));
+        emptied.push(stored);
+        for mut grid in emptied {
+            let songs = ["c", "a", "b"].map(|name| song(name, None));
+            grid.extend_source(|playlist: &mut Playlist| playlist.add(songs));
+            grid.sort_by_column(0, false);
+            assert_eq!((names(&grid), around(&grid)), ("abc".into(), "-a".into()));
+        }
     }
 
     #[test]

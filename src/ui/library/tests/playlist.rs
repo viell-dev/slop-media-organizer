@@ -47,6 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
     wait_for(|| !window.is_visible());
     start_again(app, &paths, &music);
+    start_with_a_damaged_playlist(app, &paths);
 }
 
 fn add_and_play(library: &Library) {
@@ -258,8 +259,58 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     input::click_row(&panel.canvas, 0);
     wait_for(|| command(&library, "remove"));
     wait_for(|| stored(1, "long1.flac") && !stored(2, "long1.flac"));
-    wait_for(|| settings(&paths.player).uint64("Playlist", "row") == Ok(0));
+    let row = || settings(&paths.player).uint64("Playlist", "row");
+    wait_for(|| row() == Ok(0));
+
+    // What cannot be stored is reported, and tried again with the next change.
+    let before = fs::read_to_string(&paths.playlist).unwrap();
+    fs::remove_file(&paths.playlist).unwrap();
+    fs::create_dir(&paths.playlist).unwrap();
+    add(&library, &["long1.flac"]);
+    input::double_click_row(&panel.canvas, 6);
+    wait_for(|| panel.problem.is_visible());
+    assert!(
+        panel
+            .problem
+            .text()
+            .starts_with("Could not save the playlist:")
+    );
+    assert_eq!(row(), Ok(0), "the place is one in the stored songs");
+    fs::remove_dir(&paths.playlist).unwrap();
+    add(&library, &["long1.flac"]);
+    wait_for(|| row() == Ok(6));
+    assert!(!panel.problem.is_visible());
+    let after = fs::read_to_string(&paths.playlist).unwrap();
+    assert_eq!(after.lines().count(), before.lines().count() + 2);
+    fs::remove_file(&paths.player).unwrap();
+    fs::create_dir(&paths.player).unwrap();
+    input::double_click_row(&panel.canvas, 0);
+    wait_for(|| panel.problem.is_visible());
+    let problem = "Could not save the place in the playlist:";
+    assert!(panel.problem.text().starts_with(problem));
+    fs::remove_dir(&paths.player).unwrap();
+    input::double_click_row(&panel.canvas, 1);
+    wait_for(|| !panel.problem.is_visible());
+    assert_eq!(row(), Ok(1));
     window.close();
+}
+
+fn start_with_a_damaged_playlist(app: &gtk::Application, paths: &Paths) {
+    let damaged = "#EXTM3U\nfile:///a.mp3\0\n";
+    fs::write(&paths.playlist, damaged).unwrap();
+    let (window, library) = build(app, paths, None);
+    window.present();
+    let panel = &library.player.playlist;
+    wait_for(|| panel.widget.is_visible());
+    assert!(panel.problem.is_visible());
+    let problem = "Changes to this playlist are not saved. Could not read ";
+    assert!(panel.problem.text().starts_with(problem));
+    // It can still be used, but does not take the place of what is stored.
+    add(&library, &["long1.flac"]);
+    assert_eq!(listed(&library), ["long1"]);
+    window.close();
+    wait_for(|| !window.is_visible());
+    assert_eq!(fs::read_to_string(&paths.playlist).unwrap(), damaged);
 }
 
 /// Select files in the list, the first of them last, and add them to the playlist.

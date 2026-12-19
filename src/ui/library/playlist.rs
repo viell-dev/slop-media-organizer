@@ -52,6 +52,8 @@ pub(super) struct PlaylistPanel {
     pub(super) widget: gtk::Box,
     pub(super) canvas: Canvas,
     pub(super) summary: gtk::Label,
+    /// Why the playlist is not stored, if it is not.
+    pub(super) problem: gtk::Label,
     pub(super) actions: gio::SimpleActionGroup,
     /// The file with the songs, and the settings of the player.
     file: PathBuf,
@@ -100,6 +102,15 @@ impl PlaylistPanel {
             .margin_bottom(6)
             .css_classes(["heading"])
             .build();
+        let problem = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .margin_start(8)
+            .margin_end(8)
+            .margin_top(6)
+            .margin_bottom(6)
+            .visible(false)
+            .build();
         let list = gtk::ScrolledWindow::builder()
             .hexpand(true)
             .vexpand(true)
@@ -112,11 +123,13 @@ impl PlaylistPanel {
             .build();
         widget.append(&summary);
         widget.append(&list);
+        widget.append(&problem);
         widget.append(&canvas.column_status());
         let panel = Rc::new(Self {
             widget,
             canvas,
             summary,
+            problem,
             actions: gio::SimpleActionGroup::new(),
             file,
             settings,
@@ -236,8 +249,14 @@ impl PlaylistPanel {
     pub(super) fn restore(&self, find: impl FnOnce(Vec<PathBuf>) -> Vec<Song>) {
         let files = match read(&self.file) {
             Ok(files) => files,
-            // It stays as it is, and what is added to the playlist meanwhile is not stored.
-            Err(error) => return eprintln!("Could not read the playlist: {error}"),
+            Err(error) => {
+                // It stays as it is for the user to look at.
+                self.widget.set_visible(true);
+                let file = self.file.display();
+                return self.report(&format!(
+                    "Changes to this playlist are not saved. Could not read {file}: {error}"
+                ));
+            }
         };
         self.add(find(files));
         let (group, row, current) = PLACE;
@@ -286,10 +305,11 @@ impl PlaylistPanel {
                 let songs = playlist.map(|playlist| rows.map(|song| playlist.song(song).path()));
                 write(&self.file, songs.into_iter().flatten())
             });
-            match written {
-                Ok(()) => stored.songs = now.songs,
-                Err(error) => eprintln!("Could not save the playlist: {error}"),
+            if let Err(error) = written {
+                // The place would be one in songs that are not stored.
+                return self.report(&format!("Could not save the playlist: {error}"));
             }
+            stored.songs = now.songs;
         }
         if now.place != stored.place
             && let Some((at, is_current)) = now.place
@@ -299,11 +319,22 @@ impl PlaylistPanel {
                 settings.set_uint64(group, row, at.into());
                 settings.set_boolean(group, current, is_current);
             });
-            match written {
-                Ok(()) => stored.place = now.place,
-                Err(error) => eprintln!("Could not save the place in the playlist: {error}"),
+            if let Err(error) = written {
+                return self.report(&format!(
+                    "Could not save the place in the playlist: {error}"
+                ));
             }
+            stored.place = now.place;
         }
+        self.problem.set_visible(false);
+    }
+
+    /// Say why the playlist is not stored.
+    fn report(&self, problem: &str) {
+        // The window may be closing.
+        eprintln!("{problem}");
+        self.problem.set_text(problem);
+        self.problem.set_visible(true);
     }
 
     /// Show the new state of a file, if the playlist has it.
@@ -368,10 +399,19 @@ fn read(path: &Path) -> io::Result<Vec<PathBuf>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
         text => text?,
     };
+    let invalid = |reason| Err(io::Error::new(io::ErrorKind::InvalidData, reason));
+    if text.contains('\0') {
+        // GLib cannot take it, and it is no text.
+        return invalid("it is damaged");
+    }
     let files = text.lines().filter(|line| !line.starts_with('#'));
-    Ok(files
+    let files: Vec<_> = files
         .filter_map(|line| Some(glib::filename_from_uri(line).ok()?.0))
-        .collect())
+        .collect();
+    if files.len() > MAX_ROWS as usize {
+        return invalid("it has too many songs");
+    }
+    Ok(files)
 }
 
 fn write(path: &Path, songs: impl Iterator<Item = PathBuf>) -> Result<(), glib::Error> {
@@ -420,5 +460,13 @@ mod tests {
             read(dir.path()).is_err(),
             "what cannot be read is not an empty playlist"
         );
+        let many = "file:///a\n".repeat(MAX_ROWS as usize);
+        for (text, reason) in [
+            ("file:///a\0.mp3\n".to_owned(), "it is damaged"),
+            (many + "file:///b\n", "it has too many songs"),
+        ] {
+            fs::write(&file, text).unwrap();
+            assert_eq!(read(&file).unwrap_err().to_string(), reason);
+        }
     }
 }
