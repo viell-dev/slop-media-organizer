@@ -533,8 +533,16 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     answer.replace(Some(Err("was not opened".to_owned())));
     wait_for(|| library.summary.text().starts_with("Share was not opened"));
     assert!(!navigation.is_expanded(1, "Share"), "to be expanded again");
+    // One that is expanded just after it was chosen is opened once, also if that fails at once.
+    navigation.choose(1, "Home");
+    answer.replace(Some(Err("was not opened".to_owned())));
+    navigation.choose(1, "Share");
     navigation.expand(1, "Share", true);
-    wait_for(|| attempts.get() == 4);
+    wait_for(|| library.summary.text().starts_with("Share was not opened"));
+    settle();
+    assert_eq!(attempts.get(), 4);
+    navigation.expand(1, "Share", true);
+    wait_for(|| attempts.get() == 5);
     navigation.set_drive("Share", Some(&folder));
     wait_for(|| has_row(library, 2, "Sub"));
     wait_for(|| library.summary.text() == "Share · 1 file");
@@ -544,7 +552,7 @@ fn unmounted_drive(library: &Library, dir: &Path) {
     // Another row stays chosen while the drive is opened.
     navigation.set_drive("Share", None);
     navigation.choose(1, "Share");
-    wait_for(|| attempts.get() == 5);
+    wait_for(|| attempts.get() == 6);
     navigation.choose(2, "Lib");
     navigation.set_drive("Share", Some(&folder));
     wait_for(|| library.summary.text() == "Lib · 1 file");

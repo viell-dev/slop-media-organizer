@@ -74,9 +74,9 @@ see what is known about it:
 - It is **missing** when its folder could be read and the file was not in it. It has been
   moved, renamed or deleted.
 - It is **not reachable** when its folder could not be read, as with a disconnected drive
-  or a network share while you are away from home. No refresh removes such a file. An
-  empty library folder counts as one whose drive is not mounted, and so does an empty
-  folder in it that `/etc/fstab` mounts a drive at.
+  or a network share while you are away from home. No refresh removes such a file. While a
+  drive in `/etc/fstab` is not mounted, this goes for everything in its folder, whatever
+  else is there. An empty library folder counts as one whose drive is not mounted.
 
 Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
 in the same context menu and in the menu at the top right, forgets a library folder with
@@ -97,10 +97,11 @@ on a reason for the full message, or on a folder for its full path. Select issue
 select files in the library and choose **Show in List**, or press Enter: the window
 closes and the list behind it selects their files and scrolls to the first, so that you
 can inspect them or open them in the tag editor. If the list in view does not have them
-all, **All files** is shown instead. **Close** or Escape closes the window and leaves the
-library as it was. The window shows the issues there were when it
-opened, and at most the first 1,000,000 of them. An issue goes away once a refresh finds
-it settled.
+all, **All files** is shown instead. That has no files from outside the library, so show
+issues under **This PC** and in the library one after the other. **Close** or Escape
+closes the window and leaves the library as it was. The window shows the issues there
+were when it opened, and at most the first 1,000,000 of them. An issue goes away once a
+refresh finds it settled.
 
 The navigation pane leads to the files in several ways. From the top:
 
@@ -163,7 +164,9 @@ A drive that is not mounted is dimmed. Choose or expand it to open it. The deskt
 for a password if the drive needs one, and a network share that the system mounts on
 demand only has to be opened. This can take a while for a share that does not answer,
 and you can go on working meanwhile. If the drive cannot be opened, the summary above
-the list says why, and F5 tries again.
+the list says why, and F5 tries again. The desktop tells drives without a device file
+apart only by name. If several have the same name, open those that the system mounts on
+demand through **File System**, or name them with `x-gvfs-name` in `/etc/fstab`.
 
 A folder shows its subfolders once you expand it, and the rows follow changes on disk.
 On a network drive they do not: collapse and expand a folder there to see its subfolders

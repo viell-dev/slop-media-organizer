@@ -3,7 +3,6 @@
 use std::{
     collections::HashMap,
     fs, io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -13,13 +12,16 @@ use crate::mounts;
 /// Tells files that are gone from files that cannot be reached now, remembering what it learns
 /// about their folders.
 ///
-/// Where a drive is not mounted there can be an empty folder, which looks as if its files had
-/// been deleted. An empty library folder therefore counts as not reachable, and so does an empty
-/// folder in it that the system knows as the place of a drive.
+/// Where a drive is not mounted there can be a folder, which looks as if the drive's files had
+/// been deleted. It is usually empty, but programs can leave files of their own in it. Nothing in
+/// the place of a drive that the system knows and has not mounted therefore counts as missing,
+/// and neither does anything in an empty library folder.
 pub(super) struct Absences<'a> {
     /// The library folder.
     root: &'a Path,
-    mount_points: Vec<PathBuf>,
+    /// The places of drives that are not mounted, as paths within the library folder. An empty
+    /// one is the library folder itself, which can also be in such a place.
+    unmounted: Vec<PathBuf>,
     /// What each folder says about a file that is not there, or `None` if the folder is not
     /// there either.
     folders: HashMap<PathBuf, Option<Presence>>,
@@ -27,16 +29,31 @@ pub(super) struct Absences<'a> {
 
 impl<'a> Absences<'a> {
     pub(super) fn new(root: &'a Path) -> Self {
-        let drives = mounts::drives().into_iter();
+        Self::with(root, &mounts::unmounted())
+    }
+
+    /// `unmounted` are the folders of drives that are not mounted.
+    fn with(root: &'a Path, unmounted: &[PathBuf]) -> Self {
+        // If the library folder is gone, its files are not reachable anyway.
+        let real = fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+        let within = |folder: &PathBuf| {
+            if real.starts_with(folder) {
+                return Some(PathBuf::new());
+            }
+            folder.strip_prefix(&real).ok().map(Path::to_owned)
+        };
         Self {
             root,
-            mount_points: drives.map(|drive| drive.folder).collect(),
+            unmounted: unmounted.iter().filter_map(within).collect(),
             folders: HashMap::new(),
         }
     }
 
     /// What became of a file that was not found, given its path within the library folder.
     pub(super) fn presence(&mut self, file: &Path) -> Presence {
+        if self.unmounted.iter().any(|folder| file.starts_with(folder)) {
+            return Presence::Unreachable;
+        }
         // The nearest folder that still exists tells.
         for folder in file.ancestors().skip(1) {
             let known = self.folders.get(folder).copied().unwrap_or_else(|| {
@@ -52,29 +69,19 @@ impl<'a> Absences<'a> {
     }
 
     fn look(&self, folder: &Path) -> Option<Presence> {
-        let path = self.root.join(folder);
-        let first = match fs::read_dir(&path) {
+        let first = match fs::read_dir(self.root.join(folder)) {
             Ok(mut entries) => entries.next(),
             Err(error) if is_gone(&error) => return None,
             Err(_) => return Some(Presence::Unreachable),
         };
         let reached = match first {
             Some(entry) => entry.is_ok(),
-            None => !folder.as_os_str().is_empty() && !self.awaits_mount(&path),
+            None => !folder.as_os_str().is_empty(),
         };
         Some(if reached {
             Presence::Missing
         } else {
             Presence::Unreachable
-        })
-    }
-
-    /// Whether a drive is to be mounted at this folder and is not.
-    fn awaits_mount(&self, folder: &Path) -> bool {
-        let device = |folder: &Path| fs::metadata(folder).map(|stat| stat.dev()).ok();
-        fs::canonicalize(folder).is_ok_and(|folder| {
-            self.mount_points.contains(&folder)
-                && folder.parent().and_then(device) == device(&folder)
         })
     }
 }
@@ -92,35 +99,52 @@ mod tests {
     #[test]
     fn absent_files_are_missing_only_where_their_folder_can_tell() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
-        for folder in ["Album", "Emptied", "Drive/Album", "Elsewhere"] {
-            fs::create_dir_all(root.join(folder)).unwrap();
+        for folder in ["Album", "Emptied", "Stick/Album", "Share"] {
+            fs::create_dir_all(dir.path().join(folder)).unwrap();
         }
-        fs::write(root.join("Album/kept.flac"), b"").unwrap();
-        fs::write(root.join("Drive/note"), b"").unwrap();
-        let mut absences = Absences::new(&root);
-        absences.mount_points = vec![root.join("Elsewhere"), root.join("Drive")];
-        let mut presence = |file: &str| absences.presence(Path::new(file));
-        assert_eq!(presence("gone.flac"), Presence::Missing);
-        assert_eq!(presence("Album/gone.flac"), Presence::Missing);
-        assert_eq!(presence("Album/kept.flac/gone.flac"), Presence::Missing);
-        assert_eq!(presence("Emptied/gone.flac"), Presence::Missing);
-        assert_eq!(presence("Emptied/Deleted/gone.flac"), Presence::Missing);
-        // Something in the folder shows that it is not one waiting for its drive.
-        assert_eq!(presence("Drive/gone.flac"), Presence::Missing);
-        assert_eq!(presence("Elsewhere/gone.flac"), Presence::Unreachable);
-        assert_eq!(presence("Elsewhere/Album/gone.flac"), Presence::Unreachable);
+        fs::write(dir.path().join("Album/kept.flac"), b"").unwrap();
+        fs::write(dir.path().join("Share/.directory"), b"").unwrap();
+        // The drives are known by the real path of their folders.
+        let root = dir.path().join("link");
+        std::os::unix::fs::symlink(dir.path(), &root).unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        let unmounted = ["Stick", "Share", "Not there"].map(|folder| real.join(folder));
 
-        let empty = root.join("Emptied");
-        let mut absences = Absences::new(&empty);
-        for file in ["gone.flac", "Deleted/gone.flac"] {
-            assert_eq!(absences.presence(Path::new(file)), Presence::Unreachable);
+        let mut absences = Absences::with(&root, &unmounted);
+        let mut presence = |file: &str| absences.presence(Path::new(file));
+        for file in [
+            "gone.flac",
+            "Album/gone.flac",
+            "Album/kept.flac/gone.flac",
+            "Emptied/gone.flac",
+            "Emptied/Deleted/gone.flac",
+            "Shared/gone.flac",
+        ] {
+            assert_eq!(presence(file), Presence::Missing, "{file}");
         }
-        let deleted = root.join("Deleted");
-        let mut absences = Absences::new(&deleted);
-        assert_eq!(
-            absences.presence(Path::new("gone.flac")),
-            Presence::Unreachable
-        );
+        for file in [
+            "Stick/gone.flac",
+            "Stick/Album/gone.flac",
+            "Share/gone.flac",
+            "Share/Album/gone.flac",
+            "Not there/gone.flac",
+        ] {
+            assert_eq!(presence(file), Presence::Unreachable, "{file}");
+        }
+
+        // The library folder can be the place of a drive or in one, be empty or be gone.
+        for (root, unmounted) in [
+            ("Album", "Album"),
+            ("Stick/Album", "Stick"),
+            ("Emptied", "Stick"),
+            ("Deleted", "Stick"),
+        ] {
+            let root = dir.path().join(root);
+            let mut absences = Absences::with(&root, &[real.join(unmounted)]);
+            for file in ["gone.flac", "Deleted/gone.flac"] {
+                let presence = absences.presence(Path::new(file));
+                assert_eq!(presence, Presence::Unreachable, "{}", root.display());
+            }
+        }
     }
 }

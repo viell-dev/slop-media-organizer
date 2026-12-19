@@ -1,22 +1,66 @@
 //! Where the system mounts drives, from `/etc/fstab` and the kernel's list of mounts.
 
-use std::{ffi::OsString, fs, io, os::unix::ffi::OsStringExt, path::PathBuf};
+use std::{
+    ffi::{OsStr, OsString},
+    fs, io,
+    os::unix::ffi::{OsStrExt, OsStringExt},
+    path::{Path, PathBuf},
+};
 
 /// A drive that `/etc/fstab` names a folder for, whether or not it is mounted.
-pub(crate) struct Drive {
+struct Drive {
+    /// What is mounted, such as a device or a network address.
+    source: OsString,
     /// The folder it is mounted at.
-    pub(crate) folder: PathBuf,
+    folder: PathBuf,
     /// The name it is to be shown by, if one is given.
     name: Option<OsString>,
 }
 
+/// A folder in the kernel's list of mounts.
+struct Mount {
+    folder: PathBuf,
+    /// Whether this only stands for a drive, which is mounted there once the folder is opened.
+    automatic: bool,
+}
+
 /// The drives in `/etc/fstab`, none if that cannot be read.
-pub(crate) fn drives() -> Vec<Drive> {
+fn drives() -> Vec<Drive> {
     table(&fs::read("/etc/fstab").unwrap_or_default())
 }
 
+/// The folders of the drives in `/etc/fstab` that are not mounted, by their real paths.
+pub(crate) fn unmounted() -> Vec<PathBuf> {
+    // Without the kernel's list, no drive is known to be mounted.
+    let mounts = mounts(&fs::read("/proc/self/mountinfo").unwrap_or_default());
+    let folders = drives().into_iter().map(|drive| {
+        // This opens no folder, so it mounts nothing.
+        real_path(&drive.folder)
+    });
+    folders
+        .filter(|folder| !is_mounted(folder, &mounts))
+        .collect()
+}
+
+/// The path of a folder without symbolic links. As much of it as does not exist stays as it is.
+fn real_path(folder: &Path) -> PathBuf {
+    let mut known = folder.ancestors();
+    let real = known.find_map(|known| {
+        let rest = folder.strip_prefix(known).ok()?;
+        Some(fs::canonicalize(known).ok()?.join(rest))
+    });
+    real.unwrap_or_else(|| folder.to_owned())
+}
+
+fn is_mounted(folder: &Path, mounts: &[Mount]) -> bool {
+    mounts
+        .iter()
+        .any(|mount| mount.folder == folder && !mount.automatic)
+}
+
 /// Open the folder of a drive that the system mounts as soon as someone does, given the name
-/// the desktop shows it by. Return whether the system has such a drive, which is mounted then.
+/// the desktop shows the drive by and its device file if it has one. Return whether the system
+/// has such a drive, which is mounted then. It has none if several could be meant.
 ///
 /// This blocks for as long as the system takes, which can be a minute for a network share that
 /// does not answer.
@@ -24,32 +68,69 @@ pub(crate) fn drives() -> Vec<Drive> {
 /// # Errors
 ///
 /// Returns why the folder could not be opened, or the kernel's list not read.
-pub fn open_automatic(name: &str) -> io::Result<bool> {
-    let automatic = automatic(&fs::read("/proc/self/mountinfo")?);
-    let folders = drives()
-        .into_iter()
-        .filter(|drive| drive.is_called(name) && automatic.contains(&drive.folder))
-        .map(|drive| drive.folder);
-    open_any(folders)
+pub fn open_automatic(name: &str, device: Option<&Path>) -> io::Result<bool> {
+    let mounts = mounts(&fs::read("/proc/self/mountinfo")?);
+    let drives = drives();
+    let Some(folder) = automatic(&drives, &mounts, name, device) else {
+        return Ok(false);
+    };
+    // Reading the first entry is what some network shares fail at.
+    fs::read_dir(folder)?.next().transpose()?;
+    Ok(true)
 }
 
-/// Open each folder and return whether there are any. Fail only if none can be opened.
-fn open_any(folders: impl Iterator<Item = PathBuf>) -> io::Result<bool> {
-    let mut result = Ok(false);
-    for folder in folders {
-        // Reading the first entry is what some network shares fail at.
-        match fs::read_dir(folder).and_then(|mut entries| entries.next().transpose()) {
-            Ok(_) => return Ok(true),
-            Err(error) => result = Err(error),
-        }
-    }
-    result
+/// The folder where a drive is mounted once that is opened, as [`open_automatic`] describes.
+fn automatic<'a>(
+    drives: &'a [Drive],
+    mounts: &[Mount],
+    name: &str,
+    device: Option<&Path>,
+) -> Option<&'a Path> {
+    let mut meant = drives.iter().filter(|drive| match device {
+        Some(device) => drive.device().as_deref() == Some(device),
+        None => !drive.is_local() && drive.is_called(name),
+    });
+    let folder = &meant.next()?.folder;
+    let watched = mounts
+        .iter()
+        .any(|mount| mount.folder == *folder && mount.automatic);
+    (meant.next().is_none() && watched).then_some(folder)
 }
 
 impl Drive {
     fn is_called(&self, name: &str) -> bool {
         let known = self.name.as_deref().or(self.folder.file_name());
         known.is_some_and(|known| known.to_string_lossy() == name)
+    }
+
+    /// Whether this is a device of the computer rather than a network share.
+    fn is_local(&self) -> bool {
+        self.source.as_bytes().starts_with(b"/dev/") || self.udev_link().is_some()
+    }
+
+    /// The device file, if the drive is connected.
+    fn device(&self) -> Option<PathBuf> {
+        let link = self.udev_link().unwrap_or_else(|| (&self.source).into());
+        // Looking at a folder that is mounted at another place could mount a drive.
+        link.starts_with("/dev")
+            .then(|| fs::canonicalize(link).ok())?
+    }
+
+    /// The link to the device file of a drive that is given by what identifies it.
+    fn udev_link(&self) -> Option<PathBuf> {
+        let (folder, id) = [
+            (&b"UUID="[..], "by-uuid"),
+            (b"LABEL=", "by-label"),
+            (b"PARTUUID=", "by-partuuid"),
+            (b"PARTLABEL=", "by-partlabel"),
+        ]
+        .into_iter()
+        .find_map(|(kind, folder)| Some((folder, self.source.as_bytes().strip_prefix(kind)?)))?;
+        Some(
+            Path::new("/dev/disk")
+                .join(folder)
+                .join(OsStr::from_bytes(id)),
+        )
     }
 }
 
@@ -62,6 +143,7 @@ fn table(table: &[u8]) -> Vec<Drive> {
         let mut options = options.split(|byte| *byte == b',');
         let name = options.find_map(|option| option.strip_prefix(b"x-gvfs-name="));
         (!device.starts_with(b"#") && folder.starts_with(b"/")).then(|| Drive {
+            source: unescape(device, b'\\', 3, 8),
             folder: unescape(folder, b'\\', 3, 8).into(),
             name: name.map(|name| unescape(name, b'%', 2, 16)),
         })
@@ -69,16 +151,18 @@ fn table(table: &[u8]) -> Vec<Drive> {
     drives.collect()
 }
 
-/// The folders the kernel watches to have a drive mounted there once one is opened, given its
-/// list of mounts.
-fn automatic(mounts: &[u8]) -> Vec<PathBuf> {
-    let folders = fields(mounts).filter_map(|mut fields| {
+/// The mounts in the kernel's list.
+fn mounts(list: &[u8]) -> Vec<Mount> {
+    let mounts = fields(list).filter_map(|mut fields| {
         let folder = fields.nth(4)?;
         // The type follows a lone dash, which comes after a varying number of fields.
         let mut rest = fields.skip_while(|field| *field != b"-");
-        (rest.nth(1)? == b"autofs").then(|| unescape(folder, b'\\', 3, 8).into())
+        Some(Mount {
+            automatic: rest.nth(1)? == b"autofs",
+            folder: unescape(folder, b'\\', 3, 8).into(),
+        })
     });
-    folders.collect()
+    mounts.collect()
 }
 
 /// The fields of each line.
@@ -112,8 +196,6 @@ fn unescape(field: &[u8], mark: u8, digits: usize, radix: u32) -> OsString {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
     #[test]
@@ -122,7 +204,7 @@ mod tests {
             b"# <file system> <dir> <type>\n\
             UUID=1 / ext4 defaults 0 1\n\
             \n\
-            \t//nas/Music\t/mnt/My\\040Music\\134x cifs noauto 0 0\n\
+            \t//nas/My\\040Music\t/mnt/My\\040Music\\134x cifs noauto 0 0\n\
             UUID=2 none swap sw 0 0\n\
             #UUID=3 /old ext4\n\
             //nas/b /mnt/b cifs noauto,x-gvfs-name=My%20Share%,x-systemd.automount\n\
@@ -135,6 +217,7 @@ mod tests {
             folders.collect::<Vec<_>>()
         };
         assert_eq!(drives.len(), 4);
+        assert_eq!(drives[1].source, "//nas/My Music");
         assert_eq!(called("My Music\\x"), ["/mnt/My Music\\x"]);
         assert_eq!(called("My Share%"), ["/mnt/b"]);
         assert_eq!(called("b"), [""; 0], "it has another name");
@@ -143,26 +226,65 @@ mod tests {
     }
 
     #[test]
-    fn automatic_mounts_are_told_from_others() {
-        let mounts = b"26 1 259:3 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p3 rw\n\
-            44 26 0:38 / /mnt/My\\040Music rw,relatime shared:23 master:2 - autofs systemd-1 rw\n\
-            45 26 0:39 / /mnt/other rw - autofs systemd-1 rw\n\
-            46 44 0:40 / /mnt/autofs rw,relatime - cifs //nas/autofs rw\n\
-            47";
-        assert_eq!(
-            automatic(mounts),
-            [Path::new("/mnt/My Music"), Path::new("/mnt/other")]
-        );
+    fn links_are_followed_as_far_as_a_path_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(dir.path()).unwrap();
+        fs::create_dir(real.join("Music")).unwrap();
+        std::os::unix::fs::symlink("Music", real.join("Link")).unwrap();
+        for (folder, path) in [
+            ("Link", "Music"),
+            ("Link/disk", "Music/disk"),
+            ("Link/a/b", "Music/a/b"),
+        ] {
+            assert_eq!(real_path(&real.join(folder)), real.join(path));
+        }
+    }
+
+    const MOUNTS: &[u8] = b"26 1 259:3 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p3 rw\n\
+        44 26 0:38 / /mnt/My\\040Music rw,relatime shared:23 master:2 - autofs systemd-1 rw\n\
+        45 26 0:39 / /mnt/other rw - autofs systemd-1 rw\n\
+        46 45 0:40 / /mnt/other rw,relatime - cifs //nas/autofs rw\n\
+        47";
+
+    #[test]
+    fn a_folder_that_waits_for_its_drive_is_not_mounted() {
+        let mounts = mounts(MOUNTS);
+        let mounted = |folder: &str| is_mounted(Path::new(folder), &mounts);
+        assert!(mounted("/"));
+        assert!(mounted("/mnt/other"));
+        assert!(!mounted("/mnt/My Music"));
+        assert!(!mounted("/mnt"));
     }
 
     #[test]
-    fn one_folder_that_opens_is_enough() {
-        let dir = tempfile::tempdir().unwrap();
-        let (there, gone) = (dir.path().to_owned(), dir.path().join("gone"));
-        assert!(!open_any(std::iter::empty()).unwrap());
-        assert!(open_any([there.clone()].into_iter()).unwrap());
-        assert!(open_any([gone.clone(), there].into_iter()).unwrap());
-        let error = open_any([gone].into_iter()).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    fn a_drive_is_opened_only_when_no_other_can_be_meant() {
+        let mounts = mounts(
+            b"1 1 0:1 / /nas1/Music rw - autofs systemd-1 rw\n\
+            2 1 0:2 / /nas2/Music rw - autofs systemd-1 rw\n\
+            3 1 0:3 / /nas1/Films rw - autofs systemd-1 rw\n\
+            4 1 0:4 / /mnt/null rw - autofs systemd-1 rw\n",
+        );
+        let drives = table(
+            b"//nas1/Music /nas1/Music cifs\n\
+            //nas2/Music /nas2/Music cifs\n\
+            //nas1/Films /nas1/Films cifs\n\
+            //nas1/Manual /nas1/Manual cifs\n\
+            UUID=1 /usb/Films ext4\n\
+            /dev/null /mnt/null ext4\n",
+        );
+        let open = |name: &str, device: Option<&str>| {
+            automatic(&drives, &mounts, name, device.map(Path::new))
+        };
+        assert_eq!(open("Music", None), None);
+        assert_eq!(open("Films", None), Some(Path::new("/nas1/Films")));
+        assert_eq!(open("Manual", None), None);
+        assert_eq!(open("Other", None), None);
+        // A device is known by its file. The name it is shown by can be its label.
+        assert_eq!(
+            open("Films", Some("/dev/null")),
+            Some(Path::new("/mnt/null"))
+        );
+        assert_eq!(open("Films", Some("/dev/zero")), None);
+        assert_eq!(open("null", None), None);
     }
 }
