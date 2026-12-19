@@ -1055,6 +1055,31 @@ fn only_chosen_keys_with_different_values_conflict() {
     assert_eq!(replaced.unwrap(), expected.collect::<Vec<_>>());
 }
 
+/// A new value leaves a further built-in key with another one alone, but clearing the field also
+/// removes that one, which the editor does not show.
+#[test]
+fn clearing_a_field_asks_about_another_value_under_a_built_in_key() -> Result<()> {
+    let asked = |publisher, values: &[&str]| -> Result<Vec<(String, String)>> {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(&path, &[("LABEL", "Own"), ("PUBLISHER", publisher)])?;
+        let data = read(&path)?;
+        let edits = Fields::from([(Field::Label, texts(values))]);
+        let change = Change::new(&data, edits, crate::tags::Writing::default());
+        let differs = change.differs().map(|loss| {
+            assert_eq!((loss.tag, loss.field), (None, Field::Label));
+            assert_eq!(loss.key.new, texts(values));
+            (loss.key.key.clone(), loss.key.old.concat())
+        });
+        Ok(differs.collect())
+    };
+    assert_eq!(asked("Other", &["New"])?, []);
+    let both = [("LABEL", "Own"), ("PUBLISHER", "Other")];
+    let both = both.map(|(key, old)| (key.to_owned(), old.to_owned()));
+    assert_eq!(asked("Other", &[])?, both);
+    assert_eq!(asked("Own", &[])?, []);
+    Ok(())
+}
+
 /// A key decides how its value is stored, whichever field it belongs to. An edit has to fit all
 /// of them.
 #[test]

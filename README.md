@@ -579,7 +579,7 @@ program stored under one of these keys, the first that has one:
 
 An edit is stored under the tag's own key, and replaces the same value under the other
 keys so that they do not contradict it. A different value under one of them stays.
-Clearing the tag removes them all.
+Clearing the tag removes them all, and the editor asks first if their values differ.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
 or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
@@ -746,10 +746,10 @@ unverified. Avoid concurrent writers. File identity checks require stable inode
 numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesystems,
 the editor may report “File replaced” even when the file has not changed.
 
-If you have chosen [several fields](#where-files-store-a-tag) for a tag and a file has
-different values in them, the editor lists the files with what each field has and gets
-before an edit replaces or clears them. **Replace and Save** goes on with all edits, and
-**Cancel** goes back to the editor with the edits still pending.
+If a file has different values in the [fields of a tag](#where-files-store-a-tag), the
+editor lists the files with what each field has and gets before an edit replaces or
+clears them. **Replace and Save** goes on with all edits, and **Cancel** goes back to the
+editor with the edits still pending.
 
 An edit goes into the tag that the editor shows. Files can have [other
 tags](#the-other-tags-of-a-file) besides that one, which you can have edited too.

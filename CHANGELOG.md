@@ -18,6 +18,8 @@ uses [Semantic Versioning](https://semver.org/).
 - In a library with very many songs, the window no longer stops responding for a moment when
   tags change while many artists or other names are expanded in the navigation pane.
   ([#98](https://github.com/viell-dev/slop-media-organizer/issues/98))
+- Clearing a tag such as **Label** asks first if the file has a different value in another
+  field of the tag, which is removed too.
 - WavPack and Monkey's Audio files whose ID3v1 tag has no year can be read and edited. They
   were listed as damaged before.
   ([#81](https://github.com/viell-dev/slop-media-organizer/issues/81))
