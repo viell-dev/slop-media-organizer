@@ -1,6 +1,6 @@
 //! The text items of one native tag, as stored.
 
-use std::collections::BTreeMap;
+use std::{fmt, iter};
 
 /// Every text item of a native tag by its native key, with values in stored order.
 ///
@@ -18,56 +18,187 @@ use std::collections::BTreeMap;
 /// - AIFF: the text chunk ID.
 ///
 /// Binary items such as pictures are left out.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Items(BTreeMap<String, Vec<String>>);
+///
+/// An index keeps these for every file, so they are packed closely.
+#[derive(Clone, Default, Eq, PartialEq)]
+pub struct Items {
+    /// Each key followed by its value, in key order. A key with several values is there as often.
+    text: Box<str>,
+    /// Where the key and the value of each item end in the text.
+    ends: Box<[[u32; 2]]>,
+}
 
 impl Items {
     /// The values stored under exactly this key.
     #[must_use]
-    pub fn get(&self, key: &str) -> &[String] {
-        self.0.get(key).map_or(&[], Vec::as_slice)
+    pub fn get(&self, key: &str) -> Vec<&str> {
+        self.pairs()
+            .skip_while(|(stored, _)| *stored < key)
+            .map_while(|(stored, value)| (stored == key).then_some(value))
+            .collect()
     }
 
     /// The values of the first key equal to this one apart from ASCII case.
     #[must_use]
-    pub fn get_ignoring_case(&self, key: &str) -> &[String] {
-        self.0
-            .iter()
-            .find(|(stored, _)| stored.eq_ignore_ascii_case(key))
-            .map_or(&[], |(_, values)| values.as_slice())
+    pub fn get_ignoring_case(&self, key: &str) -> Vec<&str> {
+        let mut keys = self.pairs().map(|(stored, _)| stored);
+        keys.find(|stored| stored.eq_ignore_ascii_case(key))
+            .map_or_else(Vec::new, |stored| self.get(stored))
     }
 
     /// Whether a key is stored, even with only empty values.
     #[must_use]
     pub fn contains(&self, key: &str) -> bool {
-        self.0.contains_key(key)
-    }
-
-    /// Add a value after those already stored under the key.
-    pub fn push(&mut self, key: impl Into<String>, value: impl Into<String>) {
-        self.0.entry(key.into()).or_default().push(value.into());
+        self.pairs().any(|(stored, _)| stored == key)
     }
 
     /// Each key with its values, in key order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &[String])> {
-        self.0
-            .iter()
-            .map(|(key, values)| (key.as_str(), values.as_slice()))
+    pub fn iter(&self) -> impl Iterator<Item = (&str, Vec<&str>)> {
+        let mut pairs = self.pairs().peekable();
+        iter::from_fn(move || {
+            let (key, first) = pairs.next()?;
+            let mut values = vec![first];
+            while let Some((_, value)) = pairs.next_if(|(next, _)| *next == key) {
+                values.push(value);
+            }
+            Some((key, values))
+        })
     }
 
     /// Whether the tag has no text items.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.ends.is_empty()
+    }
+
+    /// The same items and one more.
+    #[cfg(test)]
+    pub(crate) fn with(&self, key: &str, value: &str) -> Self {
+        self.pairs().chain([(key, value)]).collect()
+    }
+
+    /// Each value with its key, in key order.
+    fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        let mut start = 0;
+        self.ends.iter().map(move |end| {
+            let [key, value] = end.map(|end| end as usize);
+            let pair = (&self.text[start..key], &self.text[key..value]);
+            start = value;
+            pair
+        })
     }
 }
 
-impl<K: Into<String>, V: Into<String>> FromIterator<(K, V)> for Items {
+impl fmt::Debug for Items {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map().entries(self.iter()).finish()
+    }
+}
+
+/// Values of the same key keep the order in which they are given.
+impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V)> for Items {
     fn from_iter<T: IntoIterator<Item = (K, V)>>(pairs: T) -> Self {
-        let mut items = Self::default();
-        for (key, value) in pairs {
-            items.push(key, value);
+        let mut pairs: Vec<_> = pairs.into_iter().collect();
+        pairs.sort_by(|(a, _), (b, _)| a.as_ref().cmp(b.as_ref()));
+        let mut packer = Packer::default();
+        for (key, value) in &pairs {
+            packer.push(key.as_ref(), value.as_ref());
         }
+        packer.finish()
+    }
+}
+
+/// Packs items that come in key order. It can be used again for those of another tag.
+#[derive(Default)]
+pub(crate) struct Packer {
+    text: String,
+    ends: Vec<[u32; 2]>,
+}
+
+impl Packer {
+    /// Add a value. Its key must not come before the last one.
+    pub(crate) fn push(&mut self, key: &str, value: &str) {
+        let mut add = |text| {
+            self.text.push_str(text);
+            u32::try_from(self.text.len()).expect("the text of a tag is far smaller than 4 GiB")
+        };
+        let ends = [add(key), add(value)];
+        self.ends.push(ends);
+    }
+
+    /// Return the items added since the last time.
+    pub(crate) fn finish(&mut self) -> Items {
+        let items = Items {
+            text: self.text.as_str().into(),
+            ends: self.ends.as_slice().into(),
+        };
+        self.text.clear();
+        self.ends.clear();
         items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_are_found_by_their_key() {
+        let items: Items = [
+            ("TITLE", "Two"),
+            ("ARTIST", "A"),
+            ("Title", ""),
+            ("TITLE", "Öne"),
+            ("", "no key"),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(items.get("TITLE"), ["Two", "Öne"], "in the order given");
+        assert_eq!(items.get("Title"), [""]);
+        assert_eq!(items.get(""), ["no key"]);
+        assert_eq!(items.get("TIT"), [""; 0]);
+        assert_eq!(items.get("title"), [""; 0]);
+        assert_eq!(items.get_ignoring_case("title"), ["Two", "Öne"]);
+        assert_eq!(items.get_ignoring_case("ALBUM"), [""; 0]);
+        assert!(items.contains("Title") && !items.contains("title"));
+        let keys: Vec<_> = items.iter().collect();
+        assert_eq!(
+            keys,
+            [
+                ("", vec!["no key"]),
+                ("ARTIST", vec!["A"]),
+                ("TITLE", vec!["Two", "Öne"]),
+                ("Title", vec![""]),
+            ]
+        );
+        assert!(!items.is_empty() && Items::default().is_empty());
+    }
+
+    #[test]
+    fn items_are_equal_by_what_they_hold() {
+        let items = |pairs: &[(&str, &str)]| pairs.iter().copied().collect::<Items>();
+        assert_eq!(
+            items(&[("B", "2"), ("A", "1")]),
+            items(&[("A", "1"), ("B", "2")])
+        );
+        assert_ne!(items(&[("A", "BC")]), items(&[("AB", "C")]));
+        assert_ne!(
+            items(&[("A", "1"), ("A", "2")]),
+            items(&[("A", "2"), ("A", "1")])
+        );
+    }
+
+    #[test]
+    fn a_packer_starts_again_with_each_tag() {
+        let mut packer = Packer::default();
+        packer.push("A", "1");
+        packer.push("B", "2");
+        assert_eq!(
+            packer.finish(),
+            [("A", "1"), ("B", "2")].into_iter().collect()
+        );
+        assert!(packer.finish().is_empty());
+        packer.push("C", "3");
+        assert_eq!(packer.finish().get("C"), ["3"]);
     }
 }

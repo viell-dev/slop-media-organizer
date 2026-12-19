@@ -13,7 +13,7 @@ use lofty::{
 use super::{Native, Result, append_chunk, assert_extra, fixture, payload, read, seed};
 use crate::tags::{
     self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, Opened, TagKind,
-    open, save::Change,
+    native::owned, open, save::Change,
 };
 
 const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
@@ -718,7 +718,7 @@ fn an_edit_leaves_no_contradicting_key() -> Result<()> {
             &[("PUBLISHER", publisher), ("ORGANIZATION", organization)],
         )?;
         let saved = save(&path, Field::Label, values)?;
-        Ok(["LABEL", "PUBLISHER", "ORGANIZATION"].map(|key| saved.items.get(key).to_vec()))
+        Ok(["LABEL", "PUBLISHER", "ORGANIZATION"].map(|key| owned(&saved.items.get(key))))
     };
     let new = || vec!["New".to_owned()];
     assert_eq!(label("Old", "Old", &["New"])?, [new(), new(), new()]);
@@ -1189,7 +1189,8 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
             let replaced = tags::replaced(TagKind::Vorbis, &items, &edit, field, custom)?;
             for key in keys {
                 let listed = replaced.iter().find(|replaced| replaced.key == key);
-                let new = listed.map_or(items.get(key), |listed| &listed.new);
+                let new =
+                    listed.map_or_else(|| owned(&items.get(key)), |listed| listed.new.clone());
                 assert_eq!(after.get(key), new, "{case} {key}");
                 assert!(listed.is_none_or(|listed| listed.old == items.get(key)));
             }
@@ -1200,8 +1201,13 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
             saved += 1;
             for (part, shown) in [TrackNumber, TrackTotal].into_iter().zip(&before) {
                 let new = tags::field_values(TagKind::Vorbis, &after, part, custom);
-                let expected = if part == field { &texts(value) } else { shown };
-                assert_eq!(new, *expected, "{case}");
+                let shown = owned(shown);
+                let expected = if part == field {
+                    texts(value)
+                } else {
+                    shown.clone()
+                };
+                assert_eq!(new, expected, "{case}");
                 // The built-in fields of a number drop a total that its own field overrules.
                 if custom.chosen(field, vorbis).is_none() && field == TrackNumber {
                     continue;

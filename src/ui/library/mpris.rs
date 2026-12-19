@@ -363,7 +363,7 @@ fn metadata(played: &Played, custom: &Custom) -> BTreeMap<&'static str, glib::Va
     let song = &played.song;
     let values = |field| {
         let values = song.entry.values(field, custom).into_iter();
-        values.map(|value| printable(&value)).collect::<Vec<_>>()
+        values.map(printable).collect::<Vec<_>>()
     };
     let mut metadata = BTreeMap::from([
         ("mpris:trackid", id.to_variant()),

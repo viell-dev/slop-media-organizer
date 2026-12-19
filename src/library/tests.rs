@@ -111,7 +111,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     let Content::Readable(mut info) = content else {
         unreachable!()
     };
-    info.items.push("MYRATING", "Five");
+    info.items = info.items.with("MYRATING", "Five");
     let content = Content::Readable(info);
 
     let store = Store::open(&db).unwrap();

@@ -90,8 +90,11 @@ impl Scope {
             Self::Library(_) => members.contains(&entry.root),
             Self::Unavailable => entry.presence != Presence::Found,
             Self::Tagged(_) => {
-                let mut conditions = conditions.iter();
-                conditions.all(|condition| condition.holds(entry, order))
+                conditions.is_empty()
+                    || order.facts(entry).is_some_and(|mut file| {
+                        let mut conditions = conditions.iter();
+                        conditions.all(|condition| condition.holds(&mut file))
+                    })
             }
             Self::Folder {
                 root,

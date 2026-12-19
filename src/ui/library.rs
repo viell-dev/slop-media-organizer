@@ -192,16 +192,10 @@ fn build(
         }
     });
     let weak = Rc::downgrade(&library);
-    library.navigation.set_choices(move |above, level, chosen| {
+    library.navigation.set_choices(move |requests| {
         weak.upgrade().map_or_else(Vec::new, |library| {
             let entries = &library.state.borrow().entries;
-            choices(
-                entries,
-                above,
-                level,
-                chosen,
-                &mut library.order.borrow_mut(),
-            )
+            choices(entries, requests, &mut library.order.borrow_mut())
         })
     });
     let weak = Rc::downgrade(&library);
@@ -1035,7 +1029,7 @@ impl Library {
         self.relearn_order();
         self.navigation.refresh_values();
         self.follow_sort_order();
-        // In a large library this takes a pass over all files for each expanded row.
+        // In a large library this takes a pass over all files.
         let pause = VALUES_INTERVAL.max(start.elapsed() * 20);
         self.state.borrow_mut().values_due = Some(Instant::now() + pause);
     }

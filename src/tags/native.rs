@@ -24,7 +24,7 @@ use lofty::{
     ogg::tag::VorbisComments,
     tag::{Accessor, ItemValue, TagExt, items::Timestamp},
 };
-use std::{fs::File, path::Path};
+use std::{borrow::Cow, fs::File, path::Path};
 
 pub(super) enum Native {
     Id3(Id3v2Tag),
@@ -478,13 +478,15 @@ fn combine(
     (number, total): (Field, Field),
     custom: &Custom,
 ) -> Result<Vec<String>> {
-    let current = |field| field_values(tag, items, field, custom);
-    let (current_number, current_total) = (current(number), current(total));
-    let get = |field, current| single(field, changes.get(&field).unwrap_or(current));
-    match (get(number, &current_number)?, get(total, &current_total)?) {
+    let get = |field| {
+        let current = || owned(&field_values(tag, items, field, custom));
+        let values = changes.get(&field).cloned().unwrap_or_else(current);
+        single(field, &values).map(|value| value.map(str::to_owned))
+    };
+    match (get(number)?, get(total)?) {
         (None, None) => Ok(Vec::new()),
-        (Some(n), t) if !n.contains('/') && !t.is_some_and(|s| s.contains('/')) => {
-            Ok(vec![t.map_or_else(|| n.to_owned(), |t| format!("{n}/{t}"))])
+        (Some(n), t) if !n.contains('/') && !t.as_ref().is_some_and(|t| t.contains('/')) => {
+            Ok(vec![t.map_or_else(|| n.clone(), |t| format!("{n}/{t}"))])
         }
         _ => Err(Error::invalid(
             if changes.contains_key(&number) {
@@ -517,7 +519,7 @@ fn other_half(
             .map(|key| Write {
                 field: total,
                 key: key.to_owned(),
-                values: values.clone(),
+                values: owned(&values),
             })
             .collect();
     }
@@ -525,22 +527,22 @@ fn other_half(
         return Vec::new();
     }
     // Each number stays without the previous total.
-    let numbers = stored(tag, items, number, custom).into_iter();
-    let numbers = numbers.filter(|stored| stored.values.iter().any(|text| text.contains('/')));
+    let numbers = by_key(tag, items, number, custom);
+    let numbers = numbers.filter(|(_, values)| values.iter().any(|text| text.contains('/')));
     numbers
-        .map(|Stored { key, values }| Write {
+        .map(|(key, values)| Write {
             field: number,
-            key,
-            values: halves(&values, false),
+            key: key.to_owned(),
+            values: owned(&halves(&values, false)),
         })
         .collect()
 }
 
 /// The numbers in texts such as `3/12`, or the totals. Empty ones are left out.
-fn halves(values: &[String], total: bool) -> Vec<String> {
-    let half = |text: &String| {
+fn halves<'a>(values: &[&'a str], total: bool) -> Vec<&'a str> {
+    let half = |text: &&'a str| {
         let (number, rest) = text.split_once('/').unwrap_or((text, ""));
-        if total { rest } else { number }.to_owned()
+        if total { rest } else { number }
     };
     let halves = values.iter().map(half);
     halves.filter(|half| !half.is_empty()).collect()
@@ -606,12 +608,10 @@ impl Native {
                 .into_iter()
                 .map(|id| {
                     // Only the first plain comment is the field. An edit leaves no other.
-                    let values = items.get(&id);
-                    let values = if id == "COMM" {
-                        &values[..values.len().min(1)]
-                    } else {
-                        values
-                    };
+                    let mut values = items.get(&id);
+                    if id == "COMM" {
+                        values.truncate(1);
+                    }
                     let text = values.join("\0");
                     (id, text)
                 })
@@ -621,22 +621,21 @@ impl Native {
 
     /// Every text item of the tag by its native key.
     pub(super) fn items(&self) -> Items {
-        let mut items = Items::default();
         match self {
-            Self::Id3(tag) => id3_items(tag, &mut items),
-            Self::Vorbis(tag) => {
-                for (key, value) in tag.items() {
-                    items.push(key.to_ascii_uppercase(), value);
-                }
-            }
+            Self::Id3(tag) => id3_items(tag),
+            Self::Vorbis(tag) => tag
+                .items()
+                .map(|(key, value)| (key.to_ascii_uppercase(), value))
+                .collect(),
             Self::Ape(tag) => {
-                for item in tag {
-                    for value in item.text_values().into_iter().flatten() {
-                        items.push(item.key(), value);
-                    }
-                }
+                let values = tag.into_iter().flat_map(|item| {
+                    let values = item.text_values().into_iter().flatten();
+                    values.map(|value| (item.key(), value))
+                });
+                values.collect()
             }
             Self::Mp4(tag) => {
+                let mut items = Vec::new();
                 let number = |n: Option<u32>| n.filter(|n| *n != 0).map(|n| n.to_string());
                 for (key, n, total) in [
                     ("trkn", tag.track(), tag.track_total()),
@@ -645,41 +644,34 @@ impl Native {
                     let (n, total) = (number(n), number(total));
                     if n.is_some() || total.is_some() {
                         let (n, total) = (n.unwrap_or_default(), total.unwrap_or_default());
-                        items.push(key, format!("{n}/{total}"));
+                        items.push((key.to_owned(), format!("{n}/{total}")));
                     }
                 }
                 for atom in tag {
                     let key = mp4_key(atom.ident());
-                    for text in atom.data().filter_map(|data| mp4_text(&key, data)) {
-                        items.push(key.as_str(), text);
-                    }
+                    let texts = atom.data().filter_map(|data| mp4_text(&key, data));
+                    items.extend(texts.map(|text| (key.clone(), text)));
                 }
+                items.into_iter().collect()
             }
-            Self::Riff(tag) => {
-                for (key, value) in tag {
-                    items.push(key, value);
-                }
-            }
+            Self::Riff(tag) => tag.into_iter().map(|(key, value)| (key, value)).collect(),
             Self::Aiff(tag) => {
-                for (key, value) in [
+                let single = [
                     ("NAME", &tag.name),
                     ("AUTH", &tag.author),
                     ("(c) ", &tag.copyright),
-                ] {
-                    if let Some(value) = value {
-                        items.push(key, value);
-                    }
-                }
-                for value in tag.annotations.iter().flatten() {
-                    items.push("ANNO", value);
-                }
-                for comment in tag.comments.iter().flatten() {
-                    items.push("COMT", &comment.text);
-                }
+                ];
+                let single = single.into_iter();
+                let notes = tag.annotations.iter().flatten();
+                let comments = tag.comments.iter().flatten();
+                single
+                    .filter_map(|(key, value)| Some((key, value.as_ref()?)))
+                    .chain(notes.map(|text| ("ANNO", text)))
+                    .chain(comments.map(|comment| ("COMT", &comment.text)))
+                    .collect()
             }
-            Self::Id3v1(tag) => return tag.items(),
+            Self::Id3v1(tag) => tag.items(),
         }
-        items
     }
 
     /// Replace the values of the changed fields and return the native keys that were written.
@@ -780,14 +772,19 @@ impl Native {
 pub fn fields(tag: TagKind, items: &Items, custom: &Custom) -> Fields {
     let custom_tags = custom.iter().map(|tag| Field::Custom(tag.id));
     let fields = Field::ALL.into_iter().chain(custom_tags);
-    let values = fields.map(|field| (field, field_values(tag, items, field, custom)));
+    let values = fields.map(|field| (field, owned(&field_values(tag, items, field, custom))));
     values.filter(|(_, values)| !values.is_empty()).collect()
 }
 
 /// The values of one field, derived from a tag's items: those of the first of its keys that has
 /// any. A field the tag kind does not store, or a custom tag that is not defined, has none.
 #[must_use]
-pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec<String> {
+pub fn field_values<'a>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    custom: &Custom,
+) -> Vec<&'a str> {
     let first = |field| first_stored(tag, items, field, custom);
     let Some((number, total)) = pair(field) else {
         return first(field);
@@ -806,10 +803,8 @@ pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) 
                 }
             }
             // A total in the number's field counts when the total's own field has none.
-            let mut halves = tag.keys(number, custom).map(|key| {
-                let values = stored_values(tag, items, number, key);
-                halves(&values, field == total)
-            });
+            let numbers = by_key(tag, items, number, custom);
+            let mut halves = numbers.map(|(_, values)| halves(&values, field == total));
             halves.find(|values| !values.is_empty()).unwrap_or_default()
         }
         TagKind::Riff | TagKind::Aiff | TagKind::Id3v1 => first(field),
@@ -817,11 +812,20 @@ pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) 
 }
 
 /// What a tag holds under the first key of a field that has a value.
-fn first_stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec<String> {
-    let mut found = tag
-        .keys(field, custom)
-        .map(|key| stored_values(tag, items, field, key));
+fn first_stored<'a>(tag: TagKind, items: &'a Items, field: Field, custom: &Custom) -> Vec<&'a str> {
+    let mut found = by_key(tag, items, field, custom).map(|(_, values)| values);
     found.find(|values| !values.is_empty()).unwrap_or_default()
+}
+
+/// The keys of a field in the order they are tried, with the values a tag holds under each.
+fn by_key<'a, 'c>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    custom: &'c Custom,
+) -> impl Iterator<Item = (&'c str, Vec<&'a str>)> {
+    let keys = tag.keys(field, custom);
+    keys.map(move |key| (key, stored_values(tag, items, field, key)))
 }
 
 /// What a tag holds under one of the keys of a field.
@@ -836,9 +840,9 @@ pub struct Stored {
 /// What a tag holds under each of the keys of a field, in the order they are tried.
 #[must_use]
 pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec<Stored> {
-    let keys = tag.keys(field, custom).map(|key| Stored {
+    let keys = by_key(tag, items, field, custom).map(|(key, values)| Stored {
         key: key.to_owned(),
-        values: stored_values(tag, items, field, key),
+        values: owned(&values),
     });
     keys.collect()
 }
@@ -856,8 +860,8 @@ pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> b
         return false;
     }
     let shown = first_stored(tag, items, field, custom);
-    let mut stored = stored(tag, items, field, custom).into_iter();
-    stored.any(|stored| !stored.values.is_empty() && stored.values != shown)
+    let mut stored = by_key(tag, items, field, custom);
+    stored.any(|(_, values)| !values.is_empty() && values != shown)
 }
 
 /// The same for a number or its total in Vorbis comments. An edit of either also replaces the
@@ -873,21 +877,19 @@ fn pair_conflict(
     if !chosen {
         return false;
     }
-    let [numbers, totals] = [number, total].map(|field| stored(tag, items, field, custom));
-    let differs = |values: &[String], half| {
+    let stored = |field| by_key(tag, items, field, custom).map(|(_, values)| values);
+    let differs = |values: &[&str], half| {
         !values.is_empty() && values != field_values(tag, items, half, custom)
     };
     let halves_differ = |half| {
-        let mut halves = numbers
-            .iter()
-            .map(|stored| halves(&stored.values, half == total));
+        let mut halves = stored(number).map(|values| halves(&values, half == total));
         halves.any(|values| differs(&values, half))
     };
     halves_differ(total)
         || if field == number {
             halves_differ(number)
         } else {
-            totals.iter().any(|stored| differs(&stored.values, total))
+            stored(total).any(|values| differs(&values, total))
         }
 }
 
@@ -921,7 +923,7 @@ pub fn replaced(
     let changes = changes.map(|(field, values)| (*field, values.clone()));
     let writes = writes(tag, items, &changes.collect(), custom)?.into_iter();
     let replaced = writes.map(|Write { field, key, values }| Replaced {
-        old: stored_values(tag, items, field, &key),
+        old: owned(&stored_values(tag, items, field, &key)),
         key,
         new: values,
     });
@@ -935,7 +937,7 @@ pub fn unrelated<'a>(
     items: &'a Items,
     field: Field,
     custom: &'a Custom,
-) -> impl Iterator<Item = (&'a str, &'a [String])> {
+) -> impl Iterator<Item = (&'a str, Vec<&'a str>)> {
     let same = move |own: &str, key: &str| match tag.location() {
         Some(location) => same_key(location, own, key),
         None => own == key,
@@ -974,7 +976,7 @@ pub fn written<'a>(
 }
 
 /// What a tag holds under a native key, as it is stored.
-fn under<'a>(tag: TagKind, items: &'a Items, key: &str) -> &'a [String] {
+fn under<'a>(tag: TagKind, items: &'a Items, key: &str) -> Vec<&'a str> {
     match tag {
         // Other programs also write RIFF INFO IDs in lower case, and an edit replaces any case.
         TagKind::Ape | TagKind::Riff => items.get_ignoring_case(key),
@@ -984,25 +986,39 @@ fn under<'a>(tag: TagKind, items: &'a Items, key: &str) -> &'a [String] {
 
 /// The values a tag holds under a key of a field, without the empty ones that some taggers write
 /// for a blank field.
-pub(super) fn stored_values(tag: TagKind, items: &Items, field: Field, key: &str) -> Vec<String> {
-    let first = |values: &[String]| values.first().cloned().into_iter().collect::<Vec<_>>();
-    let stored = under(tag, items, key);
-    let mut values = match tag {
+pub(super) fn stored_values<'a>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    key: &str,
+) -> Vec<&'a str> {
+    let mut values = under(tag, items, key);
+    match tag {
         TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => match key {
-            // Some ID3v2.4 tags still have the year frames from ID3v2.3.
-            "TDRC" | "TDOR" if stored.is_empty() => {
-                first(year_frame(key).map_or(&[], |year| items.get(year)))
+            "TDRC" | "TDOR" => {
+                // Some ID3v2.4 tags still have the year frames from ID3v2.3.
+                if values.is_empty()
+                    && let Some(year) = year_frame(key)
+                {
+                    values = items.get(year);
+                }
+                values.truncate(1);
             }
             // Comments in further languages are not shown.
-            "TDRC" | "TDOR" | "COMM" => first(stored),
-            GENRE => stored.iter().map(|text| genre(text).to_owned()).collect(),
-            _ => stored.to_vec(),
+            "COMM" => values.truncate(1),
+            GENRE => values.iter_mut().for_each(|text| *text = genre(text)),
+            _ => {}
         },
-        TagKind::Aiff if field != Comment => first(stored),
-        _ => stored.to_vec(),
-    };
+        TagKind::Aiff if field != Comment => values.truncate(1),
+        _ => {}
+    }
     values.retain(|value| !value.is_empty());
     values
+}
+
+/// Copies of values.
+pub(super) fn owned(values: &[&str]) -> Vec<String> {
+    values.iter().map(|&value| value.to_owned()).collect()
 }
 
 /// The ID3v2.3 frame with the year of an ID3v2.4 date.
@@ -1045,9 +1061,9 @@ fn id3_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static st
     Ok(timestamp)
 }
 
-/// Add the text frames of an ID3 tag. A comment, lyrics or link frame with a description has
-/// it in its key, and a user text frame always does.
-fn id3_items(tag: &Id3v2Tag, items: &mut Items) {
+/// The text frames of an ID3 tag. A comment, lyrics or link frame with a description has it in
+/// its key, and a user text frame always does.
+fn id3_items(tag: &Id3v2Tag) -> Items {
     let described = |id: &str, description: &str| {
         if description.is_empty() {
             id.to_owned()
@@ -1055,35 +1071,40 @@ fn id3_items(tag: &Id3v2Tag, items: &mut Items) {
             format!("{id}:{description}")
         }
     };
+    let mut items = Vec::<(String, Cow<'_, str>)>::new();
     for frame in tag {
         let id = frame.id_str();
         match frame {
             Frame::Text(text) => {
-                for value in text.value.split('\0') {
-                    items.push(id, value);
-                }
+                let values = text.value.split('\0');
+                items.extend(values.map(|value| (id.to_owned(), value.into())));
             }
             Frame::UserText(text) => {
                 // A description is part of the key even when it is empty.
                 let key = format!("{id}:{}", text.description);
-                for value in text.content.split('\0') {
-                    items.push(key.as_str(), value);
-                }
+                let values = text.content.split('\0');
+                items.extend(values.map(|value| (key.clone(), value.into())));
             }
-            Frame::Timestamp(time) => items.push(id, time.timestamp.to_string()),
+            Frame::Timestamp(time) => {
+                items.push((id.to_owned(), time.timestamp.to_string().into()));
+            }
             Frame::Comment(comment) => {
-                items.push(described(id, &comment.description), &*comment.content);
+                let key = described(id, &comment.description);
+                items.push((key, (&*comment.content).into()));
             }
             Frame::UnsynchronizedText(lyrics) => {
-                items.push(described(id, &lyrics.description), &*lyrics.content);
+                let key = described(id, &lyrics.description);
+                items.push((key, (&*lyrics.content).into()));
             }
-            Frame::Url(link) => items.push(id, link.url()),
+            Frame::Url(link) => items.push((id.to_owned(), link.url().into())),
             Frame::UserUrl(link) => {
-                items.push(format!("{id}:{}", link.description), &*link.content);
+                let key = format!("{id}:{}", link.description);
+                items.push((key, (&*link.content).into()));
             }
             _ => {}
         }
     }
+    items.into_iter().collect()
 }
 
 /// Whether an ID3 frame holds a timestamp that the editor shows.

@@ -22,6 +22,7 @@ pub mod save;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
 pub use error::Error;
 pub use items::Items;
+pub(crate) use items::Packer;
 mod id3;
 mod id3v1;
 mod native;
