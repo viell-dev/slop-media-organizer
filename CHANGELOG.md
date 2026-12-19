@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-19
+
+This build has the first **Settings**: for the navigation pane, for what the search looks
+at, and for ReplayGain. Say how it works for you in the [test
+request](https://github.com/viell-dev/slop-media-organizer/issues/122).
+
+It needs the same as `0.1.0-alpha.7`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+playlist and the column layouts stay, and builds from `0.1.0-alpha.4` on can open the
+library again if you go back. They ignore the settings. The README explains [installing,
+updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Settings…** (Ctrl+Comma) in the library's menu. Its first page, **Navigation**, shows,
@@ -20,8 +33,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **This PC** in the navigation pane is now called **Locations**, as it also has network
   shares and other drives.
 - **Include Subfolders** starts off for each folder under **Locations**, so that choosing a
-  drive or a share never searches all of it. It stays on only for folders inside the one
-  you switched it on for.
+  drive or a share never searches all of it. It stays on only for the folders below the
+  one you switched it on for.
 - The search field looks at the file name, folder, title, artist, album artist and album.
   It used to look at every tag, so that a common word such as a genre found most files.
   **Settings…** can add the others, and custom tags.

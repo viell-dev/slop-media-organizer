@@ -3,9 +3,10 @@
 Read [README.md](./README.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) before changes. The
 standalone tag editor in [#2](https://github.com/viell-dev/slop-media-organizer/issues/2) is the
 first milestone, and the library of [#88](https://github.com/viell-dev/slop-media-organizer/issues/88)
-the latest finished one. Since then, the player and its playlist were added. The latest build waits
-for its human test in
-[#114](https://github.com/viell-dev/slop-media-organizer/issues/114). Keep changes within the assigned
+the latest finished one. Since then, the player and its playlist were added. The current work is the
+settings plan in [#116](https://github.com/viell-dev/slop-media-organizer/issues/116), one stage
+at a time. The latest build waits for its human test in
+[#122](https://github.com/viell-dev/slop-media-organizer/issues/122). Keep changes within the assigned
 issue.
 
 Keep `main` protected with pull requests, passing CI, and no administrator bypass.
