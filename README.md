@@ -356,7 +356,8 @@ editor is open. Changes on every page wait for **Apply**, which uses them at onc
 them for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini`
 (`~/.config/slop-media-organizer/settings.ini` by default). **Cancel** or Escape closes the
 window without them. **Reset Page** puts the settings of the page in view back to their
-defaults, which then wait for **Apply** too. No setting changes your files. If the settings
+defaults, which then wait for **Apply** too. Applying settings never changes your files;
+only **Save** in the tag editor writes to them. If the settings
 file has a line that the program cannot read, the settings below it have their defaults,
 and the next **Apply** keeps a copy of the file as `settings.ini.damaged`.
 
@@ -390,6 +391,9 @@ choose [where files store a tag](#where-files-store-a-tag), as those in **Manage
 do, but nothing changes before **Apply**. Enter or a double-click edits a tag. **Reset
 Page** gives the standard tags their built-in fields again, except for fields that a
 custom tag uses, and keeps the custom tags.
+
+**Writing** chooses the [tags that a save writes](#the-other-tags-of-a-file): the version
+of new ID3v2 tags, and what happens to the other tags of a file.
 
 **Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
@@ -713,8 +717,8 @@ different values in them, the editor lists the files with what each field has an
 before an edit replaces or clears them. **Replace and Save** goes on with all edits, and
 **Cancel** goes back to the editor with the edits still pending.
 
-Only the selected tag is edited. Secondary tags such as ID3v1 can still show old
-values.
+An edit goes into the tag that the editor shows. Files can have [other
+tags](#the-other-tags-of-a-file) besides that one, which you can have edited too.
 
 In MP3, WAV and AIFF files with an ID3v2.3 or ID3v2.4 tag, a save replaces only
 the frames of the edited fields, including the `TXXX` frame of a custom tag.
@@ -739,6 +743,60 @@ A field shows only text. Where a file stores other data under a tag's key, such 
 binary MP4 freeform atom or a binary APE item, the field is empty or shows only the
 text beside it, and the editor refuses to edit or clear it rather than replace that
 data.
+
+### The other tags of a file
+
+A file can have more than one tag. MP3 files often end in an old ID3v1 tag, and some have
+an APE tag as well. WAV files can have RIFF INFO, and AIFF files text chunks, beside their
+ID3v2 tag. The editor and the library show the ID3v2 tag where there is one, or else the
+APE tag, RIFF INFO or text chunks. Other programs may read another of these tags and show
+something else.
+
+The **Writing** page of [**Settings…**](#settings) chooses for each of these other tags
+what an edit does with it:
+
+- **Leave untouched**, the default, never changes it, so it can keep an old value.
+- **Update if present** changes the same fields in it when the file has one. Its other
+  fields and its pictures stay as they are. The one exception is a track number in an ID3v1
+  tag, which takes the place of the last two characters of a long comment.
+- **Always write** does the same, and adds the tag to files without one when you edit them.
+  The new tag gets everything the file has that it can store, not only the edited fields.
+
+Only an edit writes them. Opening or playing a file does not, and neither does a change of
+this setting. **Leave untouched** keeps a tag that **Always write** added. An edit that clears
+the last value of an APE tag, RIFF INFO or the text chunks removes that tag. The other tags
+use the [fields you have chosen](#where-files-store-a-tag) for their format.
+
+An ID3v1 tag has little room. It stores the title, artist, album and comment in up to 30
+characters, or 28 for a comment beside a track number, and only the letters and signs of
+Western European languages. It also has the year of the date, a track number up to 255 and a
+genre from a fixed list. Text that is too long is cut, curly quotes and dashes become plain
+ones, and a value that does not fit in any form, such as a title in Japanese, is left
+empty. A file gets no new tag if none of its values fit. An APE tag has no place for a total
+without its number.
+
+**Save** asks before either of these happens, with a list of the fields, their old and new
+values and their files:
+
+- **Replace Fields That Differ?** lists fields of another tag that did not have the value
+  that the editor showed, so that you would not know what you replace.
+- **Shorten Values in Other Tags?** lists values that another tag cannot hold in full.
+
+**Cancel** in either goes back to the editor with the edits still pending. The editor reads
+back all tags it writes from the temporary copy, and replaces the file only if they have
+what was listed and their other text is as it was.
+
+**Save** reports an error and leaves the file as it was when writing another tag could lose
+something. That is an APE tag that is damaged, read-only or at the start of the file, RIFF
+INFO or text chunks that the file has twice, or a text chunk with the wrong number of
+comments. Unless it is the tag that the editor shows, **Leave untouched** for that kind of
+tag lets you save the edits of such a file.
+
+**Version of new tags in MP3 files** is for files without an ID3v2 or APE tag. They get an
+ID3v2.4 tag, or an ID3v2.3 one for players that cannot read the newer version. That stores
+a date as a year or a full date, and a single value in each field. Files that have an ID3v2
+tag keep its version, except for [ID3v2.2](#saving-edits). When a file has only an ID3v1
+tag, the editor shows its values, and the new tag gets them.
 
 ### Verification
 

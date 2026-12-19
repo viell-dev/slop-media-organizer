@@ -315,18 +315,23 @@ fn stored(path: &Path) -> [String; 3] {
     ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"].map(|key| items.get(key).join("; "))
 }
 
-/// Change tags of both files in the tag editor and save.
-fn edit(library: &Library, column: Column, text: &str) -> (gtk::Window, View) {
+/// Change a tag of all files in the tag editor and save.
+pub(super) fn edit(
+    library: &Library,
+    files: u32,
+    column: Column,
+    text: &str,
+) -> (gtk::Window, View) {
     library
         .canvas
         .activate_action("grid.select-all", None)
         .unwrap();
     wait_for(|| enabled(library, "edit-tags"));
     activate(library, "edit-tags");
-    let (window, view) = editor_dialog("Edit Tags of 2 Files");
+    let (window, view) = editor_dialog(&format!("Edit Tags of {files} Files"));
     wait_for(|| view.status.text().is_empty());
     view.canvas.with_grid(|grid| {
-        for record in [0, 1].map(RecordId) {
+        for record in (0..files).map(RecordId) {
             let cell = CellId {
                 record,
                 field: field(column),
@@ -336,6 +341,18 @@ fn edit(library: &Library, column: Column, text: &str) -> (gtk::Window, View) {
     });
     window.activate_action("batch.save", None).unwrap();
     (window, view)
+}
+
+/// The texts in a list of edits to agree to.
+pub(super) fn listed(question: &gtk::Window) -> Vec<String> {
+    let list = widgets::<gtk::ListView>(question).remove(0);
+    wait_for(|| !widgets::<gtk::Label>(&list).is_empty());
+    let labels = widgets::<gtk::Label>(&list).into_iter();
+    labels.map(|label| label.text().into()).collect()
+}
+
+pub(super) fn press(window: &gtk::Window, label: &str) {
+    button(window.upcast_ref(), label).unwrap().emit_clicked();
 }
 
 /// An edit of a tag writes all its fields. Where those have different values, the editor lists
@@ -353,19 +370,13 @@ fn differing_values(library: &Library, music: &Path) {
     assert_eq!(before, [["", "CN-041", ""], ["7", "", "CN 7"]]);
 
     // Another tag leaves them alone, without a question.
-    let (window, _) = edit(library, Column::Tag(Field::Album), "Same");
+    let (window, _) = edit(library, 2, Column::Tag(Field::Album), "Same");
     wait_for(|| !window.is_visible());
     assert_eq!(files.each_ref().map(|path| stored(path)), before);
 
     let in_folder = |text: &str| format!("{}\n{text}", music.display());
-    let (window, view) = edit(library, NUMBER, "CN-8");
-    let question = opened(conflicts::TITLE);
-    let listed = |question: &gtk::Window| -> Vec<_> {
-        let list = widgets::<gtk::ListView>(question).remove(0);
-        wait_for(|| !widgets::<gtk::Label>(&list).is_empty());
-        let labels = widgets::<gtk::Label>(&list).into_iter();
-        labels.map(|label| label.text().to_string()).collect()
-    };
+    let (window, view) = edit(library, 2, NUMBER, "CN-8");
+    let question = opened(conflicts::DIFFERS.title);
     assert_eq!(
         listed(&question),
         [
@@ -375,16 +386,13 @@ fn differing_values(library: &Library, music: &Path) {
             )
         ]
     );
-    let press = |window: &gtk::Window, label| {
-        button(window.upcast_ref(), label).unwrap().emit_clicked();
-    };
     press(&question, "_Cancel");
     wait_for(|| view.status.text() == "Save cancelled");
     assert_eq!(files.each_ref().map(|path| stored(path)), before);
     assert_eq!(view.canvas.pending_edits(), 2);
 
     window.activate_action("batch.save", None).unwrap();
-    press(&opened(conflicts::TITLE), "_Replace and Save");
+    press(&opened(conflicts::DIFFERS.title), "_Replace and Save");
     wait_for(|| !window.is_visible());
     for path in &files {
         assert_eq!(stored(path), ["CN-8"; 3]);
@@ -394,8 +402,8 @@ fn differing_values(library: &Library, music: &Path) {
     for path in &files {
         write(path, &[("CATALOGNUMBER", "1"), ("LABELNO", "2")]);
     }
-    let (window, _) = edit(library, NUMBER, "CN-9");
-    let question = opened(conflicts::TITLE);
+    let (window, _) = edit(library, 2, NUMBER, "CN-9");
+    let question = opened(conflicts::DIFFERS.title);
     let text =
         &in_folder("CATALOGNUMBER: 1 → CN-9\nLABELNO: 2 → CN-9\nCATALOG NUMBER: (empty) → CN-9");
     assert_eq!(
@@ -411,7 +419,7 @@ fn differing_values(library: &Library, music: &Path) {
     wait_for(|| !window.is_visible());
 
     // They agree now, so clearing them all asks nothing.
-    let (window, _) = edit(library, NUMBER, "");
+    let (window, _) = edit(library, 2, NUMBER, "");
     wait_for(|| !window.is_visible());
     for path in &files {
         assert_eq!(stored(path), [""; 3]);

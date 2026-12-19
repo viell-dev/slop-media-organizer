@@ -9,6 +9,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **Manage Columns** can show a **Month** column, which edits the month in **Date** and keeps
   the year, the day and any other text.
+- A **Writing** page in **Settings…** chooses what an edit does with the other tags of a file,
+  such as the ID3v1 tag at the end of many MP3 files: leave them untouched, as before, update
+  them if present, or always write them. The tag editor asks before a save shortens a value to
+  fit or replaces one that was different.
+- The same page chooses ID3v2.3 or ID3v2.4 for MP3 files without a tag. Files that have one of
+  these keep its version.
 
 ### Changed
 

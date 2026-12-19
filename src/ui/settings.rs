@@ -5,11 +5,16 @@ mod dialog;
 mod navigation;
 mod search;
 mod tags;
+mod writing;
 
 use std::path::Path;
 
 use gtk::glib;
-use slop_media_organizer::{library::Library, player::ReplayGain, tags::Custom};
+use slop_media_organizer::{
+    library::Library,
+    player::ReplayGain,
+    tags::{Custom, Writing},
+};
 
 pub(super) use self::dialog::open;
 use self::search::Search;
@@ -35,6 +40,8 @@ pub(super) struct Settings {
     pub(super) search: Search,
     /// Which stored gain evens out how loud files are.
     pub(super) replay_gain: ReplayGain,
+    /// How the tag editor writes tags.
+    pub(super) writing: Writing,
     /// The definitions of tags. The library keeps these, not the settings file, so they are only
     /// right once [complete](Self::complete).
     pub(super) tags: Custom,
@@ -47,6 +54,7 @@ impl Default for Settings {
             subfolders: true,
             search: Search::default(),
             replay_gain: ReplayGain::Off,
+            writing: Writing::default(),
             tags: Custom::default(),
         }
     }
@@ -62,6 +70,7 @@ impl Settings {
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
             search: Search::load(&file),
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
+            writing: writing::load(&file),
             tags: default.tags,
         }
     }
@@ -90,6 +99,7 @@ impl Settings {
         file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
         self.search.store(&file);
         audio::store(self.replay_gain, &file);
+        writing::store(self.writing, &file);
         file
     }
 
@@ -100,6 +110,7 @@ impl Settings {
             subfolders: self.subfolders,
             search: self.search.complete(&known.custom),
             replay_gain: self.replay_gain,
+            writing: self.writing,
             tags: known.custom.clone(),
         }
     }
@@ -114,6 +125,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use slop_media_organizer::tags::{Mode, TagKind};
 
     #[test]
     fn settings_are_kept_and_missing_ones_have_their_defaults() {
@@ -128,6 +140,9 @@ mod tests {
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
         settings.replay_gain = ReplayGain::Album;
+        settings.writing.new_id3v23 = true;
+        settings.writing.set_mode(TagKind::Id3v1, Mode::Always);
+        settings.writing.set_mode(TagKind::Riff, Mode::Update);
         settings.store(&default, &path).unwrap();
         assert_eq!(Settings::load(&path), settings);
 
