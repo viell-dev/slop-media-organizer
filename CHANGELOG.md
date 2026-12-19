@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-19
+
+The first build that plays your files: one at a time with a double-click, or after each
+other from a playlist. Say how it works for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/104).
+
+It runs on x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and now mpv's
+library. Install that first, as the app does not start without it. Then extract the
+build over an earlier one to update. The library and the column layouts stay.
+`0.1.0-alpha.4` and `0.1.0-alpha.5` can open the library again if you go back. The
+README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Double-click a file in the library, or press Enter, to play it. A bar below the list
