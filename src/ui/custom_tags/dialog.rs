@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc};
 use gtk::{
     AccessibleAnnouncementPriority, AccessibleInvalidState, AccessibleState,
     accessible::{Relation, State},
-    gdk, glib,
+    glib,
     prelude::*,
 };
 use slop_media_organizer::{
@@ -13,7 +13,7 @@ use slop_media_organizer::{
     tags::{CustomId, CustomTag, Draft, Location, Part},
 };
 
-use super::{CustomTags, Refused};
+use super::{super::close_on_escape, CustomTags, Refused};
 
 /// What a location's key looks like, shown while its entry is empty.
 const fn example(location: Location) -> &'static str {
@@ -98,22 +98,7 @@ pub(in crate::ui) fn open(
             }
         }
     ));
-    let keys = gtk::EventControllerKey::new();
-    keys.connect_key_pressed(glib::clone!(
-        #[weak]
-        dialog,
-        #[upgrade_or]
-        glib::Propagation::Proceed,
-        move |_, key, _, _| {
-            if key == gdk::Key::Escape {
-                dialog.close();
-                glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
-            }
-        }
-    ));
-    dialog.add_controller(keys);
+    close_on_escape(&dialog);
     dialog.present();
 }
 

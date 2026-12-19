@@ -123,7 +123,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
             path,
             stamp: Some(STAMP),
             content,
-            missing: false,
+            presence: Presence::Found,
         }]
     );
 }
@@ -230,7 +230,7 @@ fn entries_follow_natural_root_and_component_order() {
 }
 
 #[test]
-fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() {
+fn apply_replaces_reads_and_keeps_them_when_files_go() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
@@ -249,32 +249,34 @@ fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() 
                 stamp: STAMP,
                 content: full.clone(),
             },
-            Update::Missing(id),
+            Update::Presence(id, Presence::Missing),
         ])
         .unwrap();
     assert_eq!(store.insert_files(root.id, &paths).unwrap(), ids);
     let missing = &store.entries().unwrap()[0];
-    assert!(missing.missing);
+    assert_eq!(missing.presence, Presence::Missing);
     assert_eq!(missing.stamp, Some(STAMP));
     assert_eq!(missing.content, full);
 
-    store.apply(&[Update::Present(id)]).unwrap();
-    let present = &store.entries().unwrap()[0];
-    assert_eq!(
-        *present,
-        Entry {
-            missing: false,
-            ..missing.clone()
-        }
-    );
+    for presence in [Presence::Unreachable, Presence::Found] {
+        store.apply(&[Update::Presence(id, presence)]).unwrap();
+        let entry = &store.entries().unwrap()[0];
+        assert_eq!(
+            *entry,
+            Entry {
+                presence,
+                ..missing.clone()
+            }
+        );
+    }
 
     let unknown = FileId(1000);
     let changed = readable(Fields::from([(Field::Artist, vec!["Only".into()])]));
     store
         .apply(&[
-            Update::Missing(id),
-            Update::Missing(unknown),
-            Update::Present(unknown),
+            Update::Presence(id, Presence::Missing),
+            Update::Presence(unknown, Presence::Missing),
+            Update::Remove(unknown),
             Update::Read {
                 id: unknown,
                 stamp: STAMP,
@@ -289,7 +291,7 @@ fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() 
         .unwrap();
     let entries = store.entries().unwrap();
     assert_eq!(entries.len(), 2);
-    assert!(!entries[0].missing);
+    assert_eq!(entries[0].presence, Presence::Found);
     assert_eq!(entries[0].content, changed);
     assert_eq!(entries[1].content, Content::Unread);
     assert_eq!(entries[1].stamp, None);
@@ -316,6 +318,29 @@ fn apply_replaces_reads_and_only_toggles_availability_for_missing_and_present() 
         )
         .unwrap();
     assert_eq!((format, tags), (None, 0));
+}
+
+#[test]
+fn apply_forgets_removed_files_with_their_items() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let paths = ["1.flac".into(), "2.flac".into()];
+    let ids = store.insert_files(root.id, &paths).unwrap();
+    let read = |id| Update::Read {
+        id,
+        stamp: STAMP,
+        content: readable(Fields::from([(Field::Title, vec!["Title".into()])])),
+    };
+    store.apply(&[read(ids[0]), read(ids[1])]).unwrap();
+    let entries = store.entries().unwrap();
+    store.apply(&[Update::Remove(ids[0])]).unwrap();
+    assert_eq!(store.entries().unwrap(), &entries[1..]);
+    let items = "SELECT count(*) FROM items";
+    let conn = Connection::open(&db).unwrap();
+    let items = conn.query_row(items, [], |row| row.get::<_, i64>(0));
+    assert_eq!(items, Ok(1));
 }
 
 #[test]
@@ -439,7 +464,10 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         entries
             .iter()
-            .map(|entry| (entry.path.to_str().unwrap(), entry.missing, &entry.content))
+            .map(|entry| {
+                let missing = entry.presence == Presence::Missing;
+                (entry.path.to_str().unwrap(), missing, &entry.content)
+            })
             .collect::<Vec<_>>(),
         [
             ("broken.flac", false, &Content::Unread),
@@ -460,7 +488,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     );
 
     // The stamp of the read file would otherwise have let the refresh skip it.
-    run_refresh(&mut store, &roots);
+    run_refresh(&mut store);
     let entries = store.entries().unwrap();
     let read = entries
         .iter()
@@ -586,7 +614,7 @@ fn titles(store: &Store) -> Vec<(String, bool, String)> {
             Content::Unreadable { reason, error } => format!("{reason} | {error}"),
         };
         let name = entry.path.to_str().unwrap().to_owned();
-        (name, entry.missing, title)
+        (name, entry.presence == Presence::Missing, title)
     });
     titles.collect()
 }
@@ -629,7 +657,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
     );
 
     // The refresh reads only the file that had failed.
-    let events = run_refresh(&mut store, &roots);
+    let events = run_refresh(&mut store);
     let read: Vec<_> = events
         .iter()
         .filter_map(|event| match event {
@@ -830,8 +858,8 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     let denied = fs::File::open(&locked).is_err();
 
     let mut store = Store::open_in_memory().unwrap();
-    let roots = [store.add_root(MY_LIBRARY, &music).unwrap()];
-    run_refresh(&mut store, &roots);
+    store.add_root(MY_LIBRARY, &music).unwrap();
+    run_refresh(&mut store);
     let failed = |store: &Store| {
         let entries = store.entries().unwrap().into_iter();
         let failed = entries.filter(|entry| matches!(entry.content, Content::Unreadable { .. }));
@@ -840,7 +868,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     assert_eq!(failed(&store), if denied { 4 } else { 2 });
     fs::set_permissions(&unlocked, permissions).unwrap();
     fs::remove_file(music.join("gone.flac")).unwrap();
-    run_refresh(&mut store, &roots);
+    run_refresh(&mut store);
     assert_eq!(failed(&store), if denied { 3 } else { 2 });
 
     let entries = store.entries().unwrap();
@@ -868,7 +896,10 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     }
     assert_eq!(problem("unlocked.flac"), None);
     assert_eq!(problem("gone.flac"), None, "a missing file is no problem");
-    let gone = entries.iter().find(|entry| entry.missing).unwrap();
+    let gone = entries
+        .iter()
+        .find(|entry| entry.presence == Presence::Missing)
+        .unwrap();
     assert_eq!(gone.path, Path::new("gone.flac"));
     assert_eq!(gone.note(), Some(MISSING));
 }
@@ -995,7 +1026,7 @@ fn a_custom_tag_shows_indexed_values_without_another_read() {
     let mut store = Store::open(&dir.path().join("library.db")).unwrap();
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
     let roots = [root];
-    run_refresh(&mut store, &roots);
+    run_refresh(&mut store);
     let entries = store.entries().unwrap();
     let mut files = Files::new(
         &roots,
@@ -1068,9 +1099,13 @@ fn threads() -> NonZeroUsize {
     NonZeroUsize::new(2).unwrap()
 }
 
-fn run_refresh(store: &mut Store, roots: &[Root]) -> Vec<Event> {
+fn run_refresh(store: &mut Store) -> Vec<Event> {
+    refresh_as(store, &Refresh::default())
+}
+
+fn refresh_as(store: &mut Store, what: &Refresh) -> Vec<Event> {
     let mut events = Vec::new();
-    refresh(store, roots, threads(), &AtomicBool::new(false), |event| {
+    refresh(store, what, threads(), &AtomicBool::new(false), |event| {
         events.push(event);
         true
     })
@@ -1112,13 +1147,14 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
-    let roots = [root.clone()];
-    let events = run_refresh(&mut store, &roots);
+    let events = run_refresh(&mut store);
     let listing = assert_listing(&events, root.id, 3);
     assert_eq!(listing.added.len(), 3);
     assert!(listing.unlisted.is_empty());
     assert!(listing.added.iter().all(|entry| {
-        entry.stamp.is_none() && !entry.missing && entry.content == Content::Unread
+        entry.stamp.is_none()
+            && entry.presence == Presence::Found
+            && entry.content == Content::Unread
     }));
 
     let observer = Store::open(&db).unwrap();
@@ -1152,7 +1188,7 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
         }
     }
 
-    let events = run_refresh(&mut store, &roots);
+    let events = run_refresh(&mut store);
     assert_eq!(assert_listing(&events, root.id, 1).added, []);
     assert_eq!(observer.entries().unwrap(), entries);
 
@@ -1163,7 +1199,7 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
         &Custom::default(),
     )
     .unwrap();
-    let events = run_refresh(&mut store, &roots);
+    let events = run_refresh(&mut store);
     assert_listing(&events, root.id, 2);
     let read: HashSet<_> = events
         .iter()
@@ -1183,63 +1219,207 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
     assert_eq!(info.field(Field::Title, &Custom::default()), title);
 }
 
+/// Files that go away keep their last reads, and so do files in folders that cannot be read. A
+/// refresh that removes forgets only the former.
 #[test]
-fn refresh_preserves_last_reads_when_files_go_missing_or_scans_fail() {
+fn refresh_tells_missing_files_from_unreachable_ones() {
     let dir = tempdir().unwrap();
     let music = dir.path().join("Music");
     let album = music.join("album");
     fs::create_dir_all(&album).unwrap();
     let path = album.join("track.flac");
     fixture("tone.flac", &path);
+    fixture("tone.flac", &music.join("kept.flac"));
 
     let mut store = Store::open_in_memory().unwrap();
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
-    let roots = [root.clone()];
-    assert_listing(&run_refresh(&mut store, &roots), root.id, 1);
+    assert_listing(&run_refresh(&mut store), root.id, 2);
     let entries = store.entries().unwrap();
-    let id = entries[0].id;
+    let [id, kept] = [entries[0].id, entries[1].id];
+    let marked = |presences: [Presence; 2]| {
+        let mut entries = entries.clone();
+        for (entry, presence) in entries.iter_mut().zip(presences) {
+            entry.presence = presence;
+        }
+        entries
+    };
+    let removing = Refresh {
+        remove_missing: true,
+        ..Refresh::default()
+    };
 
     let held = dir.path().join("held.flac");
     fs::rename(&path, &held).unwrap();
-    let events = run_refresh(&mut store, &roots);
-    assert_eq!(assert_listing(&events, root.id, 0).missing, [id]);
-    assert_eq!(
-        store.entries().unwrap(),
-        [Entry {
-            missing: true,
-            ..entries[0].clone()
-        }]
-    );
+    let events = run_refresh(&mut store);
+    let listing = assert_listing(&events, root.id, 0);
+    assert_eq!(listing.changed, [(id, Presence::Missing)]);
+    let missing = marked([Presence::Missing, Presence::Found]);
+    assert_eq!(store.entries().unwrap(), missing);
+
+    // While the folder cannot be read, the file is still known to be missing.
+    let permissions = fs::metadata(&album).unwrap().permissions();
+    let lock = || fs::set_permissions(&album, fs::Permissions::from_mode(0o000)).unwrap();
+    lock();
+    let unreadable = fs::read_dir(&album).is_err();
+    if unreadable {
+        let events = refresh_as(&mut store, &removing);
+        let listing = assert_listing(&events, root.id, 0);
+        assert!(listing.changed.is_empty() && listing.removed.is_empty());
+        assert_eq!(store.entries().unwrap(), missing);
+    }
+    fs::set_permissions(&album, permissions.clone()).unwrap();
 
     fs::rename(&held, &path).unwrap();
-    let events = run_refresh(&mut store, &roots);
-    assert_eq!(assert_listing(&events, root.id, 0).present, [id]);
+    let events = run_refresh(&mut store);
+    let listing = assert_listing(&events, root.id, 0);
+    assert_eq!(listing.changed, [(id, Presence::Found)]);
     assert_eq!(store.entries().unwrap(), entries);
 
-    let permissions = fs::metadata(&album).unwrap().permissions();
-    fs::set_permissions(&album, fs::Permissions::from_mode(0o000)).unwrap();
-    let unreadable = fs::read_dir(&album).is_err();
-    let events = run_refresh(&mut store, &roots);
-    fs::set_permissions(&album, permissions).unwrap();
     if unreadable {
+        lock();
+        let events = refresh_as(&mut store, &removing);
+        fs::set_permissions(&album, permissions).unwrap();
         let listing = assert_listing(&events, root.id, 0);
         let [(path, error)] = &listing.unlisted[..] else {
             panic!("one folder could not be listed");
         };
         assert_eq!(path, Path::new("album"));
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-        assert_eq!(listing.missing, []);
-        assert_eq!(store.entries().unwrap(), entries);
+        assert_eq!(listing.changed, [(id, Presence::Unreachable)]);
+        assert_eq!(listing.removed, []);
+        assert_eq!(
+            store.entries().unwrap(),
+            marked([Presence::Unreachable, Presence::Found])
+        );
     }
 
-    fs::rename(&music, dir.path().join("unmounted")).unwrap();
-    let events = run_refresh(&mut store, &roots);
-    assert!(matches!(
-        &events[..],
-        [Event::RootFailed { root: failed, error }, Event::Finished]
-            if *failed == root.id && error.kind() == std::io::ErrorKind::NotFound
-    ));
-    assert_eq!(store.entries().unwrap(), entries);
+    // The whole library folder goes, then an empty one is in its place, as where a drive is
+    // mounted.
+    let away = dir.path().join("unmounted");
+    fs::rename(&music, &away).unwrap();
+    let events = refresh_as(&mut store, &removing);
+    let [
+        Event::Failed {
+            root: failed,
+            folder,
+            error,
+            changed,
+        },
+        Event::Finished,
+    ] = &events[..]
+    else {
+        panic!("expected the folder to fail, got {events:?}");
+    };
+    assert_eq!((*failed, folder.as_path()), (root.id, Path::new("")));
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    let lost = [id, kept].map(|id| (id, Presence::Unreachable));
+    assert_eq!(changed, if unreadable { &lost[1..] } else { &lost[..] });
+    let unreachable = marked([Presence::Unreachable; 2]);
+    assert_eq!(store.entries().unwrap(), unreachable);
+    fs::create_dir(&music).unwrap();
+    let events = refresh_as(&mut store, &removing);
+    assert_eq!(assert_listing(&events, root.id, 0).changed, []);
+    assert_eq!(store.entries().unwrap(), unreachable);
+
+    // Back again, without the file that went missing meanwhile.
+    fs::remove_dir(&music).unwrap();
+    fs::rename(&away, &music).unwrap();
+    fs::remove_file(&path).unwrap();
+    let events = refresh_as(&mut store, &removing);
+    let listing = assert_listing(&events, root.id, 0);
+    assert_eq!(listing.changed, [(kept, Presence::Found)]);
+    assert_eq!(listing.removed, [id]);
+    assert_eq!(store.entries().unwrap(), &entries[1..]);
+}
+
+/// A refresh of some folders leaves the rest of the library alone, and one that is forced reads
+/// files that look unchanged.
+#[test]
+fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
+    let dir = tempdir().unwrap();
+    let [music, other] = ["Music", "Other"].map(|name| dir.path().join(name));
+    for folder in [music.join("a/deep"), music.join("ab"), other.clone()] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    for path in ["a/1.flac", "a/deep/2.flac", "ab/3.flac"] {
+        fixture("tone.flac", &music.join(path));
+    }
+    fixture("tone.flac", &other.join("4.flac"));
+    let mut store = Store::open_in_memory().unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    let elsewhere = store.add_root(MY_LIBRARY, &other).unwrap();
+    run_refresh(&mut store);
+    let names = |store: &Store| -> Vec<String> {
+        let entries = store.entries().unwrap();
+        let names = entries.iter().map(|entry| entry.path.display().to_string());
+        names.collect()
+    };
+    assert_eq!(
+        names(&store),
+        ["a/1.flac", "a/deep/2.flac", "ab/3.flac", "4.flac"]
+    );
+
+    // Every folder changes, and only the one asked for is looked at.
+    let part = |root: &Root, folder: &str| Refresh {
+        folders: Some(vec![(root.id, folder.into())]),
+        remove_missing: true,
+        reread: false,
+    };
+    for path in ["a/deep/2.flac", "ab/3.flac"] {
+        fs::remove_file(music.join(path)).unwrap();
+    }
+    fixture("tone.flac", &music.join("a/deep/5.flac"));
+    fixture("tone.flac", &music.join("ab/6.flac"));
+    fs::remove_file(other.join("4.flac")).unwrap();
+    fixture("tone.flac", &other.join("7.flac"));
+    let events = refresh_as(&mut store, &part(&root, "a"));
+    let listing = assert_listing(&events, root.id, 1);
+    assert_eq!(listing.folder, Path::new("a"));
+    assert_eq!(listing.added[0].path, Path::new("a/deep/5.flac"));
+    assert_eq!((listing.removed.len(), listing.changed.len()), (1, 0));
+    assert_eq!(
+        names(&store),
+        ["a/1.flac", "a/deep/5.flac", "ab/3.flac", "4.flac"]
+    );
+
+    // A folder that was deleted has no files left.
+    fs::remove_dir_all(music.join("a/deep")).unwrap();
+    let events = refresh_as(&mut store, &part(&root, "a/deep"));
+    assert_eq!(assert_listing(&events, root.id, 0).removed.len(), 1);
+    assert_eq!(names(&store), ["a/1.flac", "ab/3.flac", "4.flac"]);
+
+    let mut forced = part(&root, "a");
+    forced.reread = true;
+    assert_listing(&refresh_as(&mut store, &forced), root.id, 1);
+
+    // A library folder that has been removed is passed over.
+    let mut both = part(&root, "");
+    both.folders
+        .as_mut()
+        .unwrap()
+        .push((elsewhere.id, PathBuf::new()));
+    store.remove_root(root.id).unwrap();
+    let events = refresh_as(&mut store, &both);
+    assert_eq!(assert_listing(&events, elsewhere.id, 1).removed.len(), 1);
+    assert_eq!(names(&store), ["7.flac"]);
+}
+
+/// A drive can have another device number each time it is mounted, which is no reason to read all
+/// its files again.
+#[test]
+fn a_stamp_continues_on_another_device_but_not_after_a_change() {
+    let same = Stamp { device: 7, ..STAMP };
+    assert!(same.continues(&STAMP));
+    for changed in [
+        Stamp { size: 1, ..STAMP },
+        Stamp {
+            modified_ns: 1,
+            ..STAMP
+        },
+        Stamp { inode: 1, ..STAMP },
+    ] {
+        assert!(!changed.continues(&STAMP));
+    }
 }
 
 #[test]
@@ -1250,7 +1430,7 @@ fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
     let mut store = Store::open_in_memory().unwrap();
     let roots = [store.add_root(MY_LIBRARY, dir.path()).unwrap()];
     let stop = AtomicBool::new(true);
-    refresh(&mut store, &roots, threads(), &stop, |_| {
+    refresh(&mut store, &Refresh::default(), threads(), &stop, |_| {
         panic!("emitted an event with stop already set")
     })
     .unwrap();
@@ -1258,7 +1438,7 @@ fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
 
     stop.store(false, Ordering::Relaxed);
     let mut events = Vec::new();
-    refresh(&mut store, &roots, threads(), &stop, |event| {
+    refresh(&mut store, &Refresh::default(), threads(), &stop, |event| {
         events.push(event);
         false
     })
@@ -1267,7 +1447,7 @@ fn refresh_honors_stop_before_start_and_callback_cancel_after_listing() {
     let entries = store.entries().unwrap();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].content, Content::Unread);
-    assert_listing(&run_refresh(&mut store, &roots), roots[0].id, 1);
+    assert_listing(&run_refresh(&mut store), roots[0].id, 1);
 }
 
 #[test]
@@ -1281,7 +1461,7 @@ fn refresh_cancellation_after_a_read_batch_leaves_remaining_files_unread() {
     let mut events = Vec::new();
     refresh(
         &mut store,
-        &roots,
+        &Refresh::default(),
         threads(),
         &AtomicBool::new(false),
         |event| {
@@ -1301,11 +1481,7 @@ fn refresh_cancellation_after_a_read_batch_leaves_remaining_files_unread() {
         entries.iter().filter(|entry| entry.stamp.is_some()).count(),
         batch.len()
     );
-    assert_listing(
-        &run_refresh(&mut store, &roots),
-        roots[0].id,
-        257 - batch.len(),
-    );
+    assert_listing(&run_refresh(&mut store), roots[0].id, 257 - batch.len());
 }
 
 #[test]
@@ -1367,8 +1543,8 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
         fixture("tone.flac", path);
     }
     let mut store = Store::open_in_memory().unwrap();
-    let root = store.add_root(MY_LIBRARY, &music).unwrap();
-    run_refresh(&mut store, std::slice::from_ref(&root));
+    store.add_root(MY_LIBRARY, &music).unwrap();
+    run_refresh(&mut store);
     let entries = store.entries().unwrap();
     let id = |name: &str| {
         entries
@@ -1404,10 +1580,10 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
         },
     )
     .unwrap();
-    let [Event::Missing(missing), Event::Read(batch)] = &events[..] else {
+    let [Event::Absent(absent), Event::Read(batch)] = &events[..] else {
         panic!("expected the missing file, then one read batch, got {events:?}");
     };
-    assert_eq!(missing, &[id("gone.flac")]);
+    assert_eq!(absent, &[(id("gone.flac"), Presence::Missing)]);
     assert_eq!(batch.len(), 1);
     assert_eq!(batch[0].0, id("kept.flac"));
 
@@ -1418,7 +1594,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     };
     assert_eq!(info.field(Field::Title, &Custom::default()), title);
     assert_eq!(find("kept.flac").stamp, Some(Stamp::of(&kept).unwrap()));
-    assert!(find("gone.flac").missing);
+    assert_eq!(find("gone.flac").presence, Presence::Missing);
     assert_eq!(find("gone.flac").content, entries[1].content);
     // A file that was not reread keeps its indexed values, even though it changed on disk.
     let original = entries.iter().find(|entry| entry.id == id("control.flac"));
@@ -1426,15 +1602,15 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
 }
 
 #[test]
-fn reread_leaves_files_of_an_unreadable_library_folder_alone() {
+fn reread_marks_files_of_a_library_folder_that_is_gone_as_unreachable() {
     let dir = tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
     let file = music.join("song.flac");
     fixture("tone.flac", &file);
     let mut store = Store::open_in_memory().unwrap();
-    let root = store.add_root(MY_LIBRARY, &music).unwrap();
-    run_refresh(&mut store, std::slice::from_ref(&root));
+    store.add_root(MY_LIBRARY, &music).unwrap();
+    run_refresh(&mut store);
     let before = store.entries().unwrap();
 
     // The whole folder goes away, as when its drive is disconnected.
@@ -1451,25 +1627,32 @@ fn reread_leaves_files_of_an_unreadable_library_folder_alone() {
         },
     )
     .unwrap();
-    let [Event::RootFailed { root: failed, .. }] = &events[..] else {
-        panic!("expected only the folder failure, got {events:?}");
+    let [Event::Absent(absent)] = &events[..] else {
+        panic!("expected only the lost file, got {events:?}");
     };
-    assert_eq!(*failed, root.id);
+    assert_eq!(absent, &[(before[0].id, Presence::Unreachable)]);
     assert_eq!(
         store.entries().unwrap(),
-        before,
-        "the file is not marked missing"
+        [Entry {
+            presence: Presence::Unreachable,
+            ..before[0].clone()
+        }]
     );
 }
 
 fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> Entry {
+    let presence = if missing {
+        Presence::Missing
+    } else {
+        Presence::Found
+    };
     Entry {
         id: FileId(id),
         root,
         path: path.into(),
         stamp: None,
         content,
-        missing,
+        presence,
     }
 }
 
@@ -1543,7 +1726,7 @@ fn files_show_index_states_and_values() {
 
     let mut files = files;
     let mut changed = entries[1].clone();
-    changed.missing = true;
+    changed.presence = Presence::Missing;
     assert!(files.replace(Rc::new(changed)));
     let name = field(Column::FileName);
     assert_eq!(files.detail(RecordId(1), name).unwrap(), MISSING);
@@ -1614,6 +1797,9 @@ fn a_file_name_tells_what_is_wrong_with_the_file() {
     for record in 3..6 {
         assert_eq!(detail(record, Column::FileName).as_deref(), Some(MISSING));
     }
+    let mut lost = entries[2].clone();
+    lost.presence = Presence::Unreachable;
+    assert_eq!((lost.note(), lost.problem()), (Some(UNREACHABLE), None));
 }
 
 #[test]

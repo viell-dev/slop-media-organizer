@@ -14,9 +14,18 @@ uses [Semantic Versioning](https://semver.org/).
   with its reason: files that could not be read or saved, library folders and entries
   that could not be read or listed, and files that a bulk edit skipped. **Show in List**
   selects the files behind it. It replaces the **Problem Files** window.
+- **Refresh…** in the context menu of a library folder, and of the folders in it,
+  refreshes only that folder and its subfolders. The menu of a library folder also has
+  **Remove Folder from Library…**.
 
 ### Changed
 
+- **Refresh** is now **Refresh All…** and asks which library folders to refresh. It can
+  forget files that are missing, which is on at first, and read every file again, which
+  is off. F5 opens it, and Enter starts it.
+- A file whose folder cannot be read, such as on a network share that is not connected,
+  says that it is not reachable. No refresh forgets such files. Before, they looked as
+  if nothing was wrong.
 - **Title sort**, **Album sort** and **Label** show values that other programs, such as
   Helium Music Manager, store under other keys in FLAC, Ogg Vorbis and Opus files. An
   edit keeps those keys in step.
@@ -30,6 +39,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The files of a network share or removable drive are no longer all read again because
+  the system gave it another number when it was mounted.
 - Sort fields of M4A files that another program stored without a type are shown and can
   be edited. Files already in the library show them once they are read again.
 

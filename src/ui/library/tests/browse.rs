@@ -10,8 +10,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Library, Paths, activate, build, editor_dialog, field, input, names, places, respond, row,
-    selected, wait_for,
+    Library, Paths, activate, build, editor_dialog, field, input, names, places, refresh, respond,
+    row, selected, wait_for,
 };
 
 const ARTISTS: [&str; 2] = ["My Library", "Artists"];
@@ -192,7 +192,7 @@ fn files_on_disk(library: &Library, music: &Path) {
     fs::copy(music.join("a.flac"), music.join("e.flac")).unwrap();
     tag(&music.join("e.flac"), &[(Field::Album, "Vespertine")]);
     tag(&music.join("d.flac"), &[(Field::Artist, "Björk")]);
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| library.state.borrow().pending.is_empty());
     wait_for(|| library.summary.text() == "Björk · 1 of 4 files selected");
     assert_eq!(selected(library), ["c.flac"]);
@@ -209,7 +209,7 @@ fn search_count(library: &Library, music: &Path) {
     wait_for(|| library.summary.text() == "Björk · 1 of 4 files found");
     assert_eq!(names(library), ["a.flac"]);
     let refresh = || {
-        activate(library, "refresh");
+        super::refresh(library);
         wait_for(|| library.state.borrow().pending.is_empty());
     };
     tag(&music.join("c.flac"), &[(Field::Artist, "Thom")]);
@@ -235,7 +235,7 @@ fn long_list(library: &Library, music: &Path) {
     let folder = "Choose a folder with fewer";
     let retag = |name: &str, field: Field, value: &str| tag(&music.join(name), &[(field, value)]);
     let refresh = || {
-        activate(library, "refresh");
+        super::refresh(library);
         wait_for(|| library.state.borrow().pending.is_empty());
         library.summary.text()
     };

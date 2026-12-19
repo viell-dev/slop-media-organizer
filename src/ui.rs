@@ -12,7 +12,7 @@ pub(crate) use canvas::MAX_ROWS;
 
 use std::{path::PathBuf, rc::Rc};
 
-use gtk::{gio, glib, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{grid::Grid, synthetic::Synthetic};
 
 use self::{canvas::Canvas, editor::APP_NAME, issues::IssuesButton};
@@ -115,6 +115,26 @@ fn forward(canvas: &Canvas, actions: &gio::SimpleActionGroup, name: &str) -> Str
     ));
     actions.add_action(&action);
     action_name
+}
+
+/// Close `dialog` when Escape is pressed and nothing in it uses the key.
+fn close_on_escape(dialog: &gtk::Window) {
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        dialog,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                dialog.close();
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        }
+    ));
+    dialog.add_controller(keys);
 }
 
 /// Build the grid with its toolbar and status line.

@@ -24,13 +24,14 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::Issue,
     library::{
-        self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Root, RootId, Texts,
+        self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Presence, Root, RootId,
+        Texts,
     },
 };
 
 use super::{
     super::editor::{LOADER_THREADS, count},
-    Library, Pending, unlisted_issue,
+    Library, unlisted_issue,
     worker::Job,
 };
 
@@ -144,7 +145,7 @@ impl Live {
                 path,
                 stamp: None,
                 content: Content::Unread,
-                missing: false,
+                presence: Presence::Found,
             })
         });
         self.entries = entries.collect();
@@ -429,7 +430,7 @@ impl Library {
             .borrow()
             .indexed(files.iter().map(|(_, path)| path));
         if !indexed.is_empty() {
-            self.send(Job::Reread(indexed), Pending::Reread);
+            self.send(Job::Reread(indexed));
         }
         {
             let mut state = self.state.borrow_mut();

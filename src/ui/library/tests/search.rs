@@ -6,8 +6,8 @@ use gtk::{gdk, prelude::*};
 use slop_media_organizer::tags::{self, Custom, Field, Fields};
 
 use super::{
-    Grid, Library, Paths, Target, activate, build, my_library, names, places, row, selected,
-    title_of, wait_for,
+    Grid, Library, Paths, Target, activate, build, my_library, names, places, refresh, row,
+    selected, title_of, wait_for,
 };
 use crate::ui::canvas::input;
 
@@ -143,7 +143,7 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
     input::click_row(&library.canvas, row(library, "c.flac"));
     retitle(&music.join("Other/c.flac"), "Original");
     retitle(&music.join("Other/d.flac"), "Another Cover");
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| library.state.borrow().pending.is_empty());
     let mut listed = names(library);
     listed.sort();
@@ -158,7 +158,7 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
 
     // A new file counts among those searched, whether or not it is found.
     fs::copy(music.join("Bjork/b.flac"), music.join("Other/e.flac")).unwrap();
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| library.summary.text() == "My Library · 1 of 5 files found");
 }
 
