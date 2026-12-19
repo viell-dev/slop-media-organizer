@@ -1,4 +1,4 @@
-//! **This PC**: folders outside the library, listed without the index.
+//! **Locations**: folders outside the library, listed without the index.
 
 use std::{
     cell::{Cell, RefCell},
@@ -27,7 +27,7 @@ use super::{
 };
 use crate::ui::{canvas::input, issues};
 
-const CHOOSE: &str = "Choose a folder under This PC to list its files";
+const CHOOSE: &str = "Choose a folder under Locations to list its files";
 
 /// Browse the home folder, a drive and the file system of a made-up computer next to a library
 /// of one folder: the tree, listings and their cancellation, the two Include Subfolders
@@ -77,8 +77,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(library.navigation.below(&["My Library"]), ["Lib"]);
     assert_eq!(
         pc_rows(&library),
-        rows(&[(0, "This PC")]),
-        "This PC starts collapsed"
+        rows(&[(0, "Locations")]),
+        "Locations starts collapsed"
     );
 
     tree(&library, dir.path());
@@ -107,7 +107,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     without_index(app, &Paths { database, ..paths });
 }
 
-/// Folders under This PC can be listed when the library index cannot be opened.
+/// Folders under Locations can be listed when the library index cannot be opened.
 fn without_index(app: &gtk::Application, paths: &Paths) {
     let (window, library) = build(app, paths, None);
     window.present();
@@ -120,7 +120,7 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
     assert_eq!(title, "Failed to open the library index: drive");
     opened.window.close();
     wait_for(|| !opened.window.is_visible());
-    library.navigation.expand(0, "This PC", true);
+    library.navigation.expand(0, "Locations", true);
     library.navigation.set_drives(&[("Stick", &paths.database)]);
     library.navigation.choose(1, "Stick");
     wait_for(|| library.summary.text() == "Stick · 1 file");
@@ -137,11 +137,11 @@ fn rows(names: &[(u32, &str)]) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// The row of This PC and those below it.
+/// The row of Locations and those below it.
 fn pc_rows(library: &Library) -> Vec<(u32, String)> {
     let rows = library.navigation.rows().into_iter();
-    rows.skip_while(|(_, name)| name != "This PC")
-        .take_while(|(depth, name)| *depth > 0 || name == "This PC")
+    rows.skip_while(|(_, name)| name != "Locations")
+        .take_while(|(depth, name)| *depth > 0 || name == "Locations")
         .collect()
 }
 
@@ -161,14 +161,14 @@ fn settle() {
     }
 }
 
-/// This PC lists nothing itself. Expanded, it has the home folder, the file system and the
+/// Locations lists nothing itself. Expanded, it has the home folder, the file system and the
 /// drives, and folders show their subfolders once expanded.
 fn tree(library: &Library, dir: &Path) {
     let navigation = &library.navigation;
-    navigation.choose(0, "This PC");
+    navigation.choose(0, "Locations");
     wait_for(|| library.summary.text() == CHOOSE);
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
-    assert_eq!(navigation.target(), Some(Target::ThisPc));
+    assert_eq!(navigation.target(), Some(Target::Locations));
     assert!(!navigation.subfolders.is_sensitive());
     for command in ["edit-tags", "remove-folder"] {
         assert!(
@@ -183,10 +183,10 @@ fn tree(library: &Library, dir: &Path) {
             .is_none()
     );
 
-    navigation.expand(0, "This PC", true);
+    navigation.expand(0, "Locations", true);
     assert_eq!(
         pc_rows(library),
-        rows(&[(0, "This PC"), (1, "Home"), (1, "File System")])
+        rows(&[(0, "Locations"), (1, "Home"), (1, "File System")])
     );
     let drive = dir.join("drive");
     navigation.set_drives(&[
@@ -231,7 +231,7 @@ fn listings(library: &Library) {
     assert_eq!(names(library), ["top.flac"]);
     assert_eq!(title_of(library, "top.flac"), "Tango");
     assert!(navigation.subfolders.is_sensitive());
-    assert!(!navigation.subfolders.is_active(), "off for This PC");
+    assert!(!navigation.subfolders.is_active(), "off for Locations");
     assert!(enabled(library, "refresh"));
     assert!(!enabled(library, "remove-folder"));
     assert!(settled(library, 1, 0), "the index stays as it is");
@@ -276,7 +276,7 @@ fn listings(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 4 files");
 }
 
-/// Include Subfolders keeps one setting for library folders and one for This PC.
+/// Include Subfolders keeps one setting for library folders and one for Locations.
 fn settings(library: &Library) {
     let navigation = &library.navigation;
     let root = library.state.borrow().roots[0].id;
@@ -348,8 +348,8 @@ fn indexed_title(database: &Path, name: &str) -> String {
     }
 }
 
-/// A file edited from This PC shows its new values and stays selected. As its folder is in a
-/// library too, the index takes the values as well. A refresh of the library leaves This PC as
+/// A file edited from Locations shows its new values and stays selected. As its folder is in a
+/// library too, the index takes the values as well. A refresh of the library leaves Locations as
 /// it is, and Refresh there lists the folder again.
 fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     let navigation = &library.navigation;
@@ -378,8 +378,8 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
 
     refresh(library);
     wait_for(|| library.state.borrow().pending.is_empty());
-    assert!(!library.show_folders(), "the selection stays on This PC");
-    assert!(navigation.is_expanded(0, "This PC") && navigation.is_expanded(1, "Home"));
+    assert!(!library.show_folders(), "the selection stays on Locations");
+    assert!(navigation.is_expanded(0, "Locations") && navigation.is_expanded(1, "Home"));
     assert!(navigation.is_expanded(2, "Music"));
     assert!(matches!(navigation.target(), Some(Target::Place(_))));
     assert_eq!(library.summary.text(), "Lib · 1 of 1 file selected");
@@ -391,7 +391,7 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     assert_eq!(title_of(library, "l.flac"), "Edited");
 }
 
-/// The context menu of a folder under This PC adds it to the library selected last and goes
+/// The context menu of a folder under Locations adds it to the library selected last and goes
 /// there, or goes to it when a library has it already.
 fn add_and_show(library: &Library) {
     let navigation = &library.navigation;
@@ -399,7 +399,7 @@ fn add_and_show(library: &Library) {
         let value = menu_value(menu, name);
         value.get::<String>().unwrap()
     };
-    assert!(navigation.right_click(0, "This PC").is_none());
+    assert!(navigation.right_click(0, "Locations").is_none());
     assert!(navigation.right_click(0, "My Library").is_none());
     let menu = navigation.right_click(2, "Other").expect("a menu opens");
     wait_for(|| library.summary.text() == "Other · 1 file");
@@ -434,7 +434,10 @@ fn add_and_show(library: &Library) {
     assert!(navigation.subfolders.is_active(), "the library's setting");
     let folders = navigation.below(&["My Library"]);
     assert_eq!(folders, ["Lib", "Other"]);
-    assert!(navigation.is_expanded(1, "Home"), "This PC stays as it was");
+    assert!(
+        navigation.is_expanded(1, "Home"),
+        "Locations stays as it was"
+    );
 
     navigation.choose(2, "Lib");
     wait_for(|| library.summary.text() == "Lib · 1 file");
@@ -607,7 +610,7 @@ fn gone(library: &Library, home: &Path) {
     navigation.set_drives(&[]);
     let text = format!("Stick is no longer available · {CHOOSE}");
     wait_for(|| library.summary.text() == text);
-    assert_eq!(navigation.target(), Some(Target::ThisPc));
+    assert_eq!(navigation.target(), Some(Target::Locations));
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
     assert!(!has_row(library, 1, "Stick"));
 }

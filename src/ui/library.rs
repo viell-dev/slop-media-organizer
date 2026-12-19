@@ -1,10 +1,10 @@
 //! The library window: libraries and their folders in a navigation pane, their files in a list
 //! that selects whole files, the tag editor opened on the selection, and the list of issues.
-//! Folders outside the library are listed from **This PC** in the same pane.
+//! Folders outside the library are listed from **Locations** in the same pane.
 //!
 //! The index lives on a background thread. The window keeps its own copy of the entries, shares
 //! them with the file list, and updates both as the thread reports changes. The files of a
-//! folder under **This PC** are kept apart from them and never reach the index.
+//! folder under **Locations** are kept apart from them and never reach the index.
 
 mod live;
 mod mpris;
@@ -79,7 +79,7 @@ pub(super) struct Paths {
     /// Column settings of the playlist.
     pub(super) playlist_columns: PathBuf,
     pub(super) output: Output,
-    /// What **This PC** lists.
+    /// What **Locations** lists.
     pub(super) places: Places,
 }
 
@@ -291,11 +291,11 @@ struct State {
     /// Whether the index could not be opened.
     unavailable: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
-    /// The files of the chosen folder under **This PC**, while one is chosen.
+    /// The files of the chosen folder under **Locations**, while one is chosen.
     live: Option<Live>,
     /// The number of live lists shown so far, which tells them apart.
     serial: u64,
-    /// The name of a chosen folder under **This PC** that went away, until another is chosen.
+    /// The name of a chosen folder under **Locations** that went away, until another is chosen.
     gone: Option<String>,
 }
 
@@ -553,7 +553,7 @@ impl Library {
             glib::spawn_future_local(Rc::clone(library).choose_folder());
         });
         add("refresh", |library| {
-            // A folder under This PC is listed again. The index is not concerned.
+            // A folder under Locations is listed again. The index is not concerned.
             if let Some(Target::Place(folder)) = library.navigation.target() {
                 library.list_place(Some(folder));
             } else if !library.navigation.open_drive() {
@@ -624,7 +624,7 @@ impl Library {
         let target = self.navigation.target();
         let root = matches!(&target, Some(Target::Folder { path, .. })
             if path.as_os_str().is_empty());
-        // A folder or drive under This PC needs no index.
+        // A folder or drive under Locations needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
         let remove_queued = state
             .pending
@@ -945,7 +945,7 @@ impl Library {
                 return;
             }
         }
-        // A list of This PC shows no indexed files.
+        // A list of Locations shows no indexed files.
         let Some(scope) = self.navigation.scope() else {
             return;
         };
@@ -1067,11 +1067,11 @@ impl Library {
     /// selected that were.
     fn show_scope(&self) {
         match self.navigation.target() {
-            Some(Target::ThisPc | Target::Drive(_)) => return self.show_place(None),
+            Some(Target::Locations | Target::Drive(_)) => return self.show_place(None),
             Some(Target::Place(folder)) => return self.show_place(Some(folder)),
             _ => {}
         }
-        // Leaving This PC ends its listing.
+        // Leaving Locations ends its listing.
         self.state.borrow_mut().live = None;
         let scope = self.navigation.scope();
         let (selected, cursor) = self.canvas.read_grid(|grid| {
@@ -1281,7 +1281,7 @@ impl Library {
     }
 
     /// Take up the playlist of the last time, with what the index knows of its files. Others, such
-    /// as those from **This PC**, are read in the background.
+    /// as those from **Locations**, are read in the background.
     fn restore_playlist(&self) {
         // The custom tags have their columns by now, as in the file list.
         let columns = self.paths.playlist_columns.clone();
@@ -1407,11 +1407,11 @@ impl Library {
             }
         };
         let opening = !state.ready && state.jobs.is_some();
-        let text = if target.is_some_and(|target| target.on_this_pc()) {
+        let text = if target.is_some_and(|target| target.in_locations()) {
             let text = match &state.live {
                 Some(live) => live.summary(&name, listed, state.max_rows),
                 None => self.navigation.drive_status().unwrap_or_else(|| {
-                    "Choose a folder under This PC to list its files".to_owned()
+                    "Choose a folder under Locations to list its files".to_owned()
                 }),
             };
             match &state.gone {
@@ -1672,7 +1672,7 @@ impl State {
     }
 
     /// What went wrong, each issue with the file it is about if a list can show that: with the
-    /// index and the library folders, then in the folder in view under **This PC**, then with
+    /// index and the library folders, then in the folder in view under **Locations**, then with
     /// reading indexed files. A path that comes up in several of them is listed once.
     fn issues(&self) -> Vec<(Issue, Option<FileId>)> {
         let failures = self.failures.iter().map(|(_, issue)| (issue.clone(), None));

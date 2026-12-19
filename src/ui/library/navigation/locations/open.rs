@@ -5,7 +5,7 @@ use std::{cell::RefCell, future::Future, path::Path, pin::Pin, rc::Rc, time::Dur
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::mounts;
 
-use super::{Target, ThisPc};
+use super::{Locations, Target};
 
 /// How long a drive has to stay chosen before it is opened, so that going past it with the
 /// arrow keys does not mount it.
@@ -88,7 +88,7 @@ fn failure(error: &glib::Error) -> String {
     format!("could not be opened: {line}")
 }
 
-impl ThisPc {
+impl Locations {
     /// Open drives with `opener`.
     #[cfg(test)]
     pub(in crate::ui::library::navigation) fn set_opener(

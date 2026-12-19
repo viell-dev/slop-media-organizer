@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **This PC** in the navigation pane is now called **Locations**, as it also has network
+  shares and other drives.
+
 ## [0.1.0-alpha.7] - 2026-12-19
 
 This build follows the reports on the last two. The playlist can shuffle, repeat and stop,

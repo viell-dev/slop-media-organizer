@@ -1,9 +1,9 @@
-//! The navigation pane: all files, the libraries with their library folders, **This PC** with the
+//! The navigation pane: all files, the libraries with their library folders, **Locations** with the
 //! folders outside the library, the unavailable files, every file by artist and other tags, and
 //! the choice of including subfolders.
 
 mod indexed;
-mod this_pc;
+mod locations;
 
 use std::{
     cell::{Cell, RefCell},
@@ -17,11 +17,11 @@ use slop_media_organizer::library::{Choice, Condition, Level, LibraryId, RootId,
 
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
-use self::this_pc::Drive;
-pub(in crate::ui) use self::this_pc::Places;
+use self::locations::Drive;
+pub(in crate::ui) use self::locations::Places;
 use self::{
     indexed::{Indexed, update},
-    this_pc::ThisPc,
+    locations::Locations,
 };
 
 /// What a navigation item shows.
@@ -41,18 +41,18 @@ pub(super) enum Target {
     /// the top, such as a letter, an artist and one of the artist's albums. Without conditions it
     /// is the row above them, such as **Artist**, which lists nothing.
     Tagged { by: Browse, within: Vec<Condition> },
-    /// **This PC** itself, which lists nothing.
-    ThisPc,
-    /// A folder under **This PC**, by its full path. Several rows can lead to one folder.
+    /// **Locations** itself, which lists nothing.
+    Locations,
+    /// A folder under **Locations**, by its full path. Several rows can lead to one folder.
     Place(PathBuf),
-    /// A drive under **This PC** that is not mounted, by its number.
+    /// A drive under **Locations** that is not mounted, by its number.
     Drive(u32),
 }
 
 impl Target {
-    /// Whether this is **This PC** or a folder under it, rather than part of a library.
-    pub(super) fn on_this_pc(&self) -> bool {
-        matches!(self, Self::ThisPc | Self::Place(_) | Self::Drive(_))
+    /// Whether this is **Locations** or a folder under it, rather than part of a library.
+    pub(super) fn in_locations(&self) -> bool {
+        matches!(self, Self::Locations | Self::Place(_) | Self::Drive(_))
     }
 
     /// The items above this one and itself, from the top, where that can be told from the item.
@@ -90,7 +90,7 @@ impl Target {
                     within: within[..levels].to_vec(),
                 })
                 .collect(),
-            Self::ThisPc | Self::Place(_) | Self::Drive(_) => return None,
+            Self::Locations | Self::Place(_) | Self::Drive(_) => return None,
         })
     }
 }
@@ -119,9 +119,9 @@ pub(super) struct Navigation {
     indexed: Rc<Indexed>,
     #[cfg(test)]
     list: gtk::ListView,
-    this_pc: Rc<ThisPc>,
-    /// The row of **This PC**, held so that its first expansion is noticed.
-    _this_pc_row: gtk::TreeListRow,
+    locations: Rc<Locations>,
+    /// The row of **Locations**, held so that its first expansion is noticed.
+    _locations_row: gtk::TreeListRow,
     shared: Rc<Shared>,
 }
 
@@ -133,15 +133,15 @@ type ItemMenu = Box<dyn Fn(&Target) -> Option<gio::MenuModel>>;
 struct Shared {
     /// Set while the tree is rebuilt or a setting is put back, when changes are not the user's.
     quiet: Cell<bool>,
-    /// Whether the Include Subfolders switch shows the setting of **This PC** rather than the
+    /// Whether the Include Subfolders switch shows the setting of **Locations** rather than the
     /// one of the libraries, and the value of the setting it does not show.
-    this_pc_setting: Cell<bool>,
+    locations_setting: Cell<bool>,
     other_setting: Cell<bool>,
     /// The library selected last, itself or through one of its folders.
     library: Cell<Option<LibraryId>>,
     /// The selected row and the rows above it.
     trail: RefCell<Trail>,
-    /// The name of a selected folder under **This PC** that went away, until it is asked for.
+    /// The name of a selected folder under **Locations** that went away, until it is asked for.
     gone: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
     menu: RefCell<Option<ItemMenu>>,
@@ -174,7 +174,7 @@ impl Shared {
         &self,
         selection: &gtk::SingleSelection,
         subfolders: &gtk::CheckButton,
-        this_pc: &ThisPc,
+        locations: &Locations,
     ) {
         let row = selection.selected_item().and_downcast::<gtk::TreeListRow>();
         let mut trail = Trail::new();
@@ -190,11 +190,11 @@ impl Shared {
         if target != previous.first().map(trail_target) {
             self.close_menu();
         }
-        if !self.quiet.get() && self.follow_removal(&previous, selection, this_pc) {
+        if !self.quiet.get() && self.follow_removal(&previous, selection, locations) {
             return;
         }
-        let on_this_pc = target.as_ref().is_some_and(Target::on_this_pc);
-        if self.this_pc_setting.replace(on_this_pc) != on_this_pc {
+        let in_locations = target.as_ref().is_some_and(Target::in_locations);
+        if self.locations_setting.replace(in_locations) != in_locations {
             let quiet = self.quiet.replace(true);
             subfolders.set_active(self.other_setting.replace(subfolders.is_active()));
             self.quiet.set(quiet);
@@ -213,7 +213,7 @@ impl Shared {
     }
 
     /// When the selected row has gone, as after a row above it collapsed, its folder under
-    /// **This PC** was deleted or its drive unmounted, the tree selects whatever took its place.
+    /// **Locations** was deleted or its drive unmounted, the tree selects whatever took its place.
     /// Select the nearest remaining row above it instead, given the rows `previous`ly selected
     /// and above. Return whether that led to another selection, which is then followed on its
     /// own.
@@ -224,7 +224,7 @@ impl Shared {
         &self,
         previous: &Trail,
         selection: &gtk::SingleSelection,
-        this_pc: &ThisPc,
+        locations: &Locations,
     ) -> bool {
         // Only the top rows, which stay, have no row above them.
         if previous.len() < 2 || previous[0].0.parent().is_some() {
@@ -232,7 +232,7 @@ impl Shared {
         }
         let old = trail_target(&previous[0]);
         if selection_target(selection)
-            .is_some_and(|new| new == old || this_pc.has_replaced(&old, &new))
+            .is_some_and(|new| new == old || locations.has_replaced(&old, &new))
         {
             return false;
         }
@@ -321,16 +321,16 @@ fn follow_selection(
     shared: &Rc<Shared>,
     subfolders: &gtk::CheckButton,
     indexed: &Rc<Indexed>,
-    this_pc: &Rc<ThisPc>,
+    locations: &Rc<Locations>,
 ) {
     selection.connect_selected_item_notify({
         let (shared, subfolders) = (Rc::clone(shared), subfolders.clone());
-        let (indexed, this_pc) = (Rc::clone(indexed), Rc::clone(this_pc));
+        let (indexed, locations) = (Rc::clone(indexed), Rc::clone(locations));
         move |selection| {
             if let Some(Target::Drive(number)) = selection_target(selection) {
-                this_pc.choose(number);
+                locations.choose(number);
             }
-            shared.selected(selection, &subfolders, &this_pc);
+            shared.selected(selection, &subfolders, &locations);
             if indexed.outdated() && !shared.quiet.get() {
                 // The rows must not change while the tree still reports this change.
                 let (shared, indexed) = (Rc::clone(&shared), Rc::clone(&indexed));
@@ -346,19 +346,19 @@ fn follow_selection(
 }
 
 impl Navigation {
-    /// Build the pane, with **This PC** listing `places`.
+    /// Build the pane, with **Locations** listing `places`.
     pub(super) fn new(places: Places) -> Self {
         let top = gio::ListStore::new::<glib::BoxedAnyObject>();
         let indexed = Rc::new(Indexed::default());
-        let this_pc = ThisPc::new(places);
+        let locations = Locations::new(places);
         let tree = gtk::TreeListModel::new(top.clone(), false, false, {
-            let (indexed, this_pc) = (Rc::clone(&indexed), Rc::clone(&this_pc));
+            let (indexed, locations) = (Rc::clone(&indexed), Rc::clone(&locations));
             move |item| {
                 let node = item
                     .downcast_ref::<glib::BoxedAnyObject>()?
                     .borrow::<Node>();
-                if node.target.on_this_pc() {
-                    this_pc.children(&node.target)
+                if node.target.in_locations() {
+                    locations.children(&node.target)
                 } else {
                     indexed.children(&node)
                 }
@@ -382,7 +382,7 @@ impl Navigation {
             "Libraries, folders and tags",
         )]);
         install_menu_keys(&shared, &list);
-        this_pc.set_list(&list);
+        locations.set_list(&list);
         let scrolled = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
@@ -401,7 +401,7 @@ impl Navigation {
         widget.append(&scrolled);
         widget.append(&subfolders);
         subfolders.set_sensitive(false);
-        follow_selection(&selection, &shared, &subfolders, &indexed, &this_pc);
+        follow_selection(&selection, &shared, &subfolders, &indexed, &locations);
         subfolders.connect_toggled({
             let shared = Rc::clone(&shared);
             move |_| {
@@ -411,14 +411,14 @@ impl Navigation {
             }
         });
         // The first row is selected as it arrives, which is not the user's choice.
-        update(&top, &indexed.top(ThisPc::node()), &HashSet::new());
+        update(&top, &indexed.top(Locations::node()), &HashSet::new());
         shared.quiet.set(false);
-        let this_pc_row = reach(&selection, &[Target::ThisPc]).expect("the row of This PC");
-        this_pc_row.connect_expanded_notify({
-            let this_pc = Rc::clone(&this_pc);
+        let locations_row = reach(&selection, &[Target::Locations]).expect("the row of Locations");
+        locations_row.connect_expanded_notify({
+            let locations = Rc::clone(&locations);
             move |row| {
                 if row.is_expanded() {
-                    this_pc.load();
+                    locations.load();
                 }
             }
         });
@@ -430,27 +430,27 @@ impl Navigation {
             indexed,
             #[cfg(test)]
             list,
-            this_pc,
-            _this_pc_row: this_pc_row,
+            locations,
+            _locations_row: locations_row,
             shared,
         }
     }
 
     /// Call `changed` when the user chooses another item or switches Include Subfolders, and
-    /// when a chosen folder under **This PC** goes away, which selects a row above it.
+    /// when a chosen folder under **Locations** goes away, which selects a row above it.
     pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
         self.shared.changed.replace(Some(Rc::new(changed)));
     }
 
     /// Call `progressed` when a chosen drive is being opened and when that fails.
     pub(super) fn connect_progressed(&self, progressed: impl Fn() + 'static) {
-        self.this_pc.connect_progressed(progressed);
+        self.locations.connect_progressed(progressed);
     }
 
     /// How opening the chosen drive goes, if one that is not mounted is chosen.
     pub(super) fn drive_status(&self) -> Option<String> {
         match self.target()? {
-            Target::Drive(number) => Some(self.this_pc.status(number, &self.name())),
+            Target::Drive(number) => Some(self.locations.status(number, &self.name())),
             _ => None,
         }
     }
@@ -460,7 +460,7 @@ impl Navigation {
         let Some(Target::Drive(number)) = self.target() else {
             return false;
         };
-        self.this_pc.open(number);
+        self.locations.open(number);
         true
     }
 
@@ -486,7 +486,7 @@ impl Navigation {
         refresh_values(&self.shared, &self.selection, &self.indexed);
     }
 
-    /// The name of a chosen folder under **This PC** that has gone away since it was last
+    /// The name of a chosen folder under **Locations** that has gone away since it was last
     /// asked for.
     pub(super) fn take_gone(&self) -> Option<String> {
         self.shared.gone.take()
@@ -500,7 +500,7 @@ impl Navigation {
     /// whether the selected item changed. Selection changes here do not reach
     /// [`connect_changed`](Self::connect_changed).
     ///
-    /// **This PC** and the rows under it are left alone, as is a selection there.
+    /// **Locations** and the rows under it are left alone, as is a selection there.
     pub(super) fn show(&self, shown: Shown) -> bool {
         let current = self.target();
         let library = self.library();
@@ -513,7 +513,7 @@ impl Navigation {
         self.indexed.set(shown, current.as_ref());
         update(
             &self.top,
-            &self.indexed.top(ThisPc::node()),
+            &self.indexed.top(Locations::node()),
             &HashSet::new(),
         );
         for target in rows().filter(|target| !known.contains(target)) {
@@ -547,7 +547,7 @@ impl Navigation {
             .map_or_else(String::new, |node| node.borrow::<Node>().name.clone())
     }
 
-    /// The library of the selected row. While **This PC** is selected, it is the library that was
+    /// The library of the selected row. While **Locations** is selected, it is the library that was
     /// selected last.
     pub(super) fn library(&self) -> Option<LibraryId> {
         self.shared.library.get()
@@ -572,9 +572,9 @@ impl Navigation {
                 subfolders: self.subfolders.is_active(),
                 unavailable: true,
             },
-            // A row such as Artist would list what All files does, and folders under This PC are
+            // A row such as Artist would list what All files does, and folders under Locations are
             // not in the index.
-            Target::Tagged { .. } | Target::ThisPc | Target::Place(_) | Target::Drive(_) => {
+            Target::Tagged { .. } | Target::Locations | Target::Place(_) | Target::Drive(_) => {
                 return None;
             }
         })
@@ -606,7 +606,7 @@ impl Navigation {
         rows.collect()
     }
 
-    /// The last row in view at `depth` with `name`, which is the one under **This PC** where a
+    /// The last row in view at `depth` with `name`, which is the one under **Locations** where a
     /// library has the folder too.
     fn row_named(&self, depth: u32, name: &str) -> Option<gtk::TreeListRow> {
         let rows = (0..self.selection.n_items()).filter_map(|index| {
@@ -671,19 +671,19 @@ impl Navigation {
         self.selection.set_selected(row.position());
     }
 
-    /// Show these drives under **This PC**, as when the desktop mounts and unmounts them.
+    /// Show these drives under **Locations**, as when the desktop mounts and unmounts them.
     pub(super) fn set_drives(&self, drives: &[(&str, &Path)]) {
         let drives = drives.iter().map(|(name, path)| Drive {
             number: None,
             name: (*name).to_owned(),
             folder: Some(path.to_path_buf()),
         });
-        self.this_pc.set_drives(drives.collect());
+        self.locations.set_drives(drives.collect());
     }
 
-    /// Show a drive under **This PC** that is mounted at `folder` or not mounted.
+    /// Show a drive under **Locations** that is mounted at `folder` or not mounted.
     pub(super) fn set_drive(&self, name: &str, folder: Option<&Path>) {
-        self.this_pc.set_drives(vec![Drive {
+        self.locations.set_drives(vec![Drive {
             number: Some(0),
             name: name.to_owned(),
             folder: folder.map(Path::to_path_buf),
@@ -692,7 +692,7 @@ impl Navigation {
 
     /// Open drives with `opener`.
     pub(super) fn set_opener(&self, opener: impl AsyncFn(u32) -> Result<(), String> + 'static) {
-        self.this_pc.set_opener(opener);
+        self.locations.set_opener(opener);
     }
 
     /// Right-click the row in view at `depth` with `name` and return its menu, if one opened.
