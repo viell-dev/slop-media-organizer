@@ -17,10 +17,10 @@ use rustix::{
 use tempfile::NamedTempFile;
 
 use super::{
-    Custom, Error, Field, Fields, Items, Metadata, Opened, Replaced, Stored, TagKind, Writing,
+    Custom, Error, Field, Fields, Metadata, Opened, Replaced, Stored, TagKind, Writing,
     native::{hides, pair, writes},
     open, replaced,
-    writing::{Other, others},
+    writing::{Action, Other, others},
 };
 
 /// One file's edits and the selected tag as seen by the editor.
@@ -186,6 +186,15 @@ impl Change {
         losses(None, &self.differs).chain(others)
     }
 
+    /// The other tags that the save removes and that have something the shown tag lacks: that, with
+    /// what the shown tag has instead.
+    pub fn removes(&self) -> impl Iterator<Item = (TagKind, &[Replaced])> {
+        self.others.iter().filter_map(|other| match &other.action {
+            Action::Remove(lost) if !lost.is_empty() => Some((other.kind, &lost[..])),
+            _ => None,
+        })
+    }
+
     /// Whether the save encodes a whole ID3 tag again, which can lose frames the editor
     /// cannot read. Other ID3 saves replace only the edited frames.
     #[must_use]
@@ -227,9 +236,8 @@ impl Change {
         Writing::OTHERS.into_iter().all(|kind| {
             let [before, after] = [before, after].map(|data| data.others.get(&kind));
             let mut written = self.others.iter().filter(|other| other.kind == kind);
-            written.next().map_or(before == after, |other| {
-                other.reached(after.unwrap_or(&Items::default()))
-            })
+            let written = written.next();
+            written.map_or(before == after, |other| other.reached(after))
         })
     }
 

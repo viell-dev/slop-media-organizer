@@ -98,6 +98,10 @@ macro_rules! impl_accessor {
 pub struct ApeTag {
 	/// Whether or not to mark the tag as read only
 	pub read_only: bool,
+	/// The keys of the pictures that [`ParseOptions::read_cover_art`] left out
+	///
+	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
+	pub skipped_pictures: Vec<String>,
 	pub(super) items: Vec<ApeItem>,
 }
 
@@ -494,6 +498,7 @@ impl TagExt for ApeTag {
 	}
 
 	fn clear(&mut self) {
+		self.skipped_pictures.clear();
 		self.items.clear();
 	}
 }
@@ -1096,6 +1101,10 @@ mod tests {
 
 		tag.set_artist(String::from("Foo artist"));
 
+		// A generic tag leaves the picture out
+		let tag = ApeTag::from(tag);
+		assert_eq!(tag.len(), 2);
+
 		let mut writer = Vec::new();
 		tag.dump_to(&mut writer, WriteOptions::new()).unwrap();
 
@@ -1110,6 +1119,7 @@ mod tests {
 		};
 
 		assert_eq!(ape.len(), 1);
+		assert_eq!(ape.skipped_pictures, ["Cover Art (Front)"]);
 	}
 
 	#[test_log::test]

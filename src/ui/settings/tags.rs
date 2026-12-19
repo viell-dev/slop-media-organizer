@@ -224,7 +224,7 @@ fn opener(
                 move |custom: &Custom| {
                     draft.change(|settings| settings.define(tag, custom));
                     let row =
-                        draft.read(|settings| tags_in(&settings.tags).position(|row| row == tag));
+                        draft.read(|settings| settings.tags.fields().position(|row| row == tag));
                     fill(&list, &draft, i32::try_from(row.unwrap_or(0)).unwrap_or(0));
                     Ok(())
                 }
@@ -242,22 +242,16 @@ fn next_id(draft: &Draft, tags: &CustomTags) -> Result<CustomId, Error> {
     Ok(last.map_or(next, |CustomId(last)| next.max(CustomId(last + 1))))
 }
 
-/// Every tag in the order of the list.
-fn tags_in(custom: &Custom) -> impl Iterator<Item = Field> {
-    let custom = custom.iter().map(|tag| Field::Custom(tag.id));
-    Field::ALL.into_iter().chain(custom)
-}
-
 fn tag_of(draft: &Draft, row: &gtk::ListBoxRow) -> Option<Field> {
     let index = usize::try_from(row.index()).ok()?;
-    draft.read(|settings| tags_in(&settings.tags).nth(index))
+    draft.read(|settings| settings.tags.fields().nth(index))
 }
 
 /// List the tags, replacing any rows, and select the row at `select` or the last one.
 fn fill(list: &gtk::ListBox, draft: &Draft, select: i32) {
     list.remove_all();
     let custom = draft.read(|settings| settings.tags.clone());
-    for tag in tags_in(&custom) {
+    for tag in custom.fields() {
         list.append(&row(&custom, tag));
     }
     let row = (0..=select)

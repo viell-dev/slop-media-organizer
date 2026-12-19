@@ -112,6 +112,7 @@ impl Job {
 struct Losses {
     kept: Vec<Entry>,
     differs: Vec<Entry>,
+    removed: Vec<Entry>,
     short: Vec<Entry>,
 }
 
@@ -210,8 +211,8 @@ impl Editor {
         })
     }
 
-    /// The edits that only the library can keep, those that change what the user has not seen, and
-    /// those that another tag of the file cannot hold, in the grid's order.
+    /// The edits that only the library can keep, those that change or remove what the user has not
+    /// seen, and those that another tag of the file cannot hold, in the grid's order.
     fn losses(&self, jobs: &[Job]) -> Losses {
         self.canvas.with_grid(|grid| {
             let mut losses = Losses::default();
@@ -230,6 +231,13 @@ impl Editor {
                 let differs = entries(path, custom, change.differs());
                 losses.differs.extend(differs);
                 losses.short.extend(entries(path, custom, change.short()));
+                let removed = change.removes().map(|(tag, lost)| Entry {
+                    path: path.clone(),
+                    tag: tag.name().to_owned(),
+                    fields: lost.to_vec(),
+                    reason: None,
+                });
+                losses.removed.extend(removed);
             }
             losses
         })
@@ -264,6 +272,7 @@ impl Editor {
         for (question, entries) in [
             (conflicts::KEPT, losses.kept),
             (conflicts::DIFFERS, losses.differs),
+            (conflicts::REMOVED, losses.removed),
             (conflicts::SHORT, losses.short),
         ] {
             if !entries.is_empty() && !conflicts::confirm(&window, &question, entries).await {

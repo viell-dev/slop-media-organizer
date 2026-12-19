@@ -12,6 +12,11 @@ uses [Semantic Versioning](https://semver.org/).
   A mark in the corner of a cell and the new column **Only in the library** show which
   values these are. A custom tag no longer needs a field in files.
   ([#124](https://github.com/viell-dev/slop-media-organizer/issues/124))
+- The choice **Remove** for the [other tags of a
+  file](https://github.com/viell-dev/slop-media-organizer#the-other-tags-of-a-file), such as
+  ID3v1 and APE tags in MP3 files. An edit then takes them out of the file. **Save** first
+  lists what only they have.
+  ([#136](https://github.com/viell-dev/slop-media-organizer/issues/136))
 - Besides **Month** there are columns for the **Year** and the **Day** of a date, and all three
   for the original and the release date. A month or day can be entered without its year. The
   library keeps such a date, as no file can.
@@ -42,6 +47,8 @@ uses [Semantic Versioning](https://semver.org/).
   field of the tag, which is removed too.
 - **Edit Tag…** shows the fields of the file that is selected under **Locations** instead of
   those of a file in the library.
+- The values of an MP3 file with only an ID3v1 tag no longer have the spaces at the end that
+  fill up that tag.
 - WavPack and Monkey's Audio files whose ID3v1 tag has no year can be read and edited. They
   were listed as damaged before.
   ([#81](https://github.com/viell-dev/slop-media-organizer/issues/81))

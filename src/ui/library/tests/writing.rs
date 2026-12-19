@@ -72,6 +72,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 3, 0));
     page(&library);
     saves(&library, &files);
+    removes(&library, &files);
     window.close();
     wait_for(|| !window.is_visible());
 
@@ -80,7 +81,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for(|| settled(&library, 3, 0));
     let dialog = open(&library);
-    assert_eq!(choices(&dialog), [1, 1, 0, 0, 0]);
+    assert_eq!(choices(&dialog), [1, 3, 0, 0, 0]);
     dialog.button("_Close").emit_clicked();
     wait_for(|| !dialog.window.is_visible());
     window.close();
@@ -163,4 +164,44 @@ fn saves(library: &Library, files: &[std::path::PathBuf; 3]) {
         legacy,
         [Some("New".to_owned()), Some("New".to_owned()), None]
     );
+    wait_for(|| FILES.iter().all(|name| text(library, name, TITLE) == "New"));
+}
+
+/// A save takes the `ID3v1` tags out, and asks about what only they have.
+fn removes(library: &Library, files: &[std::path::PathBuf; 3]) {
+    let dialog = open(library);
+    choose(&dialog, 1, 3);
+    dialog.finish();
+    let before = files.each_ref().map(|path| fs::read(path).unwrap());
+    let folder = files[0].parent().unwrap().display();
+    let (window, view) = edit(library, 3, TITLE, "Last");
+    let question = opened(conflicts::REMOVED.title);
+    // The tags end in a zero, which is the number of a genre.
+    let genre = format!("{folder}\nGenre: Blues → (empty)");
+    assert_eq!(
+        listed(&question),
+        ["a.mp3: ID3v1", &genre, "b.mp3: ID3v1", &genre]
+    );
+    press(&question, "_Cancel");
+    wait_for(|| view.status.text() == "Save cancelled");
+    assert_eq!(view.canvas.pending_edits(), 3);
+    let after = files.each_ref().map(|path| fs::read(path).unwrap());
+    assert!(after == before, "nothing was written");
+
+    window.activate_action("batch.save", None).unwrap();
+    press(&opened(conflicts::REMOVED.title), "_Remove and Save");
+    wait_for(|| !window.is_visible());
+    for path in files {
+        let (_, title, legacy) = stored(path);
+        assert_eq!((&title[..], legacy), ("Last", None));
+    }
+    wait_for(|| {
+        FILES
+            .iter()
+            .all(|name| text(library, name, TITLE) == "Last")
+    });
+
+    // Nothing is left to ask about.
+    let (window, _) = edit(library, 3, TITLE, "New");
+    wait_for(|| !window.is_visible());
 }

@@ -13,12 +13,14 @@ use std::{
 
 use lofty::id3::v1::GENRES;
 
-use super::{Field, Items};
+use super::{Error, Field, Items, TagKind};
 
 const LEN: usize = 128;
 const MARKER: &[u8; 3] = b"TAG";
 /// The start of an APE footer, which has the marker in it, and how much of it comes before that.
 const APE: (&[u8], usize) = (b"APETAGEX", 3);
+/// The end of a Lyrics3 tag of either version, which comes right before an `ID3v1` tag.
+const LYRICS: [&[u8; 9]; 2] = [b"LYRICS200", b"LYRICSEND"];
 /// The byte of a genre that has no number.
 const NO_GENRE: u8 = 255;
 /// The bytes at the end of the comment that hold the track: a zero, then its number.
@@ -37,6 +39,7 @@ pub(super) const COMMENT: &str = "Comment";
 pub(super) const NUMBER: &str = "Track";
 const GENRE: &str = "Genre";
 
+#[derive(Eq, PartialEq)]
 pub(super) struct Tag([u8; LEN]);
 
 /// The name of the place for a field, if there is one. It serves as the key of the field.
@@ -168,7 +171,9 @@ impl Tag {
         file.seek(SeekFrom::Start(start))?;
         file.read_exact(&mut end)?;
         let tag: [u8; LEN] = end[APE.1..].try_into().expect("the length of a tag");
-        Ok((tag.starts_with(MARKER) && !end.starts_with(APE.0)).then_some(Self(tag)))
+        // The marker can also be in the text of an APE tag, whose footer then ends the file.
+        let ape = end.starts_with(APE.0) || tag[LEN - 32..].starts_with(APE.0);
+        Ok((tag.starts_with(MARKER) && !ape).then_some(Self(tag)))
     }
 
     fn text(&self, key: &str) -> String {
@@ -226,6 +231,22 @@ impl Tag {
                 }
             }
         }
+    }
+
+    /// Take the tag off the end of a file, with the copies that some programs left before it.
+    pub(super) fn remove(&self, path: &Path) -> super::Result<()> {
+        let mut file = File::options().read(true).write(true).open(path)?;
+        while Self::read(&mut file)?.as_ref() == Some(self) {
+            let end = file.metadata()?.len() - LEN as u64;
+            let mut before = [0; 9];
+            file.read_exact_at(&mut before, end.saturating_sub(9))?;
+            if LYRICS.contains(&&before) {
+                let reason = "the file has Lyrics3 text, which is only found with it";
+                return Err(Error::NotRemoved(TagKind::Id3v1, reason));
+            }
+            file.set_len(end)?;
+        }
+        Ok(())
     }
 
     /// Replace the tag of a file, or add it at the end.

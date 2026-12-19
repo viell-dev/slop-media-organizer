@@ -48,6 +48,11 @@ where
 			.map_err(TagEncodingError::from)?;
 	}
 
+	// There is nothing to remove or write
+	if original_tags.footer.is_none() && tag.is_empty() {
+		return Ok(());
+	}
+
 	write_tag(original_tags, tag, &mut file)
 }
 

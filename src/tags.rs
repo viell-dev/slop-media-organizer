@@ -36,7 +36,7 @@ pub use native::{
     Refusal, Replaced, Stored, TagKind, combined, conflict, field_values, fields, stored,
     unrelated, written,
 };
-use writing::Other;
+use writing::{Action, Other};
 pub use writing::{Mode, Writing};
 
 use lofty::{
@@ -357,8 +357,8 @@ pub struct Metadata {
     pub tag: TagKind,
     /// Whether the file does not have that tag yet, so that a save would add it.
     pub untagged: bool,
-    /// The text items of the tags that the file has besides the selected one, if a save can also
-    /// write those.
+    /// The items of the tags that the file has besides the selected one, if a save can also write
+    /// those. A picture or other data without text has `(data)` for its value.
     pub others: BTreeMap<TagKind, Items>,
 }
 
@@ -444,7 +444,7 @@ impl Opened {
             others: self
                 .others
                 .iter()
-                .map(|tag| (tag.kind(), tag.items()))
+                .map(|tag| (tag.kind(), tag.all_items()))
                 .collect(),
         }
     }
@@ -475,18 +475,24 @@ impl Opened {
         self.tag.save(path, self.format)
     }
 
-    /// Write the other tags to the file after [`save`](Self::save).
+    /// Write or remove the other tags of the file after [`save`](Self::save).
     fn save_others(self, path: &Path, others: &[Other]) -> Result<()> {
         let mut tags: BTreeMap<_, _> = self
             .others
             .into_iter()
             .map(|tag| (tag.kind(), tag))
             .collect();
-        for other in others.iter().filter(|other| !other.writes.is_empty()) {
+        for other in others {
             let tag = tags.remove(&other.kind);
             let mut tag = tag.unwrap_or_else(|| Native::empty(other.kind));
-            tag.write(&other.writes)?;
-            tag.save(path, self.format)?;
+            match &other.action {
+                Action::Keep => {}
+                Action::Write(writes) => {
+                    tag.write(writes)?;
+                    tag.save(path, self.format)?;
+                }
+                Action::Remove(_) => tag.remove(path, self.format)?,
+            }
         }
         Ok(())
     }
@@ -574,7 +580,9 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
                 (None, ape) => ape.map(Native::Ape),
             };
             untagged = tag.is_none();
-            let tag = tag.unwrap_or_else(|| native::from_legacy(file.remove_id3v1()));
+            let legacy = id3v1::Tag::read(&mut reader)?;
+            let tag = tag.unwrap_or_else(|| native::from_legacy(legacy.as_ref()));
+            others.extend(legacy.map(Native::Id3v1));
             ((*file.properties()).into(), tag)
         }
         FileType::Flac => {
@@ -636,9 +644,6 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         }
         _ => return Err(Error::UnsupportedFormat("This audio format")),
     };
-    if format == FileType::Mpeg {
-        others.extend(id3v1::Tag::read(&mut reader)?.map(Native::Id3v1));
-    }
     Ok(Opened {
         format,
         properties,

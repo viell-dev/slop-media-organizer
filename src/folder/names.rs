@@ -116,16 +116,10 @@ fn squashed(name: &str) -> String {
     kept.collect::<String>().to_lowercase()
 }
 
-/// The tags there are.
-fn fields(custom: &Custom) -> impl Iterator<Item = Field> {
-    let custom = custom.iter().map(|tag| Field::Custom(tag.id));
-    Field::ALL.into_iter().chain(custom)
-}
-
 /// The name of each tag with the placeholder for it.
 pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
     let keys = keys(custom);
-    fields(custom).filter_map(move |field| {
+    custom.fields().filter_map(move |field| {
         let (_, key) = keys.iter().find(|(other, _)| *other == field)?;
         Some((custom.name(field), format!("%{key}%")))
     })
@@ -136,10 +130,12 @@ pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
 /// theirs. A tag with two has the one to show first.
 fn keys(custom: &Custom) -> Vec<(Field, String)> {
     let short = SHORT.map(|(key, field)| (field, key.to_owned()));
-    let long = fields(custom).map(|field| match squashed(custom.name(field)) {
-        name if name.is_empty() => (field, "tag".to_owned()),
-        name => (field, name),
-    });
+    let long = custom
+        .fields()
+        .map(|field| match squashed(custom.name(field)) {
+            name if name.is_empty() => (field, "tag".to_owned()),
+            name => (field, name),
+        });
     let names: Vec<_> = short.into_iter().chain(long).collect();
     let all: HashSet<_> = names.iter().map(|(_, name)| name.clone()).collect();
     let mut used = HashSet::new();

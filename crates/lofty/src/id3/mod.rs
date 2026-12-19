@@ -174,30 +174,25 @@ where
 
 	let mut id3v1 = None;
 
-	// Need to search a few extra bytes before to make sure we aren't parsing an APE tag
+	// Need to search a few extra bytes to make sure we aren't parsing an APE tag
 	if reader.seek(SeekFrom::End(-131)).is_err() {
 		// Reader is too small to contain an ID3v1 tag
 		reader.seek(SeekFrom::End(0))?;
 		return Ok(None);
 	}
 
-	let mut id3v1_header = [0; 8];
-	reader.read_exact(&mut id3v1_header)?;
+	let mut end = [0; 131];
+	reader.read_exact(&mut end)?;
 
-	let start;
-	match &id3v1_header {
-		// The "TAG" marker can *potentially* collide with the APE preamble "APETAGEX"
-		APE_PREAMBLE => {
-			reader.seek(SeekFrom::End(0))?;
-			return Ok(None);
-		},
-		[_, _, _, b'T', b'A', b'G', ..] => start = reader.seek(SeekFrom::Current(-5))?,
-		// No ID3v1 tag found
-		_ => {
-			reader.seek(SeekFrom::End(0))?;
-			return Ok(None);
-		},
+	// The "TAG" marker can *potentially* collide with the APE preamble "APETAGEX", or with the text
+	// of an APE tag, whose footer is then at the very end
+	let is_ape = end.starts_with(APE_PREAMBLE) || end[131 - 32..].starts_with(APE_PREAMBLE);
+	if is_ape || !end[3..].starts_with(b"TAG") {
+		reader.seek(SeekFrom::End(0))?;
+		return Ok(None);
 	}
+
+	let start = reader.seek(SeekFrom::End(-128))?;
 
 	log::debug!("Found an ID3v1 tag, parsing");
 

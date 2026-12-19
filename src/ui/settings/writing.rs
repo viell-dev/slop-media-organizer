@@ -20,10 +20,11 @@ const NEW_ID3: &str = "new-id3";
 const VERSIONS: [(bool, &str, &str); 2] = [(false, "2.4", "ID3v2.4"), (true, "2.3", "ID3v2.3")];
 
 /// What a save can do with another tag, with the names in the settings file and on the page.
-const MODES: [(Mode, &str, &str); 3] = [
+const MODES: [(Mode, &str, &str); 4] = [
     (Mode::Leave, "leave", "Leave untouched"),
     (Mode::Update, "update", "Update if present"),
     (Mode::Always, "always", "Always write"),
+    (Mode::Remove, "remove", "Remove"),
 ];
 
 /// The other tags, with their names in the settings file and on the page.
@@ -95,8 +96,9 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     }
     content.append(&note(
         "Update if present edits the same fields in the other tag. Always write also adds that \
-         tag to the files you edit, with everything it has a place for. You are asked before a \
-         save shortens a value to fit or replaces one that was different.",
+         tag to the files you edit, with everything it has a place for. Remove takes the tag out \
+         of the files you edit. You are asked before a save shortens a value to fit, or replaces \
+         or removes one that the tag editor did not show.",
     ));
 
     let version = version.1;
