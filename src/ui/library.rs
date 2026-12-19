@@ -35,8 +35,8 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId, Song,
-        SortOrder, Texts, choices, folders, unavailable_folders,
+        self as index, Change, Entry, Event, FileId, Files, ListState, Presence, Query, Refresh,
+        Root, RootId, Rules, Song, SortOrder, Step, Texts, choices, folders, unavailable_folders,
     },
     player::Output,
 };
@@ -273,15 +273,12 @@ struct State {
     /// What the search field asks for, and the searched text of the indexed files.
     query: Query,
     texts: Texts,
-    /// The number of files in the chosen scope, whether or not the search finds them, and of
-    /// files still listed after they left it.
-    in_scope: usize,
+    /// How many files the chosen scope has besides those in the list.
+    list: ListState,
     /// Whether tags have changed since the navigation tree last showed their values, and when
     /// it may show them again while files are being read.
     values_changed: bool,
     values_due: Option<Instant>,
-    /// The number of files to list when there are more than the list can show.
-    hidden: Option<usize>,
     /// The most files the list shows, [`MAX_ROWS`] outside tests.
     max_rows: usize,
     /// Files to read and read in the current run of refreshes.
@@ -966,49 +963,39 @@ impl Library {
         let Some(scope) = self.navigation.scope() else {
             return;
         };
-        let custom = self.custom_tags.current();
-        let (added, hidden, max_rows) = {
-            let mut state = self.state.borrow_mut();
-            let state = &mut *state;
-            let mut order = self.order.borrow_mut();
-            let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
-            let targets = self.targets(&custom);
-            let mut found = state
-                .texts
-                .filter(&state.query, &targets, &state.roots, &custom);
-            let mut added = added;
-            added.retain(|entry| in_scope(entry));
-            state.in_scope += added.len();
-            added.retain(|entry| found(entry));
-            // Other files can enter or leave a scope or a search with their new tags. Those in
-            // the list stay there until it is made again. A list too long to show has none, and
-            // counts the files it would have.
-            let mut left = 0;
-            for change in changed.iter().filter(|change| !self.lists(change.new.id)) {
-                let (before, now) = (in_scope(&change.old), in_scope(&change.new));
-                state.in_scope += usize::from(now);
-                state.in_scope -= usize::from(before);
-                if state.hidden.is_some() && before && found(&change.old) {
-                    left += 1;
-                }
-                if now && found(&change.new) {
-                    added.push(Rc::clone(&change.new));
-                }
+        let step = self.with_list(&scope, |list, _, rules| {
+            self.with_files(|listed| list.follow(&changed, added, rules, listed))
+        });
+        match step {
+            Step::Add(added) => {
+                self.update_files(changed.into_iter().map(|change| change.new), added);
             }
-            let hidden = state.hidden.map(|hidden| hidden + added.len() - left);
-            (added, hidden, state.max_rows)
+            Step::StayEmpty => self.update_summary(),
+            Step::Again => self.show_scope(),
+        }
+    }
+
+    /// Work out what the list shows of `scope`, with all files and the rules that decide.
+    fn with_list<R>(
+        &self,
+        scope: &index::Scope,
+        work: impl FnOnce(&mut ListState, &[Rc<Entry>], Rules<'_>) -> R,
+    ) -> R {
+        let custom = self.custom_tags.current();
+        let targets = self.targets(&custom);
+        let mut order = self.order.borrow_mut();
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
+        let found = state
+            .texts
+            .filter(&state.query, &targets, &state.roots, &custom);
+        let rules = Rules {
+            in_scope: Box::new(in_scope),
+            found: Box::new(found),
+            limit: state.max_rows,
         };
-        if let Some(hidden) = hidden.filter(|hidden| *hidden > max_rows) {
-            self.state.borrow_mut().hidden = Some(hidden);
-            self.update_summary();
-            return;
-        }
-        let rows = self.canvas.read_grid(Grid::rows) as usize;
-        if hidden.is_some() || rows + added.len() > max_rows {
-            self.show_scope();
-            return;
-        }
-        self.update_files(changed.into_iter().map(|change| change.new), added);
+        work(&mut state.list, &state.entries, rules)
     }
 
     /// Show the artists, albums and other values that files have by now in the navigation tree.
@@ -1059,33 +1046,13 @@ impl Library {
         if !scope.follows_sort_order() {
             return;
         }
-        let custom = self.custom_tags.current();
-        let (added, whole) = {
-            let mut state = self.state.borrow_mut();
-            let state = &mut *state;
-            let mut order = self.order.borrow_mut();
-            let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
-            let targets = self.targets(&custom);
-            let mut found = state
-                .texts
-                .filter(&state.query, &targets, &state.roots, &custom);
-            let mut added = Vec::new();
-            state.in_scope = 0;
-            for entry in &state.entries {
-                let (within, listed) = (in_scope(entry), self.lists(entry.id));
-                state.in_scope += usize::from(within || listed);
-                if within && !listed && found(entry) {
-                    added.push(Rc::clone(entry));
-                }
-            }
-            let rows = self.canvas.read_grid(Grid::rows) as usize;
-            let whole = state.hidden.is_none() && rows + added.len() <= state.max_rows;
-            (added, whole)
-        };
-        if !whole {
+        let step = self.with_list(&scope, |list, entries, rules| {
+            self.with_files(|listed| list.recount(entries, rules, listed))
+        });
+        let Step::Add(added) = step else {
             self.show_scope();
             return;
-        }
+        };
         if !added.is_empty() {
             self.update_files([], added);
         }
@@ -1123,38 +1090,14 @@ impl Library {
             let selected: Vec<_> = grid.selected_records().into_iter().map(id).collect();
             (selected, grid.cursor_record().map(id))
         });
-        let custom = self.custom_tags.current();
-        let files = {
-            let mut state = self.state.borrow_mut();
-            let state = &mut *state;
-            let mut order = self.order.borrow_mut();
-            let listed = scope
-                .as_ref()
-                .map(|scope| scope.filter(&state.roots, &state.entries, &mut order));
-            let targets = self.targets(&custom);
-            let mut found = state
-                .texts
-                .filter(&state.query, &targets, &state.roots, &custom);
-            state.in_scope = 0;
-            let shown: Vec<_> = state
-                .entries
-                .iter()
-                .filter(|entry| listed.as_ref().is_some_and(|listed| listed(entry)))
-                .inspect(|_| state.in_scope += 1)
-                .filter(|entry| found(entry))
-                .cloned()
-                .collect();
-            drop(found);
-            // A scope too large for the list shows nothing rather than part of it, so that no
-            // command can act on files the user cannot see.
-            state.hidden = (shown.len() > state.max_rows).then_some(shown.len());
-            let shown = if state.hidden.is_some() {
-                Vec::new()
-            } else {
-                shown
-            };
-            Files::new(&state.roots, shown, custom)
+        let shown = if let Some(scope) = &scope {
+            self.with_list(scope, ListState::list)
+        } else {
+            self.state.borrow_mut().list = ListState::default();
+            Vec::new()
         };
+        let custom = self.custom_tags.current();
+        let files = Files::new(&self.state.borrow().roots, shown, custom);
         let records: Vec<_> = selected.iter().filter_map(|id| files.record(*id)).collect();
         let cursor = cursor.and_then(|id| files.record(id));
         let mut grid = Grid::with_row_selection(Box::new(files));
@@ -1497,7 +1440,7 @@ impl Library {
         let state = self.state.borrow();
         let name = self.navigation.name();
         let target = self.navigation.target();
-        let in_scope = state.live.as_ref().map_or(state.in_scope, Live::total);
+        let in_scope = state.live.as_ref().map_or(state.list.in_scope, Live::total);
         let searched = (!state.query.is_empty()).then_some(in_scope);
         let listed = match (selected, searched) {
             (0, None) => format!("{name} · {}", count(total, "file", "files")),
@@ -1531,7 +1474,7 @@ impl Library {
             "Add a music folder to start your library".to_owned()
         } else if self.navigation.scope().is_none() {
             format!("Choose a row under {name} to list its files")
-        } else if let Some(hidden) = state.hidden {
+        } else if let Some(hidden) = state.list.hidden {
             let (files, advice) = if searched.is_some() {
                 let files = count(hidden, "found file", "found files");
                 (files, "Search for more words")
@@ -1652,12 +1595,6 @@ impl Library {
         self.player.close();
         self.canvas.flush_column_settings();
     }
-}
-
-/// The states of an indexed file before and after a change.
-struct Change {
-    old: Rc<Entry>,
-    new: Rc<Entry>,
 }
 
 impl State {

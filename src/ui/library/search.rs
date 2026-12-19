@@ -172,12 +172,15 @@ impl Library {
         self.canvas.grab_focus();
     }
 
+    /// Look at the files in the list.
+    pub(super) fn with_files<R>(&self, read: impl FnOnce(&Files) -> R) -> R {
+        self.canvas
+            .read_grid(|grid| read(grid.source().expect("the list shows files")))
+    }
+
     /// Whether the list in view has a file.
     pub(super) fn lists(&self, file: FileId) -> bool {
-        self.canvas.read_grid(|grid| {
-            let files = grid.source::<Files>();
-            files.is_some_and(|files| files.record(file).is_some())
-        })
+        self.with_files(|files| files.record(file).is_some())
     }
 
     /// Show the new states of files where they are listed, and list those in `added`.

@@ -25,8 +25,8 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::Issue,
     library::{
-        self as index, Content, Entry, FileId, Files, LibraryId, LiveEvent, Presence, Root, RootId,
-        Song, Texts,
+        self as index, Content, Entry, FileId, Files, LibraryId, ListState, LiveEvent, Presence,
+        Root, RootId, Song, Texts,
     },
 };
 
@@ -316,7 +316,7 @@ impl Library {
         let subfolders = self.navigation.subfolders.is_active();
         let (limit, serial, previous) = {
             let mut state = self.state.borrow_mut();
-            state.hidden = None;
+            state.list = ListState::default();
             state.serial += 1;
             // Ending the previous listing stops its thread and discards its late reports.
             (state.max_rows, state.serial, state.live.take())
