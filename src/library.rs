@@ -25,6 +25,7 @@ use crate::{
     tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
 };
 
+mod absence;
 mod browse;
 mod live;
 mod refresh;
@@ -34,7 +35,7 @@ mod view;
 
 pub use browse::values;
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
-pub use refresh::{Event, Listing, refresh, reread};
+pub use refresh::{Event, Listing, Refresh, refresh, reread};
 pub use search::{Query, Texts};
 pub use store::{Error, Store};
 pub use view::{Files, Folder, Scope, folders};
@@ -73,6 +74,20 @@ pub struct Root {
     pub path: PathBuf,
 }
 
+impl Root {
+    /// The absolute path of a folder in this one, given relative to it. An empty path stands for
+    /// this folder itself.
+    #[must_use]
+    pub fn folder(&self, path: &Path) -> PathBuf {
+        if path.as_os_str().is_empty() {
+            // Joining would add a slash at the end.
+            self.path.clone()
+        } else {
+            self.path.join(path)
+        }
+    }
+}
+
 /// File properties used to decide whether to read its metadata again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Stamp {
@@ -100,6 +115,14 @@ impl Stamp {
             device: stat.dev(),
             inode: stat.ino(),
         })
+    }
+
+    /// Whether a file whose stamp was `known` is unchanged now that it has this one. The device
+    /// does not count, as a network share or a removable drive can have another number each time
+    /// it is mounted.
+    fn continues(&self, known: &Self) -> bool {
+        let device = known.device;
+        Self { device, ..*self } == *known
     }
 }
 
@@ -180,6 +203,18 @@ impl From<&tags::Error> for Content {
     }
 }
 
+/// Whether an indexed file was in its place when that was last looked at.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Presence {
+    /// The file was there.
+    Found,
+    /// Its folder could be read, and the file was not in it.
+    Missing,
+    /// Its folder could not be read, such as on a drive that is not connected, so nothing is
+    /// known about the file.
+    Unreachable,
+}
+
 /// An indexed file and its last known state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -193,38 +228,44 @@ pub struct Entry {
     pub stamp: Option<Stamp>,
     /// Last known metadata or read error.
     pub content: Content,
-    /// Whether a scan found that the file is absent.
-    pub missing: bool,
+    /// Whether the last look found the file.
+    pub presence: Presence,
 }
 
 const MISSING: &str = "Missing: the last refresh did not find this file in its folder. It may \
                        have been moved, renamed or deleted. Its last known values are kept.";
+const UNREACHABLE: &str = "Not reachable: the last refresh could not read the folder of this file. \
+                           Its drive or network share may not be connected. Its last known values \
+                           are kept.";
 
 impl Entry {
-    /// Why the file could not be read, as a short reason and the full message. A missing file
-    /// has no such reason, whatever its last read gave.
+    /// Why the file could not be read, as a short reason and the full message. A file that was
+    /// not found has no such reason, whatever its last read gave.
     #[must_use]
     pub fn problem(&self) -> Option<(&str, &str)> {
         match &self.content {
-            Content::Unreadable { reason, error } if !self.missing => Some((reason, error)),
+            Content::Unreadable { reason, error } if self.presence == Presence::Found => {
+                Some((reason, error))
+            }
             _ => None,
         }
     }
 
-    /// What to know about the file beside its values: that it is missing, or why it could not
-    /// be read.
+    /// What to know about the file beside its values: that it was not found, or why it could
+    /// not be read.
     #[must_use]
     pub fn note(&self) -> Option<&str> {
-        if self.missing {
-            return Some(MISSING);
+        match self.presence {
+            Presence::Found => self.problem().map(|(reason, _)| reason),
+            Presence::Missing => Some(MISSING),
+            Presence::Unreachable => Some(UNREACHABLE),
         }
-        self.problem().map(|(reason, _)| reason)
     }
 }
 
 /// A change to an indexed file.
 pub enum Update {
-    /// Replace the file's metadata and mark it present.
+    /// Replace the file's metadata and mark it found.
     Read {
         /// File that was read.
         id: FileId,
@@ -233,10 +274,10 @@ pub enum Update {
         /// Outcome of the read.
         content: Content,
     },
-    /// Mark a file absent, preserving its last read.
-    Missing(FileId),
-    /// Mark a file present, preserving its last read.
-    Present(FileId),
+    /// Say whether the file is there, preserving its last read.
+    Presence(FileId, Presence),
+    /// Forget the file.
+    Remove(FileId),
 }
 
 #[cfg(test)]

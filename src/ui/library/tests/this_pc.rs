@@ -20,8 +20,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Grid, Job, Library, Paths, Pending, Target, activate, build, editor_dialog, enabled, field,
-    names, places, row, selected, settled, title_of, wait_for,
+    Grid, Library, Paths, Target, activate, build, editor_dialog, enabled, field, names, places,
+    refresh, row, selected, settled, title_of, wait_for,
 };
 use crate::ui::{canvas::input, issues};
 
@@ -176,7 +176,7 @@ fn tree(library: &Library, dir: &Path) {
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
     assert_eq!(navigation.target(), Some(Target::ThisPc));
     assert!(!navigation.subfolders.is_sensitive());
-    for command in ["refresh", "edit-tags", "remove-folder"] {
+    for command in ["edit-tags", "remove-folder"] {
         assert!(
             !enabled(library, command),
             "{command} has nothing to act on"
@@ -380,7 +380,7 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     assert_eq!(indexed_title(database, "l.flac"), "Edited");
     assert_eq!(library.summary.text(), "Lib · 1 of 1 file selected");
 
-    library.send(Job::Refresh(None), Pending::Refresh);
+    refresh(library);
     wait_for(|| library.state.borrow().pending.is_empty());
     assert!(!library.show_folders(), "the selection stays on This PC");
     assert!(navigation.is_expanded(0, "This PC") && navigation.is_expanded(1, "Home"));

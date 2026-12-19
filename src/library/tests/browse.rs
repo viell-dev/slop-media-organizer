@@ -16,7 +16,7 @@ fn file(id: i64, root: RootId, fields: &[(Field, &[&str])]) -> Rc<Entry> {
         path: format!("{id}.flac").into(),
         stamp: None,
         content: readable(fields.collect()),
-        missing: false,
+        presence: Presence::Found,
     })
 }
 
@@ -41,7 +41,7 @@ fn values_lead_to_the_files_that_have_them() {
         ROOT,
         &[(Field::Artist, &["Band 9"]), (Field::Album, &["Last"])],
     ));
-    gone.missing = true;
+    gone.presence = Presence::Missing;
     let entries = [
         file(
             1,

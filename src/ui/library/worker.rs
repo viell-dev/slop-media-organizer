@@ -13,7 +13,7 @@ use std::{
 };
 
 use slop_media_organizer::{
-    library::{self, Entry, Event, FileId, Library, LibraryId, Root, RootId, Store},
+    library::{self, Entry, Event, FileId, Library, LibraryId, Refresh, Root, RootId, Store},
     tags::Custom,
 };
 
@@ -21,8 +21,8 @@ use super::super::editor::LOADER_THREADS;
 
 /// Work for the index thread.
 pub(super) enum Job {
-    /// Scan library folders, all of them by default, and read new and changed files.
-    Refresh(Option<RootId>),
+    /// Scan folders of the libraries and read new and changed files.
+    Refresh(Refresh),
     /// Add a folder to a library, then refresh it.
     Add(LibraryId, PathBuf),
     /// Forget a library folder and its files.
@@ -95,15 +95,16 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
     while let Ok((job, stop)) = jobs.recv() {
         let adding = matches!(job, Job::Add(..));
         let result = match job {
-            Job::Refresh(root) => store.roots().and_then(|mut roots| {
-                roots.retain(|known| root.is_none_or(|root| known.id == root));
-                library::refresh(&mut store, &roots, LOADER_THREADS, &stop, send)
-            }),
+            Job::Refresh(what) => library::refresh(&mut store, &what, LOADER_THREADS, &stop, send),
             Job::Add(library, path) => store.add_root(library, &path).and_then(|root| {
-                if out.send(Message::Added(root.clone())).is_err() {
+                let what = Refresh {
+                    folders: Some(vec![(root.id, PathBuf::new())]),
+                    ..Refresh::default()
+                };
+                if out.send(Message::Added(root)).is_err() {
                     return Ok(());
                 }
-                library::refresh(&mut store, &[root], LOADER_THREADS, &stop, send)
+                library::refresh(&mut store, &what, LOADER_THREADS, &stop, send)
             }),
             Job::Remove(root) => store
                 .remove_root(root)

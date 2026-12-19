@@ -8,6 +8,7 @@
 
 mod live;
 mod navigation;
+mod refresh;
 mod search;
 mod worker;
 
@@ -30,7 +31,8 @@ use slop_media_organizer::{
     grid::Grid,
     issues::{Issue, access_reason},
     library::{
-        self as index, Entry, Event, FileId, Files, Query, Root, RootId, Texts, folders, values,
+        self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId, Texts,
+        folders, values,
     },
 };
 
@@ -152,22 +154,9 @@ fn build(
         })
     });
     let weak = Rc::downgrade(&library);
-    library.navigation.set_place_menu(move |folder| {
-        let known = weak
-            .upgrade()
-            .is_some_and(|library| library.state.borrow().locate(folder).is_some());
-        let label = if known {
-            "Show in Library"
-        } else {
-            "Add to Library"
-        };
-        // The command names the folder, so that it does not depend on what is selected by then.
-        let item = gio::MenuItem::new(Some(label), None);
-        item.set_action_and_target_value(Some("win.add-to-library"), Some(&folder.to_variant()));
-        let menu = gio::Menu::new();
-        menu.append_item(&item);
-        menu.upcast()
-    });
+    library
+        .navigation
+        .set_menu(move |target| Some(weak.upgrade()?.state.borrow().menu(target)?.upcast()));
     let weak = Rc::downgrade(&library);
     library.canvas.connect_grid_changed(move || {
         if let Some(library) = weak.upgrade() {
@@ -207,7 +196,7 @@ fn build(
         }
     });
     library.start_polling();
-    library.send(Job::Refresh(None), Pending::Refresh);
+    library.send(Job::Refresh(Refresh::default()));
     library.update_summary();
     library.update_actions();
     (window, library)
@@ -280,13 +269,32 @@ struct State {
     gone: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// What the index thread has to do.
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Pending {
     Open,
-    Refresh,
+    /// A refresh, which may first add a folder.
+    Refresh(Refresh),
     Remove,
     /// Reading the files of a closed editor again.
     Reread,
+}
+
+impl Pending {
+    fn of(job: &Job) -> Self {
+        match job {
+            Job::Refresh(what) => Self::Refresh(what.clone()),
+            // The folder has no identity yet. Should its refresh be interrupted, then all
+            // folders are refreshed.
+            Job::Add(..) => Self::Refresh(Refresh::default()),
+            Job::Remove(_) => Self::Remove,
+            Job::Reread(_) => Self::Reread,
+        }
+    }
+
+    fn is_refresh(&self) -> bool {
+        matches!(self, Self::Refresh(_))
+    }
 }
 
 impl Library {
@@ -352,8 +360,8 @@ impl Library {
         );
         header.pack_start(
             &gtk::Button::builder()
-                .label("Refresh")
-                .action_name("win.refresh")
+                .label("Refresh All…")
+                .action_name("win.refresh-all")
                 .tooltip_text("Look for new, changed and missing files (F5)")
                 .build(),
         );
@@ -450,28 +458,44 @@ impl Library {
             if let Some(Target::Place(folder)) = library.navigation.target() {
                 library.list_place(Some(folder));
             } else {
-                library.send(Job::Refresh(None), Pending::Refresh);
+                library.ask_to_refresh_all();
             }
         });
+        add("refresh-all", |library| library.ask_to_refresh_all());
         add("edit-tags", Self::edit_selection);
         add("remove-folder", |library| {
-            glib::spawn_future_local(Rc::clone(library).remove_folder());
+            if let Some(Target::Folder { root, .. }) = library.navigation.target() {
+                glib::spawn_future_local(Rc::clone(library).remove_folder(root));
+            }
         });
         add("find", |library| {
             library.search.grab_focus();
         });
-        // Adds the folder whose path it is given, or goes to it.
-        let action =
-            gio::SimpleAction::new("add-to-library", Some(&PathBuf::static_variant_type()));
-        let library = Rc::downgrade(self);
-        action.connect_activate(move |_, folder| {
-            if let Some(library) = library.upgrade()
-                && let Some(folder) = folder.and_then(glib::Variant::get)
-            {
-                library.show_folder(folder);
+        // These are given the path of a folder, so that a menu command acts on the row it was
+        // opened for.
+        let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
+            let action = gio::SimpleAction::new(name, Some(&PathBuf::static_variant_type()));
+            let library = Rc::downgrade(self);
+            action.connect_activate(move |_, folder| {
+                if let Some(library) = library.upgrade()
+                    && let Some(folder) = folder.and_then(glib::Variant::get)
+                {
+                    run(&library, folder);
+                }
+            });
+            window.add_action(&action);
+        };
+        // Goes to the folder if it is in a library.
+        add("add-to-library", Self::show_folder);
+        add("refresh-folder", |library, folder| {
+            library.ask_to_refresh(&folder);
+        });
+        add("remove-from-library", |library, folder| {
+            let root = library.state.borrow().locate(&folder);
+            if let Some((root, _)) = root {
+                glib::spawn_future_local(Rc::clone(library).remove_folder(root));
             }
         });
-        window.add_action(&action);
     }
 
     fn action(&self, name: &str) -> Option<gio::SimpleAction> {
@@ -490,19 +514,22 @@ impl Library {
         let target = self.navigation.target();
         let root = matches!(&target, Some(Target::Folder { path, .. })
             if path.as_os_str().is_empty());
-        // A folder under This PC needs no index. This PC itself has nothing to refresh.
+        // A folder under This PC needs no index.
         let place = matches!(target, Some(Target::Place(_)));
-        let this_pc = matches!(target, Some(Target::ThisPc));
         let remove_queued = state
             .pending
             .iter()
             .any(|(kind, _)| *kind == Pending::Remove);
+        let refreshable = idle && !state.roots.is_empty();
         for (name, enabled) in [
             ("add-folder", idle),
-            ("refresh", if place { free } else { idle && !this_pc }),
+            ("refresh", if place { free } else { refreshable }),
+            ("refresh-all", refreshable),
+            ("refresh-folder", refreshable),
             ("edit-tags", (idle || place && free) && selected),
             ("add-to-library", idle),
             ("remove-folder", idle && root && !remove_queued),
+            ("remove-from-library", idle && !remove_queued),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -515,7 +542,8 @@ impl Library {
     }
 
     /// Queue a job for the index thread.
-    fn send(self: &Rc<Self>, job: Job, kind: Pending) {
+    fn send(self: &Rc<Self>, job: Job) {
+        let kind = Pending::of(&job);
         let stop = Arc::new(AtomicBool::new(false));
         {
             let mut state = self.state.borrow_mut();
@@ -526,12 +554,7 @@ impl Library {
                 return;
             }
             // A new run of refreshes starts counting afresh.
-            if kind == Pending::Refresh
-                && !state
-                    .pending
-                    .iter()
-                    .any(|(kind, _)| *kind == Pending::Refresh)
-            {
+            if kind.is_refresh() && !state.pending.iter().any(|(kind, _)| kind.is_refresh()) {
                 state.to_read = 0;
                 state.read = 0;
                 state.failures.retain(|(root, _)| root.is_some());
@@ -637,11 +660,8 @@ impl Library {
                 {
                     let mut state = self.state.borrow_mut();
                     state.roots.retain(|known| known.id != root);
-                    state.entries.retain(|entry| entry.root != root);
                     state.failures.retain(|(known, _)| *known != Some(root));
-                    state.texts = Texts::default();
-                    state.index_positions();
-                    state.values_changed = true;
+                    state.forget(|entry| entry.root == root);
                 }
                 self.show_folders();
                 self.refresh_values(true);
@@ -683,16 +703,19 @@ impl Library {
     fn apply(&self, event: Event) {
         match event {
             Event::Listed(listing) => {
+                let removed: HashSet<_> = listing.removed.into_iter().collect();
                 let (changed, added) = {
                     let mut state = self.state.borrow_mut();
                     state.to_read += listing.to_read;
-                    if let Some(folder) = state.root_path(listing.root) {
+                    if let Some(root) = state.root(listing.root).cloned() {
                         let unlisted = listing.unlisted.iter();
-                        let issues = unlisted.map(|item| unlisted_issue(&folder, item));
-                        state.set_failures(listing.root, issues);
+                        let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
+                        state.set_failures(root.id, &root.folder(&listing.folder), issues);
                     }
-                    let mut changed = state.set_missing(&listing.missing, true);
-                    changed.extend(state.set_missing(&listing.present, false));
+                    if !removed.is_empty() {
+                        state.forget(|entry| removed.contains(&entry.id));
+                    }
+                    let changed = state.set_presence(&listing.changed);
                     let added: Vec<_> = listing.added.into_iter().map(Rc::new).collect();
                     for entry in &added {
                         let position = state.entries.len();
@@ -701,24 +724,29 @@ impl Library {
                     }
                     (changed, added)
                 };
-                let grew = !added.is_empty();
-                self.update_rows(changed, added);
+                let (grew, shrank) = (!added.is_empty(), !removed.is_empty());
+                if !shrank {
+                    self.update_rows(changed, added);
+                }
+                let moved = (grew || shrank) && self.show_folders();
+                // Only a new list can be without files that the old one may have.
+                if moved || shrank {
+                    self.show_scope();
+                }
                 if grew {
-                    if self.show_folders() {
-                        self.show_scope();
-                    }
                     self.show_requested();
                 }
             }
-            Event::Missing(missing) => {
-                let changed = self.state.borrow_mut().set_missing(&missing, true);
+            Event::Absent(changed) => {
+                let changed = self.state.borrow_mut().set_presence(&changed);
                 self.update_rows(changed, Vec::new());
             }
             Event::Read(batch) => {
                 let changed = {
                     let mut state = self.state.borrow_mut();
                     // Reading the files of a closed editor is not part of a refresh's progress.
-                    if matches!(state.pending.front(), Some((Pending::Refresh, _))) {
+                    let front = state.pending.front();
+                    if front.is_some_and(|(kind, _)| kind.is_refresh()) {
                         state.read += batch.len();
                     }
                     state.values_changed = true;
@@ -728,22 +756,35 @@ impl Library {
                             state.replace(id, |entry| {
                                 entry.stamp = Some(stamp);
                                 entry.content = content;
-                                entry.missing = false;
+                                entry.presence = Presence::Found;
                             })
                         })
                         .collect()
                 };
                 self.update_rows(changed, Vec::new());
             }
-            Event::RootFailed { root, error } => {
-                let mut state = self.state.borrow_mut();
-                let reason = format!(
-                    "The library folder could not be read: {}",
-                    access_reason(&error)
-                );
-                if let Some(folder) = state.root_path(root) {
-                    state.set_failures(root, [Issue::new(folder, reason, error.to_string())]);
-                }
+            Event::Failed {
+                root,
+                folder,
+                error,
+                changed,
+            } => {
+                let changed = {
+                    let mut state = self.state.borrow_mut();
+                    if let Some(root) = state.root(root).cloned() {
+                        let what = if folder.as_os_str().is_empty() {
+                            "library folder"
+                        } else {
+                            "folder"
+                        };
+                        let reason = access_reason(&error);
+                        let reason = format!("The {what} could not be read: {reason}");
+                        let issue = Issue::within(&root.path, &folder, reason, error.to_string());
+                        state.set_failures(root.id, &root.folder(&folder), [issue]);
+                    }
+                    state.set_presence(&changed)
+                };
+                self.update_rows(changed, Vec::new());
             }
             Event::Finished => {}
         }
@@ -901,7 +942,7 @@ impl Library {
                 .or_else(|| Some(self.state.borrow().libraries.first()?.id));
             if let Some(library) = library {
                 self.state.borrow_mut().requested = Some(folder.clone());
-                self.send(Job::Add(library, folder), Pending::Refresh);
+                self.send(Job::Add(library, folder));
             }
             return;
         };
@@ -914,7 +955,10 @@ impl Library {
         });
         // Selecting the library folder ended any earlier request, so this one starts now.
         self.state.borrow_mut().requested = Some(folder);
-        self.send(Job::Refresh(Some(root)), Pending::Refresh);
+        self.send(Job::Refresh(Refresh {
+            folders: Some(vec![(root, PathBuf::new())]),
+            ..Refresh::default()
+        }));
     }
 
     /// Show the requested folder if the navigation tree lists it by now.
@@ -945,10 +989,37 @@ impl Library {
         }
     }
 
-    async fn remove_folder(self: Rc<Self>) {
-        let Some(Target::Folder { root, .. }) = self.navigation.target() else {
+    /// Ask which library folders to refresh, and how.
+    fn ask_to_refresh_all(&self) {
+        let roots = self.state.borrow().roots.clone();
+        self.ask(&refresh::Folders::All(&roots));
+    }
+
+    /// Ask how to refresh a folder in a library, given by its path.
+    fn ask_to_refresh(&self, folder: &Path) {
+        let (root, path) = {
+            let state = self.state.borrow();
+            let Some((id, path)) = state.locate(folder) else {
+                return;
+            };
+            (state.root(id).expect("it has the folder").clone(), path)
+        };
+        self.ask(&refresh::Folders::Within(&root, &path));
+    }
+
+    fn ask(&self, folders: &refresh::Folders<'_>) {
+        let Some(window) = self.window.upgrade() else {
             return;
         };
+        let library = self.this.clone();
+        refresh::open(window.upcast_ref(), folders, move |what| {
+            if let Some(library) = library.upgrade() {
+                library.send(Job::Refresh(what));
+            }
+        });
+    }
+
+    async fn remove_folder(self: Rc<Self>, root: RootId) {
         let (path, files) = {
             let state = self.state.borrow();
             let files = state
@@ -956,8 +1027,10 @@ impl Library {
                 .iter()
                 .filter(|entry| entry.root == root)
                 .count();
-            let path = state.root_path(root).unwrap_or_default();
-            (path.display().to_string(), files)
+            let Some(root) = state.root(root) else {
+                return;
+            };
+            (root.path.display().to_string(), files)
         };
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
@@ -974,22 +1047,22 @@ impl Library {
         if dialog.choose_future(self.window.upgrade().as_ref()).await != Ok(1) {
             return;
         }
-        // A refresh may still be writing entries of the folder. Stop it first and refresh the
-        // rest again once the folder is gone.
-        let interrupted = {
+        // A refresh may still be writing entries of the folder. Stop it first and start it
+        // again once the folder is gone.
+        let interrupted: Vec<_> = {
             let state = self.state.borrow();
-            let mut interrupted = false;
-            for (kind, stop) in &state.pending {
-                if *kind == Pending::Refresh {
-                    stop.store(true, Ordering::Relaxed);
-                    interrupted = true;
-                }
-            }
-            interrupted
+            let refreshes = state.pending.iter().filter_map(|(kind, stop)| {
+                let Pending::Refresh(what) = kind else {
+                    return None;
+                };
+                stop.store(true, Ordering::Relaxed);
+                Some(what.clone())
+            });
+            refreshes.collect()
         };
-        self.send(Job::Remove(root), Pending::Remove);
-        if interrupted {
-            self.send(Job::Refresh(None), Pending::Refresh);
+        self.send(Job::Remove(root));
+        for what in interrupted {
+            self.send(Job::Refresh(what));
         }
         self.update_actions();
     }
@@ -1037,7 +1110,7 @@ impl Library {
         if let Some(serial) = live {
             self.reread_live(serial, files);
         } else if !files.is_empty() {
-            self.send(Job::Reread(files), Pending::Reread);
+            self.send(Job::Reread(files));
         }
         self.update_actions();
         self.canvas.grab_focus();
@@ -1182,8 +1255,9 @@ impl Library {
     fn update_status(&self) {
         let text = {
             let state = self.state.borrow();
-            let has = |wanted| state.pending.iter().any(|(kind, _)| *kind == wanted);
-            let refreshing = has(Pending::Refresh);
+            let has =
+                |wanted: fn(&Pending) -> bool| state.pending.iter().any(|(kind, _)| wanted(kind));
+            let refreshing = has(Pending::is_refresh);
             if !state.ready && !state.pending.is_empty() {
                 "Opening the library index".to_owned()
             } else if refreshing && state.to_read > 0 {
@@ -1194,7 +1268,7 @@ impl Library {
                 )
             } else if refreshing {
                 "Refreshing · Looking for files".to_owned()
-            } else if has(Pending::Reread) {
+            } else if has(|kind| *kind == Pending::Reread) {
                 "Reading the edited files".to_owned()
             } else {
                 String::new()
@@ -1245,15 +1319,55 @@ impl State {
         Some(Change { old, new })
     }
 
-    fn set_missing(&mut self, ids: &[FileId], missing: bool) -> Vec<Change> {
-        ids.iter()
-            .filter_map(|&id| self.replace(id, |entry| entry.missing = missing))
+    fn set_presence(&mut self, changed: &[(FileId, Presence)]) -> Vec<Change> {
+        changed
+            .iter()
+            .filter_map(|&(id, presence)| self.replace(id, |entry| entry.presence = presence))
             .collect()
     }
 
-    fn root_path(&self, root: RootId) -> Option<PathBuf> {
-        let root = self.roots.iter().find(|known| known.id == root)?;
-        Some(root.path.clone())
+    /// Drop the files that the index no longer has.
+    fn forget(&mut self, gone: impl Fn(&Entry) -> bool) {
+        self.entries.retain(|entry| !gone(entry));
+        self.texts = Texts::default();
+        self.index_positions();
+        self.values_changed = true;
+    }
+
+    /// The context menu of a navigation item, if it has one. Its commands name the folder.
+    fn menu(&self, target: &Target) -> Option<gio::Menu> {
+        let item = |label: &str, action: &str, folder: &Path| {
+            let item = gio::MenuItem::new(Some(label), None);
+            item.set_action_and_target_value(Some(action), Some(&folder.to_variant()));
+            item
+        };
+        let menu = gio::Menu::new();
+        match target {
+            Target::Folder { root, path } => {
+                let folder = self.root(*root)?.folder(path);
+                menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
+                if path.as_os_str().is_empty() {
+                    // Not in a section of its own. GTK adds the line between sections once the
+                    // menu has its size, which then is too small.
+                    let label = "Remove Folder from Library…";
+                    menu.append_item(&item(label, "win.remove-from-library", &folder));
+                }
+            }
+            Target::Place(folder) => {
+                let label = if self.locate(folder).is_some() {
+                    "Show in Library"
+                } else {
+                    "Add to Library"
+                };
+                menu.append_item(&item(label, "win.add-to-library", folder));
+            }
+            _ => return None,
+        }
+        Some(menu)
+    }
+
+    fn root(&self, id: RootId) -> Option<&Root> {
+        self.roots.iter().find(|root| root.id == id)
     }
 
     /// Return the library folder containing `folder` and the folder's path within it.
@@ -1289,10 +1403,16 @@ impl State {
         found.collect()
     }
 
-    /// Take what went wrong with a library folder in its last refresh, in place of what did
-    /// before.
-    fn set_failures(&mut self, root: RootId, failures: impl IntoIterator<Item = Issue>) {
-        self.failures.retain(|(known, _)| *known != Some(root));
+    /// Take what went wrong in the last refresh of a folder in the library folder `root`, in
+    /// place of what did there before.
+    fn set_failures(
+        &mut self,
+        root: RootId,
+        folder: &Path,
+        failures: impl IntoIterator<Item = Issue>,
+    ) {
+        self.failures
+            .retain(|(known, issue)| *known != Some(root) || !issue.path().starts_with(folder));
         let failures = failures.into_iter().map(|issue| (Some(root), issue));
         self.failures.extend(failures);
     }

@@ -53,16 +53,35 @@ The library keeps an index of its files, their tags and file properties in
 (`~/.local/share/slop-media-organizer/library.sqlite3` by default). It shows the stored
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, tries again to read those it could not, and
-finds files that have gone missing. **Refresh** (F5) runs it again. Building the index
-never writes to audio files. Only **Save** in the tag editor does. The index holds every
-text value of a file's tag, so a [custom tag](#more-tags-and-custom-tags) shows its
-values as soon as you define it. The status line shows progress while there is work. A
-missing file keeps its last known values and returns to normal when a refresh finds it
-again. Until then, rest the pointer on its name to see that it is missing. When a
-library folder cannot be read, as with a disconnected drive, or a subfolder cannot be
-listed, its files stay as they were. Only **Remove Folder from Library…** in the menu at
-the top right removes entries: it forgets the files of the selected library folder and
-leaves them on disk.
+marks files that are no longer there. Building the index never writes to audio files.
+Only **Save** in the tag editor does. The index holds every text value of a file's tag,
+so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
+The status line shows progress while there is work.
+
+**Refresh All…** (F5) runs a refresh again. It lists the library folders, all of them
+checked, and has two options. Enter starts it as it is:
+
+- **Remove missing files** (on) makes the library forget files that are no longer in
+  their folder. Switched off, the refresh only marks them.
+- **Force refresh** (off) reads every file again, also those that look unchanged.
+
+To refresh one library folder or a folder in it, with its subfolders, right-click it in
+the navigation pane, or select it and press the Menu key or Shift+F10, and choose
+**Refresh…**. It has the same options.
+
+A file that is not found keeps its last known values. Rest the pointer on its name to
+see what is known about it:
+
+- It is **missing** when its folder could be read and the file was not in it. It has been
+  moved, renamed or deleted.
+- It is **not reachable** when its folder could not be read, as with a disconnected drive
+  or a network share while you are away from home. No refresh removes such a file. An
+  empty library folder counts as one whose drive is not mounted, and so does an empty
+  folder in it that `/etc/fstab` mounts a drive at.
+
+Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
+in the same context menu and in the menu at the top right, forgets a library folder with
+all its files and leaves them on disk.
 
 The button with a warning sign in the bottom right corner lights up when something went
 wrong and shows the number of issues. Click it, or reach it with Tab and press Enter or
@@ -146,17 +165,18 @@ folder is deleted or its drive unmounted, the folder above it is chosen and the 
 says that it is no longer available. A folder with more than 1,000,000 files lists none,
 as in the library. **This PC** itself lists nothing and asks you to choose a folder.
 
-While a folder under **This PC** is chosen, **Refresh** (F5) lists it again and keeps
-the selected files it still has, without refreshing the library. **Edit Tags…** opens
-the same editor. When it closes, the list reads the edited files again and keeps the
-selection. Edited files that are also in a library are read into the index as well, if
-their path is the one the library has. A file reached another way, such as through a
-link to its folder, is updated by the library's next refresh. **Remove Folder from
-Library…** is unavailable there, and **Add Folder…** works as elsewhere. Right-click a folder under **This PC**, or select it and press the Menu key
-or Shift+F10, for **Add to Library**: it adds the folder to the library that was
-selected last and shows it there. For a folder that a library already has, the command
-reads **Show in Library**. Right-clicking a folder selects it first. File operations and
-remembering the last folder between sessions are not part of **This PC** yet.
+While a folder under **This PC** is chosen, F5 lists it again and keeps the selected
+files it still has, without refreshing the library. **Edit Tags…** opens the same
+editor. When it closes, the list reads the edited files again and keeps the selection.
+Edited files that are also in a library are read into the index as well, if their path
+is the one the library has. A file reached another way, such as through a link to its
+folder, is updated by the library's next refresh. **Add Folder…** and **Refresh All…**
+work as elsewhere. Right-click a folder under **This PC**, or select it and press the
+Menu key or Shift+F10, for **Add to Library**: it adds the folder to the library that
+was selected last and shows it there. For a folder that a library already has, the
+command reads **Show in Library**. Right-clicking a folder selects it first. File
+operations and remembering the last folder between sessions are not part of **This PC**
+yet.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
 one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move

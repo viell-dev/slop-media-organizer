@@ -8,7 +8,7 @@ mod this_pc;
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
-    path::{Path, PathBuf},
+    path::PathBuf,
     rc::Rc,
 };
 
@@ -65,7 +65,7 @@ struct Node {
 }
 
 /// Text as GTK can show it, which is without NUL characters.
-fn printable(text: &str) -> String {
+pub(super) fn printable(text: &str) -> String {
     text.replace('\0', "\u{2400}")
 }
 
@@ -86,8 +86,8 @@ pub(super) struct Navigation {
     shared: Rc<Shared>,
 }
 
-/// Builds the context menu of a folder under **This PC**, given its path.
-type PlaceMenu = Box<dyn Fn(&Path) -> gio::MenuModel>;
+/// Builds the context menu of an item, if it has one.
+type ItemMenu = Box<dyn Fn(&Target) -> Option<gio::MenuModel>>;
 
 /// What the tree's signal handlers share with the pane.
 #[derive(Default)]
@@ -108,8 +108,7 @@ struct Shared {
     /// The name of a selected folder under **This PC** that went away, until it is asked for.
     gone: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
-    /// Builds the context menu of a folder under **This PC**.
-    menu: RefCell<Option<PlaceMenu>>,
+    menu: RefCell<Option<ItemMenu>>,
     popover: RefCell<Option<gtk::PopoverMenu>>,
 }
 
@@ -331,9 +330,9 @@ impl Navigation {
         self.shared.changed.replace(Some(Rc::new(changed)));
     }
 
-    /// Build the context menu of a folder under **This PC** with `menu` each time it opens.
-    /// Other rows have none.
-    pub(super) fn set_place_menu(&self, menu: impl Fn(&Path) -> gio::MenuModel + 'static) {
+    /// Build the context menu of an item with `menu` each time it opens. An item for which it
+    /// returns `None` has none.
+    pub(super) fn set_menu(&self, menu: impl Fn(&Target) -> Option<gio::MenuModel> + 'static) {
         self.shared.menu.replace(Some(Box::new(menu)));
     }
 
@@ -591,7 +590,7 @@ impl Navigation {
     }
 
     /// Show these drives under **This PC**, as when the desktop mounts and unmounts them.
-    pub(super) fn set_drives(&self, drives: &[(&str, &Path)]) {
+    pub(super) fn set_drives(&self, drives: &[(&str, &std::path::Path)]) {
         let drives = drives
             .iter()
             .map(|(name, path)| ((*name).to_owned(), path.to_path_buf()));
@@ -767,10 +766,11 @@ fn install_menu_keys(shared: &Rc<Shared>, list: &gtk::ListView) {
 
 /// Open the context menu of the selected row at a point of the list, if the row has one.
 fn popup_menu(shared: &Shared, list: &gtk::ListView, x: i32, y: i32) -> bool {
-    let Some(Target::Place(folder)) = shared.chosen_target() else {
+    let Some(target) = shared.chosen_target() else {
         return false;
     };
-    let Some(model) = shared.menu.borrow().as_ref().map(|menu| menu(&folder)) else {
+    let model = shared.menu.borrow().as_ref().and_then(|menu| menu(&target));
+    let Some(model) = model else {
         return false;
     };
     let mut popover = shared.popover.borrow_mut();

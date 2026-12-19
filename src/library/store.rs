@@ -12,7 +12,7 @@ use std::{
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, config::DbConfig, params};
 
 use super::{
-    Content, Entry, FileId, Info, Library, LibraryId, Result, Root, RootId, Stamp, Update,
+    Content, Entry, FileId, Info, Library, LibraryId, Presence, Result, Root, RootId, Stamp, Update,
 };
 use crate::{
     folder::path_key,
@@ -179,7 +179,7 @@ pub(super) struct Tracked {
     pub stamp: Option<Stamp>,
     /// Whether the last read succeeded.
     pub readable: bool,
-    pub missing: bool,
+    pub presence: Presence,
 }
 
 impl Store {
@@ -446,7 +446,7 @@ impl Store {
                     id: FileId(row.get(0)?),
                     stamp: read_stamp(row, 2)?,
                     readable: row.get::<_, i64>(6)? == 1,
-                    missing: row.get(7)?,
+                    presence: read_presence(row, 7)?,
                 },
             ))
         })?;
@@ -553,7 +553,7 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
             id: FileId(row.get(0)?),
             root: RootId(row.get(1)?),
             path: read_path(row, 2)?,
-            missing: row.get(3)?,
+            presence: read_presence(row, 3)?,
             stamp: read_stamp(row, 4)?,
             content,
         })
@@ -599,6 +599,24 @@ fn read_stamp(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Stamp>> {
     }))
 }
 
+/// The `missing` column. Indexes from before files could be out of reach have only 0 and 1.
+fn presence_code(presence: Presence) -> i64 {
+    match presence {
+        Presence::Found => 0,
+        Presence::Missing => 1,
+        Presence::Unreachable => 2,
+    }
+}
+
+fn read_presence(row: &Row<'_>, column: usize) -> rusqlite::Result<Presence> {
+    match row.get(column)? {
+        0 => Ok(Presence::Found),
+        1 => Ok(Presence::Missing),
+        2 => Ok(Presence::Unreachable),
+        value => Err(rusqlite::Error::IntegralValueOutOfRange(column, value)),
+    }
+}
+
 // SQLite INTEGER is signed. Preserve the bits rather than converting through REAL.
 fn encode_u64(value: u64) -> i64 {
     i64::from_ne_bytes(value.to_ne_bytes())
@@ -637,9 +655,13 @@ fn apply(conn: &Connection, updates: &[Update]) -> Result<()> {
     for update in updates {
         match update {
             Update::Read { id, stamp, content } => write_read(conn, *id, *stamp, content)?,
-            Update::Missing(id) | Update::Present(id) => {
+            Update::Presence(id, presence) => {
                 conn.prepare_cached("UPDATE files SET missing = ?1 WHERE id = ?2")?
-                    .execute(params![matches!(update, Update::Missing(_)), id.0])?;
+                    .execute(params![presence_code(*presence), id.0])?;
+            }
+            Update::Remove(id) => {
+                conn.prepare_cached("DELETE FROM files WHERE id = ?1")?
+                    .execute([id.0])?;
             }
         }
     }

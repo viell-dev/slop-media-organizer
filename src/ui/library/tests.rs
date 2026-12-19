@@ -8,7 +8,7 @@ use slop_media_organizer::{
     tags::{self, Custom, Field, Fields},
 };
 
-use super::*;
+use super::{refresh::tests::Opened, *};
 use crate::ui::{
     View,
     canvas::{DEFAULT_WIDTH, assert_label, input},
@@ -96,6 +96,7 @@ pub(in crate::ui) fn round_trip() {
     library_rows(&library);
     row_limit(&library);
     missing_files(&library, &music);
+    refresh_dialogs(&library, &music);
     issue_list(&library, &music);
     window.close();
     wait_for(|| !window.is_visible());
@@ -522,16 +523,19 @@ fn queued_addition(library: &Rc<Library>, extra: &Path, new: &Path, present: imp
     wait_for(|| title_of(library, "e.flac") == "Echo");
 }
 
-/// A file that disappears stays listed with its last values, is no issue, and returns.
+/// A file that disappears stays listed with its last values, is no issue, and returns. So does
+/// every file of a library folder that cannot be read, which is an issue itself.
 fn missing_files(library: &Library, music: &Path) {
     let path = music.join("Other/d.flac");
     let held = music.with_file_name("held.flac");
-    let missing = || {
+    let absent = |presence| {
         let state = library.state.borrow();
-        state.entries.iter().filter(|entry| entry.missing).count()
+        let entries = state.entries.iter();
+        entries.filter(|entry| entry.presence == presence).count()
     };
+    let missing = || absent(Presence::Missing);
     fs::rename(&path, &held).unwrap();
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| settled(library, 5, 1) && missing() == 1);
     assert_eq!(title_of(library, "d.flac"), "Delta");
     let note = |name| detail(library, name, Column::FileName);
@@ -540,9 +544,117 @@ fn missing_files(library: &Library, music: &Path) {
     assert_eq!(note("broken.mp3").as_deref(), Some(UNRECOGNIZED));
     assert_eq!(note("a.flac"), None);
     fs::rename(&held, &path).unwrap();
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| settled(library, 5, 1) && missing() == 0);
     assert_eq!(note("d.flac"), None);
+
+    let away = music.with_file_name("Away");
+    fs::rename(music, &away).unwrap();
+    refresh(library);
+    wait_for(|| settled(library, 5, 1) && absent(Presence::Unreachable) == 5);
+    for name in ["a.flac", "broken.mp3"] {
+        let lost = note(name).unwrap();
+        assert!(
+            lost.starts_with("Not reachable: the last refresh"),
+            "{lost}"
+        );
+    }
+    assert_eq!(title_of(library, "d.flac"), "Delta");
+    {
+        let state = library.state.borrow();
+        assert_eq!(state.issues()[0].0.path(), music);
+    }
+    fs::rename(&away, music).unwrap();
+    refresh(library);
+    wait_for(|| settled(library, 5, 1) && absent(Presence::Found) == 5);
+}
+
+/// Refresh All asks which library folders to look at and how, and Enter starts it as it is. The
+/// context menu of a folder asks the same for that folder, where a missing file is forgotten.
+fn refresh_dialogs(library: &Library, music: &Path) {
+    let open = |action: &str| {
+        activate(library, action);
+        refresh::tests::opened("Refresh All")
+    };
+    let active = |opened: &Opened| -> Vec<bool> {
+        let checks = opened.checks.iter();
+        checks.map(CheckButtonExt::is_active).collect()
+    };
+    let path = music.join("Other/d.flac");
+    let held = music.with_file_name("held.flac");
+    fs::rename(&path, &held).unwrap();
+    let opened = open("refresh-all");
+    assert!(opened.dialog.is_modal());
+    assert_eq!(opened.labels[1], music.display().to_string());
+    assert_eq!(active(&opened), [true, true, false]);
+    let focus = gtk::prelude::GtkWindowExt::focus(&opened.dialog);
+    assert_eq!(focus, opened.dialog.default_widget(), "Enter starts it");
+    let [folder, remove, _] = &opened.checks[..] else {
+        unreachable!();
+    };
+    folder.set_active(false);
+    assert!(!opened.refresh.is_sensitive(), "nothing to refresh");
+    folder.set_active(true);
+    assert!(opened.refresh.is_sensitive());
+    // Without removing, the file is only marked.
+    remove.set_active(false);
+    opened.refresh.emit_clicked();
+    wait_for(|| !opened.dialog.is_visible() && settled(library, 5, 1));
+    assert!(detail(library, "d.flac", Column::FileName).is_some());
+
+    // F5 asks too, and closing the question does nothing.
+    let opened = open("refresh");
+    assert_eq!(
+        active(&opened),
+        [true, true, false],
+        "the choices start over"
+    );
+    opened.dialog.close();
+    wait_for(|| !opened.dialog.is_visible());
+    assert!(settled(library, 5, 1));
+
+    let navigation = &library.navigation;
+    let labels = |depth, name| {
+        let menu = navigation.right_click(depth, name).expect("a menu opens");
+        let model = menu.menu_model().unwrap();
+        (menu, menu_items(&model))
+    };
+    let (_, items) = labels(2, "Music");
+    let names: Vec<_> = items.iter().map(|item| item.0.as_str()).collect();
+    assert_eq!(names, ["Refresh…", "Remove Folder from Library…"]);
+    let (menu, items) = labels(3, "Other");
+    let [(label, action, target)] = &items[..] else {
+        panic!("a subfolder can only be refreshed, not {items:?}");
+    };
+    assert_eq!(label, "Refresh…");
+    menu.activate_action(action, Some(target)).unwrap();
+    let opened = refresh::tests::opened("Refresh Folder");
+    let other = music.join("Other");
+    assert_eq!(opened.labels[1], other.display().to_string());
+    assert_eq!(active(&opened), [true, false]);
+    opened.refresh.emit_clicked();
+    wait_for(|| settled(library, 4, 1));
+    assert_eq!(navigation.name(), "Music", "the folder has no files left");
+    wait_for(|| library.summary.text() == "Music · 4 files");
+
+    // The file is as good as new when it returns.
+    fs::rename(&held, &path).unwrap();
+    let opened = open("refresh-all");
+    opened.refresh.emit_clicked();
+    wait_for(|| settled(library, 5, 1));
+    assert_eq!(title_of(library, "d.flac"), "Delta");
+    assert!(navigation.select(&my_library(library)));
+    wait_for(|| library.summary.text() == "My Library · 5 files");
+}
+
+/// The label, action and target of each command in a menu.
+fn menu_items(menu: &gio::MenuModel) -> Vec<(String, String, glib::Variant)> {
+    let items = (0..menu.n_items()).map(|index| {
+        let attribute = |name| menu.item_attribute_value(index, name, None).unwrap();
+        let text = |name| attribute(name).get().unwrap();
+        (text("label"), text("action"), attribute("target"))
+    });
+    items.collect()
 }
 
 const UNRECOGNIZED: &str = "Not a recognized audio file";
@@ -558,7 +670,7 @@ fn issue_list(library: &Library, music: &Path) {
     // A link to nowhere cannot be listed, whoever runs the test.
     let link = music.join("Album/nowhere.flac");
     std::os::unix::fs::symlink("/nowhere.flac", &link).unwrap();
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| settled(library, 5, 2));
     let root = library.state.borrow().roots[0].id;
     assert!(library.navigation.select(&Target::Folder {
@@ -621,7 +733,7 @@ fn issue_list(library: &Library, music: &Path) {
     show_in_list(library, my_library);
     // The next refresh of the folder finds the issue settled.
     fs::remove_file(&link).unwrap();
-    activate(library, "refresh");
+    refresh(library);
     wait_for(|| settled(library, 5, 1));
 }
 
@@ -685,7 +797,10 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
         path: PathBuf::new(),
     }));
     assert!(enabled(library, "remove-folder"));
-    activate(library, "remove-folder");
+    let menu = library.navigation.right_click(2, "Music").unwrap();
+    let (label, action, target) = menu_items(&menu.menu_model().unwrap()).remove(1);
+    assert_eq!(label, "Remove Folder from Library…");
+    menu.activate_action(&action, Some(&target)).unwrap();
     respond("Remove from Library");
     assert!(library.navigation.select(&my_library(library)));
     wait_for(|| library.state.borrow().roots.len() == 1);
@@ -726,6 +841,12 @@ fn editor_dialog(title: &str) -> (gtk::Window, View) {
             issues: IssuesButton::of(issues),
         },
     )
+}
+
+/// Refresh every library folder without asking, as at the start.
+fn refresh(library: &Library) {
+    let library = library.this.upgrade().unwrap();
+    library.send(Job::Refresh(Refresh::default()));
 }
 
 /// Run a window action, as its button, menu item or shortcut would.
