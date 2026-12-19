@@ -143,11 +143,19 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(!desktop.metadata().contains_key("xesam:artist"));
 
     assert!(desktop.0.name_owner().is_some());
+    desktop.press("Next");
+    desktop.press("Next");
+    let place = library.player.playlist.current();
+    assert!(place.is_some());
     window.close();
     wait_for(|| desktop.0.name_owner().is_none());
-    let (window, _library) = build(app, &paths, None);
+    let (window, library) = build(app, &paths, None);
     window.present();
     wait_for(|| desktop.0.name_owner().is_some());
+    wait_for(|| library.player.playlist.current() == place);
+    desktop.press("Stop");
+    let current = library.player.playlist.current();
+    assert_eq!(current, place, "nothing was played that could be stopped");
     window.close();
 }
 

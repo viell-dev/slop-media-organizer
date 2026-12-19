@@ -30,16 +30,22 @@ impl Loop {
     }
 
     /// Go on with an order of some of a playlist's songs. Returns `None` if it cannot be one.
-    pub(super) fn resume(songs: Vec<RecordId>, played: usize, total: u32) -> Option<Self> {
+    pub(super) fn resume(
+        songs: Vec<RecordId>,
+        played: usize,
+        asked: usize,
+        total: u32,
+    ) -> Option<Self> {
         let mut seen = HashSet::new();
-        let valid = played <= songs.len()
+        let left = songs.len().checked_sub(played)?;
+        let valid = asked <= left
             && songs
                 .iter()
                 .all(|&song| song.0 < total && seen.insert(song));
         valid.then_some(Self {
             songs,
             played,
-            asked: 0,
+            asked,
         })
     }
 
@@ -49,6 +55,10 @@ impl Loop {
 
     pub(super) const fn played(&self) -> usize {
         self.played
+    }
+
+    pub(super) const fn asked(&self) -> usize {
+        self.asked
     }
 
     pub(super) fn last_played(&self) -> Option<RecordId> {

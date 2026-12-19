@@ -241,10 +241,15 @@ struct Controls {
 
 impl Controls {
     fn call(&self, method: &str) {
-        let playing = status(self.player.played.borrow().as_ref()) == "Playing";
+        let status = status(self.player.played.borrow().as_ref());
+        let (playing, stopped) = (status == "Playing", status == "Stopped");
         match method {
+            // The specification has a paused player stay paused. This one starts to play, as it
+            // does with its own buttons.
             "Next" => self.activate("win.next"),
             "Previous" => self.activate("win.previous"),
+            // It would have the playlist forget its place.
+            "Stop" if stopped => {}
             "Stop" => self.activate("win.stop"),
             "PlayPause" => self.activate("win.play-pause"),
             "Play" if !playing => self.activate("win.play-pause"),
@@ -315,6 +320,7 @@ fn property(player: &PlayerBar, name: &str) -> glib::Variant {
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0.to_variant(),
         "CanGoNext" => next.to_variant(),
         "CanGoPrevious" => previous.to_variant(),
+        // Desktops may use one button for both, which can also start the playlist.
         "CanPlay" | "CanPause" => playable.to_variant(),
         "CanSeek" => false.to_variant(),
         "CanControl" => true.to_variant(),
@@ -325,7 +331,7 @@ fn property(player: &PlayerBar, name: &str) -> glib::Variant {
 fn status(played: Option<&Played>) -> &'static str {
     match played.map(|played| &played.state) {
         Some(State::Playing) => "Playing",
-        Some(State::Paused) => "Paused",
+        Some(State::Paused | State::PausedAtEnd) => "Paused",
         Some(State::Stopped | State::Ended | State::Failed(_)) | None => "Stopped",
     }
 }

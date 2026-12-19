@@ -83,6 +83,11 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
         ""
     };
     let mut label = format!("{title}, row {row}, {}{unsaved}", grid.value(cell));
+    let place = grid.place(pos.row);
+    if place != pos.row {
+        // The row is shown with this number instead.
+        let _ = write!(label, ", number {}", place + 1);
+    }
     if let Some(mark) = grid.mark(pos.row) {
         let _ = write!(label, ", {}", mark.meaning);
     }

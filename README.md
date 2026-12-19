@@ -269,6 +269,8 @@ the title, artists, album and length, and can change the volume, shuffle and rep
 them as well while the tag editor is open, or with a tool such as
 [`playerctl`](https://github.com/altdesktop/playerctl).
 
+The previous and next keys start a song even if the player was paused, as its buttons do.
+
 This works through the
 [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface, for as
 long as the window is open. GNOME, KDE Plasma and other desktops pass the keys to players
