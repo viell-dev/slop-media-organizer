@@ -1,6 +1,6 @@
 use super::WavPackFile;
 use super::properties::WavPackProperties;
-use crate::config::ParseOptions;
+use crate::config::{ParseOptions, ParsingMode};
 use crate::error::{SizeMismatchError, TagParseError};
 use crate::id3::{ID3FindResults, find_id3v1};
 use crate::wavpack::error::WavPackParseError;
@@ -21,11 +21,12 @@ where
 	let mut id3v1_tag = None;
 	let mut ape_tag = None;
 
+	// Many of these tags have a blank year, which is no reason to reject the file.
 	if let Some(ID3FindResults {
 		header: _,
 		content,
 		range: _,
-	}) = find_id3v1(reader, parse_options.read_tags, parse_options.parsing_mode)
+	}) = find_id3v1(reader, parse_options.read_tags, ParsingMode::Relaxed)
 		.map_err(TagParseError::from)?
 	{
 		id3v1_tag = content;

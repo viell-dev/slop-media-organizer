@@ -39,6 +39,7 @@ Local changes to Lofty include the following.
   format the caller knows, as the probe gives up on long padding before MPEG audio.
 - Saving RIFF INFO or AIFF text chunks refuses a file that has several lists, or several chunks of a
   kind that the reader takes only one of, or more comments in a chunk than it counts.
+- An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.
 

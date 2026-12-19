@@ -3,7 +3,7 @@ use super::{ApeFile, ApeProperties};
 use crate::ape::error::ApeParseError;
 use crate::ape::tag::header::read_ape_header;
 use crate::ape::tag::read::{read_ape_tag, read_ape_tag_with_header};
-use crate::config::ParseOptions;
+use crate::config::{ParseOptions, ParsingMode};
 use crate::error::{FakeTagError, SizeMismatchError, TagParseError};
 use crate::id3::v1::tag::Id3v1Tag;
 use crate::id3::v2::read::parse_id3v2;
@@ -108,12 +108,14 @@ where
 	//
 	// Starts with ['T', 'A', 'G']
 	// Exactly 128 bytes long (including the identifier)
+	//
+	// Many of these tags have a blank year, which is no reason to reject the file.
 	#[allow(unused_variables)]
 	if let Some(ID3FindResults {
 		header: _,
 		content,
 		range: _,
-	}) = find_id3v1(data, parse_options.read_tags, parse_options.parsing_mode)
+	}) = find_id3v1(data, parse_options.read_tags, ParsingMode::Relaxed)
 		.map_err(TagParseError::from)?
 	{
 		id3v1_tag = content;

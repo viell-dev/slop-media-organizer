@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- WavPack and Monkey's Audio files whose ID3v1 tag has no year can be read and edited. They
+  were listed as damaged before.
+  ([#81](https://github.com/viell-dev/slop-media-organizer/issues/81))
+- An Ogg file with FLAC or other unsupported audio says so instead of being called damaged.
+  ([#82](https://github.com/viell-dev/slop-media-organizer/issues/82))
+
 ## [0.1.0-alpha.10] - 2026-12-19
 
 This build shows what it reads from file names before it changes a tag, and can keep the

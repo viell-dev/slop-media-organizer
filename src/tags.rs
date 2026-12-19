@@ -52,7 +52,7 @@ use std::{
     borrow::Cow,
     collections::BTreeMap,
     fs::File,
-    io::{BufReader, Seek},
+    io::{BufRead, BufReader, Seek},
     os::unix::fs::MetadataExt,
     path::Path,
 };
@@ -484,16 +484,41 @@ fn options(format: FileType, read_art: bool) -> ParseOptions {
         ))
 }
 
+/// Name the content of an Ogg file that is neither Vorbis nor Opus by its first bytes. The probe
+/// does not know it and takes it for MPEG audio when some later bytes look like a frame.
+fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
+    // The first packet follows the page header and its one segment size.
+    let codec = start.starts_with(b"OggS").then_some(start)?.get(28..36)?;
+    Some(if codec.starts_with(b"\x7fFLAC") {
+        "FLAC in an Ogg file"
+    } else {
+        "This kind of Ogg file"
+    })
+}
+
+/// Find the format of a file by its content and go back to its start.
+fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
+    let format = Probe::new(&mut *reader).guess_file_type()?.file_type();
+    reader.rewind()?;
+    if !matches!(format, Some(FileType::Vorbis | FileType::Opus))
+        && let Some(name) = unsupported_ogg(reader.fill_buf()?)
+    {
+        return Err(Error::UnsupportedFormat(name));
+    }
+    let format = match format {
+        Some(format) => format,
+        None if id3::precedes_audio(reader)? => FileType::Mpeg,
+        None => return Err(Error::Unreadable(lofty::error::UnknownFormatError.into())),
+    };
+    reader.rewind()?;
+    Ok(format)
+}
+
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let file = File::open(path)?;
     let stat = file.metadata()?;
     let mut reader = BufReader::new(file);
-    let format = match Probe::new(&mut reader).guess_file_type()?.file_type() {
-        Some(format) => format,
-        None if id3::precedes_audio(&mut reader)? => FileType::Mpeg,
-        None => return Err(Error::Unreadable(lofty::error::UnknownFormatError.into())),
-    };
-    reader.rewind()?;
+    let format = probe(&mut reader)?;
     let options = options(format, read_art);
     let mut others = Vec::new();
     let mut untagged = false;
@@ -568,7 +593,7 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
             let tag = beside_id3(file.remove_id3v2(), text, TagKind::Aiff, &mut others);
             (file.properties().clone().into(), tag)
         }
-        _ => return Err(Error::UnsupportedFormat(format)),
+        _ => return Err(Error::UnsupportedFormat("This audio format")),
     };
     if format == FileType::Mpeg {
         others.extend(id3v1::Tag::read(&mut reader)?.map(Native::Id3v1));

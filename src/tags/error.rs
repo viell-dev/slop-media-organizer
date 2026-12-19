@@ -12,8 +12,8 @@ pub enum Error {
     Io(Cause),
     /// The decoder could not identify or parse the stream or tag.
     Unreadable(Cause),
-    /// Recognized container without an editor.
-    UnsupportedFormat(lofty::file::FileType),
+    /// A recognized format that cannot be read, by the name the message calls it.
+    UnsupportedFormat(&'static str),
     /// The selected tag has no mapping for this field.
     UnsupportedField(Field),
     /// The field cannot accept the requested edit.
@@ -97,8 +97,7 @@ impl Error {
                 "Not a recognized audio file".to_owned()
             }
             Self::Unreadable(_) => DAMAGED.to_owned(),
-            Self::UnsupportedFormat(_) => "Unsupported audio format".to_owned(),
-            // The other failures come from editing and saving, and are short already.
+            // The other messages are short already.
             _ => self.to_string(),
         }
     }
@@ -126,9 +125,7 @@ impl Error {
             Self::Io(_) => write!(f, "Cannot access audio file")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
-            Self::UnsupportedFormat(format) => {
-                write!(f, "Editing {format:?} files is unsupported")?;
-            }
+            Self::UnsupportedFormat(format) => write!(f, "{format} is not supported")?,
             Self::UnsupportedField(field) => {
                 write!(f, "The selected tag cannot store {}", name(field))?;
             }
