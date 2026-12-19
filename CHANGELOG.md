@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] - 2026-12-19
+
+In this build you choose which fields of a file a tag is read from and written to, such as
+the catalog number that some programs keep in `LABELNO`. Say how it works for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/129).
+
+It needs the same as `0.1.0-alpha.8`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
+open the library again if you go back, and use the usual fields of the tags. The README
+explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Edit Tag…** in **Manage Columns** chooses which fields a tag is read from and written to
