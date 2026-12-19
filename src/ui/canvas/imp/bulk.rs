@@ -177,8 +177,12 @@ impl Canvas {
     }
 
     fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
-        let result = apply(&mut self.grid_mut());
-        self.report(result.unwrap_or_else(|error| error));
+        let (result, refusal) = self.grid_mut().refusals(apply);
+        let message = result.unwrap_or_else(|error| error);
+        self.report(match refusal {
+            Some(reason) => format!("{message}. {reason}"),
+            None => message,
+        });
     }
 
     fn undo(&self) {

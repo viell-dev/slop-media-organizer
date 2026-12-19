@@ -20,6 +20,7 @@ mod browse;
 mod custom;
 mod locations;
 mod long_list;
+mod month;
 mod mpris;
 mod play;
 mod playlist;
@@ -150,6 +151,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
     tag_settings::round_trip(app);
+    month::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {

@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{Move, Position, Select};
+use slop_media_organizer::grid::{Grid, Move, Position, Select};
 
 use super::{Canvas, Editor, pixel};
 
@@ -241,7 +241,7 @@ impl Canvas {
         // GTK text cannot hold NUL characters, so such a value cannot be edited faithfully.
         if !grid.editable(cell) || grid.value(cell).contains('\0') {
             obj.error_bell();
-            self.report("This cell is read-only");
+            self.report(grid.no_place(cell).unwrap_or("This cell is read-only"));
             return None;
         }
         let entry = gtk::Entry::builder()
@@ -390,7 +390,10 @@ impl Canvas {
             return;
         };
         if commit && changed.get() {
-            self.grid_mut().edit(cell, &entry.text());
+            let edit = |grid: &mut Grid| grid.edit(cell, &entry.text());
+            if let (false, Some(reason)) = self.grid_mut().refusals(edit) {
+                self.report(reason);
+            }
         }
         let editor_had_focus = self
             .obj()
