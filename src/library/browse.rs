@@ -105,18 +105,20 @@ impl Condition {
     /// Whether a file meets this condition. `order` must know the names of its field.
     pub(super) fn holds(&self, entry: &Entry, order: &SortOrder) -> bool {
         match self {
-            Self::Initial(field, initial) => values_of(entry, *field).is_some_and(|names| {
+            Self::Initial(field, initial) => order.values(entry, *field).is_some_and(|names| {
                 let mut initials = names.iter().map(|name| order.initial(*field, name));
                 initials.any(|known| known == *initial)
             }),
             Self::Value(field, value) => {
-                values_of(entry, *field).is_some_and(|values| match value {
-                    Some(value) => values.contains(value),
-                    None => values.is_empty(),
-                })
+                order
+                    .values(entry, *field)
+                    .is_some_and(|values| match value {
+                        Some(value) => values.contains(value),
+                        None => values.is_empty(),
+                    })
             }
-            Self::Decade(_) => year_of(entry).map(decade_of).as_ref() == Some(self),
-            Self::Year(_) => year_of(entry).as_ref() == Some(self),
+            Self::Decade(_) => order.year(entry).map(decade_of).as_ref() == Some(self),
+            Self::Year(_) => order.year(entry).as_ref() == Some(self),
         }
     }
 
@@ -157,9 +159,22 @@ pub(super) fn deciding(conditions: &[Condition]) -> impl Iterator<Item = &Condit
 /// Files can disagree or leave it out, so each name goes by the sort order that most files with
 /// one give it. Otherwise it would be listed in several places, none with all its files.
 #[derive(Debug, Default)]
-pub struct SortOrder(HashMap<Field, HashMap<String, String>>);
+pub struct SortOrder {
+    /// The definitions of tags, which say where files have the names and their sort orders.
+    custom: Custom,
+    known: HashMap<Field, HashMap<String, String>>,
+}
 
 impl SortOrder {
+    /// An order that has yet to learn the names, for tags that are defined by `custom`.
+    #[must_use]
+    pub fn new(custom: Custom) -> Self {
+        Self {
+            custom,
+            known: HashMap::new(),
+        }
+    }
+
     /// Learn the sort orders that files give the names in a field, unless they are known.
     pub fn learn(&mut self, field: Field, entries: &[Rc<Entry>]) {
         let sort = match field {
@@ -169,45 +184,73 @@ impl SortOrder {
             Field::Album => Field::AlbumSort,
             _ => return,
         };
-        self.0
-            .entry(field)
-            .or_insert_with(|| sort_orders(entries, field, sort));
+        if !self.known.contains_key(&field) {
+            let names = self.sort_orders(entries, field, sort);
+            self.known.insert(field, names);
+        }
     }
 
     fn text<'a>(&'a self, field: Field, name: &'a str) -> &'a str {
-        let known = self.0.get(&field).and_then(|names| names.get(name));
+        let known = self.known.get(&field).and_then(|names| names.get(name));
         known.map_or(name, String::as_str)
     }
 
     fn initial(&self, field: Field, name: &str) -> Initial {
         Initial::of(self.text(field, name))
     }
-}
 
-fn sort_orders(entries: &[Rc<Entry>], field: Field, sort: Field) -> HashMap<String, String> {
-    let mut counts = HashMap::<String, HashMap<String, usize>>::new();
-    for entry in entries {
-        let sorts = values_of(entry, sort).unwrap_or_default();
-        if sorts.is_empty() {
-            continue;
-        }
-        let names = values_of(entry, field).unwrap_or_default();
-        // With another number of them, nothing says which belongs to which.
-        if names.len() == sorts.len() {
-            for (name, sort) in names.into_iter().zip(sorts) {
-                *counts.entry(name).or_default().entry(sort).or_default() += 1;
+    fn sort_orders(
+        &self,
+        entries: &[Rc<Entry>],
+        field: Field,
+        sort: Field,
+    ) -> HashMap<String, String> {
+        let mut counts = HashMap::<String, HashMap<String, usize>>::new();
+        for entry in entries {
+            let sorts = self.values(entry, sort).unwrap_or_default();
+            if sorts.is_empty() {
+                continue;
+            }
+            let names = self.values(entry, field).unwrap_or_default();
+            // With another number of them, nothing says which belongs to which.
+            if names.len() == sorts.len() {
+                for (name, sort) in names.into_iter().zip(sorts) {
+                    *counts.entry(name).or_default().entry(sort).or_default() += 1;
+                }
             }
         }
+        let most = |sorts: HashMap<String, usize>| {
+            sorts.into_iter().max_by(|(a, files), (b, other)| {
+                files.cmp(other).then_with(|| natural::compare(b, a))
+            })
+        };
+        let names = counts.into_iter();
+        names
+            .filter_map(|(name, sorts)| Some((name, most(sorts)?.0)))
+            .collect()
     }
-    let most = |sorts: HashMap<String, usize>| {
-        sorts
-            .into_iter()
-            .max_by(|(a, files), (b, other)| files.cmp(other).then_with(|| natural::compare(b, a)))
-    };
-    let names = counts.into_iter();
-    names
-        .filter_map(|(name, sorts)| Some((name, most(sorts)?.0)))
-        .collect()
+
+    /// The values of a file in a field, or `None` if its tags are not known.
+    fn values(&self, entry: &Entry, field: Field) -> Option<Vec<String>> {
+        match &entry.content {
+            Content::Readable(info) => Some(info.field(field, &self.custom)),
+            Content::Unread | Content::Unreadable { .. } => None,
+        }
+    }
+
+    /// The condition on the year that a file meets, or `None` if its tags are not known.
+    fn year(&self, entry: &Entry) -> Option<Condition> {
+        let year = |field| {
+            Some(
+                self.values(entry, field)?
+                    .iter()
+                    .find_map(|date| year(date)),
+            )
+        };
+        Some(Condition::Year(
+            year(Field::ReleaseDate)?.or(year(Field::Date)?),
+        ))
+    }
 }
 
 /// One of the conditions to choose from.
@@ -254,7 +297,7 @@ pub fn choices(
             continue;
         }
         match level {
-            Level::Initial(field) => match values_of(entry, field) {
+            Level::Initial(field) => match order.values(entry, field) {
                 Some(names) if names.is_empty() => {
                     found.insert(Condition::Value(field, None));
                 }
@@ -265,7 +308,7 @@ pub fn choices(
                         .map(|name| Condition::Initial(field, order.initial(field, name))),
                 ),
             },
-            Level::Value(field) => match values_of(entry, field) {
+            Level::Value(field) => match order.values(entry, field) {
                 Some(values) if values.is_empty() => {
                     found.insert(Condition::Value(field, None));
                 }
@@ -279,8 +322,8 @@ pub fn choices(
                         .map(|value| Condition::Value(field, Some(value))),
                 ),
             },
-            Level::Decade => found.extend(year_of(entry).map(decade_of)),
-            Level::Year => found.extend(year_of(entry)),
+            Level::Decade => found.extend(order.year(entry).map(decade_of)),
+            Level::Year => found.extend(order.year(entry)),
         }
     }
     let mut choices: Vec<_> = found
@@ -313,22 +356,6 @@ pub fn choices(
     choices.sort_by_cached_key(|choice| choice.condition.place(order));
     groups.extend(choices);
     groups
-}
-
-/// The values of a file in a field, or `None` if its tags are not known.
-fn values_of(entry: &Entry, field: Field) -> Option<Vec<String>> {
-    match &entry.content {
-        Content::Readable(info) => Some(info.field(field, &Custom::default())),
-        Content::Unread | Content::Unreadable { .. } => None,
-    }
-}
-
-/// The condition on the year that a file meets, or `None` if its tags are not known.
-fn year_of(entry: &Entry) -> Option<Condition> {
-    let year = |field| Some(values_of(entry, field)?.iter().find_map(|date| year(date)));
-    Some(Condition::Year(
-        year(Field::ReleaseDate)?.or(year(Field::Date)?),
-    ))
 }
 
 /// The condition on the decade that a file of this year meets. Having no year is the same.

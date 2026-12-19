@@ -9,7 +9,7 @@ use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, Position, Select},
     library::{Entry, FileId, Files, Query, Targets},
-    tags::Custom,
+    tags::{Custom, Field},
 };
 
 use super::Library;
@@ -77,8 +77,16 @@ impl Library {
             // Files can have values for a tag before it is defined, and after it is gone.
             let old = known.replace(custom.clone());
             let targets = library.targets(custom);
-            let searched = |field| targets.fields.contains(&field);
-            if library.targets(&old) != targets || old.rekeyed(custom).any(searched) {
+            let rekeyed: Vec<_> = old.rekeyed(custom).collect();
+            let searched = |field| targets.fields.contains(field);
+            // Rows of the navigation tree have the values of standard tags only.
+            let browsed = rekeyed
+                .iter()
+                .any(|field| !matches!(field, Field::Custom(_)));
+            if browsed && library.follow_definitions() {
+                return true;
+            }
+            if library.targets(&old) != targets || rekeyed.iter().any(searched) {
                 library.follow_targets();
             }
             true

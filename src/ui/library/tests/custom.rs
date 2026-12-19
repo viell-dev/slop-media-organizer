@@ -5,15 +5,15 @@ use std::{fs, path::Path};
 
 use gtk::{AccessibleRelation, AccessibleState, gdk, prelude::*};
 use slop_media_organizer::{
-    folder::COLUMNS,
+    folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Grid, RecordId},
     library::Store,
     tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location},
 };
 
 use super::{
-    Canvas, Library, activate, build, editor_dialog, enabled, paths, row, selected, settled,
-    wait_for,
+    Canvas, Library, activate, build, editor_dialog, enabled, field, names, paths, row, selected,
+    settled, text, wait_for,
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
@@ -118,6 +118,104 @@ pub(super) fn round_trip(app: &gtk::Application) {
     });
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// Choose other keys for a standard tag and see every view show what files have there: the list,
+/// the rows of the navigation tree, a search, the playlist, the player and the editor.
+pub(super) fn chosen_keys(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+    let performer = Field::Custom(CustomId(1));
+    let mut written = Custom::default();
+    let mut tag = CustomTag::named(CustomId(1), "Performer");
+    tag.keys[Location::Vorbis as usize] = vec!["PERFORMER".into()];
+    written.insert(tag);
+    for (name, artist, other) in [("a.flac", "Björk", "Zoë"), ("b.flac", "Björk", "")] {
+        let path = music.join(name);
+        fs::copy(&fixture, &path).unwrap();
+        let mut edit = Fields::from([(Field::Artist, vec![artist.to_owned()])]);
+        if !other.is_empty() {
+            edit.insert(performer, vec![other.to_owned()]);
+        }
+        tags::write(&path, &edit, &written).unwrap();
+    }
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    wait_for(|| settled(&library, 2, 0));
+    let artist = Column::Tag(Field::Artist);
+    let artists = || ["a.flac", "b.flac"].map(|name| text(&library, name, artist));
+    assert_eq!(artists(), ["Björk", "Björk"]);
+
+    input::click_row(&library.canvas, row(&library, "a.flac"));
+    library.add_to_playlist(false);
+    input::double_click_row(&library.canvas, row(&library, "a.flac"));
+    let playing = || library.player.text.text().contains("Zoë");
+    let listed = || {
+        library.player.playlist.canvas.read_grid(|grid| {
+            let value = grid.value(CellId {
+                record: RecordId(0),
+                field: field(artist),
+            });
+            value.into_owned()
+        })
+    };
+    assert!(!playing() && listed() == "Björk");
+    let navigation = &library.navigation;
+    navigation.expand_below(&["Artist"], true);
+    wait_for(|| !navigation.below(&["Artist"]).is_empty());
+    let others = |group| navigation.is_expandable(&["Artist", group]);
+    wait_for(|| others("B"));
+    assert!(!others("Z"));
+    navigation.choose_below(&["Artist", "B"]);
+    wait_for(|| library.summary.text() == "B · 1 of 2 files selected");
+
+    let mut chosen = Custom::default();
+    let keys = vec!["PERFORMER".to_owned(), "ARTIST".to_owned()];
+    chosen.choose(Field::Artist, Location::Vorbis, Some(keys));
+    library.custom_tags.store(&chosen).unwrap();
+    assert_eq!(library.summary.text(), "B · 1 file");
+    assert_eq!(names(&library), ["b.flac"]);
+    assert!(others("B") && others("Z"));
+    assert!(playing() && listed() == "Zoë");
+    navigation.choose_below(&["Artist", "Z"]);
+    wait_for(|| library.summary.text() == "Z · 1 file");
+    navigation.choose_below(&["My Library"]);
+    wait_for(|| library.summary.text() == "My Library · 2 files");
+    assert_eq!(artists(), ["Zoë", "Björk"]);
+    library.search.set_text("zoe");
+    wait_for(|| library.summary.text() == "My Library · 1 of 2 files found");
+
+    input::click_row(&library.canvas, row(&library, "a.flac"));
+    wait_for(|| enabled(&library, "edit-tags"));
+    assert_eq!(value_in_editor(&library, artist), "Zoë");
+
+    // A search finds what the built-in keys have once those are back.
+    library.custom_tags.store(&Custom::default()).unwrap();
+    assert_eq!(library.summary.text(), "My Library · 0 of 2 files found");
+    library.search.set_text("");
+    wait_for(|| library.summary.text() == "My Library · 2 files");
+    assert_eq!(artists(), ["Björk", "Björk"]);
+    assert!(!playing() && listed() == "Björk" && !others("Z"));
+    activate(&library, "stop");
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// What the tag editor shows of the selected file.
+fn value_in_editor(library: &Library, column: Column) -> String {
+    activate(library, "edit-tags");
+    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
+    wait_for(|| view.status.text().is_empty());
+    let cell = CellId {
+        record: RecordId(0),
+        field: field(column),
+    };
+    let value = view.canvas.read_grid(|grid| grid.value(cell).into_owned());
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
+    value
 }
 
 /// The name entry and the key entries of the custom tag dialog.
