@@ -1,7 +1,9 @@
 //! SQLite persistence for the library index.
 
+mod kept;
+
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     fmt, io,
     os::unix::ffi::{OsStrExt, OsStringExt},
@@ -18,7 +20,10 @@ use super::{
 };
 use crate::{
     folder::path_key,
-    tags::{Custom, CustomId, CustomTag, Field, Invalid, Items, Location, Packer, TagKind},
+    tags::{
+        Custom, CustomId, CustomTag, Field, Invalid, Items, Kept, KeptChanges, Location, Packer,
+        TagKind,
+    },
 };
 
 const VERSION: i64 = 3;
@@ -268,6 +273,9 @@ impl Store {
         if !conn.table_exists(None, "tag_keys")? {
             conn.execute_batch(TAG_KEYS)?;
         }
+        if !conn.table_exists(None, "kept")? {
+            conn.execute_batch(kept::TABLE)?;
+        }
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
@@ -378,7 +386,8 @@ impl Store {
     }
 
     /// Replace the definitions `from` with `to`. A new custom tag has an identity from
-    /// [`next_custom_id`](Self::next_custom_id) on. Files keep the values of a removed one.
+    /// [`next_custom_id`](Self::next_custom_id) on. Files keep the values of a removed one, while
+    /// those that only the library has go with it.
     ///
     /// # Errors
     /// Returns [`Error::TagsChanged`] if the index does not have the definitions `from`,
@@ -404,6 +413,7 @@ impl Store {
         let to = to.checked(from).map_err(Error::InvalidTag)?;
         for tag in from.iter().filter(|tag| to.get(tag.id).is_none()) {
             tx.execute("DELETE FROM custom_tags WHERE id = ?1", [tag.id.0])?;
+            kept::forget(&tx, Field::Custom(tag.id))?;
         }
         let next = next_custom_id(&tx)?;
         // Those that stay too, as they may have keys there that went to another tag.
@@ -439,6 +449,11 @@ impl Store {
             .collect();
         let mut entries = query_entries(&tx)?;
         attach_items(&tx, &mut entries)?;
+        for (file, kept) in kept::all(&tx)? {
+            if let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id) {
+                entries[index].kept = kept;
+            }
+        }
         tx.commit()?;
         entries.sort_by_cached_key(|entry| (ranks[&entry.root], path_key(&entry.path), entry.id));
         Ok(entries)
@@ -465,6 +480,62 @@ impl Store {
         apply(&tx, updates)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Forget those of these files that are missing. Returns them.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot perform the deletion.
+    pub fn forget(&mut self, files: &[FileId]) -> Result<Vec<FileId>> {
+        let tx = self.conn.transaction()?;
+        let mut forgotten = Vec::new();
+        {
+            let mut stmt = tx.prepare("DELETE FROM files WHERE id = ?1 AND missing = ?2")?;
+            for file in files {
+                if stmt.execute(params![file.0, presence_code(Presence::Missing)])? > 0 {
+                    forgotten.push(*file);
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(forgotten)
+    }
+
+    /// The files for which the index has values that are in no file.
+    pub(super) fn files_with_kept(&self) -> Result<HashSet<FileId>> {
+        Ok(kept::files(&self.conn)?.into_iter().collect())
+    }
+
+    /// The number of files for which only the index has a value of this field.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot read the index.
+    pub fn kept_count(&self, field: Field) -> Result<u32> {
+        Ok(kept::count(&self.conn, field)?)
+    }
+
+    /// What the index has for files beside what is in them.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot read the index.
+    pub fn kept(&self, files: &[FileId]) -> Result<Vec<(FileId, Kept)>> {
+        let kept = |file: &FileId| Ok((*file, kept::of(&self.conn, *file)?));
+        files.iter().map(kept).collect()
+    }
+
+    /// Keep values for a file that it cannot hold, or forget those of a field. Nothing happens if
+    /// the index no longer has the file.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot write the values.
+    pub fn keep(&mut self, file: FileId, changes: &KeptChanges) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for (field, value) in changes {
+            kept::set(&tx, file, *field, value.as_ref())?;
+        }
+        Ok(tx.commit()?)
     }
 
     pub(super) fn tracked(&self, root: RootId) -> Result<HashMap<PathBuf, Tracked>> {
@@ -681,6 +752,7 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
             presence: read_presence(row, 3)?,
             stamp: read_stamp(row, 4)?,
             content,
+            kept: Kept::default(),
         })
     })?
     .collect()

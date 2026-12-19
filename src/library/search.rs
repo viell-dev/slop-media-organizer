@@ -8,7 +8,7 @@ use std::{
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::{Content, Entry, FileId, Root};
+use super::{Entry, FileId, Root};
 use crate::{
     folder::folder_text,
     tags::{Custom, Field},
@@ -122,12 +122,8 @@ fn searched(entry: &Entry, targets: &Targets, root: &Path, custom: &Custom) -> B
     if let Some(name) = entry.path.file_name().filter(|_| targets.file_name) {
         add(&name.to_string_lossy());
     }
-    if let Content::Readable(info) = &entry.content {
-        for field in &targets.fields {
-            info.field(*field, custom)
-                .iter()
-                .for_each(|value| add(value));
-        }
+    for field in &targets.fields {
+        entry.values(*field, custom).into_iter().for_each(&mut add);
     }
     text.into()
 }

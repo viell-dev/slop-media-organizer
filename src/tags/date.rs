@@ -59,6 +59,15 @@ pub fn with_month(date: &str, month: &str) -> Result<String, &'static str> {
     Ok(format!("{year}-{month:0>2}{rest}"))
 }
 
+/// Whether a text is a year, a year and month, or a whole date, with nothing else in it.
+pub(super) fn is_complete(date: &str) -> bool {
+    let lengths = date.split('-').map(str::len);
+    let digits = |byte: u8| byte == b'-' || byte.is_ascii_digit();
+    matches!(date.len(), 4 | 7 | 10)
+        && lengths.eq([4, 2, 2].into_iter().take(date.len() / 3))
+        && date.bytes().all(digits)
+}
+
 /// Why no calendar has a date, if it is written as one. Other text is left alone.
 pub(super) fn error(date: &str) -> Option<&'static str> {
     let Parts { year, month, rest } = split(date)?;

@@ -14,7 +14,10 @@ use std::{
 
 use shuffle::Loop;
 
-use super::{Content, Entry, view::file_text};
+use super::{
+    Content, Entry,
+    view::{file_remark, file_text},
+};
 use crate::{
     folder::{Column, Columns, printable},
     grid::{CellId, FieldId, Grid, Mark, RecordId, Source},
@@ -574,6 +577,10 @@ impl Source for Playlist {
             .map(|note| printable(note.into()))
     }
 
+    fn remark(&self, cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
+        file_remark(&self.columns, &self.song(cell.record).entry, cell.field)
+    }
+
     fn mark(&self, record: RecordId) -> Option<Mark> {
         if self.failures.contains_key(&record) {
             Some(FAILED)
@@ -599,7 +606,7 @@ mod tests {
     use crate::{
         grid::{Position, Select},
         library::{FileId, Info, Presence, RootId},
-        tags::{Items, TagKind},
+        tags::{Items, Kept, TagKind},
     };
 
     /// A song with this file name, read as having this length in seconds, or not read yet.
@@ -624,6 +631,7 @@ mod tests {
                 path: Path::new("Album").join(name),
                 stamp: None,
                 content,
+                kept: Kept::default(),
                 presence: Presence::Found,
             }),
         }

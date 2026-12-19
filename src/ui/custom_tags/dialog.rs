@@ -251,7 +251,16 @@ impl Form {
         content.append(&title);
         let list = &widgets.list;
         list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        if !self.is_custom() {
+        if self.is_custom() {
+            let empty = gtk::Label::builder()
+                .label("No field. Only the library keeps the values of this tag for such files.")
+                .wrap(true)
+                .margin_top(6)
+                .margin_start(6)
+                .margin_end(6)
+                .build();
+            list.set_placeholder(Some(&empty));
+        } else {
             content.append(&widgets.built_in);
         }
         content.append(&scrolled(list));

@@ -1,6 +1,9 @@
-use gtk::{gdk, graphene, prelude::*};
+use gtk::{gdk, graphene, gsk, prelude::*};
 
 use super::{PENDING_BAR, Widget, rect, unit};
+
+/// The size of the mark in the corner of a cell.
+const REMARK: i32 = 7;
 
 pub(super) struct Palette {
     pub background: gdk::RGBA,
@@ -69,6 +72,17 @@ impl Palette {
             // Distinguish invalid edits even without colour.
             snapshot.append_color(&bar, &rect(x, y + height - 3, width, 2));
         }
+    }
+
+    /// Mark the top right corner of a cell about whose value there is something to know, as
+    /// spreadsheets mark a cell with a note.
+    pub(super) fn draw_remark(&self, snapshot: &gtk::Snapshot, right: i32, top: i32) {
+        let corner = gsk::PathBuilder::new();
+        corner.move_to(unit(right - REMARK), unit(top));
+        corner.line_to(unit(right), unit(top));
+        corner.line_to(unit(right), unit(top + REMARK));
+        corner.close();
+        snapshot.append_fill(&corner.to_path(), gsk::FillRule::Winding, &self.cursor);
     }
 
     #[expect(

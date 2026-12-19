@@ -19,12 +19,13 @@ use super::*;
 use crate::{
     folder::COLUMNS,
     grid::{FieldId, RecordId, Source},
-    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location, TagKind},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Kept, Location, TagKind},
 };
 use std::rc::Rc;
 
 mod browse;
 mod definitions;
+mod kept;
 mod list;
 mod live;
 mod moves;
@@ -126,6 +127,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
             path,
             stamp: Some(STAMP),
             content,
+            kept: Kept::default(),
             presence: Presence::Found,
         }]
     );
@@ -1420,7 +1422,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
         },
     )
     .unwrap();
-    let [Event::Absent(absent), Event::Read(batch)] = &events[..] else {
+    let [Event::Kept(_), Event::Absent(absent), Event::Read(batch)] = &events[..] else {
         panic!("expected the missing file, then one read batch, got {events:?}");
     };
     assert_eq!(absent, &[(id("gone.flac"), Presence::Missing)]);
@@ -1467,7 +1469,7 @@ fn reread_marks_files_of_a_library_folder_that_is_gone_as_unreachable() {
         },
     )
     .unwrap();
-    let [Event::Absent(absent)] = &events[..] else {
+    let [Event::Kept(_), Event::Absent(absent)] = &events[..] else {
         panic!("expected only the lost file, got {events:?}");
     };
     assert_eq!(absent, &[(before[0].id, Presence::Unreachable)]);
@@ -1492,6 +1494,7 @@ fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> 
         path: path.into(),
         stamp: None,
         content,
+        kept: Kept::default(),
         presence,
     }
 }

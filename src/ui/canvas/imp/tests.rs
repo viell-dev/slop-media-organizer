@@ -5,7 +5,7 @@ use slop_media_organizer::{
     grid::{FieldId, Grid, Position, Select},
     library::{Content, Entry, FileId, Playlist, Presence, RootId, Song},
     synthetic::Synthetic,
-    tags::Custom,
+    tags::{Custom, Kept},
 };
 
 use gtk::subclass::prelude::ObjectSubclassIsExt;
@@ -516,6 +516,7 @@ fn accessible_values() {
             path: name.into(),
             stamp: None,
             content: Content::Unread,
+            kept: Kept::default(),
             presence: Presence::Found,
         }),
     }));

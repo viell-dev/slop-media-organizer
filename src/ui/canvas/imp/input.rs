@@ -462,14 +462,14 @@ impl Canvas {
                 grid.value(cell)
             )
         } else {
-            return None;
+            grid.remark(cell)?.into_owned()
         };
         let (left, top, width) = self.cell_bounds(position);
         Some((text, gdk::Rectangle::new(left, top, width, height)))
     }
 
     /// Nothing in a row grid is editable, so its tips show headings, the longer explanation a
-    /// cell has, and otherwise clipped text in full.
+    /// cell has, and otherwise clipped text in full and what there is to know about the value.
     fn row_tip_at(&self, x: i32, y: i32, keyboard: bool) -> Option<(String, gdk::Rectangle)> {
         let grid = self.grid().borrow();
         let height = self.row_height();
@@ -494,12 +494,11 @@ impl Canvas {
         let text = grid.text(position);
         let layout = self.text_layout();
         layout.set_text(&text);
-        (layout.pixel_size().0 > width - 2 * super::PADDING).then(|| {
-            (
-                text.into_owned(),
-                gdk::Rectangle::new(left, top, width, height),
-            )
-        })
+        let clipped = layout.pixel_size().0 > width - 2 * super::PADDING;
+        let lines = [clipped.then_some(text), grid.remark(grid.cell(position))];
+        let lines: Vec<_> = lines.into_iter().flatten().collect();
+        let bounds = gdk::Rectangle::new(left, top, width, height);
+        (!lines.is_empty()).then(|| (lines.join("\n"), bounds))
     }
 
     fn install_pointer(&self) {

@@ -82,7 +82,8 @@ A file that is not found keeps its last known values. Rest the pointer on its na
 see what is known about it:
 
 - It is **missing** when its folder could be read and the file was not in it. It has been
-  deleted, or moved out of the library.
+  deleted, or moved out of the library. If the library has [values that the file could not
+  hold](#values-that-only-the-library-has), a refresh asks before it removes the file.
 - It is **not reachable** when its folder could not be read, as with a disconnected drive
   or a network share while you are away from home. No refresh removes such a file. While a
   drive in `/etc/fstab` is not mounted, this goes for everything in its folder, whatever
@@ -436,7 +437,8 @@ corner lights up when there are issues: files that could not be read or saved, a
 that a bulk edit skipped. Click it to list them with their reasons, and choose **Show in
 List** there to select the rows of their files.
 File names, folders and file properties are read-only, and so are tag values containing
-NUL characters, which are shown as `␀`. Italic headings mark read-only columns. Hover
+NUL characters, which are shown as `␀`. A cell with a mark in its top right corner has a
+[value that only the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
 over a heading or open **Manage Columns** to see its full name and read-only status.
 Choose **Cancel** or close the window to return to the library. The editor asks before
 discarding pending edits. The grid shows at most 1,000,000 files.
@@ -565,10 +567,11 @@ programs read and write the same values.
 | Encoded by      | `TENC`               | `ENCODEDBY`      | `EncodedBy`       | `©too` atom     |
 
 Unless marked as an atom, an MP4 key is the name of a freeform atom in the
-`com.apple.iTunes` namespace. MP4 has no place for the three original tags, so those
-cells are read-only in M4A files. WAV files with RIFF INFO store only **Copyright**
-(`ICOP`) and **Encoded by** (`IENC`) of these tags, and AIFF text chunks only
-**Copyright**. In ID3v2.3 the original date is the year in `TORY`.
+`com.apple.iTunes` namespace. MP4 has no place for the three original tags. WAV files
+with RIFF INFO store only **Copyright** (`ICOP`) and **Encoded by** (`IENC`) of these
+tags, and AIFF text chunks only **Copyright**. In ID3v2.3 the original date is the year in
+`TORY`. What a file cannot store, [only the library
+keeps](#values-that-only-the-library-has).
 
 Where Picard's table has no entry, the editor uses the key Picard writes anyway:
 `ORIGINALARTIST` and `ORIGINALALBUM` in Vorbis comments, `Originalalbum` and
@@ -595,7 +598,8 @@ or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the libra
 editor, or on the **Tags** page of [**Settings…**](#settings), and give it a name. The
 dialog fills in a field for each kind of file. Change it to match what another program
 writes, as [below](#where-files-store-a-tag), or remove it to leave the tag out of those
-files:
+files. A tag without any field is one for you alone, as [only the library
+keeps](#values-that-only-the-library-has) its values:
 
 | Kind of file                      | Field                              | For the name `Occasion`          |
 | --------------------------------- | ---------------------------------- | -------------------------------- |
@@ -609,15 +613,15 @@ An ID3 field can also be the ID of a frame that holds plain text, such as `TMED`
 kind of medium a file was copied from.
 
 The new column appears at once in the library and the editor, shown, after the other
-columns. Cells are read-only in files whose kind has no field for the tag. A custom tag
-accepts several values where the standard text tags of that file do.
+columns. A custom tag accepts several values where the standard text tags of that file do.
 
 Select a custom tag's row in **Manage Columns** to use **Edit Tag…**, which can also
 rename it, or **Remove Custom Tag…**. Renaming a tag keeps its column's place, width and
 visibility, and whether searches look at it. Removing a tag removes its column and any
 unsaved edits in it after you confirm, and never changes a file: the values stay in the
-files, and a new custom tag with the same fields shows them again. Custom tags are kept
-with the library index and apply to every library folder.
+files, and a new custom tag with the same fields shows them again. Values that only the
+library has are lost, and the question says for how many files. Custom tags are kept with
+the library index and apply to every library folder.
 
 ### Where files store a tag
 
@@ -678,8 +682,8 @@ show the same unsaved date, so undo and **Save** treat them as one.
   paste into both, the month goes into the pasted date.
 - What follows the month stays as it is. If the new month does not have the day, as in
   February 31, both cells are marked, and **Save** waits until you correct one of them.
-- ID3v2.3 stores a year or a full date, but not a year with a month. The cells are marked
-  for such a date in a file with these tags.
+- ID3v2.3 stores a year or a full date, but not a year with a month. A file with these tags
+  gets the year, and [the library keeps](#values-that-only-the-library-has) the month.
 
 ### Reading tags from file names
 
@@ -734,7 +738,8 @@ ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A st
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields. M4A
 also stores **BPM** as one whole number, from 1 to 32767. ID3 takes the original date
-in the forms it takes the date.
+in the forms it takes the date. For a file of the library, **Save** also takes [values
+that the file cannot hold](#values-that-only-the-library-has).
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Once all writes succeed, the editor closes and the library rereads the files,
@@ -840,6 +845,37 @@ ID3v2.4 tag, or an ID3v2.3 one for players that cannot read the newer version. T
 a date as a year or a full date, and a single value in each field. Files that have an ID3v2
 tag keep its version, except for [ID3v2.2](#saving-edits). When a file has only an ID3v1
 tag, the editor shows its values, and the new tag gets them.
+
+### Values that only the library has
+
+A tag does not have room for everything. M4A files have no place for the original artist,
+for example, ID3v2.3 cannot store `2004-06`, and M4A stores **BPM** only as a whole number.
+You can enter such values anyway for the files in your library. The library keeps what the
+file cannot hold, and shows, searches, sorts and groups by it like any other value.
+
+- **Save** lists these values first and says why each does not fit. The file gets the part
+  it can hold, such as `2004` or a rounded BPM, or else loses the old value that you have
+  replaced. **Keep and Save** goes on, and **Cancel** goes back to the editor. Later edits of
+  the same tag in that file do not ask again. Nor does a [custom
+  tag](#more-tags-and-custom-tags) without any field, as no file stores it.
+- A mark in the top right corner of a cell shows that only the library has the value. Rest
+  the pointer on the cell for the reason. In **Manage Columns** you can also show the
+  column **Only in the library**, which names the tags of each file that have such values.
+  Sort by it to bring these files together.
+- A mistake is still refused, such as `2004-6` in an ID3 tag or `07` as a track number in
+  M4A.
+- If another program gives the file a value of its own for the tag, that one counts.
+- If the file can hold the value by now, for example because you gave the tag
+  [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.
+- Files under **Locations** only take what they can hold, unless they are also in the
+  library and you open them from there.
+
+Other programs do not see these values, and they are nowhere else. They stay with a file
+that you [move or rename](#files-that-are-not-found). The app asks before they are lost
+because a missing file, a library folder or a custom tag is removed. To back them up, close
+the app and copy `library.sqlite3` with any files beside it whose names start with it, in
+`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. Builds before
+`0.1.0-alpha.11` keep them, but show what the files have.
 
 ### Verification
 

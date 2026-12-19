@@ -14,7 +14,7 @@ pub(super) use self::sample::Sample;
 use std::{
     cell::{Cell, RefCell},
     fmt, fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -22,6 +22,8 @@ use slop_media_organizer::{
     library::{Error, Store},
     tags::{Custom, CustomId, Field, Items, Location, TagKind},
 };
+
+use super::editor::count;
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
 type Editor = Box<dyn Fn(Field) -> Option<bool>>;
@@ -87,6 +89,11 @@ impl CustomTags {
         })
     }
 
+    /// The library database.
+    pub(super) fn database(&self) -> &Path {
+        &self.database
+    }
+
     pub(super) fn current(&self) -> Custom {
         self.current.borrow().clone()
     }
@@ -136,6 +143,17 @@ impl CustomTags {
     /// The identity for a new tag.
     pub(super) fn next_id(&self) -> Result<CustomId, Error> {
         self.with_store(|store| store.next_custom_id())
+    }
+
+    /// What is lost with a custom tag, if only the library has some of its values.
+    pub(super) fn lost_with(&self, id: CustomId) -> Option<String> {
+        let files = self.with_store(|store| store.kept_count(Field::Custom(id)));
+        // Without the library, the tag cannot be removed either.
+        let files = files.ok().filter(|files| *files > 0)?;
+        let files = count(files, "file", "files");
+        Some(format!(
+            "Only the library has its value for {files}. These values are lost."
+        ))
     }
 
     /// Keep the definitions `to` in place of `from`, which `to` was made of. The grids have the

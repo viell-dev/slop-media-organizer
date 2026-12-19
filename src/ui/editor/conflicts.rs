@@ -2,7 +2,7 @@
 //! be stored in several fields, of which it shows the first one with a value, and a file can have
 //! other tags besides the one it shows.
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, path::PathBuf, rc::Rc};
 
 use futures_channel::oneshot;
 use gtk::{accessible::Property, gio, glib, pango, prelude::*};
@@ -45,12 +45,26 @@ pub(in crate::ui) const SHORT: Question = Question {
     agree: "_Shorten and Save",
 };
 
+/// Values that only the library can hold.
+pub(in crate::ui) const KEPT: Question = Question {
+    title: "Keep Values Only in the Library?",
+    list: "Values that do not fit",
+    note: (
+        ["value does not fit", "values do not fit"],
+        "into the tags of the files. The library keeps these values, so you see and find them in \
+         this app, but other programs do not.",
+    ),
+    agree: "_Keep and Save",
+};
+
 /// An edit to ask about.
 pub(super) struct Entry {
     pub(super) path: PathBuf,
     pub(super) tag: String,
     /// What the fields have and get.
     pub(super) fields: Vec<Replaced>,
+    /// Why this happens, if the question does not say so for all.
+    pub(super) reason: Option<Cow<'static, str>>,
 }
 
 impl Entry {
@@ -74,6 +88,7 @@ impl Entry {
                 format!("{key}: {} → {}", text(old), text(new))
             }
         }));
+        lines.extend(self.reason.as_deref().map(str::to_owned));
         printable(&lines.join("\n"))
     }
 }

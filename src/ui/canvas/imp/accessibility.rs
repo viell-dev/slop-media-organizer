@@ -94,6 +94,9 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
     if let Some(reason) = grid.invalid_reason(cell) {
         let _ = write!(label, ", invalid. {reason}");
     }
+    if let Some(remark) = grid.remark(cell) {
+        let _ = write!(label, ". {remark}");
+    }
     CellData {
         label,
         row,

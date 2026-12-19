@@ -11,8 +11,9 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{Column, Records, cell_values},
     grid::{Grid, RecordId},
+    library::{FileId, Store},
     tags::{
-        Custom, Field, Fields, Metadata, Replaced,
+        self, Custom, Field, Fields, Kept, KeptChanges, KeptValue, Metadata, Replaced, Writing,
         save::{Change, Loss},
     },
 };
@@ -27,18 +28,89 @@ const BATCH_SIZE: usize = 128;
 
 struct Outcome {
     record: RecordId,
-    result: Result<Metadata, String>,
+    /// The new tags, if the file was written.
+    tags: Option<Metadata>,
+    /// What the library keeps now, or why the edits were not saved.
+    result: Result<KeptChanges, String>,
 }
 
 struct Job {
     record: RecordId,
     path: PathBuf,
-    change: Change,
+    /// What changes in the file, if anything does.
+    change: Option<Change>,
+    /// What changes in the library, if it has the file.
+    library: Option<(FileId, KeptChanges)>,
+}
+
+impl Job {
+    /// Save the edits of a file for which the library has `kept`, if that has the file.
+    fn new(
+        records: &Records,
+        record: RecordId,
+        edits: Fields,
+        file: Option<FileId>,
+        writing: Writing,
+    ) -> Self {
+        let data = records.metadata(record).expect("editable record");
+        let path = records.path(record);
+        // Writing the file refuses a mistake, and says why.
+        let split = records
+            .kept(record)
+            .and_then(|kept| tags::split(data, &edits, kept).ok());
+        let (edits, library) = split.map_or((edits, None), |split| {
+            (split.file, file.map(|file| (file, split.library)))
+        });
+        let change = (!edits.is_empty()).then(|| Change::new(data, edits, writing));
+        Self {
+            record,
+            path,
+            change,
+            library,
+        }
+    }
+
+    /// The values that the library gets and the file cannot hold, without those of fields for
+    /// which it has some already or that no file has a place for.
+    fn kept<'a>(&'a self, records: &'a Records) -> impl Iterator<Item = Entry> + 'a {
+        let data = records.metadata(self.record).expect("editable record");
+        let custom = records.columns().custom();
+        let changes = self.library.iter().flat_map(|(_, changes)| changes);
+        changes.filter_map(move |(&field, value)| {
+            let KeptValue { values, in_file } = value.as_ref()?;
+            let old = data.fields.get(&field).cloned().unwrap_or_default();
+            let known = records
+                .kept(self.record)
+                .is_some_and(|kept: &Kept| kept.values(field, &old).is_some());
+            if known || custom.is_unstored(field) {
+                return None;
+            }
+            let mut fields = vec![Replaced {
+                key: "Library".to_owned(),
+                old: values.clone(),
+                new: values.clone(),
+            }];
+            if !old.is_empty() || !in_file.is_empty() {
+                fields.push(Replaced {
+                    key: "File".to_owned(),
+                    old,
+                    new: in_file.clone(),
+                });
+            }
+            Some(Entry {
+                path: self.path.clone(),
+                tag: custom.name(field).to_owned(),
+                fields,
+                reason: Some(tags::why_kept(data.tag, field, values, custom)),
+            })
+        })
+    }
 }
 
 /// What to ask about before a save.
 #[derive(Default)]
 struct Losses {
+    kept: Vec<Entry>,
     differs: Vec<Entry>,
     short: Vec<Entry>,
 }
@@ -61,6 +133,7 @@ fn entries<'a>(
         path: path.to_owned(),
         tag: custom.name(field).to_owned(),
         fields,
+        reason: None,
     })
 }
 
@@ -127,22 +200,18 @@ impl Editor {
                     rows.entry(cell.record).or_default().insert(field, values);
                 }
             }
+            let files = &self.state.borrow().indexed;
             rows.into_iter()
-                .map(|(record, edits)| Job {
-                    record,
-                    path: records.path(record),
-                    change: Change::new(
-                        records.metadata(record).expect("editable record"),
-                        edits,
-                        self.writing,
-                    ),
+                .map(|(record, edits)| {
+                    let file = files[record.0 as usize];
+                    Job::new(records, record, edits, file, self.writing)
                 })
                 .collect()
         })
     }
 
-    /// The edits that change what the user has not seen, and those that another tag of the file
-    /// cannot hold, in the grid's order.
+    /// The edits that only the library can keep, those that change what the user has not seen, and
+    /// those that another tag of the file cannot hold, in the grid's order.
     fn losses(&self, jobs: &[Job]) -> Losses {
         self.canvas.with_grid(|grid| {
             let mut losses = Losses::default();
@@ -152,7 +221,12 @@ impl Editor {
             let custom = records.columns().custom();
             let mut jobs: Vec<_> = jobs.iter().collect();
             jobs.sort_by_key(|job| grid.row_of(job.record));
-            for Job { path, change, .. } in jobs {
+            for job in jobs {
+                losses.kept.extend(job.kept(records));
+                let Job { path, change, .. } = job;
+                let Some(change) = change else {
+                    continue;
+                };
                 let differs = entries(path, custom, change.differs());
                 losses.differs.extend(differs);
                 losses.short.extend(entries(path, custom, change.short()));
@@ -166,7 +240,11 @@ impl Editor {
         let Some(window) = self.window() else {
             return false;
         };
-        let rewrites = jobs.iter().filter(|job| job.change.rewrites_id3()).count();
+        let rewrites = jobs
+            .iter()
+            .filter_map(|job| job.change.as_ref())
+            .filter(|change| change.rewrites_id3())
+            .count();
         if rewrites > 0 {
             let dialog = gtk::AlertDialog::builder()
                 .modal(true)
@@ -184,6 +262,7 @@ impl Editor {
             }
         }
         for (question, entries) in [
+            (conflicts::KEPT, losses.kept),
             (conflicts::DIFFERS, losses.differs),
             (conflicts::SHORT, losses.short),
         ] {
@@ -246,7 +325,8 @@ impl Editor {
         let total = jobs.len();
         let (sender, receiver) = mpsc::sync_channel(BATCH_SIZE);
         let custom = self.custom_tags.current();
-        let worker = gio::spawn_blocking(move || write_jobs(&jobs, &custom, &sender));
+        let database = self.custom_tags.database().to_owned();
+        let worker = gio::spawn_blocking(move || write_jobs(&jobs, &custom, database, &sender));
         let mut done = 0;
         let mut failed = 0;
         'receive: while done < total {
@@ -254,7 +334,11 @@ impl Editor {
                 .set_text(&format!("Saving {done} of {total} · {failed} failed"));
             glib::timeout_future(DELIVERY_INTERVAL).await;
             for _ in 0..BATCH_SIZE {
-                let Outcome { record, result } = match receiver.try_recv() {
+                let Outcome {
+                    record,
+                    tags,
+                    result,
+                } = match receiver.try_recv() {
                     Ok(outcome) => outcome,
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => break 'receive,
@@ -263,7 +347,9 @@ impl Editor {
                 let saved = result.is_ok();
                 failed += usize::from(!saved);
                 self.canvas.with_grid(|grid| {
-                    grid.update_source(|records: &mut Records| records.saved(record, result));
+                    grid.update_source(|records: &mut Records| {
+                        records.saved(record, tags, result);
+                    });
                     if saved {
                         grid.mark_saved(record);
                     }
@@ -282,28 +368,101 @@ impl Editor {
     }
 }
 
-fn write_jobs(jobs: &[Job], custom: &Custom, sender: &mpsc::SyncSender<Outcome>) {
+fn write_jobs(
+    jobs: &[Job],
+    custom: &Custom,
+    database: PathBuf,
+    sender: &mpsc::SyncSender<Outcome>,
+) {
+    let file = |job: &Job| job.change.as_ref().map(Change::file_id);
     let mut counts = HashMap::new();
-    for job in jobs {
-        *counts.entry(job.change.file_id()).or_insert(0usize) += 1;
+    for file in jobs.iter().filter_map(file) {
+        *counts.entry(file).or_insert(0usize) += 1;
     }
+    let mut library = Library {
+        database,
+        store: None,
+    };
     for job in jobs {
-        let duplicate = counts[&job.change.file_id()] > 1;
-        if sender.send(write_job(job, custom, duplicate)).is_err() {
+        let duplicate = file(job).is_some_and(|file| counts[&file] > 1);
+        let outcome = if duplicate {
+            Outcome {
+                record: job.record,
+                tags: None,
+                result: Err("Multiple edited rows point to this file. Edit only one".into()),
+            }
+        } else {
+            write_job(job, custom, &mut library)
+        };
+        if sender.send(outcome).is_err() {
             break;
         }
     }
 }
 
-fn write_job(job: &Job, custom: &Custom, duplicate: bool) -> Outcome {
+/// Write the file, and then what only the library can keep. Should that fail, the edits stay in
+/// the editor to be tried again.
+fn write_job(job: &Job, custom: &Custom, library: &mut Library) -> Outcome {
     let record = job.record;
-    let result = if duplicate {
-        Err("Multiple edited rows point to this file. Edit only one".into())
-    } else {
-        std::panic::catch_unwind(|| job.change.save(&job.path))
-            .map_err(|_| "Metadata writer panicked".to_owned())
-            // A custom tag is called by its name, which only its definition knows.
-            .and_then(|result| result.map_err(|error| error.describe(custom)))
+    let failed = |tags, error| Outcome {
+        record,
+        tags,
+        result: Err(error),
     };
-    Outcome { record, result }
+    let kept = job.library.as_ref().filter(|(_, kept)| !kept.is_empty());
+    let store = match kept.map(|(file, kept)| Ok((library.open()?, file, kept))) {
+        Some(Err(error)) => return failed(None, error),
+        Some(Ok(store)) => Some(store),
+        None => None,
+    };
+    let tags = match job.change.as_ref().map(|change| write(change, job, custom)) {
+        Some(Err(error)) => return failed(None, error),
+        Some(Ok(tags)) => Some(tags),
+        None => None,
+    };
+    let Some((store, file, kept)) = store else {
+        let result = Ok(KeptChanges::new());
+        return Outcome {
+            record,
+            tags,
+            result,
+        };
+    };
+    match store.keep(*file, kept) {
+        Ok(()) => Outcome {
+            record,
+            tags,
+            result: Ok(kept.clone()),
+        },
+        Err(error) => failed(tags, not_kept(&error)),
+    }
+}
+
+fn write(change: &Change, job: &Job, custom: &Custom) -> Result<Metadata, String> {
+    std::panic::catch_unwind(|| change.save(&job.path))
+        .map_err(|_| "Metadata writer panicked".to_owned())
+        // A custom tag is called by its name, which only its definition knows.
+        .and_then(|result| result.map_err(|error| error.describe(custom)))
+}
+
+/// The library database, opened when the first file needs it.
+struct Library {
+    database: PathBuf,
+    store: Option<Store>,
+}
+
+impl Library {
+    fn open(&mut self) -> Result<&mut Store, String> {
+        match &mut self.store {
+            Some(store) => Ok(store),
+            slot => {
+                let store = Store::open(&self.database).map_err(|error| not_kept(&error))?;
+                Ok(slot.insert(store))
+            }
+        }
+    }
+}
+
+fn not_kept(error: &slop_media_organizer::library::Error) -> String {
+    format!("The library cannot keep what does not fit into the file: {error}")
 }

@@ -28,6 +28,7 @@ use slop_media_organizer::{
         self as index, Content, Entry, FileId, Files, LibraryId, ListState, LiveEvent, Presence,
         Root, RootId, Song, Texts,
     },
+    tags::Kept,
 };
 
 use super::{
@@ -59,7 +60,7 @@ pub(super) struct Live {
     /// The subfolders and entries that could not be listed.
     unlisted: Vec<(PathBuf, io::Error)>,
     /// The files to select once they are listed, and the one to focus.
-    keep: Kept,
+    keep: Selected,
     /// The listing, while it runs, and reads of edited files.
     runs: Vec<Run>,
     /// How many runs have read edited files again, and the last one to read each such file.
@@ -70,7 +71,7 @@ pub(super) struct Live {
 }
 
 /// Selected files and the focused one, by their paths in the folder.
-pub(super) type Kept = (Vec<PathBuf>, Option<PathBuf>);
+pub(super) type Selected = (Vec<PathBuf>, Option<PathBuf>);
 
 enum Stage {
     Looking,
@@ -114,7 +115,7 @@ impl Drop for Run {
 
 impl Live {
     /// A folder about to be listed, with the files to select once they are found.
-    fn new(serial: u64, folder: PathBuf, subfolders: bool, keep: Kept) -> Self {
+    fn new(serial: u64, folder: PathBuf, subfolders: bool, keep: Selected) -> Self {
         Self {
             serial,
             folder,
@@ -148,6 +149,7 @@ impl Live {
                 path,
                 stamp: None,
                 content: Content::Unread,
+                kept: Kept::default(),
                 presence: Presence::Found,
             })
         });
@@ -257,6 +259,7 @@ pub(super) fn unread_song(path: &Path) -> Song {
             path: path.file_name().unwrap_or_default().into(),
             stamp: None,
             content: Content::Unread,
+            kept: Kept::default(),
             presence: Presence::Found,
         }),
     }
@@ -325,9 +328,9 @@ impl Library {
             Some(live) if Some(&live.folder) == folder.as_ref() => match live.stage {
                 // Its files are not listed yet, so it still has those it was to select.
                 Stage::Looking => live.keep,
-                _ => self.kept(),
+                _ => self.selected(),
             },
-            _ => Kept::default(),
+            _ => Selected::default(),
         };
         let live = folder.map(|folder| {
             let top = self.paths.places.file_system.clone();
@@ -353,14 +356,14 @@ impl Library {
     }
 
     /// The selected files of the live list in view.
-    pub(super) fn kept(&self) -> Kept {
-        let kept = self.canvas.read_grid(|grid| {
+    pub(super) fn selected(&self) -> Selected {
+        let selected = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
             let path = |record| files.entry(record).path.clone();
             let selected = grid.selected_records().into_iter().map(path).collect();
             Some((selected, grid.cursor_record().map(path)))
         });
-        kept.unwrap_or_default()
+        selected.unwrap_or_default()
     }
 
     /// Collect what the threads of the live list report. Return whether any is still at work.
@@ -455,7 +458,7 @@ impl Library {
     }
 
     /// Show the files of the live list that the search finds, with those in `keep` selected.
-    pub(super) fn show_found(&self, (selected, cursor): Kept) {
+    pub(super) fn show_found(&self, (selected, cursor): Selected) {
         let (root, entries) = {
             let state = self.state.borrow();
             let Some(live) = &state.live else {
@@ -542,7 +545,7 @@ mod tests {
 
     #[test]
     fn a_late_read_does_not_replace_a_newer_one() {
-        let mut live = Live::new(1, "/music".into(), false, Kept::default());
+        let mut live = Live::new(1, "/music".into(), false, Selected::default());
         live.found(vec!["a.mp3".into(), "b.mp3".into()], Vec::new());
         let first = live.read_again([0].into_iter());
         let second = live.read_again([0].into_iter());

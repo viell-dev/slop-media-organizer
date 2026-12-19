@@ -20,7 +20,7 @@ use super::{
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     issues::Issue,
-    tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
+    tags::{self, Custom, Field, Fields, Items, KeptChanges, Metadata, TagKind},
 };
 
 /// The message of [`broken`].
@@ -571,7 +571,7 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     assert!(grid.edit(older, "2023-03"));
     assert_eq!(
         grid.invalid_reason(older),
-        Some("Use YYYY or YYYY-MM-DD for ID3v2.3")
+        Some("ID3v2.3 stores a date as YYYY or YYYY-MM-DD")
     );
     let free_text = CellId {
         record: RecordId(2),
@@ -625,7 +625,7 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
         "2004-13",
         Some("The month has to be from 01 to 12"),
     );
-    let partial = Some("Use YYYY or YYYY-MM-DD for ID3v2.3");
+    let partial = Some("ID3v2.3 stores a date as YYYY or YYYY-MM-DD");
     expect(1, "9", "2004-09", partial);
     expect(1, "", "2004", None);
     let day = Some("The month does not have this day");
@@ -686,11 +686,12 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     records.set(RecordId(0), Ok(metadata(Fields::new())));
     records.set(RecordId(1), Err(broken()));
     let mut grid = Grid::new(Box::new(records));
-    let saved = |grid: &mut Grid, result| {
-        grid.update_source(|records: &mut Records| records.saved(RecordId(0), result));
+    let failed_save = |grid: &mut Grid| {
+        let error = Err("disk full".to_owned());
+        grid.update_source(|records: &mut Records| records.saved(RecordId(0), None, error));
     };
     let unread = "Failed to read: b.flac: Cannot access the file: not found";
-    saved(&mut grid, Err("disk full".into()));
+    failed_save(&mut grid);
     // A file can have several issues at once.
     convert(&mut grid, "unmatched %artist%");
     let skipped = "Skipped: a.flac: File name did not match pattern";
@@ -698,9 +699,11 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     assert_eq!(reasons(&grid), [failed, skipped, unread]);
     assert!(grid.edit(first(Column::Tag(Field::Title)), "Music"));
     assert_eq!(reasons(&grid), [unread]);
-    saved(&mut grid, Err("disk full".into()));
+    failed_save(&mut grid);
     assert_eq!(reasons(&grid), [failed, unread]);
-    saved(&mut grid, Ok(metadata(Fields::new())));
+    let tags = Some(metadata(Fields::new()));
+    let kept = Ok(KeptChanges::new());
+    grid.update_source(|records: &mut Records| records.saved(RecordId(0), tags, kept));
     assert_eq!(reasons(&grid), [unread]);
 }
 

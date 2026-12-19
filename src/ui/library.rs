@@ -35,8 +35,9 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Change, Entry, Event, FileId, Files, ListState, Presence, Query, Refresh,
-        Root, RootId, Rules, Song, SortOrder, Step, Texts, choices, folders, unavailable_folders,
+        self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Presence, Query,
+        Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts, choices, folders,
+        unavailable_folders,
     },
     player::Output,
 };
@@ -305,6 +306,7 @@ enum Pending {
     /// A refresh, which may first add a folder.
     Refresh(Refresh),
     Remove,
+    Forget,
     /// Reading the files of a closed editor again.
     Reread,
 }
@@ -317,6 +319,7 @@ impl Pending {
             // folders are refreshed.
             Job::Add(..) => Self::Refresh(Refresh::default()),
             Job::Remove(_) => Self::Remove,
+            Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
         }
     }
@@ -838,37 +841,7 @@ impl Library {
 
     fn apply(&self, event: Event) {
         match event {
-            Event::Listed(listing) => {
-                let (changed, added) = {
-                    let mut state = self.state.borrow_mut();
-                    state.to_read += listing.to_read;
-                    if let Some(root) = state.root(listing.root).cloned() {
-                        let unlisted = listing.unlisted.iter();
-                        let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
-                        state.set_failures(root.id, &root.folder(&listing.folder), issues);
-                    }
-                    let mut changed = state.set_presence(&listing.changed);
-                    changed.extend(listing.moved.into_iter().filter_map(|(id, path)| {
-                        state.replace(id, |entry| {
-                            entry.root = listing.root;
-                            entry.path = path;
-                            entry.presence = Presence::Found;
-                        })
-                    }));
-                    let added: Vec<_> = listing.added.into_iter().map(Rc::new).collect();
-                    for entry in &added {
-                        let position = state.entries.len();
-                        state.positions.insert(entry.id, position);
-                        state.entries.push(Rc::clone(entry));
-                    }
-                    (changed, added)
-                };
-                let grew = !added.is_empty() || changed.iter().any(Change::moved);
-                self.update_rows(changed, added);
-                if grew {
-                    self.show_requested();
-                }
-            }
+            Event::Listed(listing) => self.apply_listing(listing),
             Event::Forgotten(files) => {
                 let files: HashSet<_> = files.into_iter().collect();
                 self.state
@@ -877,6 +850,22 @@ impl Library {
                 self.show_folders();
                 // Only a new list can be without files that the old one may have.
                 self.show_scope();
+            }
+            Event::Spared(files) => {
+                if let Some(library) = self.this.upgrade() {
+                    glib::spawn_future_local(library.forget_spared(files));
+                }
+            }
+            Event::Kept(files) => {
+                let changed = {
+                    let mut state = self.state.borrow_mut();
+                    state.values_changed = true;
+                    let files = files.into_iter();
+                    files
+                        .filter_map(|(id, kept)| state.replace(id, |entry| entry.kept = kept))
+                        .collect()
+                };
+                self.update_rows(changed, Vec::new());
             }
             Event::Absent(changed) => {
                 let changed = self.state.borrow_mut().set_presence(&changed);
@@ -930,6 +919,39 @@ impl Library {
                 self.update_rows(changed, Vec::new());
             }
             Event::Finished => {}
+        }
+    }
+
+    /// Take what a scan of a folder found.
+    fn apply_listing(&self, listing: Listing) {
+        let (changed, added) = {
+            let mut state = self.state.borrow_mut();
+            state.to_read += listing.to_read;
+            if let Some(root) = state.root(listing.root).cloned() {
+                let unlisted = listing.unlisted.iter();
+                let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
+                state.set_failures(root.id, &root.folder(&listing.folder), issues);
+            }
+            let mut changed = state.set_presence(&listing.changed);
+            changed.extend(listing.moved.into_iter().filter_map(|(id, path)| {
+                state.replace(id, |entry| {
+                    entry.root = listing.root;
+                    entry.path = path;
+                    entry.presence = Presence::Found;
+                })
+            }));
+            let added: Vec<_> = listing.added.into_iter().map(Rc::new).collect();
+            for entry in &added {
+                let position = state.entries.len();
+                state.positions.insert(entry.id, position);
+                state.entries.push(Rc::clone(entry));
+            }
+            (changed, added)
+        };
+        let grew = !added.is_empty() || changed.iter().any(Change::moved);
+        self.update_rows(changed, added);
+        if grew {
+            self.show_requested();
         }
     }
 
@@ -1276,27 +1298,58 @@ impl Library {
         Ok(settings)
     }
 
-    async fn remove_folder(self: Rc<Self>, root: RootId) {
-        let (path, files) = {
-            let state = self.state.borrow();
-            let files = state
-                .entries
-                .iter()
-                .filter(|entry| entry.root == root)
-                .count();
-            let Some(root) = state.root(root) else {
-                return;
-            };
-            (root.path.display().to_string(), files)
+    /// Ask whether to forget missing files for which only the library has some values.
+    async fn forget_spared(self: Rc<Self>, files: Vec<FileId>) {
+        let (these, them) = match files.len() {
+            1 => ("this file", "it"),
+            _ => ("these files", "them"),
         };
         let dialog = gtk::AlertDialog::builder()
             .modal(true)
-            .message("Remove this folder from the library?")
-            .detail(format!(
-                "The library forgets {} in {path}. The files stay on disk, and adding the folder \
-                 again lists them anew.",
-                count(files, "file", "files"),
+            .message(format!(
+                "Remove {} from the library?",
+                count(files.len(), "missing file", "missing files"),
             ))
+            .detail(format!(
+                "The library has values that did not fit into the tags of {these}. They are \
+                 nowhere else, and are lost if you remove {them}.",
+            ))
+            .buttons(["Keep", "Remove from Library"])
+            .cancel_button(0)
+            .default_button(0)
+            .build();
+        if dialog.choose_future(self.window.upgrade().as_ref()).await == Ok(1) {
+            self.send(Job::Forget(files));
+        }
+    }
+
+    async fn remove_folder(self: Rc<Self>, root: RootId) {
+        let (path, files, kept) = {
+            let state = self.state.borrow();
+            let files = state.entries.iter().filter(|entry| entry.root == root);
+            let custom = self.custom_tags.current();
+            let kept = files.clone().filter(|entry| entry.has_kept(&custom));
+            let (files, kept) = (files.count(), kept.count());
+            let Some(root) = state.root(root) else {
+                return;
+            };
+            (root.path.display().to_string(), files, kept)
+        };
+        let mut detail = format!(
+            "The library forgets {} in {path}. The files stay on disk, and adding the folder \
+             again lists them anew.",
+            count(files, "file", "files"),
+        );
+        if kept > 0 {
+            let files = count(kept, "file", "files");
+            let lost = format!("Only the library has some values of {files}. They are lost.");
+            detail.push_str("\n\n");
+            detail.push_str(&lost);
+        }
+        let dialog = gtk::AlertDialog::builder()
+            .modal(true)
+            .message("Remove this folder from the library?")
+            .detail(detail)
             .buttons(["Cancel", "Remove from Library"])
             .cancel_button(0)
             .default_button(0)
@@ -1392,7 +1445,7 @@ impl Library {
             };
             grid.selected_records()
                 .into_iter()
-                .map(|record| (files.entry(record).id, files.path(record)))
+                .map(|record| (files.entry(record).clone(), files.path(record)))
                 .collect()
         });
         let Some(window) = self.window.upgrade() else {
@@ -1405,9 +1458,16 @@ impl Library {
         self.state.borrow_mut().requested = None;
         let live = self.state.borrow().live.as_ref().map(|live| live.serial);
         let library = Rc::downgrade(self);
+        let edited = files.iter().map(|(entry, path)| editor::File {
+            path: path.clone(),
+            indexed: live.is_none().then(|| (entry.id, entry.kept.clone())),
+        });
+        let edited = edited.collect();
+        let files = files.into_iter().map(|(entry, path)| (entry.id, path));
+        let files = files.collect();
         let editor = editor::open_dialog(
             window.upcast_ref(),
-            files.iter().map(|(_, path)| path.clone()).collect(),
+            edited,
             self.paths.editor_columns.clone(),
             &self.custom_tags,
             &self.settings.borrow(),

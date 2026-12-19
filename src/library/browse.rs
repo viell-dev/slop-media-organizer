@@ -8,7 +8,7 @@ use std::{
     rc::Rc,
 };
 
-use super::{Content, Entry, Info, search::fold};
+use super::{Entry, search::fold};
 use crate::{
     natural::{self, Natural},
     tags::{Custom, Field},
@@ -247,11 +247,9 @@ impl SortOrder {
     /// What files are told apart by in a file, or `None` if its tags are not known. The names of
     /// fields that are looked at must have been learned.
     pub(super) fn facts<'a>(&'a self, entry: &'a Entry) -> Option<Facts<'a>> {
-        let Content::Readable(info) = &entry.content else {
-            return None;
-        };
+        entry.content.info()?;
         Some(Facts {
-            info,
+            entry,
             order: self,
             names: Vec::new(),
             year: OnceCell::new(),
@@ -261,7 +259,7 @@ impl SortOrder {
 
 /// What a file is told apart by, each found when it is first looked at.
 pub(super) struct Facts<'a> {
-    info: &'a Info,
+    entry: &'a Entry,
     order: &'a SortOrder,
     /// The values of fields, with the group each is listed under as a name.
     names: Vec<(Field, Vec<(&'a str, Initial)>)>,
@@ -272,7 +270,7 @@ impl<'a> Facts<'a> {
     fn names(&mut self, field: Field) -> &[(&'a str, Initial)] {
         let known = self.names.iter().position(|(known, _)| *known == field);
         let index = known.unwrap_or_else(|| {
-            let names = self.info.field(field, &self.order.custom).into_iter();
+            let names = self.entry.values(field, &self.order.custom).into_iter();
             let names = names.map(|name| (name, self.order.initial(field, name)));
             self.names.push((field, names.collect()));
             self.names.len() - 1
@@ -282,7 +280,7 @@ impl<'a> Facts<'a> {
 
     fn year(&self) -> Option<i32> {
         *self.year.get_or_init(|| {
-            let dates = |field| self.info.field(field, &self.order.custom).into_iter();
+            let dates = |field| self.entry.values(field, &self.order.custom).into_iter();
             let mut dates = dates(Field::ReleaseDate).chain(dates(Field::Date));
             dates.find_map(year)
         })

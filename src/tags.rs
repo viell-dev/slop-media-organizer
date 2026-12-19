@@ -19,18 +19,21 @@ mod custom;
 pub mod date;
 mod error;
 mod items;
+mod kept;
 pub mod save;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
 pub use error::Error;
 pub use items::Items;
 pub(crate) use items::Packer;
+pub use kept::{Kept, KeptChanges, KeptValue, Split, no_room, only_kept, split, why_kept};
 mod id3;
 mod id3v1;
 mod native;
 mod writing;
 use native::{Native, replaced};
 pub use native::{
-    Replaced, Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
+    Refusal, Replaced, Stored, TagKind, combined, conflict, field_values, fields, stored,
+    unrelated, written,
 };
 use writing::Other;
 pub use writing::{Mode, Writing};
