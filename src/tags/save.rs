@@ -18,8 +18,7 @@ use tempfile::NamedTempFile;
 
 use super::{
     Custom, Error, Field, Fields, Items, Metadata, Opened, Replaced, Stored, TagKind, Writing,
-    conflict,
-    native::{pair, writes},
+    native::{hides, pair, writes},
     open, replaced,
     writing::{Other, others},
 };
@@ -115,9 +114,9 @@ fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
 /// The keys of fields with other values than the one shown that the edits replace.
 fn hidden(data: &Metadata, edits: &Fields) -> Vec<(Field, Replaced)> {
     let differs = edits
-        .keys()
-        .filter(|field| conflict(data.tag, &data.items, **field, &data.custom));
-    let keys = differs.flat_map(|&field| {
+        .iter()
+        .filter(|(field, values)| hides(data.tag, &data.items, **field, values, &data.custom));
+    let keys = differs.flat_map(|(&field, _)| {
         let keys = replaced(data.tag, &data.items, edits, field, &data.custom);
         // A save refuses edits that the tag has no place for.
         let keys = keys.unwrap_or_default().into_iter();

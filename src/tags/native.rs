@@ -847,8 +847,8 @@ pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec
     keys.collect()
 }
 
-/// Whether an edit of a field would replace values that differ from each other. That only happens
-/// under keys the user chose. With the built-in ones, a key with another value keeps it.
+/// Whether a new value for a field would replace values that differ from each other. That only
+/// happens under keys the user chose. With the built-in ones, a key with another value keeps it.
 #[must_use]
 pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     if tag == TagKind::Vorbis
@@ -856,12 +856,27 @@ pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> b
     {
         return pair_conflict(items, field, pair, custom);
     }
-    if !tag.chosen(field, custom) {
-        return false;
-    }
+    tag.chosen(field, custom) && differ(tag, items, field, custom)
+}
+
+/// Whether a key of a field has another value than the one shown.
+fn differ(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     let shown = first_stored(tag, items, field, custom);
     let mut stored = by_key(tag, items, field, custom);
     stored.any(|(_, values)| !values.is_empty() && values != shown)
+}
+
+/// Whether an edit of a field to `values` replaces another value than the one shown. Clearing
+/// a field does that with its built-in keys too.
+pub(super) fn hides(
+    tag: TagKind,
+    items: &Items,
+    field: Field,
+    values: &[String],
+    custom: &Custom,
+) -> bool {
+    let cleared = values.is_empty() && pair(field).is_none();
+    conflict(tag, items, field, custom) || cleared && differ(tag, items, field, custom)
 }
 
 /// The same for a number or its total in Vorbis comments. An edit of either also replaces the
