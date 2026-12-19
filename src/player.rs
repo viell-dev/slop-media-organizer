@@ -48,6 +48,8 @@ pub enum Event {
     /// The file was played to its end.
     Ended,
     /// The file could not be played, or not to its end, for this reason.
+    Unplayable(String),
+    /// No file can be played at the moment, for this reason.
     Failed(String),
 }
 
@@ -254,10 +256,10 @@ impl Engine {
                 }
                 Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) => Event::Ended,
                 // Nothing else that is asked of libmpv answers with an error event.
-                Err(error) => Event::Failed(self.failure(&error)),
+                Err(error) => self.failure(&error),
                 Ok(_) => continue,
             };
-            let ended = matches!(news, Event::Ended | Event::Failed(_));
+            let ended = !matches!(news, Event::Length(_) | Event::Position(_));
             if self.started {
                 send(news);
                 self.started = !ended;
@@ -266,10 +268,13 @@ impl Engine {
     }
 
     /// Why the file could not be played. libmpv does not say why it could not open a file.
-    fn failure(&self, error: &Error) -> String {
-        match File::open(&self.file) {
-            Err(error) => access_reason(&error),
-            Ok(_) => reason(error),
+    fn failure(&self, error: &Error) -> Event {
+        match (File::open(&self.file), error) {
+            (Err(error), _) => Event::Unplayable(access_reason(&error)),
+            (Ok(_), Error::Raw(mpv_error::AoInitFailed)) => {
+                Event::Failed("no sound device could be opened".to_owned())
+            }
+            (Ok(_), error) => Event::Unplayable(reason(error)),
         }
     }
 }
@@ -281,7 +286,6 @@ fn reason(error: &Error) -> String {
             "it is not a recognized audio file".to_owned()
         }
         Error::Raw(mpv_error::NothingToPlay) => "it has no audio that can be played".to_owned(),
-        Error::Raw(mpv_error::AoInitFailed) => "no sound device could be opened".to_owned(),
         _ => format!("the player reported an error ({error})"),
     }
 }
@@ -336,7 +340,7 @@ mod tests {
     }
 
     fn over(event: &Event) -> bool {
-        matches!(event, Event::Ended | Event::Failed(_))
+        !matches!(event, Event::Length(_) | Event::Position(_))
     }
 
     fn fixture(name: &str) -> PathBuf {
@@ -433,7 +437,7 @@ mod tests {
         for (path, reason) in files.into_iter().chain(playlists) {
             let number = player.play(path.clone());
             let seen = wait(&events, number, over);
-            assert_eq!(seen, [Event::Failed(reason.to_owned())], "{path:?}");
+            assert_eq!(seen, [Event::Unplayable(reason.to_owned())], "{path:?}");
         }
         let number = player.play(fixture("tone.mp3"));
         assert_eq!(wait(&events, number, over).last(), Some(&Event::Ended));

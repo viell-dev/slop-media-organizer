@@ -9,6 +9,7 @@
 mod live;
 mod navigation;
 mod player;
+mod playlist;
 mod refresh;
 mod search;
 mod worker;
@@ -32,7 +33,7 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId,
+        self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId, Song,
         SortOrder, Texts, choices, folders, unavailable_folders,
     },
     player::Output,
@@ -43,6 +44,7 @@ use self::{
     live::Live,
     navigation::{Navigation, Shown, Target},
     player::PlayerBar,
+    playlist::PlaylistPanel,
     worker::{Job, Message},
 };
 use super::{
@@ -70,6 +72,10 @@ pub(super) struct Paths {
     pub(super) editor_columns: PathBuf,
     /// Settings of the player.
     pub(super) player: PathBuf,
+    /// The songs of the playlist.
+    pub(super) playlist: PathBuf,
+    /// Column settings of the playlist.
+    pub(super) playlist_columns: PathBuf,
     pub(super) output: Output,
     /// What **This PC** lists.
     pub(super) places: Places,
@@ -84,6 +90,8 @@ impl Paths {
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
             player: config.join("player.ini"),
+            playlist: glib::user_data_dir().join("slop-media-organizer/playlist.m3u8"),
+            playlist_columns: config.join("playlist-columns.ini"),
             output: Output::Default,
             places: Places::system(),
         }
@@ -134,7 +142,13 @@ fn build(
         ("win.refresh", &["F5", "<Control>r"]),
         ("win.edit-tags", &["<Control>e"]),
         ("win.find", &["<Control>f"]),
+        (
+            "win.add-to-playlist",
+            &["<Control>Return", "<Control>KP_Enter"],
+        ),
         ("win.play-pause", &["<Control>p"]),
+        ("win.previous", &["<Control>b"]),
+        ("win.next", &["<Control>n"]),
         ("batch.save", &["<Control>s"]),
     ] {
         app.set_accels_for_action(action, keys);
@@ -353,7 +367,11 @@ impl Library {
                 .build(),
             issues: IssuesButton::new(),
             report: gtk::Label::builder().xalign(0.0).build(),
-            player: PlayerBar::new(paths.player.clone(), paths.output),
+            player: PlayerBar::new(
+                paths.player.clone(),
+                paths.output,
+                PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
+            ),
             paths: paths.clone(),
             custom_tags,
             messages,
@@ -439,15 +457,26 @@ impl Library {
         files.append(&body);
         files.append(&self.canvas.column_status());
         files.append(&bar);
-        files.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        files.append(&self.player.widget);
+        let lists = gtk::Paned::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .start_child(&files)
+            .end_child(&self.player.playlist.widget)
+            .resize_end_child(false)
+            .shrink_start_child(false)
+            .shrink_end_child(false)
+            .vexpand(true)
+            .build();
+        let right = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        right.append(&lists);
+        right.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        right.append(&self.player.widget);
         self.canvas.connect_map(|canvas| {
             canvas.grab_focus();
         });
         gtk::Paned::builder()
             .orientation(gtk::Orientation::Horizontal)
             .start_child(&self.navigation.widget)
-            .end_child(&files)
+            .end_child(&right)
             .resize_start_child(false)
             .shrink_start_child(false)
             .position(240)
@@ -479,8 +508,19 @@ impl Library {
                 Some(&format!("Edit Tags of {files}…")),
                 Some("win.edit-tags"),
             );
+            menu.append(
+                Some(&format!("Add {files} to Playlist")),
+                Some("win.add-to-playlist"),
+            );
             menu.append(Some("Select All"), Some("grid.select-all"));
             menu.upcast()
+        });
+        // Whether there is a previous and a next song depends on the playlist.
+        let weak = self.this.clone();
+        self.player.playlist.canvas.connect_grid_changed(move || {
+            if let Some(library) = weak.upgrade() {
+                library.update_actions();
+            }
         });
     }
 
@@ -516,7 +556,10 @@ impl Library {
         add("find", |library| {
             library.search.grab_focus();
         });
+        add("add-to-playlist", |library| library.add_to_playlist());
         add("play-pause", |library| library.player.toggle());
+        add("previous", |library| library.player.previous());
+        add("next", |library| library.player.next());
         // These are given the path of a folder, so that a menu command acts on the row it was
         // opened for.
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
@@ -567,6 +610,7 @@ impl Library {
             .iter()
             .any(|(kind, _)| *kind == Pending::Remove);
         let refreshable = idle && !state.roots.is_empty();
+        let [playable, previous, next] = self.player.offers();
         for (name, enabled) in [
             ("add-folder", idle),
             ("refresh", if place { free } else { refreshable }),
@@ -576,7 +620,14 @@ impl Library {
             ("add-to-library", idle),
             ("remove-folder", idle && root && !remove_queued),
             ("remove-from-library", idle && !remove_queued),
-            ("play-pause", self.player.has_song()),
+            // Before the stored playlist is there, songs would end up in front of it.
+            (
+                "add-to-playlist",
+                selected && (state.ready || state.unavailable),
+            ),
+            ("play-pause", playable),
+            ("previous", previous),
+            ("next", next),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -677,6 +728,7 @@ impl Library {
                     state.index_positions();
                     state.values_changed = true;
                 }
+                self.restore_playlist();
                 self.show_folders();
                 self.show_scope();
                 let deferred = self.state.borrow_mut().deferred.take();
@@ -693,6 +745,7 @@ impl Library {
                     state.unavailable = true;
                 }
                 self.index_failed("The library index could not be opened", &error);
+                self.restore_playlist();
                 self.update_summary();
             }
             Message::Event(event) => self.apply(event),
@@ -844,8 +897,14 @@ impl Library {
             return;
         }
         for Change { new, .. } in &changed {
-            if let Some(root) = self.state.borrow().root(new.root) {
-                self.player.follow(root, new);
+            let folder = self
+                .state
+                .borrow()
+                .root(new.root)
+                .map(|root| root.path.as_path().into());
+            if let Some(folder) = folder {
+                let entry = Rc::clone(new);
+                self.player.follow(&Song { folder, entry });
             }
         }
         let found = |entry: &Entry| entry.presence == Presence::Found;
@@ -1189,10 +1248,59 @@ impl Library {
     fn play(&self, record: RecordId) {
         self.canvas.read_grid(|grid| {
             if let Some(files) = grid.source::<Files>() {
-                self.player.play(files.path(record), files.entry(record));
+                self.player.play(&files.song(record));
             }
         });
         self.update_actions();
+    }
+
+    /// Take up the playlist of the last time, with what the index knows of its files. Others, such
+    /// as those from **This PC**, are read in the background.
+    fn restore_playlist(&self) {
+        // The custom tags have their columns by now, as in the file list.
+        let columns = self.paths.playlist_columns.clone();
+        let canvas = &self.player.playlist.canvas;
+        canvas.configure_column_settings(columns);
+        let mut unknown = Vec::new();
+        self.player.playlist.restore(|files| {
+            let state = self.state.borrow();
+            let indexed = state.indexed(files.iter()).into_iter();
+            let indexed: HashMap<_, _> = indexed.map(|(id, path)| (path, id)).collect();
+            let songs = files.into_iter().map(|path| {
+                let entry = indexed.get(&path).and_then(|id| {
+                    let entry = &state.entries[*state.positions.get(id)?];
+                    Some((entry, state.root(entry.root)?.path.as_path()))
+                });
+                if let Some((entry, folder)) = entry {
+                    let (folder, entry) = (folder.into(), Rc::clone(entry));
+                    return Song { folder, entry };
+                }
+                let song = live::unread_song(&path);
+                unknown.push(song.clone());
+                song
+            });
+            songs.collect()
+        });
+        live::read_songs(unknown, Rc::downgrade(&self.player));
+    }
+
+    /// Add the selected files to the playlist in the order they are listed.
+    fn add_to_playlist(&self) {
+        let songs = self.canvas.read_grid(|grid| {
+            let files = grid.source::<Files>();
+            let selected = grid.selected_records().into_iter();
+            files.map(|files| selected.map(|record| files.song(record)).collect())
+        });
+        if !self.player.playlist.add(songs.unwrap_or_default())
+            && let Some(window) = self.window.upgrade()
+        {
+            gtk::AlertDialog::builder()
+                .modal(true)
+                .message("The playlist is full")
+                .detail(format!("It can have {MAX_ROWS} songs. Nothing was added."))
+                .build()
+                .show(Some(&window));
+        }
     }
 
     fn edit_selection(self: &Rc<Self>) {
