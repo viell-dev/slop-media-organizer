@@ -169,10 +169,23 @@ impl Playlist {
         self.records.contains_key(path)
     }
 
-    /// Take the new state of a file wherever the playlist has it.
-    pub fn update(&mut self, song: &Song) {
-        for record in self.records.get(&song.path()).into_iter().flatten() {
+    /// Take the new state of the file that was at `path` wherever the playlist has it. It can be
+    /// at another path now.
+    pub fn update(&mut self, path: &Path, song: &Song) {
+        let Some(records) = self.records.get(path) else {
+            return;
+        };
+        for record in records {
             self.songs[record.0 as usize] = song.clone();
+        }
+        let now = song.path();
+        if now != path
+            && let Some(records) = self.records.remove(path)
+        {
+            // It may not have been found in its old place.
+            self.failures.retain(|record, _| !records.contains(record));
+            self.records.entry(now).or_default().extend(records);
+            self.revision += 1;
         }
     }
 
@@ -941,7 +954,7 @@ mod tests {
             [Column::Duration, Column::Folder].map(|column| columns.field(column).unwrap());
         let update = |grid: &mut Grid, song: &Song| {
             grid.update_source(|playlist: &mut Playlist| {
-                playlist.update(song);
+                playlist.update(&song.path(), song);
                 playlist.contains(&song.path())
             })
         };
@@ -956,6 +969,36 @@ mod tests {
             Path::new("/music/Album/b")
         );
         assert_eq!(playlist.text(RecordId(1), folder), "music/Album");
+    }
+
+    #[test]
+    fn a_moved_file_stays_in_the_playlist() {
+        let mut playlist = Playlist::new(Custom::default());
+        playlist.add(["a", "b", "a", "c"].map(|name| song(name, None)));
+        playlist.start(RecordId(0));
+        playlist.fail("not found".to_owned());
+        playlist.start(RecordId(1));
+        let revision = playlist.revision();
+        let names = |playlist: &Playlist| {
+            let records = (0..4).map(RecordId);
+            let names = records.map(|record| playlist.text(record, FieldId(0)).into_owned());
+            names.collect::<String>()
+        };
+        let a = song("a", None).path();
+        playlist.update(&a, &song("d", None));
+        assert_eq!(names(&playlist), "dbdc");
+        assert_eq!(playlist.mark(RecordId(0)), None, "it may be playable now");
+        assert_eq!(playlist.current(), Some(RecordId(1)));
+        assert_ne!(playlist.revision(), revision, "it has to be stored");
+        // Later news about the new path reaches the song, and that about the old one does not.
+        playlist.update(&a, &song("e", None));
+        assert_eq!(names(&playlist), "dbdc");
+        // It may have moved to the place of another song that was gone.
+        let d = song("d", None).path();
+        playlist.update(&d, &song("c", None));
+        let c = song("c", None).path();
+        playlist.update(&c, &song("f", None));
+        assert_eq!(names(&playlist), "fbff");
     }
 
     /// A playlist with this many songs, shuffled.

@@ -839,7 +839,6 @@ impl Library {
     fn apply(&self, event: Event) {
         match event {
             Event::Listed(listing) => {
-                let removed: HashSet<_> = listing.removed.into_iter().collect();
                 let (changed, added) = {
                     let mut state = self.state.borrow_mut();
                     state.to_read += listing.to_read;
@@ -848,10 +847,14 @@ impl Library {
                         let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
                         state.set_failures(root.id, &root.folder(&listing.folder), issues);
                     }
-                    if !removed.is_empty() {
-                        state.forget(|entry| removed.contains(&entry.id));
-                    }
-                    let changed = state.set_presence(&listing.changed);
+                    let mut changed = state.set_presence(&listing.changed);
+                    changed.extend(listing.moved.into_iter().filter_map(|(id, path)| {
+                        state.replace(id, |entry| {
+                            entry.root = listing.root;
+                            entry.path = path;
+                            entry.presence = Presence::Found;
+                        })
+                    }));
                     let added: Vec<_> = listing.added.into_iter().map(Rc::new).collect();
                     for entry in &added {
                         let position = state.entries.len();
@@ -860,17 +863,20 @@ impl Library {
                     }
                     (changed, added)
                 };
-                let (grew, shrank) = (!added.is_empty(), !removed.is_empty());
-                if shrank {
-                    self.show_folders();
-                    // Only a new list can be without files that the old one may have.
-                    self.show_scope();
-                } else {
-                    self.update_rows(changed, added);
-                }
+                let grew = !added.is_empty() || changed.iter().any(Change::moved);
+                self.update_rows(changed, added);
                 if grew {
                     self.show_requested();
                 }
+            }
+            Event::Forgotten(files) => {
+                let files: HashSet<_> = files.into_iter().collect();
+                self.state
+                    .borrow_mut()
+                    .forget(|entry| files.contains(&entry.id));
+                self.show_folders();
+                // Only a new list can be without files that the old one may have.
+                self.show_scope();
             }
             Event::Absent(changed) => {
                 let changed = self.state.borrow_mut().set_presence(&changed);
@@ -933,20 +939,21 @@ impl Library {
         if changed.is_empty() && added.is_empty() {
             return;
         }
-        for Change { new, .. } in &changed {
-            let folder = self
-                .state
-                .borrow()
-                .root(new.root)
-                .map(|root| root.path.as_path().into());
-            if let Some(folder) = folder {
-                let entry = Rc::clone(new);
-                self.player.follow(&Song { folder, entry });
+        for Change { old, new } in &changed {
+            let song = |entry: &Rc<Entry>| {
+                let state = self.state.borrow();
+                let folder = state.root(entry.root)?.path.as_path().into();
+                let entry = Rc::clone(entry);
+                Some(Song { folder, entry })
+            };
+            if let (Some(old), Some(new)) = (song(old), song(new)) {
+                self.player.follow_from(&old.path(), &new);
             }
         }
         let found = |entry: &Entry| entry.presence == Presence::Found;
         let mut presences = changed.iter();
-        let moved = presences.any(|change| found(&change.old) != found(&change.new));
+        let moved =
+            presences.any(|change| found(&change.old) != found(&change.new) || change.moved());
         if !added.is_empty() || moved {
             let reselected = self.show_folders();
             let unavailable = matches!(
@@ -1422,7 +1429,7 @@ impl Library {
         if let Some(serial) = live {
             self.reread_live(serial, files);
         } else if !files.is_empty() {
-            self.send(Job::Reread(files));
+            self.send(Job::Reread(files.into_iter().map(|(id, _)| id).collect()));
         }
         self.update_actions();
         self.canvas.grab_focus();

@@ -27,6 +27,7 @@ mod browse;
 mod definitions;
 mod list;
 mod live;
+mod moves;
 mod search;
 
 /// The library every index starts with.
@@ -935,10 +936,21 @@ fn refresh_as(store: &mut Store, what: &Refresh) -> Vec<Event> {
     events
 }
 
+/// The files that a refresh has forgotten.
+fn forgotten(events: &[Event]) -> &[FileId] {
+    let mut forgotten = events.iter().filter_map(|event| match event {
+        Event::Forgotten(files) => Some(files),
+        _ => None,
+    });
+    forgotten.next().map_or(&[], Vec::as_slice)
+}
+
 fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
     let [Event::Listed(listing), batches @ .., Event::Finished] = events else {
         panic!("expected listing, reads and completion, got {events:?}");
     };
+    let forgotten = usize::from(matches!(batches.last(), Some(Event::Forgotten(_))));
+    let batches = &batches[..batches.len() - forgotten];
     assert_eq!(listing.root, root);
     assert_eq!(listing.to_read, to_read);
     assert_eq!(
@@ -1086,7 +1098,7 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     if unreadable {
         let events = refresh_as(&mut store, &removing);
         let listing = assert_listing(&events, root.id, 0);
-        assert!(listing.changed.is_empty() && listing.removed.is_empty());
+        assert!(listing.changed.is_empty() && forgotten(&events).is_empty());
         assert_eq!(store.entries().unwrap(), missing);
     }
     fs::set_permissions(&album, permissions.clone()).unwrap();
@@ -1108,7 +1120,7 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
         assert_eq!(path, Path::new("album"));
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
         assert_eq!(listing.changed, [(id, Presence::Unreachable)]);
-        assert_eq!(listing.removed, []);
+        assert_eq!(forgotten(&events), []);
         assert_eq!(
             store.entries().unwrap(),
             marked([Presence::Unreachable, Presence::Found])
@@ -1149,8 +1161,12 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     fs::remove_file(&path).unwrap();
     let events = refresh_as(&mut store, &removing);
     let listing = assert_listing(&events, root.id, 0);
-    assert_eq!(listing.changed, [(kept, Presence::Found)]);
-    assert_eq!(listing.removed, [id]);
+    let changed = [(id, Presence::Missing), (kept, Presence::Found)];
+    assert_eq!(
+        listing.changed,
+        if unreadable { &changed[..] } else { &changed }
+    );
+    assert_eq!(forgotten(&events), [id]);
     assert_eq!(store.entries().unwrap(), &entries[1..]);
 }
 
@@ -1198,7 +1214,7 @@ fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
     let listing = assert_listing(&events, root.id, 1);
     assert_eq!(listing.folder, Path::new("a"));
     assert_eq!(listing.added[0].path, Path::new("a/deep/5.flac"));
-    assert_eq!((listing.removed.len(), listing.changed.len()), (1, 0));
+    assert_eq!((forgotten(&events).len(), listing.changed.len()), (1, 1));
     assert_eq!(
         names(&store),
         ["a/1.flac", "a/deep/5.flac", "ab/3.flac", "4.flac"]
@@ -1207,7 +1223,8 @@ fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
     // A folder that was deleted has no files left.
     fs::remove_dir_all(music.join("a/deep")).unwrap();
     let events = refresh_as(&mut store, &part(&root, "a/deep"));
-    assert_eq!(assert_listing(&events, root.id, 0).removed.len(), 1);
+    assert_listing(&events, root.id, 0);
+    assert_eq!(forgotten(&events).len(), 1);
     assert_eq!(names(&store), ["a/1.flac", "ab/3.flac", "4.flac"]);
 
     let mut forced = part(&root, "a");
@@ -1222,7 +1239,8 @@ fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
         .push((elsewhere.id, PathBuf::new()));
     store.remove_root(root.id).unwrap();
     let events = refresh_as(&mut store, &both);
-    assert_eq!(assert_listing(&events, elsewhere.id, 1).removed.len(), 1);
+    assert_listing(&events, elsewhere.id, 1);
+    assert_eq!(forgotten(&events).len(), 1);
     assert_eq!(names(&store), ["7.flac"]);
 }
 
@@ -1393,7 +1411,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     let mut events = Vec::new();
     reread(
         &mut store,
-        vec![(id("kept.flac"), kept.clone()), (id("gone.flac"), gone)],
+        &[id("kept.flac"), id("gone.flac")],
         threads(),
         &AtomicBool::new(false),
         |event| {
@@ -1440,7 +1458,7 @@ fn reread_marks_files_of_a_library_folder_that_is_gone_as_unreachable() {
     let mut events = Vec::new();
     reread(
         &mut store,
-        vec![(before[0].id, file)],
+        &[before[0].id],
         threads(),
         &AtomicBool::new(false),
         |event| {

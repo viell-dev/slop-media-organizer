@@ -28,7 +28,7 @@ pub(super) enum Job {
     /// Forget a library folder and its files.
     Remove(RootId),
     /// Read files again after the editor may have saved them.
-    Reread(Vec<(FileId, PathBuf)>),
+    Reread(Vec<FileId>),
 }
 
 /// News from the index thread.
@@ -109,7 +109,7 @@ fn run(path: &Path, jobs: &Receiver<(Job, Arc<AtomicBool>)>, out: &Sender<Messag
             Job::Remove(root) => store
                 .remove_root(root)
                 .map(|()| drop(out.send(Message::Removed(root)))),
-            Job::Reread(files) => library::reread(&mut store, files, LOADER_THREADS, &stop, send),
+            Job::Reread(files) => library::reread(&mut store, &files, LOADER_THREADS, &stop, send),
         };
         if let Err(error) = result {
             let error = error.to_string();

@@ -17,6 +17,14 @@ pub struct Change {
     pub new: Rc<Entry>,
 }
 
+impl Change {
+    /// Whether the file is at another path now.
+    #[must_use]
+    pub fn moved(&self) -> bool {
+        (self.old.root, &self.old.path) != (self.new.root, &self.new.path)
+    }
+}
+
 /// Whether something holds for a file.
 pub type Test<'a, File> = Box<dyn FnMut(&File) -> bool + 'a>;
 
