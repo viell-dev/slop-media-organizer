@@ -28,6 +28,9 @@ use crate::{
 
 const VERSION: i64 = 3;
 
+/// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
+const MANY_FREE: i64 = 1024;
+
 /// The tables of version 1 with the `tag` column of version 2. Later versions change them
 /// through the statements below, which a new index runs too, so that new and upgraded indexes
 /// have one schema.
@@ -367,6 +370,31 @@ impl Store {
         self.conn
             .execute("DELETE FROM roots WHERE id = ?1", [id.0])?;
         Ok(())
+    }
+
+    /// Give the space of what the index has forgotten back to the drive, if that is a quarter of
+    /// its size or more. Otherwise the index uses this space again as it grows. Returns whether
+    /// it did.
+    ///
+    /// This writes the whole index anew. Other connections can read meanwhile, but have to wait
+    /// to write.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot write the index, which then stays as it was.
+    pub fn compact(&self) -> Result<bool> {
+        let pages = |count| {
+            self.conn
+                .pragma_query_value(None, count, |row| row.get::<_, i64>(0))
+        };
+        let free = pages("freelist_count")?;
+        if free < MANY_FREE || free < pages("page_count")? / 4 {
+            return Ok(false);
+        }
+        self.conn.execute_batch("VACUUM")?;
+        // The new index is in the write-ahead log until then.
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(true)
     }
 
     /// The definitions of tags: the custom tags and the native keys chosen for any tag.
