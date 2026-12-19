@@ -48,6 +48,7 @@ struct Row {
     field: FieldId,
     entry: gtk::Entry,
     edit: Rc<Edit>,
+    commit: Box<dyn Fn(&gtk::Entry)>,
 }
 
 impl Row {
@@ -97,17 +98,27 @@ impl Row {
                     edit.clear.set(false);
                     *edit.baseline.borrow_mut() = Some(text.to_string());
                     entry.set_placeholder_text(None);
-                    canvas
-                        .imp()
-                        .run_bulk(|grid| grid.apply_form_field(field, &text));
+                    canvas.imp().apply_form_field(field, &text);
                 }
             }
         };
-        entry.connect_activate(commit.clone());
+        entry.connect_activate({
+            let canvas = canvas.downgrade();
+            let commit = commit.clone();
+            move |entry| {
+                commit(entry);
+                // Enter gives no other command that a refusal could stop.
+                if let Some(canvas) = canvas.upgrade() {
+                    canvas.imp().note_refusal(true);
+                }
+            }
+        });
         let focus = gtk::EventControllerFocus::new();
         focus.connect_leave(glib::clone!(
             #[weak]
             entry,
+            #[strong]
+            commit,
             move |_| commit(&entry)
         ));
         entry.add_controller(focus);
@@ -137,7 +148,12 @@ impl Row {
         });
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         entry.add_controller(keys);
-        Self { field, entry, edit }
+        Self {
+            field,
+            entry,
+            edit,
+            commit: Box::new(commit),
+        }
     }
 }
 
@@ -282,7 +298,7 @@ fn bind_commit(canvas: &Canvas, rows: &Rc<RefCell<Vec<Row>>>) {
             if let Some(rows) = rows.upgrade() {
                 for row in rows.borrow().iter() {
                     if row.edit.changed(&row.entry) {
-                        row.entry.emit_activate();
+                        (row.commit)(&row.entry);
                     }
                 }
             }

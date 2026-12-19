@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::folder::names;
-use slop_media_organizer::grid::{Grid, LetterCase};
+use slop_media_organizer::grid::{FieldId, Grid, LetterCase};
 
 use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU};
 
@@ -140,8 +140,7 @@ pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
         class.install_action(&action, None, |canvas, _, _| {
             let imp = canvas.imp();
             // Row grids disable cell commands. Check again in case an activation slips through.
-            if available(command.name, imp.selects_rows()) {
-                imp.finish_edit(true);
+            if available(command.name, imp.selects_rows()) && imp.finish_edit(true) {
                 (command.run)(imp);
             }
         });
@@ -176,13 +175,21 @@ impl Canvas {
         self.report_bulk(|grid| Ok(changed(apply(grid))));
     }
 
-    fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
+    /// Commit text of the tag form to the selected files.
+    pub(in crate::ui) fn apply_form_field(&self, field: FieldId, text: &str) {
+        let accepted = self.report_bulk(|grid| Ok(changed(grid.apply_form_field(field, text))));
+        self.note_refusal(accepted);
+    }
+
+    /// Returns whether nothing was refused.
+    fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) -> bool {
         let (result, refusal) = self.grid_mut().refusals(apply);
         let message = result.unwrap_or_else(|error| error);
         self.report(match refusal {
             Some(reason) => format!("{message}. {reason}"),
             None => message,
         });
+        refusal.is_none()
     }
 
     fn undo(&self) {

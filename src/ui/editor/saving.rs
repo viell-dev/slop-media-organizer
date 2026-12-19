@@ -213,7 +213,9 @@ impl Editor {
             self.status.set_text("Wait for the files to finish loading");
             return;
         }
-        self.canvas.commit_edit();
+        if !self.canvas.commit_edit() {
+            return;
+        }
         let Some(content) = window.child() else {
             return;
         };
