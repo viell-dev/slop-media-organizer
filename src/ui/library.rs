@@ -8,6 +8,7 @@
 
 mod live;
 mod navigation;
+mod player;
 mod refresh;
 mod search;
 mod worker;
@@ -28,18 +29,20 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    grid::Grid,
+    grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
         self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId,
         SortOrder, Texts, choices, folders, unavailable_folders,
     },
+    player::Output,
 };
 
 pub(super) use self::navigation::Places;
 use self::{
     live::Live,
     navigation::{Navigation, Shown, Target},
+    player::PlayerBar,
     worker::{Job, Message},
 };
 use super::{
@@ -56,7 +59,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// How often at most the navigation tree takes new field values while files are being read.
 const VALUES_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Where the library keeps its data and settings.
+/// Where the library keeps its data and settings, and where the sound goes.
 #[derive(Clone, Debug)]
 pub(super) struct Paths {
     /// The index database.
@@ -65,6 +68,9 @@ pub(super) struct Paths {
     pub(super) columns: PathBuf,
     /// Column settings of the tag editor.
     pub(super) editor_columns: PathBuf,
+    /// Settings of the player.
+    pub(super) player: PathBuf,
+    pub(super) output: Output,
     /// What **This PC** lists.
     pub(super) places: Places,
 }
@@ -77,6 +83,8 @@ impl Paths {
             database: glib::user_data_dir().join("slop-media-organizer/library.sqlite3"),
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
+            player: config.join("player.ini"),
+            output: Output::Default,
             places: Places::system(),
         }
     }
@@ -126,6 +134,7 @@ fn build(
         ("win.refresh", &["F5", "<Control>r"]),
         ("win.edit-tags", &["<Control>e"]),
         ("win.find", &["<Control>f"]),
+        ("win.play-pause", &["<Control>p"]),
         ("batch.save", &["<Control>s"]),
     ] {
         app.set_accels_for_action(action, keys);
@@ -169,26 +178,7 @@ fn build(
     library
         .navigation
         .set_menu(move |target| Some(weak.upgrade()?.state.borrow().menu(target)?.upcast()));
-    let weak = Rc::downgrade(&library);
-    library.canvas.connect_grid_changed(move || {
-        if let Some(library) = weak.upgrade() {
-            library.update_summary();
-        }
-    });
-    let weak = Rc::downgrade(&library);
-    library.canvas.set_row_menu(move || {
-        let selected = weak
-            .upgrade()
-            .map_or(0, |library| library.canvas.read_grid(Grid::selected_count));
-        let menu = gio::Menu::new();
-        let files = count(selected, "File", "Files");
-        menu.append(
-            Some(&format!("Edit Tags of {files}…")),
-            Some("win.edit-tags"),
-        );
-        menu.append(Some("Select All"), Some("grid.select-all"));
-        menu.upcast()
-    });
+    library.connect_list();
     window.connect_close_request({
         let library = Rc::clone(&library);
         move |_| {
@@ -226,6 +216,7 @@ struct Library {
     status: gtk::Label,
     issues: IssuesButton,
     report: gtk::Label,
+    player: Rc<PlayerBar>,
     paths: Paths,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
@@ -362,6 +353,7 @@ impl Library {
                 .build(),
             issues: IssuesButton::new(),
             report: gtk::Label::builder().xalign(0.0).build(),
+            player: PlayerBar::new(paths.player.clone(), paths.output),
             paths: paths.clone(),
             custom_tags,
             messages,
@@ -447,6 +439,8 @@ impl Library {
         files.append(&body);
         files.append(&self.canvas.column_status());
         files.append(&bar);
+        files.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        files.append(&self.player.widget);
         self.canvas.connect_map(|canvas| {
             canvas.grab_focus();
         });
@@ -458,6 +452,36 @@ impl Library {
             .shrink_start_child(false)
             .position(240)
             .build()
+    }
+
+    /// Follow the file list, and say what its rows do.
+    fn connect_list(&self) {
+        let weak = self.this.clone();
+        self.canvas.connect_grid_changed(move || {
+            if let Some(library) = weak.upgrade() {
+                library.update_summary();
+            }
+        });
+        let weak = self.this.clone();
+        self.canvas.connect_row_activated(move |record| {
+            if let Some(library) = weak.upgrade() {
+                library.play(record);
+            }
+        });
+        let weak = self.this.clone();
+        self.canvas.set_row_menu(move || {
+            let selected = weak
+                .upgrade()
+                .map_or(0, |library| library.canvas.read_grid(Grid::selected_count));
+            let menu = gio::Menu::new();
+            let files = count(selected, "File", "Files");
+            menu.append(
+                Some(&format!("Edit Tags of {files}…")),
+                Some("win.edit-tags"),
+            );
+            menu.append(Some("Select All"), Some("grid.select-all"));
+            menu.upcast()
+        });
     }
 
     fn install_actions(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
@@ -492,6 +516,7 @@ impl Library {
         add("find", |library| {
             library.search.grab_focus();
         });
+        add("play-pause", |library| library.player.toggle());
         // These are given the path of a folder, so that a menu command acts on the row it was
         // opened for.
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
@@ -551,6 +576,7 @@ impl Library {
             ("add-to-library", idle),
             ("remove-folder", idle && root && !remove_queued),
             ("remove-from-library", idle && !remove_queued),
+            ("play-pause", self.player.has_song()),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);
@@ -816,6 +842,11 @@ impl Library {
     fn update_rows(&self, changed: Vec<Change>, added: Vec<Rc<Entry>>) {
         if changed.is_empty() && added.is_empty() {
             return;
+        }
+        for Change { new, .. } in &changed {
+            if let Some(root) = self.state.borrow().root(new.root) {
+                self.player.follow(root, new);
+            }
         }
         let found = |entry: &Entry| entry.presence == Presence::Found;
         let mut presences = changed.iter();
@@ -1154,6 +1185,16 @@ impl Library {
         self.update_actions();
     }
 
+    /// Play the file of a row.
+    fn play(&self, record: RecordId) {
+        self.canvas.read_grid(|grid| {
+            if let Some(files) = grid.source::<Files>() {
+                self.player.play(files.path(record), files.entry(record));
+            }
+        });
+        self.update_actions();
+    }
+
     fn edit_selection(self: &Rc<Self>) {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let Some(files) = grid.source::<Files>() else {
@@ -1364,6 +1405,7 @@ impl Library {
             poll.remove();
         }
         drop(state);
+        self.player.close();
         self.canvas.flush_column_settings();
     }
 }

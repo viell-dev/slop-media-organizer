@@ -19,15 +19,24 @@ use crate::ui::{
 mod browse;
 mod custom;
 mod long_list;
+mod play;
 mod search;
 mod this_pc;
 
-/// Places for **This PC** inside a test's own folder, so that no test lists a real one.
-fn places(dir: &Path) -> Places {
-    Places {
-        home: dir.join("home"),
-        file_system: dir.join("root"),
-        drives: Some(Vec::new()),
+/// Data, settings and the places of **This PC** inside a test's own folder, so that no test lists
+/// a real one, and no sound.
+fn paths(dir: &Path) -> Paths {
+    Paths {
+        database: dir.join("data/library.sqlite3"),
+        columns: dir.join("config/library-columns.ini"),
+        editor_columns: dir.join("config/columns.ini"),
+        player: dir.join("config/player.ini"),
+        output: Output::Silent,
+        places: Places {
+            home: dir.join("home"),
+            file_system: dir.join("root"),
+            drives: Some(Vec::new()),
+        },
     }
 }
 
@@ -60,12 +69,7 @@ pub(in crate::ui) fn round_trip() {
         .unwrap();
     }
     fs::write(music.join("broken.mp3"), b"not audio").unwrap();
-    let paths = Paths {
-        database: dir.path().join("data/library.sqlite3"),
-        columns: dir.path().join("config/library-columns.ini"),
-        editor_columns: dir.path().join("config/columns.ini"),
-        places: places(dir.path()),
-    };
+    let paths = paths(dir.path());
     let app = gtk::Application::builder()
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
@@ -131,6 +135,7 @@ pub(in crate::ui) fn round_trip() {
     search::round_trip(&app);
     browse::round_trip(&app);
     this_pc::round_trip(&app);
+    play::round_trip(&app);
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file
@@ -772,11 +777,11 @@ fn issue_list(library: &Library, music: &Path) {
         Some(show.upcast_ref::<gtk::Widget>())
     );
     wait_for(|| list.has_focus());
-    assert!(window_key(&window, gdk::Key::Return));
+    input::enter(&list);
     assert!(window.is_visible(), "Enter has nothing to show either");
 
     // Escape closes the list and the library is as it was.
-    assert!(window_key(&window, gdk::Key::Escape));
+    input::escape(&window);
     wait_for(|| !window.is_visible());
     assert_eq!(library.summary.text(), "Album · 1 of 3 files selected");
     assert_eq!(selected(library), ["c.flac"]);
@@ -807,33 +812,23 @@ fn show_in_list(library: &Library) {
         "the shown file has the focus, which is scrolled into view"
     );
 
-    // Enter in the list shows the selected file, here in the list already in view.
-    input::click_row(&library.canvas, row(library, "c.flac"));
-    library.issues.widget.emit_clicked();
-    let (window, list, _) = issues::opened();
-    input::click_row(&list, 1);
-    wait_for(|| list.has_focus());
-    assert!(window_key(&window, gdk::Key::Return));
-    wait_for(|| !window.is_visible());
-    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
-    assert_eq!(selected(library), ["broken.mp3"]);
+    // Enter and a double-click show the file too, here in the list already in view.
+    let enter = |list: &Canvas, row| {
+        input::click_row(list, row);
+        input::enter(list);
+    };
+    for open in [enter, input::double_click_row] {
+        input::click_row(&library.canvas, row(library, "c.flac"));
+        library.issues.widget.emit_clicked();
+        let (window, list, _) = issues::opened();
+        wait_for(|| list.has_focus());
+        open(&list, 1);
+        wait_for(|| !window.is_visible());
+        wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+        assert_eq!(selected(library), ["broken.mp3"]);
+    }
     // Without a window manager, as in CI, nothing activates the library's window again.
     assert!(library.canvas.is_focus());
-}
-
-/// Press a key in a window, before its focused widget sees it, and return whether the window
-/// handled it.
-fn window_key(window: &gtk::Window, key: gdk::Key) -> bool {
-    let controllers = window.observe_controllers();
-    let keys = (0..controllers.n_items())
-        .filter_map(|index| {
-            controllers
-                .item(index)
-                .and_downcast::<gtk::EventControllerKey>()
-        })
-        .find(|keys| keys.propagation_phase() == gtk::PropagationPhase::Capture)
-        .unwrap();
-    keys.emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::empty()])
 }
 
 /// Removing a folder forgets its files in every scope, including one chosen meanwhile.

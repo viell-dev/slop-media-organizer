@@ -1,11 +1,11 @@
 # Contributing
 
 The [tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is in
-alpha. The current milestone is [Library milestone 3: browsing all files by tag, refresh
-options and issues](https://github.com/viell-dev/slop-media-organizer/issues/88).
-[Playing files](https://github.com/viell-dev/slop-media-organizer/issues/91) comes next.
-Discuss features outside these areas and major dependencies in an issue before
-implementing them.
+alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
+The current work is [playing
+files](https://github.com/viell-dev/slop-media-organizer/issues/91) and a
+[playlist](https://github.com/viell-dev/slop-media-organizer/issues/92). Discuss features
+outside these areas and major dependencies in an issue before implementing them.
 
 Use a task branch from `main` and submit a pull request. Run every check listed in
 [README.md](./README.md#development); CI must pass before merge. Review the whole

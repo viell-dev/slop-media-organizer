@@ -21,7 +21,7 @@ use std::{
 };
 
 use crate::{
-    folder::format_name,
+    folder::{SEPARATOR, format_name, printable},
     tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
 };
 
@@ -260,6 +260,24 @@ impl Entry {
             Presence::Missing => Some(MISSING),
             Presence::Unreachable => Some(UNREACHABLE),
         }
+    }
+
+    /// The file's title, artists and album in one line, as far as it has them. The file name
+    /// stands in for the title.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let values = |field| match &self.content {
+            Content::Readable(info) => info.field(field, &Custom::default()).join(SEPARATOR),
+            Content::Unread | Content::Unreadable { .. } => String::new(),
+        };
+        let mut title = values(Field::Title);
+        if title.is_empty() {
+            let name = self.path.file_name().unwrap_or_default();
+            title = name.to_string_lossy().into_owned();
+        }
+        let mut parts = vec![title, values(Field::Artist), values(Field::Album)];
+        parts.retain(|part| !part.is_empty());
+        printable(parts.join(" · ").into()).into_owned()
     }
 }
 

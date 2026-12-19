@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Double-click a file in the library, or press Enter, to play it. A bar below the list
+  shows its title, artists and album and the time, with a button to pause and continue
+  (Ctrl+P) and a volume slider. The volume is kept for the next start.
+
+### Changed
+
+- The app needs mpv's library, which is in the package `libmpv2` on Ubuntu, `mpv-libs`
+  on Fedora and `mpv` on Arch Linux.
+- A double-click in the **Issues** window shows the file in the list, as Enter does.
+
 ## [0.1.0-alpha.5] - 2026-12-19
 
 The navigation pane now reaches all files by artist, album, title, genre, year and

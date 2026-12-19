@@ -5,7 +5,7 @@ use std::fs;
 use gtk::prelude::*;
 use slop_media_organizer::{grid::Grid, library::Scope};
 
-use super::{Paths, RecordId, build, row, selected, settled, wait_for};
+use super::{RecordId, build, paths, row, selected, settled, wait_for};
 use crate::ui::{canvas::input, issues};
 
 /// The number of unreadable files, several times what fits in either list.
@@ -20,12 +20,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     for index in 1..=FILES {
         fs::write(music.join(format!("{index}.mp3")), b"not audio").unwrap();
     }
-    let paths = Paths {
-        database: dir.path().join("data/library.sqlite3"),
-        columns: dir.path().join("config/library-columns.ini"),
-        editor_columns: dir.path().join("config/columns.ini"),
-        places: super::places(dir.path()),
-    };
+    let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
     wait_for(|| settled(&library, FILES as usize, FILES as usize));

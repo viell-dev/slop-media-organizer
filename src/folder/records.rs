@@ -564,7 +564,12 @@ pub(crate) fn duration(duration: Duration) -> String {
     if duration.is_zero() {
         return String::new();
     }
-    let seconds = duration.as_secs();
+    clock(duration.as_secs())
+}
+
+/// Format seconds as whole minutes and seconds.
+#[must_use]
+pub fn clock(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 

@@ -28,7 +28,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, Select, Source};
+use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::column_settings::{MAX_WIDTH, MIN_WIDTH};
@@ -54,6 +54,9 @@ struct Editor {
     entry: gtk::Entry,
     clip: gtk::Box,
 }
+
+/// Takes the record of a row that is opened.
+type RowActivated = Box<dyn Fn(RecordId)>;
 
 #[derive(Default)]
 pub struct Canvas {
@@ -88,6 +91,8 @@ pub struct Canvas {
     context_menu: OnceCell<gtk::PopoverMenu>,
     /// Builds the menu for selected rows, whose commands belong to the canvas's owner.
     pub(in crate::ui) row_menu: RefCell<Option<Box<dyn Fn() -> gio::MenuModel>>>,
+    /// What opening a row does, which is up to the canvas's owner.
+    pub(in crate::ui) row_activated: RefCell<Option<RowActivated>>,
 }
 
 #[glib::object_subclass]
@@ -102,9 +107,11 @@ impl ObjectSubclass for Canvas {
 
         class.set_accessible_role(gtk::AccessibleRole::Grid);
         class.install_action("grid.edit", None, |canvas, _, _| canvas.imp().start_edit());
+        class.install_action("grid.open", None, |canvas, _, _| canvas.imp().open());
         bulk::install(class);
-        for key in [Key::F2, Key::Return, Key::KP_Enter] {
-            class.add_binding_action(key, Mod::empty(), "grid.edit");
+        class.add_binding_action(Key::F2, Mod::empty(), "grid.edit");
+        for key in [Key::Return, Key::KP_Enter] {
+            class.add_binding_action(key, Mod::empty(), "grid.open");
         }
         style::install_css();
     }

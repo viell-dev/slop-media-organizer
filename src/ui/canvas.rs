@@ -12,7 +12,7 @@ use gtk::{
     subclass::prelude::ObjectSubclassIsExt,
 };
 use slop_media_organizer::{
-    grid::{FieldId, Grid, Source},
+    grid::{FieldId, Grid, RecordId, Source},
     tags::Custom,
 };
 
@@ -109,6 +109,12 @@ impl Canvas {
     /// Build the context menu of a row selection with `menu` each time it opens.
     pub(super) fn set_row_menu(&self, menu: impl Fn() -> gtk::gio::MenuModel + 'static) {
         self.imp().row_menu.replace(Some(Box::new(menu)));
+    }
+
+    /// Call `activated` with the record of a row that is double-clicked, or focused when Enter
+    /// is pressed, in a grid that selects whole rows.
+    pub(super) fn connect_row_activated(&self, activated: impl Fn(RecordId) + 'static) {
+        self.imp().row_activated.replace(Some(Box::new(activated)));
     }
 
     /// Call `changed` after the grid or its selection changes, once the change is complete.

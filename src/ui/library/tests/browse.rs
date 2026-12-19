@@ -10,8 +10,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Library, Paths, activate, build, editor_dialog, enabled, field, input, names, places, refresh,
-    respond, row, selected, text, wait_for,
+    Library, activate, build, editor_dialog, enabled, field, input, names, paths, refresh, respond,
+    row, selected, text, wait_for,
 };
 
 const BJORK: [&str; 3] = ["Artist", "B", "Björk"];
@@ -70,12 +70,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         );
     }
     fs::write(music.join("broken.mp3"), b"not audio").unwrap();
-    let paths = Paths {
-        database: dir.path().join("data/library.sqlite3"),
-        columns: dir.path().join("config/library-columns.ini"),
-        editor_columns: dir.path().join("config/columns.ini"),
-        places: places(dir.path()),
-    };
+    let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 5 files");
