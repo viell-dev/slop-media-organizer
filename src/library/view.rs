@@ -48,6 +48,16 @@ pub enum Scope {
 }
 
 impl Scope {
+    /// Whether files can enter or leave the scope because the sort order of a name changes, which
+    /// other files with that name decide too.
+    #[must_use]
+    pub fn follows_sort_order(&self) -> bool {
+        let Self::Tagged(conditions) = self else {
+            return false;
+        };
+        deciding(conditions).any(|condition| matches!(condition, Condition::Initial(..)))
+    }
+
     /// Return a test of whether the scope includes a file among `entries`, which are all files.
     /// The library folders `roots` tell which library a file belongs to. `order` learns what it
     /// needs from the files.

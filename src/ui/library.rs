@@ -892,9 +892,50 @@ impl Library {
         }
         self.order.take();
         self.navigation.refresh_values();
+        self.follow_sort_order();
         // In a large library this takes a pass over all files for each expanded row.
         let pause = VALUES_INTERVAL.max(start.elapsed() * 20);
         self.state.borrow_mut().values_due = Some(Instant::now() + pause);
+    }
+
+    /// Add the files that the chosen group of names has gained with new sort orders to the list,
+    /// and count its files by those. Files that have left it stay in the list, as they do when
+    /// their tags change.
+    fn follow_sort_order(&self) {
+        let Some(scope) = self.navigation.scope() else {
+            return;
+        };
+        if !scope.follows_sort_order() {
+            return;
+        }
+        let custom = self.custom_tags.current();
+        let (added, whole) = {
+            let mut state = self.state.borrow_mut();
+            let state = &mut *state;
+            let mut order = self.order.borrow_mut();
+            let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
+            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
+            let mut added = Vec::new();
+            state.in_scope = 0;
+            for entry in &state.entries {
+                let (within, listed) = (in_scope(entry), self.lists(entry.id));
+                state.in_scope += usize::from(within || listed);
+                if within && !listed && found(entry) {
+                    added.push(Rc::clone(entry));
+                }
+            }
+            let rows = self.canvas.read_grid(Grid::rows) as usize;
+            let whole = state.hidden.is_none() && rows + added.len() <= state.max_rows;
+            (added, whole)
+        };
+        if !whole {
+            self.show_scope();
+            return;
+        }
+        if !added.is_empty() {
+            self.update_files([], added);
+        }
+        self.update_summary();
     }
 
     /// Bring the libraries and folders in the navigation tree up to date. Return whether its

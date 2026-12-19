@@ -87,6 +87,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     files_on_disk(&library, &music);
     search_count(&library, &music);
     long_list(&library, &music);
+    sort_orders(&library, &music);
     window.close();
     wait_for(|| !window.is_visible());
 
@@ -349,4 +350,42 @@ fn long_list(library: &Library, music: &Path) {
     library.state.borrow_mut().max_rows = 1_000_000;
     library.show_scope();
     wait_for(|| library.summary.text() == "Björk · 4 files");
+}
+
+/// Names that get another sort order move to its letter. The list of that letter gains their
+/// files, and the one of the old letter keeps them until another row is chosen.
+fn sort_orders(library: &Library, music: &Path) {
+    let navigation = &library.navigation;
+    let retag = |field: Field, value: &str| {
+        tag(&music.join("b.flac"), &[(field, value)]);
+        super::refresh(library);
+        wait_for(|| library.state.borrow().pending.is_empty());
+    };
+    let b = ["Artist", "B"];
+    retag(Field::Artist, "The Band");
+    wait_for(|| navigation.below(&b) == ["Björk"]);
+    choose(library, &b, "B · 4 files");
+    retag(Field::ArtistSort, "Band, The");
+    wait_for(|| navigation.below(&b) == ["The Band", "Björk"]);
+    wait_for(|| library.summary.text() == "B · 5 files");
+    assert!(names(library).contains(&"b.flac".to_owned()));
+
+    retag(Field::ArtistSort, "Carl");
+    wait_for(|| navigation.below(&b) == ["Björk"]);
+    assert_eq!(library.summary.text(), "B · 5 files");
+    // Neither the sort order nor the file belongs to the letter by now.
+    retag(Field::ArtistSort, "");
+    assert_eq!(library.summary.text(), "B · 5 files");
+
+    // The count is of the files in the group, whether or not the search finds them.
+    library.search.set_text("no file has this");
+    wait_for(|| library.summary.text() == "B · 0 of 4 files found");
+    retag(Field::ArtistSort, "Band, The");
+    wait_for(|| library.summary.text() == "B · 0 of 5 files found");
+    retag(Field::ArtistSort, "");
+    wait_for(|| library.summary.text() == "B · 0 of 4 files found");
+    retag(Field::Artist, "Bjork");
+    wait_for(|| library.summary.text() == "B · 0 of 5 files found");
+    library.end_search();
+    wait_for(|| library.summary.text() == "B · 5 files");
 }
