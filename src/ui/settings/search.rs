@@ -206,7 +206,7 @@ pub(super) fn page(draft: &Rc<Draft>, custom: &Custom) -> Page {
     ));
 
     let checks: Rc<[_]> = checks.into();
-    for (label, searched) in [("Select _All", true), ("Select _None", false)] {
+    for (label, searched) in [("_Select All", true), ("Select _None", false)] {
         let button = gtk::Button::with_mnemonic(label);
         let checks = Rc::clone(&checks);
         button.connect_clicked(move |_| {

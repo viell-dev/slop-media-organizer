@@ -63,6 +63,7 @@ impl Drive {
                 name: printable(&self.name),
                 tooltip: "Not mounted. Choose it to open it.".to_owned(),
                 leaf: false,
+                link: false,
             },
             (None, None) => return None,
         })
@@ -349,6 +350,7 @@ fn place(name: &str, path: &Path) -> Node {
         name: printable(name),
         tooltip: printable(&path.to_string_lossy()),
         leaf: false,
+        link: false,
     }
 }
 
@@ -366,7 +368,8 @@ fn can_follow(drive: &gio::FileInfo) -> bool {
 /// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
 /// once. The rows follow changes on disk where [`can_follow`] allows it.
 fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
-    let list = gtk::DirectoryList::new(Some("standard::name,standard::type"), gio::File::NONE);
+    let attributes = "standard::name,standard::type,standard::is-symlink";
+    let list = gtk::DirectoryList::new(Some(attributes), gio::File::NONE);
     let weak = list.downgrade();
     let file = gio::File::for_path(folder);
     glib::idle_add_local_once(move || {
@@ -382,17 +385,19 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
             }
         });
     });
-    let name = |item: &glib::Object| {
-        let info = item.downcast_ref::<gio::FileInfo>().expect("file info");
-        info.name()
+    let info = |item: &glib::Object| {
+        let info = item.downcast_ref::<gio::FileInfo>();
+        info.expect("a directory list has file infos").clone()
     };
     let filter = gtk::CustomFilter::new(move |item| {
-        let info = item.downcast_ref::<gio::FileInfo>().expect("file info");
-        let hidden = hide_dots && name(item).as_os_str().as_encoded_bytes().starts_with(b".");
+        let info = info(item);
+        let name = info.name();
+        let hidden = hide_dots && name.as_os_str().as_encoded_bytes().starts_with(b".");
         info.file_type() == gio::FileType::Directory && !hidden
     });
     let sorter = gtk::CustomSorter::new(move |a, b| {
-        natural::compare(&name(a).to_string_lossy(), &name(b).to_string_lossy()).into()
+        let [a, b] = [a, b].map(|item| info(item).name());
+        natural::compare(&a.to_string_lossy(), &b.to_string_lossy()).into()
     });
     let folders = gtk::FilterListModel::new(Some(list), Some(filter));
     let ordered = gtk::SortListModel::new(Some(folders), Some(sorter));
@@ -405,9 +410,15 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
         move |ordered, position, removed, added| {
             let added: Vec<_> = (position..position + added)
                 .filter_map(|position| ordered.item(position))
-                .map(|item| name(&item))
-                .map(|name| place(&name.to_string_lossy(), &folder.join(&name)))
-                .map(glib::BoxedAnyObject::new)
+                .map(|item| {
+                    let info = info(&item);
+                    let name = info.name();
+                    let row = place(&name.to_string_lossy(), &folder.join(&name));
+                    glib::BoxedAnyObject::new(Node {
+                        link: info.is_symlink(),
+                        ..row
+                    })
+                })
                 .collect();
             rows.splice(position, removed, &added);
         }

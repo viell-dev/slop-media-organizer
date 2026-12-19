@@ -335,13 +335,19 @@ impl Tree {
     /// Show whether the files in the subfolders of the chosen item are listed too.
     ///
     /// Library folders have one setting. A folder under **Locations** starts without, so that
-    /// choosing a drive never searches all of it. Below a folder that is listed with its
-    /// subfolders the switch stays on, as that covers no more.
+    /// choosing a drive never searches all of it. In the rows below a folder that is listed with
+    /// its subfolders the switch stays on, as that covers no more. A link on the way can lead to
+    /// another drive, so it starts without again.
     fn show_subfolders(&self, target: Option<&Target>) {
         let include = match target {
             Some(Target::Place(folder)) => {
                 let above = self.place_subfolders.take();
-                let include = above.is_some_and(|above| folder.starts_with(above));
+                let include = above.is_some_and(|above| {
+                    let above = Target::Place(above);
+                    let trail = self.trail.borrow();
+                    let index = trail.iter().position(|(_, node)| node.target == above);
+                    index.is_some_and(|index| !trail[..index].iter().any(|(_, node)| node.link))
+                });
                 self.place_subfolders
                     .replace(include.then(|| folder.clone()));
                 include

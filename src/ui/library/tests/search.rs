@@ -151,6 +151,22 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
     assert_eq!(listed, ["c.flac", "d.flac"]);
     assert_eq!(title_of(library, "c.flac"), "Original");
     assert_eq!(selected(library), ["c.flac"]);
+
+    // Nor does anything else that leaves the search alone make it again.
+    let tag = library.custom_tags.add(&Draft::named("Occasion")).unwrap();
+    let dialog = Dialog::open(library);
+    dialog.choose("Audio");
+    let by_track = "By track: all songs are about equally loud";
+    dialog.check(by_track).set_active(true);
+    dialog.choose("Search");
+    let later = "Also search custom tags that are added later";
+    dialog.check(later).set_active(true);
+    dialog.apply();
+    dialog.check(later).set_active(false);
+    dialog.finish();
+    library.custom_tags.remove(tag.id).unwrap();
+    assert_eq!(selected(library), ["c.flac"]);
+
     library.search.set_text("covers");
     wait_for(|| library.summary.text() == "My Library · 0 of 4 files found");
     library.search.set_text("cover");
@@ -259,7 +275,7 @@ fn targets(library: &Library, music: &Path, home: &Path) {
     dialog.apply();
     assert_eq!(library.summary.text(), "My Library · 0 of 5 files found");
     assert!(tip().contains("Searched: nothing."), "{}", tip());
-    dialog.button("Select _All").emit_clicked();
+    dialog.button("_Select All").emit_clicked();
     assert!(!nothing());
     assert!(dialog.check("Encoded by").is_active());
     dialog.finish();

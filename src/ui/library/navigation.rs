@@ -116,6 +116,9 @@ struct Node {
     tooltip: String,
     /// Whether the row can never be expanded.
     leaf: bool,
+    /// Whether the row is for a link to a folder, which a listing of the folder above with its
+    /// subfolders passes by.
+    link: bool,
 }
 
 /// Text as GTK can show it, which is without NUL characters.

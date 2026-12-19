@@ -144,6 +144,14 @@ impl Layout {
         shown && group.has_files() && self.shown().filter(|group| group.has_files()).count() == 1
     }
 
+    /// Show a group that may be hidden.
+    pub(in crate::ui) fn show(&mut self, group: Group) {
+        let known = self.groups.iter_mut().find(|(known, _)| *known == group);
+        if let Some((_, shown)) = known {
+            *shown = true;
+        }
+    }
+
     /// Show or hide the group at `index`, unless it is needed.
     pub(in crate::ui) fn set_shown(&mut self, index: usize, shown: bool) {
         if shown || !self.is_needed(index) {

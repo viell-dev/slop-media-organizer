@@ -194,6 +194,7 @@ fn folder_row(folder: &Folder, path: &Path, target: fn(RootId, PathBuf) -> Targe
         name: printable(&folder.name),
         tooltip: printable(&path.to_string_lossy()),
         leaf: folder.children.is_empty(),
+        link: false,
     }
 }
 
@@ -281,6 +282,7 @@ impl Indexed {
             name: name.to_owned(),
             tooltip,
             leaf: group == Group::AllFiles,
+            link: false,
         })
     }
 
@@ -359,6 +361,7 @@ impl Indexed {
                 Node {
                     // A group without names shows that it has nothing to expand.
                     leaf: by.below(&within).is_none() || group && empty && !leads_to_chosen,
+                    link: false,
                     target: Target::Tagged { by, within },
                     tooltip: name.clone(),
                     name,
@@ -449,6 +452,7 @@ mod tests {
             name: name.to_owned(),
             tooltip: String::new(),
             leaf: true,
+            link: false,
         }
     }
 

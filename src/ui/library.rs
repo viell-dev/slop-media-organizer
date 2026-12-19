@@ -784,6 +784,10 @@ impl Library {
                     state.jobs = None;
                     state.unavailable = true;
                 }
+                // Only Locations works without the index, and Settings could not show it.
+                let mut layout = self.settings.borrow().navigation.clone();
+                layout.show(Group::Locations);
+                self.navigation.set_layout(layout);
                 self.index_failed("Failed to open the library index", &error);
                 self.restore_playlist();
                 self.update_summary();
@@ -1258,9 +1262,11 @@ impl Library {
             libraries: self.state.borrow().libraries.clone(),
             custom: self.custom_tags.current(),
         };
+        // This decides nothing new, so what then differs on Apply is what the user changed.
+        let settings = self.settings.borrow().complete(&known);
+        self.settings.replace(settings.clone());
         let library = self.this.clone();
-        let settings = self.settings.borrow();
-        settings::open(window.upcast_ref(), &settings, &known, move |settings| {
+        settings::open(window.upcast_ref(), settings, &known, move |settings| {
             library
                 .upgrade()
                 .map_or(Ok(()), |library| library.apply_settings(settings))
@@ -1269,7 +1275,7 @@ impl Library {
 
     /// Keep new settings and put them to use. Nothing changes if they cannot be stored.
     fn apply_settings(&self, settings: &Settings) -> Result<(), String> {
-        settings.store(&self.paths.settings)?;
+        settings.store(&self.settings.borrow(), &self.paths.settings)?;
         let old = self.settings.replace(settings.clone());
         let mut listed = false;
         // Include Subfolders can have been switched since, which holds until its default changes.
@@ -1280,14 +1286,15 @@ impl Library {
             listed |= self.navigation.set_layout(settings.navigation.clone());
         }
         self.player.set_replay_gain(settings.replay_gain);
-        let searched = settings.search != old.search;
+        let custom = self.custom_tags.current();
+        let searched = settings.search.targets(&custom) != old.search.targets(&custom);
         if searched {
             self.update_search_tip();
         }
         if listed {
             self.show_scope();
-        } else if searched && !self.state.borrow().query.is_empty() {
-            self.search_again();
+        } else if searched {
+            self.follow_targets();
         }
         Ok(())
     }
