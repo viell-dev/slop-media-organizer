@@ -255,6 +255,8 @@ struct Entry {
     state: State,
     /// The values that only the library has, or `None` if it cannot keep any for the file.
     kept: Option<Kept>,
+    /// The inode numbers that the file has had, as each save replaces it.
+    inodes: Vec<u64>,
 }
 
 impl Entry {
@@ -355,6 +357,7 @@ impl Records {
                     path,
                     state: State::Loading,
                     kept: None,
+                    inodes: Vec::new(),
                 })
                 .collect(),
             unsaved: HashMap::new(),
@@ -385,6 +388,12 @@ impl Records {
     #[must_use]
     pub fn kept(&self, record: RecordId) -> Option<&Kept> {
         self.entries[record.0 as usize].kept.as_ref()
+    }
+
+    /// The inode numbers that the file of a valid record has had since it was read.
+    #[must_use]
+    pub fn inodes(&self, record: RecordId) -> &[u64] {
+        &self.entries[record.0 as usize].inodes
     }
 
     /// The columns, which depend on the custom tags.
@@ -441,6 +450,7 @@ impl Records {
         let entry = &mut self.entries[record.0 as usize];
         if let Some(mut data) = tags {
             data.set_custom(self.columns.custom());
+            entry.inodes.push(data.file_id.1);
             entry.state = State::Loaded(Box::new(data));
         }
         match result {
@@ -527,6 +537,7 @@ impl Records {
             Ok(mut metadata) => {
                 // The custom tags may have changed since the read started.
                 metadata.set_custom(self.columns.custom());
+                entry.inodes.push(metadata.file_id.1);
                 self.progress.loaded += 1;
                 State::Loaded(Box::new(metadata))
             }

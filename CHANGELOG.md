@@ -35,8 +35,9 @@ uses [Semantic Versioning](https://semver.org/).
 - The library index gives back disk space in the background after many files are removed from
   it. ([#141](https://github.com/viell-dev/slop-media-organizer/issues/141))
 - A refresh recognizes files and folders that were moved or renamed outside the app, also
-  between library folders. They keep their place in the playlist.
+  between library folders or when files traded names. They keep their place in the playlist.
   ([#137](https://github.com/viell-dev/slop-media-organizer/issues/137))
+- **Refresh All…** lists the files of all library folders before it reads their tags.
 
 ### Fixed
 
@@ -45,6 +46,9 @@ uses [Semantic Versioning](https://semver.org/).
   ([#98](https://github.com/viell-dev/slop-media-organizer/issues/98))
 - Clearing a tag such as **Label** asks first if the file has a different value in another
   field of the tag, which is removed too.
+- Changing or clearing the total number of tracks or discs of a FLAC, Ogg or Opus file asks
+  first if its two fields for the total, such as `TRACKTOTAL` and `TOTALTRACKS`, have
+  different values. Both get the new one.
 - **Edit Tag…** shows the fields of the file that is selected under **Locations** instead of
   those of a file in the library.
 - The values of an MP3 file with only an ID3v1 tag no longer have the spaces at the end that

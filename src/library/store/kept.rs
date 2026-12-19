@@ -1,11 +1,11 @@
 //! The table of the values that only the library has.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use rusqlite::{Connection, Row, params};
 
 use crate::{
-    library::FileId,
+    library::{FileId, RootId},
     tags::{Field, Kept, KeptValue},
 };
 
@@ -74,7 +74,7 @@ pub(super) fn all(conn: &Connection) -> rusqlite::Result<Vec<(FileId, Kept)>> {
 }
 
 /// The files for which the library has values.
-pub(super) fn files(conn: &Connection) -> rusqlite::Result<Vec<FileId>> {
+pub(super) fn files(conn: &Connection) -> rusqlite::Result<HashSet<FileId>> {
     let mut stmt = conn.prepare("SELECT DISTINCT file FROM kept")?;
     let files = stmt.query_map([], |row| Ok(FileId(row.get(0)?)))?;
     files.collect()
@@ -86,8 +86,17 @@ pub(super) fn count(conn: &Connection, field: Field) -> rusqlite::Result<u32> {
     conn.query_row(count, [field.key()], |row| row.get(0))
 }
 
-/// Keep other values for a field of a file, or none. A file that the index no longer has gets
-/// none.
+/// The files in a library folder for which the library has values.
+pub(super) fn files_in(conn: &Connection, root: RootId) -> rusqlite::Result<Vec<FileId>> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM files
+         WHERE root = ?1 AND EXISTS(SELECT 1 FROM kept WHERE file = files.id) ORDER BY id",
+    )?;
+    let files = stmt.query_map([root.0], |row| Ok(FileId(row.get(0)?)))?;
+    files.collect()
+}
+
+/// Keep other values for a field of a file that the index has, or none.
 pub(super) fn set(
     conn: &Connection,
     file: FileId,
@@ -101,8 +110,7 @@ pub(super) fn set(
         return Ok(());
     };
     let mut insert = conn.prepare_cached(
-        "INSERT INTO kept (file, field, in_file, position, value)
-         SELECT id, ?2, ?3, ?4, ?5 FROM files WHERE id = ?1",
+        "INSERT INTO kept (file, field, in_file, position, value) VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
     for (in_file, values) in [(false, values), (true, in_file)] {
         for (position, value) in (0_i64..).zip(values) {

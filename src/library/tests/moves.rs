@@ -116,30 +116,238 @@ fn moved_and_renamed_files_keep_their_identity() {
         );
 
         // A folder moves to another library folder and a file to this one, one file gets another
-        // name, and another file takes the place of one that moved.
+        // name, and a new file takes the place of one that moved.
         music.rename("A/Album", "B/New/Album");
         music.rename("B/4.flac", "A/Single.flac");
         music.rename("A/Song.flac", "A/Renamed.flac");
         fixture("tone.flac", &music.path("B/4.flac"));
-        assert_eq!(music.refresh(remove_missing), 2, "none of the first three");
+        assert_eq!(music.refresh(remove_missing), 1, "only the new one");
         let after = [
             (1, "B/New/Album/1.flac"),
             (2, "B/New/Album/2.flac"),
             (3, "A/Renamed.flac"),
+            (4, "A/Single.flac"),
+            (5, "B/4.flac"),
         ];
-        let files = music.files();
-        assert_eq!(files[..3], found(after));
-        // The path that another file has now still belongs to the one it had.
-        assert_eq!(files[3], (4, "B/4.flac".to_owned(), true));
-        assert_eq!(files[4].1, "A/Single.flac");
+        assert_eq!(music.files(), found(after));
         let mut now = music.store.entries().unwrap();
         now.sort_by_key(|entry| entry.id);
         let mut before = before;
         before.sort_by_key(|entry| entry.id);
-        for (old, new) in before.iter().zip(&now).take(3) {
+        for (old, new) in before.iter().zip(&now) {
             assert_eq!((old.stamp, &old.content), (new.stamp, &new.content));
         }
         assert_eq!(music.refresh(remove_missing), 0);
+    }
+}
+
+#[test]
+fn files_that_trade_places_keep_their_identity() {
+    let names = ["A/1.flac", "A/2.flac", "A/3.flac", "B/4.flac"];
+    let mut music = Moving::new(&names);
+    let shift = |music: &Moving, names: &[&str]| {
+        for pair in names.windows(2).rev() {
+            music.rename(pair[0], pair[1]);
+        }
+    };
+    // Two files trade names over two library folders, and the others move on by one name.
+    shift(&music, &[names[0], names[3], "A/held.flac"]);
+    music.rename("A/held.flac", names[0]);
+    shift(&music, &[names[1], names[2], "A/5.flac"]);
+    let after = found([(1, names[3]), (2, names[2]), (3, "A/5.flac"), (4, names[0])]);
+    assert_eq!(music.refresh(true), 0);
+    assert_eq!(music.files(), after);
+
+    // One of them is edited at its new place, which the other one has left.
+    shift(&music, &[names[0], names[1]]);
+    shift(&music, &["A/5.flac", names[0]]);
+    set_time(&music.path(names[2]), SystemTime::now());
+    assert_eq!(music.refresh(true), 1);
+    let after = found([(1, names[3]), (2, names[2]), (3, names[0]), (4, names[1])]);
+    assert_eq!(music.files(), after);
+
+    // A refresh of one folder is enough to see both sides of a trade with another one.
+    shift(&music, &[names[0], names[3], "A/held.flac"]);
+    music.rename("A/held.flac", names[0]);
+    let only_a = Refresh {
+        folders: Some(vec![(music.roots[0].id, PathBuf::new())]),
+        remove_missing: true,
+        ..Refresh::default()
+    };
+    refresh_as(&mut music.store, &only_a);
+    let after = found([(1, names[0]), (2, names[2]), (3, names[3]), (4, names[1])]);
+    assert_eq!(music.files(), after);
+
+    // So it is for a file that has only left it.
+    shift(&music, &[names[0], "B/new.flac"]);
+    refresh_as(&mut music.store, &only_a);
+    let after = found([
+        (1, "B/new.flac"),
+        (2, names[2]),
+        (3, names[3]),
+        (4, names[1]),
+    ]);
+    assert_eq!(music.files(), after);
+}
+
+/// What another folder has can be decisive.
+#[test]
+fn a_refresh_of_one_folder_looks_through_the_others_before_it_decides() {
+    let only_a = |music: &mut Moving| {
+        let what = Refresh {
+            folders: Some(vec![(music.roots[0].id, PathBuf::new())]),
+            ..Refresh::default()
+        };
+        refresh_as(&mut music.store, &what);
+    };
+    // A new file is where one was that has moved to the other folder.
+    let mut music = Moving::new(&["A/1.flac"]);
+    music.rename("A/1.flac", "B/moved.flac");
+    fixture("tone.flac", &music.path("A/1.flac"));
+    only_a(&mut music);
+    let after = found([(1, "B/moved.flac"), (2, "A/1.flac")]);
+    assert_eq!(music.files(), after);
+
+    // A file was renamed, and is also in the folder by a hard link. Either can be the known one.
+    let mut music = Moving::new(&["B/1.flac"]);
+    music.rename("B/1.flac", "B/renamed.flac");
+    fs::hard_link(music.path("B/renamed.flac"), music.path("A/link.flac")).unwrap();
+    only_a(&mut music);
+    let missing = (1, "B/1.flac".to_owned(), false);
+    let new = found([(2, "A/link.flac"), (3, "B/renamed.flac")]);
+    assert_eq!(music.files(), [&[missing][..], &new].concat());
+}
+
+#[test]
+fn a_file_is_never_taken_for_one_of_several_by_its_name() {
+    let names = ["A/1.flac", "A/2.flac"];
+    let mut music = Moving::new(&names);
+    // The first one has the name of the second by now, and another one too.
+    music.rename(names[0], names[1]);
+    fs::hard_link(music.path(names[1]), music.path("A/3.flac")).unwrap();
+    assert_eq!(music.refresh(false), 2);
+    let missing = [(1, names[0]), (2, "A/2 (replaced #2).flac")];
+    let missing = missing.map(|(id, path)| (id, path.to_owned(), false));
+    let new = found([(3, names[1]), (4, "A/3.flac")]);
+    assert_eq!(music.files(), [&missing[..], &new].concat());
+
+    // A file that has moved and changed is a new one, also once it has its old name again.
+    let mut music = Moving::new(&names);
+    music.rename(names[0], "B/1.flac");
+    set_time(&music.path("B/1.flac"), SystemTime::now());
+    music.refresh(false);
+    music.rename("B/1.flac", names[0]);
+    assert_eq!(music.refresh(false), 0);
+    let missing = (1, "A/1 (replaced #1).flac".to_owned(), false);
+    let files = found([(2, names[1]), (3, names[0])]);
+    assert_eq!(music.files(), [&[missing][..], &files].concat());
+}
+
+/// A link has the stamp of its file, so only their names tell them apart.
+#[test]
+fn links_and_their_files_are_never_guessed_at() {
+    let names = ["A/1.flac", "A/2.flac", "A/Mix/link.flac"];
+    let mut music = Moving::new(&names[..2]);
+    fs::create_dir(music.path("A/Mix")).unwrap();
+    std::os::unix::fs::symlink(music.path(names[0]), music.path(names[2])).unwrap();
+    fs::hard_link(music.path(names[1]), music.path("A/Mix/hard.flac")).unwrap();
+    assert_eq!(music.refresh(false), 2);
+    let before = [
+        (1, names[0]),
+        (2, names[1]),
+        (3, "A/Mix/hard.flac"),
+        (4, names[2]),
+    ];
+    assert_eq!(music.files(), found(before));
+    music.rename("A/Mix", "B/Mix");
+    music.rename(names[1], "B/2.flac");
+    assert_eq!(music.refresh(false), 0);
+    let after = [
+        (1, names[0]),
+        (2, "B/2.flac"),
+        (3, "B/Mix/hard.flac"),
+        (4, "B/Mix/link.flac"),
+    ];
+    assert_eq!(music.files(), found(after));
+
+    // The first file trades names with another one. What the index has for it or for the link could
+    // be that of either, so it goes to neither.
+    for pair in [
+        [names[0], "held"],
+        ["B/2.flac", names[0]],
+        ["held", "B/2.flac"],
+    ] {
+        music.rename(pair[0], pair[1]);
+    }
+    music.refresh(false);
+    let files = music.files();
+    let known: Vec<_> = files
+        .iter()
+        .filter(|(id, ..)| [1, 4].contains(id))
+        .collect();
+    assert!(known.iter().all(|(_, _, found)| !found), "{files:?}");
+}
+
+/// The index has one file for each path, and would otherwise forget the one that is gone with the
+/// values that only the index has for it.
+#[test]
+fn a_file_whose_place_another_one_has_taken_is_missing_under_another_name() {
+    let names = ["A/1.flac", "A/2.flac", "A/3.flac"];
+    let mut music = Moving::new(&names);
+    music.remove("A/1.flac");
+    music.rename("A/2.flac", "A/1.flac");
+    let missing = |name: &str| (1, name.to_owned(), false);
+    let [second, third] = ["A/1.flac", names[2]];
+    let mut after = found([(1, ""), (2, second), (3, third)]);
+    after[0] = missing("A/1 (replaced #1).flac");
+    assert_eq!(music.refresh(false), 0);
+    assert_eq!(music.files(), after);
+    assert_eq!(music.refresh(false), 0);
+    assert_eq!(music.files(), after);
+
+    // Again, with the file that is there now.
+    music.remove("A/1.flac");
+    music.rename("A/3.flac", "A/1.flac");
+    assert_eq!(music.refresh(false), 0);
+    after[1] = (2, "A/1 (replaced #2).flac".to_owned(), false);
+    after[2] = (3, "A/1.flac".to_owned(), true);
+    assert_eq!(music.files(), after);
+
+    assert_eq!(music.refresh(true), 0);
+    assert_eq!(music.files(), found([(3, "A/1.flac")]));
+    // A refresh that removes missing files does not need the name to last.
+    fixture("tone.flac", &music.path("A/2.flac"));
+    music.refresh(true);
+    music.remove("A/1.flac");
+    music.rename("A/2.flac", "A/1.flac");
+    music.refresh(true);
+    assert_eq!(music.files(), found([(4, "A/1.flac")]));
+}
+
+/// The folders are refreshed one after the other, but the original of a copy can be in any.
+#[test]
+fn a_copy_is_not_taken_for_a_file_that_was_moved_elsewhere() {
+    let all = |_: &Moving| None;
+    let only_a = |music: &Moving| Some(vec![(music.roots[0].id, PathBuf::new())]);
+    for folders in [all, only_a] {
+        let mut music = Moving::new(&["A/other.flac", "B/old.flac", "B/removed.flac"]);
+        music.copy("B/old.flac", "A/old.flac");
+        music.rename("B/old.flac", "B/new.flac");
+        music.remove("B/removed.flac");
+        let what = Refresh {
+            folders: folders(&music),
+            remove_missing: true,
+            ..Refresh::default()
+        };
+        let events = refresh_as(&mut music.store, &what);
+        let copy = (4, "A/old.flac".to_owned(), true);
+        let files = music.files();
+        assert_eq!(files[..2], found([(1, "A/other.flac"), (2, "B/new.flac")]));
+        assert_eq!(files.last(), Some(&copy));
+        // Looking through the other folders too does not remove anything there.
+        let left = files.iter().any(|(id, ..)| *id == 3);
+        assert_eq!(left, what.folders.is_some());
+        assert_eq!(forgotten(&events).len(), usize::from(!left));
     }
 }
 
@@ -182,6 +390,36 @@ fn a_move_to_another_drive_is_recognized_by_name_size_and_time() {
         found(expected),
         "a copy with another name is new"
     );
+}
+
+/// Another recording can have taken the place of a file that went to another drive. It could also
+/// be that file with changes, and the one on the other drive a copy that was made before.
+#[test]
+fn a_file_and_its_copy_elsewhere_are_not_guessed_at() {
+    for only_a in [true, false] {
+        let mut music = Moving::new(&["A/1.flac", "A/2.flac"]);
+        music.copy("A/1.flac", "B/1.flac");
+        fixture("tone.flac", &music.path("held"));
+        set_time(&music.path("held"), SystemTime::now());
+        music.rename("held", "A/1.flac");
+        let what = Refresh {
+            folders: only_a.then(|| vec![(music.roots[0].id, PathBuf::new())]),
+            ..Refresh::default()
+        };
+        refresh_as(&mut music.store, &what);
+        let missing = (1, "A/1 (replaced #1).flac".to_owned(), false);
+        let files = found([(2, "A/2.flac"), (3, "A/1.flac"), (4, "B/1.flac")]);
+        assert_eq!(music.files(), [&[missing][..], &files].concat());
+    }
+
+    // With the size and time it had, it is the file itself, such as on a network share.
+    let mut music = Moving::new(&["A/1.flac"]);
+    music.copy("A/1.flac", "B/1.flac");
+    music.copy("A/1.flac", "held");
+    music.rename("held", "A/1.flac");
+    music.refresh(false);
+    let after = found([(1, "A/1.flac"), (2, "B/1.flac")]);
+    assert_eq!(music.files(), after);
 }
 
 #[test]

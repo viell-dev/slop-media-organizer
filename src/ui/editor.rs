@@ -73,8 +73,12 @@ struct State {
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
     /// Runs once when the window has agreed to close.
-    closed: Option<Box<dyn FnOnce()>>,
+    closed: Option<Box<dyn FnOnce(Inodes)>>,
 }
+
+/// The inode numbers that each file had while it was open, in the order in which they were given.
+/// The last one is that of the file as it was saved.
+pub(super) type Inodes = Vec<Vec<u64>>;
 
 /// Open the editor on `files`, in display order, in a modal window over `parent`. `columns` keeps
 /// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
@@ -88,7 +92,7 @@ pub(super) fn open_dialog(
     columns: PathBuf,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
-    closed: impl FnOnce() + 'static,
+    closed: impl FnOnce(Inodes) + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
     let title = match files.len() {
@@ -271,7 +275,12 @@ impl Editor {
         self.stop();
         self.canvas.flush_column_settings();
         if let Some(closed) = self.state.borrow_mut().closed.take() {
-            glib::idle_add_local_once(closed);
+            let inodes = self.canvas.read_grid(|grid| {
+                let records = grid.source::<Records>().expect("the grid has the files");
+                let files = (0..records.progress().total).map(RecordId);
+                files.map(|file| records.inodes(file).to_vec()).collect()
+            });
+            glib::idle_add_local_once(move || closed(inodes));
         }
     }
 

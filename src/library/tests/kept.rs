@@ -1,9 +1,23 @@
 //! The values that only the index has for a file.
 
 use super::{definitions::define, *};
-use crate::tags::{KeptChanges, KeptValue};
+use crate::tags::{Kept, KeptChanges, KeptValue};
 
 const NONE: &[FileId] = &[];
+
+/// Change what the index has for a file that an editor opened as the index knows it.
+fn keep_all(store: &mut Store, file: FileId, changes: &KeptChanges) {
+    let entries = store.entries().unwrap();
+    let entry = entries.iter().find(|entry| entry.id == file).unwrap();
+    let roots = store.roots().unwrap();
+    let root = roots.iter().find(|root| root.id == entry.root).unwrap();
+    let known = edited(
+        file,
+        &root.path.join(&entry.path),
+        &[entry.stamp.unwrap().inode],
+    );
+    store.stage_kept(&known, changes).unwrap().commit().unwrap();
+}
 
 fn keep(store: &mut Store, file: FileId, field: Field, value: &str, in_file: &str) {
     let values = |text: &str| {
@@ -15,7 +29,11 @@ fn keep(store: &mut Store, file: FileId, field: Field, value: &str, in_file: &st
         in_file: values(in_file),
     };
     let changes = KeptChanges::from([(field, Some(value))]);
-    store.keep(file, &changes).unwrap();
+    keep_all(store, file, &changes);
+}
+
+fn refuses(store: &mut Store, file: &Edited, changes: &KeptChanges) -> bool {
+    matches!(store.stage_kept(file, changes), Err(Error::UnknownFile))
 }
 
 /// A library folder with these copies of a fixture, and its files by name.
@@ -56,7 +74,12 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
         in_file: Vec::new(),
     };
     let several = KeptChanges::from([(Field::Genre, Some(several))]);
-    store.keep(b, &several).unwrap();
+    keep_all(&mut store, b, &several);
+    let none = KeptChanges::from([(Field::Genre, None)]);
+    // Nothing changes should the file not be saved.
+    let other = music.join("b.flac");
+    let other = edited(b, &other, &[inode(&other)]);
+    drop(store.stage_kept(&other, &none).unwrap());
     drop(store);
 
     let mut store = Store::open(&db).unwrap();
@@ -93,15 +116,74 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
         (texts(["2005", "You", ""]), names("Album artist"))
     );
 
+    // Values that do not count now are lost with a folder too.
+    assert_eq!(store.kept_in(root).unwrap(), [a, b]);
+    keep_all(&mut store, b, &none);
+    assert_eq!(store.kept(&[b]).unwrap(), [(b, Kept::default())]);
+    let replaced = KeptChanges::from([(Field::AlbumArtist, None)]);
+    keep_all(&mut store, a, &replaced);
+    assert_eq!(shown(&store)[0].1, "");
+    assert_eq!(store.kept_in(root).unwrap(), [a]);
+
+    // The folder stays if the user does not know of all that is lost with it.
+    assert!(!store.remove_root(root, &[b]).unwrap());
+    assert_eq!(store.kept_count(Field::Date).unwrap(), 1);
     // Nothing is kept for a file that the index no longer has.
+    assert!(store.remove_root(root, &[a, b]).unwrap());
+    assert_eq!(store.kept_count(Field::Date).unwrap(), 0);
+    assert!(refuses(&mut store, &other, &several));
+    store.stage_kept(&other, &none).unwrap().commit().unwrap();
+}
+
+/// Between two refreshes, the index can have a file under the name of another one. An editor then
+/// shows what is in the latter.
+#[test]
+fn an_editor_changes_nothing_for_a_file_that_another_one_has_replaced() {
+    let dir = tempdir().unwrap();
+    let (mut store, entries) = indexed(dir.path(), &["a.flac", "b.flac"]);
+    let [a, b] = [0, 1].map(|index| entries[index].id);
+    keep(&mut store, a, Field::Genre, "Mine", "");
+    let [first, second] = ["a.flac", "b.flac"].map(|name| dir.path().join(name));
+    let held = dir.path().join("held");
+    for (from, to) in [(&first, &held), (&second, &first), (&held, &second)] {
+        fs::rename(from, to).unwrap();
+    }
+
+    // The editor saves the file, which gets another inode number.
+    let opened = inode(&first);
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    tags::write(&first, &title, &Custom::default()).unwrap();
+    let file = edited(a, &first, &[opened, inode(&first)]);
     let none = KeptChanges::from([(Field::Genre, None)]);
-    store.keep(b, &none).unwrap();
-    assert!(!store.entries().unwrap()[1].has_kept(&custom));
-    assert_eq!(store.kept_count(Field::AlbumArtist).unwrap(), 1);
-    store.remove_root(root).unwrap();
-    assert_eq!(store.kept_count(Field::AlbumArtist).unwrap(), 0);
-    keep(&mut store, a, Field::AlbumArtist, "Me", "");
-    assert_eq!(store.kept_count(Field::AlbumArtist).unwrap(), 0);
+    assert!(refuses(&mut store, &file, &none));
+    let mut events = Vec::new();
+    let mut emit = |event| {
+        events.push(event);
+        true
+    };
+    let stop = AtomicBool::new(false);
+    reread(&mut store, &[file], threads(), &stop, &mut emit).unwrap();
+    let [Event::Kept(_), Event::Replaced(folders)] = &events[..] else {
+        panic!("expected a folder to refresh, got {events:?}");
+    };
+    let what = Refresh {
+        folders: Some(folders.clone()),
+        ..Refresh::default()
+    };
+    refresh_as(&mut store, &what);
+    let custom = Custom::default();
+    let genre = |store: &Store, name: &str| {
+        let entries = store.entries().unwrap();
+        let mut entries = entries.iter();
+        let entry = entries.find(|entry| entry.path == Path::new(name)).unwrap();
+        (entry.id, entry.values(Field::Genre, &custom).join("; "))
+    };
+    assert_eq!(genre(&store, "b.flac"), (a, "Mine".to_owned()));
+
+    // Once the index has seen where they are, the editor still has it under the other name.
+    let file = edited(a, &first, &[inode(&second)]);
+    assert!(refuses(&mut store, &file, &none));
+    assert_ne!(genre(&store, "a.flac").0, b, "it was moved and changed");
 }
 
 #[test]

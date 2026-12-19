@@ -902,8 +902,9 @@ pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec
     keys.collect()
 }
 
-/// Whether a new value for a field would replace values that differ from each other. That only
-/// happens under keys the user chose. With the built-in ones, a key with another value keeps it.
+/// Whether a new value for a field would replace values that differ from each other. That happens
+/// under keys the user chose, and with the numbers and totals of Vorbis comments, all of whose
+/// keys are written together. With other built-in keys, one with another value keeps it.
 #[must_use]
 pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     if tag == TagKind::Vorbis
@@ -943,10 +944,6 @@ fn pair_conflict(
     custom: &Custom,
 ) -> bool {
     let tag = TagKind::Vorbis;
-    let chosen = tag.chosen(number, custom) || field == total && tag.chosen(total, custom);
-    if !chosen {
-        return false;
-    }
     let stored = |field| by_key(tag, items, field, custom).map(|(_, values)| values);
     let differs = |values: &[&str], half| {
         !values.is_empty() && values != field_values(tag, items, half, custom)

@@ -40,9 +40,9 @@ pub use browse::{Choice, Condition, Initial, Level, Request, SortOrder, choices}
 pub use list::{Change, ListState, Rules, Step, Test};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};
-pub use refresh::{Event, Listing, Refresh, refresh, reread};
+pub use refresh::{Event, Listing, Moved, Refresh, refresh, reread};
 pub use search::{Query, Targets, Texts};
-pub use store::{Error, StagedTags, Store};
+pub use store::{Error, Staged, Store};
 pub use view::{Files, Folder, Scope, folders, unavailable_folders};
 
 type Result<T> = std::result::Result<T, Error>;
@@ -128,6 +128,26 @@ impl Stamp {
     fn continues(&self, known: &Self) -> bool {
         let device = known.device;
         Self { device, ..*self } == *known
+    }
+}
+
+/// A file of the index that an editor has or had open.
+#[derive(Clone, Debug)]
+pub struct Edited {
+    /// The file that the index had at the path when the editor opened it.
+    pub file: FileId,
+    /// Where the editor opened it.
+    pub path: PathBuf,
+    /// The inode numbers that the file at this path has had since. There can be several, as each
+    /// save replaces it.
+    pub inodes: Vec<u64>,
+}
+
+impl Edited {
+    /// Whether the index means the file that the editor opened, given where it has that file now
+    /// and what it knows of it. Programs can have put another one there since it last looked.
+    fn is(&self, path: &Path, known: Option<Stamp>) -> bool {
+        path == self.path && known.is_none_or(|known| self.inodes.contains(&known.inode))
     }
 }
 
@@ -320,12 +340,6 @@ impl Entry {
             .map_or_else(Vec::new, |info| info.field(field, custom))
     }
 
-    /// Whether only the library has some values of the file.
-    #[must_use]
-    pub fn has_kept(&self, custom: &Custom) -> bool {
-        !self.kept_names(custom).is_empty()
-    }
-
     /// The names of the tags whose values only the library has.
     fn kept_names(&self, custom: &Custom) -> String {
         self.kept.names(|field| self.in_file(field, custom), custom)
@@ -354,16 +368,6 @@ pub enum Update<'a> {
     },
     /// Say whether the file is there, preserving its last read.
     Presence(FileId, Presence),
-    /// Say that the file is at another path now, preserving its last read. The index must not
-    /// have a file there.
-    Moved {
-        /// File that was moved.
-        id: FileId,
-        /// Folder that owns it now.
-        root: RootId,
-        /// Path relative to that folder.
-        path: &'a Path,
-    },
     /// Forget the file.
     Remove(FileId),
 }

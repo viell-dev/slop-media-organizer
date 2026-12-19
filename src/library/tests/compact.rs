@@ -32,15 +32,15 @@ fn the_index_shrinks_once_enough_of_it_is_free() {
     };
     // Most of the index is free, but that is little.
     let few = root(&mut store, "/Few", 100);
-    store.remove_root(few).unwrap();
+    store.remove_root(few, &[]).unwrap();
     assert!(!store.compact().unwrap());
     // Much is free, but that is little of the index.
     let [some, _, many] = [("/Some", 900), ("/Stays", 1500), ("/Many", 1500)]
         .map(|(name, files)| root(&mut store, name, files));
-    store.remove_root(some).unwrap();
+    store.remove_root(some, &[]).unwrap();
     assert!(!store.compact().unwrap());
 
-    store.remove_root(many).unwrap();
+    store.remove_root(many, &[]).unwrap();
     let (before, entries) = (size(dir.path()), store.entries().unwrap());
     assert!(store.compact().unwrap());
     let after = size(dir.path());

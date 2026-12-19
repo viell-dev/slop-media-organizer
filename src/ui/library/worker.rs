@@ -14,7 +14,9 @@ use std::{
 };
 
 use slop_media_organizer::{
-    library::{self, Entry, Event, FileId, Library, LibraryId, Refresh, Root, RootId, Store},
+    library::{
+        self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, Root, RootId, Store,
+    },
     tags::Custom,
 };
 
@@ -31,12 +33,13 @@ pub(super) enum Job {
     Refresh(Refresh),
     /// Add a folder to a library, then refresh it.
     Add(LibraryId, PathBuf),
-    /// Forget a library folder and its files.
-    Remove(RootId),
+    /// Forget a library folder and its files. The library has values that are nowhere else for
+    /// these of them, as the user knows.
+    Remove(RootId, Vec<FileId>),
     /// Forget those of these files that are missing.
     Forget(Vec<FileId>),
     /// Read files again after the editor may have saved them.
-    Reread(Vec<FileId>),
+    Reread(Vec<Edited>),
 }
 
 /// News from the index thread.
@@ -57,6 +60,8 @@ pub(super) enum Message {
     Added(Root),
     /// A library folder and its files were forgotten.
     Removed(RootId),
+    /// A library folder is still there, as more would be lost with it than the user knows.
+    NotRemoved(RootId),
     /// A job could not be completed.
     Failed { adding: bool, error: String },
     /// The current job, or opening the index, has ended.
@@ -127,9 +132,14 @@ fn run(path: &Path, jobs: &Jobs, out: &Sender<Message>) {
                 }
                 library::refresh(&mut store, &what, LOADER_THREADS, &stop, send)
             }),
-            Job::Remove(root) => store
-                .remove_root(root)
-                .map(|()| drop(out.send(Message::Removed(root)))),
+            Job::Remove(root, lost) => store.remove_root(root, &lost).map(|removed| {
+                let message = if removed {
+                    Message::Removed
+                } else {
+                    Message::NotRemoved
+                };
+                let _ = out.send(message(root));
+            }),
             Job::Forget(files) => store.forget(&files).map(|files| {
                 send(Event::Forgotten(files));
             }),
@@ -206,14 +216,14 @@ mod tests {
                         panic!("{error}")
                     }
                     Message::Done => return (library, root),
-                    Message::Event(_) | Message::Removed(_) => {}
+                    Message::Event(_) | Message::Removed(_) | Message::NotRemoved(_) => {}
                 }
             }
         };
         let (library, _) = finish(None);
         let (_, root) = finish(Some(Job::Add(library.unwrap(), music.clone())));
         assert!(size() > 5 << 20);
-        finish(Some(Job::Remove(root.unwrap())));
+        finish(Some(Job::Remove(root.unwrap(), Vec::new())));
         let start = Instant::now();
         while size() > 1 << 20 {
             assert!(start.elapsed() < Duration::from_secs(20), "{}", size());

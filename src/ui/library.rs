@@ -35,9 +35,9 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Presence, Query,
-        Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts, choices, folders,
-        unavailable_folders,
+        self as index, Change, Edited, Entry, Event, FileId, Files, ListState, Listing, Moved,
+        Presence, Query, Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts, choices,
+        folders, unavailable_folders,
     },
     player::Output,
 };
@@ -318,7 +318,7 @@ impl Pending {
             // The folder has no identity yet. Should its refresh be interrupted, then all
             // folders are refreshed.
             Job::Add(..) => Self::Refresh(Refresh::default()),
-            Job::Remove(_) => Self::Remove,
+            Job::Remove(..) => Self::Remove,
             Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
         }
@@ -807,6 +807,11 @@ impl Library {
                 // Any scope may have listed the forgotten files, so list it again.
                 self.show_scope();
             }
+            Message::NotRemoved(root) => {
+                if let Some(library) = self.this.upgrade() {
+                    glib::spawn_future_local(library.remove_folder(root));
+                }
+            }
             Message::Failed { adding, error } => {
                 if !adding {
                     self.index_failed("Failed to update the library index", &error);
@@ -841,6 +846,7 @@ impl Library {
 
     fn apply(&self, event: Event) {
         match event {
+            Event::Moved(moved) => self.apply_moves(moved),
             Event::Listed(listing) => self.apply_listing(listing),
             Event::Forgotten(files) => {
                 let files: HashSet<_> = files.into_iter().collect();
@@ -918,6 +924,14 @@ impl Library {
                 };
                 self.update_rows(changed, Vec::new());
             }
+            Event::Replaced(folders) => {
+                if let Some(library) = self.this.upgrade() {
+                    library.send(Job::Refresh(Refresh {
+                        folders: Some(folders),
+                        ..Refresh::default()
+                    }));
+                }
+            }
             Event::Finished => {}
         }
     }
@@ -932,14 +946,7 @@ impl Library {
                 let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
                 state.set_failures(root.id, &root.folder(&listing.folder), issues);
             }
-            let mut changed = state.set_presence(&listing.changed);
-            changed.extend(listing.moved.into_iter().filter_map(|(id, path)| {
-                state.replace(id, |entry| {
-                    entry.root = listing.root;
-                    entry.path = path;
-                    entry.presence = Presence::Found;
-                })
-            }));
+            let changed = state.set_presence(&listing.changed);
             let added: Vec<_> = listing.added.into_iter().map(Rc::new).collect();
             for entry in &added {
                 let position = state.entries.len();
@@ -948,11 +955,30 @@ impl Library {
             }
             (changed, added)
         };
-        let grew = !added.is_empty() || changed.iter().any(Change::moved);
+        let grew = !added.is_empty();
         self.update_rows(changed, added);
         if grew {
             self.show_requested();
         }
+    }
+
+    /// Take the new paths of files that were moved or renamed.
+    fn apply_moves(&self, moved: Vec<Moved>) {
+        let changed = {
+            let mut state = self.state.borrow_mut();
+            let moved = moved.into_iter();
+            moved
+                .filter_map(|moved| {
+                    state.replace(moved.file, |entry| {
+                        entry.root = moved.root;
+                        entry.path = moved.path;
+                        entry.presence = moved.presence;
+                    })
+                })
+                .collect()
+        };
+        self.update_rows(changed, Vec::new());
+        self.show_requested();
     }
 
     /// Show new states of files in the list, and add new files that belong to its scope. Bring
@@ -961,17 +987,18 @@ impl Library {
         if changed.is_empty() && added.is_empty() {
             return;
         }
-        for Change { old, new } in &changed {
+        let songs: Vec<_> = {
+            let state = self.state.borrow();
             let song = |entry: &Rc<Entry>| {
-                let state = self.state.borrow();
                 let folder = state.root(entry.root)?.path.as_path().into();
                 let entry = Rc::clone(entry);
                 Some(Song { folder, entry })
             };
-            if let (Some(old), Some(new)) = (song(old), song(new)) {
-                self.player.follow_from(&old.path(), &new);
-            }
-        }
+            let songs = changed.iter();
+            let songs = songs.filter_map(|change| Some((song(&change.old)?, song(&change.new)?)));
+            songs.map(|(old, new)| (old.path(), new)).collect()
+        };
+        self.player.follow_all(&songs);
         let found = |entry: &Entry| entry.presence == Presence::Found;
         let mut presences = changed.iter();
         let moved =
@@ -1324,26 +1351,30 @@ impl Library {
     }
 
     async fn remove_folder(self: Rc<Self>, root: RootId) {
-        let (path, files, kept) = {
+        let (path, files) = {
             let state = self.state.borrow();
             let files = state.entries.iter().filter(|entry| entry.root == root);
-            let custom = self.custom_tags.current();
-            let kept = files.clone().filter(|entry| entry.has_kept(&custom));
-            let (files, kept) = (files.count(), kept.count());
             let Some(root) = state.root(root) else {
                 return;
             };
-            (root.path.display().to_string(), files, kept)
+            (root.path.display().to_string(), files.count())
         };
         let mut detail = format!(
             "The library forgets {} in {path}. The files stay on disk, and adding the folder \
              again lists them anew.",
             count(files, "file", "files"),
         );
-        if kept > 0 {
-            let files = count(kept, "file", "files");
-            let lost = format!("Only the library has some values of {files}. They are lost.");
-            detail.push_str("\n\n");
+        let lost = match self.custom_tags.kept_in(root) {
+            Ok(lost) => lost,
+            Err(error) => {
+                self.index_failed("Failed to read the library index", &error.to_string());
+                self.update_issues();
+                return;
+            }
+        };
+        if !lost.is_empty() {
+            let files = count(lost.len(), "file", "files");
+            let lost = format!("\n\nOnly the library has some values of {files}. They are lost.");
             detail.push_str(&lost);
         }
         let dialog = gtk::AlertDialog::builder()
@@ -1370,7 +1401,7 @@ impl Library {
             });
             refreshes.collect()
         };
-        self.send(Job::Remove(root));
+        self.send(Job::Remove(root, lost));
         for what in interrupted {
             self.send(Job::Refresh(what));
         }
@@ -1397,10 +1428,9 @@ impl Library {
         let mut unknown = Vec::new();
         self.player.playlist.restore(|files| {
             let state = self.state.borrow();
-            let indexed = state.indexed(files.iter()).into_iter();
-            let indexed: HashMap<_, _> = indexed.map(|(id, path)| (path, id)).collect();
-            let songs = files.into_iter().map(|path| {
-                let entry = indexed.get(&path).and_then(|id| {
+            let indexed = state.indexed(&files);
+            let songs = files.iter().map(|path| {
+                let entry = indexed.get(path).and_then(|id| {
                     let entry = &state.entries[*state.positions.get(id)?];
                     Some((entry, state.root(entry.root)?.path.as_path()))
                 });
@@ -1408,7 +1438,7 @@ impl Library {
                     let (folder, entry) = (folder.into(), Rc::clone(entry));
                     return Song { folder, entry };
                 }
-                let song = live::unread_song(&path);
+                let song = live::unread_song(path);
                 unknown.push(song.clone());
                 song
             });
@@ -1463,17 +1493,21 @@ impl Library {
             indexed: live.is_none().then(|| (entry.id, entry.kept.clone())),
         });
         let edited = edited.collect();
-        let files = files.into_iter().map(|(entry, path)| (entry.id, path));
-        let files = files.collect();
+        let files: Vec<_> = files
+            .into_iter()
+            .map(|(entry, path)| (entry.id, path))
+            .collect();
         let editor = editor::open_dialog(
             window.upcast_ref(),
             edited,
             self.paths.editor_columns.clone(),
             &self.custom_tags,
             &self.settings.borrow(),
-            move || {
+            move |inodes| {
                 if let Some(library) = library.upgrade() {
-                    library.editor_closed(files, live);
+                    let files = files.into_iter().zip(inodes);
+                    let files = files.map(|((file, path), inodes)| Edited { file, path, inodes });
+                    library.editor_closed(files.collect(), live);
                 }
             },
         );
@@ -1484,12 +1518,12 @@ impl Library {
     /// Take the values now on disk for the files the editor had open. Saved values reach the
     /// index; discarded edits were never written. `live` is the live list the files were opened
     /// from, if they were not indexed files.
-    fn editor_closed(self: &Rc<Self>, files: Vec<(FileId, PathBuf)>, live: Option<u64>) {
+    fn editor_closed(self: &Rc<Self>, files: Vec<Edited>, live: Option<u64>) {
         self.state.borrow_mut().editor = None;
         if let Some(serial) = live {
             self.reread_live(serial, files);
         } else if !files.is_empty() {
-            self.send(Job::Reread(files.into_iter().map(|(id, _)| id).collect()));
+            self.send(Job::Reread(files));
         }
         self.update_actions();
         self.canvas.grab_focus();
@@ -1741,17 +1775,21 @@ impl State {
         })
     }
 
-    /// Return the indexed files among `paths`, each with its identity. A path matches as it is
-    /// written: a library folder's path, then the file's path within it.
-    fn indexed<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) -> Vec<(FileId, PathBuf)> {
+    /// Return the identities of the indexed files among `paths`. A path matches as it is written: a
+    /// library folder's path, then the file's path within it.
+    fn indexed<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a PathBuf>,
+    ) -> HashMap<&'a PathBuf, FileId> {
         let within: Vec<_> = paths
+            .into_iter()
             .filter_map(|path| {
                 let (root, relative) = self.locate(path)?;
                 Some((root, relative, path))
             })
             .collect();
         if within.is_empty() {
-            return Vec::new();
+            return HashMap::new();
         }
         let roots: std::collections::HashSet<_> = within.iter().map(|(root, ..)| *root).collect();
         let files: HashMap<_, _> = self
@@ -1761,7 +1799,7 @@ impl State {
             .map(|entry| ((entry.root, entry.path.as_path()), entry.id))
             .collect();
         let found = within.into_iter().filter_map(|(root, relative, path)| {
-            Some((*files.get(&(root, relative.as_path()))?, path.clone()))
+            Some((path, *files.get(&(root, relative.as_path()))?))
         });
         found.collect()
     }

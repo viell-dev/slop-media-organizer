@@ -1,7 +1,7 @@
 //! Reconcile scans with the index and read changed files in batches.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -13,9 +13,9 @@ use std::{
 };
 
 use super::{
-    Content, Entry, FileId, Info, Presence, Result, Root, RootId, Stamp, Store, Update,
+    Content, Edited, Entry, FileId, Info, Presence, Result, Root, RootId, Stamp, Store, Update,
     absence::{Absences, is_gone},
-    moves::{New, moved},
+    moves::{Fate, File, Scanned, recognize},
     store::Tracked,
 };
 use crate::{
@@ -48,9 +48,6 @@ pub struct Listing {
     pub folder: PathBuf,
     /// Newly indexed files, still unread.
     pub added: Vec<Entry>,
-    /// Known files that were found at a new path in the library folder, moved or renamed. They
-    /// may have been in another library folder before.
-    pub moved: Vec<(FileId, PathBuf)>,
     /// Files that went away or came back.
     pub changed: Vec<(FileId, Presence)>,
     /// Number of files queued for reading.
@@ -59,10 +56,27 @@ pub struct Listing {
     pub unlisted: Vec<(PathBuf, io::Error)>,
 }
 
+/// A known file that is listed under another path now.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Moved {
+    /// The file.
+    pub file: FileId,
+    /// The library folder it is in now.
+    pub root: RootId,
+    /// The path within that folder.
+    pub path: PathBuf,
+    /// Found if the file was moved or renamed. Otherwise another file has its path by now, and it
+    /// got a name that says so.
+    pub presence: Presence,
+}
+
 /// Progress from a refresh.
 #[derive(Debug)]
 pub enum Event {
-    /// Discovery changes for one folder have been committed.
+    /// Files of any library folder have other paths now, all at once, as they can have traded
+    /// places.
+    Moved(Vec<Moved>),
+    /// What was found in one folder has been committed.
     Listed(Listing),
     /// The results of these reads have been committed.
     Read(Vec<(FileId, Stamp, Content)>),
@@ -75,6 +89,9 @@ pub enum Event {
     Spared(Vec<FileId>),
     /// [`reread`] did not find these files and has marked them.
     Absent(Vec<(FileId, Presence)>),
+    /// [`reread`] found other files than the known ones in these folders, each given as in
+    /// [`Refresh::folders`]. Refreshing them tells which files those are.
+    Replaced(Vec<(RootId, PathBuf)>),
     /// A folder could not be scanned. Its files have been marked as not reachable.
     Failed {
         /// Library folder that could not be scanned or that contains the folder.
@@ -90,12 +107,14 @@ pub enum Event {
     Finished,
 }
 
-/// Scan each folder in order, committing listing changes and then metadata reads. New and changed
-/// files are read, and those whose last read failed.
+/// Look through all folders, commit what was found, and then read files and commit the results.
+/// New and changed files are read, and those whose last read failed.
 ///
 /// A file that was not found is missing if its folder could be read, and not reachable otherwise,
-/// as [`Presence`] describes. A new file that is a known one under another path keeps its
-/// identity. A library folder that the index no longer has is passed over.
+/// as [`Presence`] describes. A file that is a known one under another path keeps its identity. To
+/// be sure of that, a refresh of some folders looks through the others too if a file has been moved
+/// or replaced or is about to be forgotten, and then commits what it found there. A library folder
+/// that the index no longer has is passed over.
 ///
 /// Files can be read through separate store connections while refreshing. Serialize refreshes that
 /// write to the same library folders. To cancel, set the stop flag or return false from the event
@@ -112,66 +131,127 @@ pub fn refresh(
     mut emit: impl FnMut(Event) -> bool,
 ) -> Result<()> {
     let roots = store.roots()?;
-    let folders: Vec<(&Root, &Path)> = match &what.folders {
-        None => roots.iter().map(|root| (root, Path::new(""))).collect(),
-        Some(folders) => folders
-            .iter()
-            .filter_map(|(id, folder)| {
-                let root = roots.iter().find(|root| root.id == *id)?;
-                Some((root, folder.as_path()))
-            })
-            .collect(),
+    let known = store.tracked()?;
+    let all = || roots.iter().map(|root| (root, Path::new(""))).collect();
+    let asked = match &what.folders {
+        None => all(),
+        Some(folders) => chosen(&roots, folders),
     };
-    let mut lister = Lister {
-        roots: &roots,
-        reread: what.reread,
-        stop,
-        missing: HashSet::new(),
+    let Some(mut scans) = scan_all(&asked, stop) else {
+        return Ok(());
     };
-    for (root, folder) in folders {
-        if stop.load(Ordering::Relaxed) {
+    let (mut fates, uncertain) = recognize(&roots, &mut scans, &known);
+    // A file that is not in its folder may have moved to one that was not asked for.
+    let forgets = || {
+        let mut absent = known.iter().zip(&fates);
+        let forgets = absent
+            .any(|(file, fate)| *fate == Fate::Absent && is_in(&asked, file.root, &file.path));
+        what.remove_missing && forgets
+    };
+    if what.folders.is_some() && (uncertain || forgets()) {
+        let Some(every) = scan_all(&all(), stop) else {
             return Ok(());
-        }
-        let scan = match scan(root, folder, stop) {
-            Ok(Some(scan)) => scan,
-            Ok(None) => return Ok(()),
-            Err(error) => {
-                let changed = lose_folder(store, root, folder)?;
-                if !emit(Event::Failed {
-                    root: root.id,
-                    folder: folder.to_owned(),
-                    error,
-                    changed,
-                }) {
-                    return Ok(());
-                }
-                continue;
-            }
         };
-        let Some((listing, reads)) = lister.list(store, root, folder, scan)? else {
-            continue;
-        };
-        if !emit(Event::Listed(listing)) || !read_files(store, reads, threads, stop, &mut emit)? {
-            return Ok(());
-        }
+        scans = every;
+        (fates, _) = recognize(&roots, &mut scans, &known);
     }
-    if stop.load(Ordering::Relaxed) {
+    let mut found = Found {
+        known: &known,
+        fates: &fates,
+        what,
+        asked: &asked,
+        stop,
+        moved: Vec::new(),
+        presences: Vec::new(),
+        reads: Vec::new(),
+        missing: Vec::new(),
+    };
+    let folders = scans.into_iter().map(|scan| found.list(scan));
+    let Some(folders) = folders.collect::<Option<Vec<_>>>() else {
+        return Ok(());
+    };
+    if !found.commit(store, folders, &mut emit)? {
         return Ok(());
     }
-    // Only now is it known that none of them has moved to a folder that came later.
-    if what.remove_missing && !lister.missing.is_empty() {
-        let kept = store.files_with_kept()?;
-        let mut missing: Vec<_> = lister.missing.into_iter().collect();
-        missing.sort_unstable();
-        let (spared, missing): (Vec<_>, Vec<_>) =
-            missing.into_iter().partition(|file| kept.contains(file));
-        let forgotten = Event::Forgotten(store.forget(&missing)?);
-        if !emit(forgotten) || !spared.is_empty() && !emit(Event::Spared(spared)) {
+    let Found { reads, missing, .. } = found;
+    if !read_files(store, reads, threads, stop, &mut emit)? || stop.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    if what.remove_missing && !missing.is_empty() {
+        let (forgotten, spared) = store.forget_unless_kept(&missing)?;
+        if !emit(Event::Forgotten(forgotten)) || !spared.is_empty() && !emit(Event::Spared(spared))
+        {
             return Ok(());
         }
     }
     emit(Event::Finished);
     Ok(())
+}
+
+/// Whether a path of a library folder is in one of these folders.
+fn is_in(folders: &[(&Root, &Path)], library: RootId, path: &Path) -> bool {
+    let mut folders = folders.iter();
+    folders.any(|(root, folder)| root.id == library && path.starts_with(folder))
+}
+
+/// The folders to refresh, without those that are in others of them.
+fn chosen<'a>(roots: &'a [Root], folders: &'a [(RootId, PathBuf)]) -> Vec<(&'a Root, &'a Path)> {
+    let mut chosen = Vec::<(&Root, &Path)>::new();
+    for (id, folder) in folders {
+        let within = |outer: &Path, inner: &Path| inner.starts_with(outer);
+        if let Some(root) = roots.iter().find(|root| root.id == *id)
+            && !chosen
+                .iter()
+                .any(|(other, outer)| other.id == *id && within(outer, folder))
+        {
+            chosen.retain(|(other, inner)| other.id != *id || !within(folder, inner));
+            chosen.push((root, folder));
+        }
+    }
+    chosen
+}
+
+/// Look through folders. Returns `None` if that was stopped.
+fn scan_all<'a>(folders: &[(&'a Root, &'a Path)], stop: &AtomicBool) -> Option<Vec<Scanned<'a>>> {
+    let scan = |&(root, folder): &(&'a Root, &'a Path)| {
+        let mut scanned = Scanned {
+            root,
+            folder,
+            files: Vec::new(),
+            errors: Vec::new(),
+            failure: None,
+        };
+        let scan = match scan(root, folder, stop) {
+            Ok(scan) => scan?,
+            Err(error) => {
+                scanned.failure = Some(error);
+                return Some(scanned);
+            }
+        };
+        scanned.errors = scan.errors;
+        for path in scan.files {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            let stamp = match Stamp::of(&root.path.join(&path)) {
+                Ok(stamp) => Some(stamp),
+                Err(error) => {
+                    scanned.errors.push((path.clone(), error));
+                    None
+                }
+            };
+            scanned.files.push(File {
+                path,
+                stamp,
+                known: None,
+            });
+        }
+        scanned
+            .errors
+            .sort_by_cached_key(|(path, _)| path_key(path));
+        Some(scanned)
+    };
+    folders.iter().map(scan).collect()
 }
 
 /// Scan a folder within a library folder, with its paths relative to the latter. A subfolder that
@@ -196,27 +276,6 @@ fn scan(root: &Root, folder: &Path, stop: &AtomicBool) -> io::Result<Option<Scan
     }
 }
 
-/// Mark the files in a folder that could not be read as not reachable. Return those that were
-/// taken to be there. Others stay as they were.
-fn lose_folder(store: &mut Store, root: &Root, folder: &Path) -> Result<Vec<(FileId, Presence)>> {
-    let mut changed: Vec<_> = store
-        .tracked(root.id)?
-        .into_iter()
-        .filter(|(path, file)| path.starts_with(folder) && file.presence == Presence::Found)
-        .map(|(_, file)| (file.id, Presence::Unreachable))
-        .collect();
-    changed.sort_unstable_by_key(|(id, _)| *id);
-    store.apply(&presence_updates(&changed))?;
-    Ok(changed)
-}
-
-fn presence_updates(changed: &[(FileId, Presence)]) -> Vec<Update<'static>> {
-    changed
-        .iter()
-        .map(|(id, presence)| Update::Presence(*id, *presence))
-        .collect()
-}
-
 /// Read files again after they may have changed, such as after an editor saved them, and commit
 /// the results.
 ///
@@ -224,219 +283,256 @@ fn presence_updates(changed: &[(FileId, Presence)]) -> Vec<Update<'static>> {
 /// that no longer exist are marked as [`refresh`] marks them and reported in one
 /// [`Event::Absent`] event. Reads then arrive as [`Event::Read`] batches, as in a refresh. Each
 /// event follows the commit of its changes. A file whose status cannot be checked for another
-/// reason is left as it was. Cancelling works as in [`refresh`].
+/// reason is left as it was, and so is one that another file may have replaced since the index last
+/// saw it, which one [`Event::Replaced`] event reports. Cancelling works as in [`refresh`].
 ///
 /// # Errors
 /// Returns an error if SQLite cannot update the index.
 pub fn reread(
     store: &mut Store,
-    files: &[FileId],
+    files: &[Edited],
     threads: NonZeroUsize,
     stop: &AtomicBool,
     mut emit: impl FnMut(Event) -> bool,
 ) -> Result<()> {
-    if !emit(Event::Kept(store.kept(files)?)) {
+    let ids: Vec<_> = files.iter().map(|edited| edited.file).collect();
+    if !emit(Event::Kept(store.kept(&ids)?)) {
         return Ok(());
     }
     let roots = store.roots()?;
     let mut absences: Vec<_> = roots.iter().map(|root| Absences::new(&root.path)).collect();
     let mut absent = Vec::new();
     let mut reads = Vec::new();
-    for (id, path) in store.paths(files)? {
+    let mut replaced = Vec::new();
+    for edited in files {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
+        let Some(known) = store.tracked_file(edited.file)? else {
+            continue;
+        };
+        let mut within = roots.iter().zip(&mut absences);
+        let Some((root, absences)) = within.find(|(root, _)| root.id == known.root) else {
+            continue;
+        };
+        let path = root.path.join(&known.path);
+        let mut elsewhere = path != edited.path;
         match Stamp::of(&path) {
-            Ok(stamp) => reads.push((path, (id, stamp))),
+            // It is the same file with its inode number, or with one it got from the editor.
+            Ok(stamp)
+                if known.stamp.is_some_and(|known| known.inode == stamp.inode)
+                    || edited.is(&path, known.stamp) && edited.inodes.contains(&stamp.inode) =>
+            {
+                reads.push((path, (known.id, stamp)));
+            }
+            Ok(_) => elsewhere = true,
             Err(error) if is_gone(&error) => {
-                let mut within = roots.iter().zip(&mut absences);
-                let presence = within.find_map(|(root, absences)| {
-                    Some(absences.presence(path.strip_prefix(&root.path).ok()?))
-                });
-                absent.extend(presence.map(|presence| (id, presence)));
+                absent.push((known.id, absences.presence(&known.path)));
             }
             Err(_) => {}
         }
+        if elsewhere && let Some(folder) = edited.path.parent() {
+            let mut within = roots.iter();
+            replaced.extend(within.find_map(|root| {
+                let folder = folder.strip_prefix(&root.path).ok()?;
+                Some((root.id, folder.to_owned()))
+            }));
+        }
     }
     if !absent.is_empty() {
-        store.apply(&presence_updates(&absent))?;
+        let updates = absent.iter();
+        let updates = updates.map(|(id, presence)| Update::Presence(*id, *presence));
+        store.apply(&updates.collect::<Vec<_>>())?;
         if !emit(Event::Absent(absent)) {
             return Ok(());
         }
     }
-    read_files(store, reads, threads, stop, &mut emit)?;
+    if read_files(store, reads, threads, stop, &mut emit)? && !replaced.is_empty() {
+        emit(Event::Replaced(replaced));
+    }
     Ok(())
 }
 
 type ToRead = (PathBuf, (FileId, Stamp));
 
-/// Compares the files of one folder after another with the index.
-struct Lister<'a> {
-    /// All library folders.
-    roots: &'a [Root],
-    /// Whether to read files again that look unchanged.
-    reread: bool,
-    stop: &'a AtomicBool,
-    /// The missing files of the folders so far.
-    missing: HashSet<FileId>,
+/// The new files of a folder.
+struct New<'a> {
+    root: &'a Root,
+    /// Their paths within the library folder, in the order in which they are listed.
+    paths: Vec<PathBuf>,
+    /// Their stamps, where those could be read.
+    stamps: Vec<Option<Stamp>>,
 }
 
-impl Lister<'_> {
-    /// Commit what a scan of a folder found, and return it with the files to read. Returns `None`
-    /// if the refresh was stopped, or the index no longer has the library folder.
-    fn list(
-        &mut self,
-        store: &mut Store,
-        root: &Root,
-        folder: &Path,
-        scan: Scan,
-    ) -> Result<Option<(Listing, Vec<ToRead>)>> {
-        let mut tracked = store.tracked(root.id)?;
-        tracked.retain(|path, _| path.starts_with(folder));
-        let mut listing = Listing {
-            root: root.id,
-            folder: folder.to_owned(),
-            added: Vec::new(),
-            moved: Vec::new(),
-            changed: Vec::new(),
-            to_read: 0,
-            unlisted: Vec::new(),
-        };
-        let mut new = Vec::new();
-        let mut reads = Vec::new();
-        for path in scan.files {
-            if self.stop.load(Ordering::Relaxed) {
-                return Ok(None);
-            }
-            let absolute = root.path.join(&path);
-            let stamp = match Stamp::of(&absolute) {
-                Ok(stamp) => Some(stamp),
-                Err(error) => {
-                    listing.unlisted.push((path.clone(), error));
-                    None
-                }
-            };
-            if let Some(file) = tracked.remove(&path) {
-                if let Some(stamp) = stamp {
-                    if file.presence != Presence::Found {
-                        listing.changed.push((file.id, Presence::Found));
-                    }
-                    if self.reads(&file, &stamp) {
-                        reads.push((absolute, (file.id, stamp)));
-                    }
-                }
-            } else {
-                new.push((path, stamp));
-            }
-        }
+/// Collects what the index is to learn from looking through folders.
+struct Found<'a> {
+    known: &'a [Tracked],
+    /// What became of each known file.
+    fates: &'a [Fate],
+    what: &'a Refresh,
+    /// The folders that are to be refreshed. Others were only looked through as well.
+    asked: &'a [(&'a Root, &'a Path)],
+    stop: &'a AtomicBool,
+    moved: Vec<Moved>,
+    presences: Vec<(FileId, Presence)>,
+    /// The files to read. New ones follow when they have an identity.
+    reads: Vec<ToRead>,
+    /// The missing files of the folders to refresh.
+    missing: Vec<FileId>,
+}
 
-        // From the last one on, so that those before it keep their places.
-        for (index, known) in moved(store, self.roots, &new)?.into_iter().rev() {
-            let (path, stamp) = new.swap_remove(index);
-            let file = known.file;
-            if let Some(stamp) = stamp.filter(|stamp| self.reads(&file, stamp)) {
-                reads.push((root.path.join(&path), (file.id, stamp)));
-            }
-            if known.root == root.id {
-                tracked.remove(&known.path);
-            }
-            self.missing.remove(&file.id);
-            listing.moved.push((file.id, path));
-        }
-        if !self.look_for(tracked, root, &scan.errors, &mut listing.changed) {
-            return Ok(None);
-        }
-        listing.unlisted.extend(scan.errors);
-        listing
-            .unlisted
-            .sort_by_cached_key(|(path, _)| path_key(path));
-        self.commit(store, root, listing, new, reads)
-    }
-
-    /// Whether to read a file that has this stamp now.
-    fn reads(&self, file: &Tracked, stamp: &Stamp) -> bool {
-        let known = file.stamp.filter(|known| stamp.continues(known));
-        // A failed read can succeed without a change the stamp would show, such as once the
-        // permissions allow it.
-        self.reread || !file.readable || known.is_none()
-    }
-
-    /// Find out why files were not found, and add those for which that is news to `changed`.
-    /// Returns whether it was not stopped.
-    fn look_for(
-        &mut self,
-        files: HashMap<PathBuf, Tracked>,
-        root: &Root,
-        errors: &[(PathBuf, io::Error)],
-        changed: &mut Vec<(FileId, Presence)>,
-    ) -> bool {
+impl Found<'_> {
+    /// Take what was found in a folder, and return the event that tells about it with the new
+    /// files, which it does not list yet. Returns `None` if the refresh was stopped.
+    fn list<'s>(&mut self, scan: Scanned<'s>) -> Option<(Event, New<'s>)> {
+        let (root, folder) = (scan.root, scan.folder);
         let mut absences = Absences::new(&root.path);
-        let uncertain: HashSet<_> = errors.iter().map(|(path, _)| path.as_path()).collect();
-        for (path, file) in files {
-            if self.stop.load(Ordering::Relaxed) {
-                return false;
-            }
-            // A failed directory read tells us nothing about the previous entries underneath it.
-            let presence = if path.ancestors().any(|path| uncertain.contains(path)) {
-                Presence::Unreachable
-            } else {
-                absences.presence(&path)
+        let failed: HashSet<_> = scan.errors.iter().map(|(path, _)| path.as_path()).collect();
+        let mut changed = Vec::new();
+        let mut new = Vec::new();
+        let mut to_read = 0;
+        for File { path, stamp, known } in scan.files {
+            let reread = self.what.reread && is_in(self.asked, root.id, &path);
+            let Some(known) = known.map(|known| &self.known[known]) else {
+                to_read += usize::from(stamp.is_some());
+                new.push((path, stamp));
+                continue;
             };
-            if presence == Presence::Missing {
-                self.missing.insert(file.id);
+            if let Some(stamp) = stamp.filter(|stamp| reread || is_news(known, stamp)) {
+                to_read += 1;
+                self.reads.push((root.path.join(&path), (known.id, stamp)));
             }
-            match presence {
-                // What is known to be missing stays so while nobody can look.
-                Presence::Unreachable if file.presence == Presence::Missing => {}
-                presence if presence != file.presence => changed.push((file.id, presence)),
-                _ => {}
+            if (known.root, &known.path) != (root.id, &path) {
+                self.moved.push(Moved {
+                    file: known.id,
+                    root: root.id,
+                    path,
+                    presence: Presence::Found,
+                });
+            } else if stamp.is_some() && known.presence != Presence::Found {
+                changed.push((known.id, Presence::Found));
+            }
+        }
+
+        let within = |known: &Tracked| known.root == root.id && known.path.starts_with(folder);
+        let known = self.known.iter().zip(self.fates);
+        for (file, fate) in known.filter(|(known, _)| within(known)) {
+            if self.stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            let presence = match fate {
+                Fate::Found => continue,
+                Fate::Absent if scan.failure.is_some() => Presence::Unreachable,
+                // A failed directory read tells us nothing about the entries underneath it.
+                Fate::Absent if file.path.ancestors().any(|path| failed.contains(path)) => {
+                    Presence::Unreachable
+                }
+                Fate::Absent | Fate::Replaced => absences.presence(&file.path),
+            };
+            if presence == Presence::Missing && is_in(self.asked, file.root, &file.path) {
+                self.missing.push(file.id);
+            }
+            // What is known to be missing stays so while nobody can look.
+            let unknown = presence == Presence::Unreachable && file.presence == Presence::Missing;
+            let presence = if unknown { file.presence } else { presence };
+            if *fate == Fate::Replaced {
+                self.moved.push(replaced(file, presence));
+            } else if presence != file.presence {
+                changed.push((file.id, presence));
             }
         }
         changed.sort_unstable_by_key(|(id, _)| *id);
-        true
+        self.presences.extend(&changed);
+        new.sort_by_cached_key(|(path, _)| path_key(path));
+        let (paths, stamps) = new.into_iter().unzip();
+        let new = New {
+            root,
+            paths,
+            stamps,
+        };
+        let (root, folder) = (root.id, folder.to_owned());
+        let event = match scan.failure {
+            Some(error) => Event::Failed {
+                root,
+                folder,
+                error,
+                changed,
+            },
+            None => Event::Listed(Listing {
+                root,
+                folder,
+                added: Vec::new(),
+                changed,
+                to_read,
+                unlisted: scan.errors,
+            }),
+        };
+        Some((event, new))
     }
 
-    /// Store a listing and its new files, and add these to it.
+    /// Commit what was found in the folders and tell about it. Return whether to go on.
     fn commit(
-        &self,
+        &mut self,
         store: &mut Store,
-        root: &Root,
-        mut listing: Listing,
-        mut new: Vec<New>,
-        mut reads: Vec<ToRead>,
-    ) -> Result<Option<(Listing, Vec<ToRead>)>> {
-        // The files known before stay in the order in which they are listed.
-        new.sort_by_cached_key(|(path, _)| path_key(path));
-        let (paths, stamps): (Vec<_>, Vec<_>) = new.into_iter().unzip();
-        let mut updates = presence_updates(&listing.changed);
-        updates.extend(listing.moved.iter().map(|(id, path)| Update::Moved {
-            id: *id,
-            root: root.id,
-            path,
-        }));
-        if self.stop.load(Ordering::Relaxed) {
-            return Ok(None);
+        folders: Vec<(Event, New<'_>)>,
+        emit: &mut impl FnMut(Event) -> bool,
+    ) -> Result<bool> {
+        let new = folders.iter().map(|(_, new)| (new.root.id, &new.paths[..]));
+        let ids = store.record_found(&self.moved, &self.presences, new)?;
+        let moved = std::mem::take(&mut self.moved);
+        if !moved.is_empty() && !emit(Event::Moved(moved)) {
+            return Ok(false);
         }
-        let Some(ids) = store.record_listing(root.id, &paths, &updates)? else {
-            return Ok(None);
-        };
-        for ((path, id), stamp) in paths.into_iter().zip(ids).zip(stamps) {
-            if let Some(stamp) = stamp {
-                reads.push((root.path.join(&path), (id, stamp)));
+        for ((mut event, new), ids) in folders.into_iter().zip(ids) {
+            if let Event::Listed(listing) = &mut event {
+                let files = new.paths.into_iter().zip(new.stamps).zip(ids);
+                let files = files.map(|((path, stamp), id)| {
+                    let read = stamp.map(|stamp| (new.root.path.join(&path), (id, stamp)));
+                    self.reads.extend(read);
+                    Entry {
+                        id,
+                        root: new.root.id,
+                        path,
+                        stamp: None,
+                        content: Content::Unread,
+                        kept: Kept::default(),
+                        presence: Presence::Found,
+                    }
+                });
+                listing.added.extend(files);
             }
-            listing.added.push(Entry {
-                id,
-                root: root.id,
-                path,
-                stamp: None,
-                content: Content::Unread,
-                kept: Kept::default(),
-                presence: Presence::Found,
-            });
+            if !emit(event) {
+                return Ok(false);
+            }
         }
-        listing.to_read = reads.len();
-        Ok(Some((listing, reads)))
+        Ok(true)
     }
+}
+
+/// Where to list a file that is gone while another one is in its place, as the index has only one
+/// file for each path. Its identity makes the name one that no other file has.
+fn replaced(file: &Tracked, presence: Presence) -> Moved {
+    let [name, extension] = [file.path.file_stem(), file.path.extension()];
+    let mut path = name.unwrap_or_default().to_owned();
+    path.push(format!(" (replaced #{})", file.id.0));
+    if let Some(extension) = extension {
+        path.push(".");
+        path.push(extension);
+    }
+    Moved {
+        file: file.id,
+        root: file.root,
+        path: file.path.with_file_name(path),
+        presence,
+    }
+}
+
+/// Whether a known file with this stamp can have other tags than when it was last read.
+fn is_news(file: &Tracked, stamp: &Stamp) -> bool {
+    let known = file.stamp.filter(|known| stamp.continues(known));
+    // A failed read can succeed without a change the stamp would show, such as once the
+    // permissions allow it.
+    !file.readable || known.is_none()
 }
 
 /// Read files and commit each batch of results before reporting it.

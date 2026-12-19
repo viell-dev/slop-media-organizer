@@ -193,7 +193,7 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
             content: &readable(Fields::from([(Field::Artist, vec!["Anna".into()])])),
         }])
         .unwrap();
-    store.remove_root(root.id).unwrap();
+    store.remove_root(root.id, &[]).unwrap();
 
     assert_eq!(store.entries().unwrap(), []);
     assert_eq!(fs::read(music.join(&path)).unwrap(), b"keep this file");
@@ -737,7 +737,7 @@ fn the_upgrade_to_the_third_version_keeps_references_and_used_ids() {
         .add_root(MY_LIBRARY, &dir.path().join("Later"))
         .unwrap();
     assert_eq!(added.id, RootId(4));
-    store.remove_root(RootId(1)).unwrap();
+    store.remove_root(RootId(1), &[]).unwrap();
     assert_eq!(
         titles(&store),
         [("lost.flac".to_owned(), true, "Lost".to_owned())]
@@ -1210,9 +1210,9 @@ fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
     );
 
     // Every folder changes, and only the one asked for is looked at.
-    let part = |root: &Root, folder: &str| Refresh {
+    let part = |root: &Root, folder: &str, remove_missing: bool| Refresh {
         folders: Some(vec![(root.id, folder.into())]),
-        remove_missing: true,
+        remove_missing,
         reread: false,
     };
     for path in ["a/deep/2.flac", "ab/3.flac"] {
@@ -1222,36 +1222,48 @@ fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
     fixture("tone.flac", &music.join("ab/6.flac"));
     fs::remove_file(other.join("4.flac")).unwrap();
     fixture("tone.flac", &other.join("7.flac"));
-    let events = refresh_as(&mut store, &part(&root, "a"));
+    let events = refresh_as(&mut store, &part(&root, "a", false));
     let listing = assert_listing(&events, root.id, 1);
     assert_eq!(listing.folder, Path::new("a"));
     assert_eq!(listing.added[0].path, Path::new("a/deep/5.flac"));
-    assert_eq!((forgotten(&events).len(), listing.changed.len()), (1, 1));
+    assert_eq!(listing.changed.len(), 1);
     assert_eq!(
         names(&store),
-        ["a/1.flac", "a/deep/5.flac", "ab/3.flac", "4.flac"]
+        [
+            "a/1.flac",
+            "a/deep/2.flac",
+            "a/deep/5.flac",
+            "ab/3.flac",
+            "4.flac"
+        ]
     );
+
+    // Before it forgets a file, it looks for that one everywhere, and forgets no other one.
+    let removing = part(&root, "a", true);
+    assert_eq!(forgotten(&refresh_as(&mut store, &removing)).len(), 1);
+    let all = ["a/1.flac", "a/deep/5.flac", "ab/3.flac", "ab/6.flac"];
+    assert_eq!(names(&store), [&all[..], &["4.flac", "7.flac"]].concat());
 
     // A folder that was deleted has no files left.
     fs::remove_dir_all(music.join("a/deep")).unwrap();
-    let events = refresh_as(&mut store, &part(&root, "a/deep"));
-    assert_listing(&events, root.id, 0);
+    let events = refresh_as(&mut store, &part(&root, "a/deep", true));
     assert_eq!(forgotten(&events).len(), 1);
-    assert_eq!(names(&store), ["a/1.flac", "ab/3.flac", "4.flac"]);
+    let left = ["a/1.flac", "ab/3.flac", "ab/6.flac", "4.flac", "7.flac"];
+    assert_eq!(names(&store), left);
 
-    let mut forced = part(&root, "a");
+    let mut forced = part(&root, "a", false);
     forced.reread = true;
     assert_listing(&refresh_as(&mut store, &forced), root.id, 1);
 
     // A library folder that has been removed is passed over.
-    let mut both = part(&root, "");
+    let mut both = part(&root, "", true);
     both.folders
         .as_mut()
         .unwrap()
         .push((elsewhere.id, PathBuf::new()));
-    store.remove_root(root.id).unwrap();
+    store.remove_root(root.id, &[]).unwrap();
     let events = refresh_as(&mut store, &both);
-    assert_listing(&events, elsewhere.id, 1);
+    assert_listing(&events, elsewhere.id, 0);
     assert_eq!(forgotten(&events).len(), 1);
     assert_eq!(names(&store), ["7.flac"]);
 }
@@ -1407,6 +1419,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     };
 
     let title = vec!["Saved".to_owned()];
+    let old = inode(&kept);
     tags::write(
         &kept,
         &Fields::from([(Field::Title, title.clone())]),
@@ -1423,7 +1436,10 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     let mut events = Vec::new();
     reread(
         &mut store,
-        &[id("kept.flac"), id("gone.flac")],
+        &[
+            edited(id("kept.flac"), &kept, &[old, inode(&kept)]),
+            edited(id("gone.flac"), &gone, &[]),
+        ],
         threads(),
         &AtomicBool::new(false),
         |event| {
@@ -1470,7 +1486,7 @@ fn reread_marks_files_of_a_library_folder_that_is_gone_as_unreachable() {
     let mut events = Vec::new();
     reread(
         &mut store,
-        &[before[0].id],
+        &[edited(before[0].id, &file, &[])],
         threads(),
         &AtomicBool::new(false),
         |event| {
@@ -1490,6 +1506,19 @@ fn reread_marks_files_of_a_library_folder_that_is_gone_as_unreachable() {
             ..before[0].clone()
         }]
     );
+}
+
+fn inode(path: &Path) -> u64 {
+    Stamp::of(path).unwrap().inode
+}
+
+/// A file that an editor had open.
+fn edited(file: FileId, path: &Path, inodes: &[u64]) -> Edited {
+    Edited {
+        file,
+        path: path.to_owned(),
+        inodes: inodes.to_vec(),
+    }
 }
 
 fn entry(id: i64, root: RootId, path: &str, content: Content, missing: bool) -> Entry {

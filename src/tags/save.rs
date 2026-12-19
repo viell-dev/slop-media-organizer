@@ -4,7 +4,7 @@ use std::{
     fs::{self, File},
     io,
     os::unix::fs::MetadataExt,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use rustix::{
@@ -144,6 +144,45 @@ pub struct Loss<'a> {
     pub key: &'a Replaced,
 }
 
+/// A verified copy of a file with its new tags, ready to take the file's place.
+#[derive(Debug)]
+pub struct Ready {
+    /// The path the file was given by, which can be a link.
+    path: PathBuf,
+    target: PathBuf,
+    stat: fs::Metadata,
+    copy: NamedTempFile,
+    tags: Metadata,
+}
+
+impl Ready {
+    /// Replace the file and return its new metadata. This is quick even if the file is large.
+    ///
+    /// # Errors
+    /// Fails before replacement if the file has changed since it was copied, or on I/O errors.
+    pub fn save(self) -> Result<Metadata, Error> {
+        let Self {
+            path,
+            target,
+            stat,
+            copy,
+            tags,
+        } = self;
+        // ctime catches in-place changes to content, permissions and attributes.
+        let current = fs::symlink_metadata(&target)?;
+        if path.canonicalize()? != target
+            || current.dev() != stat.dev()
+            || current.ino() != stat.ino()
+            || current.ctime() != stat.ctime()
+            || current.ctime_nsec() != stat.ctime_nsec()
+        {
+            return Err(Error::ChangedDuringSave);
+        }
+        copy.persist(target).map_err(|error| error.error)?;
+        Ok(tags)
+    }
+}
+
 impl Change {
     /// Capture the baseline so an intervening tag change cannot be silently overwritten.
     #[must_use]
@@ -208,7 +247,15 @@ impl Change {
     /// Fails before replacement on I/O errors, conflicting or unsupported edits,
     /// or if the copy does not read back exactly as expected.
     pub fn save(&self, path: &Path) -> Result<Metadata, Error> {
-        self.replace(path, |path, mut opened, edits| {
+        self.prepare(path)?.save()
+    }
+
+    /// Do everything but replace the file.
+    ///
+    /// # Errors
+    /// Fails as [`save`](Self::save) does.
+    pub fn prepare(&self, path: &Path) -> Result<Ready, Error> {
+        self.prepare_with(path, |path, mut opened, edits| {
             opened.save(path, edits, &self.custom)?;
             opened.save_others(path, &self.others)
         })
@@ -241,11 +288,11 @@ impl Change {
         })
     }
 
-    fn replace(
+    fn prepare_with(
         &self,
         path: &Path,
         writer: impl FnOnce(&Path, Opened, &Fields) -> super::Result<()>,
-    ) -> Result<Metadata, Error> {
+    ) -> Result<Ready, Error> {
         let target = path.canonicalize()?;
         // Replacement only requires directory access. Require write access to the original too.
         let source = File::options()
@@ -304,18 +351,13 @@ impl Change {
         // SMB servers may refuse replacement while a handle to the target is open.
         drop(source);
         copy.as_file().sync_all()?;
-        // ctime catches in-place changes to content, permissions and attributes.
-        let current = fs::symlink_metadata(&target)?;
-        if path.canonicalize()? != target
-            || current.dev() != stat.dev()
-            || current.ino() != stat.ino()
-            || current.ctime() != stat.ctime()
-            || current.ctime_nsec() != stat.ctime_nsec()
-        {
-            return Err(Error::ChangedDuringSave);
-        }
-        copy.persist(target).map_err(|error| error.error)?;
-        Ok(after)
+        Ok(Ready {
+            path: path.to_owned(),
+            target,
+            stat,
+            copy,
+            tags: after,
+        })
     }
 }
 
@@ -339,6 +381,16 @@ mod tests {
 
     fn change(data: &Metadata, edits: Fields) -> Change {
         Change::new(data, edits, Writing::default())
+    }
+
+    impl Change {
+        fn replace(
+            &self,
+            path: &Path,
+            writer: impl FnOnce(&Path, Opened, &Fields) -> super::super::Result<()>,
+        ) -> Result<Metadata, Error> {
+            self.prepare_with(path, writer)?.save()
+        }
     }
 
     fn title(data: &Metadata) -> Change {
