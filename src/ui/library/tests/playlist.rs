@@ -29,9 +29,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
         fs::copy(fixtures.join("../playback/silence.flac"), &path).unwrap();
         tag(&path, name);
     }
+    // The player holds 100 ms of sound ready, so that shorter songs would not be seen playing. The
+    // tone comes after a tag of 20 bytes.
+    let tone = fs::read(fixtures.join("tone.mp3")).unwrap()[20..].repeat(6);
     for name in ["short1", "short2", "x1", "x2", "x3"] {
         let path = music.join(name).with_extension("mp3");
-        fs::copy(fixtures.join("tone.mp3"), &path).unwrap();
+        fs::write(&path, &tone).unwrap();
         tag(&path, name);
     }
     let paths = paths(dir.path());
@@ -44,6 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     interrupt(&library);
     rearrange(&library);
     pause_at_the_end(&library);
+    follow_on(&library);
     repeat_and_shuffle(&library);
     show_in_the_middle(&library);
     pass_over(&library, &music);
@@ -277,6 +281,55 @@ fn pause_at_the_end(library: &Library) {
     press(library, "play-pause");
     bar.receive(bar.number(), Event::Unplayable("not found".to_owned()));
     assert!(shows(library, "Could not play long1.flac: not found"));
+    assert!(offers(library, "Play"));
+    wait_for(|| command(library, "clear"));
+}
+
+/// The player knows what comes next while a song plays, and the bar follows it there.
+fn follow_on(library: &Library) {
+    let bar = &library.player;
+    let told = || bar.told().map(|(_, name)| name);
+    add(library, &["long1.flac", "long2.flac"]);
+    input::double_click_row(&bar.playlist.canvas, 0);
+    for next in ["long2.flac", "long1.flac", "long2.flac"] {
+        // The playlist repeats, then the song, then nothing.
+        press(library, "repeat");
+        assert_eq!(told().as_deref(), Some(next));
+    }
+    input::click_row(&bar.playlist.canvas, 1);
+    wait_for(|| command(library, "remove"));
+    wait_for(|| told().is_none());
+    add(library, &["long2.flac", "x1.mp3"]);
+    wait_for(|| told().as_deref() == Some("long2.flac"));
+
+    let number = bar.told().unwrap().0;
+    bar.receive(number, Event::Follows);
+    assert!(shows(library, "long2 · Björk · Homogenic"));
+    assert_eq!(bar.number(), number, "it was not started again");
+    assert_eq!([0, 1, 2].map(|row| mark(library, row)), ["", "▶", ""]);
+    // So it does while paused, as the sound is still heard while it fades out.
+    let (next, name) = bar.told().unwrap();
+    assert_eq!(name, "x1.mp3");
+    press(library, "play-pause");
+    bar.receive(next, Event::Follows);
+    assert!(shows(library, "x1 · Björk · Homogenic"));
+    assert!(offers(library, "Play"));
+
+    // Told of a change too late, the player has gone on with another song, which is replaced.
+    press(library, "previous");
+    wait_for(|| told().as_deref() == Some("x1.mp3"));
+    let late = bar.told().unwrap().0;
+    select(library, "long1.flac");
+    press(library, "play-next");
+    wait_for(|| told().as_deref() == Some("long1.flac"));
+    bar.receive(late, Event::Follows);
+    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(bar.number() > late);
+    // Nothing is started any more once it was stopped.
+    let next = bar.told().map_or(0, |(number, _)| number);
+    press(library, "stop");
+    bar.receive(next, Event::Follows);
+    assert!(shows(library, "long1 · Björk · Homogenic"));
     assert!(offers(library, "Play"));
     wait_for(|| command(library, "clear"));
 }

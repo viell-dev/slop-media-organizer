@@ -2,7 +2,8 @@
 //!
 //! It has one file at a time, which it keeps after the end so that it can be played again. After
 //! each file comes the next song of the playlist, whether that file was one of its songs or not,
-//! unless the file repeats.
+//! unless the file repeats. The player learns early what comes next, so that it can go on without
+//! a gap.
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -84,6 +85,8 @@ pub(super) struct PlayerBar {
     player: RefCell<Option<Player>>,
     pub(super) played: RefCell<Option<Played>>,
     repeats: Cell<Repeat>,
+    /// What the player was last told to go on with.
+    next: RefCell<Option<Next>>,
     /// How many songs in a row could not be played.
     failures: Cell<u32>,
     /// Told after each change of what is played and how.
@@ -101,6 +104,17 @@ pub(super) struct Played {
     /// In seconds.
     pub(super) position: u64,
     pub(super) length: u64,
+}
+
+/// What the player goes on with by itself after a file.
+struct Next {
+    /// The number of that file.
+    after: u64,
+    /// The file to go on with, if there is one, and the number of its news.
+    path: Option<PathBuf>,
+    number: u64,
+    /// Whether the player has gone on with it.
+    playing: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -198,6 +212,7 @@ impl PlayerBar {
             settings,
             player: RefCell::new(Some(player)),
             played: RefCell::default(),
+            next: RefCell::default(),
             failures: Cell::default(),
             changed: OnceCell::new(),
         });
@@ -227,6 +242,12 @@ impl PlayerBar {
         self.playlist.canvas.connect_row_activated(move |record| {
             if let Some(bar) = weak.upgrade() {
                 bar.play_listed(record);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.playlist.canvas.connect_grid_changed(move || {
+            if let Some(bar) = weak.upgrade() {
+                bar.prepare_next();
             }
         });
         let weak = Rc::downgrade(self);
@@ -331,6 +352,63 @@ impl PlayerBar {
         goes_on
     }
 
+    /// Tell the player what follows the file that it plays, unless it knows that already.
+    fn prepare_next(&self) {
+        let after = match &*self.played.borrow() {
+            Some(played) if matches!(played.state, State::Playing | State::Paused) => played.number,
+            _ => return,
+        };
+        let path = self.following();
+        let mut next = self.next.borrow_mut();
+        let known = next.as_ref().filter(|next| next.after == after);
+        if known.and_then(|next| next.path.as_ref()) == path.as_ref() {
+            return;
+        }
+        if let Some(player) = &*self.player.borrow() {
+            *next = Some(Next {
+                after,
+                number: player.set_next(after, path.clone()),
+                path,
+                playing: false,
+            });
+        }
+    }
+
+    /// The path of what [`finish`](Self::finish) goes on with.
+    fn following(&self) -> Option<PathBuf> {
+        if self.repeats.get() == Repeat::Song {
+            return self
+                .played
+                .borrow()
+                .as_ref()
+                .map(|played| played.song.path());
+        }
+        let repeats = self.repeats_playlist();
+        self.playlist
+            .read(|playlist| Some(playlist.song(playlist.next(repeats)?).path()))
+    }
+
+    /// The player has gone on by itself, with the file that has this number.
+    fn follow_on(&self, number: u64) {
+        let paused = self.is(&State::Paused);
+        let current = self.played.borrow().as_ref().map(|played| played.number);
+        if current > Some(number) || !(paused || self.is(&State::Playing)) {
+            // Something else was asked for meanwhile.
+            return;
+        }
+        if let Some(next) = &mut *self.next.borrow_mut() {
+            // Otherwise it could not be told of a change in time.
+            next.playing = next.number == number;
+        }
+        if !self.finish() {
+            if let Some(player) = &*self.player.borrow() {
+                player.stop();
+            }
+        } else if paused {
+            self.pause(true);
+        }
+    }
+
     /// Go on with the playlist where it is, or from its start if it is over. Returns `false` if
     /// the file that was played last is to be played again, as it was not one of its songs.
     fn resume(&self) -> bool {
@@ -392,6 +470,7 @@ impl PlayerBar {
     /// Change what is repeated to the next of the choices.
     pub(super) fn change_repeat(&self) {
         self.repeats.set(self.repeats.get().after());
+        self.prepare_next();
         self.show_order();
     }
 
@@ -434,6 +513,15 @@ impl PlayerBar {
         played.as_ref().map_or(0, |played| played.number)
     }
 
+    /// What the player was told to go on with after the current file: its number and name.
+    #[cfg(test)]
+    pub(super) fn told(&self) -> Option<(u64, String)> {
+        let next = self.next.borrow();
+        let next = next.as_ref().filter(|next| next.after == self.number())?;
+        let name = next.path.as_ref()?.file_name()?;
+        Some((next.number, name.display().to_string()))
+    }
+
     /// Take the new tags of a file, if it is the current one or in the playlist.
     pub(super) fn follow(&self, song: &Song) {
         self.playlist.follow(song);
@@ -471,20 +559,27 @@ impl PlayerBar {
         });
     }
 
-    /// Play a file from its start.
+    /// Play a file from its start, unless the player has already gone on with it.
     fn restart(&self, played: Played) {
         if let Some(player) = &*self.player.borrow() {
+            let path = played.song.path();
+            let next = self.next.take();
+            let next = next.filter(|next| next.playing && next.path.as_ref() == Some(&path));
             self.played.replace(Some(Played {
-                number: player.play(played.song.path()),
+                number: next.map_or_else(|| player.play(path), |next| next.number),
                 state: State::Playing,
                 position: 0,
                 ..played
             }));
         }
+        self.prepare_next();
         self.show();
     }
 
     pub(super) fn receive(&self, number: u64, event: Event) {
+        if event == Event::Follows {
+            return self.follow_on(number);
+        }
         let mut current = self.played.borrow_mut();
         let Some(played) = current.as_mut().filter(|played| played.number == number) else {
             return;
@@ -511,6 +606,7 @@ impl PlayerBar {
                 played.state = State::PausedAtEnd;
                 return;
             }
+            Event::Follows => return,
             Event::Ended => {
                 drop(current);
                 self.finish();

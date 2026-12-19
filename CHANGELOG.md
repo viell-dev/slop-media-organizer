@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Songs of the same format play one after the other without a gap, also a song that repeats.
+  Nothing is faded or mixed between them.
+  ([#102](https://github.com/viell-dev/slop-media-organizer/issues/102))
+
 ### Fixed
 
 - WavPack and Monkey's Audio files whose ID3v1 tag has no year can be read and edited. They
