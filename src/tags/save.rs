@@ -18,8 +18,9 @@ use tempfile::NamedTempFile;
 
 use super::{
     Custom, Error, Field, Fields, Items, Metadata, Opened, Replaced, Stored, TagKind, Writing,
+    conflict,
     native::{pair, writes},
-    open,
+    open, replaced,
     writing::{Other, others},
 };
 
@@ -33,6 +34,8 @@ pub struct Change {
     edits: Fields,
     /// The custom tags the original values were read with and the edits are written with.
     custom: Custom,
+    /// What the edits replace in the tag although the original fields do not show it.
+    differs: Vec<(Field, Replaced)>,
     /// What happens to the other tags of the file.
     others: Vec<Other>,
     file_id: (u64, u64),
@@ -109,6 +112,39 @@ fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
         .collect()
 }
 
+/// The keys of fields with other values than the one shown that the edits replace.
+fn hidden(data: &Metadata, edits: &Fields) -> Vec<(Field, Replaced)> {
+    let differs = edits
+        .keys()
+        .filter(|field| conflict(data.tag, &data.items, **field, &data.custom));
+    let keys = differs.flat_map(|&field| {
+        let keys = replaced(data.tag, &data.items, edits, field, &data.custom);
+        // A save refuses edits that the tag has no place for.
+        let keys = keys.unwrap_or_default().into_iter();
+        keys.map(move |key| (field, key))
+    });
+    keys.collect()
+}
+
+fn losses(tag: Option<TagKind>, keys: &[(Field, Replaced)]) -> impl Iterator<Item = Loss<'_>> {
+    keys.iter().map(move |(field, key)| Loss {
+        tag,
+        field: *field,
+        key,
+    })
+}
+
+/// A value that a save replaces or shortens although the editor does not show it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Loss<'a> {
+    /// The tag it is in, or `None` for the one that the editor shows.
+    pub tag: Option<TagKind>,
+    /// The edited field.
+    pub field: Field,
+    /// The key with what it has and gets.
+    pub key: &'a Replaced,
+}
+
 impl Change {
     /// Capture the baseline so an intervening tag change cannot be silently overwritten.
     #[must_use]
@@ -117,6 +153,7 @@ impl Change {
             tag: data.tag,
             original: data.fields.clone(),
             replaced: stored(data, &edits),
+            differs: hidden(data, &edits),
             others: others(data, &edits, writing),
             edits,
             custom: data.custom.clone(),
@@ -137,15 +174,17 @@ impl Change {
     }
 
     /// The values that another tag of the file cannot hold in full, and what it gets of them.
-    pub fn short(&self) -> impl Iterator<Item = (TagKind, Field, &Replaced)> {
+    pub fn short(&self) -> impl Iterator<Item = Loss<'_>> {
         let others = self.others.iter();
-        others.flat_map(|other| other.short.iter().map(|(f, short)| (other.kind, *f, short)))
+        others.flat_map(|other| losses(Some(other.kind), &other.short))
     }
 
-    /// What the save replaces in another tag of the file although it is not what the shown tag had.
-    pub fn differs(&self) -> impl Iterator<Item = (TagKind, Field, &Replaced)> {
+    /// What the save replaces although it differs from what the editor shows: in further keys of
+    /// an edited field, and in other tags of the file.
+    pub fn differs(&self) -> impl Iterator<Item = Loss<'_>> {
         let others = self.others.iter();
-        others.flat_map(|other| other.differs.iter().map(|(f, old)| (other.kind, *f, old)))
+        let others = others.flat_map(|other| losses(Some(other.kind), &other.differs));
+        losses(None, &self.differs).chain(others)
     }
 
     /// Whether the save encodes a whole ID3 tag again, which can lose frames the editor

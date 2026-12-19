@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::mpsc,
 };
@@ -11,7 +11,10 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{Column, Records, cell_values},
     grid::{Grid, RecordId},
-    tags::{self, Custom, Field, Fields, Metadata, Replaced, TagKind, save::Change},
+    tags::{
+        Custom, Field, Fields, Metadata, Replaced,
+        save::{Change, Loss},
+    },
 };
 
 use super::{
@@ -40,16 +43,25 @@ struct Losses {
     short: Vec<Entry>,
 }
 
-/// Add fields of other tags, with the names of those.
-fn add_others<'a>(
-    fields: &mut BTreeMap<Field, Vec<Replaced>>,
-    others: impl Iterator<Item = (TagKind, Field, &'a Replaced)>,
-) {
-    for (kind, field, replaced) in others {
-        let mut replaced = replaced.clone();
-        replaced.key = format!("{} {}", kind.name(), replaced.key);
-        fields.entry(field).or_default().push(replaced);
+/// The questions about one file, one for each tag field.
+fn entries<'a>(
+    path: &Path,
+    custom: &Custom,
+    losses: impl Iterator<Item = Loss<'a>>,
+) -> impl Iterator<Item = Entry> {
+    let mut fields = BTreeMap::<Field, Vec<Replaced>>::new();
+    for Loss { tag, field, key } in losses {
+        let mut key = key.clone();
+        if let Some(tag) = tag {
+            key.key = format!("{} {}", tag.name(), key.key);
+        }
+        fields.entry(field).or_default().push(key);
     }
+    fields.into_iter().map(|(field, fields)| Entry {
+        path: path.to_owned(),
+        tag: custom.name(field).to_owned(),
+        fields,
+    })
 }
 
 impl Editor {
@@ -140,30 +152,10 @@ impl Editor {
             let custom = records.columns().custom();
             let mut jobs: Vec<_> = jobs.iter().collect();
             jobs.sort_by_key(|job| grid.row_of(job.record));
-            for job in jobs {
-                let data = records.metadata(job.record).expect("editable record");
-                let edits = job.change.edits();
-                let conflicts = edits.keys().copied();
-                let conflicts =
-                    conflicts.filter(|field| tags::conflict(data.tag, &data.items, *field, custom));
-                let mut differs: BTreeMap<_, _> = conflicts
-                    .map(|field| {
-                        let fields = tags::replaced(data.tag, &data.items, edits, field, custom);
-                        (field, fields.unwrap_or_default())
-                    })
-                    .collect();
-                add_others(&mut differs, job.change.differs());
-                let mut short = BTreeMap::new();
-                add_others(&mut short, job.change.short());
-                for (entries, fields) in
-                    [(&mut losses.differs, differs), (&mut losses.short, short)]
-                {
-                    entries.extend(fields.into_iter().map(|(field, fields)| Entry {
-                        path: job.path.clone(),
-                        tag: custom.name(field).to_owned(),
-                        fields,
-                    }));
-                }
+            for Job { path, change, .. } in jobs {
+                let differs = entries(path, custom, change.differs());
+                losses.differs.extend(differs);
+                losses.short.extend(entries(path, custom, change.short()));
             }
             losses
         })

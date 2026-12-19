@@ -1300,6 +1300,18 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
     assert!(tags::conflict(data.tag, &data.items, Field::Genre, &custom));
     let stored = tags::stored(data.tag, &data.items, Field::Genre, &custom);
     assert_eq!(stored[1].values, ["17"]);
+    // The editor shows the genre, so an edit asks about the other frame.
+    let edits = Fields::from([(Field::Genre, texts(&["Jazz"]))]);
+    let change = Change::new(&data, edits, crate::tags::Writing::default());
+    let differs = change.differs().map(|loss| {
+        assert_eq!((loss.tag, loss.field), (None, Field::Genre));
+        (loss.key.key.as_str(), loss.key.old.concat())
+    });
+    let expected = [("TCON", "Rock"), ("TXXX:Style", "17")];
+    assert_eq!(
+        differs.collect::<Vec<_>>(),
+        expected.map(|(key, old)| (key, old.to_owned()))
+    );
     let reason = |field, custom: &Custom| data.tag.value_error(field, "17", custom);
     assert!(reason(Field::Genre, &custom).is_some());
 
