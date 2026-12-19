@@ -171,14 +171,15 @@ impl Branch {
     /// of its folders are checked.
     fn connect(&self) {
         let changing = Rc::new(Cell::new(false));
-        let folders: Rc<[_]> = self
+        let folders: Vec<_> = self
             .folders
             .iter()
             .map(|(check, _)| check.clone())
             .collect();
-        for folder in &*folders {
+        let weak: Rc<[_]> = folders.iter().map(ObjectExt::downgrade).collect();
+        for folder in &folders {
             let (library, changing) = (self.library.downgrade(), Rc::clone(&changing));
-            let folders: Vec<_> = folders.iter().map(ObjectExt::downgrade).collect();
+            let folders = Rc::clone(&weak);
             folder.connect_toggled(move |_| {
                 let Some(library) = library.upgrade().filter(|_| !changing.get()) else {
                     return;
@@ -196,7 +197,7 @@ impl Branch {
         self.library.connect_toggled(move |library| {
             if !changing.replace(true) {
                 library.set_inconsistent(false);
-                for folder in &*folders {
+                for folder in &folders {
                     folder.set_active(library.is_active());
                 }
                 changing.set(false);

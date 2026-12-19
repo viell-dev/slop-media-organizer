@@ -6,6 +6,7 @@ use gtk::{glib, prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid, Position, RecordId},
     library::{Files, Playlist},
+    player::Event,
 };
 
 use super::{
@@ -43,6 +44,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     add_and_play(&library);
     interrupt(&library);
     rearrange(&library);
+    pause_at_the_end(&library);
     repeat_and_shuffle(&library);
     show_in_the_middle(&library);
     pass_over(&library, &music);
@@ -256,6 +258,28 @@ fn repeat_and_shuffle(library: &Library) {
     press(library, "repeat");
     press(library, "repeat");
     assert!(repeats("off"));
+}
+
+/// A song can come to its end, or turn out not to be playable, just after it was paused.
+fn pause_at_the_end(library: &Library) {
+    let bar = &library.player;
+    add(library, &["long1.flac", "long2.flac"]);
+    input::double_click_row(&bar.playlist.canvas, 0);
+    // After the last song, the playlist starts over.
+    for (song, next) in [("long1", "long2"), ("long2", "long1")] {
+        press(library, "play-pause");
+        bar.receive(bar.number(), Event::Ended);
+        assert!(shows(library, &format!("{song} · Björk · Homogenic")));
+        assert!(offers(library, "Play"));
+        press(library, "play-pause");
+        assert!(shows(library, &format!("{next} · Björk · Homogenic")));
+        assert!(offers(library, "Pause"));
+    }
+    press(library, "play-pause");
+    bar.receive(bar.number(), Event::Unplayable("not found".to_owned()));
+    assert!(shows(library, "Could not play long1.flac: not found"));
+    assert!(offers(library, "Play"));
+    wait_for(|| command(library, "clear"));
 }
 
 /// The songs before and after the current one can be seen, as far as there are some.

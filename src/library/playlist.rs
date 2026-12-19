@@ -60,6 +60,8 @@ pub struct Progress {
     pub current: bool,
     /// How many songs of the [shuffled order](Playlist::shuffled_order) were played.
     pub played: usize,
+    /// How many songs after those were asked for, so that added ones do not come between them.
+    pub asked: usize,
 }
 
 /// How far a playlist has come.
@@ -192,12 +194,10 @@ impl Playlist {
         self.place != Place::Start
     }
 
-    /// Be at a valid record's song, as it is started, and go on from there.
+    /// Go to a valid record's song, which is the current one then, and go on from there.
     pub fn start(&mut self, record: RecordId) {
         let others = record.0 + 1..self.records();
-        if let Some(order) = &mut self.shuffled
-            && order.last_played() != Some(record)
-        {
+        if let Some(order) = &mut self.shuffled {
             if order.played() == 0 || order.is_over() {
                 *order = Loop::begin(Some(record), others);
             } else {
@@ -206,6 +206,13 @@ impl Playlist {
             self.revision += 1;
         }
         self.be_at(record);
+    }
+
+    /// Have the current song played again, which changes nothing about the others.
+    pub fn restart(&mut self) -> Option<RecordId> {
+        let record = self.current()?;
+        self.be_at(record);
+        Some(record)
     }
 
     fn be_at(&mut self, record: RecordId) {
@@ -327,6 +334,7 @@ impl Playlist {
             place,
             current,
             played: self.shuffled.as_ref().map_or(0, Loop::played),
+            asked: self.shuffled.as_ref().map_or(0, Loop::asked),
         }
     }
 
@@ -343,7 +351,10 @@ impl Playlist {
         };
         self.set_shuffled(order.is_some());
         let order = order.filter(|order| !order.is_empty());
-        let order = order.and_then(|order| Loop::resume(order, progress.played, self.records()));
+        let order = order.and_then(|order| {
+            let Progress { played, asked, .. } = progress;
+            Loop::resume(order, played, asked, self.records())
+        });
         if let Some(order) = order
             && (self.current().is_none() || order.last_played() == self.current())
         {
@@ -880,7 +891,7 @@ mod tests {
             let progress = Progress {
                 place,
                 current,
-                played: 0,
+                ..Progress::default()
             };
             change(&mut grid, |playlist| playlist.resume(progress, None));
             assert_eq!(around(&grid), expected);
@@ -985,7 +996,14 @@ mod tests {
         // From a song on, it plays those after that one, and the others only if it repeats.
         playlist.stop();
         playlist.start(RecordId(30));
-        assert_eq!(sorted(play(&mut playlist, false, 99)), range(31..50));
+        let songs = play(&mut playlist, false, 99);
+        assert_eq!(sorted(songs.clone()), range(31..50));
+        // After all of them, that is so for the last one as well, unless it is only repeated.
+        let last = songs[18];
+        assert_eq!(playlist.restart(), Some(RecordId(last)));
+        assert!(!playlist.has_next(false));
+        playlist.start(RecordId(last));
+        assert_eq!(sorted(play(&mut playlist, false, 99)), range(last + 1..50));
         playlist.start(RecordId(40));
         assert_eq!(sorted(play(&mut playlist, true, 9)), range(41..50));
         let others = play(&mut playlist, true, 40);
@@ -1005,7 +1023,8 @@ mod tests {
             let mut playlist = shuffled(songs);
             let mut last = play(&mut playlist, true, songs);
             let mut firsts = HashSet::new();
-            for _ in 0..300 {
+            // So many that a song which can be the first is as good as never missed.
+            for _ in 0..1500 {
                 let next = play(&mut playlist, true, songs);
                 assert_eq!(sorted(next.clone()), range(0..songs));
                 let ends = &last[last.len() - apart..];
@@ -1107,6 +1126,14 @@ mod tests {
         let mut same = resumed(progress, &order);
         assert_eq!(same.shuffled_order().unwrap(), order);
         assert_eq!(play(&mut same, true, 20)[..6], play(&mut playlist, true, 6));
+        // Songs that were asked for still come before added ones.
+        let mut asked = resumed(progress, &order);
+        asked.go_back(false);
+        asked.go_back(false);
+        let mut same = resumed(asked.progress(), &order);
+        same.add((0..50).map(|_| song("new", None)));
+        let next = order[2..4].iter().map(|song| song.0).collect::<Vec<_>>();
+        assert_eq!(play(&mut same, false, 2), next);
 
         // With an order that cannot be that of the playlist, it is shuffled again from there.
         let mut twice = order.clone();
@@ -1115,7 +1142,18 @@ mod tests {
         unknown[9] = RecordId(10);
         let mut other = order.clone();
         other.swap(3, 4);
-        for order in [&[][..], &order[..3], &twice, &unknown, &other] {
+        let more = Progress {
+            asked: 7,
+            ..progress
+        };
+        for (progress, order) in [
+            (progress, &[][..]),
+            (progress, &order[..3]),
+            (progress, &twice),
+            (progress, &unknown),
+            (progress, &other),
+            (more, &order),
+        ] {
             let mut playlist = resumed(progress, order);
             assert!(playlist.is_shuffled());
             assert_eq!(playlist.current(), Some(RecordId(progress.place)));

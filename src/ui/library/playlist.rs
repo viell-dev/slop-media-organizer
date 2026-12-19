@@ -37,7 +37,7 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 /// Where the settings of the player have how far the playlist has come: the place it is at,
 /// whether the song there is the current one, and how many of the shuffled ones were played.
-const PLACE: (&str, [&str; 3]) = ("Playlist", ["row", "current", "played"]);
+const PLACE: (&str, [&str; 4]) = ("Playlist", ["row", "current", "played", "asked"]);
 
 /// What the line with the shuffled order starts with. Songs are numbered from zero.
 const SHUFFLED: &str = "#SLOP-MEDIA-ORGANIZER-SHUFFLED:";
@@ -309,13 +309,14 @@ impl PlaylistPanel {
             }
         };
         self.add(find(files), false);
-        let (group, [place, current, played]) = PLACE;
+        let (group, [place, current, played, asked]) = PLACE;
         let settings = settings(&self.settings);
         let number = |key| settings.uint64(group, key).unwrap_or_default();
         let progress = Progress {
             place: u32::try_from(number(place)).unwrap_or_default(),
             current: settings.boolean(group, current).unwrap_or_default(),
             played: usize::try_from(number(played)).unwrap_or_default(),
+            asked: usize::try_from(number(asked)).unwrap_or_default(),
         };
         self.change(|playlist| playlist.resume(progress, order));
         self.stored.replace(Some(self.read(Stored::of)));
@@ -356,12 +357,13 @@ impl PlaylistPanel {
             stored.revision = now.revision;
         }
         if now.progress != stored.progress {
-            let (group, [place, current, played]) = PLACE;
+            let (group, [place, current, played, asked]) = PLACE;
             let progress = now.progress;
             let written = change_settings(&self.settings, |settings| {
                 settings.set_uint64(group, place, progress.place.into());
                 settings.set_boolean(group, current, progress.current);
                 settings.set_uint64(group, played, progress.played as u64);
+                settings.set_uint64(group, asked, progress.asked as u64);
             });
             if let Err(error) = written {
                 return self.report(&format!(
@@ -406,23 +408,12 @@ impl PlaylistPanel {
         self.read(Playlist::current)
     }
 
-    /// Be at a song, which is returned to be played.
-    pub(super) fn start(&self, record: RecordId) -> Song {
-        self.change(|playlist| playlist.start(record));
+    /// Have the playlist go to one of its songs, if there is one to go to, and return that one to
+    /// be played.
+    pub(super) fn go(&self, to: impl FnOnce(&mut Playlist) -> Option<RecordId>) -> Option<Song> {
+        let record = self.change(to)?;
         self.center();
-        self.read(|playlist| playlist.song(record).clone())
-    }
-
-    /// Go to the next song, if there is one, and return it to be played.
-    pub(super) fn advance(&self, repeats: bool) -> Option<Song> {
-        let record = self.change(|playlist| playlist.advance(repeats));
-        record.map(|record| self.start(record))
-    }
-
-    /// Go to the previous song, if there is one, and return it to be played.
-    pub(super) fn go_back(&self, repeats: bool) -> Option<Song> {
-        let record = self.change(|playlist| playlist.go_back(repeats));
-        record.map(|record| self.start(record))
+        Some(self.read(|playlist| playlist.song(record).clone()))
     }
 
     /// Forget the place in the playlist.

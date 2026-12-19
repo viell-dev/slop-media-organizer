@@ -105,6 +105,8 @@ pub(super) struct Played {
 pub(super) enum State {
     Playing,
     Paused,
+    /// It came to its end while the sound was fading out for a pause. Continuing goes on from there.
+    PausedAtEnd,
     Stopped,
     /// It was played to its end.
     Ended,
@@ -243,29 +245,50 @@ impl PlayerBar {
     /// Play a song of the playlist, which goes on from there.
     fn play_listed(&self, record: RecordId) {
         self.failures.set(0);
-        self.start(&self.playlist.start(record), true);
+        self.go(|playlist| {
+            playlist.start(record);
+            Some(record)
+        });
+    }
+
+    /// Play the song that the playlist goes to, if there is one.
+    fn go(&self, to: impl FnOnce(&mut Playlist) -> Option<RecordId>) -> bool {
+        let song = self.playlist.go(to);
+        if let Some(song) = &song {
+            self.start(song, true);
+        }
+        song.is_some()
     }
 
     /// Pause or continue. If nothing is being played, play the file again, or the playlist: from
     /// where it is, or from its start if it is over.
     pub(super) fn toggle(&self) {
-        let pause = match self.played.borrow().as_ref().map(|played| &played.state) {
-            Some(State::Playing) => Some(true),
-            Some(State::Paused) => Some(false),
-            Some(State::Stopped | State::Ended | State::Failed(_)) | None => None,
-        };
-        if let Some(pause) = pause {
-            if let Some(player) = &*self.player.borrow() {
-                player.pause(pause);
+        self.failures.set(0);
+        if self.is(&State::Playing) {
+            self.pause(true);
+        } else if self.is(&State::Paused) {
+            self.pause(false);
+        } else {
+            let goes_on = self.is(&State::PausedAtEnd) && self.finish();
+            if !goes_on && !self.resume() {
+                self.play_again();
             }
-            if let Some(played) = self.played.borrow_mut().as_mut() {
-                played.state = if pause { State::Paused } else { State::Playing };
-            }
-            self.show();
-        } else if !self.resume() {
-            self.failures.set(0);
-            self.play_again();
         }
+    }
+
+    fn is(&self, state: &State) -> bool {
+        let played = self.played.borrow();
+        played.as_ref().is_some_and(|played| played.state == *state)
+    }
+
+    fn pause(&self, pause: bool) {
+        if let Some(player) = &*self.player.borrow() {
+            player.pause(pause);
+        }
+        if let Some(played) = self.played.borrow_mut().as_mut() {
+            played.state = if pause { State::Paused } else { State::Playing };
+        }
+        self.show();
     }
 
     fn play_again(&self) {
@@ -274,6 +297,25 @@ impl PlayerBar {
         if let Some(played) = played {
             self.restart(played);
         }
+    }
+
+    /// Go on after the end of a file: with the same one if it repeats, or else with the playlist.
+    /// Returns `false` if nothing is left to play.
+    fn finish(&self) -> bool {
+        self.failures.set(0);
+        if let Some(played) = self.played.borrow_mut().as_mut() {
+            played.state = State::Ended;
+            played.position = 0;
+        }
+        if self.repeats.get() == Repeat::Song {
+            self.play_again();
+            return true;
+        }
+        let goes_on = self.go_on();
+        if !goes_on {
+            self.show();
+        }
+        goes_on
     }
 
     /// Go on with the playlist where it is, or from its start if it is over. Returns `false` if
@@ -290,40 +332,27 @@ impl PlayerBar {
         if other {
             return false;
         }
-        self.failures.set(0);
-        match self.playlist.current() {
-            Some(current) if !over => {
-                self.start(&self.playlist.start(current), true);
-                true
-            }
-            _ => self.go_on(true),
-        }
+        !over && self.go(Playlist::restart) || self.go(|playlist| playlist.advance(true))
     }
 
     /// Play the next song of the playlist, if there is one.
-    fn go_on(&self, repeats: bool) -> bool {
-        let next = self.playlist.advance(repeats);
-        if let Some(song) = &next {
-            self.start(song, true);
-        }
-        next.is_some()
+    fn go_on(&self) -> bool {
+        self.go(|playlist| playlist.advance(self.repeats_playlist()))
     }
 
     /// Play the next song of the playlist.
     pub(super) fn next(&self) {
         self.failures.set(0);
-        self.go_on(self.repeats_playlist());
+        self.go_on();
     }
 
     /// Play the song before the current one, or the one that another file interrupted.
     pub(super) fn previous(&self) {
         self.failures.set(0);
-        let song = match self.interrupted() {
-            Some(current) => Some(self.playlist.start(current)),
-            None => self.playlist.go_back(self.repeats_playlist()),
-        };
-        if let Some(song) = song {
-            self.start(&song, true);
+        if self.interrupted().is_some() {
+            self.go(Playlist::restart);
+        } else {
+            self.go(|playlist| playlist.go_back(self.repeats_playlist()));
         }
     }
 
@@ -442,15 +471,17 @@ impl PlayerBar {
         self.show();
     }
 
-    fn receive(&self, number: u64, event: Event) {
+    pub(super) fn receive(&self, number: u64, event: Event) {
         let mut current = self.played.borrow_mut();
-        // Earlier news can arrive after the file was stopped.
-        let is_played =
-            |played: &&mut Played| played.number == number && played.state != State::Stopped;
-        let Some(played) = current.as_mut().filter(is_played) else {
+        let Some(played) = current.as_mut().filter(|played| played.number == number) else {
             return;
         };
-        let repeats_song = self.repeats.get() == Repeat::Song;
+        let paused = match played.state {
+            State::Playing => false,
+            State::Paused => true,
+            // Earlier news can arrive after the file was stopped or given up.
+            State::PausedAtEnd | State::Stopped | State::Ended | State::Failed(_) => return,
+        };
         let mut goes_on = false;
         played.state = match event {
             Event::Length(length) => {
@@ -462,17 +493,23 @@ impl PlayerBar {
                 played.position = position;
                 return self.show_time(played);
             }
+            Event::Ended if paused => {
+                // It was still heard while the sound faded out.
+                played.state = State::PausedAtEnd;
+                return;
+            }
             Event::Ended => {
-                self.failures.set(0);
-                goes_on = true;
-                State::Ended
+                drop(current);
+                self.finish();
+                return;
             }
             Event::Unplayable(reason) => {
                 // Any other file stays, so that the reason can be read.
                 if played.listed {
                     self.playlist.fail(&reason);
                     self.failures.update(|failures| failures + 1);
-                    goes_on = !repeats_song && self.failures.get() < MAX_FAILURES;
+                    let repeats = self.repeats.get() == Repeat::Song;
+                    goes_on = !paused && !repeats && self.failures.get() < MAX_FAILURES;
                 }
                 State::Failed(reason)
             }
@@ -480,9 +517,7 @@ impl PlayerBar {
         };
         played.position = 0;
         drop(current);
-        if goes_on && repeats_song {
-            self.play_again();
-        } else if !(goes_on && self.go_on(self.repeats_playlist())) {
+        if !(goes_on && self.go_on()) {
             self.show();
         }
     }

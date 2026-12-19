@@ -1,7 +1,11 @@
+use std::{path::Path, rc::Rc};
+
 use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid, Position, Select},
+    library::{Content, Entry, FileId, Playlist, Presence, RootId, Song},
     synthetic::Synthetic,
+    tags::Custom,
 };
 
 use gtk::subclass::prelude::ObjectSubclassIsExt;
@@ -505,6 +509,25 @@ fn accessible_values() {
             read_only: false,
         }
     );
+
+    // A sorted playlist shows the numbers of its songs, which are not those of the rows.
+    let mut playlist = Playlist::new(Custom::default());
+    playlist.add(["b", "a"].map(|name| Song {
+        folder: Path::new("/music").into(),
+        entry: Rc::new(Entry {
+            id: FileId(0),
+            root: RootId(0),
+            path: name.into(),
+            stamp: None,
+            content: Content::Unread,
+            presence: Presence::Found,
+        }),
+    }));
+    let mut grid = Grid::with_row_selection(Box::new(playlist));
+    let label = |grid: &Grid| cell_data(grid, cell(0, 0)).label;
+    assert_eq!(label(&grid), "File name, row 1, b");
+    grid.sort_by_column(0, false);
+    assert_eq!(label(&grid), "File name, row 1, a, number 2");
 }
 
 #[test]
