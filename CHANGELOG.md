@@ -11,9 +11,13 @@ uses [Semantic Versioning](https://semver.org/).
   mixed between them. Only a change of sample rate or number of channels leaves about 20
   milliseconds of silence.
   ([#102](https://github.com/viell-dev/slop-media-organizer/issues/102))
+- The library takes about a quarter of the memory it did for each song, and opens faster.
 
 ### Fixed
 
+- In a library with very many songs, the window no longer stops responding for a moment when
+  tags change while many artists or other names are expanded in the navigation pane.
+  ([#98](https://github.com/viell-dev/slop-media-organizer/issues/98))
 - WavPack and Monkey's Audio files whose ID3v1 tag has no year can be read and edited. They
   were listed as damaged before.
   ([#81](https://github.com/viell-dev/slop-media-organizer/issues/81))

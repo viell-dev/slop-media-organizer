@@ -59,7 +59,7 @@ pub fn list_folder(
     } else {
         Vec::new()
     };
-    let scan = match folder::scan_until(folder, subfolders, &skip, stop) {
+    let mut scan = match folder::scan_until(folder, subfolders, &skip, stop) {
         Ok(Some(scan)) => scan,
         Ok(None) => return,
         Err(error) => {
@@ -74,6 +74,7 @@ pub fn list_folder(
         emit(LiveEvent::TooMany(scan.files.len()));
         return;
     }
+    scan.sort();
     let reads = (0..)
         .zip(&scan.files)
         .map(|(position, path)| (position, folder.join(path)))

@@ -17,13 +17,22 @@ pub const EXTENSIONS: &[&str] = &[
 /// The audio files found under a folder.
 #[derive(Debug, Default)]
 pub struct Scan {
-    /// Audio files relative to the scanned folder, in natural path order.
+    /// Audio files relative to the scanned folder.
     pub files: Vec<PathBuf>,
     /// Folders and entries that could not be read, relative to the scanned folder.
     pub errors: Vec<(PathBuf, io::Error)>,
 }
 
-/// List the audio files in a folder, and in its subfolders when `subfolders` is true.
+impl Scan {
+    /// Put the files and the errors in natural path order.
+    pub fn sort(&mut self) {
+        self.files.sort_by_cached_key(|path| path_key(path));
+        self.errors.sort_by_cached_key(|(path, _)| path_key(path));
+    }
+}
+
+/// List the audio files in a folder, and in its subfolders when `subfolders` is true, in natural
+/// path order.
 ///
 /// Files are recognized by their extension, in any case. `AppleDouble` files and trash
 /// folders are skipped. Symbolic links to files are listed, but links to folders are not
@@ -35,11 +44,13 @@ pub struct Scan {
 /// Returns an error if the folder itself cannot be read.
 pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
     // Nothing cancels this scan, so it always has a result.
-    walk(root, subfolders, &[], || false).map(Option::unwrap_or_default)
+    let mut scan = walk(root, subfolders, &[], || false)?.unwrap_or_default();
+    scan.sort();
+    Ok(scan)
 }
 
-/// List audio files as [`scan`] does, until `stop` is set. A cancelled scan returns `None`,
-/// after the folder it was reading.
+/// List audio files as [`scan`] does but in no particular order, until `stop` is set. A cancelled
+/// scan returns `None`, after the folder it was reading.
 ///
 /// The subfolders in `skip`, given relative to `root`, are not entered. A scan of a whole file
 /// system uses it to pass by places that hold no user files.
@@ -117,8 +128,6 @@ pub(super) fn walk(
             }
         }
     }
-    found.files.sort_by_cached_key(|path| path_key(path));
-    found.errors.sort_by_cached_key(|(path, _)| path_key(path));
     Ok(Some(found))
 }
 

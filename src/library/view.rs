@@ -140,14 +140,16 @@ impl Files {
         entries: impl IntoIterator<Item = Rc<Entry>>,
         custom: Custom,
     ) -> Self {
+        let entries = entries.into_iter();
+        let (expected, _) = entries.size_hint();
         let mut files = Self {
             columns: Columns::new(custom),
             roots: roots
                 .iter()
                 .map(|root| (root.id, root.path.as_path().into()))
                 .collect(),
-            entries: Vec::new(),
-            records: HashMap::new(),
+            entries: Vec::with_capacity(expected),
+            records: HashMap::with_capacity(expected),
         };
         for entry in entries {
             files.push(entry);
@@ -331,8 +333,13 @@ pub struct Folder {
 pub fn folders<'a>(roots: &[Root], entries: impl IntoIterator<Item = &'a Entry>) -> Vec<Folder> {
     let mut children = HashMap::<(RootId, &Path), Vec<&Path>>::new();
     let mut known = HashSet::<(RootId, &Path)>::new();
+    let mut last = None;
     for entry in entries {
         let mut folder = entry.path.parent().unwrap_or(Path::new(""));
+        // Mostly, files of the same folder come one after the other.
+        if last.replace((entry.root, folder)) == Some((entry.root, folder)) {
+            continue;
+        }
         // Stop at a folder already seen: its ancestors are already in the tree.
         while !folder.as_os_str().is_empty() && known.insert((entry.root, folder)) {
             let parent = folder.parent().unwrap_or(Path::new(""));

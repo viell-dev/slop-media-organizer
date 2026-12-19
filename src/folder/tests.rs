@@ -186,8 +186,10 @@ fn a_scan_passes_by_the_folders_it_is_told_to_skip() {
     }
     let skip = [Path::new("proc"), Path::new("dev.mp3")];
     let found = scan_until(root, true, &skip, &AtomicBool::new(false)).unwrap();
+    let mut found = found.unwrap();
+    found.sort();
     assert_eq!(
-        found.unwrap().files,
+        found.files,
         paths(&["dev.mp3", "home/c.mp3", "home/proc/b.mp3"]),
         "only folders are skipped, and only at the given paths"
     );
