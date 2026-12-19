@@ -252,13 +252,28 @@ are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
 the file that plays: it keeps playing, and the bar shows the new values once the library
-has read them. The bar cannot be reached while the tag editor is open. Closing the
-window ends playing.
+has read them. While the tag editor is open, the bar cannot be reached, but
+[media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
+ends playing.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you
 may have for mpv. A playlist that has the name of an audio file is not played, so that
 playing a file never opens another file or an address.
+
+### Media keys and the desktop's player controls
+
+The play, pause, stop, previous and next keys of keyboards and headsets control the app, as
+do the player controls that desktops show in their panel or on the lock screen. They see
+the title, artists, album and length, and can change the volume, shuffle and repeat. Use
+them as well while the tag editor is open, or with a tool such as
+[`playerctl`](https://github.com/altdesktop/playerctl).
+
+This works through the
+[MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface, for as
+long as the window is open. GNOME, KDE Plasma and other desktops pass the keys to players
+that have it. If several players are open, the desktop chooses which one gets them. Moving
+to another place in a file and cover pictures are not part of it yet.
 
 ### The playlist
 
@@ -615,12 +630,15 @@ cargo doc --workspace --no-deps --all-features --locked
 ```
 
 Run the GTK smoke test with Xvfb (requires `xvfb` and `xauth` on Ubuntu) or
-on a GTK display using the same Cargo command without `xvfb-run -a`:
+on a GTK display using the same command without `xvfb-run -a`:
 
 ```sh
-GTK_A11Y=test G_DEBUG=fatal-criticals xvfb-run -a cargo test --locked \
-  --bin slop-media-organizer gtk_smoke -- --ignored
+GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -- xvfb-run -a \
+  cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
 ```
+
+`dbus-run-session` (the `dbus-daemon` package) gives the test a session bus of its own, so
+that your media keys and the desktop's player controls do not see it.
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`, `playing` or

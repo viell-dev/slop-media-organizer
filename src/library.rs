@@ -268,18 +268,30 @@ impl Entry {
     /// stands in for the title.
     #[must_use]
     pub fn summary(&self) -> String {
-        let values = |field| match &self.content {
-            Content::Readable(info) => info.field(field, &Custom::default()).join(SEPARATOR),
-            Content::Unread | Content::Unreadable { .. } => String::new(),
-        };
-        let mut title = values(Field::Title);
-        if title.is_empty() {
-            let name = self.path.file_name().unwrap_or_default();
-            title = name.to_string_lossy().into_owned();
-        }
-        let mut parts = vec![title, values(Field::Artist), values(Field::Album)];
+        let text = |field| self.values(field).join(SEPARATOR);
+        let mut parts = vec![self.title(), text(Field::Artist), text(Field::Album)];
         parts.retain(|part| !part.is_empty());
         printable(parts.join(" · ").into()).into_owned()
+    }
+
+    /// The file's title, or its name if it has none.
+    #[must_use]
+    pub fn title(&self) -> String {
+        let title = self.values(Field::Title).join(SEPARATOR);
+        if title.is_empty() {
+            let name = self.path.file_name().unwrap_or_default();
+            return name.to_string_lossy().into_owned();
+        }
+        title
+    }
+
+    /// The last known values of a standard field.
+    #[must_use]
+    pub fn values(&self, field: Field) -> Vec<String> {
+        match &self.content {
+            Content::Readable(info) => info.field(field, &Custom::default()),
+            Content::Unread | Content::Unreadable { .. } => Vec::new(),
+        }
     }
 }
 

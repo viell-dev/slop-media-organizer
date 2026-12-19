@@ -5,7 +5,7 @@
 //! unless the file repeats.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     fs,
     path::{Path, PathBuf},
     rc::Rc,
@@ -27,7 +27,7 @@ const VOLUME: (&str, &str) = ("Player", "volume");
 const REPEAT: (&str, &str) = ("Player", "repeat");
 
 /// The files' own level, and the loudest.
-const FULL: f64 = 100.0;
+pub(super) const FULL: f64 = 100.0;
 
 /// After how many songs in a row that cannot be played the playlist stops. Their drive may not
 /// be connected, and going through all of them would lose the place in the playlist.
@@ -43,7 +43,7 @@ pub(super) enum Repeat {
 }
 
 impl Repeat {
-    const ALL: [Self; 3] = [Self::Nothing, Self::Playlist, Self::Song];
+    pub(super) const ALL: [Self; 3] = [Self::Nothing, Self::Playlist, Self::Song];
 
     const fn after(self) -> Self {
         match self {
@@ -80,29 +80,29 @@ pub(super) struct PlayerBar {
     settings: PathBuf,
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
-    played: RefCell<Option<Played>>,
+    pub(super) played: RefCell<Option<Played>>,
     repeats: Cell<Repeat>,
     /// How many songs in a row could not be played.
     failures: Cell<u32>,
+    /// Told after each change of what is played and how.
+    changed: OnceCell<Box<dyn Fn()>>,
 }
 
 /// The file played last.
-struct Played {
-    /// The number of its news.
-    number: u64,
+pub(super) struct Played {
+    /// The number of its news, which grows with each file that is started.
+    pub(super) number: u64,
     /// Whether it was played as a song of the playlist.
     listed: bool,
-    path: PathBuf,
-    /// Its title, artists and album, or its name.
-    summary: String,
-    state: State,
+    pub(super) song: Song,
+    pub(super) state: State,
     /// In seconds.
-    position: u64,
-    length: u64,
+    pub(super) position: u64,
+    pub(super) length: u64,
 }
 
 #[derive(Debug, Eq, PartialEq)]
-enum State {
+pub(super) enum State {
     Playing,
     Paused,
     Stopped,
@@ -190,6 +190,7 @@ impl PlayerBar {
             player: RefCell::new(Some(player)),
             played: RefCell::default(),
             failures: Cell::default(),
+            changed: OnceCell::new(),
         });
         bar.volume_changed();
         bar.show();
@@ -219,6 +220,18 @@ impl PlayerBar {
                 bar.volume_changed();
             }
         });
+    }
+
+    /// Have `changed` run after each change of what is played and how. It may still be going on.
+    pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
+        let first = self.changed.set(Box::new(changed)).is_ok();
+        assert!(first, "only one can be told");
+    }
+
+    fn changed(&self) {
+        if let Some(changed) = self.changed.get() {
+            changed();
+        }
     }
 
     /// Play a file from its start instead of the current one. The playlist stays where it is.
@@ -340,6 +353,10 @@ impl PlayerBar {
         self.show_order();
     }
 
+    pub(super) fn repeats(&self) -> Repeat {
+        self.repeats.get()
+    }
+
     fn repeats_playlist(&self) -> bool {
         self.repeats.get() == Repeat::Playlist
     }
@@ -379,9 +396,9 @@ impl PlayerBar {
     pub(super) fn follow(&self, song: &Song) {
         self.playlist.follow(song);
         if let Some(played) = self.played.borrow_mut().as_mut()
-            && played.path.strip_prefix(&song.folder) == Ok(&song.entry.path)
+            && played.song.path().strip_prefix(&song.folder) == Ok(&song.entry.path)
         {
-            played.summary = song.entry.summary();
+            played.song = song.clone();
         } else {
             return;
         }
@@ -405,8 +422,7 @@ impl PlayerBar {
         self.restart(Played {
             number: 0,
             listed,
-            path: song.path(),
-            summary: song.entry.summary(),
+            song: song.clone(),
             state: State::Playing,
             position: 0,
             length: seconds(&song.entry),
@@ -417,7 +433,7 @@ impl PlayerBar {
     fn restart(&self, played: Played) {
         if let Some(player) = &*self.player.borrow() {
             self.played.replace(Some(Played {
-                number: player.play(played.path.clone()),
+                number: player.play(played.song.path()),
                 state: State::Playing,
                 position: 0,
                 ..played
@@ -439,6 +455,7 @@ impl PlayerBar {
         played.state = match event {
             Event::Length(length) => {
                 played.length = length;
+                self.changed();
                 return self.show_time(played);
             }
             Event::Position(position) => {
@@ -482,6 +499,7 @@ impl PlayerBar {
             _ => "audio-volume-high-symbolic",
         }));
         self.level.set_text(&format!("{volume:.0}%"));
+        self.changed();
     }
 
     /// Show whether the playlist is shuffled, and what is repeated.
@@ -500,9 +518,11 @@ impl PlayerBar {
         self.repeat
             .set_tooltip_text(Some(&format!("{label} (Ctrl+L)")));
         self.repeat.update_property(&[Property::Label(&label)]);
+        self.changed();
     }
 
     fn show(&self) {
+        self.changed();
         let played = self.played.borrow();
         let playing = played
             .as_ref()
@@ -520,13 +540,14 @@ impl PlayerBar {
             return;
         };
         if let State::Failed(reason) = &played.state {
-            let name = played.path.file_name().unwrap_or_default();
-            let text = format!("Could not play {}: {reason}", name.display());
+            let path = played.song.path();
+            let name = path.file_name().unwrap_or_default().display();
+            let text = format!("Could not play {name}: {reason}");
             self.text.set_text(&text);
             // The reason is at the end.
             self.text.set_ellipsize(pango::EllipsizeMode::Middle);
         } else {
-            self.text.set_text(&played.summary);
+            self.text.set_text(&played.song.entry.summary());
             self.text.set_ellipsize(pango::EllipsizeMode::End);
         }
         self.show_time(played);

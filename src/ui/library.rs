@@ -7,6 +7,7 @@
 //! folder under **This PC** are kept apart from them and never reach the index.
 
 mod live;
+mod mpris;
 mod navigation;
 mod player;
 mod playlist;
@@ -42,6 +43,7 @@ use slop_media_organizer::{
 pub(super) use self::navigation::Places;
 use self::{
     live::Live,
+    mpris::Mpris,
     navigation::{Navigation, Shown, Target},
     player::PlayerBar,
     playlist::PlaylistPanel,
@@ -238,6 +240,8 @@ struct Library {
     issues: IssuesButton,
     report: gtk::Label,
     player: Rc<PlayerBar>,
+    /// The player as the desktop controls it, until the window closes.
+    mpris: RefCell<Option<Rc<Mpris>>>,
     paths: Paths,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
@@ -354,6 +358,11 @@ impl Library {
             tooltip.set_text(Some(&summary.text()));
             summary.layout().is_ellipsized()
         });
+        let player = PlayerBar::new(
+            paths.player.clone(),
+            paths.output,
+            PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
+        );
         let state = State {
             jobs: Some(jobs),
             pending: VecDeque::from([(Pending::Open, Arc::default())]),
@@ -374,11 +383,8 @@ impl Library {
                 .build(),
             issues: IssuesButton::new(),
             report: gtk::Label::builder().xalign(0.0).build(),
-            player: PlayerBar::new(
-                paths.player.clone(),
-                paths.output,
-                PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
-            ),
+            mpris: RefCell::new(Mpris::offer(window, &player)),
+            player,
             paths: paths.clone(),
             custom_tags,
             messages,
@@ -1537,6 +1543,7 @@ impl Library {
             poll.remove();
         }
         drop(state);
+        self.mpris.take();
         self.player.close();
         self.canvas.flush_column_settings();
     }

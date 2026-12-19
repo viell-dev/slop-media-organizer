@@ -14,6 +14,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Play Next** in the library's context menu (Ctrl+Shift+Enter) adds files to the playlist
   after the current song.
 - **Randomize Order** in the playlist's context menu puts its songs in a new order.
+- Media keys and the desktop's player controls work with the app, also while the tag editor
+  is open. They play, pause, stop, go to the previous and next song, and show what is
+  played.
 
 ### Changed
 
