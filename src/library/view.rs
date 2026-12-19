@@ -19,7 +19,7 @@ use crate::{
         root_name,
     },
     grid::{CellId, FieldId, RecordId, Source},
-    tags::{Custom, Field, date},
+    tags::Custom,
 };
 
 /// Which indexed files the file list shows.
@@ -289,10 +289,10 @@ pub(super) fn file_text<'a>(
             .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
         Column::Folder => folder_text(root, &entry.path),
         Column::Tag(field) => value(field).into(),
-        Column::Month => date::month(&value(Field::Date))
-            .unwrap_or_default()
-            .to_owned()
-            .into(),
+        Column::DatePart(date, part) => {
+            let date = value(date);
+            part.read()(&date).unwrap_or_default().to_owned().into()
+        }
         Column::Kept => entry.kept_names(custom).into(),
         column => entry
             .content
@@ -328,9 +328,11 @@ fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
             .channels
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Size => megabytes(info.size).into(),
-        Column::FileName | Column::Folder | Column::Tag(_) | Column::Month | Column::Kept => {
-            "".into()
-        }
+        Column::FileName
+        | Column::Folder
+        | Column::Tag(_)
+        | Column::DatePart(..)
+        | Column::Kept => "".into(),
     }
 }
 

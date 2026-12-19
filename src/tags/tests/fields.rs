@@ -22,7 +22,7 @@ const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "
 /// and MP4. An empty key leaves the field out of the format. The table lacks the release date,
 /// whose keys are in Picard's source.
 /// <https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html>
-const ADDED: [(Field, [&str; 4]); 19] = {
+const ADDED: [(Field, [&str; 4]); 20] = {
     use Field::*;
     [
         (
@@ -41,6 +41,15 @@ const ADDED: [(Field, [&str; 4]); 19] = {
                 "RELEASEDATE",
                 "Releasedate",
                 "----:com.apple.iTunes:RELEASEDATE",
+            ],
+        ),
+        (
+            RecordingDate,
+            [
+                "TXXX:RECORDINGDATE",
+                "RECORDINGDATE",
+                "Recordingdate",
+                "----:com.apple.iTunes:RECORDINGDATE",
             ],
         ),
         (
@@ -214,14 +223,14 @@ fn added_fields_round_trip_under_their_native_keys() -> Result<()> {
     assert_eq!(
         stored,
         [
-            ("mp3", 19),
-            ("flac", 19),
-            ("ogg", 19),
-            ("opus", 19),
-            ("wv", 19),
+            ("mp3", 20),
+            ("flac", 20),
+            ("ogg", 20),
+            ("opus", 20),
+            ("wv", 20),
             ("wav", 2),
             ("aiff", 1),
-            ("m4a", 16)
+            ("m4a", 17)
         ]
     );
     Ok(())

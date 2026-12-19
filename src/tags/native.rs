@@ -4,8 +4,8 @@ use super::{
         self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Barcode, Bpm,
         CatalogNumber, Comment, Composer, ComposerSort, Conductor, Copyright, Date, DiscNumber,
         DiscSubtitle, DiscTotal, EncodedBy, Genre, Grouping, Isrc, Key, Label, Lyricist, Mood,
-        OriginalAlbum, OriginalArtist, OriginalDate, ReleaseDate, Remixer, Subtitle, Title,
-        TitleSort, TrackNumber, TrackTotal,
+        OriginalAlbum, OriginalArtist, OriginalDate, RecordingDate, ReleaseDate, Remixer, Subtitle,
+        Title, TitleSort, TrackNumber, TrackTotal,
     },
     Fields, Items, Location, Result, date, id3, id3v1,
 };
@@ -206,7 +206,7 @@ impl TagKind {
         if self.id3() && genre(value) != value && self.keys(field, custom).any(|key| key == GENRE) {
             return Some("ID3 reads this as a genre number. Enter the name");
         }
-        if matches!(field, Date | OriginalDate | ReleaseDate) {
+        if field.is_date() {
             return date::error(value);
         }
         None
@@ -217,6 +217,11 @@ impl TagKind {
     pub(crate) fn refusal(self, field: Field, value: &str, custom: &Custom) -> Option<Refusal> {
         if let Some(mistake) = self.mistake(field, value, custom) {
             return Some(Refusal::Mistake(mistake));
+        }
+        if field.is_date() && date::has_unknown(value) {
+            // Other programs would take the placeholder for the year.
+            let reason = "No tag can store a date without its year or month";
+            return Some(Refusal::NoRoom(reason));
         }
         if self == Self::Mp4 && pair(field).is_some() {
             return mp4_number(value).err();
@@ -240,7 +245,7 @@ impl TagKind {
     /// as a whole number.
     pub(super) fn fitting(self, field: Field, value: &str, custom: &Custom) -> Option<String> {
         let fits = |value: &String| self.refusal(field, value, custom).is_none();
-        if matches!(field, Date | OriginalDate | ReleaseDate) {
+        if field.is_date() {
             let shorter = |date: &String| Some(date.rsplit_once('-')?.0.to_owned());
             let mut dates = std::iter::successors(shorter(&value.to_owned()), shorter);
             return dates.find(fits);
@@ -319,8 +324,9 @@ const fn row(
 // Where that table has no entry, the key is the one Picard's format code still writes: the
 // upper-case internal name in Vorbis comments (ORIGINALARTIST, ORIGINALALBUM) and the
 // title-case one in APE (Originalalbum, Originaldate). MP4 has no place for the original
-// artist, album and date. The table also lacks the release date, which Picard keeps under these
-// keys when a script sets it.
+// artist, album and date. The table also lacks the release date and the recording date, which
+// Picard keeps under these keys when a script sets them. Yate uses the latter too:
+// https://2manyrobots.com/YateResources/InAppHelp/TagMappingTable.html
 //
 // ID3 differs between versions in two places. ID3v2.3 stores the original date as the year
 // in TORY, and Picard leaves TMOO, TSST and TDRL out of ID3v2.3, which has none of them. The
@@ -348,6 +354,7 @@ const KEYS: &[Keys] = &[
     row(OriginalAlbum,   "TOAL", "ORIGINALALBUM",   "Originalalbum",   "",     ""),
     row(OriginalDate,    "TDOR", "ORIGINALDATE",    "Originaldate",    "",     ""),
     row(ReleaseDate,     "TDRL", "RELEASEDATE",     "Releasedate",     "----:com.apple.iTunes:RELEASEDATE", ""),
+    row(RecordingDate,   "TXXX:RECORDINGDATE", "RECORDINGDATE", "Recordingdate", "----:com.apple.iTunes:RECORDINGDATE", ""),
     row(Conductor,       "TPE3", "CONDUCTOR",       "Conductor",       "----:com.apple.iTunes:CONDUCTOR", ""),
     row(Lyricist,        "TEXT", "LYRICIST",        "Lyricist",        "----:com.apple.iTunes:LYRICIST", ""),
     row(Remixer,         "TPE4", "REMIXER",         "MixArtist",       "----:com.apple.iTunes:REMIXER", ""),
@@ -717,8 +724,8 @@ impl Native {
     pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<Vec<String>> {
         for (&field, values) in changes {
             for value in values {
-                if let Some(reason) = self.kind().mistake(field, value, custom) {
-                    return Err(Error::invalid(field, reason));
+                if let Some(refusal) = self.kind().refusal(field, value, custom) {
+                    return Err(Error::invalid(field, refusal.reason()));
                 }
             }
         }

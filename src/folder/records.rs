@@ -14,7 +14,7 @@ use super::names::Skip;
 use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
-    tags::{self, Custom, Field, Kept, KeptChanges, Metadata, Refusal, date},
+    tags::{self, Custom, DatePart, Field, Kept, KeptChanges, Metadata, Refusal},
 };
 
 /// What a column of [`Records`] shows.
@@ -24,8 +24,8 @@ pub enum Column {
     FileName,
     /// An editable tag field.
     Tag(Field),
-    /// The month in the date, which edits the date.
-    Month,
+    /// A part of the date in a field, which edits that date.
+    DatePart(Field, DatePart),
     /// The container format.
     Format,
     /// The duration in minutes and seconds.
@@ -50,7 +50,7 @@ impl Column {
     pub fn key(self) -> Cow<'static, str> {
         Cow::Borrowed(match self {
             Self::FileName => "file-name",
-            Self::Month => "month",
+            Self::DatePart(date, part) => return part_key(date, part).into(),
             Self::Format => "format",
             Self::Duration => "duration",
             Self::Bitrate => "bitrate",
@@ -64,18 +64,34 @@ impl Column {
     }
 }
 
-/// The columns every file list has, indexed by field ID. The columns of custom tags follow
-/// them, as [`Columns`] describes.
-pub const COLUMNS: [Column; 46] = {
-    let mut columns = [Column::FileName; 46];
+/// The stable key of the column for a part of a date.
+fn part_key(date: Field, part: DatePart) -> String {
+    let part = match part {
+        DatePart::Year => "year",
+        DatePart::Month => "month",
+        DatePart::Day => "day",
+    };
+    match date {
+        Field::Date => part.to_owned(),
+        _ => format!("{}-{part}", date.key()),
+    }
+}
+
+/// The columns every file list has, indexed by field ID. The parts of a date follow it. The
+/// columns of custom tags come after all of these, as [`Columns`] describes.
+pub const COLUMNS: [Column; 58] = {
+    let mut columns = [Column::FileName; 58];
     let mut next = 1;
     let mut index = 0;
     while index < Field::ALL.len() {
-        columns[next] = Column::Tag(Field::ALL[index]);
+        let field = Field::ALL[index];
+        columns[next] = Column::Tag(field);
         next += 1;
-        if matches!(Field::ALL[index], Field::Date) {
-            columns[next] = Column::Month;
+        let mut part = 0;
+        while field.is_date() && part < DatePart::ALL.len() {
+            columns[next] = Column::DatePart(field, DatePart::ALL[part]);
             next += 1;
+            part += 1;
         }
         index += 1;
     }
@@ -94,6 +110,7 @@ pub const COLUMNS: [Column; 46] = {
         columns[next + offset] = rest[offset];
         offset += 1;
     }
+    assert!(next + offset == columns.len());
     columns
 };
 
@@ -171,7 +188,7 @@ impl Columns {
     pub fn shown_by_default(&self, field: FieldId) -> bool {
         match self.get(field) {
             Column::Tag(field) => field.shown_by_default(),
-            Column::Month | Column::Kept => false,
+            Column::DatePart(..) | Column::Kept => false,
             _ => true,
         }
     }
@@ -179,10 +196,13 @@ impl Columns {
     /// What a valid field shows a part of, if it does.
     #[must_use]
     pub fn part(&self, field: FieldId) -> Option<Part> {
-        (self.get(field) == Column::Month).then(|| Part {
-            whole: field_id(Column::Tag(Field::Date)),
-            read: date::month,
-            write: date::with_month,
+        let Column::DatePart(date, part) = self.get(field) else {
+            return None;
+        };
+        Some(Part {
+            whole: field_id(Column::Tag(date)),
+            read: part.read(),
+            write: part.write(),
         })
     }
 
@@ -276,10 +296,10 @@ impl Entry {
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
             (_, None) => "".into(),
             (Column::Tag(field), _) => value(field),
-            (Column::Month, _) => date::month(&value(Field::Date))
-                .unwrap_or_default()
-                .to_owned()
-                .into(),
+            (Column::DatePart(date, part), _) => {
+                let date = value(date);
+                part.read()(&date).unwrap_or_default().to_owned().into()
+            }
             (Column::Kept, _) => {
                 let in_file = |field| self.in_file(field).to_vec();
                 let kept = self.kept.as_ref();
@@ -524,7 +544,10 @@ impl Source for Records {
     }
 
     fn tag_field(&self, field: FieldId) -> bool {
-        matches!(self.columns.get(field), Column::Tag(_) | Column::Month)
+        matches!(
+            self.columns.get(field),
+            Column::Tag(_) | Column::DatePart(..)
+        )
     }
 
     fn part(&self, field: FieldId) -> Option<Part> {
@@ -620,7 +643,7 @@ const fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => "File name",
         Column::Tag(field) => field.title(),
-        Column::Month => "Month",
+        Column::DatePart(date, part) => part_title(date, part),
         Column::Format => "Format",
         Column::Duration => "Duration",
         Column::Bitrate => "Bitrate",
@@ -629,6 +652,24 @@ const fn column_title(column: Column) -> &'static str {
         Column::Size => "Size",
         Column::Folder => "Folder",
         Column::Kept => "Only in the library",
+    }
+}
+
+const fn part_title(date: Field, part: DatePart) -> &'static str {
+    use DatePart::{Day, Month, Year};
+    match (date, part) {
+        (Field::OriginalDate, Year) => "Original year",
+        (Field::OriginalDate, Month) => "Original month",
+        (Field::OriginalDate, Day) => "Original day",
+        (Field::ReleaseDate, Year) => "Release year",
+        (Field::ReleaseDate, Month) => "Release month",
+        (Field::ReleaseDate, Day) => "Release day",
+        (Field::RecordingDate, Year) => "Recording year",
+        (Field::RecordingDate, Month) => "Recording month",
+        (Field::RecordingDate, Day) => "Recording day",
+        (_, Year) => "Year",
+        (_, Month) => "Month",
+        (_, Day) => "Day",
     }
 }
 
@@ -649,9 +690,11 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
             .channels()
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
         Column::Size => megabytes(metadata.size).into(),
-        Column::FileName | Column::Folder | Column::Tag(_) | Column::Month | Column::Kept => {
-            "".into()
-        }
+        Column::FileName
+        | Column::Folder
+        | Column::Tag(_)
+        | Column::DatePart(..)
+        | Column::Kept => "".into(),
     }
 }
 

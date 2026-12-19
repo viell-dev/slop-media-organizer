@@ -800,9 +800,15 @@ impl Grid {
         }
         for field in (0..self.source.fields()).map(FieldId) {
             if place(&order, field).is_none() {
-                let part = self.source.part(field);
-                let whole = part.and_then(|part| place(&order, part.whole));
-                let place = whole.map_or(order.len(), |whole| whole + 1);
+                let whole = self.source.part(field).map(|part| part.whole);
+                let after = whole.and_then(|whole| place(&order, whole));
+                // Parts of the same whole follow it in the source's order.
+                let before = |&&(other, _): &&(FieldId, bool)| {
+                    other < field && self.source.part(other).map(|part| part.whole) == whole
+                };
+                let place = after.map_or(order.len(), |after| {
+                    after + 1 + order[after + 1..].iter().take_while(before).count()
+                });
                 order.insert(place, (field, self.source.shown_by_default(field)));
             }
         }

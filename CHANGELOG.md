@@ -12,6 +12,13 @@ uses [Semantic Versioning](https://semver.org/).
   A mark in the corner of a cell and the new column **Only in the library** show which
   values these are. A custom tag no longer needs a field in files.
   ([#124](https://github.com/viell-dev/slop-media-organizer/issues/124))
+- Besides **Month** there are columns for the **Year** and the **Day** of a date, and all three
+  for the original and the release date. A month or day can be entered without its year. The
+  library keeps such a date, as no file can.
+  ([#138](https://github.com/viell-dev/slop-media-organizer/issues/138))
+- A **Recording date** tag, for files whose **Date** is that of the release. It is stored in
+  the field `RECORDINGDATE`. If you have a custom tag with this field, its values are now in
+  the new column, and you can remove the custom tag.
 
 ### Changed
 

@@ -4,13 +4,14 @@ use std::borrow::Cow;
 
 use crate::{
     grid::{CellId, FieldId, Grid, Part, Position, RecordId, Select, Source},
-    tags::date,
+    tags::DatePart,
 };
 
 const DATE: FieldId = FieldId(0);
 const MONTH: FieldId = FieldId(1);
+const DAY: FieldId = FieldId(2);
 
-/// Records with a date, and a field with its month.
+/// Records with a date, and fields with its month and its day.
 struct Dates(&'static [&'static str]);
 
 impl Source for Dates {
@@ -19,7 +20,7 @@ impl Source for Dates {
     }
 
     fn fields(&self) -> usize {
-        2
+        3
     }
 
     fn title(&self, _: FieldId) -> Cow<'_, str> {
@@ -32,19 +33,27 @@ impl Source for Dates {
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let date = self.0[record.0 as usize];
-        match field {
-            DATE => date,
-            _ => date::month(date).unwrap_or_default(),
-        }
-        .into()
+        let part = self.part(field);
+        part.map_or(date, |part| (part.read)(date).unwrap_or_default())
+            .into()
     }
 
     fn part(&self, field: FieldId) -> Option<Part> {
-        (field == MONTH).then_some(Part {
+        let part = match field {
+            MONTH => DatePart::Month,
+            DAY => DatePart::Day,
+            _ => return None,
+        };
+        Some(Part {
             whole: DATE,
-            read: date::month,
-            write: date::with_month,
+            read: part.read(),
+            write: part.write(),
         })
+    }
+
+    /// The day is wanted only where a test shows it.
+    fn shown_by_default(&self, field: FieldId) -> bool {
+        field != DAY
     }
 
     fn invalid_reason(&self, cell: CellId, text: &str) -> Option<&'static str> {
@@ -110,34 +119,66 @@ fn a_part_and_its_whole_share_one_edit() {
 }
 
 #[test]
-fn a_month_needs_a_year_and_stays_below_a_day() {
+fn a_month_needs_a_date_with_a_place_for_it() {
     let mut grid = grid(&["2004", "2004-06", "2004-06-05", "", "May 2004"]);
     let editable = |grid: &Grid| [0, 1, 2, 3, 4].map(|record| grid.editable(cell(record, MONTH)));
-    assert_eq!(editable(&grid), [true, true, true, false, false]);
+    assert_eq!(editable(&grid), [true, true, true, true, false]);
 
     assert!(grid.edit(cell(0, MONTH), "09"));
     assert!(grid.edit(cell(1, MONTH), ""));
-    for text in ["", "June", "07-05"] {
+    for text in ["June", "07-05"] {
         let (accepted, reason) = grid.refusals(|grid| grid.edit(cell(2, MONTH), text));
         assert!(!accepted && reason.is_some(), "{text}");
     }
-    assert!(!grid.edit(cell(3, MONTH), "6") && !grid.edit(cell(4, MONTH), "6"));
-    assert!(grid.no_place(cell(3, MONTH)).unwrap().contains("year"));
+    assert!(grid.edit(cell(3, MONTH), "6"));
+    assert!(!grid.edit(cell(4, MONTH), "6"));
+    assert!(grid.no_place(cell(4, MONTH)).unwrap().contains("date"));
     assert_eq!(grid.no_place(cell(2, MONTH)), None);
-    assert_eq!(grid.no_place(cell(3, DATE)), None);
+    assert_eq!(grid.no_place(cell(4, DATE)), None);
     let expected = [
         ("2004-09", "09"),
         ("2004", ""),
         ("2004-06-05", "06"),
-        ("", ""),
+        ("XXXX-06", "06"),
         ("May 2004", ""),
     ];
     assert_eq!(values(&grid), pairs(&expected));
 
     // The place for a month comes and goes with the pending date.
-    assert!(grid.edit(cell(3, DATE), "2004"));
+    assert!(grid.edit(cell(4, DATE), "2004"));
     assert!(grid.edit(cell(2, DATE), "summer"));
-    assert_eq!(editable(&grid), [true, true, false, true, false]);
+    assert_eq!(editable(&grid), [true, true, false, true, true]);
+}
+
+#[test]
+fn parts_come_and_go_in_any_order() {
+    let mut grid = grid(&["", "2004-06-05"]);
+    let date = |grid: &Grid, record| grid.value(cell(record, DATE)).into_owned();
+    for (field, text, expected) in [
+        (DAY, "5", "XXXX-XX-05"),
+        (MONTH, "6", "XXXX-06-05"),
+        (DAY, "", "XXXX-06"),
+        (MONTH, "", ""),
+    ] {
+        assert!(grid.edit(cell(0, field), text));
+        assert_eq!(date(&grid, 0), expected);
+    }
+    assert_eq!(grid.pending_edits(), 0);
+    while grid.undo() > 0 {}
+
+    // A command for both parts, without the whole.
+    grid.set_column_layout([(DAY, true), (MONTH, true), (DATE, false)]);
+    grid.select_all();
+    assert_eq!(grid.refusals(Grid::clear_active_range).1, None);
+    assert_eq!([date(&grid, 0), date(&grid, 1)], ["", "2004"]);
+    grid.undo();
+    assert_eq!(date(&grid, 1), "2004-06-05");
+    grid.select(Position { row: 0, column: 0 }, Select::Replace);
+    grid.paste("7\t8\n9\t10").unwrap();
+    assert_eq!(
+        [date(&grid, 0), date(&grid, 1)],
+        ["XXXX-08-07", "2004-10-09"]
+    );
 }
 
 #[test]
@@ -160,22 +201,22 @@ fn filling_months_keeps_years_and_days() {
     const DATES: &[&str] = &["2004-06-05", "1999", "", "2001-09"];
     let mut grid = grid(DATES);
     grid.select_column_at(at(0, MONTH), Select::Replace);
-    assert_eq!(grid.fill("9"), 2, "one has this month and one no year");
+    assert_eq!(grid.fill("9"), 3, "one has this month");
     let expected = [
         ("2004-09-05", "09"),
         ("1999-09", "09"),
-        ("", ""),
+        ("XXXX-09", "09"),
         ("2001-09", "09"),
     ];
     assert_eq!(values(&grid), pairs(&expected));
-    assert_eq!(grid.undo(), 2);
+    assert_eq!(grid.undo(), 3);
     assert_eq!(values(&grid), values(&self::grid(DATES)));
 
     grid.select(at(0, MONTH), Select::Replace);
-    assert_eq!(grid.fill_down(), 2);
+    assert_eq!(grid.fill_down(), 3);
     assert_eq!(grid.value(cell(1, DATE)), "1999-06");
-    assert_eq!(grid.number(7, 1), 3);
-    assert_eq!(grid.value(cell(3, DATE)), "2001-09");
+    assert_eq!(grid.number(7, 1), 4);
+    assert_eq!(grid.value(cell(3, DATE)), "2001-10");
     assert_eq!(grid.value(cell(0, DATE)), "2004-07-05");
 }
 
@@ -208,14 +249,14 @@ fn one_command_can_change_both() {
 
 #[test]
 fn clearing_and_the_form_treat_the_part_as_a_tag() {
-    let mut grid = grid(&["2004-06-05", "2004-06"]);
+    let mut grid = grid(&["2004-06 (reissue)", "2004-06"]);
     grid.select_column_at(at(0, MONTH), Select::Replace);
     assert_eq!(grid.apply_form_field(MONTH, "12"), 2);
-    let expected = pairs(&[("2004-12-05", "12"), ("2004-12", "12")]);
+    let expected = pairs(&[("2004-12 (reissue)", "12"), ("2004-12", "12")]);
     assert_eq!(values(&grid), expected);
     let (changed, reason) = grid.refusals(|grid| grid.apply_form_field(MONTH, ""));
-    assert_eq!(changed, 1, "one has a day");
-    assert!(reason.unwrap().contains("day"));
+    assert_eq!(changed, 1, "one has other text");
+    assert!(reason.unwrap().starts_with("Other text follows"));
     assert_eq!(grid.refusals(Grid::undo), (1, None));
     assert_eq!(grid.refusals(Grid::redo), (1, None));
     assert_eq!(values(&grid)[1], pairs(&[("2004", "")])[0]);

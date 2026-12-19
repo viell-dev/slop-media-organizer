@@ -552,6 +552,7 @@ programs read and write the same values.
 | Original album  | `TOAL`               | `ORIGINALALBUM`  | `Originalalbum`   |                 |
 | Original date   | `TDOR`               | `ORIGINALDATE`   | `Originaldate`    |                 |
 | Release date    | `TDRL`               | `RELEASEDATE`    | `Releasedate`     | `RELEASEDATE`   |
+| Recording date  | `TXXX:RECORDINGDATE` | `RECORDINGDATE`  | `Recordingdate`   | `RECORDINGDATE` |
 | Conductor       | `TPE3`               | `CONDUCTOR`      | `Conductor`       | `CONDUCTOR`     |
 | Lyricist        | `TEXT`               | `LYRICIST`       | `Lyricist`        | `LYRICIST`      |
 | Remixer         | `TPE4`               | `REMIXER`        | `MixArtist`       | `REMIXER`       |
@@ -579,7 +580,10 @@ Where Picard's table has no entry, the editor uses the key Picard writes anyway:
 `ORIGINALARTIST` and `ORIGINALALBUM` in Vorbis comments, `Originalalbum` and
 `Originaldate` in APE, and those of the release date. Unlike Picard, it also writes
 **Mood**, **Disc subtitle** and **Release date** to ID3v2.3 tags, as it does the sort
-tags.
+tags. Picard has no tag for the recording date. Its fields here are those of
+[Yate](https://2manyrobots.com/YateResources/InAppHelp/TagMappingTable.html). Use it if you
+need this date beside that of the release, as most programs take **Date** for one or the
+other.
 
 When a file has no value under a tag's own key, the column shows the value that another
 program stored under one of these keys, the first that has one:
@@ -670,22 +674,30 @@ the new ones. Unsaved edits belong to the fields they were made for, so save or 
 the edits of a tag before you change its fields. The dialog refuses the change until then.
 Changed fields also clear the tag's undo history.
 
-### The month of a date
+### The parts of a date
 
-**Manage Columns** can show the column **Month**, which shows and edits the month in
-**Date**. Changing the `06` of `2004-06-05` to `9` makes the date `2004-09-05`. Both cells
-show the same unsaved date, so undo and **Save** treat them as one.
+**Manage Columns** can show the columns **Year**, **Month** and **Day**, which show and edit
+the parts of **Date**. Changing the month of `2004-06-05` to `9` makes the date `2004-09-05`.
+The other dates have such columns too: **Original year**, **Release year** and **Recording
+year**, each with its month and day. All of them start hidden. The cells of one date show the
+same unsaved value, so undo and **Save** treat them as one.
 
-- The date has to start with a year of four digits, as in `2004`. The cell is read-only for
-  other dates, and for files without one.
-- Clearing the month turns `2004-06` into `2004`. A date with a day needs its month, so
-  there you change the whole date instead.
-- With both columns selected, a command such as **Fill Down** changes the whole date. If you
-  paste into both, the month goes into the pasted date.
-- What follows the month stays as it is. If the new month does not have the day, as in
-  February 31, both cells are marked, and **Save** waits until you correct one of them.
+- A part can be missing while a later one is known, such as when you know the month of a song
+  but not its year. The date then has an `X` for each missing digit: `XXXX-06` is June of an
+  unknown year, and `2004-XX-05` the fifth of an unknown month. Enter the parts in any order.
+- Files cannot store such a date, so [only the library keeps
+  it](#values-that-only-the-library-has). The file gets what comes before the missing part, such
+  as the year, or no date. Once you fill in what is missing, the file gets the whole date.
+- The parts are read-only if a date is written in another way, such as `May 2004`. Change the
+  whole date instead.
+- Other text after the date stays as it is, such as a time. You can remove the part before it
+  only together with it, in the whole date.
+- With the whole date among the selected columns, a command such as **Fill Down** changes that.
+  If you paste parts beside it, they go into the pasted date.
+- If a month does not have the day, as in February 31, the cells are marked, and **Save** waits
+  until you correct one of them.
 - ID3v2.3 stores a year or a full date, but not a year with a month. A file with these tags
-  gets the year, and [the library keeps](#values-that-only-the-library-has) the month.
+  gets the year, and the library keeps the month.
 
 ### Reading tags from file names
 
@@ -851,7 +863,8 @@ tag, the editor shows its values, and the new tag gets them.
 ### Values that only the library has
 
 A tag does not have room for everything. M4A files have no place for the original artist,
-for example, ID3v2.3 cannot store `2004-06`, and M4A stores **BPM** only as a whole number.
+for example, ID3v2.3 cannot store `2004-06`, M4A stores **BPM** only as a whole number, and
+no tag stores a [month without its year](#the-parts-of-a-date).
 You can enter such values anyway for the files in your library. The library keeps what the
 file cannot hold, and shows, searches, sorts and groups by it like any other value.
 
