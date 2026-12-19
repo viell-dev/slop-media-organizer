@@ -8,7 +8,8 @@ use std::rc::Rc;
 use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{Grid, Position, Select},
-    library::{Entry, FileId, Files, Query},
+    library::{Entry, FileId, Files, Query, Targets},
+    tags::Custom,
 };
 
 use super::Library;
@@ -16,13 +17,12 @@ use super::Library;
 /// The name of the key controller that leads from the field to the files found.
 pub(super) const KEYS: &str = "search-keys";
 
+/// How many of the things that are searched the tooltip of the field names.
+const MOST_NAMES: usize = 10;
+
 pub(super) fn field() -> gtk::SearchEntry {
     let field = gtk::SearchEntry::builder()
         .placeholder_text("Search these files")
-        .tooltip_text(
-            "List only files with every word in their name, folder or tags (Ctrl+F). Escape ends \
-             the search.",
-        )
         .width_request(260)
         .margin_end(8)
         .margin_top(4)
@@ -66,6 +66,42 @@ impl Library {
             glib::Propagation::Proceed
         });
         self.search.add_controller(keys);
+        self.update_search_tip();
+        let weak = Rc::downgrade(self);
+        self.custom_tags.connect(move |_| {
+            let Some(library) = weak.upgrade() else {
+                return false;
+            };
+            library.update_search_tip();
+            // Files can have values for a tag before it is defined, and after it is gone.
+            if !library.state.borrow().query.is_empty() {
+                library.search_again();
+            }
+            true
+        });
+    }
+
+    /// Have the field's tooltip say what searches look at.
+    pub(super) fn update_search_tip(&self) {
+        let names = {
+            let settings = self.settings.borrow();
+            settings.search.names(&self.custom_tags.current())
+        };
+        let more = names.len().saturating_sub(MOST_NAMES);
+        let searched = match (names.is_empty(), more) {
+            (true, _) => "nothing".to_owned(),
+            (_, 0) => names.join(", "),
+            _ => format!("{} and {more} more", names[..MOST_NAMES].join(", ")),
+        };
+        self.search.set_tooltip_text(Some(&format!(
+            "List only files that have every word (Ctrl+F). Escape ends the search.\n\nSearched: \
+             {searched}. Settings can change that."
+        )));
+    }
+
+    /// What searches look at, given the custom tags there are.
+    pub(super) fn targets(&self, custom: &Custom) -> Targets {
+        self.settings.borrow().search.targets(custom)
     }
 
     /// Narrow the list in view to the files that the text in the field finds. Selected files
@@ -80,13 +116,18 @@ impl Library {
             }
             state.query = query;
         }
+        self.search_again();
+        if ended && self.canvas.read_grid(Grid::selected_count) > 0 {
+            self.canvas.reveal_cursor();
+        }
+    }
+
+    /// List the files of the chosen item that the search finds now.
+    pub(super) fn search_again(&self) {
         if self.navigation.scope().is_some() {
             self.show_scope();
         } else {
             self.show_found(self.kept());
-        }
-        if ended && self.canvas.read_grid(Grid::selected_count) > 0 {
-            self.canvas.reveal_cursor();
         }
     }
 

@@ -148,17 +148,19 @@ not listed by tag. The rows follow the files as they are read and edited. A file
 new tags belong elsewhere stays in the list until you choose another row, so you can go
 on editing it.
 
-Type in **Search these files**, above the list, to narrow the list to the files that have
-every word you type. Ctrl+F goes there from the list. A word can be anywhere in the file
-name, the folder as the list shows it or a tag field, including custom tags and fields
-whose column is hidden. Letter case, accents and typographic quotes and dashes make no
-difference, so `bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes
-on to the files found and selects the first one. The search holds while you choose
-another row, also under **Locations**, and the summary says how many of the files are
-found. Escape or the clear button ends it and keeps the selected files selected. A file
-that you edit under a search stays in the list until you change the search or choose
-something else, even when its new tags no longer match. Adding a folder or showing a
-file from the **Issues** window ends a search that would hide it.
+Type in **Search these files**, above the list, to narrow the list to the files that
+have every word you type. Ctrl+F goes there from the list. A word can be anywhere in the
+file name, the folder as the list shows it, the title, the artist, the album artist or
+the album. [**Settings…**](#settings) can add other tags, such as the genre, and leave
+these out, and the tooltip of the field says what is searched. Hiding a column changes
+nothing. Letter case, accents and typographic quotes and dashes make no difference, so
+`bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes on to the
+files found and selects the first one. The search holds while you choose another row,
+also under **Locations**, and the summary says how many of the files are found. Escape
+or the clear button ends it and keeps the selected files selected. A file that you edit
+under a search stays in the list until you change the search or choose something else,
+even when its new tags no longer match. Adding a folder or showing a file from the
+**Issues** window ends a search that would hide it.
 
 **Locations** in the navigation pane reaches folders outside the library. Expand it for
 **Home**, **File System** and the drives the desktop knows, under the names it gives
@@ -367,6 +369,13 @@ The chosen row, the selected files and the expanded rows stay when you apply cha
 the chosen row was in a group that you hid, **All files** is shown instead, or else the
 first library. A command that leads to a hidden group, such as **Add Folder…** or **Show in
 List**, shows the group until you choose a row of another one.
+
+**Search** chooses what the [search field](#the-library) looks at, both in the library and
+under **Locations**: the file name, the folder and each tag. **Select All** and **Select
+None** check or clear all of them. A [custom tag](#more-tags-and-custom-tags) that you add
+later is not searched until you check it here, unless **Also search custom tags that are
+added later** is on. Renaming a custom tag keeps the choice. A search in view follows when
+you apply changes.
 
 ### The tag editor
 

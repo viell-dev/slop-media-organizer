@@ -38,7 +38,7 @@ pub use browse::{Choice, Condition, Initial, Level, SortOrder, choices};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Refresh, refresh, reread};
-pub use search::{Query, Texts};
+pub use search::{Query, Targets, Texts};
 pub use store::{Error, Store};
 pub use view::{Files, Folder, Scope, folders, unavailable_folders};
 

@@ -1,7 +1,7 @@
 //! Search files by words in their names, folders and tags.
 
 use std::{
-    collections::{HashMap, hash_map},
+    collections::{BTreeSet, HashMap, hash_map},
     path::Path,
     rc::Rc,
 };
@@ -9,10 +9,13 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 use super::{Content, Entry, FileId, Root};
-use crate::{folder::folder_text, tags::Custom};
+use crate::{
+    folder::folder_text,
+    tags::{Custom, Field},
+};
 
-/// The words of a search. A file matches when it has each of them somewhere in its name, its
-/// folder or a tag field, in any order.
+/// The words of a search. A file matches when it has each of them somewhere in what the search
+/// looks at, in any order.
 ///
 /// Letter case, accents, full-width forms and typographic quotes and dashes make no difference.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -38,30 +41,48 @@ impl Query {
     }
 }
 
+/// What a search looks at in each file.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Targets {
+    /// The file name with its extension.
+    pub file_name: bool,
+    /// The folder, as lists show it.
+    pub folder: bool,
+    /// The values of these tag fields.
+    pub fields: BTreeSet<Field>,
+}
+
 /// The searched text of files, prepared when a search first needs it and kept for the next.
 ///
 /// Preparing it takes most of the time of a search. A file's text is prepared again once its
-/// entry has been replaced, and every text once the custom tags change.
+/// entry has been replaced, and every text once the targets or the custom tags change.
 #[derive(Debug, Default)]
 pub struct Texts {
+    targets: Targets,
     custom: Custom,
-    texts: HashMap<FileId, (Rc<Entry>, Box<str>)>,
+    files: HashMap<FileId, (Rc<Entry>, Box<str>)>,
 }
 
 impl Texts {
-    /// Return a test of whether a file matches `query`. `roots` supply the names of the library
-    /// folders, and `custom` the custom tags, which are searched like the standard fields.
+    /// Return a test of whether a file matches `query` in its `targets`. `roots` supply the
+    /// names of the library folders, and `custom` the definitions of the custom tags.
     pub fn filter<'a>(
         &'a mut self,
         query: &'a Query,
+        targets: &Targets,
         roots: &'a [Root],
         custom: &Custom,
     ) -> impl FnMut(&Rc<Entry>) -> bool + 'a {
-        if self.custom != *custom {
+        if self.targets != *targets || self.custom != *custom {
+            self.targets = targets.clone();
             self.custom = custom.clone();
-            self.texts.clear();
+            self.files.clear();
         }
-        let Self { custom, texts } = self;
+        let Self {
+            targets,
+            custom,
+            files,
+        } = self;
         let roots: HashMap<_, _> = roots.iter().map(|root| (root.id, &*root.path)).collect();
         move |entry| {
             if query.is_empty() {
@@ -69,9 +90,9 @@ impl Texts {
             }
             let prepare = || {
                 let root = roots.get(&entry.root).copied().unwrap_or(Path::new(""));
-                (Rc::clone(entry), searched(entry, root, custom))
+                (Rc::clone(entry), searched(entry, targets, root, custom))
             };
-            let (_, text) = match texts.entry(entry.id) {
+            let (_, text) = match files.entry(entry.id) {
                 hash_map::Entry::Occupied(slot) => {
                     let known = slot.into_mut();
                     // Entries are shared and never change in place.
@@ -87,19 +108,25 @@ impl Texts {
     }
 }
 
-/// The folded text of a file: its folder as lists show it, its name and its field values, one
-/// per line. No word has a line break, so none matches across two of them.
-fn searched(entry: &Entry, root: &Path, custom: &Custom) -> Box<str> {
+/// The folded text of a file's targets, one name or value per line. No word has a line break, so
+/// none matches across two of them.
+fn searched(entry: &Entry, targets: &Targets, root: &Path, custom: &Custom) -> Box<str> {
     let mut text = String::new();
-    fold(&folder_text(root, &entry.path), &mut text);
-    if let Some(name) = entry.path.file_name() {
+    let mut add = |value: &str| {
+        fold(value, &mut text);
         text.push('\n');
-        fold(&name.to_string_lossy(), &mut text);
+    };
+    if targets.folder {
+        add(&folder_text(root, &entry.path));
+    }
+    if let Some(name) = entry.path.file_name().filter(|_| targets.file_name) {
+        add(&name.to_string_lossy());
     }
     if let Content::Readable(info) = &entry.content {
-        for value in info.fields(custom).values().flatten() {
-            text.push('\n');
-            fold(value, &mut text);
+        for field in &targets.fields {
+            info.field(*field, custom)
+                .iter()
+                .for_each(|value| add(value));
         }
     }
     text.into()

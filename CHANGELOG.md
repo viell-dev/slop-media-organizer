@@ -9,7 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **Settings…** (Ctrl+Comma) in the library's menu. Its first page, **Navigation**, shows,
   hides and reorders the groups of the navigation pane, and sets whether **Include
-  Subfolders** starts on for library folders.
+  Subfolders** starts on for library folders. The second, **Search**, chooses what searches
+  look at.
 
 ### Changed
 
@@ -18,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Include Subfolders** starts off for each folder under **Locations**, so that choosing a
   drive or a share never searches all of it. It stays on only for folders inside the one
   you switched it on for.
+- The search field looks at the file name, folder, title, artist, album artist and album.
+  It used to look at every tag, so that a common word such as a genre found most files.
+  **Settings…** can add the others, and custom tags.
 
 ## [0.1.0-alpha.7] - 2026-12-19
 
