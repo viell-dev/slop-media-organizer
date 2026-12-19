@@ -5,6 +5,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Manage Columns** can show a **Month** column, which edits the month in **Date** and keeps
+  the year, the day and any other text.
+
+### Changed
+
+- The tag editor marks edited dates that no calendar has, such as `2004-02-31`, in every kind
+  of file.
+
 ## [0.1.0-alpha.9] - 2026-12-19
 
 In this build you choose which fields of a file a tag is read from and written to, such as

@@ -19,7 +19,7 @@ use crate::{
         root_name,
     },
     grid::{FieldId, RecordId, Source},
-    tags::Custom,
+    tags::{Custom, Field, date},
 };
 
 /// Which indexed files the file list shows.
@@ -289,6 +289,10 @@ pub(super) fn file_text<'a>(
 fn info_text<'a>(column: Column, info: &'a Info, custom: &Custom) -> Cow<'a, str> {
     match column {
         Column::Tag(field) => info.field(field, custom).join(SEPARATOR).into(),
+        Column::Month => {
+            let date = info.field(Field::Date, custom).join(SEPARATOR);
+            date::month(&date).unwrap_or_default().to_owned().into()
+        }
         Column::Format => Cow::Borrowed(&info.format),
         Column::Duration => duration(Duration::from_millis(info.duration_ms)).into(),
         Column::Bitrate => info

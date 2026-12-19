@@ -11,9 +11,9 @@ use std::{
 use lofty::file::FileType;
 
 use crate::{
-    grid::{CellId, FieldId, RecordId, Source},
+    grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
-    tags::{self, Custom, Field, Metadata},
+    tags::{self, Custom, Field, Metadata, date},
 };
 
 /// What a column of [`Records`] shows.
@@ -23,6 +23,8 @@ pub enum Column {
     FileName,
     /// An editable tag field.
     Tag(Field),
+    /// The month in the date, which edits the date.
+    Month,
     /// The container format.
     Format,
     /// The duration in minutes and seconds.
@@ -45,6 +47,7 @@ impl Column {
     pub fn key(self) -> Cow<'static, str> {
         Cow::Borrowed(match self {
             Self::FileName => "file-name",
+            Self::Month => "month",
             Self::Format => "format",
             Self::Duration => "duration",
             Self::Bitrate => "bitrate",
@@ -59,11 +62,17 @@ impl Column {
 
 /// The columns every file list has, indexed by field ID. The columns of custom tags follow
 /// them, as [`Columns`] describes.
-pub const COLUMNS: [Column; 44] = {
-    let mut columns = [Column::FileName; 44];
+pub const COLUMNS: [Column; 45] = {
+    let mut columns = [Column::FileName; 45];
+    let mut next = 1;
     let mut index = 0;
     while index < Field::ALL.len() {
-        columns[1 + index] = Column::Tag(Field::ALL[index]);
+        columns[next] = Column::Tag(Field::ALL[index]);
+        next += 1;
+        if matches!(Field::ALL[index], Field::Date) {
+            columns[next] = Column::Month;
+            next += 1;
+        }
         index += 1;
     }
     let rest = [
@@ -77,7 +86,7 @@ pub const COLUMNS: [Column; 44] = {
     ];
     let mut offset = 0;
     while offset < rest.len() {
-        columns[1 + index + offset] = rest[offset];
+        columns[next + offset] = rest[offset];
         offset += 1;
     }
     columns
@@ -157,8 +166,19 @@ impl Columns {
     pub fn shown_by_default(&self, field: FieldId) -> bool {
         match self.get(field) {
             Column::Tag(field) => field.shown_by_default(),
+            Column::Month => false,
             _ => true,
         }
+    }
+
+    /// What a valid field shows a part of, if it does.
+    #[must_use]
+    pub fn part(&self, field: FieldId) -> Option<Part> {
+        (self.get(field) == Column::Month).then(|| Part {
+            whole: field_id(Column::Tag(Field::Date)),
+            read: date::month,
+            write: date::with_month,
+        })
     }
 
     /// Where each of these fields is among the columns for another set of custom tags, or
@@ -406,7 +426,11 @@ impl Source for Records {
     }
 
     fn tag_field(&self, field: FieldId) -> bool {
-        matches!(self.columns.get(field), Column::Tag(_))
+        matches!(self.columns.get(field), Column::Tag(_) | Column::Month)
+    }
+
+    fn part(&self, field: FieldId) -> Option<Part> {
+        self.columns.part(field)
     }
 
     fn fields(&self) -> usize {
@@ -490,6 +514,7 @@ const fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => "File name",
         Column::Tag(field) => field.title(),
+        Column::Month => "Month",
         Column::Format => "Format",
         Column::Duration => "Duration",
         Column::Bitrate => "Bitrate",
@@ -508,6 +533,10 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
             Some([value]) => Cow::Borrowed(value),
             Some(values) => values.join(SEPARATOR).into(),
         },
+        Column::Month => {
+            let date = metadata_text(Column::Tag(Field::Date), metadata);
+            date::month(&date).unwrap_or_default().to_owned().into()
+        }
         Column::Format => format_name(metadata.format),
         Column::Duration => duration(properties.duration()).into(),
         Column::Bitrate => properties

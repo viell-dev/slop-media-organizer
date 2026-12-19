@@ -636,6 +636,23 @@ the new ones. Unsaved edits belong to the fields they were made for, so save or 
 the edits of a tag before you change its fields. The dialog refuses the change until then.
 Changed fields also clear the tag's undo history.
 
+### The month of a date
+
+**Manage Columns** can show the column **Month**, which shows and edits the month in
+**Date**. Changing the `06` of `2004-06-05` to `9` makes the date `2004-09-05`. Both cells
+show the same unsaved date, so undo and **Save** treat them as one.
+
+- The date has to start with a year of four digits, as in `2004`. The cell is read-only for
+  other dates, and for files without one.
+- Clearing the month turns `2004-06` into `2004`. A date with a day needs its month, so
+  there you change the whole date instead.
+- With both columns selected, a command such as **Fill Down** changes the whole date. If you
+  paste into both, the month goes into the pasted date.
+- What follows the month stays as it is. If the new month does not have the day, as in
+  February 31, both cells are marked, and **Save** waits until you correct one of them.
+- ID3v2.3 stores a year or a full date, but not a year with a month. The cells are marked
+  for such a date in a file with these tags.
+
 ### Reading tags from file names
 
 Select cells in the rows to change and choose **Tags from File Name…** in the **Edit**

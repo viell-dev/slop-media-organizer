@@ -582,6 +582,54 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     );
 }
 
+/// What a month makes of the date has to fit the file, as the date itself does.
+#[test]
+fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
+    let names = ["a.mp3", "b.mp3", "c.flac", "d.flac", "e.flac"];
+    let mut records = Records::new("music".into(), paths(&names), Custom::default());
+    for (row, tag, date) in [
+        (0, TagKind::Id3v24, "2004"),
+        (1, TagKind::Id3v23, "2004"),
+        (2, TagKind::Vorbis, "2004-01-31"),
+        (3, TagKind::Vorbis, "May 2004"),
+        (4, TagKind::Vorbis, "2004-06; 2005"),
+    ] {
+        let date = Fields::from([(Field::Date, vec![date.to_owned()])]);
+        records.set(RecordId(row), Ok(tagged(tag, date)));
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let at = |row, column| CellId {
+        record: RecordId(row),
+        field: field(column),
+    };
+    let date = Column::Tag(Field::Date);
+    assert!(!grid.read_only_field(field(Column::Month)));
+    let edit = |grid: &mut Grid, row, month| {
+        let accepted = grid.edit(at(row, Column::Month), month);
+        let date = grid.value(at(row, date)).into_owned();
+        let reason = grid.invalid_reason(at(row, Column::Month));
+        (accepted, date, reason)
+    };
+    let mut expect = |row, month, date: &str, reason| {
+        assert_eq!(edit(&mut grid, row, month), (true, date.to_owned(), reason));
+    };
+    expect(0, "9", "2004-09", None);
+    expect(
+        0,
+        "13",
+        "2004-13",
+        Some("The month has to be from 01 to 12"),
+    );
+    let partial = Some("Use YYYY or YYYY-MM-DD for ID3v2.3");
+    expect(1, "9", "2004-09", partial);
+    expect(1, "", "2004", None);
+    let day = Some("The month does not have this day");
+    expect(2, "2", "2004-02-31", day);
+    expect(2, "3", "2004-03-31", None);
+    expect(4, "7", "2004-07; 2005", None);
+    assert!(!grid.editable(at(3, Column::Month)), "no place for a month");
+}
+
 /// The issues of a grid's files, each with what failed and the reason.
 fn reasons(grid: &Grid) -> Vec<String> {
     let records = grid.source::<Records>().unwrap();
@@ -700,4 +748,25 @@ fn the_form_lists_the_usual_tags_and_added_ones_while_their_columns_show() {
     assert_eq!(titles(&grid), shown);
     assert!(grid.set_column_visible(field(Column::Tag(Field::Conductor)), false));
     assert_eq!(titles(&grid), usual);
+}
+
+/// A layout saved before there was a column for the month has no place for it.
+#[test]
+fn a_new_month_column_follows_the_date_in_a_saved_layout() {
+    let mut grid = untagged("a.flac");
+    let [title, date, month] = [
+        Column::Tag(Field::Title),
+        Column::Tag(Field::Date),
+        Column::Month,
+    ]
+    .map(field);
+    let order = |grid: &Grid| grid.column_layout().collect::<Vec<_>>();
+    grid.set_column_layout([(date, true), (title, false)]);
+    assert_eq!(
+        order(&grid)[..3],
+        [(date, true), (month, false), (title, false)]
+    );
+    let moved = [(month, true), (title, true), (date, true)];
+    grid.set_column_layout(moved);
+    assert_eq!(order(&grid)[..3], moved);
 }

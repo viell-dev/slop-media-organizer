@@ -73,6 +73,12 @@ pub trait Source: Any {
     /// Return the original text of a valid record field.
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str>;
 
+    /// What a valid field shows a part of. Its original text is the part of that field's, or empty
+    /// if there is none.
+    fn part(&self, _field: FieldId) -> Option<Part> {
+        None
+    }
+
     /// Return whether the field is a tag shown in the form.
     fn tag_field(&self, _field: FieldId) -> bool {
         false
@@ -127,6 +133,18 @@ pub trait Source: Any {
     }
 }
 
+/// How a field shows a part of another one, such as the month of a date.
+#[derive(Clone, Copy, Debug)]
+pub struct Part {
+    /// The field with the whole value. It keeps the edits of both, so that they have one pending
+    /// value and one history.
+    pub whole: FieldId,
+    /// Find the part in a whole value, or return `None` if that has no place for it.
+    pub read: fn(&str) -> Option<&str>,
+    /// Put another part into a whole value, or return why it cannot be there, as a sentence.
+    pub write: fn(&str, &str) -> Result<String, &'static str>,
+}
+
 /// A mark that a row shows in place of its number.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Mark {
@@ -174,6 +192,8 @@ pub struct Grid {
     redo: Vec<Command>,
     /// Cells whose edits became source values, to drop from the history before its next use.
     settled: HashSet<CellId>,
+    /// Why a command left a cell as it was, until [`refusals`](Self::refusals) returns it.
+    refused: Option<&'static str>,
 }
 
 type Command = Vec<(CellId, Option<Rc<str>>)>;
@@ -204,6 +224,7 @@ impl Grid {
             undo: Vec::new(),
             redo: Vec::new(),
             settled: HashSet::new(),
+            refused: None,
         };
         grid.selection = Selection::new(grid.size());
         grid
@@ -416,10 +437,40 @@ impl Grid {
         })
     }
 
-    /// Return whether a valid cell accepts edits.
+    /// Return whether a valid cell accepts edits. A part does if its whole does and has a place
+    /// for it.
     #[must_use]
     pub fn editable(&self, cell: CellId) -> bool {
-        self.source.editable(cell)
+        match self.whole(cell) {
+            Some((part, whole)) => {
+                self.source.editable(whole) && (part.read)(&self.value(whole)).is_some()
+            }
+            None => self.source.editable(cell),
+        }
+    }
+
+    /// Explain why a valid cell does not accept edits, as a sentence, if that is because its whole
+    /// has no place for it.
+    #[must_use]
+    pub fn no_place(&self, cell: CellId) -> Option<&'static str> {
+        let (part, whole) = self.whole(cell)?;
+        let value = self.value(whole);
+        let missing = self.source.editable(whole) && (part.read)(&value).is_none();
+        missing.then(|| (part.write)(&value, "").err())?
+    }
+
+    /// The cell that a valid cell shows a part of.
+    fn whole(&self, cell: CellId) -> Option<(Part, CellId)> {
+        let part = self.source.part(cell.field)?;
+        let field = part.whole;
+        Some((part, CellId { field, ..cell }))
+    }
+
+    /// Whether a valid cell shows a part of one that a command covers too. The command leaves it
+    /// out then, as it changes along with its whole.
+    fn within(&self, cell: CellId, covers: impl FnOnce(Position) -> bool) -> bool {
+        let whole = self.whole(cell);
+        whole.is_some_and(|(_, whole)| self.position(whole).is_some_and(covers))
     }
 
     /// Whether the source's fields have keys, so that the column layout can be saved.
@@ -446,9 +497,15 @@ impl Grid {
         self.source.read_only_field(field)
     }
 
-    /// Explain an invalid pending value. Unedited source values are left alone.
+    /// Explain an invalid pending value. Unedited source values are left alone. A changed part is
+    /// as invalid as its whole.
     #[must_use]
     pub fn invalid_reason(&self, cell: CellId) -> Option<&'static str> {
+        let cell = match self.whole(cell) {
+            Some((_, whole)) if self.is_pending(cell) => whole,
+            Some(_) => return None,
+            None => cell,
+        };
         self.source.invalid_reason(cell, self.edits.get(cell)?)
     }
 
@@ -532,10 +589,17 @@ impl Grid {
         self.edits.len()
     }
 
-    /// Return whether a cell has an edit that has not been saved.
+    /// Return whether a cell has an edit that has not been saved. An edit of a whole value counts
+    /// for a part that it changes.
     #[must_use]
     pub fn is_pending(&self, cell: CellId) -> bool {
-        self.edits.get(cell).is_some()
+        match self.whole(cell) {
+            Some((_, whole)) => {
+                self.edits.get(whole).is_some()
+                    && self.value(cell) != self.source.text(cell.record, cell.field)
+            }
+            None => self.edits.get(cell).is_some(),
+        }
     }
 
     /// Select a cell or extend the active range to it.
@@ -616,10 +680,26 @@ impl Grid {
     /// Return the current text of a valid cell, including any pending edit.
     #[must_use]
     pub fn value(&self, cell: CellId) -> Cow<'_, str> {
-        self.edits.get(cell).map_or_else(
-            || self.source.text(cell.record, cell.field),
-            |value| Cow::Borrowed(value),
-        )
+        if let Some(value) = self.edits.get(cell) {
+            return Cow::Borrowed(value);
+        }
+        if let Some((part, whole)) = self.whole(cell)
+            && let Some(value) = self.edits.get(whole)
+        {
+            return Cow::Borrowed((part.read)(value).unwrap_or_default());
+        }
+        self.source.text(cell.record, cell.field)
+    }
+
+    /// Run a command and also return why it left out a cell that accepts edits, as a sentence.
+    /// With several such cells, it is the reason of the last one.
+    pub fn refusals<R>(
+        &mut self,
+        command: impl FnOnce(&mut Self) -> R,
+    ) -> (R, Option<&'static str>) {
+        self.refused = None;
+        let result = command(self);
+        (result, self.refused.take())
     }
 
     /// Replace the text of a valid cell, returning whether the cell accepted the edit.
@@ -628,9 +708,9 @@ impl Grid {
             return false;
         }
         let mut command = Command::new();
-        self.change(&mut command, cell, Rc::from(value));
+        let accepted = self.change(&mut command, cell, Rc::from(value));
         self.record(command);
-        true
+        accepted
     }
 
     /// Copy the top row of the active range down, field by field, skipping read-only cells.
@@ -655,7 +735,9 @@ impl Grid {
                 row: first.row,
                 column,
             });
-            if !self.editable(source) {
+            let range = first.column..=last.column;
+            if !self.editable(source) || self.within(source, |whole| range.contains(&whole.column))
+            {
                 continue;
             }
             let value: Rc<str> = self.value(source).into();
@@ -678,7 +760,8 @@ impl Grid {
     }
 
     /// Apply a layout and start a fresh selection at the focused cell or its neighbour.
-    /// Omitted fields are appended in source order, shown or hidden as the source's default.
+    /// An omitted field that shows a part of another one follows that. The others are appended in
+    /// source order. They are shown or hidden as the source's default.
     pub fn set_column_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
         let focused = self
             .cursor()
@@ -693,24 +776,24 @@ impl Grid {
         layout: impl IntoIterator<Item = (FieldId, bool)>,
         focused: Option<(Position, Option<CellId>)>,
     ) {
-        let mut order = Vec::new();
-        let mut visible = Vec::new();
+        let mut order: Vec<(FieldId, bool)> = Vec::new();
+        let place = |order: &[(FieldId, bool)], field| order.iter().position(|(f, _)| *f == field);
         for (field, shown) in layout {
-            if field.0 < self.source.fields() && !order.contains(&field) {
-                order.push(field);
-                if shown {
-                    visible.push(field);
-                }
+            if field.0 < self.source.fields() && place(&order, field).is_none() {
+                order.push((field, shown));
             }
         }
         for field in (0..self.source.fields()).map(FieldId) {
-            if !order.contains(&field) {
-                order.push(field);
-                if self.source.shown_by_default(field) {
-                    visible.push(field);
-                }
+            if place(&order, field).is_none() {
+                let part = self.source.part(field);
+                let whole = part.and_then(|part| place(&order, part.whole));
+                let place = whole.map_or(order.len(), |whole| whole + 1);
+                order.insert(place, (field, self.source.shown_by_default(field)));
             }
         }
+        let shown = order.iter().filter(|(_, shown)| *shown);
+        let mut visible: Vec<_> = shown.map(|(field, _)| *field).collect();
+        let order: Vec<_> = order.into_iter().map(|(field, _)| field).collect();
         if visible.is_empty()
             && let Some(&first) = order.first()
         {
@@ -963,11 +1046,28 @@ impl Grid {
         }
     }
 
-    fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
-        if self.editable(cell) && *value != *self.value(cell) {
+    /// Edit a cell as a step of a command, if it accepts that and the text is another one. A
+    /// changed part edits its whole, which a command can do more than once. Returns `false` if
+    /// the part cannot have the text.
+    fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) -> bool {
+        if !self.editable(cell) || *value == *self.value(cell) {
+            return true;
+        }
+        let (cell, value) = match self.whole(cell) {
+            Some((part, whole)) => match (part.write)(&self.value(whole), &value) {
+                Ok(value) => (whole, value.into()),
+                Err(reason) => {
+                    self.refused = Some(reason);
+                    return false;
+                }
+            },
+            None => (cell, value),
+        };
+        if *value != *self.value(cell) {
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }
+        true
     }
 
     fn write(&mut self, cell: CellId, value: Rc<str>) {
@@ -977,7 +1077,10 @@ impl Grid {
     }
 
     fn edited(&mut self, cell: CellId) {
-        self.stale |= self.sort.iter().any(|key| key.field == cell.field);
+        self.stale |= self.sort.iter().any(|key| {
+            let part = self.source.part(key.field);
+            key.field == cell.field || part.is_some_and(|part| part.whole == cell.field)
+        });
         self.source.edited(cell.record);
     }
 }

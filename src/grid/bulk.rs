@@ -104,8 +104,10 @@ impl Grid {
         retain_history(&mut self.undo, &mut self.redo, |cell| cell.field != field);
     }
 
-    fn replay(&mut self, command: &mut Command) {
-        for (cell, pending) in command {
+    /// Exchange the values of a step with the pending ones. A command can change a cell more than
+    /// once, so undoing it takes its steps in reverse.
+    fn replay<'a>(&mut self, steps: impl Iterator<Item = &'a mut (CellId, Option<Rc<str>>)>) {
+        for (cell, pending) in steps {
             *pending = self.edits.swap(*cell, pending.take());
             self.edited(*cell);
         }
@@ -117,7 +119,7 @@ impl Grid {
         let Some(mut command) = self.undo.pop() else {
             return 0;
         };
-        self.replay(&mut command);
+        self.replay(command.iter_mut().rev());
         let count = command.len();
         self.redo.push(command);
         count
@@ -129,7 +131,7 @@ impl Grid {
         let Some(mut command) = self.redo.pop() else {
             return 0;
         };
-        self.replay(&mut command);
+        self.replay(command.iter_mut());
         let count = command.len();
         self.undo.push(command);
         count
@@ -189,7 +191,9 @@ impl Grid {
                 let position = Position { row, column };
                 if whole_grid || self.is_selected(position) {
                     let cell = self.cell(position);
+                    let covers = |whole| whole_grid || self.is_selected(whole);
                     if self.editable(cell)
+                        && !self.within(cell, covers)
                         && let Some(value) = value(self, position, cell)
                     {
                         self.change(&mut command, cell, value);
@@ -355,7 +359,10 @@ impl Grid {
         for row in first.row..=last.row {
             for column in first.column..=last.column {
                 let cell = self.cell(Position { row, column });
-                self.change(&mut command, cell, Rc::clone(&empty));
+                let columns = first.column..=last.column;
+                if !self.within(cell, |whole| columns.contains(&whole.column)) {
+                    self.change(&mut command, cell, Rc::clone(&empty));
+                }
             }
         }
         self.record(command)
@@ -368,7 +375,7 @@ impl Grid {
     }
 
     /// Paste TSV at the cursor. A single value fills all selected editable cells, and empty text
-    /// changes nothing.
+    /// changes nothing. A part goes into the whole value that is pasted with it.
     ///
     /// # Errors
     ///
@@ -416,12 +423,12 @@ impl Grid {
         }
         let mut command = Command::new();
         for (row, values) in (cursor.row..self.rows()).zip(rows) {
-            for (column, value) in (cursor.column..self.columns()).zip(&values) {
-                self.change(
-                    &mut command,
-                    self.cell(Position { row, column }),
-                    Rc::from(value),
-                );
+            let cells = (cursor.column..self.columns()).zip(&values);
+            let cells = cells.map(|(column, value)| (self.cell(Position { row, column }), value));
+            let (parts, rest): (Vec<_>, Vec<_>) =
+                cells.partition(|(cell, _)| self.whole(*cell).is_some());
+            for (cell, value) in rest.into_iter().chain(parts) {
+                self.change(&mut command, cell, Rc::from(value));
             }
         }
         Ok(self.record(command))
