@@ -237,19 +237,26 @@ impl Playlist {
         }
     }
 
+    /// The song that [`advance`](Self::advance) goes to. Looking at it changes nothing, and it
+    /// stays the same one until the songs or their order change, or the place in them.
+    #[must_use]
+    pub fn next(&self, repeats: bool) -> Option<RecordId> {
+        let total = repeats.then_some(self.records());
+        if let Some(order) = &self.shuffled {
+            return order.next(total);
+        }
+        let first = total.filter(|&total| total > 0).map(|_| RecordId(0));
+        self.after().or(first)
+    }
+
     /// Go to the next song, which is the current one then, and return it.
     pub fn advance(&mut self, repeats: bool) -> Option<RecordId> {
-        let total = self.records();
-        let record = if let Some(order) = &mut self.shuffled {
-            if repeats && order.is_over() {
-                order.go_on(total);
-                self.revision += 1;
-            }
-            order.advance()
-        } else {
-            let first = (repeats && total > 0).then_some(RecordId(0));
-            self.after().or(first)
-        }?;
+        let record = self.next(repeats)?;
+        if let Some(order) = &mut self.shuffled
+            && order.advance()
+        {
+            self.revision += 1;
+        }
         self.be_at(record);
         Some(record)
     }
@@ -966,8 +973,10 @@ mod tests {
     fn play(playlist: &mut Playlist, repeats: bool, most: u32) -> Vec<u32> {
         let songs = (0..most).map_while(|_| {
             let more = playlist.has_next(repeats);
+            let coming = playlist.next(repeats);
             let next = playlist.advance(repeats);
             assert_eq!(next.is_some(), more);
+            assert_eq!(next, coming, "looking at it told it");
             assert!(next.is_none() || playlist.current() == next);
             next.map(|record| record.0)
         });
