@@ -85,7 +85,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
         .apply(&[Update::Read {
             id: ids[0],
             stamp: STAMP,
-            content: content.clone(),
+            content: &content,
         }])
         .unwrap();
     drop(store);
@@ -185,7 +185,7 @@ fn roots_reject_overlap_and_removal_cascades_without_reusing_ids() {
         .apply(&[Update::Read {
             id,
             stamp: STAMP,
-            content: readable(Fields::from([(Field::Artist, vec!["Anna".into()])])),
+            content: &readable(Fields::from([(Field::Artist, vec!["Anna".into()])])),
         }])
         .unwrap();
     store.remove_root(root.id).unwrap();
@@ -248,7 +248,7 @@ fn apply_replaces_reads_and_keeps_them_when_files_go() {
             Update::Read {
                 id,
                 stamp: STAMP,
-                content: full.clone(),
+                content: &full,
             },
             Update::Presence(id, Presence::Missing),
         ])
@@ -281,12 +281,12 @@ fn apply_replaces_reads_and_keeps_them_when_files_go() {
             Update::Read {
                 id: unknown,
                 stamp: STAMP,
-                content: full,
+                content: &full,
             },
             Update::Read {
                 id,
                 stamp: STAMP,
-                content: changed.clone(),
+                content: &changed,
             },
         ])
         .unwrap();
@@ -305,7 +305,7 @@ fn apply_replaces_reads_and_keeps_them_when_files_go() {
         .apply(&[Update::Read {
             id,
             stamp: STAMP,
-            content: broken.clone(),
+            content: &broken,
         }])
         .unwrap();
     assert_eq!(store.entries().unwrap()[0].content, broken);
@@ -329,10 +329,11 @@ fn apply_forgets_removed_files_with_their_items() {
     let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
     let paths = ["1.flac".into(), "2.flac".into()];
     let ids = store.insert_files(root.id, &paths).unwrap();
+    let content = readable(Fields::from([(Field::Title, vec!["Title".into()])]));
     let read = |id| Update::Read {
         id,
         stamp: STAMP,
-        content: readable(Fields::from([(Field::Title, vec!["Title".into()])])),
+        content: &content,
     };
     store.apply(&[read(ids[0]), read(ids[1])]).unwrap();
     let entries = store.entries().unwrap();
@@ -813,7 +814,7 @@ fn deleting_a_library_takes_its_folders_and_files_along() {
             .apply(&[Update::Read {
                 id: ids[0],
                 stamp: STAMP,
-                content: readable(fields),
+                content: &readable(fields),
             }])
             .unwrap();
     }
@@ -1330,7 +1331,7 @@ fn loads_one_million_tag_values() {
             .map(|id| Update::Read {
                 id: *id,
                 stamp: STAMP,
-                content: content.clone(),
+                content: &content,
             })
             .collect();
         store.apply(&updates).unwrap();

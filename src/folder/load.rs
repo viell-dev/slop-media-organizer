@@ -2,6 +2,7 @@
 
 use std::{
     num::NonZeroUsize,
+    panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -10,18 +11,15 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use crate::{
-    grid::RecordId,
-    tags::{self, Custom, Metadata},
-};
+use crate::{grid::RecordId, tags};
 
 /// The outcome of reading one file.
 #[derive(Debug)]
-pub struct Loaded {
+pub struct Loaded<T> {
     /// The record whose file was read: its index in the list given to [`load`].
     pub record: RecordId,
-    /// The file's tags and properties, or why they could not be read.
-    pub result: Result<Metadata, tags::Error>,
+    /// What was read, or why it could not be.
+    pub result: Result<T, tags::Error>,
 }
 
 /// Worker threads reading files. Dropping it lets them run to completion in the background.
@@ -49,8 +47,8 @@ impl Loading {
     }
 }
 
-/// Read files on `threads` worker threads, roughly in list order, and pass each outcome to
-/// `deliver`. The metadata has the values of the custom tags in `custom`.
+/// Read files with `read` on `threads` worker threads, roughly in list order, and pass each outcome
+/// to `deliver`. A panic of `read` is an error for that file alone.
 ///
 /// Loading stops early when `deliver` returns `false`, for example because the receiving side
 /// closed, or after [`Loading::cancel`].
@@ -58,29 +56,29 @@ impl Loading {
 /// # Panics
 ///
 /// Panics if a thread cannot be started or there are more files than fit in a `u32`.
-pub fn load(
+pub fn load<T>(
     paths: Vec<PathBuf>,
-    custom: &Custom,
     threads: NonZeroUsize,
-    deliver: impl Fn(Loaded) -> bool + Send + Sync + 'static,
+    read: impl Fn(&Path) -> Result<T, tags::Error> + Send + Sync + 'static,
+    deliver: impl Fn(Loaded<T>) -> bool + Send + Sync + 'static,
 ) -> Loading {
     assert!(u32::try_from(paths.len()).is_ok(), "file count fits u32");
     let paths: Arc<[PathBuf]> = paths.into();
     let next = Arc::new(AtomicUsize::new(0));
     let stop = Arc::new(AtomicBool::new(false));
-    let deliver = Arc::new(deliver);
+    let work = Arc::new((read, deliver));
     let workers = (0..threads.get().min(paths.len().max(1)))
         .map(|index| {
-            let (paths, custom, next, stop, deliver) = (
+            let (paths, next, stop, work) = (
                 Arc::clone(&paths),
-                custom.clone(),
                 Arc::clone(&next),
                 Arc::clone(&stop),
-                Arc::clone(&deliver),
+                Arc::clone(&work),
             );
             thread::Builder::new()
                 .name(format!("tag-loader-{index}"))
                 .spawn(move || {
+                    let (read, deliver) = &*work;
                     while !stop.load(Ordering::Relaxed) {
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(path) = paths.get(index) else {
@@ -90,7 +88,7 @@ pub fn load(
                             record: RecordId(
                                 u32::try_from(index).expect("checked before spawning"),
                             ),
-                            result: read(path, &custom),
+                            result: guarded(path, read),
                         };
                         if !deliver(loaded) {
                             stop.store(true, Ordering::Relaxed);
@@ -103,8 +101,11 @@ pub fn load(
     Loading { workers, stop }
 }
 
-/// Read one file, turning a panic in the tag reader into an error for that file alone.
-fn read(path: &Path, custom: &Custom) -> Result<Metadata, tags::Error> {
-    std::panic::catch_unwind(|| tags::read(path, custom))
+/// Read one file, turning a panic into an error.
+fn guarded<T>(
+    path: &Path,
+    read: impl Fn(&Path) -> Result<T, tags::Error>,
+) -> Result<T, tags::Error> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| read(path)))
         .unwrap_or_else(|_| Err(tags::Error::Unreadable("the tag reader crashed".into())))
 }

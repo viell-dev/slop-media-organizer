@@ -27,10 +27,9 @@ mod id3;
 mod id3v1;
 mod native;
 mod writing;
-use native::Native;
+use native::{Native, replaced};
 pub use native::{
-    Replaced, Stored, TagKind, combined, conflict, field_values, fields, replaced, stored,
-    unrelated, written,
+    Replaced, Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
 };
 use writing::Other;
 pub use writing::{Mode, Writing};
@@ -376,6 +375,27 @@ type Result<T> = std::result::Result<T, Error>;
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
     Ok(open(path, false)?.metadata(custom))
+}
+
+/// What a library keeps of a file.
+pub(crate) struct Summary {
+    pub(crate) format: FileType,
+    pub(crate) properties: FileProperties,
+    pub(crate) size: u64,
+    pub(crate) tag: TagKind,
+    pub(crate) items: Items,
+}
+
+/// Read only what a library keeps of a file.
+pub(crate) fn summary(path: &Path) -> Result<Summary> {
+    let opened = open(path, false)?;
+    Ok(Summary {
+        format: opened.format,
+        size: opened.stat.len(),
+        tag: opened.tag.kind(),
+        items: opened.tag.items(),
+        properties: opened.properties,
+    })
 }
 
 struct Opened {

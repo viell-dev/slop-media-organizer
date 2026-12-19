@@ -909,7 +909,7 @@ pub struct Replaced {
 ///
 /// # Errors
 /// Returns an error if the tag cannot store the field, or not with these changes.
-pub fn replaced(
+pub(super) fn replaced(
     tag: TagKind,
     items: &Items,
     changes: &Fields,

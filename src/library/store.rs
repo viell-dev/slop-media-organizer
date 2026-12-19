@@ -456,7 +456,7 @@ impl Store {
     ///
     /// # Errors
     /// Returns an error if SQLite cannot write the updates.
-    pub fn apply(&mut self, updates: &[Update]) -> Result<()> {
+    pub fn apply(&mut self, updates: &[Update<'_>]) -> Result<()> {
         let tx = self.conn.transaction()?;
         apply(&tx, updates)?;
         tx.commit()?;
@@ -486,7 +486,7 @@ impl Store {
         &mut self,
         root: RootId,
         paths: &[PathBuf],
-        updates: &[Update],
+        updates: &[Update<'_>],
     ) -> Result<Option<Vec<FileId>>> {
         let tx = self
             .conn
@@ -750,7 +750,7 @@ fn insert_files(conn: &Connection, root: RootId, paths: &[PathBuf]) -> Result<Ve
         .collect()
 }
 
-fn apply(conn: &Connection, updates: &[Update]) -> Result<()> {
+fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<()> {
     for update in updates {
         match update {
             Update::Read { id, stamp, content } => write_read(conn, *id, *stamp, content)?,

@@ -22,7 +22,7 @@ use std::{
 
 use crate::{
     folder::{SEPARATOR, format_name, printable},
-    tags::{self, Custom, Field, Fields, Items, Metadata, TagKind},
+    tags::{self, Custom, Field, Fields, Items, Summary, TagKind},
 };
 
 mod absence;
@@ -164,18 +164,18 @@ impl Info {
     }
 }
 
-impl From<&Metadata> for Info {
-    fn from(metadata: &Metadata) -> Self {
-        let properties = &metadata.properties;
+impl From<Summary> for Info {
+    fn from(summary: Summary) -> Self {
+        let properties = &summary.properties;
         Self {
-            format: format_name(metadata.format).into_owned(),
+            format: format_name(summary.format).into_owned(),
             duration_ms: u64::try_from(properties.duration().as_millis()).unwrap_or(u64::MAX),
             bitrate_kbps: properties.audio_bitrate().or(properties.overall_bitrate()),
             sample_rate: properties.sample_rate(),
             channels: properties.channels(),
-            size: metadata.size,
-            tag: metadata.tag,
-            items: metadata.items.clone(),
+            size: summary.size,
+            tag: summary.tag,
+            items: summary.items,
         }
     }
 }
@@ -296,7 +296,7 @@ impl Entry {
 }
 
 /// A change to an indexed file.
-pub enum Update {
+pub enum Update<'a> {
     /// Replace the file's metadata and mark it found.
     Read {
         /// File that was read.
@@ -304,7 +304,7 @@ pub enum Update {
         /// Stamp sampled before the read.
         stamp: Stamp,
         /// Outcome of the read.
-        content: Content,
+        content: &'a Content,
     },
     /// Say whether the file is there, preserving its last read.
     Presence(FileId, Presence),
