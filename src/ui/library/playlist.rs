@@ -380,10 +380,9 @@ impl PlaylistPanel {
     }
 
     /// Show the new state of a file, if the playlist has it.
-    pub(super) fn follow(&self, song: &Song) {
-        let path = song.path();
-        if self.read(|playlist| playlist.contains(&path)) {
-            self.change(|playlist| playlist.update(song));
+    pub(super) fn follow(&self, path: &Path, song: &Song) {
+        if self.read(|playlist| playlist.contains(path)) {
+            self.change(|playlist| playlist.update(path, song));
         }
     }
 

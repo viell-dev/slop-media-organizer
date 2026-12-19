@@ -492,7 +492,7 @@ impl Library {
             .borrow()
             .indexed(files.iter().map(|(_, path)| path));
         if !indexed.is_empty() {
-            self.send(Job::Reread(indexed));
+            self.send(Job::Reread(indexed.into_iter().map(|(id, _)| id).collect()));
         }
         {
             let mut state = self.state.borrow_mut();

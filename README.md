@@ -63,19 +63,26 @@ The status line shows progress while there is work.
 of them checked. The check box of a library switches all its folders. Enter starts the
 refresh as it is. There are two options:
 
-- **Remove missing files** (on) makes the library forget files that are no longer in
-  their folder. Switched off, the refresh only marks them.
+- **Remove missing files** (on) makes the library forget files that are
+  [missing](#files-that-are-not-found). Switched off, the refresh only marks them.
 - **Force refresh** (off) reads every file again, also those that look unchanged.
 
 To refresh one library folder or a folder in it, with its subfolders, right-click it in
 the navigation pane, or select it and press the Menu key or Shift+F10, and choose
 **Refresh…**. It has the same options.
 
+#### Files that are not found
+
+A file or folder that you moved or renamed outside the app stays the same one for the
+library, also in another library folder, and its songs stay in the playlist. The refresh
+knows a file again on its drive, and on another drive by its name, size and time. If it
+has changed as well, or several files could be the one, it is a new file.
+
 A file that is not found keeps its last known values. Rest the pointer on its name to
 see what is known about it:
 
 - It is **missing** when its folder could be read and the file was not in it. It has been
-  moved, renamed or deleted.
+  deleted, or moved out of the library.
 - It is **not reachable** when its folder could not be read, as with a disconnected drive
   or a network share while you are away from home. No refresh removes such a file. While a
   drive in `/etc/fstab` is not mounted, this goes for everything in its folder, whatever
@@ -84,6 +91,8 @@ see what is known about it:
 Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
 in the same context menu and in the menu at the top right, forgets a library folder with
 all its files and leaves them on disk.
+
+#### Issues
 
 The button with a warning sign in the bottom right corner lights up when something went
 wrong and shows the number of issues. Click it, or reach it with Tab and press Enter or

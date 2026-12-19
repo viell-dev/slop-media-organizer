@@ -216,6 +216,14 @@ pub(super) struct Tracked {
     pub presence: Presence,
 }
 
+/// An indexed file, where it was and as it was when it was last read.
+pub(super) struct Known {
+    pub root: RootId,
+    pub path: PathBuf,
+    pub stamp: Stamp,
+    pub file: Tracked,
+}
+
 impl Store {
     /// Open or create an index. The parent directory must already exist.
     ///
@@ -461,21 +469,51 @@ impl Store {
 
     pub(super) fn tracked(&self, root: RootId) -> Result<HashMap<PathBuf, Tracked>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, path, size, modified_ns, device, inode, state, missing
+            "SELECT id, size, modified_ns, device, inode, state, missing, path
              FROM files WHERE root = ?1",
         )?;
-        let rows = stmt.query_map([root.0], |row| {
-            Ok((
-                read_path(row, 1)?,
-                Tracked {
-                    id: FileId(row.get(0)?),
-                    stamp: read_stamp(row, 2)?,
-                    readable: row.get::<_, i64>(6)? == 1,
-                    presence: read_presence(row, 7)?,
-                },
-            ))
-        })?;
+        let rows = stmt.query_map([root.0], |row| Ok((read_path(row, 7)?, read_tracked(row)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The files of all folders whose stamps pass a test.
+    pub(super) fn known(&self, matches: impl Fn(&Stamp) -> bool) -> Result<Vec<Known>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, size, modified_ns, device, inode, state, missing, path, root FROM files",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut known = Vec::new();
+        while let Some(row) = rows.next()? {
+            let file = read_tracked(row)?;
+            if let Some(stamp) = file.stamp.filter(&matches) {
+                known.push(Known {
+                    root: RootId(row.get(8)?),
+                    path: read_path(row, 7)?,
+                    stamp,
+                    file,
+                });
+            }
+        }
+        Ok(known)
+    }
+
+    /// Where files are by now, without those that the index no longer has.
+    pub(super) fn paths(&self, files: &[FileId]) -> Result<Vec<(FileId, PathBuf)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT roots.path, files.path FROM files JOIN roots ON roots.id = files.root
+             WHERE files.id = ?1",
+        )?;
+        let path = |file: &FileId| {
+            let path = stmt.query_row([file.0], |row| {
+                Ok(read_path(row, 0)?.join(read_path(row, 1)?))
+            });
+            Ok(path.optional()?.map(|path| (*file, path)))
+        };
+        files
+            .iter()
+            .map(path)
+            .filter_map(Result::transpose)
+            .collect()
     }
 
     pub(super) fn record_listing(
@@ -678,6 +716,16 @@ fn attach_items(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()
     Ok(())
 }
 
+/// The columns `id`, `size`, `modified_ns`, `device`, `inode`, `state` and `missing`.
+fn read_tracked(row: &Row<'_>) -> rusqlite::Result<Tracked> {
+    Ok(Tracked {
+        id: FileId(row.get(0)?),
+        stamp: read_stamp(row, 1)?,
+        readable: row.get::<_, i64>(5)? == 1,
+        presence: read_presence(row, 6)?,
+    })
+}
+
 fn read_path(row: &Row<'_>, column: usize) -> rusqlite::Result<PathBuf> {
     Ok(OsString::from_vec(row.get(column)?).into())
 }
@@ -753,6 +801,12 @@ fn apply(conn: &Connection, updates: &[Update<'_>]) -> Result<()> {
             Update::Presence(id, presence) => {
                 conn.prepare_cached("UPDATE files SET missing = ?1 WHERE id = ?2")?
                     .execute(params![presence_code(*presence), id.0])?;
+            }
+            Update::Moved { id, root, path } => {
+                conn.prepare_cached(
+                    "UPDATE files SET root = ?2, path = ?3, missing = 0 WHERE id = ?1",
+                )?
+                .execute(params![id.0, root.0, path.as_os_str().as_bytes()])?;
             }
             Update::Remove(id) => {
                 conn.prepare_cached("DELETE FROM files WHERE id = ?1")?

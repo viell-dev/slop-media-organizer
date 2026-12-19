@@ -13,7 +13,7 @@ use super::{
     super::super::{canvas::Canvas, key_file},
     DEFAULT_WIDTH, Library, MAX_ROWS, Paths, activate, build, enabled, input, paths,
     play::{offers, tag},
-    row, wait_for,
+    refresh, row, wait_for,
 };
 
 /// Add files to the playlist, go through it by itself and with the buttons, interrupt it with
@@ -44,6 +44,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| library.state.borrow().pending.is_empty());
 
     add_and_play(&library);
+    follow_moves(&library, &music);
     interrupt(&library);
     rearrange(&library);
     pause_at_the_end(&library);
@@ -101,6 +102,34 @@ fn add_and_play(library: &Library) {
     input::click_row(&panel.canvas, 0);
     input::enter(&panel.canvas);
     assert!(shows(library, "long1 · Björk · Homogenic"));
+}
+
+/// A song stays in the playlist and goes on playing when its file moves to another folder.
+fn follow_moves(library: &Library, music: &Path) {
+    // The player keeps a file open, but has to find it first.
+    wait_for(|| !library.player.time.text().starts_with("0:00"));
+    let [here, there] = ["long1.flac", "Moved/first.flac"].map(|name| music.join(name));
+    fs::create_dir(music.join("Moved")).unwrap();
+    for (from, to, name) in [(&here, &there, "first"), (&there, &here, "long1")] {
+        fs::rename(from, to).unwrap();
+        refresh(library);
+        let canvas = &library.player.playlist.canvas;
+        let path = || {
+            canvas.read_grid(|grid| {
+                let playlist = grid.source::<Playlist>().unwrap();
+                playlist.song(RecordId(0)).path()
+            })
+        };
+        wait_for(|| path() == *to);
+        assert_eq!(listed(library), [name, "short1", "long2"]);
+        assert_eq!(mark(library, 0), "▶");
+        assert!(shows(library, "long1 · Björk · Homogenic"));
+        assert!(offers(library, "Pause"));
+        let files = "Music · 1 of 7 files selected";
+        assert_eq!(library.summary.text(), files, "none is new or missing");
+        wait_for(|| library.state.borrow().pending.is_empty());
+    }
+    fs::remove_dir(music.join("Moved")).unwrap();
 }
 
 fn interrupt(library: &Library) {

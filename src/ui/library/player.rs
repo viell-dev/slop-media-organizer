@@ -524,9 +524,14 @@ impl PlayerBar {
 
     /// Take the new tags of a file, if it is the current one or in the playlist.
     pub(super) fn follow(&self, song: &Song) {
-        self.playlist.follow(song);
+        self.follow_from(&song.path(), song);
+    }
+
+    /// The same for a file that was at `path` and may have moved.
+    pub(super) fn follow_from(&self, path: &Path, song: &Song) {
+        self.playlist.follow(path, song);
         if let Some(played) = self.played.borrow_mut().as_mut()
-            && played.song.path().strip_prefix(&song.folder) == Ok(&song.entry.path)
+            && played.song.path() == path
         {
             played.song = song.clone();
         } else {

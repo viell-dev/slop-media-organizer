@@ -29,6 +29,7 @@ mod absence;
 mod browse;
 mod list;
 mod live;
+mod moves;
 mod playlist;
 mod refresh;
 mod search;
@@ -237,7 +238,8 @@ pub struct Entry {
 }
 
 const MISSING: &str = "Missing: the last refresh did not find this file in its folder. It may \
-                       have been moved, renamed or deleted. Its last known values are kept.";
+                       have been deleted, or moved out of the library. Its last known values are \
+                       kept.";
 const UNREACHABLE: &str = "Not reachable: the last refresh could not read the folder of this file. \
                            Its drive or network share may not be connected. Its last known values \
                            are kept.";
@@ -310,6 +312,16 @@ pub enum Update<'a> {
     },
     /// Say whether the file is there, preserving its last read.
     Presence(FileId, Presence),
+    /// Say that the file is at another path now, preserving its last read. The index must not
+    /// have a file there.
+    Moved {
+        /// File that was moved.
+        id: FileId,
+        /// Folder that owns it now.
+        root: RootId,
+        /// Path relative to that folder.
+        path: &'a Path,
+    },
     /// Forget the file.
     Remove(FileId),
 }
