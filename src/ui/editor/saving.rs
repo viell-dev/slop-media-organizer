@@ -11,10 +11,14 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{Column, Records, cell_values},
     grid::{Grid, RecordId},
-    tags::{Custom, Fields, Metadata, save::Change},
+    tags::{self, Custom, Fields, Metadata, save::Change},
 };
 
-use super::{DELIVERY_INTERVAL, Editor, count};
+use super::{
+    DELIVERY_INTERVAL, Editor,
+    conflicts::{self, Conflict},
+    count,
+};
 
 const BATCH_SIZE: usize = 128;
 
@@ -102,6 +106,62 @@ impl Editor {
         })
     }
 
+    /// The edits of tags whose fields have different values in their file, in the grid's order.
+    fn conflicts(&self) -> Vec<Conflict> {
+        self.canvas.with_grid(|grid| {
+            let Some(records) = grid.source::<Records>() else {
+                return Vec::new();
+            };
+            let custom = records.columns().custom();
+            let changes = grid.changes().filter_map(|(cell, text)| {
+                let Column::Tag(field) = records.columns().get(cell.field) else {
+                    return None;
+                };
+                let metadata = records.metadata(cell.record).expect("editable record");
+                let tag = metadata.tag;
+                let path = records.path(cell.record);
+                let conflict = Conflict {
+                    stored: tags::conflict(tag, &metadata.items, field, custom)?,
+                    file: path.file_name()?.display().to_string(),
+                    tag: custom.name(field).to_owned(),
+                    edit: cell_values(tag, field, text, custom),
+                };
+                Some(((grid.row_of(cell.record), cell.field), conflict))
+            });
+            let mut conflicts: Vec<_> = changes.collect();
+            conflicts.sort_by_key(|(place, _)| *place);
+            conflicts
+                .into_iter()
+                .map(|(_, conflict)| conflict)
+                .collect()
+        })
+    }
+
+    /// Ask about what saving would lose besides the values in view. Return whether to save.
+    async fn confirm_losses(&self, jobs: &[Job], conflicts: Vec<Conflict>) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        let rewrites = jobs.iter().filter(|job| job.change.rewrites_id3()).count();
+        if rewrites > 0 {
+            let dialog = gtk::AlertDialog::builder()
+                .modal(true)
+                .message("Rewrite ID3 tags?")
+                .detail(format!(
+                    "{} an ID3v2.2 tag. Upgrading to ID3v2.4 can lose frames the editor cannot read.",
+                    count(rewrites, "file has", "files have"),
+                ))
+                .buttons(["Cancel", "Save"])
+                .default_button(0)
+                .cancel_button(0)
+                .build();
+            if dialog.choose_future(Some(&window)).await != Ok(1) {
+                return false;
+            }
+        }
+        conflicts.is_empty() || conflicts::confirm(&window, conflicts).await
+    }
+
     fn start_save(self: &Rc<Self>) {
         if self.state.borrow().saving {
             return;
@@ -125,30 +185,17 @@ impl Editor {
             window.close();
             return;
         }
+        let conflicts = self.conflicts();
         self.state.borrow_mut().saving = true;
         content.set_sensitive(false);
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let rewrites = jobs.iter().filter(|job| job.change.rewrites_id3()).count();
-            if rewrites > 0 {
-                let dialog = gtk::AlertDialog::builder()
-                    .modal(true)
-                    .message("Rewrite ID3 tags?")
-                    .detail(format!(
-                        "{} an ID3v2.2 tag. Upgrading to ID3v2.4 can lose frames the editor cannot read.",
-                        count(rewrites, "file has", "files have"),
-                    ))
-                    .buttons(["Cancel", "Save"])
-                    .default_button(0)
-                    .cancel_button(0)
-                    .build();
-                if dialog.choose_future(editor.window().as_ref()).await != Ok(1) {
-                    editor.state.borrow_mut().saving = false;
-                    editor.status.set_text("Save cancelled");
-                    content.set_sensitive(true);
-                    editor.canvas.grab_focus();
-                    return;
-                }
+            if !editor.confirm_losses(&jobs, conflicts).await {
+                editor.state.borrow_mut().saving = false;
+                editor.status.set_text("Save cancelled");
+                content.set_sensitive(true);
+                editor.canvas.grab_focus();
+                return;
             }
             let saved = editor.run_batch(jobs).await;
             editor.state.borrow_mut().saving = false;

@@ -1,6 +1,7 @@
 //! The tag editor reads a fixed list of files in the background. The library opens it as a
 //! modal window on the selected files.
 
+pub(super) mod conflicts;
 mod saving;
 
 use std::{
