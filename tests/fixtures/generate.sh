@@ -16,3 +16,7 @@ encode m4a aac
 encode wav pcm_s16le
 encode aiff pcm_s16be
 encode wv wavpack
+# A minute without a sound, for tests that play a file for longer. Other tests read this whole
+# folder, so it has its own.
+ffmpeg -nostdin -loglevel error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 60 -map_metadata -1 \
+    -c:a flac -fflags +bitexact -flags:a +bitexact "$directory/../playback/silence.flac"
