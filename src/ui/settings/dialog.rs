@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
-use super::{Known, Settings, navigation, search};
+use super::{Known, Settings, audio, navigation, search};
 use crate::ui::close_on_escape;
 
 /// Told the settings after each change.
@@ -65,6 +65,7 @@ pub(in crate::ui) fn open(
     let pages: Rc<[Page]> = Rc::new([
         navigation::page(&draft, &known.libraries),
         search::page(&draft, &known.custom),
+        audio::page(&draft),
     ]);
     let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
     for page in &*pages {

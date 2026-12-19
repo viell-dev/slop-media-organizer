@@ -11,6 +11,9 @@ uses [Semantic Versioning](https://semver.org/).
   hides and reorders the groups of the navigation pane, and sets whether **Include
   Subfolders** starts on for library folders. The second, **Search**, chooses what searches
   look at.
+- **ReplayGain** on the **Audio** page of **Settings…** evens out how loud songs are, by the
+  values that a scanner has stored in their tags: by track, by album or, as before, not at
+  all.
 
 ### Changed
 

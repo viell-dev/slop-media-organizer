@@ -369,13 +369,14 @@ impl Library {
             paths.output,
             PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
         );
+        let settings = Settings::load(&paths.settings);
+        player.set_replay_gain(settings.replay_gain);
         let state = State {
             jobs: Some(jobs),
             pending: VecDeque::from([(Pending::Open, Arc::default())]),
             max_rows: usize::try_from(MAX_ROWS).expect("the row limit fits usize"),
             ..State::default()
         };
-        let settings = Settings::load(&paths.settings);
         Rc::new_cyclic(|this| Self {
             this: this.clone(),
             window: window.downgrade(),
@@ -1278,6 +1279,7 @@ impl Library {
         if settings.navigation != old.navigation {
             listed |= self.navigation.set_layout(settings.navigation.clone());
         }
+        self.player.set_replay_gain(settings.replay_gain);
         let searched = settings.search != old.search;
         if searched {
             self.update_search_tip();
