@@ -5,11 +5,10 @@ Linux desktop that also plays music and video. Organizing and tagging files is i
 main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
-in alpha. [Library milestone 3](https://github.com/viell-dev/slop-media-organizer/issues/88)
-is in the current [test build](#installing-a-test-build), `0.1.0-alpha.5`, the first with
-**All files**, a choice of what to refresh and the **Issues** window. [Playing
-files](#playing-files) and a [playlist](#the-playlist) are on `main` and will be in the
-next one. No stable release exists yet. This README describes `main`, including [unreleased
+in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.6`, the first that
+[plays files](#playing-files) and has a [playlist](#the-playlist). No stable release
+exists yet. This README describes `main`, including [unreleased
 changes](./CHANGELOG.md#unreleased). Each build installs its own README in
 `~/.local/share/doc/slop-media-organizer`.
 
@@ -608,12 +607,12 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.5`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.6`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
 
-Builds after `0.1.0-alpha.5` also need mpv's library, `libmpv.so.2`, and do not start
+From `0.1.0-alpha.6` on, you also need mpv's library, `libmpv.so.2`. The app does not start
 without it. It is in the package `libmpv2` on Ubuntu, `mpv-libs` on Fedora and `mpv` on
 Arch Linux.
 
@@ -622,7 +621,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.5
+version=0.1.0-alpha.6
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -640,9 +639,10 @@ the column layouts and the volume in `$XDG_CONFIG_HOME/slop-media-organizer/`
 leave audio files in their original folders. Builds before `0.1.0-alpha.3` have no
 library and ignore its index.
 
-`0.1.0-alpha.5` uses the same index as `0.1.0-alpha.4`, so you can update and go back
-between them. The sort orders that it newly finds in M4A files show once those files
-are read again: use **Force refresh** once after updating.
+`0.1.0-alpha.6` uses the same index as `0.1.0-alpha.5` and `0.1.0-alpha.4`, so you can
+update and go back between them. If you update from `0.1.0-alpha.4`, use **Force
+refresh** once: the sort orders that later builds find in M4A files show once those files
+are read again.
 
 `0.1.0-alpha.3` has an older index. The first start after updating from it puts the
 library folders into **My Library** and keeps the list of files. It shows the tag
