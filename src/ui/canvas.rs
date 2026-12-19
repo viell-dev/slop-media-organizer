@@ -110,7 +110,10 @@ impl Canvas {
 
     /// Call `changed` after the grid or its selection changes, once the change is complete.
     /// Several changes in a row lead to one call.
-    pub(super) fn connect_grid_changed(&self, changed: impl Fn() + 'static) {
+    pub(super) fn connect_grid_changed(
+        &self,
+        changed: impl Fn() + 'static,
+    ) -> glib::SignalHandlerId {
         let changed = std::rc::Rc::new(changed);
         let scheduled = std::rc::Rc::new(std::cell::Cell::new(false));
         self.connect_local("grid-changed", false, move |_| {
@@ -123,7 +126,7 @@ impl Canvas {
                 });
             }
             None
-        });
+        })
     }
 
     /// Scroll the focused row or cell into view once the grid has its size, which a grid set

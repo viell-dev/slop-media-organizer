@@ -1,23 +1,54 @@
-//! Read tag values from the names of selected files.
-use super::{Column, Records, records::field_id};
-use crate::{
-    grid::{FieldId, Grid},
-    tags::Field,
-};
-use regex::Regex;
+//! Read tag values from the names of files and of the folders they are in.
+
+mod cleanup;
+
+pub use cleanup::{Action, Rule, visible};
+
 use std::{
-    collections::{BTreeMap, HashMap},
+    borrow::Cow,
+    collections::{BTreeMap, HashMap, HashSet},
+    ffi::OsStr,
     fmt,
+    path::{Component, Path},
     rc::Rc,
 };
 
-/// Result of a conversion on selected records.
-#[derive(Debug)]
-pub struct Conversion {
-    /// Cells changed in a single undo step.
-    pub changed: usize,
-    /// Files skipped, each with its reason among [`Records::issues`].
-    pub skipped: usize,
+use regex::Regex;
+
+use super::{Column, Records};
+use crate::{
+    grid::{CellId, Grid, RecordId},
+    tags::{Custom, Field},
+};
+
+/// How names are read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Options {
+    /// The cleanup, in the order its rules apply.
+    pub rules: Vec<Rule>,
+    /// Whether names are cleaned up before the pattern sees them.
+    pub cleanup: bool,
+    /// Whether a pattern can start with the folders that a file is in.
+    pub folders: bool,
+    /// Whether values replace others. Without it they only fill empty cells, and not those that an
+    /// unsaved edit has emptied.
+    pub overwrite: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            rules: vec![Rule {
+                enabled: true,
+                action: Action::Replace,
+                text: "_".into(),
+                replacement: " ".into(),
+            }],
+            cleanup: true,
+            folders: false,
+            overwrite: false,
+        }
+    }
 }
 
 /// Reason a pattern cannot be applied.
@@ -29,6 +60,10 @@ pub enum PatternError {
     Unclosed,
     /// No field supplied.
     Empty,
+    /// A slash without a name on both sides.
+    EmptyName,
+    /// A slash, although only the name of the file is read.
+    Folders,
     /// Unknown field name.
     Unknown(String),
     /// Duplicate field.
@@ -46,7 +81,9 @@ impl fmt::Display for PatternError {
             Self::Unclosed => {
                 f.write_str("Close each placeholder with % or use %% for a literal percent")
             }
-            Self::Empty => f.write_str("Include at least one field placeholder"),
+            Self::Empty => f.write_str("Include at least one tag placeholder"),
+            Self::EmptyName => f.write_str("Put a name on both sides of each slash"),
+            Self::Folders => f.write_str("A slash needs Include parent folders"),
             Self::Unknown(key) => write!(f, "Unknown placeholder %{key}%"),
             Self::Duplicate(key) => write!(f, "Use %{key}% only once"),
             Self::Matcher(error) => error.fmt(f),
@@ -54,72 +91,150 @@ impl fmt::Display for PatternError {
     }
 }
 
-/// A pattern such as `%track% - %title%`, matched against a whole name.
+/// A pattern such as `%album%/%track% - %title%`. Each name between the slashes is matched as a
+/// whole against one name of the path.
+#[derive(Debug)]
 struct Pattern {
-    matcher: Regex,
-    /// The field of each capture group, in order.
+    /// A matcher for each name, from the outermost folder to the file.
+    names: Vec<Regex>,
+    /// The field of each capture group of all of them, in order.
     fields: Vec<Field>,
 }
 
-fn placeholder(key: &str) -> Option<Field> {
-    Some(match key {
-        "title" => Field::Title,
-        "artist" => Field::Artist,
-        "album" => Field::Album,
-        "albumartist" => Field::AlbumArtist,
-        "track" => Field::TrackNumber,
-        "tracktotal" => Field::TrackTotal,
-        "disc" => Field::DiscNumber,
-        "disctotal" => Field::DiscTotal,
-        "date" => Field::Date,
-        "genre" => Field::Genre,
-        "composer" => Field::Composer,
-        "comment" => Field::Comment,
-        "titlesort" => Field::TitleSort,
-        "artistsort" => Field::ArtistSort,
-        "albumsort" => Field::AlbumSort,
-        "albumartistsort" => Field::AlbumArtistSort,
-        "composersort" => Field::ComposerSort,
-        _ => return None,
+/// The built-in placeholders that are not called what the column is. The name of the column works
+/// as well.
+const SHORT: [(&str, Field); 2] = [
+    ("tracktotal", Field::TrackTotal),
+    ("disctotal", Field::DiscTotal),
+];
+
+/// A name of a tag as it is written in a placeholder.
+fn squashed(name: &str) -> String {
+    let kept = name
+        .chars()
+        .filter(|character| !character.is_whitespace() && *character != '%');
+    kept.collect::<String>().to_lowercase()
+}
+
+/// The tags there are.
+fn fields(custom: &Custom) -> impl Iterator<Item = Field> {
+    let custom = custom.iter().map(|tag| Field::Custom(tag.id));
+    Field::ALL.into_iter().chain(custom)
+}
+
+/// The name of each tag with the placeholder for it.
+pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
+    let keys = keys(custom);
+    fields(custom).filter_map(move |field| {
+        let (_, key) = keys.iter().find(|(other, _)| *other == field)?;
+        Some((custom.name(field), format!("%{key}%")))
     })
 }
 
+/// The texts between the percent signs that stand for a tag, all different. That is its name, with
+/// a number if another tag has that already. The built-in tags come first, so they always have
+/// theirs. A tag with two has the one to show first.
+fn keys(custom: &Custom) -> Vec<(Field, String)> {
+    let short = SHORT.map(|(key, field)| (field, key.to_owned()));
+    let long = fields(custom).map(|field| match squashed(custom.name(field)) {
+        name if name.is_empty() => (field, "tag".to_owned()),
+        name => (field, name),
+    });
+    let names: Vec<_> = short.into_iter().chain(long).collect();
+    let all: HashSet<_> = names.iter().map(|(_, name)| name.clone()).collect();
+    let mut used = HashSet::new();
+    let unique = |(field, name): (Field, String)| {
+        let key = if used.contains(&name) {
+            let mut numbered = (2..).map(|number| format!("{name}{number}"));
+            let free = numbered.find(|key| !used.contains(key) && !all.contains(key));
+            free.expect("one of all numbers is free")
+        } else {
+            name
+        };
+        used.insert(key.clone());
+        (field, key)
+    };
+    names.into_iter().map(unique).collect()
+}
+
+/// The tag that a placeholder is for. Upper case and spaces do not matter.
+fn find(key: &str, custom: &Custom) -> Option<Field> {
+    let key = squashed(key);
+    let mut keys = keys(custom).into_iter();
+    keys.find(|(_, other)| *other == key)
+        .map(|(field, _)| field)
+}
+
 impl Pattern {
-    fn parse(mut pattern: &str) -> Result<Self, PatternError> {
+    fn parse(mut pattern: &str, folders: bool, custom: &Custom) -> Result<Self, PatternError> {
         let mut fields = Vec::new();
-        let mut expression = String::from(r"(?s)\A");
-        while let Some((text, rest)) = pattern.split_once('%') {
-            expression.push_str(&regex::escape(text));
+        let mut names = vec![String::new()];
+        loop {
+            let (text, rest) = match pattern.split_once('%') {
+                Some((text, rest)) => (text, Some(rest)),
+                None => (pattern, None),
+            };
+            for (index, name) in text.split('/').enumerate() {
+                if index > 0 {
+                    names.push(String::new());
+                }
+                append(&mut names, &regex::escape(name));
+            }
+            let Some(rest) = rest else { break };
             let (key, rest) = rest.split_once('%').ok_or(PatternError::Unclosed)?;
             pattern = rest;
             if key.is_empty() {
-                expression.push('%');
+                append(&mut names, "%");
                 continue;
             }
-            let field = placeholder(key).ok_or_else(|| PatternError::Unknown(key.into()))?;
+            let field = find(key, custom).ok_or_else(|| PatternError::Unknown(key.into()))?;
             if fields.contains(&field) {
                 return Err(PatternError::Duplicate(key.into()));
             }
             fields.push(field);
-            expression.push_str("(.+?)");
+            append(&mut names, "(.+?)");
         }
         if fields.is_empty() {
             return Err(PatternError::Empty);
         }
-        expression.push_str(&regex::escape(pattern));
-        expression.push_str(r"\z");
-        let matcher = Regex::new(&expression).map_err(PatternError::Matcher)?;
-        Ok(Self { matcher, fields })
+        if names.len() > 1 && !folders {
+            return Err(PatternError::Folders);
+        }
+        if names.iter().any(String::is_empty) {
+            return Err(PatternError::EmptyName);
+        }
+        let names = names
+            .into_iter()
+            .map(|name| Regex::new(&format!(r"(?s)\A{name}\z")).map_err(PatternError::Matcher));
+        Ok(Self {
+            names: names.collect::<Result<_, _>>()?,
+            fields,
+        })
     }
 
-    /// The value of each field, or `None` if the name does not match.
-    fn values(&self, name: &str) -> Option<impl Iterator<Item = (FieldId, Rc<str>)>> {
-        let captures = self.matcher.captures(name)?;
-        Some(self.fields.iter().enumerate().map(move |(i, &field)| {
-            let value = strip_zeros(field, &captures[i + 1]);
-            (field_id(Column::Tag(field)), Rc::from(value))
-        }))
+    /// The value of each field, or `None` if a name does not match.
+    fn values<'a>(&self, names: &'a [String]) -> Option<Vec<(Field, &'a str)>> {
+        let mut texts = Vec::new();
+        for (matcher, name) in self.names.iter().zip(names) {
+            let captures = matcher.captures(name)?;
+            let groups = captures.iter().skip(1).flatten();
+            texts.extend(groups.map(|group| group.as_str()));
+        }
+        let fields = self.fields.iter().zip(texts);
+        Some(
+            fields
+                .map(|(&field, text)| (field, strip_zeros(field, text)))
+                .collect(),
+        )
     }
+}
+
+/// Add to the last name.
+fn append(names: &mut [String], expression: &str) {
+    names
+        .last_mut()
+        .expect("there is a name")
+        .push_str(expression);
 }
 
 /// Drop the leading zeros of a track or disc number, keeping one digit.
@@ -137,71 +252,259 @@ fn strip_zeros(field: Field, value: &str) -> &str {
     }
 }
 
-/// Set tags from the name of each selected file, without its extension.
-///
-/// # Errors
-/// Returns a pattern error for invalid patterns or a grid without file records.
-pub fn tags_from_file_name(grid: &mut Grid, pattern: &str) -> Result<Conversion, PatternError> {
-    let pattern = Pattern::parse(pattern)?;
-    grid.source::<Records>().ok_or(PatternError::NoFolder)?;
-    let mut skipped = HashMap::new();
-    let changed = grid.edit_selected_rows(|grid, record, values: &mut BTreeMap<_, _>| {
-        let Some(records) = grid.source::<Records>() else {
+/// Why a file is skipped.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Skip {
+    /// A name differs from the pattern.
+    NoMatch,
+    /// The pattern has more folders than the path.
+    TooFewFolders,
+    /// A name is not valid text.
+    NotText,
+    /// The tags of the file are not known yet.
+    Loading,
+    /// The file could not be read, which is an issue of its own.
+    Unreadable,
+}
+
+impl Skip {
+    /// The reason, as a sentence without its full stop.
+    #[must_use]
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::NoMatch => "File name did not match pattern",
+            Self::TooFewFolders => "File is in fewer folders than the pattern has",
+            Self::NotText => "File name is not valid UTF-8",
+            Self::Loading => "File has not been read yet",
+            Self::Unreadable => "File could not be read",
+        }
+    }
+}
+
+/// What happens to a value that was found.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Outcome {
+    /// The cell gets it.
+    Change,
+    /// The cell has it already.
+    Same,
+    /// The cell has another value, or was cleared, and keeps that.
+    Keep,
+    /// The tag of the file cannot store the field.
+    NoPlace,
+}
+
+/// A value found in a name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Found {
+    /// The tag it is for.
+    pub field: Field,
+    /// The value in the cell now.
+    pub old: String,
+    /// The value in the name.
+    pub new: String,
+    /// What happens to it.
+    pub outcome: Outcome,
+}
+
+/// The names that a pattern is matched against, with slashes between them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Names {
+    /// As they are, without the extension of the file.
+    pub original: String,
+    /// What the cleanup leaves of them.
+    pub cleaned: String,
+}
+
+/// What was read from the path of one file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reading {
+    /// The names, as far as the path has them.
+    pub names: Names,
+    /// The values for each placeholder in order, or why there are none.
+    pub found: Result<Vec<Found>, Skip>,
+}
+
+/// What a conversion does to the selected files.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Conversion {
+    /// Cells changed in a single undo step.
+    pub changed: usize,
+    /// Cells that keep another value, as the options ask.
+    pub kept: usize,
+    /// Files skipped. All but those that could not be read have their reason among
+    /// [`Records::issues`].
+    pub skipped: usize,
+}
+
+impl Conversion {
+    /// Count what happens to a file.
+    pub fn add(&mut self, reading: &Reading) {
+        let Ok(found) = &reading.found else {
+            self.skipped += 1;
             return;
         };
-        let path = records.path(record);
-        let name = path.file_stem().and_then(|stem| stem.to_str());
-        match name.map(|name| pattern.values(name)) {
-            Some(Some(found)) => values.extend(found),
-            Some(None) => {
-                skipped.insert(record, "File name did not match pattern");
-            }
-            None => {
-                skipped.insert(record, "File name is not valid UTF-8");
-            }
+        let count = |outcome| {
+            found
+                .iter()
+                .filter(|value| value.outcome == outcome)
+                .count()
+        };
+        self.changed += count(Outcome::Change);
+        self.kept += count(Outcome::Keep);
+    }
+}
+
+/// Reads tags from names. Looking at what it reads changes nothing.
+#[derive(Debug)]
+pub struct Reader {
+    /// Without one, only the names are read.
+    pattern: Option<Pattern>,
+    options: Options,
+}
+
+impl Reader {
+    /// Read the tags that a pattern has placeholders for, in a grid with file records.
+    ///
+    /// # Errors
+    /// Returns a pattern error for invalid patterns or a grid without file records.
+    pub fn new(grid: &Grid, pattern: &str, options: Options) -> Result<Self, PatternError> {
+        let records = grid.source::<Records>().ok_or(PatternError::NoFolder)?;
+        let pattern = Pattern::parse(pattern, options.folders, records.columns().custom())?;
+        Ok(Self {
+            pattern: Some(pattern),
+            options,
+        })
+    }
+
+    /// Read only the names of the files, for as long as there is no valid pattern.
+    #[must_use]
+    pub fn without_pattern(options: Options) -> Self {
+        Self {
+            pattern: None,
+            options,
         }
+    }
+
+    /// The tags in the order the pattern has them.
+    #[must_use]
+    pub fn fields(&self) -> &[Field] {
+        self.pattern.as_ref().map_or(&[], |pattern| &pattern.fields)
+    }
+
+    /// What the path of a valid record says and what becomes of that. Returns `None` in a grid
+    /// without file records.
+    #[must_use]
+    pub fn read(&self, grid: &Grid, record: RecordId) -> Option<Reading> {
+        let records = grid.source::<Records>()?;
+        let path = records.path(record);
+        let count = self
+            .pattern
+            .as_ref()
+            .map_or(1, |pattern| pattern.names.len());
+        let (names, text) = names(&path, count);
+        let cleaned: Vec<_> = names.iter().map(|name| self.clean(name)).collect();
+        let found = || {
+            if !text {
+                return Err(Skip::NotText);
+            }
+            let columns = records.columns();
+            let pattern = self.pattern.as_ref();
+            let values = match pattern {
+                None => Vec::new(),
+                Some(_) if cleaned.len() < count => return Err(Skip::TooFewFolders),
+                Some(pattern) => pattern.values(&cleaned).ok_or(Skip::NoMatch)?,
+            };
+            records.known(record)?;
+            let found = values.into_iter().filter_map(|(field, new)| {
+                let cell = CellId {
+                    record,
+                    field: columns.field(Column::Tag(field))?,
+                };
+                let old = grid.value(cell);
+                let outcome = if !grid.editable(cell) {
+                    Outcome::NoPlace
+                } else if old == new {
+                    Outcome::Same
+                } else if !self.options.overwrite && (!old.is_empty() || grid.is_pending(cell)) {
+                    Outcome::Keep
+                } else {
+                    Outcome::Change
+                };
+                Some(Found {
+                    field,
+                    old: old.into_owned(),
+                    new: new.to_owned(),
+                    outcome,
+                })
+            });
+            Ok(found.collect())
+        };
+        Some(Reading {
+            found: found(),
+            names: Names {
+                original: names.join("/"),
+                cleaned: cleaned.join("/"),
+            },
+        })
+    }
+
+    fn clean(&self, name: &str) -> String {
+        let rules = self.options.rules.iter().filter(|_| self.options.cleanup);
+        rules.fold(name.to_owned(), |name, rule| rule.apply(name))
+    }
+
+    /// Set tags from the name of each selected file.
+    pub fn apply(&self, grid: &mut Grid) -> Conversion {
+        let mut result = Conversion::default();
+        let mut skipped = HashMap::new();
+        result.changed = grid.edit_selected_rows(|grid, record, values: &mut BTreeMap<_, _>| {
+            let Some(reading) = self.read(grid, record) else {
+                return;
+            };
+            result.add(&reading);
+            let columns = grid.source::<Records>().map(Records::columns);
+            match reading.found {
+                Ok(found) => {
+                    let changes = found.into_iter().filter(|f| f.outcome == Outcome::Change);
+                    values.extend(changes.filter_map(|Found { field, new, .. }| {
+                        Some((columns?.field(Column::Tag(field))?, Rc::from(new)))
+                    }));
+                }
+                Err(Skip::Unreadable) => {}
+                Err(skip) => {
+                    skipped.insert(record, skip.reason());
+                }
+            }
+        });
+        // An update marks the sort order as out of date, so make none without a reason.
+        if grid
+            .source::<Records>()
+            .is_some_and(|records| !records.same_notes(&skipped))
+        {
+            grid.update_source(|records: &mut Records| records.report_conversion(skipped));
+        }
+        result
+    }
+}
+
+/// The last names of a path, at most `count` of them, the last without its extension. Also returned
+/// is whether all of them are valid text.
+fn names(path: &Path, count: usize) -> (Vec<String>, bool) {
+    let folders = path.parent().into_iter().flat_map(Path::components);
+    let folders = folders.filter_map(|folder| match folder {
+        Component::Normal(name) => Some(name),
+        _ => None,
     });
-    let count = skipped.len();
-    // An update marks the sort order as out of date, so make none without a reason.
-    if grid
-        .source::<Records>()
-        .is_some_and(|records| !records.same_notes(&skipped))
-    {
-        grid.update_source(|records: &mut Records| records.report_conversion(skipped));
-    }
-    Ok(Conversion {
-        changed,
-        skipped: count,
-    })
+    let names: Vec<&OsStr> = folders.chain(path.file_stem()).collect();
+    let names = names[names.len().saturating_sub(count)..]
+        .iter()
+        .map(|name| name.to_string_lossy());
+    let names: Vec<_> = names.collect();
+    // Only text that was valid is borrowed as it is.
+    let text = names.iter().all(|name| matches!(name, Cow::Borrowed(_)));
+    (names.into_iter().map(Cow::into_owned).collect(), text)
 }
 
-#[test]
-fn match_literals_and_non_greedy_fields() {
-    use super::COLUMNS;
-
-    let pattern = Pattern::parse("%artist% [%%] %title%").unwrap();
-    let values: Vec<_> = pattern
-        .values("A [%] B [%] C")
-        .unwrap()
-        .map(|(field, value)| (COLUMNS[field.0], value.to_string()))
-        .collect();
-    assert_eq!(
-        values,
-        [
-            (Column::Tag(Field::Artist), "A".to_owned()),
-            (Column::Tag(Field::Title), "B [%] C".to_owned()),
-        ]
-    );
-    assert!(pattern.values("A % B").is_none());
-    for bad in ["%unknown%", "%artist", "%%", "%title%%title%", "%track:2%"] {
-        assert!(Pattern::parse(bad).is_err(), "{bad}");
-    }
-}
-
-#[test]
-fn numbers_lose_leading_zeros() {
-    for (text, expected) in [("007", "7"), ("00", "0"), ("7a", "7a"), ("A07", "A07")] {
-        assert_eq!(strip_zeros(Field::TrackNumber, text), expected);
-    }
-    assert_eq!(strip_zeros(Field::Title, "007"), "007");
-}
+#[cfg(test)]
+mod tests;

@@ -10,6 +10,7 @@ use std::{
 
 use lofty::file::FileType;
 
+use super::names::Skip;
 use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
@@ -312,6 +313,15 @@ impl Records {
         match &self.entries[record.0 as usize].state {
             State::Loaded(data) => Some(data),
             _ => None,
+        }
+    }
+
+    /// Whether the tags of a valid record are known, or why not.
+    pub(super) fn known(&self, record: RecordId) -> Result<(), Skip> {
+        match &self.entries[record.0 as usize].state {
+            State::Loading => Err(Skip::Loading),
+            State::Loaded(_) => Ok(()),
+            State::Failed(_) => Err(Skip::Unreadable),
         }
     }
 

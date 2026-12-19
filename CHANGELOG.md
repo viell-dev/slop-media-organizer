@@ -15,9 +15,16 @@ uses [Semantic Versioning](https://semver.org/).
   fit or replaces one that was different.
 - The same page chooses ID3v2.3 or ID3v2.4 for MP3 files without a tag. Files that have one of
   these keep its version.
+- **Tags from File Name…** shows what it reads and would change in every selected file before
+  you apply it. It has placeholders for all tags, also custom ones, and can read the names of
+  the folders that a file is in.
+- Cleanup rules tidy file names up before tags are read from them. There is
+  one, which replaces `_` with a space.
 
 ### Changed
 
+- **Tags from File Name…** keeps existing values unless you choose **Overwrite existing
+  values**, and cells that you have cleared.
 - The tag editor marks edited dates that no calendar has, such as `2004-02-31`, in every kind
   of file.
 

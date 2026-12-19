@@ -137,6 +137,13 @@ impl Grid {
         count
     }
 
+    /// The records of all rows with a selected cell, in display order.
+    #[must_use]
+    pub fn touched_records(&self) -> Vec<RecordId> {
+        let rows = self.selected_rows().into_iter().flatten();
+        rows.map(|row| self.order.record(row)).collect()
+    }
+
     /// Compute field replacements for each selected row in display order. Apply
     /// valid edits as one undoable command and return the changed cell count.
     pub fn edit_selected_rows(
@@ -145,8 +152,7 @@ impl Grid {
     ) -> usize {
         let mut command = Command::new();
         let mut values = BTreeMap::new();
-        for row in self.selected_rows().into_iter().flatten() {
-            let record = self.order.record(row);
+        for record in self.touched_records() {
             compute(self, record, &mut values);
             while let Some((field, value)) = values.pop_first() {
                 self.change(&mut command, CellId { record, field }, value);

@@ -4,6 +4,7 @@ mod column_dialog;
 mod column_menu;
 mod columns;
 mod context;
+mod from_name;
 mod heading;
 mod input;
 mod scroll;
@@ -28,6 +29,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
+use slop_media_organizer::folder::names::Options;
 use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
@@ -91,6 +93,8 @@ pub struct Canvas {
     /// The revision at which text that lost the focus was refused.
     refused: Value<Option<u64>>,
     pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
+    /// How **Tags from File Name** starts.
+    pub(in crate::ui) name_options: RefCell<Options>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
     /// Builds the menu for selected rows, whose commands belong to the canvas's owner.
