@@ -328,13 +328,13 @@ fn long_list(library: &Library, music: &Path) {
     assert_eq!(refresh(), hidden("3 files", row));
 
     for name in ["c.flac", "d.flac", "e.flac"] {
-        retag(name, Field::Comment, "Live");
+        retag(name, Field::Title, "Live");
     }
     refresh();
     library.search.set_text("live");
     let words = "Search for more words";
     wait_for(|| library.summary.text() == hidden("3 found files", words));
-    retag("d.flac", Field::Comment, "Studio");
+    retag("d.flac", Field::Title, "Studio");
     refresh();
     wait_for(|| library.summary.text() == "Björk · 2 of 3 files found");
     assert_eq!(names(library), ["c.flac", "e.flac"]);

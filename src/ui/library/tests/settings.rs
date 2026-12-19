@@ -28,23 +28,22 @@ const DEFAULT: [&str; 11] = [
 ];
 
 /// The open dialog.
-struct Dialog {
-    window: gtk::Window,
+pub(super) struct Dialog {
+    pub(super) window: gtk::Window,
     pages: gtk::ListBox,
     groups: gtk::ListBox,
     subfolders: gtk::CheckButton,
 }
 
 impl Dialog {
-    fn open(library: &Library) -> Self {
+    pub(super) fn open(library: &Library) -> Self {
         activate(library, "settings");
         let window = opened("Settings");
         let mut lists = widgets::<gtk::ListBox>(&window).into_iter();
-        let checks = widgets::<gtk::CheckButton>(&window).into_iter();
         Self {
             pages: lists.next().unwrap(),
             groups: lists.next().unwrap(),
-            subfolders: checks.last().unwrap(),
+            subfolders: check(&window, "Include subfolders by default"),
             window,
         }
     }
@@ -98,21 +97,46 @@ impl Dialog {
         check.set_active(!check.is_active());
     }
 
-    fn button(&self, label: &str) -> gtk::Button {
+    /// Show the page with this name.
+    pub(super) fn choose(&self, name: &str) {
+        let rows = (0..).map_while(|index| self.pages.row_at_index(index));
+        let mut rows = rows.filter(|row| widgets::<gtk::Label>(row)[0].text() == name);
+        self.pages.select_row(rows.next().as_ref());
+        let pages = widgets::<gtk::Stack>(&self.window).remove(0);
+        assert_eq!(pages.visible_child_name().as_deref(), Some(name));
+    }
+
+    /// The check button with this label.
+    #[track_caller]
+    pub(super) fn check(&self, label: &str) -> gtk::CheckButton {
+        check(&self.window, label)
+    }
+
+    pub(super) fn button(&self, label: &str) -> gtk::Button {
         button(self.window.upcast_ref(), label).unwrap()
     }
 
-    fn apply(&self) {
+    pub(super) fn apply(&self) {
         self.button("_Apply").emit_clicked();
     }
 
     /// Apply the changes and close the dialog.
-    fn finish(self) {
+    pub(super) fn finish(self) {
         self.apply();
         assert!(!self.button("_Apply").is_sensitive(), "nothing is left");
         self.button("_Close").emit_clicked();
         wait_for(|| !self.window.is_visible());
     }
+}
+
+#[track_caller]
+fn check(window: &gtk::Window, label: &str) -> gtk::CheckButton {
+    let mut checks = widgets::<gtk::CheckButton>(window).into_iter();
+    let labelled = |check: &gtk::CheckButton| {
+        let labels = widgets::<gtk::Label>(check);
+        labels.first().is_some_and(|first| first.text() == label)
+    };
+    checks.find(labelled).unwrap()
 }
 
 /// The names of the top rows of the navigation pane.

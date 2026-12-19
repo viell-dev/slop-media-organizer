@@ -55,7 +55,7 @@ use super::{
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     issues::{self, IssuesButton},
-    settings::{self, Settings},
+    settings::{self, Known, Settings},
 };
 
 /// How often the window collects news from the index thread while it has work.
@@ -973,7 +973,10 @@ impl Library {
             let state = &mut *state;
             let mut order = self.order.borrow_mut();
             let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
-            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
+            let targets = self.targets(&custom);
+            let mut found = state
+                .texts
+                .filter(&state.query, &targets, &state.roots, &custom);
             let mut added = added;
             added.retain(|entry| in_scope(entry));
             state.in_scope += added.len();
@@ -1045,7 +1048,10 @@ impl Library {
             let state = &mut *state;
             let mut order = self.order.borrow_mut();
             let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
-            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
+            let targets = self.targets(&custom);
+            let mut found = state
+                .texts
+                .filter(&state.query, &targets, &state.roots, &custom);
             let mut added = Vec::new();
             state.in_scope = 0;
             for entry in &state.entries {
@@ -1108,7 +1114,10 @@ impl Library {
             let listed = scope
                 .as_ref()
                 .map(|scope| scope.filter(&state.roots, &state.entries, &mut order));
-            let mut found = state.texts.filter(&state.query, &state.roots, &custom);
+            let targets = self.targets(&custom);
+            let mut found = state
+                .texts
+                .filter(&state.query, &targets, &state.roots, &custom);
             state.in_scope = 0;
             let shown: Vec<_> = state
                 .entries
@@ -1244,35 +1253,39 @@ impl Library {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        let libraries = self.state.borrow().libraries.clone();
+        let known = Known {
+            libraries: self.state.borrow().libraries.clone(),
+            custom: self.custom_tags.current(),
+        };
         let library = self.this.clone();
         let settings = self.settings.borrow();
-        settings::open(
-            window.upcast_ref(),
-            &settings,
-            &libraries,
-            move |settings| {
-                library
-                    .upgrade()
-                    .map_or(Ok(()), |library| library.apply_settings(settings))
-            },
-        );
+        settings::open(window.upcast_ref(), &settings, &known, move |settings| {
+            library
+                .upgrade()
+                .map_or(Ok(()), |library| library.apply_settings(settings))
+        });
     }
 
     /// Keep new settings and put them to use. Nothing changes if they cannot be stored.
     fn apply_settings(&self, settings: &Settings) -> Result<(), String> {
         settings.store(&self.paths.settings)?;
         let old = self.settings.replace(settings.clone());
-        let mut changed = false;
+        let mut listed = false;
         // Include Subfolders can have been switched since, which holds until its default changes.
         if settings.subfolders != old.subfolders {
-            changed |= self.navigation.set_library_subfolders(settings.subfolders);
+            listed |= self.navigation.set_library_subfolders(settings.subfolders);
         }
         if settings.navigation != old.navigation {
-            changed |= self.navigation.set_layout(settings.navigation.clone());
+            listed |= self.navigation.set_layout(settings.navigation.clone());
         }
-        if changed {
+        let searched = settings.search != old.search;
+        if searched {
+            self.update_search_tip();
+        }
+        if listed {
             self.show_scope();
+        } else if searched && !self.state.borrow().query.is_empty() {
+            self.search_again();
         }
         Ok(())
     }

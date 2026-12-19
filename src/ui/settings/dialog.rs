@@ -2,32 +2,36 @@
 //!
 //! The pages change a draft. **Apply** hands it to the library, and closing the dialog drops it.
 
-use std::{
-    cell::{OnceCell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
-use slop_media_organizer::library::Library;
 
-use super::{Settings, navigation};
+use super::{Known, Settings, navigation, search};
 use crate::ui::close_on_escape;
+
+/// Told the settings after each change.
+type Listener = Box<dyn Fn(&Settings)>;
 
 /// The settings as the dialog has them.
 pub(super) struct Draft {
     settings: RefCell<Settings>,
-    changed: OnceCell<Box<dyn Fn()>>,
+    listeners: RefCell<Vec<Listener>>,
 }
 
 impl Draft {
+    /// Call `changed` with the settings after each change.
+    pub(super) fn connect_changed(&self, changed: impl Fn(&Settings) + 'static) {
+        self.listeners.borrow_mut().push(Box::new(changed));
+    }
+
     pub(super) fn read<R>(&self, read: impl FnOnce(&Settings) -> R) -> R {
         read(&self.settings.borrow())
     }
 
     pub(super) fn change(&self, change: impl FnOnce(&mut Settings)) {
         change(&mut self.settings.borrow_mut());
-        if let Some(changed) = self.changed.get() {
-            changed();
+        for changed in &*self.listeners.borrow() {
+            self.read(changed);
         }
     }
 }
@@ -43,22 +47,25 @@ pub(super) struct Page {
     pub(super) reset: Box<dyn Fn(&mut Settings)>,
 }
 
-/// Open the dialog over `parent` with `settings`. `libraries` are those there are.
+/// Open the dialog over `parent` with `settings`, which are about what is in `known`.
 ///
 /// `apply` keeps new settings and puts them to use. If it fails, the reason is shown and the
 /// dialog still has them.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     settings: &Settings,
-    libraries: &[Library],
+    known: &Known,
     apply: impl Fn(&Settings) -> Result<(), String> + 'static,
 ) {
-    let applied = Rc::new(RefCell::new(settings.complete(libraries)));
+    let applied = Rc::new(RefCell::new(settings.complete(known)));
     let draft = Rc::new(Draft {
         settings: RefCell::new(applied.borrow().clone()),
-        changed: OnceCell::new(),
+        listeners: RefCell::default(),
     });
-    let pages: Rc<[Page]> = Rc::new([navigation::page(&draft, libraries)]);
+    let pages: Rc<[Page]> = Rc::new([
+        navigation::page(&draft, &known.libraries),
+        search::page(&draft, &known.custom),
+    ]);
     let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
     for page in &*pages {
         (page.show)();
@@ -85,24 +92,21 @@ pub(in crate::ui) fn open(
         .build();
 
     let update = glib::clone!(
-        #[weak]
-        draft,
         #[strong]
         applied,
         #[weak(rename_to = cancel)]
         buttons.cancel,
         #[weak(rename_to = apply)]
         buttons.apply,
-        move || {
-            let changed = draft.read(|draft| *draft != *applied.borrow());
+        move |draft: &Settings| {
+            let changed = *draft != *applied.borrow();
             apply.set_sensitive(changed);
             // After Apply there is nothing left to cancel.
             cancel.set_label(if changed { "_Cancel" } else { "_Close" });
         }
     );
-    update();
-    let first = draft.changed.set(Box::new(update.clone())).is_ok();
-    assert!(first, "the draft is this dialog's");
+    draft.read(&update);
+    draft.connect_changed(update.clone());
     buttons.reset.connect_clicked(glib::clone!(
         #[weak]
         list,
@@ -127,8 +131,8 @@ pub(in crate::ui) fn open(
             let settings = draft.read(Settings::clone);
             match apply(&settings) {
                 Ok(()) => {
-                    applied.replace(settings);
-                    update();
+                    applied.replace(settings.clone());
+                    update(&settings);
                 }
                 Err(error) => gtk::AlertDialog::builder()
                     .modal(true)

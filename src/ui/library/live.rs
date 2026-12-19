@@ -443,11 +443,12 @@ impl Library {
     /// The files among `entries` of the live list that the search finds.
     fn found(&self, mut entries: Vec<Rc<Entry>>) -> Vec<Rc<Entry>> {
         let custom = self.custom_tags.current();
+        let targets = self.targets(&custom);
         let mut state = self.state.borrow_mut();
         let state = &mut *state;
         if let Some(live) = &mut state.live {
             let roots = [live.root()];
-            let mut found = live.texts.filter(&state.query, &roots, &custom);
+            let mut found = live.texts.filter(&state.query, &targets, &roots, &custom);
             entries.retain(|entry| found(entry));
         }
         entries

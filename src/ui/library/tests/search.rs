@@ -3,16 +3,21 @@
 use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*};
-use slop_media_organizer::tags::{self, Custom, Field, Fields};
+use slop_media_organizer::{
+    folder::Column,
+    library::Query,
+    tags::{self, Custom, Draft, Field, Fields},
+};
 
 use super::{
-    Grid, Library, Target, activate, build, my_library, names, paths, refresh, row, selected,
-    title_of, wait_for,
+    Grid, Library, Target, activate, build, field, my_library, names, paths, refresh, row,
+    selected, settings::Dialog, title_of, wait_for,
 };
-use crate::ui::canvas::input;
+use crate::ui::{canvas::input, widgets};
 
 /// Search a library and a folder under Locations, go on to the files found, follow tags that
-/// change under a search, and end it by key and by showing particular files or folders.
+/// change under a search, end it by key and by showing particular files or folders, and choose
+/// what searches look at.
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -48,6 +53,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     changed_tags(&library, &music, &retitle);
     shown_files_and_folders(&library, &music);
     locations(&library, &home);
+    targets(&library, &music, &home);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -205,4 +211,104 @@ fn locations(library: &Library, home: &Path) {
     wait_for(|| library.summary.text() == "Stuff · 2 of 3 files found");
     library.end_search();
     assert_eq!(names(library), ["t.flac", "w2.flac", "w.flac"]);
+}
+
+/// A genre is searched once that is chosen in Settings, which the search in view follows, in the
+/// library and under Locations. Its column does not matter.
+fn targets(library: &Library, music: &Path, home: &Path) {
+    let navigation = &library.navigation;
+    let jazz = Fields::from([(Field::Genre, vec!["Jazz".to_owned()])]);
+    for path in [music.join("Bjork/a.flac"), home.join("Stuff/t.flac")] {
+        tags::write(&path, &jazz, &Custom::default()).unwrap();
+    }
+    refresh(library);
+    wait_for(|| library.state.borrow().pending.is_empty());
+    activate(library, "refresh");
+    wait_for(|| library.summary.text() == "Stuff · 3 files");
+    library.search.set_text("jazz");
+    wait_for(|| library.summary.text() == "Stuff · 0 of 3 files found");
+    let genre = field(Column::Tag(Field::Genre));
+    library
+        .canvas
+        .with_grid(|grid| assert!(grid.set_column_visible(genre, false)));
+    let tip = || library.search.tooltip_text().unwrap();
+    let searched = "Searched: File name, Folder, Title, Artist, Album, Album artist.";
+    assert!(tip().contains(searched), "{}", tip());
+
+    let dialog = Dialog::open(library);
+    dialog.choose("Search");
+    dialog.check("Genre").set_active(true);
+    assert_eq!(library.summary.text(), "Stuff · 0 of 3 files found");
+    dialog.apply();
+    assert_eq!(library.summary.text(), "Stuff · 1 of 3 files found");
+    assert_eq!(names(library), ["t.flac"]);
+    assert!(tip().contains(", Genre."), "{}", tip());
+    assert!(navigation.select(&my_library(library)));
+    wait_for(|| library.summary.text() == "My Library · 1 of 5 files found");
+    input::click_row(&library.canvas, 0);
+
+    // Without anything to look at, a search finds nothing, and the page says so.
+    let nothing = || {
+        let labels = widgets::<gtk::Label>(&dialog.window).into_iter();
+        let mut labels = labels.filter(|label| label.text().starts_with("Nothing is checked"));
+        labels.next().unwrap().is_visible()
+    };
+    assert!(!nothing());
+    dialog.button("Select _None").emit_clicked();
+    assert!(nothing());
+    dialog.apply();
+    assert_eq!(library.summary.text(), "My Library · 0 of 5 files found");
+    assert!(tip().contains("Searched: nothing."), "{}", tip());
+    dialog.button("Select _All").emit_clicked();
+    assert!(!nothing());
+    assert!(dialog.check("Encoded by").is_active());
+    dialog.finish();
+    assert_eq!(library.summary.text(), "My Library · 1 of 5 files found");
+    assert_eq!(names(library), ["a.flac"]);
+    assert!(tip().contains(" and 28 more."), "{}", tip());
+
+    // A custom tag that is defined later is searched only if that was asked for.
+    let define = |name: &str| {
+        library.custom_tags.add(&Draft::named(name)).unwrap();
+        library.search.set_text("");
+        wait_for(|| library.summary.text() == "My Library · 5 files");
+        library.search.set_text("jazz");
+        wait_for(|| library.summary.text().ends_with("found"));
+        tip().contains(" and 29 more.")
+    };
+    assert!(!define("Occasion"));
+    let dialog = Dialog::open(library);
+    dialog.choose("Search");
+    assert!(!dialog.check("Occasion").is_active());
+    dialog
+        .check("Also search custom tags that are added later")
+        .set_active(true);
+    dialog.finish();
+    assert!(define("Season"));
+
+    // The search in view follows when a searched tag is removed or defined.
+    let custom = library.custom_tags.current();
+    let season = custom.iter().find(|tag| tag.name == "Season").unwrap().id;
+    let winter = Fields::from([(Field::Custom(season), vec!["Winter".to_owned()])]);
+    tags::write(&music.join("Bjork/a.flac"), &winter, &custom).unwrap();
+    library.search.set_text("winter");
+    refresh(library);
+    wait_for(|| library.summary.text() == "My Library · 1 of 5 files found");
+    library.custom_tags.remove(season).unwrap();
+    assert_eq!(library.summary.text(), "My Library · 0 of 5 files found");
+    library.custom_tags.add(&Draft::named("Season")).unwrap();
+    assert_eq!(library.summary.text(), "My Library · 1 of 5 files found");
+    library.search.set_text("jazz");
+    wait_for(|| library.state.borrow().query == Query::new("jazz"));
+
+    let dialog = Dialog::open(library);
+    dialog.choose("Search");
+    assert!(!dialog.check("Occasion").is_active());
+    assert!(dialog.check("Season").is_active());
+    dialog.button("_Reset Page").emit_clicked();
+    assert!(!dialog.check("Season").is_active() && !dialog.check("Genre").is_active());
+    assert!(dialog.check("Album artist").is_active());
+    dialog.finish();
+    assert_eq!(library.summary.text(), "My Library · 0 of 5 files found");
+    library.end_search();
 }

@@ -26,11 +26,25 @@ fn file(id: i64, path: &str, fields: &[(Field, &str)]) -> Rc<Entry> {
     })
 }
 
-/// Whether a search for `text` finds `entry`.
-fn finds(text: &str, entry: &Rc<Entry>) -> bool {
+/// The file name, the folder and the standard fields.
+fn everything() -> Targets {
+    Targets {
+        file_name: true,
+        folder: true,
+        fields: Field::ALL.into(),
+    }
+}
+
+/// Whether a search for `text` in `targets` finds `entry`.
+fn finds_in(targets: &Targets, text: &str, entry: &Rc<Entry>) -> bool {
     let (query, roots) = (Query::new(text), roots());
     let mut texts = Texts::default();
-    texts.filter(&query, &roots, &Custom::default())(entry)
+    texts.filter(&query, targets, &roots, &Custom::default())(entry)
+}
+
+/// Whether a search for `text` everywhere finds `entry`.
+fn finds(text: &str, entry: &Rc<Entry>) -> bool {
+    finds_in(&everything(), text, entry)
 }
 
 #[test]
@@ -70,6 +84,47 @@ fn every_word_is_found_anywhere_in_names_folders_and_fields() {
 }
 
 #[test]
+fn a_search_looks_only_at_its_targets() {
+    let entry = file(
+        1,
+        "Live/01 Opening.flac",
+        &[
+            (Field::Title, "Night Train"),
+            (Field::Artist, "Nina"),
+            (Field::Genre, "Jazz"),
+        ],
+    );
+    let fields = |fields: &[Field]| Targets {
+        fields: fields.iter().copied().collect(),
+        ..Targets::default()
+    };
+    let file_name = Targets {
+        file_name: true,
+        ..Targets::default()
+    };
+    let folder = Targets {
+        folder: true,
+        ..Targets::default()
+    };
+    for (targets, found, not_found) in [
+        (file_name, "opening 01", "live"),
+        (folder, "samling live", "opening"),
+        (fields(&[Field::Title, Field::Artist]), "train nina", "jazz"),
+        (fields(&[Field::Genre]), "jazz", "nina"),
+        (Targets::default(), "", "jazz"),
+    ] {
+        assert!(
+            finds_in(&targets, found, &entry),
+            "{found:?} in {targets:?}"
+        );
+        assert!(
+            !finds_in(&targets, not_found, &entry),
+            "{not_found:?} in {targets:?}"
+        );
+    }
+}
+
+#[test]
 fn case_accents_and_typography_make_no_difference() {
     for (text, value) in [
         ("bjork", "Björk"),
@@ -100,16 +155,22 @@ fn case_accents_and_typography_make_no_difference() {
 }
 
 #[test]
-fn texts_follow_replaced_entries_and_custom_tags() {
+fn texts_follow_replaced_entries_targets_and_custom_tags() {
     let roots = roots();
     let query = Query::new("needle");
     let mut texts = Texts::default();
     let none = Custom::default();
+    let targets = everything();
     let before = file(1, "a", &[(Field::Title, "hay")]);
     let after = file(1, "a", &[(Field::Title, "Needle")]);
-    assert!(!texts.filter(&query, &roots, &none)(&before));
-    assert!(texts.filter(&query, &roots, &none)(&after));
-    assert!(!texts.filter(&query, &roots, &none)(&before));
+    assert!(!texts.filter(&query, &targets, &roots, &none)(&before));
+    assert!(texts.filter(&query, &targets, &roots, &none)(&after));
+    let file_name = Targets {
+        file_name: true,
+        ..Targets::default()
+    };
+    assert!(!texts.filter(&query, &file_name, &roots, &none)(&after));
+    assert!(!texts.filter(&query, &targets, &roots, &none)(&before));
 
     // A value under a key that only a custom tag shows.
     let Content::Readable(mut info) = before.content.clone() else {
@@ -120,11 +181,18 @@ fn texts_follow_replaced_entries_and_custom_tags() {
         content: Content::Readable(info),
         ..Entry::clone(&before)
     });
-    assert!(!texts.filter(&query, &roots, &none)(&entry));
+    assert!(!texts.filter(&query, &targets, &roots, &none)(&entry));
     let dir = tempdir().unwrap();
     let mut store = Store::open(&dir.path().join("library.sqlite3")).unwrap();
     store.add_custom_tag(&Draft::named("MyTag")).unwrap();
     let custom = store.custom_tags().unwrap();
-    assert!(texts.filter(&query, &roots, &custom)(&entry));
-    assert!(!texts.filter(&query, &roots, &none)(&entry));
+    assert!(
+        !texts.filter(&query, &targets, &roots, &custom)(&entry),
+        "a custom tag is a target of its own"
+    );
+    let tag = Field::Custom(custom.at(0).unwrap().id);
+    let mut targets = targets;
+    targets.fields.insert(tag);
+    assert!(texts.filter(&query, &targets, &roots, &custom)(&entry));
+    assert!(!texts.filter(&query, &targets, &roots, &none)(&entry));
 }

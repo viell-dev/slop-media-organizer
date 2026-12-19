@@ -102,8 +102,8 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
         content,
         show: Box::new(show),
         reset: Box::new(move |settings| {
-            let default = Settings::default().complete(&libraries);
-            settings.navigation = default.navigation;
+            let default = Settings::default();
+            settings.navigation = default.navigation.complete(&libraries);
             settings.subfolders = default.subfolders;
         }),
     }

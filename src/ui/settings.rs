@@ -2,17 +2,25 @@
 
 mod dialog;
 mod navigation;
+mod search;
 
 use std::path::Path;
 
 use gtk::glib;
-use slop_media_organizer::library::Library;
+use slop_media_organizer::{library::Library, tags::Custom};
 
 pub(super) use self::dialog::open;
+use self::search::Search;
 use super::{key_file, library::Layout};
 
 /// Where the settings file has the default of **Include Subfolders**.
 const SUBFOLDERS: (&str, &str) = ("Navigation", "include-subfolders");
+
+/// What there is to choose about that depends on the library.
+pub(super) struct Known {
+    pub(super) libraries: Vec<Library>,
+    pub(super) custom: Custom,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Settings {
@@ -21,6 +29,8 @@ pub(super) struct Settings {
     /// Whether library folders start with the files in their subfolders. It does not apply to
     /// **Locations**.
     pub(super) subfolders: bool,
+    /// What searches look at.
+    pub(super) search: Search,
 }
 
 impl Default for Settings {
@@ -28,6 +38,7 @@ impl Default for Settings {
         Self {
             navigation: Layout::default(),
             subfolders: true,
+            search: Search::default(),
         }
     }
 }
@@ -40,6 +51,7 @@ impl Settings {
         Self {
             navigation: Layout::load(&file),
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
+            search: Search::load(&file),
         }
     }
 
@@ -47,14 +59,16 @@ impl Settings {
         key_file::change(path, |file| {
             self.navigation.store(file);
             file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
+            self.search.store(file);
         })
     }
 
     /// The settings with each thing there is to choose about, such as every library.
-    fn complete(&self, libraries: &[Library]) -> Self {
+    fn complete(&self, known: &Known) -> Self {
         Self {
-            navigation: self.navigation.complete(libraries),
-            ..self.clone()
+            navigation: self.navigation.complete(&known.libraries),
+            subfolders: self.subfolders,
+            search: self.search.complete(&known.custom),
         }
     }
 }
@@ -74,7 +88,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("config/settings.ini");
         assert_eq!(Settings::load(&path), Settings::default());
-        let mut settings = Settings::default().complete(&[]);
+        let mut settings = Settings::default().complete(&Known {
+            libraries: Vec::new(),
+            custom: Custom::default(),
+        });
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
         settings.store(&path).unwrap();
