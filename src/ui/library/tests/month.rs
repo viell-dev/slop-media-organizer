@@ -46,6 +46,32 @@ fn show_month(canvas: &Canvas) {
     dialog.close();
 }
 
+/// A command that follows refused text does not go on with the old value.
+fn refused_text_stops_commands(canvas: &Canvas, month: CellId) {
+    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    for action in ["grid.fill-down", "batch.save"] {
+        canvas.with_grid(|grid| {
+            let position = grid.position(month).unwrap();
+            grid.select(position, Select::Replace);
+        });
+        canvas.activate_action("grid.edit", None).unwrap();
+        canvas.editor().unwrap().set_text("");
+        canvas.activate_action(action, None).unwrap();
+        assert!(status().starts_with("A date with a day needs its month."));
+        assert!(canvas.is_sensitive(), "no save runs");
+    }
+    // The button of a command takes the focus from the text first, which commits it.
+    canvas.activate_action("grid.edit", None).unwrap();
+    canvas.editor().unwrap().set_text("");
+    canvas.commit_edit();
+    canvas.imp().note_refusal(false);
+    canvas.activate_action("grid.fill-down", None).unwrap();
+    assert!(status().starts_with("A date with a day needs its month."));
+    canvas.activate_action("grid.fill-down", None).unwrap();
+    assert_eq!(status(), "1 cell changed", "the second time it runs");
+    canvas.activate_action("grid.undo", None).unwrap();
+}
+
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
@@ -99,6 +125,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(status(), "Enter the month as a number from 1 to 12.");
     enter(canvas, cell(0, DATE), "2004-06-30");
     assert_eq!(values(0), ["2004-06-30", "06"]);
+
+    refused_text_stops_commands(canvas, cell(0, Column::Month));
+    assert_eq!([values(0), values(1)], [["2004-06-30", "06"], ["1999", ""]]);
 
     // The form has the month too, for every selected file.
     // The menus before it have toggle buttons too.

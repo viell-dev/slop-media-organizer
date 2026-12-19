@@ -76,9 +76,10 @@ impl Canvas {
         self.imp().flush_column_settings();
     }
 
-    /// Commit pending text in the tag form or cell editor, and close the cell editor.
-    pub(super) fn commit_edit(&self) {
-        self.imp().finish_edit(true);
+    /// Commit pending text in the tag form or cell editor, and close the cell editor. Returns
+    /// `false` if it was refused. The status line has the reason then.
+    pub(super) fn commit_edit(&self) -> bool {
+        self.imp().finish_edit(true)
     }
 
     pub(super) fn discard_pastes(&self, message: Option<&str>) {

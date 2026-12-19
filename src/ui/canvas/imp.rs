@@ -88,6 +88,8 @@ pub struct Canvas {
     paste_reads: RefCell<Rc<gio::Cancellable>>,
     pub(in crate::ui) grid_generation: Value<u64>,
     pub(in crate::ui) grid_revision: Value<u64>,
+    /// The revision at which text that lost the focus was refused.
+    refused: Value<Option<u64>>,
     pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,

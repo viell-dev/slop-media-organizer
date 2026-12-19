@@ -267,7 +267,9 @@ impl Canvas {
         entry.connect_activate(glib::clone!(
             #[weak(rename_to = canvas)]
             obj,
-            move |_| canvas.imp().finish_edit(true)
+            move |_| {
+                canvas.imp().finish_edit(true);
+            }
         ));
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
@@ -307,7 +309,8 @@ impl Canvas {
                             .and_downcast::<gtk::Window>()
                             .is_none_or(|window| window.is_active());
                         if same_editor && window_active && !focus.contains_focus() {
-                            canvas.imp().finish_edit(true);
+                            let accepted = canvas.imp().finish_edit(true);
+                            canvas.imp().note_refusal(accepted);
                         }
                     }
                 ));
@@ -376,10 +379,15 @@ impl Canvas {
     /// Focus returns to the grid when the editor held it, or when nothing in the window has focus,
     /// so keyboard navigation keeps working on every close path. Focus that already moved to
     /// another widget, such as a toolbar button, stays there.
-    pub(in crate::ui) fn finish_edit(&self, commit: bool) {
+    ///
+    /// Returns `false` if the text was refused. A command that works on the grid's values must not
+    /// go on then, as it would use the old value and hide the reason.
+    pub(in crate::ui) fn finish_edit(&self, commit: bool) -> bool {
         if commit {
             self.obj().emit_by_name::<()>("commit-form", &[]);
         }
+        // A click on a button takes the focus from the text first, which commits it before this.
+        let accepted = self.refused.take() != Some(self.grid_revision.get());
         let Some(Editor {
             cell,
             changed,
@@ -387,12 +395,14 @@ impl Canvas {
             clip,
         }) = self.editor.take()
         else {
-            return;
+            return accepted;
         };
+        let mut refused = false;
         if commit && changed.get() {
             let edit = |grid: &mut Grid| grid.edit(cell, &entry.text());
             if let (false, Some(reason)) = self.grid_mut().refusals(edit) {
                 self.report(reason);
+                refused = true;
             }
         }
         let editor_had_focus = self
@@ -405,6 +415,14 @@ impl Canvas {
             self.obj().grab_focus();
         }
         self.obj().refresh();
+        accepted && !refused
+    }
+
+    /// Remember whether text was refused, for a command that the user gave by leaving it. Any
+    /// change to the grid or its selection makes it irrelevant.
+    pub(in crate::ui) fn note_refusal(&self, accepted: bool) {
+        let revision = self.grid_revision.get();
+        self.refused.set((!accepted).then_some(revision));
     }
 
     pub(super) fn tip_at(
