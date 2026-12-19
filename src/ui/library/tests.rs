@@ -18,14 +18,14 @@ use crate::ui::{
 
 mod browse;
 mod custom;
+mod locations;
 mod long_list;
 mod mpris;
 mod play;
 mod playlist;
 mod search;
-mod this_pc;
 
-/// Data, settings and the places of **This PC** inside a test's own folder, so that no test lists
+/// Data, settings and the places of **Locations** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
 fn paths(dir: &Path) -> Paths {
     Paths {
@@ -132,13 +132,13 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
 }
 
 /// Show a long list of issues, define, use and remove a custom tag, search, browse by artist and
-/// album, and browse This PC, each in a library of its own.
+/// album, and browse Locations, each in a library of its own.
 pub(in crate::ui) fn find_files(app: &gtk::Application) {
     long_list::show_far_file(app);
     custom::round_trip(app);
     search::round_trip(app);
     browse::round_trip(app);
-    this_pc::round_trip(app);
+    locations::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
@@ -398,7 +398,7 @@ fn tree(folders: &[(u32, &str)], unavailable: &[(u32, &str)]) -> Vec<(u32, Strin
     ];
     let rows = [(0, "All files"), (0, "My Library")].into_iter();
     let rows = rows.chain(folders.iter().copied());
-    let rows = rows.chain([(0, "This PC")]);
+    let rows = rows.chain([(0, "Locations")]);
     let rows = rows.chain(unavailable.iter().copied());
     let rows = rows.chain(tags.map(|name| (0, name)));
     rows.map(|(depth, name)| (depth, name.to_owned())).collect()

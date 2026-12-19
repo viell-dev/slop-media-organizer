@@ -243,8 +243,8 @@ impl Indexed {
         Some(self.shown.borrow().root(root)?.library)
     }
 
-    /// The top rows, with the one of **This PC** at its place among them.
-    pub(super) fn top(&self, this_pc: Node) -> Vec<Node> {
+    /// The top rows, with the one of **Locations** at its place among them.
+    pub(super) fn top(&self, locations: Node) -> Vec<Node> {
         let shown = self.shown.borrow();
         let mut rows = vec![Node {
             target: Target::All,
@@ -258,7 +258,7 @@ impl Indexed {
             tooltip: format!("Every file in {}", library.name),
             leaf: false,
         }));
-        rows.push(this_pc);
+        rows.push(locations);
         if !shown.unavailable.is_empty() {
             rows.push(Node {
                 target: Target::Unavailable,
@@ -322,7 +322,7 @@ impl Indexed {
                 subfolder_rows(&shown.unavailable, *root, path, unavailable)
             }
             Target::Tagged { by, within } => self.tag_rows(*by, within, chosen),
-            Target::All | Target::ThisPc | Target::Place(_) | Target::Drive(_) => Vec::new(),
+            Target::All | Target::Locations | Target::Place(_) | Target::Drive(_) => Vec::new(),
         }
     }
 

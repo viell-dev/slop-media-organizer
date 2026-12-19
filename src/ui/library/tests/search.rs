@@ -11,7 +11,7 @@ use super::{
 };
 use crate::ui::canvas::input;
 
-/// Search a library and a folder under This PC, go on to the files found, follow tags that
+/// Search a library and a folder under Locations, go on to the files found, follow tags that
 /// change under a search, and end it by key and by showing particular files or folders.
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
@@ -47,7 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     narrow(&library);
     changed_tags(&library, &music, &retitle);
     shown_files_and_folders(&library, &music);
-    this_pc(&library, &home);
+    locations(&library, &home);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -179,12 +179,12 @@ fn shown_files_and_folders(library: &std::rc::Rc<Library>, music: &Path) {
     assert_eq!(library.canvas.read_grid(Grid::rows), 3);
 }
 
-/// A folder under This PC is searched as it is listed. A file joins once its tags are read.
-fn this_pc(library: &Library, home: &Path) {
+/// A folder under Locations is searched as it is listed. A file joins once its tags are read.
+fn locations(library: &Library, home: &Path) {
     let navigation = &library.navigation;
     library.search.set_text("tango");
     wait_for(|| library.summary.text() == "Other · 0 of 3 files found");
-    navigation.expand(0, "This PC", true);
+    navigation.expand(0, "Locations", true);
     navigation.expand(1, "Home", true);
     let has_row = |name: &str| navigation.rows().contains(&(2, name.to_owned()));
     wait_for(|| has_row("Stuff"));

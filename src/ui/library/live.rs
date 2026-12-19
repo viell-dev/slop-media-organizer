@@ -1,4 +1,4 @@
-//! Folders under **This PC** in the file list.
+//! Folders under **Locations** in the file list.
 //!
 //! A chosen folder is listed and read on a thread of its own, and nothing of it reaches the
 //! index. Its files are shown through the same [`Files`] source as indexed ones, as entries of
@@ -44,7 +44,7 @@ const ROOT: RootId = RootId(-1);
 /// The number of the run that lists the folder. Later runs read edited files again.
 const LISTING: usize = 0;
 
-/// The files of a folder under **This PC** and the work filling them in.
+/// The files of a folder under **Locations** and the work filling them in.
 pub(super) struct Live {
     /// Which listing this is. A closing editor reads its files again only in the listing it
     /// was opened from.
@@ -95,7 +95,7 @@ impl Run {
         let (sender, events) = mpsc::channel();
         let flag = Arc::clone(&stop);
         thread::Builder::new()
-            .name("this pc listing".into())
+            .name("location listing".into())
             .spawn(move || work(&flag, &|event| sender.send(event).is_ok()))
             .expect("listing thread starts");
         Self {
@@ -294,7 +294,7 @@ pub(super) fn read_songs(songs: Vec<Song>, player: std::rc::Weak<PlayerBar>) {
 }
 
 impl Library {
-    /// Show **This PC**: the files of `folder`, or an empty list while **This PC** itself is
+    /// Show **Locations**: the files of `folder`, or an empty list while **Locations** itself is
     /// selected. A folder already shown stays as it is, so that only the user's choice, a
     /// change of Include Subfolders and Refresh list it again.
     pub(super) fn show_place(&self, folder: Option<PathBuf>) {
@@ -310,7 +310,7 @@ impl Library {
         }
     }
 
-    /// List `folder` under **This PC**, or nothing for **This PC** itself. When it is the
+    /// List `folder` under **Locations**, or nothing for **Locations** itself. When it is the
     /// folder already shown, the selected files it still lists stay selected.
     pub(super) fn list_place(&self, folder: Option<PathBuf>) {
         let subfolders = self.navigation.subfolders.is_active();

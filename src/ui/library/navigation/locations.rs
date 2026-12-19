@@ -1,4 +1,4 @@
-//! The **This PC** part of the navigation tree: the home folder, the file system and the drives,
+//! The **Locations** part of the navigation tree: the home folder, the file system and the drives,
 //! each with its subfolders.
 //!
 //! Nothing is read until a row is expanded. Subfolders are then listed off the main thread and
@@ -24,7 +24,7 @@ use self::open::{Opener, Progress};
 use super::{Node, Target, printable, selection_target};
 
 /// The name of the row.
-pub(super) const NAME: &str = "This PC";
+pub(super) const NAME: &str = "Locations";
 
 /// How long the fixed places have to appear before the desktop is asked for its drives.
 const DRIVES_DELAY: Duration = Duration::from_millis(50);
@@ -32,7 +32,7 @@ const DRIVES_DELAY: Duration = Duration::from_millis(50);
 /// The file system attribute that tells network drives from local ones.
 const REMOTE: &str = "filesystem::remote";
 
-/// The places **This PC** lists.
+/// The places **Locations** lists.
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Places {
     /// The home folder.
@@ -80,8 +80,8 @@ impl Places {
     }
 }
 
-/// The rows directly under **This PC**.
-pub(super) struct ThisPc {
+/// The rows directly under **Locations**.
+pub(super) struct Locations {
     places: Places,
     rows: gio::ListStore,
     /// The drives in the rows after the fixed places.
@@ -104,7 +104,7 @@ pub(super) struct ThisPc {
     list: glib::WeakRef<gtk::ListView>,
 }
 
-impl ThisPc {
+impl Locations {
     pub(super) fn new(places: Places) -> Rc<Self> {
         let volumes = Rc::default();
         Rc::new(Self {
@@ -128,27 +128,27 @@ impl ThisPc {
         self.list.set(Some(list));
     }
 
-    /// The row of **This PC** itself.
+    /// The row of **Locations** itself.
     pub(super) fn node() -> Node {
         Node {
-            target: Target::ThisPc,
+            target: Target::Locations,
             name: NAME.to_owned(),
             tooltip: "Folders on this computer and its drives, outside the library".to_owned(),
             leaf: false,
         }
     }
 
-    /// The rows under **This PC** or under one of its folders.
+    /// The rows under **Locations** or under one of its folders.
     pub(super) fn children(self: &Rc<Self>, target: &Target) -> Option<gio::ListModel> {
         match target {
-            Target::ThisPc => Some(self.rows.clone().upcast()),
+            Target::Locations => Some(self.rows.clone().upcast()),
             Target::Place(folder) => Some(subfolders(folder, *folder == self.places.home)),
             Target::Drive(number) => Some(self.unopened(*number)),
             _ => None,
         }
     }
 
-    /// List the places, the first time **This PC** is expanded. Until then nothing is asked of
+    /// List the places, the first time **Locations** is expanded. Until then nothing is asked of
     /// the desktop or the disk.
     pub(super) fn load(self: &Rc<Self>) {
         if self.loaded.replace(true) {
@@ -336,7 +336,7 @@ impl ThisPc {
         self.list.upgrade()?.model().and_downcast()
     }
 
-    /// The row directly under **This PC** for this item, if it is in view.
+    /// The row directly under **Locations** for this item, if it is in view.
     fn row(&self, target: &Target) -> Option<gtk::TreeListRow> {
         let selection = self.selection()?;
         (0..selection.n_items())

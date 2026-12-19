@@ -95,12 +95,12 @@ Rest the pointer on the folders for their full path. There are these kinds:
 - **Failed to list**: a file or folder in a library folder could not be listed.
 - The library index could not be opened or updated.
 
-While a folder under **This PC** is chosen, its issues are listed too. Select issues with
+While a folder under **Locations** is chosen, its issues are listed too. Select issues with
 a click, Ctrl+click or Shift+click, or the arrow keys, and choose **Show in List**, press
 Enter or double-click: the window closes and the list behind it selects their files and
 scrolls to the first, so that you can inspect them or open them in the tag editor. If the list in view does
 not have them all, **All files** is shown instead. That has no files from outside the
-library, so show issues under **This PC** and in the library one after the other.
+library, so show issues under **Locations** and in the library one after the other.
 **Close** or Escape closes the window and leaves the library as it was. The window shows
 the issues there were when it opened, and at most the first 1,000,000 of them. An issue
 goes away once a refresh finds it settled.
@@ -110,7 +110,7 @@ The navigation pane leads to the files in several ways. From the top:
 - **All files** lists every file of every library.
 - **My Library** lists every file of that library. Below it are its library folders, and
   under each of those its subfolders that contain audio files.
-- **This PC** reaches folders outside the library, as described below.
+- **Locations** reaches folders outside the library, as described below.
 - **Unavailable files** lists the files that are missing or not reachable, and is there
   only while there are any. Below it are the folders they are in. A file leaves it when a
   refresh finds the file again.
@@ -151,13 +151,13 @@ name, the folder as the list shows it or a tag field, including custom tags and 
 whose column is hidden. Letter case, accents and typographic quotes and dashes make no
 difference, so `bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes
 on to the files found and selects the first one. The search holds while you choose
-another row, also under **This PC**, and the summary says how many of the files are
+another row, also under **Locations**, and the summary says how many of the files are
 found. Escape or the clear button ends it and keeps the selected files selected. A file
 that you edit under a search stays in the list until you change the search or choose
 something else, even when its new tags no longer match. Adding a folder or showing a
 file from the **Issues** window ends a search that would hide it.
 
-**This PC** in the navigation pane reaches folders outside the library. Expand it for
+**Locations** in the navigation pane reaches folders outside the library. Expand it for
 **Home**, **File System** and the drives the desktop knows, under the names it gives
 them: connected drives, network shares and other drives in `/etc/fstab`. Mounted ones
 need a local path to be listed. A mount the desktop does not announce is found through
@@ -175,35 +175,35 @@ A folder shows its subfolders once you expand it, and the rows follow changes on
 On a network drive they do not: collapse and expand a folder there to see its subfolders
 as they are now. Links to folders are shown and open like folders. Names starting with a
 dot are shown, except directly in the home folder, where programs keep their settings.
-Nothing on disk is read until you expand **This PC**, and refreshing the library leaves
+Nothing on disk is read until you expand **Locations**, and refreshing the library leaves
 its rows as they are. A row whose folder changes its permissions or other properties on
 disk may collapse.
 
-Choose a folder under **This PC** to list its audio files at once, with the tags filled
+Choose a folder under **Locations** to list its audio files at once, with the tags filled
 in as they are read. Nothing is added to the index. The columns, sorting, selection and
-custom tags are the library's. **Include Subfolders** has a second setting for **This
-PC**, which starts off, so that choosing a drive does not search all of it. Changing it
-keeps the selected files that are still listed. With it on, links to folders inside the
+custom tags are the library's. **Include Subfolders** has a second setting for
+**Locations**, which starts off, so that choosing a drive does not search all of it.
+Changing it keeps the selected files that are still listed. With it on, links to folders inside the
 chosen folder are not followed, and a listing of **File System** passes by `/proc`,
 `/sys` and `/dev`. Choosing another item ends a listing, also while it is still looking
 for files. The summary above the list counts the files and shows the progress. A folder
 that cannot be read, such as one without permission, gives the reason there instead.
 When the chosen folder is deleted or its drive unmounted, the folder above it is chosen
 and the summary says that it is no longer available. A folder with more than 1,000,000
-files lists none, as in the library. **This PC** itself lists nothing and asks you to
+files lists none, as in the library. **Locations** itself lists nothing and asks you to
 choose a folder.
 
-While a folder under **This PC** is chosen, F5 lists it again and keeps the selected
+While a folder under **Locations** is chosen, F5 lists it again and keeps the selected
 files it still has, without refreshing the library. **Edit Tags…** opens the same
 editor. When it closes, the list reads the edited files again and keeps the selection.
 Edited files that are also in a library are read into the index as well, if their path
 is the one the library has. A file reached another way, such as through a link to its
 folder, is updated by the library's next refresh. **Add Folder…** and **Refresh All…**
-work as elsewhere. Right-click a folder under **This PC**, or select it and press the
+work as elsewhere. Right-click a folder under **Locations**, or select it and press the
 Menu key or Shift+F10, for **Add to Library**: it adds the folder to the library that
 was selected last and shows it there. For a folder that a library already has, the
 command reads **Show in Library**. Right-clicking a folder selects it first. File
-operations and remembering the last folder between sessions are not part of **This PC**
+operations and remembering the last folder between sessions are not part of **Locations**
 yet.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
@@ -233,7 +233,7 @@ discarded edits never reach the index.
 ### Playing files
 
 Double-click a file in the library, or press Enter on the focused one, to play it. This
-works in every list, including those of **This PC**. The bar below the list shows the
+works in every list, including those of **Locations**. The bar below the list shows the
 file's title, artists and album, or its name if it has no title, and the time played
 and the length. With several files selected, Enter plays only the focused one. Playing
 another file replaces the current one.
