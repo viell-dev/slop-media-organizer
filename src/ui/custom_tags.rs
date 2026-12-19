@@ -135,14 +135,20 @@ impl CustomTags {
         self.with_store(|store| store.next_custom_id())
     }
 
-    /// Keep these definitions in place of the current ones. The grids have the columns of new
-    /// tags when this returns, and files keep the values of removed ones.
+    /// Keep the definitions `to` in place of `from`, which `to` was made of. The grids have the
+    /// columns of new tags when this returns, and files keep the values of removed ones.
+    ///
+    /// Definitions that were changed since are refused, however often this is tried, as `to` has
+    /// nothing of that change.
     ///
     /// An unsaved edit was made for the keys its file stores the tag under, and saving it under
     /// others would replace values the user never saw. So a tag's keys cannot change while a
     /// grid holds unsaved edits in it. A rename keeps them.
-    pub(super) fn store(&self, to: &Custom) -> Result<(), Refused> {
+    pub(super) fn store(&self, from: &Custom, to: &Custom) -> Result<(), Refused> {
         let current = self.current();
+        if *from != current {
+            return Err(Error::TagsChanged.into());
+        }
         // Asking about edits can commit one, which is no business of a refused change.
         let to = &to.checked(&current).map_err(Error::InvalidTag)?;
         for field in current.rekeyed(to) {
@@ -188,13 +194,18 @@ impl CustomTags {
         let id = self.next_id().unwrap();
         let mut custom = self.current();
         custom.insert(slop_media_organizer::tags::CustomTag::named(id, name));
-        self.store(&custom).unwrap();
+        self.replace(&custom).unwrap();
         id
+    }
+
+    /// Keep these definitions in place of the current ones.
+    pub(super) fn replace(&self, custom: &Custom) -> Result<(), Refused> {
+        self.store(&self.current(), custom)
     }
 
     pub(super) fn remove(&self, id: CustomId) {
         let mut custom = self.current();
         custom.remove(id);
-        self.store(&custom).unwrap();
+        self.replace(&custom).unwrap();
     }
 }

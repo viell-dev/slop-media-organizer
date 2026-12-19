@@ -388,7 +388,8 @@ you apply changes.
 built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and
 choose [where files store a tag](#where-files-store-a-tag), as those in **Manage Columns**
 do, but nothing changes before **Apply**. Enter or a double-click edits a tag. **Reset
-Page** gives the standard tags their built-in fields again and keeps the custom tags.
+Page** gives the standard tags their built-in fields again, except for fields that a
+custom tag uses, and keeps the custom tags.
 
 **Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
@@ -616,6 +617,9 @@ tag clears them all. If a file has different values in them, **Save** in the tag
 lists them and asks before it replaces or clears them. An edit of another tag leaves them
 alone. With the built-in fields it is as described
 [above](#more-tags-and-custom-tags): a further field with a different value stays.
+
+In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
+too, as in `3/12`. An edit of either one puts each in its own field.
 
 **Save** in this dialog refuses a name another tag has, a field the format cannot store,
 and one that already stores another tag. It says what to correct and puts the focus there.

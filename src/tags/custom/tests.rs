@@ -66,6 +66,27 @@ fn keys_are_stored_the_way_the_format_writes_them() {
             vec!["ISHF"],
         ]
     );
+
+    // A built-in key of a format that ignores case has one spelling. The others are their own.
+    for (field, location, text, stored) in [
+        (Field::Mood, Location::Vorbis, "mood", "MOOD"),
+        (Field::Mood, Location::Id3, "tmoo", "TMOO"),
+        (
+            Field::CatalogNumber,
+            Location::Id3,
+            "TXXX:CatalogNumber",
+            "TXXX:CatalogNumber",
+        ),
+        (
+            Field::Mood,
+            Location::Mp4,
+            "----:com.apple.iTunes:Mood",
+            "----:com.apple.iTunes:Mood",
+        ),
+    ] {
+        let key = custom.check_key(field, location, text);
+        assert_eq!(key.as_deref(), Ok(stored));
+    }
 }
 
 #[test]
@@ -321,6 +342,18 @@ fn only_a_tag_that_is_stored_differently_is_rekeyed() {
         [Field::Label, rack, Field::Custom(CustomId(3))]
     );
     assert_eq!(before.rekeyed(&before).count(), 0);
+
+    // In Vorbis comments a number's field can have the total too, so an edit of either depends on
+    // the fields of both.
+    let mut after = before.clone();
+    let total = strings(&["TRACKTOTAL", "MYTOTAL"]);
+    after.choose(Field::TrackTotal, Location::Vorbis, Some(total));
+    let rekeyed: Vec<_> = before.rekeyed(&after).collect();
+    assert_eq!(rekeyed, [Field::TrackNumber, Field::TrackTotal]);
+    let mut after = before.clone();
+    after.choose(Field::DiscNumber, Location::Riff, Some(strings(&["IDSC"])));
+    let rekeyed: Vec<_> = before.rekeyed(&after).collect();
+    assert_eq!(rekeyed, [Field::DiscNumber]);
 }
 
 #[test]

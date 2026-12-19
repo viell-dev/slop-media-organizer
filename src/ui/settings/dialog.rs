@@ -49,14 +49,14 @@ pub(super) struct Page {
 
 /// Open the dialog over `parent` with `settings`, which are complete for what is in `known`.
 ///
-/// `apply` keeps new settings and puts them to use. If it fails, the reason is shown and the
-/// dialog still has them.
+/// `apply` gets the settings as they were and new ones, keeps those, puts them to use and returns
+/// them as they are kept. If it fails, the reason is shown and the dialog still has them.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     settings: Settings,
     known: &Known,
     custom_tags: &Rc<CustomTags>,
-    apply: impl Fn(&Settings) -> Result<(), String> + 'static,
+    apply: impl Fn(&Settings, &Settings) -> Result<Settings, String> + 'static,
 ) {
     let draft = Rc::new(Draft {
         settings: RefCell::new(settings.clone()),
@@ -109,7 +109,8 @@ pub(in crate::ui) fn open(
         }
     );
     draft.read(&update);
-    draft.connect_changed(update.clone());
+    draft.connect_changed(update);
+    let shown = pages.clone();
     buttons.reset.connect_clicked(glib::clone!(
         #[weak]
         list,
@@ -131,11 +132,16 @@ pub(in crate::ui) fn open(
         #[weak]
         dialog,
         move |_| {
-            let settings = draft.read(Settings::clone);
-            match apply(&settings) {
-                Ok(()) => {
-                    applied.replace(settings.clone());
-                    update(&settings);
+            let wanted = draft.read(Settings::clone);
+            let kept = apply(&applied.borrow(), &wanted);
+            match kept {
+                Ok(kept) => {
+                    let differs = kept != wanted;
+                    applied.replace(kept.clone());
+                    draft.change(|settings| *settings = kept);
+                    if differs {
+                        shown.iter().for_each(|page| (page.show)());
+                    }
                 }
                 Err(error) => gtk::AlertDialog::builder()
                     .modal(true)

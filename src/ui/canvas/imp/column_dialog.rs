@@ -254,10 +254,10 @@ fn definer(
             let store = glib::clone!(
                 #[strong]
                 tags,
+                #[strong]
+                current,
                 move |custom: &Custom| {
-                    let mut to = tags.current();
-                    to.adopt(tag, custom);
-                    tags.store(&to)?;
+                    tags.store(&current, custom)?;
                     let column = column_menu::tag_field(&canvas.imp().grid().borrow(), tag);
                     fill(&canvas, &list, column);
                     Ok(())
@@ -278,10 +278,11 @@ fn remove_selected(
     let Some(row) = list.selected_row() else {
         return;
     };
+    let current = tags.current();
     let Some(tag) = canvas
         .imp()
         .custom_tag_at(row.index())
-        .and_then(|id| tags.current().get(id).cloned())
+        .and_then(|id| current.get(id).cloned())
     else {
         return;
     };
@@ -307,9 +308,9 @@ fn remove_selected(
         if confirm.choose_future(Some(&dialog)).await != Ok(1) {
             return;
         }
-        let mut custom = tags.current();
+        let mut custom = current.clone();
         custom.remove(tag.id);
-        if let Err(error) = tags.store(&custom) {
+        if let Err(error) = tags.store(&current, &custom) {
             gtk::AlertDialog::builder()
                 .modal(true)
                 .message("Could not remove the custom tag")

@@ -119,10 +119,9 @@ impl Editor {
                 };
                 let metadata = records.metadata(cell.record).expect("editable record");
                 let tag = metadata.tag;
-                let path = records.path(cell.record);
                 let conflict = Conflict {
                     stored: tags::conflict(tag, &metadata.items, field, custom)?,
-                    file: path.file_name()?.display().to_string(),
+                    path: records.path(cell.record),
                     tag: custom.name(field).to_owned(),
                     edit: cell_values(tag, field, text, custom),
                 };

@@ -313,8 +313,9 @@ fn check_grid(
             .child(&label)
             .active(draft.read(|settings| settings.search.has(*target)))
             .build();
+        // The draft holds the buttons, through what follows its changes.
         check.connect_toggled(glib::clone!(
-            #[strong]
+            #[weak]
             draft,
             #[strong]
             target,

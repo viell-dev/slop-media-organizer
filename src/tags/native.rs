@@ -152,12 +152,6 @@ impl TagKind {
             .chain(keys(field, self.location(), custom))
     }
 
-    /// Whether the tag stores the field together with another one.
-    pub(super) fn combines(self, field: Field) -> bool {
-        self.location()
-            .is_some_and(|location| combined(field, location).is_some())
-    }
-
     /// Whether the user chose the keys of a field, so that an edit writes all of them.
     fn chosen(self, field: Field, custom: &Custom) -> bool {
         self.location()
@@ -178,14 +172,14 @@ impl TagKind {
         }
     }
 
-    fn text_error(self, field: Field, value: &str) -> Option<&'static str> {
+    fn text_error(self, field: Field, value: &str, custom: &Custom) -> Option<&'static str> {
         if value.is_empty() {
             return Some("Text contains an empty value");
         }
         if value.contains('\0') {
             return Some("Text contains a NUL character");
         }
-        if self.id3() && field == Genre && genre(value) != value {
+        if self.id3() && genre(value) != value && self.keys(field, custom).any(|key| key == GENRE) {
             return Some("ID3 reads this as a genre number. Enter the name");
         }
         None
@@ -199,7 +193,7 @@ impl TagKind {
         value: &str,
         custom: &Custom,
     ) -> Option<&'static str> {
-        self.text_error(field, value).or_else(|| {
+        self.text_error(field, value, custom).or_else(|| {
             if self == Self::Mp4 && pair(field).is_some() {
                 return mp4_number(value).err();
             }
@@ -218,6 +212,9 @@ impl TagKind {
         self.keys(field, custom).next().is_some()
     }
 }
+
+/// The ID3 frame of the genre, which can name one by its `ID3v1` number.
+const GENRE: &str = "TCON";
 
 /// The MP4 atom of the tempo, which holds a number.
 const TEMPO: &str = "tmpo";
@@ -389,12 +386,137 @@ fn single(field: Field, values: &[String]) -> Result<Option<&str>> {
     }
 }
 
-fn pair(field: Field) -> Option<(Field, Field)> {
+/// The numbers with their totals, which some formats keep in one item.
+const PAIRS: [(Field, Field); 2] = [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)];
+
+pub(super) fn pair(field: Field) -> Option<(Field, Field)> {
     match field {
         TrackNumber | TrackTotal => Some((TrackNumber, TrackTotal)),
         DiscNumber | DiscTotal => Some((DiscNumber, DiscTotal)),
         _ => None,
     }
+}
+
+/// A key that an edit writes, with all it gets. No values remove it.
+pub(super) struct Write {
+    pub(super) field: Field,
+    pub(super) key: String,
+    pub(super) values: Vec<String>,
+}
+
+/// Everything that an edit writes to a tag with these items. An edit of a number or a total can
+/// write the other one too, where an item has both.
+pub(super) fn writes(
+    tag: TagKind,
+    items: &Items,
+    changes: &Fields,
+    custom: &Custom,
+) -> Result<Vec<Write>> {
+    let mut edits = changes.clone();
+    let mut writes = Vec::new();
+    for (number, total) in PAIRS {
+        if !changes.contains_key(&number) && !changes.contains_key(&total) {
+            continue;
+        }
+        if tag.id3() || tag == TagKind::Ape {
+            edits.insert(
+                number,
+                combine(tag, items, changes, (number, total), custom)?,
+            );
+            edits.remove(&total);
+        } else if tag == TagKind::Vorbis {
+            writes.extend(other_half(items, changes, (number, total), custom));
+        }
+    }
+    for (field, values) in edits {
+        let keys = written(tag, items, field, &values, custom);
+        if keys.is_empty() {
+            // The format has no place for it, or it is a custom tag that no longer exists.
+            return Err(Error::UnsupportedField(field));
+        }
+        writes.extend(keys.into_iter().map(|key| Write {
+            field,
+            key: key.to_owned(),
+            values: values.clone(),
+        }));
+    }
+    Ok(writes)
+}
+
+/// A number with its total as the text of one item, after the changes to either.
+fn combine(
+    tag: TagKind,
+    items: &Items,
+    changes: &Fields,
+    (number, total): (Field, Field),
+    custom: &Custom,
+) -> Result<Vec<String>> {
+    let current = |field| field_values(tag, items, field, custom);
+    let (current_number, current_total) = (current(number), current(total));
+    let get = |field, current| single(field, changes.get(&field).unwrap_or(current));
+    match (get(number, &current_number)?, get(total, &current_total)?) {
+        (None, None) => Ok(Vec::new()),
+        (Some(n), t) if !n.contains('/') && !t.is_some_and(|s| s.contains('/')) => {
+            Ok(vec![t.map_or_else(|| n.to_owned(), |t| format!("{n}/{t}"))])
+        }
+        _ => Err(Error::invalid(
+            if changes.contains_key(&number) {
+                number
+            } else {
+                total
+            },
+            "Supply a number with a total and omit slashes",
+        )),
+    }
+}
+
+/// What an edit of only a number or only its total writes for the other one in Vorbis comments,
+/// where a number's field can have both, such as `3/12`. Fields with one of them stay.
+fn other_half(
+    items: &Items,
+    changes: &Fields,
+    (number, total): (Field, Field),
+    custom: &Custom,
+) -> Vec<Write> {
+    let tag = TagKind::Vorbis;
+    if !changes.contains_key(&total) {
+        // The total goes with the number's old text, unless it has a field of its own.
+        if !first_stored(tag, items, total, custom).is_empty() {
+            return Vec::new();
+        }
+        let values = field_values(tag, items, total, custom);
+        let keys = tag.keys(total, custom).filter(|_| !values.is_empty());
+        return keys
+            .map(|key| Write {
+                field: total,
+                key: key.to_owned(),
+                values: values.clone(),
+            })
+            .collect();
+    }
+    if changes.contains_key(&number) {
+        return Vec::new();
+    }
+    // Each number stays without the previous total.
+    let numbers = stored(tag, items, number, custom).into_iter();
+    let numbers = numbers.filter(|stored| stored.values.iter().any(|text| text.contains('/')));
+    numbers
+        .map(|Stored { key, values }| Write {
+            field: number,
+            key,
+            values: halves(&values, false),
+        })
+        .collect()
+}
+
+/// The numbers in texts such as `3/12`, or the totals. Empty ones are left out.
+fn halves(values: &[String], total: bool) -> Vec<String> {
+    let half = |text: &String| {
+        let (number, rest) = text.split_once('/').unwrap_or((text, ""));
+        if total { rest } else { number }.to_owned()
+    };
+    let halves = values.iter().map(half);
+    halves.filter(|half| !half.is_empty()).collect()
 }
 
 impl Native {
@@ -516,71 +638,18 @@ impl Native {
 
     /// Replace the values of the changed fields and return the native keys that were written.
     pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<Vec<String>> {
-        let mut edits = changes.clone();
         for (&field, values) in changes {
             for value in values {
-                if let Some(reason) = self.kind().text_error(field, value) {
+                if let Some(reason) = self.kind().text_error(field, value, custom) {
                     return Err(Error::invalid(field, reason));
                 }
             }
         }
-        let (kind, items) = (self.kind(), self.items());
-        if kind == TagKind::Vorbis {
-            // Materialize both halves only when editing a combined pair.
-            for (number, total) in [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)] {
-                let mut numbers = kind.keys(number, custom).flat_map(|key| items.get(key));
-                if (changes.contains_key(&number) || changes.contains_key(&total))
-                    && numbers.any(|text| text.contains('/'))
-                {
-                    for field in [number, total] {
-                        edits.entry(field).or_insert_with(|| {
-                            field_values(TagKind::Vorbis, &items, field, custom)
-                        });
-                    }
-                }
-            }
+        let writes = writes(self.kind(), &self.items(), changes, custom)?;
+        for Write { field, key, values } in &writes {
+            self.replace(*field, key, values)?;
         }
-        if matches!(self, Self::Id3(_) | Self::Ape(_)) {
-            for (number, total) in [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)] {
-                if !changes.contains_key(&number) && !changes.contains_key(&total) {
-                    continue;
-                }
-                let current = |key| field_values(kind, &items, key, custom);
-                let (current_number, current_total) = (current(number), current(total));
-                let get = |key, current| single(key, changes.get(&key).unwrap_or(current));
-                let combined = match (get(number, &current_number)?, get(total, &current_total)?) {
-                    (None, None) => vec![],
-                    (Some(n), t) if !n.contains('/') && !t.is_some_and(|s| s.contains('/')) => {
-                        vec![t.map_or_else(|| n.to_owned(), |t| format!("{n}/{t}"))]
-                    }
-                    _ => {
-                        return Err(Error::invalid(
-                            if changes.contains_key(&number) {
-                                number
-                            } else {
-                                total
-                            },
-                            "Supply a number with a total and omit slashes",
-                        ));
-                    }
-                };
-                edits.insert(number, combined);
-                edits.remove(&total);
-            }
-        }
-        let mut replaced = Vec::new();
-        for (field, values) in edits {
-            let keys = written(kind, &items, field, &values, custom);
-            if keys.is_empty() {
-                // The format has no place for it, or it is a custom tag that no longer exists.
-                return Err(Error::UnsupportedField(field));
-            }
-            for key in keys {
-                self.replace(field, key, &values)?;
-                replaced.push(key.to_owned());
-            }
-        }
-        Ok(replaced)
+        Ok(writes.into_iter().map(|write| write.key).collect())
     }
 
     fn replace(&mut self, field: Field, key: &str, values: &[String]) -> Result<()> {
@@ -667,41 +736,32 @@ pub fn fields(tag: TagKind, items: &Items, custom: &Custom) -> Fields {
 /// any. A field the tag kind does not store, or a custom tag that is not defined, has none.
 #[must_use]
 pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec<String> {
-    let mut values = first_stored(tag, items, field, custom);
-    if let Some((number, _)) = pair(field) {
-        let half = |text: &str, total: bool| {
-            let (n, t) = text.split_once('/').unwrap_or((text, ""));
-            if total { t.to_owned() } else { n.to_owned() }
-        };
-        match tag {
-            // One item holds both halves.
-            TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 | TagKind::Ape | TagKind::Mp4 => {
-                values = values
-                    .first()
-                    .map(|text| half(text, field != number))
-                    .into_iter()
-                    .collect();
-            }
-            TagKind::Vorbis if field == number => {
-                for value in &mut values {
-                    *value = half(value, false);
+    let first = |field| first_stored(tag, items, field, custom);
+    let Some((number, total)) = pair(field) else {
+        return first(field);
+    };
+    match tag {
+        // One item holds both halves.
+        TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 | TagKind::Ape | TagKind::Mp4 => {
+            let values = first(field);
+            halves(&values[..values.len().min(1)], field == total)
+        }
+        TagKind::Vorbis => {
+            if field == total {
+                let values = first(total);
+                if !values.is_empty() {
+                    return values;
                 }
             }
             // A total in the number's field counts when the total's own field has none.
-            TagKind::Vorbis => {
-                if values.is_empty() {
-                    values = first_stored(tag, items, number, custom);
-                    values.retain(|value| value.contains('/'));
-                    for value in &mut values {
-                        *value = half(value, true);
-                    }
-                }
-            }
-            TagKind::Riff | TagKind::Aiff => {}
+            let mut halves = tag.keys(number, custom).map(|key| {
+                let values = stored_values(tag, items, number, key);
+                halves(&values, field == total)
+            });
+            halves.find(|values| !values.is_empty()).unwrap_or_default()
         }
-        values.retain(|value| !value.is_empty());
+        TagKind::Riff | TagKind::Aiff => first(field),
     }
-    values
 }
 
 /// What a tag holds under the first key of a field that has a value.
@@ -736,6 +796,11 @@ pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec
 /// another value keeps it.
 #[must_use]
 pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Option<Vec<Stored>> {
+    if tag == TagKind::Vorbis
+        && let Some(pair) = pair(field)
+    {
+        return pair_conflict(items, field, pair, custom);
+    }
     if !tag.chosen(field, custom) {
         return None;
     }
@@ -744,6 +809,40 @@ pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> O
     let first = present.next()?;
     let differs = present.any(|stored| stored.values != first.values);
     differs.then_some(stored)
+}
+
+/// The same for a number or its total in Vorbis comments. An edit of either also replaces the
+/// totals that are in the number's fields, if only by leaving them out.
+fn pair_conflict(
+    items: &Items,
+    field: Field,
+    (number, total): (Field, Field),
+    custom: &Custom,
+) -> Option<Vec<Stored>> {
+    let tag = TagKind::Vorbis;
+    let chosen = tag.chosen(number, custom) || field == total && tag.chosen(total, custom);
+    if !chosen {
+        return None;
+    }
+    let mut replaced = stored(tag, items, number, custom);
+    let shown = |field| field_values(tag, items, field, custom);
+    let mut differs = replaced.iter().any(|stored| {
+        let totals = halves(&stored.values, true);
+        !totals.is_empty() && totals != shown(total)
+    });
+    if field == number {
+        let numbers = replaced.iter().map(|stored| halves(&stored.values, false));
+        differs |= numbers
+            .filter(|numbers| !numbers.is_empty())
+            .any(|numbers| numbers != shown(number));
+    } else {
+        replaced.retain(|stored| stored.values.iter().any(|text| text.contains('/')));
+        let own = stored(tag, items, total, custom);
+        let mut present = own.iter().filter(|stored| !stored.values.is_empty());
+        differs |= present.any(|stored| stored.values != shown(total));
+        replaced.splice(..0, own);
+    }
+    differs.then_some(replaced)
 }
 
 /// The items of a tag that a field has no part in.
@@ -757,8 +856,10 @@ pub fn unrelated<'a>(
         Some(location) => same_key(location, own, key),
         None => own == key,
     };
+    let has =
+        move |own: &str, key: &str| same(own, key) || tag.id3() && year_frame(own) == Some(key);
     let items = items.iter();
-    items.filter(move |(key, _)| !tag.keys(field, custom).any(|own| same(own, key)))
+    items.filter(move |(key, _)| !tag.keys(field, custom).any(|own| has(own, key)))
 }
 
 /// The keys an edit of a field to `values` writes.
@@ -805,11 +906,12 @@ fn stored_values(tag: TagKind, items: &Items, field: Field, key: &str) -> Vec<St
     let mut values = match tag {
         TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => match key {
             // Some ID3v2.4 tags still have the year frames from ID3v2.3.
-            "TDRC" if stored.is_empty() => first(items.get("TYER")),
-            "TDOR" if stored.is_empty() => first(items.get("TORY")),
+            "TDRC" | "TDOR" if stored.is_empty() => {
+                first(year_frame(key).map_or(&[], |year| items.get(year)))
+            }
             // Comments in further languages are not shown.
             "TDRC" | "TDOR" | "COMM" => first(stored),
-            _ if field == Genre => stored.iter().map(|text| genre(text).to_owned()).collect(),
+            GENRE => stored.iter().map(|text| genre(text).to_owned()).collect(),
             _ => stored.to_vec(),
         },
         TagKind::Aiff if field != Comment => first(stored),
@@ -817,6 +919,15 @@ fn stored_values(tag: TagKind, items: &Items, field: Field, key: &str) -> Vec<St
     };
     values.retain(|value| !value.is_empty());
     values
+}
+
+/// The ID3v2.3 frame with the year of an ID3v2.4 date.
+fn year_frame(key: &str) -> Option<&'static str> {
+    match key {
+        "TDRC" => Some("TYER"),
+        "TDOR" => Some("TORY"),
+        _ => None,
+    }
 }
 
 /// Name a genre stored as an `ID3v1` number, such as `(17)` or `17`.
@@ -982,12 +1093,7 @@ fn replace_id3(tag: &mut Id3v2Tag, field: Field, key: &str, values: &[String]) -
     let id = FrameId::Valid(key.to_owned().into());
     drop(tag.remove(&id));
     // The year frames of ID3v2.3 also turn up in ID3v2.4 tags.
-    let year = match key {
-        "TDRC" => Some("TYER"),
-        "TDOR" => Some("TORY"),
-        _ => None,
-    };
-    if let Some(year) = year {
+    if let Some(year) = year_frame(key) {
         drop(tag.remove(&FrameId::Valid(year.into())));
     }
     if values.is_empty() {

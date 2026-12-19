@@ -432,7 +432,9 @@ impl Custom {
             return Err(reason.into());
         }
         // The field's own frame or atom need not be one that another tag could use.
-        let own = native::built_in(field, location).find(|own| own.eq_ignore_ascii_case(text));
+        // Those with a description or a name are case-sensitive, and others can use them.
+        let own = native::built_in(field, location)
+            .find(|own| !own.contains(':') && own.eq_ignore_ascii_case(text));
         let key = match own {
             Some(own) => own.to_owned(),
             None => location.normalize(text)?,
@@ -552,12 +554,19 @@ impl Custom {
         let custom = self.iter().map(|tag| tag.id);
         let custom = custom.filter(|id| later.get(*id).is_some());
         let fields = Field::ALL.into_iter().chain(custom.map(Field::Custom));
-        fields.filter(|&field| {
-            Location::ALL.into_iter().any(|location| {
-                // A choice of the built-in keys still changes which of them an edit writes.
-                self.chosen(field, location) != later.chosen(field, location)
-                    || !self.keys(field, location).eq(later.keys(field, location))
-            })
+        let moved = |field, location| {
+            // A choice of the built-in keys still changes which of them an edit writes.
+            self.chosen(field, location) != later.chosen(field, location)
+                || !self.keys(field, location).eq(later.keys(field, location))
+        };
+        fields.filter(move |&field| {
+            // In Vorbis comments a number's field can have the total too.
+            let pair = native::pair(field).map(|(number, total)| [number, total]);
+            let mut pair = pair.into_iter().flatten();
+            pair.any(|field| moved(field, Location::Vorbis))
+                || Location::ALL
+                    .into_iter()
+                    .any(|location| moved(field, location))
         })
     }
 
@@ -568,18 +577,44 @@ impl Custom {
     /// That field shows its values, and two fields of one key could not be saved. An earlier
     /// build, which does not know the keys chosen for standard fields, may have given one of them
     /// to a custom tag, and that is the later choice.
+    ///
+    /// An earlier build also knows only the first key of a custom tag, so it may have given a
+    /// further one to another.
     #[must_use]
     pub fn settled(mut self) -> Self {
-        let mut taken: Vec<(Location, String)> = Vec::new();
+        // A field that gets its own key back can take it from a tag that had it meanwhile.
+        loop {
+            let settled = self.clone().settle();
+            if settled == self {
+                return settled;
+            }
+            self = settled;
+        }
+    }
+
+    fn settle(mut self) -> Self {
         let custom = self.iter().map(|tag| Field::Custom(tag.id));
         let custom = custom.flat_map(|tag| Location::ALL.map(|location| (tag, location)));
         let claims: Vec<_> = custom.chain(self.0.chosen.keys().copied()).collect();
+        let mut taken: Vec<(Field, Location, String)> = Vec::new();
+        let is_taken = |taken: &[(Field, Location, String)], field, location, key: &str| {
+            let mut others = taken
+                .iter()
+                .filter(|(other, at, _)| *other != field && *at == location);
+            others.any(|(_, _, other)| other.eq_ignore_ascii_case(key))
+        };
+        let customs = claims.iter().copied();
+        for (field, location) in customs.filter(|(field, _)| matches!(field, Field::Custom(_))) {
+            let key = self.chosen(field, location).and_then(<[String]>::first);
+            if let Some(key) = key.filter(|key| !is_taken(&taken, field, location, key)) {
+                taken.push((field, location, key.clone()));
+            }
+        }
         for (field, location) in claims {
             let keys = self.chosen(field, location).unwrap_or_default();
             let mut kept: Vec<String> = Vec::new();
             for key in keys {
-                let mut others = taken.iter().filter(|(other, _)| *other == location);
-                let free = !others.any(|(_, other)| other.eq_ignore_ascii_case(key))
+                let free = !is_taken(&taken, field, location, key)
                     && !self.is_standard(location, key, field)
                     && !kept
                         .iter()
@@ -588,7 +623,7 @@ impl Custom {
                     kept.push(key.clone());
                 }
             }
-            taken.extend(kept.iter().map(|key| (location, key.clone())));
+            taken.extend(kept.iter().map(|key| (field, location, key.clone())));
             self.choose(field, location, (!kept.is_empty()).then_some(kept));
         }
         self

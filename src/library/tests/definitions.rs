@@ -150,6 +150,57 @@ fn chosen_keys_are_stored_in_order_and_an_earlier_build_still_opens_the_index() 
     assert_eq!(kept, ["future", "title"]);
 }
 
+/// An earlier build only knows the first keys of custom tags, and can give the others, and the keys
+/// chosen for standard fields, to a tag that is added there.
+#[test]
+fn a_tag_added_by_an_earlier_build_gets_its_keys() {
+    let vorbis = Location::Vorbis;
+    let texts = |keys: &[&str]| keys.iter().map(|&key| key.to_owned()).collect::<Vec<_>>();
+    let added = |name: &str, change: &dyn Fn(&mut Custom, Field)| {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let mut store = Store::open(&db).unwrap();
+        let shelf = Field::Custom(define(&mut store, "Shelf").id);
+        redefine(&mut store, |custom| change(custom, shelf)).unwrap();
+        let sql = "INSERT INTO custom_tags (name, vorbis) VALUES (?1, upper(?1))";
+        let conn = Connection::open(&db).unwrap();
+        conn.execute(sql, [name]).unwrap();
+        (dir, store, shelf, Field::Custom(CustomId(2)))
+    };
+    let keys = |custom: &Custom, field| {
+        let keys = custom.keys(field, vorbis).map(str::to_owned);
+        keys.collect::<Vec<_>>()
+    };
+
+    let (_dir, mut store, shelf, rack) = added("Rack", &|custom, shelf| {
+        custom.choose(shelf, vorbis, Some(texts(&["SHELF", "RACK"])));
+    });
+    let custom = store.custom_tags().unwrap();
+    assert_eq!(keys(&custom, shelf), ["SHELF"]);
+    assert_eq!(keys(&custom, rack), ["RACK"]);
+    let mood = |custom: &mut Custom| {
+        custom.choose(Field::Mood, vorbis, Some(texts(&["FEELING"])));
+    };
+    let changed = redefine(&mut store, mood).unwrap();
+    assert_eq!([shelf, rack].map(|tag| keys(&changed, tag).len()), [1, 1]);
+
+    // The title has its own key again, which a custom tag had meanwhile.
+    let (_dir, mut store, shelf, local) = added("LocalName", &|custom, shelf| {
+        custom.choose(Field::Title, vorbis, Some(texts(&["LOCALNAME"])));
+        custom.choose(shelf, vorbis, Some(texts(&["TITLE"])));
+    });
+    let custom = store.custom_tags().unwrap();
+    assert_eq!(keys(&custom, local), ["LOCALNAME"]);
+    assert_eq!(keys(&custom, Field::Title), ["TITLE"]);
+    assert_eq!(keys(&custom, shelf).len(), 0);
+    // What was settled stays so when the key is free again.
+    let changed = redefine(&mut store, |custom| {
+        custom.choose(Field::Title, vorbis, Some(texts(&["NAME"])));
+    })
+    .unwrap();
+    assert_eq!(keys(&changed, shelf).len(), 0);
+}
+
 #[test]
 fn a_custom_tag_gives_up_a_key_that_a_standard_field_took_over() {
     let dir = tempdir().unwrap();

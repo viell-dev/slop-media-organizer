@@ -11,8 +11,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Library, View, activate, build, button, editor_dialog, enabled, field, input, names, opened,
-    paths, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
+    Library, Paths, View, activate, build, button, editor_dialog, enabled, field, input, names,
+    opened, paths, respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
 use crate::ui::{editor::conflicts, widgets};
 
@@ -111,6 +111,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     choose_fields(&library);
     custom_tags(&library);
     reset(&library);
+    changed_elsewhere(&library, &paths);
     differing_values(&library, &music);
     window.close();
     wait_for(|| !window.is_visible());
@@ -261,6 +262,40 @@ fn reset(library: &Library) {
     assert_eq!(numbers(library), ["", "7"]);
 }
 
+/// Another program instance adds a tag while the dialog has changes. None of them is applied, also
+/// when it is tried again, and the dialog has the other tag once it is opened again.
+fn changed_elsewhere(library: &Library, paths: &Paths) {
+    let tags = Tags::open(library);
+    tags.add("Stale");
+    tags.dialog.choose("Search");
+    let folder = tags.dialog.check("Folder");
+    folder.set_active(!folder.is_active());
+    let settings = fs::read_to_string(&paths.settings).unwrap();
+    let mut other = Store::open(&paths.database).unwrap();
+    let from = other.custom_tags().unwrap();
+    let mut to = from.clone();
+    let id = other.next_custom_id().unwrap();
+    to.insert(CustomTag::named(id, "Elsewhere"));
+    other.set_custom_tags(&from, &to).unwrap();
+    for _ in 0..2 {
+        tags.dialog.apply();
+        respond("_Close");
+        assert!(tags.dialog.button("_Apply").is_sensitive());
+        assert_eq!(other.custom_tags().unwrap(), to);
+        assert_eq!(fs::read_to_string(&paths.settings).unwrap(), settings);
+    }
+    tags.dialog.button("_Cancel").emit_clicked();
+    wait_for(|| !tags.dialog.window.is_visible());
+
+    let tags = Tags::open(library);
+    let custom = ["Shelf mark | Custom tag", "Elsewhere | Custom tag"];
+    assert_eq!(tags.changed(), custom);
+    tags.select("Elsewhere");
+    tags.dialog.button("Re_move Custom Tag").emit_clicked();
+    tags.dialog.finish();
+    assert_eq!(other.custom_tags().unwrap(), from);
+}
+
 /// What a FLAC file has in each field of the catalog number.
 fn stored(path: &Path) -> [String; 3] {
     let items = tags::read(path, &Custom::default()).unwrap().items;
@@ -299,7 +334,7 @@ fn differing_values(library: &Library, music: &Path) {
             .add_key(Field::CatalogNumber, Location::Vorbis, key)
             .unwrap();
     }
-    library.custom_tags.store(&chosen).unwrap();
+    library.custom_tags.replace(&chosen).unwrap();
     let files = ["a.flac", "b.flac"].map(|name| music.join(name));
     let before = files.each_ref().map(|path| stored(path));
     assert_eq!(before, [["", "CN-041", ""], ["7", "", "CN 7"]]);
@@ -309,6 +344,7 @@ fn differing_values(library: &Library, music: &Path) {
     wait_for(|| !window.is_visible());
     assert_eq!(files.each_ref().map(|path| stored(path)), before);
 
+    let in_folder = |text: &str| format!("{}\n{text}", music.display());
     let (window, view) = edit(library, NUMBER, "CN-8");
     let question = opened(conflicts::TITLE);
     let listed = |question: &gtk::Window| -> Vec<_> {
@@ -321,7 +357,7 @@ fn differing_values(library: &Library, music: &Path) {
         listed(&question),
         [
             "b.flac: Catalog number",
-            "CATALOGNUMBER: 7\nCATALOG NUMBER: CN 7\nNew value: CN-8"
+            &in_folder("CATALOGNUMBER: 7\nCATALOG NUMBER: CN 7\nNew value: CN-8")
         ]
     );
     let press = |window: &gtk::Window, label| {
@@ -345,7 +381,7 @@ fn differing_values(library: &Library, music: &Path) {
     }
     let (window, _) = edit(library, NUMBER, "CN-9");
     let question = opened(conflicts::TITLE);
-    let text = "CATALOGNUMBER: 1\nLABELNO: 2\nNew value: CN-9";
+    let text = &in_folder("CATALOGNUMBER: 1\nLABELNO: 2\nNew value: CN-9");
     assert_eq!(
         listed(&question),
         [
@@ -365,5 +401,5 @@ fn differing_values(library: &Library, music: &Path) {
         assert_eq!(stored(path), [""; 3]);
     }
     chosen.choose(Field::CatalogNumber, Location::Vorbis, None);
-    library.custom_tags.store(&chosen).unwrap();
+    library.custom_tags.replace(&chosen).unwrap();
 }

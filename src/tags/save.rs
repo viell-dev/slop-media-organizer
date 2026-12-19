@@ -16,7 +16,11 @@ use rustix::{
 };
 use tempfile::NamedTempFile;
 
-use super::{Custom, Error, Fields, Metadata, Opened, Stored, TagKind, open, written};
+use super::{
+    Custom, Error, Fields, Metadata, Opened, Stored, TagKind,
+    native::{pair, writes},
+    open,
+};
 
 /// One file's edits and the selected tag as seen by the editor.
 #[derive(Debug)]
@@ -90,11 +94,15 @@ fn permissions(source: &File, copy: &File, stat: &fs::Metadata) -> io::Result<()
     copy.set_permissions(stat.permissions())
 }
 
-/// What a file holds under each key of the edited fields.
+/// What a file holds under each key that the edits can write: those of the fields, and of the
+/// total that belongs to a number or the other way round.
 fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
-    let fields = edits.keys();
+    let fields = edits.keys().flat_map(|&field| {
+        let (one, other) = pair(field).map_or((field, None), |(one, other)| (one, Some(other)));
+        [Some(one), other].into_iter().flatten()
+    });
     fields
-        .map(|&field| super::stored(data.tag, &data.items, field, &data.custom))
+        .map(|field| super::stored(data.tag, &data.items, field, &data.custom))
         .collect()
 }
 
@@ -139,15 +147,17 @@ impl Change {
     /// Whether every key that an edit writes holds the new value. The fields show the first key
     /// with a value, so they cannot tell that another one was missed.
     fn reached(&self, before: &Metadata, after: &Metadata) -> bool {
-        self.edits.iter().all(|(&field, values)| {
-            // A number and its total can share an item, which holds more than the value.
-            if before.tag.combines(field) {
+        let Ok(writes) = writes(before.tag, &before.items, &self.edits, &self.custom) else {
+            return false;
+        };
+        writes.iter().all(|write| {
+            // One MP4 atom holds a number and its total, which the fields show.
+            if before.tag == TagKind::Mp4 && pair(write.field).is_some() {
                 return true;
             }
-            let keys = written(before.tag, &before.items, field, values, &self.custom);
-            let stored = super::stored(after.tag, &after.items, field, &self.custom);
-            let mut reached = stored.iter().filter(|s| keys.contains(&s.key.as_str()));
-            reached.all(|stored| stored.values == *values)
+            let stored = super::stored(after.tag, &after.items, write.field, &self.custom);
+            let mut reached = stored.iter().filter(|stored| stored.key == write.key);
+            reached.all(|stored| stored.values == write.values)
         })
     }
 
