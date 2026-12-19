@@ -103,6 +103,11 @@ pub trait Source: Any {
         None
     }
 
+    /// A mark for a valid record's row, such as that of the song a playlist is at.
+    fn mark(&self, _record: RecordId) -> Option<Mark> {
+        None
+    }
+
     /// The stable key of a valid field in saved column settings, independent of its title and
     /// position. A source gives every field a key or none. Without keys its column layout is
     /// not saved.
@@ -114,6 +119,15 @@ pub trait Source: Any {
     fn shown_by_default(&self, _field: FieldId) -> bool {
         true
     }
+}
+
+/// A mark that a row shows in place of its number.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Mark {
+    /// The character to show.
+    pub symbol: &'static str,
+    /// What it means, for assistive technologies.
+    pub meaning: &'static str,
 }
 
 /// How one column takes part in the sort.
@@ -357,6 +371,24 @@ impl Grid {
             row: self.order.row(cell.record),
             column,
         })
+    }
+
+    /// Return the record shown in a row, if the grid has that row.
+    #[must_use]
+    pub fn record_at(&self, row: u32) -> Option<RecordId> {
+        (row < self.rows()).then(|| self.order.record(row))
+    }
+
+    /// Return the row that shows a valid record.
+    #[must_use]
+    pub fn row_of(&self, record: RecordId) -> u32 {
+        self.order.row(record)
+    }
+
+    /// Return the mark of a valid row, if it has one.
+    #[must_use]
+    pub fn mark(&self, row: u32) -> Option<Mark> {
+        self.source.mark(self.order.record(row))
     }
 
     /// Return how a valid display column is sorted, if it is.
@@ -837,6 +869,13 @@ impl Grid {
             .iter()
             .map(|key| (key.field, key.descending))
             .collect()
+    }
+
+    /// Whether rows may be out of the order of the sort fields, so that [`resort`](Self::resort)
+    /// and sorting by the same fields again can move them.
+    #[must_use]
+    pub const fn is_stale(&self) -> bool {
+        self.stale
     }
 
     /// Sort by these fields in priority order, as another grid on the same kind of source was.

@@ -83,6 +83,9 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
         ""
     };
     let mut label = format!("{title}, row {row}, {}{unsaved}", grid.value(cell));
+    if let Some(mark) = grid.mark(pos.row) {
+        let _ = write!(label, ", {}", mark.meaning);
+    }
     if let Some(reason) = grid.invalid_reason(cell) {
         let _ = write!(label, ", invalid. {reason}");
     }

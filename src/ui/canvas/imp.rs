@@ -576,11 +576,14 @@ impl Canvas {
             if grid.selects_rows() && grid.is_selected(Position { row, column: 0 }) {
                 snapshot.append_color(&palette.selection, &rect(0, y, GUTTER, height));
             }
+            let number = grid
+                .mark(row)
+                .map_or_else(|| (row + 1).to_string(), |mark| mark.symbol.to_owned());
             label(
                 snapshot,
                 &layout,
                 &foreground,
-                &(row + 1).to_string(),
+                &number,
                 (0, y, GUTTER, height),
             );
             snapshot.append_color(&palette.line, &rules.horizontal(y + height, area.width));
