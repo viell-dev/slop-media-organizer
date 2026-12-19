@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::{
-    Condition, Content, Entry, FileId, Info, LibraryId, Presence, Root, RootId, SortOrder,
+    Condition, Content, Entry, FileId, Info, LibraryId, Presence, Root, RootId, Song, SortOrder,
     browse::deciding,
 };
 use crate::{
@@ -118,7 +118,7 @@ impl Scope {
 /// the index, so showing a subset costs no tag data.
 pub struct Files {
     columns: Columns,
-    roots: HashMap<RootId, PathBuf>,
+    roots: HashMap<RootId, Rc<Path>>,
     entries: Vec<Rc<Entry>>,
     records: HashMap<FileId, RecordId>,
 }
@@ -141,7 +141,7 @@ impl Files {
             columns: Columns::new(custom),
             roots: roots
                 .iter()
-                .map(|root| (root.id, root.path.clone()))
+                .map(|root| (root.id, root.path.as_path().into()))
                 .collect(),
             entries: Vec::new(),
             records: HashMap::new(),
@@ -170,7 +170,7 @@ impl Files {
 
     /// Learn a library folder added since, so that its files can be shown.
     pub fn add_root(&mut self, root: &Root) {
-        self.roots.insert(root.id, root.path.clone());
+        self.roots.insert(root.id, root.path.as_path().into());
     }
 
     /// Return the entry shown by a valid record.
@@ -190,6 +190,16 @@ impl Files {
     pub fn path(&self, record: RecordId) -> PathBuf {
         let entry = self.entry(record);
         self.roots[&entry.root].join(&entry.path)
+    }
+
+    /// Return a valid record's file as a song for a playlist.
+    #[must_use]
+    pub fn song(&self, record: RecordId) -> Song {
+        let entry = &self.entries[record.0 as usize];
+        Song {
+            folder: Rc::clone(&self.roots[&entry.root]),
+            entry: Rc::clone(entry),
+        }
     }
 
     /// Add a file as the last record and return the record, or `None` without adding it when its
@@ -244,16 +254,7 @@ impl Source for Files {
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = self.entry(record);
-        let text: Cow<'_, str> = match (self.columns.get(field), &entry.content) {
-            (Column::FileName, _) => entry
-                .path
-                .file_name()
-                .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
-            (Column::Folder, _) => folder_text(&self.roots[&entry.root], &entry.path),
-            (column, Content::Readable(info)) => info_text(column, info, self.columns.custom()),
-            _ => "".into(),
-        };
-        printable(text)
+        file_text(&self.columns, &self.roots[&entry.root], entry, field)
     }
 
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
@@ -264,6 +265,25 @@ impl Source for Files {
     fn editable(&self, _cell: crate::grid::CellId) -> bool {
         false
     }
+}
+
+/// What a file has in a column. Its path is relative to the folder at `root`.
+pub(super) fn file_text<'a>(
+    columns: &Columns,
+    root: &'a Path,
+    entry: &'a Entry,
+    field: FieldId,
+) -> Cow<'a, str> {
+    let text: Cow<'_, str> = match (columns.get(field), &entry.content) {
+        (Column::FileName, _) => entry
+            .path
+            .file_name()
+            .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
+        (Column::Folder, _) => folder_text(root, &entry.path),
+        (column, Content::Readable(info)) => info_text(column, info, columns.custom()),
+        _ => "".into(),
+    };
+    printable(text)
 }
 
 fn info_text<'a>(column: Column, info: &'a Info, custom: &Custom) -> Cow<'a, str> {
