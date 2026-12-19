@@ -345,9 +345,9 @@ order it was played in, and waits for you to play it. It is kept in
 can open too. If that file cannot be read, it is left as it is, and the panel says that
 changes to the playlist are not saved.
 
-Between two songs there is a [short
-gap](https://github.com/viell-dev/slop-media-organizer/issues/102) of about 20
-milliseconds.
+One song follows the other without a gap, as live recordings and mixes need it. Nothing is
+faded or mixed between them. Only when the next song has another sample rate or number of
+channels, the sound device starts anew, which leaves about 20 milliseconds of silence.
 
 ### Settings
 

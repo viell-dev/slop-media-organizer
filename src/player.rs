@@ -4,6 +4,7 @@
 //! the sound system.
 
 use std::{
+    cell::Cell,
     fmt::Write,
     fs::File,
     os::unix::ffi::OsStrExt,
@@ -17,11 +18,7 @@ use std::{
     time::Duration,
 };
 
-use libmpv2::{
-    Error, Format, Mpv,
-    events::{Event as MpvEvent, PropertyData},
-    mpv_end_file_reason, mpv_error,
-};
+use libmpv2::{Error, Format, Mpv, events::Event as MpvEvent, mpv_end_file_reason, mpv_error};
 
 use crate::issues::access_reason;
 
@@ -86,11 +83,14 @@ impl ReplayGain {
 /// News about a file that is played.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
+    /// The file before it was played to its end, and this one, the one to play
+    /// [next](Player::set_next), follows it.
+    Follows,
     /// The length in whole seconds, which can be an estimate that gets better.
     Length(u64),
     /// The seconds played.
     Position(u64),
-    /// The file was played to its end.
+    /// The file was played to its end, and nothing follows it.
     Ended,
     /// The file could not be played, or not to its end, for this reason.
     Unplayable(String),
@@ -98,11 +98,13 @@ pub enum Event {
     Failed(String),
 }
 
-/// Plays one audio file at a time.
+/// Plays one audio file after the other.
 #[derive(Debug)]
 pub struct Player {
-    /// The number of files played so far, which is the number of the current one.
-    played: Arc<AtomicU64>,
+    /// The last number given to a file.
+    number: Cell<u64>,
+    /// The number of the file that [`play`](Self::play) was last called for.
+    newest: Arc<AtomicU64>,
     messages: Sender<Message>,
     /// Closed when the engine thread ends.
     ended: Receiver<()>,
@@ -121,6 +123,8 @@ pub fn set_locale() {
 
 enum Message {
     Play(u64, PathBuf),
+    /// What is to follow the file with this number.
+    Next(u64, Option<(u64, PathBuf)>),
     Pause(bool),
     Stop,
     Volume(f64),
@@ -131,8 +135,8 @@ enum Message {
 }
 
 impl Player {
-    /// Start the engine thread, which passes news to `send`, each with the number that
-    /// [`play`](Self::play) gave the file. libmpv itself starts with the first file.
+    /// Start the engine thread, which passes news to `send`, each with the number of the file it
+    /// is about. libmpv itself starts with the first file.
     ///
     /// # Panics
     ///
@@ -141,29 +145,47 @@ impl Player {
         let (messages, inbox) = mpsc::channel();
         let (running, ended) = mpsc::channel();
         let wake = messages.clone();
-        let played = Arc::new(AtomicU64::new(0));
-        let newest = Arc::clone(&played);
+        let newest = Arc::new(AtomicU64::new(0));
+        let last = Arc::clone(&newest);
         thread::Builder::new()
             .name("player".into())
             .spawn(move || {
-                run(output, &inbox, &newest, &wake, &send);
+                run(output, &inbox, &last, &wake, &send);
                 drop(running);
             })
             .expect("player thread starts");
         Self {
-            played,
+            number: Cell::new(0),
+            newest,
             messages,
             ended,
         }
     }
 
     /// Play the file at `path`, an absolute path, from its start instead of the current one.
-    /// Return the number that news about it have.
+    /// Return the number that news about it have, which grows with each file.
     #[must_use = "news about another file is not to be taken for news about this one"]
     pub fn play(&self, path: PathBuf) -> u64 {
-        let number = self.played.fetch_add(1, Ordering::Relaxed) + 1;
+        let number = self.next_number();
+        self.newest.store(number, Ordering::Relaxed);
         self.send(Message::Play(number, path));
         number
+    }
+
+    /// Have the file at `path` follow the one with the number `after` without a gap, or nothing
+    /// without a path. This replaces what was to follow before. Return the number that news about
+    /// the next file have, of which [`Event::Follows`] is the first.
+    ///
+    /// It does nothing if the file with the number `after` is over by then or was replaced.
+    pub fn set_next(&self, after: u64, path: Option<PathBuf>) -> u64 {
+        let number = self.next_number();
+        self.send(Message::Next(after, path.map(|path| (number, path))));
+        number
+    }
+
+    fn next_number(&self) -> u64 {
+        self.number.update(|number| number + 1);
+        self.number.get()
     }
 
     /// Pause, or go on from where the file was paused.
@@ -212,13 +234,12 @@ fn run(
 ) {
     let mut volume = 100.0;
     let mut gain = ReplayGain::default();
-    let mut current = 0;
     let mut engine: Option<Engine> = None;
     while let Ok(message) = inbox.recv() {
         let result = match (message, &mut engine) {
             (Message::Quit, engine) => {
                 if let Some(engine) = engine {
-                    engine.fade_out();
+                    let _ = engine.stop();
                 }
                 return;
             }
@@ -238,32 +259,48 @@ fn run(
             // last one is to be heard.
             (Message::Play(number, _), _) if number < newest.load(Ordering::Relaxed) => Ok(()),
             (Message::Play(number, path), engine) => {
-                current = number;
                 let started = match engine.take() {
                     Some(engine) => Ok(engine),
                     None => Engine::start(output, volume, gain, wake.clone()),
                 };
-                started.and_then(|started| engine.insert(started).play(path))
+                if let Err(error) = &started {
+                    send(number, Event::Failed(reason(error)));
+                }
+                started.and_then(|started| engine.insert(started).play(number, path))
             }
-            (Message::Pause(paused), Some(engine)) => engine.pause(paused),
-            (Message::Wake, Some(engine)) => {
-                engine.take_events(|event| send(current, event));
-                Ok(())
-            }
+            (Message::Next(after, next), Some(engine)) => engine.set_next(after, next, send),
+            (Message::Pause(paused), Some(engine)) => engine.pause(paused, send),
+            (Message::Wake, Some(engine)) => engine.take_events(send),
             (Message::Stop, Some(engine)) => engine.stop(),
-            (Message::Pause(_) | Message::Stop | Message::Wake, None) => Ok(()),
+            (Message::Next(..) | Message::Pause(_) | Message::Stop | Message::Wake, None) => Ok(()),
         };
-        if let Err(error) = result {
-            send(current, Event::Failed(reason(&error)));
+        if let (Err(error), Some(engine)) = (result, &engine) {
+            send(engine.number, Event::Failed(reason(&error)));
         }
     }
 }
 
 struct Engine {
     mpv: Mpv,
+    /// The current file, and the number that news about it have.
     file: PathBuf,
-    /// Whether events are about this file rather than about the one before it.
-    started: bool,
+    number: u64,
+    stage: Stage,
+    /// The number and the path of the file to play after the current one.
+    next: Option<(u64, PathBuf)>,
+    /// Whether libmpv goes on with it by itself.
+    queued: bool,
+}
+
+/// How far the current file has come, as far as events have told.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stage {
+    /// There is none, or it is over.
+    Over,
+    /// Events can still be about the file before it.
+    Waiting,
+    Opening,
+    Playing,
 }
 
 impl Drop for Engine {
@@ -288,6 +325,10 @@ impl Engine {
             options.set_option("replaygain", gain.option())?;
             options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
             options.set_option("af", FADE_FILTER)?;
+            // The sound device stays open from one file to the next of the same format, and the
+            // next one is opened while the current one still plays.
+            options.set_option("gapless-audio", "weak")?;
+            options.set_option("prefetch-playlist", true)?;
             // Pictures in the files, and files beside them, are not to be opened.
             options.set_option("video", "no")?;
             options.set_option("autoload-files", "no")?;
@@ -309,7 +350,10 @@ impl Engine {
         Ok(Self {
             mpv,
             file: PathBuf::new(),
-            started: false,
+            number: 0,
+            stage: Stage::Over,
+            next: None,
+            queued: false,
         })
     }
 
@@ -337,31 +381,89 @@ impl Engine {
         }
     }
 
-    fn pause(&self, paused: bool) -> Result<(), Error> {
+    fn pause(&mut self, paused: bool, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         if paused {
+            // As in `stop`.
+            self.unqueue(send)?;
             self.fade_out();
+            self.mpv.set_property("pause", true)?;
+            self.take_events(send)?;
+            self.queue()
         } else {
             // This fails if the file has ended, which leaves nothing to fade.
             let _ = self.fade(true);
+            self.mpv.set_property("pause", false)
         }
-        self.mpv.set_property("pause", paused)
     }
 
     fn stop(&mut self) -> Result<(), Error> {
+        if self.queued {
+            // It would start at its full level while the sound goes down.
+            self.mpv.command("playlist-clear", &[])?;
+        }
         self.fade_out();
+        self.give_up()
+    }
+
+    /// Stop at once, and forget about the file and the next one.
+    fn give_up(&mut self) -> Result<(), Error> {
         self.mpv.command("stop", &[])?;
         while self.mpv.wait_event(0.0).is_some() {}
-        self.started = false;
+        self.stage = Stage::Over;
+        self.next = None;
+        self.queued = false;
         Ok(())
     }
 
-    fn play(&mut self, file: PathBuf) -> Result<(), Error> {
+    fn play(&mut self, number: u64, file: PathBuf) -> Result<(), Error> {
+        self.number = number;
         // No earlier file starts after this, so the next start is this file's.
         self.stop()?;
         let address = address(&file);
         self.file = file;
+        self.stage = Stage::Waiting;
         self.mpv.set_property("pause", false)?;
         self.mpv.command("loadfile", &[&address])
+    }
+
+    fn set_next(
+        &mut self,
+        after: u64,
+        next: Option<(u64, PathBuf)>,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        self.unqueue(send)?;
+        if after != self.number || self.stage == Stage::Over {
+            return self.queue();
+        }
+        self.next = next;
+        self.queue()
+    }
+
+    /// Have libmpv go on with the next file by itself, once the current one can be played. If
+    /// that one cannot, it may not be wanted any more.
+    fn queue(&mut self) -> Result<(), Error> {
+        if self.stage == Stage::Playing
+            && !self.queued
+            && let Some((_, file)) = &self.next
+        {
+            // If the current file has just come to its end, this starts the next one.
+            self.mpv
+                .command("loadfile", &[&address(file), "append-play"])?;
+            self.queued = true;
+        }
+        Ok(())
+    }
+
+    /// Have libmpv stop after the current file. It may already have gone on to the next one, which
+    /// is the current one then.
+    fn unqueue(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        if self.queued {
+            self.mpv.command("playlist-clear", &[])?;
+            self.take_events(send)?;
+            self.queued = false;
+        }
+        Ok(())
     }
 
     fn set_volume(&self, volume: f64) -> Result<(), Error> {
@@ -372,35 +474,64 @@ impl Engine {
         self.mpv.set_property("replaygain", gain.option())
     }
 
-    fn take_events(&mut self, send: impl Fn(Event)) {
+    fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         while let Some(event) = self.mpv.wait_event(0.0) {
-            let news = match event {
-                Ok(MpvEvent::StartFile) => {
-                    self.started = true;
-                    continue;
+            match event {
+                Ok(MpvEvent::StartFile) => self.started(send),
+                Ok(MpvEvent::FileLoaded) if self.stage == Stage::Opening => {
+                    self.stage = Stage::Playing;
+                    self.queue()?;
                 }
-                Ok(MpvEvent::PropertyChange {
-                    name,
-                    change: PropertyData::Int64(seconds),
-                    ..
-                }) => {
+                Ok(MpvEvent::PropertyChange { name, .. }) if self.stage == Stage::Playing => {
+                    let length = name == "duration";
+                    // The event can still have what the file before had.
+                    let Ok(seconds) = self.mpv.get_property::<i64>(name) else {
+                        continue;
+                    };
                     let seconds = u64::try_from(seconds).unwrap_or(0);
-                    if name == "duration" {
+                    let news = if length {
                         Event::Length(seconds)
                     } else {
                         Event::Position(seconds)
+                    };
+                    send(self.number, news);
+                }
+                Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof))
+                    if !matches!(self.stage, Stage::Over | Stage::Waiting) =>
+                {
+                    if self.queued {
+                        self.stage = Stage::Waiting;
+                    } else {
+                        self.stage = Stage::Over;
+                        self.next = None;
+                        send(self.number, Event::Ended);
                     }
                 }
-                Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) => Event::Ended,
                 // Nothing else that is asked of libmpv answers with an error event.
-                Err(error) => self.failure(&error),
-                Ok(_) => continue,
-            };
-            let ended = !matches!(news, Event::Length(_) | Event::Position(_));
-            if self.started {
-                send(news);
-                self.started = !ended;
+                Err(error) if !matches!(self.stage, Stage::Over | Stage::Waiting) => {
+                    let failure = self.failure(&error);
+                    // libmpv would go on with the next file.
+                    self.give_up()?;
+                    send(self.number, failure);
+                }
+                Ok(_) | Err(_) => {}
             }
+        }
+        Ok(())
+    }
+
+    /// A file was started: the current one, or the next one after it.
+    fn started(&mut self, send: &impl Fn(u64, Event)) {
+        if self.stage != Stage::Waiting {
+            return;
+        }
+        self.stage = Stage::Opening;
+        if std::mem::take(&mut self.queued)
+            && let Some((number, file)) = self.next.take()
+        {
+            self.number = number;
+            self.file = file;
+            send(number, Event::Follows);
         }
     }
 
@@ -566,7 +697,7 @@ mod tests {
     fn the_sound_can_fade_while_a_file_is_played() {
         let (wake, inbox) = mpsc::channel();
         let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
-        engine.play(fixture("../playback/silence.flac")).unwrap();
+        engine.play(1, fixture("../playback/silence.flac")).unwrap();
         let start = Instant::now();
         while engine.mpv.get_property("core-idle").unwrap_or(true) {
             assert!(start.elapsed() < TIMEOUT);
@@ -575,6 +706,27 @@ mod tests {
         for up in [false, true] {
             engine.fade(up).unwrap();
         }
+    }
+
+    impl Engine {
+        /// Have the sound go into a file.
+        fn record(&self, samples: &Path) {
+            for (name, value) in [
+                ("ao", "pcm"),
+                ("ao-pcm-file", samples.to_str().unwrap()),
+                ("ao-pcm-waveheader", "no"),
+                ("audio-format", "float"),
+            ] {
+                self.mpv.set_property(name, value).unwrap();
+            }
+        }
+    }
+
+    fn read_samples(path: &Path) -> Vec<f32> {
+        let samples = fs::read(path).unwrap();
+        let (samples, _) = samples.as_chunks();
+        let samples = samples.iter().map(|sample| f32::from_ne_bytes(*sample));
+        samples.collect()
     }
 
     /// Play a file into a file of samples and return the loudest one. The engine starts with the
@@ -587,26 +739,21 @@ mod tests {
         if gain != start {
             engine.set_replay_gain(gain).unwrap();
         }
-        let set = |name, value: &str| engine.mpv.set_property(name, value).unwrap();
-        set("ao", "pcm");
-        set("ao-pcm-file", samples.to_str().unwrap());
-        set("ao-pcm-waveheader", "no");
-        set("audio-format", "float");
-        engine.play(path.to_owned()).unwrap();
+        engine.record(&samples);
+        engine.play(1, path.to_owned()).unwrap();
         let ended = RefCell::new(None);
         while ended.borrow().is_none() {
             inbox.recv_timeout(TIMEOUT).unwrap();
-            engine.take_events(|event| {
+            let news = |_, event| {
                 if over(&event) {
                     ended.replace(Some(event));
                 }
-            });
+            };
+            engine.take_events(&news).unwrap();
         }
         assert_eq!(ended.take(), Some(Event::Ended), "{path:?}");
         drop(engine);
-        let samples = fs::read(samples).unwrap();
-        let (samples, _) = samples.as_chunks();
-        let samples = samples.iter().map(|sample| f32::from_ne_bytes(*sample));
+        let samples = read_samples(&samples).into_iter();
         samples.map(f32::abs).fold(0.0, f32::max)
     }
 
@@ -656,16 +803,149 @@ mod tests {
         let (wake, _inbox) = mpsc::channel();
         let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
         for _ in 0..2 {
-            engine.play("/gone.mp3".into()).unwrap();
+            engine.play(1, "/gone.mp3".into()).unwrap();
             let events = RefCell::new(Vec::new());
             let start = Instant::now();
             while events.borrow().is_empty() && start.elapsed() < TIMEOUT {
                 // Usually plenty for libmpv to give up on the file.
                 thread::sleep(Duration::from_millis(200));
-                engine.take_events(|event| events.borrow_mut().push(event));
+                engine
+                    .take_events(&|_, event| events.borrow_mut().push(event))
+                    .unwrap();
             }
             let expected = [Event::Unplayable("not found".to_owned())];
             assert_eq!(events.into_inner(), expected);
+        }
+    }
+
+    /// Write a WAV file with these samples.
+    fn write_samples(path: &Path, samples: &[i16]) {
+        let size = u32::try_from(samples.len() * 2).unwrap();
+        let mut file = Vec::new();
+        for (name, number) in [(b"RIFF", 36 + size), (b"WAVE", 0), (b"fmt ", 16)] {
+            file.extend(name);
+            if name != b"WAVE" {
+                file.extend(number.to_le_bytes());
+            }
+        }
+        // PCM with one channel, at 44.1 kHz with 16 bits.
+        file.extend([1, 1].map(u16::to_le_bytes).concat());
+        file.extend([44_100, 88_200].map(u32::to_le_bytes).concat());
+        file.extend([2, 16].map(u16::to_le_bytes).concat());
+        file.extend(b"data");
+        file.extend(size.to_le_bytes());
+        file.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
+        fs::write(path, file).unwrap();
+    }
+
+    fn tone(samples: u16) -> Vec<i16> {
+        let tone = (0..samples).map(|index| (f32::from(index) / 10.0).sin() * 20_000.0);
+        #[expect(clippy::cast_possible_truncation, reason = "they are in range")]
+        tone.map(|sample| sample as i16).collect()
+    }
+
+    #[test]
+    fn two_halves_of_a_tone_are_played_as_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name| dir.path().join(name);
+        let tone = tone(30_000);
+        let (first, second) = tone.split_at(17_321);
+        write_samples(&path("first.wav"), first);
+        write_samples(&path("second.wav"), second);
+        let (wake, inbox) = mpsc::channel();
+        let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+        let samples = path("samples");
+        engine.record(&samples);
+        engine.play(1, path("first.wav")).unwrap();
+        let events = RefCell::new(Vec::new());
+        let news = |number, event| {
+            if over(&event) {
+                events.borrow_mut().push((number, event));
+            }
+        };
+        engine
+            .set_next(1, Some((2, path("second.wav"))), &news)
+            .unwrap();
+        while events.borrow().last() != Some(&(2, Event::Ended)) {
+            inbox.recv_timeout(TIMEOUT).unwrap();
+            engine.take_events(&news).unwrap();
+        }
+        assert_eq!(*events.borrow(), [(2, Event::Follows), (2, Event::Ended)]);
+        drop(engine);
+        // A sound device that was opened again would have started the file again.
+        let played = read_samples(&samples);
+        assert_eq!(played.len(), tone.len());
+        for (index, (played, sample)) in played.iter().zip(&tone).enumerate() {
+            let sample = f32::from(*sample) / 32768.0;
+            assert!((played - sample).abs() < 1e-4, "{index}: {played} {sample}");
+        }
+    }
+
+    #[test]
+    fn what_follows_can_change_until_the_file_is_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("short.wav");
+        write_samples(&path, &tone(8820));
+        let (player, events) = player();
+        let first_news = |after| loop {
+            let (number, event) = events.recv_timeout(TIMEOUT).unwrap();
+            if number >= after && over(&event) {
+                break (number, event);
+            }
+        };
+        // The file takes 200 ms, and starts a little after it was asked for.
+        for (round, wait) in (150..290).step_by(10).enumerate() {
+            let file = player.play(path.clone());
+            let before = player.set_next(file, Some(path.clone()));
+            thread::sleep(Duration::from_millis(wait));
+            let more = round % 3 > 0;
+            let next = player.set_next(file, more.then(|| path.clone()));
+            let mut news = first_news(file);
+            if news == (before, Event::Follows) {
+                // It was too late for the change.
+                news = first_news(file);
+                assert_eq!(news, (before, Event::Ended), "after {wait} ms");
+            } else if more {
+                assert_eq!(news, (next, Event::Follows), "after {wait} ms");
+                assert_eq!(first_news(file), (next, Event::Ended), "after {wait} ms");
+            } else {
+                assert_eq!(news, (file, Event::Ended), "after {wait} ms");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_that_was_paused_is_followed_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("short.wav");
+        write_samples(&path, &tone(44_100));
+        let (player, events) = player();
+        let file = player.play(path.clone());
+        let next = player.set_next(file, Some(path));
+        wait(&events, file, |event| *event == Event::Position(0));
+        for paused in [true, false] {
+            player.pause(paused);
+            thread::sleep(Duration::from_millis(100));
+        }
+        while wait_for_number(&events, next) != Event::Ended {}
+
+        // What cannot be played tells so after it has followed.
+        let file = player.play(fixture("tone.wav"));
+        let gone = player.set_next(file, Some("/gone.mp3".into()));
+        assert_eq!(wait_for_number(&events, gone), Event::Follows);
+        let reason = Event::Unplayable("not found".to_owned());
+        assert_eq!(wait_for_number(&events, gone), reason);
+
+        // Nothing follows a file that cannot be played, or one that was stopped.
+        let file = player.play("/gone.mp3".into());
+        let _ = player.set_next(file, Some(fixture("tone.wav")));
+        assert_eq!(wait(&events, file, over), [reason]);
+        let file = player.play(fixture("../playback/silence.flac"));
+        let _ = player.set_next(file, Some(fixture("tone.wav")));
+        wait(&events, file, |event| *event == Event::Position(0));
+        player.stop();
+        while let Ok((_, event)) = events.recv_timeout(Duration::from_millis(500)) {
+            assert!(!over(&event), "{event:?}");
         }
     }
 
