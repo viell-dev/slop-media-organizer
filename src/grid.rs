@@ -819,10 +819,10 @@ impl Grid {
         }
     }
 
-    /// Change which fields the source has, if it has type `T`, and return the closure's result.
+    /// Change which fields the source has, if it has type `T`.
     ///
-    /// The closure also returns where each previous field is now, or `None` for a field that
-    /// is gone. Columns, the sort, pending edits and their undo steps follow their fields, and
+    /// The closure returns where each previous field is now, or `None` for a field that is gone,
+    /// and so does this function. Columns, the sort, pending edits and their undo steps follow their fields, and
     /// those of a removed field are dropped. New fields go after the others in the column
     /// order, shown or hidden as the source's default. Original values may change, so a sort
     /// becomes stale. A cell selection starts afresh at the focused cell.
@@ -831,14 +831,14 @@ impl Grid {
     ///
     /// Panics if the closure changes the number of records, or its mapping does not cover the
     /// previous fields or names a field the source lacks.
-    pub fn reshape_source<T: Source, R>(
+    pub fn reshape_source<T: Source>(
         &mut self,
-        update: impl FnOnce(&mut T) -> (Vec<Option<FieldId>>, R),
-    ) -> Option<R> {
+        update: impl FnOnce(&mut T) -> Vec<Option<FieldId>>,
+    ) -> Option<Vec<Option<FieldId>>> {
         let (records, fields) = (self.source.records(), self.source.fields());
         let focused = self.cursor().map(|cursor| (cursor, self.cell(cursor)));
         let source: &mut dyn Any = self.source.as_mut();
-        let (mapping, result) = update(source.downcast_mut()?);
+        let mapping = update(source.downcast_mut()?);
         let now = self.source.fields();
         assert!(
             records == self.source.records()
@@ -876,7 +876,7 @@ impl Grid {
         self.columns.clear();
         self.arrange_columns(layout, focused.map(|(cursor, cell)| (cursor, moved(cell))));
         self.stale = true;
-        Some(result)
+        Some(mapping)
     }
 
     /// Show or hide a field, keeping its position in the full order.
@@ -965,13 +965,6 @@ impl Grid {
             .iter()
             .map(|key| (key.field, key.descending))
             .collect()
-    }
-
-    /// Whether rows may be out of the order of the sort fields, so that [`resort`](Self::resort)
-    /// and sorting by the same fields again can move them.
-    #[must_use]
-    pub const fn is_stale(&self) -> bool {
-        self.stale
     }
 
     /// Sort by these fields in priority order, as another grid on the same kind of source was.

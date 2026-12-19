@@ -182,12 +182,12 @@ impl Columns {
         })
     }
 
-    /// Where each of these fields is among the columns for another set of custom tags, or
-    /// `None` for the column of a tag that set lacks.
-    #[must_use]
-    pub fn mapping(&self, to: &Self) -> Vec<Option<FieldId>> {
-        (0..self.count())
-            .map(|index| to.field(self.get(FieldId(index))))
+    /// Change to the columns for another set of custom tags. Returns where each previous field is
+    /// now, or `None` for the column of a tag that set lacks.
+    pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
+        let old = std::mem::replace(self, Self::new(custom.clone()));
+        (0..old.count())
+            .map(|index| self.field(old.get(FieldId(index))))
             .collect()
     }
 }
@@ -296,9 +296,7 @@ impl Records {
     /// already read. Returns where each previous field is now, for
     /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
-        let columns = Columns::new(custom.clone());
-        let mapping = self.columns.mapping(&columns);
-        self.columns = columns;
+        let mapping = self.columns.set_custom(custom);
         for entry in &mut self.entries {
             if let State::Loaded(metadata) = &mut entry.state {
                 metadata.set_custom(custom);

@@ -117,10 +117,7 @@ impl Playlist {
     /// Show the columns for another set of custom tags, as
     /// [`Files::set_custom`](super::Files::set_custom) does.
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
-        let columns = Columns::new(custom.clone());
-        let mapping = self.columns.mapping(&columns);
-        self.columns = columns;
-        mapping
+        self.columns.set_custom(custom)
     }
 
     /// Add songs at the end, to be used with [`Grid::extend_source`]. A shuffled playlist has them

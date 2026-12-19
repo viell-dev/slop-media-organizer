@@ -109,10 +109,7 @@ impl Editor {
     ) -> Rc<Self> {
         let canvas = view.canvas.clone();
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
-            grid.reshape_source(|records: &mut Records| {
-                let mapping = records.set_custom(custom);
-                (mapping.clone(), mapping)
-            })
+            grid.reshape_source(|records: &mut Records| records.set_custom(custom))
         });
         canvas.set_name_options(settings.names.clone());
         let editor = Rc::new(Self {

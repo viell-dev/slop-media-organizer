@@ -1047,13 +1047,14 @@ fn reshaping_a_source_moves_what_belongs_to_its_fields() {
     grid.select(focused, Select::Replace);
 
     // Another type of source is left alone.
-    assert_eq!(grid.reshape_source(|_: &mut Table| (Vec::new(), ())), None);
+    assert_eq!(grid.reshape_source(|_: &mut Table| Vec::new()), None);
     // Field b goes, one comes between a and c, and one that starts hidden comes last.
+    let mapping = [Some(FieldId(0)), None, Some(FieldId(2))];
     let result = grid.reshape_source(|source: &mut Shaped| {
         source.0 = vec!["a", "new", "c", "hidden"];
-        (vec![Some(FieldId(0)), None, Some(FieldId(2))], "done")
+        mapping.to_vec()
     });
-    assert_eq!(result, Some("done"));
+    assert_eq!(result, Some(mapping.to_vec()));
     assert_eq!(
         grid.column_layout().collect::<Vec<_>>(),
         [
@@ -1088,7 +1089,7 @@ fn reshaping_a_source_moves_what_belongs_to_its_fields() {
     // Removing the focused field moves the focus to a neighbour. The last field stays shown.
     grid.reshape_source(|source: &mut Shaped| {
         source.0 = vec!["hidden"];
-        (vec![None, None, None, Some(FieldId(0))], ())
+        vec![None, None, None, Some(FieldId(0))]
     });
     assert_eq!(
         grid.column_layout().collect::<Vec<_>>(),
