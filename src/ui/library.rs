@@ -1287,10 +1287,9 @@ impl Library {
         let settings = self.settings.borrow().complete(&known);
         self.settings.replace(settings.clone());
         let library = self.this.clone();
-        let apply = move |settings: &Settings| {
-            library
-                .upgrade()
-                .map_or(Ok(()), |library| library.apply_settings(settings))
+        let apply = move |from: &Settings, to: &Settings| match library.upgrade() {
+            Some(library) => library.apply_settings(from, to),
+            None => Ok(to.clone()),
         };
         settings::open(
             window.upcast_ref(),
@@ -1301,15 +1300,20 @@ impl Library {
         );
     }
 
-    /// Keep new settings and put them to use. The definitions of tags come first, as the choice
-    /// of what to search names them. Nothing else changes if those cannot be stored, or if the
-    /// other settings cannot.
-    fn apply_settings(&self, settings: &Settings) -> Result<(), String> {
-        if settings.tags != self.custom_tags.current() {
-            let stored = self.custom_tags.store(&settings.tags);
-            stored.map_err(|error| error.to_string())?;
+    /// Keep new settings that were made of `from` and put them to use, or change nothing if they
+    /// cannot be stored. The definitions of tags are stored last, as that changes the columns at
+    /// once. Returned are the settings as they are kept.
+    fn apply_settings(&self, from: &Settings, to: &Settings) -> Result<Settings, String> {
+        let path = &self.paths.settings;
+        let mut settings = to.clone();
+        settings.store(&self.settings.borrow(), path)?;
+        if settings.tags != from.tags {
+            if let Err(error) = self.custom_tags.store(&from.tags, &settings.tags) {
+                self.settings.borrow().store(&settings, path)?;
+                return Err(error.to_string());
+            }
+            settings.tags = self.custom_tags.current();
         }
-        settings.store(&self.settings.borrow(), &self.paths.settings)?;
         let old = self.settings.replace(settings.clone());
         let mut listed = false;
         // Include Subfolders can have been switched since, which holds until its default changes.
@@ -1330,7 +1334,7 @@ impl Library {
         } else if searched {
             self.follow_targets();
         }
-        Ok(())
+        Ok(settings)
     }
 
     async fn remove_folder(self: Rc<Self>, root: RootId) {

@@ -1,7 +1,7 @@
 //! The question before an edit replaces values that differ: a tag that is stored in several
 //! fields shows the first one with a value, so the user has not seen what the others have.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use futures_channel::oneshot;
 use gtk::{accessible::Property, gio, glib, pango, prelude::*};
@@ -14,7 +14,7 @@ pub(in crate::ui) const TITLE: &str = "Replace Fields That Differ?";
 
 /// An edit of a tag whose fields have different values in the file.
 pub(super) struct Conflict {
-    pub(super) file: String,
+    pub(super) path: PathBuf,
     pub(super) tag: String,
     /// What the fields have.
     pub(super) stored: Vec<Stored>,
@@ -24,15 +24,18 @@ pub(super) struct Conflict {
 
 impl Conflict {
     fn title(&self) -> String {
-        printable(&format!("{}: {}", self.file, self.tag))
+        let file = self.path.file_name().unwrap_or(self.path.as_os_str());
+        printable(&format!("{}: {}", file.display(), self.tag))
     }
 
-    /// The fields with their values, and what becomes of them.
+    /// Where the file is, the fields with their values, and what becomes of them.
     fn text(&self) -> String {
+        let folder = self.path.parent().unwrap_or(&self.path);
+        let mut lines = vec![folder.display().to_string()];
         let present = self.stored.iter().filter(|field| !field.values.is_empty());
-        let mut lines: Vec<_> = present
-            .map(|field| format!("{}: {}", field.key, field.values.join(SEPARATOR)))
-            .collect();
+        lines.extend(
+            present.map(|field| format!("{}: {}", field.key, field.values.join(SEPARATOR))),
+        );
         lines.push(if self.edit.is_empty() {
             "The edit clears them.".to_owned()
         } else {

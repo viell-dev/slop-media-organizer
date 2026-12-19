@@ -163,7 +163,8 @@ impl fmt::Display for Error {
             Self::UnknownLibrary => f.write_str("This library has been removed."),
             Self::InvalidTag(invalid) => invalid.fmt(f),
             Self::TagsChanged => f.write_str(
-                "The tags have been changed elsewhere meanwhile. Make the change again.",
+                "The tags have been changed elsewhere meanwhile. Open this window again before \
+                 changing them.",
             ),
         }
     }
@@ -375,7 +376,8 @@ impl Store {
             tx.execute("DELETE FROM custom_tags WHERE id = ?1", [tag.id.0])?;
         }
         let next = next_custom_id(&tx)?;
-        for tag in to.iter().filter(|tag| from.get(tag.id) != Some(*tag)) {
+        // Those that stay too, as they may have keys there that went to another tag.
+        for tag in to.iter() {
             if from.get(tag.id).is_none() && tag.id < next {
                 return Err(Error::TagsChanged);
             }

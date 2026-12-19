@@ -216,11 +216,11 @@ fn swap_keys(desktop: &Desktop, library: &Library) {
     for (field, key) in [(Field::Title, "ALBUM"), (Field::Album, "TITLE")] {
         swapped.choose(field, Location::Vorbis, Some(vec![key.to_owned()]));
     }
-    library.custom_tags.store(&swapped).unwrap();
+    library.custom_tags.replace(&swapped).unwrap();
     wait_for(|| desktop.title().as_deref() == Some("Homogenic"));
     let album = desktop.metadata()["xesam:album"].get::<String>();
     assert_eq!(album.as_deref(), Some("ü c"));
-    library.custom_tags.store(&Custom::default()).unwrap();
+    library.custom_tags.replace(&Custom::default()).unwrap();
     wait_for(|| desktop.title().as_deref() == Some("ü c"));
 }
 

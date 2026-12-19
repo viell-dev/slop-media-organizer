@@ -20,7 +20,7 @@ pub(super) struct Found {
     pub(super) values: Vec<String>,
     /// Whether this is the first field with a value, which is the one the tag shows.
     pub(super) shown: bool,
-    /// Whether an edit of the tag writes this field.
+    /// Whether another value for the tag is written to this field. Clearing the tag clears all.
     pub(super) written: bool,
 }
 
@@ -55,7 +55,7 @@ impl Sample {
 
     /// What the file has under each key of a tag, in the order of the keys.
     pub(super) fn found(&self, field: Field, custom: &Custom) -> Vec<Found> {
-        // Which fields an edit writes does not depend on the text.
+        // Which fields an edit writes does not depend on the text, unless it clears the tag.
         let edit = ["edited".to_owned()];
         let written = tags::written(self.tag, &self.items, field, &edit, custom);
         let stored = tags::stored(self.tag, &self.items, field, custom);

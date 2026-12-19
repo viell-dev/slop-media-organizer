@@ -49,7 +49,8 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     content.append(&buttons(draft, tags, &list));
     content.append(&note(
         "Files keep the values they have when a tag is removed or gets other fields. Reset Page \
-         gives the standard tags their built-in fields again and keeps custom tags.",
+         gives the standard tags their built-in fields again, except for fields that a custom tag \
+         uses, and keeps custom tags.",
     ));
 
     let show = glib::clone!(

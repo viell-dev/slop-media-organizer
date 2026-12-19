@@ -203,6 +203,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     subfolders(&library);
     unavailable_files(&library, &music);
     failed_save(&library, &paths);
+    closing_frees_everything(&library);
     let groups = top(&library);
     window.close();
     wait_for(|| !window.is_visible());
@@ -510,4 +511,15 @@ fn failed_save(library: &Library, paths: &Paths) {
     assert_eq!(Settings::load(&paths.settings), stored);
     dialog.finish();
     assert_eq!(top(library).len(), before.len() - 1);
+}
+
+/// Nothing of the dialog is left once it is closed, so opening it often takes no more memory.
+fn closing_frees_everything(library: &Library) {
+    let dialog = Dialog::open(library);
+    let checks = widgets::<gtk::CheckButton>(&dialog.window).into_iter();
+    let checks: Vec<_> = checks.map(|check| check.downgrade()).collect();
+    assert!(checks.len() > Field::ALL.len());
+    dialog.toggle("Album");
+    dialog.finish();
+    wait_for(|| checks.iter().all(|check| check.upgrade().is_none()));
 }

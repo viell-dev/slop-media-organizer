@@ -1079,3 +1079,165 @@ fn a_chosen_vorbis_number_can_hold_its_total() -> Result<()> {
     assert_eq!(data.fields[&Field::TrackTotal], ["12"]);
     Ok(())
 }
+
+/// An edit of a number or its total writes the other one too where a field has both. What it
+/// would replace without showing it has to be asked about.
+#[test]
+fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<()> {
+    use Field::{TrackNumber, TrackTotal};
+
+    let keys = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "MYTOTAL"];
+    let stored: [&[&str]; 4] = [
+        &["", "3", "3/12", "3/14", "/12"],
+        &["", "3", "9", "3/12", "9/14"],
+        &["", "12"],
+        &["", "12", "99"],
+    ];
+    let seeds = stored[0].iter().flat_map(|&a| {
+        let rest = stored[1].iter().flat_map(move |&b| {
+            let rest = stored[2].iter();
+            rest.flat_map(move |&c| stored[3].iter().map(move |&d| [a, b, c, d]))
+        });
+        rest.collect::<Vec<_>>()
+    });
+    let vorbis = Location::Vorbis;
+    let number = chosen(TrackNumber, vorbis, &keys[..2]);
+    let total = chosen(TrackTotal, vorbis, &keys[2..]);
+    let mut both = number.clone();
+    both.adopt(TrackTotal, &total);
+    // Whether a text has the number or the total of a field.
+    let half = |index: usize, text: &str, field| {
+        let (number, total) = match index {
+            0 | 1 => text.split_once('/').unwrap_or((text, "")),
+            _ => ("", text),
+        };
+        if field == TrackNumber { number } else { total }.to_owned()
+    };
+    let mut asked = 0;
+    let mut saved = 0;
+    for (seed, custom) in seeds.flat_map(|seed| [&number, &total, &both].map(|to| (seed, to))) {
+        for (field, value) in [
+            (TrackNumber, &["4"][..]),
+            (TrackNumber, &[]),
+            (TrackTotal, &["15"]),
+            (TrackTotal, &[]),
+        ] {
+            let case = format!(
+                "{seed:?} {field:?} {value:?} {:?}",
+                custom.chosen(field, vorbis)
+            );
+            let mut tag = Native::Vorbis(lofty::ogg::tag::VorbisComments::new());
+            let Native::Vorbis(comments) = &mut tag else {
+                unreachable!()
+            };
+            for (key, text) in keys.iter().zip(seed).filter(|(_, text)| !text.is_empty()) {
+                comments.push((*key).into(), text.into());
+            }
+            let items = tag.items();
+            let shown = |field| tags::field_values(TagKind::Vorbis, &items, field, custom);
+            let before = [TrackNumber, TrackTotal].map(shown);
+            if tags::conflict(TagKind::Vorbis, &items, field, custom).is_some() {
+                asked += 1;
+                continue;
+            }
+            saved += 1;
+            tag.apply(&Fields::from([(field, texts(value))]), custom)?;
+            let after = tag.items();
+            for (part, shown) in [TrackNumber, TrackTotal].into_iter().zip(&before) {
+                let new = tags::field_values(TagKind::Vorbis, &after, part, custom);
+                let expected = if part == field { &texts(value) } else { shown };
+                assert_eq!(new, *expected, "{case}");
+                // The built-in fields of a number drop a total that its own field overrules.
+                if custom.chosen(field, vorbis).is_none() && field == TrackNumber {
+                    continue;
+                }
+                for (index, key) in keys.iter().enumerate() {
+                    let old = half(index, seed[index], part);
+                    let new = half(index, &after.get(key).concat(), part);
+                    assert!(
+                        old.is_empty() || old == new || shown.concat() == old,
+                        "{case} lost {old} in {key}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(asked > 100 && saved > 100, "{asked} {saved}");
+    Ok(())
+}
+
+#[test]
+fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
+    let vorbis = Location::Vorbis;
+    let number = chosen(Field::TrackNumber, vorbis, &["TRACKNUMBER", "TRACK"]);
+    let total = chosen(Field::TrackTotal, vorbis, &["TRACKTOTAL", "MYTOTAL"]);
+    for (custom, seed, field, value, expected) in [
+        (
+            &number,
+            &[("TRACKNUMBER", "3/12"), ("TRACK", "9")][..],
+            Field::TrackTotal,
+            "15",
+            &[("TRACKNUMBER", "3"), ("TRACK", "9"), ("TRACKTOTAL", "15")][..],
+        ),
+        (
+            &total,
+            &[
+                ("TRACKNUMBER", "3/12"),
+                ("TRACKTOTAL", "12"),
+                ("MYTOTAL", "99"),
+            ],
+            Field::TrackNumber,
+            "4",
+            &[
+                ("TRACKNUMBER", "4"),
+                ("TRACKTOTAL", "12"),
+                ("MYTOTAL", "99"),
+            ],
+        ),
+    ] {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(&path, seed)?;
+        let change = {
+            let data = crate::tags::read(&path, custom)?;
+            assert!(tags::conflict(data.tag, &data.items, field, custom).is_none());
+            Change::new(&data, Fields::from([(field, texts(&[value]))]))
+        };
+        let data = change.save(&path)?;
+        for (key, value) in expected {
+            assert_eq!(data.items.get(key), [*value], "{key}");
+        }
+
+        // The save also covers what the fields of the other half held.
+        seed_comments(&path, seed)?;
+        let data = crate::tags::read(&path, custom)?;
+        let change = Change::new(&data, Fields::from([(field, texts(&[value]))]));
+        seed_comments(&path, &[(seed[seed.len() - 1].0, "7")])?;
+        assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
+    }
+    Ok(())
+}
+
+/// Only the genre frame can have a number for a genre, whatever field it belongs to.
+#[test]
+fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
+    use super::{frame, seed_frames};
+
+    let custom = chosen(Field::Genre, Location::Id3, &["TCON", "TXXX:Style"]);
+    let (_dir, path) = fixture("mp3")?;
+    let style = frame(*b"TXXX", 0, b"\0Style\x0017");
+    seed_frames(&path, 4, &[frame(*b"TCON", 0, b"\x0017"), style])?;
+    let data = crate::tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&Field::Genre], ["Rock"]);
+    let stored = tags::conflict(data.tag, &data.items, Field::Genre, &custom).unwrap();
+    assert_eq!(stored[1].values, ["17"]);
+    let reason = |field, custom: &Custom| data.tag.value_error(field, "17", custom);
+    assert!(reason(Field::Genre, &custom).is_some());
+
+    let style = chosen(Field::Genre, Location::Id3, &["TXXX:Style"]);
+    assert_eq!(
+        crate::tags::read(&path, &style)?.fields[&Field::Genre],
+        ["17"]
+    );
+    assert!(reason(Field::Genre, &style).is_none());
+    Ok(())
+}

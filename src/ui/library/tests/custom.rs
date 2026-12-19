@@ -12,8 +12,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Canvas, Library, activate, build, button, column, editor_dialog, enabled, field, names, paths,
-    respond, row, selected, settled, tag_dialog::TagDialog, text, wait_for,
+    Canvas, Library, Paths, activate, build, button, column, editor_dialog, enabled, field, names,
+    paths, respond, row, selected, settled, tag_dialog::TagDialog, text, wait_for,
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
@@ -83,6 +83,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     wait_for(|| enabled(&library, "edit-tags"));
     edit_and_rename(&library, &music);
+    changed_elsewhere(&library, &paths);
     remove(&library);
     assert_eq!(selected(&library), ["a.flac", "b.mp3"]);
     assert_eq!(occasion(&music.join("a.flac")), ["Wedding"]);
@@ -172,7 +173,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     let mut chosen = Custom::default();
     let keys = vec!["PERFORMER".to_owned(), "ARTIST".to_owned()];
     chosen.choose(Field::Artist, Location::Vorbis, Some(keys));
-    library.custom_tags.store(&chosen).unwrap();
+    library.custom_tags.replace(&chosen).unwrap();
     assert_eq!(library.summary.text(), "B · 1 file");
     assert_eq!(names(&library), ["b.flac"]);
     assert!(others("B") && others("Z"));
@@ -190,7 +191,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     assert_eq!(value_in_editor(&library, artist), "Zoë");
 
     // A search finds what the built-in keys have once those are back.
-    library.custom_tags.store(&Custom::default()).unwrap();
+    library.custom_tags.replace(&Custom::default()).unwrap();
     assert_eq!(library.summary.text(), "My Library · 0 of 2 files found");
     library.search.set_text("");
     wait_for(|| library.summary.text() == "My Library · 2 files");
@@ -448,13 +449,16 @@ fn edit_and_rename(library: &Library, music: &Path) {
     let mut taken = tags.current();
     let key = vec!["ARTIST".to_owned()];
     taken.choose(tag, Location::Vorbis, Some(key));
-    assert!(matches!(tags.store(&taken), Err(Refused::Library(_))));
+    assert!(matches!(tags.replace(&taken), Err(Refused::Library(_))));
     assert_eq!(canvas.pending_edits(), 0, "not committed yet");
     // The text counts as an edit of the tag, as new columns would commit it.
     let mut other = tags.current();
     let key = vec!["OTHER".to_owned()];
     other.choose(tag, Location::Vorbis, Some(key));
-    assert!(matches!(tags.store(&other), Err(Refused::PendingEdits(_))));
+    assert!(matches!(
+        tags.replace(&other),
+        Err(Refused::PendingEdits(_))
+    ));
     assert_eq!(canvas.pending_edits(), 1);
 
     refused_key_changes(canvas, music);
@@ -506,6 +510,39 @@ fn edit_and_rename(library: &Library, music: &Path) {
     wait_for(|| !editor.is_visible());
     assert_eq!(occasion(&music.join("a.flac")), ["Wedding"]);
     wait_for(|| value(&library.canvas, 0) == "Wedding");
+}
+
+/// Edit the tag while another program instance adds one. Saving is refused, also when it is tried
+/// again, and leaves what the other instance did. A dialog opened after that can change the tag.
+fn changed_elsewhere(library: &Library, paths: &Paths) {
+    let (columns, dialog) = edit_dialog(&library.canvas);
+    let mut other = Store::open(&paths.database).unwrap();
+    let from = other.custom_tags().unwrap();
+    let mut to = from.clone();
+    let id = other.next_custom_id().unwrap();
+    to.insert(CustomTag::named(id, "Elsewhere"));
+    other.set_custom_tags(&from, &to).unwrap();
+    dialog.name.as_ref().unwrap().set_text("Stale");
+    for _ in 0..2 {
+        assert_eq!(
+            dialog.refused(),
+            "The tags have been changed elsewhere meanwhile. Open this window again before \
+             changing them."
+        );
+        assert_eq!(other.custom_tags().unwrap(), to);
+    }
+    dialog.escape();
+    columns.close();
+    assert_eq!(library.custom_tags.current(), to);
+
+    let (columns, dialog) = edit_dialog(&library.canvas);
+    dialog.name.as_ref().unwrap().set_text("Again");
+    dialog.save();
+    columns.close();
+    let stored = other.custom_tags().unwrap();
+    let names: Vec<_> = stored.iter().map(|tag| tag.name.as_str()).collect();
+    assert_eq!(names, ["Again", "Elsewhere"]);
+    library.custom_tags.remove(id);
 }
 
 /// Remove the tag in the library. Cancel keeps it.
