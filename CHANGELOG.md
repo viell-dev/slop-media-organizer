@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-19
+
+The navigation pane now reaches all files by artist, album, title, genre, year and
+label, whatever library they are in. Refreshing asks what to do, problems are listed in
+one window, and drives that are not mounted can be opened from the app. Say how it works
+for you in the
+[test request](https://github.com/viell-dev/slop-media-organizer/issues/96).
+
+It runs on x86-64 Linux with GTK 4.14 or newer and glibc 2.39 or newer. Extract it over
+an earlier build to update. The library and the column layouts stay. `0.1.0-alpha.4`
+can open the library again if you go back. The README explains
+[updating and going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **All files** at the top of the navigation pane lists every file of every library. The
