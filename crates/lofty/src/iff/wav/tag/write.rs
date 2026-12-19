@@ -12,8 +12,12 @@ use crate::io::{Truncate, VerifiedFile};
 use crate::util::io::FileLike;
 
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+use std::ops::Range;
 
 use byteorder::{LittleEndian, WriteBytesExt};
+
+/// The first chunk format is RIFF....WAVE
+const FIRST_CHUNK_LEN: u32 = IFF_CHUNK_HEADER_SIZE + 4;
 
 // TODO: Write JUNK chunk for padding
 pub(super) fn write_riff_info<'a, F, I>(
@@ -25,9 +29,6 @@ where
 	F: FileLike,
 	I: Iterator<Item = (&'a str, InfoValue<'a>)>,
 {
-	// The first chunk format is RIFF....WAVE
-	const FIRST_CHUNK_LEN: u32 = IFF_CHUNK_HEADER_SIZE + 4;
-
 	let mut file = file.into_inner();
 	let original_stream_length = verify_wav(&mut file).map_err(FileParseError::from)?;
 
@@ -46,7 +47,7 @@ where
 
 	file_bytes.seek(SeekFrom::Start(u64::from(FIRST_CHUNK_LEN)))?;
 
-	let Some(original_info_list_size) = find_info_list(
+	let Some(original_info_list) = find_info_list(
 		&mut file_bytes,
 		u64::from(original_stream_length - 4),
 		write_options.parse_options.parsing_mode,
@@ -81,13 +82,6 @@ where
 
 	// Replace the existing tag
 
-	let info_list_start = file_bytes.seek(SeekFrom::Current(-12))? as usize;
-
-	// `original_info_list_size` doesn't include the b"LIST\0\0\0\0" chunk header
-	let info_list_end =
-		info_list_start + (IFF_CHUNK_HEADER_SIZE + original_info_list_size) as usize;
-	let original_info_list = info_list_start..info_list_end;
-
 	let new_stream_length = riff_info_bytes.len() as u64
 		+ (u64::from(original_stream_length) - original_info_list.len() as u64);
 	if new_stream_length > u64::from(u32::MAX) {
@@ -113,7 +107,7 @@ fn find_info_list<R>(
 	data: &mut R,
 	file_size: u64,
 	parse_mode: ParsingMode,
-) -> Result<Option<u32>, WavParseError>
+) -> Result<Option<Range<usize>>, WavParseError>
 where
 	R: Read + Seek,
 {
@@ -136,8 +130,16 @@ where
 				chunk.size()
 			);
 
-			info = Some(chunk.size() as u32);
-			break;
+			// The reader takes the items of all of them
+			if info.is_some() {
+				return Err(WavParseError::message(
+					"the file has several RIFF INFO lists",
+				));
+			}
+
+			let start = chunk.start() + u64::from(FIRST_CHUNK_LEN);
+			let end = start + u64::from(IFF_CHUNK_HEADER_SIZE) + chunk.size();
+			info = Some(start as usize..end as usize);
 		}
 	}
 

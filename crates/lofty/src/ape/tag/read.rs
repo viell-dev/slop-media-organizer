@@ -68,7 +68,10 @@ where
 		Ok(item)
 	}
 
-	let mut tag = ApeTag::default();
+	let mut tag = ApeTag {
+		read_only: header.read_only,
+		..ApeTag::default()
+	};
 	let mut remaining_size = header.size;
 
 	for _ in 0..header.item_count {

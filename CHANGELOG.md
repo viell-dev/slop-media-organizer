@@ -15,6 +15,13 @@ uses [Semantic Versioning](https://semver.org/).
 - The tag editor marks edited dates that no calendar has, such as `2004-02-31`, in every kind
   of file.
 
+### Fixed
+
+- **Save** no longer rewrites an APE tag that is damaged or marked as read-only, RIFF INFO that
+  a WAV file has twice, or AIFF text chunks of a kind that a file has twice. It could lose some
+  of their values, or a few bytes of audio before a damaged APE tag. It now says what is wrong
+  and leaves the file as it was.
+
 ## [0.1.0-alpha.9] - 2026-12-19
 
 In this build you choose which fields of a file a tag is read from and written to, such as

@@ -182,6 +182,14 @@ impl Id3v2Tag {
 	pub fn original_version(&self) -> Id3v2Version {
 		self.original_version
 	}
+
+	/// Set the version that [`Id3v2Tag::original_version`] returns
+	///
+	/// Like the version of a tag that was read, it decides how values are separated in text frames.
+	/// It doesn't change the version the tag is written in, see `WriteOptions::use_id3v23`.
+	pub fn set_original_version(&mut self, version: Id3v2Version) {
+		self.original_version = version;
+	}
 }
 
 impl Id3v2Tag {

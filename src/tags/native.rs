@@ -7,12 +7,13 @@ use super::{
         OriginalAlbum, OriginalArtist, OriginalDate, ReleaseDate, Remixer, Subtitle, Title,
         TitleSort, TrackNumber, TrackTotal,
     },
-    Fields, Items, Location, Result, date, id3,
+    Fields, Items, Location, Result, date, id3, id3v1,
 };
 use lofty::{
     TextEncoding,
     ape::{ApeItem, ApeTag},
     config::WriteOptions,
+    file::FileType,
     id3::v1::GENRES,
     id3::v2::{
         CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, Id3v2Version,
@@ -23,7 +24,7 @@ use lofty::{
     ogg::tag::VorbisComments,
     tag::{Accessor, ItemValue, TagExt, items::Timestamp},
 };
-use std::path::Path;
+use std::{fs::File, path::Path};
 
 pub(super) enum Native {
     Id3(Id3v2Tag),
@@ -32,6 +33,7 @@ pub(super) enum Native {
     Ape(ApeTag),
     Riff(RiffInfoList),
     Aiff(AiffTextChunks),
+    Id3v1(id3v1::Tag),
 }
 
 pub(super) fn from_legacy(legacy: Option<lofty::id3::v1::Id3v1Tag>) -> Native {
@@ -69,8 +71,8 @@ pub(super) fn from_legacy(legacy: Option<lofty::id3::v1::Id3v1Tag>) -> Native {
     Native::Id3(tag)
 }
 
-/// Native tag selected for display and editing.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// A kind of native tag. One in each file is selected for display and editing.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum TagKind {
     /// ID3v2.2, upgraded to ID3v2.4 on write.
     Id3v22,
@@ -88,6 +90,8 @@ pub enum TagKind {
     Riff,
     /// AIFF text chunks.
     Aiff,
+    /// `ID3v1`, which is never the selected one.
+    Id3v1,
 }
 
 impl TagKind {
@@ -103,6 +107,23 @@ impl TagKind {
             Self::Ape => "ape",
             Self::Riff => "riff",
             Self::Aiff => "aiff",
+            Self::Id3v1 => "id3v1",
+        }
+    }
+
+    /// What the kind is called.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Id3v22 => "ID3v2.2",
+            Self::Id3v23 => "ID3v2.3",
+            Self::Id3v24 => "ID3v2.4",
+            Self::Vorbis => "Vorbis comment",
+            Self::Mp4 => "MP4",
+            Self::Ape => "APE",
+            Self::Riff => "RIFF INFO",
+            Self::Aiff => "AIFF text",
+            Self::Id3v1 => "ID3v1",
         }
     }
 
@@ -118,16 +139,18 @@ impl TagKind {
             Self::Ape,
             Self::Riff,
             Self::Aiff,
+            Self::Id3v1,
         ]
         .into_iter()
         .find(|kind| kind.code() == code)
     }
 
-    const fn id3(self) -> bool {
+    pub(super) const fn id3(self) -> bool {
         matches!(self, Self::Id3v22 | Self::Id3v23 | Self::Id3v24)
     }
 
-    /// Where the keys of a tag of this kind are defined. AIFF text chunks have none.
+    /// Where the keys of a tag of this kind are defined. Those of AIFF text chunks and `ID3v1` are
+    /// fixed.
     #[must_use]
     pub const fn location(self) -> Option<Location> {
         match self {
@@ -136,18 +159,18 @@ impl TagKind {
             Self::Mp4 => Some(Location::Mp4),
             Self::Ape => Some(Location::Ape),
             Self::Riff => Some(Location::Riff),
-            Self::Aiff => None,
+            Self::Aiff | Self::Id3v1 => None,
         }
     }
 
     /// The keys that a field is stored under, in the order they are tried.
     fn keys(self, field: Field, custom: &Custom) -> impl Iterator<Item = &str> {
-        let chunk = if self == Self::Aiff {
-            aiff_chunk(field)
-        } else {
-            None
+        let fixed = match self {
+            Self::Aiff => aiff_chunk(field),
+            Self::Id3v1 => id3v1::key(field),
+            _ => None,
         };
-        chunk
+        fixed
             .into_iter()
             .chain(keys(field, self.location(), custom))
     }
@@ -161,7 +184,7 @@ impl TagKind {
     pub(crate) fn multiple(self, field: Field, custom: &Custom) -> bool {
         let mut keys = self.keys(field, custom);
         match self {
-            Self::Id3v23 | Self::Riff => false,
+            Self::Id3v23 | Self::Riff | Self::Id3v1 => false,
             Self::Id3v22 | Self::Id3v24 => {
                 !keys.any(|key| key == "COMM" || id3_timestamp(key)) && pair(field).is_none()
             }
@@ -390,7 +413,7 @@ fn single(field: Field, values: &[String]) -> Result<Option<&str>> {
 }
 
 /// The numbers with their totals, which some formats keep in one item.
-const PAIRS: [(Field, Field); 2] = [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)];
+pub(super) const PAIRS: [(Field, Field); 2] = [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)];
 
 pub(super) fn pair(field: Field) -> Option<(Field, Field)> {
     match field {
@@ -401,6 +424,7 @@ pub(super) fn pair(field: Field) -> Option<(Field, Field)> {
 }
 
 /// A key that an edit writes, with all it gets. No values remove it.
+#[derive(Debug)]
 pub(super) struct Write {
     pub(super) field: Field,
     pub(super) key: String,
@@ -535,10 +559,24 @@ impl Native {
             Self::Vorbis(_) => TagKind::Vorbis,
             Self::Ape(_) => TagKind::Ape,
             Self::Mp4(_) => TagKind::Mp4,
+            Self::Id3v1(_) => TagKind::Id3v1,
         }
     }
 
-    pub(super) fn save(&self, path: &Path) -> Result<()> {
+    /// An empty tag of a kind that a file can have beside the selected one.
+    pub(super) fn empty(kind: TagKind) -> Self {
+        match kind {
+            TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => Self::Id3(Id3v2Tag::default()),
+            TagKind::Vorbis => Self::Vorbis(VorbisComments::default()),
+            TagKind::Mp4 => Self::Mp4(Ilst::default()),
+            TagKind::Ape => Self::Ape(ApeTag::default()),
+            TagKind::Riff => Self::Riff(RiffInfoList::default()),
+            TagKind::Aiff => Self::Aiff(AiffTextChunks::default()),
+            TagKind::Id3v1 => Self::Id3v1(id3v1::Tag::new()),
+        }
+    }
+
+    pub(super) fn save(&self, path: &Path, format: FileType) -> Result<()> {
         let mut options = WriteOptions::new()
             .implicit_truncation(false)
             .lossy_text_encoding(false);
@@ -549,9 +587,13 @@ impl Native {
             }
             Self::Vorbis(tag) => tag.save_to_path(path, options)?,
             Self::Mp4(tag) => tag.save_to_path(path, options)?,
-            Self::Ape(tag) => tag.save_to_path(path, options)?,
+            Self::Ape(tag) => {
+                let mut file = File::options().read(true).write(true).open(path)?;
+                tag.save_to_format(&mut file, format, options)?;
+            }
             Self::Riff(tag) => tag.save_to_path(path, options)?,
             Self::Aiff(tag) => tag.save_to_path(path, options)?,
+            Self::Id3v1(tag) => tag.save(path)?,
         }
         Ok(())
     }
@@ -635,6 +677,7 @@ impl Native {
                     items.push("COMT", &comment.text);
                 }
             }
+            Self::Id3v1(tag) => return tag.items(),
         }
         items
     }
@@ -649,10 +692,15 @@ impl Native {
             }
         }
         let writes = writes(self.kind(), &self.items(), changes, custom)?;
-        for Write { field, key, values } in &writes {
+        self.write(&writes)?;
+        Ok(writes.into_iter().map(|write| write.key).collect())
+    }
+
+    pub(super) fn write(&mut self, writes: &[Write]) -> Result<()> {
+        for Write { field, key, values } in writes {
             self.replace(*field, key, values)?;
         }
-        Ok(writes.into_iter().map(|write| write.key).collect())
+        Ok(())
     }
 
     fn replace(&mut self, field: Field, key: &str, values: &[String]) -> Result<()> {
@@ -721,6 +769,7 @@ impl Native {
                 Comment => tag.annotations = (!values.is_empty()).then(|| values.to_vec()),
                 _ => return Err(Error::UnsupportedField(field)),
             },
+            Self::Id3v1(tag) => tag.set(key, single(field, values)?.unwrap_or_default()),
         }
         Ok(())
     }
@@ -763,7 +812,7 @@ pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) 
             });
             halves.find(|values| !values.is_empty()).unwrap_or_default()
         }
-        TagKind::Riff | TagKind::Aiff => first(field),
+        TagKind::Riff | TagKind::Aiff | TagKind::Id3v1 => first(field),
     }
 }
 
@@ -935,7 +984,7 @@ fn under<'a>(tag: TagKind, items: &'a Items, key: &str) -> &'a [String] {
 
 /// The values a tag holds under a key of a field, without the empty ones that some taggers write
 /// for a blank field.
-fn stored_values(tag: TagKind, items: &Items, field: Field, key: &str) -> Vec<String> {
+pub(super) fn stored_values(tag: TagKind, items: &Items, field: Field, key: &str) -> Vec<String> {
     let first = |values: &[String]| values.first().cloned().into_iter().collect::<Vec<_>>();
     let stored = under(tag, items, key);
     let mut values = match tag {

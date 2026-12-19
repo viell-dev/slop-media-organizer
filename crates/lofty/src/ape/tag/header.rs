@@ -11,11 +11,13 @@ use byteorder::{LittleEndian, ReadBytesExt};
 pub(super) const CONTAINS_HEADER: u32 = 1 << 31;
 pub(super) const CONTAINS_FOOTER: u32 = 1 << 30;
 pub(super) const IS_HEADER: u32 = 1 << 29;
+pub(super) const READ_ONLY: u32 = 1;
 
 #[derive(Copy, Clone)]
 pub(crate) struct ApeHeader {
 	pub(crate) size: u32,
 	pub(crate) item_count: u32,
+	pub(crate) read_only: bool,
 }
 
 /// Attempt to read an APE tag header/footer at the current position
@@ -58,5 +60,10 @@ where
 		return Err(SizeMismatchError.into());
 	}
 
-	Ok(ApeHeader { size, item_count })
+	Ok(ApeHeader {
+		size,
+		item_count,
+		// Version 1 doesn't have flags
+		read_only: version == 2000 && flags & READ_ONLY != 0,
+	})
 }

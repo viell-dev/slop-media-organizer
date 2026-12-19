@@ -196,7 +196,7 @@ where
 }
 
 /// Parse a `COMT` chunk
-fn parse_comments<R>(
+pub(super) fn parse_comments<R>(
 	chunk: &mut Chunk<'_, R, BigEndian>,
 	comments: &mut Vec<Comment>,
 	parse_options: ParseOptions,

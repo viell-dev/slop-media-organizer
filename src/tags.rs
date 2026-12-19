@@ -4,7 +4,8 @@
 //! an existing APE tag or seeds a new `ID3v2.4` tag from any `ID3v1` data.
 //! Edits to `ID3v2.3` and `ID3v2.4` tags keep all other frames as stored.
 //! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF without ID3 use native text.
-//! Other containers use their native tag. Secondary tags are never merged.
+//! Other containers use their native tag. The values of other tags in a file are never merged in,
+//! and a save leaves those tags alone unless [`Writing`] asks for more.
 //!
 //! A read gives every text item of the selected tag by its native key ([`Items`]). The
 //! values of a [`Field`] derive from the items through one mapping per tag format, which
@@ -22,18 +23,23 @@ pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
 pub use error::Error;
 pub use items::Items;
 mod id3;
+mod id3v1;
 mod native;
+mod writing;
 use native::Native;
 pub use native::{
     Replaced, Stored, TagKind, combined, conflict, field_values, fields, replaced, stored,
     unrelated, written,
 };
+use writing::Other;
+pub use writing::{Mode, Writing};
 
 use lofty::{
     ape::ApeFile,
     config::{ParseOptions, ParsingMode},
     file::{AudioFile, FileType},
     flac::FlacFile,
+    id3::v2::{Id3v2Tag, Id3v2Version},
     iff::{aiff::AiffFile, wav::WavFile},
     mp4::Mp4File,
     mpeg::MpegFile,
@@ -305,6 +311,9 @@ impl Field {
     }
 }
 
+/// Separates several values where they are shown as one text.
+pub const SEPARATOR: &str = "; ";
+
 /// Ordered values per field. Missing keys mean absent on read and unchanged on write.
 pub type Fields = BTreeMap<Field, Vec<String>>;
 
@@ -327,6 +336,11 @@ pub struct Metadata {
     pub custom: Custom,
     /// Selected native tag, including the version before any edit.
     pub tag: TagKind,
+    /// Whether the file does not have that tag yet, so that a save would add it.
+    pub untagged: bool,
+    /// The text items of the tags that the file has besides the selected one, if a save can also
+    /// write those.
+    pub others: BTreeMap<TagKind, Items>,
 }
 
 impl Metadata {
@@ -335,6 +349,13 @@ impl Metadata {
     #[must_use]
     pub fn supports(&self, field: Field) -> bool {
         self.tag.supports(field, &self.custom)
+    }
+
+    /// Choose which version of `ID3v2` a save adds to an MP3 file without a tag.
+    pub fn set_new_id3v23(&mut self, v3: bool) {
+        if self.untagged {
+            self.tag = if v3 { TagKind::Id3v23 } else { TagKind::Id3v24 };
+        }
     }
 
     /// Derive the field values again for another set of custom tags, without reading the file.
@@ -361,6 +382,10 @@ struct Opened {
     properties: FileProperties,
     stat: std::fs::Metadata,
     tag: Native,
+    /// Whether the file lacks the tag.
+    untagged: bool,
+    /// The other tags that a save can write.
+    others: Vec<Native>,
 }
 
 impl Opened {
@@ -375,21 +400,55 @@ impl Opened {
             items,
             custom: custom.clone(),
             tag,
+            untagged: self.untagged,
+            others: self
+                .others
+                .iter()
+                .map(|tag| (tag.kind(), tag.items()))
+                .collect(),
+        }
+    }
+
+    /// Add a missing `ID3v2` tag in the version of `kind`.
+    fn add_as(&mut self, kind: TagKind) {
+        if self.untagged
+            && kind == TagKind::Id3v23
+            && let Native::Id3(tag) = &mut self.tag
+        {
+            tag.set_original_version(Id3v2Version::V3);
         }
     }
 
     /// Write the edits to the file this was read from or to a copy of it.
-    fn save(mut self, path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
+    fn save(&mut self, path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
         if changes.is_empty() {
             return Ok(());
         }
-        let replaced = self.tag.apply(changes, custom)?;
-        if let Some(edits) = self.tag.id3_edits(replaced)
-            && id3::save(path, self.format, &edits)?
-        {
-            return Ok(());
+        let mut written = self.tag.apply(changes, custom)?;
+        if self.untagged {
+            // A new tag also gets what an `ID3v1` tag has.
+            written.extend(self.tag.items().iter().map(|(key, _)| key.to_owned()));
         }
-        self.tag.save(path)
+        if let Some(edits) = self.tag.id3_edits(written) {
+            return id3::save(path, self.format, &edits, self.tag.kind());
+        }
+        self.tag.save(path, self.format)
+    }
+
+    /// Write the other tags to the file after [`save`](Self::save).
+    fn save_others(self, path: &Path, others: &[Other]) -> Result<()> {
+        let mut tags: BTreeMap<_, _> = self
+            .others
+            .into_iter()
+            .map(|tag| (tag.kind(), tag))
+            .collect();
+        for other in others.iter().filter(|other| !other.writes.is_empty()) {
+            let tag = tags.remove(&other.kind);
+            let mut tag = tag.unwrap_or_else(|| Native::empty(other.kind));
+            tag.write(&other.writes)?;
+            tag.save(path, self.format)?;
+        }
+        Ok(())
     }
 }
 
@@ -406,6 +465,25 @@ pub fn write(path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
     open(path, true)?.save(path, changes, custom)
 }
 
+/// How to read a file of this format.
+fn options(format: FileType, read_art: bool) -> ParseOptions {
+    // Show what is readable in an imperfect MPEG tag. Saving keeps the other frames, and
+    // Strict would also reject a blank year in a secondary ID3v1 tag.
+    let mode = if format == FileType::Mpeg {
+        ParsingMode::Relaxed
+    } else {
+        ParsingMode::Strict
+    };
+    // Keep TYER and gnre upgrades, but never normalize Vorbis number strings.
+    ParseOptions::new()
+        .read_cover_art(read_art)
+        .parsing_mode(mode)
+        .implicit_conversions(!matches!(
+            format,
+            FileType::Flac | FileType::Vorbis | FileType::Opus
+        ))
+}
+
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let file = File::open(path)?;
     let stat = file.metadata()?;
@@ -416,29 +494,21 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         None => return Err(Error::Unreadable(lofty::error::UnknownFormatError.into())),
     };
     reader.rewind()?;
-    // Show what is readable in an imperfect MPEG tag. Saving keeps the other frames, and
-    // Strict would also reject a blank year in a secondary ID3v1 tag.
-    let mode = if format == FileType::Mpeg {
-        ParsingMode::Relaxed
-    } else {
-        ParsingMode::Strict
-    };
-    // Keep TYER and gnre upgrades, but never normalize Vorbis number strings.
-    let options = ParseOptions::new()
-        .read_cover_art(read_art)
-        .parsing_mode(mode)
-        .implicit_conversions(!matches!(
-            format,
-            FileType::Flac | FileType::Vorbis | FileType::Opus
-        ));
+    let options = options(format, read_art);
+    let mut others = Vec::new();
+    let mut untagged = false;
     let (properties, tag) = match format {
         FileType::Mpeg => {
             let mut file = MpegFile::read_from(&mut reader, options)?;
             let tag = match (file.remove_id3v2(), file.remove_ape()) {
-                (Some(tag), _) => Native::Id3(tag),
-                (_, Some(tag)) => Native::Ape(tag),
-                _ => native::from_legacy(file.remove_id3v1()),
+                (Some(tag), ape) => {
+                    others.extend(ape.map(Native::Ape));
+                    Some(Native::Id3(tag))
+                }
+                (None, ape) => ape.map(Native::Ape),
             };
+            untagged = tag.is_none();
+            let tag = tag.unwrap_or_else(|| native::from_legacy(file.remove_id3v1()));
             ((*file.properties()).into(), tag)
         }
         FileType::Flac => {
@@ -488,28 +558,44 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         }
         FileType::Wav => {
             let mut file = WavFile::read_from(&mut reader, options)?;
-            let tag = file.remove_id3v2().map_or_else(
-                || Native::Riff(file.remove_riff_info().unwrap_or_default()),
-                Native::Id3,
-            );
+            let riff = file.remove_riff_info().map(Native::Riff);
+            let tag = beside_id3(file.remove_id3v2(), riff, TagKind::Riff, &mut others);
             ((*file.properties()).into(), tag)
         }
         FileType::Aiff => {
             let mut file = AiffFile::read_from(&mut reader, options)?;
-            let tag = file.remove_id3v2().map_or_else(
-                || Native::Aiff(file.remove_text_chunks().unwrap_or_default()),
-                Native::Id3,
-            );
+            let text = file.remove_text_chunks().map(Native::Aiff);
+            let tag = beside_id3(file.remove_id3v2(), text, TagKind::Aiff, &mut others);
             (file.properties().clone().into(), tag)
         }
         _ => return Err(Error::UnsupportedFormat(format)),
     };
+    if format == FileType::Mpeg {
+        others.extend(id3v1::Tag::read(&mut reader)?.map(Native::Id3v1));
+    }
     Ok(Opened {
         format,
         properties,
         stat,
         tag,
+        untagged,
+        others,
     })
+}
+
+/// Select the ID3 tag of a WAV or AIFF file if it has one, and else its native text, which is the
+/// other tag otherwise.
+fn beside_id3(
+    id3: Option<Id3v2Tag>,
+    native: Option<Native>,
+    kind: TagKind,
+    others: &mut Vec<Native>,
+) -> Native {
+    let Some(id3) = id3 else {
+        return native.unwrap_or_else(|| Native::empty(kind));
+    };
+    others.extend(native);
+    Native::Id3(id3)
 }
 
 #[cfg(test)]

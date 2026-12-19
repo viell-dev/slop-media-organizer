@@ -11,7 +11,7 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{Column, Records, cell_values},
     grid::{Grid, RecordId},
-    tags::{self, Custom, Fields, Metadata, save::Change},
+    tags::{self, Custom, Fields, Metadata, Writing, save::Change},
 };
 
 use super::{
@@ -100,7 +100,11 @@ impl Editor {
                 .map(|(record, edits)| Job {
                     record,
                     path: records.path(record),
-                    change: Change::new(records.metadata(record).expect("editable record"), edits),
+                    change: Change::new(
+                        records.metadata(record).expect("editable record"),
+                        edits,
+                        Writing::default(),
+                    ),
                 })
                 .collect()
         })

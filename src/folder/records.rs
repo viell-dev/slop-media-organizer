@@ -192,7 +192,7 @@ impl Columns {
 }
 
 /// Separates the values of a multi-valued field in its cell text.
-pub const SEPARATOR: &str = "; ";
+pub use crate::tags::SEPARATOR;
 
 /// Interpret an edited cell according to the selected native tag's cardinality.
 #[must_use]

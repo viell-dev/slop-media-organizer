@@ -17,9 +17,10 @@ use rustix::{
 use tempfile::NamedTempFile;
 
 use super::{
-    Custom, Error, Fields, Metadata, Opened, Stored, TagKind,
+    Custom, Error, Field, Fields, Items, Metadata, Opened, Replaced, Stored, TagKind, Writing,
     native::{pair, writes},
     open,
+    writing::{Other, others},
 };
 
 /// One file's edits and the selected tag as seen by the editor.
@@ -32,6 +33,8 @@ pub struct Change {
     edits: Fields,
     /// The custom tags the original values were read with and the edits are written with.
     custom: Custom,
+    /// What happens to the other tags of the file.
+    others: Vec<Other>,
     file_id: (u64, u64),
 }
 
@@ -109,11 +112,12 @@ fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
 impl Change {
     /// Capture the baseline so an intervening tag change cannot be silently overwritten.
     #[must_use]
-    pub fn new(data: &Metadata, edits: Fields) -> Self {
+    pub fn new(data: &Metadata, edits: Fields, writing: Writing) -> Self {
         Self {
             tag: data.tag,
             original: data.fields.clone(),
             replaced: stored(data, &edits),
+            others: others(data, &edits, writing),
             edits,
             custom: data.custom.clone(),
             file_id: data.file_id,
@@ -132,6 +136,18 @@ impl Change {
         &self.edits
     }
 
+    /// The values that another tag of the file cannot hold in full, and what it gets of them.
+    pub fn short(&self) -> impl Iterator<Item = (TagKind, Field, &Replaced)> {
+        let others = self.others.iter();
+        others.flat_map(|other| other.short.iter().map(|(f, short)| (other.kind, *f, short)))
+    }
+
+    /// What the save replaces in another tag of the file although it is not what the shown tag had.
+    pub fn differs(&self) -> impl Iterator<Item = (TagKind, Field, &Replaced)> {
+        let others = self.others.iter();
+        others.flat_map(|other| other.differs.iter().map(|(f, old)| (other.kind, *f, old)))
+    }
+
     /// Whether the save encodes a whole ID3 tag again, which can lose frames the editor
     /// cannot read. Other ID3 saves replace only the edited frames.
     #[must_use]
@@ -145,8 +161,9 @@ impl Change {
     /// Fails before replacement on I/O errors, conflicting or unsupported edits,
     /// or if the copy does not read back exactly as expected.
     pub fn save(&self, path: &Path) -> Result<Metadata, Error> {
-        self.replace(path, |path, opened, edits| {
-            opened.save(path, edits, &self.custom)
+        self.replace(path, |path, mut opened, edits| {
+            opened.save(path, edits, &self.custom)?;
+            opened.save_others(path, &self.others)
         })
     }
 
@@ -164,6 +181,17 @@ impl Change {
             let stored = super::stored(after.tag, &after.items, write.field, &self.custom);
             let mut reached = stored.iter().filter(|stored| stored.key == write.key);
             reached.all(|stored| stored.values == write.values)
+        })
+    }
+
+    /// Whether the other tags have what they were to get, and are the same apart from that.
+    fn others_reached(&self, before: &Metadata, after: &Metadata) -> bool {
+        Writing::OTHERS.into_iter().all(|kind| {
+            let [before, after] = [before, after].map(|data| data.others.get(&kind));
+            let mut written = self.others.iter().filter(|other| other.kind == kind);
+            written.next().map_or(before == after, |other| {
+                other.reached(after.unwrap_or(&Items::default()))
+            })
         })
     }
 
@@ -196,11 +224,14 @@ impl Change {
             return Err(Error::Ownership);
         }
         copy_contents(&source, copy.as_file_mut(), stat.len())?;
-        let opened = open(copy.path(), true)?;
+        let mut opened = open(copy.path(), true)?;
+        opened.add_as(self.tag);
         let before = opened.metadata(&self.custom);
+        let mut others = self.others.iter();
         if before.fields != self.original
             || before.tag != self.tag
             || stored(&before, &self.edits) != self.replaced
+            || others.any(|other| before.others.get(&other.kind) != other.items.as_ref())
         {
             return Err(Error::TagsChanged);
         }
@@ -218,6 +249,7 @@ impl Change {
         if after.format != before.format
             || after.fields != expected
             || !self.reached(&before, &after)
+            || !self.others_reached(&before, &after)
         {
             return Err(Error::Verification);
         }
@@ -259,8 +291,12 @@ mod tests {
         crate::tags::write(path, changes, &Custom::default())
     }
 
+    fn change(data: &Metadata, edits: Fields) -> Change {
+        Change::new(data, edits, Writing::default())
+    }
+
     fn title(data: &Metadata) -> Change {
-        Change::new(data, Fields::from([(Title, vec!["Changed".into()])]))
+        change(data, Fields::from([(Title, vec!["Changed".into()])]))
     }
 
     #[test]
@@ -359,7 +395,7 @@ mod tests {
         let custom = chosen(&["CATALOGNUMBER", "LABELNO"]);
         let (_dir, path) = fixture("flac").unwrap();
         crate::tags::write(&path, &edit("One"), &custom)?;
-        let change = Change::new(&crate::tags::read(&path, &custom)?, edit("New"));
+        let change = change(&crate::tags::read(&path, &custom)?, edit("New"));
 
         let original = fs::read(&path)?;
         let missed = change.replace(&path, |copy, _, edits| {
@@ -376,8 +412,37 @@ mod tests {
         assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
         assert_eq!(fs::read(&path)?, external);
 
-        let saved = Change::new(&data, edit("New")).save(&path)?;
+        let saved = super::tests::change(&data, edit("New")).save(&path)?;
         assert_eq!(saved.items.get("LABELNO"), ["New"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_checks_the_other_tags_too() -> Result<(), Failure> {
+        use crate::tags::Mode;
+
+        let (_dir, path) = fixture("mp3").unwrap();
+        seed(&path).unwrap();
+        let edits = || Fields::from([(Title, vec!["Changed".into()])]);
+        let mut always = Writing::default();
+        always.set_mode(TagKind::Id3v1, Mode::Always);
+        let added = Change::new(&read(&path)?, edits(), always).save(&path)?;
+        assert_eq!(added.others[&TagKind::Id3v1].get("Title"), ["Changed"]);
+
+        let original = fs::read(&path)?;
+        let data = read(&path)?;
+        let edits = || Fields::from([(Title, vec!["Again".into()])]);
+        // One was to be written and is not, and one was to be left alone and is not.
+        let change = Change::new(&data, edits(), always);
+        let missed = change.replace(&path, |copy, _, edits| write(copy, edits));
+        assert!(matches!(missed, Err(Error::Verification)));
+        let untouched = Change::new(&data, edits(), Writing::default());
+        let touched = untouched.replace(&path, |copy, mut opened, edits| {
+            opened.save(copy, edits, &Custom::default())?;
+            opened.save_others(copy, &change.others)
+        });
+        assert!(matches!(touched, Err(Error::Verification)));
+        assert_eq!(fs::read(&path)?, original);
         Ok(())
     }
 

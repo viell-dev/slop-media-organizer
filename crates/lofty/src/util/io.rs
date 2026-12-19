@@ -263,6 +263,14 @@ impl<'a, F: FileLike> VerifiedFile<'a, F> {
 		}
 	}
 
+	/// A file that the caller knows the format of
+	pub(crate) fn of_format(file: &'a mut F, format: FileType) -> Self {
+		Self {
+			format,
+			file: FileSource::Ref(file),
+		}
+	}
+
 	pub(crate) fn format(&self) -> FileType {
 		self.format
 	}
