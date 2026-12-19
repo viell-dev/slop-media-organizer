@@ -363,9 +363,28 @@ fn my_library(library: &Library) -> Target {
     Target::Library(state.libraries[0].id)
 }
 
-/// Libraries are the top rows, with the ways to browse them below, the last of which has their
-/// library folders. Bringing the tree up to date keeps the selected row, or moves to the nearest
-/// row above one that has gone.
+/// The rows of the navigation tree in order, given those below the library and those for
+/// unavailable files.
+fn tree(folders: &[(u32, &str)], unavailable: &[(u32, &str)]) -> Vec<(u32, String)> {
+    let tags = [
+        "Artist",
+        "Album artist",
+        "Album",
+        "Title",
+        "Genre",
+        "Release year",
+        "Label",
+    ];
+    let rows = [(0, "All files"), (0, "My Library")].into_iter();
+    let rows = rows.chain(folders.iter().copied());
+    let rows = rows.chain([(0, "This PC")]);
+    let rows = rows.chain(unavailable.iter().copied());
+    let rows = rows.chain(tags.map(|name| (0, name)));
+    rows.map(|(depth, name)| (depth, name.to_owned())).collect()
+}
+
+/// A library has its library folders below it. Bringing the tree up to date keeps the selected
+/// row, or moves to the nearest row above one that has gone.
 fn library_rows(library: &Library) {
     let navigation = &library.navigation;
     let my_library = my_library(library);
@@ -386,24 +405,11 @@ fn library_rows(library: &Library) {
         root: roots[0].id,
         path: path.into(),
     };
-    // All rows, given the ones for folders.
-    let rows = |folders: &[(u32, &str)]| -> Vec<(u32, String)> {
-        let above = [
-            (0, "My Library"),
-            (1, "Artists"),
-            (1, "Album Artists"),
-            (1, "Albums"),
-            (1, "Genres"),
-            (1, "Folders"),
-        ];
-        let rows = above.iter().chain(folders).chain(&[(0, "This PC")]);
-        rows.map(|(depth, name)| (*depth, (*name).to_owned()))
-            .collect()
-    };
-    let expanded = rows(&[(2, "Music"), (3, "Album"), (3, "Other")]);
+    let expanded = tree(&[(1, "Music"), (2, "Album"), (2, "Other")], &[]);
     assert_eq!(navigation.rows(), expanded);
-    let album = ["My Library", "Folders", "Music", "Album"];
-    assert!(navigation.is_expandable(&album[..3]));
+    let album = ["My Library", "Music", "Album"];
+    assert!(!navigation.is_expandable(&["All files"]));
+    assert!(navigation.is_expandable(&album[..2]));
     assert!(!navigation.is_expandable(&album), "it has no subfolders");
     assert!(navigation.select(&folder("Album")));
     wait_for(|| library.summary.text() == "Album · 3 files");
@@ -421,38 +427,41 @@ fn library_rows(library: &Library) {
         .filter(|entry| !entry.path.starts_with("Album"))
         .map(AsRef::as_ref)
         .collect();
-    assert!(navigation.show(&libraries, &roots, folders(&roots, rest)));
+    let shown = |roots: &[Root], folders| Shown {
+        libraries: libraries.clone(),
+        roots: roots.to_vec(),
+        folders,
+        unavailable: Vec::new(),
+    };
+    assert!(navigation.show(shown(&roots, folders(&roots, rest))));
     assert_eq!(navigation.target(), Some(folder("")), "the folder above");
-    assert_eq!(navigation.rows(), rows(&[(2, "Music"), (3, "Other")]));
-    assert!(navigation.show(&libraries, &[], Vec::new()));
+    assert_eq!(navigation.rows(), tree(&[(1, "Music"), (2, "Other")], &[]));
+    assert!(navigation.show(shown(&[], Vec::new())));
     assert_eq!(navigation.target(), Some(my_library.clone()), "its library");
-    assert_eq!(navigation.rows(), rows(&[]));
+    assert_eq!(navigation.rows(), tree(&[], &[]));
     assert!(!library.show_folders());
     assert_eq!(
         navigation.rows(),
-        rows(&[(2, "Music")]),
-        "the first folder of a library shows"
+        tree(&[(1, "Music")], &[]),
+        "new folders are collapsed"
     );
 
-    // A collapsed library stays collapsed, and its rows return below it once expanded.
-    navigation.set_expanded(0, false);
-    assert!(!library.show_folders());
-    assert_eq!(navigation.rows().len(), 2);
-    navigation.set_expanded(0, true);
-    assert_eq!(
-        navigation.rows(),
-        rows(&[]),
-        "folders show once the row above them is expanded or one is selected"
-    );
+    // A collapsed library stays collapsed, and its rows return below it once expanded, with the
+    // expanded ones among them.
     assert!(navigation.select(&folder("Other")));
     wait_for(|| library.summary.text() == "Other · 1 file");
     assert!(navigation.select(&my_library));
     wait_for(|| library.summary.text() == "My Library · 5 files");
-
-    // So do expanded folders, also where nothing in them is selected.
+    assert_eq!(navigation.rows(), expanded);
+    navigation.expand_below(&["My Library"], false);
+    assert!(!library.show_folders());
+    assert_eq!(navigation.rows(), tree(&[], &[]));
+    navigation.expand_below(&["My Library"], true);
+    assert_eq!(navigation.rows(), tree(&[(1, "Music")], &[]));
+    navigation.expand_below(&["My Library", "Music"], true);
     assert_eq!(navigation.rows(), expanded);
     assert!(!library.show_folders());
-    assert_eq!(navigation.rows(), expanded);
+    assert_eq!(navigation.rows(), expanded, "where nothing is selected");
 }
 
 /// A scope with more files than the list can show lists none of them and says why, so no command
@@ -462,7 +471,7 @@ fn row_limit(library: &Library) {
     library.show_scope();
     assert_eq!(
         library.summary.text(),
-        "My Library has 5 files, more than the 4 a list can show. Choose a folder with fewer."
+        "My Library has 5 files, more than the 4 a list can show. Choose a row with fewer."
     );
     assert_eq!(library.canvas.read_grid(Grid::rows), 0);
     assert!(!enabled(library, "edit-tags"));
@@ -538,6 +547,10 @@ fn missing_files(library: &Library, music: &Path) {
     refresh(library);
     wait_for(|| settled(library, 5, 1) && missing() == 1);
     assert_eq!(title_of(library, "d.flac"), "Delta");
+    let navigation = &library.navigation;
+    let folders = [(1, "Music"), (2, "Album"), (2, "Other")];
+    let files = (0, "Unavailable files");
+    assert_eq!(navigation.rows(), tree(&folders, &[files]));
     let note = |name| detail(library, name, Column::FileName);
     let gone = note("d.flac").unwrap();
     assert!(gone.starts_with("Missing: the last refresh"), "{gone}");
@@ -547,6 +560,7 @@ fn missing_files(library: &Library, music: &Path) {
     refresh(library);
     wait_for(|| settled(library, 5, 1) && missing() == 0);
     assert_eq!(note("d.flac"), None);
+    assert_eq!(navigation.rows(), tree(&folders, &[]));
 
     let away = music.with_file_name("Away");
     fs::rename(music, &away).unwrap();
@@ -564,9 +578,49 @@ fn missing_files(library: &Library, music: &Path) {
         let state = library.state.borrow();
         assert_eq!(state.issues()[0].0.path(), music);
     }
-    fs::rename(&away, music).unwrap();
-    refresh(library);
+    unavailable_files(library, || {
+        fs::rename(&away, music).unwrap();
+        refresh(library);
+    });
     wait_for(|| settled(library, 5, 1) && absent(Presence::Found) == 5);
+}
+
+/// **Unavailable files** has the folders that files are missing from, and goes away with the
+/// last of them, which leaves every file in view.
+fn unavailable_files(library: &Library, find_again: impl Fn()) {
+    let navigation = &library.navigation;
+    let choose = |names: &[&str], summary: &str| {
+        navigation.choose_below(names);
+        wait_for(|| library.summary.text() == summary);
+    };
+    choose(&["Unavailable files"], "Unavailable files · 5 files");
+    assert!(!navigation.subfolders.is_sensitive());
+    navigation.expand_below(&["Unavailable files"], true);
+    let music = ["Unavailable files", "Music"];
+    choose(&music, "Music · 5 files");
+    assert!(navigation.subfolders.is_sensitive());
+    navigation.expand_below(&music, true);
+    assert_eq!(navigation.below(&music), ["Album", "Other"]);
+    navigation.subfolders.set_active(false);
+    wait_for(|| library.summary.text() == "Music · 1 file");
+    navigation.subfolders.set_active(true);
+    let other = ["Unavailable files", "Music", "Other"];
+    choose(&other, "Other · 1 file");
+    let menu = navigation.right_click(2, "Other").expect("a menu opens");
+    assert_eq!(
+        menu_items(&menu.menu_model().unwrap()).len(),
+        1,
+        "a refresh"
+    );
+    menu.popdown();
+
+    find_again();
+    wait_for(|| library.summary.text() == "All files · 5 files");
+    assert_eq!(navigation.target(), Some(Target::All));
+    let folders = [(1, "Music"), (2, "Album"), (2, "Other")];
+    assert_eq!(navigation.rows(), tree(&folders, &[]));
+    assert!(navigation.select(&my_library(library)));
+    wait_for(|| library.summary.text() == "My Library · 5 files");
 }
 
 /// Refresh All asks which library folders to look at and how, and Enter starts it as it is. The
@@ -619,10 +673,10 @@ fn refresh_dialogs(library: &Library, music: &Path) {
         let model = menu.menu_model().unwrap();
         (menu, menu_items(&model))
     };
-    let (_, items) = labels(2, "Music");
+    let (_, items) = labels(1, "Music");
     let names: Vec<_> = items.iter().map(|item| item.0.as_str()).collect();
     assert_eq!(names, ["Refresh…", "Remove Folder from Library…"]);
-    let (menu, items) = labels(3, "Other");
+    let (menu, items) = labels(2, "Other");
     let [(label, action, target)] = &items[..] else {
         panic!("a subfolder can only be refreshed, not {items:?}");
     };
@@ -664,9 +718,6 @@ const UNKNOWN_FORMAT: &str =
 /// The button in the corner lights up for a file that cannot be read and a folder that cannot
 /// be listed, and opens a window that names both. Closing that changes nothing.
 fn issue_list(library: &Library, music: &Path) {
-    let Some(Target::Library(my_library)) = library.navigation.target() else {
-        panic!("the library is shown");
-    };
     // A link to nowhere cannot be listed, whoever runs the test.
     let link = music.join("Album/nowhere.flac");
     std::os::unix::fs::symlink("/nowhere.flac", &link).unwrap();
@@ -730,27 +781,24 @@ fn issue_list(library: &Library, music: &Path) {
     assert_eq!(library.summary.text(), "Album · 1 of 3 files selected");
     assert_eq!(selected(library), ["c.flac"]);
 
-    show_in_list(library, my_library);
+    show_in_list(library);
     // The next refresh of the folder finds the issue settled.
     fs::remove_file(&link).unwrap();
     refresh(library);
     wait_for(|| settled(library, 5, 1));
 }
 
-/// Show in List selects the files of the chosen issues, moving to their library when the folder
-/// in view lacks them.
-fn show_in_list(library: &Library, my_library: index::LibraryId) {
+/// Show in List selects the files of the chosen issues, moving to all files when the folder in
+/// view lacks them.
+fn show_in_list(library: &Library) {
     library.issues.widget.emit_clicked();
     let (window, list, show) = issues::opened();
     list.activate_action("grid.select-all", None).unwrap();
     wait_for(|| show.is_sensitive());
     show.emit_clicked();
     wait_for(|| !window.is_visible());
-    wait_for(|| library.summary.text() == "My Library · 1 of 5 files selected");
-    assert_eq!(
-        library.navigation.target(),
-        Some(Target::Library(my_library))
-    );
+    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+    assert_eq!(library.navigation.target(), Some(Target::All));
     assert_eq!(selected(library), ["broken.mp3"]);
     let focused = library.canvas.read_grid(|grid| grid.cursor().unwrap().row);
     assert_eq!(
@@ -767,7 +815,7 @@ fn show_in_list(library: &Library, my_library: index::LibraryId) {
     wait_for(|| list.has_focus());
     assert!(window_key(&window, gdk::Key::Return));
     wait_for(|| !window.is_visible());
-    wait_for(|| library.summary.text() == "My Library · 1 of 5 files selected");
+    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
     assert_eq!(selected(library), ["broken.mp3"]);
     // Without a window manager, as in CI, nothing activates the library's window again.
     assert!(library.canvas.is_focus());
@@ -797,7 +845,7 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
         path: PathBuf::new(),
     }));
     assert!(enabled(library, "remove-folder"));
-    let menu = library.navigation.right_click(2, "Music").unwrap();
+    let menu = library.navigation.right_click(1, "Music").unwrap();
     let (label, action, target) = menu_items(&menu.menu_model().unwrap()).remove(1);
     assert_eq!(label, "Remove Folder from Library…");
     menu.activate_action(&action, Some(&target)).unwrap();

@@ -7,6 +7,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **All files** at the top of the navigation pane lists every file of every library. The
+  library starts there.
+- **Unavailable files** in the navigation pane lists the files that are missing or not
+  reachable, by the folders they are in. It is there only while there are any.
+- **Title**, **Release year** and **Label** in the navigation pane. Years are grouped by
+  decade.
 - A **Release date** column for files that keep the release date apart from the date. It
   starts hidden. Show it in **Manage Columns**.
 - A button with a warning sign in the bottom right corner of the library and the tag
@@ -20,6 +26,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The navigation pane has a new order: **All files**, **My Library** with only its
+  library folders below, **This PC**, **Unavailable files**, and then **Artist**, **Album
+  artist**, **Album**, **Title**, **Genre**, **Release year** and **Label**, which cover
+  every library.
+- Artists, album artists, albums, titles and labels are grouped under **0-9**, **A** to
+  **Z** and **Other** by their first character. Artists, album artists, albums and titles
+  go by their sort order where the files have one.
 - **Refresh** is now **Refresh All…** and asks which library folders to refresh. It can
   forget files that are missing, which is on at first, and read every file again, which
   is off. F5 opens it, and Enter starts it.

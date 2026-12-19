@@ -1,4 +1,4 @@
-//! Browsing files by the values of their fields.
+//! Browsing files by their tags.
 
 use super::*;
 
@@ -20,99 +20,258 @@ fn file(id: i64, root: RootId, fields: &[(Field, &[&str])]) -> Rc<Entry> {
     })
 }
 
+fn with_content(id: i64, content: Content) -> Rc<Entry> {
+    let mut entry = Entry::clone(&file(id, ROOT, &[]));
+    entry.content = content;
+    Rc::new(entry)
+}
+
+/// Files whose tags are not known, which are nowhere but in the list of all files.
+fn unknown() -> [Rc<Entry>; 2] {
+    let unreadable = Content::Unreadable {
+        reason: "".into(),
+        error: "".into(),
+    };
+    [
+        with_content(101, Content::Unread),
+        with_content(102, unreadable),
+    ]
+}
+
+fn value(field: Field, value: &str) -> Condition {
+    Condition::Value(field, Some(value.to_owned()))
+}
+
+fn letter(field: Field, letter: char) -> Condition {
+    Condition::Initial(field, Initial::Letter(letter))
+}
+
+/// What a level has to choose from, by name. Empty groups are left out.
+fn names(entries: &[Rc<Entry>], above: &[Condition], level: Level) -> Vec<String> {
+    let found = choices(entries, above, level, None, &mut SortOrder::default());
+    let found = found.into_iter().filter(|choice| !choice.empty);
+    found
+        .map(|choice| match choice.condition {
+            Condition::Initial(_, initial) => initial.to_string(),
+            Condition::Value(_, value) => value.unwrap_or("-".into()),
+            Condition::Decade(decade) => format!("{decade}s"),
+            Condition::Year(year) => year.map_or("-".into(), |year| year.to_string()),
+        })
+        .collect()
+}
+
+/// The files that meet the conditions.
+fn files(entries: &[Rc<Entry>], conditions: &[Condition]) -> Vec<i64> {
+    let scope = Scope::Tagged(conditions.to_vec());
+    let mut order = SortOrder::default();
+    let listed = scope.filter(&[], entries, &mut order);
+    let files = entries.iter().filter(|entry| listed(entry));
+    files.map(|entry| entry.id.0).collect()
+}
+
 #[test]
 fn values_lead_to_the_files_that_have_them() {
-    let root = |id, library, path: &str| Root {
-        id,
-        library,
-        path: path.into(),
-    };
-    let roots = [
-        root(ROOT, MY_LIBRARY, "/music"),
-        root(ELSEWHERE, LibraryId(2), "/other"),
-    ];
-    let entry = |id, content| {
-        let mut entry = Entry::clone(&file(id, ROOT, &[]));
-        entry.content = content;
-        Rc::new(entry)
-    };
-    let mut gone = Entry::clone(&file(
-        4,
-        ROOT,
-        &[(Field::Artist, &["Band 9"]), (Field::Album, &["Last"])],
-    ));
+    use Field::{Album, Artist};
+
+    let mut gone = Entry::clone(&file(4, ROOT, &[(Artist, &["Band 9"]), (Album, &["Last"])]));
     gone.presence = Presence::Missing;
-    let entries = [
+    let mut entries = vec![
         file(
             1,
             ROOT,
-            &[
-                (Field::Artist, &["Band 10", "anna"]),
-                (Field::Album, &["One"]),
-            ],
+            &[(Artist, &["Band 10", "anna"]), (Album, &["One"])],
         ),
-        file(
-            2,
-            ROOT,
-            &[(Field::Artist, &["Band 10"]), (Field::Album, &["Two"])],
-        ),
-        file(3, ROOT, &[(Field::Artist, &["Anna"])]),
+        file(2, ROOT, &[(Artist, &["Band 10"]), (Album, &["Two"])]),
+        file(3, ROOT, &[(Artist, &["Anna"])]),
         Rc::new(gone),
-        file(5, ROOT, &[(Field::Album, &["One"])]),
-        file(6, ELSEWHERE, &[(Field::Artist, &["Elsewhere"])]),
-        // What these have is not known.
-        entry(7, Content::Unread),
-        entry(
-            8,
-            Content::Unreadable {
-                reason: "".into(),
-                error: "".into(),
-            },
-        ),
-        file(9, ROOT, &[(Field::Artist, &[""]), (Field::Album, &["One"])]),
+        file(5, ROOT, &[(Album, &["One"])]),
+        file(6, ELSEWHERE, &[(Artist, &["Elsewhere"])]),
+        file(7, ROOT, &[(Artist, &[""]), (Album, &["One"])]),
     ];
-    let scope = |values: &[(Field, Option<&str>)]| Scope::Values {
-        library: MY_LIBRARY,
-        values: values
-            .iter()
-            .map(|(field, value)| (*field, value.map(str::to_owned)))
-            .collect(),
-    };
-    let values = |above: &[(Field, Option<&str>)], field| {
-        let found = values(&entries, &roots, &scope(above), field);
-        let found = found.into_iter().map(|value| value.unwrap_or("-".into()));
-        found.collect::<Vec<_>>()
-    };
-    let (artist, album) = (
-        |name| (Field::Artist, Some(name)),
-        |name| (Field::Album, Some(name)),
-    );
+    entries.extend(unknown());
+    let (artists, albums) = (Level::Value(Artist), Level::Value(Album));
     assert_eq!(
-        values(&[], Field::Artist),
-        ["Anna", "anna", "Band 9", "Band 10", "-"],
+        names(&entries, &[], artists),
+        ["Anna", "anna", "Band 9", "Band 10", "Elsewhere", "-"],
         "spellings stay apart, and files without a value come last"
     );
-    assert_eq!(values(&[], Field::Album), ["Last", "One", "Two", "-"]);
-    assert_eq!(values(&[artist("Band 10")], Field::Album), ["One", "Two"]);
-    assert_eq!(values(&[artist("Anna")], Field::Album), ["-"]);
-    assert_eq!(values(&[(Field::Artist, None)], Field::Album), ["One"]);
-    assert_eq!(values(&[artist("Elsewhere")], Field::Album), [""; 0]);
+    assert_eq!(names(&entries, &[], albums), ["Last", "One", "Two", "-"]);
+    let band = value(Artist, "Band 10");
+    let below = |above: Condition| names(&entries, &[above], albums);
+    assert_eq!(below(band.clone()), ["One", "Two"]);
+    assert_eq!(below(value(Artist, "Anna")), ["-"]);
+    assert_eq!(below(Condition::Value(Artist, None)), ["One"]);
+    assert_eq!(below(value(Artist, "Nobody")), [""; 0]);
 
-    let files = |values: &[(Field, Option<&str>)]| {
-        let scope = scope(values);
-        let listed = scope.filter(&roots);
-        let files = entries.iter().filter(|entry| listed(entry));
-        files.map(|entry| entry.id.0).collect::<Vec<_>>()
-    };
-    assert_eq!(files(&[]), [1, 2, 3, 4, 5, 7, 8, 9], "the whole library");
-    assert_eq!(files(&[artist("Band 10")]), [1, 2]);
-    assert_eq!(files(&[artist("Band 10"), album("One")]), [1]);
-    assert_eq!(files(&[artist("anna")]), [1]);
+    assert_eq!(files(&entries, &[]), [1, 2, 3, 4, 5, 6, 7, 101, 102]);
+    assert_eq!(files(&entries, std::slice::from_ref(&band)), [1, 2]);
+    assert_eq!(files(&entries, &[band, value(Album, "One")]), [1]);
+    assert_eq!(files(&entries, &[value(Artist, "anna")]), [1]);
     assert_eq!(
-        files(&[(Field::Artist, None)]),
-        [5, 9],
+        files(&entries, &[Condition::Value(Artist, None)]),
+        [5, 7],
         "an empty value is none"
     );
-    assert_eq!(files(&[artist("Anna"), (Field::Album, None)]), [3]);
-    assert_eq!(files(&[artist("Elsewhere")]), [0; 0]);
+    let unnamed = [value(Artist, "Anna"), Condition::Value(Album, None)];
+    assert_eq!(files(&entries, &unnamed), [3]);
+}
+
+/// Names are in the group of their first character, which is that of their sort order if a file
+/// gives one, and each is in one group only.
+#[test]
+fn names_are_grouped_and_ordered_by_their_sort_order() {
+    use Field::{Artist, ArtistSort};
+
+    let sorted = |id, artists: &[&str], sorts: &[&str]| {
+        file(id, ROOT, &[(Artist, artists), (ArtistSort, sorts)])
+    };
+    let mut entries = vec![
+        sorted(1, &["The Beatles"], &["Beatles, The"]),
+        // Most files leave the sort order out, and one has another.
+        sorted(2, &["The Beatles"], &[]),
+        sorted(3, &["The Beatles"], &[]),
+        sorted(4, &["The Beatles"], &["Beatles, The"]),
+        sorted(5, &["The Beatles"], &["The Beatles"]),
+        sorted(6, &["Björk", "Zed"], &["Björk", "Aardvark"]),
+        sorted(7, &["Bjork", "Anna"], &["Only one"]),
+        sorted(8, &["\u{201c}Weird Al\u{201d} Yankovic"], &[]),
+        sorted(9, &[" ænima"], &[]),
+        sorted(10, &["50 Cent"], &[]),
+        sorted(11, &["５０ Cent"], &[]),
+        sorted(12, &["Кино"], &[]),
+        sorted(13, &["Bz"], &[]),
+        sorted(14, &[], &["Nobody"]),
+        // Files agree on neither, so the first in order decides.
+        sorted(15, &["Tied"], &["Yes"]),
+        sorted(16, &["Tied"], &["Xylo"]),
+    ];
+    entries.extend(unknown());
+    let groups = Level::Initial(Artist);
+    assert_eq!(
+        names(&entries, &[], groups),
+        ["0-9", "A", "B", "X", "Other", "-"]
+    );
+    let all = choices(&entries, &[], groups, None, &mut SortOrder::default());
+    assert_eq!(all.len(), 29, "every group shows, and the files without");
+    assert_eq!(
+        choices(&[], &[], groups, None, &mut SortOrder::default()).len(),
+        28
+    );
+
+    let within = |group| {
+        let above = [Condition::Initial(Artist, group)];
+        (
+            names(&entries, &above, Level::Value(Artist)),
+            files(&entries, &above),
+        )
+    };
+    let (artists, listed) = within(Initial::Letter('B'));
+    assert_eq!(
+        artists,
+        ["The Beatles", "Bjork", "Björk", "Bz"],
+        "by sort order, with accents making no difference"
+    );
+    assert_eq!(listed, [1, 2, 3, 4, 5, 6, 7, 13]);
+    let (artists, listed) = within(Initial::Letter('A'));
+    assert_eq!(
+        artists,
+        ["Zed", " ænima", "Anna"],
+        "as if without the space"
+    );
+    assert_eq!(listed, [6, 7, 9]);
+    assert_eq!(within(Initial::Digit).0, ["50 Cent", "５０ Cent"]);
+    let (artists, _) = within(Initial::Other);
+    assert_eq!(artists, ["\u{201c}Weird Al\u{201d} Yankovic", "Кино"]);
+    assert_eq!(within(Initial::Letter('X')).0, ["Tied"]);
+    assert_eq!(within(Initial::Letter('T')), (Vec::new(), Vec::new()));
+
+    // The name decides, also when its group has become another.
+    let moved = [letter(Artist, 'T'), value(Artist, "The Beatles")];
+    assert_eq!(files(&entries, &moved), [1, 2, 3, 4, 5]);
+}
+
+#[test]
+fn albums_go_by_their_own_sort_order_under_an_artist() {
+    use Field::{Album, AlbumSort, Artist};
+
+    let album = |id, album: &str, sort: &str| {
+        file(
+            id,
+            ROOT,
+            &[(Artist, &["Anna"]), (Album, &[album]), (AlbumSort, &[sort])],
+        )
+    };
+    let entries = [
+        album(1, "Second", "Anna 2"),
+        album(2, "The First", "Anna 1"),
+        album(3, "Aaa", ""),
+    ];
+    let above = [letter(Artist, 'A'), value(Artist, "Anna")];
+    let albums = names(&entries, &above, Level::Value(Album));
+    assert_eq!(albums, ["Aaa", "The First", "Second"]);
+}
+
+/// The release date says what year a file is of, or else the date, if they start with one.
+#[test]
+fn years_are_grouped_by_decade() {
+    use Field::{Album, Date, ReleaseDate};
+
+    let dated = |id, release: &[&str], date: &[&str]| {
+        let album: &[&str] = &["Album"];
+        file(
+            id,
+            ROOT,
+            &[(ReleaseDate, release), (Date, date), (Album, album)],
+        )
+    };
+    let mut entries = vec![
+        dated(1, &["2009-09-09"], &["1969"]),
+        dated(2, &[], &["1969-09-26"]),
+        dated(3, &[], &["19700101"]),
+        dated(4, &["unknown"], &["1960"]),
+        dated(5, &[], &["26.09.1969", "1971"]),
+        dated(6, &[], &["12345"]),
+        dated(7, &["0000"], &["69"]),
+        dated(8, &[], &[]),
+    ];
+    entries.extend(unknown());
+    let decades = names(&entries, &[], Level::Decade);
+    assert_eq!(decades, ["1960s", "1970s", "2000s", "-"]);
+    let sixties = [Condition::Decade(1960)];
+    assert_eq!(names(&entries, &sixties, Level::Year), ["1960", "1969"]);
+    assert_eq!(files(&entries, &sixties), [2, 4]);
+    let year = [Condition::Decade(1960), Condition::Year(Some(1969))];
+    assert_eq!(files(&entries, &year), [2]);
+    assert_eq!(names(&entries, &year, Level::Value(Album)), ["Album"]);
+    assert_eq!(files(&entries, &[Condition::Year(None)]), [6, 7, 8]);
+}
+
+/// A chosen row keeps its place when its files have gone.
+#[test]
+fn a_chosen_value_stays_without_files() {
+    let entries = ["Anna", "Carl"].map(|name| file(1, ROOT, &[(Field::Genre, &[name])]));
+    let level = Level::Value(Field::Genre);
+    for (chosen, place) in [
+        (value(Field::Genre, "Bob"), 1),
+        (Condition::Value(Field::Genre, None), 2),
+    ] {
+        let mut order = SortOrder::default();
+        let found = choices(&entries, &[], level, Some(&chosen), &mut order);
+        assert_eq!(found.len(), 3);
+        let kept = Choice {
+            condition: chosen,
+            empty: true,
+        };
+        assert_eq!(found[place], kept);
+        assert_eq!(found.iter().filter(|choice| choice.empty).count(), 1);
+    }
+    let chosen = value(Field::Genre, "Anna");
+    let found = choices(
+        &entries,
+        &[],
+        level,
+        Some(&chosen),
+        &mut SortOrder::default(),
+    );
+    assert_eq!(found.len(), 2);
 }

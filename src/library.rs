@@ -2,8 +2,8 @@
 //!
 //! Use a separate [Store] connection on each thread. [refresh] scans folders and
 //! reads audio files in the background, committing changes before delivering events. [Files]
-//! shows indexed files in a grid, and [folders] and [values] list the folders and the artists,
-//! albums and other field values for choosing a [Scope].
+//! shows indexed files in a grid, and [folders] and [choices] list the folders, and the artists,
+//! albums and other things files have in common, for choosing a [Scope].
 //! [`list_folder`] lists a folder that is not in the index, without a store. A [Query] searches
 //! the files of either.
 //!
@@ -33,12 +33,12 @@ mod search;
 mod store;
 mod view;
 
-pub use browse::values;
+pub use browse::{Choice, Condition, Initial, Level, SortOrder, choices};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use refresh::{Event, Listing, Refresh, refresh, reread};
 pub use search::{Query, Texts};
 pub use store::{Error, Store};
-pub use view::{Files, Folder, Scope, folders};
+pub use view::{Files, Folder, Scope, folders, unavailable_folders};
 
 type Result<T> = std::result::Result<T, Error>;
 

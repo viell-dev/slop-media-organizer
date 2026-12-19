@@ -31,15 +31,15 @@ use slop_media_organizer::{
     grid::Grid,
     issues::{Issue, access_reason},
     library::{
-        self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId, Texts,
-        folders, values,
+        self as index, Entry, Event, FileId, Files, Presence, Query, Refresh, Root, RootId,
+        SortOrder, Texts, choices, folders, unavailable_folders,
     },
 };
 
 pub(super) use self::navigation::Places;
 use self::{
     live::Live,
-    navigation::{Navigation, Target},
+    navigation::{Navigation, Shown, Target},
     worker::{Job, Message},
 };
 use super::{
@@ -147,10 +147,16 @@ fn build(
         }
     });
     let weak = Rc::downgrade(&library);
-    library.navigation.set_values(move |scope, field| {
+    library.navigation.set_choices(move |above, level, chosen| {
         weak.upgrade().map_or_else(Vec::new, |library| {
-            let state = library.state.borrow();
-            values(&state.entries, &state.roots, scope, field)
+            let entries = &library.state.borrow().entries;
+            choices(
+                entries,
+                above,
+                level,
+                chosen,
+                &mut library.order.borrow_mut(),
+            )
         })
     });
     let weak = Rc::downgrade(&library);
@@ -218,6 +224,8 @@ struct Library {
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
     messages: Receiver<Message>,
+    /// The sort orders of artists and other names, learned from the files when they are needed.
+    order: RefCell<SortOrder>,
     state: RefCell<State>,
 }
 
@@ -345,6 +353,7 @@ impl Library {
             paths: paths.clone(),
             custom_tags,
             messages,
+            order: RefCell::default(),
             state: RefCell::new(state),
         })
     }
@@ -628,6 +637,7 @@ impl Library {
                     state.roots = roots;
                     state.entries = entries.into_iter().map(Rc::new).collect();
                     state.index_positions();
+                    state.values_changed = true;
                 }
                 self.show_folders();
                 self.show_scope();
@@ -725,13 +735,12 @@ impl Library {
                     (changed, added)
                 };
                 let (grew, shrank) = (!added.is_empty(), !removed.is_empty());
-                if !shrank {
-                    self.update_rows(changed, added);
-                }
-                let moved = (grew || shrank) && self.show_folders();
-                // Only a new list can be without files that the old one may have.
-                if moved || shrank {
+                if shrank {
+                    self.show_folders();
+                    // Only a new list can be without files that the old one may have.
                     self.show_scope();
+                } else {
+                    self.update_rows(changed, added);
                 }
                 if grew {
                     self.show_requested();
@@ -790,20 +799,37 @@ impl Library {
         }
     }
 
-    /// Show new states of files in the list, and add new files that belong to its scope.
+    /// Show new states of files in the list, and add new files that belong to its scope. Bring
+    /// the folders in the navigation tree up to date with them.
     fn update_rows(&self, changed: Vec<Change>, added: Vec<Rc<Entry>>) {
+        if changed.is_empty() && added.is_empty() {
+            return;
+        }
+        let found = |entry: &Entry| entry.presence == Presence::Found;
+        let mut presences = changed.iter();
+        let moved = presences.any(|change| found(&change.old) != found(&change.new));
+        if !added.is_empty() || moved {
+            let reselected = self.show_folders();
+            let unavailable = matches!(
+                self.navigation.target(),
+                Some(Target::Unavailable | Target::UnavailableIn { .. })
+            );
+            // Files that are found again leave the list of the unavailable ones at once.
+            if reselected || moved && unavailable {
+                self.show_scope();
+                return;
+            }
+        }
         // A list of This PC shows no indexed files.
         let Some(scope) = self.navigation.scope() else {
             return;
         };
-        if changed.is_empty() && added.is_empty() {
-            return;
-        }
         let custom = self.custom_tags.current();
         let (added, hidden, max_rows) = {
             let mut state = self.state.borrow_mut();
             let state = &mut *state;
-            let in_scope = scope.filter(&state.roots);
+            let mut order = self.order.borrow_mut();
+            let in_scope = scope.filter(&state.roots, &state.entries, &mut order);
             let mut found = state.texts.filter(&state.query, &state.roots, &custom);
             let mut added = added;
             added.retain(|entry| in_scope(entry));
@@ -840,8 +866,8 @@ impl Library {
         self.update_files(changed.into_iter().map(|change| change.new), added);
     }
 
-    /// Show the artists, albums and genres that files have by now in the navigation tree. While
-    /// files are being read this happens now and then, unless it is to be done `at_once`.
+    /// Show the artists, albums and other values that files have by now in the navigation tree.
+    /// While files are being read this happens now and then, unless it is to be done `at_once`.
     fn refresh_values(&self, at_once: bool) {
         let start = Instant::now();
         {
@@ -852,6 +878,7 @@ impl Library {
             }
             state.values_changed = false;
         }
+        self.order.take();
         self.navigation.refresh_values();
         // In a large library this takes a pass over all files for each expanded row.
         let pause = VALUES_INTERVAL.max(start.elapsed() * 20);
@@ -862,8 +889,12 @@ impl Library {
     /// selected item changed.
     fn show_folders(&self) -> bool {
         let state = self.state.borrow();
-        let tree = folders(&state.roots, state.entries.iter().map(AsRef::as_ref));
-        self.navigation.show(&state.libraries, &state.roots, tree)
+        self.navigation.show(Shown {
+            libraries: state.libraries.clone(),
+            roots: state.roots.clone(),
+            folders: folders(&state.roots, state.entries.iter().map(AsRef::as_ref)),
+            unavailable: unavailable_folders(&state.roots, &state.entries),
+        })
     }
 
     /// Show the files of the selected navigation item that the search finds, keeping those
@@ -889,7 +920,10 @@ impl Library {
         let files = {
             let mut state = self.state.borrow_mut();
             let state = &mut *state;
-            let listed = scope.as_ref().map(|scope| scope.filter(&state.roots));
+            let mut order = self.order.borrow_mut();
+            let listed = scope
+                .as_ref()
+                .map(|scope| scope.filter(&state.roots, &state.entries, &mut order));
             let mut found = state.texts.filter(&state.query, &state.roots, &custom);
             state.in_scope = 0;
             let shown: Vec<_> = state
@@ -1143,10 +1177,7 @@ impl Library {
             }
         };
         let opening = !state.ready && state.jobs.is_some();
-        // While the index opens, This PC is selected only for want of a library.
-        let this_pc =
-            target.is_some_and(|target| target.on_this_pc()) && (!opening || state.live.is_some());
-        let text = if this_pc {
+        let text = if target.is_some_and(|target| target.on_this_pc()) {
             let text = state.live.as_ref().map_or_else(
                 || "Choose a folder under This PC to list its files".to_owned(),
                 |live| live.summary(&name, listed, state.max_rows),
@@ -1166,7 +1197,7 @@ impl Library {
                 let files = count(hidden, "found file", "found files");
                 (files, "Search for more words")
             } else {
-                (count(hidden, "file", "files"), "Choose a folder with fewer")
+                (count(hidden, "file", "files"), "Choose a row with fewer")
             };
             format!(
                 "{name} has {files}, more than the {} a list can show. {advice}.",
@@ -1213,9 +1244,7 @@ impl Library {
     }
 
     /// Select `files` in the list, scrolled into view. When the list in view does not have
-    /// them all, the library of the first one still indexed is shown instead, with every file.
-    /// Files of other libraries, or of a library with more files than a list shows, stay
-    /// unselected.
+    /// them all, every file is shown instead, unless there are more than a list shows.
     fn show_files(&self, files: &[FileId]) {
         let records = |files: &[FileId]| -> Vec<_> {
             self.canvas.read_grid(|grid| {
@@ -1229,20 +1258,9 @@ impl Library {
             self.end_search();
             found = records(files);
         }
-        if found.len() < files.len() {
-            let library = {
-                let state = self.state.borrow();
-                files.iter().find_map(|id| {
-                    let root = state.entries[*state.positions.get(id)?].root;
-                    Some(state.roots.iter().find(|known| known.id == root)?.library)
-                })
-            };
-            // Choosing the library lists its files at once.
-            if let Some(library) = library
-                && self.navigation.select(&Target::Library(library))
-            {
-                found = records(files);
-            }
+        // Choosing all files lists them at once.
+        if found.len() < files.len() && self.navigation.select(&Target::All) {
+            found = records(files);
         }
         let cursor = found.first().copied();
         self.canvas
@@ -1343,7 +1361,7 @@ impl State {
         };
         let menu = gio::Menu::new();
         match target {
-            Target::Folder { root, path } => {
+            Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
                 menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
                 if path.as_os_str().is_empty() {

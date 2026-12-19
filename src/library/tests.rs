@@ -1840,8 +1840,10 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     assert_eq!(names(&tree[1].children), ["Album 9", "Album 10"]);
     assert_eq!(tree[1].children[0].children, []);
 
+    let entries = entries.map(Rc::new);
     let shown = |scope: &Scope| {
-        let listed = scope.filter(&roots);
+        let mut order = SortOrder::default();
+        let listed = scope.filter(&roots, &entries, &mut order);
         entries
             .iter()
             .filter(|entry| listed(entry))
@@ -1855,6 +1857,7 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
         root: roots[0].id,
         path: path.into(),
         subfolders,
+        unavailable: false,
     };
     assert_eq!(shown(&folder("", true)), [1, 2, 3]);
     assert_eq!(shown(&folder("", false)), [3]);
@@ -1863,4 +1866,24 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     assert_eq!(shown(&folder("Artist/Album", false)), [1]);
     // A folder name that only shares a prefix is a different folder.
     assert_eq!(shown(&folder("Art", true)), []);
+
+    assert_eq!(shown(&Scope::All), [1, 2, 3, 4, 5]);
+    assert_eq!(shown(&Scope::Unavailable), [2]);
+    let unavailable = |path: &str, subfolders| Scope::Folder {
+        root: roots[0].id,
+        path: path.into(),
+        subfolders,
+        unavailable: true,
+    };
+    assert_eq!(shown(&unavailable("", true)), [2]);
+    assert_eq!(shown(&unavailable("", false)), []);
+    assert_eq!(shown(&unavailable("Artist", false)), [2]);
+    let tree = unavailable_folders(&roots, &entries);
+    assert_eq!(
+        names(&tree),
+        ["Music"],
+        "the other folder has all its files"
+    );
+    assert_eq!(names(&tree[0].children), ["Artist"]);
+    assert_eq!(tree[0].children[0].children, []);
 }

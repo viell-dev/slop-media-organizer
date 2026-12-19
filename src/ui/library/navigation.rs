@@ -1,47 +1,44 @@
-//! The navigation pane: the libraries, under each its files by artist, album and genre and its
-//! library folders, then **This PC** with the folders outside the library, and the choice of
-//! including subfolders.
+//! The navigation pane: all files, the libraries with their library folders, **This PC** with the
+//! folders outside the library, the unavailable files, every file by artist and other tags, and
+//! the choice of including subfolders.
 
-mod libraries;
+mod indexed;
 mod this_pc;
 
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
 use gtk::{gdk, gio, glib, graphene, prelude::*};
-use slop_media_organizer::{
-    library::{Folder, Library, LibraryId, Root, RootId, Scope},
-    tags::Field,
-};
+use slop_media_organizer::library::{Choice, Condition, Level, LibraryId, RootId, Scope};
 
-pub(super) use self::libraries::Browse;
+pub(super) use self::indexed::{Browse, Shown};
 pub(in crate::ui) use self::this_pc::Places;
 use self::{
-    libraries::{Libraries, update},
+    indexed::{Indexed, update},
     this_pc::ThisPc,
 };
 
 /// What a navigation item shows.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Target {
+    /// **All files** of every library.
+    All,
     /// Every file of a library.
     Library(LibraryId),
-    /// The files of a library with these values, one for each level of rows from the top, such
-    /// as an artist and one of the artist's albums. Without values it is the row above them,
-    /// such as **Artists**, which shows every file.
-    Values {
-        library: LibraryId,
-        by: Browse,
-        values: Vec<Option<String>>,
-    },
-    /// **Folders**, the row above the library folders, which shows every file of a library.
-    Folders(LibraryId),
     /// A folder of a library folder, given relative to it.
     Folder { root: RootId, path: PathBuf },
+    /// **Unavailable files** of every library, which were not found when last looked for.
+    Unavailable,
+    /// The unavailable files in a folder of a library folder, given relative to it.
+    UnavailableIn { root: RootId, path: PathBuf },
+    /// The files of every library that meet these conditions, one for each level of rows from
+    /// the top, such as a letter, an artist and one of the artist's albums. Without conditions it
+    /// is the row above them, such as **Artist**, which shows every file.
+    Tagged { by: Browse, within: Vec<Condition> },
     /// **This PC** itself, which lists nothing.
     ThisPc,
     /// A folder under **This PC**, by its full path. Several rows can lead to one folder.
@@ -52,6 +49,45 @@ impl Target {
     /// Whether this is **This PC** or a folder under it, rather than part of a library.
     pub(super) fn on_this_pc(&self) -> bool {
         matches!(self, Self::ThisPc | Self::Place(_))
+    }
+
+    /// The items above this one and itself, from the top, where that can be told from the item.
+    /// `library_of` finds the library of a library folder.
+    fn trail(&self, library_of: impl Fn(RootId) -> Option<LibraryId>) -> Option<Vec<Self>> {
+        let folders = |root: RootId, path: &Path, target: fn(RootId, PathBuf) -> Self| {
+            let mut folders: Vec<_> = path
+                .ancestors()
+                .map(|path| target(root, path.into()))
+                .collect();
+            folders.reverse();
+            folders
+        };
+        Some(match self {
+            Self::All | Self::Library(_) | Self::Unavailable => vec![self.clone()],
+            Self::Folder { root, path } => {
+                let mut trail = vec![Self::Library(library_of(*root)?)];
+                trail.extend(folders(*root, path, |root, path| Self::Folder {
+                    root,
+                    path,
+                }));
+                trail
+            }
+            Self::UnavailableIn { root, path } => {
+                let mut trail = vec![Self::Unavailable];
+                trail.extend(folders(*root, path, |root, path| Self::UnavailableIn {
+                    root,
+                    path,
+                }));
+                trail
+            }
+            Self::Tagged { by, within } => (0..=within.len())
+                .map(|levels| Self::Tagged {
+                    by: *by,
+                    within: within[..levels].to_vec(),
+                })
+                .collect(),
+            Self::ThisPc | Self::Place(_) => return None,
+        })
     }
 }
 
@@ -73,10 +109,10 @@ pub(super) fn printable(text: &str) -> String {
 pub(super) struct Navigation {
     pub(super) widget: gtk::Box,
     pub(super) subfolders: gtk::CheckButton,
-    /// The libraries, then **This PC**.
+    /// The top rows.
     top: gio::ListStore,
     selection: gtk::SingleSelection,
-    libraries: Rc<Libraries>,
+    indexed: Rc<Indexed>,
     #[cfg(test)]
     list: gtk::ListView,
     #[cfg(test)]
@@ -94,9 +130,6 @@ type ItemMenu = Box<dyn Fn(&Target) -> Option<gio::MenuModel>>;
 struct Shared {
     /// Set while the tree is rebuilt or a setting is put back, when changes are not the user's.
     quiet: Cell<bool>,
-    /// Whether the user has chosen an item. Until then the selection is only where the tree
-    /// put it.
-    chosen: Cell<bool>,
     /// Whether the Include Subfolders switch shows the setting of **This PC** rather than the
     /// one of the libraries, and the value of the setting it does not show.
     this_pc_setting: Cell<bool>,
@@ -160,14 +193,13 @@ impl Shared {
         }
         subfolders.set_sensitive(matches!(
             target,
-            Some(Target::Folder { .. } | Target::Place(_))
+            Some(Target::Folder { .. } | Target::UnavailableIn { .. } | Target::Place(_))
         ));
         let top = self.trail.borrow().last().map(trail_target);
         if let Some(Target::Library(library)) = top {
             self.library.set(Some(library));
         }
         if !self.quiet.get() {
-            self.chosen.set(true);
             self.changed();
         }
     }
@@ -222,14 +254,56 @@ fn selection_target(selection: &gtk::SingleSelection) -> Option<Target> {
     row_target(&row.and_downcast::<gtk::TreeListRow>()?)
 }
 
+/// The row for the last of `targets`, each in a row below the one before, expanding the rows
+/// above it.
+fn reach(selection: &gtk::SingleSelection, targets: &[Target]) -> Option<gtk::TreeListRow> {
+    let tree = selection.model().and_downcast::<gtk::TreeListModel>()?;
+    let (top, below) = targets.split_first()?;
+    let mut row = (0..tree.model().n_items())
+        .filter_map(|index| tree.child_row(index))
+        .find(|row| row_target(row).as_ref() == Some(top))?;
+    for target in below {
+        row.set_expanded(true);
+        row = (0..row.children()?.n_items())
+            .filter_map(|index| row.child_row(index))
+            .find(|row| row_target(row).as_ref() == Some(target))?;
+    }
+    Some(row)
+}
+
+/// Select an item, expanding the rows above it, and return whether it exists.
+fn select(selection: &gtk::SingleSelection, indexed: &Indexed, target: &Target) -> bool {
+    let trail = target.trail(|root| indexed.library_of(root));
+    let row = trail.and_then(|trail| reach(selection, &trail));
+    if let Some(row) = &row {
+        selection.set_selected(row.position());
+    }
+    row.is_some()
+}
+
+/// Bring the rows for what files have in their tags up to date and keep the selected one, which
+/// may have to be replaced.
+fn refresh_values(shared: &Shared, selection: &gtk::SingleSelection, indexed: &Indexed) {
+    let chosen = shared.chosen_target();
+    let quiet = shared.quiet.replace(true);
+    indexed.refresh_values(chosen.as_ref());
+    let kept = chosen.is_none_or(|chosen| {
+        selection_target(selection).as_ref() == Some(&chosen) || select(selection, indexed, &chosen)
+    });
+    shared.quiet.set(quiet);
+    if !kept {
+        shared.changed();
+    }
+}
+
 impl Navigation {
     /// Build the pane, with **This PC** listing `places`.
     pub(super) fn new(places: Places) -> Self {
         let top = gio::ListStore::new::<glib::BoxedAnyObject>();
-        let libraries = Rc::new(Libraries::default());
+        let indexed = Rc::new(Indexed::default());
         let this_pc = ThisPc::new(places);
         let tree = gtk::TreeListModel::new(top.clone(), false, false, {
-            let (libraries, this_pc) = (Rc::clone(&libraries), Rc::clone(&this_pc));
+            let (indexed, this_pc) = (Rc::clone(&indexed), Rc::clone(&this_pc));
             move |item| {
                 let node = item
                     .downcast_ref::<glib::BoxedAnyObject>()?
@@ -237,7 +311,7 @@ impl Navigation {
                 if node.target.on_this_pc() {
                     this_pc.children(&node.target)
                 } else {
-                    libraries.children(&node)
+                    indexed.children(&node)
                 }
             }
         });
@@ -255,7 +329,9 @@ impl Navigation {
             .build();
         let factory = row_factory(&shared, &list);
         list.set_factory(Some(&factory));
-        list.update_property(&[gtk::accessible::Property::Label("Libraries and folders")]);
+        list.update_property(&[gtk::accessible::Property::Label(
+            "Libraries, folders and tags",
+        )]);
         install_menu_keys(&shared, &list);
         let scrolled = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -277,14 +353,17 @@ impl Navigation {
         subfolders.set_sensitive(false);
         selection.connect_selected_item_notify({
             let (shared, subfolders) = (Rc::clone(&shared), subfolders.clone());
-            let libraries = Rc::clone(&libraries);
+            let indexed = Rc::clone(&indexed);
             move |selection| {
                 shared.selected(selection, &subfolders);
-                if libraries.outdated() {
+                if indexed.outdated() && !shared.quiet.get() {
                     // The rows must not change while the tree still reports this change.
-                    let (shared, libraries) = (Rc::clone(&shared), Rc::clone(&libraries));
+                    let (shared, indexed) = (Rc::clone(&shared), Rc::clone(&indexed));
+                    let selection = selection.downgrade();
                     glib::idle_add_local_once(move || {
-                        libraries.refresh_values(shared.chosen_target().as_ref());
+                        if let Some(selection) = selection.upgrade() {
+                            refresh_values(&shared, &selection, &indexed);
+                        }
                     });
                 }
             }
@@ -298,9 +377,9 @@ impl Navigation {
             }
         });
         // The first row is selected as it arrives, which is not the user's choice.
-        top.append(&glib::BoxedAnyObject::new(ThisPc::node()));
+        update(&top, &indexed.top(ThisPc::node()), &HashSet::new());
         shared.quiet.set(false);
-        let this_pc_row = tree.child_row(0).expect("the row of This PC");
+        let this_pc_row = reach(&selection, &[Target::ThisPc]).expect("the row of This PC");
         this_pc_row.connect_expanded_notify({
             let this_pc = Rc::clone(&this_pc);
             move |row| {
@@ -314,7 +393,7 @@ impl Navigation {
             subfolders,
             top,
             selection,
-            libraries,
+            indexed,
             #[cfg(test)]
             list,
             #[cfg(test)]
@@ -336,19 +415,20 @@ impl Navigation {
         self.shared.menu.replace(Some(Box::new(menu)));
     }
 
-    /// Find the artists, albums and other values to browse by with `values`, which lists those
-    /// that the files of a scope have in a field, in the order to show them.
-    pub(super) fn set_values(
+    /// Find the artists, albums and other rows to browse by with `choices`, which lists those of a
+    /// level for the files that meet some conditions, in the order to show them. It is also given
+    /// the one to keep although no file may have it any more.
+    pub(super) fn set_choices(
         &self,
-        values: impl Fn(&Scope, Field) -> Vec<Option<String>> + 'static,
+        choices: impl Fn(&[Condition], Level, Option<&Condition>) -> Vec<Choice> + 'static,
     ) {
-        self.libraries.set_values(Box::new(values));
+        self.indexed.set_choices(Box::new(choices));
     }
 
-    /// Show the values that files have by now. The selected one stays even if no file has it
-    /// any more, until another row is selected.
+    /// Show what files have in their tags by now. The selected row stays even if no file has its
+    /// value any more, until another row is selected.
     pub(super) fn refresh_values(&self) {
-        self.libraries.refresh_values(self.target().as_ref());
+        refresh_values(&self.shared, &self.selection, &self.indexed);
     }
 
     /// The name of a chosen folder under **This PC** that has gone away since it was last
@@ -357,60 +437,51 @@ impl Navigation {
         self.shared.gone.take()
     }
 
-    /// Show the libraries with their library folders and trees. `folders` has the tree of each
-    /// of `roots`, in their order.
+    /// Show the libraries with their library folders, and the folders with unavailable files.
     ///
-    /// The current item stays selected where it remains. Otherwise the nearest remaining folder
-    /// above it is selected, then its library, then the first library. Rows that remain stay
-    /// expanded or collapsed. New libraries start with their rows and library folders in view,
-    /// and new folders collapsed. Return whether the selected item changed. Selection changes
-    /// here do not reach [`connect_changed`](Self::connect_changed).
+    /// The current item stays selected where it remains. Otherwise the nearest remaining row
+    /// above it is selected, or else **All files**. Rows that remain stay expanded or collapsed.
+    /// New libraries start with their library folders in view, and new folders collapsed. Return
+    /// whether the selected item changed. Selection changes here do not reach
+    /// [`connect_changed`](Self::connect_changed).
     ///
-    /// **This PC** and the rows under it are left alone, as is a selection the user made there.
-    pub(super) fn show(&self, libraries: &[Library], roots: &[Root], folders: Vec<Folder>) -> bool {
-        // Before the user chooses, the selection is on This PC only for want of a library.
-        let chosen = self.shared.chosen.get();
-        let current = self
-            .target()
-            .filter(|target| chosen || !target.on_this_pc());
+    /// **This PC** and the rows under it are left alone, as is a selection there.
+    pub(super) fn show(&self, shown: Shown) -> bool {
+        let current = self.target();
         let library = self.library();
         self.shared.quiet.set(true);
-        let known = self.libraries.top();
-        self.libraries
-            .set(libraries, roots, folders, current.as_ref());
-        let mut top = self.libraries.top();
-        let new: Vec<_> = libraries
-            .iter()
-            .map(|library| library.id)
-            .filter(|id| !known.iter().any(|row| row.target == Target::Library(*id)))
-            .collect();
-        top.push(ThisPc::node());
-        update(&self.top, &top, &HashSet::new());
-        for library in new {
-            let folders = [Target::Library(library), Target::Folders(library)];
-            if let Some(row) = self.reach(&folders) {
+        let rows = || {
+            let top = self.top.iter::<glib::BoxedAnyObject>().flatten();
+            top.map(|node| node.borrow::<Node>().target.clone())
+        };
+        let known: HashSet<_> = rows().collect();
+        self.indexed.set(shown, current.as_ref());
+        update(
+            &self.top,
+            &self.indexed.top(ThisPc::node()),
+            &HashSet::new(),
+        );
+        for target in rows().filter(|target| !known.contains(target)) {
+            if matches!(target, Target::Library(_))
+                && let Some(row) = reach(&self.selection, &[target])
+            {
                 row.set_expanded(true);
             }
         }
-        let kept = current.as_ref().is_some_and(|current| {
-            self.target().as_ref() == Some(current)
-                || self.select(current)
-                || matches!(current, Target::Folder { root, path }
-                if path.ancestors().skip(1).any(|path| {
-                    self.select(&Target::Folder {
-                        root: *root,
-                        path: path.into(),
-                    })
-                }))
-        });
-        if !kept && !library.is_some_and(|library| self.select(&Target::Library(library))) {
-            self.selection.set_selected(0);
+        if self.target() != current {
+            // The library of a library folder that was removed is the one it was selected in.
+            let library_of = |root| self.indexed.library_of(root).or(library);
+            let trail = current.as_ref().and_then(|item| item.trail(library_of));
+            let mut above = trail.into_iter().flatten().rev();
+            if !above.any(|target| self.select(&target)) {
+                self.selection.set_selected(0);
+            }
         }
         self.shared.quiet.set(false);
         self.target() != current
     }
 
-    /// The selected item. Nothing is selected until the libraries are shown.
+    /// The selected item.
     pub(super) fn target(&self) -> Option<Target> {
         Some(self.selected_node()?.borrow::<Node>().target.clone())
     }
@@ -430,16 +501,21 @@ impl Navigation {
     /// The files the selected item shows.
     pub(super) fn scope(&self) -> Option<Scope> {
         Some(match self.target()? {
-            Target::Library(library) | Target::Folders(library) => Scope::Library(library),
-            Target::Values {
-                library,
-                by,
-                values,
-            } => by.scope(library, &values),
+            Target::All => Scope::All,
+            Target::Library(library) => Scope::Library(library),
+            Target::Unavailable => Scope::Unavailable,
+            Target::Tagged { within, .. } => Scope::Tagged(within),
             Target::Folder { root, path } => Scope::Folder {
                 root,
                 path,
                 subfolders: self.subfolders.is_active(),
+                unavailable: false,
+            },
+            Target::UnavailableIn { root, path } => Scope::Folder {
+                root,
+                path,
+                subfolders: self.subfolders.is_active(),
+                unavailable: true,
             },
             // Folders under This PC are not in the index.
             Target::ThisPc | Target::Place(_) => return None,
@@ -450,57 +526,10 @@ impl Navigation {
         selected_node(&self.selection)
     }
 
-    fn tree(&self) -> gtk::TreeListModel {
-        self.selection
-            .model()
-            .and_downcast()
-            .expect("the selection wraps the tree")
-    }
-
-    /// Select a library or a folder in one, expanding the rows above it, and return whether it
-    /// exists.
+    /// Select an item for indexed files, expanding the rows above it, and return whether it
+    /// exists. Rows for tags exist once the row above them has been expanded for a moment.
     pub(super) fn select(&self, target: &Target) -> bool {
-        let rows = match target {
-            Target::Library(_) => vec![target.clone()],
-            Target::Folder { root, path } => {
-                let Some(library) = self.libraries.library_of(*root) else {
-                    return false;
-                };
-                let mut rows: Vec<_> = path
-                    .ancestors()
-                    .map(|path| Target::Folder {
-                        root: *root,
-                        path: path.into(),
-                    })
-                    .collect();
-                rows.extend([Target::Folders(library), Target::Library(library)]);
-                rows.reverse();
-                rows
-            }
-            _ => return false,
-        };
-        let row = self.reach(&rows);
-        if let Some(row) = &row {
-            self.selection.set_selected(row.position());
-        }
-        row.is_some()
-    }
-
-    /// The row for the last of `targets`, each in a row below the one before, expanding the rows
-    /// above it.
-    fn reach(&self, targets: &[Target]) -> Option<gtk::TreeListRow> {
-        let tree = self.tree();
-        let (top, below) = targets.split_first()?;
-        let mut row = (0..self.top.n_items())
-            .filter_map(|index| tree.child_row(index))
-            .find(|row| row_target(row).as_ref() == Some(top))?;
-        for target in below {
-            row.set_expanded(true);
-            row = (0..row.children()?.n_items())
-                .filter_map(|index| row.child_row(index))
-                .find(|row| row_target(row).as_ref() == Some(target))?;
-        }
-        Some(row)
+        select(&self.selection, &self.indexed, target)
     }
 }
 
@@ -517,11 +546,6 @@ impl Navigation {
             Some((row.depth(), node.borrow::<Node>().name.clone()))
         });
         rows.collect()
-    }
-
-    /// Expand or collapse a top-level row, as its expander does.
-    pub(super) fn set_expanded(&self, index: u32, expanded: bool) {
-        self.tree().child_row(index).unwrap().set_expanded(expanded);
     }
 
     /// The last row in view at `depth` with `name`, which is the one under **This PC** where a

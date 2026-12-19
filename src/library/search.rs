@@ -106,7 +106,7 @@ fn searched(entry: &Entry, root: &Path, custom: &Custom) -> Box<str> {
 }
 
 /// Add `text` to `folded` without the differences a search ignores.
-fn fold(text: &str, folded: &mut String) {
+pub(super) fn fold(text: &str, folded: &mut String) {
     if text.is_ascii() {
         folded.extend(text.chars().map(|letter| letter.to_ascii_lowercase()));
         return;

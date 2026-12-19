@@ -77,14 +77,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for(|| library.summary.text() == "Lib · 1 file");
     wait_for(|| library.state.borrow().pending.is_empty());
-    assert_eq!(
-        library.navigation.below(&["My Library", "Folders"]),
-        ["Lib"]
-    );
+    assert_eq!(library.navigation.below(&["My Library"]), ["Lib"]);
     assert_eq!(
         pc_rows(&library),
         rows(&[(0, "This PC")]),
-        "This PC is the last row and starts collapsed"
+        "This PC starts collapsed"
     );
 
     tree(&library, dir.path());
@@ -117,7 +114,7 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
     let (window, library) = build(app, paths, None);
     window.present();
     assert_eq!(library.summary.text(), "Opening the library…");
-    wait_for(|| library.summary.text() == CHOOSE);
+    wait_for(|| library.summary.text() == "The library could not be opened");
     assert_eq!(library.issues.count(), 1);
     library.issues.widget.emit_clicked();
     let (opened, list, _) = issues::opened();
@@ -145,10 +142,12 @@ fn rows(names: &[(u32, &str)]) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// The row of This PC and those after it.
+/// The row of This PC and those below it.
 fn pc_rows(library: &Library) -> Vec<(u32, String)> {
     let rows = library.navigation.rows().into_iter();
-    rows.skip_while(|(_, name)| name != "This PC").collect()
+    rows.skip_while(|(_, name)| name != "This PC")
+        .take_while(|(depth, name)| *depth > 0 || name == "This PC")
+        .collect()
 }
 
 fn has_row(library: &Library, depth: u32, name: &str) -> bool {
@@ -436,7 +435,7 @@ fn add_and_show(library: &Library) {
     wait_for(|| library.summary.text() == "Other · 1 file");
     wait_for(|| settled(library, 2, 0));
     assert!(navigation.subfolders.is_active(), "the library's setting");
-    let folders = navigation.below(&["My Library", "Folders"]);
+    let folders = navigation.below(&["My Library"]);
     assert_eq!(folders, ["Lib", "Other"]);
     assert!(navigation.is_expanded(1, "Home"), "This PC stays as it was");
 
