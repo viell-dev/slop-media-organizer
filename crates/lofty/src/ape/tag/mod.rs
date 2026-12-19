@@ -8,6 +8,7 @@ use crate::ape::tag::error::ApeTagEncodingError;
 use crate::ape::tag::item::{ApeItem, ApeItemRef};
 use crate::config::{WriteOptions, global_options};
 use crate::error::{FileEncodingError, TagEncodingError};
+use crate::file::FileType;
 use crate::id3::v2::util::pairs::{NUMBER_PAIR_KEYS, format_number_pair, set_number};
 use crate::tag::item::ItemValueRef;
 use crate::tag::items::Timestamp;
@@ -268,6 +269,27 @@ impl ApeTag {
 	/// ```
 	pub fn remove(&mut self, key: &str) {
 		self.items.retain(|i| !i.key().eq_ignore_ascii_case(key));
+	}
+
+	/// Save the tag to a file whose format is known
+	///
+	/// [`TagExt::save_to`] refuses a file that the probe doesn't recognize, such as MPEG audio after
+	/// long padding. The caller has to make sure that the format supports the tag.
+	///
+	/// # Errors
+	///
+	/// See [`TagExt::save_to`]
+	pub fn save_to_format<F>(
+		&self,
+		file: &mut F,
+		format: FileType,
+		write_options: WriteOptions,
+	) -> std::result::Result<(), FileEncodingError>
+	where
+		F: FileLike,
+	{
+		<Self as TagWriteExt>::save_to(self, VerifiedFile::of_format(file, format), write_options)
+			.map_err(|e| e.with_format(format))
 	}
 
 	fn insert_item(&mut self, item: TagItem) {

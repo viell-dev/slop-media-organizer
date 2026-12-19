@@ -1,8 +1,11 @@
 pub(super) mod error;
 
 use crate::config::{ParseOptions, WriteOptions, global_options};
-use crate::error::{FileEncodingError, FileParseError, TagEncodingError, TooMuchDataError};
+use crate::error::{
+	FileEncodingError, FileParseError, TagEncodingError, TagParseError, TooMuchDataError,
+};
 use crate::iff::aiff::error::AiffParseError;
+use crate::iff::aiff::read::parse_comments;
 use crate::iff::aiff::tag::error::AiffTextChunksEncodingError;
 use crate::iff::chunk::{Chunks32, IFF_CHUNK_HEADER_SIZE};
 use crate::io::{Length, Truncate, VerifiedFile};
@@ -525,14 +528,35 @@ where
 	F: FileLike,
 {
 	let mut text_chunks = Vec::new();
+	let mut found = Vec::new();
 	let mut comm_end_pos = None;
 
 	let mut chunks = Chunks32::<_, BigEndian>::new(file, file_len);
-	while let Some(chunk) = chunks.next(parse_options.parsing_mode)? {
+	while let Some(mut chunk) = chunks.next(parse_options.parsing_mode)? {
 		match &chunk.fourcc {
 			b"NAME" | b"AUTH" | b"(c) " | b"ANNO" | b"COMT" => {
+				// The reader only takes the first one of each, except for annotations
+				if chunk.fourcc != *b"ANNO" && found.contains(&chunk.fourcc) {
+					return Err(AiffParseError::message(
+						"the file has several text chunks of the same kind",
+					));
+				}
+				found.push(chunk.fourcc);
+
 				// Need to add FIRST_CHUNK_LEN since we started the chunk reader at that offset
 				let start = chunk.start() + FIRST_CHUNK_LEN;
+
+				// The reader takes as many comments as the chunk says it has
+				if chunk.fourcc == *b"COMT" && chunk.size() >= 2 {
+					parse_comments(&mut chunk, &mut Vec::new(), parse_options)
+						.map_err(TagParseError::from)?;
+					// Padding of the last comment
+					if chunk.remaining_size() > 1 {
+						return Err(AiffParseError::message(
+							"the `COMT` chunk has more than its comments",
+						));
+					}
+				}
 
 				// Can't trust the written chunk size, since some encoders don't handle padding
 				// correctly, see Chunks::skip(). Since skip detects invalid padding, we just let it

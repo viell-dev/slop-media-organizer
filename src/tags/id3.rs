@@ -3,7 +3,7 @@
 //! Lofty encodes a tag from the frames it could parse, which loses or changes the rest.
 //! This writer keeps every frame outside the edit as its original bytes.
 
-use super::{Error, Result};
+use super::{Error, Result, TagKind};
 use lofty::file::FileType;
 use std::{
     collections::BTreeMap,
@@ -231,6 +231,16 @@ impl Frame {
 }
 
 impl Tag {
+    /// A tag that is not in the file yet.
+    fn new(v4: bool) -> Self {
+        Self {
+            v4,
+            flags: 0,
+            frames: Vec::new(),
+            len: 0,
+        }
+    }
+
     /// Read the tag at an offset. The edit writes over all of it, so every byte must be
     /// accounted for. A wrong size would otherwise take audio with it.
     fn read(file: &mut File, start: u64) -> Result<Option<Self>> {
@@ -405,25 +415,23 @@ fn shift(file: &File, start: u64, distance: u64) -> io::Result<()> {
     Ok(())
 }
 
-/// Replace frames in the file's `ID3v2.3` or `ID3v2.4` tags. Returns `false` without
-/// writing when an MPEG file does not start with a tag.
+/// Replace frames in the file's `ID3v2.3` or `ID3v2.4` tags. An MPEG file that does not start with
+/// a tag gets a new one of this kind.
 ///
 /// Some files have several tags in a row and readers differ in which one they use. The
 /// edit leaves all of them and puts its frames in the first.
-pub(super) fn save(path: &Path, format: FileType, edits: &Edits) -> Result<bool> {
+pub(super) fn save(path: &Path, format: FileType, edits: &Edits, kind: TagKind) -> Result<()> {
     let mut file = File::options().read(true).write(true).open(path)?;
     if matches!(format, FileType::Wav | FileType::Aiff) {
-        save_chunk(&mut file, format, edits)?;
-        return Ok(true);
+        return save_chunk(&mut file, format, edits);
     }
     let mut junk = Vec::new();
     (&mut file).take(MAX_JUNK + 4).read_to_end(&mut junk)?;
     let is_header = |bytes: &[u8]| matches!(bytes, [b'I', b'D', b'3', 2..=4]);
-    let Some(start) = junk.windows(4).position(is_header) else {
-        return Ok(false);
-    };
+    let found = junk.windows(4).position(is_header);
+    let start = found.unwrap_or(0);
     // Lofty, too, would take this for the file's tag and split the audio around it.
-    if junk.first_chunk().copied().is_some_and(is_audio) {
+    if found.is_some() && junk.first_chunk().copied().is_some_and(is_audio) {
         return Err(Error::Id3Layout);
     }
     let mut end = start;
@@ -434,13 +442,16 @@ pub(super) fn save(path: &Path, format: FileType, edits: &Edits) -> Result<bool>
         end += tag.len;
         tags.push(tag);
     }
+    if tags.is_empty() {
+        tags.push(Tag::new(kind == TagKind::Id3v24));
+    }
     let bytes = encode(&mut tags, edits, language)?;
     let growth = bytes.len() - (end - start);
     if growth != 0 {
         shift(&file, end as u64, growth as u64)?;
     }
     file.write_all_at(&bytes, start as u64)?;
-    Ok(true)
+    Ok(())
 }
 
 fn encode(tags: &mut [Tag], edits: &Edits, language: Option<[u8; 3]>) -> Result<Vec<u8>> {

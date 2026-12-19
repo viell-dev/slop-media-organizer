@@ -151,6 +151,14 @@ impl ApeTagParseError {
 	}
 }
 
+impl ApeTagParseError {
+	pub(super) fn message(message: &'static str) -> Self {
+		Self {
+			source: message.into(),
+		}
+	}
+}
+
 impl From<ApeTagParseError> for TagParseError {
 	fn from(input: ApeTagParseError) -> Self {
 		TagParseError::new(TagType::Ape, input.source)

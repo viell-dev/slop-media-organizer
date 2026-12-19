@@ -5,7 +5,7 @@ use super::{
         ComposerSort, Date, DiscNumber, DiscTotal, Genre, Title, TitleSort, TrackNumber,
         TrackTotal,
     },
-    Fields, Metadata, Native, open,
+    Fields, Metadata, Native, Opened, open,
 };
 use lofty::{
     ape::ApeItem,
@@ -20,6 +20,7 @@ use std::{
 };
 
 mod fields;
+mod others;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -54,7 +55,9 @@ fn freeform() -> AtomIdent<'static> {
 }
 
 pub(super) fn seed(path: &Path) -> Result<()> {
-    let mut tag = open(path, true)?.tag;
+    let Opened {
+        mut tag, format, ..
+    } = open(path, true)?;
     match &mut tag {
         Native::Id3(t) => {
             t.insert_user_text("EXTRA".into(), "keep".into());
@@ -70,12 +73,13 @@ pub(super) fn seed(path: &Path) -> Result<()> {
         Native::Mp4(t) => t.insert(Atom::new(freeform(), AtomData::UTF8("keep".into()))),
         Native::Riff(t) => t.insert("IXYZ".into(), "keep".into()),
         Native::Aiff(t) => t.copyright = Some("keep".into()),
+        Native::Id3v1(_) => unreachable!("never the selected tag"),
     }
     tag.apply(
         &Fields::from([(Artist, vec!["Original".into()])]),
         &Custom::default(),
     )?;
-    Ok(tag.save(path)?)
+    Ok(tag.save(path, format)?)
 }
 
 pub(super) fn assert_extra(tag: &Native) {
@@ -91,6 +95,7 @@ pub(super) fn assert_extra(tag: &Native) {
             }),
         Native::Riff(t) => t.get("IXYZ"),
         Native::Aiff(t) => t.copyright(),
+        Native::Id3v1(_) => None,
     };
     assert_eq!(value, Some("keep"));
 }
@@ -250,7 +255,7 @@ fn existing_v23() -> Result<()> {
         (Date, vec!["2024-06-05".into()]),
     ]);
     let initial = read(&path)?;
-    super::save::Change::new(&initial, edits.clone())
+    super::save::Change::new(&initial, edits.clone(), crate::tags::Writing::default())
         .save(&path)
         .unwrap();
     assert_eq!(&fs::read(&path)?[..4], b"ID3\x03");
@@ -491,7 +496,8 @@ fn legacy_riff_info() -> Result<()> {
     )?;
     let before = read(&path)?;
     assert_eq!(before.fields[&Artist], ["未知的演出者"]);
-    let change = super::save::Change::new(&before, edit(Title, "Été"));
+    let change =
+        super::save::Change::new(&before, edit(Title, "Été"), crate::tags::Writing::default());
     let after = change.save(&path)?;
     assert_eq!(after.fields[&Title], ["Été"]);
     assert!(contains(&fs::read(path)?, artist));
@@ -540,7 +546,11 @@ fn damaged_secondary_ape() -> Result<()> {
     fs::write(&path, bytes)?;
     let before = read(&path)?;
     assert_eq!(before.fields[&Title], ["Old"]);
-    let change = super::save::Change::new(&before, edit(Title, "Changed"));
+    let change = super::save::Change::new(
+        &before,
+        edit(Title, "Changed"),
+        crate::tags::Writing::default(),
+    );
     assert_eq!(change.save(&path)?.fields[&Title], ["Changed"]);
     assert!(fs::read(&path)?.ends_with(&ape));
     let probe = std::process::Command::new("ffprobe")
@@ -595,7 +605,11 @@ fn native_frames_survive_edit() -> Result<()> {
             unreachable!()
         };
         assert!(!(&tag).into_iter().any(|f| f.id_str() == "APIC"));
-        let change = super::save::Change::new(&metadata, edit(Title, "Changed"));
+        let change = super::save::Change::new(
+            &metadata,
+            edit(Title, "Changed"),
+            crate::tags::Writing::default(),
+        );
         assert!(!change.rewrites_id3());
         change.save(&path)?;
         let after = fs::read(&path)?;
@@ -631,7 +645,11 @@ fn v23_sort_frames() -> Result<()> {
         assert_eq!(metadata.tag, super::TagKind::Id3v23);
         assert_eq!(metadata.fields[&Date], ["2004"]);
         assert!(metadata.supports(ArtistSort));
-        let change = super::save::Change::new(&metadata, edit(Title, "Changed"));
+        let change = super::save::Change::new(
+            &metadata,
+            edit(Title, "Changed"),
+            crate::tags::Writing::default(),
+        );
         assert!(!change.rewrites_id3());
         assert_eq!(change.save(&path)?.fields[&Title], ["Changed"]);
         let after = fs::read(&path)?;
@@ -651,7 +669,11 @@ fn embedded_v24_preserves_frame_flags_and_following_chunk() -> Result<()> {
         append_chunk(&path, *b"id3 ", &tag(4, 0, &artist))?;
         append_chunk(&path, *b"JUNK", b"After")?;
         let before = fs::read(&path)?;
-        let change = super::save::Change::new(&read(&path)?, edit(Title, "New title"));
+        let change = super::save::Change::new(
+            &read(&path)?,
+            edit(Title, "New title"),
+            crate::tags::Writing::default(),
+        );
         assert!(!change.rewrites_id3());
         assert_eq!(change.save(&path)?.fields[&Artist], ["Foo"]);
         let after = fs::read(&path)?;
@@ -720,7 +742,12 @@ fn edit_covers_consecutive_tags() -> Result<()> {
     assert_eq!(initial.format, lofty::file::FileType::Mpeg);
     assert!(initial.properties.sample_rate().is_some());
     assert_eq!(initial.fields[&Title], ["Two"]);
-    super::save::Change::new(&initial, edit(Title, "New")).save(&path)?;
+    super::save::Change::new(
+        &initial,
+        edit(Title, "New"),
+        crate::tags::Writing::default(),
+    )
+    .save(&path)?;
     let after = fs::read(&path)?;
     assert_eq!(read(&path)?.fields[&Title], ["New"]);
     assert!(contains(&after, &keep[1]) && contains(&after, &second[1]));
@@ -942,7 +969,12 @@ fn empty_vorbis_items_do_not_block_edits() -> Result<()> {
     tag.save_to_path(&path, WriteOptions::new())?;
     let metadata = read(&path)?;
     assert_eq!(metadata.fields, edit(TrackTotal, "12"));
-    super::save::Change::new(&metadata, edit(Title, "New")).save(&path)?;
+    super::save::Change::new(
+        &metadata,
+        edit(Title, "New"),
+        crate::tags::Writing::default(),
+    )
+    .save(&path)?;
     assert_eq!(read(&path)?.fields[&Title], ["New"]);
     Ok(())
 }
@@ -1192,7 +1224,11 @@ fn repair_unwritable_artist() -> Result<()> {
     seed_frames(&path, 3, &[frame(*b"TPE1", 0, b"\0A\0B")])?;
     let data = read(&path)?;
     assert_eq!(data.fields[&Artist], ["A", "B"]);
-    let change = super::save::Change::new(&data, Fields::from([(Artist, vec!["C".into()])]));
+    let change = super::save::Change::new(
+        &data,
+        Fields::from([(Artist, vec!["C".into()])]),
+        crate::tags::Writing::default(),
+    );
     change.save(&path)?;
     assert_eq!(read(&path)?.fields[&Artist], ["C"]);
     Ok(())

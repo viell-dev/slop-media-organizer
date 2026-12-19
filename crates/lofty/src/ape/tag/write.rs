@@ -2,8 +2,8 @@ use super::ApeTagRef;
 use super::item::ApeItemRef;
 use crate::ape::ApeTag;
 use crate::ape::constants::APE_PREAMBLE;
-use crate::ape::tag::error::ApeTagEncodingError;
-use crate::ape::tag::header::{CONTAINS_FOOTER, CONTAINS_HEADER, IS_HEADER};
+use crate::ape::tag::error::{ApeTagEncodingError, ApeTagParseError};
+use crate::ape::tag::header::{CONTAINS_FOOTER, CONTAINS_HEADER, IS_HEADER, READ_ONLY};
 use crate::ape::tag::read;
 use crate::config::WriteOptions;
 use crate::error::{
@@ -15,7 +15,7 @@ use crate::io::VerifiedFile;
 use crate::tag::item::ItemValueRef;
 use crate::util::io::FileLike;
 
-use std::io::{Cursor, Seek, SeekFrom, Write};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 
 use byteorder::{LittleEndian, WriteBytesExt};
@@ -53,7 +53,6 @@ where
 
 struct ApeTags {
 	read_only: Option<ApeTag>,
-	header: Option<Range<usize>>,
 	footer: Option<Range<usize>>,
 	write_position: u64,
 }
@@ -74,29 +73,11 @@ where
 	// We have to check the APE tag for any read only items first
 	let mut read_only = None;
 
-	// An APE tag in the beginning of a file is against the spec
-	// If one is found, it'll be removed and rewritten at the bottom, where it should be
-	let mut header_tag_location = None;
-
-	let start = file.stream_position()? as usize;
-	match read::read_ape_tag(file, false, write_options.parse_options)
-		.map_err(TagParseError::from)?
-	{
-		(Some(mut existing_tag), Some(header)) => {
-			if write_options.respect_read_only {
-				// Only keep metadata around that's marked read only
-				existing_tag.items.retain(|i| i.read_only);
-
-				if !existing_tag.items.is_empty() {
-					read_only = Some(existing_tag)
-				}
-			}
-
-			header_tag_location = Some(start..start + header.size as usize);
-		},
-		_ => {
-			file.seek(SeekFrom::Current(-8))?;
-		},
+	// An APE tag in the beginning of a file is against the spec. It would go on saying what it says
+	// now, beside the new one at the end.
+	if &ape_preamble == APE_PREAMBLE {
+		let error = ApeTagParseError::message("the tag is at the start of the file");
+		return Err(TagParseError::from(error).into());
 	}
 
 	// Skip over ID3v1 and Lyrics3 tags
@@ -121,13 +102,7 @@ where
 			existing_tag.items.retain(|i| i.read_only);
 
 			if !existing_tag.items.is_empty() {
-				read_only = match read_only {
-					Some(mut read_only) => {
-						read_only.items.extend(existing_tag.items);
-						Some(read_only)
-					},
-					None => Some(existing_tag),
-				}
+				read_only = Some(existing_tag);
 			}
 		}
 
@@ -137,15 +112,77 @@ where
 			return Err(SizeMismatchError.into());
 		};
 
+		// Everything in this range is replaced, so it has to be the tag that was read
+		file.seek(SeekFrom::Start(start as u64))?;
+		let mut existing_tag = Vec::new();
+		file.take(u64::from(size)).read_to_end(&mut existing_tag)?;
+		verify_tag(&existing_tag).map_err(TagParseError::from)?;
+
 		footer_tag_location = Some(start..start + size as usize);
 	}
 
 	Ok(ApeTags {
 		read_only,
-		header: header_tag_location,
 		footer: footer_tag_location,
 		write_position: ape_position,
 	})
+}
+
+/// Check that a tag is what its footer says: a header if it has one, and the items up to the footer
+///
+/// The reader goes by the footer alone. It leaves out items that aren't counted and later ones with
+/// the same key, and takes audio for a header that isn't there.
+fn verify_tag(tag: &[u8]) -> Result<(), ApeTagParseError> {
+	fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
+		let bytes = bytes.get(at..at + 4)?;
+		Some(u32::from_le_bytes(bytes.try_into().ok()?))
+	}
+
+	/// The key of the first item, and what follows the item
+	fn split_item(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+		let size = u32_at(bytes, 0)? as usize;
+		let rest = bytes.get(8..)?;
+		let key_len = rest.iter().position(|byte| *byte == 0)?;
+		let (key, value) = rest.split_at(key_len);
+		Some((key, value.get(1..)?.get(size..)?))
+	}
+
+	const VERSION: usize = 8;
+	const ITEM_COUNT: usize = 16;
+	const FLAGS: usize = 20;
+
+	let damaged = || ApeTagParseError::message("the tag is damaged, writing it would lose data");
+
+	let (mut items, footer) = tag.split_last_chunk::<32>().ok_or_else(damaged)?;
+	let flags = u32_at(footer, FLAGS).ok_or_else(damaged)?;
+	if u32_at(footer, VERSION) == Some(2000) && flags & CONTAINS_HEADER != 0 {
+		let (header, rest) = items.split_first_chunk::<32>().ok_or_else(damaged)?;
+		if header[..FLAGS] != footer[..FLAGS] {
+			return Err(damaged());
+		}
+		items = rest;
+	}
+
+	let mut keys = Vec::new();
+	for _ in 0..u32_at(footer, ITEM_COUNT).ok_or_else(damaged)? {
+		let (key, rest) = split_item(items).ok_or_else(damaged)?;
+		keys.push(key.to_ascii_lowercase());
+		items = rest;
+	}
+	if !items.is_empty() {
+		return Err(damaged());
+	}
+
+	let item_count = keys.len();
+	keys.sort_unstable();
+	keys.dedup();
+	if keys.len() != item_count {
+		return Err(ApeTagParseError::message(
+			"the tag has several items with the same key",
+		));
+	}
+
+	Ok(())
 }
 
 fn write_tag<F>(ape_tags: ApeTags, new_tag: Vec<u8>, file: &mut F) -> Result<(), FileEncodingError>
@@ -165,11 +202,6 @@ where
 			ape_tags.write_position as usize..ape_tags.write_position as usize,
 			new_tag,
 		);
-	}
-
-	// Now, if there was a tag at the beginning, remove it
-	if let Some(range) = ape_tags.header {
-		file_bytes.drain(range);
 	}
 
 	file.rewind()?;
@@ -260,7 +292,7 @@ where
 
 	if tag.read_only {
 		// Bit 0 set: tag is read only
-		footer_flags |= 1
+		footer_flags |= READ_ONLY
 	}
 
 	footer.write_u32::<LittleEndian>(footer_flags)?;
@@ -281,7 +313,7 @@ where
 
 	if tag.read_only {
 		// Bit 0 set: tag is read only
-		header_flags |= 1
+		header_flags |= READ_ONLY
 	}
 
 	footer.write_u32::<LittleEndian>(header_flags)?;

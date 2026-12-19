@@ -198,6 +198,8 @@ fn metadata(fields: Fields) -> Metadata {
 
 fn tagged(tag: TagKind, fields: Fields) -> Metadata {
     Metadata {
+        untagged: false,
+        others: std::collections::BTreeMap::new(),
         format: FileType::Flac,
         properties: FileProperties::new(
             Duration::from_millis(3_725_400),

@@ -12,8 +12,8 @@ use lofty::{
 
 use super::{Native, Result, append_chunk, assert_extra, fixture, payload, read, seed};
 use crate::tags::{
-    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, TagKind, open,
-    save::Change,
+    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, Opened, TagKind,
+    open, save::Change,
 };
 
 const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
@@ -139,6 +139,7 @@ fn native_key(tag: TagKind, field: Field, keys: [&'static str; 4]) -> Option<&'s
             Field::Copyright => "(c) ",
             _ => "",
         },
+        TagKind::Id3v1 => "",
     };
     (!key.is_empty()).then_some(key)
 }
@@ -292,6 +293,7 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
                 assert!(refused.describe(&custom).contains("My Rating"));
                 continue;
             }
+            TagKind::Id3v1 => unreachable!("never the selected tag"),
         };
         let key = custom.keys(RATING, key).next().unwrap();
         assert!(before.supports(RATING), "{ext}");
@@ -345,13 +347,15 @@ fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
     let custom = rating();
     // Vorbis field names and APE keys differ from the definition only in case.
     let (_dir, flac) = fixture("flac")?;
-    let mut tag = open(&flac, true)?.tag;
+    let Opened {
+        mut tag, format, ..
+    } = open(&flac, true)?;
     let super::Native::Vorbis(comments) = &mut tag else {
         unreachable!()
     };
     comments.push("my rating".into(), "One".into());
     comments.push("My Rating".into(), "Two".into());
-    tag.save(&flac)?;
+    tag.save(&flac, format)?;
     let data = crate::tags::read(&flac, &custom)?;
     assert_eq!(data.fields[&RATING], ["One", "Two"]);
     // An edit replaces every spelling.
@@ -365,7 +369,9 @@ fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
     assert_eq!(data.items.get("MY RATING"), ["Three"]);
 
     let (_dir, wv) = fixture("wv")?;
-    let mut tag = open(&wv, true)?.tag;
+    let Opened {
+        mut tag, format, ..
+    } = open(&wv, true)?;
     let super::Native::Ape(items) = &mut tag else {
         unreachable!()
     };
@@ -373,7 +379,7 @@ fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
         "MY RATING".into(),
         lofty::tag::ItemValue::Text("Six".into()),
     )?);
-    tag.save(&wv)?;
+    tag.save(&wv, format)?;
     assert_eq!(crate::tags::read(&wv, &custom)?.fields[&RATING], ["Six"]);
 
     // A definition without a key for the format leaves its files alone.
@@ -450,7 +456,12 @@ fn mp3_custom_tags_keep_frames_the_editor_does_not_know() -> Result<()> {
 fn save(path: &Path, field: Field, values: &[&str]) -> std::result::Result<Metadata, Error> {
     let data = crate::tags::read(path, &rating())?;
     let values = values.iter().map(|&value| value.to_owned()).collect();
-    Change::new(&data, Fields::from([(field, values)])).save(path)
+    Change::new(
+        &data,
+        Fields::from([(field, values)]),
+        crate::tags::Writing::default(),
+    )
+    .save(path)
 }
 
 /// An edit and a clear of the field are both refused and leave every byte of the file.
@@ -470,7 +481,9 @@ fn assert_refused(path: &Path, field: Field) -> Result<()> {
 #[test]
 fn text_does_not_replace_ape_data() -> Result<()> {
     let (_dir, path) = fixture("wv")?;
-    let mut tag = open(&path, true)?.tag;
+    let Opened {
+        mut tag, format, ..
+    } = open(&path, true)?;
     let Native::Ape(items) = &mut tag else {
         unreachable!()
     };
@@ -478,7 +491,7 @@ fn text_does_not_replace_ape_data() -> Result<()> {
         "My Rating".into(),
         ItemValue::Binary(b"SECRET".to_vec()),
     )?);
-    tag.save(&path)?;
+    tag.save(&path, format)?;
     assert!(
         !crate::tags::read(&path, &rating())?
             .fields
@@ -540,13 +553,15 @@ fn text_does_not_replace_mp4_data() -> Result<()> {
         ),
     ] {
         let (_dir, path) = fixture("m4a")?;
-        let mut tag = open(&path, true)?.tag;
+        let Opened {
+            mut tag, format, ..
+        } = open(&path, true)?;
         let Native::Mp4(atoms) = &mut tag else {
             unreachable!()
         };
         let stored = Atom::from_collection(atom(key), data).unwrap();
         atoms.insert(stored.clone());
-        tag.save(&path)?;
+        tag.save(&path, format)?;
         let before = crate::tags::read(&path, &rating())?;
         assert_eq!(
             before.fields.get(&field).map_or(&[][..], Vec::as_slice),
@@ -646,14 +661,16 @@ fn riff_info_keys_in_several_spellings_refuse_an_edit() -> Result<()> {
 
 /// Give a FLAC file these comments, as another program stored them.
 fn seed_comments(path: &Path, comments: &[(&str, &str)]) -> Result<()> {
-    let mut tag = open(path, true)?.tag;
+    let Opened {
+        mut tag, format, ..
+    } = open(path, true)?;
     let Native::Vorbis(stored) = &mut tag else {
         unreachable!()
     };
     for (key, value) in comments {
         stored.push((*key).into(), (*value).into());
     }
-    tag.save(path)?;
+    tag.save(path, format)?;
     Ok(())
 }
 
@@ -794,13 +811,15 @@ fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
     }
 
     let (_dir, path) = fixture("wv")?;
-    let mut tag = open(&path, true)?.tag;
+    let Opened {
+        mut tag, format, ..
+    } = open(&path, true)?;
     let Native::Ape(items) = &mut tag else {
         unreachable!()
     };
     let year = ItemValue::Text("2004".into());
     items.insert(ApeItem::new("ReleaseYear".into(), year)?);
-    tag.save(&path)?;
+    tag.save(&path, format)?;
     assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004"]);
     let saved = save(&path, Field::ReleaseDate, &["2005"])?;
     assert_eq!(saved.items.get("Releasedate"), ["2005"]);
@@ -823,12 +842,14 @@ fn m4a_sort_orders_without_a_type_are_text() -> Result<()> {
     ] {
         let seeded = |data| -> Result<_> {
             let (dir, path) = fixture("m4a")?;
-            let mut tag = open(&path, true)?.tag;
+            let Opened {
+                mut tag, format, ..
+            } = open(&path, true)?;
             let Native::Mp4(atoms) = &mut tag else {
                 unreachable!()
             };
             atoms.insert(Atom::new(AtomIdent::Fourcc(id), data));
-            tag.save(&path)?;
+            tag.save(&path, format)?;
             Ok((dir, path))
         };
         let (_dir, path) = seeded(untyped("Kanno Yōko".as_bytes()))?;
@@ -863,7 +884,12 @@ fn save_with(
     custom: &Custom,
 ) -> std::result::Result<Metadata, Error> {
     let data = crate::tags::read(path, custom)?;
-    Change::new(&data, Fields::from([(field, texts(values))])).save(path)
+    Change::new(
+        &data,
+        Fields::from([(field, texts(values))]),
+        crate::tags::Writing::default(),
+    )
+    .save(path)
 }
 
 #[test]
@@ -1229,7 +1255,11 @@ fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
         let change = {
             let data = crate::tags::read(&path, custom)?;
             assert!(!tags::conflict(data.tag, &data.items, field, custom));
-            Change::new(&data, Fields::from([(field, texts(&[value]))]))
+            Change::new(
+                &data,
+                Fields::from([(field, texts(&[value]))]),
+                crate::tags::Writing::default(),
+            )
         };
         let data = change.save(&path)?;
         for (key, value) in expected {
@@ -1239,7 +1269,11 @@ fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
         // The save also covers what the fields of the other half held.
         seed_comments(&path, seed)?;
         let data = crate::tags::read(&path, custom)?;
-        let change = Change::new(&data, Fields::from([(field, texts(&[value]))]));
+        let change = Change::new(
+            &data,
+            Fields::from([(field, texts(&[value]))]),
+            crate::tags::Writing::default(),
+        );
         seed_comments(&path, &[(seed[seed.len() - 1].0, "7")])?;
         assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
     }

@@ -24,12 +24,21 @@ Local changes to Lofty include the following.
   encoder clears flags for transformations it does not apply to plain data. The editor separately
   preserves unedited frames directly in MP3, WAV and AIFF because parsed tags can omit duplicate
   or unreadable frames.
+- `Id3v2Tag::set_original_version` marks a new tag as ID3v2.3, as if it had been read from such a
+  file. The editor's own ID3 writer then writes it in that version.
 - Native RIFF INFO lists retain each original payload. For non-UTF-8 values, `chardetng` and
   `encoding_rs` allow a best-effort display of Big5 and other legacy encodings. A fixed Western
   fallback would garble Chinese text. The encoding is guessed once per list from all of its
   non-UTF-8 values, which one tagger wrote in one encoding: short values alone are often guessed
   wrong. Values written by an edit are UTF-8 and take no part. No guess determines the bytes
   written for an untouched item.
+- Saving an APE tag refuses to replace one that the reader does not read in full: with a missing or
+  different header, items that are not counted, several items with the same key, or a place at the
+  start of the file. Upstream replaces all the bytes that the footer claims. The read-only flag of
+  the tag is read and kept, as is that of its items. `ApeTag::save_to_format` saves to a file whose
+  format the caller knows, as the probe gives up on long padding before MPEG audio.
+- Saving RIFF INFO or AIFF text chunks refuses a file that has several lists, or several chunks of a
+  kind that the reader takes only one of, or more comments in a chunk than it counts.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.
 
