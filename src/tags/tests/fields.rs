@@ -19,9 +19,10 @@ use crate::tags::{
 const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
 
 /// Each added field with the key Picard's tag mapping gives it in ID3, Vorbis comments, APE
-/// and MP4. An empty key leaves the field out of the format.
+/// and MP4. An empty key leaves the field out of the format. The table lacks the release date,
+/// whose keys are in Picard's source.
 /// <https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html>
-const ADDED: [(Field, [&str; 4]); 18] = {
+const ADDED: [(Field, [&str; 4]); 19] = {
     use Field::*;
     [
         (
@@ -33,6 +34,15 @@ const ADDED: [(Field, [&str; 4]); 18] = {
             ["TOAL", "ORIGINALALBUM", "Originalalbum", ""],
         ),
         (OriginalDate, ["TDOR", "ORIGINALDATE", "Originaldate", ""]),
+        (
+            ReleaseDate,
+            [
+                "TDRL",
+                "RELEASEDATE",
+                "Releasedate",
+                "----:com.apple.iTunes:RELEASEDATE",
+            ],
+        ),
         (
             Conductor,
             [
@@ -136,6 +146,7 @@ fn native_key(tag: TagKind, field: Field, keys: [&'static str; 4]) -> Option<&'s
 fn value(field: Field) -> &'static str {
     match field {
         Field::OriginalDate => "1999",
+        Field::ReleaseDate => "2004-05-27",
         Field::Bpm => "128",
         Field::Isrc => "USRC17607839",
         _ => "Dvořák & Co",
@@ -202,14 +213,14 @@ fn added_fields_round_trip_under_their_native_keys() -> Result<()> {
     assert_eq!(
         stored,
         [
-            ("mp3", 18),
-            ("flac", 18),
-            ("ogg", 18),
-            ("opus", 18),
-            ("wv", 18),
+            ("mp3", 19),
+            ("flac", 19),
+            ("ogg", 19),
+            ("opus", 19),
+            ("wv", 19),
             ("wav", 2),
             ("aiff", 1),
-            ("m4a", 15)
+            ("m4a", 16)
         ]
     );
     Ok(())
@@ -242,6 +253,8 @@ fn added_fields_check_their_values() -> Result<()> {
     }
     assert!(invalid("mp3", Field::OriginalDate, "May 1999")?);
     assert!(!invalid("flac", Field::OriginalDate, "May 1999")?);
+    assert!(!invalid("mp3", Field::ReleaseDate, "1999-05")?);
+    assert!(invalid("mp3", Field::ReleaseDate, "May 1999")?);
     Ok(())
 }
 
@@ -639,5 +652,165 @@ fn riff_info_keys_in_several_spellings_refuse_an_edit() -> Result<()> {
     assert_eq!(before.fields[&RATING], ["one", "two", "x"]);
     assert_eq!(save(&path, RATING, &["new"])?.items.get("IRTG"), ["new"]);
     assert!(!save(&path, RATING, &[])?.items.contains("IRTG"));
+    Ok(())
+}
+
+/// Give a FLAC file these comments, as another program stored them.
+fn seed_comments(path: &Path, comments: &[(&str, &str)]) -> Result<()> {
+    let mut tag = open(path, true)?.tag;
+    let Native::Vorbis(stored) = &mut tag else {
+        unreachable!()
+    };
+    for (key, value) in comments {
+        stored.push((*key).into(), (*value).into());
+    }
+    tag.save(path)?;
+    Ok(())
+}
+
+#[test]
+fn fields_read_the_keys_other_programs_use() -> Result<()> {
+    for (field, stored, shown) in [
+        (
+            Field::TitleSort,
+            &[("TITLESORTORDER", "Other")][..],
+            "Other",
+        ),
+        (Field::AlbumSort, &[("AlbumSortOrder", "Other")], "Other"),
+        (Field::ReleaseDate, &[("RELEASEYEAR", "2004")], "2004"),
+        (
+            Field::Label,
+            &[("ORGANIZATION", "Second"), ("PUBLISHER", "First")],
+            "First",
+        ),
+        (Field::Label, &[("ORGANIZATION", "Second")], "Second"),
+        // The field's own key comes first, unless it is blank.
+        (
+            Field::Label,
+            &[("PUBLISHER", "Other"), ("LABEL", "Own")],
+            "Own",
+        ),
+        (
+            Field::Label,
+            &[("PUBLISHER", "Other"), ("LABEL", "")],
+            "Other",
+        ),
+    ] {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(&path, stored)?;
+        assert_eq!(read(&path)?.fields[&field], [shown], "{field:?} {stored:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_edit_leaves_no_contradicting_key() -> Result<()> {
+    let label = |publisher, organization, values: &[&str]| -> Result<[Vec<String>; 3]> {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(
+            &path,
+            &[("PUBLISHER", publisher), ("ORGANIZATION", organization)],
+        )?;
+        let saved = save(&path, Field::Label, values)?;
+        Ok(["LABEL", "PUBLISHER", "ORGANIZATION"].map(|key| saved.items.get(key).to_vec()))
+    };
+    let new = || vec!["New".to_owned()];
+    assert_eq!(label("Old", "Old", &["New"])?, [new(), new(), new()]);
+    // A key with another value is about something else.
+    assert_eq!(
+        label("Old", "Other", &["New"])?,
+        [new(), new(), vec!["Other".to_owned()]]
+    );
+    // After clearing a field nothing may show up in it.
+    assert!(label("Old", "Other", &[])?.iter().all(Vec::is_empty));
+
+    // Only an edit of the field touches them, and other programs' keys are not added.
+    let (_dir, path) = fixture("flac")?;
+    seed_comments(&path, &[("PUBLISHER", "Old")])?;
+    let saved = save(&path, Field::Title, &["New"])?;
+    assert_eq!(saved.items.get("PUBLISHER"), ["Old"]);
+    assert!(!saved.items.contains("LABEL"));
+    let (_dir, path) = fixture("flac")?;
+    let saved = save(&path, Field::Label, &["New"])?;
+    assert_eq!(saved.items.get("LABEL"), ["New"]);
+    assert!(!saved.items.contains("PUBLISHER") && !saved.items.contains("ORGANIZATION"));
+    Ok(())
+}
+
+#[test]
+fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
+    use super::{frame, seed_frames};
+
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let other = frame(*b"TXXX", 0, b"\0Other\0stays");
+        let date = frame(*b"TXXX", 0, b"\0RELEASEDATE\x002004");
+        let year = frame(*b"TXXX", 0, b"\0RELEASEYEAR\x001999");
+        seed_frames(&path, version, &[date, year, other.clone()])?;
+        let audio = payload("mp3", &fs::read(&path)?).to_vec();
+        assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004"]);
+
+        let saved = save(&path, Field::ReleaseDate, &["2005-06"])?;
+        assert_eq!(saved.items.get("TDRL"), ["2005-06"], "v2.{version}");
+        assert_eq!(saved.items.get("TXXX:RELEASEDATE"), ["2005-06"]);
+        assert_eq!(saved.items.get("TXXX:RELEASEYEAR"), ["1999"]);
+        let bytes = fs::read(&path)?;
+        assert!(bytes.windows(other.len()).any(|part| part == &other[..]));
+        assert!(bytes.ends_with(&audio));
+
+        let cleared = save(&path, Field::ReleaseDate, &[])?;
+        for key in ["TDRL", "TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"] {
+            assert!(!cleared.items.contains(key), "v2.{version} {key}");
+        }
+        assert_eq!(cleared.items.get("TXXX:Other"), ["stays"]);
+    }
+
+    let (_dir, path) = fixture("wv")?;
+    let mut tag = open(&path, true)?.tag;
+    let Native::Ape(items) = &mut tag else {
+        unreachable!()
+    };
+    let year = ItemValue::Text("2004".into());
+    items.insert(ApeItem::new("ReleaseYear".into(), year)?);
+    tag.save(&path)?;
+    assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004"]);
+    let saved = save(&path, Field::ReleaseDate, &["2005"])?;
+    assert_eq!(saved.items.get("Releasedate"), ["2005"]);
+    assert_eq!(saved.items.get("ReleaseYear"), ["2005"]);
+    Ok(())
+}
+
+#[test]
+fn m4a_sort_orders_without_a_type_are_text() -> Result<()> {
+    let untyped = |data: &[u8]| AtomData::Unknown {
+        code: DataType::Reserved,
+        data: data.to_vec(),
+    };
+    for (field, id) in [
+        (Field::TitleSort, *b"sonm"),
+        (Field::ArtistSort, *b"soar"),
+        (Field::AlbumSort, *b"soal"),
+        (Field::AlbumArtistSort, *b"soaa"),
+        (Field::ComposerSort, *b"soco"),
+    ] {
+        let seeded = |data| -> Result<_> {
+            let (dir, path) = fixture("m4a")?;
+            let mut tag = open(&path, true)?.tag;
+            let Native::Mp4(atoms) = &mut tag else {
+                unreachable!()
+            };
+            atoms.insert(Atom::new(AtomIdent::Fourcc(id), data));
+            tag.save(&path)?;
+            Ok((dir, path))
+        };
+        let (_dir, path) = seeded(untyped("Kanno Yōko".as_bytes()))?;
+        assert_eq!(read(&path)?.fields[&field], ["Kanno Yōko"], "{field:?}");
+        assert_eq!(save(&path, field, &["New"])?.fields[&field], ["New"]);
+        assert!(!save(&path, field, &[])?.fields.contains_key(&field));
+        // What is not text stays out of reach.
+        let (_dir, path) = seeded(untyped(b"\xff\xfe"))?;
+        assert!(!read(&path)?.fields.contains_key(&field));
+        assert_refused(&path, field)?;
+    }
     Ok(())
 }

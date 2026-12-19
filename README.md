@@ -247,6 +247,7 @@ programs read and write the same values.
 | Original artist | `TOPE`               | `ORIGINALARTIST` | `Original Artist` |                 |
 | Original album  | `TOAL`               | `ORIGINALALBUM`  | `Originalalbum`   |                 |
 | Original date   | `TDOR`               | `ORIGINALDATE`   | `Originaldate`    |                 |
+| Release date    | `TDRL`               | `RELEASEDATE`    | `Releasedate`     | `RELEASEDATE`   |
 | Conductor       | `TPE3`               | `CONDUCTOR`      | `Conductor`       | `CONDUCTOR`     |
 | Lyricist        | `TEXT`               | `LYRICIST`       | `Lyricist`        | `LYRICIST`      |
 | Remixer         | `TPE4`               | `REMIXER`        | `MixArtist`       | `REMIXER`       |
@@ -271,8 +272,23 @@ cells are read-only in M4A files. WAV files with RIFF INFO store only **Copyrigh
 
 Where Picard's table has no entry, the editor uses the key Picard writes anyway:
 `ORIGINALARTIST` and `ORIGINALALBUM` in Vorbis comments, `Originalalbum` and
-`Originaldate` in APE. Unlike Picard, it also writes **Mood** and **Disc subtitle** to
-ID3v2.3 tags, as it does the sort tags.
+`Originaldate` in APE, and those of the release date. Unlike Picard, it also writes
+**Mood**, **Disc subtitle** and **Release date** to ID3v2.3 tags, as it does the sort
+tags.
+
+When a file has no value under a tag's own key, the column shows the value that another
+program stored under one of these keys, the first that has one:
+
+| Column       | Other keys                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| Title sort   | `TITLESORTORDER` in Vorbis comments                                                        |
+| Album sort   | `ALBUMSORTORDER` in Vorbis comments                                                        |
+| Label        | `PUBLISHER`, then `ORGANIZATION` in Vorbis comments                                        |
+| Release date | `RELEASEYEAR` in Vorbis comments and APE, `TXXX:RELEASEDATE` and `TXXX:RELEASEYEAR` in ID3 |
+
+An edit is stored under the tag's own key, and replaces the same value under the other
+keys so that they do not contradict it. A different value under one of them stays.
+Clearing the tag removes them all.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
 or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the

@@ -462,6 +462,8 @@ mod tests {
             (Location::Id3, "TXXX:barcode", "Barcode"),
             (Location::Vorbis, "totaltracks", "Total tracks"),
             (Location::Vorbis, "Mood", "Mood"),
+            (Location::Vorbis, "publisher", "Label"),
+            (Location::Id3, "TXXX:ReleaseDate", "Release date"),
             (Location::Ape, "album artist", "Album artist"),
             (Location::Mp4, "----:com.apple.iTunes:INITIALKEY", "Key"),
             (Location::Riff, "icop", "Copyright"),

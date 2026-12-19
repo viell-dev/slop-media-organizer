@@ -5,6 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A **Release date** column for files that keep the release date apart from the date. It
+  starts hidden. Show it in **Manage Columns**.
+
+### Changed
+
+- **Title sort**, **Album sort** and **Label** show values that other programs, such as
+  Helium Music Manager, store under other keys in FLAC, Ogg Vorbis and Opus files. An
+  edit keeps those keys in step.
+
+### Fixed
+
+- Sort fields of M4A files that another program stored without a type are shown and can
+  be edited. Files already in the library show them once they are read again.
+
 ## [0.1.0-alpha.4] - 2026-12-18
 
 You can now find music in the library by searching and by browsing artists, albums and

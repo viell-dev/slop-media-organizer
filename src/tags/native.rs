@@ -4,8 +4,8 @@ use super::{
         self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Barcode, Bpm,
         CatalogNumber, Comment, Composer, ComposerSort, Conductor, Copyright, Date, DiscNumber,
         DiscSubtitle, DiscTotal, EncodedBy, Genre, Grouping, Isrc, Key, Label, Lyricist, Mood,
-        OriginalAlbum, OriginalArtist, OriginalDate, Remixer, Subtitle, Title, TitleSort,
-        TrackNumber, TrackTotal,
+        OriginalAlbum, OriginalArtist, OriginalDate, ReleaseDate, Remixer, Subtitle, Title,
+        TitleSort, TrackNumber, TrackTotal,
     },
     Fields, Items, Location, Result, id3,
 };
@@ -127,11 +127,24 @@ impl TagKind {
         matches!(self, Self::Id3v22 | Self::Id3v23 | Self::Id3v24)
     }
 
+    /// Where the keys of a tag of this kind are defined. AIFF text chunks have none.
+    const fn location(self) -> Option<Location> {
+        match self {
+            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => Some(Location::Id3),
+            Self::Vorbis => Some(Location::Vorbis),
+            Self::Mp4 => Some(Location::Mp4),
+            Self::Ape => Some(Location::Ape),
+            Self::Riff => Some(Location::Riff),
+            Self::Aiff => None,
+        }
+    }
+
     pub(crate) fn multiple(self, field: Field) -> bool {
         match self {
             Self::Id3v23 | Self::Riff => false,
             Self::Id3v22 | Self::Id3v24 => {
-                !matches!(field, Comment | Date | OriginalDate) && pair(field).is_none()
+                !matches!(field, Comment | Date | OriginalDate | ReleaseDate)
+                    && pair(field).is_none()
             }
             Self::Aiff => field == Comment,
             Self::Mp4 => pair(field).is_none() && field != Bpm,
@@ -160,6 +173,7 @@ impl TagKind {
         self.text_error(field, value).or_else(|| match field {
             Date if self.id3() => id3_date(value, v3).err(),
             OriginalDate if self.id3() => original_date(value, v3).err(),
+            ReleaseDate if self.id3() => id3_date(value, false).err(),
             Bpm if self == Self::Mp4 => mp4_bpm(value).err(),
             _ if self == Self::Mp4 && pair(field).is_some() => mp4_number(value).err(),
             _ => None,
@@ -167,13 +181,9 @@ impl TagKind {
     }
 
     pub(super) fn supports(self, field: Field, custom: &Custom) -> bool {
-        Keys::of(field, custom).is_some_and(|keys| match self {
-            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => keys.id3.is_some(),
-            Self::Vorbis => keys.vorbis.is_some(),
-            Self::Mp4 => keys.mp4.is_some(),
-            Self::Ape => keys.ape.is_some(),
-            Self::Riff => keys.riff.is_some(),
-            Self::Aiff => aiff_chunk(field).is_some(),
+        Keys::of(field, custom).is_some_and(|keys| match self.location() {
+            Some(location) => keys.location(location).is_some(),
+            None => aiff_chunk(field).is_some(),
         })
     }
 }
@@ -221,11 +231,12 @@ const fn row(
 // Where that table has no entry, the key is the one Picard's format code still writes: the
 // upper-case internal name in Vorbis comments (ORIGINALARTIST, ORIGINALALBUM) and the
 // title-case one in APE (Originalalbum, Originaldate). MP4 has no place for the original
-// artist, album and date.
+// artist, album and date. The table also lacks the release date, which Picard keeps under these
+// keys when a script sets it.
 //
 // ID3 differs between versions in two places. ID3v2.3 stores the original date as the year
-// in TORY, and Picard leaves TMOO and TSST out of ID3v2.3, which has neither. The editor
-// writes those two, like the sort frames, wherever its own writer saves the tag.
+// in TORY, and Picard leaves TMOO, TSST and TDRL out of ID3v2.3, which has none of them. The
+// editor writes those three, like the sort frames, wherever its own writer saves the tag.
 #[rustfmt::skip]
 const KEYS: &[Keys<'static>] = &[
     row(Title,           "TIT2", "TITLE",           "Title",           "©nam", "INAM"),
@@ -248,6 +259,7 @@ const KEYS: &[Keys<'static>] = &[
     row(OriginalArtist,  "TOPE", "ORIGINALARTIST",  "Original Artist", "",     ""),
     row(OriginalAlbum,   "TOAL", "ORIGINALALBUM",   "Originalalbum",   "",     ""),
     row(OriginalDate,    "TDOR", "ORIGINALDATE",    "Originaldate",    "",     ""),
+    row(ReleaseDate,     "TDRL", "RELEASEDATE",     "Releasedate",     "----:com.apple.iTunes:RELEASEDATE", ""),
     row(Conductor,       "TPE3", "CONDUCTOR",       "Conductor",       "----:com.apple.iTunes:CONDUCTOR", ""),
     row(Lyricist,        "TEXT", "LYRICIST",        "Lyricist",        "----:com.apple.iTunes:LYRICIST", ""),
     row(Remixer,         "TPE4", "REMIXER",         "MixArtist",       "----:com.apple.iTunes:REMIXER", ""),
@@ -297,6 +309,19 @@ impl<'a> Keys<'a> {
             Location::Riff => self.riff,
         }
     }
+
+    /// The same field stored under another key of one format.
+    const fn with(mut self, location: Location, key: &'a str) -> Self {
+        let slot = match location {
+            Location::Id3 => &mut self.id3,
+            Location::Vorbis => &mut self.vorbis,
+            Location::Ape => &mut self.ape,
+            Location::Mp4 => &mut self.mp4,
+            Location::Riff => &mut self.riff,
+        };
+        *slot = Some(key);
+        self
+    }
 }
 
 /// The standard field that stores its value under a native key, compared without regard to
@@ -304,10 +329,9 @@ impl<'a> Keys<'a> {
 pub(super) fn standard_claim(location: Location, key: &str) -> Option<Field> {
     KEYS.iter()
         .find(|keys| {
-            let alias = alias(keys.field).filter(|_| location == Location::Vorbis);
             keys.location(location)
-                .into_iter()
-                .chain(alias)
+                .iter()
+                .chain(other_keys(location, keys.field))
                 .any(|taken| taken.eq_ignore_ascii_case(key))
         })
         .map(|keys| keys.field)
@@ -324,11 +348,22 @@ fn aiff_chunk(field: Field) -> Option<&'static str> {
     }
 }
 
-fn alias(field: Field) -> Option<&'static str> {
-    match field {
-        TrackTotal => Some("TOTALTRACKS"),
-        DiscTotal => Some("TOTALDISCS"),
-        _ => None,
+/// Keys under which other programs store a field, the preferred ones first. A field without a
+/// value under its own key shows the first of these that has one.
+///
+/// The Vorbis comment specification names `ORGANIZATION` for the record label. Picard stores a
+/// release date as user text in ID3v2.3. The rest are Helium Music Manager's.
+const fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
+    match (location, field) {
+        (Location::Vorbis, TrackTotal) => &["TOTALTRACKS"],
+        (Location::Vorbis, DiscTotal) => &["TOTALDISCS"],
+        (Location::Vorbis, TitleSort) => &["TITLESORTORDER"],
+        (Location::Vorbis, AlbumSort) => &["ALBUMSORTORDER"],
+        (Location::Vorbis, Label) => &["PUBLISHER", "ORGANIZATION"],
+        (Location::Vorbis, ReleaseDate) => &["RELEASEYEAR"],
+        (Location::Ape, ReleaseDate) => &["ReleaseYear"],
+        (Location::Id3, ReleaseDate) => &["TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"],
+        _ => &[],
     }
 }
 
@@ -382,22 +417,22 @@ impl Native {
         Ok(())
     }
 
-    /// The text of every `ID3v2.3` or `ID3v2.4` frame that stores an edited field, by ID3 key.
-    pub(super) fn id3_edits(&self, changes: &Fields, custom: &Custom) -> Option<id3::Edits> {
+    /// The text now under each of the `replaced` keys of an `ID3v2.3` or `ID3v2.4` tag.
+    pub(super) fn id3_edits(&self, replaced: Vec<String>) -> Option<id3::Edits> {
         matches!(self.kind(), TagKind::Id3v23 | TagKind::Id3v24).then(|| {
             let items = self.items();
-            Keys::all(custom)
-                .filter(|keys| changes.contains_key(&keys.field))
-                .filter_map(|keys| keys.id3)
+            replaced
+                .into_iter()
                 .map(|id| {
                     // Only the first plain comment is the field. An edit leaves no other.
-                    let values = items.get(id);
+                    let values = items.get(&id);
                     let values = if id == "COMM" {
                         &values[..values.len().min(1)]
                     } else {
                         values
                     };
-                    (id.to_owned(), values.join("\0"))
+                    let text = values.join("\0");
+                    (id, text)
                 })
                 .collect()
         })
@@ -434,7 +469,7 @@ impl Native {
                 }
                 for atom in tag {
                     let key = mp4_key(atom.ident());
-                    for text in atom.data().filter_map(mp4_text) {
+                    for text in atom.data().filter_map(|data| mp4_text(&key, data)) {
                         items.push(key.as_str(), text);
                     }
                 }
@@ -465,7 +500,8 @@ impl Native {
         items
     }
 
-    pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<()> {
+    /// Replace the values of the changed fields and return the native keys that were written.
+    pub(super) fn apply(&mut self, changes: &Fields, custom: &Custom) -> Result<Vec<String>> {
         let mut edits = changes.clone();
         for (&field, values) in changes {
             for value in values {
@@ -474,6 +510,7 @@ impl Native {
                 }
             }
         }
+        let (kind, items) = (self.kind(), self.items());
         if let Self::Vorbis(tag) = &*self {
             // Materialize both halves only when editing a combined pair.
             for (key, number, total) in [
@@ -483,7 +520,6 @@ impl Native {
                 if (changes.contains_key(&number) || changes.contains_key(&total))
                     && tag.get_all(key).any(|s| s.contains('/'))
                 {
-                    let items = self.items();
                     for field in [number, total] {
                         edits.entry(field).or_insert_with(|| {
                             field_values(TagKind::Vorbis, &items, field, custom)
@@ -493,7 +529,6 @@ impl Native {
             }
         }
         if matches!(self, Self::Id3(_) | Self::Ape(_)) {
-            let (kind, items) = (self.kind(), self.items());
             for (number, total) in [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)] {
                 if !changes.contains_key(&number) && !changes.contains_key(&total) {
                     continue;
@@ -521,15 +556,20 @@ impl Native {
                 edits.remove(&total);
             }
         }
+        let mut replaced = Vec::new();
         for keys in Keys::all(custom) {
             if let Some(values) = edits.remove(&keys.field) {
-                self.replace(&keys, &values)?;
+                for keys in stored_under(kind, &items, &keys, &values) {
+                    self.replace(&keys, &values)?;
+                    let key = kind.location().and_then(|location| keys.location(location));
+                    replaced.extend(key.map(str::to_owned));
+                }
             }
         }
         // Whatever is left names a custom tag that no longer exists.
         match edits.into_keys().next() {
             Some(field) => Err(Error::UnsupportedField(field)),
-            None => Ok(()),
+            None => Ok(replaced),
         }
     }
 
@@ -540,19 +580,17 @@ impl Native {
             Self::Id3(tag) => replace_id3(tag, field, keys.id3.ok_or_else(unsupported)?, values)?,
             Self::Vorbis(tag) => {
                 let vorbis = keys.vorbis.ok_or_else(unsupported)?;
-                for key in std::iter::once(vorbis).chain(alias(field)) {
-                    // Removal matches exact spelling, unlike lookup.
-                    let spellings: std::collections::BTreeSet<_> = tag
-                        .items()
-                        .filter(|(k, _)| k.eq_ignore_ascii_case(key))
-                        .map(|(k, _)| k.to_owned())
-                        .collect();
-                    for spelling in spellings {
-                        drop(tag.remove(&spelling));
-                    }
-                    for value in values {
-                        tag.push(key.into(), value.clone());
-                    }
+                // Removal matches exact spelling, unlike lookup.
+                let spellings: std::collections::BTreeSet<_> = tag
+                    .items()
+                    .filter(|(key, _)| key.eq_ignore_ascii_case(vorbis))
+                    .map(|(key, _)| key.to_owned())
+                    .collect();
+                for spelling in spellings {
+                    drop(tag.remove(&spelling));
+                }
+                for value in values {
+                    tag.push(vorbis.into(), value.clone());
                 }
             }
             Self::Ape(tag) => {
@@ -631,57 +669,47 @@ pub fn field_values(tag: TagKind, items: &Items, field: Field, custom: &Custom) 
     Keys::of(field, custom).map_or_else(Vec::new, |keys| values(tag, items, &keys))
 }
 
+/// Each of the keys an edit of a field to `values` writes: its own, and those of
+/// [`other_keys`] that held the same value, which would otherwise contradict the new one. A key
+/// with another value is about something else and stays, unless the field is cleared, as the
+/// field would show it next. The totals always go under both of their keys.
+fn stored_under<'a>(
+    tag: TagKind,
+    items: &Items,
+    keys: &Keys<'a>,
+    values: &[String],
+) -> Vec<Keys<'a>> {
+    let shown = self::values(tag, items, keys);
+    let mut stored = vec![*keys];
+    if let Some(location) = tag.location() {
+        let others = other_keys(location, keys.field).iter();
+        let others = others.map(|key| keys.with(location, key));
+        stored.extend(others.filter(|other| {
+            let mut held = stored_values(tag, items, other);
+            let present = !held.is_empty();
+            held.retain(|value| !value.is_empty());
+            pair(keys.field).is_some() || present && (values.is_empty() || held == shown)
+        }));
+    }
+    stored
+}
+
 fn values(tag: TagKind, items: &Items, keys: &Keys<'_>) -> Vec<String> {
     let field = keys.field;
-    let first = |key: &str| {
-        items
-            .get(key)
-            .first()
-            .cloned()
-            .into_iter()
-            .collect::<Vec<_>>()
+    let found = |keys: &Keys<'_>| {
+        // Some taggers write an empty item for a blank field.
+        let mut values = stored_values(tag, items, keys);
+        values.retain(|value| !value.is_empty());
+        values
     };
-    let mut values = match tag {
-        TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => match (keys.id3, field) {
-            (None, _) => Vec::new(),
-            // Some ID3v2.4 tags still have the year frames from ID3v2.3.
-            (Some(_), Date) => Some(first("TDRC"))
-                .filter(|date| !date.is_empty())
-                .unwrap_or_else(|| first("TYER")),
-            (Some(_), OriginalDate) => Some(first("TDOR"))
-                .filter(|date| !date.is_empty())
-                .unwrap_or_else(|| first("TORY")),
-            // Comments in further languages are not shown.
-            (Some(id), Comment) => first(id),
-            (Some(id), Genre) => items
-                .get(id)
-                .iter()
-                .map(|text| genre(text).to_owned())
-                .collect(),
-            (Some(id), _) => items.get(id).to_vec(),
-        },
-        TagKind::Vorbis => keys.vorbis.map_or_else(Vec::new, |key| {
-            let key = alias(field).filter(|_| !items.contains(key)).unwrap_or(key);
-            items.get(key).to_vec()
-        }),
-        TagKind::Ape => keys
-            .ape
-            .map_or_else(Vec::new, |key| items.get_ignoring_case(key).to_vec()),
-        TagKind::Mp4 => keys
-            .mp4
-            .map_or_else(Vec::new, |key| items.get(key).to_vec()),
-        // Other programs also write these IDs in lower case, and an edit replaces any case.
-        TagKind::Riff => keys
-            .riff
-            .map_or_else(Vec::new, |key| items.get_ignoring_case(key).to_vec()),
-        TagKind::Aiff => aiff_chunk(field).map_or_else(Vec::new, |key| {
-            if field == Comment {
-                items.get(key).to_vec()
-            } else {
-                first(key)
-            }
-        }),
-    };
+    let mut values = found(keys);
+    if values.is_empty()
+        && let Some(location) = tag.location()
+    {
+        let others = other_keys(location, field).iter();
+        let mut others = others.map(|key| found(&keys.with(location, key)));
+        values = others.find(|values| !values.is_empty()).unwrap_or_default();
+    }
     if let Some((number, _)) = pair(field) {
         let half = |text: &str, total: bool| {
             let (n, t) = text.split_once('/').unwrap_or((text, ""));
@@ -718,9 +746,61 @@ fn values(tag: TagKind, items: &Items, keys: &Keys<'_>) -> Vec<String> {
             TagKind::Riff | TagKind::Aiff => {}
         }
     }
-    // Some taggers write an empty item for a blank field.
     values.retain(|value| !value.is_empty());
     values
+}
+
+/// What a tag holds under the key of a field, as it is stored.
+fn stored_values(tag: TagKind, items: &Items, keys: &Keys<'_>) -> Vec<String> {
+    let field = keys.field;
+    let first = |key: &str| {
+        items
+            .get(key)
+            .first()
+            .cloned()
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    match tag {
+        TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => match (keys.id3, field) {
+            (None, _) => Vec::new(),
+            // Some ID3v2.4 tags still have the year frames from ID3v2.3.
+            (Some(_), Date) => Some(first("TDRC"))
+                .filter(|date| !date.is_empty())
+                .unwrap_or_else(|| first("TYER")),
+            (Some(_), OriginalDate) => Some(first("TDOR"))
+                .filter(|date| !date.is_empty())
+                .unwrap_or_else(|| first("TORY")),
+            // Comments in further languages are not shown.
+            (Some(id), Comment) => first(id),
+            (Some(id), Genre) => items
+                .get(id)
+                .iter()
+                .map(|text| genre(text).to_owned())
+                .collect(),
+            (Some(id), _) => items.get(id).to_vec(),
+        },
+        TagKind::Vorbis => keys
+            .vorbis
+            .map_or_else(Vec::new, |key| items.get(key).to_vec()),
+        TagKind::Ape => keys
+            .ape
+            .map_or_else(Vec::new, |key| items.get_ignoring_case(key).to_vec()),
+        TagKind::Mp4 => keys
+            .mp4
+            .map_or_else(Vec::new, |key| items.get(key).to_vec()),
+        // Other programs also write these IDs in lower case, and an edit replaces any case.
+        TagKind::Riff => keys
+            .riff
+            .map_or_else(Vec::new, |key| items.get_ignoring_case(key).to_vec()),
+        TagKind::Aiff => aiff_chunk(field).map_or_else(Vec::new, |key| {
+            if field == Comment {
+                items.get(key).to_vec()
+            } else {
+                first(key)
+            }
+        }),
+    }
 }
 
 /// Name a genre stored as an `ID3v1` number, such as `(17)` or `17`.
@@ -876,14 +956,14 @@ fn replace_id3(tag: &mut Id3v2Tag, field: Field, key: &str, values: &[String]) -
     if values.is_empty() {
         return Ok(());
     }
-    let frame = if year.is_some() {
+    let frame = if matches!(field, Date | OriginalDate | ReleaseDate) {
         let [value] = values else {
             return Err(Error::invalid(field, "Supply one date"));
         };
-        let timestamp = if field == Date {
-            id3_date(value, v3)
-        } else {
-            original_date(value, v3)
+        let timestamp = match field {
+            Date => id3_date(value, v3),
+            OriginalDate => original_date(value, v3),
+            _ => id3_date(value, false),
         }
         .map_err(|reason| Error::invalid(field, reason))?;
         Frame::Timestamp(TimestampFrame::new(id, encoding, timestamp))
@@ -918,24 +998,38 @@ fn mp4_ident(key: &str) -> Option<AtomIdent<'static>> {
     Some(AtomIdent::Fourcc(bytes.try_into().ok()?))
 }
 
+/// The text of a sort order stored without a type, as some taggers do. These atoms hold
+/// nothing but text. In others the missing type can stand for binary data.
+fn untyped_text<'a>(key: &str, data: &'a AtomData) -> Option<&'a str> {
+    match data {
+        AtomData::Unknown {
+            code: DataType::Reserved,
+            data,
+        } if ["sonm", "soar", "soal", "soaa", "soco"].contains(&key) => {
+            std::str::from_utf8(data).ok()
+        }
+        _ => None,
+    }
+}
+
 /// The text the editor shows for one value of an atom. Pictures, flags and data of other
 /// types have none.
-fn mp4_text(data: &AtomData) -> Option<String> {
+fn mp4_text(key: &str, data: &AtomData) -> Option<String> {
     match data {
         AtomData::UTF8(text) | AtomData::UTF16(text) => Some(text.clone()),
         AtomData::SignedInteger(n) => Some(n.to_string()),
         AtomData::UnsignedInteger(n) => Some(n.to_string()),
-        _ => None,
+        _ => untyped_text(key, data).map(str::to_owned),
     }
 }
 
 /// Whether an edit of the field may replace this value. Text fields replace only text, so a
 /// number stored under the same key keeps its type; the tempo is a number.
-fn mp4_replaceable(field: Field, data: &AtomData) -> bool {
+fn mp4_replaceable(field: Field, key: &str, data: &AtomData) -> bool {
     match data {
         AtomData::UTF8(_) | AtomData::UTF16(_) => true,
         AtomData::SignedInteger(_) | AtomData::UnsignedInteger(_) => field == Bpm,
-        _ => false,
+        _ => untyped_text(key, data).is_some(),
     }
 }
 
@@ -1006,7 +1100,7 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Re
     if (&*tag)
         .into_iter()
         .filter(|atom| *atom.ident() == id)
-        .any(|atom| atom.data().any(|data| !mp4_replaceable(field, data)))
+        .any(|atom| atom.data().any(|data| !mp4_replaceable(field, key, data)))
     {
         return Err(Error::invalid(
             field,
