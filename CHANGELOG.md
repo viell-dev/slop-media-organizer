@@ -7,8 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Songs of the same format play one after the other without a gap, also a song that repeats.
-  Nothing is faded or mixed between them.
+- Songs play one after the other without a gap, also a song that repeats. Nothing is faded or
+  mixed between them. Only a change of sample rate or number of channels leaves about 20
+  milliseconds of silence.
   ([#102](https://github.com/viell-dev/slop-media-organizer/issues/102))
 
 ### Fixed
