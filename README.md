@@ -395,6 +395,18 @@ custom tag uses, and keeps the custom tags.
 **Writing** chooses the [tags that a save writes](#the-other-tags-of-a-file): the version
 of new ID3v2 tags, and what happens to the other tags of a file.
 
+**File Names** is about [reading tags from file names](#reading-tags-from-file-names). The
+**cleanup rules** tidy a name up before its tags are read, from the top down:
+
+- A rule replaces or removes a text wherever it is, or strips it from the start or the end
+  of a name. The text is taken literally, and its case matters.
+- **Add** puts a new rule at the end, and the fields below the list edit the selected one.
+  What a field holds is also shown beside it, as in **1 space** or **nothing**.
+- The check mark turns a rule on or off. **Move Up** and **Move Down**, Alt+Up and Alt+Down,
+  or dragging a rule change the order.
+
+The defaults below the rules are what the options of **Tags from File Name…** start with.
+
 **Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
 and goes by the song where a file has no value for its album. It starts **Off**, where every
@@ -667,7 +679,8 @@ artist `A` and title `B - C`.
 - **Insert Tag** lists the placeholders of all tags, also of [custom
   tags](#more-tags-and-custom-tags). A placeholder is the name of the tag, in which case and
   spaces do not matter, as in `%albumartist%`. Only the total tracks and total discs are
-  `%tracktotal%` and `%disctotal%`. `%%` is a percent sign.
+  `%tracktotal%` and `%disctotal%`. If a custom tag would have the placeholder of another
+  tag, a number follows, as in `%albumartist2%`. `%%` is a percent sign.
 - The pattern has to match the whole name. Each placeholder takes the shortest text that
   lets the rest match, and at least one character. Use each tag once. Other text in the
   pattern is case sensitive.
@@ -688,7 +701,8 @@ this run only:
 The preview has a row for each selected file, with its name before and after the cleanup,
 and for each tag the value that was read and what happens to it: `Old → New` replaces a
 value, and a value in gray changes nothing. Files whose names do not match are skipped, and
-keep all their tags. Below it are the cells that would change in all selected files.
+keep all their tags. The line below it counts the cells that would change in all selected
+files.
 
 **Apply** changes the cells in the grid, which Ctrl+Z undoes in one step. Only **Save**
 writes to files. The **Issues** window has the reason for each skipped file until you edit

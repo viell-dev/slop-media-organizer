@@ -12,6 +12,7 @@ use gtk::{
     subclass::prelude::ObjectSubclassIsExt,
 };
 use slop_media_organizer::{
+    folder::names::Options,
     grid::{FieldId, Grid, RecordId, Source},
     tags::Custom,
 };
@@ -80,6 +81,11 @@ impl Canvas {
     /// `false` if it was refused. The status line has the reason then.
     pub(super) fn commit_edit(&self) -> bool {
         self.imp().finish_edit(true)
+    }
+
+    /// Set how **Tags from File Name** starts.
+    pub(super) fn set_name_options(&self, options: Options) {
+        self.imp().name_options.replace(options);
     }
 
     pub(super) fn discard_pastes(&self, message: Option<&str>) {

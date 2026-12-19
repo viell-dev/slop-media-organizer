@@ -25,6 +25,7 @@ use super::{
     canvas::Canvas,
     custom_tags::CustomTags,
     issues::{self, IssuesButton},
+    settings::Settings,
 };
 
 /// The application's name, shown in the window title.
@@ -59,7 +60,7 @@ struct State {
 
 /// Open the editor on `files`, given as full paths in display order, in a modal window over
 /// `parent`. `columns` keeps the editor's column layout, and `custom_tags` are the custom tags
-/// it has columns for. `writing` is how it saves.
+/// it has columns for. `settings` say how it works.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
@@ -68,7 +69,7 @@ pub(super) fn open_dialog(
     files: Vec<PathBuf>,
     columns: PathBuf,
     custom_tags: &Rc<CustomTags>,
-    writing: Writing,
+    settings: &Settings,
     closed: impl FnOnce() + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
@@ -87,7 +88,7 @@ pub(super) fn open_dialog(
         .build();
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
-    let editor = Editor::new(window.upcast_ref(), &view, custom_tags, writing);
+    let editor = Editor::new(window.upcast_ref(), &view, custom_tags, settings);
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas.configure_column_settings(columns);
     let header = gtk::HeaderBar::new();
@@ -104,7 +105,7 @@ impl Editor {
         window: &gtk::Window,
         view: &View,
         custom_tags: &Rc<CustomTags>,
-        writing: Writing,
+        settings: &Settings,
     ) -> Rc<Self> {
         let canvas = view.canvas.clone();
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
@@ -113,13 +114,14 @@ impl Editor {
                 (mapping.clone(), mapping)
             })
         });
+        canvas.set_name_options(settings.names.clone());
         let editor = Rc::new(Self {
             window: window.downgrade(),
             canvas,
             status: view.status.clone(),
             issues: view.issues.clone(),
             custom_tags: Rc::clone(custom_tags),
-            writing,
+            writing: settings.writing,
             state: RefCell::default(),
         });
         // Reading, saving and bulk edits raise issues, and editing a file can settle its own.
@@ -430,7 +432,7 @@ pub(super) mod tests {
             .default_height(400)
             .child(&view.layout)
             .build();
-        let editor = Editor::new(&window, &view, &custom_tags, Writing::default());
+        let editor = Editor::new(&window, &view, &custom_tags, &Settings::default());
         let header = gtk::HeaderBar::new();
         editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));

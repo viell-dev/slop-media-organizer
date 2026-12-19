@@ -2,6 +2,7 @@
 
 mod audio;
 mod dialog;
+mod names;
 mod navigation;
 mod search;
 mod tags;
@@ -11,6 +12,7 @@ use std::path::Path;
 
 use gtk::glib;
 use slop_media_organizer::{
+    folder::names::Options,
     library::Library,
     player::ReplayGain,
     tags::{Custom, Writing},
@@ -42,6 +44,8 @@ pub(super) struct Settings {
     pub(super) replay_gain: ReplayGain,
     /// How the tag editor writes tags.
     pub(super) writing: Writing,
+    /// How the tag editor starts to read tags from file names.
+    pub(super) names: Options,
     /// The definitions of tags. The library keeps these, not the settings file, so they are only
     /// right once [complete](Self::complete).
     pub(super) tags: Custom,
@@ -55,6 +59,7 @@ impl Default for Settings {
             search: Search::default(),
             replay_gain: ReplayGain::Off,
             writing: Writing::default(),
+            names: Options::default(),
             tags: Custom::default(),
         }
     }
@@ -71,6 +76,7 @@ impl Settings {
             search: Search::load(&file),
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
             writing: writing::load(&file),
+            names: names::load(&file),
             tags: default.tags,
         }
     }
@@ -100,6 +106,7 @@ impl Settings {
         self.search.store(&file);
         audio::store(self.replay_gain, &file);
         writing::store(self.writing, &file);
+        names::store(&self.names, &file);
         file
     }
 
@@ -111,6 +118,7 @@ impl Settings {
             search: self.search.complete(&known.custom),
             replay_gain: self.replay_gain,
             writing: self.writing,
+            names: self.names.clone(),
             tags: known.custom.clone(),
         }
     }
@@ -125,7 +133,10 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use slop_media_organizer::tags::{Mode, TagKind};
+    use slop_media_organizer::{
+        folder::names::{Action, Rule},
+        tags::{Mode, TagKind},
+    };
 
     #[test]
     fn settings_are_kept_and_missing_ones_have_their_defaults() {
@@ -143,6 +154,19 @@ mod tests {
         settings.writing.new_id3v23 = true;
         settings.writing.set_mode(TagKind::Id3v1, Mode::Always);
         settings.writing.set_mode(TagKind::Riff, Mode::Update);
+        let rule = |enabled, action, text: &str, replacement: &str| Rule {
+            enabled,
+            action,
+            text: text.to_owned(),
+            replacement: replacement.to_owned(),
+        };
+        settings.names.overwrite = true;
+        settings.names.rules = vec![
+            rule(false, Action::Replace, " ; ", "\t\\ "),
+            rule(true, Action::Remove, "[é]", ""),
+            rule(true, Action::StripStart, " ", ""),
+            rule(true, Action::StripEnd, "", "x"),
+        ];
         settings.store(&default, &path).unwrap();
         assert_eq!(Settings::load(&path), settings);
 
@@ -158,6 +182,19 @@ mod tests {
         let kept = Settings::load(&path);
         assert!(!kept.subfolders);
         assert_eq!(kept.replay_gain, ReplayGain::Album);
+
+        // No rules are not the default ones. One with an action of a later version is passed over.
+        settings.names.rules.clear();
+        settings.store(&kept, &path).unwrap();
+        assert_eq!(Settings::load(&path).names, settings.names);
+        fs::write(
+            &path,
+            "[File Names]\nrules=on;split;_;;off;remove;_;;on\noverwrite=1\n",
+        )
+        .unwrap();
+        let names = Settings::load(&path).names;
+        assert_eq!(names.rules, [rule(false, Action::Remove, "_", "")]);
+        assert!(names.cleanup && names.overwrite);
 
         // A file that went away gets every setting again, not only what is changed next.
         fs::remove_file(&path).unwrap();

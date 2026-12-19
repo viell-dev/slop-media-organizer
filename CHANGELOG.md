@@ -18,8 +18,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Tags from File Name…** shows what it reads and would change in every selected file before
   you apply it. It has placeholders for all tags, also custom ones, and can read the names of
   the folders that a file is in.
-- Cleanup rules tidy file names up before tags are read from them. There is
-  one, which replaces `_` with a space.
+- Cleanup rules tidy file names up before tags are read from them. The first one replaces `_`
+  with a space. A **File Names** page in **Settings…** has the rules, and what the options of
+  **Tags from File Name…** start with.
 
 ### Changed
 
