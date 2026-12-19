@@ -18,6 +18,7 @@ use crate::ui::{
 
 mod browse;
 mod custom;
+mod file_names;
 mod locations;
 mod long_list;
 mod month;
@@ -155,6 +156,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
     tag_settings::round_trip(app);
     writing::round_trip(app);
     month::round_trip(app);
+    file_names::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
