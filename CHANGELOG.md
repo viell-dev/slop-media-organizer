@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The **Joiners** on the **Multiple Artists** page of the settings no longer start with
+  ` battles `, ` aka `, ` a.k.a. ` and a `+` without spaces. ` battles ` and `+` are as often
+  within a name, such as _C+C Music Factory_, and ` aka ` is between two names of the same
+  artist. You can add them again. What is already split stays.
+  ([#171](https://github.com/viell-dev/slop-media-organizer/issues/171))
+
 ## [0.1.0-alpha.13] - 2026-12-20
 
 This build can split _Nora Vale ft. Tom Reed_ into two artists, so that the library lists the

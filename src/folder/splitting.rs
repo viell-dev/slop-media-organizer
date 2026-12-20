@@ -77,7 +77,7 @@ impl Default for Rules {
 }
 
 /// The joiners to start with, after what replaces them.
-const JOINERS: [(&str, &[&str]); 9] = [
+const JOINERS: [(&str, &[&str]); 8] = [
     (
         "",
         &[
@@ -108,8 +108,6 @@ const JOINERS: [(&str, &[&str]); 9] = [
             " meets ",
             " meet ",
             " joins ",
-            " battles ",
-            " aka ",
             " remixed by ",
             " introducing ",
             " starring ",
@@ -118,7 +116,7 @@ const JOINERS: [(&str, &[&str]); 9] = [
         ],
     ),
     (" accompanied by ", &[" acc. by "]),
-    (" and ", &["+", " + "]),
+    (" and ", &[" + "]),
     (
         " feat. ",
         &[
@@ -146,7 +144,6 @@ const JOINERS: [(&str, &[&str]); 9] = [
     ),
     (" with ", &[" w/ "]),
     (" x ", &[" × "]),
-    (" aka ", &[" a.k.a. "]),
 ];
 
 /// Names that stay whole, in any letter case. Many come with the app.

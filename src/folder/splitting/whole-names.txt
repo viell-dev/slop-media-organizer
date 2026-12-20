@@ -793,13 +793,11 @@ Slaughter & The Dogs
 Ola & Janglers
 Eddie & The Hot Rods
 David Rose & His Orchestra
-t+pazolite
 Dave Dee, Dozy, Beaky, Mick And Tich
 The World Is A Beautiful Place & I Am No Longer Afraid To Die
 The Reds, Pinks & Purples
 Lil' Louis & The World
 Grandmaster Flash And The Furious Five
-C+C Music Factory
 C & C Music Factory
 Duke Ellington & His Orchestra
 Jason And The Scorchers
@@ -815,7 +813,6 @@ Sad Lovers And Giants
 The Mamas And The Papas
 John Mayall And The Bluesbreakers
 Juju & Jordash
-Griz+zlor
 James Brown And His Famous Flames
 Duke Ellington And His Famous Orchestra
 Mel & Tim
@@ -831,7 +828,6 @@ Lou And The Hollywood Bananas
 Iron & Wine
 Little Steven And The Disciples Of Soul
 Grace Potter & The Nocturnals
-Arti+Mestieri
 Francis And The Lights
 Tompall & The Glaser Brothers
 Jenny Don't And The Spurs
@@ -947,7 +943,6 @@ Chuck Brown And The Soul Searchers
 Up, Bustle & Out
 Crime And The City Solution
 Danser med Drenge
-The United Jazz+Rock Ensemble
 Martti Servo & Napander
 Johnny Cash & The Tennessee Two
 Péterfy Bori & Love Band
@@ -965,7 +960,6 @@ You, Me, And Everyone We Know
 Booze & Glory
 Kaija Kärkinen & Ile Kallio
 Hansel & Raul
-Ost+Front
 Dan + Shay
 Dance With The Dead
 Klein & MBO
@@ -1044,10 +1038,8 @@ Bobby Jimmy & The Critters
 Mamas And Papas
 Sergio Mendes And Brasil '77
 Mamas & Papas
-Blut+Eisen
 K C & The Sunshine Band
 Sun Ra And His Intergalactic Research Arkestra
-A+P
 Jokke Med Tourettes
 Guido And Maurizio De Angelis
 Louis Armstrong And The All-Stars
@@ -1074,7 +1066,6 @@ Roberto Jacketti And The Scooters
 Africans With Mainframes
 Bad Meets Evil
 To Hell With Burgundy
-Matrix+Futurebound
 Tommy McCook & The Supersonics
 Lee Perry And The Upsetters
 Belle And The Devotions
@@ -1097,7 +1088,6 @@ Synths Versus Me
 Carl & Pearl Butler
 Gracie And Rachel
 Sly + Robbie
-Be+Bop Deluxe
 Sun Ra & His Myth Science Arkestra
 Booker T & The M.G.'s
 Peter Paul And Mary
@@ -1120,7 +1110,6 @@ Suburban Kids With Biblical Names
 K C And The Sunshine Band
 Dave Graney With The Coral Snakes
 Booker T. And The MG's
-Jazz+Az
 The Group With No Name
 Jackdaw With Crowbar
 Booker T. & The M. G.'s
@@ -1138,9 +1127,7 @@ Freedom And Whiskey
 CS + Kreme
 Junior Dell & The D-Lites
 King & Prince
-A+E Dept
 Heavy D. And The Boyz
-MJT+3
 Crosby, Stills, Nash And Young
 The Original Adam & The Ants
 Jesus & Mary Chain
@@ -1169,7 +1156,6 @@ Gods & Punks
 Tomorrow X Together
 Dawn + Dusk Entwined
 Eric B. And Rakim
-Arzt+Pfusch
 Earth Wind And Fire
 Mantovani Und Sein Orchester
 Brian Auger And The Trinity
@@ -1201,7 +1187,6 @@ Sun Ra And His Outer Space Arkestra
 Bert Kaempfert Und Sein Orchester
 Frankie Valli & The 4 Seasons
 Nathaniel Rateliff & The Night Sweats
-Savath+Savalas
 Earth Wind + Fire
 Sly & Robbie Band
 Sun Ra And His Intergalactic Myth Science Solar Arkestra
@@ -1222,11 +1207,9 @@ We Versus The Shark
 Johnny Cash With The Tennessee Two
 Sun Ra And His Myth-Science Arkestra
 Sun Ra & His Solar Arkestra
-United Jazz+Rock Ensemble
 MC Sar And The Real McCoy
 Cheech And Chong
 Emerson Lake And Palmer
-Unit 4+2
 Booker T And The MG's
 Crosby Stills Nash & Young
 Cliff + The Shadows
@@ -1367,7 +1350,6 @@ Lawrence Welk And His Champagne Music Makers
 Ted Leo / Pharmacists
 Percy Faith Et Son Orchestre
 Chino & Nacho
-Epic Rap Battles Of History
 Above And Beyond
 Dick Brave & The Backbeats
 Izzy Stradlin And The Ju Ju Hounds
@@ -1419,7 +1401,6 @@ Dick & DeeDee
 Disco Tex & The Sex-O-Lettes
 Jack & Jack
 Maceo And The Macks
-Paul+Paula
 Sophie And The Giants
 Emile Ford & The Checkmates
 Pete Rock And C.L. Smooth
@@ -1576,7 +1557,6 @@ Thao & The Get Down Stay Down
 Charlie & Inez Foxx
 Hank The Knife And The Jets
 Simon Dupree & The Big Sound
-Joey+Rory
 Polo & Pan
 Shane MacGowan And The Popes
 Sir Henry & His Butlers
@@ -1696,7 +1676,6 @@ Phil Lesh And Friends
 Woody Herman And The Herd
 Jools Holland & His Rhythm & Blues Orchestra
 Reparata & The Delrons
-You+Me
 Ben & Tan
 Big Head Todd & The Monsters
 Knutsen & Ludvigsen
