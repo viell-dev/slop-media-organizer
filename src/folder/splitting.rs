@@ -63,25 +63,36 @@ impl Default for Rules {
 }
 
 /// The joiners to start with, after what replaces them.
-const JOINERS: [(&str, &[&str]); 8] = [
+const JOINERS: [(&str, &[&str]); 9] = [
     (
         "",
         &[
             ", ",
+            "; ",
+            " / ",
             " & ",
             ", & ",
             " and ",
             ", and ",
             " und ",
+            " et ",
+            " och ",
+            " og ",
             " x ",
             " with ",
+            " with special guest ",
             " mit ",
             " med ",
+            " met ",
+            " m.m.v. ",
             " avec ",
+            " en duo avec ",
+            " con ",
             " feat. ",
             " vs. ",
             " presents ",
             " meets ",
+            " meet ",
             " joins ",
             " battles ",
             " aka ",
@@ -89,8 +100,10 @@ const JOINERS: [(&str, &[&str]); 8] = [
             " introducing ",
             " starring ",
             " duet with ",
+            " accompanied by ",
         ],
     ),
+    (" accompanied by ", &[" acc. by "]),
     (" and ", &["+", " + "]),
     (
         " feat. ",

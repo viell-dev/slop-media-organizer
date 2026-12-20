@@ -33,7 +33,7 @@ uses [Semantic Versioning](https://semver.org/).
   with the names alone in `ARTISTS` and `ALBUMARTISTS` for other programs.
   ([#125](https://github.com/viell-dev/slop-media-organizer/issues/125))
 - The new page **Multiple Artists** in the settings has the texts that separate artists, such as
-  `feat.`, what to write instead of them, and over 1,200 names that are never split, such as
+  `feat.`, what to write instead of them, and over 1,900 names that are never split, such as
   _Earth, Wind & Fire_. ([#125](https://github.com/viell-dev/slop-media-organizer/issues/125))
 - A custom tag can be the people with any role in the list of credits of ID3, such as
   `TIPL:executive producer`, or a web address, such as `WPUB`.
