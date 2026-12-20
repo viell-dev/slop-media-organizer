@@ -823,17 +823,25 @@ also stores **BPM** as one whole number, from 1 to 32767. Dates have to be [writ
 dates](#the-parts-of-a-date) in every format. For a file of the library, **Save** also takes
 [values that the file cannot hold](#values-that-only-the-library-has).
 
+**Save** also writes the open files without an edit in which [your
+choices](#the-metadata-of-a-file) change something, such as an ID3v2.3 tag that becomes an
+ID3v2.4 tag. A file in which nothing would change is not written. The bottom bar of the editor
+says how many files a save changes, such as "Save changes 1 edited file and 212 others". To
+change only some files, open only those.
+
 Editing pauses during a save, and any paste still waiting for clipboard text is
-discarded. Once all writes succeed, the editor closes and the library rereads the files,
-keeping them selected. If a write fails, the editor stays open and its **Issues** window
-has the reason for each file. Correct the failed edits and save again. Editing the row
-clears the issue.
+discarded. The files with edits are written first. **Stop** in place of **Cancel** ends the save
+after the file that it is writing. Once all writes succeed, the editor closes and the library
+rereads the files, keeping them selected. If a write fails or you stop, the editor stays open,
+and its **Issues** window has the reason for each file that failed. Correct the failed edits and
+save again. Editing the row clears the issue. A file without an edit that could not be written
+is left alone by the next **Save**, unless you edit it.
 
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.
-Edit only one row per target and reopen the editor to refresh aliases. Tag writes refuse
-read-only files, hard links, special mode bits and replacements that would change owner
-or group. The editor preserves Unix permission bits, POSIX access control lists and
+If several rows lead to one file, edit only one of them. The others get what was written. Tag
+writes refuse read-only files, hard links, special mode bits and replacements that would change
+owner or group. The editor preserves Unix permission bits, POSIX access control lists and
 `user.*` extended attributes. It does not copy NFSv4 or SMB access control lists or
 other extended attributes.
 
@@ -855,7 +863,8 @@ something that you cannot see in the grid. The **Issues** window then has these 
 - **Save converts the tag** names files with an ID3v2.2 tag. It becomes an ID3v2.4 tag, or an
   ID3v2.3 one if you have chosen that, which can lose frames that the app cannot read.
 
-An entry goes away when you undo the edits of its file. Values that only differ from what you
+The entries are about all open files, also those without an edit that a save writes. An entry of
+an edited file goes away when you undo its edits. Values that only differ from what you
 see are not listed, whether they are replaced or removed, and neither is what a file cannot hold
 of an edit.
 
@@ -917,10 +926,10 @@ the same six choices as [a single field](#where-files-store-a-tag):
 Choose **Remove** for everything but one kind to have a single tag in each file, or **Read and
 write** for ID3v1 tags if an old player or car radio needs them.
 
-A save goes by these choices in the files that you have edited, and for all their tags. So it
-can also change fields that you did not touch, such as an artist in an ID3v1 tag that differs
-from the one you see. Opening or playing a file does not change it, and neither does a change of
-the settings.
+A save goes by these choices in every file that is open in the tag editor, also in those without
+an edit, and for all their tags. So it can also change fields that you did not touch, such as an
+artist in an ID3v1 tag that differs from the one you see. Opening or playing a file does not
+change it, and neither does a change of the settings until the next save.
 
 ID3v2 tags are written as ID3v2.4, which upgrades older ones. Under **Version that a save
 writes**, choose **ID3v2.3** for players that cannot read the newer version. It stores a date as

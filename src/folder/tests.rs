@@ -779,6 +779,55 @@ fn failed_saves_are_issues_until_an_edit_or_a_save() {
     assert_eq!(reasons(&grid), [unread]);
 }
 
+/// Such a file has something that the choices for metadata change. One that could not be saved has
+/// to be edited before the next save includes it.
+#[test]
+fn a_save_includes_files_without_an_edit() {
+    let names = ["a.mp3", "b.mp3", "c.mp3", "d.mp3"];
+    let mut records = Records::new("/music".into(), paths(&names), Custom::default());
+    for (record, kind) in [TagKind::Id3v23, TagKind::Id3v24, TagKind::Id3v23]
+        .into_iter()
+        .enumerate()
+    {
+        let title = Fields::from([(Field::Title, vec!["Music".to_owned()])]);
+        records.set(
+            RecordId(u32::try_from(record).unwrap()),
+            Ok(tagged(kind, title)),
+        );
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let review = |grid: &Grid| {
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        let others = records
+            .others()
+            .iter()
+            .map(|record| record.0)
+            .collect::<Vec<_>>();
+        (records.edited_files(), others)
+    };
+    assert_eq!(review(&grid), (0, vec![0, 2]));
+    assert!(grid.edit(first(Column::Tag(Field::Title)), "New"));
+    assert!(grid.edit(first(Column::Tag(Field::Artist)), "Someone"));
+    assert_eq!(review(&grid), (1, vec![2]));
+
+    grid.update_source(|records: &mut Records| {
+        records.saved(RecordId(2), None, Err("disk full".to_owned()));
+        records.set(RecordId(3), Ok(tagged(TagKind::Id3v22, Fields::new())));
+    });
+    assert_eq!(review(&grid), (1, vec![3]));
+    let failed = "Failed to save: c.mp3: disk full";
+    assert_eq!(reasons(&grid)[0], failed);
+    let title = CellId {
+        record: RecordId(2),
+        field: field(Column::Tag(Field::Title)),
+    };
+    assert!(grid.edit(title, "New"));
+    assert_eq!(review(&grid), (2, vec![3]));
+    grid.undo();
+    assert_eq!(review(&grid), (1, vec![2, 3]));
+}
+
 #[test]
 fn unchanged_conversion_preserves_sort() {
     let mut grid = untagged("song.flac");

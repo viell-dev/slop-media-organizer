@@ -204,21 +204,27 @@ fn saves(library: &Library, files: &[PathBuf; 3]) {
     expect("Newer", [None; 3]);
 }
 
-/// A save takes the `ID3v1` tags out, whose values do not count. The issues say before what only they
-/// have.
+/// A save takes the `ID3v1` tags out, whose values do not count, also from a file without an edit.
+/// The issues say before what only they have.
 fn removes(library: &Library, files: &[PathBuf; 3]) {
     let (window, view) = open_editor(library, 3);
-    assert_eq!(view.issues.count(), 0, "nothing is edited");
-    for record in 0..3 {
+    let changes = |text: &str| wait_for(|| view.changes.text() == text);
+    // The third file has no such tag.
+    changes("Save changes 2 files without an edit");
+    assert_eq!(view.issues.count(), 2);
+    for (record, text) in [
+        (0, "Save changes 1 edited file and 1 other"),
+        (2, "Save changes 2 edited files and 1 other"),
+    ] {
         let cell = CellId {
             record: RecordId(record),
             field: field(TITLE),
         };
         view.canvas
             .with_grid(|grid| assert!(grid.edit(cell, "Last")));
-        // The third file has no such tag.
-        wait_for(|| view.issues.count() == [1, 2, 2][record as usize]);
+        changes(text);
     }
+    assert_eq!(view.issues.count(), 2);
     let issues = view
         .canvas
         .read_grid(|grid| grid.source::<Records>().unwrap().issues());
@@ -239,26 +245,19 @@ fn removes(library: &Library, files: &[PathBuf; 3]) {
     view.canvas
         .with_grid(|grid| assert!(grid.edit(genre, "Jazz")));
     wait_for(|| view.issues.count() == 1);
-    let action = |name| view.canvas.activate_action(name, None).unwrap();
-    action("grid.undo");
-    wait_for(|| view.issues.count() == 2);
-    action("grid.undo");
-    action("grid.undo");
-    wait_for(|| view.issues.count() == 1);
-    action("grid.redo");
-    action("grid.redo");
+    view.canvas.activate_action("grid.undo", None).unwrap();
     wait_for(|| view.issues.count() == 2);
 
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
-    for path in files {
+    let titles = ["Last", "Old", "Last"];
+    for (path, expected) in files.iter().zip(titles) {
         let (_, title, legacy) = stored(path);
-        assert_eq!((&title[..], legacy), ("Last", None));
+        assert_eq!((&title[..], legacy), (expected, None));
     }
     wait_for(|| {
-        FILES
-            .iter()
-            .all(|name| text(library, name, TITLE) == "Last")
+        let mut files = FILES.iter().zip(titles);
+        files.all(|(name, title)| text(library, name, TITLE) == title)
     });
 
     // Nothing is left to lose.

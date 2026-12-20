@@ -929,13 +929,15 @@ fn editor_dialog(title: &str) -> (gtk::Window, View) {
         .unwrap();
     let controls = layout.last_child().unwrap();
     let issues = controls.last_child().and_downcast::<gtk::Button>().unwrap();
-    let status = issues.prev_sibling().and_downcast().unwrap();
+    let changes = issues.prev_sibling().and_downcast::<gtk::Label>().unwrap();
+    let status = changes.prev_sibling().and_downcast().unwrap();
     (
         dialog,
         View {
             layout,
             canvas,
             status,
+            changes,
             issues: IssuesButton::of(issues),
         },
     )

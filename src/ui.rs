@@ -40,6 +40,8 @@ pub(crate) struct View {
     pub(crate) layout: gtk::Box,
     pub(crate) canvas: Canvas,
     pub(crate) status: gtk::Label,
+    /// How many files a save changes.
+    changes: gtk::Label,
     issues: IssuesButton,
 }
 
@@ -207,7 +209,13 @@ pub(crate) fn build(grid: Grid) -> View {
         .ellipsize(gtk::pango::EllipsizeMode::Start)
         .margin_start(12)
         .build();
+    let changes = gtk::Label::builder()
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .margin_start(12)
+        .visible(false)
+        .build();
     controls.append(&status);
+    controls.append(&changes);
     controls.append(&issues.widget);
 
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -226,6 +234,7 @@ pub(crate) fn build(grid: Grid) -> View {
         layout,
         canvas,
         status,
+        changes,
         issues,
     }
 }

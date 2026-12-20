@@ -1,6 +1,16 @@
 //! Snapshot pending cells on GTK's thread. Only owned file jobs cross to the worker.
 
-use std::{collections::HashMap, mem, path::PathBuf, rc::Rc, sync::mpsc};
+use std::{
+    collections::HashMap,
+    mem,
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+};
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
@@ -28,6 +38,8 @@ struct Outcome {
 struct Job {
     record: RecordId,
     path: PathBuf,
+    /// Whether the user has edited the file. The settings can change others as well.
+    edited: bool,
     /// What changes in the file, if anything does, or why the edits cannot be saved.
     change: Result<Option<Change>, String>,
     /// What changes in the library, if it has the file.
@@ -55,6 +67,7 @@ impl Job {
         Self {
             record,
             path,
+            edited: !edits.is_empty(),
             change,
             library,
         }
@@ -79,19 +92,28 @@ impl Editor {
                 .action_name("batch.save")
                 .build(),
         );
-        let cancel = gtk::Button::with_label("Cancel");
-        cancel.connect_clicked(glib::clone!(
+        let editor = Rc::downgrade(self);
+        self.cancel.connect_clicked(glib::clone!(
             #[weak]
             window,
-            move |_| window.close()
+            move |cancel| {
+                let editor = editor.upgrade();
+                let saving = editor.and_then(|editor| editor.state.borrow().saving.clone());
+                let Some(stop) = saving else {
+                    window.close();
+                    return;
+                };
+                stop.store(true, Ordering::Relaxed);
+                cancel.set_sensitive(false);
+            }
         ));
-        header.pack_start(&cancel);
+        header.pack_start(&self.cancel);
         let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
-            if editor.state.borrow().saving {
+            if editor.state.borrow().saving.is_some() {
                 editor
                     .status
-                    .set_text("Wait for the current batch to finish before closing");
+                    .set_text("Wait for the save to finish, or stop it, before closing");
                 return glib::Propagation::Stop;
             }
             editor.canvas.commit_edit();
@@ -111,14 +133,18 @@ impl Editor {
         });
     }
 
+    /// What a save does: first to the files with edits, then to the others that it changes.
     fn pending(&self) -> Vec<Job> {
         self.canvas.with_grid(|grid| {
             let Some(records) = grid.source::<Records>() else {
                 return Vec::new();
             };
             let files = &self.state.borrow().indexed;
-            let edits = records.edits(grid.changes());
-            let jobs = edits.into_iter().map(|(record, edits)| {
+            records.review(grid.changes());
+            let edits = records.edits(grid.changes()).into_iter();
+            let others = records.others().into_iter();
+            let others = others.map(|record| (record, Fields::new()));
+            let jobs = edits.chain(others).map(|(record, edits)| {
                 let file = files[record.0 as usize];
                 Job::new(records, record, &edits, file)
             });
@@ -127,7 +153,7 @@ impl Editor {
     }
 
     fn start_save(self: &Rc<Self>) {
-        if self.state.borrow().saving {
+        if self.state.borrow().saving.is_some() {
             return;
         }
         let Some(window) = self.window() else {
@@ -151,27 +177,37 @@ impl Editor {
             window.close();
             return;
         }
-        self.state.borrow_mut().saving = true;
+        let stop = Arc::new(AtomicBool::new(false));
+        self.state.borrow_mut().saving = Some(Arc::clone(&stop));
+        self.cancel.set_label("Stop");
+        self.review();
         content.set_sensitive(false);
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let saved = editor.run_batch(jobs).await;
-            editor.state.borrow_mut().saving = false;
+            let saved = editor.run_batch(jobs, stop).await;
+            editor.state.borrow_mut().saving = None;
             if saved {
                 window.close();
             } else {
+                editor.cancel.set_label("Cancel");
+                editor.cancel.set_sensitive(true);
+                editor.review();
                 content.set_sensitive(true);
                 editor.canvas.grab_focus();
             }
         });
     }
 
-    async fn run_batch(&self, jobs: Vec<Job>) -> bool {
+    /// Write files until all are done or `stop` is set. Return whether all were saved.
+    async fn run_batch(&self, jobs: Vec<Job>, stop: Arc<AtomicBool>) -> bool {
         let total = jobs.len();
         let (sender, receiver) = mpsc::sync_channel(BATCH_SIZE);
         let custom = self.custom_tags.current();
         let database = self.custom_tags.database().to_owned();
-        let worker = gio::spawn_blocking(move || write_jobs(&jobs, &custom, database, &sender));
+        let stopping = Arc::clone(&stop);
+        let worker = gio::spawn_blocking(move || {
+            write_jobs(&jobs, &custom, database, &stopping, &sender);
+        });
         let mut done = 0;
         let mut failed = 0;
         'receive: while done < total {
@@ -201,44 +237,72 @@ impl Editor {
                 });
             }
         }
-        let interrupted = worker.await.is_err() || done != total;
+        let stopped = stop.load(Ordering::Relaxed);
+        let interrupted = worker.await.is_err() || (done != total && !stopped);
         self.canvas.with_grid(Grid::finish_save);
         let succeeded = done - failed;
         let mut summary = format!("Saved {succeeded} of {total} · {failed} failed");
         if interrupted {
             summary.push_str(" · Worker stopped early. Reopen the files to check them");
+        } else if done != total {
+            summary.push_str(" · Stopped");
         }
         self.status.set_text(&summary);
-        !interrupted && failed == 0
+        !interrupted && succeeded == total
     }
 }
 
+/// The rows that point to one file.
+#[derive(Default)]
+struct Rows {
+    all: usize,
+    edited: usize,
+    /// The new tags of the file, if there are several rows and one of them has written it.
+    tags: Option<Metadata>,
+}
+
+/// Write the files until `stop` is set. Those with edits come first.
 fn write_jobs(
     jobs: &[Job],
     custom: &Custom,
     database: PathBuf,
+    stop: &AtomicBool,
     sender: &mpsc::SyncSender<Outcome>,
 ) {
     let file = |job: &Job| job.change.as_ref().ok()?.as_ref().map(Change::file_id);
-    let mut counts = HashMap::new();
-    for file in jobs.iter().filter_map(file) {
-        *counts.entry(file).or_insert(0usize) += 1;
+    let mut files = HashMap::<_, Rows>::new();
+    for (job, file) in jobs.iter().filter_map(|job| Some((job, file(job)?))) {
+        let rows = files.entry(file).or_default();
+        rows.all += 1;
+        rows.edited += usize::from(job.edited);
     }
     let mut library = Library {
         database,
         store: None,
     };
     for job in jobs {
-        let duplicate = file(job).is_some_and(|file| counts[&file] > 1);
-        let outcome = if duplicate {
-            Outcome {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let rows = file(job).and_then(|file| files.get_mut(&file));
+        let rows = rows.filter(|rows| rows.all > 1);
+        let outcome = match &rows {
+            Some(rows) if job.edited && rows.edited > 1 => Outcome {
                 record: job.record,
                 tags: None,
                 result: Err("Multiple edited rows point to this file. Edit only one".into()),
-            }
-        } else {
-            write_job(job, custom, &mut library)
+            },
+            // The file is up to the row with the edit, or another one has written it.
+            Some(rows) if !job.edited && (rows.edited > 0 || rows.tags.is_some()) => Outcome {
+                record: job.record,
+                tags: rows.tags.clone(),
+                result: Ok(KeptChanges::new()),
+            },
+            _ => write_job(job, custom, &mut library),
         };
+        if let Some(rows) = rows {
+            rows.tags = rows.tags.take().or_else(|| outcome.tags.clone());
+        }
         if sender.send(outcome).is_err() {
             break;
         }
@@ -321,6 +385,70 @@ mod tests {
 
     use super::*;
 
+    /// The other row of a file that is written has its new tags. Nothing is written once the user
+    /// has stopped the save.
+    #[test]
+    fn the_rows_of_one_file_are_written_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3");
+        let [path, alias] = ["a.mp3", "alias.mp3"].map(|name| dir.path().join(name));
+        let mut bytes = fs::read(fixture).unwrap();
+        bytes[3] = 3;
+        let restore = || fs::write(&path, &bytes).unwrap();
+        restore();
+        std::os::unix::fs::symlink(&path, &alias).unwrap();
+        let custom = Custom::default();
+        let jobs = |titles: [Option<&str>; 2]| {
+            let rows = [&path, &alias].into_iter().zip(titles).zip(0..);
+            let jobs = rows.map(|((path, title), record)| {
+                let data = tags::read(path, &custom).unwrap();
+                let edits = title.map(|title| (Title, vec![title.to_owned()]));
+                let edits = edits.into_iter().collect();
+                let plan = tags::plan(&data, &edits, None).unwrap();
+                Job {
+                    record: RecordId(record),
+                    path: path.clone(),
+                    edited: !edits.is_empty(),
+                    change: Ok(Some(Change::new(&data, plan))),
+                    library: None,
+                }
+            });
+            jobs.collect::<Vec<_>>()
+        };
+        let run = |jobs: &[Job], stop: bool| {
+            let (sender, receiver) = mpsc::sync_channel(jobs.len());
+            let stop = AtomicBool::new(stop);
+            write_jobs(jobs, &custom, PathBuf::new(), &stop, &sender);
+            drop(sender);
+            receiver.iter().collect::<Vec<_>>()
+        };
+        let title = |outcome: &Outcome| {
+            assert!(outcome.result.is_ok());
+            let fields = &outcome.tags.as_ref().unwrap().fields;
+            fields.get(&Title).map(|title| title.join("; "))
+        };
+
+        let both = jobs([None; 2]);
+        assert!(run(&both, true).is_empty());
+        let outcomes = run(&both, false);
+        assert_eq!(outcomes.iter().map(title).collect::<Vec<_>>(), [None, None]);
+        let written = tags::read(&path, &custom).unwrap();
+        assert!(outcomes.iter().all(|outcome| {
+            let tags = outcome.tags.as_ref().unwrap();
+            tags.file_id == written.file_id
+        }));
+        restore();
+        let outcomes = run(&jobs([Some("New"), None]), false);
+        let new = || Some("New".to_owned());
+        assert_eq!(
+            outcomes.iter().map(title).collect::<Vec<_>>(),
+            [new(), new()]
+        );
+        restore();
+        let outcomes = run(&jobs([Some("New"), Some("Other")]), false);
+        assert!(outcomes.iter().all(|outcome| outcome.result.is_err()));
+    }
+
     /// An MP3 file cannot hold a total without its number, so the library takes it when the number
     /// is cleared. Should the save fail, the total has to be where it was, as a second try would
     /// not find it anywhere else.
@@ -360,6 +488,7 @@ mod tests {
             Job {
                 record: RecordId(0),
                 path: path.clone(),
+                edited: true,
                 library: Some((file, plan.library.clone())),
                 change: Ok(Some(Change::new(&data, plan))),
             }
