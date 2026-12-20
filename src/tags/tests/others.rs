@@ -343,6 +343,29 @@ fn values_that_differ_are_replaced() -> Result<()> {
     Ok(())
 }
 
+/// A number and its total are one item of an APE tag, so an edit of one writes both.
+#[test]
+fn a_total_that_only_another_tag_has_stays_with_its_number() -> Result<()> {
+    for (edits, expected) in [
+        (edit(TrackNumber, "4"), &["4/12"][..]),
+        (edit(TrackTotal, "13"), &["3/13"]),
+        (Fields::from([(TrackTotal, Vec::new())]), &["3"]),
+        // It has no place without the number.
+        (Fields::from([(TrackNumber, Vec::new())]), &[]),
+    ] {
+        for mode in [Mode::Update, Mode::Always] {
+            let (_dir, path) = fixture("mp3")?;
+            seed_frames(&path, 4, &[frame(*b"TRCK", 0, b"\x033")])?;
+            add_ape(&path, &[("Title", "Old"), ("Track", "3/12")])?;
+            let modes = writing(&[(TagKind::Ape, mode)]);
+            let change = Change::new(&read(&path)?, edits.clone(), modes);
+            let after = change.save(&path)?;
+            assert_eq!(after.others[&TagKind::Ape].get("Track"), expected);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_new_tag_has_the_chosen_version() -> Result<()> {
     for v3 in [false, true] {

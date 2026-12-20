@@ -732,8 +732,9 @@ this run only:
 - **Include parent folders** lets the pattern start with folders, with a slash after each, as
   in `%artist%/%album%/%track% - %title%`. The last folder in the pattern is the one that the
   file is in. The cleanup applies to the names of these folders too.
-- **Overwrite existing values** replaces values. Otherwise only empty cells get one, and a
-  cell that you have cleared but not saved stays empty.
+- **Overwrite existing values** replaces values. Otherwise only empty cells get one. A cell
+  that you have cleared but not saved stays empty, and so does a date of which you know the
+  month or day without the year.
 
 The preview has a row for each selected file, with its name before and after the cleanup,
 and for each tag the value that was read and what happens to it: `Old → New` replaces a
@@ -760,9 +761,9 @@ ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A st
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields. M4A
 also stores **BPM** as one whole number, from 1 to 32767. Dates have to be [written as
-dates](#the-parts-of-a-date) in every format, and ID3 stores them without a time. For a
-file of the library, **Save** also takes [values that the file cannot
-hold](#values-that-only-the-library-has).
+dates](#the-parts-of-a-date) in every format. ID3 stores **Date**, **Original date** and
+**Release date** without a time. For a file of the library, **Save** also takes [values that
+the file cannot hold](#values-that-only-the-library-has).
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Once all writes succeed, the editor closes and the library rereads the files,
@@ -834,8 +835,9 @@ what an edit does with it:
 
 - **Leave untouched**, the default, never changes it, so it can keep an old value.
 - **Update if present** changes the same fields in it when the file has one. Its other
-  fields and its pictures stay as they are. The one exception is a track number in an ID3v1
-  tag, which takes the place of the last two characters of a long comment.
+  fields and its pictures stay as they are. One exception is a track number in an ID3v1 tag,
+  which takes the place of the last two characters of a long comment. The other is a number
+  that you clear in an APE tag, which cannot keep the total without it.
 - **Always write** does the same, and adds the tag to files without one when you edit them.
   The new tag gets everything the file has that it can store, not only the edited fields.
 - **Remove** takes the tag out of the files you edit, so that only the one you see is left.

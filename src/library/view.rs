@@ -268,7 +268,11 @@ impl Source for Files {
         (self.columns.get(field) == Column::FileName).then(|| printable(note.into()))
     }
 
-    fn remark(&self, cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
+    fn remark<'a>(
+        &'a self,
+        cell: CellId,
+        _edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<Cow<'a, str>> {
         file_remark(&self.columns, self.entry(cell.record), cell.field)
     }
 

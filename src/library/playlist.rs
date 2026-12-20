@@ -606,7 +606,11 @@ impl Source for Playlist {
             .map(|note| printable(note.into()))
     }
 
-    fn remark(&self, cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
+    fn remark<'a>(
+        &'a self,
+        cell: CellId,
+        _edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<Cow<'a, str>> {
         file_remark(&self.columns, &self.song(cell.record).entry, cell.field)
     }
 

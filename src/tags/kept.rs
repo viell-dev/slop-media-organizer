@@ -51,17 +51,16 @@ impl Kept {
         in_file: impl Fn(Field) -> Vec<Text>,
         custom: &Custom,
     ) -> String {
-        let names = self.fields(&in_file).flat_map(|field| {
+        let names = self.0.keys().flat_map(|&field| {
             let in_file = in_file(field);
             let values = self.values(field, &in_file).unwrap_or_default();
-            let parts = DatePart::ALL.into_iter().filter(|_| field.is_date());
-            let parts = parts.filter(|part| adds(field, Some(*part), values, &in_file));
-            let parts = parts.map(|part| field.part_title(part));
-            if adds(field, None, values, &in_file) {
-                vec![custom.name(field)]
-            } else {
-                parts.collect()
+            let (values, in_file) = (joined(values), joined(&in_file));
+            if adds(field, None, &values, &in_file) {
+                return vec![custom.name(field)];
             }
+            let parts = DatePart::ALL.into_iter().filter(|_| field.is_date());
+            let parts = parts.filter(|part| adds(field, Some(*part), &values, &in_file));
+            parts.map(|part| field.part_title(part)).collect()
         });
         // The index can have values for a custom tag that an earlier build has removed.
         let names: Vec<_> = names.filter(|name| !name.is_empty()).collect();
@@ -79,7 +78,8 @@ impl Kept {
         custom: &Custom,
     ) -> Option<String> {
         let values = self.values(field, in_file)?;
-        adds(field, part, values, in_file).then(|| only_kept(&why_kept(tag, field, values, custom)))
+        adds(field, part, &joined(values), &joined(in_file))
+            .then(|| only_kept(&why_kept(tag, field, values, custom)))
     }
 
     /// Take the changes of a save.
@@ -101,20 +101,14 @@ impl FromIterator<(Field, KeptValue)> for Kept {
 
 /// Whether a column for a field, or for one part of its date, shows something of the values that
 /// the library has, and not the same of those in the file.
-fn adds(
-    field: Field,
-    part: Option<DatePart>,
-    library: &[impl AsRef<str>],
-    in_file: &[impl AsRef<str>],
-) -> bool {
+fn adds(field: Field, part: Option<DatePart>, library: &str, in_file: &str) -> bool {
     let read: fn(&str) -> Option<&str> = match part {
         Some(part) => part.read(),
         None if field.is_date() => |date| Some(date::shown(date)),
         None => |value| Some(value),
     };
-    let (library, in_file) = (joined(library), joined(in_file));
-    let shown = read(&library).unwrap_or_default();
-    !shown.is_empty() && shown != read(&in_file).unwrap_or_default()
+    let shown = read(library).unwrap_or_default();
+    !shown.is_empty() && shown != read(in_file).unwrap_or_default()
 }
 
 fn joined(values: &[impl AsRef<str>]) -> String {
@@ -122,17 +116,30 @@ fn joined(values: &[impl AsRef<str>]) -> String {
     values.join(SEPARATOR)
 }
 
-/// What to know about new values of a field, or about one part of its date, if a file with such a
-/// tag cannot hold them.
+/// What to know about the value of a field, or about one part of its date, if a file with such a tag
+/// cannot hold it. `after` gives the values of a field as edits leave them.
 pub fn remark_on_edit(
     (field, part): (Field, Option<DatePart>),
-    values: &[String],
+    after: impl Fn(Field) -> Vec<String>,
     tag: TagKind,
     custom: &Custom,
 ) -> Option<String> {
-    let reason = no_room(tag, field, values, custom)?;
-    let in_file = fitting(tag, field, values, custom);
-    adds(field, part, values, &in_file).then(|| only_kept(&reason))
+    let values = after(field);
+    let alone = || number_before(tag, field).is_some_and(|number| after(number).is_empty());
+    let reason =
+        no_room(tag, field, &values, custom).or_else(|| alone().then(|| needs_number(tag)))?;
+    let in_file = fitting(tag, field, &values, custom);
+    adds(field, part, &joined(&values), &joined(&in_file)).then(|| only_kept(&reason))
+}
+
+/// The number without which such a tag has no place for a total.
+pub fn number_before(tag: TagKind, total: Field) -> Option<Field> {
+    let pair = PAIRS.iter().find(|(_, field)| *field == total);
+    pair.filter(|_| tag.numbers_totals()).map(|pair| pair.0)
+}
+
+fn needs_number(tag: TagKind) -> Cow<'static, str> {
+    format!("{} has a total only together with its number", tag.name()).into()
 }
 
 /// What a file with such a tag gets of values that it cannot hold.
@@ -179,8 +186,8 @@ fn why_kept(
     custom: &Custom,
 ) -> Cow<'static, str> {
     no_room(tag, field, values, custom).unwrap_or_else(|| {
-        if tag.numbers_totals() && PAIRS.iter().any(|(_, total)| *total == field) {
-            format!("{} has a total only together with its number", tag.name()).into()
+        if number_before(tag, field).is_some() {
+            needs_number(tag)
         } else {
             "The file can hold it by now, and gets it when its tags are saved again".into()
         }
