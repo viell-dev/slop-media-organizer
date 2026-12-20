@@ -5,10 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.14] - 2026-12-20
+
 The app now reads everything that a file has about a song, and you decide what it writes and what
 it removes. The README explains [the metadata of a
 file](https://github.com/viell-dev/slop-media-organizer#the-metadata-of-a-file) and [where files
-store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store-a-tag).
+store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store-a-tag). [A test
+request](https://github.com/viell-dev/slop-media-organizer/issues/195) shows the new parts and asks
+how they look and feel.
+
+It needs the same as `0.1.0-alpha.13`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the column layouts stay, except the fields chosen for standard tags and
+the choices of the page **Writing**, which **Metadata in Files** replaces. Where a file has its own
+value for a tag in a field that the app reads only now, that value counts over one that only the
+library had. Earlier builds cannot open the library afterwards. The README explains [installing,
+updating and going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
 
 ### Added
 
