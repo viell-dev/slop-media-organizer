@@ -102,6 +102,13 @@ fn is_audio(bytes: [u8; 2]) -> bool {
 
 /// Whether MPEG audio follows the leading tags and any amount of zero padding.
 /// Lofty's probe handles one tag and 1 KiB of padding.
+/// The ID that a save gives a frame of `ID3v2.2`, such as `RVAD` for `RVA`. One that no later
+/// version has gets an `X` before it.
+pub(super) fn upgraded_id(id: &str) -> Option<String> {
+    let id = id.as_bytes().try_into().ok()?;
+    String::from_utf8(convert::expand(id).to_vec()).ok()
+}
+
 pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<bool> {
     let mut start = 0;
     loop {
@@ -430,11 +437,12 @@ impl Tag {
     }
 
     /// Remove all languages of an edited comment or lyric, remembering the first. `v4` is whether
-    /// the tag becomes one of `ID3v2.4`, which alone has a list of musicians apart from the credits.
+    /// the tag becomes one of `ID3v2.4`.
     fn remove(&mut self, edits: &Edits, languages: &mut Languages, v4: bool) -> Result<()> {
+        let merged = self.merges_musicians(v4);
         let mut kept = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let credits = CREDITS.contains(&&frame.id) || !v4 && frame.id == *MUSICIANS;
+            let credits = CREDITS.contains(&&frame.id) || merged && frame.id == *MUSICIANS;
             let mut replaced = edits.keys().any(|key| match key.as_str() {
                 "COMM" | "USLT" => false,
                 "TDRC" => [b"TDRC", b"TYER", b"TDAT", b"TIME"].contains(&&frame.id),
@@ -465,6 +473,12 @@ impl Tag {
         self.uncredit(edits, v4)
     }
 
+    /// Whether the list of musicians goes into the credits, as an `ID3v2.4` tag becomes one of
+    /// `ID3v2.3`. A tag of that version that has one keeps it as it is.
+    fn merges_musicians(&self, v4: bool) -> bool {
+        self.v4 && !v4
+    }
+
     /// Refuse to change or remove a frame that is marked as read-only.
     fn check(&self, frame: &Frame) -> Result<()> {
         if !frame.is_read_only(self) {
@@ -478,7 +492,7 @@ impl Tag {
     }
 
     /// Take the people with an edited role or instrument out of the lists. Musicians are credits
-    /// unless the tag becomes one of `ID3v2.4`.
+    /// if [their list goes there](Self::merges_musicians).
     fn uncredit(&mut self, edits: &Edits, v4: bool) -> Result<()> {
         let named = |prefix| -> Vec<_> {
             let keys = edits.keys();
@@ -490,7 +504,7 @@ impl Tag {
         }
         let mut frames = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let musicians = v4 && frame.id == *MUSICIANS;
+            let musicians = !self.merges_musicians(v4) && frame.id == *MUSICIANS;
             let credits = if CREDITS.contains(&&frame.id) || frame.id == *MUSICIANS {
                 frame.listed(self)?
             } else {

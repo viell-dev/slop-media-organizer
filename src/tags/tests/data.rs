@@ -1,8 +1,8 @@
 //! Items without text, such as pictures, and the removal of every item that is in the list of no
 //! tag.
 
-use super::*;
-use crate::tags::{self, CustomId, CustomTag, Found, NativeKey, Plan, text::DATA};
+use super::{id3::old, *};
+use crate::tags::{self, CustomId, CustomTag, Field, Found, NativeKey, Plan, text::DATA};
 use lofty::{
     ape::ApeTag,
     mp4::Ilst,
@@ -82,8 +82,12 @@ fn keys(path: &Path, at: Location) -> Result<Vec<String>> {
 
 /// Save what the settings change in a file without an edit.
 fn save(path: &Path, custom: &Custom) -> Result<Plan> {
+    save_edits(path, custom, &Fields::new())
+}
+
+fn save_edits(path: &Path, custom: &Custom, edits: &Fields) -> Result<Plan> {
     let data = tags::read(path, custom)?;
-    let plan = plan(&data, &Fields::new(), None)?;
+    let plan = plan(&data, edits, None)?;
     Change::new(&data, plan.clone()).save(path)?;
     Ok(plan)
 }
@@ -283,5 +287,162 @@ fn unmapped_fields_go_in_other_formats() -> Result<()> {
         assert_eq!(read(&path)?.fields[&Title], ["Old"], "{ext}");
         assert!(!plan_of(&path, &custom)?.writes(), "{ext}");
     }
+    Ok(())
+}
+
+/// Give an M4A file two `covr` atoms, as some programs write them, in place of one with two
+/// pictures.
+fn two_cover_atoms(path: &Path) -> Result<()> {
+    let atom = |key: &[u8], data: &[u8]| {
+        let size = u32::try_from(data.len() + 8).unwrap().to_be_bytes();
+        [&size[..], key, data].concat()
+    };
+    let art = |byte| {
+        atom(
+            b"data",
+            &[0, 0, 0, 13, 0, 0, 0, 0, 0xff, 0xd8, byte, 0xff, 0xd9],
+        )
+    };
+    let covers = [atom(b"covr", &art(1)), atom(b"covr", &art(2))].concat();
+    let mut file = fs::read(path)?;
+    // The fixture ends in its tag, so the atoms around it grow by as much.
+    for key in [b"moov", b"udta", b"meta", b"ilst"] {
+        let at = file.windows(4).rposition(|bytes| bytes == key).unwrap() - 4;
+        let size = u32::from_be_bytes(file[at..at + 4].try_into()?);
+        let size = size + u32::try_from(covers.len())?;
+        file[at..at + 4].copy_from_slice(&size.to_be_bytes());
+    }
+    file.extend(covers);
+    Ok(fs::write(path, file)?)
+}
+
+#[test]
+fn separate_cover_atoms_are_one_item() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    two_cover_atoms(&path)?;
+    let light = open(&path, false)?.tags();
+    assert_eq!(light, open(&path, true)?.tags());
+    assert_eq!(light.get(Location::Mp4).unwrap().1.get("covr"), [DATA]);
+    write(&path, &edit(Title, "New"))?;
+    assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    assert!(keys(&path, Location::Mp4)?.contains(&"covr".to_owned()));
+    Ok(())
+}
+
+/// Frames of ID3v2.2 without text that a later version has under another ID, and one that it
+/// lacks.
+fn old_frames() -> Vec<u8> {
+    [
+        old(*b"RVA", b"\x03\x10\0\x01\0\x01\0\x02\0\x02"),
+        old(*b"EQU", b"\x08\x80\x01\x01"),
+        old(*b"LNK", b"TT2http://example.org\0"),
+        old(*b"XYZ", b"abc"),
+    ]
+    .concat()
+}
+
+/// A save gives them the IDs of the later version, also in a second tag behind another one.
+#[test]
+fn frames_of_id3v22_get_the_ids_of_a_later_version() -> Result<()> {
+    for version in [Id3Version::V4, Id3Version::V3] {
+        for second in [false, true] {
+            let (_dir, path) = fixture("mp3")?;
+            let old_tag = tag(2, 0, &old_frames());
+            let seeded = if second {
+                [tag(4, 0, &frame(*b"TIT2", 0, b"\x03Old")), old_tag].concat()
+            } else {
+                old_tag
+            };
+            seed_tag(&path, &seeded)?;
+            let custom = settings(|rules| rules.id3 = version);
+            let plan = save_edits(&path, &custom, &edit(Title, "New"))?;
+            let case = format!("{version:?}, second tag: {second}");
+            assert_eq!(plan.lost, Vec::<Found>::new(), "{case}");
+            let keys = keys(&path, Location::Id3)?;
+            assert_eq!(keys, ["EQUA", "LINK", "RVAD", "TIT2", "XXYZ"], "{case}");
+        }
+    }
+    Ok(())
+}
+
+/// Issues lists them by the IDs that the file has when they go.
+#[test]
+fn frames_of_id3v22_that_go_are_listed() -> Result<()> {
+    for version in [Id3Version::V4, Id3Version::V3] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_tag(&path, &tag(2, 0, &old_frames()))?;
+        let custom = settings(|rules| {
+            rules.id3 = version;
+            rules.remove_unmapped = true;
+        });
+        let plan = save(&path, &custom)?;
+        let lost = ["EQU", "LNK", "RVA", "XYZ"].map(|key| data(TagKind::Id3v22, key));
+        assert_eq!(plan.lost, lost, "{version:?}");
+        assert_eq!(keys(&path, Location::Id3)?, Vec::<String>::new());
+    }
+    Ok(())
+}
+
+/// A picture in the list of a tag can go while the tag keeps its text in another field.
+#[test]
+fn pictures_that_go_are_listed_whatever_their_tag_keeps() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    crowded(&path)?;
+    let mut custom = Custom::default();
+    let cover = NativeKey::new(Location::Ape, "Cover Art (Front)").with(Use::Remove);
+    custom.add_key(Title, &cover)?;
+    let custom = custom.checked(&Custom::default()).unwrap();
+    let plan = save(&path, &custom)?;
+    assert_eq!(plan.lost, [data(TagKind::Ape, "Title")]);
+    assert_eq!(
+        keys(&path, Location::Ape)?,
+        ["REPLAYGAIN_TRACK_GAIN", "Title"]
+    );
+    assert_eq!(read(&path)?.fields[&Title], ["Title"]);
+    Ok(())
+}
+
+/// ID3v2.3 has the musicians among the credits. Where they have the role of a credit that a tag
+/// stores, Issues lists those that go.
+#[test]
+fn musicians_that_go_into_the_credits_are_listed() -> Result<()> {
+    let credits = [
+        frame(*b"TIPL", 0, b"\x03guitar\0Bob"),
+        frame(*b"TMCL", 0, b"\x03guitar\0Jane"),
+    ];
+    let (_dir, path) = fixture("mp3")?;
+    seed_tag(&path, &tag(4, 0, &credits.concat()))?;
+    let credit = NativeKey::new(Location::Id3, "TIPL:guitar");
+    let custom = with_key(credit, |rules| rules.id3 = Id3Version::V3);
+    let plan = save(&path, &custom)?;
+    let jane = Found {
+        tag: TagKind::Id3v24,
+        name: "TMCL:guitar".into(),
+        values: vec!["Jane".into()],
+    };
+    assert_eq!(plan.lost, [jane]);
+    assert!(!plan_of(&path, &custom)?.writes());
+    Ok(())
+}
+
+/// A tag of ID3v2.3 with a list of musicians keeps it apart from the credits, as the reader sees it.
+#[test]
+fn musicians_of_an_id3v23_tag_stay_apart() -> Result<()> {
+    let credits = [
+        frame(*b"IPLS", 0, b"\0guitar\0Bob\0"),
+        frame(*b"TMCL", 0, b"\0guitar\0Jane\0"),
+    ];
+    let (_dir, path) = fixture("mp3")?;
+    seed_tag(&path, &tag(3, 0, &credits.concat()))?;
+    let credit = NativeKey::new(Location::Id3, "TIPL:guitar");
+    let custom = with_key(credit, |rules| rules.id3 = Id3Version::V3);
+    let mut edits = Fields::new();
+    edits.insert(Field::Custom(CustomId(1)), vec!["Ann".into()]);
+    let plan = save_edits(&path, &custom, &edits)?;
+    assert_eq!(plan.lost, Vec::<Found>::new());
+    let tags = read(&path)?.tags;
+    let (_, items) = tags.get(Location::Id3).unwrap();
+    assert_eq!(items.get("TIPL:guitar"), ["Ann"]);
+    assert_eq!(items.get("TMCL:guitar"), ["Jane"]);
     Ok(())
 }

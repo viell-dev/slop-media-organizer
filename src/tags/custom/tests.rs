@@ -469,6 +469,38 @@ fn settled_definitions_leave_every_key_to_one_tag() {
     assert_eq!(custom.clone().settled(), custom);
 }
 
+/// A field without text, such as a picture, can only be ignored or removed, so it is not refused.
+#[test]
+fn added_keys_without_text_are_ignored() {
+    let mut custom = Custom::default();
+    custom.insert(tag(1, "Cover"));
+    let field = Field::Custom(CustomId(1));
+    for (location, typed, stored) in [
+        (Location::Id3, "apic", "APIC"),
+        (Location::Id3, "PRIV", "PRIV"),
+        (Location::Mp4, "covr", "covr"),
+        (Location::Vorbis, "coverart", "METADATA_BLOCK_PICTURE"),
+    ] {
+        let key = NativeKey::new(location, typed);
+        let checked = custom.check_new_key(field, &key);
+        assert_eq!(
+            checked,
+            Ok(NativeKey::new(location, stored).with(Use::Ignore))
+        );
+    }
+    let text = NativeKey::new(Location::Vorbis, "SHELF");
+    assert_eq!(custom.check_new_key(field, &text), Ok(text.clone()));
+    // Other reasons still count.
+    let artist = NativeKey::new(Location::Vorbis, "ARTIST");
+    let reason = "ARTIST already stores Artist.".to_owned();
+    assert_eq!(custom.check_new_key(field, &artist), Err(reason));
+    custom
+        .add_key(field, &NativeKey::new(Location::Id3, "APIC"))
+        .unwrap();
+    let added = custom.keys(field).find(|key| key.name == "APIC");
+    assert_eq!(added.map(|key| key.usage), Some(Use::Ignore));
+}
+
 #[test]
 fn added_keys_follow_the_built_in_ones_and_become_chosen() {
     let mut custom = Custom::default();

@@ -31,6 +31,26 @@ fn write(path: &Path, fields: &[(&str, &str)]) {
     }
 }
 
+/// Give a FLAC file a cover, with Lofty's own writer.
+fn add_cover(path: &Path) {
+    use lofty::{
+        config::{ParseOptions, WriteOptions},
+        file::AudioFile,
+        flac::FlacFile,
+        ogg::OggPictureStorage,
+        picture::{MimeType, Picture, PictureInformation, PictureType},
+    };
+    let mut file = fs::File::open(path).unwrap();
+    let mut flac = FlacFile::read_from(&mut file, ParseOptions::new()).unwrap();
+    let picture = Picture::unchecked(vec![0xff, 0xd8, 0xff, 0xd9])
+        .pic_type(PictureType::CoverFront)
+        .mime_type(MimeType::Jpeg)
+        .build();
+    flac.insert_picture(picture, Some(PictureInformation::default()))
+        .unwrap();
+    flac.save_to_path(path, WriteOptions::new()).unwrap();
+}
+
 /// What the rows of a list of tags say: the names with what is said about them.
 fn rows(list: &gtk::ListBox) -> Vec<String> {
     let rows = (0..).map_while(|index| list.row_at_index(index));
@@ -110,6 +130,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
         &music.join("a.flac"),
         &[("ISRCNO", "CN-041"), ("ARTIST", "Ada")],
     );
+    add_cover(&music.join("a.flac"));
     write(
         &music.join("b.flac"),
         &[("ISRC", "7"), ("ISRC CODE", "CN 7"), ("SHELF", "3")],
@@ -168,6 +189,7 @@ fn choose_fields(library: &Library) {
         dialog.others(),
         [
             "Vorbis comment | ISRCNO | CN-041 | Add",
+            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Add",
             "Vorbis comment | ARTIST | Ada | Artist"
         ],
         "those that no tag has come first"
@@ -187,8 +209,15 @@ fn choose_fields(library: &Library) {
         "Vorbis comment | ISRC CODE | Not in the file",
     ];
     assert_eq!(dialog.rows(), rows);
-    assert_eq!(dialog.others(), ["Vorbis comment | ARTIST | Ada | Artist"]);
     assert_eq!(dialog.selected(), Some(2));
+    pictures(&dialog, &rows);
+    assert_eq!(
+        dialog.others(),
+        [
+            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Add",
+            "Vorbis comment | ARTIST | Ada | Artist"
+        ]
+    );
 
     // The order can change, and the built-in fields can come back.
     dialog.press(gdk::Key::Up, gdk::ModifierType::ALT_MASK);
@@ -219,6 +248,25 @@ fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["CN-041", "7"]);
     assert!(library.state.borrow().pending.is_empty(), "no file is read");
     tags.dialog.finish();
+}
+
+/// A field without text can only be ignored or removed, so it comes in as ignored, from the
+/// sample file or typed. Neither stays.
+fn pictures(dialog: &TagDialog, rows: &[&str]) {
+    let picture = "Vorbis comment | METADATA_BLOCK_PICTURE | (data)";
+    let from_sample = || dialog.button("Add").emit_clicked();
+    let typed = || dialog.add(Location::Vorbis, "coverart");
+    let add: [&dyn Fn(); 2] = [&from_sample, &typed];
+    for add in add {
+        add();
+        assert_eq!(dialog.error(), None);
+        assert_eq!(dialog.rows(), [rows, &[picture]].concat());
+        assert_eq!(dialog.uses().last(), Some(&Use::Ignore));
+        dialog.select(3);
+        dialog.press(gdk::Key::Delete, gdk::ModifierType::empty());
+        assert_eq!(dialog.rows(), rows);
+    }
+    assert_eq!(dialog.selected(), Some(2));
 }
 
 /// The fields of all kinds of metadata are in one order, in which each can go anywhere.

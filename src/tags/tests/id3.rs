@@ -29,7 +29,7 @@ fn edits(values: &[(&str, &str)]) -> Edits {
         .collect()
 }
 
-fn old(id: [u8; 3], body: &[u8]) -> Vec<u8> {
+pub(super) fn old(id: [u8; 3], body: &[u8]) -> Vec<u8> {
     [
         id.as_slice(),
         &[0, 0, u8::try_from(body.len()).unwrap()],

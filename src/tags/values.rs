@@ -3,7 +3,7 @@
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::Slot,
-    text::{self, names, read, texts},
+    text::{self, DATA, names, read, texts},
 };
 
 /// The metadata of a file, with the definitions that say what it means.
@@ -82,17 +82,32 @@ impl<'a> InFile<'a> {
         values.filter(|(_, values)| !values.is_empty()).collect()
     }
 
-    /// What the file has under each of the keys of a field, in the order they are tried.
+    /// What the file has under each of the keys of a field, in the order they are tried. A key
+    /// with a picture or other data and no text has `(data)`, which the field does not show.
     #[must_use]
     pub fn by_key(self, field: Field) -> Vec<Stored> {
         let source = self.source(field).map(|(key, _)| key);
         let slots = self.custom.slots(field).iter();
-        let stored = slots.map(|slot| Stored {
-            key: slot.key.clone(),
-            values: owned(&self.stored(slot)),
-            shown: source == Some(&slot.key),
+        let stored = slots.map(|slot| {
+            let mut values = self.stored(slot);
+            if values.is_empty() && self.has_data(slot) {
+                values.push(DATA);
+            }
+            Stored {
+                key: slot.key.clone(),
+                values: owned(&values),
+                shown: source == Some(&slot.key),
+            }
         });
         stored.collect()
+    }
+
+    /// Whether the file has something other than text under a key of a field.
+    fn has_data(self, slot: &Slot) -> bool {
+        let Some((kind, items)) = self.tags.get(slot.key.location) else {
+            return false;
+        };
+        texts(kind, items, &slot.key.name).contains(&DATA)
     }
 
     /// The items that a field has no part in, each with the metadata it is in.
