@@ -82,6 +82,16 @@ impl<'a> InFile<'a> {
         values.filter(|(_, values)| !values.is_empty()).collect()
     }
 
+    /// Whether a sample can show a value of this tag, including data without text and fields
+    /// that the current settings ignore or remove.
+    #[must_use]
+    pub fn has_item(self, field: Field) -> bool {
+        self.custom
+            .slots(field)
+            .iter()
+            .any(|slot| !self.stored(slot).is_empty() || self.has_data(slot))
+    }
+
     /// What the file has under each of the keys of a field, in the order they are tried. A key
     /// with a picture or other data and no text has `(data)`, which the field does not show.
     #[must_use]
@@ -136,6 +146,9 @@ impl<'a> InFile<'a> {
     fn places(self, field: Field) -> impl Iterator<Item = (TagKind, &'a Slot)> {
         let slots = self.custom.slots(field).iter();
         slots.filter_map(move |slot| {
+            if !slot.key.accepts_text() {
+                return None;
+            }
             let location = slot.key.location;
             let usage = self.usage(&slot.key);
             let kind = match self.tags.get(location) {

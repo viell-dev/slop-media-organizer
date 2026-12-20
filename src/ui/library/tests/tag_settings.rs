@@ -169,6 +169,7 @@ fn choose_fields(library: &Library) {
     let tags = Tags::open(library);
     assert_eq!(tags.rows().len(), Field::ALL.len());
     assert_eq!(tags.changed(), [""; 0]);
+    pictures(&tags);
     let dialog = tags.edit("ISRC", "Edit Tag");
     assert!(dialog.name.is_none(), "a standard tag keeps its name");
     let built_in = dialog.built_in.as_ref().unwrap();
@@ -189,8 +190,8 @@ fn choose_fields(library: &Library) {
         dialog.others(),
         [
             "Vorbis comment | ISRCNO | CN-041 | Add",
-            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Add",
-            "Vorbis comment | ARTIST | Ada | Artist"
+            "Vorbis comment | ARTIST | Ada | Artist",
+            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Pictures"
         ],
         "those that no tag has come first"
     );
@@ -210,12 +211,17 @@ fn choose_fields(library: &Library) {
     ];
     assert_eq!(dialog.rows(), rows);
     assert_eq!(dialog.selected(), Some(2));
-    pictures(&dialog, &rows);
+    dialog.add(Location::Vorbis, "coverart");
+    assert_eq!(
+        dialog.error().unwrap(),
+        "METADATA_BLOCK_PICTURE already stores Pictures."
+    );
+    dialog.key.set_text("");
     assert_eq!(
         dialog.others(),
         [
-            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Add",
-            "Vorbis comment | ARTIST | Ada | Artist"
+            "Vorbis comment | ARTIST | Ada | Artist",
+            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Pictures"
         ]
     );
 
@@ -250,23 +256,18 @@ fn choose_fields(library: &Library) {
     tags.dialog.finish();
 }
 
-/// A field without text can only be ignored or removed, so it comes in as ignored, from the
-/// sample file or typed. Neither stays.
-fn pictures(dialog: &TagDialog, rows: &[&str]) {
-    let picture = "Vorbis comment | METADATA_BLOCK_PICTURE | (data)";
-    let from_sample = || dialog.button("Add").emit_clicked();
-    let typed = || dialog.add(Location::Vorbis, "coverart");
-    let add: [&dyn Fn(); 2] = [&from_sample, &typed];
-    for add in add {
-        add();
-        assert_eq!(dialog.error(), None);
-        assert_eq!(dialog.rows(), [rows, &[picture]].concat());
-        assert_eq!(dialog.uses().last(), Some(&Use::Ignore));
-        dialog.select(3);
-        dialog.press(gdk::Key::Delete, gdk::ModifierType::empty());
-        assert_eq!(dialog.rows(), rows);
-    }
-    assert_eq!(dialog.selected(), Some(2));
+/// Pictures have their own mapping, even though no column can show them.
+fn pictures(tags: &Tags) {
+    let dialog = tags.edit("Pictures", "Edit Tag");
+    dialog.choose_format(Some(Format::Flac));
+    assert_eq!(
+        dialog.rows()[0],
+        "Vorbis comment | METADATA_BLOCK_PICTURE | (data)"
+    );
+    assert_eq!(dialog.uses()[0], Use::Read);
+    dialog.set_use(0, Use::Remove);
+    assert_eq!(dialog.uses()[0], Use::Remove);
+    dialog.escape();
 }
 
 /// The fields of all kinds of metadata are in one order, in which each can go anywhere.

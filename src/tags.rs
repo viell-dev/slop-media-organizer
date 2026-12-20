@@ -68,7 +68,7 @@ use std::{
     path::Path,
 };
 
-/// An editable metadata field.
+/// A tag in the library or in Tag Mapping.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Field {
     /// Track title.
@@ -222,174 +222,256 @@ pub enum Field {
     ArtistNames,
     /// The names in the split of the album artist, for other programs.
     AlbumArtistNames,
+    /// `ReplayGain` track gain.
+    ReplayGainTrackGain,
+    /// `ReplayGain` track peak.
+    ReplayGainTrackPeak,
+    /// `ReplayGain` track loudness range.
+    ReplayGainTrackRange,
+    /// `ReplayGain` album gain.
+    ReplayGainAlbumGain,
+    /// `ReplayGain` album peak.
+    ReplayGainAlbumPeak,
+    /// `ReplayGain` album loudness range.
+    ReplayGainAlbumRange,
+    /// `ReplayGain` reference loudness.
+    ReplayGainReferenceLoudness,
+    /// R128 track gain.
+    R128TrackGain,
+    /// R128 album gain.
+    R128AlbumGain,
+    /// `MP3Gain` undo.
+    Mp3GainUndo,
+    /// `MP3Gain` track range.
+    Mp3GainMinMax,
+    /// `MP3Gain` album range.
+    Mp3GainAlbumMinMax,
+    /// iTunes Sound Check.
+    SoundCheck,
+    /// iTunes gapless data.
+    Gapless,
+    /// iTunes gapless album.
+    GaplessAlbum,
+    /// Relative volume.
+    RelativeVolume,
+    /// Pictures.
+    Pictures,
+    /// Private frames.
+    PrivateFrames,
+    /// Play count.
+    PlayCount,
+    /// Rating.
+    Rating,
+    /// Lyrics.
+    Lyrics,
+    /// Unique file identifiers.
+    UniqueFileIds,
+    /// CD identifier.
+    CdIdentifier,
+    /// CD table of contents.
+    CdToc,
+    /// Disc ID.
+    DiscId,
+    /// `AccurateRip` disc ID.
+    AccurateRipDiscId,
+    /// iTunes CDDB IDs.
+    ItunesCddb,
+    /// iTunes CDDB data.
+    ItunesCddbData,
+    /// iTunes content ID.
+    ItunesContentId,
+    /// iTunes artist ID.
+    ItunesArtistId,
+    /// iTunes album ID.
+    ItunesAlbumId,
+    /// iTunes composer ID.
+    ItunesComposerId,
+    /// iTunes genre ID.
+    ItunesGenreId,
+    /// iTunes storefront ID.
+    ItunesStorefrontId,
+    /// iTunes account ID.
+    ItunesAccountId,
+    /// `MusicBrainz` recording ID.
+    MbRecordingId,
+    /// `MusicBrainz` release track ID.
+    MbReleaseTrackId,
+    /// `MusicBrainz` release ID.
+    MbReleaseId,
+    /// `MusicBrainz` release group ID.
+    MbReleaseGroupId,
+    /// `MusicBrainz` artist ID.
+    MbArtistId,
+    /// `MusicBrainz` release artist ID.
+    MbReleaseArtistId,
+    /// `MusicBrainz` work ID.
+    MbWorkId,
+    /// `MusicBrainz` disc ID.
+    MbDiscId,
+    /// `MusicBrainz` composer ID.
+    MbComposerId,
+    /// `MusicBrainz` original artist ID.
+    MbOriginalArtistId,
+    /// `MusicBrainz` original release ID.
+    MbOriginalReleaseId,
     /// A tag the user defined.
     Custom(CustomId),
 }
 
+// Keep the order, stable settings keys and display names together. A missing entry is a
+// non-exhaustive match, and custom tags keep their own identities across renames.
+macro_rules! standard_fields {
+    ($($field:ident, $key:literal, $title:literal;)+) => {
+        impl Field {
+            /// Every standard field. Custom tags come from their definitions.
+            pub const ALL: [Self; [$(Self::$field),+].len()] = [$(Self::$field),+];
+
+            /// The stable key used in column settings.
+            #[must_use]
+            pub fn key(self) -> Cow<'static, str> {
+                match self {
+                    $(Self::$field => Cow::Borrowed($key),)+
+                    Self::Custom(CustomId(id)) => format!("custom-{id}").into(),
+                }
+            }
+
+            /// A standard tag's title, or a placeholder for a custom tag.
+            #[must_use]
+            pub const fn title(self) -> &'static str {
+                match self {
+                    $(Self::$field => $title,)+
+                    Self::Custom(_) => "Custom tag",
+                }
+            }
+        }
+    };
+}
+
+standard_fields! {
+    Title, "title", "Title";
+    Artist, "artist", "Artist";
+    Album, "album", "Album";
+    AlbumArtist, "album-artist", "Album artist";
+    TrackNumber, "track-number", "Track";
+    TrackTotal, "track-total", "Total tracks";
+    DiscNumber, "disc-number", "Disc";
+    DiscTotal, "disc-total", "Total discs";
+    Date, "date", "Date";
+    Genre, "genre", "Genre";
+    Composer, "composer", "Composer";
+    Comment, "comment", "Comment";
+    TitleSort, "title-sort", "Title sort";
+    ArtistSort, "artist-sort", "Artist sort";
+    AlbumSort, "album-sort", "Album sort";
+    AlbumArtistSort, "album-artist-sort", "Album artist sort";
+    ComposerSort, "composer-sort", "Composer sort";
+    OriginalArtist, "original-artist", "Original artist";
+    OriginalLyricist, "original-lyricist", "Original lyricist";
+    OriginalAlbum, "original-album", "Original album";
+    OriginalDate, "original-date", "Original date";
+    ReleaseDate, "release-date", "Release date";
+    RecordingDate, "recording-date", "Recording date";
+    Conductor, "conductor", "Conductor";
+    Performer, "performer", "Performer";
+    Ensemble, "ensemble", "Ensemble";
+    Lyricist, "lyricist", "Lyricist";
+    Writer, "writer", "Writer";
+    Arranger, "arranger", "Arranger";
+    Remixer, "remixer", "Remixer";
+    DjMixer, "dj-mixer", "DJ mixer";
+    Mixer, "mixer", "Mixer";
+    Engineer, "engineer", "Engineer";
+    Producer, "producer", "Producer";
+    Label, "label", "Label";
+    LabelCode, "label-code", "Label code";
+    CatalogNumber, "catalog-number", "Catalog number";
+    Barcode, "barcode", "Barcode";
+    Medium, "medium", "Medium";
+    ReleaseType, "release-type", "Release type";
+    ReleaseStatus, "release-status", "Release status";
+    ReleaseCountry, "release-country", "Release country";
+    Compilation, "compilation", "Compilation";
+    Isrc, "isrc", "ISRC";
+    Bpm, "bpm", "BPM";
+    Key, "key", "Key";
+    Mood, "mood", "Mood";
+    Language, "language", "Language";
+    Grouping, "grouping", "Grouping";
+    Work, "work", "Work";
+    MovementName, "movement-name", "Movement";
+    MovementNumber, "movement-number", "Movement number";
+    MovementTotal, "movement-total", "Total movements";
+    Subtitle, "subtitle", "Subtitle";
+    Version, "version", "Version";
+    DiscSubtitle, "disc-subtitle", "Disc subtitle";
+    Description, "description", "Description";
+    Keywords, "keywords", "Keywords";
+    RecordingLocation, "recording-location", "Recording location";
+    Copyright, "copyright", "Copyright";
+    RecordingCopyright, "recording-copyright", "Recording copyright";
+    License, "license", "License";
+    Website, "website", "Artist website";
+    Contact, "contact", "Contact";
+    EncodedBy, "encoded-by", "Encoded by";
+    Encoder, "encoder", "Encoder";
+    OriginalFileName, "original-file-name", "Original file name";
+    FileOwner, "file-owner", "File owner";
+    RadioStation, "radio-station", "Radio station";
+    ArtistSplit, "artist-split", "Artist split";
+    AlbumArtistSplit, "album-artist-split", "Album artist split";
+    ArtistSortSplit, "artist-sort-split", "Artist sort split";
+    AlbumArtistSortSplit, "album-artist-sort-split", "Album artist sort split";
+    ArtistNames, "artist-names", "Artist names";
+    AlbumArtistNames, "album-artist-names", "Album artist names";
+    ReplayGainTrackGain, "replay-gain-track-gain", "ReplayGain track gain";
+    ReplayGainTrackPeak, "replay-gain-track-peak", "ReplayGain track peak";
+    ReplayGainTrackRange, "replay-gain-track-range", "ReplayGain track range";
+    ReplayGainAlbumGain, "replay-gain-album-gain", "ReplayGain album gain";
+    ReplayGainAlbumPeak, "replay-gain-album-peak", "ReplayGain album peak";
+    ReplayGainAlbumRange, "replay-gain-album-range", "ReplayGain album range";
+    ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "ReplayGain reference loudness";
+    R128TrackGain, "r128-track-gain", "R128 track gain";
+    R128AlbumGain, "r128-album-gain", "R128 album gain";
+    Mp3GainUndo, "mp3-gain-undo", "MP3Gain undo";
+    Mp3GainMinMax, "mp3-gain-min-max", "MP3Gain track range";
+    Mp3GainAlbumMinMax, "mp3-gain-album-min-max", "MP3Gain album range";
+    SoundCheck, "sound-check", "iTunes Sound Check";
+    Gapless, "gapless", "iTunes gapless data";
+    GaplessAlbum, "gapless-album", "iTunes gapless album";
+    RelativeVolume, "relative-volume", "Relative volume";
+    Pictures, "pictures", "Pictures";
+    PrivateFrames, "private-frames", "Private frames";
+    PlayCount, "play-count", "Play count";
+    Rating, "rating", "Rating";
+    Lyrics, "lyrics", "Lyrics";
+    UniqueFileIds, "unique-file-ids", "Unique file identifiers";
+    CdIdentifier, "cd-identifier", "CD identifier";
+    CdToc, "cd-toc", "CD table of contents";
+    DiscId, "disc-id", "Disc ID";
+    AccurateRipDiscId, "accurate-rip-disc-id", "AccurateRip disc ID";
+    ItunesCddb, "itunes-cddb", "iTunes CDDB IDs";
+    ItunesCddbData, "itunes-cddb-data", "iTunes CDDB data";
+    ItunesContentId, "itunes-content-id", "iTunes content ID";
+    ItunesArtistId, "itunes-artist-id", "iTunes artist ID";
+    ItunesAlbumId, "itunes-album-id", "iTunes album ID";
+    ItunesComposerId, "itunes-composer-id", "iTunes composer ID";
+    ItunesGenreId, "itunes-genre-id", "iTunes genre ID";
+    ItunesStorefrontId, "itunes-storefront-id", "iTunes storefront ID";
+    ItunesAccountId, "itunes-account-id", "iTunes account ID";
+    MbRecordingId, "mb-recording-id", "MusicBrainz recording ID";
+    MbReleaseTrackId, "mb-release-track-id", "MusicBrainz release track ID";
+    MbReleaseId, "mb-release-id", "MusicBrainz release ID";
+    MbReleaseGroupId, "mb-release-group-id", "MusicBrainz release group ID";
+    MbArtistId, "mb-artist-id", "MusicBrainz artist ID";
+    MbReleaseArtistId, "mb-release-artist-id", "MusicBrainz release artist ID";
+    MbWorkId, "mb-work-id", "MusicBrainz work ID";
+    MbDiscId, "mb-disc-id", "MusicBrainz disc ID";
+    MbComposerId, "mb-composer-id", "MusicBrainz composer ID";
+    MbOriginalArtistId, "mb-original-artist-id", "MusicBrainz original artist ID";
+    MbOriginalReleaseId, "mb-original-release-id", "MusicBrainz original release ID";
+}
+
 impl Field {
-    /// Every standard field. Custom tags come from their definitions.
-    pub const ALL: [Self; 75] = [
-        Self::Title,
-        Self::Artist,
-        Self::Album,
-        Self::AlbumArtist,
-        Self::TrackNumber,
-        Self::TrackTotal,
-        Self::DiscNumber,
-        Self::DiscTotal,
-        Self::Date,
-        Self::Genre,
-        Self::Composer,
-        Self::Comment,
-        Self::TitleSort,
-        Self::ArtistSort,
-        Self::AlbumSort,
-        Self::AlbumArtistSort,
-        Self::ComposerSort,
-        Self::OriginalArtist,
-        Self::OriginalLyricist,
-        Self::OriginalAlbum,
-        Self::OriginalDate,
-        Self::ReleaseDate,
-        Self::RecordingDate,
-        Self::Conductor,
-        Self::Performer,
-        Self::Ensemble,
-        Self::Lyricist,
-        Self::Writer,
-        Self::Arranger,
-        Self::Remixer,
-        Self::DjMixer,
-        Self::Mixer,
-        Self::Engineer,
-        Self::Producer,
-        Self::Label,
-        Self::LabelCode,
-        Self::CatalogNumber,
-        Self::Barcode,
-        Self::Medium,
-        Self::ReleaseType,
-        Self::ReleaseStatus,
-        Self::ReleaseCountry,
-        Self::Compilation,
-        Self::Isrc,
-        Self::Bpm,
-        Self::Key,
-        Self::Mood,
-        Self::Language,
-        Self::Grouping,
-        Self::Work,
-        Self::MovementName,
-        Self::MovementNumber,
-        Self::MovementTotal,
-        Self::Subtitle,
-        Self::Version,
-        Self::DiscSubtitle,
-        Self::Description,
-        Self::Keywords,
-        Self::RecordingLocation,
-        Self::Copyright,
-        Self::RecordingCopyright,
-        Self::License,
-        Self::Website,
-        Self::Contact,
-        Self::EncodedBy,
-        Self::Encoder,
-        Self::OriginalFileName,
-        Self::FileOwner,
-        Self::RadioStation,
-        Self::ArtistSplit,
-        Self::AlbumArtistSplit,
-        Self::ArtistSortSplit,
-        Self::AlbumArtistSortSplit,
-        Self::ArtistNames,
-        Self::AlbumArtistNames,
-    ];
-
-    /// The stable key used in column settings. A custom tag's key holds its identity, so it
-    /// does not change when the tag is renamed.
-    #[must_use]
-    pub fn key(self) -> Cow<'static, str> {
-        Cow::Borrowed(match self {
-            Self::Title => "title",
-            Self::Artist => "artist",
-            Self::Album => "album",
-            Self::AlbumArtist => "album-artist",
-            Self::TrackNumber => "track-number",
-            Self::TrackTotal => "track-total",
-            Self::DiscNumber => "disc-number",
-            Self::DiscTotal => "disc-total",
-            Self::Date => "date",
-            Self::Genre => "genre",
-            Self::Composer => "composer",
-            Self::Comment => "comment",
-            Self::TitleSort => "title-sort",
-            Self::ArtistSort => "artist-sort",
-            Self::AlbumSort => "album-sort",
-            Self::AlbumArtistSort => "album-artist-sort",
-            Self::ComposerSort => "composer-sort",
-            Self::OriginalArtist => "original-artist",
-            Self::OriginalLyricist => "original-lyricist",
-            Self::OriginalAlbum => "original-album",
-            Self::OriginalDate => "original-date",
-            Self::ReleaseDate => "release-date",
-            Self::RecordingDate => "recording-date",
-            Self::Conductor => "conductor",
-            Self::Performer => "performer",
-            Self::Ensemble => "ensemble",
-            Self::Lyricist => "lyricist",
-            Self::Writer => "writer",
-            Self::Arranger => "arranger",
-            Self::Remixer => "remixer",
-            Self::DjMixer => "dj-mixer",
-            Self::Mixer => "mixer",
-            Self::Engineer => "engineer",
-            Self::Producer => "producer",
-            Self::Label => "label",
-            Self::LabelCode => "label-code",
-            Self::CatalogNumber => "catalog-number",
-            Self::Barcode => "barcode",
-            Self::Medium => "medium",
-            Self::ReleaseType => "release-type",
-            Self::ReleaseStatus => "release-status",
-            Self::ReleaseCountry => "release-country",
-            Self::Compilation => "compilation",
-            Self::Isrc => "isrc",
-            Self::Bpm => "bpm",
-            Self::Key => "key",
-            Self::Mood => "mood",
-            Self::Language => "language",
-            Self::Grouping => "grouping",
-            Self::Work => "work",
-            Self::MovementName => "movement-name",
-            Self::MovementNumber => "movement-number",
-            Self::MovementTotal => "movement-total",
-            Self::Subtitle => "subtitle",
-            Self::Version => "version",
-            Self::DiscSubtitle => "disc-subtitle",
-            Self::Description => "description",
-            Self::Keywords => "keywords",
-            Self::RecordingLocation => "recording-location",
-            Self::Copyright => "copyright",
-            Self::RecordingCopyright => "recording-copyright",
-            Self::License => "license",
-            Self::Website => "website",
-            Self::Contact => "contact",
-            Self::EncodedBy => "encoded-by",
-            Self::Encoder => "encoder",
-            Self::OriginalFileName => "original-file-name",
-            Self::FileOwner => "file-owner",
-            Self::RadioStation => "radio-station",
-            Self::ArtistSplit => "artist-split",
-            Self::AlbumArtistSplit => "album-artist-split",
-            Self::ArtistSortSplit => "artist-sort-split",
-            Self::AlbumArtistSortSplit => "album-artist-sort-split",
-            Self::ArtistNames => "artist-names",
-            Self::AlbumArtistNames => "album-artist-names",
-            Self::Custom(CustomId(id)) => return format!("custom-{id}").into(),
-        })
-    }
-
     /// The field with this stable key. A custom key is recognized whether or not its tag
     /// still exists.
     #[must_use]
@@ -403,90 +485,6 @@ impl Field {
             return parsed.map(|id| Self::Custom(CustomId(id)));
         }
         Self::ALL.into_iter().find(|field| field.key() == key)
-    }
-
-    /// The column title of a standard field. A custom tag's title is its name, which its
-    /// definition holds, so it has a placeholder here.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
-        match self {
-            Self::Title => "Title",
-            Self::Artist => "Artist",
-            Self::Album => "Album",
-            Self::AlbumArtist => "Album artist",
-            Self::TrackNumber => "Track",
-            Self::TrackTotal => "Total tracks",
-            Self::DiscNumber => "Disc",
-            Self::DiscTotal => "Total discs",
-            Self::Date => "Date",
-            Self::Genre => "Genre",
-            Self::Composer => "Composer",
-            Self::Comment => "Comment",
-            Self::TitleSort => "Title sort",
-            Self::ArtistSort => "Artist sort",
-            Self::AlbumSort => "Album sort",
-            Self::AlbumArtistSort => "Album artist sort",
-            Self::ComposerSort => "Composer sort",
-            Self::OriginalArtist => "Original artist",
-            Self::OriginalLyricist => "Original lyricist",
-            Self::OriginalAlbum => "Original album",
-            Self::OriginalDate => "Original date",
-            Self::ReleaseDate => "Release date",
-            Self::RecordingDate => "Recording date",
-            Self::Conductor => "Conductor",
-            Self::Performer => "Performer",
-            Self::Ensemble => "Ensemble",
-            Self::Lyricist => "Lyricist",
-            Self::Writer => "Writer",
-            Self::Arranger => "Arranger",
-            Self::Remixer => "Remixer",
-            Self::DjMixer => "DJ mixer",
-            Self::Mixer => "Mixer",
-            Self::Engineer => "Engineer",
-            Self::Producer => "Producer",
-            Self::Label => "Label",
-            Self::LabelCode => "Label code",
-            Self::CatalogNumber => "Catalog number",
-            Self::Barcode => "Barcode",
-            Self::Medium => "Medium",
-            Self::ReleaseType => "Release type",
-            Self::ReleaseStatus => "Release status",
-            Self::ReleaseCountry => "Release country",
-            Self::Compilation => "Compilation",
-            Self::Isrc => "ISRC",
-            Self::Bpm => "BPM",
-            Self::Key => "Key",
-            Self::Mood => "Mood",
-            Self::Language => "Language",
-            Self::Grouping => "Grouping",
-            Self::Work => "Work",
-            Self::MovementName => "Movement",
-            Self::MovementNumber => "Movement number",
-            Self::MovementTotal => "Total movements",
-            Self::Subtitle => "Subtitle",
-            Self::Version => "Version",
-            Self::DiscSubtitle => "Disc subtitle",
-            Self::Description => "Description",
-            Self::Keywords => "Keywords",
-            Self::RecordingLocation => "Recording location",
-            Self::Copyright => "Copyright",
-            Self::RecordingCopyright => "Recording copyright",
-            Self::License => "License",
-            Self::Website => "Artist website",
-            Self::Contact => "Contact",
-            Self::EncodedBy => "Encoded by",
-            Self::Encoder => "Encoder",
-            Self::OriginalFileName => "Original file name",
-            Self::FileOwner => "File owner",
-            Self::RadioStation => "Radio station",
-            Self::ArtistSplit => "Artist split",
-            Self::AlbumArtistSplit => "Album artist split",
-            Self::ArtistSortSplit => "Artist sort split",
-            Self::AlbumArtistSortSplit => "Album artist sort split",
-            Self::ArtistNames => "Artist names",
-            Self::AlbumArtistNames => "Album artist names",
-            Self::Custom(_) => "Custom tag",
-        }
     }
 
     /// The field with the [`Split`] of this one, if its text can be split.
@@ -539,6 +537,22 @@ impl Field {
             Self::AlbumArtistSortSplit => Some(Self::AlbumArtistSort),
             _ => None,
         }
+    }
+
+    /// Whether the tag has a column. Splits and names accompany another tag, and binary data
+    /// has no text to show or edit.
+    #[must_use]
+    pub const fn has_column(self) -> bool {
+        self.companion_of().is_none()
+            && !matches!(
+                self,
+                Self::RelativeVolume
+                    | Self::Pictures
+                    | Self::PrivateFrames
+                    | Self::UniqueFileIds
+                    | Self::CdIdentifier
+                    | Self::ItunesAlbumId
+            )
     }
 
     /// Whether the field has the [names](Self::names) in another one.

@@ -349,8 +349,9 @@ fn a_number_and_its_total_can_share_a_key_with_different_uses() {
 }
 
 #[test]
-fn picture_keys_can_only_be_ignored_or_removed() {
-    let custom = Custom::default();
+fn picture_keys_on_another_tag_can_only_be_ignored_or_removed() {
+    let mut custom = Custom::default();
+    custom.choose(Field::Pictures, Some(Vec::new()));
     for (location, name) in [
         (Location::Id3, "APIC"),
         (Location::Mp4, "covr"),
@@ -473,6 +474,8 @@ fn settled_definitions_leave_every_key_to_one_tag() {
 #[test]
 fn added_keys_without_text_are_ignored() {
     let mut custom = Custom::default();
+    custom.choose(Field::Pictures, Some(Vec::new()));
+    custom.choose(Field::PrivateFrames, Some(Vec::new()));
     custom.insert(tag(1, "Cover"));
     let field = Field::Custom(CustomId(1));
     for (location, typed, stored) in [
@@ -515,9 +518,10 @@ fn added_keys_without_text_still_follow_the_other_rules() {
             assert!(checked.is_err(), "{typed} {usage:?}: {checked:?}");
         }
     }
-    let lyrics = NativeKey::new(Location::Lyrics3, "LYR").with(Use::Write);
+    let lyrics = NativeKey::new(Location::Lyrics3, "INF").with(Use::Write);
     let reason = "The app cannot write Lyrics3 tags.".to_owned();
     assert_eq!(custom.check_new_key(field, &lyrics), Err(reason));
+    custom.choose(Field::Pictures, Some(Vec::new()));
     custom
         .add_key(Field::Title, &NativeKey::new(Location::Id3, "APIC"))
         .unwrap();
@@ -673,4 +677,41 @@ fn fields_are_listed_in_the_order_of_the_user() {
     custom.reorder(Field::ALL);
     let reset = custom;
     assert!(reset.fields().eq(reset.order().iter().copied()));
+}
+
+/// Changing the use of a built-in field keeps its spelling and ownership. Lyrics3 has no writer.
+#[test]
+fn the_new_mappings_accept_each_use() {
+    let before = Custom::default();
+    for usage in Use::ALL {
+        let mut custom = before.clone();
+        let mut expected = Vec::new();
+        for field in Field::ALL {
+            if field != Field::ReleaseType && field < Field::ReplayGainTrackGain {
+                continue;
+            }
+            if field != Field::ReleaseType {
+                assert!(
+                    before.keys(field).all(|key| key.usage == Use::Read),
+                    "{field:?}"
+                );
+            }
+            assert!(!field.shown_by_default());
+            let keys = before.keys(field).cloned().map(|key| {
+                if key.location == Location::Lyrics3 && usage.writes() {
+                    key
+                } else {
+                    key.with(usage)
+                }
+            });
+            let keys: Vec<_> = keys.collect();
+            assert!(!keys.is_empty(), "{field:?}");
+            custom.choose(field, Some(keys.clone()));
+            expected.push((field, keys));
+        }
+        let checked = custom.checked(&before).unwrap();
+        for (field, keys) in expected {
+            assert!(checked.keys(field).eq(&keys), "{field:?} {usage:?}");
+        }
+    }
 }
