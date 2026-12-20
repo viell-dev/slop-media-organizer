@@ -1,4 +1,4 @@
-//! **Settings**: the page with every tag, and the dialog that says where files store one.
+//! **Settings**: the pages with every tag, and the dialog that says where files store one.
 
 use std::{fs, path::Path};
 
@@ -31,33 +31,45 @@ fn write(path: &Path, fields: &[(&str, &str)]) {
     }
 }
 
-/// The page with its list.
-struct Tags {
-    dialog: Dialog,
+/// What the rows of a list of tags say: the names with what is said about them.
+fn rows(list: &gtk::ListBox) -> Vec<String> {
+    let rows = (0..).map_while(|index| list.row_at_index(index));
+    rows.map(|row| {
+        let labels = widgets::<gtk::Label>(&row).into_iter();
+        let texts: Vec<_> = labels.map(|label| label.text().to_string()).collect();
+        texts.join(" | ")
+    })
+    .collect()
+}
+
+fn select(list: &gtk::ListBox, name: &str) -> gtk::ListBoxRow {
+    let mut rows = rows(list).into_iter();
+    let index = rows.position(|row| row.split(" | ").next() == Some(name));
+    let row = list.row_at_index(i32::try_from(index.unwrap()).unwrap());
+    list.select_row(row.as_ref());
+    row.unwrap()
+}
+
+/// The page **Tag Mapping** with its list.
+pub(super) struct Tags {
+    pub(super) dialog: Dialog,
     list: gtk::ListBox,
 }
 
 impl Tags {
-    fn open(library: &Library) -> Self {
+    pub(super) fn open(library: &Library) -> Self {
         let dialog = Dialog::open(library);
-        dialog.choose("Tags");
+        dialog.choose_advanced("Tag Mapping");
         let list = dialog.page::<gtk::ListBox>().remove(0);
         Self { dialog, list }
     }
 
-    /// The names with what is said about them.
     fn rows(&self) -> Vec<String> {
-        let rows = (0..).map_while(|index| self.list.row_at_index(index));
-        rows.map(|row| {
-            let labels = widgets::<gtk::Label>(&row).into_iter();
-            let texts: Vec<_> = labels.map(|label| label.text().to_string()).collect();
-            texts.join(" | ")
-        })
-        .collect()
+        rows(&self.list)
     }
 
     /// The rows of tags that are not as they come with the app.
-    fn changed(&self) -> Vec<String> {
+    pub(super) fn changed(&self) -> Vec<String> {
         let notes = ["Custom tag", "Changed fields"];
         let rows = self.rows().into_iter();
         rows.filter(|row| notes.iter().any(|note| row.ends_with(note)))
@@ -65,14 +77,10 @@ impl Tags {
     }
 
     fn select(&self, name: &str) -> gtk::ListBoxRow {
-        let mut rows = self.rows().into_iter();
-        let index = rows.position(|row| row.split(" | ").next() == Some(name));
-        let index = i32::try_from(index.unwrap()).unwrap();
-        self.list.select_row(self.list.row_at_index(index).as_ref());
-        self.list.row_at_index(index).unwrap()
+        select(&self.list, name)
     }
 
-    fn edit(&self, name: &str, title: &str) -> TagDialog {
+    pub(super) fn edit(&self, name: &str, title: &str) -> TagDialog {
         self.select(name);
         self.dialog.button("_Edit Tag…").emit_clicked();
         TagDialog::opened(title)
@@ -86,6 +94,11 @@ impl Tags {
         let selected = self.list.selected_row().unwrap();
         let selected = usize::try_from(selected.index()).unwrap();
         assert_eq!(self.rows()[selected], format!("{name} | Custom tag"));
+    }
+
+    pub(super) fn remove(&self, name: &str) {
+        self.select(name);
+        self.dialog.button("Re_move Custom Tag").emit_clicked();
     }
 }
 
@@ -210,14 +223,13 @@ fn custom_tags(library: &Library) {
     tags.dialog.choose("Search");
     tags.dialog.check("Other").set_active(true);
     tags.dialog.check("Shelf mark").set_active(true);
-    tags.dialog.choose("Tags");
+    tags.dialog.choose("Tag Mapping");
     let custom = ["Shelf mark | Custom tag", "Other | Custom tag"];
     assert_eq!(tags.changed()[1..], custom);
-    let remove = tags.dialog.button("Re_move Custom Tag");
     tags.select("Title");
+    let remove = tags.dialog.button("Re_move Custom Tag");
     assert!(!remove.is_sensitive());
-    tags.select("Other");
-    remove.emit_clicked();
+    tags.remove("Other");
     assert_eq!(tags.changed()[1..], custom[..1]);
     tags.dialog.choose("Search");
     let labels = tags.dialog.page::<gtk::CheckButton>();
@@ -254,22 +266,30 @@ fn custom_tags(library: &Library) {
     assert_eq!(shelf.keys[Location::Vorbis as usize], ["SHELF".into()]);
 }
 
-/// Move the custom tag to the top and the title down. The **Search** page has the same order.
+/// Move the custom tag to the top and the title down on the page **Tags**. The other pages have the
+/// same order.
 fn put_in_order(tags: &Tags) {
     tags.dialog.choose("Tags");
-    let first = |count| tags.rows().into_iter().take(count).collect::<Vec<_>>();
-    tags.select("Shelf mark");
+    let list = tags.dialog.page::<gtk::ListBox>().remove(0);
+    let first = |list, count| rows(list).into_iter().take(count).collect::<Vec<_>>();
+    assert_eq!(
+        rows(&list).len(),
+        Field::ALL.len() + 1,
+        "it has the new tag"
+    );
+    select(&list, "Shelf mark");
     for _ in 0..Field::ALL.len() {
-        let moved = press_key(&tags.list, gdk::Key::Up, gdk::ModifierType::ALT_MASK);
+        let moved = press_key(&list, gdk::Key::Up, gdk::ModifierType::ALT_MASK);
         assert!(moved);
     }
-    tags.select("Title");
+    select(&list, "Title");
     // The page about the navigation pane has such buttons too.
     let mut buttons = tags.dialog.page::<gtk::Button>().into_iter();
     let down = buttons.find(|button| button.label().is_some_and(|label| label == "Move Down"));
     down.unwrap().emit_clicked();
     let order = ["Shelf mark | Custom tag", "Artist", "Title", "Album"];
-    assert_eq!(first(4), order);
+    assert_eq!(first(&list, 4), order);
+    assert_eq!(first(&tags.list, 4), order);
     tags.dialog.choose("Search");
     let checks = tags.dialog.page::<gtk::CheckButton>();
     let names = checks.iter().map(widgets::<gtk::Label>);
@@ -278,14 +298,32 @@ fn put_in_order(tags: &Tags) {
     assert!(checks[2].is_active() && checks[3].is_active());
 }
 
-/// **Reset Page** gives the standard tags their own fields again, puts all tags in the usual order
-/// and keeps the custom tag.
+/// **Reset Page** puts the tags in the usual order on one page, and gives the standard ones their own
+/// fields again on the other. Neither does what the other does, and the custom tag stays.
 fn reset(library: &Library) {
     let tags = Tags::open(library);
-    assert_eq!(tags.changed().len(), 2);
-    tags.dialog.button("_Reset Page").emit_clicked();
-    assert_eq!(tags.changed(), ["Shelf mark | Custom tag"]);
+    let changed = ["Shelf mark | Custom tag", "ISRC | Changed fields"];
+    assert_eq!(tags.changed(), changed);
+    let reset = tags.dialog.button("_Reset Page");
+    reset.emit_clicked();
+    assert_eq!(tags.changed(), changed[..1]);
+    assert_eq!(tags.rows()[0], changed[0], "the order stays");
+    tags.dialog.button("_Cancel").emit_clicked();
+    wait_for(|| !tags.dialog.window.is_visible());
+
+    let tags = Tags::open(library);
+    let reset = tags.dialog.button("_Reset Page");
+    tags.dialog.choose("Tags");
+    let list = tags.dialog.page::<gtk::ListBox>().remove(0);
+    assert_eq!(rows(&list)[0], changed[0]);
+    reset.emit_clicked();
+    assert_eq!(rows(&list)[0], "Title");
+    let reordered = [changed[1], changed[0]];
+    assert_eq!(tags.changed(), reordered, "the fields stay");
     assert_eq!(tags.rows()[0], "Title");
+    tags.dialog.choose("Tag Mapping");
+    reset.emit_clicked();
+    assert_eq!(tags.changed(), changed[..1]);
     assert_eq!(numbers(library), ["CN-041", "7"]);
     tags.dialog.finish();
     assert_eq!(numbers(library), ["", "7"]);
@@ -324,8 +362,7 @@ fn changed_elsewhere(library: &Library, paths: &Paths) {
     let tags = Tags::open(library);
     let custom = ["Shelf mark | Custom tag", "Elsewhere | Custom tag"];
     assert_eq!(tags.changed(), custom);
-    tags.select("Elsewhere");
-    tags.dialog.button("Re_move Custom Tag").emit_clicked();
+    tags.remove("Elsewhere");
     let held = paths.settings.with_extension("held");
     fs::rename(&paths.settings, &held).unwrap();
     fs::create_dir(&paths.settings).unwrap();

@@ -1,12 +1,16 @@
 //! The **Settings** dialog: a list of pages and the chosen one beside it.
 //!
 //! The pages change a draft. **Apply** hands it to the library, and closing the dialog drops it.
+//! Only the [lock](Lock) of the advanced pages is apart from that.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, path::Path, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
-use super::{Known, Settings, artists, audio, names, navigation, search, tags, writing};
+use super::{
+    Known, Settings, advanced::Lock, artists, audio, mapping, names, navigation, search, tags,
+    writing,
+};
 use crate::ui::{close_on_escape, custom_tags::CustomTags};
 
 /// Told the settings after each change.
@@ -50,9 +54,11 @@ pub(super) struct Page {
 /// Open the dialog over `parent` with `settings`, which are complete for what is in `known`.
 ///
 /// `apply` gets the settings as they were and new ones, keeps those, puts them to use and returns
-/// them as they are kept. If it fails, the reason is shown and the dialog still has them.
+/// them as they are kept. If it fails, the reason is shown and the dialog still has them. The `file`
+/// with the settings also has whether the advanced ones are unlocked.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
+    file: &Path,
     settings: Settings,
     known: &Known,
     custom_tags: &Rc<CustomTags>,
@@ -63,26 +69,16 @@ pub(in crate::ui) fn open(
         listeners: RefCell::default(),
     });
     let applied = Rc::new(RefCell::new(settings));
-    let pages: Rc<[Page]> = Rc::new([
-        navigation::page(&draft, &known.libraries),
-        search::page(&draft),
-        tags::page(&draft, custom_tags),
-        writing::page(&draft),
-        names::page(&draft),
-        artists::page(&draft),
-        audio::page(&draft),
-    ]);
-    let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
-    for page in &*pages {
-        (page.show)();
-        stack.add_named(&framed(page), Some(page.name));
-    }
+    let pages = pages(&draft, known, custom_tags);
+    let lock = Lock::load(file);
+    let stack = stack(&pages, &lock);
     let list = chooser(&pages, &stack);
     let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     body.append(&list);
     body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     body.append(&stack);
     let buttons = Buttons::new();
+    guard_reset(&buttons.reset, &list, &pages, &lock);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&body);
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
@@ -157,6 +153,57 @@ pub(in crate::ui) fn open(
     ));
     close_on_escape(&dialog);
     dialog.present();
+}
+
+/// The pages in the order they are listed, those of a category after each other.
+fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[Page]> {
+    Rc::new([
+        navigation::page(draft, &known.libraries),
+        search::page(draft),
+        tags::page(draft),
+        names::page(draft),
+        artists::page(draft),
+        audio::page(draft),
+        writing::page(draft),
+        mapping::page(draft, custom_tags),
+    ])
+}
+
+/// The pages with the settings that the draft has, of which one is in view.
+fn stack(pages: &[Page], lock: &Rc<Lock>) -> gtk::Stack {
+    let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
+    for page in pages {
+        (page.show)();
+        let content = if lock.covers(page) {
+            lock.cover(page)
+        } else {
+            page.content.clone()
+        };
+        stack.add_named(&framed(page.name, &content), Some(page.name));
+    }
+    stack
+}
+
+/// Keep a page from being reset while it is locked, as nobody would see what changes.
+fn guard_reset(reset: &gtk::Button, list: &gtk::ListBox, pages: &Rc<[Page]>, lock: &Rc<Lock>) {
+    list.connect_row_selected(glib::clone!(
+        #[weak]
+        reset,
+        #[strong]
+        pages,
+        #[strong]
+        lock,
+        move |_, row| {
+            let page = row.and_then(|row| page_of(&pages, row));
+            reset.set_sensitive(page.is_some_and(|page| !lock.covers(page)));
+        }
+    ));
+    // The page in view is the one with the button that unlocks it.
+    lock.connect_unlocked(glib::clone!(
+        #[weak]
+        reset,
+        move || reset.set_sensitive(true)
+    ));
 }
 
 /// The buttons below the pages.
@@ -252,10 +299,10 @@ fn chooser(pages: &Rc<[Page]>, stack: &gtk::Stack) -> gtk::ListBox {
     list
 }
 
-/// The page with its name above it, scrolled if it does not fit.
-fn framed(page: &Page) -> gtk::ScrolledWindow {
+/// The content of a page with its name above it, scrolled if it does not fit.
+fn framed(name: &str, page: &gtk::Box) -> gtk::ScrolledWindow {
     let title = gtk::Label::builder()
-        .label(page.name)
+        .label(name)
         .css_classes(["title-2"])
         .accessible_role(gtk::AccessibleRole::Heading)
         .xalign(0.0)
@@ -269,7 +316,7 @@ fn framed(page: &Page) -> gtk::ScrolledWindow {
         .margin_end(18)
         .build();
     content.append(&title);
-    content.append(&page.content);
+    content.append(page);
     gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&content)

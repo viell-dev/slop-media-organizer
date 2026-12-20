@@ -1,4 +1,4 @@
-//! **Settings**: the groups of the navigation pane, and whether subfolders are included.
+//! **Settings**: the dialog, the groups of the navigation pane, and whether subfolders are included.
 
 use std::{fs, path::Path, rc::Rc};
 
@@ -6,8 +6,8 @@ use gtk::{gdk, prelude::*};
 use slop_media_organizer::tags::{self, Custom, Field, Fields};
 
 use super::{
-    Library, Paths, Target, activate, build, enabled, names, opened, paths, respond, selected,
-    settled, wait_for,
+    Library, Paths, Target, activate, advanced, build, enabled, names, opened, paths, respond,
+    selected, settled, wait_for,
 };
 use crate::ui::{
     canvas::input, editor::tests::button, issues, press_key, settings::Settings, widgets,
@@ -106,6 +106,17 @@ impl Dialog {
         assert_eq!(pages.visible_child_name().as_deref(), Some(name));
     }
 
+    /// Show one of the advanced pages, which are locked at first.
+    pub(super) fn choose_advanced(&self, name: &str) {
+        self.choose(name);
+        let mut buttons = self.page::<gtk::Button>().into_iter();
+        let label = Some("_Unlock Advanced Settings…");
+        if let Some(unlock) = buttons.find(|button| button.label().as_deref() == label) {
+            unlock.emit_clicked();
+            respond("Unlock");
+        }
+    }
+
     /// The widgets of one kind on the page in view.
     pub(super) fn page<T: IsA<gtk::Widget>>(&self) -> Vec<T> {
         let pages = widgets::<gtk::Stack>(&self.window).remove(0);
@@ -197,6 +208,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(app.accels_for_action("win.settings"), ["<Control>comma"]);
 
     cancel_and_reset(&library, &paths);
+    advanced::lock(&library, &paths);
     rearrange(&library);
     hide_the_chosen_group(&library);
     reveal(&library, &music);

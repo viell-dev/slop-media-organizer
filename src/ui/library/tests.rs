@@ -16,6 +16,7 @@ use crate::ui::{
     opened, wait_for,
 };
 
+mod advanced;
 mod artists;
 mod browse;
 mod custom;

@@ -29,7 +29,7 @@ fn choices(dialog: &Dialog) -> Vec<u32> {
 
 fn open(library: &Library) -> Dialog {
     let dialog = Dialog::open(library);
-    dialog.choose("Writing");
+    dialog.choose_advanced("Metadata in Files");
     dialog
 }
 
@@ -96,7 +96,7 @@ fn page(library: &Library) {
     choose(&dialog, 2, 2);
     assert!(dialog.button("_Apply").is_sensitive());
     dialog.choose("Audio");
-    dialog.choose("Writing");
+    dialog.choose("Metadata in Files");
     assert_eq!(choices(&dialog), [0, 0, 2, 0, 0]);
     dialog.button("_Cancel").emit_clicked();
     wait_for(|| !dialog.window.is_visible());

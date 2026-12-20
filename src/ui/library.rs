@@ -1283,6 +1283,7 @@ impl Library {
         };
         settings::open(
             window.upcast_ref(),
+            &self.paths.settings,
             settings,
             &known,
             &self.custom_tags,

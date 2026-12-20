@@ -6,11 +6,11 @@ use gtk::{glib, prelude::*};
 use slop_media_organizer::tags::{Mode, TagKind, Writing};
 
 use super::{
-    Settings,
+    Settings, advanced,
     dialog::{Draft, Page, heading, note},
 };
 
-/// The part of the settings file with how tags are written.
+/// The part of the settings file with how tags are written, under the first name of the page.
 const GROUP: &str = "Writing";
 /// Where it has the version of new `ID3v2` tags.
 const NEW_ID3: &str = "new-id3";
@@ -145,8 +145,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         }
     );
     Page {
-        category: "Tagging",
-        name: "Writing",
+        category: advanced::CATEGORY,
+        name: "Metadata in Files",
         content,
         show: Box::new(show),
         reset: Box::new(|settings| settings.writing = Settings::default().writing),
