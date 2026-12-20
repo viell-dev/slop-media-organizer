@@ -876,13 +876,17 @@ impl Native {
     }
 
     pub(super) fn save(&self, path: &Path, format: FileType) -> Result<()> {
-        let mut options = WriteOptions::new()
+        let options = WriteOptions::new()
             .implicit_truncation(false)
             .lossy_text_encoding(false);
         match self {
-            Self::Id3(tag) => {
-                let v3 = tag.original_version() == Id3v2Version::V3;
-                tag.save_to_path(path, options.use_id3v23(v3))?;
+            Self::Id3(_) => {
+                let items = self.items();
+                let edits = items
+                    .iter()
+                    .map(|(key, values)| (key.to_owned(), values.join("\0")))
+                    .collect();
+                id3::save(path, format, &edits, self.id3_version())?;
             }
             Self::Vorbis(tag) => tag.save_to_path(path, options)?,
             Self::Mp4(tag) => tag.save_to_path(path, options)?,
@@ -897,9 +901,17 @@ impl Native {
         Ok(())
     }
 
-    /// The text now under each of the `replaced` keys of an `ID3v2.3` or `ID3v2.4` tag.
+    pub(super) fn id3_version(&self) -> id3::Version {
+        if self.kind() == TagKind::Id3v23 {
+            id3::Version::V3
+        } else {
+            id3::Version::V4
+        }
+    }
+
+    /// The text now under each of the `replaced` keys of an `ID3v2` tag.
     pub(super) fn id3_edits(&self, replaced: Vec<String>) -> Option<id3::Edits> {
-        matches!(self.kind(), TagKind::Id3v23 | TagKind::Id3v24).then(|| {
+        self.kind().id3().then(|| {
             let items = self.items();
             replaced
                 .into_iter()
@@ -994,6 +1006,7 @@ impl Native {
             Self::Ape(tag) if tag.read_only || tag.into_iter().any(|item| item.read_only) => {
                 Err(Error::NotRemoved(TagKind::Ape, "it is marked as read-only"))
             }
+            Self::Id3(_) => id3::remove(path, format),
             Self::Id3v1(_) => id3v1::Tag::remove(path),
             // Writing it without any items removes it, after the same checks as any other save.
             _ => Self::empty(self.kind()).save(path, format),

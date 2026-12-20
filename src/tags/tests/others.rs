@@ -355,7 +355,12 @@ fn a_total_that_only_another_tag_has_stays_with_its_number() -> Result<()> {
     ] {
         for mode in [Mode::Update, Mode::Always] {
             let (_dir, path) = fixture("mp3")?;
-            seed_frames(&path, 4, &[frame(*b"TRCK", 0, b"\x033")])?;
+            // Keep ID3 as the selected tag even when the last number is cleared.
+            seed_frames(
+                &path,
+                4,
+                &[frame(*b"TRCK", 0, b"\x033"), frame(*b"TIT2", 0, b"\x03Old")],
+            )?;
             add_ape(&path, &[("Title", "Old"), ("Track", "3/12")])?;
             let modes = writing(&[(TagKind::Ape, mode)]);
             let change = Change::new(&read(&path)?, edits.clone(), modes);

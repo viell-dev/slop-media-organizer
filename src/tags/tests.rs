@@ -21,6 +21,7 @@ use std::{
 
 mod added;
 mod fields;
+mod id3;
 mod kept;
 mod others;
 mod split;
@@ -786,6 +787,7 @@ fn edit_covers_consecutive_tags() -> Result<()> {
     .save(&path)?;
     let after = fs::read(&path)?;
     assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    assert!(!contains(payload("mp3", &after), b"ID3"));
     assert!(contains(&after, &keep[1]) && contains(&after, &second[1]));
     assert!(!contains(&after, &keep[0]) && !contains(&after, &second[0]));
     assert!(after.ends_with(&audio));
@@ -863,7 +865,10 @@ fn damaged_tag_blocks_edit() -> Result<()> {
         (bad_size, Title),
         // The footer is missing.
         (tag(4, 0x10, &title), Title),
-        ([after_title(&[]), tag(2, 0, &[0; 6])].concat(), Title),
+        (
+            [after_title(&[]), tag(2, 0, b"TT2\0\0\x01")].concat(),
+            Title,
+        ),
     ] {
         let (_dir, path) = fixture("mp3")?;
         seed_tag(&path, &data)?;
@@ -917,6 +922,7 @@ fn audio_is_not_a_tag() -> Result<()> {
 #[test]
 fn long_audio_moves_behind_a_grown_tag() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
+    bare_mp3(&path)?;
     let audio: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
     let data = [
         &tag(3, 0, &frame(*b"TIT2", 0, b"\0Old"))[..],
