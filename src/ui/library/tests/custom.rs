@@ -129,7 +129,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     let performer = Field::Custom(CustomId(1));
     let mut written = Custom::default();
     let mut tag = CustomTag::named(CustomId(1), "Performer");
-    tag.keys[Location::Vorbis as usize] = vec!["PERFORMER".into()];
+    tag.keys[Location::Vorbis as usize] = vec!["SINGER".into()];
     written.insert(tag);
     for (name, artist, other) in [("a.flac", "Björk", "Zoë"), ("b.flac", "Björk", "")] {
         let path = music.join(name);
@@ -171,7 +171,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     wait_for(|| library.summary.text() == "B · 1 of 2 files selected");
 
     let mut chosen = Custom::default();
-    let keys = vec!["PERFORMER".into(), "ARTIST".into()];
+    let keys = vec!["SINGER".into(), "ARTIST".into()];
     chosen.choose(Field::Artist, Location::Vorbis, Some(keys));
     library.custom_tags.replace(&chosen).unwrap();
     assert_eq!(library.summary.text(), "B · 1 file");

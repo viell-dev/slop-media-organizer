@@ -1,11 +1,16 @@
 use super::{
     Custom, Error,
     Field::{
-        self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Barcode, Bpm,
-        CatalogNumber, Comment, Composer, ComposerSort, Conductor, Copyright, Date, DiscNumber,
-        DiscSubtitle, DiscTotal, EncodedBy, Genre, Grouping, Isrc, Key, Label, Lyricist, Mood,
-        OriginalAlbum, OriginalArtist, OriginalDate, RecordingDate, ReleaseDate, Remixer, Subtitle,
-        Title, TitleSort, TrackNumber, TrackTotal,
+        self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Arranger, Artist, ArtistSort,
+        Barcode, Bpm, CatalogNumber, Comment, Compilation, Composer, ComposerSort, Conductor,
+        Contact, Copyright, Date, Description, DiscNumber, DiscSubtitle, DiscTotal, DjMixer,
+        EncodedBy, Encoder, Engineer, Ensemble, FileOwner, Genre, Grouping, Isrc, Key, Keywords,
+        Label, LabelCode, Language, License, Lyricist, Medium, Mixer, Mood, MovementName,
+        MovementNumber, MovementTotal, OriginalAlbum, OriginalArtist, OriginalDate,
+        OriginalFileName, OriginalLyricist, Performer, Producer, RadioStation, RecordingCopyright,
+        RecordingDate, RecordingLocation, ReleaseCountry, ReleaseDate, ReleaseStatus, ReleaseType,
+        Remixer, Subtitle, Title, TitleSort, TrackNumber, TrackTotal, Version, Website, Work,
+        Writer,
     },
     Fields, Items, Location, Result, Use, date, id3, id3v1,
 };
@@ -16,8 +21,8 @@ use lofty::{
     file::FileType,
     id3::v1::GENRES,
     id3::v2::{
-        CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, Id3v2Version,
-        TextInformationFrame, TimestampFrame,
+        CommentFrame, ExtendedTextFrame, Frame, FrameId, Id3v2Tag, Id3v2Version, KeyValueFrame,
+        TextInformationFrame, TimestampFrame, UrlLinkFrame,
     },
     iff::{aiff::AiffTextChunks, wav::RiffInfoList},
     mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
@@ -159,14 +164,15 @@ impl TagKind {
 
     pub(crate) fn multiple(self, field: Field, custom: &Custom) -> bool {
         let mut keys = self.keys(field, custom).map(|(key, _)| key);
+        let paired = pair(self.location(), field).is_some();
         match self {
             Self::Id3v23 | Self::Riff | Self::Id3v1 => false,
             Self::Id3v22 | Self::Id3v24 => {
-                !keys.any(|key| key == "COMM" || id3_timestamp(key)) && pair(field).is_none()
+                !keys.any(|key| key == "COMM" || id3_timestamp(key) || id3_link(key)) && !paired
             }
             Self::Aiff => field == Comment,
-            Self::Mp4 => pair(field).is_none() && !keys.any(|key| key == TEMPO),
-            Self::Ape => pair(field).is_none(),
+            Self::Mp4 => !keys.any(|key| key == FLAG || mp4_integer(key)) && !paired,
+            Self::Ape => !paired,
             Self::Vorbis => true,
         }
     }
@@ -186,6 +192,9 @@ impl TagKind {
         if field.is_date() {
             return date::error(value);
         }
+        if field == Compilation && !["0", "1"].contains(&value) {
+            return Some("Enter 1 for a compilation, or 0");
+        }
         None
     }
 
@@ -200,13 +209,17 @@ impl TagKind {
             let reason = "No tag can store a date without its year or month";
             return Some(Refusal::NoRoom(reason));
         }
-        if self == Self::Mp4 && pair(field).is_some() {
+        if self == Self::Mp4 && pair(self.location(), field).is_some() {
             return mp4_number(value).err();
         }
         // An edit has to fit every key it is written to.
         let keys = self.keys(field, custom);
         let mut keys = keys.filter(|(_, usage)| *usage != Use::Read);
         keys.find_map(|(key, _)| match self {
+            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 if id3_link(key) => {
+                let reason = "ID3 stores a web address only in ASCII characters";
+                (!value.is_ascii()).then_some(Refusal::NoRoom(reason))
+            }
             Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => {
                 let reason = id3_key_date(key, value, self == Self::Id3v23)?.err()?;
                 Some(if date::error(value).is_none() {
@@ -215,7 +228,8 @@ impl TagKind {
                     Refusal::Mistake(reason)
                 })
             }
-            Self::Mp4 if key == TEMPO => mp4_bpm(value).err(),
+            Self::Mp4 if key == FLAG => mp4_flag(value).err(),
+            Self::Mp4 if mp4_integer(key) => mp4_short(value).err(),
             _ => None,
         })
     }
@@ -269,14 +283,39 @@ impl Refusal {
 /// The ID3 frame of the genre, which can name one by its `ID3v1` number.
 const GENRE: &str = "TCON";
 
-/// The MP4 atom of the tempo, which holds a number.
-const TEMPO: &str = "tmpo";
+/// The MP4 atom that marks the tracks of a compilation, which holds a flag.
+const FLAG: &str = "cpil";
+
+/// Whether an MP4 atom holds a whole number: the tempo, or the number or total of movements.
+fn mp4_integer(key: &str) -> bool {
+    ["tmpo", "©mvi", "©mvc"].contains(&key)
+}
+
+/// Whether an ID3 frame holds a web address, which has neither an encoding nor a description.
+pub(super) fn id3_link(key: &str) -> bool {
+    key.len() == 4 && key.starts_with('W')
+}
+
+/// What the key of an ID3 credit begins with. The role follows, such as `producer`.
+pub(super) const CREDIT: &str = "TIPL:";
+
+/// The roles that a standard field has. Some programs write them in another case.
+const ROLES: [&str; 5] = ["arranger", "producer", "engineer", "mix", "DJ-mix"];
+
+/// The usual spelling of the role in an ID3 credit.
+pub(super) fn role(text: &str) -> &str {
+    let mut known = ROLES.into_iter();
+    known
+        .find(|role| role.eq_ignore_ascii_case(text))
+        .unwrap_or(text)
+}
 
 /// The native key of a standard field in each tag format. `None` leaves the field out of the
 /// format. Combined pairs share a key and are processed together.
 ///
-/// An ID3 key is a frame ID, or `TXXX:` and the description of a user text frame. An MP4 key
-/// is a four-character atom, or `----:` with the namespace and name of a freeform atom.
+/// An ID3 key is a frame ID, `TXXX:` and the description of a user text frame, or [`CREDIT`] and
+/// the role of the people in the list of credits. An MP4 key is a four-character atom, or `----:`
+/// with the namespace and name of a freeform atom.
 struct Keys {
     field: Field,
     /// By [`Location`] order.
@@ -301,72 +340,124 @@ const fn row(
     }
 }
 
+/// The key of an MP4 item that has a name in place of four characters.
+macro_rules! freeform {
+    ($name:literal) => {
+        concat!("----:com.apple.iTunes:", $name)
+    };
+}
+
 // The standard fields follow MusicBrainz Picard's tag mapping:
 // https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html
 //
 // Where that table has no entry, the key is the one Picard's format code still writes: the
 // upper-case internal name in Vorbis comments (ORIGINALARTIST, ORIGINALALBUM) and the
-// title-case one in APE (Originalalbum, Originaldate). MP4 has no place for the original
-// artist, album and date. The table also lacks the release date and the recording date, which
-// Picard keeps under these keys when a script sets them. Yate uses the latter too:
+// title-case one in APE (Originalalbum, Originaldate). The release date and the recording date
+// have the keys under which Picard keeps them when a script sets them.
+//
+// What Picard has no place for is where Yate or Mp3tag keeps it, such as the original artist in
+// MP4, or else under the field's own name:
 // https://2manyrobots.com/YateResources/InAppHelp/TagMappingTable.html
+// https://docs.mp3tag.de/mapping-table/
+//
+// Picard stores who encoded an MP4 file in `©too`, where most programs name the software, so the
+// person is in `©enc` here as in Mp3tag.
 //
 // ID3 differs between versions in two places. ID3v2.3 stores the original date as the year
 // in TORY, and Picard leaves TMOO, TSST and TDRL out of ID3v2.3, which has none of them. The
 // editor writes those three, like the sort frames, wherever its own writer saves the tag.
 #[rustfmt::skip]
 const KEYS: &[Keys] = &[
-    row(Title,           "TIT2", "TITLE",           "Title",           "©nam", "INAM"),
-    row(Artist,          "TPE1", "ARTIST",          "Artist",          "©ART", "IART"),
-    row(Album,           "TALB", "ALBUM",           "Album",           "©alb", "IPRD"),
-    row(AlbumArtist,     "TPE2", "ALBUMARTIST",     "Album Artist",    "aART", ""),
-    row(TrackNumber,     "TRCK", "TRACKNUMBER",     "Track",           "trkn", "ITRK"),
-    row(TrackTotal,      "TRCK", "TRACKTOTAL",      "Track",           "trkn", ""),
-    row(DiscNumber,      "TPOS", "DISCNUMBER",      "Disc",            "disk", ""),
-    row(DiscTotal,       "TPOS", "DISCTOTAL",       "Disc",            "disk", ""),
-    row(Date,            "TDRC", "DATE",            "Year",            "©day", "ICRD"),
-    row(Genre,           "TCON", "GENRE",           "Genre",           "©gen", "IGNR"),
-    row(Composer,        "TCOM", "COMPOSER",        "Composer",        "©wrt", "IMUS"),
-    row(Comment,         "COMM", "COMMENT",         "Comment",         "©cmt", "ICMT"),
-    row(TitleSort,       "TSOT", "TITLESORT",       "Titlesort",       "sonm", ""),
-    row(ArtistSort,      "TSOP", "ARTISTSORT",      "Artistsort",      "soar", ""),
-    row(AlbumSort,       "TSOA", "ALBUMSORT",       "Albumsort",       "soal", ""),
-    row(AlbumArtistSort, "TSO2", "ALBUMARTISTSORT", "Albumartistsort", "soaa", ""),
-    row(ComposerSort,    "TSOC", "COMPOSERSORT",    "Composersort",    "soco", ""),
-    row(OriginalArtist,  "TOPE", "ORIGINALARTIST",  "Original Artist", "",     ""),
-    row(OriginalAlbum,   "TOAL", "ORIGINALALBUM",   "Originalalbum",   "",     ""),
-    row(OriginalDate,    "TDOR", "ORIGINALDATE",    "Originaldate",    "",     ""),
-    row(ReleaseDate,     "TDRL", "RELEASEDATE",     "Releasedate",     "----:com.apple.iTunes:RELEASEDATE", ""),
-    row(RecordingDate,   "TXXX:RECORDINGDATE", "RECORDINGDATE", "Recordingdate", "----:com.apple.iTunes:RECORDINGDATE", ""),
-    row(Conductor,       "TPE3", "CONDUCTOR",       "Conductor",       "----:com.apple.iTunes:CONDUCTOR", ""),
-    row(Lyricist,        "TEXT", "LYRICIST",        "Lyricist",        "----:com.apple.iTunes:LYRICIST", ""),
-    row(Remixer,         "TPE4", "REMIXER",         "MixArtist",       "----:com.apple.iTunes:REMIXER", ""),
-    row(Label,           "TPUB", "LABEL",           "Label",           "----:com.apple.iTunes:LABEL", ""),
-    row(CatalogNumber,   "TXXX:CATALOGNUMBER", "CATALOGNUMBER", "CatalogNumber", "----:com.apple.iTunes:CATALOGNUMBER", ""),
-    row(Barcode,         "TXXX:BARCODE", "BARCODE", "Barcode",         "----:com.apple.iTunes:BARCODE", ""),
-    row(Isrc,            "TSRC", "ISRC",            "ISRC",            "----:com.apple.iTunes:ISRC", ""),
-    row(Bpm,             "TBPM", "BPM",             "BPM",             "tmpo", ""),
-    row(Key,             "TKEY", "KEY",             "Key",             "----:com.apple.iTunes:initialkey", ""),
-    row(Mood,            "TMOO", "MOOD",            "Mood",            "----:com.apple.iTunes:MOOD", ""),
-    row(Grouping,        "TIT1", "GROUPING",        "Grouping",        "©grp", ""),
-    row(Subtitle,        "TIT3", "SUBTITLE",        "Subtitle",        "----:com.apple.iTunes:SUBTITLE", ""),
-    row(DiscSubtitle,    "TSST", "DISCSUBTITLE",    "DiscSubtitle",    "----:com.apple.iTunes:DISCSUBTITLE", ""),
-    row(Copyright,       "TCOP", "COPYRIGHT",       "Copyright",       "cprt", "ICOP"),
-    row(EncodedBy,       "TENC", "ENCODEDBY",       "EncodedBy",       "©too", "IENC"),
+    row(Title,               "TIT2",             "TITLE",              "Title",           "©nam", "INAM"),
+    row(Artist,              "TPE1",             "ARTIST",             "Artist",          "©ART", "IART"),
+    row(Album,               "TALB",             "ALBUM",              "Album",           "©alb", "IPRD"),
+    row(AlbumArtist,         "TPE2",             "ALBUMARTIST",        "Album Artist",    "aART", ""),
+    row(TrackNumber,         "TRCK",             "TRACKNUMBER",        "Track",           "trkn", "ITRK"),
+    row(TrackTotal,          "TRCK",             "TRACKTOTAL",         "Track",           "trkn", ""),
+    row(DiscNumber,          "TPOS",             "DISCNUMBER",         "Disc",            "disk", ""),
+    row(DiscTotal,           "TPOS",             "DISCTOTAL",          "Disc",            "disk", ""),
+    row(Date,                "TDRC",             "DATE",               "Year",            "©day", "ICRD"),
+    row(Genre,               "TCON",             "GENRE",              "Genre",           "©gen", "IGNR"),
+    row(Composer,            "TCOM",             "COMPOSER",           "Composer",        "©wrt", "IMUS"),
+    row(Comment,             "COMM",             "COMMENT",            "Comment",         "©cmt", "ICMT"),
+    row(TitleSort,           "TSOT",             "TITLESORT",          "Titlesort",       "sonm", ""),
+    row(ArtistSort,          "TSOP",             "ARTISTSORT",         "Artistsort",      "soar", ""),
+    row(AlbumSort,           "TSOA",             "ALBUMSORT",          "Albumsort",       "soal", ""),
+    row(AlbumArtistSort,     "TSO2",             "ALBUMARTISTSORT",    "Albumartistsort", "soaa", ""),
+    row(ComposerSort,        "TSOC",             "COMPOSERSORT",       "Composersort",    "soco", ""),
+    row(OriginalArtist,      "TOPE",             "ORIGINALARTIST",     "Original Artist", freeform!("ORIGINAL ARTIST"), ""),
+    row(OriginalLyricist,    "TOLY",             "ORIGINAL LYRICIST",  "Original Lyricist", freeform!("ORIGINAL LYRICIST"), ""),
+    row(OriginalAlbum,       "TOAL",             "ORIGINALALBUM",      "Originalalbum",   freeform!("ORIGINAL ALBUM"), ""),
+    row(OriginalDate,        "TDOR",             "ORIGINALDATE",       "Originaldate",    freeform!("ORIGINALDATE"), ""),
+    row(ReleaseDate,         "TDRL",             "RELEASEDATE",        "Releasedate",     freeform!("RELEASEDATE"), ""),
+    row(RecordingDate,       "TXXX:RECORDINGDATE", "RECORDINGDATE",      "Recordingdate",   freeform!("RECORDINGDATE"), ""),
+    row(Conductor,           "TPE3",             "CONDUCTOR",          "Conductor",       freeform!("CONDUCTOR"), ""),
+    row(Performer,           "TXXX:PERFORMER",   "PERFORMER",          "Performer",       freeform!("PERFORMER"), ""),
+    row(Ensemble,            "TXXX:ENSEMBLE",    "ENSEMBLE",           "Ensemble",        freeform!("ENSEMBLE"), ""),
+    row(Lyricist,            "TEXT",             "LYRICIST",           "Lyricist",        freeform!("LYRICIST"), ""),
+    row(Writer,              "TXXX:Writer",      "WRITER",             "Writer",          freeform!("WRITER"), "IWRI"),
+    row(Arranger,            "TIPL:arranger",    "ARRANGER",           "Arranger",        freeform!("ARRANGER"), ""),
+    row(Remixer,             "TPE4",             "REMIXER",            "MixArtist",       freeform!("REMIXER"), ""),
+    row(DjMixer,             "TIPL:DJ-mix",      "DJMIXER",            "Djmixer",         freeform!("DJMIXER"), ""),
+    row(Mixer,               "TIPL:mix",         "MIXER",              "Mixer",           freeform!("MIXER"), ""),
+    row(Engineer,            "TIPL:engineer",    "ENGINEER",           "Engineer",        freeform!("ENGINEER"), "IENG"),
+    row(Producer,            "TIPL:producer",    "PRODUCER",           "Producer",        freeform!("PRODUCER"), "IPRO"),
+    row(Label,               "TPUB",             "LABEL",              "Label",           freeform!("LABEL"), ""),
+    row(LabelCode,           "TXXX:LABELCODE",   "LABELCODE",          "LC",              freeform!("LABELCODE"), ""),
+    row(CatalogNumber,       "TXXX:CATALOGNUMBER", "CATALOGNUMBER",      "CatalogNumber",   freeform!("CATALOGNUMBER"), ""),
+    row(Barcode,             "TXXX:BARCODE",     "BARCODE",            "Barcode",         freeform!("BARCODE"), ""),
+    row(Medium,              "TMED",             "MEDIA",              "Media",           freeform!("MEDIA"), "IMED"),
+    row(ReleaseType,         "TXXX:MusicBrainz Album Type", "RELEASETYPE",        "MUSICBRAINZ_ALBUMTYPE", freeform!("MusicBrainz Album Type"), ""),
+    row(ReleaseStatus,       "TXXX:MusicBrainz Album Status", "RELEASESTATUS",      "MUSICBRAINZ_ALBUMSTATUS", freeform!("MusicBrainz Album Status"), ""),
+    row(ReleaseCountry,      "TXXX:MusicBrainz Album Release Country", "RELEASECOUNTRY",     "Releasecountry",  freeform!("MusicBrainz Album Release Country"), ""),
+    row(Compilation,         "TCMP",             "COMPILATION",        "Compilation",     "cpil", ""),
+    row(Isrc,                "TSRC",             "ISRC",               "ISRC",            freeform!("ISRC"), ""),
+    row(Bpm,                 "TBPM",             "BPM",                "BPM",             "tmpo", ""),
+    row(Key,                 "TKEY",             "KEY",                "Key",             freeform!("initialkey"), ""),
+    row(Mood,                "TMOO",             "MOOD",               "Mood",            freeform!("MOOD"), ""),
+    row(Language,            "TLAN",             "LANGUAGE",           "Language",        freeform!("LANGUAGE"), "ILNG"),
+    row(Grouping,            "TIT1",             "GROUPING",           "Grouping",        "©grp", ""),
+    row(Work,                "TXXX:WORK",        "WORK",               "Work",            "©wrk", ""),
+    row(MovementName,        "MVNM",             "MOVEMENTNAME",       "MOVEMENTNAME",    "©mvn", ""),
+    row(MovementNumber,      "MVIN",             "MOVEMENT",           "MOVEMENT",        "©mvi", ""),
+    row(MovementTotal,       "MVIN",             "MOVEMENTTOTAL",      "MOVEMENTTOTAL",   "©mvc", ""),
+    row(Subtitle,            "TIT3",             "SUBTITLE",           "Subtitle",        freeform!("SUBTITLE"), ""),
+    row(Version,             "TXXX:VERSION",     "VERSION",            "Version",         freeform!("VERSION"), ""),
+    row(DiscSubtitle,        "TSST",             "DISCSUBTITLE",       "DiscSubtitle",    freeform!("DISCSUBTITLE"), ""),
+    row(Description,         "TXXX:DESCRIPTION", "DESCRIPTION",        "Description",     "desc", ""),
+    row(Keywords,            "TXXX:KEYWORDS",    "KEYWORDS",           "Keywords",        freeform!("KEYWORDS"), "IKEY"),
+    row(RecordingLocation,   "TXXX:RECORDINGLOCATION", "LOCATION",           "Record Location", freeform!("RECORDINGLOCATION"), ""),
+    row(Copyright,           "TCOP",             "COPYRIGHT",          "Copyright",       "cprt", "ICOP"),
+    row(RecordingCopyright,  "TPRO",             "PRODUCED_NOTICE",    "Publicationright", "©phg", ""),
+    row(License,             "TXXX:LICENSE",     "LICENSE",            "License",         freeform!("LICENSE"), ""),
+    row(Website,             "WOAR",             "WEBSITE",            "Weblink",         freeform!("URL_OFFICIAL_ARTIST_SITE"), ""),
+    row(Contact,             "TXXX:CONTACT",     "CONTACT",            "Contact",         freeform!("CONTACT"), ""),
+    row(EncodedBy,           "TENC",             "ENCODEDBY",          "EncodedBy",       "©enc", "IENC"),
+    row(Encoder,             "TSSE",             "ENCODERSETTINGS",    "EncoderSettings", "©too", "ISFT"),
+    row(OriginalFileName,    "TOFN",             "ORIGINALFILENAME",   "Originalfilename", freeform!("ORIGINAL FILENAME"), ""),
+    row(FileOwner,           "TOWN",             "OWNER",              "Owner",           "ownr", ""),
+    row(RadioStation,        "TRSN",             "RADIO_STATION",      "Radio Station",   freeform!("RADIO_STATION"), ""),
 ];
+
+/// The built-in key that edits of a field write in a format, which no other field reads. A custom
+/// tag has none.
+pub(super) fn own_key(field: Field, location: Location) -> Option<&'static str> {
+    let row = KEYS.iter().find(|row| row.field == field)?;
+    row.keys[location as usize]
+}
 
 /// The built-in keys of a field in a format: its own, then its [`other_keys`]. A custom tag has
 /// none.
 ///
 /// An edit changes another key only where it has the same value as the field. With a different one
-/// it is about something else. The totals of tracks and discs always go under both of theirs.
-pub(super) fn built_in(
+/// it is about something else. The totals of tracks and discs always go under both of theirs in
+/// Vorbis comments.
+pub(super) fn built_in<'a>(
     field: Field,
     location: Location,
-) -> impl Iterator<Item = (&'static str, Use)> {
-    let row = KEYS.iter().find(|row| row.field == field);
-    let own = row.and_then(|row| row.keys[location as usize]);
-    let others = if pair(field).is_some() {
+) -> impl Iterator<Item = (&'a str, Use)> {
+    let own = own_key(field, location);
+    let others = if location == Location::Vorbis && pair(Some(location), field).is_some() {
         Use::Write
     } else {
         Use::Update
@@ -390,12 +481,11 @@ pub(super) fn keys(
         .filter(|(_, chosen)| chosen.is_none())
         .into_iter()
         .flat_map(move |(location, _)| {
-            let keys = built_in(field, location).enumerate();
-            keys.filter(move |(index, (key, _))| *index == 0 || !custom.claimed(location, key))
+            let own = own_key(field, location);
+            let keys = built_in(field, location);
+            keys.filter(move |(key, _)| Some(*key) == own || !custom.claimed(location, key))
         });
-    built_in
-        .map(|(_, key)| key)
-        .chain(chosen.iter().map(|key| (&*key.name, key.usage)))
+    built_in.chain(chosen.iter().map(|key| (&*key.name, key.usage)))
 }
 
 /// Why the keys of a field cannot be chosen in a format, if so: it stores a number and its total
@@ -403,7 +493,7 @@ pub(super) fn keys(
 #[must_use]
 pub fn combined(field: Field, location: Location) -> Option<&'static str> {
     let combined = matches!(location, Location::Id3 | Location::Ape | Location::Mp4);
-    (combined && pair(field).is_some())
+    (combined && pair(Some(location), field).is_some())
         .then_some("This format stores a number and its total together, always in the same field.")
 }
 
@@ -430,18 +520,112 @@ fn aiff_chunk(field: Field) -> Option<&'static str> {
 /// Keys under which other programs store a field, the preferred ones first. A field without a
 /// value under its own key shows the first of these that has one.
 ///
-/// The Vorbis comment specification names `ORGANIZATION` for the record label. Picard stores a
-/// release date as user text in ID3v2.3. The rest are Helium Music Manager's.
+/// The Vorbis comment specification names `ORGANIZATION` for the record label. The other ones in
+/// ID3 are user text for which the own key is a frame that the program did not use, such as a
+/// release date in ID3v2.3. Most of the rest are from Mp3tag, Yate, Kid3 and Helium Music Manager.
+#[rustfmt::skip]
 const fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
-    match (location, field) {
-        (Location::Vorbis, TrackTotal) => &["TOTALTRACKS"],
-        (Location::Vorbis, DiscTotal) => &["TOTALDISCS"],
-        (Location::Vorbis, TitleSort) => &["TITLESORTORDER"],
-        (Location::Vorbis, AlbumSort) => &["ALBUMSORTORDER"],
-        (Location::Vorbis, Label) => &["PUBLISHER", "ORGANIZATION"],
-        (Location::Vorbis, ReleaseDate) => &["RELEASEYEAR"],
-        (Location::Ape, ReleaseDate) => &["ReleaseYear"],
-        (Location::Id3, ReleaseDate) => &["TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"],
+    match location {
+        Location::Id3 => other_id3_keys(field),
+        Location::Vorbis => other_vorbis_keys(field),
+        Location::Ape => match field {
+            AlbumArtist => &["ALBUMARTIST", "ALBUM_ARTIST"],
+            OriginalArtist => &["OriginalArtist"],
+            OriginalLyricist => &["OriginalLyricist"],
+            OriginalAlbum => &["Original Album"],
+            OriginalDate => &["OriginalYear"],
+            ReleaseDate => &["ReleaseYear"],
+            RecordingDate => &["Record Date"],
+            Remixer => &["Remixer"],
+            DjMixer => &["DJ Mixer"],
+            Label => &["Publisher"],
+            LabelCode => &["LABELCODE"],
+            CatalogNumber => &["Catalog"],
+            Barcode => &["EAN/UPC"],
+            ReleaseType => &["ReleaseType"],
+            ReleaseStatus => &["ReleaseStatus"],
+            Key => &["InitialKey"],
+            RecordingLocation => &["RecordingLocation"],
+            OriginalFileName => &["Original Filename"],
+            _ => &[],
+        },
+        Location::Mp4 => match field {
+            OriginalArtist => &[freeform!("ORIGINALARTIST"), "©ope"],
+            OriginalLyricist => &[freeform!("ORIGINALLYRICIST")],
+            OriginalAlbum => &[freeform!("ORIGINALALBUM")],
+            OriginalDate => &[freeform!("ORIGINAL YEAR"), freeform!("ORIGINALYEAR")],
+            Conductor => &["©con"],
+            Performer => &["©prf"],
+            Arranger => &["©arg"],
+            Engineer => &["©sne"],
+            Producer => &["©prd"],
+            Key => &[freeform!("KEY")],
+            Work => &[freeform!("WORK")],
+            Website => &[freeform!("WEBSITE")],
+            _ => &[],
+        },
+        Location::Riff => match field {
+            AlbumArtist => &["IAAR"],
+            TrackNumber => &["IPRT"],
+            _ => &[],
+        },
+    }
+}
+
+#[rustfmt::skip]
+const fn other_id3_keys(field: Field) -> &'static [&'static str] {
+    match field {
+        AlbumArtist => &["TXXX:ALBUM ARTIST", "TXXX:ALBUMARTIST", "TXXX:AlbumArtist"],
+        AlbumArtistSort => &["TXXX:ALBUMARTISTSORT", "TXXX:#Helium Album Artist Sort Order"],
+        ComposerSort => &["TXXX:COMPOSERSORT"],
+        ReleaseDate => &["TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"],
+        Performer => &["TXXX:Performer"],
+        Writer => &["TXXX:WRITER"],
+        Arranger => &["TXXX:ARRANGER"],
+        DjMixer => &["TXXX:DJMIXER"],
+        Mixer => &["TXXX:MIXER"],
+        Engineer => &["TXXX:ENGINEER"],
+        Producer => &["TXXX:PRODUCER"],
+        ReleaseType => &["TXXX:RELEASETYPE"],
+        ReleaseStatus => &["TXXX:RELEASESTATUS"],
+        ReleaseCountry => &["TXXX:RELEASECOUNTRY"],
+        Mood => &["TXXX:MOOD", "TXXX:mood"],
+        Grouping => &["GRP1"],
+        Work => &["TXXX:Work"],
+        _ => &[],
+    }
+}
+
+#[rustfmt::skip]
+const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
+    match field {
+        AlbumArtist => &["ALBUM ARTIST", "ALBUM_ARTIST"],
+        TrackTotal => &["TOTALTRACKS"],
+        DiscTotal => &["TOTALDISCS"],
+        Date => &["YEAR"],
+        TitleSort => &["TITLESORTORDER"],
+        ArtistSort => &["ARTISTSORTORDER"],
+        AlbumSort => &["ALBUMSORTORDER"],
+        AlbumArtistSort => &["ALBUMARTISTSORTORDER"],
+        ComposerSort => &["COMPOSERSORTORDER"],
+        OriginalArtist => &["ORIGINAL ARTIST"],
+        OriginalLyricist => &["ORIGINALLYRICIST"],
+        OriginalAlbum => &["ORIGINAL ALBUM"],
+        OriginalDate => &["ORIGINALYEAR"],
+        ReleaseDate => &["RELEASEYEAR"],
+        Remixer => &["MIXARTIST"],
+        Label => &["PUBLISHER", "ORGANIZATION"],
+        LabelCode => &["LABEL_CODE"],
+        CatalogNumber => &["LABELNO", "CATALOG NUMBER"],
+        Barcode => &["UPC"],
+        ReleaseType => &["MUSICBRAINZ_ALBUMTYPE"],
+        ReleaseStatus => &["MUSICBRAINZ_ALBUMSTATUS"],
+        Key => &["INITIALKEY"],
+        DiscSubtitle => &["SETSUBTITLE"],
+        RecordingLocation => &["RECORDINGLOCATION"],
+        EncodedBy => &["ENCODED-BY", "ENCODED_BY", "ENCODED BY"],
+        Encoder => &["ENCODER"],
+        OriginalFileName => &["ORIGINAL FILENAME"],
         _ => &[],
     }
 }
@@ -455,14 +639,25 @@ fn single(field: Field, values: &[String]) -> Result<Option<&str>> {
 }
 
 /// The numbers with their totals, which some formats keep in one item.
-pub(super) const PAIRS: [(Field, Field); 2] = [(TrackNumber, TrackTotal), (DiscNumber, DiscTotal)];
+const PAIRS: &[(Field, Field)] = &[
+    (TrackNumber, TrackTotal),
+    (DiscNumber, DiscTotal),
+    (MovementNumber, MovementTotal),
+];
 
-pub(super) fn pair(field: Field) -> Option<(Field, Field)> {
-    match field {
-        TrackNumber | TrackTotal => Some((TrackNumber, TrackTotal)),
-        DiscNumber | DiscTotal => Some((DiscNumber, DiscTotal)),
-        _ => None,
+/// The numbers with their totals that belong together in a format. Only ID3 has a frame for both
+/// numbers of a movement, and the other formats have a field for each.
+pub(super) fn pairs(location: Option<Location>) -> &'static [(Field, Field)] {
+    match location {
+        Some(Location::Id3) => PAIRS,
+        _ => &PAIRS[..2],
     }
+}
+
+/// The number and the total of which a field is one, if they belong together in a format.
+pub(super) fn pair(location: Option<Location>, field: Field) -> Option<(Field, Field)> {
+    let mut pairs = pairs(location).iter().copied();
+    pairs.find(|(number, total)| [*number, *total].contains(&field))
 }
 
 /// A key that an edit writes, with all it gets. No values remove it.
@@ -483,7 +678,7 @@ pub(super) fn writes(
 ) -> Result<Vec<Write>> {
     let mut edits = changes.clone();
     let mut writes = Vec::new();
-    for (number, total) in PAIRS {
+    for &(number, total) in pairs(tag.location()) {
         if !changes.contains_key(&number) && !changes.contains_key(&total) {
             continue;
         }
@@ -912,7 +1107,7 @@ fn values_where<'a>(
         let mut values = stored.map(|(_, _, values)| part(values));
         values.find(|values| !values.is_empty()).unwrap_or_default()
     };
-    match pair(field) {
+    match pair(tag.location(), field) {
         Some((number, _)) if field == number && tag == TagKind::Vorbis => {
             first(number, |values| halves(&values, false))
         }
@@ -979,7 +1174,7 @@ pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec
 #[must_use]
 pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     if tag == TagKind::Vorbis
-        && let Some(pair) = pair(field)
+        && let Some(pair) = pair(tag.location(), field)
     {
         return pair_conflict(items, field, pair, custom);
     }
@@ -1066,7 +1261,8 @@ pub fn written<'a>(
     custom: &'a Custom,
 ) -> Vec<&'a str> {
     let shown = field_values(tag, items, field, custom);
-    let number = tag == TagKind::Vorbis && pair(field).is_some_and(|(number, _)| field == number);
+    let pair = pair(tag.location(), field);
+    let number = tag == TagKind::Vorbis && pair.is_some_and(|(number, _)| field == number);
     let same = |key| {
         let stored = stored_values(tag, items, field, key);
         values.is_empty() || stored == shown || number && halves(&stored, false) == shown
@@ -1189,6 +1385,14 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
                 let values = text.content.split('\0');
                 items.extend(values.map(|value| (key.clone(), value.into())));
             }
+            // The musicians of `TMCL` are a list by instrument, which no field has.
+            Frame::KeyValue(list) if id == "TIPL" => {
+                let credits = list.key_value_pairs.iter();
+                items.extend(credits.map(|(text, name)| {
+                    let key = format!("{CREDIT}{}", role(text));
+                    (key, (&**name).into())
+                }));
+            }
             Frame::Timestamp(time) => {
                 items.push((id.to_owned(), time.timestamp.to_string().into()));
             }
@@ -1250,9 +1454,11 @@ fn replace_id3(tag: &mut Id3v2Tag, field: Field, key: &str, values: &[String]) -
         ));
     }
     let description = key.strip_prefix("TXXX:");
+    let credited = key.strip_prefix(CREDIT);
     let stores = |frame: &Frame<'_>| match (description, frame) {
         (Some(description), Frame::UserText(text)) => text.description == description,
         (Some(_), _) => false,
+        (None, _) if credited.is_some() => frame.id_str() == "TIPL",
         (None, _) => frame.id_str() == key,
     };
     if (&*tag)
@@ -1299,6 +1505,10 @@ fn replace_id3(tag: &mut Id3v2Tag, field: Field, key: &str, values: &[String]) -
         }
         return Ok(());
     }
+    if let Some(credited) = credited {
+        credit(tag, credited, values, encoding);
+        return Ok(());
+    }
     let id = FrameId::Valid(key.to_owned().into());
     drop(tag.remove(&id));
     // The year frames of ID3v2.3 also turn up in ID3v2.4 tags.
@@ -1315,11 +1525,31 @@ fn replace_id3(tag: &mut Id3v2Tag, field: Field, key: &str, values: &[String]) -
         let timestamp = id3_key_date(key, value, v3).expect("the frame holds a timestamp");
         let timestamp = timestamp.map_err(|reason| Error::invalid(field, reason))?;
         Frame::Timestamp(TimestampFrame::new(id, encoding, timestamp))
+    } else if id3_link(key) {
+        let link = single(field, values)?.unwrap_or_default();
+        Frame::Url(UrlLinkFrame::new(id, link.to_owned()))
     } else {
         Frame::Text(TextInformationFrame::new(id, encoding, values.join("\0")))
     };
     tag.insert(frame);
     Ok(())
+}
+
+/// Credit only these people with a role, and leave those with another.
+fn credit(tag: &mut Id3v2Tag, credited: &str, names: &[String], encoding: TextEncoding) {
+    let id = FrameId::Valid("TIPL".into());
+    let mut credits = Vec::new();
+    for frame in tag.remove(&id) {
+        if let Frame::KeyValue(list) = frame {
+            credits.extend(list.key_value_pairs.into_owned());
+        }
+    }
+    credits.retain(|(text, _)| role(text) != credited);
+    let new = names.iter().map(|name| (credited.to_owned(), name.clone()));
+    credits.extend(new.map(|(role, name)| (role.into(), name.into())));
+    if !credits.is_empty() {
+        tag.insert(Frame::KeyValue(KeyValueFrame::new(id, encoding, credits)));
+    }
 }
 
 /// The key of an atom: its four characters, with bytes above ASCII as Latin-1 so that `0xA9`
@@ -1367,16 +1597,18 @@ fn mp4_text(key: &str, data: &AtomData) -> Option<String> {
         AtomData::UTF8(text) | AtomData::UTF16(text) => Some(text.clone()),
         AtomData::SignedInteger(n) => Some(n.to_string()),
         AtomData::UnsignedInteger(n) => Some(n.to_string()),
+        AtomData::Bool(set) if key == FLAG => Some(u8::from(*set).to_string()),
         _ => untyped_text(key, data).map(str::to_owned),
     }
 }
 
 /// Whether an edit may replace this value. Text fields replace only text, so a
-/// number stored under the same key keeps its type; the tempo is a number.
+/// number stored under the same key keeps its type, except where the atom is for numbers.
 fn mp4_replaceable(key: &str, data: &AtomData) -> bool {
     match data {
         AtomData::UTF8(_) | AtomData::UTF16(_) => true,
-        AtomData::SignedInteger(_) | AtomData::UnsignedInteger(_) => key == TEMPO,
+        AtomData::SignedInteger(_) | AtomData::UnsignedInteger(_) => mp4_integer(key),
+        AtomData::Bool(_) => key == FLAG,
         _ => untyped_text(key, data).is_some(),
     }
 }
@@ -1392,20 +1624,28 @@ fn mp4_number(value: &str) -> std::result::Result<u32, Refusal> {
     }
 }
 
-/// The tempo atom holds a 16-bit integer.
-fn mp4_bpm(value: &str) -> std::result::Result<i16, Refusal> {
-    let reason = "M4A stores BPM as a whole number from 1 to 32767";
+/// A 16-bit integer, as the atoms of [`mp4_integer`] hold it.
+fn mp4_short(value: &str) -> std::result::Result<i16, Refusal> {
+    let reason = "M4A stores this as a whole number from 1 to 32767";
     match value.parse::<i16>() {
         // The file must read back as typed, so no other spelling of the number will do.
-        Ok(bpm) if bpm > 0 && bpm.to_string() == value => Ok(bpm),
+        Ok(number) if number > 0 && number.to_string() == value => Ok(number),
         Ok(_) => Err(Refusal::Mistake(reason)),
         Err(_) => Err(Refusal::NoRoom(reason)),
     }
 }
 
+fn mp4_flag(value: &str) -> std::result::Result<bool, Refusal> {
+    match value {
+        "0" => Ok(false),
+        "1" => Ok(true),
+        _ => Err(Refusal::NoRoom("M4A stores this only as 0 or 1")),
+    }
+}
+
 fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Result<()> {
     let id = mp4_ident(key).ok_or(Error::UnsupportedField(field))?;
-    if pair(field).is_some() {
+    if pair(Some(Location::Mp4), field).is_some() {
         let value = single(field, values)?;
         let n = value
             .map_or(Ok(0), mp4_number)
@@ -1432,18 +1672,21 @@ fn replace_mp4(tag: &mut Ilst, field: Field, key: &str, values: &[String]) -> Re
         }
         return Ok(());
     }
-    let data = if key == TEMPO {
-        let bpm = single(field, values)?
-            .map(|value| mp4_bpm(value).map_err(|refusal| Error::invalid(field, refusal.reason())))
-            .transpose()?;
-        // Two bytes, as other taggers write the atom. Lofty's own integer type would use one
+    let invalid = |refusal: Refusal| Error::invalid(field, refusal.reason());
+    let data = if key == FLAG {
+        let flag = single(field, values)?.map(mp4_flag);
+        let flag = flag.transpose().map_err(invalid)?;
+        flag.map(AtomData::Bool).into_iter().collect()
+    } else if mp4_integer(key) {
+        let number = single(field, values)?.map(mp4_short);
+        let number = number.transpose().map_err(invalid)?;
+        // Two bytes, as other taggers write the atoms. Lofty's own integer type would use one
         // for a small value.
-        bpm.map(|bpm| AtomData::Unknown {
+        let number = number.map(|number| AtomData::Unknown {
             code: DataType::BeSignedInteger,
-            data: bpm.to_be_bytes().to_vec(),
-        })
-        .into_iter()
-        .collect()
+            data: number.to_be_bytes().to_vec(),
+        });
+        number.into_iter().collect()
     } else {
         values.iter().cloned().map(AtomData::UTF8).collect()
     };

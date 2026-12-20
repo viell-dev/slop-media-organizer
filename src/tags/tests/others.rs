@@ -502,7 +502,7 @@ fn other_tags_are_removed() -> Result<()> {
             TagKind::Riff,
             vec![(
                 *b"LIST",
-                b"INFOINAM\x04\0\0\0Old\0inam\x04\0\0\0Alt\0IENG\x04\0\0\0Ada\0".to_vec(),
+                b"INFOINAM\x04\0\0\0Old\0inam\x04\0\0\0Alt\0ISBJ\x04\0\0\0Ada\0".to_vec(),
             )],
         ),
         (
@@ -521,7 +521,7 @@ fn other_tags_are_removed() -> Result<()> {
         assert!(data.others.contains_key(&kind), "{ext}");
         let edits = edit(Artist, "New");
         let (name, value) = if ext == "wav" {
-            ("IENG", "Ada")
+            ("ISBJ", "Ada")
         } else {
             ("Comment", "Note")
         };

@@ -32,16 +32,38 @@ impl Items {
     /// The values stored under exactly this key.
     #[must_use]
     pub fn get(&self, key: &str) -> Vec<&str> {
-        self.pairs()
-            .skip_while(|(stored, _)| *stored < key)
+        let values = self.pairs(self.first(key));
+        values
             .map_while(|(stored, value)| (stored == key).then_some(value))
             .collect()
+    }
+
+    /// The position of the first item whose key does not come before this one.
+    fn first(&self, key: &str) -> usize {
+        let (mut first, mut end) = (0, self.ends.len());
+        while first < end {
+            let middle = first.midpoint(end);
+            let text = self.start(middle)..self.ends[middle][0] as usize;
+            if self.text.as_bytes()[text] < *key.as_bytes() {
+                first = middle + 1;
+            } else {
+                end = middle;
+            }
+        }
+        first
+    }
+
+    /// Where the key of the item at a position starts in the text.
+    fn start(&self, position: usize) -> usize {
+        position
+            .checked_sub(1)
+            .map_or(0, |before| self.ends[before][1] as usize)
     }
 
     /// The values of the first key equal to this one apart from ASCII case.
     #[must_use]
     pub fn get_ignoring_case(&self, key: &str) -> Vec<&str> {
-        let mut keys = self.pairs().map(|(stored, _)| stored);
+        let mut keys = self.pairs(0).map(|(stored, _)| stored);
         keys.find(|stored| stored.eq_ignore_ascii_case(key))
             .map_or_else(Vec::new, |stored| self.get(stored))
     }
@@ -49,12 +71,13 @@ impl Items {
     /// Whether a key is stored, even with only empty values.
     #[must_use]
     pub fn contains(&self, key: &str) -> bool {
-        self.pairs().any(|(stored, _)| stored == key)
+        let mut pairs = self.pairs(self.first(key));
+        pairs.next().is_some_and(|(stored, _)| stored == key)
     }
 
     /// Each key with its values, in key order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, Vec<&str>)> {
-        let mut pairs = self.pairs().peekable();
+        let mut pairs = self.pairs(0).peekable();
         iter::from_fn(move || {
             let (key, first) = pairs.next()?;
             let mut values = vec![first];
@@ -74,13 +97,13 @@ impl Items {
     /// The same items and one more.
     #[cfg(test)]
     pub(crate) fn with(&self, key: &str, value: &str) -> Self {
-        self.pairs().chain([(key, value)]).collect()
+        self.pairs(0).chain([(key, value)]).collect()
     }
 
-    /// Each value with its key, in key order.
-    fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
-        let mut start = 0;
-        self.ends.iter().map(move |end| {
+    /// Each value from a position on with its key, in key order.
+    fn pairs(&self, first: usize) -> impl Iterator<Item = (&str, &str)> {
+        let mut start = self.start(first);
+        self.ends[first..].iter().map(move |end| {
             let [key, value] = end.map(|end| end as usize);
             let pair = (&self.text[start..key], &self.text[key..value]);
             start = value;

@@ -101,7 +101,8 @@ fn permissions(source: &File, copy: &File, stat: &fs::Metadata) -> io::Result<()
 /// total that belongs to a number or the other way round.
 fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
     let fields = edits.keys().flat_map(|&field| {
-        let (one, other) = pair(field).map_or((field, None), |(one, other)| (one, Some(other)));
+        let pair = pair(data.tag.location(), field);
+        let (one, other) = pair.map_or((field, None), |(one, other)| (one, Some(other)));
         [Some(one), other].into_iter().flatten()
     });
     fields
@@ -203,7 +204,7 @@ impl Change {
         };
         writes.iter().all(|write| {
             // One MP4 atom holds a number and its total, which the fields show.
-            if before.tag == TagKind::Mp4 && pair(write.field).is_some() {
+            if before.tag == TagKind::Mp4 && pair(before.tag.location(), write.field).is_some() {
                 return true;
             }
             let stored = super::stored(after.tag, &after.items, write.field, &self.custom);
@@ -427,7 +428,7 @@ mod tests {
             custom
         };
         let edit = |text: &str| Fields::from([(CatalogNumber, vec![text.to_owned()])]);
-        let custom = chosen(&["CATALOGNUMBER", "LABELNO"]);
+        let custom = chosen(&["CATALOGNUMBER", "CATNO"]);
         let (_dir, path) = fixture("flac").unwrap();
         crate::tags::write(&path, &edit("One"), &custom)?;
         let change = change(&crate::tags::read(&path, &custom)?, edit("New"));
@@ -440,7 +441,7 @@ mod tests {
         assert_eq!(fs::read(&path)?, original);
 
         // Another program changes the key that is not shown.
-        crate::tags::write(&path, &edit("Two"), &chosen(&["LABELNO"]))?;
+        crate::tags::write(&path, &edit("Two"), &chosen(&["CATNO"]))?;
         let external = fs::read(&path)?;
         let data = crate::tags::read(&path, &custom)?;
         assert_eq!(data.fields[&CatalogNumber], ["One"]);
@@ -448,7 +449,7 @@ mod tests {
         assert_eq!(fs::read(&path)?, external);
 
         let saved = super::tests::change(&data, edit("New")).save(&path)?;
-        assert_eq!(saved.items.get("LABELNO"), ["New"]);
+        assert_eq!(saved.items.get("CATNO"), ["New"]);
         Ok(())
     }
 

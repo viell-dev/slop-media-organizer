@@ -108,11 +108,11 @@ mod tests {
 
     #[test]
     fn the_first_field_with_a_value_is_shown() {
-        let sample = sample(&[("LABELNO", "CN-041"), ("CATALOG NUMBER", "41")]);
+        let sample = sample(&[("ISRCNO", "CN-041"), ("ISRC CODE", "41")]);
         let mut custom = Custom::default();
-        let field = Field::CatalogNumber;
+        let field = Field::Isrc;
         assert_eq!(sample.found(field, &custom), [found(&[], false)]);
-        for key in ["LABELNO", "CATALOG NUMBER"] {
+        for key in ["ISRCNO", "ISRC CODE"] {
             custom.add_key(field, Location::Vorbis, key).unwrap();
         }
         assert_eq!(

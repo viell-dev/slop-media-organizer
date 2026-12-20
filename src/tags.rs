@@ -103,6 +103,8 @@ pub enum Field {
     ComposerSort,
     /// Performers of the original recording.
     OriginalArtist,
+    /// Writers of the original lyrics.
+    OriginalLyricist,
     /// Title of the original release.
     OriginalAlbum,
     /// Date of the original release.
@@ -113,16 +115,44 @@ pub enum Field {
     RecordingDate,
     /// Conductor.
     Conductor,
+    /// Performers, each as the tagger wrote them, such as with an instrument.
+    Performer,
+    /// Orchestra, choir or other ensemble.
+    Ensemble,
     /// Writers of the lyrics.
     Lyricist,
+    /// Writers of the song, where the tagger does not say of what.
+    Writer,
+    /// Arrangers.
+    Arranger,
     /// Remixers.
     Remixer,
+    /// People who mixed the tracks of a release into each other.
+    DjMixer,
+    /// Mixing engineers.
+    Mixer,
+    /// Recording and other engineers.
+    Engineer,
+    /// Producers.
+    Producer,
     /// Record label.
     Label,
+    /// The label's number at a collecting society, such as LC 0193.
+    LabelCode,
     /// The label's catalog number of the release.
     CatalogNumber,
     /// Barcode of the release.
     Barcode,
+    /// What the music was released on, such as a CD.
+    Medium,
+    /// Kind of release, such as an album or a single.
+    ReleaseType,
+    /// Whether the release is official, a promotion or a bootleg.
+    ReleaseStatus,
+    /// Country of the release.
+    ReleaseCountry,
+    /// Whether the release has tracks of various artists, as 1 or 0.
+    Compilation,
     /// International Standard Recording Code.
     Isrc,
     /// Beats per minute.
@@ -131,23 +161,57 @@ pub enum Field {
     Key,
     /// Mood.
     Mood,
+    /// Language of the lyrics.
+    Language,
     /// Content group.
     Grouping,
+    /// The work that a movement is part of.
+    Work,
+    /// Title of the movement.
+    MovementName,
+    /// Position of the movement in the work.
+    MovementNumber,
+    /// Movements of the work.
+    MovementTotal,
     /// Subtitle of the track.
     Subtitle,
+    /// Which version of the track it is, such as a remix.
+    Version,
     /// Title of the disc within the release.
     DiscSubtitle,
+    /// Description of the track.
+    Description,
+    /// Keywords.
+    Keywords,
+    /// Where the track was recorded.
+    RecordingLocation,
     /// Copyright notice.
     Copyright,
+    /// Copyright notice of the recording, as after a ℗.
+    RecordingCopyright,
+    /// License, or its address on the web.
+    License,
+    /// Website of the artist.
+    Website,
+    /// How to reach the people behind the track.
+    Contact,
     /// Person or organization that encoded the file.
     EncodedBy,
+    /// Software that encoded the file, with its settings.
+    Encoder,
+    /// Name that the file had at first.
+    OriginalFileName,
+    /// Owner or licensee of the file.
+    FileOwner,
+    /// Radio station that the track was recorded from.
+    RadioStation,
     /// A tag the user defined.
     Custom(CustomId),
 }
 
 impl Field {
     /// Every standard field. Custom tags come from their definitions.
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 69] = [
         Self::Title,
         Self::Artist,
         Self::Album,
@@ -166,25 +230,57 @@ impl Field {
         Self::AlbumArtistSort,
         Self::ComposerSort,
         Self::OriginalArtist,
+        Self::OriginalLyricist,
         Self::OriginalAlbum,
         Self::OriginalDate,
         Self::ReleaseDate,
         Self::RecordingDate,
         Self::Conductor,
+        Self::Performer,
+        Self::Ensemble,
         Self::Lyricist,
+        Self::Writer,
+        Self::Arranger,
         Self::Remixer,
+        Self::DjMixer,
+        Self::Mixer,
+        Self::Engineer,
+        Self::Producer,
         Self::Label,
+        Self::LabelCode,
         Self::CatalogNumber,
         Self::Barcode,
+        Self::Medium,
+        Self::ReleaseType,
+        Self::ReleaseStatus,
+        Self::ReleaseCountry,
+        Self::Compilation,
         Self::Isrc,
         Self::Bpm,
         Self::Key,
         Self::Mood,
+        Self::Language,
         Self::Grouping,
+        Self::Work,
+        Self::MovementName,
+        Self::MovementNumber,
+        Self::MovementTotal,
         Self::Subtitle,
+        Self::Version,
         Self::DiscSubtitle,
+        Self::Description,
+        Self::Keywords,
+        Self::RecordingLocation,
         Self::Copyright,
+        Self::RecordingCopyright,
+        Self::License,
+        Self::Website,
+        Self::Contact,
         Self::EncodedBy,
+        Self::Encoder,
+        Self::OriginalFileName,
+        Self::FileOwner,
+        Self::RadioStation,
     ];
 
     /// The stable key used in column settings. A custom tag's key holds its identity, so it
@@ -210,25 +306,57 @@ impl Field {
             Self::AlbumArtistSort => "album-artist-sort",
             Self::ComposerSort => "composer-sort",
             Self::OriginalArtist => "original-artist",
+            Self::OriginalLyricist => "original-lyricist",
             Self::OriginalAlbum => "original-album",
             Self::OriginalDate => "original-date",
             Self::ReleaseDate => "release-date",
             Self::RecordingDate => "recording-date",
             Self::Conductor => "conductor",
+            Self::Performer => "performer",
+            Self::Ensemble => "ensemble",
             Self::Lyricist => "lyricist",
+            Self::Writer => "writer",
+            Self::Arranger => "arranger",
             Self::Remixer => "remixer",
+            Self::DjMixer => "dj-mixer",
+            Self::Mixer => "mixer",
+            Self::Engineer => "engineer",
+            Self::Producer => "producer",
             Self::Label => "label",
+            Self::LabelCode => "label-code",
             Self::CatalogNumber => "catalog-number",
             Self::Barcode => "barcode",
+            Self::Medium => "medium",
+            Self::ReleaseType => "release-type",
+            Self::ReleaseStatus => "release-status",
+            Self::ReleaseCountry => "release-country",
+            Self::Compilation => "compilation",
             Self::Isrc => "isrc",
             Self::Bpm => "bpm",
             Self::Key => "key",
             Self::Mood => "mood",
+            Self::Language => "language",
             Self::Grouping => "grouping",
+            Self::Work => "work",
+            Self::MovementName => "movement-name",
+            Self::MovementNumber => "movement-number",
+            Self::MovementTotal => "movement-total",
             Self::Subtitle => "subtitle",
+            Self::Version => "version",
             Self::DiscSubtitle => "disc-subtitle",
+            Self::Description => "description",
+            Self::Keywords => "keywords",
+            Self::RecordingLocation => "recording-location",
             Self::Copyright => "copyright",
+            Self::RecordingCopyright => "recording-copyright",
+            Self::License => "license",
+            Self::Website => "website",
+            Self::Contact => "contact",
             Self::EncodedBy => "encoded-by",
+            Self::Encoder => "encoder",
+            Self::OriginalFileName => "original-file-name",
+            Self::FileOwner => "file-owner",
+            Self::RadioStation => "radio-station",
             Self::Custom(CustomId(id)) => return format!("custom-{id}").into(),
         })
     }
@@ -271,25 +399,57 @@ impl Field {
             Self::AlbumArtistSort => "Album artist sort",
             Self::ComposerSort => "Composer sort",
             Self::OriginalArtist => "Original artist",
+            Self::OriginalLyricist => "Original lyricist",
             Self::OriginalAlbum => "Original album",
             Self::OriginalDate => "Original date",
             Self::ReleaseDate => "Release date",
             Self::RecordingDate => "Recording date",
             Self::Conductor => "Conductor",
+            Self::Performer => "Performer",
+            Self::Ensemble => "Ensemble",
             Self::Lyricist => "Lyricist",
+            Self::Writer => "Writer",
+            Self::Arranger => "Arranger",
             Self::Remixer => "Remixer",
+            Self::DjMixer => "DJ mixer",
+            Self::Mixer => "Mixer",
+            Self::Engineer => "Engineer",
+            Self::Producer => "Producer",
             Self::Label => "Label",
+            Self::LabelCode => "Label code",
             Self::CatalogNumber => "Catalog number",
             Self::Barcode => "Barcode",
+            Self::Medium => "Medium",
+            Self::ReleaseType => "Release type",
+            Self::ReleaseStatus => "Release status",
+            Self::ReleaseCountry => "Release country",
+            Self::Compilation => "Compilation",
             Self::Isrc => "ISRC",
             Self::Bpm => "BPM",
             Self::Key => "Key",
             Self::Mood => "Mood",
+            Self::Language => "Language",
             Self::Grouping => "Grouping",
+            Self::Work => "Work",
+            Self::MovementName => "Movement",
+            Self::MovementNumber => "Movement number",
+            Self::MovementTotal => "Total movements",
             Self::Subtitle => "Subtitle",
+            Self::Version => "Version",
             Self::DiscSubtitle => "Disc subtitle",
+            Self::Description => "Description",
+            Self::Keywords => "Keywords",
+            Self::RecordingLocation => "Recording location",
             Self::Copyright => "Copyright",
+            Self::RecordingCopyright => "Recording copyright",
+            Self::License => "License",
+            Self::Website => "Artist website",
+            Self::Contact => "Contact",
             Self::EncodedBy => "Encoded by",
+            Self::Encoder => "Encoder",
+            Self::OriginalFileName => "Original file name",
+            Self::FileOwner => "File owner",
+            Self::RadioStation => "Radio station",
             Self::Custom(_) => "Custom tag",
         }
     }

@@ -16,7 +16,19 @@ uses [Semantic Versioning](https://semver.org/).
 - The standard tags can do without any field in a format too. The library alone keeps their
   values for such files then.
   ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
-
+- 32 more tags: original lyricist, performer, ensemble, writer, arranger, DJ mixer, mixer,
+  engineer, producer, label code, medium, release type, status and country, compilation,
+  language, work, the name and number of a movement with the total, version, description,
+  keywords, recording location, recording copyright, license, artist website, contact, encoder,
+  original file name, file owner and radio station. Their columns start hidden. [Where files
+  store each tag](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md)
+  lists the fields of all tags.
+  ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+- The tags show what other programs stored in many more fields, such as the catalog number in
+  `LABELNO` or the album artist in `ALBUM ARTIST`. An edit keeps those fields in step.
+  ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+- A custom tag can be the people with any role in the list of credits of ID3, such as
+  `TIPL:executive producer`, or a web address, such as `WPUB`.
 - The **Tags** page of the settings can put all tags in order, with **Move Up** and **Move
   Down**, Alt+Up and Alt+Down, or by dragging. The **Search** page, the placeholders for file
   names and the column **Only in the library** use this order.
@@ -26,7 +38,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 - The **Search** page of the settings has custom tags among the others, in the order of the
   **Tags** page.
-- The first start converts the library index, and earlier builds cannot open it afterwards.
+- M4A files have fields for the original artist, album and date. **Encoded by** is in the `©enc`
+  atom there instead of `©too`, which has the new tag **Encoder**, as most programs use them.
+  ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+- A custom tag loses a field that one of the new tags has for its own, such as `PRODUCER`. Its
+  values are in the new tag then, and you can remove the custom one.
+- The first start converts the library index, and earlier builds cannot open it afterwards. Then
+  it reads MP3 and M4A files once more for the new tags.
   Copy it before you update if you may want to [go
   back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
 

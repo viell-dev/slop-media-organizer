@@ -96,7 +96,7 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
     let shelf = Field::Custom(define(&mut store, "Shelf").id);
     let vorbis = Location::Vorbis;
     let uses = [Use::Update, Use::Write, Use::Read];
-    let names = ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"];
+    let names = ["CATALOGNUMBER", "CATNO", "CATALOG NO"];
     let number = names.map(str::to_owned).into_iter().zip(uses);
     let number = number.map(|(name, usage)| NativeKey { name, usage });
     let number: Vec<_> = number.collect();
@@ -146,7 +146,7 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
 
 /// What version 3 had for the definitions, and nothing else that the upgrade needs.
 const SCHEMA_3: &str = "
-    CREATE TABLE files (id INTEGER PRIMARY KEY);
+    CREATE TABLE files (id INTEGER PRIMARY KEY, tag TEXT, modified_ns INTEGER);
     CREATE TABLE custom_tags (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -170,6 +170,24 @@ const TAG_KEYS: &str = "
         PRIMARY KEY (tag, format, position)
     ) WITHOUT ROWID;
 ";
+
+#[test]
+fn files_with_items_that_were_not_read_before_are_read_again() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(SCHEMA_3).unwrap();
+    conn.execute_batch(
+        "INSERT INTO files (tag, modified_ns) VALUES
+             ('id3v2.3', 5), ('vorbis', 5), ('mp4', 5), ('ape', 5), (NULL, NULL)",
+    )
+    .unwrap();
+    Store::open(&db).unwrap();
+    let mut times = conn.prepare("SELECT modified_ns FROM files").unwrap();
+    let times = times.query_map([], |row| row.get(0)).unwrap();
+    let times: Vec<Option<i64>> = times.map(std::result::Result::unwrap).collect();
+    assert_eq!(times, [Some(0), Some(5), Some(0), Some(5), None]);
+}
 
 /// The definitions in an index of version 3 with these rows.
 fn upgraded(rows: &str) -> Custom {
@@ -200,7 +218,7 @@ fn the_definitions_of_an_index_of_the_third_version_stay() {
     // The next key of the tag in MP4 belongs to a first one that an earlier build has removed.
     let further = "INSERT INTO tag_keys VALUES
         ('custom-1', 'vorbis', 1, 'SHELF'), ('custom-1', 'mp4', 1, '----:a:B'),
-        ('catalog-number', 'vorbis', 0, 'LABELNO'), ('catalog-number', 'vorbis', 1, 'NUMBER');";
+        ('catalog-number', 'vorbis', 0, 'CATNO'), ('catalog-number', 'vorbis', 1, 'NUMBER');";
     let vorbis = Location::Vorbis;
     expected.choose(
         Field::Custom(CustomId(1)),
@@ -210,7 +228,7 @@ fn the_definitions_of_an_index_of_the_third_version_stay() {
     expected.choose(
         Field::CatalogNumber,
         vorbis,
-        Some(written(&["LABELNO", "NUMBER"])),
+        Some(written(&["CATNO", "NUMBER"])),
     );
     assert_eq!(upgraded(&[shelf, TAG_KEYS, further].concat()), expected);
 }

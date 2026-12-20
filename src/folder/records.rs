@@ -93,8 +93,8 @@ fn part_key(date: Field, part: DatePart) -> String {
 
 /// The columns every file list has, indexed by field ID. The parts of a date follow it. The
 /// columns of custom tags come after all of these, as [`Columns`] describes.
-pub const COLUMNS: [Column; 58] = {
-    let mut columns = [Column::FileName; 58];
+pub const COLUMNS: [Column; 90] = {
+    let mut columns = [Column::FileName; 90];
     let mut next = 1;
     let mut index = 0;
     while index < Field::ALL.len() {

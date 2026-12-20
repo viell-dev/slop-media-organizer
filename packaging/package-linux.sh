@@ -24,6 +24,7 @@ install -Dm755 "$stage/target/x86_64-unknown-linux-gnu/release/slop-media-organi
 install -Dm644 "packaging/$desktop" "$stage/package/share/applications/$desktop"
 doc="$stage/package/share/doc/slop-media-organizer"
 install -Dm644 -t "$doc" README.md LICENSE CHANGELOG.md
+install -Dm644 -t "$doc/docs" docs/tag-fields.md
 python3 packaging/third_party_licenses.py "$doc/THIRD-PARTY-LICENSES.txt"
 install -m644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
     "$doc/RUST-LIBRARY-COPYRIGHT.html"

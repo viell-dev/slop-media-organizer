@@ -19,6 +19,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod added;
 mod fields;
 mod kept;
 mod others;
@@ -190,6 +191,9 @@ fn round_trip(ext: &str) -> Result<()> {
     }
     write(&path, &edits)?;
     edits.insert(Artist, vec!["Original".into()]);
+    // Some encoders name themselves.
+    let encoder = initial.fields.get_key_value(&super::Field::Encoder);
+    edits.extend(encoder.map(|(field, values)| (*field, values.clone())));
     if ext == "aiff" {
         // The seeded extra of this format is its copyright chunk, which is a field.
         edits.insert(super::Field::Copyright, vec!["keep".into()]);

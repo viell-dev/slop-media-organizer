@@ -15,7 +15,8 @@ pub struct CustomId(pub u32);
 /// A tag format in which the keys of a tag can be chosen.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Location {
-    /// A frame of an ID3 tag: its ID, or `TXXX:` and the description of a user text frame.
+    /// A frame of an ID3 tag: its ID, `TXXX:` and the description of a user text frame, or `TIPL:`
+    /// and the role of the people in the list of credits.
     Id3,
     /// A Vorbis comment field in FLAC, Ogg Vorbis or Opus.
     Vorbis,
@@ -28,11 +29,11 @@ pub enum Location {
     Riff,
 }
 
-/// ID3 text frames that hold something other than plain text, or that are stored together with
-/// others.
-const SPECIAL_FRAMES: [&str; 16] = [
-    "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TMCL", "TDRC", "TDOR", "TDRL", "TDEN", "TDTG", "TYER",
-    "TDAT", "TIME", "TRDA", "TORY",
+/// ID3 text and link frames that hold something other than plain text, or that are stored together
+/// with others.
+const SPECIAL_FRAMES: [&str; 17] = [
+    "WXXX", "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TMCL", "TDRC", "TDOR", "TDRL", "TDEN", "TDTG",
+    "TYER", "TDAT", "TIME", "TRDA", "TORY",
 ];
 
 impl Location {
@@ -156,12 +157,25 @@ fn normalize_id3(text: &str) -> Result<String, &'static str> {
         }
         return Ok(format!("TXXX:{description}"));
     }
+    let credited = text
+        .get(..native::CREDIT.len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case(native::CREDIT))
+        .map(|prefix| &text[prefix.len()..]);
+    if let Some(credited) = credited {
+        if credited.is_empty() {
+            return Err("Enter the role of the people after TIPL:");
+        }
+        if credited.chars().any(char::is_control) {
+            return Err("The role cannot contain control characters.");
+        }
+        return Ok(format!("{}{}", native::CREDIT, native::role(credited)));
+    }
     let frame = text.to_ascii_uppercase();
     let text_frame = frame.len() == 4
-        && frame.starts_with('T')
+        && frame.starts_with(['T', 'W'])
         && frame.chars().all(|c| c.is_ascii_alphanumeric());
     if !text_frame {
-        return Err("Use TXXX: and a description, or the ID of a text frame, such as TMED.");
+        return Err("Use TXXX: and a description, or the ID of a text frame, such as TRSO.");
     }
     if SPECIAL_FRAMES.contains(&frame.as_str()) {
         return Err("This frame does not hold plain text. Use TXXX: and a description.");
@@ -346,12 +360,6 @@ impl Custom {
     #[must_use]
     pub fn get(&self, id: CustomId) -> Option<&CustomTag> {
         self.0.tags.iter().find(|tag| tag.id == id)
-    }
-
-    /// Whether the user left a field without any key in a format that could have one.
-    #[must_use]
-    pub fn is_unstored(&self, field: Field, location: Location) -> bool {
-        self.chosen(field, location).is_some_and(<[_]>::is_empty)
     }
 
     /// The custom tag at a position in creation order.
@@ -647,9 +655,9 @@ impl Custom {
         old: &[NativeKey],
     ) -> Result<Option<Vec<NativeKey>>, String> {
         let Some(keys) = self.chosen(field, location) else {
-            // The other built-in keys give way to a tag that was given one. The first does not.
+            // The other built-in keys give way to a tag that was given one. The own one does not.
             if native::combined(field, location).is_none()
-                && let Some((own, _)) = native::built_in(field, location).next()
+                && let Some(own) = native::own_key(field, location)
             {
                 self.check_key(field, location, own)?;
             }
@@ -686,7 +694,8 @@ impl Custom {
         let moved = |field, location| !self.keys(field, location).eq(later.keys(field, location));
         fields.filter(move |&field| {
             // In Vorbis comments a number's field can have the total too.
-            let pair = native::pair(field).map(|(number, total)| [number, total]);
+            let pair = native::pair(Some(Location::Vorbis), field);
+            let pair = pair.map(|(number, total)| [number, total]);
             let mut pair = pair.into_iter().flatten();
             pair.any(|field| moved(field, Location::Vorbis))
                 || Location::ALL
@@ -765,9 +774,8 @@ impl Custom {
         Field::ALL.into_iter().any(|other| {
             other != field
                 && !self.0.chosen.contains_key(&(other, location))
-                && native::built_in(other, location)
-                    .next()
-                    .is_some_and(|(own, _)| native::same_key(location, own, key))
+                && native::own_key(other, location)
+                    .is_some_and(|own| native::same_key(location, own, key))
         })
     }
 }

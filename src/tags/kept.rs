@@ -5,7 +5,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 use super::{
     Custom, DatePart, Error, Field, Fields, Items, Metadata, Refusal, SEPARATOR, TagKind, Use,
     date,
-    native::{PAIRS, can_clear, field_values, left_in, owned},
+    native::{can_clear, field_values, left_in, owned, pairs},
 };
 
 /// A value that only the library has.
@@ -143,7 +143,9 @@ pub fn remark_on_edit(
 
 /// The number without which such a tag has no place for a total.
 pub fn number_before(tag: TagKind, total: Field) -> Option<Field> {
-    let pair = PAIRS.iter().find(|(_, field)| *field == total);
+    let pair = pairs(tag.location())
+        .iter()
+        .find(|(_, field)| *field == total);
     pair.filter(|_| tag.numbers_totals()).map(|pair| pair.0)
 }
 
@@ -203,15 +205,21 @@ fn no_room(
 ) -> Option<Cow<'static, str>> {
     if !tag.has_place(items, field, custom) {
         let name = tag.name();
-        let location = tag.location();
-        let without = location.is_some_and(|location| custom.is_unstored(field, location));
+        let chosen = tag
+            .location()
+            .and_then(|location| custom.chosen(field, location));
         // Those that are only read come last.
-        let first = tag.keys(field, custom).map(|(_, usage)| usage).next();
+        let first = chosen.map(|keys| keys.first().map(|key| key.usage));
         let reason = match first {
-            None if without => format!("The settings give this tag no field in {name}"),
+            // It can still have a field that other programs use.
             None => format!("{name} has no place for this tag"),
-            Some(Use::Read) => format!("The fields of this tag in {name} are set to read only"),
-            Some(_) => format!("The fields of this tag in {name} are not set to write new ones"),
+            Some(None) => format!("The settings give this tag no field in {name}"),
+            Some(Some(Use::Read)) => {
+                format!("The fields of this tag in {name} are set to read only")
+            }
+            Some(Some(_)) => {
+                format!("The fields of this tag in {name} are not set to write new ones")
+            }
         };
         return Some(reason.into());
     }
@@ -301,7 +309,7 @@ pub fn split(data: &Metadata, edits: &Fields, kept: &Kept) -> Result<Split, Erro
 impl Split {
     /// Keep the totals that would be without a number in the file.
     fn keep_totals(&mut self, data: &Metadata) {
-        for (number, total) in PAIRS {
+        for &(number, total) in pairs(data.tag.location()) {
             if !self.file.contains_key(&number) && !self.file.contains_key(&total) {
                 continue;
             }
