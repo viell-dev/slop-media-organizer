@@ -117,13 +117,13 @@ fn v2_identifiers_and_whole_tag_unsynchronization() -> Result<()> {
         (b"RVA", b"RVAD"),
         (b"EQU", b"EQUA"),
         (b"CRM", b"XCRM"),
+        (b"TSI", b"TSIZ"),
     ];
     let mut body: Vec<_> = ids
         .iter()
         .flat_map(|(id, _)| old(**id, b"\0test"))
         .collect();
     body.extend(old(*b"LNK", b"TT2url\0"));
-    body.extend(old(*b"TSI", b"\x00123"));
     body.extend(old(*b"TYE", b"\x002002"));
     body.extend(old(*b"TDA", b"\x000506"));
     body.extend(old(*b"TIM", b"\x001234"));
@@ -138,7 +138,6 @@ fn v2_identifiers_and_whole_tag_unsynchronization() -> Result<()> {
     assert!(contains(&bytes, &frame(*b"LINK", 0, b"TIT2url\0")));
     assert!(contains(&bytes, b"image/png\0\x03\0\xff\xe0"));
     assert!(contains(&bytes, b"2002-06-05T12:34"));
-    assert!(!contains(&bytes, b"TSIZ"));
     Ok(())
 }
 
@@ -185,15 +184,15 @@ fn downgrade_keeps_complete_parts_and_combines_people() -> Result<()> {
         frame(*b"TMCL", 0, b"\x03violin\0Jo"),
         frame(*b"TPE1", 0, b"\x03A\0B"),
         frame(*b"TXXX", 0, b"\x02\0A\0\0\0B\0\0\0C"),
-        frame(*b"TSIZ", 0, b"\x03123"),
     ];
-    let kept = [b"TSOA", b"TSOP", b"TSOT", b"TMOO", b"TSST", b"TDRL"];
+    let kept = [
+        b"TSOA", b"TSOP", b"TSOT", b"TMOO", b"TSST", b"TDRL", b"TSIZ",
+    ];
     frames.extend(kept.iter().map(|id| frame(**id, 0, b"\x032001")));
     seed_frames(&path, 4, &frames)?;
     convert(&path, V3)?;
     let bytes = fs::read(&path)?;
     assert_eq!(bytes.windows(4).filter(|w| *w == b"IPLS").count(), 1);
-    assert!(!contains(&bytes, b"TSIZ"));
     for version in [V3, V4] {
         convert(&path, version)?;
         let items = read(&path)?.items;

@@ -289,9 +289,7 @@ impl Tag {
     fn convert(&mut self, v4: bool, depth: usize) -> Result<()> {
         let mut frames = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            if frame.id != *b"TSIZ" {
-                frames.extend(frame.convert(self, v4, depth)?);
-            }
+            frames.extend(frame.convert(self, v4, depth)?);
         }
         self.v4 = v4;
         self.flags &= !UNSYNCHRONIZED;
