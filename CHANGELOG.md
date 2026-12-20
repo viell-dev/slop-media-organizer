@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.12] - 2026-12-20
+
+This build has what the [answers to the last test](https://github.com/viell-dev/slop-media-organizer/issues/153)
+asked for: **Save** asks nothing, and **Date** only shows real dates.
+
+It needs the same as `0.1.0-alpha.11`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+settings, the playlist and the column layouts stay. Builds from `0.1.0-alpha.4` on can
+open the library again if you go back, but those before `0.1.0-alpha.11` can forget the
+values that only the library has. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Changed
 
 - **Save** in the tag editor writes the tags and closes, without any question before. What
