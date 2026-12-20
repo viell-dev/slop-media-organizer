@@ -1,8 +1,10 @@
 //! What the user chooses in **Settings**, the file that keeps it, and the dialog.
 
+mod advanced;
 mod artists;
 mod audio;
 mod dialog;
+mod mapping;
 mod names;
 mod navigation;
 mod search;
