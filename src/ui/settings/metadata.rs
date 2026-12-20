@@ -2,7 +2,11 @@
 
 use std::rc::Rc;
 
-use gtk::{accessible::Property, glib, prelude::*};
+use gtk::{
+    accessible::{Property, Relation},
+    glib,
+    prelude::*,
+};
 use slop_media_organizer::tags::{Format, Id3Version, Rules, Use};
 
 use super::{
@@ -100,6 +104,11 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         "ID3v2.3 is for players that cannot read the newer version. It has no fields for some tags, \
          and no place for a date with a month but no day.",
     ));
+
+    content.append(&heading("Unmapped fields"));
+    let (option, show) = unmapped(draft);
+    shows.push(show);
+    content.append(&option);
     let show = glib::clone!(
         #[weak]
         draft,
@@ -136,6 +145,55 @@ fn version(draft: &Rc<Draft>) -> (gtk::Box, Show) {
     row.append(&name);
     row.append(&choice);
     (row, show)
+}
+
+/// The option to remove every field that is in the list of no tag, with its warning.
+fn unmapped(draft: &Rc<Draft>) -> (gtk::Box, Show) {
+    let check = gtk::CheckButton::with_mnemonic("Remove all _unmapped fields");
+    let warning = gtk::Label::builder()
+        .label(
+            "<b>Every save deletes every field that is not in the list of a tag, from every file \
+             that is open in the tag editor.</b> This includes covers, lyrics, ratings, ReplayGain, \
+             and anything that other programs have stored. It cannot be undone, and no copy is \
+             kept.",
+        )
+        .use_markup(true)
+        .css_classes(["error"])
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    let about = note(
+        "It goes by the lists of all tags under Tag Mapping, whether or not their columns show. To \
+         spare a field, put it in the list of a custom tag and set it to Ignore. Metadata that is \
+         only read or ignored stays as it is.",
+    );
+    for label in [&warning, &about] {
+        label.set_margin_start(24);
+    }
+    check.update_relation(&[Relation::DescribedBy(&[
+        warning.upcast_ref(),
+        about.upcast_ref(),
+    ])]);
+    check.connect_toggled(glib::clone!(
+        #[strong]
+        draft,
+        move |check| {
+            let remove = check.is_active();
+            draft.change(|settings| {
+                settings.change_rules(|rules| rules.remove_unmapped = remove);
+            });
+        }
+    ));
+    let option = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    option.append(&check);
+    option.append(&warning);
+    option.append(&about);
+    let show = glib::clone!(
+        #[weak]
+        check,
+        move |rules: &Rules| check.set_active(rules.remove_unmapped)
+    );
+    (option, Box::new(show))
 }
 
 /// A choice between `options`, called `label` by assistive technology, and what shows the one that

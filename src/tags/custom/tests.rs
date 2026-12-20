@@ -365,6 +365,9 @@ fn picture_keys_can_only_be_ignored_or_removed() {
             );
         }
     }
+    let old = NativeKey::new(Location::Vorbis, "CoverArt").with(Use::Remove);
+    let usual = NativeKey::new(Location::Vorbis, "METADATA_BLOCK_PICTURE").with(Use::Remove);
+    assert_eq!(custom.check_key(Field::Mood, &old), Ok(usual));
 }
 
 #[test]

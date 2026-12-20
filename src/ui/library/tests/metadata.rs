@@ -6,25 +6,27 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use gtk::prelude::*;
+use gtk::{gdk, prelude::*};
 use slop_media_organizer::{
     folder::{Column, Records},
     grid::{CellId, RecordId},
-    tags::{self, Custom, Field, Fields, Format, Location, TagKind},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Format, Location, TagKind},
 };
 
 use super::{
-    Library, build, field, paths,
+    Library, build, enabled, field, paths,
     settings::Dialog,
     settled,
     tag_dialog::{choose, chosen, options},
     tag_settings::{edit, open_editor},
     text, wait_for,
 };
+use crate::ui::widgets;
 
 const TITLE: Column = Column::Tag(Field::Title);
 const FILES: [&str; 3] = ["a.mp3", "b.mp3", "c.mp3"];
 const LONG: &str = "A title of more than thirty characters";
+const UNMAPPED: &str = "Remove all unmapped fields";
 
 fn open(library: &Library) -> Dialog {
     let dialog = Dialog::open(library);
@@ -73,16 +75,28 @@ fn stored(path: &Path) -> (TagKind, String, Option<String>) {
     )
 }
 
-/// Files with an `ID3v1` tag that agrees, with one that does not, and without any tag.
+/// How many values the first file has in a field that no tag has.
+fn extra(path: &Path) -> usize {
+    let tags = tags::read(path, &Custom::default()).unwrap().tags;
+    tags.get(Location::Id3).unwrap().1.get("TXXX:EXTRA").len()
+}
+
+/// Files with an `ID3v1` tag that agrees, with one that does not, and without any tag. The first
+/// also has a field that no tag has.
 fn files(music: &Path) -> [PathBuf; 3] {
     fs::create_dir(music).unwrap();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3");
     let fixture = fs::read(fixture).unwrap();
     let files = FILES.map(|name| music.join(name));
+    let mut other = Custom::default();
+    other.insert(CustomTag::named(CustomId(9), "EXTRA"));
     for (path, legacy) in files.iter().zip(["Old", "Other title"]) {
-        let title = Fields::from([(Field::Title, vec!["Old".to_owned()])]);
+        let mut title = Fields::from([(Field::Title, vec!["Old".to_owned()])]);
+        if *path == files[0] {
+            title.insert(Field::Custom(CustomId(9)), vec!["Other program".to_owned()]);
+        }
         fs::write(path, &fixture).unwrap();
-        tags::write(path, &title, &Custom::default()).unwrap();
+        tags::write(path, &title, &other).unwrap();
         let mut tag = b"TAG".to_vec();
         tag.extend(legacy.as_bytes());
         tag.resize(128, 0);
@@ -120,6 +134,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     choose(&old, "Remove");
     dialog.finish();
     removes(&library, &files[0]);
+    strips(&library, &files[0]);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -147,12 +162,18 @@ fn page(library: &Library) {
 
     let dialog = open(library);
     assert_eq!(all(&dialog), usual, "nothing was applied");
+    let unmapped = dialog.check(UNMAPPED);
+    let label = widgets::<gtk::Label>(&unmapped).remove(0);
+    assert_eq!(label.mnemonic_keyval(), gdk::Key::u);
+    assert!(!unmapped.is_active());
     for choice in choices(&dialog) {
         choice.set_selected(u32::from(choice.selected() == 0));
     }
+    unmapped.set_active(true);
     assert!(all(&dialog).iter().zip(&usual).all(|(new, old)| new != old));
     dialog.button("_Reset Page").emit_clicked();
     assert_eq!(all(&dialog), usual);
+    assert!(!unmapped.is_active());
     assert!(!dialog.button("_Apply").is_sensitive());
     choose(&version(&dialog), "ID3v2.3");
     dialog.finish();
@@ -264,4 +285,22 @@ fn removes(library: &Library, files: &[PathBuf; 3]) {
     let (window, view) = edit(library, 3, TITLE, "New");
     assert_eq!(view.issues.count(), 0);
     wait_for(|| !window.is_visible());
+}
+
+/// With the option, a save takes out what no tag has, also from a file without an edit.
+fn strips(library: &Library, files: &[PathBuf; 3]) {
+    assert_eq!(extra(&files[0]), 1);
+    // The library takes in what the last save wrote first.
+    wait_for(|| enabled(library, "settings"));
+    let dialog = open(library);
+    let unmapped = dialog.check(UNMAPPED);
+    assert!(unmapped.mnemonic_activate(false));
+    assert!(unmapped.is_active());
+    dialog.finish();
+    let (window, view) = open_editor(library, 3);
+    wait_for(|| view.changes.text() == "Save changes 1 file without an edit");
+    assert_eq!(view.issues.count(), 1);
+    window.activate_action("batch.save", None).unwrap();
+    wait_for(|| !window.is_visible());
+    assert_eq!(extra(&files[0]), 0);
 }

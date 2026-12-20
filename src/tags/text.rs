@@ -415,9 +415,18 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
     let mut converted = Vec::new();
     for (key, mut values) in items.iter() {
         let mut key = Cow::Borrowed(key);
-        if values == [DATA] {
-            converted.push((key, DATA.into()));
-            continue;
+        if values.contains(&DATA) {
+            values.retain(|text| *text != DATA);
+            // A save keeps a frame of ID3v2.2 that no later version has, with an X before its ID.
+            let data = if from == TagKind::Id3v22 && key.len() == 3 {
+                Cow::Owned(format!("X{key}"))
+            } else {
+                key.clone()
+            };
+            converted.push((data, DATA.into()));
+            if values.is_empty() {
+                continue;
+            }
         }
         if *key == *GENRE {
             if v3 {

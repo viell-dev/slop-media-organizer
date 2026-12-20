@@ -135,6 +135,10 @@ macro_rules! impl_flag_accessors {
 )]
 pub struct Ilst {
 	pub(crate) atoms: Vec<Atom<'static>>,
+	/// The number of `covr` atoms that were not read, as [`ParseOptions::read_cover_art`] was off
+	///
+	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
+	pub skipped_pictures: usize,
 }
 
 impl Ilst {
@@ -636,6 +640,7 @@ impl TagExt for Ilst {
 
 	fn clear(&mut self) {
 		self.atoms.clear();
+		self.skipped_pictures = 0;
 	}
 }
 

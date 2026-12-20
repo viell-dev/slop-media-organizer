@@ -70,7 +70,7 @@ fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
     };
     let mut languages = Languages::new();
     for tag in &mut tags {
-        tag.remove(edits, &mut languages)?;
+        tag.remove(edits, &mut languages, version == Version::V4)?;
     }
     let mut tag = Tag::merge(tags, version)?;
     tag.insert(edits, &languages)?;

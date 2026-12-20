@@ -17,7 +17,21 @@ use byteorder::{BigEndian, ReadBytesExt};
 pub(crate) enum ParsedFrame<'a> {
 	Next(Frame<'a>),
 	Skip,
+	/// A picture that was not read, as [`ParseOptions::read_cover_art`] is off or the frame is
+	/// too short
+	Picture,
 	Eof,
+}
+
+impl ParsedFrame<'_> {
+	/// What a frame with this ID is when it is skipped
+	fn skipped(id: &FrameId<'_>) -> Self {
+		if *id == ATTACHED_PICTURE_ID {
+			Self::Picture
+		} else {
+			Self::Skip
+		}
+	}
 }
 
 impl ParsedFrame<'static> {
@@ -60,7 +74,7 @@ impl ParsedFrame<'static> {
 
 		if !parse_options.read_cover_art && id == ATTACHED_PICTURE_ID {
 			skip_frame(Some(id), reader, size)?;
-			return Ok(Self::Skip);
+			return Ok(Self::Picture);
 		}
 
 		// See `parse_id3v2()`
@@ -75,8 +89,9 @@ impl ParsedFrame<'static> {
 
 			log::debug!("Encountered a zero length frame, skipping");
 
+			let skipped = Self::skipped(&id);
 			skip_frame(Some(id), reader, size)?;
-			return Ok(Self::Skip);
+			return Ok(skipped);
 		}
 
 		// Get the encryption method symbol
@@ -284,11 +299,12 @@ fn parse_frame<R: Read>(
 	version: Id3v2Version,
 	parse_options: ParseOptions,
 ) -> Result<ParsedFrame<'static>, FrameParseError> {
+	let skipped = ParsedFrame::skipped(&id);
 	match parse_content(reader, id, size, flags, version, parse_options) {
 		Some(result) => result.map(ParsedFrame::Next),
 		None => {
 			skip_frame(None, reader, size)?;
-			Ok(ParsedFrame::Skip)
+			Ok(skipped)
 		},
 	}
 }

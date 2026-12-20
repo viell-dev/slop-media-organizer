@@ -12,14 +12,14 @@ use lofty::{
         wav::RiffInfoList,
     },
     mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
-    ogg::tag::VorbisComments,
+    ogg::{OggPictureStorage, tag::VorbisComments},
     tag::{Accessor, ItemValue, TagExt},
 };
 
 use super::{
     Error, Items, Result, TagKind, id3, id3v1, lyrics3,
     plan::Edits,
-    text::{CREDIT, DATA, FLAG, MP4_PAIRS, MUSICIAN, mp4_bytes, mp4_integer, role},
+    text::{CREDIT, DATA, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
 };
 
 pub(super) enum Native {
@@ -122,15 +122,21 @@ impl Native {
         }
     }
 
-    /// Every item with a text by its key, with [`DATA`] in place of other data in an APE tag or an
-    /// MP4 atom. That is also there when the pictures of an APE tag were not read.
+    /// Every item with a text by its key, and [`DATA`] once under the key of items that hold
+    /// something else, such as pictures. That is also there when the pictures were not read.
     pub(super) fn items(&self) -> Items {
         match self {
             Self::Id3(tag) => id3_items(tag),
-            Self::Vorbis(tag) => tag
-                .items()
-                .map(|(key, value)| (key.to_ascii_uppercase(), value))
-                .collect(),
+            Self::Vorbis(tag) => {
+                let items = tag
+                    .items()
+                    .map(|(key, value)| (key.to_ascii_uppercase(), value));
+                // Lofty reads a picture under `COVERART` as one in the usual field, and writes it
+                // there.
+                let pictures = !tag.pictures().is_empty() || tag.skipped_pictures > 0;
+                let pictures = pictures.then(|| (PICTURE.to_owned(), DATA));
+                items.chain(pictures).collect()
+            }
             Self::Ape(tag) => {
                 let items = tag.into_iter().flat_map(|item| {
                     let texts = item.text_values().into_iter().flatten();
@@ -183,6 +189,9 @@ impl Native {
     fn replace(&mut self, key: &str, texts: &[String]) -> Result<()> {
         let first = || texts.first().cloned();
         match self {
+            Self::Vorbis(tag) if key == PICTURE => {
+                drop(tag.remove_pictures());
+            }
             Self::Vorbis(tag) => {
                 // Removal matches exact spelling, unlike lookup.
                 let stored = tag.items().map(|(stored, _)| stored);
@@ -236,11 +245,19 @@ impl Native {
     }
 }
 
-/// The text frames of an ID3 tag. A comment, lyrics or link frame with a description has it in
-/// its key, and a user text frame always does.
+/// The frames of an ID3 tag. A comment, lyrics or link frame with a description has it in its key,
+/// and a user text frame always does. Frames without text are there by their ID alone.
 fn id3_items(tag: &Id3v2Tag) -> Items {
     let mut items = Vec::<(String, String)>::new();
-    let mut add = |key: String, text: &str| items.push((key, text.to_owned()));
+    let mut add = |key: String, text: &str| {
+        let again = text == DATA && items.contains(&(key.clone(), DATA.to_owned()));
+        if !again {
+            items.push((key, text.to_owned()));
+        }
+    };
+    if tag.skipped_pictures > 0 {
+        add("APIC".to_owned(), DATA);
+    }
     let described = |id: &str, description: &str| {
         if description.is_empty() {
             id.to_owned()
@@ -282,7 +299,7 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
             }
             Frame::Url(link) => add(id.to_owned(), link.url()),
             Frame::UserUrl(link) => add(format!("{id}:{}", link.description), &link.content),
-            _ => {}
+            _ => add(id.to_owned(), DATA),
         }
     }
     items.into_iter().collect()
@@ -306,12 +323,19 @@ fn mp4_items(tag: &Ilst) -> Items {
         if MP4_PAIRS.contains(&key.as_str()) {
             continue;
         }
-        let texts = atom.data().filter_map(|data| {
-            let text = mp4_text(&key, data);
-            let picture = matches!(data, AtomData::Picture(_));
-            text.or_else(|| (!picture).then(|| DATA.to_owned()))
-        });
-        items.extend(texts.map(|text| (key.clone(), text)));
+        let mut data = false;
+        for value in atom.data() {
+            match mp4_text(&key, value) {
+                Some(text) => items.push((key.clone(), text)),
+                None => data = true,
+            }
+        }
+        if data {
+            items.push((key, DATA.to_owned()));
+        }
+    }
+    if tag.skipped_pictures > 0 && !items.iter().any(|(key, _)| key == "covr") {
+        items.push(("covr".to_owned(), DATA.to_owned()));
     }
     items.into_iter().collect()
 }

@@ -158,7 +158,13 @@ where
 	let mut tag = Id3v2Tag::default();
 	tag.original_version = header.version;
 	tag.set_flags(header.flags);
-	tag.frames = read_all_frames_into_list(reader, header.version, header.flags, parse_options)?;
+	tag.frames = read_frames(
+		reader,
+		header.version,
+		header.flags,
+		parse_options,
+		&mut tag.skipped_pictures,
+	)?;
 
 	Ok(tag)
 }
@@ -168,6 +174,17 @@ pub(super) fn read_all_frames_into_list(
 	version: Id3v2Version,
 	flags: Id3v2TagFlags,
 	parse_options: ParseOptions,
+) -> Result<FrameList<'static>, FrameParseError> {
+	read_frames(reader, version, flags, parse_options, &mut 0)
+}
+
+/// Read frames, and count the pictures that are skipped
+fn read_frames(
+	reader: &mut dyn Read,
+	version: Id3v2Version,
+	flags: Id3v2TagFlags,
+	parse_options: ParseOptions,
+	skipped_pictures: &mut usize,
 ) -> Result<FrameList<'static>, FrameParseError> {
 	let mut list = FrameList::default();
 
@@ -198,6 +215,7 @@ pub(super) fn read_all_frames_into_list(
 			},
 			// No frame content found or ignored due to errors, but we can expect more frames
 			ParsedFrame::Skip => {},
+			ParsedFrame::Picture => *skipped_pictures += 1,
 			// No frame content found, and we can expect there are no more frames
 			ParsedFrame::Eof => break,
 		}

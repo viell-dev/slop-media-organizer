@@ -87,6 +87,13 @@ pub struct VorbisComments {
 	pub(crate) items: Vec<(String, String)>,
 	/// A collection of all pictures
 	pub(crate) pictures: Vec<(Picture, PictureInformation)>,
+	/// The number of pictures that were not read, as [`ParseOptions::read_cover_art`] was off
+	///
+	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
+	///
+	/// These are the `METADATA_BLOCK_PICTURE` and `COVERART` fields, or the picture blocks of a
+	/// FLAC file.
+	pub skipped_pictures: usize,
 }
 
 impl VorbisComments {
@@ -484,6 +491,7 @@ impl TagExt for VorbisComments {
 	fn clear(&mut self) {
 		self.items.clear();
 		self.pictures.clear();
+		self.skipped_pictures = 0;
 	}
 }
 

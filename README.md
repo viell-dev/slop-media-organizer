@@ -455,8 +455,8 @@ neither **Cancel** nor **Reset Page** locks them again. The app only asks again 
 file is lost.
 
 **Metadata in Files** chooses [what the app reads and what a save
-does](#the-metadata-of-a-file) with each kind of metadata in each file format, and the version
-of ID3v2 tags.
+does](#the-metadata-of-a-file) with each kind of metadata in each file format, the version
+of ID3v2 tags, and whether a save removes all fields that no tag has.
 
 **Tag Mapping** lists every tag, and says which are custom and which have other fields than the
 built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and choose
@@ -664,14 +664,21 @@ An ID3 field can also be the ID of a frame that holds plain text or a web addres
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
 credits, such as `TIPL:executive producer`.
 
+A field that a tag only ignores or removes can be any field, also one without text: `APIC` for
+the pictures of an ID3v2 tag, `PRIV` or `POPM` in ID3v2, `covr` in MP4, or
+`METADATA_BLOCK_PICTURE` in Vorbis comments, where the older `COVERART` counts as the same.
+**Remove** takes it out of your files, and **Ignore** keeps it there when a save [removes all
+unmapped fields](#the-metadata-of-a-file).
+
 Its column appears once you **Apply** the settings, in the library, the playlist and the
 editor. It is shown, after the other columns, and **Manage Columns** can hide and move it. A
 custom tag accepts several values where the standard text tags of that file do.
 
 Select a custom tag on the same page to use **Edit Tag…**, which can also rename it, or
 **Remove Custom Tag**. Renaming a tag keeps its column's place, width and visibility, and
-whether searches look at it. Removing a tag removes its column, and never changes a file: the
-values stay in the files, and a new custom tag with the same fields shows them again. Values
+whether searches look at it. Removing a tag removes its column, and does not change a file: the
+values stay in the files, and a new custom tag with the same fields shows them again. Only a save
+that [removes all unmapped fields](#the-metadata-of-a-file) takes them out. Values
 that only the library has are lost. The app asks before that, and says for how many files.
 Custom tags are kept with the library index and apply to every library folder.
 
@@ -712,7 +719,8 @@ to the fields that files of one format have.
   the list. A field that another tag uses names that tag instead.
 - You can also choose the kind of metadata beside **New field**, type a field and press Enter.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change the order.
-  **Remove** or Delete takes a field out of the list, which leaves it alone in your files.
+  **Remove** or Delete takes a field out of the list, which leaves it alone in your files
+  unless a save [removes all unmapped fields](#the-metadata-of-a-file).
 - **Use the built-in fields** goes back to those of a standard tag.
 
 A save stores the value of every tag in all its fields to read and write, and in those to read
@@ -720,8 +728,9 @@ and update that the file has, also where they had other values. If you clear a t
 is in a field that is only read, the file keeps that value there, and [only the library
 knows](#values-that-only-the-library-has) that the tag is empty.
 
-You cannot remove a standard tag, but you can remove its fields. Files keep what they have, the
-app no longer looks at it, and only the library keeps the tag's values.
+You cannot remove a standard tag, but you can remove its fields. The app no longer looks at
+them, and only the library keeps the tag's values. Files keep what they have there, unless a save
+[removes all unmapped fields](#the-metadata-of-a-file).
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
 too, as in `3/12`. A save puts each in its own field.
@@ -874,7 +883,8 @@ same way, so that each has its value in all its fields.
 
 In the ID3v2 tag of an MP3, WAV or AIFF file, a save replaces only the frames that get another
 value, including the `TXXX` frame of a custom tag.
-Pictures, ratings, lyrics and other frames stay as stored. ID3v2.3 dates are a
+Pictures, ratings, lyrics and other frames stay as stored, unless a field of a tag or [the
+choice for unmapped fields](#the-metadata-of-a-file) removes them. ID3v2.3 dates are a
 year or a full date, and sort fields use the ID3v2.4 frames that other taggers
 also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
@@ -925,6 +935,15 @@ the same six choices as [a single field](#where-files-store-a-tag):
 
 Choose **Remove** for everything but one kind to have a single tag in each file, or **Read and
 write** for ID3v1 tags if an old player or car radio needs them.
+
+**Remove all unmapped fields** under **Unmapped fields** is off at first. With it, a save also
+takes every field out of the metadata that it writes, if the field is not in the list of any tag.
+That includes covers, lyrics, ratings, ReplayGain and whatever else other programs have stored.
+It goes by the lists of all tags under **Tag Mapping**, whether their columns show or not. To
+keep a field, put it in the list of a [custom tag](#more-tags-and-custom-tags) and choose
+**Ignore** for it. Metadata that is only read or ignored keeps all its fields. The
+[issues](#saving-edits) list what a save takes out that nothing else in the file has, but the app
+keeps no copy of it.
 
 A save goes by these choices in every file that is open in the tag editor, also in those without
 an edit, and for all their tags. So it can also change fields that you did not touch, such as an
