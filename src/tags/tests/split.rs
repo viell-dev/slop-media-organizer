@@ -267,6 +267,84 @@ fn other_edits_leave_the_names_of_other_programs_alone() -> Result<()> {
     Ok(())
 }
 
+/// Names that another program has stored since a split was saved are not those of that split, which
+/// can be taken out or get its own field in the file without them.
+#[test]
+fn newer_names_stay_when_the_split_of_the_same_text_changes_place() -> Result<()> {
+    let newer = ["Nora Vale", "Thomas Reed"];
+    let changed = |path: &Path, custom: &Custom| {
+        let names = Fields::from([(ArtistNames, texts(&newer))]);
+        super::super::write(path, &names, custom)
+    };
+    let names = |data: &Metadata| data.fields.get(&ArtistNames).cloned().unwrap_or_default();
+
+    // Outside the library, all edits go into the file, also those that change nothing.
+    for name in ["flac", "m4a", "wv", "mp3"] {
+        for other in [false, true] {
+            let (_dir, path) = fixture(name)?;
+            save(&path, &artist(TEXT, STORED), &Kept::default())?;
+            if other {
+                changed(&path, &Custom::default())?;
+            }
+            let data = read(&path)?;
+            let divided = divide(&data, &artist(TEXT, ""), None)?;
+            let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
+            assert!(!data.fields.contains_key(&ArtistSplit), "{name}");
+            assert_eq!(names(&data), if other { &newer[..] } else { &[] }, "{name}");
+        }
+    }
+
+    // The file gets the split that the library had for the lack of a field.
+    let (_dir, path) = fixture("flac")?;
+    let none = using(&[(ArtistSplit, &[])]);
+    let title = Fields::from([(Title, texts(&["New"]))]);
+    let mut kept = Kept::default();
+    save_using(&path, &none, &artist(TEXT, STORED), &mut kept)?;
+    changed(&path, &none)?;
+    let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
+    assert_eq!(data.items.get("MO_ARTIST"), [STORED]);
+    assert_eq!(names(&data), newer);
+    assert_eq!(kept, Kept::default());
+
+    // The edit of a text that only the library gets is not about the one in the file.
+    let read_only = using(&[(Artist, &[("ARTIST", Use::Read)])]);
+    let other = artist("A & B", "␟A␟ & ␟B␟");
+    let data = save_using(&path, &read_only, &other, &mut kept)?;
+    assert_eq!(data.items.get("ARTIST"), [TEXT]);
+    assert_eq!(names(&data), newer);
+    let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
+    assert_eq!(data.items.get("ARTIST"), ["A & B"]);
+    assert_eq!(names(&data), ["A", "B"]);
+    Ok(())
+}
+
+/// The file gets the names of a split from the library with it if it has none, or those of the
+/// split that it replaces.
+#[test]
+fn names_come_with_a_split_from_the_library() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let none = using(&[(ArtistSplit, &[]), (ArtistNames, &[])]);
+    let read_only = using(&[
+        (ArtistSplit, &[("MO_ARTIST", Use::Read)]),
+        (ArtistNames, &[("ARTISTS", Use::Read)]),
+    ]);
+    let title = Fields::from([(Title, texts(&["New"]))]);
+    let mut kept = Kept::default();
+    for (custom, parts, names) in [
+        (&none, STORED, &["Nora Vale", "Tom Reed"][..]),
+        (&read_only, "␟Nora Vale feat. Tom Reed␟", &[TEXT]),
+    ] {
+        let before = read(&path)?;
+        let data = save_using(&path, custom, &artist(TEXT, parts), &mut kept)?;
+        assert_eq!(data.items.get("ARTISTS"), before.items.get("ARTISTS"));
+        let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
+        assert_eq!(data.items.get("MO_ARTIST"), [parts]);
+        assert_eq!(data.items.get("ARTISTS"), names);
+        assert_eq!(kept, Kept::default());
+    }
+    Ok(())
+}
+
 /// The fields of a file are about the text in it, also where the library has another one.
 #[test]
 fn a_file_has_no_split_of_a_text_that_only_the_library_has() -> Result<()> {
