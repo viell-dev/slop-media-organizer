@@ -6,9 +6,10 @@ main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.14`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.15`, which reads [all the
 metadata of a file](#the-metadata-of-a-file) and lets you choose what a save writes and what it
-removes, down to [single fields](#where-files-store-a-tag). No stable release exists yet. This
+removes, down to [single fields](#where-files-store-a-tag), also for pictures, ReplayGain and
+identifiers. No stable release exists yet. This
 README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
 installs its own README in `~/.local/share/doc/slop-media-organizer`.
 
@@ -1086,7 +1087,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.14`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.15`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -1100,7 +1101,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.14
+version=0.1.0-alpha.15
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -1131,6 +1132,10 @@ you update and copy `library.sqlite3` with any files beside it whose names start
 in place of these files. Without a copy, delete them. This forgets the library folders, the custom
 tags, the fields you have chosen and the [values that only the library
 has](#values-that-only-the-library-has). It leaves audio files and column layouts alone.
+
+`0.1.0-alpha.14` opens the library of later builds, but does not know the tags for pictures,
+ReplayGain, identifiers and the like that `0.1.0-alpha.15` added. With **Remove all unmapped
+fields**, its saves take those fields out of your files.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

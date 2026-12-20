@@ -5,6 +5,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.15] - 2026-12-21
+
+Pictures, ReplayGain, MusicBrainz identifiers, ratings, lyrics and other data that files often
+have now belong to tags of their own, so you can keep or remove each of them, and **Set All
+Fields** chooses for many tags at once. The README explains [where files store a
+tag](https://github.com/viell-dev/slop-media-organizer#where-files-store-a-tag). [A test
+request](https://github.com/viell-dev/slop-media-organizer/issues/195) shows the new parts and asks
+how they look and feel.
+
+It needs the same as `0.1.0-alpha.14`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the column layouts stay, and the library index needs no conversion.
+`0.1.0-alpha.14` can still open it, but takes the fields of the new tags out of your files if you
+use **Remove all unmapped fields** there. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Tag Mapping** has 48 more tags, including pictures, ReplayGain, MP3Gain, MusicBrainz,
