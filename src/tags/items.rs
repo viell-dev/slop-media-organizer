@@ -4,7 +4,7 @@ use std::{fmt, iter};
 
 use super::{Location, TagKind};
 
-/// Every text item of a native tag by its native key, with values in stored order.
+/// Every item of a native tag by its native key, with values in stored order.
 ///
 /// The key names the item the way its format does:
 ///
@@ -21,8 +21,9 @@ use super::{Location, TagKind};
 /// - Lyrics3: the field ID, such as `EAL`, or `LYR` for the lyrics of the older version.
 /// - `ID3v1`: the name of the field, such as `Title`.
 ///
-/// Binary items such as pictures are left out, apart from those of APE, which have `(data)` for
-/// their value.
+/// An item without text, such as a picture, has `(data)` once under its key, whether or not the
+/// pictures were read. An ID3 frame of that kind has only its ID. Vorbis comments have their
+/// pictures under `METADATA_BLOCK_PICTURE`, also those of a FLAC file and an old `COVERART`.
 ///
 /// An index keeps these for every file, so they are packed closely.
 #[derive(Clone, Default, Eq, PartialEq)]

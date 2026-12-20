@@ -801,7 +801,7 @@ impl Form {
             let (content, value) = self.row(&other.key);
             value.set_text(&text(&other.values));
             let custom = self.custom.borrow();
-            match (other.owner, custom.check_key(self.field, &other.key)) {
+            match (other.owner, custom.check_new_key(self.field, &other.key)) {
                 (Some(owner), _) => {
                     let owner = gtk::Label::builder()
                         .label(custom.name(owner))
@@ -811,7 +811,10 @@ impl Form {
                 }
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
                 (None, Ok(key)) => {
-                    let about = format!("Add {} to the fields above", printable(&key.name));
+                    let mut about = format!("Add {} to the fields above", printable(&key.name));
+                    if key.usage != other.key.usage {
+                        about.push_str(". It holds no text, so it is ignored or removed");
+                    }
                     let add = gtk::Button::builder()
                         .label("Add")
                         .css_classes(["flat"])

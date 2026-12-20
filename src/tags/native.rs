@@ -330,7 +330,12 @@ fn mp4_items(tag: &Ilst) -> Items {
                 None => data = true,
             }
         }
-        if data {
+        // Several atoms can have the same key, as some programs write each picture in its own.
+        if data
+            && !items
+                .iter()
+                .any(|(listed, text)| *listed == key && text == DATA)
+        {
             items.push((key, DATA.to_owned()));
         }
     }

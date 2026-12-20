@@ -39,7 +39,8 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     content.append(&buttons(draft, tags, &list));
     content.append(&note(
         "Each custom tag has a column, which Manage Columns can hide and move. Files keep the \
-         values they have when a tag is removed or gets other fields.",
+         values they have when a tag is removed or gets other fields, unless a save removes all \
+         unmapped fields.",
     ));
     content.append(&note(
         "Reset Page restores the built-in fields, except for those that a custom tag uses. It \
@@ -78,7 +79,8 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
     let add = button("Add C_ustom Tag…", "Define a tag of your own");
     let remove = button(
         "Re_move Custom Tag",
-        "Remove the selected custom tag. Files keep their values",
+        "Remove the selected custom tag. Files keep their values unless unmapped fields are \
+         removed",
     );
     list.connect_row_selected(glib::clone!(
         #[weak]

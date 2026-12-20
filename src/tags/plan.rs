@@ -13,7 +13,7 @@ use super::{
     id3v1,
     keys::{pair, same_key},
     split::{self, SPLITTABLE, Texts},
-    text::{DATA, complete, converted, fit, mistake, names, read, texts, with_half},
+    text::{DATA, complete, converted, converted_key, fit, mistake, names, read, texts, with_half},
     values::{first, owned, within},
 };
 
@@ -756,12 +756,25 @@ impl Planner<'_> {
                 lost.push(found(kind, name, texts));
             }
         };
-        for (key, mut texts) in items.iter().filter(|(key, _)| removed || work.edited(key)) {
-            texts.retain(|text| !text.is_empty());
+        for (key, mut texts) in items.iter() {
+            // The key in the file after a save, which can convert the tag to another version.
+            let now = converted_key(key, texts.contains(&DATA), kind, work.kind);
+            if !removed && !work.edited(&now) {
+                continue;
+            }
+            // Another item can have the same key by then, such as musicians in ID3v2.3 credits.
+            let stays = work.texts(&now);
+            texts.retain(|text| !text.is_empty() && !stays.contains(text));
             let owners: Vec<_> = self.file.owners(kind, key).collect();
-            // Whether the other metadata has a picture as well is not known.
-            let elsewhere = texts != [DATA] && has(after, key);
-            if owners.is_empty() && !elsewhere {
+            // No tag shows a picture, so it is lost whatever else the tag keeps. Whether the other
+            // metadata has one as well is not known.
+            let picture = texts.contains(&DATA);
+            texts.retain(|text| *text != DATA);
+            if picture {
+                let owner = owners.first().map(|&field| self.file.custom.name(field));
+                add(owner.unwrap_or(key), &[DATA]);
+            }
+            if owners.is_empty() && !has(after, key) {
                 add(key, &texts);
             }
             for field in owners {

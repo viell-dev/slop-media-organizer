@@ -667,8 +667,8 @@ credits, such as `TIPL:executive producer`.
 A field that a tag only ignores or removes can be any field, also one without text: `APIC` for
 the pictures of an ID3v2 tag, `PRIV` or `POPM` in ID3v2, `covr` in MP4, or
 `METADATA_BLOCK_PICTURE` in Vorbis comments, where the older `COVERART` counts as the same.
-**Remove** takes it out of your files, and **Ignore** keeps it there when a save [removes all
-unmapped fields](#the-metadata-of-a-file).
+Such a field comes into the list as **Ignore**, which keeps it in your files when a save [removes
+all unmapped fields](#the-metadata-of-a-file). Choose **Remove** to take it out.
 
 Its column appears once you **Apply** the settings, in the library, the playlist and the
 editor. It is shown, after the other columns, and **Manage Columns** can hide and move it. A
@@ -952,8 +952,9 @@ change it, and neither does a change of the settings until the next save.
 
 ID3v2 tags are written as ID3v2.4, which upgrades older ones. Under **Version that a save
 writes**, choose **ID3v2.3** for players that cannot read the newer version. It stores a date as
-a year or a full date, and a single value in each field. With **The version that the file has**,
-only new tags and [ID3v2.2](#saving-edits) tags become ID3v2.4.
+a year or a full date, a single value in each field, and the musicians among the other credits.
+With **The version that the file has**, only new tags and [ID3v2.2](#saving-edits) tags become
+ID3v2.4.
 
 An ID3v1 tag has little room. It stores the title, artist, album and comment in up to 30
 characters, or 28 for a comment beside a track number, and only the letters and signs of

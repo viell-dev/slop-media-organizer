@@ -673,6 +673,21 @@ impl Custom {
         }
     }
 
+    /// Check a key that is to be added to a field. One that holds no text, such as a picture, can
+    /// only be ignored or removed, so it is ignored at first.
+    ///
+    /// # Errors
+    /// Returns why the key cannot be used, as a sentence.
+    pub fn check_new_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
+        self.check_key(field, key).or_else(|reason| {
+            if key.usage == Use::Ignore {
+                return Err(reason);
+            }
+            let ignored = key.clone().with(Use::Ignore);
+            self.check_key(field, &ignored).map_err(|_| reason)
+        })
+    }
+
     /// Check a key typed for a field and add it: one that is only read at the end, and another one
     /// behind those of the same kind of metadata. Built-in keys are chosen ones from then on.
     /// Returns its position.
@@ -680,7 +695,7 @@ impl Custom {
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
     pub fn add_key(&mut self, field: Field, key: &NativeKey) -> Result<usize, String> {
-        let key = self.check_key(field, key)?;
+        let key = self.check_new_key(field, key)?;
         let mut keys: Vec<_> = self.keys(field).cloned().collect();
         if keys.iter().any(|listed| listed.same(&key)) {
             return Err(format!("{} is in the list already.", key.name));

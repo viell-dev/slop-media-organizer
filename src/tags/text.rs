@@ -7,7 +7,7 @@ use lofty::tag::items::Timestamp;
 use super::{
     Field, InFile, Items, Location, SEPARATOR, TagKind,
     custom::{Half, Slot},
-    date, genre, id3v1,
+    date, genre, id3, id3v1,
     keys::{own_key, same_key},
     split::Split,
 };
@@ -406,27 +406,48 @@ pub(super) fn complete(kind: TagKind, text: &str) -> bool {
     kind == TagKind::Mp4 || !text.starts_with('/')
 }
 
+/// The key that an item of a kind of metadata has once it is of another kind, such as an `ID3v2`
+/// tag of another version. `data` is whether the item holds no text.
+pub(super) fn converted_key(key: &str, data: bool, from: TagKind, to: TagKind) -> Cow<'_, str> {
+    let id3 = matches!(from, TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24);
+    // Only ID3v2.2 has IDs of three characters. A second tag can be of that version too.
+    if id3
+        && data
+        && let Some(id) = id3::upgraded_id(key)
+    {
+        return id.into();
+    }
+    if from != to
+        && to == TagKind::Id3v23
+        && let Some(instrument) = key.strip_prefix(MUSICIAN)
+    {
+        return format!("{CREDIT}{}", role(instrument)).into();
+    }
+    key.into()
+}
+
 /// The text items of an `ID3v2` tag as another version of it holds them.
 pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, Items> {
-    if from == to {
+    let renamed = |(key, values): &(&str, Vec<&str>)| {
+        converted_key(key, values.contains(&DATA), from, to) != *key
+    };
+    if from == to && !items.iter().any(|item| renamed(&item)) {
         return Cow::Borrowed(items);
     }
     let v3 = to == TagKind::Id3v23;
     let mut converted = Vec::new();
-    for (key, mut values) in items.iter() {
-        let mut key = Cow::Borrowed(key);
+    for (name, mut values) in items.iter() {
+        let mut key = Cow::Borrowed(name);
         if values.contains(&DATA) {
             values.retain(|text| *text != DATA);
-            // A save keeps a frame of ID3v2.2 that no later version has, with an X before its ID.
-            let data = if from == TagKind::Id3v22 && key.len() == 3 {
-                Cow::Owned(format!("X{key}"))
-            } else {
-                key.clone()
-            };
-            converted.push((data, DATA.into()));
+            converted.push((converted_key(name, true, from, to), DATA.into()));
             if values.is_empty() {
                 continue;
             }
+        }
+        if from == to {
+            converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
+            continue;
         }
         if *key == *GENRE {
             if v3 {
@@ -434,8 +455,8 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
                 continue;
             }
             values = genre::separate(values);
-        } else if v3 && let Some(instrument) = key.strip_prefix(MUSICIAN) {
-            key = format!("{CREDIT}{}", role(instrument)).into();
+        } else if v3 && key.starts_with(MUSICIAN) {
+            key = converted_key(name, false, from, to);
         } else if v3 && id3_timestamp(&key) {
             let date = values.first().copied().unwrap_or_default();
             let holds = |date: &&str| id3_date(&key, date, true).is_ok();

@@ -47,7 +47,7 @@ pub(super) fn v2_frames(mut rest: &[u8]) -> Option<Vec<Frame>> {
     rest.iter().all(|&byte| byte == 0).then_some(frames)
 }
 
-fn expand(id: [u8; 3]) -> [u8; 4] {
+pub(super) fn expand(id: [u8; 3]) -> [u8; 4] {
     match &id {
         b"TYE" => *b"TYER",
         b"TOR" => *b"TORY",
