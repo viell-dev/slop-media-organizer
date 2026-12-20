@@ -192,8 +192,9 @@ impl Grid {
             (first.row..last.row + 1, first.column..last.column + 1)
         };
         let mut command = Command::new();
+        let columns = self.parts_last(bounds.1);
         for row in bounds.0 {
-            for column in bounds.1.clone() {
+            for &column in &columns {
                 let position = Position { row, column };
                 if whole_grid || self.is_selected(position) {
                     let cell = self.cell(position);
@@ -362,13 +363,11 @@ impl Grid {
         let (first, last) = range.bounds(self.size());
         let empty: Rc<str> = Rc::from("");
         let mut command = Command::new();
+        let columns = self.parts_last(first.column..last.column + 1);
         for row in first.row..=last.row {
-            for column in first.column..=last.column {
+            for &column in &columns {
                 let cell = self.cell(Position { row, column });
-                let columns = first.column..=last.column;
-                if !self.within(cell, |whole| columns.contains(&whole.column)) {
-                    self.change(&mut command, cell, Rc::clone(&empty));
-                }
+                self.change(&mut command, cell, Rc::clone(&empty));
             }
         }
         self.record(command)
@@ -428,13 +427,13 @@ impl Grid {
             _ => {}
         }
         let mut command = Command::new();
+        let columns = self.parts_last(cursor.column..self.columns());
         for (row, values) in (cursor.row..self.rows()).zip(rows) {
-            let cells = (cursor.column..self.columns()).zip(&values);
-            let cells = cells.map(|(column, value)| (self.cell(Position { row, column }), value));
-            let (parts, rest): (Vec<_>, Vec<_>) =
-                cells.partition(|(cell, _)| self.whole(*cell).is_some());
-            for (cell, value) in rest.into_iter().chain(parts) {
-                self.change(&mut command, cell, Rc::from(value));
+            for &column in &columns {
+                if let Some(value) = values.get(column - cursor.column) {
+                    let cell = self.cell(Position { row, column });
+                    self.change(&mut command, cell, Rc::from(value));
+                }
             }
         }
         Ok(self.record(command))

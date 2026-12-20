@@ -23,10 +23,12 @@ mod kept;
 pub mod save;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
 pub use date::DatePart;
+pub(crate) use date::{replace as replace_date, shown as shown_date};
 pub use error::Error;
 pub use items::Items;
 pub(crate) use items::Packer;
-pub use kept::{Kept, KeptChanges, KeptValue, Split, no_room, only_kept, split, why_kept};
+pub(crate) use kept::remark_on_edit;
+pub use kept::{Kept, KeptChanges, KeptValue, Split, split};
 mod id3;
 mod id3v1;
 mod native;
@@ -299,6 +301,26 @@ impl Field {
             self,
             Self::Date | Self::OriginalDate | Self::ReleaseDate | Self::RecordingDate
         )
+    }
+
+    /// The title of a part of the field's date.
+    #[must_use]
+    pub const fn part_title(self, part: DatePart) -> &'static str {
+        use DatePart::{Day, Month, Year};
+        match (self, part) {
+            (Self::OriginalDate, Year) => "Original year",
+            (Self::OriginalDate, Month) => "Original month",
+            (Self::OriginalDate, Day) => "Original day",
+            (Self::ReleaseDate, Year) => "Release year",
+            (Self::ReleaseDate, Month) => "Release month",
+            (Self::ReleaseDate, Day) => "Release day",
+            (Self::RecordingDate, Year) => "Recording year",
+            (Self::RecordingDate, Month) => "Recording month",
+            (Self::RecordingDate, Day) => "Recording day",
+            (_, Year) => "Year",
+            (_, Month) => "Month",
+            (_, Day) => "Day",
+        }
     }
 
     /// Whether the field's column is shown until the user chooses otherwise. The fields added

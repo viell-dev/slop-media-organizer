@@ -18,7 +18,7 @@ use crate::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
         root_name,
     },
-    grid::{CellId, FieldId, RecordId, Source},
+    grid::{CellId, FieldId, Part, RecordId, Source},
     tags::Custom,
 };
 
@@ -254,6 +254,10 @@ impl Source for Files {
         self.columns.shown_by_default(field)
     }
 
+    fn part(&self, field: FieldId) -> Option<Part> {
+        self.columns.part(field)
+    }
+
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = self.entry(record);
         file_text(&self.columns, &self.roots[&entry.root], entry, field)
@@ -281,18 +285,13 @@ pub(super) fn file_text<'a>(
     field: FieldId,
 ) -> Cow<'a, str> {
     let custom = columns.custom();
-    let value = |field| entry.values(field, custom).join(SEPARATOR);
     let text: Cow<'_, str> = match columns.get(field) {
         Column::FileName => entry
             .path
             .file_name()
             .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
         Column::Folder => folder_text(root, &entry.path),
-        Column::Tag(field) => value(field).into(),
-        Column::DatePart(date, part) => {
-            let date = value(date);
-            part.read()(&date).unwrap_or_default().to_owned().into()
-        }
+        Column::Tag(field) => entry.values(field, custom).join(SEPARATOR).into(),
         Column::Kept => entry.kept_names(custom).into(),
         column => entry
             .content
@@ -308,10 +307,8 @@ pub(super) fn file_remark<'a>(
     entry: &Entry,
     field: FieldId,
 ) -> Option<Cow<'a, str>> {
-    match columns.get(field) {
-        Column::Tag(field) => Some(entry.remark(field, columns.custom())?.into()),
-        _ => None,
-    }
+    let column = columns.get(field).tag()?;
+    Some(entry.remark(column, columns.custom())?.into())
 }
 
 fn info_text(column: Column, info: &Info) -> Cow<'_, str> {

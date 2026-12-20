@@ -5,12 +5,13 @@ use std::{fs, path::Path};
 use gtk::{prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
     folder::Column,
-    grid::{CellId, RecordId, Select},
+    grid::{CellId, Grid, RecordId, Select},
     tags::{self, Custom, DatePart, Field, Fields},
 };
 
 use super::{
-    Canvas, activate, build, editor_dialog, enabled, field, paths, settled, text, wait_for,
+    Canvas, Library, activate, build, editor_dialog, enabled, field, paths, settled,
+    tag_settings::open_editor, text, wait_for,
 };
 use crate::ui::{
     canvas::{column_list, manage_columns_dialog},
@@ -124,7 +125,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(status(), "Enter the month as a number from 1 to 12.");
     assert_eq!(values(0), ["2004-02-31", "02"]);
     enter(canvas, cell(0, MONTH), "");
-    assert_eq!(values(0), ["2004-XX-31", ""]);
+    assert_eq!(values(0), ["2004", ""]);
     enter(canvas, cell(0, DATE), "2004-06-30");
     assert_eq!(values(0), ["2004-06-30", "06"]);
 
@@ -155,7 +156,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     entry.set_text("");
     entry.emit_activate();
     assert_eq!(status(), "2 cells changed");
-    assert_eq!([values(0), values(1)], [["2004-XX-30", ""], ["1999", ""]]);
+    assert_eq!([values(0), values(1)], [["2004", ""], ["1999", ""]]);
     canvas.activate_action("grid.undo", None).unwrap();
     assert_eq!(
         [values(0), values(1)],
@@ -163,14 +164,41 @@ pub(super) fn round_trip(app: &gtk::Application) {
     );
     wait_for(|| entry.text() == "09");
 
-    // No file can hold a month without its year.
+    // No file can hold a month without its year, and it is no date.
     enter(canvas, cell(1, YEAR), "");
-    assert_eq!(values(1), ["XXXX-09", "09"]);
+    assert_eq!(values(1), ["", "09"]);
+    let marked = |grid: &Grid, record| {
+        let cells = [DATE, YEAR, MONTH].map(|column| cell(record, column));
+        cells.map(|cell| grid.remark(cell).is_some())
+    };
+    let only_month = [[false; 3], [false, false, true]];
+    let marks = canvas.read_grid(|grid| [0, 1].map(|record| marked(grid, record)));
+    assert_eq!(marks, only_month);
     dialog.activate_action("batch.save", None).unwrap();
     wait_for(|| !dialog.is_visible());
     assert_eq!(files.each_ref().map(|path| date(path)), ["2004-09-30", ""]);
     wait_for(|| months() == ["09", "09"]);
-    assert_eq!(text(&library, "b.flac", YEAR), "");
+    let shown = [DATE, YEAR, Column::Kept].map(|column| text(&library, "b.flac", column));
+    assert_eq!(shown, ["", "", "Month"]);
+    let marks = |grid: &Grid| [0, 1].map(|record| marked(grid, record));
+    assert_eq!(library.canvas.read_grid(marks), only_month);
+
+    complete_it(&library, &files[1]);
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The file gets the whole date with the year that was missing.
+fn complete_it(library: &Library, path: &Path) {
+    let (dialog, view) = open_editor(library, 2);
+    let cell = CellId {
+        record: RecordId(1),
+        field: field(DATE),
+    };
+    enter(&view.canvas, cell, "1999");
+    dialog.activate_action("batch.save", None).unwrap();
+    wait_for(|| !dialog.is_visible());
+    assert_eq!(date(path), "1999-09");
+    let shown = || [DATE, MONTH, Column::Kept].map(|column| text(library, "b.flac", column));
+    wait_for(|| shown() == ["1999-09", "09", ""]);
 }

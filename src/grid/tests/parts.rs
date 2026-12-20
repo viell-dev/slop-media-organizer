@@ -1,10 +1,10 @@
-//! A column that shows a part of another one's value.
+//! Columns that show a part of a value, of another column or their own.
 
 use std::borrow::Cow;
 
 use crate::{
     grid::{CellId, FieldId, Grid, Part, Position, RecordId, Select, Source},
-    tags::DatePart,
+    tags::{DatePart, replace_date, shown_date},
 };
 
 const DATE: FieldId = FieldId(0);
@@ -32,17 +32,21 @@ impl Source for Dates {
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
-        let date = self.0[record.0 as usize];
-        let part = self.part(field);
-        part.map_or(date, |part| (part.read)(date).unwrap_or_default())
-            .into()
+        assert_eq!(field, DATE, "the parts are taken from the date");
+        self.0[record.0 as usize].into()
     }
 
     fn part(&self, field: FieldId) -> Option<Part> {
         let part = match field {
             MONTH => DatePart::Month,
             DAY => DatePart::Day,
-            _ => return None,
+            _ => {
+                return Some(Part {
+                    whole: DATE,
+                    read: |date| Some(shown_date(date)),
+                    write: replace_date,
+                });
+            }
         };
         Some(Part {
             whole: DATE,
@@ -78,6 +82,14 @@ const fn at(row: u32, field: FieldId) -> Position {
 
 fn grid(dates: &'static [&'static str]) -> Grid {
     Grid::new(Box::new(Dates(dates)))
+}
+
+/// What is to be saved for a record.
+fn pending(grid: &Grid, record: u32) -> Option<&str> {
+    let mut changes = grid.changes();
+    let (cell, date) = changes.find(|(cell, _)| cell.record == RecordId(record))?;
+    assert_eq!(cell.field, DATE, "the date has the edits of its parts");
+    Some(date)
 }
 
 /// The date and the month of each record.
@@ -139,10 +151,11 @@ fn a_month_needs_a_date_with_a_place_for_it() {
         ("2004-09", "09"),
         ("2004", ""),
         ("2004-06-05", "06"),
-        ("XXXX-06", "06"),
+        ("", "06"),
         ("May 2004", ""),
     ];
     assert_eq!(values(&grid), pairs(&expected));
+    assert_eq!(pending(&grid, 3), Some("XXXX-06"));
 
     // The place for a month comes and goes with the pending date.
     assert!(grid.edit(cell(4, DATE), "2004"));
@@ -153,32 +166,105 @@ fn a_month_needs_a_date_with_a_place_for_it() {
 #[test]
 fn parts_come_and_go_in_any_order() {
     let mut grid = grid(&["", "2004-06-05"]);
-    let date = |grid: &Grid, record| grid.value(cell(record, DATE)).into_owned();
     for (field, text, expected) in [
-        (DAY, "5", "XXXX-XX-05"),
-        (MONTH, "6", "XXXX-06-05"),
-        (DAY, "", "XXXX-06"),
-        (MONTH, "", ""),
+        (DAY, "5", Some("XXXX-XX-05")),
+        (MONTH, "6", Some("XXXX-06-05")),
+        (DAY, "", Some("XXXX-06")),
+        (MONTH, "", None),
     ] {
         assert!(grid.edit(cell(0, field), text));
-        assert_eq!(date(&grid, 0), expected);
+        assert_eq!(pending(&grid, 0), expected);
+        assert_eq!(grid.value(cell(0, DATE)), "", "it has no year");
+        assert!(!grid.is_pending(cell(0, DATE)));
     }
-    assert_eq!(grid.pending_edits(), 0);
     while grid.undo() > 0 {}
 
     // A command for both parts, without the whole.
     grid.set_column_layout([(DAY, true), (MONTH, true), (DATE, false)]);
     grid.select_all();
     assert_eq!(grid.refusals(Grid::clear_active_range).1, None);
-    assert_eq!([date(&grid, 0), date(&grid, 1)], ["", "2004"]);
+    assert_eq!([0, 1].map(|row| pending(&grid, row)), [None, Some("2004")]);
     grid.undo();
-    assert_eq!(date(&grid, 1), "2004-06-05");
+    assert_eq!(pending(&grid, 1), None);
     grid.select(Position { row: 0, column: 0 }, Select::Replace);
     grid.paste("7\t8\n9\t10").unwrap();
+    let pasted = [0, 1].map(|row| pending(&grid, row));
+    assert_eq!(pasted, [Some("XXXX-08-07"), Some("2004-10-09")]);
+}
+
+#[test]
+fn a_date_shows_only_what_is_known_from_the_year_on() {
+    const DATES: &[&str] = &["XXXX-05", "2004-XX-17", "2004-06", "May 2004"];
+    let mut grid = grid(DATES);
+    let expected = [
+        ("", "05"),
+        ("2004", ""),
+        ("2004-06", "06"),
+        ("May 2004", ""),
+    ];
+    assert_eq!(values(&grid), pairs(&expected));
+    grid.sort_by_column(DATE.0, false);
     assert_eq!(
-        [date(&grid, 0), date(&grid, 1)],
-        ["XXXX-08-07", "2004-10-09"]
+        grid.record_at(0),
+        Some(RecordId(0)),
+        "an empty date is first"
     );
+
+    // A date that is entered takes the parts along which it did not show.
+    for (text, expected) in [("2004", "2004-05"), ("2003", "2003"), ("", "")] {
+        assert!(grid.edit(cell(0, DATE), text));
+        assert_eq!(pending(&grid, 0), Some(expected));
+    }
+    assert!(grid.edit(cell(1, DATE), "2005-06"));
+    assert_eq!(pending(&grid, 1), Some("2005-06-17"));
+    let (accepted, reason) = grid.refusals(|grid| grid.edit(cell(2, DATE), "XXXX-06"));
+    assert!(!accepted && reason.unwrap().contains("in its own column"));
+    while grid.undo() > 0 {}
+
+    assert!(grid.edit(cell(1, DATE), ""));
+    assert_eq!(
+        pending(&grid, 1),
+        Some("XXXX-XX-17"),
+        "the day is still known"
+    );
+    assert!(grid.is_pending(cell(1, DATE)) && !grid.is_pending(cell(1, DAY)));
+}
+
+#[test]
+fn a_command_for_both_reaches_the_parts_that_a_date_does_not_show() {
+    let both = |dates, columns: [FieldId; 3]| {
+        let mut grid = grid(dates);
+        grid.set_column_layout(columns.map(|field| (field, true)));
+        grid.select_all();
+        grid
+    };
+    for columns in [[DATE, MONTH, DAY], [DAY, MONTH, DATE]] {
+        const DATES: &[&str] = &["XXXX-05", "2004-XX-17"];
+        let clear: [fn(&mut Grid) -> usize; 3] = [
+            |grid| grid.fill(""),
+            Grid::clear_active_range,
+            Grid::clear_visible_tags,
+        ];
+        for clear in clear {
+            let mut grid = both(DATES, columns);
+            assert_eq!(grid.refusals(clear), (3, None));
+            assert_eq!([0, 1].map(|row| pending(&grid, row)), [Some(""); 2]);
+            assert_eq!(grid.undo(), 3);
+            assert_eq!(grid.pending_edits(), 0);
+        }
+        // Each row gets all that the first one shows, and loses what that does not have.
+        let mut grid = both(&["2004-XX-17", "XXXX-05", "1999-06-05"], columns);
+        assert_eq!(grid.refusals(Grid::fill_down).1, None);
+        assert_eq!(
+            [1, 2].map(|row| pending(&grid, row)),
+            [Some("2004-XX-17"); 2]
+        );
+        // The month is not part of what the date shows, so it is searched as well.
+        let mut grid = both(&["XXXX-06", "2004-06"], columns);
+        assert_eq!(grid.replace("06", "07", false, true, false).unwrap(), 2);
+        let replaced = [0, 1].map(|row| pending(&grid, row));
+        assert_eq!(replaced, [Some("XXXX-07"), Some("2004-07")]);
+    }
 }
 
 #[test]
@@ -205,7 +291,7 @@ fn filling_months_keeps_years_and_days() {
     let expected = [
         ("2004-09-05", "09"),
         ("1999-09", "09"),
-        ("XXXX-09", "09"),
+        ("", "09"),
         ("2001-09", "09"),
     ];
     assert_eq!(values(&grid), pairs(&expected));

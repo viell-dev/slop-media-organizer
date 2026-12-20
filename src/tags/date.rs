@@ -1,6 +1,6 @@
 //! Dates as tags write them: `2004`, `2004-06` or `2004-06-05`, perhaps with a time or other text
 //! after it. A part that is not known while a later one is has an `X` for each digit, as in
-//! ISO 8601-2: `XXXX-05` is May of an unknown year.
+//! ISO 8601-2: `XXXX-05` is May of an unknown year. Users only see such a date by its parts.
 
 /// A part of a date.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -135,17 +135,61 @@ fn write(date: &str, part: DatePart, text: &str) -> Result<String, &'static str>
             parts.known(other)
         }
     });
-    let count = known.iter().rposition(|part| !part.is_empty());
-    let count = count.map_or(0, |last| last + 1);
-    if count < parts.written.len() && !parts.rest.is_empty() {
+    if count(known) < parts.written.len() && !parts.rest.is_empty() {
         return Err("Other text follows in this date. Change the whole date to remove both.");
     }
-    let known = DatePart::ALL.into_iter().zip(known).take(count);
-    let known = known.map(|(part, text)| match text {
-        "" => part.unknown(),
+    Ok(join(known) + parts.rest)
+}
+
+/// How many parts a date has up to the last known one.
+fn count(known: [&str; 3]) -> usize {
+    let last = known.iter().rposition(|part| !part.is_empty());
+    last.map_or(0, |last| last + 1)
+}
+
+/// Write the parts of a date up to the last known one, with all their digits.
+fn join(known: [&str; 3]) -> String {
+    let parts = DatePart::ALL.into_iter().zip(known).take(count(known));
+    let parts = parts.map(|(part, text)| match text {
+        "" => part.unknown().to_owned(),
+        text => format!("{text:0>2}"),
+    });
+    parts.collect::<Vec<_>>().join("-")
+}
+
+/// What to show of a date as a whole: the parts before the first one that is not known, or all of
+/// it if there is none.
+pub(crate) fn shown(date: &str) -> &str {
+    let mut end = 0;
+    for part in Parts::of(date).iter().flat_map(|parts| &parts.written) {
+        if part.starts_with('X') {
+            return date[..end].trim_end_matches('-');
+        }
+        end += part.len() + 1;
+    }
+    date
+}
+
+/// Put another date in the place of what is [`shown`] of one. Parts that were not shown stay, if the
+/// new date does not have them. It returns why this is no date to enter as an error, as a sentence.
+pub(crate) fn replace(date: &str, text: &str) -> Result<String, &'static str> {
+    let text = text.trim();
+    if has_unknown(text) {
+        return Err("Enter a month or a day without its year in its own column.");
+    }
+    let new = Parts::of(text).filter(|new| new.rest.is_empty());
+    let (Some(old), Some(new)) = (Parts::of(date), new) else {
+        return Ok(text.to_owned());
+    };
+    let Some(gap) = old.written.iter().position(|part| part.starts_with('X')) else {
+        return Ok(text.to_owned());
+    };
+    let known = DatePart::ALL.map(|part| match new.known(part) {
+        "" if part as usize > gap => old.known(part),
         text => text,
     });
-    Ok(known.collect::<Vec<_>>().join("-") + parts.rest)
+    let day = new.known(DatePart::Day);
+    Ok(join(known) + if day.is_empty() { old.rest } else { "" })
 }
 
 /// Whether a date has a placeholder for a part that is not known.
@@ -154,18 +198,31 @@ pub(super) fn has_unknown(date: &str) -> bool {
     parts.is_some_and(|parts| parts.iter().any(|part| part.starts_with('X')))
 }
 
-/// Whether a text is a year, a year and month, or a whole date, with nothing else in it.
-pub(super) fn is_complete(date: &str) -> bool {
-    let lengths = date.split('-').map(str::len);
-    let digits = |byte: u8| byte == b'-' || byte.is_ascii_digit();
-    matches!(date.len(), 4 | 7 | 10)
-        && lengths.eq([4, 2, 2].into_iter().take(date.len() / 3))
-        && date.bytes().all(digits)
+/// What a date becomes without its time, its day and its month, one after the other.
+pub(super) fn shorter(date: &str) -> impl Iterator<Item = &str> {
+    let lengths = ["YYYY-MM-DD", "YYYY-MM", "YYYY"].map(str::len).into_iter();
+    let lengths = lengths.filter(|length| *length < date.len());
+    lengths.filter_map(|length| date.get(..length))
 }
 
-/// Why no calendar has a date, if it is written as one. Other text is left alone.
+/// Whether a text after a date is a time of day, with or without a time zone.
+fn is_time(text: &str) -> bool {
+    let time = text.strip_prefix(['T', ' ']).unwrap_or_default().as_bytes();
+    let known = |byte: &u8| byte.is_ascii_digit() || b":.,+-Z".contains(byte);
+    matches!(time, [b'0'..=b'9', b'0'..=b'9', b':', ..]) && time.iter().all(known)
+}
+
+/// Why a text is not a date: a year, a year and month, or a whole date, perhaps with a time, that
+/// a calendar has. Parts of it can be unknown.
 pub(super) fn error(date: &str) -> Option<&'static str> {
-    let parts = Parts::of(date)?;
+    let written = |parts: &Parts<'_>| {
+        let mut later = parts.written.iter().skip(1);
+        later.all(|part| part.len() == 2)
+            && (parts.rest.is_empty() || parts.written.len() == 3 && is_time(parts.rest))
+    };
+    let Some(parts) = Parts::of(date).filter(written) else {
+        return Some("Use YYYY, YYYY-MM or YYYY-MM-DD");
+    };
     let [year, month, day] = DatePart::ALL.map(|part| parts.known(part).parse::<u16>().ok());
     let days = match month {
         Some(4 | 6 | 9 | 11) => 30,
@@ -233,7 +290,7 @@ mod tests {
             ("2004", Month, "9", "2004-09"),
             ("2004-06", Month, "", "2004"),
             ("2004", Month, "", "2004"),
-            ("2004-6-5", Month, "7", "2004-07-5"),
+            ("2004-6-5", Month, "7", "2004-07-05"),
             ("2004-06-05T07:00:00Z", Month, "7", "2004-07-05T07:00:00Z"),
             ("2004-06 (reissue)", Month, "7", "2004-07 (reissue)"),
             ("2004-06 (reissue)", Day, "7", "2004-06-07 (reissue)"),
@@ -301,24 +358,82 @@ mod tests {
     }
 
     #[test]
-    fn names_dates_no_calendar_has() {
+    fn shows_and_replaces_what_is_known_from_the_year_on() {
+        for (date, expected) in [
+            ("", ""),
+            ("2004-06-05T07:00", "2004-06-05T07:00"),
+            ("2004-06 (reissue)", "2004-06 (reissue)"),
+            ("May 2004", "May 2004"),
+            ("XXXX-05", ""),
+            ("XXXX-XX-17", ""),
+            ("2004-XX-05T07:00", "2004"),
+            ("2004-06-XX", "2004-06"),
+        ] {
+            assert_eq!(shown(date), expected, "{date}");
+        }
+        for (date, text, expected) in [
+            ("", " 2004 ", "2004"),
+            ("2004-06-05", "2005", "2005"),
+            ("2004-06-05", "", ""),
+            ("May 2004", "2004-05", "2004-05"),
+            // What was not shown is still known.
+            ("XXXX-05", "2004", "2004-05"),
+            ("XXXX-05-17", "2004", "2004-05-17"),
+            ("XXXX-05-17", "2004-06", "2004-06-17"),
+            ("XXXX-05-17", "2004-06-01", "2004-06-01"),
+            ("XXXX-05", "2004-06", "2004-06"),
+            ("2004-XX-05", "2005", "2005-XX-05"),
+            ("2004-XX-05T07:00", "2005-06", "2005-06-05T07:00"),
+            ("2004-XX-05T07:00", "2005-06-01", "2005-06-01"),
+            ("2004-XX-05", "", "XXXX-XX-05"),
+            // This is a mistake, which has to be corrected as a whole.
+            ("XXXX-05", "Spring 2004", "Spring 2004"),
+            ("XXXX-05", "2004-06 (reissue)", "2004-06 (reissue)"),
+        ] {
+            let result = replace(date, text);
+            assert_eq!(result.as_deref(), Ok(expected), "{date}: {text}");
+        }
+        assert!(replace("2004", "XXXX-05").is_err());
+    }
+
+    #[test]
+    fn shortens_dates() {
+        let all = |date| shorter(date).collect::<Vec<_>>();
+        let date = "2004-06-05T07:00-05:00";
+        assert_eq!(all(date), ["2004-06-05", "2004-06", "2004"]);
+        assert_eq!(all("2004-06"), ["2004"]);
+        assert_eq!(all("2004"), [""; 0]);
+    }
+
+    #[test]
+    fn names_what_is_not_a_date() {
         for date in [
             "2004-02-29",
             "2000-02-29",
             "2004-12-31",
-            "2004-4-30",
             "2004-06-05T07:00:00Z",
+            "2004-06-05 07:00:00.5+01:00",
             "2004",
             "2004-06",
-            "2004-06-xx",
-            "1999-2001",
-            "May 2004",
-            "2004-06-051",
             "XXXX-02-29",
             "2004-XX-31",
             "",
         ] {
             assert_eq!(error(date), None, "{date}");
+        }
+        for date in [
+            "2004-4-30",
+            "2004-06-xx",
+            "1999-2001",
+            "May 2004",
+            "2004-06-051",
+            "2004-06T07:00",
+            "2004-06-05 reissue",
+            "2004-06-05T",
+            "20040605",
+            "04",
+        ] {
+            assert_eq!(error(date), Some("Use YYYY, YYYY-MM or YYYY-MM-DD"));
         }
         for date in ["2004-13", "2004-00", "2004-00-00", "2004-99-05", "XXXX-13"] {
             assert_eq!(error(date), Some("The month has to be from 01 to 12"));

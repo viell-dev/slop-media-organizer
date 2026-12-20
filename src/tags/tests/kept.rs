@@ -2,8 +2,9 @@
 
 use super::{
     super::{
+        DatePart,
         Field::{self, OriginalDate},
-        Kept, KeptChanges, KeptValue, Split, TagKind, no_room, split, why_kept,
+        Kept, KeptChanges, KeptValue, Split, TagKind, remark_on_edit, split,
     },
     *,
 };
@@ -136,7 +137,8 @@ fn a_file_gets_what_it_can_hold_of_an_edit() {
 fn neither_takes_a_mistake() {
     for (tag, field, value, reason) in [
         (TagKind::Riff, Date, "2004-02-31", "does not have this day"),
-        (TagKind::Id3v23, Date, "May 2004", "ID3v2.3 stores a date"),
+        (TagKind::Id3v23, Date, "May 2004", "Use YYYY"),
+        (TagKind::Vorbis, OriginalDate, "2004-2005", "Use YYYY"),
         (TagKind::Id3v24, Genre, "17", "genre number"),
         (TagKind::Mp4, TrackNumber, "01", "leading zeros"),
         (TagKind::Mp4, Field::Bpm, "0120", "whole number"),
@@ -234,6 +236,11 @@ fn kept_values_follow_what_happens_to_the_file() {
 #[test]
 fn it_says_why_only_the_library_has_a_value() {
     let custom = Custom::default();
+    let kept = |field, text: &str, in_file: &str| {
+        let kept = [(field, value(text, in_file))];
+        kept.into_iter().collect::<Kept>()
+    };
+    let only = |reason| Some(format!("Only in the library: {reason}"));
     for (tag, field, value, reason) in [
         (
             TagKind::Riff,
@@ -254,22 +261,87 @@ fn it_says_why_only_the_library_has_a_value() {
             "M4A stores only numbers from 1 to 65535",
         ),
     ] {
-        assert_eq!(
-            no_room(tag, field, &[value], &custom).as_deref(),
-            Some(reason)
-        );
-        assert_eq!(why_kept(tag, field, &[value], &custom), reason);
+        let new = remark_on_edit((field, None), &[value.to_owned()], tag, &custom);
+        assert_eq!(new, only(reason), "an edit");
+        let kept = kept(field, value, "");
+        let old = kept.remark((field, None), &[""; 0], tag, &custom);
+        assert_eq!(old, only(reason), "what it kept");
     }
-    assert_eq!(no_room(TagKind::Ape, TrackTotal, &["12"], &custom), None);
-    let total = why_kept(TagKind::Ape, TrackTotal, &["12"], &custom);
-    assert_eq!(total, "APE has a total only together with its number");
-    let fits = why_kept(TagKind::Id3v24, Date, &["2004-06"], &custom);
-    assert!(fits.starts_with("The file can hold it by now"), "{fits}");
-    let kept: Kept = [(Date, value("2004-06", "2004"))].into_iter().collect();
-    let remark = |in_file| kept.remark(Date, &[in_file], TagKind::Id3v23, &custom);
-    assert_eq!(
-        remark("2004").unwrap(),
-        "Only in the library: ID3v2.3 stores a date as YYYY or YYYY-MM-DD"
-    );
-    assert_eq!(remark("2005"), None);
+    let total = ["12".to_owned()];
+    let new = remark_on_edit((TrackTotal, None), &total, TagKind::Ape, &custom);
+    assert_eq!(new, None, "it depends on the number");
+    let remark = |kept: &Kept, field, in_file: &str, tag| {
+        let in_file = value(in_file, "").values;
+        kept.remark((field, None), &in_file, tag, &custom)
+    };
+    let total = remark(&kept(TrackTotal, "12", ""), TrackTotal, "", TagKind::Ape);
+    let needs_number = "APE has a total only together with its number";
+    assert_eq!(total, only(needs_number));
+    let date = kept(Date, "2004-06", "2004");
+    let fits = remark(&date, Date, "2004", TagKind::Id3v24).unwrap();
+    assert!(fits.contains("The file can hold it by now"), "{fits}");
+    assert_eq!(remark(&date, Date, "2005", TagKind::Id3v23), None);
+}
+
+#[test]
+fn it_marks_the_parts_of_a_date_that_the_file_lacks() {
+    let custom = Custom::default();
+    let columns = [
+        None,
+        Some(DatePart::Year),
+        Some(DatePart::Month),
+        Some(DatePart::Day),
+    ];
+    for (tag, date, in_file, marked, names) in [
+        (
+            TagKind::Vorbis,
+            "XXXX-05",
+            "",
+            [false, false, true, false],
+            "Month",
+        ),
+        (
+            TagKind::Vorbis,
+            "XXXX-05-17",
+            "",
+            [false, false, true, true],
+            "Month; Day",
+        ),
+        (
+            TagKind::Vorbis,
+            "2004-XX-05",
+            "2004",
+            [false, false, false, true],
+            "Day",
+        ),
+        (
+            TagKind::Id3v23,
+            "2004-06",
+            "2004",
+            [true, false, true, false],
+            "Date",
+        ),
+        (
+            TagKind::Id3v24,
+            "2004-06-05T07:00",
+            "2004-06-05",
+            [true, false, false, false],
+            "Date",
+        ),
+    ] {
+        let value = value(date, in_file);
+        let new = columns.map(|part| {
+            let remark = remark_on_edit((Date, part), &value.values, tag, &custom);
+            remark.is_some()
+        });
+        assert_eq!(new, marked, "an edit to {date}");
+        let in_file = value.in_file.clone();
+        let kept: Kept = [(Date, value)].into_iter().collect();
+        let old = columns.map(|part| {
+            let remark = kept.remark((Date, part), &in_file, tag, &custom);
+            remark.is_some()
+        });
+        assert_eq!(old, marked, "{date} from earlier");
+        assert_eq!(kept.names(|_| in_file.clone(), &custom), names);
+    }
 }

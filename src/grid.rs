@@ -70,11 +70,11 @@ pub trait Source: Any {
     /// Return the display title of a valid field.
     fn title(&self, field: FieldId) -> Cow<'_, str>;
 
-    /// Return the original text of a valid record field.
+    /// Return the original text of a valid record field. A grid does not ask for that of a field
+    /// which shows a [`part`](Self::part) of another one.
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str>;
 
-    /// What a valid field shows a part of. Its original text is the part of that field's, or empty
-    /// if there is none.
+    /// What a valid field shows a part of, if it does not show all of its own text.
     fn part(&self, _field: FieldId) -> Option<Part> {
         None
     }
@@ -110,7 +110,8 @@ pub trait Source: Any {
     }
 
     /// What to know about the value of a valid cell, such as that it is not in the file. `edit` is
-    /// its pending value. The cell gets a mark in its corner.
+    /// the pending value of the cell, or of the one that it shows a part of. The cell gets a mark
+    /// in its corner.
     fn remark(&self, _cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
         None
     }
@@ -139,16 +140,26 @@ pub trait Source: Any {
     }
 }
 
-/// How a field shows a part of another one, such as the month of a date.
+/// How a field shows a part of a value, such as the month of a date.
 #[derive(Clone, Copy, Debug)]
 pub struct Part {
     /// The field with the whole value. It keeps the edits of both, so that they have one pending
-    /// value and one history.
+    /// value and one history. It is the field itself if that shows a part of its own value.
     pub whole: FieldId,
     /// Find the part in a whole value, or return `None` if that has no place for it.
     pub read: fn(&str) -> Option<&str>,
     /// Put another part into a whole value, or return why it cannot be there, as a sentence.
     pub write: fn(&str, &str) -> Result<String, &'static str>,
+}
+
+impl Part {
+    /// The text of the part in a whole value, which is empty if that has no place for it.
+    fn text<'a>(&self, whole: Cow<'a, str>) -> Cow<'a, str> {
+        match whole {
+            Cow::Borrowed(whole) => Cow::Borrowed((self.read)(whole).unwrap_or_default()),
+            Cow::Owned(whole) => Cow::Owned((self.read)(&whole).unwrap_or_default().to_owned()),
+        }
+    }
 }
 
 /// A mark that a row shows in place of its number.
@@ -449,7 +460,7 @@ impl Grid {
     pub fn editable(&self, cell: CellId) -> bool {
         match self.whole(cell) {
             Some((part, whole)) => {
-                self.source.editable(whole) && (part.read)(&self.value(whole)).is_some()
+                self.source.editable(whole) && (part.read)(&self.stored(whole)).is_some()
             }
             None => self.source.editable(cell),
         }
@@ -460,7 +471,7 @@ impl Grid {
     #[must_use]
     pub fn no_place(&self, cell: CellId) -> Option<&'static str> {
         let (part, whole) = self.whole(cell)?;
-        let value = self.value(whole);
+        let value = self.stored(whole);
         let missing = self.source.editable(whole) && (part.read)(&value).is_none();
         missing.then(|| (part.write)(&value, "").err())?
     }
@@ -472,11 +483,26 @@ impl Grid {
         Some((part, CellId { field, ..cell }))
     }
 
-    /// Whether a valid cell shows a part of one that a command covers too. The command leaves it
-    /// out then, as it changes along with its whole.
+    /// Whether a valid cell shows a part of one that a command covers too, and which shows this
+    /// part. The command leaves it out then, as it changes along with its whole.
     fn within(&self, cell: CellId, covers: impl FnOnce(Position) -> bool) -> bool {
-        let whole = self.whole(cell);
-        whole.is_some_and(|(_, whole)| self.position(whole).is_some_and(covers))
+        let whole = self.whole(cell).filter(|(_, whole)| *whole != cell);
+        whole.is_some_and(|(part, whole)| {
+            self.position(whole).is_some_and(covers)
+                && part.text(self.value(whole)) == self.value(cell)
+        })
+    }
+
+    /// Display columns in the order in which a command changes them. A part goes into what the
+    /// command makes of its whole.
+    fn parts_last(&self, columns: std::ops::Range<usize>) -> Vec<usize> {
+        let mut columns: Vec<_> = columns.collect();
+        columns.sort_by_key(|&column| {
+            let field = self.field(column);
+            let part = self.source.part(field);
+            part.is_some_and(|part| part.whole != field)
+        });
+        columns
     }
 
     /// Whether the source's fields have keys, so that the column layout can be saved.
@@ -600,10 +626,10 @@ impl Grid {
     #[must_use]
     pub fn is_pending(&self, cell: CellId) -> bool {
         match self.whole(cell) {
-            Some((_, whole)) => {
-                self.edits.get(whole).is_some()
-                    && self.value(cell) != self.source.text(cell.record, cell.field)
-            }
+            Some((part, whole)) => self.edits.get(whole).is_some_and(|edit| {
+                let original = self.source.text(whole.record, whole.field);
+                part.text(Cow::Borrowed(edit)) != part.text(original)
+            }),
             None => self.edits.get(cell).is_some(),
         }
     }
@@ -683,27 +709,30 @@ impl Grid {
         self.source.detail(cell.record, cell.field)
     }
 
-    /// What the source has to say about the value of a valid cell, or about the whole of which the
-    /// cell shows a part.
+    /// What the source has to say about the value of a valid cell.
     #[must_use]
     pub fn remark(&self, cell: CellId) -> Option<Cow<'_, str>> {
-        let cell = self.whole(cell).map_or(cell, |(_, whole)| whole);
+        let whole = self.whole(cell).map_or(cell, |(_, whole)| whole);
         self.source
-            .remark(cell, self.edits.get(cell).map(AsRef::as_ref))
+            .remark(cell, self.edits.get(whole).map(AsRef::as_ref))
     }
 
     /// Return the current text of a valid cell, including any pending edit.
     #[must_use]
     pub fn value(&self, cell: CellId) -> Cow<'_, str> {
-        if let Some(value) = self.edits.get(cell) {
-            return Cow::Borrowed(value);
+        match self.whole(cell) {
+            Some((part, whole)) => part.text(self.stored(whole)),
+            None => self.stored(cell),
         }
-        if let Some((part, whole)) = self.whole(cell)
-            && let Some(value) = self.edits.get(whole)
-        {
-            return Cow::Borrowed((part.read)(value).unwrap_or_default());
+    }
+
+    /// The current value of a valid cell that is no part of another one, with what its column
+    /// does not show.
+    fn stored(&self, cell: CellId) -> Cow<'_, str> {
+        match self.edits.get(cell) {
+            Some(value) => Cow::Borrowed(value),
+            None => self.source.text(cell.record, cell.field),
         }
-        self.source.text(cell.record, cell.field)
     }
 
     /// Run a command and also return why it left out a cell that accepts edits, as a sentence.
@@ -745,14 +774,12 @@ impl Grid {
             last.row = self.rows() - 1;
         }
         let mut command = Command::new();
-        for column in first.column..=last.column {
+        for column in self.parts_last(first.column..last.column + 1) {
             let source = self.cell(Position {
                 row: first.row,
                 column,
             });
-            let range = first.column..=last.column;
-            if !self.editable(source) || self.within(source, |whole| range.contains(&whole.column))
-            {
+            if !self.editable(source) {
                 continue;
             }
             let value: Rc<str> = self.value(source).into();
@@ -1068,7 +1095,7 @@ impl Grid {
             return true;
         }
         let (cell, value) = match self.whole(cell) {
-            Some((part, whole)) => match (part.write)(&self.value(whole), &value) {
+            Some((part, whole)) => match (part.write)(&self.stored(whole), &value) {
                 Ok(value) => (whole, value.into()),
                 Err(reason) => {
                     self.refused = Some(reason);
@@ -1077,7 +1104,7 @@ impl Grid {
             },
             None => (cell, value),
         };
-        if *value != *self.value(cell) {
+        if *value != *self.stored(cell) {
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }

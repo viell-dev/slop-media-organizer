@@ -2,7 +2,10 @@
 
 use std::{borrow::Cow, collections::BTreeMap};
 
-use super::{Custom, Error, Field, Fields, Metadata, Refusal, SEPARATOR, TagKind, native::PAIRS};
+use super::{
+    Custom, DatePart, Error, Field, Fields, Metadata, Refusal, SEPARATOR, TagKind, date,
+    native::PAIRS,
+};
 
 /// A value that only the library has.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -40,31 +43,43 @@ impl Kept {
         same.then_some(&kept.values)
     }
 
-    /// The names of the tags with a value that counts, given what the file has for a field.
+    /// The names of the tags with a value that counts, given what the file has for a field. A date
+    /// that does not show it has the names of the parts that do.
     #[must_use]
     pub fn names<Text: AsRef<str>>(
         &self,
         in_file: impl Fn(Field) -> Vec<Text>,
         custom: &Custom,
     ) -> String {
-        let names = self.fields(in_file).map(|field| custom.name(field));
+        let names = self.fields(&in_file).flat_map(|field| {
+            let in_file = in_file(field);
+            let values = self.values(field, &in_file).unwrap_or_default();
+            let parts = DatePart::ALL.into_iter().filter(|_| field.is_date());
+            let parts = parts.filter(|part| adds(field, Some(*part), values, &in_file));
+            let parts = parts.map(|part| field.part_title(part));
+            if adds(field, None, values, &in_file) {
+                vec![custom.name(field)]
+            } else {
+                parts.collect()
+            }
+        });
         // The index can have values for a custom tag that an earlier build has removed.
         let names: Vec<_> = names.filter(|name| !name.is_empty()).collect();
         names.join(SEPARATOR)
     }
 
-    /// What to know about the values of a field that only the library has, for a file with such a
-    /// tag that has `in_file`.
+    /// What to know about the values of a field, or about one part of its date, if only the library
+    /// has them, for a file with such a tag that has `in_file`.
     #[must_use]
     pub fn remark(
         &self,
-        field: Field,
+        (field, part): (Field, Option<DatePart>),
         in_file: &[impl AsRef<str>],
         tag: TagKind,
         custom: &Custom,
     ) -> Option<String> {
         let values = self.values(field, in_file)?;
-        Some(only_kept(&why_kept(tag, field, values, custom)))
+        adds(field, part, values, in_file).then(|| only_kept(&why_kept(tag, field, values, custom)))
     }
 
     /// Take the changes of a save.
@@ -84,15 +99,58 @@ impl FromIterator<(Field, KeptValue)> for Kept {
     }
 }
 
+/// Whether a column for a field, or for one part of its date, shows something of the values that
+/// the library has, and not the same of those in the file.
+fn adds(
+    field: Field,
+    part: Option<DatePart>,
+    library: &[impl AsRef<str>],
+    in_file: &[impl AsRef<str>],
+) -> bool {
+    let read: fn(&str) -> Option<&str> = match part {
+        Some(part) => part.read(),
+        None if field.is_date() => |date| Some(date::shown(date)),
+        None => |value| Some(value),
+    };
+    let (library, in_file) = (joined(library), joined(in_file));
+    let shown = read(&library).unwrap_or_default();
+    !shown.is_empty() && shown != read(&in_file).unwrap_or_default()
+}
+
+fn joined(values: &[impl AsRef<str>]) -> String {
+    let values: Vec<_> = values.iter().map(AsRef::as_ref).collect();
+    values.join(SEPARATOR)
+}
+
+/// What to know about new values of a field, or about one part of its date, if a file with such a
+/// tag cannot hold them.
+pub fn remark_on_edit(
+    (field, part): (Field, Option<DatePart>),
+    values: &[String],
+    tag: TagKind,
+    custom: &Custom,
+) -> Option<String> {
+    let reason = no_room(tag, field, values, custom)?;
+    let in_file = fitting(tag, field, values, custom);
+    adds(field, part, values, &in_file).then(|| only_kept(&reason))
+}
+
+/// What a file with such a tag gets of values that it cannot hold.
+fn fitting(tag: TagKind, field: Field, values: &[String], custom: &Custom) -> Vec<String> {
+    let fitting = match values {
+        [value] if tag.supports(field, custom) => tag.fitting(field, value, custom),
+        _ => None,
+    };
+    fitting.into_iter().collect()
+}
+
 /// What to know about a value that only the library has, given why.
-#[must_use]
-pub fn only_kept(reason: &str) -> String {
+fn only_kept(reason: &str) -> String {
     format!("Only in the library: {reason}")
 }
 
 /// Why a tag cannot hold values that are no mistakes, or `None` if it can.
-#[must_use]
-pub fn no_room(
+fn no_room(
     tag: TagKind,
     field: Field,
     values: &[impl AsRef<str>],
@@ -114,8 +172,7 @@ pub fn no_room(
 }
 
 /// Why only the library has values that it keeps for a file with such a tag.
-#[must_use]
-pub fn why_kept(
+fn why_kept(
     tag: TagKind,
     field: Field,
     values: &[impl AsRef<str>],
@@ -189,11 +246,8 @@ impl Split {
     /// Keep values in the library, and leave what fits of them in the file.
     fn keep(&mut self, data: &Metadata, field: Field, values: Vec<String>) {
         let (tag, custom) = (data.tag, &data.custom);
-        let mut in_file = Vec::new();
+        let in_file = fitting(tag, field, &values, custom);
         if tag.supports(field, custom) {
-            if let [value] = &values[..] {
-                in_file.extend(tag.fitting(field, value, custom));
-            }
             self.file.insert(field, in_file.clone());
         }
         let value = KeptValue { values, in_file };
