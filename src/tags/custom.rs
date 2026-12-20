@@ -9,7 +9,7 @@ use std::{
 
 use super::{
     Field, Format, Id3Version, Location, Use,
-    keys::{built_in, pair, same_key},
+    keys::{binary, built_in, pair, same_key},
     text,
 };
 use crate::order;
@@ -53,8 +53,7 @@ impl Location {
                     );
                 }
                 let key = typed.to_ascii_uppercase();
-                let pictures = [text::PICTURE, "COVERART", "COVERARTMIME"];
-                if text && pictures.contains(&key.as_str()) {
+                if text && binary(self, &key) {
                     return Err("This field holds a picture. It can only be ignored or removed.");
                 }
                 // The app reads the old field as the usual one, and a save writes its picture
@@ -76,6 +75,9 @@ impl Location {
                     .any(|reserved| reserved.eq_ignore_ascii_case(typed))
                 {
                     return Err("APE tags reserve this key.");
+                }
+                if text && binary(self, typed) {
+                    return Err("This field holds a picture. It can only be ignored or removed.");
                 }
                 Ok(typed.to_owned())
             }
@@ -167,7 +169,11 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
     if frame.len() != 4 || !frame.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Use TXXX: and a description, or the ID of a frame, such as TRSO.");
     }
-    if text && (!frame.starts_with(['T', 'W']) || SPECIAL_FRAMES.contains(&frame.as_str())) {
+    if text
+        && (binary(Location::Id3, &frame)
+            || matches!(frame.as_str(), "COMM" | "USLT")
+            || SPECIAL_FRAMES.contains(&frame.as_str()))
+    {
         return Err(
             "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: \
              and a description for text.",
@@ -205,25 +211,34 @@ impl NativeKey {
         Self { usage, ..self }
     }
 
-    /// Whether a save can store text here. Binary items have no text even when the file lacks
-    /// them. Some MP4 atoms give a number but need a specific binary layout to write one.
+    /// Whether this item is managed as a unit without a text value.
+    #[must_use]
+    pub fn is_binary(&self) -> bool {
+        binary(self.location, &self.name)
+    }
+
+    /// Some MP4 atoms give a number but need a specific binary layout to write one.
     #[must_use]
     pub fn accepts_text(&self) -> bool {
-        let name = self.name.as_str();
-        match self.location {
-            Location::Id3 => !matches!(
-                name,
-                "APIC" | "PRIV" | "PCNT" | "MCDI" | "UFID" | "POPM" | "SYLT" | "RVAD" | "RVA2"
-            ),
-            Location::Vorbis => name != text::PICTURE,
-            Location::Ape => !lofty::picture::APE_PICTURE_TYPES
-                .iter()
-                .any(|key| key.eq_ignore_ascii_case(name)),
-            Location::Mp4 => !matches!(
-                name,
-                "covr" | "pgap" | "cnID" | "atID" | "plID" | "cmID" | "geID" | "sfID"
-            ),
-            _ => true,
+        !self.is_binary()
+            && !(self.location == Location::Mp4
+                && matches!(
+                    self.name.as_str(),
+                    "cnID" | "atID" | "cmID" | "geID" | "sfID"
+                ))
+    }
+
+    /// The choices that are valid for this field of this tag. A custom tag can have an
+    /// arbitrary frame or atom for removal, even if the app has no reader for it.
+    #[must_use]
+    pub fn uses(&self, field: Field) -> &'static [Use] {
+        let allowed = |usage| Custom::normalized(field, &self.clone().with(usage)).is_ok();
+        if self.accepts_text() && allowed(Use::Write) {
+            &Use::ALL
+        } else if allowed(Use::Read) {
+            &[Use::Read, Use::Take, Use::Remove, Use::Ignore]
+        } else {
+            &[Use::Remove, Use::Ignore]
         }
     }
 
@@ -393,6 +408,18 @@ impl Definitions {
                 Some(tag.map_or(&[], |tag| &tag.keys))
             }
             _ => self.chosen.get(&field).map(Vec::as_slice),
+        }
+    }
+
+    fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
+        if let Field::Custom(id) = field {
+            if let Some(tag) = self.tags.iter_mut().find(|tag| tag.id == id) {
+                tag.keys = keys.unwrap_or_default();
+            }
+        } else if let Some(keys) = keys {
+            self.chosen.insert(field, keys);
+        } else {
+            self.chosen.remove(&field);
         }
     }
 
@@ -602,15 +629,28 @@ impl Custom {
     /// built-in ones, so no file stores it then. Those that are only read go behind the others.
     pub fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
         let keys = keys.map(in_order);
-        self.change(|definitions| {
-            if let Field::Custom(id) = field {
-                if let Some(tag) = definitions.tags.iter_mut().find(|tag| tag.id == id) {
-                    tag.keys = keys.unwrap_or_default();
+        self.change(|definitions| definitions.choose(field, keys));
+    }
+
+    /// Set all fields of the selected tags to the same use. Leave the definitions alone
+    /// if any field cannot take it. Rebuild ownership only after all choices are in place.
+    pub fn choose_for_all(&mut self, fields: &[Field], usage: Use) {
+        let mut changes = Vec::new();
+        for &field in fields {
+            let mut keys: Vec<_> = self.keys(field).cloned().collect();
+            if keys.iter().any(|key| !key.uses(field).contains(&usage)) {
+                return;
+            }
+            if keys.iter().any(|key| key.usage != usage) {
+                for key in &mut keys {
+                    key.usage = usage;
                 }
-            } else if let Some(keys) = keys {
-                definitions.chosen.insert(field, keys);
-            } else {
-                definitions.chosen.remove(&field);
+                changes.push((field, keys));
+            }
+        }
+        self.change(|definitions| {
+            for (field, keys) in changes {
+                definitions.choose(field, Some(keys));
             }
         });
     }
@@ -708,10 +748,17 @@ impl Custom {
             Some(own) => own.name.clone(),
             None => location.normalize(typed, key.usage)?,
         };
-        Ok(NativeKey {
+        let checked = NativeKey {
             name,
             ..key.clone()
-        })
+        };
+        if checked.usage.reads() && checked.is_binary() {
+            return Err("This field can only be ignored or removed.".to_owned());
+        }
+        if checked.usage.writes() && !checked.accepts_text() {
+            return Err("This field cannot store text.".to_owned());
+        }
+        Ok(checked)
     }
 
     /// Check a key that is to be added to a field. One that holds no text, such as a picture, can

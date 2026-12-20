@@ -66,6 +66,7 @@ fn select(list: &gtk::ListBox, name: &str) -> gtk::ListBoxRow {
     let mut rows = rows(list).into_iter();
     let index = rows.position(|row| row.split(" | ").next() == Some(name));
     let row = list.row_at_index(i32::try_from(index.unwrap()).unwrap());
+    list.unselect_all();
     list.select_row(row.as_ref());
     row.unwrap()
 }
@@ -111,7 +112,7 @@ impl Tags {
         let dialog = TagDialog::opened("Add Custom Tag");
         dialog.name.as_ref().unwrap().set_text(name);
         dialog.save();
-        let selected = self.list.selected_row().unwrap();
+        let selected = self.list.selected_rows().remove(0);
         let selected = usize::try_from(selected.index()).unwrap();
         assert_eq!(self.rows()[selected], format!("{name} | Custom tag"));
     }
@@ -140,6 +141,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for(|| settled(&library, 2, 0));
 
+    bulk_fields(&library);
     choose_fields(&library);
     custom_tags(&library);
     reset(&library);
@@ -156,6 +158,46 @@ pub(super) fn round_trip(app: &gtk::Application) {
             .iter()
             .all(|field| stored.chosen(*field).is_none())
     );
+}
+
+fn bulk_fields(library: &Library) {
+    let tags = Tags::open(library);
+    // The list's Ctrl+A action covers every tag, including those without a column.
+    tags.list.emit_by_name::<()>("select-all", &[]);
+    assert_eq!(tags.list.selected_rows().len(), Field::ALL.len());
+    let first = tags.select("ReplayGain track gain");
+    let picture = tags.select("Pictures");
+    tags.list.select_row(Some(&first));
+    assert_eq!(tags.list.selected_rows().len(), 2);
+    assert!(!tags.dialog.button("_Edit Tag…").is_sensitive());
+    assert!(!tags.dialog.button("Re_move Custom Tag").is_sensitive());
+    let menu = tags
+        .dialog
+        .page::<gtk::MenuButton>()
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some("Set All _Fields"))
+        .unwrap();
+    menu.popup();
+    let popover = menu.popover().unwrap();
+    wait_for(|| popover.is_mapped());
+    let choice = |name| {
+        widgets::<gtk::Button>(&popover)
+            .into_iter()
+            .find(|button| button.label().as_deref() == Some(name))
+            .unwrap()
+    };
+    assert!(!choice("Read and write").is_sensitive());
+    assert!(choice("Remove").activate());
+    wait_for(|| tags.changed().len() == 2);
+    assert!(picture.is_selected() && first.is_selected());
+    for name in ["Pictures", "ReplayGain track gain"] {
+        let dialog = tags.edit(name, "Edit Tag");
+        assert!(dialog.uses().iter().all(|usage| *usage == Use::Remove));
+        dialog.escape();
+    }
+    tags.dialog.button("_Reset Page").emit_clicked();
+    assert!(tags.changed().is_empty());
+    tags.dialog.finish();
 }
 
 fn numbers(library: &Library) -> [String; 2] {
@@ -264,7 +306,7 @@ fn pictures(tags: &Tags) {
         dialog.rows()[0],
         "Vorbis comment | METADATA_BLOCK_PICTURE | (data)"
     );
-    assert_eq!(dialog.uses()[0], Use::Read);
+    assert_eq!(dialog.uses()[0], Use::Ignore);
     dialog.set_use(0, Use::Remove);
     assert_eq!(dialog.uses()[0], Use::Remove);
     dialog.escape();

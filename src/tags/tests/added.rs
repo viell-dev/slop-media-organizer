@@ -71,7 +71,7 @@ fn the_documentation_has_the_keys_of_every_field() {
     let mut own = rows(own);
     let mut other = rows(other);
     other.extend(rows(
-        text.split_once("## Fields that start as read only")
+        text.split_once("## Fields for gain, pictures, identifiers, ratings and lyrics")
             .unwrap()
             .1,
     ));

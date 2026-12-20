@@ -692,6 +692,8 @@ fn lyrics_go_with_the_old_tag() -> Result<()> {
         );
         let planned = plan(&data, &edit(Title, "New"), None)?;
         assert_eq!(planned.lost, expected, "{lyrics}");
+        let inside = plan(&data, &edit(Title, "New"), Some(&Kept::default()))?;
+        assert_eq!(inside.lost, expected, "{lyrics}");
         let after = Change::new(&data, planned).save(&path)?;
         assert!(after.tags.get(Location::Lyrics3).is_none());
         assert!(after.tags.get(Location::Id3v1).is_none());
@@ -1048,12 +1050,13 @@ fn read_and_remove_moves_a_value_or_leaves_it_in_place() -> Result<()> {
             assert_eq!(data.fields, edit(Title, "Only"));
             let outside = plan(&data, &Fields::new(), None)?;
             let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
-            assert!(inside.stays.is_empty() && inside.lost.is_empty() && outside.lost.is_empty());
+            assert!(inside.stays.is_empty() && outside.lost.is_empty());
             if destination == Use::Write {
                 assert!(outside.stays.is_empty() && inside.library.is_empty());
                 assert_eq!(inside, outside);
             } else {
                 assert_eq!(outside.stays, [found(TagKind::Id3v1, "Title", "Only")]);
+                assert_eq!(inside.lost, outside.stays);
                 assert!(!outside.writes());
                 assert_eq!(
                     inside.library[&Title],
@@ -1487,7 +1490,7 @@ fn a_value_that_another_version_shortens_is_lost() -> Result<()> {
         with_use(&mut custom, Date, Location::Id3, usage);
         let data = tags::read(&path, &custom)?;
         let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
-        assert_eq!(inside.lost, []);
+        assert_eq!(inside.lost.is_empty(), usage == Use::Write);
         assert_eq!(inside.library[&Date].as_ref().unwrap().values, ["2004-06"]);
         let outside = plan(&data, &Fields::new(), None)?;
         assert_eq!(outside.lost, [found(TagKind::Id3v24, "Date", "2004-06")]);
@@ -1513,6 +1516,59 @@ fn a_tag_with_a_read_only_frame_is_not_removed() -> Result<()> {
         let refused = change(&data, &Fields::new())?.save(&path);
         assert!(matches!(refused, Err(Error::ReadOnly(TagKind::Id3v24))));
         assert!(fs::read(&path)? == before);
+    }
+    Ok(())
+}
+
+/// Only the library can keep these values once a save removes their metadata.
+#[test]
+fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Title")])?;
+    add_ape(
+        &path,
+        &[
+            ("Title", "Title"),
+            ("REPLAYGAIN_TRACK_GAIN", "-6 dB"),
+            ("Lyrics", "Line"),
+        ],
+    )?;
+    let data = mp3(&path, &[(Location::Ape, Use::Take)])?;
+    let outside = plan(&data, &Fields::new(), None)?;
+    assert!(!outside.writes());
+    assert_eq!(outside.stays.len(), 2);
+    let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
+    assert_eq!(inside.lost.len(), 3); // Also the picture in the APE tag.
+    for field in [Field::ReplayGainTrackGain, Field::Lyrics] {
+        assert!(inside.library[&field].is_some());
+        assert!(inside.lost.iter().any(|entry| entry.name == field.title()));
+    }
+    let saved = Change::new(&data, inside).save(&path)?;
+    assert!(saved.tags.get(Location::Ape).is_none());
+    Ok(())
+}
+
+#[test]
+fn removed_foreign_frames_are_listed_in_the_library() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let frames = [
+        frame(*b"TIT2", 0, b"\x03Old"),
+        frame(*b"TXXX", 0, b"\x03MusicBrainz Album Id\0abc"),
+        frame(*b"USLT", 0, b"\x03eng\0Line"),
+    ];
+    fs::write(
+        &path,
+        [tag(4, 0, &frames.concat()), fs::read(&path)?].concat(),
+    )?;
+    let mut custom = settings(|rules| rules.choose_foreign(Use::Take));
+    custom.choose(Title, Some(vec![NativeKey::new(Location::Id3, "TIT2")]));
+    let data = tags::read(&path, &custom)?;
+    let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
+    for field in [Field::MbReleaseId, Field::Lyrics, Title] {
+        assert!(
+            inside.lost.iter().any(|entry| entry.name == field.title()),
+            "{field:?}"
+        );
     }
     Ok(())
 }

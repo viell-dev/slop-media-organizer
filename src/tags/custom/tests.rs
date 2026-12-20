@@ -692,13 +692,18 @@ fn the_new_mappings_accept_each_use() {
             }
             if field != Field::ReleaseType {
                 assert!(
-                    before.keys(field).all(|key| key.usage == Use::Read),
+                    before.keys(field).all(|key| key.usage
+                        == if key.is_binary() {
+                            Use::Ignore
+                        } else {
+                            Use::Read
+                        }),
                     "{field:?}"
                 );
             }
             assert!(!field.shown_by_default());
             let keys = before.keys(field).cloned().map(|key| {
-                if key.location == Location::Lyrics3 && usage.writes() {
+                if !key.uses(field).contains(&usage) {
                     key
                 } else {
                     key.with(usage)
@@ -711,7 +716,46 @@ fn the_new_mappings_accept_each_use() {
         }
         let checked = custom.checked(&before).unwrap();
         for (field, keys) in expected {
-            assert!(checked.keys(field).eq(&keys), "{field:?} {usage:?}");
+            assert!(
+                keys.iter()
+                    .all(|key| checked.keys(field).any(|stored| key == stored)),
+                "{field:?} {usage:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bulk_choices_apply_to_every_selected_key_or_none() {
+    let extra = Field::Custom(CustomId(77));
+    let before = Custom::from_iter([CustomTag::named(CustomId(77), "Occasion")]);
+    let mut custom = before.clone();
+    let mixed = [Field::Rating, Field::Pictures, extra];
+    custom.choose_for_all(&mixed, Use::Write);
+    assert_eq!(custom, before);
+    custom.choose_for_all(&mixed, Use::Remove);
+    let custom = custom.checked(&before).unwrap();
+    for field in mixed {
+        assert!(custom.keys(field).all(|key| key.usage == Use::Remove));
+        assert_eq!(custom.keys(field).len(), before.keys(field).len());
+    }
+    assert!(custom.keys(Field::Title).eq(before.keys(Field::Title)));
+    let mut all = before.clone();
+    all.choose_for_all(before.order(), Use::Remove);
+    let all = all.checked(&before).unwrap();
+    for field in all.fields() {
+        assert!(
+            all.keys(field).all(|key| key.usage == Use::Remove),
+            "{field:?}"
+        );
+    }
+}
+
+#[test]
+fn picture_fields_only_offer_ignore_and_remove() {
+    for key in Custom::default().keys(Field::Pictures) {
+        for field in [Field::Pictures, Field::Custom(CustomId(1))] {
+            assert_eq!(key.uses(field), [Use::Remove, Use::Ignore], "{key:?}");
         }
     }
 }

@@ -203,7 +203,7 @@ pub(super) fn first<'a, 'b>(
     let mut only_read = None;
     for slot in file.custom.slots(field) {
         let usage = file.usage(&slot.key);
-        if !usage.reads() || usage == Use::Read && only_read.is_some() {
+        if !usage.reads() || usage == Use::Read && only_read.is_some() || slot.key.is_binary() {
             continue;
         }
         let mut values = stored(slot);

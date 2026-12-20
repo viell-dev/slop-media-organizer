@@ -91,23 +91,12 @@ fn part_key(date: Field, part: DatePart) -> String {
 
 /// The columns every file list has, indexed by field ID. The parts of a date follow it. The
 /// columns of custom tags come after all of these, as [`Columns`] describes.
-pub const COLUMNS: [Column; 130] = {
-    let mut columns = [Column::FileName; 130];
-    let mut next = 1;
-    let mut index = 0;
-    while index < Field::ALL.len() {
-        let field = Field::ALL[index];
-        index += 1;
-        if !field.has_column() {
-            continue;
-        }
-        columns[next] = Column::Tag(field);
-        next += 1;
-        let mut part = 0;
-        while field.is_date() && part < DatePart::ALL.len() {
-            columns[next] = Column::DatePart(field, DatePart::ALL[part]);
-            next += 1;
-            part += 1;
+pub static COLUMNS: std::sync::LazyLock<Vec<Column>> = std::sync::LazyLock::new(|| {
+    let mut columns = vec![Column::FileName];
+    for field in Field::ALL.into_iter().filter(|field| field.has_column()) {
+        columns.push(Column::Tag(field));
+        if field.is_date() {
+            columns.extend(DatePart::ALL.map(|part| Column::DatePart(field, part)));
         }
     }
     let rest = [
@@ -120,14 +109,9 @@ pub const COLUMNS: [Column; 130] = {
         Column::Folder,
         Column::Kept,
     ];
-    let mut offset = 0;
-    while offset < rest.len() {
-        columns[next + offset] = rest[offset];
-        offset += 1;
-    }
-    assert!(next + offset == columns.len());
+    columns.extend(rest);
     columns
-};
+});
 
 pub(super) fn field_id(column: Column) -> FieldId {
     FieldId(

@@ -681,6 +681,13 @@ impl Planner<'_> {
             let name = self.file.custom.name(field);
             plan.stays.retain(|found| found.name != name);
             let values = &values.wanted[&field];
+            if plan
+                .lost
+                .iter()
+                .any(|entry| entry.tag == kind && entry.name == name)
+            {
+                continue;
+            }
             plan.lost.push(Found {
                 tag: kind,
                 name: name.to_owned(),
@@ -779,7 +786,10 @@ impl Planner<'_> {
             let stays = after.get(work.location);
             let stays = stays.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
             texts.retain(|text| !text.is_empty());
-            let owners: Vec<_> = self.file.owners(kind, key).collect();
+            let owners: Vec<_> = self
+                .file
+                .owners(kind, if texts.contains(&DATA) { &now } else { key })
+                .collect();
             if !removed && !work.edited(&now) {
                 // A conversion to another version can still shorten a date that no edit replaces,
                 // such as one in a field that its tag ignores. A tag with a value keeps it in
@@ -811,13 +821,19 @@ impl Planner<'_> {
                 let text = field.companion_of().unwrap_or(field);
                 let related = [Some(text), text.split(), Some(field)];
                 let mut related = related.into_iter().flatten();
-                let wanted = values.wanted.get(&field);
-                let kept = !field.is_names() && wanted.is_some_and(|values| !values.is_empty());
-                if kept || related.any(|field| values.asked(field)) {
+                if related.any(|field| values.asked(field)) {
                     continue;
                 }
-                if !self.values(field).is_empty() {
-                    continue;
+                // A library value is not a copy in the file. A fallback with a different
+                // value does not replace the one taken out either.
+                let remaining = self.values(field);
+                if !remaining.is_empty() {
+                    let wanted = values.wanted.get(&field).filter(|texts| !texts.is_empty());
+                    if !stays.is_empty()
+                        || wanted.is_none_or(|wanted| same_text(&remaining, wanted))
+                    {
+                        continue;
+                    }
                 }
                 let name = self.file.custom.name(field);
                 match pair(field) {

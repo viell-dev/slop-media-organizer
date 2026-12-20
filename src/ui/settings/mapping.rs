@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     library::Error,
-    tags::{Custom, CustomId, Field},
+    tags::{Custom, CustomId, Field, Use},
 };
 
 use super::{
@@ -31,10 +31,12 @@ impl Settings {
 pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let text = note(
-        "Edit Tag chooses the fields that files store a tag in, and which of them comes first.",
+        "Select a range with Shift or individual tags with Ctrl. Set All Fields applies one \
+         choice to every field of the selected tags. Edit Tag changes individual fields.",
     );
     content.append(&text);
     let list = list(draft, about, &text);
+    list.set_selection_mode(gtk::SelectionMode::Multiple);
     content.append(&scrolled(&list));
     content.append(&buttons(draft, tags, &list));
     content.append(&note(
@@ -82,15 +84,20 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
         "Remove the selected custom tag. Files keep their values unless unmapped fields are \
          removed",
     );
-    list.connect_row_selected(glib::clone!(
+    let bulk = bulk_menu(draft, list);
+    row.append(&bulk);
+    list.connect_selected_rows_changed(glib::clone!(
         #[weak]
         draft,
         #[weak]
         edit,
         #[weak]
         remove,
-        move |_, row| {
-            let tag = row.and_then(|row| tag_of(&draft, row));
+        #[weak]
+        bulk,
+        move |list| {
+            let tag = single(list).and_then(|row| tag_of(&draft, &row));
+            bulk.set_sensitive(!list.selected_rows().is_empty());
             edit.set_sensitive(tag.is_some());
             remove.set_sensitive(matches!(tag, Some(Field::Custom(_))));
         }
@@ -116,8 +123,10 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
     list.connect_row_activated(glib::clone!(
         #[weak]
         draft,
-        move |_, row| {
-            if let Some(tag) = tag_of(&draft, row) {
+        move |list, row| {
+            if single(list).as_ref() == Some(row)
+                && let Some(tag) = tag_of(&draft, row)
+            {
                 opens(tag);
             }
         }
@@ -128,7 +137,7 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
         #[weak]
         list,
         move |_| {
-            if let Some(tag) = list.selected_row().and_then(|row| tag_of(&draft, &row)) {
+            if let Some(tag) = single(&list).and_then(|row| tag_of(&draft, &row)) {
                 open(tag);
             }
         }
@@ -147,9 +156,94 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
     row
 }
 
+fn single(list: &gtk::ListBox) -> Option<gtk::ListBoxRow> {
+    match list.selected_rows().as_slice() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
+}
+
+/// Offer only choices shared by every field. In particular a selection with pictures can
+/// always be removed or ignored, but cannot be made writable as text.
+fn bulk_menu(draft: &Rc<Draft>, list: &gtk::ListBox) -> gtk::MenuButton {
+    let menu = gtk::MenuButton::builder()
+        .label("Set All _Fields")
+        .use_underline(true)
+        .build();
+    let popover = gtk::Popover::new();
+    menu.set_popover(Some(&popover));
+    popover.connect_show(glib::clone!(
+        #[weak]
+        draft,
+        #[weak]
+        list,
+        move |popover| {
+            let selected = list.selected_rows();
+            let tags: Vec<_> = selected
+                .iter()
+                .filter_map(|row| tag_of(&draft, row))
+                .collect();
+            let custom = draft.read(|settings| settings.tags.clone());
+            let keys = tags
+                .iter()
+                .flat_map(|&tag| custom.keys(tag).map(move |key| key.uses(tag)));
+            let choices: Vec<_> = keys.collect();
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 3);
+            content.append(&note(&format!("Selected tags: {}", tags.len())));
+            for usage in Use::ALL {
+                let button = gtk::Button::with_label(usage.title());
+                button.add_css_class("flat");
+                let enabled =
+                    !choices.is_empty() && choices.iter().all(|uses| uses.contains(&usage));
+                button.set_sensitive(enabled);
+                if !enabled {
+                    button.set_tooltip_text(Some(
+                        "This choice is not available for every selected field.",
+                    ));
+                }
+                button.connect_clicked(glib::clone!(
+                    #[weak]
+                    draft,
+                    #[weak]
+                    list,
+                    #[weak]
+                    popover,
+                    #[strong]
+                    tags,
+                    move |_| {
+                        popover.popdown();
+                        apply_use(&draft, &list, &tags, usage);
+                    }
+                ));
+                content.append(&button);
+            }
+            popover.set_child(Some(&content));
+        }
+    ));
+    menu
+}
+
+/// Change the draft once for the selection. Keep the rows selected so the user can change
+/// the choice again before applying the settings.
+fn apply_use(draft: &Draft, list: &gtk::ListBox, tags: &[Field], usage: Use) {
+    draft.change(|settings| settings.tags.choose_for_all(tags, usage));
+    draft.read(|settings| {
+        let custom = &settings.tags;
+        for row in list.selected_rows() {
+            if let Ok(index) = usize::try_from(row.index()) {
+                let tag = custom.order()[index];
+                row.set_child(Some(&super::tags::row(
+                    custom.name(tag),
+                    about(custom, tag),
+                )));
+            }
+        }
+    });
+}
+
 /// Remove the custom tag of the selected row. Ask before if values are lost with it.
 fn remove_selected(draft: &Rc<Draft>, tags: &CustomTags, list: &gtk::ListBox) {
-    let Some(row) = list.selected_row() else {
+    let Some(row) = single(list) else {
         return;
     };
     let Some(tag @ Field::Custom(id)) = tag_of(draft, &row) else {

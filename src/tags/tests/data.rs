@@ -634,6 +634,10 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
             });
             custom.choose(field, Some(keys.collect()));
         }
+        if usage.reads() {
+            assert!(custom.checked(&Custom::default()).is_err());
+            continue;
+        }
         let custom = custom.checked(&Custom::default()).unwrap();
         let plan = save_edits(&path, &custom, &edit(Title, "New"))?;
         let left = keys(&path, Location::Id3)?;
@@ -644,9 +648,6 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
                 "{name} {usage:?}"
             );
         }
-        if usage == Use::Take {
-            assert_eq!(plan.stays.len(), binary.len());
-        }
         if usage == Use::Remove {
             assert_eq!(plan.lost.len(), binary.len());
         }
@@ -656,7 +657,11 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
     seed_frames(&path, 4, &[frame(*b"TXXX", 0, b"\x03RATING\0Five")])?;
     let mut custom = Custom::default();
     let mut rating: Vec<_> = custom.keys(Field::Rating).cloned().collect();
-    rating[0].usage = Use::Write;
+    rating
+        .iter_mut()
+        .find(|key| key.name == "POPM")
+        .unwrap()
+        .usage = Use::Write;
     custom.choose(Field::Rating, Some(rating));
     assert!(!plan_of(&path, &custom)?.writes());
     Ok(())
@@ -811,5 +816,96 @@ fn release_type_alias_is_only_copied_on_request() -> Result<()> {
     let data = read(&path)?;
     assert_eq!(vorbis(&data).get("RELEASE_TYPE"), ["EP"]);
     assert_eq!(vorbis(&data).get("RELEASETYPE"), ["EP"]);
+    Ok(())
+}
+
+#[test]
+fn picture_mime_type_is_never_a_library_value() -> Result<()> {
+    let (_dir, path) = fixture("ogg")?;
+    fields::seed_comments(&path, &[("COVERARTMIME", "image/jpeg")])?;
+    let before = read(&path)?;
+    assert!(!before.fields.contains_key(&Field::Pictures));
+    assert!(before.in_file().has_item(Field::Pictures));
+    let mut custom = Custom::default();
+    let mime = NativeKey::new(Location::Vorbis, "COVERARTMIME").with(Use::Remove);
+    custom.choose(Field::Pictures, Some(vec![mime]));
+    let checked = custom.checked(&Custom::default()).unwrap();
+    let data = tags::read(&path, &checked)?;
+    let inside = plan(&data, &Fields::new(), Some(&tags::Kept::default()))?;
+    assert!(!inside.library.contains_key(&Field::Pictures));
+    let saved = Change::new(&data, inside).save(&path)?;
+    assert!(!vorbis(&saved).contains("COVERARTMIME"));
+    Ok(())
+}
+
+#[test]
+fn older_picture_frames_are_listed_by_tag() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let custom = settings(|rules| rules.choose(Format::Mp3, Location::Id3, Use::Remove));
+    let mut before = tags::read(&path, &custom)?;
+    // An index can have the original ID, even when the file reader has upgraded it.
+    before.tags = [(TagKind::Id3v22, [("PIC", DATA)].into_iter().collect())]
+        .into_iter()
+        .collect();
+    let planned = plan(&before, &Fields::new(), Some(&tags::Kept::default()))?;
+    assert_eq!(planned.lost, [data(TagKind::Id3v22, "Pictures")]);
+    Ok(())
+}
+
+#[test]
+fn cleanup_distinguishes_common_spellings_from_unlisted_descriptions() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let fields = [
+        ("FMPS_Rating", Field::Rating),
+        ("FMPS_Playcount", Field::PlayCount),
+        ("Acoustid Id", Field::AcoustId),
+        ("Acoustid Fingerprint", Field::AcoustFingerprint),
+        ("ReplayGain_Track_Gain", Field::ReplayGainTrackGain),
+        ("LYRICS", Field::Lyrics),
+        ("UNSYNCEDLYRICS", Field::Lyrics),
+    ];
+    let mut frames = vec![
+        frame(*b"USLT", 0, b"\x03engTranslation\0More"),
+        frame(*b"TXXX", 0, b"\x03REPLAYGAIN_ALGORITHM\0Other"),
+    ];
+    for (name, _) in fields {
+        frames.push(frame(*b"TXXX", 0, format!("\x03{name}\0Value").as_bytes()));
+    }
+    seed_frames(&path, 4, &frames)?;
+    let custom = settings(|rules| rules.remove_unmapped = true);
+    let loss = save(&path, &custom)?.lost;
+    let names: Vec<_> = loss.iter().map(|item| item.name.as_str()).collect();
+    assert_eq!(names, ["TXXX:REPLAYGAIN_ALGORITHM", "USLT:Translation"]);
+    let after = read(&path)?;
+    for (name, field) in fields {
+        assert_eq!(after.fields[&field], ["Value"]);
+        assert!(items(&after, Location::Id3).contains(&format!("TXXX:{name}")));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_different_fallback_does_not_replace_the_removed_value() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    fields::seed_comments(&path, &[("RATING", "80"), ("FMPS_RATING", "0.8")])?;
+    let mut custom = Custom::default();
+    let keys = custom
+        .keys(Field::Rating)
+        .cloned()
+        .map(|key| {
+            if key.name == "RATING" {
+                key.with(Use::Take)
+            } else {
+                key
+            }
+        })
+        .collect();
+    custom.choose(Field::Rating, Some(keys));
+    let before = tags::read(&path, &custom)?;
+    let inside = plan(&before, &Fields::new(), Some(&tags::Kept::default()))?;
+    assert_eq!(inside.lost.len(), 1);
+    assert_eq!(inside.lost[0].values, ["80"]);
+    let after = Change::new(&before, inside).save(&path)?;
+    assert_eq!(after.fields[&Field::Rating], ["0.8"]);
     Ok(())
 }
