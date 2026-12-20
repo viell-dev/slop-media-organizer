@@ -169,6 +169,11 @@ impl<'a> Edit<'a> {
         edited.map_or_else(|| values(self.before, field), Vec::as_slice)
     }
 
+    /// Whether a field has other values afterwards.
+    fn changes(self, field: Field) -> bool {
+        self.after(field) != values(self.before, field)
+    }
+
     /// The names in the split that a tag has afterwards, if it has one.
     fn names(self, tag: Field) -> Option<Vec<&'a str>> {
         names_in(self.after(tag), self.after(tag.split()?))
@@ -203,12 +208,14 @@ pub(super) fn follow(edits: &mut Fields, before: &Fields) {
     }
 }
 
-/// What a file tells other programs about the names in its texts, as further edits. It only does that
-/// for a text that the user has edited or that changes in the file, also by its split.
+/// What a file tells other programs about the names in its texts, as further edits.
 ///
 /// The names are those of the text that the file has afterwards, which can be another one than the
-/// library keeps. Names that another program has stored stay as long as they are in the text. They go
-/// with a split that has the same ones.
+/// library keeps. They replace all others if that text is new, or if the user has split it. If the
+/// file only gets a split that the library had, they replace those of its former split alone.
+///
+/// Without a split, names stay as long as they are in the text. They go with a split that has the
+/// same ones.
 pub(super) fn names_after(
     asked: &Fields,
     library: Edit<'_>,
@@ -220,16 +227,16 @@ pub(super) fn names_after(
         edits: file,
         before: &data.fields,
     };
-    let edited =
-        |edits: &Fields, tag, split| edits.contains_key(&tag) || edits.contains_key(&split);
     let names = SPLITTABLE.into_iter().filter_map(|tag| {
         let (split, field) = (tag.split()?, tag.names()?);
-        if !edited(asked, tag, split) && !edited(file, tag, split) {
-            return None;
-        }
         // The library can have the split of a text that is in the file.
         let same = library.after(tag) == in_file.after(tag);
         let edit = if same { library } else { in_file };
+        let replaced = in_file.changes(tag);
+        let edited = same && (asked.contains_key(&tag) || asked.contains_key(&split));
+        if !replaced && !edited && !in_file.changes(split) {
+            return None;
+        }
         let stored = data.fields.get(&field).map_or(&[][..], Vec::as_slice);
         let located = match in_file.after(tag) {
             [text] => locate(text, stored),
@@ -237,23 +244,20 @@ pub(super) fn names_after(
         };
         let located = located.as_deref().and_then(Split::new);
         let located: Option<Vec<_>> = located.map(|split| split.names().collect());
+        let of_split = [edit, in_file].iter().any(|edit| {
+            edit.names_before(tag)
+                .is_some_and(|names| stored.iter().eq(&names) || located.as_ref() == Some(&names))
+        });
         // Those that the app only reads are for one program alone.
         let writable = can_clear(kind, items, field, custom);
         let values = match edit.names(tag) {
             Some(names) if writable && located.as_ref() == Some(&names) => return None,
+            Some(_) if !replaced && !edited && !of_split && !stored.is_empty() => return None,
             Some(names) if kind.has_place(items, field, custom) && kind.multiple(field, custom) => {
                 owned(&names)
             }
-            Some(_) => Vec::new(),
-            None => {
-                let of_split = edit.names_before(tag).is_some_and(|names| {
-                    stored.iter().eq(&names) || located.as_ref() == Some(&names)
-                });
-                if !of_split && (located.is_some() || !file.contains_key(&tag)) {
-                    return None;
-                }
-                Vec::new()
-            }
+            None if !of_split && (located.is_some() || !replaced) => return None,
+            _ => Vec::new(),
         };
         (!values.is_empty() || writable).then_some((field, values))
     });

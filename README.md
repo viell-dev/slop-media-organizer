@@ -577,7 +577,9 @@ dialog:
   what belongs between them. The tag then becomes one text.
 - For a sort order, a gray column shows the artists to compare. The library only uses a sort
   order that has as many names as the tag it belongs to.
-- **Remove Split** keeps the text, but as one artist.
+- **Remove Split** keeps the text, but as one artist. If you have changed the text since the last
+  save, though, a semicolon followed by a space still separates two artists, as [anywhere in the
+  editor](#saving-edits).
 
 **Split Multiple Artists** in the **Edit** menu splits all selected cells by the best guess for
 each, without a dialog. It goes by the settings, and skips cells that are split already or have
