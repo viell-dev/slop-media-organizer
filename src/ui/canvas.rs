@@ -77,8 +77,8 @@ impl Canvas {
         self.imp().flush_column_settings();
     }
 
-    /// Commit pending text in the tag form or cell editor, and close the cell editor. Returns
-    /// `false` if it was refused. The status line has the reason then.
+    /// Commit the text of an open cell editor and close it. Returns `false` if it was refused. The
+    /// status line has the reason then.
     pub(super) fn commit_edit(&self) -> bool {
         self.imp().finish_edit(true)
     }
@@ -165,7 +165,7 @@ impl Canvas {
         f(&self.imp().grid().borrow())
     }
 
-    /// Mutate the grid and invalidate the form summary. Nested calls panic.
+    /// Mutate the grid and announce the change. Nested calls panic.
     pub(super) fn with_grid<R>(&self, f: impl FnOnce(&mut Grid) -> R) -> R {
         self.imp().with_grid(f)
     }

@@ -760,50 +760,6 @@ fn unchanged_conversion_preserves_sort() {
     assert!(!grid.sort(name).unwrap().stale);
 }
 
-#[test]
-fn the_form_lists_the_usual_tags_and_added_ones_while_their_columns_show() {
-    let custom: Custom = [crate::tags::CustomTag {
-        id: crate::tags::CustomId(2),
-        name: "Occasion".into(),
-        keys: [
-            Vec::new(),
-            vec!["OCCASION".into()],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        ],
-    }]
-    .into_iter()
-    .collect();
-    let records = Records::new(PathBuf::new(), paths(&["a.flac"]), custom);
-    assert_eq!(records.columns().count(), COLUMNS.len() + 1);
-    let mut grid = Grid::new(Box::new(records));
-    let titles = |grid: &Grid| -> Vec<String> {
-        grid.tag_fields()
-            .map(|field| grid.title(field).into_owned())
-            .collect()
-    };
-    let usual = titles(&grid);
-    assert_eq!(
-        usual.len(),
-        18,
-        "the first seventeen tags and the custom tag"
-    );
-    assert_eq!(usual.last().map(String::as_str), Some("Occasion"));
-    assert!(!usual.contains(&"Conductor".to_owned()));
-
-    // An added tag joins the form with its column, in the order of the fields.
-    assert!(grid.set_column_visible(field(Column::Tag(Field::Conductor)), true));
-    let shown = titles(&grid);
-    assert_eq!(shown.len(), 19);
-    assert_eq!(shown[17], "Conductor");
-    // Hiding a usual tag's column leaves it in the form.
-    assert!(grid.set_column_visible(field(Column::Tag(Field::Title)), false));
-    assert_eq!(titles(&grid), shown);
-    assert!(grid.set_column_visible(field(Column::Tag(Field::Conductor)), false));
-    assert_eq!(titles(&grid), usual);
-}
-
 /// A layout saved before there were columns for the parts of a date has no place for them.
 #[test]
 fn new_parts_follow_their_date_in_a_saved_layout() {

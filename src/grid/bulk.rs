@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, rc::Rc};
+use std::{collections::BTreeMap, ops::Range, rc::Rc};
 
 use regex::{NoExpand, RegexBuilder};
 
@@ -135,6 +135,36 @@ impl Grid {
         let count = command.len();
         self.undo.push(command);
         count
+    }
+
+    /// Identify changes to the selection within this grid.
+    #[must_use]
+    pub fn selection_revision(&self) -> u64 {
+        self.selection_revision
+    }
+
+    /// The rows with a selected cell, as separate spans in display order.
+    fn selected_rows(&self) -> Vec<Range<u32>> {
+        let mut spans: Vec<_> = self
+            .selection
+            .ranges()
+            .map(|range| {
+                let (first, last) = range.bounds(self.size());
+                first.row..last.row + 1
+            })
+            .collect();
+        spans.sort_unstable_by_key(|span| span.start);
+        let mut merged: Vec<Range<u32>> = Vec::new();
+        for span in spans {
+            if let Some(last) = merged.last_mut()
+                && span.start <= last.end
+            {
+                last.end = last.end.max(span.end);
+            } else {
+                merged.push(span);
+            }
+        }
+        merged
     }
 
     /// The records of all rows with a selected cell, in display order.

@@ -10,7 +10,6 @@
 
 mod bulk;
 mod edits;
-mod form;
 mod order;
 mod rows;
 mod selection;
@@ -20,7 +19,6 @@ use std::{any::Any, borrow::Cow, collections::HashSet, rc::Rc};
 use crate::natural::Natural;
 
 pub use self::bulk::LetterCase;
-pub use self::form::{FieldSummary, FormSummary, SharedValue};
 pub use self::selection::{Move, Range, Select};
 use self::{
     edits::Edits,
@@ -79,7 +77,7 @@ pub trait Source: Any {
         None
     }
 
-    /// Return whether the field is a tag shown in the form.
+    /// Return whether the field is a tag, which clearing the visible tags of a row empties.
     fn tag_field(&self, _field: FieldId) -> bool {
         false
     }

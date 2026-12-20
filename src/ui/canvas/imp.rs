@@ -145,9 +145,7 @@ impl ObjectImpl for Canvas {
     fn signals() -> &'static [glib::subclass::Signal] {
         static SIGNALS: std::sync::LazyLock<Vec<glib::subclass::Signal>> =
             std::sync::LazyLock::new(|| {
-                ["grid-changed", "commit-form"]
-                    .map(|name| glib::subclass::Signal::builder(name).build())
-                    .into()
+                vec![glib::subclass::Signal::builder("grid-changed").build()]
             });
         &SIGNALS
     }

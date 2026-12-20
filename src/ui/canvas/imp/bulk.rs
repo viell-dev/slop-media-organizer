@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{FieldId, Grid, LetterCase};
+use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU, from_name};
 
@@ -174,21 +174,13 @@ impl Canvas {
         self.report_bulk(|grid| Ok(changed(apply(grid))));
     }
 
-    /// Commit text of the tag form to the selected files.
-    pub(in crate::ui) fn apply_form_field(&self, field: FieldId, text: &str) {
-        let accepted = self.report_bulk(|grid| Ok(changed(grid.apply_form_field(field, text))));
-        self.note_refusal(accepted);
-    }
-
-    /// Returns whether nothing was refused.
-    fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) -> bool {
+    fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
         let (result, refusal) = self.grid_mut().refusals(apply);
         let message = result.unwrap_or_else(|error| error);
         self.report(match refusal {
             Some(reason) => format!("{message}. {reason}"),
             None => message,
         });
-        refusal.is_none()
     }
 
     fn undo(&self) {

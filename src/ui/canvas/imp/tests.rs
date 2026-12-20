@@ -58,7 +58,6 @@ fn edit_a_grid() {
     column_dialog();
     fill_while_typing();
     bulk_actions();
-    crate::ui::form::smoke();
     crate::ui::editor::tests::open_files();
     let view = crate::ui::build(synthetic(50_000));
     let layout = view.layout;
@@ -311,9 +310,14 @@ fn column_dialog() {
         "a missing settings file is the normal first run"
     );
     let paint = canvas.imp().track_paint();
-    let window = gtk::Window::builder().child(&view.layout).build();
+    let window = gtk::Window::builder()
+        .default_width(1180)
+        .default_height(720)
+        .child(&view.layout)
+        .build();
     window.present();
-    wait_for(|| paint.get().1 > 0);
+    // All shown columns do not fit in the window, but more than the two that stay do.
+    wait_for(|| paint.get().1 > 2);
 
     let dialog = manage_columns_dialog(&canvas);
     let list = column_list(&dialog);

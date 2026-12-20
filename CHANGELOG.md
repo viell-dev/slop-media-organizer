@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- The **Tag Form** beside the grid of the tag editor. **Fill with Value** and **Fill Down**
+  give many files the same value.
+  ([#125](https://github.com/viell-dev/slop-media-organizer/issues/125))
+
 ## [0.1.0-alpha.12] - 2026-12-20
 
 This build has what the [answers to the last test](https://github.com/viell-dev/slop-media-organizer/issues/153)

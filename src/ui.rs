@@ -4,7 +4,6 @@ mod canvas;
 mod column_settings;
 mod custom_tags;
 mod editor;
-mod form;
 mod issues;
 mod key_file;
 mod library;
@@ -193,12 +192,6 @@ pub(crate) fn build(grid: Grid) -> View {
     }
     controls.insert_action_group("grid", Some(&actions));
 
-    let toggle = gtk::ToggleButton::builder()
-        .label("Tag Form")
-        .tooltip_text("Show or hide the tag form (Ctrl+Shift+E)")
-        .build();
-    controls.append(&toggle);
-
     let issues = IssuesButton::new();
     let status = gtk::Label::builder()
         .hexpand(true)
@@ -210,16 +203,13 @@ pub(crate) fn build(grid: Grid) -> View {
     controls.append(&issues.widget);
 
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let workspace = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     body.set_hexpand(true);
     body.set_vexpand(true);
-    workspace.append(&body);
-    workspace.append(&form::panel(&canvas, &toggle, &layout));
-    layout.append(&workspace);
+    layout.append(&body);
     layout.append(&controls);
     let edit_status = gtk::Label::builder().xalign(0.0).margin_start(6).build();
     canvas.set_edit_status(&edit_status);
-    layout.insert_child_after(&edit_status, Some(&workspace));
+    layout.insert_child_after(&edit_status, Some(&body));
     layout.insert_child_after(&canvas.column_status(), Some(&edit_status));
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
