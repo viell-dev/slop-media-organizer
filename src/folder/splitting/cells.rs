@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use super::Splitter;
 use crate::{
-    folder::{Column, Records, cell_values},
+    folder::{Column, Records},
     grid::{CellId, Grid},
     tags::{self, Field, Split},
 };
@@ -77,9 +77,8 @@ impl<'a> Cell<'a> {
 
     /// The values of the tag, if it has more than one.
     fn several(&self) -> Option<Vec<String>> {
-        let data = self.records.metadata(self.id.record)?;
-        let custom = self.records.columns().custom();
-        let values = cell_values(data.tag, self.field, &self.text(), custom);
+        let (record, text) = (self.id.record, self.text());
+        let values = self.records.values(record, self.field, &text);
         (self.grid.split(self.id).is_none() && values.len() > 1).then_some(values)
     }
 
@@ -152,22 +151,37 @@ pub fn guesses(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec<Guess>
     guesses.chain([joiners]).collect()
 }
 
+/// The names that the parts of a sort order are for.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Sorted {
+    /// The names, or what they may be if the text is not split.
+    pub names: Vec<String>,
+    /// Whether they are only a guess. The tag is a single name then.
+    pub guessed: bool,
+}
+
 /// The names that the parts of a valid cell with a sort order are for. Other cells have none.
 #[must_use]
-pub fn sorted_names(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec<String> {
+pub fn sorted_names(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Sorted {
     let cell = Cell::new(grid, cell).and_then(|cell| cell.beside());
     let Some(cell) = cell else {
-        return Vec::new();
+        return Sorted::default();
+    };
+    let names = |names: Vec<String>| Sorted {
+        names,
+        guessed: false,
     };
     if let Some(values) = cell.several() {
-        return values;
+        return names(values);
     }
     let split = cell.known(splitter);
-    let names = split.as_deref().and_then(Split::new);
-    names.map_or_else(
-        || vec![cell.text().into_owned()],
-        |names| names.names().map(str::to_owned).collect(),
-    )
+    match split.as_deref().and_then(Split::new) {
+        Some(split) => Sorted {
+            guessed: grid.split(cell.id).is_none(),
+            ..names(split.names().map(str::to_owned).collect())
+        },
+        None => names(vec![cell.text().into_owned()]),
+    }
 }
 
 /// Split the selected cells by the best guess for each. Those that are split already stay so.

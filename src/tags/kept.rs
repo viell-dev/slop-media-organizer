@@ -6,7 +6,7 @@ use super::{
     Custom, DatePart, Error, Field, Fields, Items, Metadata, Refusal, SEPARATOR, TagKind, Use,
     date,
     native::{can_clear, field_values, left_in, owned, pairs},
-    split,
+    split::{self, Edit},
 };
 
 /// A value that only the library has.
@@ -252,6 +252,9 @@ fn no_room(
     })
 }
 
+/// Why clearing a tag leaves a value in a file.
+const READ_ONLY: &str = "The file still has a value in a field that is read only";
+
 /// Why only the library has values that it keeps for a file with such a tag.
 fn why_kept(
     tag: TagKind,
@@ -261,7 +264,7 @@ fn why_kept(
     custom: &Custom,
 ) -> Cow<'static, str> {
     if values.is_empty() {
-        return "The file still has a value in a field that is read only".into();
+        return READ_ONLY.into();
     }
     no_room(tag, items, field, values, custom).unwrap_or_else(|| {
         if number_before(tag, field).is_some() {
@@ -289,10 +292,11 @@ pub struct Divided {
 /// kept goes into the file with the next edit after the file can hold it.
 ///
 /// The split of a text goes when the text becomes another one and no other split comes with it. The
-/// file also tells other programs the names in a split.
+/// file only gets the split of a text that it has, and also tells other programs the names in that.
 ///
 /// # Errors
-/// Returns an error if a value is a mistake, which neither of them takes.
+/// Returns an error if a value is a mistake, which neither of them takes, or if the file would show
+/// another value instead of none and the library cannot keep that it has none.
 pub fn divide(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Divided, Error> {
     let (tag, items, custom) = (data.tag, &data.items, &data.custom);
     for (field, values) in edits {
@@ -307,23 +311,35 @@ pub fn divide(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Di
     let known = kept.unwrap_or(&none);
     let mut fields = edits.clone();
     let mut before = data.fields.clone();
+    let mut divided = Divided::default();
     for field in known.fields(|field| in_file(field).to_vec()) {
-        let values = &known.0[&field].values;
-        fields.entry(field).or_insert_with(|| values.clone());
-        before.insert(field, values.clone());
+        if known.fits(field, &|field| in_file(field).to_vec()) {
+            let values = &known.0[&field].values;
+            fields.entry(field).or_insert_with(|| values.clone());
+            before.insert(field, values.clone());
+        } else {
+            divided.library.insert(field, None);
+        }
     }
     split::follow(&mut fields, &before);
-    let names = split::names_after(&fields, &before, data);
-    let mut divided = Divided::default();
     if kept.is_none() {
-        divided.file = fields;
+        if let Some((field, reason)) = uncleared(data, &fields) {
+            return Err(Error::invalid(field, reason));
+        }
+        divided.file.clone_from(&fields);
+        // One that is only read can stay, as it does not fit the new text.
+        divided.file.retain(|&field, values| {
+            !field.is_split() || !values.is_empty() || can_clear(tag, items, field, custom)
+        });
     } else {
         for (&field, values) in &fields {
+            let of_file = split_in_file(field, &fields, data);
+            let asked = of_file.as_ref().unwrap_or(values);
             if tag.has_place(items, field, custom) {
-                let stored = fitting(tag, items, field, values, custom);
+                let stored = fitting(tag, items, field, asked, custom);
                 divided.file.insert(field, stored);
             }
-            let in_file = left(tag, items, field, values, custom);
+            let in_file = left(tag, items, field, asked, custom);
             let value = (*values != in_file).then(|| KeptValue {
                 values: values.clone(),
                 in_file,
@@ -341,8 +357,44 @@ pub fn divide(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Di
             .library
             .retain(|field, value| known.0.get(field) != value.as_ref());
     }
+    let library = Edit {
+        edits: &fields,
+        before: &before,
+    };
+    let names = split::names_after(edits, library, data, &divided.file);
     divided.file.extend(names);
     Ok(divided)
+}
+
+/// The split that a file is to have if only the library gets the text of the edited one, which is no
+/// split of what the file has instead. This is the one that it has, unless its text changes too.
+fn split_in_file(split: Field, edits: &Fields, data: &Metadata) -> Option<Vec<String>> {
+    let text = split.companion_of()?;
+    let values = edits.get(&text)?;
+    let in_file = left(data.tag, &data.items, text, values, &data.custom);
+    if in_file == *values {
+        return None;
+    }
+    let mut stored = data.fields.get(&split).cloned().unwrap_or_default();
+    stored.retain(|stored| split::names(&in_file, &[stored]).is_some());
+    Some(stored)
+}
+
+/// The first field that edits clear and that the file would still show a value for, with the reason.
+/// Only the library can keep that it has none.
+pub fn uncleared(data: &Metadata, edits: &Fields) -> Option<(Field, &'static str)> {
+    let cleared = edits.iter().filter(|(_, values)| values.is_empty());
+    let mut remaining = cleared.filter(|&(&field, _)| {
+        let left = left_in(data.tag, &data.items, field, &data.custom);
+        match field.companion_of() {
+            Some(text) => {
+                let edited = edits.get(&text).or_else(|| data.fields.get(&text));
+                split::names(edited.map_or(&[], Vec::as_slice), &left).is_some()
+            }
+            None => !left.is_empty(),
+        }
+    });
+    remaining.next().map(|(&field, _)| (field, READ_ONLY))
 }
 
 impl Divided {

@@ -8,13 +8,13 @@ mod draft;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     iter,
     ops::Range,
     sync::LazyLock,
 };
 
-pub use self::cells::{Guess, Origin, Outcome, guesses, sorted_names, split_selected};
+pub use self::cells::{Guess, Origin, Outcome, Sorted, guesses, sorted_names, split_selected};
 pub use self::draft::{Draft, Missing, Row};
 use crate::tags::Split;
 
@@ -35,6 +35,15 @@ impl Joiner {
     #[must_use]
     pub fn is_like(&self, text: &str) -> bool {
         folded(&self.text) == folded(text)
+    }
+
+    /// The text that a split has for it when joiners are replaced.
+    fn becomes(&self) -> &str {
+        if self.replacement.is_empty() {
+            &self.text
+        } else {
+            &self.replacement
+        }
     }
 }
 
@@ -251,17 +260,35 @@ fn folded_characters(text: &str) -> impl Iterator<Item = (usize, char)> {
 /// Rules that are ready to split many texts.
 pub struct Splitter<'a> {
     rules: &'a Rules,
-    joiners: Vec<(Vec<char>, &'a Joiner)>,
+    joiners: Vec<Known<'a>>,
+    /// Where the first of the joiners for each text is, by how it is compared.
+    places: HashMap<String, usize>,
     /// The names that stay whole by their first character.
     whole: HashMap<char, Vec<Vec<char>>>,
+}
+
+/// A joiner of the rules, ready to look for it.
+struct Known<'a> {
+    characters: Vec<char>,
+    /// What it becomes when joiners are replaced, as that is compared. Those for which it is the
+    /// same are one joiner in other spellings.
+    becomes: String,
+    rule: &'a Joiner,
 }
 
 impl<'a> Splitter<'a> {
     /// Prepare to split texts by these rules.
     #[must_use]
     pub fn new(rules: &'a Rules) -> Self {
-        let joiners = rules.joiners.iter();
-        let joiners = joiners.map(|joiner| (folded(&joiner.text).chars().collect(), joiner));
+        let joiners = rules.joiners.iter().map(|rule| Known {
+            characters: folded(&rule.text).chars().collect(),
+            becomes: folded(rule.becomes()),
+            rule,
+        });
+        let mut places = HashMap::new();
+        for (place, joiner) in rules.joiners.iter().enumerate() {
+            places.entry(folded(&joiner.text)).or_insert(place);
+        }
         let mut whole = HashMap::<_, Vec<_>>::new();
         for name in rules.whole.all() {
             let name: Vec<_> = folded(name).chars().collect();
@@ -270,6 +297,7 @@ impl<'a> Splitter<'a> {
         Self {
             rules,
             joiners: joiners.collect(),
+            places,
             whole,
         }
     }
@@ -278,7 +306,7 @@ impl<'a> Splitter<'a> {
     /// looks like a single name.
     #[must_use]
     pub fn split(&self, text: &str) -> Option<String> {
-        self.split_at(text, self.joiners.iter().map(|(text, _)| &**text))
+        self.split_at(text, self.joiners.iter().map(|joiner| &*joiner.characters))
     }
 
     /// Guess the names in a sort order, given the split of the text that it is for.
@@ -287,19 +315,22 @@ impl<'a> Splitter<'a> {
     /// single name.
     #[must_use]
     pub fn split_sort_order(&self, text: &str, of: Split<'_>) -> Option<String> {
-        let between: Vec<_> = between(of).collect();
-        let same = |joiner: &Joiner| {
-            let name = folded(self.name(&joiner.text));
-            between.iter().any(|text| folded(self.name(text)) == name)
-        };
+        let mut among = HashSet::new();
+        let mut others: Vec<Vec<char>> = Vec::new();
+        for joiner in between(of) {
+            let becomes = self.known(joiner).map(|known| known.becomes.clone());
+            among.insert(becomes.unwrap_or_else(|| {
+                // The user can have typed one that the rules lack.
+                let joiner = folded(joiner);
+                others.push(joiner.chars().collect());
+                joiner
+            }));
+        }
         let known = self.joiners.iter();
-        let known = known.filter(|(_, joiner)| joiner.in_sort_orders && same(joiner));
-        let known = known.map(|(text, _)| text.clone());
-        // The user can have typed one that the rules lack.
-        let others = between.iter().filter(|text| self.rule(text).is_none());
-        let others = others.map(|text| folded(text).chars().collect());
-        let joiners: Vec<Vec<char>> = known.chain(others).collect();
-        self.split_at(text, joiners.iter().map(Vec::as_slice))
+        let known =
+            known.filter(|joiner| joiner.rule.in_sort_orders && among.contains(&*joiner.becomes));
+        let known = known.map(|joiner| &*joiner.characters);
+        self.split_at(text, known.chain(others.iter().map(Vec::as_slice)))
     }
 
     /// Put the replacements into a split, as it is stored.
@@ -313,10 +344,10 @@ impl<'a> Splitter<'a> {
         Split::stored(parts)
     }
 
-    /// The rule for a joiner.
-    fn rule(&self, joiner: &str) -> Option<&'a Joiner> {
-        let mut rules = self.rules.joiners.iter();
-        rules.find(|rule| rule.is_like(joiner))
+    /// The first of the joiners of the rules for a text.
+    fn known(&self, joiner: &str) -> Option<&Known<'a>> {
+        let place = self.places.get(&folded(joiner))?;
+        Some(&self.joiners[*place])
     }
 
     /// What a joiner becomes when joiners are replaced.
@@ -324,7 +355,7 @@ impl<'a> Splitter<'a> {
     where
         'a: 'b,
     {
-        let replacement = self.rule(joiner).map(|rule| &*rule.replacement);
+        let replacement = self.known(joiner).map(|known| &*known.rule.replacement);
         replacement
             .filter(|text| !text.is_empty())
             .unwrap_or(joiner)

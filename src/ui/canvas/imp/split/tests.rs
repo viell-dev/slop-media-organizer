@@ -156,7 +156,7 @@ impl Dialog {
 
     fn says(&self, text: &str) -> bool {
         let mut labels = widgets::<gtk::Label>(&self.0).into_iter();
-        labels.any(|label| label.text() == text)
+        labels.any(|label| label.text() == text && label.is_visible())
     }
 
     fn press(self, label: &str) {
@@ -409,6 +409,24 @@ fn sort_order(window: &Window) {
     let names = widgets::<gtk::Label>(&list).len();
     assert!(dialog.says(uneven) && names == 2, "it shows both names");
     dialog.press("_Cancel");
+
+    // The names are only a guess while the artist itself is not split.
+    let artist = window.canvas.read_grid(|grid| grid.cell(at(0, ARTIST)));
+    let text = "Nora Vale ft. Tom Reed".to_owned();
+    window
+        .canvas
+        .with_grid(|grid| grid.resplit([(artist, text)]));
+    window.run("grid.split");
+    let dialog = Dialog::opened("Artist sort", "One");
+    let not_split = "Artist is not split. The library only uses a sort order with as many names.";
+    assert_eq!(dialog.rows(), "|Vale, Nora| ft. |Reed, Tom");
+    assert!(dialog.says(not_split));
+    dialog.select(1);
+    dialog.button("_Join with Previous").emit_clicked();
+    assert!(!dialog.says(not_split), "both are a single name");
+    dialog.press("_Cancel");
+    window.run("grid.undo");
+
     window.run("grid.split");
     let dialog = Dialog::opened("Artist sort", "One");
     dialog.press("_Split");

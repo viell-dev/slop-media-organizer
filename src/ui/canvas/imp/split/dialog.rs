@@ -15,7 +15,7 @@ use gtk::{
 use slop_media_organizer::{
     folder::{
         Column, Records,
-        splitting::{self, Draft, Guess, Missing, Origin, Row, Splitter},
+        splitting::{self, Draft, Guess, Missing, Origin, Row, Sorted, Splitter},
     },
     grid::{CellId, Grid},
     tags::{Field, Split},
@@ -53,7 +53,7 @@ struct Dialog {
     /// The text of the cell.
     text: String,
     /// The names that a sort order is for, or nothing for another cell.
-    sorted: RefCell<Vec<String>>,
+    sorted: RefCell<Sorted>,
     guesses: RefCell<Vec<Guess>>,
     draft: RefCell<Draft>,
     /// Whether the widgets are being filled, which is no change of the user.
@@ -480,7 +480,7 @@ impl Dialog {
         list.remove_all();
         {
             let draft = self.draft.borrow();
-            let sorted = self.sorted.borrow();
+            let sorted = &self.sorted.borrow().names;
             let is_sort_order = !sorted.is_empty();
             for (index, row) in draft.rows().iter().enumerate() {
                 let sorted = is_sort_order.then(|| sorted.get(index).map_or("", String::as_str));
@@ -647,14 +647,24 @@ impl Dialog {
 
     /// Say what it means if a sort order has other than as many names as it is for.
     fn compare(&self, names: usize) {
-        let sorted = self.sorted.borrow().len();
+        let sorted = self.sorted.borrow();
         let uneven = &self.widgets.uneven;
-        let differs = sorted > 0 && names > 0 && sorted != names;
+        // A text that is not split is a single name for the library, whatever the guess is.
+        let of_library = if sorted.guessed {
+            1
+        } else {
+            sorted.names.len()
+        };
+        let differs = of_library > 0 && names > 0 && of_library != names;
         uneven.set_visible(differs);
         if let Some(of) = self.sort_order_of().filter(|_| differs) {
+            let has = if sorted.guessed {
+                "is not split".to_owned()
+            } else {
+                format!("has {}", count(of_library, "name", "names"))
+            };
             uneven.set_text(&format!(
-                "{of} has {}. The library only uses a sort order with as many names.",
-                count(sorted, "name", "names")
+                "{of} {has}. The library only uses a sort order with as many names."
             ));
         }
     }

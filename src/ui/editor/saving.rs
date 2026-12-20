@@ -8,7 +8,7 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     library::{Edited, FileId, Staged, Store},
     tags::{
-        self, Custom, Fields, KeptChanges, Metadata, Writing,
+        self, Custom, Divided, Fields, KeptChanges, Metadata, Writing,
         save::{Change, Ready},
     },
 };
@@ -28,8 +28,8 @@ struct Outcome {
 struct Job {
     record: RecordId,
     path: PathBuf,
-    /// What changes in the file, if anything does.
-    change: Option<Change>,
+    /// What changes in the file, if anything does, or why the edits cannot be saved.
+    change: Result<Option<Change>, String>,
     /// What changes in the library, if it has the file.
     library: Option<(Edited, KeptChanges)>,
 }
@@ -39,7 +39,7 @@ impl Job {
     fn new(
         records: &Records,
         record: RecordId,
-        edits: Fields,
+        edits: &Fields,
         file: Option<FileId>,
         writing: Writing,
     ) -> Self {
@@ -50,9 +50,16 @@ impl Job {
             path: path.clone(),
             inodes: records.inodes(record).to_vec(),
         };
-        let divided = records.divide(record, edits);
-        let library = file.map(|file| (edited(file), divided.library));
-        let change = (!divided.file.is_empty()).then(|| Change::new(data, divided.file, writing));
+        let (change, library) = match records.divide(record, edits) {
+            Ok(Divided {
+                file: edits,
+                library,
+            }) => {
+                let change = (!edits.is_empty()).then(|| Change::new(data, edits, writing));
+                (Ok(change), file.map(|file| (edited(file), library)))
+            }
+            Err(error) => (Err(error.describe(records.columns().custom())), None),
+        };
         Self {
             record,
             path,
@@ -121,7 +128,7 @@ impl Editor {
             let edits = records.edits(grid.changes());
             let jobs = edits.into_iter().map(|(record, edits)| {
                 let file = files[record.0 as usize];
-                Job::new(records, record, edits, file, self.writing)
+                Job::new(records, record, &edits, file, self.writing)
             });
             jobs.collect()
         })
@@ -220,7 +227,7 @@ fn write_jobs(
     database: PathBuf,
     sender: &mpsc::SyncSender<Outcome>,
 ) {
-    let file = |job: &Job| job.change.as_ref().map(Change::file_id);
+    let file = |job: &Job| job.change.as_ref().ok()?.as_ref().map(Change::file_id);
     let mut counts = HashMap::new();
     for file in jobs.iter().filter_map(file) {
         *counts.entry(file).or_insert(0usize) += 1;
@@ -272,7 +279,8 @@ fn write(
             .map_err(|_| "Metadata writer panicked".to_owned())
             .and_then(|ready| ready.map_err(describe))
     };
-    let ready = job.change.as_ref().map(prepare).transpose()?;
+    let change = job.change.as_ref().map_err(Clone::clone)?.as_ref();
+    let ready = change.map(prepare).transpose()?;
     let kept = job.library.as_ref().filter(|(_, kept)| !kept.is_empty());
     let staged = kept.map(|(file, kept)| library.stage(file, kept));
     let staged = staged.transpose()?;
@@ -360,7 +368,7 @@ mod tests {
             Job {
                 record: RecordId(0),
                 path: path.clone(),
-                change: Some(Change::new(&data, split.file, Writing::default())),
+                change: Ok(Some(Change::new(&data, split.file, Writing::default()))),
                 library: Some((file, split.library)),
             }
         };
