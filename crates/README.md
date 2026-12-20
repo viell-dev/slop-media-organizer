@@ -57,6 +57,8 @@ Local changes to Lofty include the following.
   count the pictures they skip in `skipped_pictures`, so that a caller can tell that the metadata
   has some. Upstream gives no sign of them.
 - Vorbis comments with an empty value, such as `GROUP=`, are written. Upstream drops them.
+- The format of a picture is recognized from fewer than 8 bytes, as an old `COVERART` field can
+  hold. Upstream panics.
 
 At each release, review the [upstream
 changelog](https://github.com/Serial-ATA/lofty-rs/blob/main/CHANGELOG.md) for fixes to port and
