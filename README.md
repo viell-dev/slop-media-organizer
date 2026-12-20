@@ -534,64 +534,40 @@ operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
 ### More tags and custom tags
 
-**Manage Columns** also lists the tags below. Their columns start hidden. Check one to
-show it. Each tag is stored under the key [MusicBrainz Picard uses for
-it](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html), so other
-programs read and write the same values.
+**Manage Columns** lists 69 tags, most of which start hidden. Check one to show its column.
+Beyond the usual ones there are tags for
 
-| Column          | ID3                  | Vorbis comment   | APE               | MP4             |
-| --------------- | -------------------- | ---------------- | ----------------- | --------------- |
-| Original artist | `TOPE`               | `ORIGINALARTIST` | `Original Artist` |                 |
-| Original album  | `TOAL`               | `ORIGINALALBUM`  | `Originalalbum`   |                 |
-| Original date   | `TDOR`               | `ORIGINALDATE`   | `Originaldate`    |                 |
-| Release date    | `TDRL`               | `RELEASEDATE`    | `Releasedate`     | `RELEASEDATE`   |
-| Recording date  | `TXXX:RECORDINGDATE` | `RECORDINGDATE`  | `Recordingdate`   | `RECORDINGDATE` |
-| Conductor       | `TPE3`               | `CONDUCTOR`      | `Conductor`       | `CONDUCTOR`     |
-| Lyricist        | `TEXT`               | `LYRICIST`       | `Lyricist`        | `LYRICIST`      |
-| Remixer         | `TPE4`               | `REMIXER`        | `MixArtist`       | `REMIXER`       |
-| Label           | `TPUB`               | `LABEL`          | `Label`           | `LABEL`         |
-| Catalog number  | `TXXX:CATALOGNUMBER` | `CATALOGNUMBER`  | `CatalogNumber`   | `CATALOGNUMBER` |
-| Barcode         | `TXXX:BARCODE`       | `BARCODE`        | `Barcode`         | `BARCODE`       |
-| ISRC            | `TSRC`               | `ISRC`           | `ISRC`            | `ISRC`          |
-| BPM             | `TBPM`               | `BPM`            | `BPM`             | `tmpo` atom     |
-| Key             | `TKEY`               | `KEY`            | `Key`             | `initialkey`    |
-| Mood            | `TMOO`               | `MOOD`           | `Mood`            | `MOOD`          |
-| Grouping        | `TIT1`               | `GROUPING`       | `Grouping`        | `©grp` atom     |
-| Subtitle        | `TIT3`               | `SUBTITLE`       | `Subtitle`        | `SUBTITLE`      |
-| Disc subtitle   | `TSST`               | `DISCSUBTITLE`   | `DiscSubtitle`    | `DISCSUBTITLE`  |
-| Copyright       | `TCOP`               | `COPYRIGHT`      | `Copyright`       | `cprt` atom     |
-| Encoded by      | `TENC`               | `ENCODEDBY`      | `EncodedBy`       | `©too` atom     |
+- the people: **Original artist**, **Original lyricist**, **Conductor**, **Performer**,
+  **Ensemble**, **Lyricist**, **Writer**, **Arranger**, **Remixer**, **DJ mixer**, **Mixer**,
+  **Engineer** and **Producer**;
+- the release: **Original album**, **Original date**, **Release date**, **Label**, **Label
+  code**, **Catalog number**, **Barcode**, **Medium**, **Release type**, **Release status**,
+  **Release country** and **Compilation**;
+- the track: **Recording date**, **Recording location**, **ISRC**, **BPM**, **Key**,
+  **Mood**, **Language**, **Grouping**, **Subtitle**, **Version**, **Disc subtitle**,
+  **Description** and **Keywords**;
+- classical music: **Work**, **Movement**, **Movement number** and **Total movements**;
+- rights and contacts: **Copyright**, **Recording copyright**, **License**, **Artist website**
+  and **Contact**;
+- the file: **Encoded by**, **Encoder**, **Original file name**, **File owner** and **Radio
+  station**.
 
-Unless marked as an atom, an MP4 key is the name of a freeform atom in the
-`com.apple.iTunes` namespace. MP4 has no place for the three original tags. WAV files
-with RIFF INFO store only **Copyright** (`ICOP`) and **Encoded by** (`IENC`) of these
-tags, and AIFF text chunks only **Copyright**. In ID3v2.3 the original date is the year in
-`TORY`. What a file cannot store, [only the library
-keeps](#values-that-only-the-library-has).
-
-Where Picard's table has no entry, the editor uses the key Picard writes anyway:
-`ORIGINALARTIST` and `ORIGINALALBUM` in Vorbis comments, `Originalalbum` and
-`Originaldate` in APE, and those of the release date. Unlike Picard, it also writes
-**Mood**, **Disc subtitle** and **Release date** to ID3v2.3 tags, as it does the sort
-tags. Picard has no tag for the recording date. Its fields here are those of
-[Yate](https://2manyrobots.com/YateResources/InAppHelp/TagMappingTable.html). Use it if you
-need this date beside that of the release, as most programs take **Date** for one or the
-other.
-
-When a file has no value under a tag's own key, the column shows the value that another
-program stored under one of these keys, the first that has one:
-
-| Column       | Other keys                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| Title sort   | `TITLESORTORDER` in Vorbis comments                                                        |
-| Album sort   | `ALBUMSORTORDER` in Vorbis comments                                                        |
-| Label        | `PUBLISHER`, then `ORGANIZATION` in Vorbis comments                                        |
-| Release date | `RELEASEYEAR` in Vorbis comments and APE, `TXXX:RELEASEDATE` and `TXXX:RELEASEYEAR` in ID3 |
-
-An edit is stored under the tag's own key, and replaces the same value under the other
-keys so that they do not contradict it. A different value under one of them stays.
-Clearing the tag removes them all, also where their values differ. You can [choose other
+[Where files store each tag](./docs/tag-fields.md) lists the field of every tag in each format.
+Most are those that [MusicBrainz
+Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
+other programs read and write the same values. When a file has no value there, the column shows
+the one that another program stored in another field that the page lists, such as `PUBLISHER`
+for **Label**. An edit is stored in the tag's own field, and replaces the same value in the
+others so that they do not contradict it. A different value in one of them stays. Clearing the
+tag removes them all, also where their values differ. You can [choose other
 fields](#where-files-store-a-tag) and what happens to each.
+
+**Compilation** takes only `1`, for a track of a compilation, or `0`. WAV files with RIFF INFO
+and the text chunks of AIFF files have fields for few of these tags. What a file cannot store,
+[only the library keeps](#values-that-only-the-library-has).
+
+Programs differ in what they call the date of a song. Use **Recording date** if you need that
+one beside the date of the release, as most take **Date** for one or the other.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
 or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
@@ -609,8 +585,9 @@ keeps](#values-that-only-the-library-has) its values. These are the fields for a
 | MP4 in M4A                        | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
 | RIFF INFO in WAV                  | Four letters or digits             | Empty at first                   |
 
-An ID3 field can also be the ID of a frame that holds plain text, such as `TMED` for the
-kind of medium a file was copied from.
+An ID3 field can also be the ID of a frame that holds plain text or a web address, such as
+`TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
+credits, such as `TIPL:executive producer`.
 
 The new column appears at once in the library and the editor, shown, after the other
 columns. A custom tag accepts several values where the standard text tags of that file do.
@@ -625,12 +602,13 @@ the library index and apply to every library folder.
 
 ### Where files store a tag
 
-Programs do not agree on where a tag belongs. The catalog number of a FLAC file, for
-example, can be in `CATALOGNUMBER`, `LABELNO` or `CATALOG NUMBER`. **Edit Tag…** chooses
-which fields a tag is read from and written to, for the standard tags and for custom ones.
+Programs do not agree on where a tag belongs. The app knows [many of their
+fields](./docs/tag-fields.md), but not all, and you may want your edits in another one.
+**Edit Tag…** chooses which fields a tag is read from and written to, for the standard tags and
+for custom ones.
 Select the tag in **Manage Columns** or on the **Tags** page of
 [**Settings…**](#settings) first. Until you change them, the standard tags use the
-built-in fields, which are the keys in the tables above.
+built-in fields on that page.
 
 Each field says what the app does with it:
 
@@ -883,9 +861,9 @@ tag, the editor shows its values, and the new tag gets them.
 
 ### Values that only the library has
 
-A tag does not have room for everything. M4A files have no place for the original artist,
-for example, ID3v2.3 cannot store `2004-06`, M4A stores **BPM** only as a whole number, and
-no tag stores a [month without its year](#the-parts-of-a-date).
+A tag does not have room for everything. RIFF INFO in WAV files has no place for the mood, for
+example, ID3v2.3 cannot store `2004-06`, M4A stores **BPM** only as a whole number, and no tag
+stores a [month without its year](#the-parts-of-a-date).
 You can enter such values anyway for the files in your library. The library keeps what the
 file cannot hold, and shows, searches, sorts and groups by it like any other value.
 

@@ -141,6 +141,10 @@ const ADDED_TO_3: &str = "
 ///
 /// The order in which the user wants to see the tags is only there if it is not the usual one, so
 /// that a later build can change that.
+///
+/// Earlier builds did not read every item of ID3 and MP4 tags that a field has by now, such as the
+/// people of a production. With a time that such files never had, the next refresh reads them
+/// again. Their old values show until then.
 const SCHEMA_4: &str = "
     CREATE TABLE tag_fields (
         tag TEXT NOT NULL,
@@ -177,6 +181,7 @@ const SCHEMA_4: &str = "
     ALTER TABLE custom_tags DROP COLUMN ape;
     ALTER TABLE custom_tags DROP COLUMN mp4;
     ALTER TABLE custom_tags DROP COLUMN riff;
+    UPDATE files SET modified_ns = 0 WHERE tag LIKE 'id3v2%' OR tag = 'mp4';
 ";
 
 /// A library database or path error.

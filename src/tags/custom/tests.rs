@@ -55,7 +55,7 @@ fn a_name_fills_in_the_usual_keys() {
 fn keys_are_stored_the_way_the_format_writes_them() {
     let mut shelf = tag(1, "Shelf");
     shelf.keys = [
-        written(&["txxx:Shelf mark", "tmed"]),
+        written(&["txxx:Shelf mark", "trso"]),
         written(&["shelf", " Catalog shelf "]),
         Vec::new(),
         Vec::new(),
@@ -66,7 +66,7 @@ fn keys_are_stored_the_way_the_format_writes_them() {
     assert_eq!(
         Location::ALL.map(|location| keys(&custom, shelf, location)),
         [
-            vec!["TXXX:Shelf mark", "TMED"],
+            vec!["TXXX:Shelf mark", "TRSO"],
             vec!["SHELF", "CATALOG SHELF"],
             vec![],
             vec![],
@@ -84,6 +84,15 @@ fn keys_are_stored_the_way_the_format_writes_them() {
             "TXXX:CatalogNumber",
             "TXXX:CatalogNumber",
         ),
+        // The usual roles have one spelling too.
+        (Field::Mixer, Location::Id3, "tipl:Mix", "TIPL:mix"),
+        (
+            Field::Mood,
+            Location::Id3,
+            "TIPL:Executive producer",
+            "TIPL:Executive producer",
+        ),
+        (Field::Mood, Location::Id3, "wpub", "WPUB"),
         (
             Field::Mood,
             Location::Mp4,
@@ -104,10 +113,13 @@ fn each_format_rejects_keys_it_cannot_store() {
         (Location::Id3, "TXXX:"),
         (Location::Id3, "TXXX:a\u{1}"),
         (Location::Id3, "APIC"),
-        (Location::Id3, "TMEDIA"),
+        (Location::Id3, "TRSOME"),
         // These hold a date or a list of people.
         (Location::Id3, "TDEN"),
         (Location::Id3, "TIPL"),
+        (Location::Id3, "TIPL:"),
+        (Location::Id3, "TIPL:a\u{1}"),
+        (Location::Id3, "WXXX"),
         (Location::Vorbis, "A=B"),
         (Location::Vorbis, "A~B"),
         (Location::Vorbis, "Catégorie"),
@@ -180,7 +192,7 @@ fn names_and_keys_cannot_be_taken_twice() {
     let mut rack = tag(2, "Rack");
     rack.keys = Default::default();
     let unstored = with(&custom, rack).unwrap();
-    let empty = |location| unstored.is_unstored(free, location);
+    let empty = |location| unstored.chosen(free, location) == Some(&[]);
     assert!(
         Location::ALL.into_iter().all(empty),
         "only the library has its values"
@@ -221,7 +233,10 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
     let number = Field::CatalogNumber;
     let built_in = Custom::default();
     let vorbis = Location::Vorbis;
-    assert_eq!(keys(&built_in, number, vorbis), ["CATALOGNUMBER"]);
+    assert_eq!(
+        keys(&built_in, number, vorbis),
+        ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"]
+    );
     assert_eq!(
         keys(&built_in, Field::Label, vorbis),
         ["LABEL", "PUBLISHER", "ORGANIZATION"]
@@ -232,20 +247,23 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
         later.choose(field, location, Some(written(keys)));
         later.checked(custom)
     };
-    let names = ["CatalogNumber", "labelno", "CATALOG NUMBER"];
+    let names = ["CatalogNumber", "catno", "CATALOG NO"];
     let custom = choose(&built_in, number, vorbis, &names).unwrap();
     assert_eq!(
         keys(&custom, number, vorbis),
-        ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"]
+        ["CATALOGNUMBER", "CATNO", "CATALOG NO"]
     );
-    assert_eq!(keys(&custom, number, Location::Ape), ["CatalogNumber"]);
+    assert_eq!(
+        keys(&custom, number, Location::Ape),
+        ["CatalogNumber", "Catalog"]
+    );
 
     // A chosen key belongs to the field, for custom tags and standard fields.
-    let labelno = custom.check_key(Field::Label, vorbis, "LABELNO");
-    let taken = "LABELNO already stores Catalog number.";
-    assert_eq!(labelno.unwrap_err(), taken);
+    let catno = custom.check_key(Field::Label, vorbis, "CATNO");
+    let taken = "CATNO already stores Catalog number.";
+    assert_eq!(catno.unwrap_err(), taken);
     assert_eq!(
-        rejected(with(&custom, tag(1, "Labelno"))),
+        rejected(with(&custom, tag(1, "Catno"))),
         (Part::Keys(vorbis), taken.into())
     );
 
@@ -271,7 +289,8 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
 
     // Without any, only the library has its values. That is no way back to the built-in ones.
     let empty = choose(&built_in, number, vorbis, &[]).unwrap();
-    assert!(empty.is_unstored(number, vorbis) && !empty.is_unstored(number, Location::Ape));
+    assert_eq!(empty.chosen(number, vorbis), Some(&[][..]));
+    assert_eq!(empty.chosen(number, Location::Ape), None);
     assert_eq!(empty.clone().settled(), empty);
     assert_eq!(empty.reset(), built_in);
 }
@@ -283,7 +302,7 @@ fn keys_that_are_only_read_are_tried_after_the_others() {
     let [read, written, updated] = [
         key("ALBUM ARTIST", Use::Read),
         key("ALBUMARTIST", Use::Write),
-        key("ENSEMBLE", Use::Update),
+        key("BAND", Use::Update),
     ];
     let keys = vec![read.clone(), written.clone(), updated.clone()];
     custom.choose(Field::AlbumArtist, vorbis, Some(keys));
@@ -326,7 +345,9 @@ fn a_released_key_can_be_taken_but_not_given_back_twice() {
     custom.choose(Field::Mood, vorbis, Some(written(&["FEELING"])));
     let custom = custom.checked(&built_in).unwrap();
     let mut later = custom.clone();
-    later.insert(tag(1, "Publisher"));
+    let mut publisher = tag(1, "House");
+    publisher.keys[vorbis as usize] = written(&["PUBLISHER"]);
+    later.insert(publisher);
     let mut second = tag(2, "Second mood");
     second.keys[vorbis as usize] = written(&["MOOD"]);
     later.insert(second);
@@ -398,16 +419,16 @@ fn only_a_tag_that_is_stored_differently_is_rekeyed() {
 fn settled_definitions_leave_every_key_to_one_tag() {
     let vorbis = Location::Vorbis;
     let mut custom = Custom::default();
-    let names = ["CATALOGNUMBER", "LABELNO", "MOOD"];
+    let names = ["CATALOGNUMBER", "CATNO", "MOOD"];
     custom.choose(Field::CatalogNumber, vorbis, Some(written(&names)));
-    custom.choose(Field::Subtitle, vorbis, Some(written(&["labelno"])));
+    custom.choose(Field::Subtitle, vorbis, Some(written(&["catno"])));
     let mut first = tag(1, "First");
-    first.keys[vorbis as usize] = written(&["LABELNO", "FIRST", "LABELNO"]);
+    first.keys[vorbis as usize] = written(&["CATNO", "FIRST", "CATNO"]);
     custom.insert(first);
     let custom = custom.settled();
     assert_eq!(
         keys(&custom, Field::Custom(CustomId(1)), vorbis),
-        ["LABELNO", "FIRST"]
+        ["CATNO", "FIRST"]
     );
     // Mood reads its own key, and the other one went to the custom tag.
     assert_eq!(
@@ -478,7 +499,7 @@ fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
         (Field::Album, "TITLE"),
         // One whose key a custom tag took, and one that has the key of that one.
         (Field::Mood, "FEELING"),
-        (Field::Artist, "PERFORMER"),
+        (Field::Artist, "SINGER"),
         (Field::Composer, "ARTIST"),
         (Field::Genre, "STYLE"),
     ] {

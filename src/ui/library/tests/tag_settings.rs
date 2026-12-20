@@ -16,7 +16,7 @@ use super::{
 };
 use crate::ui::{press_key, widgets};
 
-const NUMBER: Column = Column::Tag(Field::CatalogNumber);
+const NUMBER: Column = Column::Tag(Field::Isrc);
 
 /// Write fields to a FLAC file, whichever tags have them.
 fn write(path: &Path, fields: &[(&str, &str)]) {
@@ -93,15 +93,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     fs::create_dir(&music).unwrap();
     write(
         &music.join("a.flac"),
-        &[("LABELNO", "CN-041"), ("ARTIST", "Ada")],
+        &[("ISRCNO", "CN-041"), ("ARTIST", "Ada")],
     );
     write(
         &music.join("b.flac"),
-        &[
-            ("CATALOGNUMBER", "7"),
-            ("CATALOG NUMBER", "CN 7"),
-            ("SHELF", "3"),
-        ],
+        &[("ISRC", "7"), ("ISRC CODE", "CN 7"), ("SHELF", "3")],
     );
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music.clone()));
@@ -126,33 +122,33 @@ fn numbers(library: &Library) -> [String; 2] {
     ["a.flac", "b.flac"].map(|name| text(library, name, NUMBER))
 }
 
-/// Read the catalog number from three fields, with a file that shows what each has.
+/// Read the ISRC from three fields, with a file that shows what each has.
 fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["", "7"]);
     input::click_row(&library.canvas, row(library, "a.flac"));
     let tags = Tags::open(library);
     assert_eq!(tags.rows().len(), Field::ALL.len());
     assert_eq!(tags.changed(), [""; 0]);
-    let dialog = tags.edit("Catalog number", "Edit Tag");
+    let dialog = tags.edit("ISRC", "Edit Tag");
     assert!(dialog.name.is_none(), "a standard tag keeps its name");
     let built_in = dialog.built_in.as_ref().unwrap();
     assert_eq!(dialog.format(), Location::Vorbis);
     assert!(built_in.is_active());
-    assert_eq!(dialog.rows(), ["CATALOGNUMBER | Not in the file"]);
+    assert_eq!(dialog.rows(), ["ISRC | Not in the file"]);
     assert_eq!(
         dialog.others(),
-        ["LABELNO | CN-041 | Add", "ARTIST | Ada | Artist"],
+        ["ISRCNO | CN-041 | Add", "ARTIST | Ada | Artist"],
         "those that no tag has come first"
     );
 
     // A field of the file is added with its button, and others by name.
     dialog.button("Add").emit_clicked();
-    dialog.add("Catalog number");
+    dialog.add("Isrc code");
     assert!(!built_in.is_active());
     let rows = [
-        "CATALOGNUMBER | Not in the file",
-        "LABELNO | CN-041 | Shown",
-        "CATALOG NUMBER | Not in the file",
+        "ISRC | Not in the file",
+        "ISRCNO | CN-041 | Shown",
+        "ISRC CODE | Not in the file",
     ];
     assert_eq!(dialog.rows(), rows);
     assert_eq!(dialog.others(), ["ARTIST | Ada | Artist"]);
@@ -168,7 +164,7 @@ fn choose_fields(library: &Library) {
     assert_eq!(dialog.rows(), rows[..1]);
     built_in.set_active(false);
     assert_eq!(dialog.rows(), rows[..1], "the same fields, now chosen");
-    dialog.add("labelno");
+    dialog.add("isrcno");
     dialog.add("ARTIST");
     assert_eq!(dialog.error().unwrap(), "ARTIST already stores Artist.");
     dialog.key.set_text("");
@@ -176,7 +172,7 @@ fn choose_fields(library: &Library) {
     dialog.press(gdk::Key::Delete, gdk::ModifierType::empty());
     assert!(dialog.is_in_list());
     assert_eq!(dialog.selected(), Some(1), "the one that took its place");
-    dialog.add("Catalog number");
+    dialog.add("Isrc code");
 
     // A format that has the number together with the total has nothing to choose.
     dialog.save();
@@ -188,7 +184,7 @@ fn choose_fields(library: &Library) {
     assert_eq!(total.rows().len(), 1);
     total.save();
 
-    assert_eq!(tags.changed(), ["Catalog number | Changed fields"]);
+    assert_eq!(tags.changed(), ["ISRC | Changed fields"]);
     assert_eq!(numbers(library), ["", "7"], "nothing was applied yet");
     tags.dialog.apply();
     assert_eq!(numbers(library), ["CN-041", "7"]);
@@ -340,10 +336,10 @@ fn changed_elsewhere(library: &Library, paths: &Paths) {
     assert_eq!(other.custom_tags().unwrap(), from);
 }
 
-/// What a FLAC file has in each field of the catalog number.
+/// What a FLAC file has in each field of the ISRC.
 fn stored(path: &Path) -> [String; 3] {
     let items = tags::read(path, &Custom::default()).unwrap().items;
-    ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"].map(|key| items.get(key).join("; "))
+    ["ISRC", "ISRCNO", "ISRC CODE"].map(|key| items.get(key).join("; "))
 }
 
 /// Open the tag editor on all `files` in view.
@@ -383,10 +379,8 @@ pub(super) fn edit(
 /// An edit of a tag writes all its fields, also where those have different values.
 fn differing_values(library: &Library, music: &Path) {
     let mut chosen = library.custom_tags.current();
-    for key in ["LABELNO", "CATALOG NUMBER"] {
-        chosen
-            .add_key(Field::CatalogNumber, Location::Vorbis, key)
-            .unwrap();
+    for key in ["ISRCNO", "ISRC CODE"] {
+        chosen.add_key(Field::Isrc, Location::Vorbis, key).unwrap();
     }
     library.custom_tags.replace(&chosen).unwrap();
     let files = ["a.flac", "b.flac"].map(|name| music.join(name));
@@ -410,7 +404,7 @@ fn differing_values(library: &Library, music: &Path) {
     for path in &files {
         assert_eq!(stored(path), [""; 3]);
     }
-    chosen.choose(Field::CatalogNumber, Location::Vorbis, None);
+    chosen.choose(Field::Isrc, Location::Vorbis, None);
     library.custom_tags.replace(&chosen).unwrap();
 }
 
@@ -418,7 +412,7 @@ fn differing_values(library: &Library, music: &Path) {
 fn read_only_fields(library: &Library, music: &Path) {
     let vorbis = Location::Vorbis;
     let mut other = library.custom_tags.current();
-    other.choose(Field::CatalogNumber, vorbis, Some(vec!["LABELNO".into()]));
+    other.choose(Field::Isrc, vorbis, Some(vec!["ISRCNO".into()]));
     library.custom_tags.replace(&other).unwrap();
     let edit = |text: &str| {
         let (window, _) = edit(library, 2, NUMBER, text);
@@ -429,14 +423,14 @@ fn read_only_fields(library: &Library, music: &Path) {
     assert_eq!(edit("CN-5"), ["", "CN-5", ""]);
 
     let tags = Tags::open(library);
-    let dialog = tags.edit("Catalog number", "Edit Tag");
+    let dialog = tags.edit("ISRC", "Edit Tag");
     dialog.choose_format(vorbis);
-    dialog.add("CATALOGNUMBER");
-    dialog.add("CATALOG NUMBER");
+    dialog.add("ISRC");
+    dialog.add("ISRC CODE");
     assert_eq!(dialog.uses(), [Use::Write; 3]);
     dialog.select(0);
     dialog.set_use(0, Use::Read);
-    let keys = ["CATALOGNUMBER", "CATALOG NUMBER", "LABELNO"];
+    let keys = ["ISRC", "ISRC CODE", "ISRCNO"];
     assert_eq!(dialog.keys(vorbis), keys, "it is tried after the others");
     assert_eq!(dialog.uses(), [Use::Write, Use::Write, Use::Read]);
     dialog.select(2);
@@ -453,13 +447,13 @@ fn read_only_fields(library: &Library, music: &Path) {
     assert_eq!(text(library, "a.flac", Column::Kept), "");
     assert_eq!(edit(""), ["", "CN-5", ""]);
     let only = text(library, "a.flac", Column::Kept);
-    assert_eq!(only, "Catalog number", "that it is empty");
+    assert_eq!(only, "ISRC", "that it is empty");
     // Without any field, the files have no say at all.
     let mut none = library.custom_tags.current();
-    none.choose(Field::CatalogNumber, vorbis, Some(Vec::new()));
+    none.choose(Field::Isrc, vorbis, Some(Vec::new()));
     library.custom_tags.replace(&none).unwrap();
     assert_eq!(edit("CN-7"), ["", "CN-5", ""]);
-    assert_eq!(text(library, "a.flac", Column::Kept), "Catalog number");
-    none.choose(Field::CatalogNumber, vorbis, None);
+    assert_eq!(text(library, "a.flac", Column::Kept), "ISRC");
+    none.choose(Field::Isrc, vorbis, None);
     library.custom_tags.replace(&none).unwrap();
 }

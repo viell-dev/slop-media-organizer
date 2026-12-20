@@ -88,7 +88,7 @@ fn keep_what_does_not_fit(library: &Library, files: &[std::path::PathBuf; 2]) {
         let remarks = [0, 1].map(|record| grid.remark(cell(record, ALBUM_ARTIST)));
         assert_eq!(remarks, [None, Some(only_kept.as_str().into())]);
         assert!(grid.edit(cell(0, BPM), "120.6"));
-        let whole = "Only in the library: M4A stores BPM as a whole number from 1 to 32767";
+        let whole = "Only in the library: M4A stores this as a whole number from 1 to 32767";
         assert_eq!(grid.remark(cell(0, BPM)).as_deref(), Some(whole));
         assert!(grid.edit(cell(1, Column::Tag(Field::Title)), "Wave"));
         // A mistake is one for the library too.

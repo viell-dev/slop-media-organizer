@@ -34,7 +34,7 @@ const LIST_HEIGHT: i32 = 124;
 /// What a key of a format looks like, shown while the entry for one is empty.
 const fn example(location: Location) -> &'static str {
     match location {
-        Location::Id3 => "For example TXXX:Description or TMED",
+        Location::Id3 => "For example TXXX:Description or TRSO",
         Location::Vorbis => "For example FIELDNAME",
         Location::Ape => "For example Item Key",
         Location::Mp4 => "For example ----:com.apple.iTunes:Name",

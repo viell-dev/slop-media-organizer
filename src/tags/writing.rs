@@ -10,7 +10,7 @@ use super::{
     Field::{self, Comment, TrackNumber},
     Fields, Items, Metadata, SEPARATOR, TagKind, id3v1,
     native::{
-        DATA, PAIRS, Write, field_values, halves, owned, owners, pair, same_key, stored_values,
+        DATA, Write, field_values, halves, owned, owners, pair, pairs, same_key, stored_values,
         writes,
     },
 };
@@ -136,7 +136,7 @@ pub(super) fn others(data: &Metadata, edits: &Fields, writing: Writing) -> Vec<O
 
 /// A field with those that a kind of tag keeps in the same item: a number and its total in APE.
 fn together(kind: TagKind, field: Field) -> impl Iterator<Item = Field> {
-    let pair = pair(field).filter(|_| kind == TagKind::Ape);
+    let pair = pair(kind.location(), field).filter(|_| kind == TagKind::Ape);
     let (one, other) = pair.map_or((field, None), |(one, other)| (one, Some(other)));
     [Some(one), other].into_iter().flatten()
 }
@@ -162,7 +162,7 @@ fn fit(
         fitted.insert(field, fits);
     }
     if kind == TagKind::Ape {
-        for (number, total) in PAIRS {
+        for &(number, total) in pairs(kind.location()) {
             // One item holds both, as in `3/12`, which needs the number and no other slash.
             let one = |field| fitted.get(&field).and_then(|values| values.first());
             let alone = one(number).is_none_or(|number| number.contains('/'));
@@ -228,7 +228,7 @@ fn lost(kind: TagKind, items: &Items, data: &Metadata, edits: &Fields) -> Vec<Lo
             lost.push((key, owned(&values)));
         }
         for field in fields.into_iter().filter(|field| !shown(*field)) {
-            let values = match pair(field) {
+            let values = match pair(kind.location(), field) {
                 Some((_, total)) if kind == TagKind::Ape => halves(&values, field == total),
                 _ => values.clone(),
             };

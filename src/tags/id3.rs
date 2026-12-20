@@ -3,7 +3,10 @@
 //! Lofty encodes a tag from the frames it could parse, which loses or changes the rest.
 //! This writer keeps every frame outside the edit as its original bytes.
 
-use super::{Error, Result, TagKind};
+use super::{
+    Error, Result, TagKind,
+    native::{CREDIT, id3_link, role},
+};
 use lofty::file::FileType;
 use std::{
     collections::BTreeMap,
@@ -13,8 +16,8 @@ use std::{
     path::Path,
 };
 
-/// New text by frame identifier, or by `TXXX:` and the description of a user text frame.
-/// Empty text removes the frame.
+/// New text by frame identifier, by `TXXX:` and the description of a user text frame, or by
+/// [`CREDIT`] and the role of the people in the list of credits. Empty text removes it.
 pub(super) type Edits = BTreeMap<String, String>;
 
 // Tag flags. Unsynchronization covers the whole body in v2.3 and each frame in v2.4.
@@ -28,6 +31,9 @@ const HEADER: usize = 10;
 const PADDING: usize = 1024;
 // Where Lofty looks for a tag that junk precedes.
 const MAX_JUNK: u64 = 1024;
+
+/// The list of people with their roles, as the two versions name it. Either name turns up in both.
+const CREDITS: [&[u8; 4]; 2] = [b"TIPL", b"IPLS"];
 
 struct Frame {
     id: [u8; 4],
@@ -152,13 +158,72 @@ fn leading_text(encoding: u8, bytes: &[u8]) -> Option<String> {
     }
 }
 
+/// Every string of a frame body in the given ID3 text encoding.
+fn texts(encoding: u8, mut bytes: &[u8]) -> Option<Vec<String>> {
+    let wide = matches!(encoding, 1 | 2);
+    let mut order = [0xff, 0xfe];
+    let mut texts = Vec::new();
+    while !bytes.is_empty() {
+        let end = if wide {
+            let mut units = bytes.as_chunks::<2>().0.iter();
+            units.position(|unit| *unit == [0, 0]).map(|unit| 2 * unit)
+        } else {
+            bytes.iter().position(|&byte| byte == 0)
+        };
+        let (text, rest) = bytes.split_at(end.unwrap_or(bytes.len()));
+        match text {
+            // Some programs write the byte order mark only once.
+            [a, b, ..] if encoding == 1 && ![[0xff, 0xfe], [0xfe, 0xff]].contains(&[*a, *b]) => {
+                texts.push(leading_text(encoding, &[&order, text].concat())?);
+            }
+            _ => {
+                if let (1, Some(&mark)) = (encoding, text.first_chunk()) {
+                    order = mark;
+                }
+                texts.push(leading_text(encoding, text)?);
+            }
+        }
+        bytes = rest.get(if wide { 2 } else { 1 }..).unwrap_or_default();
+    }
+    Some(texts)
+}
+
+fn utf16(text: &str) -> Vec<u8> {
+    let units = std::iter::once(0xfeff).chain(text.encode_utf16());
+    units.flat_map(u16::to_le_bytes).collect()
+}
+
+/// People with their roles.
+type Credits = Vec<(String, String)>;
+
 impl Frame {
+    fn new(id: &str, body: Vec<u8>, tag: &Tag) -> Option<Self> {
+        Some(Self {
+            id: id.as_bytes().try_into().ok()?,
+            // None of the new text has 0xff bytes in v2.4, so unsynchronizing it changes nothing.
+            flags: [0, u8::from(tag.v4 && tag.flags & UNSYNCHRONIZED != 0) << 1],
+            body,
+        })
+    }
+
+    /// A list of people with their roles. The two versions name it differently.
+    fn credits(credits: &Credits, tag: &Tag) -> Option<Self> {
+        let texts = credits.iter().flat_map(|(role, name)| [role, name]);
+        let ascii = texts.clone().all(|text| text.is_ascii());
+        let texts = texts.map(|text| format!("{text}\0"));
+        let (id, encoding, texts): (_, _, Vec<u8>) = match (tag.v4, ascii) {
+            (true, _) => ("TIPL", 3, texts.flat_map(String::into_bytes).collect()),
+            (false, true) => ("IPLS", 0, texts.flat_map(String::into_bytes).collect()),
+            (false, false) => ("IPLS", 1, texts.flat_map(|text| utf16(&text)).collect()),
+        };
+        Self::new(id, [vec![encoding], texts].concat(), tag)
+    }
+
     /// Text uses the simplest encoding the version's readers support.
     fn text(id: &str, lead: &Lead<'_>, text: &str, tag: &Tag) -> Option<Self> {
-        let utf16 = |text: &str| -> Vec<u8> {
-            let units = std::iter::once(0xfeff).chain(text.encode_utf16());
-            units.flat_map(u16::to_le_bytes).collect()
-        };
+        if id3_link(id) {
+            return Self::new(id, text.into(), tag);
+        }
         let description = match lead {
             Lead::Description(description) => description,
             Lead::None | Lead::Language(_) => "",
@@ -178,12 +243,7 @@ impl Frame {
             body.extend(description);
         }
         body.extend(text);
-        Some(Self {
-            id: id.as_bytes().try_into().ok()?,
-            // UTF-8 has no 0xff bytes, so unsynchronizing it changes nothing.
-            flags: [0, u8::from(tag.v4 && tag.flags & UNSYNCHRONIZED != 0) << 1],
-            body,
-        })
+        Self::new(id, body, tag)
     }
 
     /// The frame's content after its optional group and length fields, with any
@@ -216,6 +276,28 @@ impl Frame {
         };
         let plain = leading_text(encoding, description).is_some_and(|text| text.is_empty());
         Ok(plain.then_some([a, b, c]))
+    }
+
+    /// The people that the frame lists with their roles, if it is such a list.
+    fn credited(&self, tag: &Tag) -> Result<Option<Credits>> {
+        if !CREDITS.contains(&&self.id) {
+            return Ok(None);
+        }
+        let content = self.content(tag)?;
+        let texts = match content.split_first() {
+            Some((&encoding, texts)) => self::texts(encoding, texts).ok_or(Error::Id3Layout)?,
+            None => Vec::new(),
+        };
+        let credits = texts.chunks(2).map(|credit| {
+            let name = credit.get(1).cloned();
+            (credit[0].clone(), name.unwrap_or_default())
+        });
+        Ok(Some(credits.collect()))
+    }
+
+    /// Whether programs should not change the frame.
+    fn is_read_only(&self, tag: &Tag) -> bool {
+        self.flags[0] & if tag.v4 { 0x10 } else { 0x20 } != 0
     }
 
     /// The description of a user text frame.
@@ -333,18 +415,79 @@ impl Tag {
             };
             if !replaced && comment.is_none() {
                 kept.push(frame);
-            } else if frame.flags[0] & if self.v4 { 0x10 } else { 0x20 } != 0 {
+            } else if frame.is_read_only(self) {
                 return Err(Error::Id3ReadOnly);
             }
             language = language.or(comment);
         }
         self.frames = kept;
+        self.uncredit(edits)?;
         Ok(language)
     }
 
-    fn insert(&mut self, edits: &Edits, language: [u8; 3]) -> Option<()> {
+    /// Take the people with an edited role out of the lists of credits.
+    fn uncredit(&mut self, edits: &Edits) -> Result<()> {
+        let roles = edits.keys().filter_map(|key| key.strip_prefix(CREDIT));
+        let roles: Vec<_> = roles.collect();
+        if roles.is_empty() {
+            return Ok(());
+        }
         let mut frames = Vec::new();
-        for (id, text) in edits.iter().filter(|(_, text)| !text.is_empty()) {
+        for frame in std::mem::take(&mut self.frames) {
+            let credits = frame.credited(self)?.unwrap_or_default();
+            let mut kept = credits.clone();
+            kept.retain(|(text, _)| !roles.contains(&role(text)));
+            if kept.len() == credits.len() {
+                frames.push(frame);
+                continue;
+            }
+            if frame.is_read_only(self) {
+                return Err(Error::Id3ReadOnly);
+            }
+            if !kept.is_empty() {
+                frames.push(Frame::credits(&kept, self).ok_or(Error::Id3Layout)?);
+            }
+        }
+        self.frames = frames;
+        Ok(())
+    }
+
+    /// Add people to the list of credits.
+    fn credit(&mut self, new: Credits) -> Result<()> {
+        if new.is_empty() {
+            return Ok(());
+        }
+        let listed = |frame: &Frame| CREDITS.contains(&&frame.id);
+        let Some(position) = self.frames.iter().position(listed) else {
+            let frame = Frame::credits(&new, self).ok_or(Error::Id3Layout)?;
+            self.frames.insert(0, frame);
+            return Ok(());
+        };
+        let frame = &self.frames[position];
+        if frame.is_read_only(self) {
+            return Err(Error::Id3ReadOnly);
+        }
+        let mut credits = frame.credited(self)?.unwrap_or_default();
+        credits.extend(new);
+        let frame = Frame::credits(&credits, self).ok_or(Error::Id3Layout)?;
+        self.frames[position] = frame;
+        Ok(())
+    }
+
+    fn insert(&mut self, edits: &Edits, language: [u8; 3]) -> Result<()> {
+        let edits = edits.iter().filter(|(_, text)| !text.is_empty());
+        let (credits, texts): (Vec<_>, Vec<_>) = edits.partition(|(id, _)| id.starts_with(CREDIT));
+        let credits = credits.into_iter().flat_map(|(id, text)| {
+            let names = text.split('\0');
+            names.map(|name| (id[CREDIT.len()..].to_owned(), name.to_owned()))
+        });
+        self.credit(credits.collect())?;
+        self.insert_texts(&texts, language).ok_or(Error::Id3Layout)
+    }
+
+    fn insert_texts(&mut self, texts: &[(&String, &String)], language: [u8; 3]) -> Option<()> {
+        let mut frames = Vec::new();
+        for (id, text) in texts {
             let mut push = |id: &str, text: &str| {
                 let (id, lead) = match id.strip_prefix("TXXX:") {
                     Some(description) => ("TXXX", Lead::Description(description)),
@@ -459,7 +602,7 @@ fn encode(tags: &mut [Tag], edits: &Edits, language: Option<[u8; 3]>) -> Result<
     let language = language
         .filter(|code| code.iter().all(u8::is_ascii_alphabetic))
         .unwrap_or(*b"XXX");
-    first.insert(edits, language).ok_or(Error::Id3Layout)?;
+    first.insert(edits, language)?;
     let mut bytes = Vec::new();
     for tag in tags {
         bytes.extend(tag.encode().ok_or(Error::Id3Layout)?);
