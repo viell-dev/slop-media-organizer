@@ -1,18 +1,19 @@
 use super::{
     Custom, Error,
     Field::{
-        self, Album, AlbumArtist, AlbumArtistSort, AlbumSort, Arranger, Artist, ArtistSort,
-        Barcode, Bpm, CatalogNumber, Comment, Compilation, Composer, ComposerSort, Conductor,
-        Contact, Copyright, Date, Description, DiscNumber, DiscSubtitle, DiscTotal, DjMixer,
-        EncodedBy, Encoder, Engineer, Ensemble, FileOwner, Genre, Grouping, Isrc, Key, Keywords,
-        Label, LabelCode, Language, License, Lyricist, Medium, Mixer, Mood, MovementName,
+        self, Album, AlbumArtist, AlbumArtistNames, AlbumArtistSort, AlbumArtistSortSplit,
+        AlbumArtistSplit, AlbumSort, Arranger, Artist, ArtistNames, ArtistSort, ArtistSortSplit,
+        ArtistSplit, Barcode, Bpm, CatalogNumber, Comment, Compilation, Composer, ComposerSort,
+        Conductor, Contact, Copyright, Date, Description, DiscNumber, DiscSubtitle, DiscTotal,
+        DjMixer, EncodedBy, Encoder, Engineer, Ensemble, FileOwner, Genre, Grouping, Isrc, Key,
+        Keywords, Label, LabelCode, Language, License, Lyricist, Medium, Mixer, Mood, MovementName,
         MovementNumber, MovementTotal, OriginalAlbum, OriginalArtist, OriginalDate,
         OriginalFileName, OriginalLyricist, Performer, Producer, RadioStation, RecordingCopyright,
         RecordingDate, RecordingLocation, ReleaseCountry, ReleaseDate, ReleaseStatus, ReleaseType,
         Remixer, Subtitle, Title, TitleSort, TrackNumber, TrackTotal, Version, Website, Work,
         Writer,
     },
-    Fields, Items, Location, Result, Use, date, id3, id3v1,
+    Fields, Items, Location, Result, Split, Use, date, id3, id3v1,
 };
 use lofty::{
     TextEncoding,
@@ -165,6 +166,9 @@ impl TagKind {
     pub(crate) fn multiple(self, field: Field, custom: &Custom) -> bool {
         let mut keys = self.keys(field, custom).map(|(key, _)| key);
         let paired = pair(self.location(), field).is_some();
+        if field.is_split() {
+            return false;
+        }
         match self {
             Self::Id3v23 | Self::Riff | Self::Id3v1 => false,
             Self::Id3v22 | Self::Id3v24 => {
@@ -191,6 +195,9 @@ impl TagKind {
         }
         if field.is_date() {
             return date::error(value);
+        }
+        if field.is_split() && Split::new(value).is_none() {
+            return Some("This is not a split of a text");
         }
         if field == Compilation && !["0", "1"].contains(&value) {
             return Some("Enter 1 for a compilation, or 0");
@@ -437,6 +444,12 @@ const KEYS: &[Keys] = &[
     row(OriginalFileName,    "TOFN",             "ORIGINALFILENAME",   "Originalfilename", freeform!("ORIGINAL FILENAME"), ""),
     row(FileOwner,           "TOWN",             "OWNER",              "Owner",           "ownr", ""),
     row(RadioStation,        "TRSN",             "RADIO_STATION",      "Radio Station",   freeform!("RADIO_STATION"), ""),
+    row(ArtistSplit,         "TXXX:MO_ARTIST",   "MO_ARTIST",          "MO_ARTIST",       freeform!("MO_ARTIST"), ""),
+    row(AlbumArtistSplit,    "TXXX:MO_ALBUMARTIST", "MO_ALBUMARTIST",     "MO_ALBUMARTIST",  freeform!("MO_ALBUMARTIST"), ""),
+    row(ArtistSortSplit,     "TXXX:MO_ARTISTSORT", "MO_ARTISTSORT",      "MO_ARTISTSORT",   freeform!("MO_ARTISTSORT"), ""),
+    row(AlbumArtistSortSplit, "TXXX:MO_ALBUMARTISTSORT", "MO_ALBUMARTISTSORT", "MO_ALBUMARTISTSORT", freeform!("MO_ALBUMARTISTSORT"), ""),
+    row(ArtistNames,         "TXXX:ARTISTS",     "ARTISTS",            "Artists",         freeform!("ARTISTS"), ""),
+    row(AlbumArtistNames,    "TXXX:ALBUMARTISTS", "ALBUMARTISTS",       "ALBUMARTISTS",    freeform!("ALBUMARTISTS"), ""),
 ];
 
 /// The built-in key that edits of a field write in a format, which no other field reads. A custom
@@ -451,7 +464,7 @@ pub(super) fn own_key(field: Field, location: Location) -> Option<&'static str> 
 ///
 /// An edit changes another key only where it has the same value as the field. With a different one
 /// it is about something else. The totals of tracks and discs always go under both of theirs in
-/// Vorbis comments.
+/// Vorbis comments. One program's own layout of names is only read.
 pub(super) fn built_in<'a>(
     field: Field,
     location: Location,
@@ -462,9 +475,14 @@ pub(super) fn built_in<'a>(
     } else {
         Use::Update
     };
-    let others = other_keys(location, field)
-        .iter()
-        .map(move |key| (*key, others));
+    let others = other_keys(location, field).iter().map(move |&key| {
+        let usage = if FOREIGN.contains(&key) {
+            Use::Read
+        } else {
+            others
+        };
+        (key, usage)
+    });
     own.map(|own| (own, Use::Write)).into_iter().chain(others)
 }
 
@@ -517,6 +535,15 @@ fn aiff_chunk(field: Field) -> Option<&'static str> {
     }
 }
 
+/// The [`other_keys`] where a program keeps names with the text between them in a layout of its own.
+const FOREIGN: [&str; 5] = [
+    "TXXX:#Helium Multiple Artists",
+    "H2_MULTIPLE_ARTISTS",
+    "H2_MultipleArtists",
+    "muar",
+    "MART",
+];
+
 /// Keys under which other programs store a field, the preferred ones first. A field without a
 /// value under its own key shows the first of these that has one.
 ///
@@ -547,6 +574,8 @@ const fn other_keys(location: Location, field: Field) -> &'static [&'static str]
             Key => &["InitialKey"],
             RecordingLocation => &["RecordingLocation"],
             OriginalFileName => &["Original Filename"],
+            ArtistNames => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
+            AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
             _ => &[],
         },
         Location::Mp4 => match field {
@@ -562,11 +591,14 @@ const fn other_keys(location: Location, field: Field) -> &'static [&'static str]
             Key => &[freeform!("KEY")],
             Work => &[freeform!("WORK")],
             Website => &[freeform!("WEBSITE")],
+            ArtistNames => &["muar"],
+            AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],
             _ => &[],
         },
         Location::Riff => match field {
             AlbumArtist => &["IAAR"],
             TrackNumber => &["IPRT"],
+            ArtistNames => &["MART"],
             _ => &[],
         },
     }
@@ -592,6 +624,8 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Mood => &["TXXX:MOOD", "TXXX:mood"],
         Grouping => &["GRP1"],
         Work => &["TXXX:Work"],
+        ArtistNames => &["TXXX:Artists", "TXXX:#Helium Multiple Artists"],
+        AlbumArtistNames => &["TXXX:ALBUM_ARTISTS", "TXXX:ALBUM ARTISTS"],
         _ => &[],
     }
 }
@@ -626,6 +660,8 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         EncodedBy => &["ENCODED-BY", "ENCODED_BY", "ENCODED BY"],
         Encoder => &["ENCODER"],
         OriginalFileName => &["ORIGINAL FILENAME"],
+        ArtistNames => &["H2_MULTIPLE_ARTISTS"],
+        AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
         _ => &[],
     }
 }
@@ -1128,6 +1164,11 @@ fn values_where<'a>(
             let values = first(field, |values| values);
             halves(&values[..values.len().min(1)], field == total)
         }
+        // Any other text under the key of a split says nothing.
+        _ if field.is_split() => first(field, |values| match values[..] {
+            [stored] if Split::new(stored).is_some() => values,
+            _ => Vec::new(),
+        }),
         _ => first(field, |values| values),
     }
 }

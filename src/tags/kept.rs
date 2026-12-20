@@ -6,6 +6,7 @@ use super::{
     Custom, DatePart, Error, Field, Fields, Items, Metadata, Refusal, SEPARATOR, TagKind, Use,
     date,
     native::{can_clear, field_values, left_in, owned, pairs},
+    split,
 };
 
 /// A value that only the library has.
@@ -34,6 +35,20 @@ impl Kept {
         fields.filter(move |&field| self.values(field, &in_file(field)).is_some())
     }
 
+    /// Whether something other than a split of a text that has changed since is kept for a field.
+    fn fits<Text: AsRef<str>>(&self, field: Field, in_file: &impl Fn(Field) -> Vec<Text>) -> bool {
+        let Some(tag) = field.companion_of() else {
+            return true;
+        };
+        let text = in_file(tag);
+        let text = match self.values(tag, &text) {
+            Some(values) => joined(values),
+            None => joined(&text),
+        };
+        let mut splits = self.0[&field].values.iter();
+        splits.all(|split| split::Split::new(split).is_some_and(|split| split.is_of(&text)))
+    }
+
     /// The values of a field that only the library has, if the file has `in_file`. When another
     /// program has given the file other values since, those count instead.
     #[must_use]
@@ -53,7 +68,7 @@ impl Kept {
         custom: &Custom,
     ) -> String {
         let order = custom.order().iter();
-        let kept = order.filter(|field| self.0.contains_key(field));
+        let kept = order.filter(|field| self.0.contains_key(field) && self.fits(**field, &in_file));
         let names = kept.flat_map(|&field| {
             let in_file = in_file(field);
             let Some(values) = self.values(field, &in_file) else {
@@ -254,22 +269,26 @@ fn why_kept(
 
 /// The edits of a file, divided into what it can hold and what only the library can.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Split {
+pub struct Divided {
     /// What changes in the file. No values clear a field.
     pub file: Fields,
     /// What changes in the library.
     pub library: KeptChanges,
 }
 
-/// Divide the edits of a file for which the library has `kept`.
+/// Divide the edits of a file for which the library has `kept`. Without that it does not have the
+/// file, which has to take all of them.
 ///
 /// The file gets what it can hold of a value that only the library can keep, such as the year of a
 /// date, and otherwise loses its old one, which the edit has replaced. A value that the library
 /// kept goes into the file with the next edit after the file can hold it.
 ///
+/// The split of a text goes when the text becomes another one and no other split comes with it. The
+/// file also tells other programs the names in a split.
+///
 /// # Errors
 /// Returns an error if a value is a mistake, which neither of them takes.
-pub fn split(data: &Metadata, edits: &Fields, kept: &Kept) -> Result<Split, Error> {
+pub fn divide(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Divided, Error> {
     let (tag, items, custom) = (data.tag, &data.items, &data.custom);
     for (field, values) in edits {
         for value in values {
@@ -279,34 +298,49 @@ pub fn split(data: &Metadata, edits: &Fields, kept: &Kept) -> Result<Split, Erro
         }
     }
     let in_file = |field| data.fields.get(&field).map_or(&[][..], Vec::as_slice);
+    let none = Kept::default();
+    let known = kept.unwrap_or(&none);
     let mut fields = edits.clone();
-    for field in kept.fields(|field| in_file(field).to_vec()) {
-        let values = &kept.0[&field].values;
+    let mut before = data.fields.clone();
+    for field in known.fields(|field| in_file(field).to_vec()) {
+        let values = &known.0[&field].values;
         fields.entry(field).or_insert_with(|| values.clone());
+        before.insert(field, values.clone());
     }
-    let mut split = Split::default();
-    for (field, values) in fields {
-        if tag.has_place(items, field, custom) {
-            let stored = fitting(tag, items, field, &values, custom);
-            split.file.insert(field, stored);
+    split::follow(&mut fields, &before);
+    let names = split::names_after(&fields, &before, data);
+    let mut divided = Divided::default();
+    if kept.is_none() {
+        divided.file = fields;
+    } else {
+        for (&field, values) in &fields {
+            if tag.has_place(items, field, custom) {
+                let stored = fitting(tag, items, field, values, custom);
+                divided.file.insert(field, stored);
+            }
+            let in_file = left(tag, items, field, values, custom);
+            let value = (*values != in_file).then(|| KeptValue {
+                values: values.clone(),
+                in_file,
+            });
+            divided.library.insert(field, value);
         }
-        let in_file = left(tag, items, field, &values, custom);
-        let value = (values != in_file).then_some(KeptValue { values, in_file });
-        split.library.insert(field, value);
+        if tag.numbers_totals() {
+            divided.keep_totals(data);
+        }
+        divided.file.retain(|&field, values| {
+            in_file(field) != *values
+                && (!values.is_empty() || can_clear(tag, items, field, custom))
+        });
+        divided
+            .library
+            .retain(|field, value| known.0.get(field) != value.as_ref());
     }
-    if tag.numbers_totals() {
-        split.keep_totals(data);
-    }
-    split.file.retain(|&field, values| {
-        in_file(field) != *values && (!values.is_empty() || can_clear(tag, items, field, custom))
-    });
-    split
-        .library
-        .retain(|field, value| kept.0.get(field) != value.as_ref());
-    Ok(split)
+    divided.file.extend(names);
+    Ok(divided)
 }
 
-impl Split {
+impl Divided {
     /// Keep the totals that would be without a number in the file.
     fn keep_totals(&mut self, data: &Metadata) {
         for &(number, total) in pairs(data.tag.location()) {

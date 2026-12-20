@@ -50,9 +50,9 @@ impl Job {
             path: path.clone(),
             inodes: records.inodes(record).to_vec(),
         };
-        let split = records.split(record, edits);
-        let library = file.map(|file| (edited(file), split.library));
-        let change = (!split.file.is_empty()).then(|| Change::new(data, split.file, writing));
+        let divided = records.divide(record, edits);
+        let library = file.map(|file| (edited(file), divided.library));
+        let change = (!divided.file.is_empty()).then(|| Change::new(data, divided.file, writing));
         Self {
             record,
             path,
@@ -356,7 +356,7 @@ mod tests {
                 inodes: vec![data.file_id.1],
             };
             let edits = Fields::from([(TrackNumber, Vec::new()), (Title, text("New"))]);
-            let split = tags::split(&data, &edits, &Kept::default()).unwrap();
+            let split = tags::divide(&data, &edits, Some(&Kept::default())).unwrap();
             Job {
                 record: RecordId(0),
                 path: path.clone(),

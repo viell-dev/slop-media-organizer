@@ -10,7 +10,7 @@ use super::{
 use crate::tags::{
     Custom, Error,
     Field::{self, *},
-    Fields, Items, Location, TagKind, field_values, native, open, written,
+    Fields, Items, Location, TagKind, Use, field_values, native, open, written,
 };
 
 /// The fields that the first releases did not have.
@@ -37,6 +37,7 @@ fn value(field: Field) -> &'static str {
         Compilation => "1",
         Isrc => "USRC17607839",
         Website => "https://example.org/band",
+        _ if field.is_split() => "␟Dvořák␟ & ␟Co␟",
         _ => "Dvořák & Co",
     }
 }
@@ -136,7 +137,7 @@ fn added_fields_round_trip_under_their_native_keys() -> Result<()> {
             }
         }
     }
-    let counts = [52, 52, 52, 52, 52, 9, 1, 52];
+    let counts = [58, 58, 58, 58, 58, 9, 1, 58];
     assert!(stored.into_iter().eq(FORMATS.into_iter().zip(counts)));
     Ok(())
 }
@@ -206,7 +207,7 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
         let mut owners: Vec<(&str, Field)> = Vec::new();
         for field in Field::ALL {
             let own = native::own_key(field, location);
-            for (key, _) in custom.keys(field, location) {
+            for (key, usage) in custom.keys(field, location) {
                 // Only a number and its total share a key.
                 let owner = owners
                     .iter()
@@ -225,7 +226,7 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 assert_eq!(field_values(kind, &items, field, &custom), old, "{key}");
                 let new = ["9".to_owned()];
                 let mut keys: Vec<_> = own.into_iter().collect();
-                keys.push(key);
+                keys.extend((usage != Use::Read).then_some(key));
                 assert_eq!(written(kind, &items, field, &new, &custom), keys);
             }
         }

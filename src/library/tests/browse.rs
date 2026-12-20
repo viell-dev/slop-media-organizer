@@ -1,6 +1,7 @@
 //! Browsing files by their tags.
 
 use super::*;
+use crate::tags::KeptValue;
 
 const ROOT: RootId = RootId(1);
 const ELSEWHERE: RootId = RootId(2);
@@ -206,6 +207,79 @@ fn names_are_grouped_and_ordered_by_their_sort_order() {
     // The name decides, also when its group has become another.
     let moved = [letter(Artist, 'T'), value(Artist, "The Beatles")];
     assert_eq!(files(&entries, &moved), [1, 2, 3, 4, 5]);
+}
+
+/// A song is under each name in the split of its artist, as long as that is the artist.
+#[test]
+fn a_split_lists_a_song_under_each_name() {
+    use Field::{Album, Artist, ArtistSort, ArtistSortSplit, ArtistSplit};
+
+    let text = "Nora Vale feat. The Reeds";
+    let split = "␟Nora Vale␟ feat. ␟The Reeds␟";
+    let sort = "Vale, Nora feat. Reeds, The";
+    let sort_split = "␟Vale, Nora␟ feat. ␟Reeds, The␟";
+    let song = |id, artist: &[&str], more: &[(Field, &[&str])]| {
+        file(
+            id,
+            ROOT,
+            &[&[(Artist, artist), (Album, &["One"])], more].concat(),
+        )
+    };
+    let sorted = [
+        (ArtistSplit, &[split][..]),
+        (ArtistSort, &[sort]),
+        (ArtistSortSplit, &[sort_split]),
+    ];
+    let mut entries = vec![
+        song(1, &[text], &sorted),
+        song(2, &["The Reeds"], &[]),
+        // Another program has changed this one since, and that one has no split.
+        song(3, &["Nora Vale & The Reeds"], &[(ArtistSplit, &[split])]),
+        song(4, &[text], &[]),
+        // Nothing says which part of the sort order is whose.
+        song(
+            5,
+            &["Kim & Lou"],
+            &[(ArtistSplit, &["␟Kim␟ & ␟Lou␟"]), (ArtistSort, &["Xy"])],
+        ),
+    ];
+    let artists = Level::Value(Artist);
+    assert_eq!(
+        names(&entries, &[], artists),
+        [
+            "Kim",
+            "Lou",
+            "Nora Vale & The Reeds",
+            text,
+            "The Reeds",
+            "Nora Vale"
+        ],
+        "by the sort order of each"
+    );
+    let within = |letter| names(&entries, &[self::letter(Artist, letter)], artists);
+    assert_eq!(within('R'), ["The Reeds"]);
+    assert_eq!(within('V'), ["Nora Vale"]);
+    assert_eq!(files(&entries, &[value(Artist, "The Reeds")]), [1, 2]);
+    assert_eq!(files(&entries, &[value(Artist, "Nora Vale")]), [1]);
+    assert_eq!(files(&entries, &[value(Artist, text)]), [4]);
+    let albums = names(&entries, &[value(Artist, "The Reeds")], Level::Value(Album));
+    assert_eq!(albums, ["One"]);
+    let custom = Custom::default();
+    assert_eq!(
+        entries[0].values(Artist, &custom),
+        [text],
+        "lists show the text"
+    );
+
+    // The library can have the split of a file that has no place for it.
+    let mut kept = Entry::clone(&song(6, &["A & B"], &[]));
+    let value = KeptValue {
+        values: vec!["␟A␟ & ␟B␟".into()],
+        in_file: Vec::new(),
+    };
+    kept.kept = [(ArtistSplit, value)].into_iter().collect();
+    entries.push(Rc::new(kept));
+    assert_eq!(names(&entries, &[letter(Artist, 'B')], artists), ["B"]);
 }
 
 #[test]

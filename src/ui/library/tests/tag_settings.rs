@@ -56,10 +56,12 @@ impl Tags {
         .collect()
     }
 
-    /// The rows that say something about the tag.
+    /// The rows of tags that are not as they come with the app.
     fn changed(&self) -> Vec<String> {
+        let notes = ["Custom tag", "Changed fields"];
         let rows = self.rows().into_iter();
-        rows.filter(|row| row.contains(" | ")).collect()
+        rows.filter(|row| notes.iter().any(|note| row.ends_with(note)))
+            .collect()
     }
 
     fn select(&self, name: &str) -> gtk::ListBoxRow {

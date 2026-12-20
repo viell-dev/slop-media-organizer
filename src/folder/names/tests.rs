@@ -127,8 +127,8 @@ fn every_tag_has_a_placeholder() {
     // They are listed in the user's order, which does not change them.
     custom.move_field(custom.order().len() - 1, 0);
     let mut all = HashSet::new();
-    assert_eq!(placeholders(&custom).count(), custom.fields().count());
-    for (&field, (name, placeholder)) in custom.order().iter().zip(placeholders(&custom)) {
+    assert_eq!(placeholders(&custom).count(), custom.columns().count());
+    for (field, (name, placeholder)) in custom.columns().zip(placeholders(&custom)) {
         assert_eq!(name, custom.name(field));
         let pattern = Pattern::parse(&placeholder, false, &custom).unwrap();
         assert_eq!(pattern.fields, [field], "{placeholder}");

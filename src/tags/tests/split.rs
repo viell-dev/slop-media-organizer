@@ -1,0 +1,325 @@
+//! Splits of artists in files, with the names for other programs.
+
+use super::{
+    super::{
+        Divided,
+        Field::{ArtistNames, ArtistSplit},
+        Items, Kept, KeptValue, Location, Split, TagKind, Use, Writing, divide, field_values,
+        locate, names,
+        save::Change,
+    },
+    fields::{FORMATS, seed_comments},
+    *,
+};
+
+const TEXT: &str = "Nora Vale feat. Tom Reed";
+const STORED: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
+
+fn texts(values: &[&str]) -> Vec<String> {
+    values.iter().map(|&value| value.to_owned()).collect()
+}
+
+/// An edit of the artist, which an empty text clears, with a split or none.
+fn artist(text: &str, stored: &str) -> Fields {
+    let values = |text: &str| texts(&Vec::from_iter(Some(text).filter(|text| !text.is_empty())));
+    Fields::from([(Artist, values(text)), (ArtistSplit, values(stored))])
+}
+
+/// Save edits as the editor does, with what the library has for the file. Returns what both have
+/// then.
+fn save(path: &Path, edits: &Fields, kept: &Kept) -> Result<(Metadata, Kept)> {
+    let data = read(path)?;
+    let Divided { file, library } = divide(&data, edits, Some(kept))?;
+    let mut kept = kept.clone();
+    kept.apply(library);
+    Ok((
+        Change::new(&data, file, Writing::default()).save(path)?,
+        kept,
+    ))
+}
+
+#[test]
+fn a_split_has_names_with_text_around_them() {
+    for (stored, text, expected) in [
+        (STORED, TEXT, &["Nora Vale", "Tom Reed"][..]),
+        ("␟A␟", "A", &["A"]),
+        ("by ␟A␟ (feat. ␟B␟)", "by A (feat. B)", &["A", "B"]),
+        ("␟A␟␟B␟", "AB", &["A", "B"]),
+    ] {
+        let split = Split::new(stored).expect(stored);
+        assert!(split.names().eq(expected.iter().copied()), "{stored}");
+        assert_eq!(split.parts().collect::<String>(), text);
+        assert!(split.is_of(text));
+        for other in [
+            "",
+            "B",
+            &text[1..],
+            &format!("{text} "),
+            &text.to_lowercase(),
+        ] {
+            assert!(other == text || !split.is_of(other), "{stored} {other}");
+        }
+    }
+    for stored in ["", "A", "␟", "A␟B", "␟␟", "␟A␟ & ␟␟", "␟A␟ & ␟B"] {
+        assert_eq!(Split::new(stored), None, "{stored}");
+    }
+    let found = names(&[TEXT], &[STORED]);
+    assert_eq!(found, Some(vec!["Nora Vale", "Tom Reed"]));
+    assert_eq!(names(&[TEXT, "Another"], &[STORED]), None);
+    assert_eq!(names(&["Nora Vale & Tom Reed"], &[STORED]), None);
+    assert_eq!(names(&[TEXT], &["Nora Vale"]), None);
+    assert_eq!(names(&[TEXT], &[]), None);
+}
+
+#[test]
+fn names_of_other_programs_are_found_in_the_text() {
+    for (text, values, expected) in [
+        (TEXT, &["Nora Vale", "Tom Reed"][..], Some(STORED)),
+        (TEXT, &["Nora Vale; Tom Reed"], Some(STORED)),
+        (TEXT, &["Nora Vale/Tom Reed"], Some(STORED)),
+        (TEXT, &["Nora Vale\\\\Tom Reed"], Some(STORED)),
+        (TEXT, &["|Nora Vale|feat.|Tom Reed|"], Some(STORED)),
+        ("A, B & C", &["|A|,|B|&|C|"], Some("␟A␟, ␟B␟ & ␟C␟")),
+        ("Nora", &["Nora"], Some("␟Nora␟")),
+        // The separator is in the name.
+        ("AC/DC", &["AC/DC"], Some("␟AC/DC␟")),
+        // A name is not a part of a longer word.
+        ("Timber & Tim", &["Tim"], Some("Timber & ␟Tim␟")),
+        (
+            "Ana & Ana Roy",
+            &["Ana", "Ana Roy"],
+            Some("␟Ana␟ & ␟Ana Roy␟"),
+        ),
+        ("Dvořák & Vořák", &["Vořák"], Some("Dvořák & ␟Vořák␟")),
+        (TEXT, &["Tom Reed", "Nora Vale"], None),
+        (TEXT, &["Nora Vale", "T. Reed"], None),
+        (TEXT, &["nora vale"], None),
+        (TEXT, &["Nora Vale", ""], None),
+        (TEXT, &[""], None),
+        (TEXT, &[], None),
+        ("", &["Nora Vale"], None),
+    ] {
+        assert_eq!(
+            locate(text, values).as_deref(),
+            expected,
+            "{text}: {values:?}"
+        );
+    }
+}
+
+/// Each file gets the split with the names for other programs, or the library keeps what it has no
+/// place for. Both go with the text.
+#[test]
+fn a_split_is_stored_beside_the_text() -> Result<()> {
+    for ext in FORMATS {
+        let (_dir, path) = fixture(ext)?;
+        seed(&path)?;
+        let audio = payload(ext, &fs::read(&path)?).to_vec();
+        let (data, kept) = save(&path, &artist(TEXT, STORED), &Kept::default())?;
+        assert_eq!(data.fields[&Artist], [TEXT], "{ext}");
+        let has_place = !matches!(ext, "wav" | "aiff");
+        let own = [STORED.to_owned()];
+        if has_place {
+            assert_eq!(data.fields[&ArtistSplit], own, "{ext}");
+            assert_eq!(data.fields[&ArtistNames], ["Nora Vale", "Tom Reed"]);
+            assert_eq!(kept, Kept::default());
+        } else {
+            assert!(!data.fields.contains_key(&ArtistSplit));
+            assert!(!data.fields.contains_key(&ArtistNames));
+            assert_eq!(kept.values(ArtistSplit, &[""; 0]), Some(&own[..]));
+        }
+        assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
+
+        // Another tag changes nothing about it.
+        let title = Fields::from([(Title, texts(&["New"]))]);
+        let before = data.fields;
+        let (data, kept) = save(&path, &title, &kept)?;
+        assert_eq!(data.fields.get(&ArtistSplit), before.get(&ArtistSplit));
+        assert_eq!(kept == Kept::default(), has_place);
+
+        // Another text has another split, or none.
+        for (text, stored, split) in [
+            ("A & B & C", "␟A␟ & ␟B␟ & ␟C␟", true),
+            ("A & B", "␟A␟ & ␟B␟ & ␟C␟", false),
+        ] {
+            let (data, kept) = save(&path, &artist(text, stored), &kept)?;
+            assert_eq!(data.fields[&Artist], [text]);
+            let in_file = data.fields.contains_key(&ArtistSplit);
+            assert_eq!(in_file, split && has_place, "{ext} {text}");
+            assert_eq!(data.fields.contains_key(&ArtistNames), in_file);
+            assert_eq!(kept != Kept::default(), split && !has_place);
+        }
+        assert_extra(&open(&path, false)?.tag);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_split_ends_when_it_is_removed_or_the_text_changes() -> Result<()> {
+    for edits in [
+        Fields::from([(Artist, texts(&["Someone"]))]),
+        Fields::from([(Artist, Vec::new())]),
+        Fields::from([(ArtistSplit, Vec::new())]),
+    ] {
+        for ext in ["flac", "wav"] {
+            let (_dir, path) = fixture(ext)?;
+            let (_, kept) = save(&path, &artist(TEXT, STORED), &Kept::default())?;
+            let (data, kept) = save(&path, &edits, &kept)?;
+            assert!(!data.fields.contains_key(&ArtistSplit), "{edits:?}");
+            assert!(!data.fields.contains_key(&ArtistNames), "{edits:?}");
+            assert_eq!(kept, Kept::default(), "{edits:?}");
+        }
+    }
+    Ok(())
+}
+
+/// What another program has stored only goes when it is no longer so.
+#[test]
+fn names_of_other_programs_stay_while_they_are_in_the_text() -> Result<()> {
+    let helium = "|Nora Vale|feat.|Tom Reed|";
+    for (edits, names) in [
+        (
+            Fields::from([(Title, texts(&["New"]))]),
+            &["Nora Vale", "Tom Reed"][..],
+        ),
+        (
+            Fields::from([(Artist, texts(&["Nora Vale & Tom Reed"]))]),
+            &["Nora Vale", "Tom Reed"],
+        ),
+        (Fields::from([(Artist, texts(&["Nora Vale"]))]), &[]),
+        (
+            artist("Nora Vale & A", "␟Nora Vale␟ & ␟A␟"),
+            &["Nora Vale", "A"],
+        ),
+    ] {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(
+            &path,
+            &[
+                ("ARTIST", TEXT),
+                ("ARTISTS", "Nora Vale"),
+                ("ARTISTS", "Tom Reed"),
+                ("H2_MULTIPLE_ARTISTS", helium),
+            ],
+        )?;
+        assert!(
+            !read(&path)?.fields.contains_key(&ArtistSplit),
+            "they split nothing"
+        );
+        let (data, _) = save(&path, &edits, &Kept::default())?;
+        assert_eq!(data.items.get("ARTISTS"), names, "{edits:?}");
+        // This app does not write another one's layout.
+        assert_eq!(data.items.get("H2_MULTIPLE_ARTISTS"), [helium]);
+    }
+    Ok(())
+}
+
+/// `ID3v2.3` has only one text in a frame, which other programs could take for a single name.
+#[test]
+fn id3v23_has_no_separate_names() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let frames = [
+        frame(*b"TPE1", 0, b"\0A"),
+        frame(*b"TXXX", 0, b"\0ARTISTS\0A"),
+    ];
+    seed_frames(&path, 3, &frames)?;
+    let (data, kept) = save(&path, &artist(TEXT, STORED), &Kept::default())?;
+    assert_eq!(data.tag, TagKind::Id3v23);
+    assert_eq!(data.items.get("TXXX:MO_ARTIST"), [STORED]);
+    assert!(!data.items.contains("TXXX:ARTISTS"), "the old name is gone");
+    assert_eq!(kept, Kept::default());
+    Ok(())
+}
+
+/// Without a field for the split in the settings, the library keeps it, and the file still tells
+/// other programs the names.
+#[test]
+fn the_names_do_not_need_the_split_in_the_file() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let mut custom = Custom::default();
+    custom.choose(ArtistSplit, Location::Vorbis, Some(Vec::new()));
+    let data = super::super::read(&path, &custom)?;
+    let Divided { file, library } = divide(&data, &artist(TEXT, STORED), Some(&Kept::default()))?;
+    let expected = KeptValue {
+        values: texts(&[STORED]),
+        in_file: Vec::new(),
+    };
+    assert_eq!(library[&ArtistSplit], Some(expected));
+    let data = Change::new(&data, file, Writing::default()).save(&path)?;
+    assert_eq!(data.items.get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+
+    // They go with a split that only the library had.
+    let mut kept = Kept::default();
+    kept.apply(library);
+    let names = |kept: &Kept, text: &str| {
+        let values = |field| {
+            if field == Artist {
+                vec![text]
+            } else {
+                Vec::new()
+            }
+        };
+        kept.names(values, &custom)
+    };
+    assert_eq!(names(&kept, TEXT), "Artist split");
+    assert_eq!(
+        names(&kept, "Someone"),
+        "",
+        "another program changed the text"
+    );
+    let removed = Fields::from([(ArtistSplit, Vec::new())]);
+    let Divided { file, library } = divide(&data, &removed, Some(&kept))?;
+    assert_eq!(file, Fields::from([(ArtistNames, Vec::new())]));
+    assert_eq!(library[&ArtistSplit], None);
+    Ok(())
+}
+
+/// A file that the library does not have gets the same, and refuses what it has no place for.
+#[test]
+fn a_file_outside_the_library_is_split_too() -> Result<()> {
+    let (_dir, path) = fixture("ogg")?;
+    let data = read(&path)?;
+    let divided = divide(&data, &artist(TEXT, STORED), None)?;
+    assert!(divided.library.is_empty());
+    let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
+    assert_eq!(data.fields[&ArtistSplit], [STORED]);
+    let divided = divide(&data, &Fields::from([(Artist, texts(&["A"]))]), None)?;
+    let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
+    assert_eq!(data.items.get("ARTIST"), ["A"]);
+    assert!(!data.items.contains("MO_ARTIST") && !data.items.contains("ARTISTS"));
+
+    let (_dir, path) = fixture("wav")?;
+    let data = read(&path)?;
+    let plain = divide(&data, &Fields::from([(Artist, texts(&["A"]))]), None)?;
+    assert_eq!(plain.file.len(), 1);
+    Change::new(&data, plain.file, Writing::default()).save(&path)?;
+    Ok(())
+}
+
+#[test]
+fn only_a_split_is_one() -> Result<()> {
+    let custom = Custom::default();
+    let items = |stored| Items::from_iter([("ARTIST", TEXT), ("MO_ARTIST", stored)]);
+    let split = |stored| field_values(TagKind::Vorbis, &items(stored), ArtistSplit, &custom).len();
+    assert_eq!(split(STORED), 1);
+    assert_eq!(split(TEXT), 0);
+
+    let (_dir, path) = fixture("flac")?;
+    let wrong = divide(&read(&path)?, &artist(TEXT, "Nora Vale"), None);
+    assert!(matches!(
+        wrong,
+        Err(Error::InvalidValue {
+            field: ArtistSplit,
+            ..
+        })
+    ));
+    // What other programs have in a layout of their own is never changed.
+    for location in Location::ALL {
+        for (key, usage) in custom.keys(ArtistNames, location) {
+            let foreign = key.contains("Helium") || key.starts_with("H2_");
+            let foreign = foreign || ["muar", "MART"].contains(&key);
+            assert_eq!(usage == Use::Read, foreign, "{key}");
+        }
+    }
+    Ok(())
+}

@@ -2,10 +2,10 @@
 
 use super::{
     super::{
-        DatePart,
+        DatePart, Divided,
         Field::{self, Mood, OriginalDate},
-        Items, Kept, KeptChanges, KeptValue, Location, NativeKey, Split, TagKind, Use, combined,
-        field_values, remark_on_edit, split,
+        Items, Kept, KeptChanges, KeptValue, Location, NativeKey, TagKind, Use, combined, divide,
+        field_values, remark_on_edit,
     },
     *,
 };
@@ -85,11 +85,11 @@ fn divides(
         let kept = !text.is_empty();
         (field, kept.then(|| value(text, in_file)))
     });
-    let expected = Split {
+    let expected = Divided {
         file: fields(file),
         library: library.collect(),
     };
-    let found = split(data, &fields(edits), kept).unwrap();
+    let found = divide(data, &fields(edits), Some(kept)).unwrap();
     assert_eq!(found, expected, "{:?}: {edits:?}", data.tag);
 }
 
@@ -175,7 +175,7 @@ fn neither_takes_a_mistake() {
         (TagKind::Riff, AlbumArtist, "a\0b", "NUL"),
     ] {
         let edits = fields(&[(Title, "Fine"), (field, value)]);
-        let error = split(&file(tag, &[]), &edits, &Kept::default()).unwrap_err();
+        let error = divide(&file(tag, &[]), &edits, Some(&Kept::default())).unwrap_err();
         let error = error.to_string();
         assert!(error.contains(reason), "{value}: {error}");
     }
@@ -419,7 +419,7 @@ fn save(data: &mut Metadata, items: Items, edits: &Fields) -> Result<(Items, Kep
     }
     data.fields = super::super::fields(data.tag, &items, &data.custom);
     data.items = items;
-    let Split { file, library } = split(data, edits, &Kept::default())?;
+    let Divided { file, library } = divide(data, edits, Some(&Kept::default()))?;
     tag.apply(&file, &data.custom)?;
     let mut kept = Kept::default();
     kept.apply(library);
@@ -470,8 +470,8 @@ fn an_edit_shows_whatever_the_uses_of_the_fields_are() -> Result<()> {
             // What is settled stays so when something else is saved.
             data.fields = super::super::fields(data.tag, &after, &custom);
             data.items = after;
-            let again = split(&data, &Fields::new(), &kept)?;
-            assert_eq!(again, Split::default(), "{case}");
+            let again = divide(&data, &Fields::new(), Some(&kept))?;
+            assert_eq!(again, Divided::default(), "{case}");
         }
     }
     let kept = in_library.iter().filter(|kept| **kept).count();

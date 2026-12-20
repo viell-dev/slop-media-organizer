@@ -50,7 +50,9 @@ fn readable(fields: Fields) -> Content {
     let items = fields
         .into_iter()
         .flat_map(|(field, values)| {
-            let key = field.key().replace('-', "").to_ascii_uppercase();
+            let custom = Custom::default();
+            let key = custom.keys(field, Location::Vorbis).next();
+            let key = key.expect("every tag has a field").0.to_owned();
             values.into_iter().map(move |value| (key.clone(), value))
         })
         .collect();

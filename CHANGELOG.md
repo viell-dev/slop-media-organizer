@@ -27,6 +27,11 @@ uses [Semantic Versioning](https://semver.org/).
 - The tags show what other programs stored in many more fields, such as the catalog number in
   `LABELNO` or the album artist in `ALBUM ARTIST`. An edit keeps those fields in step.
   ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+- The library lists a song with several artists under each of them, if the file says what the
+  names in **Artist** or **Album artist** are. It does so in [fields of this
+  app](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#several-artists),
+  with the names alone in `ARTISTS` and `ALBUMARTISTS` for other programs.
+  ([#125](https://github.com/viell-dev/slop-media-organizer/issues/125))
 - A custom tag can be the people with any role in the list of credits of ID3, such as
   `TIPL:executive producer`, or a web address, such as `WPUB`.
 - The **Tags** page of the settings can put all tags in order, with **Move Up** and **Move

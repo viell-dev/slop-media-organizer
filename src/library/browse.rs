@@ -87,7 +87,7 @@ pub enum Level {
 pub enum Condition<Text = String> {
     /// A name of this field is in this group.
     Initial(Field, Initial),
-    /// The field has this value, or none.
+    /// The field has this value, or this name in the split of its text, or none.
     Value(Field, Option<Text>),
     /// The file is of this decade, given as its first year.
     Decade(i32),
@@ -220,11 +220,11 @@ impl SortOrder {
     ) -> HashMap<String, String> {
         let mut counts = HashMap::<&str, HashMap<&str, usize>>::new();
         for entry in entries {
-            let sorts = entry.values(sort, &self.custom);
+            let sorts = entry.names(sort, &self.custom);
             if sorts.is_empty() {
                 continue;
             }
-            let names = entry.values(field, &self.custom);
+            let names = entry.names(field, &self.custom);
             // With another number of them, nothing says which belongs to which.
             if names.len() == sorts.len() {
                 for (name, sort) in names.into_iter().zip(sorts) {
@@ -261,7 +261,7 @@ impl SortOrder {
 pub(super) struct Facts<'a> {
     entry: &'a Entry,
     order: &'a SortOrder,
-    /// The values of fields, with the group each is listed under as a name.
+    /// What fields have to be found by, with the group that each name is listed under.
     names: Vec<(Field, Vec<(&'a str, Initial)>)>,
     year: OnceCell<Option<i32>>,
 }
@@ -270,7 +270,7 @@ impl<'a> Facts<'a> {
     fn names(&mut self, field: Field) -> &[(&'a str, Initial)] {
         let known = self.names.iter().position(|(known, _)| *known == field);
         let index = known.unwrap_or_else(|| {
-            let names = self.entry.values(field, &self.order.custom).into_iter();
+            let names = self.entry.names(field, &self.order.custom).into_iter();
             let names = names.map(|name| (name, self.order.initial(field, name)));
             self.names.push((field, names.collect()));
             self.names.len() - 1
