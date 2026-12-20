@@ -971,12 +971,15 @@ mod tests {
                 }
             };
             engine.play(1, path.clone()).unwrap();
+            // Otherwise the file could end before the next one is out.
+            engine.mpv.set_property("pause", true).unwrap();
             engine.set_next(1, Some((2, path.clone())), &news).unwrap();
             while !engine.queued {
                 inbox.recv_timeout(TIMEOUT).unwrap();
                 engine.take_events(&news).unwrap();
             }
             engine.mpv.command("playlist-clear", &[]).unwrap();
+            engine.mpv.set_property("pause", false).unwrap();
             let start = Instant::now();
             while !engine.mpv.get_property("idle-active").unwrap_or(false) {
                 assert!(start.elapsed() < TIMEOUT);
