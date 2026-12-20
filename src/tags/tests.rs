@@ -775,7 +775,9 @@ fn edit_covers_consecutive_tags() -> Result<()> {
     let initial = read(&path)?;
     assert_eq!(initial.format, lofty::file::FileType::Mpeg);
     assert!(initial.properties.sample_rate().is_some());
-    assert_eq!(initial.fields[&Title], ["Two"]);
+    // Other programs only read the first tag, which lacks the album.
+    assert_eq!(initial.fields[&Title], ["One"]);
+    assert_eq!(initial.fields[&Album], ["Album"]);
     super::save::Change::new(
         &initial,
         edit(Title, "New"),

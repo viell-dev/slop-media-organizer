@@ -159,7 +159,9 @@ where
 ///
 /// `read` determines if the tag is parsed, if one exists.
 ///
-/// If found, the `reader` will be positioned at the start of the tag. Otherwise, it will be at the
+/// Some programs add a tag behind an old one. The last one counts, and the range covers them all.
+///
+/// If found, the `reader` will be positioned at the start of the range. Otherwise, it will be at the
 /// end of the stream.
 #[allow(unused_variables)]
 pub(crate) fn find_id3v1<R>(
@@ -170,6 +172,14 @@ pub(crate) fn find_id3v1<R>(
 where
 	R: Read + Seek,
 {
+	/// Whether these bytes end in an ID3v1 tag
+	fn is_id3v1(end: &[u8; 131]) -> bool {
+		// The "TAG" marker can *potentially* collide with the APE preamble "APETAGEX", or with the
+		// text of an APE tag, whose footer is then at the very end
+		let is_ape = end.starts_with(APE_PREAMBLE) || end[131 - 32..].starts_with(APE_PREAMBLE);
+		!is_ape && end[3..].starts_with(b"TAG")
+	}
+
 	log::debug!("Searching for an ID3v1 tag");
 
 	let mut id3v1 = None;
@@ -184,10 +194,7 @@ where
 	let mut end = [0; 131];
 	reader.read_exact(&mut end)?;
 
-	// The "TAG" marker can *potentially* collide with the APE preamble "APETAGEX", or with the text
-	// of an APE tag, whose footer is then at the very end
-	let is_ape = end.starts_with(APE_PREAMBLE) || end[131 - 32..].starts_with(APE_PREAMBLE);
-	if is_ape || !end[3..].starts_with(b"TAG") {
+	if !is_id3v1(&end) {
 		reader.seek(SeekFrom::End(0))?;
 		return Ok(None);
 	}
@@ -200,15 +207,24 @@ where
 		let mut id3v1_tag = [0; 128];
 		reader.read_exact(&mut id3v1_tag)?;
 
-		reader.seek(SeekFrom::End(-128))?;
-
 		id3v1 = Some(v1::tag::Id3v1Tag::parse(id3v1_tag, parse_mode)?)
 	}
+
+	let mut range = start..(start + 128);
+	while let Some(before) = range.start.checked_sub(131) {
+		reader.seek(SeekFrom::Start(before))?;
+		reader.read_exact(&mut end)?;
+		if !is_id3v1(&end) {
+			break;
+		}
+		range.start -= 128;
+	}
+	reader.seek(SeekFrom::Start(range.start))?;
 
 	Ok(Some(ID3FindResults {
 		header: (),
 		content: id3v1,
-		range: start..(start + 128),
+		range,
 	}))
 }
 

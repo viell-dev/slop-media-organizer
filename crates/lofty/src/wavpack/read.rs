@@ -25,12 +25,12 @@ where
 	if let Some(ID3FindResults {
 		header: _,
 		content,
-		range: _,
+		range,
 	}) = find_id3v1(reader, parse_options.read_tags, ParsingMode::Relaxed)
 		.map_err(TagParseError::from)?
 	{
 		id3v1_tag = content;
-		let Some(new_stream_length) = stream_length.checked_sub(128) else {
+		let Some(new_stream_length) = stream_length.checked_sub(range.end - range.start) else {
 			return Err(SizeMismatchError.into());
 		};
 

@@ -916,9 +916,18 @@ what they were to get and their other text is as it was.
 **Save** reports an error and leaves the file as it was when writing or removing another tag
 could lose something. That is an APE tag that is damaged, read-only or at the start of the
 file, RIFF INFO or text chunks that the file has twice, or a text chunk with the wrong
-number of comments. An ID3v1 tag behind Lyrics3 text cannot be removed, because programs
-find that text by the tag. Unless it is the tag that the editor shows, **Leave untouched**
-for that kind of tag lets you save the edits of such a file.
+number of comments. Unless it is the tag that the editor shows, **Leave untouched** for that
+kind of tag lets you save the edits of such a file.
+
+Some programs add a tag without taking out the one that is there. An MP3 file can then have
+two ID3v2 tags, or several ID3v1 tags. The app shows them as one, with the values that other
+programs show: those of the first ID3v2 tag and of the last ID3v1 tag, and from the others only
+what that one lacks. An edit goes into the first ID3v2 tag, and its fields are taken out of the
+other. When a save changes the ID3v1 tag, only one of them is left.
+
+**Remove** for ID3v1 also takes out a Lyrics3 tag, as programs only find one in front of an
+ID3v1 tag. It can have lyrics, their author and other information, which the
+[issues](#saving-edits) then list, and longer forms of the title, artist and album.
 
 **Version of new tags in MP3 files** is for files without an ID3v2 or APE tag. They get an
 ID3v2.4 tag, or an ID3v2.3 one for players that cannot read the newer version. That stores

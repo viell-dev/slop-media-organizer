@@ -849,7 +849,10 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
                 (None, ape) => ape.map(Native::Ape),
             };
             untagged = tag.is_none();
-            let legacy = id3v1::Tag::read(&mut reader)?;
+            let mut legacy = id3v1::Tag::read(&mut reader)?;
+            if let Some(legacy) = &mut legacy {
+                legacy.note_lyrics(&file);
+            }
             let tag = tag.unwrap_or_else(|| native::from_legacy(legacy.as_ref()));
             others.extend(legacy.map(Native::Id3v1));
             ((*file.properties()).into(), tag)

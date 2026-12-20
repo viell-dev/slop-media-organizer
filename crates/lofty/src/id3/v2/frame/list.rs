@@ -238,25 +238,35 @@ impl<'a> FrameList<'a> {
 	/// assert!(replaced.is_some());
 	/// ```
 	pub fn insert(&mut self, frame: Frame<'a>) -> Option<Frame<'a>> {
+		let replaced = self.position(&frame).map(|pos| self.0.to_mut().remove(pos));
+
+		self.push(frame);
+		replaced
+	}
+
+	/// Find the frame that cannot be in a tag together with this one
+	fn position(&self, frame: &Frame<'a>) -> Option<usize> {
 		// Some frames can only appear once in a tag, handle them separately
 		const ONE_PER_TAG: [&str; 11] = [
 			"MCDI", "ETCO", "MLLT", "SYTC", "RVRB", "PCNT", "RBUF", "POSS", "OWNE", "SEEK", "ASPI",
 		];
 
 		if ONE_PER_TAG.contains(&frame.id_str()) {
-			let ret = self.remove(frame.id()).next();
-			self.push(frame);
-			return ret;
+			return self.0.iter().position(|f| f.id() == frame.id());
 		}
 
-		let replaced = self
-			.0
-			.iter()
-			.position(|f| f == &frame)
-			.map(|pos| self.0.to_mut().remove(pos));
+		self.0.iter().position(|f| f == frame)
+	}
 
-		self.push(frame);
-		replaced
+	/// Add the frames of another tag that comes later in the same file
+	///
+	/// Most programs only read the first tag, so a frame that is in both keeps its value from there.
+	pub(crate) fn fill_in(&mut self, later: impl IntoIterator<Item = Frame<'a>>) {
+		for frame in later {
+			if self.position(&frame).is_none() {
+				self.push(frame);
+			}
+		}
 	}
 
 	/// Push a frame into the list.

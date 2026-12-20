@@ -670,31 +670,121 @@ fn only_what_the_shown_tag_lacks_is_lost() -> Result<()> {
     Ok(())
 }
 
+/// Some programs add a tag behind an old one, which is then read and saved as a part of it.
 #[test]
-fn an_old_tag_goes_with_its_copies_but_not_without_lyrics() -> Result<()> {
-    let remove = [(TagKind::Id3v1, REMOVE)];
+fn old_tags_in_a_row_are_one() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
     let audio = payload("mp3", &fs::read(&path)?).to_vec();
+    add_ape(&path, &[("Title", "Old")])?;
+    let start = fs::read(&path)?;
+    let tags = [
+        legacy("Oldest", "Artist", "Hidden", 0),
+        legacy("Older", "Artist", "", 7),
+        legacy("Old", "Artist", "", 0),
+    ];
+    let tagged = [&start[..], &tags.concat()].concat();
+    fs::write(&path, &tagged)?;
+    let data = read(&path)?;
+    let kinds: Vec<_> = data.others.keys().copied().collect();
+    assert_eq!(kinds, [TagKind::Ape, TagKind::Id3v1]);
+    let legacy = &data.others[&TagKind::Id3v1];
+    assert_eq!(legacy.get("Title"), ["Old"]);
+    assert_eq!(legacy.get("Comment"), ["Hidden"]);
+    assert_eq!(legacy.get("Track"), ["7"]);
+
+    let remove = writing(&[(TagKind::Id3v1, REMOVE)]);
+    assert!(lost(&data, &edit(Title, "New"), remove).contains(&gone(
+        TagKind::Id3v1,
+        "Comment",
+        "Hidden"
+    )));
+    let after = Change::new(&data, edit(Title, "New"), remove).save(&path)?;
+    assert_eq!(after.others.keys().collect::<Vec<_>>(), [&TagKind::Ape]);
+    assert!(fs::read(&path)?.ends_with(&start[start.len() - 32..]));
+
+    // What is cleared does not come back from an earlier one.
+    fs::write(&path, &tagged)?;
+    let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
+    let clear = Fields::from([(Comment, Vec::new())]);
+    let after = Change::new(&read(&path)?, clear, update).save(&path)?;
+    let legacy = &after.others[&TagKind::Id3v1];
+    assert!(!legacy.contains("Comment"));
+    assert_eq!(legacy.get("Track"), ["7"]);
+    let both = writing(&[(TagKind::Ape, REMOVE), (TagKind::Id3v1, REMOVE)]);
+    assert!(
+        Change::new(&after, edit(Title, "New"), both)
+            .save(&path)?
+            .others
+            .is_empty()
+    );
+    assert!(fs::read(&path)?.ends_with(&audio));
+    Ok(())
+}
+
+/// A Lyrics3 tag is only found with the `ID3v1` tag behind it.
+#[test]
+fn lyrics_go_with_the_old_tag() -> Result<()> {
+    let remove = writing(&[(TagKind::Id3v1, REMOVE)]);
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
+    add_ape(&path, &[("Title", "Old")])?;
     let start = fs::read(&path)?;
     let tag = legacy("Old", "Artist", "", 0);
-    fs::write(&path, [&start[..], &tag, &tag].concat())?;
-    let after = Change::new(&read(&path)?, edit(Title, "New"), writing(&remove)).save(&path)?;
-    assert!(after.others.is_empty());
-    assert!(fs::read(&path)?.ends_with(&audio));
-    // Another tag before it is not one that the user was told about.
-    let other = legacy("Other", "Artist", "", 0);
-    fs::write(&path, [&start[..], &other, &tag].concat())?;
-    refuses(&path, &edit(Title, "New"), &remove, "Verification failed")?;
-
-    for lyrics in [
-        "LYRICSBEGINLine\r\nLYRICSEND",
-        "LYRICSBEGININD0000200000021LYRICS200",
+    let shared = [
+        ("Artist", "Artist"),
+        ("Album", "Old album"),
+        ("Date", "1999"),
+        ("Genre", "Rock"),
+    ];
+    for (lyrics, own) in [
+        (
+            "LYRICSBEGINLine\r\nLYRICSEND",
+            vec![("Lyrics3 lyrics", "Line\r\n")],
+        ),
+        ("LYRICSBEGININD0000200ETT00003Old000032LYRICS200", vec![]),
+        (
+            "LYRICSBEGINLYR00004LineINF00004RockAUT00003KimIMG00005a.jpg000059LYRICS200",
+            vec![
+                ("Lyrics3 lyrics", "Line"),
+                ("Lyrics3 author", "Kim"),
+                ("Lyrics3 information", "Rock"),
+                ("Lyrics3 images", "a.jpg"),
+            ],
+        ),
     ] {
         fs::write(&path, [&start[..], lyrics.as_bytes(), &tag].concat())?;
-        refuses(&path, &edit(Title, "New"), &remove, "Lyrics3 text")?;
+        let data = read(&path)?;
+        let mut expected = shared.to_vec();
+        expected.extend(own);
+        let mut lost = lost(&data, &edit(Title, "New"), remove);
+        lost.sort_by_key(|lost| expected.iter().position(|(name, _)| *name == lost.1));
+        let expected = expected
+            .into_iter()
+            .map(|(name, value)| gone(TagKind::Id3v1, name, value));
+        assert_eq!(lost, expected.collect::<Vec<_>>(), "{lyrics}");
+        // It stays with the tag.
+        let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
+        Change::new(&data, edit(Title, "Newer"), update).save(&path)?;
+        assert!(contains(&fs::read(&path)?, lyrics.as_bytes()));
+        let after = Change::new(&read(&path)?, edit(Title, "New"), remove).save(&path)?;
+        assert_eq!(after.others.keys().collect::<Vec<_>>(), [&TagKind::Ape]);
+        assert!(
+            fs::read(&path)?.ends_with(&start[start.len() - 32..]),
+            "{lyrics}"
+        );
     }
-    Ok(())
+
+    // With a wrong size, it is not certain where it starts.
+    let lyrics = b"LYRICSBEGININD0000200000099LYRICS200";
+    fs::write(&path, [&start[..], lyrics, &tag].concat())?;
+    let remove = [(TagKind::Id3v1, REMOVE)];
+    refuses(
+        &path,
+        &edit(Title, "New"),
+        &remove,
+        "the start of the Lyrics3 text",
+    )
 }
 
 #[test]

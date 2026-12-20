@@ -18,6 +18,16 @@ uses [Semantic Versioning](https://semver.org/).
 - In the dialog that splits a cell, you could enter a **Text before** the first artist, where it
   joins nothing.
   ([#174](https://github.com/viell-dev/slop-media-organizer/pull/174))
+- In MP3 files with two ID3v2 tags in a row, the app showed the values of the second one. It now
+  shows those of the first, as other programs do, and takes from the second only what the first
+  lacks. The library shows them once it reads the files again.
+  ([#175](https://github.com/viell-dev/slop-media-organizer/issues/175))
+- With **Remove** for ID3v1 tags, a save of some MP3 files failed. Several ID3v1 tags in a row are
+  now removed together, and so is a Lyrics3 tag, which belongs to them. **Issues** lists the lyrics
+  and other values that only such a tag has.
+  ([#180](https://github.com/viell-dev/slop-media-organizer/issues/180))
+- An APE tag in front of several ID3v1 tags was not found.
+  ([#180](https://github.com/viell-dev/slop-media-organizer/issues/180))
 
 ## [0.1.0-alpha.13] - 2026-12-20
 

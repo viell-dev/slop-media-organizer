@@ -59,7 +59,10 @@ where
 	}
 
 	let tag = encode(tag, write_options).map_err(TagEncodingError::from)?;
-	file.write_all(&tag)?;
+	match existing_tag_range {
+		Some(range) => file.splice(range, &tag)?,
+		None => file.write_all(&tag)?,
+	}
 
 	Ok(())
 }

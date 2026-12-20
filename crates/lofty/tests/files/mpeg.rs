@@ -77,8 +77,8 @@ fn issue_82_solidus_in_tag() {
 fn issue_87_duplicate_id3v2() {
 	// The first tag has a bunch of information: An album, artist, encoder, and a title.
 	// This tag is immediately followed by another the contains an artist.
-	// We expect that the title from the first tag has been replaced by this second tag, while
-	// retaining the rest of the information from the first tag.
+	// Most programs only read the first tag, so we expect it to keep all of its information. The
+	// second one only adds what the first lacks.
 	let file = Probe::open("tests/files/assets/issue_87_duplicate_id3v2.mp3")
 		.unwrap()
 		.read()
@@ -88,12 +88,59 @@ fn issue_87_duplicate_id3v2() {
 
 	let id3v2_tag = &file.tags()[0];
 	assert_eq!(id3v2_tag.album().as_deref(), Some("album test"));
-	assert_eq!(id3v2_tag.artist().as_deref(), Some("Foo artist")); // Original tag has "artist test"
+	assert_eq!(id3v2_tag.artist().as_deref(), Some("artist test")); // Second tag has "Foo artist"
 	assert_eq!(
 		id3v2_tag.get_string(ItemKey::EncoderSettings),
 		Some("Lavf58.62.100")
 	);
 	assert_eq!(id3v2_tag.title().as_deref(), Some("title test"));
+}
+
+#[test_log::test]
+fn tags_before_repeated_id3v1_tags() {
+	// Ten silent MPEG-1 Layer III frames
+	let mut frame = vec![0; 417];
+	frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x64]);
+	let mut file = Cursor::new(frame.repeat(10));
+	let audio_len = file.get_ref().len();
+
+	let mut ape = ApeTag::new();
+	ape.set_title("APE title".into());
+	ape.save_to(&mut file, WriteOptions::default()).unwrap();
+	let with_ape = file.get_ref().len();
+	for title in [b"Old", b"Mid", b"New"] {
+		let mut id3v1 = [0; 128];
+		id3v1[..3].copy_from_slice(b"TAG");
+		id3v1[3..6].copy_from_slice(title);
+		file.get_mut().extend(id3v1);
+	}
+
+	let read = |file: &mut Cursor<Vec<u8>>| {
+		file.rewind().unwrap();
+		MpegFile::read_from(file, ParseOptions::new()).unwrap()
+	};
+	let mpeg_file = read(&mut file);
+	assert_eq!(mpeg_file.id3v1().unwrap().title().as_deref(), Some("New"));
+	assert_eq!(
+		mpeg_file.ape().unwrap().title().as_deref(),
+		Some("APE title")
+	);
+
+	// Writing the tag leaves one of them
+	let mut id3v1 = mpeg_file.id3v1().unwrap().clone();
+	id3v1.set_title("Newer".into());
+	file.rewind().unwrap();
+	id3v1.save_to(&mut file, WriteOptions::default()).unwrap();
+	assert_eq!(file.get_ref().len(), with_ape + 128);
+	let mpeg_file = read(&mut file);
+	assert_eq!(mpeg_file.id3v1().unwrap().title().as_deref(), Some("Newer"));
+	assert!(mpeg_file.ape().is_some());
+
+	// An APE tag is replaced in its place
+	ApeTag::new()
+		.save_to(&mut file, WriteOptions::default())
+		.unwrap();
+	assert_eq!(file.get_ref().len(), audio_len + 128);
 }
 
 #[test_log::test]
