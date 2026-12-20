@@ -1,7 +1,7 @@
 //! What a save does about the other tags of a file: an MP3 file can have an `ID3v1` and an APE tag
 //! beside the `ID3v2` tag that the editor shows.
 
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 
 use lofty::file::FileType;
 
@@ -9,7 +9,10 @@ use super::{
     Custom,
     Field::{self, Comment, TrackNumber},
     Fields, Items, Metadata, SEPARATOR, TagKind, id3v1,
-    native::{DATA, PAIRS, Write, halves, owned, owners, pair, same_key, stored_values, writes},
+    native::{
+        DATA, PAIRS, Write, field_values, halves, owned, owners, pair, same_key, stored_values,
+        writes,
+    },
 };
 
 /// What a save does with another kind of tag.
@@ -94,10 +97,24 @@ pub(super) fn others(data: &Metadata, edits: &Fields, writing: Writing) -> Vec<O
     let kinds = Writing::OTHERS.into_iter();
     let others = kinds.filter_map(|kind| {
         let items = data.others.get(&kind);
+        let mut values = Cow::Borrowed(&values);
         let fields: BTreeSet<_> = match (writing.mode(kind), items) {
-            (Mode::Update | Mode::Always, Some(_)) => {
+            (Mode::Update | Mode::Always, Some(items)) => {
                 let edited = edits.keys().copied();
-                edited.flat_map(|field| together(kind, field)).collect()
+                let fields: BTreeSet<_> = edited.flat_map(|field| together(kind, field)).collect();
+                // Only this tag can have the total of an edited number, which then stays.
+                let own = fields.iter().filter(|field| {
+                    !edits.contains_key(field) && values.get(field).is_none_or(Vec::is_empty)
+                });
+                let own = own.map(|&field| {
+                    let own = field_values(kind, items, field, &data.custom);
+                    (field, owned(&own))
+                });
+                let own: Vec<_> = own.filter(|(_, own)| !own.is_empty()).collect();
+                if !own.is_empty() {
+                    values.to_mut().extend(own);
+                }
+                fields
             }
             (Mode::Always, None) if possible(data.format, data.tag, kind) => {
                 values.keys().copied().collect()

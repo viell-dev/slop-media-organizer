@@ -708,18 +708,25 @@ impl Source for Records {
             .next()
     }
 
-    fn remark(&self, cell: CellId, edit: Option<&str>) -> Option<Cow<'_, str>> {
+    fn remark<'a>(
+        &'a self,
+        cell: CellId,
+        edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<Cow<'a, str>> {
         let column @ (field, _) = self.columns.get(cell.field).tag()?;
         let entry = &self.entries[cell.record.0 as usize];
         let (kept, tag) = (entry.kept.as_ref()?, entry.metadata()?.tag);
         let custom = self.columns.custom();
-        let remark = match edit {
-            Some("") => None,
-            Some(text) => {
-                let values = cell_values(tag, field, text, custom);
-                tags::remark_on_edit(column, &values, tag, custom)
-            }
-            None => kept.remark(column, entry.in_file(field), tag, custom),
+        let edit = |field| edits(self.columns.field(Column::Tag(field))?);
+        let number = tags::number_before(tag, field);
+        let remark = if edit(field).is_some() || number.is_some_and(|field| edit(field).is_some()) {
+            let after = |field| match edit(field) {
+                Some(text) => cell_values(tag, field, text, custom),
+                None => entry.values(field).to_vec(),
+            };
+            tags::remark_on_edit(column, after, tag, custom)
+        } else {
+            kept.remark(column, entry.in_file(field), tag, custom)
         };
         Some(remark?.into())
     }

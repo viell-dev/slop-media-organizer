@@ -225,6 +225,47 @@ fn names_are_cleaned_up_and_read_from_the_end_of_the_path() {
     );
 }
 
+/// A date does not show a month without its year, but has a value.
+#[test]
+fn a_month_that_is_known_is_not_replaced_unasked() {
+    let month = Fields::from([(Field::Date, vec!["XXXX-05".to_owned()])]);
+    let files = paths(&["2004-06.flac", "2004.flac", "204.flac"]);
+    let mut grid = grid(files, &[(); 3].map(|()| month.clone()), Custom::default());
+    for (overwrite, expected) in [
+        (
+            false,
+            [("2004-06", Outcome::Keep), ("2004-05", Outcome::Keep)],
+        ),
+        (
+            true,
+            [("2004-06", Outcome::Change), ("2004-05", Outcome::Change)],
+        ),
+    ] {
+        let options = Options {
+            overwrite,
+            ..plain(false)
+        };
+        let reader = Reader::new(&grid, "%date%", options).unwrap();
+        let read = |record| {
+            let reading = reader.read(&grid, RecordId(record)).unwrap();
+            let found = reading.found.unwrap().remove(0);
+            assert_eq!(found.old, "");
+            (found.new, found.outcome)
+        };
+        assert_eq!(
+            [0, 1].map(read),
+            expected.map(|(new, outcome)| (new.to_owned(), outcome))
+        );
+        assert_eq!(read(2), ("204".to_owned(), Outcome::Keep), "it is no date");
+        let result = reader.apply(&mut grid);
+        assert_eq!(result.changed, if overwrite { 2 } else { 0 });
+    }
+    let mut dates: Vec<_> = grid.changes().collect();
+    dates.sort_unstable_by_key(|(cell, _)| cell.record);
+    let dates: Vec<_> = dates.into_iter().map(|(_, date)| date).collect();
+    assert_eq!(dates, ["2004-06", "2004-05"], "as it said before");
+}
+
 #[test]
 fn values_fill_empty_cells_unless_they_may_replace_others() {
     let files = paths(&[

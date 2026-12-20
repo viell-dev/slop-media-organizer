@@ -20,7 +20,7 @@ use super::{
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     issues::Issue,
-    tags::{self, Custom, DatePart, Field, Fields, Items, KeptChanges, Metadata, TagKind},
+    tags::{self, Custom, DatePart, Field, Fields, Items, Kept, KeptChanges, Metadata, TagKind},
 };
 
 /// The message of [`broken`].
@@ -642,6 +642,37 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     expect(5, "", "2004", missing);
     assert!(!grid.editable(at(3, MONTH)), "no place for a month");
     assert_eq!(grid.value(at(3, date)), "May 2004", "as the file has it");
+}
+
+/// ID3 writes a total after its number, so an edit of either decides where the total goes.
+#[test]
+fn a_total_without_a_number_is_marked() {
+    let total = |text: &str| Fields::from([(Field::TrackTotal, vec![text.to_owned()])]);
+    let mut numbered = total("12");
+    numbered.insert(Field::TrackNumber, vec!["3".to_owned()]);
+    let names = ["a.mp3", "b.mp3", "c.flac"];
+    let mut records = Records::new("music".into(), paths(&names), Custom::default())
+        .with_library(vec![Some(Kept::default()); 3]);
+    records.set(RecordId(0), Ok(tagged(TagKind::Id3v24, Fields::new())));
+    records.set(RecordId(1), Ok(tagged(TagKind::Id3v24, numbered)));
+    records.set(RecordId(2), Ok(tagged(TagKind::Vorbis, Fields::new())));
+    let mut grid = Grid::new(Box::new(records));
+    let cell = |record, tag| CellId {
+        record: RecordId(record),
+        field: field(Column::Tag(tag)),
+    };
+    let marked = |grid: &Grid| {
+        [0, 1, 2].map(|record| grid.remark(cell(record, Field::TrackTotal)).is_some())
+    };
+    assert_eq!(marked(&grid), [false; 3]);
+    grid.edit(cell(0, Field::TrackTotal), "12");
+    grid.edit(cell(2, Field::TrackTotal), "12");
+    assert_eq!(marked(&grid), [true, false, false]);
+    grid.edit(cell(0, Field::TrackNumber), "3");
+    assert_eq!(marked(&grid), [false; 3]);
+    grid.undo();
+    grid.edit(cell(1, Field::TrackNumber), "");
+    assert_eq!(marked(&grid), [true, true, false], "its number was cleared");
 }
 
 /// Set tags from the names of the selected files.

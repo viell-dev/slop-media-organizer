@@ -170,26 +170,28 @@ pub(crate) fn shown(date: &str) -> &str {
     date
 }
 
-/// Put another date in the place of what is [`shown`] of one. Parts that were not shown stay, if the
-/// new date does not have them. It returns why this is no date to enter as an error, as a sentence.
+/// Put another date in the place of what is [`shown`] of one. What was not shown stays, as far as the
+/// new date does not have it. It returns why this is no date to enter as an error, as a sentence.
 pub(crate) fn replace(date: &str, text: &str) -> Result<String, &'static str> {
     let text = text.trim();
     if has_unknown(text) {
         return Err("Enter a month or a day without its year in its own column.");
     }
-    let new = Parts::of(text).filter(|new| new.rest.is_empty());
-    let (Some(old), Some(new)) = (Parts::of(date), new) else {
+    let Some(old) = Parts::of(date).filter(|_| has_unknown(date)) else {
         return Ok(text.to_owned());
     };
-    let Some(gap) = old.written.iter().position(|part| part.starts_with('X')) else {
+    // A mistake would take the place of what is not shown as well, also once it is corrected.
+    let new = Parts::of(text).filter(|_| error(text).is_none());
+    let new = new.ok_or("Enter a date like 2004, 2004-06 or 2004-06-05.")?;
+    if !new.rest.is_empty() {
         return Ok(text.to_owned());
-    };
+    }
+    let gap = old.written.iter().position(|part| part.starts_with('X'));
     let known = DatePart::ALL.map(|part| match new.known(part) {
-        "" if part as usize > gap => old.known(part),
+        "" if gap.is_some_and(|gap| part as usize > gap) => old.known(part),
         text => text,
     });
-    let day = new.known(DatePart::Day);
-    Ok(join(known) + if day.is_empty() { old.rest } else { "" })
+    Ok(join(known) + old.rest)
 }
 
 /// Whether a date has a placeholder for a part that is not known.
@@ -205,11 +207,29 @@ pub(super) fn shorter(date: &str) -> impl Iterator<Item = &str> {
     lengths.filter_map(|length| date.get(..length))
 }
 
-/// Whether a text after a date is a time of day, with or without a time zone.
+/// Whether a text after a date is a time of day as in ISO 8601, with or without a time zone.
 fn is_time(text: &str) -> bool {
-    let time = text.strip_prefix(['T', ' ']).unwrap_or_default().as_bytes();
-    let known = |byte: &u8| byte.is_ascii_digit() || b":.,+-Z".contains(byte);
-    matches!(time, [b'0'..=b'9', b'0'..=b'9', b':', ..]) && time.iter().all(known)
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    let Some(text) = text.strip_prefix(['T', ' ']) else {
+        return false;
+    };
+    let (time, zone) = text.split_at(text.find(['Z', '+', '-']).unwrap_or(text.len()));
+    let (time, fraction) = time.split_once('.').unwrap_or((time, "0"));
+    let zone = match zone.strip_prefix(['+', '-']) {
+        Some(offset) => matches!(offset.len(), 2 | 4 | 5) && digits(&offset.replacen(':', "", 1)),
+        None => matches!(zone, "" | "Z"),
+    };
+    is_clock(time) && digits(fraction) && zone
+}
+
+/// Whether a text is an hour, perhaps with its minutes and seconds, each with two digits.
+fn is_clock(text: &str) -> bool {
+    let mut limits = [24, 60, 61].into_iter();
+    text.split(':').all(|number| {
+        let digits = number.len() == 2 && number.bytes().all(|byte| byte.is_ascii_digit());
+        let value = number.parse().ok().filter(|_| digits);
+        limits.next() > value && value.is_some()
+    })
 }
 
 /// Why a text is not a date: a year, a year and month, or a whole date, perhaps with a time, that
@@ -384,16 +404,25 @@ mod tests {
             ("XXXX-05", "2004-06", "2004-06"),
             ("2004-XX-05", "2005", "2005-XX-05"),
             ("2004-XX-05T07:00", "2005-06", "2005-06-05T07:00"),
-            ("2004-XX-05T07:00", "2005-06-01", "2005-06-01"),
+            ("2004-XX-05T07:00", "2005-06-01", "2005-06-01T07:00"),
+            ("2004-XX-05T07:00", "2005-06-01T08:00", "2005-06-01T08:00"),
+            ("2004-XX-05; 2005", "2004-06-05", "2004-06-05; 2005"),
             ("2004-XX-05", "", "XXXX-XX-05"),
-            // This is a mistake, which has to be corrected as a whole.
-            ("XXXX-05", "Spring 2004", "Spring 2004"),
-            ("XXXX-05", "2004-06 (reissue)", "2004-06 (reissue)"),
+            // Without anything that is not shown, a mistake can be seen and corrected.
+            ("2004-05", "204", "204"),
+            ("2004-05", "Spring 2004", "Spring 2004"),
         ] {
             let result = replace(date, text);
             assert_eq!(result.as_deref(), Ok(expected), "{date}: {text}");
         }
-        assert!(replace("2004", "XXXX-05").is_err());
+        for (date, text) in [
+            ("2004", "XXXX-05"),
+            ("XXXX-05", "204"),
+            ("XXXX-05", "2004-13"),
+            ("XXXX-05", "2004-06 (reissue)"),
+        ] {
+            assert!(replace(date, text).is_err(), "{date}: {text}");
+        }
     }
 
     #[test]
@@ -413,6 +442,8 @@ mod tests {
             "2004-12-31",
             "2004-06-05T07:00:00Z",
             "2004-06-05 07:00:00.5+01:00",
+            "2004-06-05T23:59:60-0330",
+            "2004-06-05T07",
             "2004",
             "2004-06",
             "XXXX-02-29",
@@ -430,6 +461,14 @@ mod tests {
             "2004-06T07:00",
             "2004-06-05 reissue",
             "2004-06-05T",
+            "2004-06-05T07:",
+            "2004-06-05T7:00",
+            "2004-06-05T25:00",
+            "2004-06-05T07:60",
+            "2004-06-05T07:00:00:00",
+            "2004-06-05T07:00+1",
+            "2004-06-05T07:00 GMT",
+            "2004-06-05T+1:00",
             "20040605",
             "04",
         ] {

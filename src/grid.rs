@@ -109,10 +109,14 @@ pub trait Source: Any {
         None
     }
 
-    /// What to know about the value of a valid cell, such as that it is not in the file. `edit` is
-    /// the pending value of the cell, or of the one that it shows a part of. The cell gets a mark
-    /// in its corner.
-    fn remark(&self, _cell: CellId, _edit: Option<&str>) -> Option<Cow<'_, str>> {
+    /// What to know about the value of a valid cell, such as that it is not in the file. `edits`
+    /// gives the pending value of any field of the record that has one. The cell gets a mark in its
+    /// corner.
+    fn remark<'a>(
+        &'a self,
+        _cell: CellId,
+        _edits: &dyn Fn(FieldId) -> Option<&'a str>,
+    ) -> Option<Cow<'a, str>> {
         None
     }
 
@@ -712,9 +716,11 @@ impl Grid {
     /// What the source has to say about the value of a valid cell.
     #[must_use]
     pub fn remark(&self, cell: CellId) -> Option<Cow<'_, str>> {
-        let whole = self.whole(cell).map_or(cell, |(_, whole)| whole);
-        self.source
-            .remark(cell, self.edits.get(whole).map(AsRef::as_ref))
+        let edits = |field| {
+            let edit = self.edits.get(CellId { field, ..cell });
+            edit.map(AsRef::as_ref)
+        };
+        self.source.remark(cell, &edits)
     }
 
     /// Return the current text of a valid cell, including any pending edit.
@@ -724,6 +730,24 @@ impl Grid {
             Some((part, whole)) => part.text(self.stored(whole)),
             None => self.stored(cell),
         }
+    }
+
+    /// What a valid cell shows once this text is entered in it, or `None` if it does not take that.
+    /// It can be more than the text, as with a year for a date of which the month is known.
+    #[must_use]
+    pub fn entered(&self, cell: CellId, text: &str) -> Option<String> {
+        let Some((part, whole)) = self.whole(cell) else {
+            return Some(text.to_owned());
+        };
+        let value = (part.write)(&self.stored(whole), text).ok()?;
+        Some(part.text(value.into()).into_owned())
+    }
+
+    /// Whether a valid cell has no value, not even one that its column does not show.
+    #[must_use]
+    pub fn is_blank(&self, cell: CellId) -> bool {
+        let whole = self.whole(cell).map_or(cell, |(_, whole)| whole);
+        self.stored(whole).is_empty()
     }
 
     /// The current value of a valid cell that is no part of another one, with what its column

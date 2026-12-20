@@ -18,8 +18,8 @@ uses [Semantic Versioning](https://semver.org/).
   that month becomes a part of it. Other text that a file already has, such as `May 2004`,
   is shown until you change it, but cannot be entered any more, in any file format.
   ([#153](https://github.com/viell-dev/slop-media-organizer/issues/153))
-- A date with a time can be entered for files with ID3 tags, such as MP3. The file gets the
-  date, and the library keeps the time.
+- A date with a time can be entered for files with ID3 tags, such as MP3. If the field has no
+  place for the time, the file gets the date and the library keeps the time.
 
 ### Fixed
 
@@ -27,6 +27,10 @@ uses [Semantic Versioning](https://semver.org/).
   and in the tag editor: those that the file does not have. **Only in the library** names
   these parts, such as **Month**.
   ([#155](https://github.com/viell-dev/slop-media-organizer/issues/155))
+- The total tracks or discs of a file get the mark too if it has no place for them because the
+  number is missing.
+- With **Update if present** or **Always write** for APE tags, an edit of a track or disc number
+  no longer removes a total that only the APE tag has.
 
 ## [0.1.0-alpha.11] - 2026-12-19
 

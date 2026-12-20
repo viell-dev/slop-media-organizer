@@ -261,15 +261,12 @@ fn it_says_why_only_the_library_has_a_value() {
             "M4A stores only numbers from 1 to 65535",
         ),
     ] {
-        let new = remark_on_edit((field, None), &[value.to_owned()], tag, &custom);
+        let new = remark_on_edit((field, None), |_| vec![value.to_owned()], tag, &custom);
         assert_eq!(new, only(reason), "an edit");
         let kept = kept(field, value, "");
         let old = kept.remark((field, None), &[""; 0], tag, &custom);
         assert_eq!(old, only(reason), "what it kept");
     }
-    let total = ["12".to_owned()];
-    let new = remark_on_edit((TrackTotal, None), &total, TagKind::Ape, &custom);
-    assert_eq!(new, None, "it depends on the number");
     let remark = |kept: &Kept, field, in_file: &str, tag| {
         let in_file = value(in_file, "").values;
         kept.remark((field, None), &in_file, tag, &custom)
@@ -277,6 +274,14 @@ fn it_says_why_only_the_library_has_a_value() {
     let total = remark(&kept(TrackTotal, "12", ""), TrackTotal, "", TagKind::Ape);
     let needs_number = "APE has a total only together with its number";
     assert_eq!(total, only(needs_number));
+    for (number, expected) in [("", only(needs_number)), ("3", None)] {
+        let after = fields(&[(TrackNumber, number), (TrackTotal, "12")]);
+        let after = |field| after[&field].clone();
+        let total = remark_on_edit((TrackTotal, None), after, TagKind::Ape, &custom);
+        assert_eq!(total, expected, "with the number {number:?}");
+        let total = remark_on_edit((TrackTotal, None), after, TagKind::Vorbis, &custom);
+        assert_eq!(total, None, "Vorbis comments can have it alone");
+    }
     let date = kept(Date, "2004-06", "2004");
     let fits = remark(&date, Date, "2004", TagKind::Id3v24).unwrap();
     assert!(fits.contains("The file can hold it by now"), "{fits}");
@@ -331,7 +336,7 @@ fn it_marks_the_parts_of_a_date_that_the_file_lacks() {
     ] {
         let value = value(date, in_file);
         let new = columns.map(|part| {
-            let remark = remark_on_edit((Date, part), &value.values, tag, &custom);
+            let remark = remark_on_edit((Date, part), |_| value.values.clone(), tag, &custom);
             remark.is_some()
         });
         assert_eq!(new, marked, "an edit to {date}");

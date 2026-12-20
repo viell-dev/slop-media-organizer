@@ -418,11 +418,13 @@ impl Reader {
                     field: columns.field(Column::Tag(field))?,
                 };
                 let old = grid.value(cell);
+                let free = grid.is_blank(cell) && !grid.is_pending(cell);
+                let entered = grid.entered(cell, new);
                 let outcome = if !grid.editable(cell) {
                     Outcome::NoPlace
-                } else if old == new {
+                } else if entered.as_deref() == Some(&*old) {
                     Outcome::Same
-                } else if !self.options.overwrite && (!old.is_empty() || grid.is_pending(cell)) {
+                } else if entered.is_none() || !self.options.overwrite && !free {
                     Outcome::Keep
                 } else {
                     Outcome::Change
@@ -430,7 +432,7 @@ impl Reader {
                 Some(Found {
                     field,
                     old: old.into_owned(),
-                    new: new.to_owned(),
+                    new: entered.unwrap_or_else(|| new.to_owned()),
                     outcome,
                 })
             });
