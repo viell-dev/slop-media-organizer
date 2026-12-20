@@ -1,5 +1,5 @@
-//! A file that shows what the definition of a tag does: what it has in the tag's fields, which
-//! value is shown, and which fields an edit writes.
+//! A file that shows what the definition of a tag does: what it has in the tag's fields, and which
+//! value is shown.
 
 use std::path::{Path, PathBuf};
 
@@ -20,8 +20,6 @@ pub(super) struct Found {
     pub(super) values: Vec<String>,
     /// Whether this is the first field with a value, which is the one the tag shows.
     pub(super) shown: bool,
-    /// Whether another value for the tag is written to this field. Clearing the tag clears all.
-    pub(super) written: bool,
 }
 
 /// What a sample has in a field that does not belong to the tag.
@@ -55,16 +53,12 @@ impl Sample {
 
     /// What the file has under each key of a tag, in the order of the keys.
     pub(super) fn found(&self, field: Field, custom: &Custom) -> Vec<Found> {
-        // Which fields an edit writes does not depend on the text, unless it clears the tag.
-        let edit = ["edited".to_owned()];
-        let written = tags::written(self.tag, &self.items, field, &edit, custom);
         let stored = tags::stored(self.tag, &self.items, field, custom);
         let first = stored.iter().position(|stored| !stored.values.is_empty());
         let found = stored.into_iter().enumerate();
         found
             .map(|(index, stored)| Found {
                 shown: first == Some(index),
-                written: written.contains(&stored.key.as_str()),
                 values: stored.values,
             })
             .collect()
@@ -105,29 +99,28 @@ mod tests {
         }
     }
 
-    fn found(values: &[&str], shown: bool, written: bool) -> Found {
+    fn found(values: &[&str], shown: bool) -> Found {
         Found {
             values: values.iter().map(|&value| value.to_owned()).collect(),
             shown,
-            written,
         }
     }
 
     #[test]
-    fn the_first_field_with_a_value_is_shown_and_an_edit_writes_every_chosen_field() {
+    fn the_first_field_with_a_value_is_shown() {
         let sample = sample(&[("LABELNO", "CN-041"), ("CATALOG NUMBER", "41")]);
         let mut custom = Custom::default();
         let field = Field::CatalogNumber;
-        assert_eq!(sample.found(field, &custom), [found(&[], false, true)]);
+        assert_eq!(sample.found(field, &custom), [found(&[], false)]);
         for key in ["LABELNO", "CATALOG NUMBER"] {
             custom.add_key(field, Location::Vorbis, key).unwrap();
         }
         assert_eq!(
             sample.found(field, &custom),
             [
-                found(&[], false, true),
-                found(&["CN-041"], true, true),
-                found(&["41"], false, true),
+                found(&[], false),
+                found(&["CN-041"], true),
+                found(&["41"], false),
             ]
         );
         assert!(sample.disagrees(field, &custom));
@@ -135,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn a_further_built_in_field_with_another_value_is_not_written() {
+    fn a_further_built_in_field_with_another_value_does_not_disagree() {
         let sample = sample(&[
             ("ARTIST", "Björk"),
             ("LABEL", "One"),
@@ -147,9 +140,9 @@ mod tests {
         assert_eq!(
             sample.found(Field::Label, &custom),
             [
-                found(&["One"], true, true),
-                found(&["One"], false, true),
-                found(&["Two"], false, false),
+                found(&["One"], true),
+                found(&["One"], false),
+                found(&["Two"], false),
             ]
         );
         assert!(!sample.disagrees(Field::Label, &custom));

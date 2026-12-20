@@ -214,7 +214,7 @@ fn play(desktop: &Desktop, library: &Library, music: &Path) {
 fn swap_keys(desktop: &Desktop, library: &Library) {
     let mut swapped = Custom::default();
     for (field, key) in [(Field::Title, "ALBUM"), (Field::Album, "TITLE")] {
-        swapped.choose(field, Location::Vorbis, Some(vec![key.to_owned()]));
+        swapped.choose(field, Location::Vorbis, Some(vec![key.into()]));
     }
     library.custom_tags.replace(&swapped).unwrap();
     wait_for(|| desktop.title().as_deref() == Some("Homogenic"));

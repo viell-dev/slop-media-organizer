@@ -5,6 +5,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Each field in **Edit Tag…** says what the app does with it, and you can change that. **Read
+  and write** stores every edit in it. **Read and update** changes it only where it has the
+  tag's value, as the app already did with further built-in fields such as `PUBLISHER` for
+  **Label**. **Read only** takes the tag's value from a field of another program, and never
+  changes it.
+  ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+- The standard tags can do without any field in a format too. The library alone keeps their
+  values for such files then.
+  ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+
+### Changed
+
+- The first start converts the library index, and earlier builds cannot open it afterwards.
+  Copy it before you update if you may want to [go
+  back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Removed
 
 - The **Tag Form** beside the grid of the tag editor. **Fill with Value** and **Fill Down**

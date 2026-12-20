@@ -18,7 +18,7 @@ use tempfile::NamedTempFile;
 
 use super::{
     Custom, Error, Fields, Metadata, Opened, Stored, TagKind, Writing,
-    native::{pair, writes},
+    native::{left_in, owned, pair, writes},
     open,
     writing::{Other, others},
 };
@@ -265,10 +265,13 @@ impl Change {
 
         let mut expected = before.fields.clone();
         for (&field, values) in &self.edits {
+            let left = || owned(&left_in(before.tag, &before.items, field, &self.custom));
+            let values = Some(values).filter(|values| !values.is_empty());
+            let values = values.cloned().unwrap_or_else(left);
             if values.is_empty() {
                 expected.remove(&field);
             } else {
-                expected.insert(field, values.clone());
+                expected.insert(field, values);
             }
         }
         writer(copy.path(), opened, &self.edits)?;
@@ -419,7 +422,7 @@ mod tests {
 
         let chosen = |keys: &[&str]| {
             let mut custom = Custom::default();
-            let keys = keys.iter().map(|&key| key.to_owned()).collect();
+            let keys = keys.iter().map(|&key| key.into()).collect();
             custom.choose(CatalogNumber, Location::Vorbis, Some(keys));
             custom
         };

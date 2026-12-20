@@ -7,7 +7,7 @@ use super::{
         OriginalAlbum, OriginalArtist, OriginalDate, RecordingDate, ReleaseDate, Remixer, Subtitle,
         Title, TitleSort, TrackNumber, TrackTotal,
     },
-    Fields, Items, Location, Result, date, id3, id3v1,
+    Fields, Items, Location, Result, Use, date, id3, id3v1,
 };
 use lofty::{
     TextEncoding,
@@ -145,25 +145,20 @@ impl TagKind {
     }
 
     /// The keys that a field is stored under, in the order they are tried.
-    fn keys(self, field: Field, custom: &Custom) -> impl Iterator<Item = &str> {
+    pub(super) fn keys(self, field: Field, custom: &Custom) -> impl Iterator<Item = (&str, Use)> {
         let fixed = match self {
             Self::Aiff => aiff_chunk(field),
             Self::Id3v1 => id3v1::key(field),
             _ => None,
         };
         fixed
+            .map(|key| (key, Use::Write))
             .into_iter()
             .chain(keys(field, self.location(), custom))
     }
 
-    /// Whether the user chose the keys of a field, so that an edit writes all of them.
-    fn chosen(self, field: Field, custom: &Custom) -> bool {
-        self.location()
-            .is_some_and(|location| custom.chosen(field, location).is_some())
-    }
-
     pub(crate) fn multiple(self, field: Field, custom: &Custom) -> bool {
-        let mut keys = self.keys(field, custom);
+        let mut keys = self.keys(field, custom).map(|(key, _)| key);
         match self {
             Self::Id3v23 | Self::Riff | Self::Id3v1 => false,
             Self::Id3v22 | Self::Id3v24 => {
@@ -184,7 +179,8 @@ impl TagKind {
         if value.contains('\0') {
             return Some("Text contains a NUL character");
         }
-        if self.id3() && genre(value) != value && self.keys(field, custom).any(|key| key == GENRE) {
+        let mut keys = self.keys(field, custom);
+        if self.id3() && genre(value) != value && keys.any(|(key, _)| key == GENRE) {
             return Some("ID3 reads this as a genre number. Enter the name");
         }
         if field.is_date() {
@@ -208,7 +204,9 @@ impl TagKind {
             return mp4_number(value).err();
         }
         // An edit has to fit every key it is written to.
-        self.keys(field, custom).find_map(|key| match self {
+        let keys = self.keys(field, custom);
+        let mut keys = keys.filter(|(_, usage)| *usage != Use::Read);
+        keys.find_map(|(key, _)| match self {
             Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => {
                 let reason = id3_key_date(key, value, self == Self::Id3v23)?.err()?;
                 Some(if date::error(value).is_none() {
@@ -240,8 +238,12 @@ impl TagKind {
         self.id3() || self == Self::Ape
     }
 
-    pub(super) fn supports(self, field: Field, custom: &Custom) -> bool {
-        self.keys(field, custom).next().is_some()
+    /// Whether an edit can store a value for a field in a tag with these items. It cannot where
+    /// the field has no key, where the app only reads its keys, or where it does not add them and
+    /// the tag has none of them.
+    pub(super) fn has_place(self, items: &Items, field: Field, custom: &Custom) -> bool {
+        let any = [String::from("value")];
+        !written(self, items, field, &any, custom).is_empty()
     }
 }
 
@@ -355,11 +357,24 @@ const KEYS: &[Keys] = &[
 
 /// The built-in keys of a field in a format: its own, then its [`other_keys`]. A custom tag has
 /// none.
-pub(super) fn built_in(field: Field, location: Location) -> impl Iterator<Item = &'static str> {
+///
+/// An edit changes another key only where it has the same value as the field. With a different one
+/// it is about something else. The totals of tracks and discs always go under both of theirs.
+pub(super) fn built_in(
+    field: Field,
+    location: Location,
+) -> impl Iterator<Item = (&'static str, Use)> {
     let row = KEYS.iter().find(|row| row.field == field);
     let own = row.and_then(|row| row.keys[location as usize]);
-    own.into_iter()
-        .chain(other_keys(location, field).iter().copied())
+    let others = if pair(field).is_some() {
+        Use::Write
+    } else {
+        Use::Update
+    };
+    let others = other_keys(location, field)
+        .iter()
+        .map(move |key| (*key, others));
+    own.map(|own| (own, Use::Write)).into_iter().chain(others)
 }
 
 /// The keys of a field in a format, in the order they are tried: the ones the user chose, or
@@ -368,7 +383,7 @@ pub(super) fn keys(
     field: Field,
     location: Option<Location>,
     custom: &Custom,
-) -> impl Iterator<Item = &str> {
+) -> impl Iterator<Item = (&str, Use)> {
     let keys = location.map(|location| (location, custom.chosen(field, location)));
     let chosen = keys.and_then(|(_, chosen)| chosen).unwrap_or_default();
     let built_in = keys
@@ -376,11 +391,11 @@ pub(super) fn keys(
         .into_iter()
         .flat_map(move |(location, _)| {
             let keys = built_in(field, location).enumerate();
-            keys.filter(move |(index, key)| *index == 0 || !custom.claimed(location, key))
+            keys.filter(move |(index, (key, _))| *index == 0 || !custom.claimed(location, key))
         });
     built_in
         .map(|(_, key)| key)
-        .chain(chosen.iter().map(String::as_str))
+        .chain(chosen.iter().map(|key| (&*key.name, key.usage)))
 }
 
 /// Why the keys of a field cannot be chosen in a format, if so: it stores a number and its total
@@ -479,13 +494,15 @@ pub(super) fn writes(
             );
             edits.remove(&total);
         } else if tag == TagKind::Vorbis {
-            writes.extend(other_half(items, changes, (number, total), custom));
+            writes.extend(other_half(items, &mut edits, (number, total), custom));
         }
     }
     for (field, values) in edits {
-        let keys = written(tag, items, field, &values, custom);
+        // A cleared number can leave a text with its total, which is no reason to keep another one.
+        let asked = changes.get(&field).unwrap_or(&values);
+        let keys = written(tag, items, field, asked, custom);
         if keys.is_empty() {
-            // The format has no place for it, or it is a custom tag that no longer exists.
+            // The tag has no place for it, or it is a custom tag that no longer exists.
             return Err(Error::UnsupportedField(field));
         }
         writes.extend(keys.into_iter().map(|key| Write {
@@ -530,34 +547,45 @@ fn combine(
 /// where a number's field can have both, such as `3/12`. Fields with one of them stay.
 fn other_half(
     items: &Items,
-    changes: &Fields,
+    edits: &mut Fields,
     (number, total): (Field, Field),
     custom: &Custom,
 ) -> Vec<Write> {
     let tag = TagKind::Vorbis;
-    if !changes.contains_key(&total) {
+    let totals = owned(&field_values(tag, items, total, custom));
+    if !edits.contains_key(&total) {
         // The total goes with the number's old text, unless it has a field of its own.
-        if !first_stored(tag, items, total, custom).is_empty() {
+        if totals.is_empty() || !first_stored(tag, items, total, custom).is_empty() {
             return Vec::new();
         }
-        let values = field_values(tag, items, total, custom);
-        let keys = tag.keys(total, custom).filter(|_| !values.is_empty());
+        let keys = written(tag, items, total, &totals, custom);
+        if keys.is_empty()
+            && let Some(numbers) = edits.get_mut(&number)
+        {
+            // There is no other place for it.
+            *numbers = whole(numbers, &totals);
+        }
         return keys
+            .into_iter()
             .map(|key| Write {
                 field: total,
                 key: key.to_owned(),
-                values: owned(&values),
+                values: totals.clone(),
             })
             .collect();
     }
-    if changes.contains_key(&number) {
+    if edits.contains_key(&number) {
         return Vec::new();
     }
     // Each number stays without the previous total.
-    let numbers = by_key(tag, items, number, custom);
-    let numbers = numbers.filter(|(_, values)| values.iter().any(|text| text.contains('/')));
+    let cleared = edits[&total].is_empty();
+    let numbers = by_key(tag, items, number, custom).filter(|(_, usage, values)| {
+        let same = || halves(values, true) == totals;
+        let stale = *usage == Use::Write || *usage == Use::Update && (cleared || same());
+        stale && values.iter().any(|text| text.contains('/'))
+    });
     numbers
-        .map(|(key, values)| Write {
+        .map(|(key, _, values)| Write {
             field: number,
             key: key.to_owned(),
             values: owned(&halves(&values, false)),
@@ -573,6 +601,17 @@ pub(super) fn halves<'a>(values: &[&'a str], total: bool) -> Vec<&'a str> {
     };
     let halves = values.iter().map(half);
     halves.filter(|half| !half.is_empty()).collect()
+}
+
+/// Numbers with their totals as texts such as `3/12`. Either can be missing.
+fn whole(numbers: &[String], totals: &[String]) -> Vec<String> {
+    let mut texts = numbers.to_vec();
+    texts.resize(numbers.len().max(totals.len()), String::new());
+    for (text, total) in texts.iter_mut().zip(totals) {
+        text.push('/');
+        text.push_str(total);
+    }
+    texts
 }
 
 impl Native {
@@ -840,35 +879,67 @@ pub fn field_values<'a>(
     field: Field,
     custom: &Custom,
 ) -> Vec<&'a str> {
-    let first = |field| first_stored(tag, items, field, custom);
-    let Some((number, total)) = pair(field) else {
-        return first(field);
+    values_where(tag, items, field, custom, |_| true)
+}
+
+/// The values that a field still has once an edit has cleared it: those under a key that the app
+/// only reads.
+pub(super) fn left_in<'a>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    custom: &Custom,
+) -> Vec<&'a str> {
+    values_where(tag, items, field, custom, |usage| usage == Use::Read)
+}
+
+/// Whether a tag has a value for a field that an edit can take out.
+pub(super) fn can_clear(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
+    !values_where(tag, items, field, custom, |usage| usage != Use::Read).is_empty()
+}
+
+/// The values of a field, as if it had only the keys with some uses.
+fn values_where<'a>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    custom: &Custom,
+    counts: fn(Use) -> bool,
+) -> Vec<&'a str> {
+    let first = |field, part: fn(Vec<&'a str>) -> Vec<&'a str>| {
+        let stored = by_key(tag, items, field, custom);
+        let stored = stored.filter(|(_, usage, _)| counts(*usage));
+        let mut values = stored.map(|(_, _, values)| part(values));
+        values.find(|values| !values.is_empty()).unwrap_or_default()
     };
-    match tag {
+    match pair(field) {
+        Some((number, _)) if field == number && tag == TagKind::Vorbis => {
+            first(number, |values| halves(&values, false))
+        }
+        Some((number, total)) if tag == TagKind::Vorbis => {
+            let own = first(total, |values| values);
+            if own.is_empty() {
+                // A total in the number's field counts when the total's own field has none.
+                return first(number, |values| halves(&values, true));
+            }
+            own
+        }
         // One item holds both halves.
-        TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 | TagKind::Ape | TagKind::Mp4 => {
-            let values = first(field);
+        Some((_, total))
+            if tag
+                .location()
+                .is_some_and(|location| combined(field, location).is_some()) =>
+        {
+            let values = first(field, |values| values);
             halves(&values[..values.len().min(1)], field == total)
         }
-        TagKind::Vorbis => {
-            if field == total {
-                let values = first(total);
-                if !values.is_empty() {
-                    return values;
-                }
-            }
-            // A total in the number's field counts when the total's own field has none.
-            let numbers = by_key(tag, items, number, custom);
-            let mut halves = numbers.map(|(_, values)| halves(&values, field == total));
-            halves.find(|values| !values.is_empty()).unwrap_or_default()
-        }
-        TagKind::Riff | TagKind::Aiff | TagKind::Id3v1 => first(field),
+        _ => first(field, |values| values),
     }
 }
 
 /// What a tag holds under the first key of a field that has a value.
 fn first_stored<'a>(tag: TagKind, items: &'a Items, field: Field, custom: &Custom) -> Vec<&'a str> {
-    let mut found = by_key(tag, items, field, custom).map(|(_, values)| values);
+    let mut found = by_key(tag, items, field, custom).map(|(_, _, values)| values);
     found.find(|values| !values.is_empty()).unwrap_or_default()
 }
 
@@ -878,9 +949,9 @@ fn by_key<'a, 'c>(
     items: &'a Items,
     field: Field,
     custom: &'c Custom,
-) -> impl Iterator<Item = (&'c str, Vec<&'a str>)> {
+) -> impl Iterator<Item = (&'c str, Use, Vec<&'a str>)> {
     let keys = tag.keys(field, custom);
-    keys.map(move |key| (key, stored_values(tag, items, field, key)))
+    keys.map(move |(key, usage)| (key, usage, stored_values(tag, items, field, key)))
 }
 
 /// What a tag holds under one of the keys of a field.
@@ -895,7 +966,7 @@ pub struct Stored {
 /// What a tag holds under each of the keys of a field, in the order they are tried.
 #[must_use]
 pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec<Stored> {
-    let keys = by_key(tag, items, field, custom).map(|(key, values)| Stored {
+    let keys = by_key(tag, items, field, custom).map(|(key, _, values)| Stored {
         key: key.to_owned(),
         values: owned(&values),
     });
@@ -903,8 +974,8 @@ pub fn stored(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> Vec
 }
 
 /// Whether a new value for a field would replace values that differ from each other. That happens
-/// under keys the user chose, and with the numbers and totals of Vorbis comments, all of whose
-/// keys are written together. With other built-in keys, one with another value keeps it.
+/// where the field has several keys that every edit writes. A key with another use keeps a value
+/// that is not the field's.
 #[must_use]
 pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     if tag == TagKind::Vorbis
@@ -912,14 +983,21 @@ pub fn conflict(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> b
     {
         return pair_conflict(items, field, pair, custom);
     }
-    tag.chosen(field, custom) && differ(tag, items, field, custom)
+    let shown = first_stored(tag, items, field, custom);
+    let mut stored = replaced(tag, items, field, custom);
+    stored.any(|values| !values.is_empty() && values != shown)
 }
 
-/// Whether a key of a field has another value than the one shown.
-fn differ(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
-    let shown = first_stored(tag, items, field, custom);
-    let mut stored = by_key(tag, items, field, custom);
-    stored.any(|(_, values)| !values.is_empty() && values != shown)
+/// The values under the keys of a field that every edit writes.
+fn replaced<'a>(
+    tag: TagKind,
+    items: &'a Items,
+    field: Field,
+    custom: &Custom,
+) -> impl Iterator<Item = Vec<&'a str>> {
+    let stored = by_key(tag, items, field, custom);
+    let stored = stored.filter(|(_, usage, _)| *usage == Use::Write);
+    stored.map(|(_, _, values)| values)
 }
 
 /// The same for a number or its total in Vorbis comments. An edit of either also replaces the
@@ -931,7 +1009,7 @@ fn pair_conflict(
     custom: &Custom,
 ) -> bool {
     let tag = TagKind::Vorbis;
-    let stored = |field| by_key(tag, items, field, custom).map(|(_, values)| values);
+    let stored = |field| replaced(tag, items, field, custom);
     let differs = |values: &[&str], half| {
         !values.is_empty() && values != field_values(tag, items, half, custom)
     };
@@ -954,7 +1032,7 @@ fn belongs(tag: TagKind, field: Field, key: &str, custom: &Custom) -> bool {
         None => own == key,
     };
     let mut keys = tag.keys(field, custom);
-    keys.any(|own| same(own) || tag.id3() && year_frame(own) == Some(key))
+    keys.any(|(own, _)| same(own) || tag.id3() && year_frame(own) == Some(key))
 }
 
 /// The fields that an item with this key belongs to. A number and its total can share one.
@@ -976,10 +1054,9 @@ pub fn unrelated<'a>(
 
 /// The keys an edit of a field to `values` writes.
 ///
-/// These are all the keys the user chose for it. With the built-in ones, it is the field's own
-/// key, and those of the further ones that held the same value, which would otherwise contradict
-/// the new one. A key with another value is about something else and stays, unless the field is
-/// cleared, as the field would show it next. The totals always go under both of their keys.
+/// One to [update](Use::Update) is among them if it held the same value, which would otherwise
+/// contradict the new one. With another value it is about something else and stays, unless the
+/// field is cleared, as the field would show it next.
 #[must_use]
 pub fn written<'a>(
     tag: TagKind,
@@ -988,17 +1065,18 @@ pub fn written<'a>(
     values: &[String],
     custom: &'a Custom,
 ) -> Vec<&'a str> {
-    let keys = tag.keys(field, custom);
-    if tag.chosen(field, custom) || pair(field).is_some() {
-        return keys.collect();
-    }
     let shown = field_values(tag, items, field, custom);
-    let same = |key| values.is_empty() || stored_values(tag, items, field, key) == shown;
-    let keys = keys.enumerate().filter(|(index, key)| {
-        // The first is the field's own.
-        *index == 0 || !under(tag, items, key).is_empty() && same(key)
+    let number = tag == TagKind::Vorbis && pair(field).is_some_and(|(number, _)| field == number);
+    let same = |key| {
+        let stored = stored_values(tag, items, field, key);
+        values.is_empty() || stored == shown || number && halves(&stored, false) == shown
+    };
+    let keys = tag.keys(field, custom).filter(|(key, usage)| match usage {
+        Use::Write => true,
+        Use::Update => !under(tag, items, key).is_empty() && same(key),
+        Use::Read => false,
     });
-    keys.map(|(_, key)| key).collect()
+    keys.map(|(key, _)| key).collect()
 }
 
 /// What a tag holds under a native key, as it is stored.

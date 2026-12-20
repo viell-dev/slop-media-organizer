@@ -312,7 +312,7 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
             }
             TagKind::Id3v1 => unreachable!("never the selected tag"),
         };
-        let key = custom.keys(RATING, key).next().unwrap();
+        let (key, _) = custom.keys(RATING, key).next().unwrap();
         assert!(before.supports(RATING), "{ext}");
         assert!(!before.fields.contains_key(&RATING));
 
@@ -767,7 +767,7 @@ fn a_custom_tag_keeps_its_key_from_a_standard_field() -> Result<()> {
         Custom::from_iter([CustomTag {
             id: CustomId(1),
             name: "Own".into(),
-            keys: keys.map(|key| key.map(str::to_owned).into_iter().collect()),
+            keys: keys.map(|key| key.map(Into::into).into_iter().collect()),
         }])
     };
     let mp4 = "----:com.apple.iTunes:ReleaseDate";
@@ -884,7 +884,7 @@ fn m4a_sort_orders_without_a_type_are_text() -> Result<()> {
 /// These definitions and the keys of one field in one format.
 fn chosen(field: Field, location: Location, keys: &[&str]) -> Custom {
     let mut custom = Custom::default();
-    let keys = keys.iter().map(|&key| key.to_owned()).collect();
+    let keys = keys.iter().map(|&key| key.into()).collect();
     custom.choose(field, location, Some(keys));
     custom.checked(&Custom::default()).unwrap()
 }
@@ -1247,11 +1247,8 @@ fn two_totals_that_differ_are_replaced_together() -> Result<()> {
     let custom = Custom::default();
     // The app would not write two totals that differ.
     let mut other = custom.clone();
-    other.choose(
-        CatalogNumber,
-        Location::Vorbis,
-        Some(texts(&["TOTALTRACKS"])),
-    );
+    let total = vec!["TOTALTRACKS".into()];
+    other.choose(CatalogNumber, Location::Vorbis, Some(total));
     let write = |field, text, custom: &Custom| {
         tags::write(&path, &Fields::from([(field, texts(&[text]))]), custom)
     };

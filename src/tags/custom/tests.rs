@@ -18,11 +18,18 @@ fn rejected(result: Result<Custom, Invalid>) -> (Part, String) {
 }
 
 fn keys(custom: &Custom, field: Field, location: Location) -> Vec<&str> {
-    custom.keys(field, location).collect()
+    custom.keys(field, location).map(|(key, _)| key).collect()
 }
 
-fn strings(keys: &[&str]) -> Vec<String> {
-    keys.iter().map(|&key| key.to_owned()).collect()
+/// Keys that every edit writes.
+fn written(keys: &[&str]) -> Vec<NativeKey> {
+    keys.iter().map(|&key| key.into()).collect()
+}
+
+/// A key with its use.
+fn key(name: &str, usage: Use) -> NativeKey {
+    let name = name.into();
+    NativeKey { name, usage }
 }
 
 #[test]
@@ -33,10 +40,10 @@ fn a_name_fills_in_the_usual_keys() {
     assert_eq!(
         rating.keys.each_ref().map(Vec::as_slice),
         [
-            &["TXXX:Rating source".to_owned()][..],
-            &["RATING SOURCE".to_owned()],
-            &["Rating source".to_owned()],
-            &["----:com.apple.iTunes:Rating source".to_owned()],
+            &["TXXX:Rating source".into()][..],
+            &["RATING SOURCE".into()],
+            &["Rating source".into()],
+            &["----:com.apple.iTunes:Rating source".into()],
             &[],
         ]
     );
@@ -48,11 +55,11 @@ fn a_name_fills_in_the_usual_keys() {
 fn keys_are_stored_the_way_the_format_writes_them() {
     let mut shelf = tag(1, "Shelf");
     shelf.keys = [
-        strings(&["txxx:Shelf mark", "tmed"]),
-        strings(&["shelf", " Catalog shelf "]),
+        written(&["txxx:Shelf mark", "tmed"]),
+        written(&["shelf", " Catalog shelf "]),
         Vec::new(),
         Vec::new(),
-        strings(&["ishf"]),
+        written(&["ishf"]),
     ];
     let custom = with(&Custom::default(), shelf).unwrap();
     let shelf = Field::Custom(CustomId(1));
@@ -136,7 +143,7 @@ fn names_and_keys_cannot_be_taken_twice() {
     // Another name still cannot claim the storage of another tag or a standard field.
     let rack = |location, key: &str| {
         let mut rack = tag(2, "Rack");
-        rack.keys[location as usize] = vec!["Rack".to_owned(), key.to_owned()];
+        rack.keys[location as usize] = written(&["Rack", key]);
         with(&custom, rack)
     };
     assert_eq!(
@@ -173,13 +180,14 @@ fn names_and_keys_cannot_be_taken_twice() {
     let mut rack = tag(2, "Rack");
     rack.keys = Default::default();
     let unstored = with(&custom, rack).unwrap();
+    let empty = |location| unstored.is_unstored(free, location);
     assert!(
-        unstored.is_unstored(free),
+        Location::ALL.into_iter().all(empty),
         "only the library has its values"
     );
     let twice = with(&custom, {
         let mut rack = tag(2, "Rack");
-        rack.keys[Location::Vorbis as usize] = strings(&["RACK", "rack"]);
+        rack.keys[Location::Vorbis as usize] = written(&["RACK", "rack"]);
         rack
     });
     assert_eq!(rejected(twice).1, "RACK is listed twice.");
@@ -221,7 +229,7 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
 
     let choose = |custom: &Custom, field, location, keys: &[&str]| {
         let mut later = custom.clone();
-        later.choose(field, location, Some(strings(keys)));
+        later.choose(field, location, Some(written(keys)));
         later.checked(custom)
     };
     let names = ["CatalogNumber", "labelno", "CATALOG NUMBER"];
@@ -261,10 +269,34 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
             .is_err()
     );
 
-    let empty = choose(&built_in, number, vorbis, &[]);
-    assert_eq!(
-        rejected(empty).1,
-        "Add at least one field, or use the built-in ones."
+    // Without any, only the library has its values. That is no way back to the built-in ones.
+    let empty = choose(&built_in, number, vorbis, &[]).unwrap();
+    assert!(empty.is_unstored(number, vorbis) && !empty.is_unstored(number, Location::Ape));
+    assert_eq!(empty.clone().settled(), empty);
+    assert_eq!(empty.reset(), built_in);
+}
+
+#[test]
+fn keys_that_are_only_read_are_tried_after_the_others() {
+    let vorbis = Location::Vorbis;
+    let mut custom = Custom::default();
+    let [read, written, updated] = [
+        key("ALBUM ARTIST", Use::Read),
+        key("ALBUMARTIST", Use::Write),
+        key("ENSEMBLE", Use::Update),
+    ];
+    let keys = vec![read.clone(), written.clone(), updated.clone()];
+    custom.choose(Field::AlbumArtist, vorbis, Some(keys));
+    let custom = custom.checked(&Custom::default()).unwrap();
+    let expected = [written, updated, read];
+    assert_eq!(custom.chosen(Field::AlbumArtist, vorbis).unwrap(), expected);
+    // It belongs to the field as the others do.
+    let taken = custom.check_key(Field::Artist, vorbis, "album artist");
+    assert!(taken.is_err());
+    assert!(
+        Use::ALL
+            .iter()
+            .all(|usage| Use::from_code(usage.code()) == Some(*usage))
     );
 }
 
@@ -274,6 +306,9 @@ fn a_number_that_shares_an_item_with_its_total_has_fixed_keys() {
     for field in [Field::TrackNumber, Field::DiscTotal] {
         for location in [Location::Id3, Location::Ape, Location::Mp4] {
             assert!(custom.check_key(field, location, "TXXX:Other").is_err());
+            let mut without = custom.clone();
+            without.choose(field, location, Some(Vec::new()));
+            assert!(without.checked(&custom).is_err());
             assert!(native::combined(field, location).is_some());
         }
         assert!(native::combined(field, Location::Vorbis).is_none());
@@ -287,13 +322,13 @@ fn a_released_key_can_be_taken_but_not_given_back_twice() {
     let built_in = Custom::default();
     let vorbis = Location::Vorbis;
     let mut custom = built_in.clone();
-    custom.choose(Field::Label, vorbis, Some(strings(&["LABEL"])));
-    custom.choose(Field::Mood, vorbis, Some(strings(&["FEELING"])));
+    custom.choose(Field::Label, vorbis, Some(written(&["LABEL"])));
+    custom.choose(Field::Mood, vorbis, Some(written(&["FEELING"])));
     let custom = custom.checked(&built_in).unwrap();
     let mut later = custom.clone();
     later.insert(tag(1, "Publisher"));
     let mut second = tag(2, "Second mood");
-    second.keys[vorbis as usize] = strings(&["MOOD"]);
+    second.keys[vorbis as usize] = written(&["MOOD"]);
     later.insert(second);
     let later = later.checked(&custom).unwrap();
 
@@ -333,13 +368,13 @@ fn only_a_tag_that_is_stored_differently_is_rekeyed() {
     renamed.name = "Ledge".into();
     after.insert(renamed);
     let rack = Field::Custom(CustomId(2));
-    after.choose(rack, Location::Vorbis, Some(strings(&["RACK", "OTHER"])));
+    after.choose(rack, Location::Vorbis, Some(written(&["RACK", "OTHER"])));
     after.choose(Field::Custom(CustomId(3)), Location::Mp4, None);
     after.remove(CustomId(4));
     after.insert(tag(6, "Bin"));
-    // The same keys, but an edit writes all of them now.
+    // The same keys, but every edit writes all of them now.
     let label = ["LABEL", "PUBLISHER", "ORGANIZATION"];
-    after.choose(Field::Label, Location::Vorbis, Some(strings(&label)));
+    after.choose(Field::Label, Location::Vorbis, Some(written(&label)));
     assert_eq!(
         before.rekeyed(&after).collect::<Vec<_>>(),
         [Field::Label, rack, Field::Custom(CustomId(3))]
@@ -349,12 +384,12 @@ fn only_a_tag_that_is_stored_differently_is_rekeyed() {
     // In Vorbis comments a number's field can have the total too, so an edit of either depends on
     // the fields of both.
     let mut after = before.clone();
-    let total = strings(&["TRACKTOTAL", "MYTOTAL"]);
+    let total = written(&["TRACKTOTAL", "MYTOTAL"]);
     after.choose(Field::TrackTotal, Location::Vorbis, Some(total));
     let rekeyed: Vec<_> = before.rekeyed(&after).collect();
     assert_eq!(rekeyed, [Field::TrackNumber, Field::TrackTotal]);
     let mut after = before.clone();
-    after.choose(Field::DiscNumber, Location::Riff, Some(strings(&["IDSC"])));
+    after.choose(Field::DiscNumber, Location::Riff, Some(written(&["IDSC"])));
     let rekeyed: Vec<_> = before.rekeyed(&after).collect();
     assert_eq!(rekeyed, [Field::DiscNumber]);
 }
@@ -364,10 +399,10 @@ fn settled_definitions_leave_every_key_to_one_tag() {
     let vorbis = Location::Vorbis;
     let mut custom = Custom::default();
     let names = ["CATALOGNUMBER", "LABELNO", "MOOD"];
-    custom.choose(Field::CatalogNumber, vorbis, Some(strings(&names)));
-    custom.choose(Field::Subtitle, vorbis, Some(strings(&["labelno"])));
+    custom.choose(Field::CatalogNumber, vorbis, Some(written(&names)));
+    custom.choose(Field::Subtitle, vorbis, Some(written(&["labelno"])));
     let mut first = tag(1, "First");
-    first.keys[vorbis as usize] = strings(&["LABELNO", "FIRST", "LABELNO"]);
+    first.keys[vorbis as usize] = written(&["LABELNO", "FIRST", "LABELNO"]);
     custom.insert(first);
     let custom = custom.settled();
     assert_eq!(
@@ -390,7 +425,12 @@ fn added_keys_follow_the_built_in_ones_and_become_chosen() {
     let mut custom = Custom::default();
     let vorbis = Location::Vorbis;
     custom.add_key(Field::Label, vorbis, " imprint ").unwrap();
-    let label = ["LABEL", "PUBLISHER", "ORGANIZATION", "IMPRINT"];
+    let label = [
+        key("LABEL", Use::Write),
+        key("PUBLISHER", Use::Update),
+        key("ORGANIZATION", Use::Update),
+        key("IMPRINT", Use::Write),
+    ];
     assert_eq!(custom.chosen(Field::Label, vorbis).unwrap(), label);
     for (key, reason) in [
         ("Imprint", "IMPRINT is in the list already."),
@@ -399,7 +439,7 @@ fn added_keys_follow_the_built_in_ones_and_become_chosen() {
         let refused = custom.add_key(Field::Label, vorbis, key);
         assert_eq!(refused, Err(reason.to_owned()));
     }
-    assert_eq!(keys(&custom, Field::Label, vorbis), label);
+    assert_eq!(custom.to_vec(Field::Label, vorbis), label);
     assert_eq!(
         custom.other_owner(Field::Title, vorbis, "imprint"),
         Some(Field::Label)
@@ -442,11 +482,11 @@ fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
         (Field::Composer, "ARTIST"),
         (Field::Genre, "STYLE"),
     ] {
-        custom.choose(field, vorbis, Some(strings(&[key])));
+        custom.choose(field, vorbis, Some(written(&[key])));
     }
-    custom.choose(Field::Subtitle, Location::Id3, Some(strings(&["TXXX:Sub"])));
+    custom.choose(Field::Subtitle, Location::Id3, Some(written(&["TXXX:Sub"])));
     let mut shelf = tag(1, "Shelf");
-    shelf.keys[vorbis as usize] = strings(&["MOOD", "COMPOSER"]);
+    shelf.keys[vorbis as usize] = written(&["MOOD", "COMPOSER"]);
     custom.insert(shelf.clone());
     let custom = custom.checked(&Custom::default()).unwrap();
 

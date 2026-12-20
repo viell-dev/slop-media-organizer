@@ -1,7 +1,7 @@
 //! The dialog that defines a tag, as the user sees and uses it.
 
 use gtk::{AccessibleRelation, AccessibleState, gdk, prelude::*};
-use slop_media_organizer::tags::Location;
+use slop_media_organizer::tags::{Location, Use};
 
 use super::{button, opened, wait_for};
 use crate::ui::{press_key, widgets};
@@ -52,12 +52,14 @@ impl TagDialog {
         self.formats.set_selected(location as u32);
     }
 
-    /// What the rows of a list say.
+    /// What the rows of a list say, without the use of each field.
     fn texts(list: &gtk::ListBox) -> Vec<String> {
         let rows = (0..).map_while(|index| list.row_at_index(index));
         rows.map(|row| {
             let labels = widgets::<gtk::Label>(&row).into_iter();
             let labels = labels.filter(WidgetExt::is_visible);
+            let choice = gtk::DropDown::static_type();
+            let labels = labels.filter(|label| label.ancestor(choice).is_none());
             let texts = labels.map(|label| label.text().to_string());
             let texts = texts.filter(|text| !text.is_empty());
             texts.collect::<Vec<_>>().join(" | ")
@@ -68,6 +70,30 @@ impl TagDialog {
     /// The fields of the tag, with what the sample has there.
     pub(super) fn rows(&self) -> Vec<String> {
         Self::texts(&self.list)
+    }
+
+    /// The choice of each field's use.
+    fn choices(&self) -> Vec<gtk::DropDown> {
+        widgets(&self.list)
+    }
+
+    /// The use of each field.
+    pub(super) fn uses(&self) -> Vec<Use> {
+        let choices = self.choices().into_iter();
+        choices
+            .map(|choice| Use::ALL[choice.selected() as usize])
+            .collect()
+    }
+
+    /// Choose another use for a field.
+    pub(super) fn set_use(&self, index: usize, usage: Use) {
+        let choice = &self.choices()[index];
+        assert!(gtk::test_accessible_has_property(
+            choice,
+            gtk::AccessibleProperty::Label
+        ));
+        let place = Use::ALL.iter().position(|other| *other == usage).unwrap();
+        choice.set_selected(u32::try_from(place).unwrap());
     }
 
     /// The other fields of the sample.

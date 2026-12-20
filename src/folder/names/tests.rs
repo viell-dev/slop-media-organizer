@@ -22,7 +22,7 @@ fn plain(folders: bool) -> Options {
 fn custom(names: &[&str]) -> Custom {
     let tags = (0..).zip(names).map(|(id, name)| {
         let mut tag = CustomTag::named(CustomId(id), name);
-        tag.keys[1] = vec![format!("KEY{id}")];
+        tag.keys[1] = vec![format!("KEY{id}").into()];
         tag
     });
     tags.collect()

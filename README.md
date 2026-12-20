@@ -587,7 +587,8 @@ program stored under one of these keys, the first that has one:
 
 An edit is stored under the tag's own key, and replaces the same value under the other
 keys so that they do not contradict it. A different value under one of them stays.
-Clearing the tag removes them all, also where their values differ.
+Clearing the tag removes them all, also where their values differ. You can [choose other
+fields](#where-files-store-a-tag) and what happens to each.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
 or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
@@ -595,7 +596,7 @@ editor, or on the **Tags** page of [**Settings…**](#settings), and give it a n
 dialog fills in a field for each kind of file. Change it to match what another program
 writes, as [below](#where-files-store-a-tag), or remove it to leave the tag out of those
 files. A tag without any field is one for you alone, as [only the library
-keeps](#values-that-only-the-library-has) its values:
+keeps](#values-that-only-the-library-has) its values. These are the fields for a new tag:
 
 | Kind of file                      | Field                              | For the name `Occasion`          |
 | --------------------------------- | ---------------------------------- | -------------------------------- |
@@ -628,12 +629,21 @@ Select the tag in **Manage Columns** or on the **Tags** page of
 [**Settings…**](#settings) first. Until you change them, the standard tags use the
 built-in fields, which are the keys in the tables above.
 
+Each field says what the app does with it:
+
+| Use             | What the field is for                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Read and write  | Every edit of the tag is stored in it.                                                                                              |
+| Read and update | An edit changes it only where it has the value that the tag shows. Clearing the tag clears it. The app does not add it to a file.   |
+| Read only       | It gives the tag a value where the fields above it have none, and never changes. Use it for what another program has in your files. |
+
 Each kind of tag has fields of its own, so choose the **Format** first. The dialog shows
 what a sample file of that format has in them: a selected file, or else one from the
 library that has the tag. **Choose File…** shows another one.
 
 - The list has the fields in the order they are tried. The tag shows the complete value of
-  the first one that has any, which is marked **Shown**.
+  the first one that has any, which is marked **Shown**. Those that are only read come last,
+  so a new value is always the one that shows.
 - **Other fields of the sample file** has the rest of its text. **Add** puts a field in
   the list. A field that another tag uses names that tag instead.
 - You can also type a field after **New field** and press Enter.
@@ -641,10 +651,14 @@ library that has the tag. **Choose File…** shows another one.
   **Remove** or Delete takes a field out of the list.
 - **Use the built-in fields** goes back to those of a standard tag.
 
-An edit writes all the fields you have chosen for the format of the file, also where they
-had different values, and clearing the tag clears them all. An edit of another tag leaves
-them alone. With the built-in fields it is as described
-[above](#more-tags-and-custom-tags): a further field with a different value stays.
+An edit replaces what is in all the fields to read and write, also where they had different
+values. An edit of another tag leaves them alone. If you clear a tag whose value is in a
+field that is only read, the file keeps that value there, and [only the library
+knows](#values-that-only-the-library-has) that the tag is empty.
+
+You cannot remove a standard tag, but you can remove its fields. Files of that format keep
+what they have, the app no longer looks at it, and only the library keeps the tag's values
+for these files.
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
 too, as in `3/12`. An edit of either one puts each in its own field. An edit of the total
@@ -880,7 +894,8 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   these files together.
 - **Save** gives the file the part it can hold, such as `2004` or a rounded BPM. If there is
   none, the file loses the old value that you have replaced. No file stores a [custom
-  tag](#more-tags-and-custom-tags) without any field.
+  tag](#more-tags-and-custom-tags) without any field, or a tag whose [fields for its
+  format](#where-files-store-a-tag) you have removed or set to read only.
 - A mistake is still refused, such as `2004-6` as a date or `07` as a track number in M4A.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
@@ -895,10 +910,7 @@ Other programs do not see these values, and they are nowhere else. They stay wit
 that you [move or rename](#files-that-are-not-found). The app asks before they are lost
 because a missing file, a library folder or a custom tag is removed. To back them up, close
 the app and copy `library.sqlite3` with any files beside it whose names start with it, in
-`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. Do so before you
-go back to a build before `0.1.0-alpha.11`: it shows what the files have instead, and when a
-refresh removes a missing file, also one that you only moved, it forgets these values
-without asking.
+`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent.
 
 ### Verification
 
@@ -972,30 +984,20 @@ the settings, the column layouts and the volume in
 the library index and the playlist, and leave audio files in their original folders.
 Builds before `0.1.0-alpha.3` have no library and ignore its index.
 
-`0.1.0-alpha.12` uses the same index as the builds from `0.1.0-alpha.4` on, so you can
-update and go back between them. If you update from `0.1.0-alpha.4`, use **Force
-refresh** once: the sort orders that later builds find in M4A files show once those files
-are read again.
+The builds after `0.1.0-alpha.12` convert the library index at their first start, which
+keeps everything in it. `0.1.0-alpha.12` and the builds before it cannot open the converted
+index and say so. If you may want to go back to one of them, close the app before you
+update and copy `library.sqlite3` with any files beside it whose names start with it, in
+`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. To go back, put
+the copy in place of these files. Without a copy, delete them. This forgets the library
+folders, the custom tags, the fields you have chosen and the [values that only the library
+has](#values-that-only-the-library-has). It leaves audio files and column layouts alone.
 
-Builds before `0.1.0-alpha.11` do not show the [values that only the library
-has](#values-that-only-the-library-has) and do not remove the [other
-tags](#the-other-tags-of-a-file) of a file. Back up the library index before you go back to
-one, as it can forget these values. Builds before `0.1.0-alpha.10` leave all other tags of a
-file as they are, whatever you have chosen.
-
-Builds before `0.1.0-alpha.9` also do not know the [fields you have
-chosen](#where-files-store-a-tag) for a tag. They use the built-in fields of the standard
-tags and the first field of each custom tag. Your choices are back once you update again,
-except for a field that you gave to a custom tag in the earlier build meanwhile.
-
-`0.1.0-alpha.3` has an older index. The first start after updating from it puts the
-library folders into **My Library** and keeps the list of files. It shows the tag
-columns empty and reads every file again in the background, as a first refresh does. It
-writes no audio file. `0.1.0-alpha.3` cannot open the updated index and says so. To go
-back to it, first delete `library.sqlite3` and the files beside it whose names start
-with it, in `~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent.
-This forgets the library folders and the custom tags, and leaves audio files and column
-layouts alone.
+If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
+builds find in M4A files show once those files are read again. After an update from
+`0.1.0-alpha.3`, the library folders are in **My Library**, and the tag columns stay empty
+until every file has been read again in the background, as a first refresh does. This writes
+no audio file.
 
 To remove the build, delete these installed files and its documentation directory:
 

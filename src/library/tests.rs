@@ -19,7 +19,10 @@ use super::*;
 use crate::{
     folder::{COLUMNS, Column},
     grid::{FieldId, RecordId, Source},
-    tags::{self, Custom, CustomId, CustomTag, DatePart, Field, Fields, Kept, Location, TagKind},
+    tags::{
+        self, Custom, CustomId, CustomTag, DatePart, Field, Fields, Kept, Location, NativeKey,
+        TagKind, Use,
+    },
 };
 use std::rc::Rc;
 
@@ -98,7 +101,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     assert_eq!(
         conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
@@ -143,7 +146,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 4;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 5;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -154,8 +157,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(4)));
-        assert!(error.to_string().contains("version 4"));
+        assert!(matches!(error, Error::NewerSchema(5)));
+        assert!(error.to_string().contains("version 5"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -496,7 +499,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -702,7 +705,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
 /// folder's ID is not used again, and removing a folder still removes its files. A new index
 /// has the same schema.
 #[test]
-fn the_upgrade_to_the_third_version_keeps_references_and_used_ids() {
+fn the_upgrade_from_the_second_version_keeps_references_and_used_ids() {
     let dir = tempdir().unwrap();
     let db = index_of_version_2(dir.path());
     let mut store = Store::open(&db).unwrap();
@@ -710,7 +713,7 @@ fn the_upgrade_to_the_third_version_keeps_references_and_used_ids() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     let dangling = conn
         .prepare("PRAGMA foreign_key_check")

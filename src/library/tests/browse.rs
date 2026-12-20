@@ -366,9 +366,9 @@ fn rows_have_the_values_of_the_chosen_keys() {
     let entries = [file(1, ROOT, &stored)];
     let mut custom = Custom::default();
     for (field, key) in [(Artist, "ARTISTSORT"), (ArtistSort, "ARTIST")] {
-        custom.choose(field, Location::Vorbis, Some(vec![key.to_owned()]));
+        custom.choose(field, Location::Vorbis, Some(vec![key.into()]));
     }
-    custom.choose(Date, Location::Vorbis, Some(vec!["YEAR".to_owned()]));
+    custom.choose(Date, Location::Vorbis, Some(vec!["YEAR".into()]));
     let groups = |custom: &Custom| {
         let mut order = SortOrder::new(custom.clone());
         let mut named = |level| {

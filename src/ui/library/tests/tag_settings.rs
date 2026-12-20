@@ -7,7 +7,7 @@ use slop_media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, Grid, RecordId},
     library::Store,
-    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location, Use},
 };
 
 use super::{
@@ -24,7 +24,7 @@ fn write(path: &Path, fields: &[(&str, &str)]) {
     fs::copy(fixture, path).unwrap();
     for (key, value) in fields {
         let mut tag = CustomTag::named(CustomId(1), "Written");
-        tag.keys[Location::Vorbis as usize] = vec![(*key).to_owned()];
+        tag.keys[Location::Vorbis as usize] = vec![(*key).into()];
         let written = Custom::from_iter([tag]);
         let edit = Fields::from([(Field::Custom(CustomId(1)), vec![(*value).to_owned()])]);
         tags::write(path, &edit, &written).unwrap();
@@ -113,6 +113,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     reset(&library);
     changed_elsewhere(&library, &paths);
     differing_values(&library, &music);
+    read_only_fields(&library, &music);
     window.close();
     wait_for(|| !window.is_visible());
     let stored = Store::open(&paths.database).unwrap().custom_tags().unwrap();
@@ -248,7 +249,7 @@ fn custom_tags(library: &Library) {
     wait_for(|| !tags.dialog.window.is_visible());
     let custom = library.custom_tags.current();
     let shelf = custom.iter().next().unwrap();
-    assert_eq!(shelf.keys[Location::Vorbis as usize], ["SHELF"]);
+    assert_eq!(shelf.keys[Location::Vorbis as usize], ["SHELF".into()]);
 }
 
 /// **Reset Page** gives the standard tags their own fields again and keeps the custom tag.
@@ -381,4 +382,54 @@ fn differing_values(library: &Library, music: &Path) {
     }
     chosen.choose(Field::CatalogNumber, Location::Vorbis, None);
     library.custom_tags.replace(&chosen).unwrap();
+}
+
+/// A field that is only read gives a tag its value until an edit, which leaves it alone.
+fn read_only_fields(library: &Library, music: &Path) {
+    let vorbis = Location::Vorbis;
+    let mut other = library.custom_tags.current();
+    other.choose(Field::CatalogNumber, vorbis, Some(vec!["LABELNO".into()]));
+    library.custom_tags.replace(&other).unwrap();
+    let edit = |text: &str| {
+        let (window, _) = edit(library, 2, NUMBER, text);
+        wait_for(|| !window.is_visible());
+        wait_for(|| numbers(library) == [text; 2]);
+        stored(&music.join("a.flac"))
+    };
+    assert_eq!(edit("CN-5"), ["", "CN-5", ""]);
+
+    let tags = Tags::open(library);
+    let dialog = tags.edit("Catalog number", "Edit Tag");
+    dialog.choose_format(vorbis);
+    dialog.add("CATALOGNUMBER");
+    dialog.add("CATALOG NUMBER");
+    assert_eq!(dialog.uses(), [Use::Write; 3]);
+    dialog.select(0);
+    dialog.set_use(0, Use::Read);
+    let keys = ["CATALOGNUMBER", "CATALOG NUMBER", "LABELNO"];
+    assert_eq!(dialog.keys(vorbis), keys, "it is tried after the others");
+    assert_eq!(dialog.uses(), [Use::Write, Use::Write, Use::Read]);
+    dialog.select(2);
+    dialog.press(gdk::Key::Up, gdk::ModifierType::ALT_MASK);
+    assert_eq!(dialog.selected(), Some(2), "and stays there");
+    dialog.select(0);
+    dialog.set_use(0, Use::Update);
+    assert_eq!(dialog.keys(vorbis), keys);
+    dialog.save();
+    tags.dialog.finish();
+    assert_eq!(numbers(library), ["CN-5"; 2]);
+
+    assert_eq!(edit("CN-9"), ["", "CN-5", "CN-9"], "no field to update yet");
+    assert_eq!(text(library, "a.flac", Column::Kept), "");
+    assert_eq!(edit(""), ["", "CN-5", ""]);
+    let only = text(library, "a.flac", Column::Kept);
+    assert_eq!(only, "Catalog number", "that it is empty");
+    // Without any field, the files have no say at all.
+    let mut none = library.custom_tags.current();
+    none.choose(Field::CatalogNumber, vorbis, Some(Vec::new()));
+    library.custom_tags.replace(&none).unwrap();
+    assert_eq!(edit("CN-7"), ["", "CN-5", ""]);
+    assert_eq!(text(library, "a.flac", Column::Kept), "Catalog number");
+    none.choose(Field::CatalogNumber, vorbis, None);
+    library.custom_tags.replace(&none).unwrap();
 }

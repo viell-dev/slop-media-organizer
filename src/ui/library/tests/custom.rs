@@ -171,7 +171,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     wait_for(|| library.summary.text() == "B · 1 of 2 files selected");
 
     let mut chosen = Custom::default();
-    let keys = vec!["PERFORMER".to_owned(), "ARTIST".to_owned()];
+    let keys = vec!["PERFORMER".into(), "ARTIST".into()];
     chosen.choose(Field::Artist, Location::Vorbis, Some(keys));
     library.custom_tags.replace(&chosen).unwrap();
     assert_eq!(library.summary.text(), "B · 1 file");
@@ -444,13 +444,13 @@ fn edit_and_rename(library: &Library, music: &Path) {
     canvas.activate_action("grid.edit", None).unwrap();
     canvas.editor().expect("an open editor").set_text("Wedding");
     let mut taken = tags.current();
-    let key = vec!["ARTIST".to_owned()];
+    let key = vec!["ARTIST".into()];
     taken.choose(tag, Location::Vorbis, Some(key));
     assert!(matches!(tags.replace(&taken), Err(Refused::Library(_))));
     assert_eq!(canvas.pending_edits(), 0, "not committed yet");
     // The text counts as an edit of the tag, as new columns would commit it.
     let mut other = tags.current();
-    let key = vec!["OTHER".to_owned()];
+    let key = vec!["OTHER".into()];
     other.choose(tag, Location::Vorbis, Some(key));
     assert!(matches!(
         tags.replace(&other),
@@ -482,7 +482,7 @@ fn edit_and_rename(library: &Library, music: &Path) {
     columns.close();
     assert_eq!(
         tags.current().chosen(tag, Location::Vorbis).unwrap(),
-        ["OCCASION", "EVENT"],
+        ["OCCASION".into(), "EVENT".into()],
         "in their order"
     );
 

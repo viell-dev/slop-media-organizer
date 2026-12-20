@@ -21,7 +21,7 @@ mod error;
 mod items;
 mod kept;
 pub mod save;
-pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, Part};
+pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, NativeKey, Part, Use};
 pub use date::DatePart;
 pub(crate) use date::{replace as replace_date, shown as shown_date};
 pub use error::Error;
@@ -388,7 +388,7 @@ impl Metadata {
     /// flags and conflicts with existing frames are checked at write time.
     #[must_use]
     pub fn supports(&self, field: Field) -> bool {
-        self.tag.supports(field, &self.custom)
+        self.tag.has_place(&self.items, field, &self.custom)
     }
 
     /// Choose which version of `ID3v2` a save adds to an MP3 file without a tag.

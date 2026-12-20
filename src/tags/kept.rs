@@ -3,16 +3,17 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use super::{
-    Custom, DatePart, Error, Field, Fields, Metadata, Refusal, SEPARATOR, TagKind, date,
-    native::PAIRS,
+    Custom, DatePart, Error, Field, Fields, Items, Metadata, Refusal, SEPARATOR, TagKind, Use,
+    date,
+    native::{PAIRS, can_clear, field_values, left_in, owned},
 };
 
 /// A value that only the library has.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeptValue {
-    /// The values of the field.
+    /// The values of the field. There are none if it was cleared in the library alone.
     pub values: Vec<String>,
-    /// What the file got instead, such as the year of a date.
+    /// What the file has instead, such as the year of a date.
     pub in_file: Vec<String>,
 }
 
@@ -53,7 +54,9 @@ impl Kept {
     ) -> String {
         let names = self.0.keys().flat_map(|&field| {
             let in_file = in_file(field);
-            let values = self.values(field, &in_file).unwrap_or_default();
+            let Some(values) = self.values(field, &in_file) else {
+                return Vec::new();
+            };
             let (values, in_file) = (joined(values), joined(&in_file));
             if adds(field, None, &values, &in_file) {
                 return vec![custom.name(field)];
@@ -68,18 +71,19 @@ impl Kept {
     }
 
     /// What to know about the values of a field, or about one part of its date, if only the library
-    /// has them, for a file with such a tag that has `in_file`.
+    /// has them, for a file whose tag has these items.
     #[must_use]
     pub fn remark(
         &self,
         (field, part): (Field, Option<DatePart>),
-        in_file: &[impl AsRef<str>],
         tag: TagKind,
+        items: &Items,
         custom: &Custom,
     ) -> Option<String> {
-        let values = self.values(field, in_file)?;
-        adds(field, part, &joined(values), &joined(in_file))
-            .then(|| only_kept(&why_kept(tag, field, values, custom)))
+        let in_file = field_values(tag, items, field, custom);
+        let values = self.values(field, &in_file)?;
+        adds(field, part, &joined(values), &joined(&in_file))
+            .then(|| only_kept(&why_kept(tag, items, field, values, custom)))
     }
 
     /// Take the changes of a save.
@@ -99,16 +103,15 @@ impl FromIterator<(Field, KeptValue)> for Kept {
     }
 }
 
-/// Whether a column for a field, or for one part of its date, shows something of the values that
-/// the library has, and not the same of those in the file.
+/// Whether a column for a field, or for one part of its date, shows something else of the values
+/// that the library has than of those in the file.
 fn adds(field: Field, part: Option<DatePart>, library: &str, in_file: &str) -> bool {
     let read: fn(&str) -> Option<&str> = match part {
         Some(part) => part.read(),
         None if field.is_date() => |date| Some(date::shown(date)),
         None => |value| Some(value),
     };
-    let shown = read(library).unwrap_or_default();
-    !shown.is_empty() && shown != read(in_file).unwrap_or_default()
+    read(library).unwrap_or_default() != read(in_file).unwrap_or_default()
 }
 
 fn joined(values: &[impl AsRef<str>]) -> String {
@@ -116,20 +119,24 @@ fn joined(values: &[impl AsRef<str>]) -> String {
     values.join(SEPARATOR)
 }
 
-/// What to know about the value of a field, or about one part of its date, if a file with such a tag
-/// cannot hold it. `after` gives the values of a field as edits leave them.
+/// What to know about the value of a field, or about one part of its date, if a file whose tag has
+/// these items cannot hold it. `after` gives the values of a field as edits leave them.
 pub fn remark_on_edit(
     (field, part): (Field, Option<DatePart>),
     after: impl Fn(Field) -> Vec<String>,
     tag: TagKind,
+    items: &Items,
     custom: &Custom,
 ) -> Option<String> {
     let values = after(field);
-    let alone = || number_before(tag, field).is_some_and(|number| after(number).is_empty());
-    let reason =
-        no_room(tag, field, &values, custom).or_else(|| alone().then(|| needs_number(tag)))?;
-    let in_file = fitting(tag, field, &values, custom);
-    adds(field, part, &joined(&values), &joined(&in_file)).then(|| only_kept(&reason))
+    let alone = number_before(tag, field).is_some_and(|number| after(number).is_empty());
+    let in_file = if alone {
+        Vec::new()
+    } else {
+        left(tag, items, field, &values, custom)
+    };
+    adds(field, part, &joined(&values), &joined(&in_file))
+        .then(|| only_kept(&why_kept(tag, items, field, &values, custom)))
 }
 
 /// The number without which such a tag has no place for a total.
@@ -142,13 +149,41 @@ fn needs_number(tag: TagKind) -> Cow<'static, str> {
     format!("{} has a total only together with its number", tag.name()).into()
 }
 
-/// What a file with such a tag gets of values that it cannot hold.
-fn fitting(tag: TagKind, field: Field, values: &[String], custom: &Custom) -> Vec<String> {
+/// What an edit to `values` stores in a file whose tag has a place for the field.
+fn fitting(
+    tag: TagKind,
+    items: &Items,
+    field: Field,
+    values: &[String],
+    custom: &Custom,
+) -> Vec<String> {
+    if no_room(tag, items, field, values, custom).is_none() {
+        return values.to_vec();
+    }
     let fitting = match values {
-        [value] if tag.supports(field, custom) => tag.fitting(field, value, custom),
+        [value] => tag.fitting(field, value, custom),
         _ => None,
     };
     fitting.into_iter().collect()
+}
+
+/// What a file whose tag has these items has for a field after an edit to `values`.
+fn left(
+    tag: TagKind,
+    items: &Items,
+    field: Field,
+    values: &[String],
+    custom: &Custom,
+) -> Vec<String> {
+    if !tag.has_place(items, field, custom) {
+        return owned(&field_values(tag, items, field, custom));
+    }
+    let stored = fitting(tag, items, field, values, custom);
+    if stored.is_empty() {
+        owned(&left_in(tag, items, field, custom))
+    } else {
+        stored
+    }
 }
 
 /// What to know about a value that only the library has, given why.
@@ -156,18 +191,27 @@ fn only_kept(reason: &str) -> String {
     format!("Only in the library: {reason}")
 }
 
-/// Why a tag cannot hold values that are no mistakes, or `None` if it can.
+/// Why a tag with these items cannot hold values that are no mistakes, or `None` if it can.
 fn no_room(
     tag: TagKind,
+    items: &Items,
     field: Field,
     values: &[impl AsRef<str>],
     custom: &Custom,
 ) -> Option<Cow<'static, str>> {
-    if custom.is_unstored(field) {
-        return Some("This custom tag has no fields in files".into());
-    }
-    if !tag.supports(field, custom) {
-        return Some(format!("{} has no place for this tag", tag.name()).into());
+    if !tag.has_place(items, field, custom) {
+        let name = tag.name();
+        let location = tag.location();
+        let without = location.is_some_and(|location| custom.is_unstored(field, location));
+        // Those that are only read come last.
+        let first = tag.keys(field, custom).map(|(_, usage)| usage).next();
+        let reason = match first {
+            None if without => format!("The settings give this tag no field in {name}"),
+            None => format!("{name} has no place for this tag"),
+            Some(Use::Read) => format!("The fields of this tag in {name} are set to read only"),
+            Some(_) => format!("The fields of this tag in {name} are not set to write new ones"),
+        };
+        return Some(reason.into());
     }
     let mut refusals = values
         .iter()
@@ -181,11 +225,15 @@ fn no_room(
 /// Why only the library has values that it keeps for a file with such a tag.
 fn why_kept(
     tag: TagKind,
+    items: &Items,
     field: Field,
     values: &[impl AsRef<str>],
     custom: &Custom,
 ) -> Cow<'static, str> {
-    no_room(tag, field, values, custom).unwrap_or_else(|| {
+    if values.is_empty() {
+        return "The file still has a value in a field that is read only".into();
+    }
+    no_room(tag, items, field, values, custom).unwrap_or_else(|| {
         if number_before(tag, field).is_some() {
             needs_number(tag)
         } else {
@@ -212,7 +260,7 @@ pub struct Split {
 /// # Errors
 /// Returns an error if a value is a mistake, which neither of them takes.
 pub fn split(data: &Metadata, edits: &Fields, kept: &Kept) -> Result<Split, Error> {
-    let (tag, custom) = (data.tag, &data.custom);
+    let (tag, items, custom) = (data.tag, &data.items, &data.custom);
     for (field, values) in edits {
         for value in values {
             if let Some(Refusal::Mistake(reason)) = tag.refusal(*field, value, custom) {
@@ -228,21 +276,20 @@ pub fn split(data: &Metadata, edits: &Fields, kept: &Kept) -> Result<Split, Erro
     }
     let mut split = Split::default();
     for (field, values) in fields {
-        if !values.is_empty() && no_room(tag, field, &values, custom).is_some() {
-            split.keep(data, field, values);
-        } else {
-            split.library.insert(field, None);
-            if tag.supports(field, custom) {
-                split.file.insert(field, values);
-            }
+        if tag.has_place(items, field, custom) {
+            let stored = fitting(tag, items, field, &values, custom);
+            split.file.insert(field, stored);
         }
+        let in_file = left(tag, items, field, &values, custom);
+        let value = (values != in_file).then_some(KeptValue { values, in_file });
+        split.library.insert(field, value);
     }
     if tag.numbers_totals() {
         split.keep_totals(data);
     }
-    split
-        .file
-        .retain(|field, values| in_file(*field) != *values);
+    split.file.retain(|&field, values| {
+        in_file(field) != *values && (!values.is_empty() || can_clear(tag, items, field, custom))
+    });
     split
         .library
         .retain(|field, value| kept.0.get(field) != value.as_ref());
@@ -250,17 +297,6 @@ pub fn split(data: &Metadata, edits: &Fields, kept: &Kept) -> Result<Split, Erro
 }
 
 impl Split {
-    /// Keep values in the library, and leave what fits of them in the file.
-    fn keep(&mut self, data: &Metadata, field: Field, values: Vec<String>) {
-        let (tag, custom) = (data.tag, &data.custom);
-        let in_file = fitting(tag, field, &values, custom);
-        if tag.supports(field, custom) {
-            self.file.insert(field, in_file.clone());
-        }
-        let value = KeptValue { values, in_file };
-        self.library.insert(field, Some(value));
-    }
-
     /// Keep the totals that would be without a number in the file.
     fn keep_totals(&mut self, data: &Metadata) {
         for (number, total) in PAIRS {
