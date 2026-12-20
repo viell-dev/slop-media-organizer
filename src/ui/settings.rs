@@ -5,11 +5,11 @@ mod artists;
 mod audio;
 mod dialog;
 mod mapping;
+mod metadata;
 mod names;
 mod navigation;
 mod search;
 mod tags;
-mod writing;
 
 use std::path::Path;
 
@@ -18,7 +18,7 @@ use slop_media_organizer::{
     folder::{names::Options, splitting::Rules},
     library::Library,
     player::ReplayGain,
-    tags::{Custom, Writing},
+    tags::Custom,
 };
 
 pub(super) use self::dialog::open;
@@ -45,14 +45,12 @@ pub(super) struct Settings {
     pub(super) search: Search,
     /// Which stored gain evens out how loud files are.
     pub(super) replay_gain: ReplayGain,
-    /// How the tag editor writes tags.
-    pub(super) writing: Writing,
     /// How the tag editor starts to read tags from file names.
     pub(super) names: Options,
     /// How the tag editor splits texts with several artists.
     pub(super) splitting: Rules,
-    /// The definitions of tags. The library keeps these, not the settings file, so they are only
-    /// right once [complete](Self::complete).
+    /// The definitions of tags, with what a save does to the metadata of files. The library keeps
+    /// these, not the settings file, so they are only right once [complete](Self::complete).
     pub(super) tags: Custom,
 }
 
@@ -63,7 +61,6 @@ impl Default for Settings {
             subfolders: true,
             search: Search::default(),
             replay_gain: ReplayGain::Off,
-            writing: Writing::default(),
             names: Options::default(),
             splitting: Rules::default(),
             tags: Custom::default(),
@@ -81,7 +78,6 @@ impl Settings {
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
             search: Search::load(&file),
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
-            writing: writing::load(&file),
             names: names::load(&file),
             splitting: artists::load(&file),
             tags: default.tags,
@@ -112,7 +108,6 @@ impl Settings {
         file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
         self.search.store(&file);
         audio::store(self.replay_gain, &file);
-        writing::store(self.writing, &file);
         names::store(&self.names, &file);
         artists::store(&self.splitting, &file);
         file
@@ -125,7 +120,6 @@ impl Settings {
             subfolders: self.subfolders,
             search: self.search.complete(&known.custom),
             replay_gain: self.replay_gain,
-            writing: self.writing,
             names: self.names.clone(),
             splitting: artists::tidy(&self.splitting),
             tags: known.custom.clone(),
@@ -142,12 +136,9 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use slop_media_organizer::{
-        folder::{
-            names::{Action, Rule},
-            splitting::Joiner,
-        },
-        tags::{Mode, TagKind},
+    use slop_media_organizer::folder::{
+        names::{Action, Rule},
+        splitting::Joiner,
     };
 
     #[test]
@@ -164,9 +155,6 @@ mod tests {
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
         settings.replay_gain = ReplayGain::Album;
-        settings.writing.new_id3v23 = true;
-        settings.writing.set_mode(TagKind::Id3v1, Mode::Always);
-        settings.writing.set_mode(TagKind::Riff, Mode::Update);
         let rule = |enabled, action, text: &str, replacement: &str| Rule {
             enabled,
             action,

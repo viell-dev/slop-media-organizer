@@ -1,6 +1,6 @@
 //! Snapshot pending cells on GTK's thread. Only owned file jobs cross to the worker.
 
-use std::{collections::HashMap, path::PathBuf, rc::Rc, sync::mpsc};
+use std::{collections::HashMap, mem, path::PathBuf, rc::Rc, sync::mpsc};
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
@@ -8,7 +8,7 @@ use slop_media_organizer::{
     grid::{Grid, RecordId},
     library::{Edited, FileId, Staged, Store},
     tags::{
-        self, Custom, Divided, Fields, KeptChanges, Metadata, Writing,
+        self, Custom, Fields, KeptChanges, Metadata,
         save::{Change, Ready},
     },
 };
@@ -36,13 +36,7 @@ struct Job {
 
 impl Job {
     /// Save the edits of a file for which the library has `kept`, if that has the file.
-    fn new(
-        records: &Records,
-        record: RecordId,
-        edits: &Fields,
-        file: Option<FileId>,
-        writing: Writing,
-    ) -> Self {
+    fn new(records: &Records, record: RecordId, edits: &Fields, file: Option<FileId>) -> Self {
         let data = records.metadata(record).expect("editable record");
         let path = records.path(record);
         let edited = |file| Edited {
@@ -50,13 +44,11 @@ impl Job {
             path: path.clone(),
             inodes: records.inodes(record).to_vec(),
         };
-        let (change, library) = match records.divide(record, edits) {
-            Ok(Divided {
-                file: edits,
-                library,
-            }) => {
-                let change = (!edits.is_empty()).then(|| Change::new(data, edits, writing));
-                (Ok(change), file.map(|file| (edited(file), library)))
+        let (change, library) = match records.plan(record, edits) {
+            Ok(mut plan) => {
+                let library = file.map(|file| (edited(file), mem::take(&mut plan.library)));
+                let change = plan.writes().then(|| Change::new(data, plan));
+                (Ok(change), library)
             }
             Err(error) => (Err(error.describe(records.columns().custom())), None),
         };
@@ -128,7 +120,7 @@ impl Editor {
             let edits = records.edits(grid.changes());
             let jobs = edits.into_iter().map(|(record, edits)| {
                 let file = files[record.0 as usize];
-                Job::new(records, record, &edits, file, self.writing)
+                Job::new(records, record, &edits, file)
             });
             jobs.collect()
         })
@@ -364,12 +356,12 @@ mod tests {
                 inodes: vec![data.file_id.1],
             };
             let edits = Fields::from([(TrackNumber, Vec::new()), (Title, text("New"))]);
-            let split = tags::divide(&data, &edits, Some(&Kept::default())).unwrap();
+            let plan = tags::plan(&data, &edits, Some(&Kept::default())).unwrap();
             Job {
                 record: RecordId(0),
                 path: path.clone(),
-                change: Ok(Some(Change::new(&data, split.file, Writing::default()))),
-                library: Some((file, split.library)),
+                library: Some((file, plan.library.clone())),
+                change: Ok(Some(Change::new(&data, plan))),
             }
         };
         let save = |job: &Job| {

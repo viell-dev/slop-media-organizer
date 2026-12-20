@@ -387,7 +387,10 @@ fn indexed_title(database: &Path, name: &str) -> String {
         .find(|entry| entry.path.file_name() == Some(name.as_ref()))
         .unwrap();
     match entry.content {
-        Content::Readable(info) => info.field(Field::Title, &Custom::default()).join("; "),
+        Content::Readable(info) => info
+            .in_file(&Custom::default())
+            .values(Field::Title)
+            .join("; "),
         _ => String::new(),
     }
 }

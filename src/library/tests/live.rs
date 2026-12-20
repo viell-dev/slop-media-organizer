@@ -13,7 +13,7 @@ use tempfile::tempdir;
 use super::{fixture, threads};
 use crate::{
     library::{Content, LiveEvent, list_folder, read_listed},
-    tags::{Custom, Field},
+    tags::{Custom, Field, Format},
 };
 
 const LIMIT: usize = 1000;
@@ -83,8 +83,11 @@ fn a_folder_is_listed_and_read_without_a_store() {
     let Content::Readable(info) = &files[1].1 else {
         panic!("the file is read");
     };
-    assert_eq!(info.format, "FLAC");
-    assert_eq!(info.field(Field::Title, &Custom::default()), [""; 0]);
+    assert_eq!(info.format, Format::Flac);
+    assert_eq!(
+        info.in_file(&Custom::default()).values(Field::Title),
+        [""; 0]
+    );
 
     let (files, _) = listed(list(&music, true, Path::new("/")));
     assert_eq!(

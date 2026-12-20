@@ -1,25 +1,37 @@
 # Where files store each tag
 
 Media Organizer can show and edit 69 tags, and has six more for [several
-artists](#several-artists). Every kind of file has fields of its own for them. [**Edit
-Tag…**](../README.md#where-files-store-a-tag) chooses other ones for any tag.
+artists](#several-artists). Every kind of metadata has fields of its own for them. These are the
+built-in ones. [**Edit Tag…**](../README.md#where-files-store-a-tag) changes them for any tag, and
+the **Metadata in Files** page of the settings [chooses which kinds of
+metadata](../README.md#the-metadata-of-a-file) the app reads, writes and removes.
 
-- **ID3** is for MP3, WAV and AIFF files. `TXXX:` stands for a user text frame with that
-  description, and `TIPL:` for the people with that role in the frame that lists them.
+- **ID3** is the ID3v2 tag of MP3, WAV and AIFF files. `TXXX:` stands for a user text frame with
+  that description, and `TIPL:` for the people with that role in the frame that lists them.
 - **Vorbis comment** is for FLAC, Ogg Vorbis and Opus files.
 - **APE** is for WavPack and Monkey's Audio files, and for APE tags in MP3 files.
 - **MP4** is for M4A files. Unless it is marked as an atom, the field is the name of a freeform
   atom in the `com.apple.iTunes` namespace.
-- **RIFF INFO** is for WAV files without an ID3 tag.
+- **RIFF INFO** is for WAV files.
 
-The text chunks of AIFF files without an ID3 tag only store **Title**, **Artist**, **Comment**
-and **Copyright**. ID3v1 tags have **Title**, **Artist**, **Album**, **Date**, **Comment**,
-**Track** and **Genre**. What a file cannot store, [only the library
-keeps](../README.md#values-that-only-the-library-has).
+Three more kinds of metadata have a field for only a few tags:
+
+- The text chunks of AIFF files have **Title** in `NAME`, **Artist** in `AUTH`, **Comment** in
+  `ANNO` and **Copyright** in `(c)`.
+- ID3v1 tags have **Title**, **Artist**, **Album**, **Date**, **Comment**, **Track** and
+  **Genre**.
+- Lyrics3 tags have **Title** in `ETT`, **Artist** in `EAR`, **Album** in `EAL` and **Lyricist**
+  in `AUT`. The app never writes them.
+
+A tag shows the value of the first of its fields that has one. ID3v2 comes first, then Vorbis
+comments, MP4, APE, RIFF INFO, AIFF text and ID3v1, and within each kind the field of the app
+before those of other programs. Fields that are only read come last. What a file cannot store,
+[only the library keeps](../README.md#values-that-only-the-library-has).
 
 ## Fields of the app
 
-An edit stores the tag in this field.
+These fields are set to **Read and write**: a save stores the tag there, and adds the field if it
+is missing.
 
 | Tag                     | ID3                                      | Vorbis comment       | APE                       | MP4                                 | RIFF INFO |
 | ----------------------- | ---------------------------------------- | -------------------- | ------------------------- | ----------------------------------- | --------- |
@@ -106,7 +118,7 @@ other programs read and write the same values. Some need a remark:
 - **Movement number** and **Total movements** share a frame in ID3, as `2/4`, like tracks and
   discs.
 - **Arranger**, **DJ mixer**, **Mixer**, **Engineer** and **Producer** are entries of one
-  frame in ID3, which is `IPLS` in ID3v2.3. An edit leaves the entries with other roles as they
+  frame in ID3, which is `IPLS` in ID3v2.3. A save leaves the entries with other roles as they
   are. A custom tag can have any other role, such as `TIPL:executive producer`.
 - **Performer** takes the text as it is, such as `Nora Vale (guitar)`. The list of musicians by
   instrument that ID3v2.4 has in `TMCL` is not shown.
@@ -121,9 +133,9 @@ other programs read and write the same values. Some need a remark:
 
 ## Fields of other programs
 
-Where a file has no value in the field above, the tag shows the first of these that has one. An
-edit stores the new value in the field above, and replaces the same value here so that the two
-do not contradict each other. A different value here stays. Clearing the tag removes them all.
+These fields are set to **Read and update**: the tag shows them where the field above has no
+value, and a save stores the value of the tag there too if the file has the field. So none of them
+contradicts the tag, and clearing the tag clears them all.
 
 | Tag                | ID3                                                            | Vorbis comment                           | APE                                         | MP4                              | RIFF INFO |
 | ------------------ | -------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------- | -------------------------------- | --------- |
@@ -172,9 +184,10 @@ do not contradict each other. A different value here stays. Clearing the tag rem
 | Artist names       | `TXXX:Artists`, `TXXX:#Helium Multiple Artists`                | `H2_MULTIPLE_ARTISTS`                    | `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists` | `muar` atom                      | `MART`    |
 | Album artist names | `TXXX:ALBUM_ARTISTS`, `TXXX:ALBUM ARTISTS`                     | `ALBUM_ARTISTS`, `ALBUM ARTISTS`         | `ALBUM_ARTISTS`, `ALBUM ARTISTS`            | `ALBUM_ARTISTS`, `ALBUM ARTISTS` |           |
 
-There are two exceptions. An edit always writes both fields for the totals of tracks and discs
-in Vorbis comments. The fields of Helium for **Artist names** are only read, as they also have
-the text between the names.
+Some of them are set to **Read only**, so a save leaves them as they are. `PUBLISHER`,
+`ORGANIZATION` and `Publisher` can name another company than the **Label**, as many files have
+both. The fields of Helium for **Artist names** also have the text between the names, and `GRP1`
+is for the grouping in iTunes alone.
 
 ## Several artists
 

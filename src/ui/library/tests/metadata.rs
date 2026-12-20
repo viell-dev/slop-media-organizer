@@ -1,0 +1,268 @@
+//! **Settings**: the page about the metadata in files, what a save does with that, and what the tag
+//! editor says about it.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use gtk::prelude::*;
+use slop_media_organizer::{
+    folder::{Column, Records},
+    grid::{CellId, RecordId},
+    tags::{self, Custom, Field, Fields, Format, Location, TagKind},
+};
+
+use super::{
+    Library, build, field, paths,
+    settings::Dialog,
+    settled,
+    tag_dialog::{choose, chosen, options},
+    tag_settings::{edit, open_editor},
+    text, wait_for,
+};
+
+const TITLE: Column = Column::Tag(Field::Title);
+const FILES: [&str; 3] = ["a.mp3", "b.mp3", "c.mp3"];
+const LONG: &str = "A title of more than thirty characters";
+
+fn open(library: &Library) -> Dialog {
+    let dialog = Dialog::open(library);
+    dialog.choose_advanced("Metadata in Files");
+    dialog
+}
+
+/// The choices on the page, from the top.
+fn choices(dialog: &Dialog) -> Vec<gtk::DropDown> {
+    dialog.page()
+}
+
+/// What is chosen in each.
+fn all(dialog: &Dialog) -> Vec<String> {
+    choices(dialog).iter().map(chosen).collect()
+}
+
+/// The choice for a kind of metadata in a format. Those for metadata that does not belong and for
+/// the version of `ID3v2` come after these.
+fn choice(dialog: &Dialog, format: Format, location: Location) -> gtk::DropDown {
+    let formats = Format::ALL.into_iter();
+    let mut rows = formats.flat_map(|format| {
+        let metadata = format.metadata().iter();
+        metadata.map(move |(location, _)| (format, *location))
+    });
+    let row = rows.position(|row| row == (format, location));
+    choices(dialog).remove(row.unwrap())
+}
+
+fn version(dialog: &Dialog) -> gtk::DropDown {
+    choices(dialog).pop().unwrap()
+}
+
+/// The kind of `ID3v2` tag that a file has, and the titles in it and in its `ID3v1` tag.
+fn stored(path: &Path) -> (TagKind, String, Option<String>) {
+    let tags = tags::read(path, &Custom::default()).unwrap().tags;
+    let title = |location, key| {
+        let (kind, items) = tags.get(location)?;
+        Some((kind, items.get(key).join("; ")))
+    };
+    let (kind, new) = title(Location::Id3, "TIT2").unwrap();
+    (
+        kind,
+        new,
+        title(Location::Id3v1, "Title").map(|(_, old)| old),
+    )
+}
+
+/// Files with an `ID3v1` tag that agrees, with one that does not, and without any tag.
+fn files(music: &Path) -> [PathBuf; 3] {
+    fs::create_dir(music).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3");
+    let fixture = fs::read(fixture).unwrap();
+    let files = FILES.map(|name| music.join(name));
+    for (path, legacy) in files.iter().zip(["Old", "Other title"]) {
+        let title = Fields::from([(Field::Title, vec!["Old".to_owned()])]);
+        fs::write(path, &fixture).unwrap();
+        tags::write(path, &title, &Custom::default()).unwrap();
+        let mut tag = b"TAG".to_vec();
+        tag.extend(legacy.as_bytes());
+        tag.resize(128, 0);
+        fs::write(path, [&fs::read(path).unwrap()[..], &tag].concat()).unwrap();
+    }
+    // The fixture starts with an empty tag.
+    fs::write(&files[2], &fixture[20..]).unwrap();
+    files
+}
+
+pub(super) fn round_trip(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [dir.path().join("Music"), dir.path().join("Other")].map(|music| files(&music));
+    let paths = paths(dir.path());
+    let (window, library) = build(app, &paths, Some(dir.path().join("Music")));
+    window.present();
+    wait_for(|| settled(&library, 3, 0));
+    page(&library);
+    follows(&library);
+    saves(&library, &files[0]);
+    let first = files[0][0].parent().unwrap();
+    fs::remove_dir_all(first).unwrap();
+    fs::rename(files[1][0].parent().unwrap(), first).unwrap();
+    window.close();
+    wait_for(|| !window.is_visible());
+
+    // The next start has the same choices, and finds the other files.
+    let (window, library) = build(app, &paths, None);
+    window.present();
+    wait_for(|| settled(&library, 3, 0) && text(&library, "a.mp3", TITLE) == "Old");
+    let dialog = open(&library);
+    assert_eq!(chosen(&version(&dialog)), "ID3v2.3");
+    let old = choice(&dialog, Format::Mp3, Location::Id3v1);
+    assert_eq!(chosen(&old), "Read and remove");
+    choose(&old, "Remove");
+    dialog.finish();
+    removes(&library, &files[0]);
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// Choices wait for **Apply**, also while another page is in view.
+fn page(library: &Library) {
+    let dialog = open(library);
+    let usual = all(&dialog);
+    let row = |location| choice(&dialog, Format::Mp3, location);
+    assert_eq!(usual.len(), 18);
+    assert_eq!(chosen(&row(Location::Id3)), "Read and write");
+    assert_eq!(chosen(&row(Location::Id3v1)), "Read and update");
+    let written = options(&row(Location::Id3v1));
+    let others = options(&row(Location::Lyrics3));
+    assert_eq!((written.len(), others.len()), (6, 4));
+    assert_eq!(others, written[2..], "nothing writes such a tag");
+    assert!(!dialog.button("_Apply").is_sensitive());
+    choose(&row(Location::Lyrics3), "Remove");
+    assert!(dialog.button("_Apply").is_sensitive());
+    dialog.choose("Audio");
+    dialog.choose("Metadata in Files");
+    assert_eq!(chosen(&row(Location::Lyrics3)), "Remove");
+    dialog.button("_Cancel").emit_clicked();
+    wait_for(|| !dialog.window.is_visible());
+
+    let dialog = open(library);
+    assert_eq!(all(&dialog), usual, "nothing was applied");
+    for choice in choices(&dialog) {
+        choice.set_selected(u32::from(choice.selected() == 0));
+    }
+    assert!(all(&dialog).iter().zip(&usual).all(|(new, old)| new != old));
+    dialog.button("_Reset Page").emit_clicked();
+    assert_eq!(all(&dialog), usual);
+    assert!(!dialog.button("_Apply").is_sensitive());
+    choose(&version(&dialog), "ID3v2.3");
+    dialog.finish();
+}
+
+/// A search and the rows of the navigation pane follow a choice that gives tags other values.
+fn follows(library: &Library) {
+    let apply = |usage| {
+        let dialog = open(library);
+        choose(&choice(&dialog, Format::Mp3, Location::Id3), usage);
+        dialog.finish();
+    };
+    let summary = |text| wait_for(|| library.summary.text() == text);
+    library.search.set_text("other title");
+    summary("Music · 0 of 3 files found");
+    apply("Ignore");
+    summary("Music · 1 of 3 files found");
+    assert_eq!(text(library, "b.mp3", TITLE), "Other title");
+    apply("Read and write");
+    summary("Music · 0 of 3 files found");
+    library.search.set_text("");
+    summary("Music · 3 files");
+}
+
+/// A save edits the `ID3v1` tags that are there, with what they have room for. Then one takes them
+/// out.
+fn saves(library: &Library, files: &[PathBuf; 3]) {
+    let short = &LONG[..30];
+    let expect = |title: &str, legacy: [Option<&str>; 3]| {
+        wait_for(|| FILES.iter().all(|name| text(library, name, TITLE) == title));
+        let legacy = legacy.map(|legacy| legacy.map(str::to_owned));
+        let expected = legacy.map(|legacy| (TagKind::Id3v23, title.to_owned(), legacy));
+        assert_eq!(files.each_ref().map(|path| stored(path)), expected);
+    };
+    let (window, _) = edit(library, 3, TITLE, LONG);
+    wait_for(|| !window.is_visible());
+    expect(LONG, [Some(short), Some(short), None]);
+    let (window, _) = edit(library, 3, TITLE, "New");
+    wait_for(|| !window.is_visible());
+    expect("New", [Some("New"), Some("New"), None]);
+
+    let dialog = open(library);
+    let old = choice(&dialog, Format::Mp3, Location::Id3v1);
+    choose(&old, "Read and remove");
+    dialog.finish();
+    let (window, view) = edit(library, 3, TITLE, "Newer");
+    assert_eq!(view.issues.count(), 0, "the other tag has all of it");
+    wait_for(|| !window.is_visible());
+    expect("Newer", [None; 3]);
+}
+
+/// A save takes the `ID3v1` tags out, whose values do not count. The issues say before what only they
+/// have.
+fn removes(library: &Library, files: &[PathBuf; 3]) {
+    let (window, view) = open_editor(library, 3);
+    assert_eq!(view.issues.count(), 0, "nothing is edited");
+    for record in 0..3 {
+        let cell = CellId {
+            record: RecordId(record),
+            field: field(TITLE),
+        };
+        view.canvas
+            .with_grid(|grid| assert!(grid.edit(cell, "Last")));
+        // The third file has no such tag.
+        wait_for(|| view.issues.count() == [1, 2, 2][record as usize]);
+    }
+    let issues = view
+        .canvas
+        .read_grid(|grid| grid.source::<Records>().unwrap().issues());
+    let (issue, record) = &issues[1];
+    assert_eq!(*record, RecordId(1));
+    assert_eq!(issue.title(), "Save removes values: b.mp3");
+    assert_eq!(
+        issue.reason(),
+        "The settings remove these values from the ID3v1 tag, and nothing else has them"
+    );
+    // The tags end in a zero, which is the number of a genre.
+    assert_eq!(issue.detail().as_deref(), Some("Genre: Blues"));
+    // The cell gets a value in its place, and loses it again.
+    let genre = CellId {
+        record: RecordId(1),
+        field: field(Column::Tag(Field::Genre)),
+    };
+    view.canvas
+        .with_grid(|grid| assert!(grid.edit(genre, "Jazz")));
+    wait_for(|| view.issues.count() == 1);
+    let action = |name| view.canvas.activate_action(name, None).unwrap();
+    action("grid.undo");
+    wait_for(|| view.issues.count() == 2);
+    action("grid.undo");
+    action("grid.undo");
+    wait_for(|| view.issues.count() == 1);
+    action("grid.redo");
+    action("grid.redo");
+    wait_for(|| view.issues.count() == 2);
+
+    window.activate_action("batch.save", None).unwrap();
+    wait_for(|| !window.is_visible());
+    for path in files {
+        let (_, title, legacy) = stored(path);
+        assert_eq!((&title[..], legacy), ("Last", None));
+    }
+    wait_for(|| {
+        FILES
+            .iter()
+            .all(|name| text(library, name, TITLE) == "Last")
+    });
+
+    // Nothing is left to lose.
+    let (window, view) = edit(library, 3, TITLE, "New");
+    assert_eq!(view.issues.count(), 0);
+    wait_for(|| !window.is_visible());
+}

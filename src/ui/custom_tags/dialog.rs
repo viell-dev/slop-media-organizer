@@ -1,11 +1,12 @@
 //! The dialog that defines a custom tag, or says which native fields store any tag.
 //!
-//! It shows one format at a time: the fields of the tag in the order they are tried, with what a
-//! sample file has in each, and the other fields of that file.
+//! It shows the fields of the tag over all kinds of metadata, in the order they are tried, with what
+//! a sample file has in each, and the other fields of that file. The list can be limited to the
+//! metadata of one file format.
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     rc::{Rc, Weak},
 };
@@ -19,19 +20,19 @@ use gtk::{
 use slop_media_organizer::{
     folder::SEPARATOR,
     library::Error,
-    tags::{self, Custom, CustomTag, Field, Location, NativeKey, Part, Use},
+    tags::{Custom, CustomTag, Field, Format, InFile, Location, NativeKey, Part, Stored, Use},
 };
 
 use super::{
-    super::{close_on_escape, library::printable, reorder::Reorder},
+    super::{close_on_escape, library::printable, remove_rows, reorder::Reorder},
     CustomTags, Refused,
-    sample::{Found, Other, Sample},
+    sample::{Other, Sample, belongs},
 };
 
-/// How high the lists of fields are at least.
-const LIST_HEIGHT: i32 = 124;
+/// How high each list of fields is at least. That of the tag's own gets the room that is left.
+const LIST_HEIGHT: i32 = 112;
 
-/// What a key of a format looks like, shown while the entry for one is empty.
+/// What a key of a kind of metadata looks like, shown while the entry for one is empty.
 const fn example(location: Location) -> &'static str {
     match location {
         Location::Id3 => "For example TXXX:Description or TRSO",
@@ -39,6 +40,17 @@ const fn example(location: Location) -> &'static str {
         Location::Ape => "For example Item Key",
         Location::Mp4 => "For example ----:com.apple.iTunes:Name",
         Location::Riff => "Four letters or digits, for example IKEY",
+        Location::Aiff => "For example ANNO",
+        Location::Lyrics3 => "For example INF",
+        Location::Id3v1 => "For example Comment",
+    }
+}
+
+/// What the app can do with a field in a kind of metadata.
+fn uses(location: Location) -> &'static [Use] {
+    match NativeKey::new(location, "").usage {
+        Use::Write => &Use::ALL,
+        _ => &[Use::Read, Use::Take, Use::Remove, Use::Ignore],
     }
 }
 
@@ -56,11 +68,14 @@ struct Form {
     field: Field,
     before: Custom,
     custom: RefCell<Custom>,
-    location: Cell<Location>,
-    /// The formats in which the keys of a new tag no longer follow its name.
-    written: Cell<[bool; 5]>,
-    /// The file shown for each format that was looked at, if there is one.
-    samples: RefCell<BTreeMap<Location, Option<Rc<Sample>>>>,
+    /// The file format that the list is limited to, if it is.
+    format: Cell<Option<Format>>,
+    /// The kinds of metadata in which the keys of a new tag no longer follow its name.
+    written: RefCell<BTreeSet<Location>>,
+    /// The file shown for each choice of a format, if there is one.
+    samples: RefCell<BTreeMap<Option<Format>, Option<Rc<Sample>>>>,
+    /// The kinds of metadata that a new field can be added to.
+    locations: RefCell<Vec<Location>>,
     rows: RefCell<Vec<Row>>,
     widgets: Widgets,
     /// For the handlers of the rows.
@@ -75,6 +90,8 @@ struct Widgets {
     /// The buttons that move and remove the selected field.
     buttons: gtk::Box,
     remove: gtk::Button,
+    /// The kind of metadata of a new field.
+    kinds: gtk::DropDown,
     key: gtk::Entry,
     add: gtk::Button,
     message: gtk::Label,
@@ -84,7 +101,8 @@ struct Widgets {
     sample: gtk::Label,
     choose: gtk::Button,
     others: gtk::ListBox,
-    /// The keys in both lists are as wide as each other.
+    /// The kinds of metadata in both lists are as wide as each other, and so are the keys.
+    places: gtk::SizeGroup,
     keys: gtk::SizeGroup,
     /// As are the uses of the fields.
     uses: gtk::SizeGroup,
@@ -118,9 +136,10 @@ pub(in crate::ui) fn open(
         field,
         before: custom.clone(),
         custom: RefCell::new(edited),
-        location: Cell::new(Location::ALL[0]),
-        written: Cell::default(),
+        format: Cell::default(),
+        written: RefCell::default(),
         samples: RefCell::default(),
+        locations: RefCell::default(),
         rows: RefCell::default(),
         widgets: Widgets::new(),
         this: OnceCell::new(),
@@ -130,7 +149,8 @@ pub(in crate::ui) fn open(
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
-        .default_width(620)
+        .default_width(780)
+        .default_height(740)
         .child(&form.layout())
         .build();
     let widgets = &form.widgets;
@@ -178,7 +198,11 @@ impl Widgets {
         let remove = button("_Remove");
         remove.set_tooltip_text(Some("Take the selected field out of the list (Delete)"));
         let add = button("A_dd");
-        add.set_tooltip_text(Some("Add this field after the others (Enter)"));
+        add.set_tooltip_text(Some(
+            "Add this field after the others of its kind of metadata (Enter)",
+        ));
+        let formats = Format::ALL.map(Format::title).into_iter();
+        let formats: Vec<_> = ["All file formats"].into_iter().chain(formats).collect();
         let choose = button("Choose _File…");
         choose.set_tooltip_text(Some("Show the fields of another file"));
         Self {
@@ -187,11 +211,12 @@ impl Widgets {
                 .activates_default(true)
                 .placeholder_text("The column title")
                 .build(),
-            formats: gtk::DropDown::from_strings(&Location::ALL.map(Location::title)),
+            formats: gtk::DropDown::from_strings(&formats),
             built_in: gtk::CheckButton::with_mnemonic("Use the _built-in fields"),
             list: gtk::ListBox::new(),
             buttons: gtk::Box::new(gtk::Orientation::Horizontal, 6),
             remove,
+            kinds: gtk::DropDown::from_strings(&[]),
             key: gtk::Entry::builder().hexpand(true).build(),
             add,
             message,
@@ -205,6 +230,7 @@ impl Widgets {
             others: gtk::ListBox::builder()
                 .selection_mode(gtk::SelectionMode::None)
                 .build(),
+            places: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             keys: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             uses: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             cancel: button("_Cancel"),
@@ -228,7 +254,6 @@ fn scrolled(list: &gtk::ListBox) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .height_request(LIST_HEIGHT)
-        .vexpand(true)
         .has_frame(true)
         .child(list)
         .build()
@@ -259,7 +284,7 @@ impl Form {
         let list = &widgets.list;
         list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         let empty = gtk::Label::builder()
-            .label("No field. Only the library keeps the values of this tag for such files.")
+            .label("No field. Only the library keeps the values of this tag.")
             .wrap(true)
             .margin_top(6)
             .margin_start(6)
@@ -269,13 +294,18 @@ impl Form {
         if !self.is_custom() {
             content.append(&widgets.built_in);
         }
-        content.append(&scrolled(list));
+        let fields = scrolled(list);
+        fields.set_vexpand(true);
+        content.append(&fields);
         let add = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let label = gtk::Label::with_mnemonic("Ne_w field");
         label.set_mnemonic_widget(Some(&widgets.key));
         add.append(&label);
         let described = Relation::LabelledBy(&[label.upcast_ref()]);
         widgets.key.update_relation(&[described]);
+        let kind = gtk::accessible::Property::Label("Metadata of the new field");
+        widgets.kinds.update_property(&[kind]);
+        add.append(&widgets.kinds);
         add.append(&widgets.key);
         add.append(&widgets.add);
         content.append(&widgets.buttons);
@@ -326,7 +356,7 @@ impl Form {
             row(0, "Name", name.upcast_ref());
         }
         let formats = &self.widgets.formats;
-        let label = row(1, "F_ormat", formats.upcast_ref());
+        let label = row(1, "File f_ormat", formats.upcast_ref());
         formats.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         let sample = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         sample.append(&self.widgets.sample);
@@ -392,6 +422,8 @@ impl Form {
         widgets.built_in.connect_toggled(move |_| toggled());
         let chosen = acts(Self::follow_format);
         widgets.formats.connect_selected_notify(move |_| chosen());
+        let chosen = acts(Self::follow_kind);
+        widgets.kinds.connect_selected_notify(move |_| chosen());
         let weak = Rc::downgrade(self);
         widgets.choose.connect_clicked(move |_| {
             if let Some(form) = weak.upgrade() {
@@ -400,21 +432,15 @@ impl Form {
         });
     }
 
-    /// Show the fields in the format of a selected file, or else of one that has the tag.
+    /// Show the fields in files of all formats.
     fn start(&self) {
-        let sample = self.find_sample(None);
-        let location = sample.as_ref().and_then(Sample::location);
-        if let Some(location) = location {
-            let sample = sample.map(Rc::new);
-            self.samples.borrow_mut().insert(location, sample);
-        }
-        self.choose_format(location.unwrap_or(Location::ALL[0]));
+        self.follow_format();
     }
 
-    /// Show the fields of a format.
-    fn choose_format(&self, location: Location) {
-        let index = Location::ALL.iter().position(|other| *other == location);
-        let index = index.expect("every format is in the list");
+    /// Limit the list to a file format, or show all of it.
+    fn choose_format(&self, format: Option<Format>) {
+        let index = Format::ALL.iter().position(|other| Some(*other) == format);
+        let index = index.map_or(0, |index| index + 1);
         let formats = &self.widgets.formats;
         formats.set_selected(u32::try_from(index).expect("there are few formats"));
         self.follow_format();
@@ -422,14 +448,61 @@ impl Form {
 
     fn follow_format(&self) {
         let selected = self.widgets.formats.selected() as usize;
-        if let Some(location) = Location::ALL.get(selected) {
-            self.location.set(*location);
-        }
-        self.widgets.key.set_text("");
-        let placeholder = example(self.location.get());
-        self.widgets.key.set_placeholder_text(Some(placeholder));
+        let format = selected.checked_sub(1);
+        self.format
+            .set(format.and_then(|index| Format::ALL.get(index).copied()));
+        self.list_kinds();
         self.clear_message();
         self.fill(Some(0));
+    }
+
+    /// Offer the kinds of metadata that the list can have for a new field.
+    fn list_kinds(&self) {
+        let chosen = self.kind();
+        let locations = Location::ALL.into_iter();
+        let locations: Vec<_> = locations.filter(|kind| self.lists(*kind)).collect();
+        if *self.locations.borrow() != locations {
+            let names: Vec<_> = locations.iter().map(|kind| kind.title()).collect();
+            self.locations.replace(locations);
+            let kinds = &self.widgets.kinds;
+            kinds.set_model(Some(&gtk::StringList::new(&names)));
+            self.choose_kind(chosen);
+        }
+        self.follow_kind();
+    }
+
+    /// The kind of metadata that a new field is for.
+    fn kind(&self) -> Location {
+        let locations = self.locations.borrow();
+        let chosen = locations.get(self.widgets.kinds.selected() as usize);
+        *chosen.or(locations.first()).unwrap_or(&Location::ALL[0])
+    }
+
+    /// Have a new field be one of a kind of metadata, if the list can have that.
+    fn choose_kind(&self, location: Location) {
+        let index = {
+            let locations = self.locations.borrow();
+            locations.iter().position(|other| *other == location)
+        };
+        let index = index.unwrap_or(0);
+        let index = u32::try_from(index).expect("there are few kinds");
+        self.widgets.kinds.set_selected(index);
+    }
+
+    fn follow_kind(&self) {
+        let placeholder = example(self.kind());
+        self.widgets.key.set_placeholder_text(Some(placeholder));
+        self.clear_message();
+    }
+
+    /// Whether the list has the fields of a kind of metadata: that of the chosen file format, and
+    /// what else the sample has.
+    fn lists(&self, location: Location) -> bool {
+        let Some(format) = self.format.get() else {
+            return true;
+        };
+        let sample = self.sample();
+        belongs(format, location) || sample.is_some_and(|sample| sample.knows(location))
     }
 
     /// Give the tag the name as typed. The keys of a new one follow it until they are changed.
@@ -442,13 +515,20 @@ impl Form {
             let mut custom = self.custom.borrow_mut();
             let mut tag = custom.get(id).expect("it was added").clone();
             if self.before.get(id).is_none() {
-                let usual = CustomTag::named(id, &name);
-                let written = self.written.get().into_iter();
-                for ((keys, usual), written) in tag.keys.iter_mut().zip(usual.keys).zip(written) {
-                    if !written {
-                        *keys = usual;
+                let written = self.written.borrow();
+                let follows = |key: &NativeKey| !written.contains(&key.location);
+                let mut usual = CustomTag::named(id, &name).keys;
+                usual.retain(follows);
+                tag.keys.retain_mut(|key| {
+                    let mut others = usual.iter();
+                    let new = others.position(|usual| usual.location == key.location);
+                    if let Some(new) = new {
+                        *key = usual.remove(new);
+                        return true;
                     }
-                }
+                    !follows(key)
+                });
+                tag.keys.append(&mut usual);
             }
             name.trim().clone_into(&mut tag.name);
             custom.insert(tag);
@@ -458,35 +538,31 @@ impl Form {
     }
 
     fn toggle_built_in(&self) {
-        let location = self.location.get();
         let built_in = self.widgets.built_in.is_active();
-        if built_in == self.custom.borrow().chosen(self.field, location).is_none() {
+        if built_in == self.custom.borrow().chosen(self.field).is_none() {
             // It shows what is so already.
             return;
         }
         let keys = (!built_in).then(|| self.keys());
-        self.set_keys(keys, Some(0));
-    }
-
-    /// The keys of the tag in the format, chosen or built in.
-    fn keys(&self) -> Vec<NativeKey> {
-        let custom = self.custom.borrow();
-        custom.to_vec(self.field, self.location.get())
-    }
-
-    /// Store the tag under other keys in the format and list them with the row at `select`
-    /// selected.
-    fn set_keys(&self, keys: Option<Vec<NativeKey>>, select: Option<usize>) {
         self.choose(keys);
-        self.fill(select);
+        self.fill(Some(0));
     }
 
+    /// The keys of the tag, chosen or built in.
+    fn keys(&self) -> Vec<NativeKey> {
+        self.custom.borrow().keys(self.field).cloned().collect()
+    }
+
+    /// The positions among these keys of those that the list has.
+    fn listed(&self, keys: &[NativeKey]) -> Vec<usize> {
+        let keys = keys.iter().enumerate();
+        let listed = keys.filter(|(_, key)| self.lists(key.location));
+        listed.map(|(position, _)| position).collect()
+    }
+
+    /// Store the tag under other keys.
     fn choose(&self, keys: Option<Vec<NativeKey>>) {
-        let location = self.location.get();
-        let mut written = self.written.get();
-        written[location as usize] = true;
-        self.written.set(written);
-        self.custom.borrow_mut().choose(self.field, location, keys);
+        self.custom.borrow_mut().choose(self.field, keys);
         self.clear_message();
     }
 
@@ -494,7 +570,9 @@ impl Form {
     /// read stay behind the others.
     fn move_key(&self, from: usize, to: usize) -> usize {
         let mut keys = self.keys();
-        let written = keys.iter().filter(|key| key.usage != Use::Read).count();
+        let mut listed = self.listed(&keys);
+        let read = |position: &&usize| keys[**position].usage == Use::Read;
+        let written = listed.len() - listed.iter().filter(read).count();
         let to = if from < written {
             to.min(written - 1)
         } else {
@@ -503,8 +581,15 @@ impl Form {
         if from == to {
             return to;
         }
-        let key = keys.remove(from);
-        keys.insert(to, key);
+        // It comes right before the row that it goes above, or right behind the other one.
+        let key = keys.remove(listed.remove(from));
+        let place = if to < from {
+            listed[to]
+        } else {
+            // The rows behind the one that is moved have all come closer by one.
+            listed[to - 1]
+        };
+        keys.insert(place, key);
         self.choose(Some(keys));
         {
             let mut rows = self.rows.borrow_mut();
@@ -516,36 +601,43 @@ impl Form {
     }
 
     /// Give a key the use that its row shows.
-    fn use_key(&self, name: &str, usage: Use) {
+    fn use_key(&self, key: &NativeKey, usage: Use) {
         let mut keys = self.keys();
-        let key = keys.iter_mut().find(|key| key.name == name);
-        let key = key.expect("every row has a key");
-        if key.usage == usage {
+        let mut same = keys.iter_mut();
+        let chosen = same.find(|other| other.same(key));
+        let chosen = chosen.expect("every row has a key");
+        if chosen.usage == usage {
             return;
         }
-        key.usage = usage;
+        chosen.usage = usage;
+        self.written.borrow_mut().insert(key.location);
         self.choose(Some(keys));
         // The key can have another place now.
-        let place = self.keys().iter().position(|key| key.name == name);
-        self.fill(place);
-        if let Some(row) = place.and_then(|place| self.rows.borrow().get(place).cloned()) {
+        let row = self.row_of(|other| other.same(key));
+        self.fill(row);
+        if let Some(row) = row.and_then(|row| self.rows.borrow().get(row).cloned()) {
             row.usage.grab_focus();
         }
+    }
+
+    /// The row with the first key that is `wanted`.
+    fn row_of(&self, wanted: impl Fn(&NativeKey) -> bool) -> Option<usize> {
+        let keys = self.keys();
+        let mut listed = self.listed(&keys).into_iter();
+        listed.position(|position| wanted(&keys[position]))
     }
 
     fn remove_selected(&self) {
         let Some(row) = self.widgets.list.selected_row() else {
             return;
         };
-        let location = self.location.get();
-        if tags::combined(self.field, location).is_some() {
-            return;
-        }
         let index = usize::try_from(row.index()).expect("the row is in the list");
         let mut keys = self.keys();
-        keys.remove(index);
-        let next = index.min(keys.len().saturating_sub(1));
-        self.set_keys(Some(keys), Some(next));
+        let listed = self.listed(&keys);
+        let removed = keys.remove(listed[index]);
+        self.written.borrow_mut().insert(removed.location);
+        self.choose(Some(keys));
+        self.fill(Some(index.min(listed.len().saturating_sub(2))));
         if let Some(row) = self.widgets.list.selected_row() {
             row.grab_focus();
         }
@@ -557,22 +649,22 @@ impl Form {
         if entry.text().trim().is_empty() {
             return true;
         }
-        let added = self.add(&entry.text());
+        let added = self.add(&NativeKey::new(self.kind(), entry.text()));
         if added {
             entry.set_text("");
         }
         added
     }
 
-    /// Add a key after those that an edit writes, or say why that cannot be.
-    fn add(&self, key: &str) -> bool {
-        let mut custom = self.custom.borrow().clone();
-        match custom.add_key(self.field, self.location.get(), key) {
-            Ok(()) => {
-                let before = self.keys();
-                let keys = custom.to_vec(self.field, self.location.get());
-                let added = keys.iter().position(|key| !before.contains(key));
-                self.set_keys(Some(keys), added);
+    /// Add a key, or say why that cannot be.
+    fn add(&self, key: &NativeKey) -> bool {
+        let added = self.custom.borrow_mut().add_key(self.field, key);
+        match added {
+            Ok(position) => {
+                self.written.borrow_mut().insert(key.location);
+                self.clear_message();
+                let mut listed = self.listed(&self.keys()).into_iter();
+                self.fill(listed.position(|listed| listed == position));
                 true
             }
             Err(reason) => {
@@ -585,9 +677,12 @@ impl Form {
     /// List the fields, replacing any rows, and select one.
     fn fill(&self, select: Option<usize>) {
         let list = &self.widgets.list;
-        list.remove_all();
-        let rows = self.keys().into_iter().map(|key| {
-            let (content, value) = self.row(&key.name);
+        remove_rows(list);
+        let keys = self.keys();
+        let listed = self.listed(&keys).into_iter();
+        let rows = listed.map(|position| {
+            let key = &keys[position];
+            let (content, value) = self.row(key);
             let shown = gtk::Label::new(Some("Shown"));
             content.append(&shown);
             let usage = self.usage(key);
@@ -608,35 +703,43 @@ impl Form {
     }
 
     /// The choice of what the app does with a key.
-    fn usage(&self, NativeKey { name, usage }: NativeKey) -> gtk::DropDown {
-        let choice = gtk::DropDown::from_strings(&Use::ALL.map(Use::title));
+    fn usage(&self, key: &NativeKey) -> gtk::DropDown {
+        let uses = uses(key.location);
+        let titles: Vec<_> = uses.iter().map(|usage| usage.title()).collect();
+        let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
         self.widgets.uses.add_widget(&choice);
-        let label = format!("Use of {}", printable(&name));
-        choice.update_property(&[gtk::accessible::Property::Label(&label)]);
-        choice.set_selected(
-            Use::ALL
-                .iter()
-                .position(|other| *other == usage)
-                .map_or(gtk::INVALID_LIST_POSITION, |index| {
-                    u32::try_from(index).expect("there are few uses")
-                }),
+        let label = format!(
+            "Use of {} in {}",
+            printable(&key.name),
+            key.location.title()
         );
+        choice.update_property(&[gtk::accessible::Property::Label(&label)]);
+        let chosen = uses.iter().position(|usage| *usage == key.usage);
+        let chosen = chosen.and_then(|index| u32::try_from(index).ok());
+        choice.set_selected(chosen.unwrap_or(gtk::INVALID_LIST_POSITION));
         let form = self.this.get().cloned().unwrap_or_default();
+        let key = key.clone();
         choice.connect_selected_notify(move |choice| {
-            let usage = Use::ALL.get(choice.selected() as usize).copied();
+            let usage = uses.get(choice.selected() as usize).copied();
             if let Some((form, usage)) = form.upgrade().zip(usage) {
-                form.use_key(&name, usage);
+                form.use_key(&key, usage);
             }
         });
         choice
     }
 
     /// A row with a key and room for what a file has there.
-    fn row(&self, key: &str) -> (gtk::Box, gtk::Label) {
+    fn row(&self, key: &NativeKey) -> (gtk::Box, gtk::Label) {
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let place = gtk::Label::builder()
+            .label(key.location.title())
+            .xalign(0.0)
+            .build();
+        self.widgets.places.add_widget(&place);
+        content.append(&place);
         let label = gtk::Label::builder()
-            .label(printable(key))
+            .label(printable(&key.name))
             .xalign(0.0)
             .ellipsize(pango::EllipsizeMode::Middle)
             .width_chars(16)
@@ -655,46 +758,38 @@ impl Form {
         (content, value)
     }
 
-    /// Show what the fields of the format are to a file that has them, with the rows as they are.
+    /// Show what the fields are to the sample, with the rows as they are.
     fn update(&self) {
-        let location = self.location.get();
         let sample = self.sample();
         let widgets = &self.widgets;
+        let keys = self.keys();
+        let listed = self.listed(&keys);
         let custom = self.custom.borrow();
-        let found = sample
-            .as_ref()
-            .map(|sample| sample.found(self.field, &custom));
-        for (index, row) in self.rows.borrow().iter().enumerate() {
-            let found = found.as_ref().and_then(|found| found.get(index));
-            row.show(found);
+        let found = sample.as_ref();
+        let found = found.map(|sample| sample.found(self.field, &custom));
+        for (row, position) in self.rows.borrow().iter().zip(&listed) {
+            let found = found.as_ref().map(|found| &found[*position]);
+            // There is nothing to say about metadata that such a file does not have.
+            let known = |found: &&Stored| {
+                let mut samples = sample.iter();
+                samples.any(|sample| sample.knows(found.key.location))
+            };
+            row.show(found.filter(known));
         }
-        let disagrees = sample
-            .as_ref()
-            .is_some_and(|sample| sample.disagrees(self.field, &custom));
-        widgets
-            .rule
-            .set_text(&rule(self.field, location, &custom, disagrees));
+        let replaces = sample.as_ref();
+        let replaces = replaces.is_some_and(|sample| sample.replaces(self.field, &custom));
+        let listed: Vec<_> = listed.iter().map(|position| &keys[*position]).collect();
+        let rule = rule(self.field, self.format.get(), &listed, &custom, replaces);
+        widgets.rule.set_text(&rule);
         let name = sample.as_ref().map_or_else(
-            || "No file of this format in the library".to_owned(),
+            || "No such file in the library".to_owned(),
             |sample| printable(&sample.name()),
         );
         widgets.sample.set_text(&name);
         let others = sample.map(|sample| sample.others(self.field, &custom));
-        let built_in = custom.chosen(self.field, location).is_none();
+        let built_in = custom.chosen(self.field).is_none();
         drop(custom);
         self.list_others(&others.unwrap_or_default());
-        let free = tags::combined(self.field, location).is_none();
-        for row in &*self.rows.borrow() {
-            row.usage.set_sensitive(free);
-        }
-        for widget in [
-            widgets.buttons.upcast_ref::<gtk::Widget>(),
-            widgets.built_in.upcast_ref(),
-            widgets.key.upcast_ref(),
-            widgets.add.upcast_ref(),
-        ] {
-            widget.set_sensitive(free);
-        }
         widgets.built_in.set_active(built_in);
     }
 
@@ -702,15 +797,11 @@ impl Form {
     fn list_others(&self, others: &[Other]) {
         let list = &self.widgets.others;
         list.remove_all();
-        let location = self.location.get();
         for other in others {
             let (content, value) = self.row(&other.key);
             value.set_text(&text(&other.values));
             let custom = self.custom.borrow();
-            match (
-                other.owner,
-                custom.check_key(self.field, location, &other.key),
-            ) {
+            match (other.owner, custom.check_key(self.field, &other.key)) {
                 (Some(owner), _) => {
                     let owner = gtk::Label::builder()
                         .label(custom.name(owner))
@@ -720,13 +811,19 @@ impl Form {
                 }
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
                 (None, Ok(key)) => {
+                    let about = format!("Add {} to the fields above", printable(&key.name));
                     let add = gtk::Button::builder()
                         .label("Add")
                         .css_classes(["flat"])
-                        .tooltip_text(format!("Add {} to the fields above", printable(&key)))
+                        .tooltip_text(about)
                         .build();
                     content.append(&add);
-                    self.connect_add(&add, key);
+                    let form = self.this.get().cloned().unwrap_or_default();
+                    add.connect_clicked(move |_| {
+                        if let Some(form) = form.upgrade() {
+                            form.add(&key);
+                        }
+                    });
                 }
             }
             let row = gtk::ListBoxRow::builder()
@@ -737,33 +834,27 @@ impl Form {
         }
     }
 
-    fn connect_add(&self, button: &gtk::Button, key: String) {
-        // The entry is what the form is reached by, as that lives as long.
-        let entry = self.widgets.key.downgrade();
-        button.connect_clicked(move |_| {
-            if let Some(entry) = entry.upgrade() {
-                entry.set_text(&key);
-                entry.emit_activate();
-            }
-        });
-    }
-
-    /// The file that shows what the fields of the format are.
+    /// The file that shows what the fields are.
     fn sample(&self) -> Option<Rc<Sample>> {
-        let location = self.location.get();
-        let known = self.samples.borrow().get(&location).cloned();
+        let format = self.format.get();
+        let known = self.samples.borrow().get(&format).cloned();
         known.unwrap_or_else(|| {
-            let sample = self.find_sample(Some(location)).map(Rc::new);
+            let sample = self.find_sample(format).map(Rc::new);
             let mut samples = self.samples.borrow_mut();
-            samples.insert(location, sample.clone());
+            samples.insert(format, sample.clone());
             sample
         })
     }
 
-    fn find_sample(&self, location: Option<Location>) -> Option<Sample> {
+    fn find_sample(&self, format: Option<Format>) -> Option<Sample> {
         let custom = self.custom.borrow();
-        self.tags.sample(location, &|tag, items| {
-            !tags::field_values(tag, items, self.field, &custom).is_empty()
+        self.tags.sample(format, &|format, tags| {
+            let file = InFile {
+                format,
+                tags,
+                custom: &custom,
+            };
+            !file.values(self.field).is_empty()
         })
     }
 
@@ -785,21 +876,16 @@ impl Form {
         }
     }
 
-    /// Show the fields of a file, in its format.
+    /// Show the fields of a file. If the list is limited to another format, it has the file's then.
     async fn show_file(&self, path: PathBuf) {
         let read = gio::spawn_blocking(move || Sample::read(&path)).await;
         match read.expect("reading a file does not panic") {
-            Ok(sample) => match sample.location() {
-                Some(location) => {
-                    let sample = Some(Rc::new(sample));
-                    self.samples.borrow_mut().insert(location, sample);
-                    self.choose_format(location);
-                }
-                None => self.show_message(
-                    "The fields of the text chunks in this AIFF file are always the same.",
-                    None,
-                ),
-            },
+            Ok(sample) => {
+                let format = self.format.get().map(|_| sample.format);
+                let sample = Some(Rc::new(sample));
+                self.samples.borrow_mut().insert(format, sample);
+                self.choose_format(format);
+            }
             Err(error) => {
                 let text = format!("Could not read the file: {}", error.reason());
                 self.show_message(&text, None);
@@ -819,25 +905,24 @@ impl Form {
             Ok(()) => return true,
             Err(Refused::Library(Error::InvalidTag(invalid))) => match invalid.part {
                 Part::Name => self.show_message(&invalid.reason, Some(&self.widgets.name)),
-                Part::Keys(location) => self.show_invalid(location, &invalid.reason),
+                Part::Key(index) => self.show_invalid(index, &invalid.reason),
             },
             Err(error) => self.show_message(&error.to_string(), None),
         }
         false
     }
 
-    /// Show what is wrong with the keys of a format, with the key it is about selected.
-    fn show_invalid(&self, location: Location, reason: &str) {
-        self.choose_format(location);
-        let wrong = {
-            let custom = self.custom.borrow();
-            let wrong =
-                |key: &NativeKey| custom.check_key(self.field, location, &key.name).is_err();
-            self.keys().iter().position(wrong)
-        };
-        self.show_message(reason, wrong.is_none().then_some(&self.widgets.key));
+    /// Show what is wrong with a key, and select it.
+    fn show_invalid(&self, index: usize, reason: &str) {
+        let keys = self.keys();
+        let wrong = &keys[index];
+        if !self.lists(wrong.location) {
+            self.choose_format(None);
+        }
+        self.show_message(reason, None);
+        let row = self.row_of(|key| key.same(wrong));
         let list = &self.widgets.list;
-        let row = wrong.and_then(|index| list.row_at_index(i32::try_from(index).ok()?));
+        let row = row.and_then(|row| list.row_at_index(i32::try_from(row).ok()?));
         if let Some(row) = row {
             list.select_row(Some(&row));
             row.grab_focus();
@@ -875,7 +960,7 @@ impl Form {
 
 impl Row {
     /// Show what the sample has in the field, if there is a sample.
-    fn show(&self, found: Option<&Found>) {
+    fn show(&self, found: Option<&Stored>) {
         let values = found.map(|found| text(&found.values));
         let empty = values.as_ref().is_some_and(String::is_empty);
         let value = match values {
@@ -899,51 +984,66 @@ fn text(values: &[String]) -> String {
     printable(&values.join(SEPARATOR))
 }
 
-/// How the fields of a tag in a format are read and written.
-fn rule(field: Field, location: Location, custom: &Custom, disagrees: bool) -> String {
-    if let Some(reason) = tags::combined(field, location) {
-        return reason.to_owned();
-    }
-    let uses: Vec<_> = custom
-        .keys(field, location)
-        .map(|(_, usage)| usage)
-        .collect();
-    match uses[..] {
-        [] => {
-            return "Files of this format do not store the tag. Only the library keeps its values."
-                .to_owned();
-        }
-        [Use::Write] => {
-            return "The tag is read from this field, and an edit writes it.".to_owned();
-        }
-        _ => {}
+/// What a use means for a field, or for all of a kind of metadata.
+pub(in crate::ui) fn about_use(usage: Use) -> String {
+    let about = match usage {
+        Use::Write => "a save stores the value there, and adds it if it is missing.",
+        Use::Update => "a save stores the value there if the file has it.",
+        Use::Read => "a save leaves it as it is.",
+        Use::Take => "a save takes it out of the file, but its value stays in the tag.",
+        Use::Remove => "a save deletes it, and its value does not count.",
+        Use::Ignore => "the app does nothing with it.",
+    };
+    format!("{}: {about}", usage.title())
+}
+
+/// What the app does with the listed fields of a tag.
+fn rule(
+    field: Field,
+    format: Option<Format>,
+    keys: &[&NativeKey],
+    custom: &Custom,
+    replaces: bool,
+) -> String {
+    if keys.is_empty() {
+        return String::new();
     }
     let shown = match field.companion_of() {
         Some(_) if field.is_split() => "The split is in the first field with one.",
         Some(_) => "The names are those in the first field with a value.",
         None => "The tag shows the first field with a value.",
     };
-    let mut rule = vec![shown];
-    let about_use = |usage| match usage {
-        Use::Write => "Every edit is stored in the fields to read and write.",
-        Use::Update => {
-            "A field to read and update changes only where it had the same value, and is cleared \
-             with the tag."
-        }
-        Use::Read => "A field to read only never changes.",
-    };
-    let about = Use::ALL.into_iter().filter(|usage| uses.contains(usage));
-    rule.extend(about.map(about_use));
-    if !uses.contains(&Use::Write) {
-        rule.push("An edit that fits none of them stays in the library.");
-    }
-    if disagrees {
+    let used = |usage: &Use| keys.iter().any(|key| key.usage == *usage);
+    let mut rule = vec![shown.to_owned()];
+    rule.extend(Use::ALL.into_iter().filter(used).map(about_use));
+    if replaces {
         rule.push(
-            "The fields to read and write have different values in the sample file. An edit \
-             replaces all of them.",
+            "A save gives another field of the sample file the value that is shown.".to_owned(),
         );
     }
-    rule.join(" ")
+    let Some(format) = format else {
+        rule.push("What Metadata in Files has for a kind of metadata comes first.".into());
+        return rule.join("\n");
+    };
+    let chosen = |location: &Location| custom.rules().of(format, *location);
+    let mut first = Vec::new();
+    for usage in Use::ALL {
+        let locations = Location::ALL.into_iter().filter(|location| {
+            let mut keys = keys.iter().filter(|key| key.location == *location);
+            // This limits only a field that a save adds to files.
+            let limits = |key: &&NativeKey| usage != Use::Update || key.usage == Use::Write;
+            usage != Use::Write && chosen(location) == usage && keys.any(limits)
+        });
+        let locations: Vec<_> = locations.map(Location::title).collect();
+        if !locations.is_empty() {
+            first.push(format!("{} for {}", usage.title(), locations.join(" and ")));
+        }
+    }
+    if !first.is_empty() {
+        let first = first.join(", ");
+        rule.push(format!("Metadata in Files comes first, with {first}."));
+    }
+    rule.join("\n")
 }
 
 #[cfg(test)]
@@ -951,23 +1051,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_rule_says_which_fields_an_edit_writes() {
-        let rule = |field, custom: &Custom| rule(field, Location::Vorbis, custom, false);
-        let mut custom = Custom::default();
-        let [all, same, never] = [
-            "Every edit is stored in the fields to read and write.",
-            "changes only where it had the same value",
-            "never changes",
-        ];
-        let label = rule(Field::Label, &custom);
-        assert!(label.contains(all) && label.contains(same) && !label.contains(never));
-        let total = rule(Field::TrackTotal, &custom);
-        assert!(total.contains(all) && !total.contains(same));
-        let mut read = NativeKey::from("PUBLISHER");
-        read.usage = Use::Read;
-        custom.choose(Field::Label, Location::Vorbis, Some(vec![read]));
-        let label = rule(Field::Label, &custom);
-        assert!(label.contains(never) && !label.contains(all));
-        assert!(label.ends_with("stays in the library."));
+    fn the_rule_says_what_a_save_does_with_the_listed_fields() {
+        let custom = Custom::default();
+        let rule = |keys: &[&NativeKey], format| rule(Field::Label, format, keys, &custom, false);
+        let [write, update, read] = ["Read and write: ", "Read and update: ", "Read only: "];
+        let first = "Metadata in Files comes first, with ";
+        let key = NativeKey::new(Location::Vorbis, "LABEL");
+        let other = key.clone().with(Use::Update);
+        let only_read = NativeKey::new(Location::Lyrics3, "INF");
+        let text = rule(&[&key, &other], Some(Format::Flac));
+        assert!(text.contains(write) && text.contains(update));
+        assert!(!text.contains(read) && !text.contains(first));
+        let text = rule(&[&key, &only_read], Some(Format::Mp3));
+        assert!(text.contains(write) && text.contains(read) && !text.contains(update));
+        assert!(text.contains(&format!("{first}Read only for Vorbis comment and Lyrics3.")));
+        let [ape, legacy] = [Location::Ape, Location::Id3v1].map(|at| NativeKey::new(at, "Title"));
+        let text = rule(&[&ape, &legacy, &only_read], Some(Format::Mp3));
+        let limited = "Read and update for APEv2 and ID3v1, Read only for Lyrics3.";
+        assert!(text.contains(&format!("{first}{limited}")), "{text}");
+        let text = rule(&[&ape.with(Use::Update)], Some(Format::Mp3));
+        assert!(!text.contains(first), "{text}");
+        assert_eq!(rule(&[], None), "");
     }
 }

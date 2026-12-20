@@ -1,27 +1,31 @@
 //! Custom tags and the keys of fields, in every format.
 
-use std::fs;
-
-use std::path::Path;
+use std::{fs, path::Path};
 
 use lofty::{
     ape::ApeItem,
+    config::WriteOptions,
     mp4::{Atom, AtomData, AtomIdent, DataType},
-    tag::ItemValue,
+    tag::{ItemValue, TagExt},
 };
 
-use super::{Native, Result, append_chunk, assert_extra, fixture, payload, read, seed};
+use super::{
+    Native, Result, append_chunk, assert_extra, change, fixture, items, native, payload, read,
+    seed, vorbis,
+};
 use crate::tags::{
-    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, Opened, TagKind,
-    Writing, native::owned, open, save::Change,
+    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, NativeKey, plan,
+    values::owned,
 };
 
 pub(super) const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
 
 fn rating() -> Custom {
     let mut tag = CustomTag::named(CustomId(4), "My Rating");
-    tag.keys[Location::Riff as usize] = vec!["IRTG".into()];
-    [tag].into_iter().collect()
+    tag.keys.push(NativeKey::new(Location::Riff, "IRTG"));
+    let mut custom = super::same_version();
+    custom.insert(tag);
+    custom
 }
 
 const RATING: Field = Field::Custom(CustomId(4));
@@ -38,44 +42,39 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
             let values = values.iter().map(|&value| value.to_owned()).collect();
             crate::tags::write(&path, &Fields::from([(RATING, values)]), &custom)
         };
-        let key = match before.tag {
-            TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24 => Location::Id3,
-            TagKind::Vorbis => Location::Vorbis,
-            TagKind::Ape => Location::Ape,
-            TagKind::Mp4 => Location::Mp4,
-            TagKind::Riff => Location::Riff,
-            TagKind::Aiff => {
-                // AIFF text chunks are a fixed set, so a custom tag has no place in them.
-                assert!(!before.supports(RATING));
-                let refused = edit(&["Five"]).unwrap_err();
-                assert!(matches!(refused, Error::UnsupportedField(RATING)));
-                assert!(refused.describe(&custom).contains("My Rating"));
-                continue;
-            }
-            TagKind::Id3v1 => unreachable!("never the selected tag"),
+        let at = match ext {
+            "mp3" | "aiff" => Location::Id3,
+            "wav" => Location::Riff,
+            "wv" => Location::Ape,
+            "m4a" => Location::Mp4,
+            _ => Location::Vorbis,
         };
-        let (key, _) = custom.keys(RATING, key).next().unwrap();
-        assert!(before.supports(RATING), "{ext}");
+        let key = &custom
+            .keys(RATING)
+            .find(|key| key.location == at)
+            .unwrap()
+            .name;
+        assert!(before.in_file().has_place(RATING), "{ext}");
         assert!(!before.fields.contains_key(&RATING));
 
         edit(&["Five"])?;
         let after = crate::tags::read(&path, &custom)?;
         assert_eq!(after.fields[&RATING], ["Five"], "{ext}");
-        assert_eq!(after.items.get(key), ["Five"], "{ext} {key}");
+        assert_eq!(items(&after, at).get(key), ["Five"], "{ext} {key}");
         assert_eq!(after.fields[&Field::Artist], ["Original"]);
-        assert_extra(&open(&path, false)?.tag);
+        assert_extra(&path)?;
         assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
         // Without the definition the value is still an item, under no field.
         let plain = read(&path)?;
-        assert_eq!(plain.items.get(key), ["Five"]);
+        assert_eq!(items(&plain, at).get(key), ["Five"]);
         assert!(plain.fields.keys().all(|field| Field::ALL.contains(field)));
 
         edit(&["Four"])?;
         assert_eq!(crate::tags::read(&path, &custom)?.fields[&RATING], ["Four"]);
         edit(&[])?;
         let cleared = crate::tags::read(&path, &custom)?;
-        assert!(!cleared.fields.contains_key(&RATING) && !cleared.items.contains(key));
-        assert_extra(&open(&path, false)?.tag);
+        assert!(!cleared.fields.contains_key(&RATING) && !items(&cleared, at).contains(key));
+        assert_extra(&path)?;
     }
     Ok(())
 }
@@ -83,22 +82,13 @@ fn custom_tags_round_trip_in_every_format() -> Result<()> {
 #[test]
 fn errors_call_a_field_as_its_column_does() {
     let custom = rating();
-    let standard = Error::UnsupportedField(Field::CatalogNumber);
-    assert_eq!(
-        standard.to_string(),
-        "The selected tag cannot store Catalog number"
-    );
+    let standard = Error::invalid(Field::CatalogNumber, "No field");
+    assert_eq!(standard.to_string(), "Catalog number: No field");
     assert_eq!(standard.describe(&custom), standard.to_string());
-    let refused = Error::UnsupportedField(RATING);
-    assert_eq!(
-        refused.describe(&custom),
-        "The selected tag cannot store My Rating"
-    );
+    let refused = Error::invalid(RATING, "No field");
+    assert_eq!(refused.describe(&custom), "My Rating: No field");
     // A removed tag's edit still has a message.
-    assert_eq!(
-        refused.describe(&Custom::default()),
-        "The selected tag cannot store Custom tag"
-    );
+    assert_eq!(refused.describe(&Custom::default()), "Custom tag: No field");
 }
 
 #[test]
@@ -106,15 +96,12 @@ fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
     let custom = rating();
     // Vorbis field names and APE keys differ from the definition only in case.
     let (_dir, flac) = fixture("flac")?;
-    let Opened {
-        mut tag, format, ..
-    } = open(&flac, true)?;
-    let super::Native::Vorbis(comments) = &mut tag else {
+    let Native::Vorbis(mut comments) = native(&flac, true, Location::Vorbis)? else {
         unreachable!()
     };
     comments.push("my rating".into(), "One".into());
     comments.push("My Rating".into(), "Two".into());
-    tag.save(&flac, format)?;
+    comments.save_to_path(&flac, WriteOptions::new())?;
     let data = crate::tags::read(&flac, &custom)?;
     assert_eq!(data.fields[&RATING], ["One", "Two"]);
     // An edit replaces every spelling.
@@ -125,31 +112,29 @@ fn a_custom_tag_reads_what_other_programs_wrote() -> Result<()> {
     )?;
     let data = crate::tags::read(&flac, &custom)?;
     assert_eq!(data.fields[&RATING], ["Three"]);
-    assert_eq!(data.items.get("MY RATING"), ["Three"]);
+    assert_eq!(vorbis(&data).get("MY RATING"), ["Three"]);
 
     let (_dir, wv) = fixture("wv")?;
-    let Opened {
-        mut tag, format, ..
-    } = open(&wv, true)?;
-    let super::Native::Ape(items) = &mut tag else {
-        unreachable!()
-    };
-    items.insert(lofty::ape::ApeItem::new(
+    let mut ape = lofty::ape::ApeTag::default();
+    ape.insert(ApeItem::new(
         "MY RATING".into(),
         lofty::tag::ItemValue::Text("Six".into()),
     )?);
-    tag.save(&wv, format)?;
+    ape.save_to_path(&wv, WriteOptions::new())?;
     assert_eq!(crate::tags::read(&wv, &custom)?.fields[&RATING], ["Six"]);
 
     // A definition without a key for the format leaves its files alone.
     let mut partial = custom.get(CustomId(4)).unwrap().clone();
-    partial.keys[Location::Vorbis as usize].clear();
+    partial.keys.retain(|key| key.location != Location::Vorbis);
     let partial: Custom = [partial].into_iter().collect();
     let data = crate::tags::read(&flac, &partial)?;
-    assert!(!data.supports(RATING) && !data.fields.contains_key(&RATING));
+    assert!(!data.in_file().has_place(RATING) && !data.fields.contains_key(&RATING));
     let before = fs::read(&flac)?;
     let refused = crate::tags::write(&flac, &Fields::from([(RATING, vec!["x".into()])]), &partial);
-    assert!(matches!(refused, Err(Error::UnsupportedField(RATING))));
+    assert!(matches!(
+        refused,
+        Err(Error::InvalidValue { field: RATING, .. })
+    ));
     assert_eq!(fs::read(&flac)?, before);
     Ok(())
 }
@@ -167,9 +152,9 @@ fn a_definition_change_derives_the_fields_again_without_a_read() -> Result<()> {
     fs::remove_file(&path)?;
     data.set_custom(&rating());
     assert_eq!(data.fields[&RATING], ["Five"]);
-    assert!(data.supports(RATING));
+    assert!(data.in_file().has_place(RATING));
     data.set_custom(&Custom::default());
-    assert!(!data.fields.contains_key(&RATING) && !data.supports(RATING));
+    assert!(!data.fields.contains_key(&RATING) && !data.in_file().has_place(RATING));
     Ok(())
 }
 
@@ -201,12 +186,12 @@ fn mp3_custom_tags_keep_frames_the_editor_does_not_know() -> Result<()> {
             assert!(bytes.ends_with(&audio));
             let data = crate::tags::read(&path, &custom)?;
             assert_eq!(data.fields[&RATING], [value]);
-            assert_eq!(data.items.get("TXXX:Other"), ["stays"]);
+            assert_eq!(items(&data, Location::Id3).get("TXXX:Other"), ["stays"]);
         }
         crate::tags::write(&path, &Fields::from([(RATING, vec![])]), &custom)?;
         let data = crate::tags::read(&path, &custom)?;
-        assert!(!data.items.contains("TXXX:My Rating"));
-        assert_eq!(data.items.get("TXXX:Other"), ["stays"]);
+        assert!(!items(&data, Location::Id3).contains("TXXX:My Rating"));
+        assert_eq!(items(&data, Location::Id3).get("TXXX:Other"), ["stays"]);
     }
     Ok(())
 }
@@ -217,24 +202,25 @@ pub(super) fn save(
     field: Field,
     values: &[&str],
 ) -> std::result::Result<Metadata, Error> {
-    let data = crate::tags::read(path, &rating())?;
-    let values = values.iter().map(|&value| value.to_owned()).collect();
-    Change::new(
-        &data,
-        Fields::from([(field, values)]),
-        crate::tags::Writing::default(),
-    )
-    .save(path)
+    save_with(path, field, values, &rating())
 }
 
-/// An edit and a clear of the field are both refused and leave every byte of the file.
+/// A text edit cannot replace or clear data. Clearing absent text changes nothing.
 fn assert_refused(path: &Path, field: Field) -> Result<()> {
     let before = fs::read(path)?;
+    let data = tags::read(path, &rating())?;
     for values in [&["new"][..], &[]] {
+        let clear_empty = values.is_empty() && !data.fields.contains_key(&field);
+        if clear_empty {
+            // With no visible text, clearing it is a no-op.
+            assert!(plan(&data, &Fields::from([(field, Vec::new())]), None)?.is_empty());
+            continue;
+        }
         let refused = save(path, field, values);
         assert!(
             matches!(refused, Err(Error::InvalidValue { field: f, .. }) if f == field),
-            "{refused:?}"
+            "{field:?} {values:?} {:?}",
+            refused.err()
         );
         assert_eq!(fs::read(path)?, before, "a refused edit writes nothing");
     }
@@ -244,17 +230,12 @@ fn assert_refused(path: &Path, field: Field) -> Result<()> {
 #[test]
 fn text_does_not_replace_ape_data() -> Result<()> {
     let (_dir, path) = fixture("wv")?;
-    let Opened {
-        mut tag, format, ..
-    } = open(&path, true)?;
-    let Native::Ape(items) = &mut tag else {
-        unreachable!()
-    };
-    items.insert(ApeItem::new(
+    let mut ape = lofty::ape::ApeTag::default();
+    ape.insert(ApeItem::new(
         "My Rating".into(),
         ItemValue::Binary(b"SECRET".to_vec()),
     )?);
-    tag.save(&path, format)?;
+    ape.save_to_path(&path, WriteOptions::new())?;
     assert!(
         !crate::tags::read(&path, &rating())?
             .fields
@@ -264,7 +245,7 @@ fn text_does_not_replace_ape_data() -> Result<()> {
     assert_refused(&path, RATING)?;
     // Other fields of the file stay editable, and the item stays as stored.
     save(&path, Field::Title, &["Changed"])?;
-    let Native::Ape(items) = open(&path, true)?.tag else {
+    let Native::Ape(items) = native(&path, true, Location::Ape)? else {
         unreachable!()
     };
     let item = items.get("My Rating").unwrap();
@@ -299,45 +280,77 @@ fn text_does_not_replace_mp4_data() -> Result<()> {
             vec![AtomData::UTF8("shown".into()), secret()],
             &["shown"],
         ),
+    ] {
+        check_atom(field, key, data, shown)?;
+    }
+    Ok(())
+}
+
+/// Other programs can expect a number where an atom has one.
+#[test]
+fn mp4_freeform_numbers_keep_their_type() -> Result<()> {
+    let text = |text: &str| AtomData::UTF8(text.into());
+    let mixed = vec![text("shown"), AtomData::UnsignedInteger(42)];
+    for (data, shown, value, expected) in [
         (
-            RATING,
-            "My Rating",
             vec![AtomData::SignedInteger(42)],
-            &["42"],
+            &["42"][..],
+            "-43",
+            AtomData::SignedInteger(-43),
         ),
         (
-            RATING,
-            "My Rating",
-            vec![
-                AtomData::UTF8("shown".into()),
-                AtomData::UnsignedInteger(42),
-            ],
-            &["shown", "42"],
+            vec![AtomData::UnsignedInteger(42)],
+            &["42"],
+            "43",
+            AtomData::UnsignedInteger(43),
         ),
+        (
+            vec![AtomData::UnsignedInteger(42)],
+            &["42"],
+            "043",
+            text("043"),
+        ),
+        (
+            vec![AtomData::UnsignedInteger(42)],
+            &["42"],
+            "good",
+            text("good"),
+        ),
+        (mixed, &["shown", "42"], "43", text("43")),
     ] {
         let (_dir, path) = fixture("m4a")?;
-        let Opened {
-            mut tag, format, ..
-        } = open(&path, true)?;
-        let Native::Mp4(atoms) = &mut tag else {
+        let mut atoms = lofty::mp4::Ilst::default();
+        atoms.insert(Atom::from_collection(atom("My Rating"), data).unwrap());
+        atoms.save_to_path(&path, WriteOptions::new())?;
+        assert_eq!(tags::read(&path, &rating())?.fields[&RATING], shown);
+        assert_eq!(save(&path, RATING, &[value])?.fields[&RATING], [value]);
+        let Native::Mp4(atoms) = native(&path, true, Location::Mp4)? else {
             unreachable!()
         };
-        let stored = Atom::from_collection(atom(key), data).unwrap();
-        atoms.insert(stored.clone());
-        tag.save(&path, format)?;
-        let before = crate::tags::read(&path, &rating())?;
-        assert_eq!(
-            before.fields.get(&field).map_or(&[][..], Vec::as_slice),
-            shown,
-            "{field:?}"
-        );
-        assert_refused(&path, field)?;
-        save(&path, Field::Title, &["Changed"])?;
-        let Native::Mp4(atoms) = open(&path, true)?.tag else {
-            unreachable!()
-        };
-        assert_eq!(atoms.get(&atom(key)), Some(&stored), "{field:?}");
+        let stored = atoms.get(&atom("My Rating")).unwrap();
+        assert_eq!(stored.data().collect::<Vec<_>>(), [&expected]);
     }
+    Ok(())
+}
+
+fn check_atom(field: Field, key: &str, data: Vec<AtomData>, shown: &[&str]) -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let mut atoms = lofty::mp4::Ilst::default();
+    let stored = Atom::from_collection(atom(key), data).unwrap();
+    atoms.insert(stored.clone());
+    atoms.save_to_path(&path, WriteOptions::new())?;
+    let before = crate::tags::read(&path, &rating())?;
+    assert_eq!(
+        before.fields.get(&field).map_or(&[][..], Vec::as_slice),
+        shown,
+        "{field:?}"
+    );
+    assert_refused(&path, field)?;
+    save(&path, Field::Title, &["Changed"])?;
+    let Native::Mp4(atoms) = native(&path, true, Location::Mp4)? else {
+        unreachable!()
+    };
+    assert_eq!(atoms.get(&atom(key)), Some(&stored), "{field:?}");
     Ok(())
 }
 
@@ -381,59 +394,84 @@ fn riff_info_keys_are_read_and_replaced_in_any_case() -> Result<()> {
 
     let after = save(&path, RATING, &["new"])?;
     assert_eq!(after.fields[&RATING], ["new"]);
-    assert_eq!(after.items.get("IRTG"), ["new"]);
-    assert!(!after.items.contains("irtg"), "one item replaced the other");
+    assert_eq!(items(&after, Location::Riff).get("IRTG"), ["new"]);
+    assert!(
+        !items(&after, Location::Riff).contains("irtg"),
+        "one item replaced the other"
+    );
     assert_eq!(after.fields[&Field::Title], ["Lower"]);
     let cleared = save(&path, Field::Title, &[])?;
-    assert!(!cleared.items.contains("inam") && !cleared.items.contains("INAM"));
+    assert!(
+        !items(&cleared, Location::Riff).contains("inam")
+            && !items(&cleared, Location::Riff).contains("INAM")
+    );
     assert_eq!(cleared.fields[&RATING], ["new"]);
     Ok(())
 }
 
 #[test]
-fn riff_info_keys_in_several_spellings_refuse_an_edit() -> Result<()> {
+fn riff_info_keys_in_several_spellings_show_together() -> Result<()> {
     let (_dir, path) = fixture("wav")?;
     seed_info(
         &path,
         &[(b"irtg", "one"), (b"IRTG", "two"), (b"INAM", "Title")],
     )?;
     let before = crate::tags::read(&path, &rating())?;
-    assert_eq!(before.items.get("irtg"), ["one"]);
-    assert_eq!(before.items.get("IRTG"), ["two"]);
+    assert_eq!(items(&before, Location::Riff).get("irtg"), ["one"]);
+    assert_eq!(items(&before, Location::Riff).get("IRTG"), ["two"]);
     assert_eq!(
-        before.fields[&RATING].len(),
-        1,
-        "the field shows one of them"
+        before.fields[&RATING],
+        ["two", "one"],
+        "an edit replaces both"
     );
-    assert_refused(&path, RATING)?;
+    let same = save(&path, RATING, &["two", "one"])?;
+    assert_eq!(items(&same, Location::Riff), items(&before, Location::Riff));
     // Another field's edit keeps both.
     let after = save(&path, Field::Title, &["Kept"])?;
-    assert_eq!(after.items.get("INAM"), ["Kept"]);
-    assert_eq!(after.items.get("irtg"), ["one"]);
-    assert_eq!(after.items.get("IRTG"), ["two"]);
+    assert_eq!(items(&after, Location::Riff).get("INAM"), ["Kept"]);
+    assert_eq!(items(&after, Location::Riff).get("irtg"), ["one"]);
+    assert_eq!(items(&after, Location::Riff).get("IRTG"), ["two"]);
+    let after = save(&path, RATING, &["new"])?;
+    assert_eq!(items(&after, Location::Riff).get("IRTG"), ["new"]);
+    assert!(!items(&after, Location::Riff).contains("irtg"));
 
-    // The same spelling twice shows both values, so an edit replaces both.
+    // The same text in both is one value.
+    let (_dir, path) = fixture("wav")?;
+    seed_info(&path, &[(b"irtg", "one"), (b"IRTG", "one")])?;
+    assert_eq!(tags::read(&path, &rating())?.fields[&RATING], ["one"]);
+    Ok(())
+}
+
+#[test]
+fn repeated_riff_info_keys_are_replaced_together() -> Result<()> {
+    // Repeated items with one spelling show all their values, so an edit replaces them all.
     let (_dir, path) = fixture("wav")?;
     seed_info(&path, &[(b"IRTG", "one"), (b"IRTG", "two"), (b"IRTG", "x")])?;
     let before = crate::tags::read(&path, &rating())?;
     assert_eq!(before.fields[&RATING], ["one", "two", "x"]);
-    assert_eq!(save(&path, RATING, &["new"])?.items.get("IRTG"), ["new"]);
-    assert!(!save(&path, RATING, &[])?.items.contains("IRTG"));
+    assert_eq!(
+        items(&save(&path, RATING, &["new"])?, Location::Riff).get("IRTG"),
+        ["new"]
+    );
+    let after = save(&path, RATING, &[])?;
+    assert!(
+        after
+            .tags
+            .get(Location::Riff)
+            .is_none_or(|(_, items)| !items.contains("IRTG"))
+    );
     Ok(())
 }
 
 /// Give a FLAC file these comments, as another program stored them.
 pub(super) fn seed_comments(path: &Path, comments: &[(&str, &str)]) -> Result<()> {
-    let Opened {
-        mut tag, format, ..
-    } = open(path, true)?;
-    let Native::Vorbis(stored) = &mut tag else {
+    let Native::Vorbis(mut stored) = native(path, true, Location::Vorbis)? else {
         unreachable!()
     };
     for (key, value) in comments {
         stored.push((*key).into(), (*value).into());
     }
-    tag.save(path, format)?;
+    stored.save_to_path(path, WriteOptions::new())?;
     Ok(())
 }
 
@@ -474,57 +512,62 @@ fn fields_read_the_keys_other_programs_use() -> Result<()> {
 
 #[test]
 fn an_edit_leaves_no_contradicting_key() -> Result<()> {
-    let label = |publisher, organization, values: &[&str]| -> Result<[Vec<String>; 3]> {
+    let number = |label, catalog, values: &[&str]| -> Result<[Vec<String>; 3]> {
         let (_dir, path) = fixture("flac")?;
-        seed_comments(
-            &path,
-            &[("PUBLISHER", publisher), ("ORGANIZATION", organization)],
-        )?;
-        let saved = save(&path, Field::Label, values)?;
-        Ok(["LABEL", "PUBLISHER", "ORGANIZATION"].map(|key| owned(&saved.items.get(key))))
+        seed_comments(&path, &[("LABELNO", label), ("CATALOG NUMBER", catalog)])?;
+        let saved = save(&path, Field::CatalogNumber, values)?;
+        Ok(["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"].map(|key| {
+            saved
+                .tags
+                .get(Location::Vorbis)
+                .map_or_else(Vec::new, |(_, items)| owned(&items.get(key)))
+        }))
     };
     let new = || vec!["New".to_owned()];
-    assert_eq!(label("Old", "Old", &["New"])?, [new(), new(), new()]);
-    // A key with another value is about something else.
-    assert_eq!(
-        label("Old", "Other", &["New"])?,
-        [new(), new(), vec!["Other".to_owned()]]
-    );
+    assert_eq!(number("Old", "Old", &["New"])?, [new(), new(), new()]);
+    // Even another value follows an update.
+    assert_eq!(number("Old", "Other", &["New"])?, [new(), new(), new()]);
     // After clearing a field nothing may show up in it.
-    assert!(label("Old", "Other", &[])?.iter().all(Vec::is_empty));
+    assert!(number("Old", "Other", &[])?.iter().all(Vec::is_empty));
 
-    // Only an edit of the field touches them, and other programs' keys are not added.
+    // A save fills in the main key even without an edit, but only updates aliases.
     let (_dir, path) = fixture("flac")?;
-    seed_comments(&path, &[("PUBLISHER", "Old")])?;
+    seed_comments(&path, &[("LABELNO", "Old")])?;
     let saved = save(&path, Field::Title, &["New"])?;
-    assert_eq!(saved.items.get("PUBLISHER"), ["Old"]);
-    assert!(!saved.items.contains("LABEL"));
+    assert_eq!(vorbis(&saved).get("LABELNO"), ["Old"]);
+    assert_eq!(vorbis(&saved).get("CATALOGNUMBER"), ["Old"]);
     let (_dir, path) = fixture("flac")?;
-    let saved = save(&path, Field::Label, &["New"])?;
-    assert_eq!(saved.items.get("LABEL"), ["New"]);
-    assert!(!saved.items.contains("PUBLISHER") && !saved.items.contains("ORGANIZATION"));
+    let saved = save(&path, Field::CatalogNumber, &["New"])?;
+    assert_eq!(vorbis(&saved).get("CATALOGNUMBER"), ["New"]);
+    assert!(!vorbis(&saved).contains("LABELNO") && !vorbis(&saved).contains("CATALOG NUMBER"));
+
+    // A publisher is not always the label.
+    let (_dir, path) = fixture("flac")?;
+    seed_comments(&path, &[("PUBLISHER", "Parent Company")])?;
+    let saved = save(&path, Field::Label, &["Imprint"])?;
+    assert_eq!(vorbis(&saved).get("PUBLISHER"), ["Parent Company"]);
+    assert_eq!(saved.fields[&Field::Label], ["Imprint"]);
     Ok(())
 }
 
 /// A tag defined before its key was also read for a standard field stays a tag of its own.
 #[test]
 fn a_custom_tag_keeps_its_key_from_a_standard_field() -> Result<()> {
-    let custom = |keys: [Option<&str>; 5]| {
-        Custom::from_iter([CustomTag {
+    for (kind, location, key, field) in [
+        ("flac", Location::Vorbis, "PUBLISHER", Field::Label),
+        ("mp3", Location::Id3, "TXXX:ReleaseDate", Field::ReleaseDate),
+        (
+            "m4a",
+            Location::Mp4,
+            "----:com.apple.iTunes:ReleaseDate",
+            Field::ReleaseDate,
+        ),
+    ] {
+        let custom = Custom::from_iter([CustomTag {
             id: CustomId(1),
             name: "Own".into(),
-            keys: keys.map(|key| key.map(Into::into).into_iter().collect()),
-        }])
-    };
-    let mp4 = "----:com.apple.iTunes:ReleaseDate";
-    let release = [Some("TXXX:ReleaseDate"), None, None, Some(mp4), None];
-    let publisher = [None, Some("PUBLISHER"), None, None, None];
-    for (kind, keys, field) in [
-        ("flac", publisher, Field::Label),
-        ("mp3", release, Field::ReleaseDate),
-        ("m4a", release, Field::ReleaseDate),
-    ] {
-        let custom = custom(keys);
+            keys: vec![NativeKey::new(location, key)],
+        }]);
         let own = Field::Custom(CustomId(1));
         let (_dir, path) = fixture(kind)?;
         let edit = |field, values: &[&str]| -> Result<[Option<Vec<String>>; 2]> {
@@ -559,34 +602,42 @@ fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
         assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004"]);
 
         let saved = save(&path, Field::ReleaseDate, &["2005-06"])?;
-        assert_eq!(saved.items.get("TDRL"), ["2005-06"], "v2.{version}");
-        assert_eq!(saved.items.get("TXXX:RELEASEDATE"), ["2005-06"]);
-        assert_eq!(saved.items.get("TXXX:RELEASEYEAR"), ["1999"]);
+        assert_eq!(
+            items(&saved, Location::Id3).get("TDRL"),
+            ["2005-06"],
+            "v2.{version}"
+        );
+        assert_eq!(
+            items(&saved, Location::Id3).get("TXXX:RELEASEDATE"),
+            ["2005-06"]
+        );
+        assert_eq!(
+            items(&saved, Location::Id3).get("TXXX:RELEASEYEAR"),
+            ["2005-06"]
+        );
         let bytes = fs::read(&path)?;
         assert!(bytes.windows(other.len()).any(|part| part == &other[..]));
         assert!(bytes.ends_with(&audio));
 
         let cleared = save(&path, Field::ReleaseDate, &[])?;
         for key in ["TDRL", "TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"] {
-            assert!(!cleared.items.contains(key), "v2.{version} {key}");
+            assert!(
+                !items(&cleared, Location::Id3).contains(key),
+                "v2.{version} {key}"
+            );
         }
-        assert_eq!(cleared.items.get("TXXX:Other"), ["stays"]);
+        assert_eq!(items(&cleared, Location::Id3).get("TXXX:Other"), ["stays"]);
     }
 
     let (_dir, path) = fixture("wv")?;
-    let Opened {
-        mut tag, format, ..
-    } = open(&path, true)?;
-    let Native::Ape(items) = &mut tag else {
-        unreachable!()
-    };
+    let mut ape = lofty::ape::ApeTag::default();
     let year = ItemValue::Text("2004".into());
-    items.insert(ApeItem::new("ReleaseYear".into(), year)?);
-    tag.save(&path, format)?;
+    ape.insert(ApeItem::new("ReleaseYear".into(), year)?);
+    ape.save_to_path(&path, WriteOptions::new())?;
     assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004"]);
     let saved = save(&path, Field::ReleaseDate, &["2005"])?;
-    assert_eq!(saved.items.get("Releasedate"), ["2005"]);
-    assert_eq!(saved.items.get("ReleaseYear"), ["2005"]);
+    assert_eq!(items(&saved, Location::Ape).get("Releasedate"), ["2005"]);
+    assert_eq!(items(&saved, Location::Ape).get("ReleaseYear"), ["2005"]);
     Ok(())
 }
 
@@ -605,14 +656,9 @@ fn m4a_sort_orders_without_a_type_are_text() -> Result<()> {
     ] {
         let seeded = |data| -> Result<_> {
             let (dir, path) = fixture("m4a")?;
-            let Opened {
-                mut tag, format, ..
-            } = open(&path, true)?;
-            let Native::Mp4(atoms) = &mut tag else {
-                unreachable!()
-            };
+            let mut atoms = lofty::mp4::Ilst::default();
             atoms.insert(Atom::new(AtomIdent::Fourcc(id), data));
-            tag.save(&path, format)?;
+            atoms.save_to_path(&path, WriteOptions::new())?;
             Ok((dir, path))
         };
         let (_dir, path) = seeded(untyped("Kanno Yōko".as_bytes()))?;
@@ -630,8 +676,11 @@ fn m4a_sort_orders_without_a_type_are_text() -> Result<()> {
 /// These definitions and the keys of one field in one format.
 fn chosen(field: Field, location: Location, keys: &[&str]) -> Custom {
     let mut custom = Custom::default();
-    let keys = keys.iter().map(|&key| key.into()).collect();
-    custom.choose(field, location, Some(keys));
+    let keys = keys
+        .iter()
+        .map(|&key| NativeKey::new(location, key))
+        .collect();
+    custom.choose(field, Some(keys));
     custom.checked(&Custom::default()).unwrap()
 }
 
@@ -647,12 +696,12 @@ fn save_with(
     custom: &Custom,
 ) -> std::result::Result<Metadata, Error> {
     let data = crate::tags::read(path, custom)?;
-    Change::new(
-        &data,
-        Fields::from([(field, texts(values))]),
-        crate::tags::Writing::default(),
-    )
-    .save(path)
+    let edits = Fields::from([(field, texts(values))]);
+    let planned = plan(&data, &edits, None)?;
+    if !planned.writes() {
+        return Ok(data);
+    }
+    tags::save::Change::new(&data, planned).save(path)
 }
 
 #[test]
@@ -708,21 +757,26 @@ fn chosen_keys_are_read_in_order_and_all_written_in_every_format() -> Result<()>
         save_with(&path, field, &["CN-041"], &second)?;
         let data = crate::tags::read(&path, &custom)?;
         assert_eq!(data.fields[&field], ["CN-041"], "{ext}");
-        assert!(!data.items.contains(keys[0]), "{ext}");
-        // An edit of something else leaves all of them alone.
+        assert!(!items(&data, location).contains(keys[0]), "{ext}");
+        // A save fills in every writable key even when editing another field.
         let data = save_with(&path, other, &["Changed"], &custom)?;
-        assert!(!data.items.contains(keys[0]) && !data.items.contains(keys[2]));
+        for key in keys {
+            assert_eq!(items(&data, location).get(key), ["CN-041"]);
+        }
 
         let data = save_with(&path, field, &["CN-042"], &custom)?;
         for key in keys {
-            assert_eq!(data.items.get(key), ["CN-042"], "{ext} {key}");
+            assert_eq!(items(&data, location).get(key), ["CN-042"], "{ext} {key}");
         }
         assert_eq!(data.fields[&field], ["CN-042"]);
         assert_eq!(data.fields[&other], ["Changed"]);
         assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
 
         let data = save_with(&path, field, &[], &custom)?;
-        assert!(keys.iter().all(|key| !data.items.contains(key)), "{ext}");
+        assert!(
+            keys.iter().all(|key| !items(&data, location).contains(key)),
+            "{ext}"
+        );
         assert_eq!(data.fields[&other], ["Changed"]);
     }
     Ok(())
@@ -744,10 +798,10 @@ fn the_whole_list_of_the_first_key_with_a_value_is_shown() -> Result<()> {
     )?;
     let data = crate::tags::read(&path, &custom)?;
     assert_eq!(data.fields[&Field::CatalogNumber], ["One", "Two"]);
-    let stored = tags::stored(data.tag, &data.items, Field::CatalogNumber, &custom);
+    let stored = data.in_file().by_key(Field::CatalogNumber);
     let stored: Vec<_> = stored
         .iter()
-        .map(|stored| (stored.key.as_str(), stored.values.len()))
+        .map(|stored| (stored.key.name.as_str(), stored.values.len()))
         .collect();
     assert_eq!(
         stored,
@@ -757,73 +811,58 @@ fn the_whole_list_of_the_first_key_with_a_value_is_shown() -> Result<()> {
 }
 
 #[test]
-fn only_chosen_keys_with_different_values_conflict() {
-    let names = ["CATALOGNUMBER", "CATNO", "CATALOG NO"];
-    let custom = chosen(Field::CatalogNumber, Location::Vorbis, &names);
-    let conflicting = |items: &[(&str, &str)], custom: &Custom| {
-        let items = items.iter().copied().collect();
-        tags::conflict(TagKind::Vorbis, &items, Field::CatalogNumber, custom)
-    };
-    let one = [("CATNO", "CN-041")];
-    let same = [("CATNO", "CN-041"), ("CATALOG NO", "CN-041")];
-    let blank = [("CATNO", "CN-041"), ("CATALOG NO", "")];
-    let other = [("CATNO", "CN-041"), ("CATALOG NO", "CN 41")];
-    for items in [&one[..], &same, &blank, &[]] {
-        assert!(!conflicting(items, &custom), "{items:?}");
-    }
-    assert!(conflicting(&other, &custom));
-
-    // The built-in mapping leaves a key with another value alone.
-    let built_in = Custom::default();
-    let items = [("LABEL", "Own"), ("PUBLISHER", "Other")];
-    let items = items.into_iter().collect();
-    let label = |custom: &Custom, values: &[&str]| {
-        let keys = tags::written(
-            TagKind::Vorbis,
-            &items,
-            Field::Label,
-            &texts(values),
-            custom,
-        );
-        keys.into_iter().map(str::to_owned).collect::<Vec<_>>()
-    };
-    assert_eq!(label(&built_in, &["New"]), ["LABEL"]);
-    assert_eq!(label(&built_in, &[]), ["LABEL", "PUBLISHER"]);
-    assert!(!tags::conflict(
-        TagKind::Vorbis,
-        &items,
-        Field::Label,
-        &built_in
-    ));
-    let all = ["LABEL", "PUBLISHER", "ORGANIZATION"];
-    let custom = chosen(Field::Label, Location::Vorbis, &all);
-    assert_eq!(label(&custom, &["New"]), all);
-    assert!(tags::conflict(
-        TagKind::Vorbis,
-        &items,
-        Field::Label,
-        &custom
-    ));
-}
-
-/// A new value leaves a further built-in key with another one alone, but clearing the field also
-/// removes that one.
-#[test]
-fn clearing_a_field_removes_another_value_under_a_built_in_key() -> Result<()> {
-    for (values, label, publisher) in [(&["New"][..], "New", "Other"), (&[], "", "")] {
-        let (_dir, path) = fixture("flac")?;
-        seed_comments(&path, &[("LABEL", "Own"), ("PUBLISHER", "Other")])?;
-        let edits = Fields::from([(Field::Label, texts(values))]);
-        let change = Change::new(&read(&path)?, edits, crate::tags::Writing::default());
-        let items = change.save(&path)?.items;
-        let stored = ["LABEL", "PUBLISHER"].map(|key| items.get(key).concat());
-        assert_eq!(stored, [label, publisher]);
+fn replacing_a_different_value_is_reported_for_built_in_and_chosen_keys() -> Result<()> {
+    for (field, custom, first, second) in [
+        (
+            Field::CatalogNumber,
+            chosen(
+                Field::CatalogNumber,
+                Location::Vorbis,
+                &["CATALOGNUMBER", "CATNO", "CATALOG NO"],
+            ),
+            "CATNO",
+            "CATALOG NO",
+        ),
+        (Field::Barcode, Custom::default(), "BARCODE", "UPC"),
+    ] {
+        for (one, two, expected) in [
+            ("", "", false),
+            ("One", "", false),
+            ("One", "One", false),
+            ("One", "Two", true),
+        ] {
+            let (_dir, path) = fixture("flac")?;
+            seed_comments(&path, &[(first, one), (second, two)])?;
+            let data = tags::read(&path, &custom)?;
+            assert_eq!(
+                tags::replaces(data.in_file(), field),
+                expected,
+                "{field:?} {one} {two}"
+            );
+        }
     }
     Ok(())
 }
 
-/// A key decides how its value is stored, whichever field it belongs to. An edit has to fit all
-/// of them.
+#[test]
+fn clearing_a_field_removes_another_value_under_a_built_in_key() -> Result<()> {
+    for (values, own, other) in [(&["New"][..], "New", "New"), (&[], "", "")] {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(&path, &[("BARCODE", "Own"), ("UPC", "Other")])?;
+        let edits = Fields::from([(Field::Barcode, texts(values))]);
+        let saved = change(&read(&path)?, &edits)?.save(&path)?;
+        let stored = ["BARCODE", "UPC"].map(|key| {
+            saved
+                .tags
+                .get(Location::Vorbis)
+                .map_or_else(String::new, |(_, items)| items.get(key).concat())
+        });
+        assert_eq!(stored, [own, other]);
+    }
+    Ok(())
+}
+
+/// Each key keeps its own storage constraints. The first readable value is the one shown.
 #[test]
 fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
     use super::{frame, seed_frames};
@@ -834,24 +873,28 @@ fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
         let custom = chosen(Field::Date, Location::Id3, &["TDRC", "TXXX:YEAR"]);
         let data = crate::tags::read(&path, &custom)?;
         assert_eq!(data.fields[&Field::Date], ["1999"]);
-        assert!(!data.tag.multiple(Field::Date, &custom));
+        assert!(data.in_file().multiple(Field::Date));
         let refused = save_with(&path, Field::Date, &["May 1999"], &custom);
         assert!(matches!(refused, Err(Error::InvalidValue { .. })));
         let data = save_with(&path, Field::Date, &["2004-06-05"], &custom)?;
-        assert_eq!(data.items.get("TDRC"), ["2004-06-05"], "v2.{version}");
-        assert_eq!(data.items.get("TXXX:YEAR"), ["2004-06-05"]);
+        assert_eq!(
+            items(&data, Location::Id3).get("TDRC"),
+            ["2004-06-05"],
+            "v2.{version}"
+        );
+        assert_eq!(items(&data, Location::Id3).get("TXXX:YEAR"), ["2004-06-05"]);
 
         // Without the date frame, every date fits.
         let text = chosen(Field::Date, Location::Id3, &["TXXX:YEAR"]);
         let data = save_with(&path, Field::Date, &["1999-05-17T20:15"], &text)?;
         assert_eq!(data.fields[&Field::Date], ["1999-05-17T20:15"]);
-        assert_eq!(data.items.get("TDRC"), ["2004-06-05"]);
+        assert_eq!(items(&data, Location::Id3).get("TDRC"), ["2004-06-05"]);
 
         let custom = chosen(Field::Comment, Location::Id3, &["COMM", "TXXX:Note"]);
         let data = save_with(&path, Field::Comment, &["Live"], &custom)?;
-        assert_eq!(data.items.get("COMM"), ["Live"]);
-        assert_eq!(data.items.get("TXXX:Note"), ["Live"]);
-        assert!(!data.tag.multiple(Field::Comment, &custom));
+        assert_eq!(items(&data, Location::Id3).get("COMM"), ["Live"]);
+        assert_eq!(items(&data, Location::Id3).get("TXXX:Note"), ["Live"]);
+        assert!(data.in_file().multiple(Field::Comment));
     }
 
     let (_dir, path) = fixture("m4a")?;
@@ -860,127 +903,73 @@ fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
     let refused = save_with(&path, Field::Bpm, &["128.5"], &custom);
     assert!(matches!(refused, Err(Error::InvalidValue { .. })));
     let data = save_with(&path, Field::Bpm, &["128"], &custom)?;
-    assert!(tempo.iter().all(|key| data.items.get(key) == ["128"]));
+    assert!(
+        tempo
+            .iter()
+            .all(|key| items(&data, Location::Mp4).get(key) == ["128"])
+    );
     let custom = chosen(Field::Bpm, Location::Mp4, &tempo[1..]);
     let data = save_with(&path, Field::Bpm, &["128.5"], &custom)?;
-    assert_eq!(data.items.get("tmpo"), ["128"]);
+    assert_eq!(items(&data, Location::Mp4).get("tmpo"), ["128"]);
     assert_eq!(data.fields[&Field::Bpm], ["128.5"]);
     Ok(())
 }
 
 #[test]
 fn a_chosen_vorbis_number_can_hold_its_total() -> Result<()> {
-    let custom = chosen(
+    let mut custom = chosen(
         Field::TrackNumber,
         Location::Vorbis,
         &["TRACKNUMBER", "TRACK"],
     );
     let (_dir, path) = fixture("flac")?;
+    custom.add_key(
+        Field::TrackTotal,
+        &NativeKey::new(Location::Vorbis, "TRACK").with(tags::Use::Update),
+    )?;
     seed_comments(&path, &[("TRACK", "3/12")])?;
     let data = crate::tags::read(&path, &custom)?;
     assert_eq!(data.fields[&Field::TrackNumber], ["3"]);
     assert_eq!(data.fields[&Field::TrackTotal], ["12"]);
     let data = save_with(&path, Field::TrackNumber, &["4"], &custom)?;
-    assert_eq!(data.items.get("TRACK"), ["4"]);
-    assert_eq!(data.items.get("TRACKNUMBER"), ["4"]);
-    assert_eq!(data.items.get("TRACKTOTAL"), ["12"]);
+    assert_eq!(vorbis(&data).get("TRACK"), ["4/12"]);
+    assert_eq!(vorbis(&data).get("TRACKNUMBER"), ["4"]);
+    assert_eq!(vorbis(&data).get("TRACKTOTAL"), ["12"]);
     assert_eq!(data.fields[&Field::TrackTotal], ["12"]);
     Ok(())
 }
 
-/// An edit of a number or its total writes the other one too where a field has both. It replaces
-/// what is not shown only where the fields conflict.
+/// A shared key follows the uses of both halves, including when their values disagree.
 #[test]
-fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<()> {
+fn shared_numbers_and_totals_follow_their_own_keys() -> Result<()> {
     use Field::{TrackNumber, TrackTotal};
-
-    let keys = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "MYTOTAL"];
-    let stored: [&[&str]; 4] = [
-        &["", "3", "3/12", "3/14", "/12"],
-        &["", "3", "9", "3/12", "9/14"],
-        &["", "12"],
-        &["", "12", "99"],
-    ];
-    let seeds = stored[0].iter().flat_map(|&a| {
-        let rest = stored[1].iter().flat_map(move |&b| {
-            let rest = stored[2].iter();
-            rest.flat_map(move |&c| stored[3].iter().map(move |&d| [a, b, c, d]))
-        });
-        rest.collect::<Vec<_>>()
-    });
-    let vorbis = Location::Vorbis;
-    let number = chosen(TrackNumber, vorbis, &keys[..2]);
-    let total = chosen(TrackTotal, vorbis, &keys[2..]);
-    let mut both = number.clone();
-    both.adopt(TrackTotal, &total);
-    // Whether a text has the number or the total of a field.
-    let half = |index: usize, text: &str, field| {
-        let (number, total) = match index {
-            0 | 1 => text.split_once('/').unwrap_or((text, "")),
-            _ => ("", text),
-        };
-        if field == TrackNumber { number } else { total }.to_owned()
-    };
-    let mut conflicts = 0;
-    let mut others = 0;
-    let built_in = Custom::default();
-    let own = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "TOTALTRACKS"];
-    let mappings = [
-        (&number, keys),
-        (&total, keys),
-        (&both, keys),
-        (&built_in, own),
-    ];
-    for (seed, (custom, keys)) in seeds.flat_map(|seed| mappings.map(|to| (seed, to))) {
-        for (field, value) in [
-            (TrackNumber, &["4"][..]),
-            (TrackNumber, &[]),
-            (TrackTotal, &["15"]),
-            (TrackTotal, &[]),
-        ] {
-            let case = format!(
-                "{seed:?} {field:?} {value:?} {:?}",
-                custom.chosen(field, vorbis)
-            );
-            let mut tag = Native::Vorbis(lofty::ogg::tag::VorbisComments::new());
-            let Native::Vorbis(comments) = &mut tag else {
-                unreachable!()
-            };
-            for (key, text) in keys.iter().zip(seed).filter(|(_, text)| !text.is_empty()) {
-                comments.push((*key).into(), text.into());
-            }
-            let items = tag.items();
-            let shown = |field| tags::field_values(TagKind::Vorbis, &items, field, custom);
-            let before = [TrackNumber, TrackTotal].map(shown);
-            let edit = Fields::from([(field, texts(value))]);
-            tag.apply(&edit, custom)?;
-            let after = tag.items();
-            if tags::conflict(TagKind::Vorbis, &items, field, custom) {
-                conflicts += 1;
-                continue;
-            }
-            others += 1;
-            for (part, shown) in [TrackNumber, TrackTotal].into_iter().zip(&before) {
-                let new = tags::field_values(TagKind::Vorbis, &after, part, custom);
-                let shown = owned(shown);
-                let expected = if part == field {
-                    texts(value)
-                } else {
-                    shown.clone()
-                };
-                assert_eq!(new, expected, "{case}");
-                for (index, key) in keys.iter().enumerate() {
-                    let old = half(index, seed[index], part);
-                    let new = half(index, &after.get(key).concat(), part);
-                    assert!(
-                        old.is_empty() || old == new || shown.concat() == old,
-                        "{case} lost {old} in {key}"
-                    );
-                }
-            }
-        }
+    let mut custom = chosen(TrackNumber, Location::Vorbis, &["TRACKNUMBER", "TRACK"]);
+    custom.choose(
+        TrackTotal,
+        Some(
+            ["TRACKTOTAL", "TOTALTRACKS", "TRACKNUMBER", "TRACK"]
+                .map(|key| NativeKey::new(Location::Vorbis, key).with(tags::Use::Update))
+                .to_vec(),
+        ),
+    );
+    for (field, values, expected) in [
+        (TrackNumber, &["4"][..], ["4/12", "4/12", "12", "12"]),
+        (TrackNumber, &[], ["", "", "12", "12"]),
+        (TrackTotal, &["15"], ["3/15", "3/15", "15", "15"]),
+        (TrackTotal, &[], ["3", "3", "", ""]),
+    ] {
+        let (_dir, path) = fixture("flac")?;
+        let seed = [
+            ("TRACKNUMBER", "3/14"),
+            ("TRACK", "9/99"),
+            ("TRACKTOTAL", "12"),
+            ("TOTALTRACKS", "17"),
+        ];
+        seed_comments(&path, &seed)?;
+        let saved = save_with(&path, field, values, &custom)?;
+        let actual = seed.map(|(key, _)| vorbis(&saved).get(key).concat());
+        assert_eq!(actual, expected, "{field:?} {values:?}");
     }
-    assert!(conflicts > 100 && others > 100, "{conflicts} {others}");
     Ok(())
 }
 
@@ -993,8 +982,8 @@ fn two_totals_that_differ_are_replaced_together() -> Result<()> {
     let custom = Custom::default();
     // The app would not write two totals that differ.
     let mut other = custom.clone();
-    let total = vec!["TOTALTRACKS".into()];
-    other.choose(CatalogNumber, Location::Vorbis, Some(total));
+    let total = vec![NativeKey::new(Location::Vorbis, "TOTALTRACKS")];
+    other.choose(CatalogNumber, Some(total));
     let write = |field, text, custom: &Custom| {
         tags::write(&path, &Fields::from([(field, texts(&[text]))]), custom)
     };
@@ -1004,14 +993,14 @@ fn two_totals_that_differ_are_replaced_together() -> Result<()> {
     assert_eq!(data.fields[&TrackTotal], ["12"]);
     let before = fs::read(&path)?;
     for (field, value, totals) in [
-        (TrackNumber, "3", ["12", "14"]),
+        (TrackNumber, "3", ["12", "12"]),
         (TrackTotal, "13", ["13", "13"]),
     ] {
         fs::write(&path, &before)?;
         let data = tags::read(&path, &custom)?;
         let edits = Fields::from([(field, texts(&[value]))]);
-        let saved = Change::new(&data, edits, Writing::default()).save(&path)?;
-        let stored = ["TRACKTOTAL", "TOTALTRACKS"].map(|key| saved.items.get(key).concat());
+        let saved = change(&data, &edits)?.save(&path)?;
+        let stored = ["TRACKTOTAL", "TOTALTRACKS"].map(|key| vorbis(&saved).get(key).concat());
         assert_eq!(stored, totals, "{field:?}");
     }
     Ok(())
@@ -1019,16 +1008,20 @@ fn two_totals_that_differ_are_replaced_together() -> Result<()> {
 
 #[test]
 fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
-    let vorbis = Location::Vorbis;
-    let number = chosen(Field::TrackNumber, vorbis, &["TRACKNUMBER", "TRACK"]);
-    let total = chosen(Field::TrackTotal, vorbis, &["TRACKTOTAL", "MYTOTAL"]);
+    let at = Location::Vorbis;
+    let number = chosen(Field::TrackNumber, at, &["TRACKNUMBER", "TRACK"]);
+    let total = chosen(Field::TrackTotal, at, &["TRACKTOTAL", "MYTOTAL"]);
     for (custom, seed, field, value, expected) in [
         (
             &number,
             &[("TRACKNUMBER", "3/12"), ("TRACK", "9")][..],
             Field::TrackTotal,
             "15",
-            &[("TRACKNUMBER", "3"), ("TRACK", "9"), ("TRACKTOTAL", "15")][..],
+            &[
+                ("TRACKNUMBER", "3/15"),
+                ("TRACK", "3"),
+                ("TRACKTOTAL", "15"),
+            ][..],
         ),
         (
             &total,
@@ -1040,9 +1033,9 @@ fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
             Field::TrackNumber,
             "4",
             &[
-                ("TRACKNUMBER", "4"),
+                ("TRACKNUMBER", "4/12"),
                 ("TRACKTOTAL", "12"),
-                ("MYTOTAL", "99"),
+                ("MYTOTAL", "12"),
             ],
         ),
     ] {
@@ -1050,26 +1043,17 @@ fn the_other_half_of_a_vorbis_number_keeps_its_fields() -> Result<()> {
         seed_comments(&path, seed)?;
         let change = {
             let data = crate::tags::read(&path, custom)?;
-            assert!(!tags::conflict(data.tag, &data.items, field, custom));
-            Change::new(
-                &data,
-                Fields::from([(field, texts(&[value]))]),
-                crate::tags::Writing::default(),
-            )
+            super::change(&data, &Fields::from([(field, texts(&[value]))]))?
         };
         let data = change.save(&path)?;
         for (key, value) in expected {
-            assert_eq!(data.items.get(key), [*value], "{key}");
+            assert_eq!(vorbis(&data).get(key), [*value], "{key}");
         }
 
         // The save also covers what the fields of the other half held.
         seed_comments(&path, seed)?;
         let data = crate::tags::read(&path, custom)?;
-        let change = Change::new(
-            &data,
-            Fields::from([(field, texts(&[value]))]),
-            crate::tags::Writing::default(),
-        );
+        let change = super::change(&data, &Fields::from([(field, texts(&[value]))]))?;
         seed_comments(&path, &[(seed[seed.len() - 1].0, "7")])?;
         assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
     }
@@ -1087,10 +1071,15 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
     seed_frames(&path, 4, &[frame(*b"TCON", 0, b"\x0017"), style])?;
     let data = crate::tags::read(&path, &custom)?;
     assert_eq!(data.fields[&Field::Genre], ["Rock"]);
-    assert!(tags::conflict(data.tag, &data.items, Field::Genre, &custom));
-    let stored = tags::stored(data.tag, &data.items, Field::Genre, &custom);
+    let stored = data.in_file().by_key(Field::Genre);
     assert_eq!(stored[1].values, ["17"]);
-    let reason = |field, custom: &Custom| data.tag.refusal(field, "17", custom);
+    let reason = |field, custom: &Custom| {
+        tags::refusal(
+            &tags::read(&path, custom).unwrap(),
+            &super::edit(field, "17"),
+            false,
+        )
+    };
     assert!(reason(Field::Genre, &custom).is_some());
 
     let style = chosen(Field::Genre, Location::Id3, &["TXXX:Style"]);

@@ -1,6 +1,8 @@
-//! The text items of one native tag, as stored.
+//! The items of the metadata in a file, as stored.
 
 use std::{fmt, iter};
+
+use super::{Location, TagKind};
 
 /// Every text item of a native tag by its native key, with values in stored order.
 ///
@@ -16,8 +18,11 @@ use std::{fmt, iter};
 /// - RIFF INFO: the four-character ID as stored. Look it up with
 ///   [`get_ignoring_case`](Self::get_ignoring_case).
 /// - AIFF: the text chunk ID.
+/// - Lyrics3: the field ID, such as `EAL`, or `LYR` for the lyrics of the older version.
+/// - `ID3v1`: the name of the field, such as `Title`.
 ///
-/// Binary items such as pictures are left out.
+/// Binary items such as pictures are left out, apart from those of APE, which have `(data)` for
+/// their value.
 ///
 /// An index keeps these for every file, so they are packed closely.
 #[derive(Clone, Default, Eq, PartialEq)]
@@ -63,9 +68,9 @@ impl Items {
     /// The values of the first key equal to this one apart from ASCII case.
     #[must_use]
     pub fn get_ignoring_case(&self, key: &str) -> Vec<&str> {
-        let mut keys = self.pairs(0).map(|(stored, _)| stored);
-        keys.find(|stored| stored.eq_ignore_ascii_case(key))
-            .map_or_else(Vec::new, |stored| self.get(stored))
+        let pairs = self.pairs(0);
+        let same = pairs.filter(|(stored, _)| stored.eq_ignore_ascii_case(key));
+        same.map(|(_, value)| value).collect()
     }
 
     /// Whether a key is stored, even with only empty values.
@@ -131,6 +136,56 @@ impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V)> for Items {
     }
 }
 
+/// The items of every kind of metadata that a file has.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Tags(Box<[(TagKind, Items)]>);
+
+impl Tags {
+    /// What the file has of one kind of metadata, with its version.
+    #[must_use]
+    pub fn get(&self, location: Location) -> Option<(TagKind, &Items)> {
+        self.iter().find(|(kind, _)| kind.location() == location)
+    }
+
+    /// Each kind of metadata with its items, in the order of [`Location::ALL`].
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (TagKind, &Items)> {
+        self.0.iter().map(|(kind, items)| (*kind, items))
+    }
+
+    /// Whether the file has no metadata of any kind.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Set the items of a kind of metadata that the file has.
+    pub(crate) fn fill(&mut self, location: Location, items: Items) {
+        let mut tags = self.0.iter_mut();
+        if let Some((_, found)) = tags.find(|(kind, _)| kind.location() == location) {
+            *found = items;
+        }
+    }
+
+    /// Whether both have the same items, where no items are as good as no tag.
+    pub(super) fn same(&self, other: &Self) -> bool {
+        let filled = |tags: &'_ Self| -> Vec<_> {
+            let filled = tags.0.iter().filter(|(_, items)| !items.is_empty());
+            filled.cloned().collect()
+        };
+        self == other || filled(self) == filled(other)
+    }
+}
+
+/// Only the first of several tags of one kind counts.
+impl FromIterator<(TagKind, Items)> for Tags {
+    fn from_iter<T: IntoIterator<Item = (TagKind, Items)>>(tags: T) -> Self {
+        let mut tags: Vec<_> = tags.into_iter().collect();
+        tags.sort_by_key(|(kind, _)| kind.location());
+        tags.dedup_by_key(|(kind, _)| kind.location());
+        Self(tags.into())
+    }
+}
+
 /// Packs items that come in key order. It can be used again for those of another tag.
 #[derive(Default)]
 pub(crate) struct Packer {
@@ -181,7 +236,7 @@ mod tests {
         assert_eq!(items.get(""), ["no key"]);
         assert_eq!(items.get("TIT"), [""; 0]);
         assert_eq!(items.get("title"), [""; 0]);
-        assert_eq!(items.get_ignoring_case("title"), ["Two", "Öne"]);
+        assert_eq!(items.get_ignoring_case("title"), ["Two", "Öne", ""]);
         assert_eq!(items.get_ignoring_case("ALBUM"), [""; 0]);
         assert!(items.contains("Title") && !items.contains("title"));
         let keys: Vec<_> = items.iter().collect();

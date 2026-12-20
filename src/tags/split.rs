@@ -6,8 +6,8 @@
 
 use super::{
     Field::{self, AlbumArtist, AlbumArtistSort, Artist, ArtistSort},
-    Fields, Metadata,
-    native::{can_clear, owned},
+    Fields,
+    values::owned,
 };
 
 /// The tags whose text can be split.
@@ -155,111 +155,74 @@ fn around<'a>(text: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
     })
 }
 
-/// Edits, with the values that they change.
-#[derive(Clone, Copy)]
-pub(super) struct Edit<'a> {
-    pub(super) edits: &'a Fields,
-    pub(super) before: &'a Fields,
-}
-
-impl<'a> Edit<'a> {
-    /// The values that a field has afterwards.
-    fn after(self, field: Field) -> &'a [String] {
-        let edited = self.edits.get(&field);
-        edited.map_or_else(|| values(self.before, field), Vec::as_slice)
-    }
-
-    /// Whether a field has other values afterwards.
-    fn changes(self, field: Field) -> bool {
-        self.after(field) != values(self.before, field)
-    }
-
-    /// The names in the split that a tag has afterwards, if it has one.
-    fn names(self, tag: Field) -> Option<Vec<&'a str>> {
-        names_in(self.after(tag), self.after(tag.split()?))
-    }
-
-    /// The names in the split that a tag had, if it had one.
-    fn names_before(self, tag: Field) -> Option<Vec<&'a str>> {
-        names_in(values(self.before, tag), values(self.before, tag.split()?))
-    }
-}
-
-fn values(fields: &Fields, field: Field) -> &[String] {
-    fields.get(&field).map_or(&[], Vec::as_slice)
-}
-
-fn names_in<'a>(values: &[String], split: &'a [String]) -> Option<Vec<&'a str>> {
-    let split: Vec<_> = split.iter().map(String::as_str).collect();
-    names(values, &split)
-}
-
-/// Have edits take out the splits of texts that they replace, if they bring no other ones.
-pub(super) fn follow(edits: &mut Fields, before: &Fields) {
+/// Have edits take out the splits of texts that they replace, if they bring no other ones. `wanted`
+/// are the values of all tags with the edits.
+pub(super) fn follow(wanted: &mut Fields, edits: &Fields) {
     for tag in SPLITTABLE {
         let Some(split) = tag.split() else {
             continue;
         };
+        let of = |field| wanted.get(&field).map_or(&[][..], Vec::as_slice);
         let edited = edits.contains_key(&tag) || edits.contains_key(&split);
-        let edit = Edit { edits, before };
-        if edited && !edit.after(split).is_empty() && edit.names(tag).is_none() {
-            edits.insert(split, Vec::new());
+        if edited && !of(split).is_empty() && split_of(of(tag), of(split)).is_none() {
+            wanted.insert(split, Vec::new());
         }
     }
 }
 
-/// What a file tells other programs about the names in its texts, as further edits.
+/// The text of a tag and its split, before a save and after it.
+#[derive(Clone, Copy)]
+pub(super) struct Texts<'a> {
+    pub(super) before: (&'a [String], &'a [String]),
+    pub(super) after: (&'a [String], &'a [String]),
+}
+
+impl<'a> Texts<'a> {
+    fn names((text, split): (&[String], &'a [String])) -> Option<Vec<&'a str>> {
+        Some(Split::new(split_of(text, split)?)?.names().collect())
+    }
+}
+
+/// What a file is to tell other programs about the names in a text, or `None` if what it has stays.
+/// `stored` is that, and `own` whether a save can write it.
 ///
 /// The names are those of the text that the file has afterwards, which can be another one than the
-/// library keeps. They replace all others if that text is new, or if the user has split it. If the
-/// file only gets a split that the library had, they replace those of its former split alone.
+/// library keeps. They replace all others if that text is new, or if the user has `edited` it or its
+/// split. If the file only gets a split that the library had, they replace those of its former split
+/// alone.
 ///
 /// Without a split, names stay as long as they are in the text. They go with a split that has the
 /// same ones.
 pub(super) fn names_after(
-    asked: &Fields,
-    library: Edit<'_>,
-    data: &Metadata,
-    file: &Fields,
-) -> Fields {
-    let (kind, items, custom) = (data.tag, &data.items, &data.custom);
-    let in_file = Edit {
-        edits: file,
-        before: &data.fields,
+    stored: &[String],
+    own: bool,
+    library: Texts<'_>,
+    in_file: Texts<'_>,
+    edited: bool,
+) -> Option<Vec<String>> {
+    // The library can have the split of a text that is in the file.
+    let same = library.after.0 == in_file.after.0;
+    let texts = if same { library } else { in_file };
+    let replaced = in_file.before.0 != in_file.after.0;
+    let edited = same && edited;
+    if !replaced && !edited && in_file.before.1 == in_file.after.1 {
+        return None;
+    }
+    let located = match in_file.after.0 {
+        [text] => locate(text, stored),
+        _ => None,
     };
-    let names = SPLITTABLE.into_iter().filter_map(|tag| {
-        let (split, field) = (tag.split()?, tag.names()?);
-        // The library can have the split of a text that is in the file.
-        let same = library.after(tag) == in_file.after(tag);
-        let edit = if same { library } else { in_file };
-        let replaced = in_file.changes(tag);
-        let edited = same && (asked.contains_key(&tag) || asked.contains_key(&split));
-        if !replaced && !edited && !in_file.changes(split) {
-            return None;
-        }
-        let stored = data.fields.get(&field).map_or(&[][..], Vec::as_slice);
-        let located = match in_file.after(tag) {
-            [text] => locate(text, stored),
-            _ => None,
-        };
-        let located = located.as_deref().and_then(Split::new);
-        let located: Option<Vec<_>> = located.map(|split| split.names().collect());
-        let of_split = [edit, in_file].iter().any(|edit| {
-            edit.names_before(tag)
-                .is_some_and(|names| stored.iter().eq(&names) || located.as_ref() == Some(&names))
-        });
-        // Those that the app only reads are for one program alone.
-        let writable = can_clear(kind, items, field, custom);
-        let values = match edit.names(tag) {
-            Some(names) if writable && located.as_ref() == Some(&names) => return None,
-            Some(_) if !replaced && !edited && !of_split && !stored.is_empty() => return None,
-            Some(names) if kind.has_place(items, field, custom) && kind.multiple(field, custom) => {
-                owned(&names)
-            }
-            None if !of_split && (located.is_some() || !replaced) => return None,
-            _ => Vec::new(),
-        };
-        (!values.is_empty() || writable).then_some((field, values))
+    let located = located.as_deref().and_then(Split::new);
+    let located: Option<Vec<_>> = located.map(|split| split.names().collect());
+    let of_split = [texts, in_file].iter().any(|texts| {
+        Texts::names(texts.before)
+            .is_some_and(|names| stored.iter().eq(&names) || located.as_ref() == Some(&names))
     });
-    names.collect()
+    match Texts::names(texts.after) {
+        Some(names) if own && located.as_ref() == Some(&names) => None,
+        Some(_) if !replaced && !edited && !of_split && !stored.is_empty() => None,
+        Some(names) => Some(owned(&names)),
+        None if !of_split && (located.is_some() || !replaced) => None,
+        None => Some(Vec::new()),
+    }
 }

@@ -257,3 +257,55 @@ fn missing_files_with_kept_values_are_spared() {
     );
     assert_eq!(left[0].values(Field::Genre, &Custom::default()), ["Mine"]);
 }
+
+/// Other settings can show a value that was not read before. No other program has put it there, so
+/// that the one in the library still counts.
+#[test]
+fn kept_values_stay_when_the_definitions_change() {
+    let dir = tempdir().unwrap();
+    let names = ["a.flac", "b.flac"];
+    let title = |text: &str| Fields::from([(Field::Title, vec![text.to_owned()])]);
+    let (mut store, entries) = indexed(dir.path(), &names);
+    for name in names {
+        let path = dir.path().join(name);
+        tags::write(&path, &title("Old"), &Custom::default()).unwrap();
+    }
+    run_refresh(&mut store);
+    let usual = store.custom_tags().unwrap();
+    let mut ignored = usual.clone();
+    let mut rules = ignored.rules().clone();
+    rules.choose(Format::Flac, Location::Vorbis, Use::Ignore);
+    ignored.set_rules(rules);
+    store.set_custom_tags(&usual, &ignored).unwrap();
+    let [a, b] = [0, 1].map(|index| entries[index].id);
+    keep(&mut store, a, Field::Title, "Mine", "");
+    // Another program has changed this one, so that the file counts.
+    keep(&mut store, b, Field::Genre, "Mine", "Other");
+
+    let shown = |store: &Store, custom: &Custom| {
+        let entries = store.entries().unwrap();
+        let shown = entries.iter().map(|entry| {
+            let values = |field| entry.values(field, custom).join("; ");
+            (values(Field::Title), values(Field::Genre))
+        });
+        shown.collect::<Vec<_>>()
+    };
+    let row = |title: &str, genre: &str| (title.to_owned(), genre.to_owned());
+    assert_eq!(shown(&store, &ignored), [row("Mine", ""), row("", "Mine")]);
+    store.set_custom_tags(&ignored, &usual).unwrap();
+    assert_eq!(shown(&store, &usual), [row("Mine", ""), row("Old", "Mine")]);
+    let kept = store.kept(&[a]).unwrap().remove(0).1;
+    let path = dir.path().join("a.flac");
+    let data = tags::read(&path, &usual).unwrap();
+    let plan = tags::plan(&data, &Fields::new(), Some(&kept)).unwrap();
+    assert_eq!(plan.library, KeptChanges::from([(Field::Title, None)]));
+    assert_eq!(
+        plan.tags()
+            .unwrap()
+            .get(Location::Vorbis)
+            .unwrap()
+            .1
+            .get("TITLE"),
+        ["Mine"]
+    );
+}

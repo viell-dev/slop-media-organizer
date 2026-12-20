@@ -2,11 +2,8 @@
 
 use super::{
     super::{
-        Divided,
         Field::{self, ArtistNames, ArtistSplit},
-        Items, Kept, KeptValue, Location, NativeKey, Split, TagKind, Use, Writing, divide,
-        field_values, locate, names,
-        save::Change,
+        Items, Kept, KeptValue, NativeKey, Split, locate, names,
     },
     fields::{FORMATS, seed_comments},
     *,
@@ -28,14 +25,9 @@ fn artist(text: &str, stored: &str) -> Fields {
 /// Save edits as the editor does, with what the library has for the file. Returns what both have
 /// then.
 fn save(path: &Path, edits: &Fields, kept: &Kept) -> Result<(Metadata, Kept)> {
-    let data = read(path)?;
-    let Divided { file, library } = divide(&data, edits, Some(kept))?;
     let mut kept = kept.clone();
-    kept.apply(library);
-    Ok((
-        Change::new(&data, file, Writing::default()).save(path)?,
-        kept,
-    ))
+    let data = save_using(path, &Custom::default(), edits, &mut kept)?;
+    Ok((data, kept))
 }
 
 #[test]
@@ -117,17 +109,9 @@ fn a_split_is_stored_beside_the_text() -> Result<()> {
         let audio = payload(ext, &fs::read(&path)?).to_vec();
         let (data, kept) = save(&path, &artist(TEXT, STORED), &Kept::default())?;
         assert_eq!(data.fields[&Artist], [TEXT], "{ext}");
-        let has_place = !matches!(ext, "wav" | "aiff");
-        let own = [STORED.to_owned()];
-        if has_place {
-            assert_eq!(data.fields[&ArtistSplit], own, "{ext}");
-            assert_eq!(data.fields[&ArtistNames], ["Nora Vale", "Tom Reed"]);
-            assert_eq!(kept, Kept::default());
-        } else {
-            assert!(!data.fields.contains_key(&ArtistSplit));
-            assert!(!data.fields.contains_key(&ArtistNames));
-            assert_eq!(kept.values(ArtistSplit, &[""; 0]), Some(&own[..]));
-        }
+        assert_eq!(data.fields[&ArtistSplit], [STORED], "{ext}");
+        assert_eq!(data.fields[&ArtistNames], ["Nora Vale", "Tom Reed"]);
+        assert!(kept.is_empty());
         assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
 
         // Another tag changes nothing about it.
@@ -135,7 +119,7 @@ fn a_split_is_stored_beside_the_text() -> Result<()> {
         let before = data.fields;
         let (data, kept) = save(&path, &title, &kept)?;
         assert_eq!(data.fields.get(&ArtistSplit), before.get(&ArtistSplit));
-        assert_eq!(kept == Kept::default(), has_place);
+        assert!(kept.is_empty());
 
         // Another text has another split, or none.
         for (text, stored, split) in [
@@ -145,21 +129,20 @@ fn a_split_is_stored_beside_the_text() -> Result<()> {
             let (data, kept) = save(&path, &artist(text, stored), &kept)?;
             assert_eq!(data.fields[&Artist], [text]);
             let in_file = data.fields.contains_key(&ArtistSplit);
-            assert_eq!(in_file, split && has_place, "{ext} {text}");
+            assert_eq!(in_file, split, "{ext} {text}");
             assert_eq!(data.fields.contains_key(&ArtistNames), in_file);
-            assert_eq!(kept != Kept::default(), split && !has_place);
+            assert!(kept.is_empty());
         }
-        assert_extra(&open(&path, false)?.tag);
+        assert_extra(&path)?;
     }
     Ok(())
 }
 
 #[test]
-fn a_split_ends_when_it_is_removed_or_the_text_changes() -> Result<()> {
+fn a_split_ends_when_the_text_changes() -> Result<()> {
     for edits in [
         Fields::from([(Artist, texts(&["Someone"]))]),
         Fields::from([(Artist, Vec::new())]),
-        Fields::from([(ArtistSplit, Vec::new())]),
     ] {
         for ext in ["flac", "wav"] {
             let (_dir, path) = fixture(ext)?;
@@ -169,6 +152,20 @@ fn a_split_ends_when_it_is_removed_or_the_text_changes() -> Result<()> {
             assert!(!data.fields.contains_key(&ArtistNames), "{edits:?}");
             assert_eq!(kept, Kept::default(), "{edits:?}");
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn clearing_a_split_keeps_the_artist_text() -> Result<()> {
+    for ext in ["flac", "wav"] {
+        let (_dir, path) = fixture(ext)?;
+        let (_, kept) = save(&path, &artist(TEXT, STORED), &Kept::default())?;
+        let (data, kept) = save(&path, &Fields::from([(ArtistSplit, Vec::new())]), &kept)?;
+        assert_eq!(data.fields[&Artist], [TEXT]);
+        assert!(!data.fields.contains_key(&ArtistSplit));
+        assert!(!data.fields.contains_key(&ArtistNames));
+        assert!(kept.is_empty());
     }
     Ok(())
 }
@@ -207,9 +204,9 @@ fn names_of_other_programs_stay_while_they_are_in_the_text() -> Result<()> {
             "they split nothing"
         );
         let (data, _) = save(&path, &edits, &Kept::default())?;
-        assert_eq!(data.items.get("ARTISTS"), names, "{edits:?}");
+        assert_eq!(vorbis(&data).get("ARTISTS"), names, "{edits:?}");
         // This app does not write another one's layout.
-        assert_eq!(data.items.get("H2_MULTIPLE_ARTISTS"), [helium]);
+        assert_eq!(vorbis(&data).get("H2_MULTIPLE_ARTISTS"), [helium]);
     }
     Ok(())
 }
@@ -219,10 +216,11 @@ fn using(fields: &[(Field, &[(&str, Use)])]) -> Custom {
     let mut custom = Custom::default();
     for (field, keys) in fields {
         let keys = keys.iter().map(|&(name, usage)| NativeKey {
+            location: Location::Vorbis,
             name: name.to_owned(),
             usage,
         });
-        custom.choose(*field, Location::Vorbis, Some(keys.collect()));
+        custom.choose(*field, Some(keys.collect()));
     }
     custom
 }
@@ -230,9 +228,27 @@ fn using(fields: &[(Field, &[(&str, Use)])]) -> Custom {
 /// Save edits of a file with these settings.
 fn save_using(path: &Path, custom: &Custom, edits: &Fields, kept: &mut Kept) -> Result<Metadata> {
     let data = super::super::read(path, custom)?;
-    let Divided { file, library } = divide(&data, edits, Some(kept))?;
-    kept.apply(library);
-    Ok(Change::new(&data, file, Writing::default()).save(path)?)
+    let planned = plan(&data, edits, Some(kept))?;
+    kept.apply(planned.library.clone());
+    if !planned.writes() {
+        return Ok(data);
+    }
+    Ok(Change::new(&data, planned).save(path)?)
+}
+
+/// Give the file a list of names independently of how the app derives them from a split.
+fn external_names(path: &Path, names: &[&str]) -> Result<()> {
+    let opened = open(path, true)?;
+    let tag = opened.natives.into_iter().next().unwrap();
+    let kind = tag.kind();
+    let key = super::super::keys::own_key(ArtistNames, kind.location()).unwrap();
+    tag.save(
+        path,
+        opened.format.file_type(),
+        kind,
+        &vec![(key.into(), texts(names))],
+    )?;
+    Ok(())
 }
 
 /// What another program stores after a split counts, whatever else this app writes.
@@ -244,24 +260,18 @@ fn other_edits_leave_the_names_of_other_programs_alone() -> Result<()> {
         let mut kept = Kept::default();
         save_using(&path, &custom, &artist(TEXT, STORED), &mut kept)?;
         assert_ne!(kept, Kept::default(), "the library has the split");
-        super::super::write(
-            &path,
-            &Fields::from([
-                (Artist, texts(&[text])),
-                (ArtistNames, texts(&["Nora Vale"])),
-            ]),
-            &custom,
-        )?;
+        super::super::write(&path, &edit(Artist, text), &custom)?;
+        external_names(&path, &["Nora Vale"])?;
         let title = Fields::from([(Title, texts(&["New"]))]);
         let data = save_using(&path, &custom, &title, &mut kept)?;
-        assert_eq!(data.items.get("TITLE"), ["New"]);
-        assert_eq!(data.items.get("ARTISTS"), ["Nora Vale"], "{text}");
+        assert_eq!(vorbis(&data).get("TITLE"), ["New"]);
+        assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale"], "{text}");
         let stays = kept.values(ArtistSplit, &[""; 0]).is_some();
         assert_eq!(stays, text == TEXT, "a split goes with its text");
         // Without the split, its names go. These are others.
         let unsplit = Fields::from([(ArtistSplit, Vec::new())]);
         let data = save_using(&path, &custom, &unsplit, &mut kept)?;
-        assert_eq!(data.items.get("ARTISTS"), ["Nora Vale"], "{text}");
+        assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale"], "{text}");
         assert_eq!(kept, Kept::default());
     }
     Ok(())
@@ -270,12 +280,8 @@ fn other_edits_leave_the_names_of_other_programs_alone() -> Result<()> {
 /// Names that another program has stored since a split was saved are not those of that split, which
 /// can be taken out or get its own field in the file without them.
 #[test]
-fn newer_names_stay_when_the_split_of_the_same_text_changes_place() -> Result<()> {
+fn newer_names_stay_when_the_split_is_removed() -> Result<()> {
     let newer = ["Nora Vale", "Thomas Reed"];
-    let changed = |path: &Path, custom: &Custom| {
-        let names = Fields::from([(ArtistNames, texts(&newer))]);
-        super::super::write(path, &names, custom)
-    };
     let names = |data: &Metadata| data.fields.get(&ArtistNames).cloned().unwrap_or_default();
 
     // Outside the library, all edits go into the file, also those that change nothing.
@@ -284,25 +290,32 @@ fn newer_names_stay_when_the_split_of_the_same_text_changes_place() -> Result<()
             let (_dir, path) = fixture(name)?;
             save(&path, &artist(TEXT, STORED), &Kept::default())?;
             if other {
-                changed(&path, &Custom::default())?;
+                external_names(&path, &newer)?;
             }
             let data = read(&path)?;
-            let divided = divide(&data, &artist(TEXT, ""), None)?;
-            let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
+            let divided = plan(&data, &artist(TEXT, ""), None)?;
+            let data = Change::new(&data, divided).save(&path)?;
             assert!(!data.fields.contains_key(&ArtistSplit), "{name}");
             assert_eq!(names(&data), if other { &newer[..] } else { &[] }, "{name}");
         }
     }
 
+    Ok(())
+}
+
+#[test]
+fn newer_names_stay_when_the_split_changes_place() -> Result<()> {
+    let newer = ["Nora Vale", "Thomas Reed"];
+    let names = |data: &Metadata| data.fields.get(&ArtistNames).cloned().unwrap_or_default();
     // The file gets the split that the library had for the lack of a field.
     let (_dir, path) = fixture("flac")?;
     let none = using(&[(ArtistSplit, &[])]);
     let title = Fields::from([(Title, texts(&["New"]))]);
     let mut kept = Kept::default();
     save_using(&path, &none, &artist(TEXT, STORED), &mut kept)?;
-    changed(&path, &none)?;
+    external_names(&path, &newer)?;
     let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
-    assert_eq!(data.items.get("MO_ARTIST"), [STORED]);
+    assert_eq!(vorbis(&data).get("MO_ARTIST"), [STORED]);
     assert_eq!(names(&data), newer);
     assert_eq!(kept, Kept::default());
 
@@ -310,10 +323,10 @@ fn newer_names_stay_when_the_split_of_the_same_text_changes_place() -> Result<()
     let read_only = using(&[(Artist, &[("ARTIST", Use::Read)])]);
     let other = artist("A & B", "␟A␟ & ␟B␟");
     let data = save_using(&path, &read_only, &other, &mut kept)?;
-    assert_eq!(data.items.get("ARTIST"), [TEXT]);
+    assert_eq!(vorbis(&data).get("ARTIST"), [TEXT]);
     assert_eq!(names(&data), newer);
     let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
-    assert_eq!(data.items.get("ARTIST"), ["A & B"]);
+    assert_eq!(vorbis(&data).get("ARTIST"), ["A & B"]);
     assert_eq!(names(&data), ["A", "B"]);
     Ok(())
 }
@@ -336,10 +349,10 @@ fn names_come_with_a_split_from_the_library() -> Result<()> {
     ] {
         let before = read(&path)?;
         let data = save_using(&path, custom, &artist(TEXT, parts), &mut kept)?;
-        assert_eq!(data.items.get("ARTISTS"), before.items.get("ARTISTS"));
+        assert_eq!(vorbis(&data).get("ARTISTS"), vorbis(&before).get("ARTISTS"));
         let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
-        assert_eq!(data.items.get("MO_ARTIST"), [parts]);
-        assert_eq!(data.items.get("ARTISTS"), names);
+        assert_eq!(vorbis(&data).get("MO_ARTIST"), [parts]);
+        assert_eq!(vorbis(&data).get("ARTISTS"), names);
         assert_eq!(kept, Kept::default());
     }
     Ok(())
@@ -356,18 +369,18 @@ fn a_file_has_no_split_of_a_text_that_only_the_library_has() -> Result<()> {
     let title = Fields::from([(Title, texts(&["New"]))]);
     for edits in [&other, &title] {
         let data = save_using(&path, &custom, edits, &mut kept)?;
-        assert_eq!(data.items.get("ARTIST"), [TEXT]);
-        assert_eq!(data.items.get("MO_ARTIST"), [STORED]);
-        assert_eq!(data.items.get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+        assert_eq!(vorbis(&data).get("ARTIST"), [TEXT]);
+        assert_eq!(vorbis(&data).get("MO_ARTIST"), [STORED]);
+        assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
         let in_library = |field| kept.values(field, &data.fields[&field]);
         assert_eq!(in_library(Artist), Some(&other[&Artist][..]));
         assert_eq!(in_library(ArtistSplit), Some(&other[&ArtistSplit][..]));
     }
     // All of them follow once the file can have the text.
     let data = save_using(&path, &Custom::default(), &title, &mut kept)?;
-    assert_eq!(data.items.get("ARTIST"), ["A & B"]);
-    assert_eq!(data.items.get("MO_ARTIST"), other[&ArtistSplit]);
-    assert_eq!(data.items.get("ARTISTS"), ["A", "B"]);
+    assert_eq!(vorbis(&data).get("ARTIST"), ["A & B"]);
+    assert_eq!(vorbis(&data).get("MO_ARTIST"), other[&ArtistSplit]);
+    assert_eq!(vorbis(&data).get("ARTISTS"), ["A", "B"]);
     assert_eq!(kept, Kept::default());
     Ok(())
 }
@@ -380,8 +393,8 @@ fn names_that_are_only_read_are_written_for_other_programs() -> Result<()> {
     seed_comments(&path, &[("ARTIST", TEXT), ("H2_MULTIPLE_ARTISTS", helium)])?;
     let split = Fields::from([(ArtistSplit, texts(&[STORED]))]);
     let (data, _) = save(&path, &split, &Kept::default())?;
-    assert_eq!(data.items.get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
-    assert_eq!(data.items.get("H2_MULTIPLE_ARTISTS"), [helium]);
+    assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+    assert_eq!(vorbis(&data).get("H2_MULTIPLE_ARTISTS"), [helium]);
     Ok(())
 }
 
@@ -393,14 +406,22 @@ fn a_value_that_is_only_read_cannot_be_cleared_outside_the_library() -> Result<(
     let custom = using(&[(Artist, &[("ARTIST", Use::Write), ("CREDIT", Use::Read)])]);
     let data = super::super::read(&path, &custom)?;
     let clear = Fields::from([(Artist, Vec::new())]);
-    let refused = divide(&data, &clear, None);
+    let refused = plan(&data, &clear, None);
     assert!(matches!(
         refused,
         Err(Error::InvalidValue { field: Artist, .. })
     ));
     let other = Fields::from([(Artist, texts(&["Another"]))]);
-    assert_eq!(divide(&data, &other, None)?.file, other);
-    let divided = divide(&data, &clear, Some(&Kept::default()))?;
+    assert_eq!(
+        plan(&data, &other, None)?
+            .after
+            .get(Location::Vorbis)
+            .unwrap()
+            .1
+            .get("ARTIST"),
+        ["Another"]
+    );
+    let divided = plan(&data, &clear, Some(&Kept::default()))?;
     assert_eq!(divided.library[&Artist].as_ref().unwrap().values, [""; 0]);
 
     // A split in such a field ends with its text. It cannot be taken out alone.
@@ -408,7 +429,7 @@ fn a_value_that_is_only_read_cannot_be_cleared_outside_the_library() -> Result<(
     save(&path, &artist(TEXT, STORED), &Kept::default())?;
     let custom = using(&[(ArtistSplit, &[("MO_ARTIST", Use::Read)])]);
     let data = super::super::read(&path, &custom)?;
-    let refused = divide(&data, &Fields::from([(ArtistSplit, Vec::new())]), None);
+    let refused = plan(&data, &Fields::from([(ArtistSplit, Vec::new())]), None);
     assert!(matches!(
         refused,
         Err(Error::InvalidValue {
@@ -416,31 +437,37 @@ fn a_value_that_is_only_read_cannot_be_cleared_outside_the_library() -> Result<(
             ..
         })
     ));
-    let divided = divide(&data, &artist("Someone", ""), None)?;
-    let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
-    assert_eq!(data.items.get("ARTIST"), ["Someone"]);
+    let divided = plan(&data, &artist("Someone", ""), None)?;
+    let data = Change::new(&data, divided).save(&path)?;
+    assert_eq!(vorbis(&data).get("ARTIST"), ["Someone"]);
     Ok(())
 }
 
 /// `ID3v2.3` has only one text in a frame, which other programs could take for a single name.
 #[test]
-fn id3v23_has_no_separate_names() -> Result<()> {
+fn id3v23_stores_at_most_one_name() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     let frames = [
         frame(*b"TPE1", 0, b"\0A"),
         frame(*b"TXXX", 0, b"\0ARTISTS\0A"),
     ];
     seed_frames(&path, 3, &frames)?;
-    let (data, kept) = save(&path, &artist(TEXT, STORED), &Kept::default())?;
-    assert_eq!(data.tag, TagKind::Id3v23);
-    assert_eq!(data.items.get("TXXX:MO_ARTIST"), [STORED]);
-    assert!(!data.items.contains("TXXX:ARTISTS"), "the old name is gone");
-    assert_eq!(kept, Kept::default());
-    let (data, _) = save(&path, &artist("by Nora", "by ␟Nora␟"), &kept)?;
+    let mut kept = Kept::default();
+    let data = save_using(&path, &same_version(), &artist(TEXT, STORED), &mut kept)?;
+    assert_eq!(data.tags.get(Location::Id3).unwrap().0, TagKind::Id3v23);
+    assert_eq!(items(&data, Location::Id3).get("TXXX:MO_ARTIST"), [STORED]);
     assert!(
-        !data.items.contains("TXXX:ARTISTS"),
-        "also not for a single name"
+        !items(&data, Location::Id3).contains("TXXX:ARTISTS"),
+        "the old name is gone"
     );
+    assert_eq!(kept, Kept::default());
+    let data = save_using(
+        &path,
+        &same_version(),
+        &artist("by Nora", "by ␟Nora␟"),
+        &mut kept,
+    )?;
+    assert_eq!(items(&data, Location::Id3).get("TXXX:ARTISTS"), ["Nora"]);
     Ok(())
 }
 
@@ -450,16 +477,17 @@ fn id3v23_has_no_separate_names() -> Result<()> {
 fn the_names_do_not_need_the_split_in_the_file() -> Result<()> {
     let (_dir, path) = fixture("flac")?;
     let mut custom = Custom::default();
-    custom.choose(ArtistSplit, Location::Vorbis, Some(Vec::new()));
+    custom.choose(ArtistSplit, Some(Vec::new()));
     let data = super::super::read(&path, &custom)?;
-    let Divided { file, library } = divide(&data, &artist(TEXT, STORED), Some(&Kept::default()))?;
+    let planned = plan(&data, &artist(TEXT, STORED), Some(&Kept::default()))?;
     let expected = KeptValue {
         values: texts(&[STORED]),
         in_file: Vec::new(),
     };
-    assert_eq!(library[&ArtistSplit], Some(expected));
-    let data = Change::new(&data, file, Writing::default()).save(&path)?;
-    assert_eq!(data.items.get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+    assert_eq!(planned.library[&ArtistSplit], Some(expected));
+    let library = planned.library.clone();
+    let data = Change::new(&data, planned).save(&path)?;
+    assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
 
     // They go with a split that only the library had.
     let mut kept = Kept::default();
@@ -481,9 +509,12 @@ fn the_names_do_not_need_the_split_in_the_file() -> Result<()> {
         "another program changed the text"
     );
     let removed = Fields::from([(ArtistSplit, Vec::new())]);
-    let Divided { file, library } = divide(&data, &removed, Some(&kept))?;
-    assert_eq!(file, Fields::from([(ArtistNames, Vec::new())]));
-    assert_eq!(library[&ArtistSplit], None);
+    let planned = plan(&data, &removed, Some(&kept))?;
+    assert_eq!(
+        planned.steps[0].edits.as_deref().unwrap(),
+        [("ARTISTS".to_owned(), Vec::new())]
+    );
+    assert_eq!(planned.library[&ArtistSplit], None);
     Ok(())
 }
 
@@ -492,20 +523,20 @@ fn the_names_do_not_need_the_split_in_the_file() -> Result<()> {
 fn a_file_outside_the_library_is_split_too() -> Result<()> {
     let (_dir, path) = fixture("ogg")?;
     let data = read(&path)?;
-    let divided = divide(&data, &artist(TEXT, STORED), None)?;
+    let divided = plan(&data, &artist(TEXT, STORED), None)?;
     assert!(divided.library.is_empty());
-    let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
+    let data = Change::new(&data, divided).save(&path)?;
     assert_eq!(data.fields[&ArtistSplit], [STORED]);
-    let divided = divide(&data, &Fields::from([(Artist, texts(&["A"]))]), None)?;
-    let data = Change::new(&data, divided.file, Writing::default()).save(&path)?;
-    assert_eq!(data.items.get("ARTIST"), ["A"]);
-    assert!(!data.items.contains("MO_ARTIST") && !data.items.contains("ARTISTS"));
+    let divided = plan(&data, &Fields::from([(Artist, texts(&["A"]))]), None)?;
+    let data = Change::new(&data, divided).save(&path)?;
+    assert_eq!(vorbis(&data).get("ARTIST"), ["A"]);
+    assert!(!vorbis(&data).contains("MO_ARTIST") && !vorbis(&data).contains("ARTISTS"));
 
     let (_dir, path) = fixture("wav")?;
     let data = read(&path)?;
-    let plain = divide(&data, &Fields::from([(Artist, texts(&["A"]))]), None)?;
-    assert_eq!(plain.file.len(), 1);
-    Change::new(&data, plain.file, Writing::default()).save(&path)?;
+    let plain = plan(&data, &Fields::from([(Artist, texts(&["A"]))]), None)?;
+    assert_eq!(plain.steps.len(), 2);
+    Change::new(&data, plain).save(&path)?;
     Ok(())
 }
 
@@ -513,12 +544,20 @@ fn a_file_outside_the_library_is_split_too() -> Result<()> {
 fn only_a_split_is_one() -> Result<()> {
     let custom = Custom::default();
     let items = |stored| Items::from_iter([("ARTIST", TEXT), ("MO_ARTIST", stored)]);
-    let split = |stored| field_values(TagKind::Vorbis, &items(stored), ArtistSplit, &custom).len();
+    let split = |stored| {
+        super::super::InFile {
+            format: Format::Flac,
+            tags: &[(TagKind::Vorbis, items(stored))].into_iter().collect(),
+            custom: &custom,
+        }
+        .values(ArtistSplit)
+        .len()
+    };
     assert_eq!(split(STORED), 1);
     assert_eq!(split(TEXT), 0);
 
     let (_dir, path) = fixture("flac")?;
-    let wrong = divide(&read(&path)?, &artist(TEXT, "Nora Vale"), None);
+    let wrong = plan(&read(&path)?, &artist(TEXT, "Nora Vale"), None);
     assert!(matches!(
         wrong,
         Err(Error::InvalidValue {
@@ -527,12 +566,12 @@ fn only_a_split_is_one() -> Result<()> {
         })
     ));
     // What other programs have in a layout of their own is never changed.
-    for location in Location::ALL {
-        for (key, usage) in custom.keys(ArtistNames, location) {
-            let foreign = key.contains("Helium") || key.starts_with("H2_");
-            let foreign = foreign || ["muar", "MART"].contains(&key);
-            assert_eq!(usage == Use::Read, foreign, "{key}");
-        }
+    for native in custom.keys(ArtistNames) {
+        let key = native.name.as_str();
+        let usage = native.usage;
+        let foreign = key.contains("Helium") || key.starts_with("H2_");
+        let foreign = foreign || ["muar", "MART"].contains(&key);
+        assert_eq!(usage == Use::Read, foreign, "{key}");
     }
     Ok(())
 }

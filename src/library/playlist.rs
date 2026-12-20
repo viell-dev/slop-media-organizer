@@ -639,21 +639,20 @@ mod tests {
     use crate::{
         grid::{Position, Select},
         library::{FileId, Info, Presence, RootId},
-        tags::{Items, Kept, TagKind},
+        tags::{Format, Kept, Tags},
     };
 
     /// A song with this file name, read as having this length in seconds, or not read yet.
     fn song(name: &str, seconds: Option<u64>) -> Song {
         let content = seconds.map_or(Content::Unread, |seconds| {
             Content::Readable(Box::new(Info {
-                format: "FLAC".into(),
+                format: Format::Flac,
                 duration_ms: seconds * 1000,
                 bitrate_kbps: None,
                 sample_rate: None,
                 channels: None,
                 size: 0,
-                tag: TagKind::Vorbis,
-                items: Items::default(),
+                tags: Tags::default(),
             }))
         });
         Song {

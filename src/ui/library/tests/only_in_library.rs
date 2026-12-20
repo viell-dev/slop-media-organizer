@@ -7,7 +7,7 @@ use gtk::prelude::*;
 use slop_media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Position, RecordId},
-    tags::{self, Custom, CustomTag, Field, TagKind},
+    tags::{self, Custom, CustomTag, Field, Format, Location, Use},
 };
 
 use super::{
@@ -50,13 +50,17 @@ pub(super) fn round_trip(app: &gtk::Application) {
     }
     // The folder is not empty without them, so that they can be missing from it.
     fs::write(music.join("notes.txt"), "").unwrap();
-    let wave = tags::read(&files[1], &Custom::default()).unwrap();
-    assert_eq!(wave.tag, TagKind::Riff);
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
     wait_for(|| settled(&library, 2, 0));
 
+    // RIFF INFO has no place for most tags, so WAV files usually get an ID3v2 tag too.
+    let mut custom = library.custom_tags.current();
+    let mut rules = custom.rules().clone();
+    rules.choose(Format::Wav, Location::Id3, Use::Read);
+    custom.set_rules(rules);
+    library.custom_tags.replace(&custom).unwrap();
     keep_what_does_not_fit(&library, &files);
     find_it(&library);
     window.close();
@@ -74,7 +78,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
 /// Such values have a mark before **Save**, and the library keeps them.
 fn keep_what_does_not_fit(library: &Library, files: &[std::path::PathBuf; 2]) {
-    let no_place = "RIFF INFO has no place for this tag";
+    // The app knows a field of RIFF INFO that one other program has.
+    let no_place = "A save only updates the fields of this tag, and the file has none of them";
     let (window, view) = open_editor(library, 2);
     let cell = |record, column| CellId {
         record: RecordId(record),
@@ -88,7 +93,7 @@ fn keep_what_does_not_fit(library: &Library, files: &[std::path::PathBuf; 2]) {
         let remarks = [0, 1].map(|record| grid.remark(cell(record, ALBUM_ARTIST)));
         assert_eq!(remarks, [None, Some(only_kept.as_str().into())]);
         assert!(grid.edit(cell(0, BPM), "120.6"));
-        let whole = "Only in the library: M4A stores this as a whole number from 1 to 32767";
+        let whole = "Only in the library: M4A stores this only as a whole number";
         assert_eq!(grid.remark(cell(0, BPM)).as_deref(), Some(whole));
         assert!(grid.edit(cell(1, Column::Tag(Field::Title)), "Wave"));
         // A mistake is one for the library too.
@@ -141,7 +146,7 @@ fn change_it(library: &Library, files: &[std::path::PathBuf; 2]) {
     custom.insert(CustomTag {
         id: notes,
         name: "Notes".to_owned(),
-        keys: Default::default(),
+        keys: Vec::new(),
     });
     library.custom_tags.replace(&custom).unwrap();
     let before = fs::read(&files[0]).unwrap();

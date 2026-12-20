@@ -12,12 +12,12 @@ pub mod splitting;
 
 pub use self::{
     load::{Loaded, Loading, load},
-    records::{COLUMNS, Column, Columns, Progress, Records, SEPARATOR, cell_values, clock},
+    records::{COLUMNS, Column, Columns, Progress, Records, SEPARATOR, clock},
     scan::{EXTENSIONS, Scan, scan, scan_until},
 };
 
 pub(crate) use self::{
-    records::{duration, folder_text, format_name, megabytes, printable, root_name},
+    records::{duration, folder_text, megabytes, printable, root_name},
     scan::path_key,
 };
 

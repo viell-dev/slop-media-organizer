@@ -63,6 +63,9 @@ fn mpeg_start(mut file: &File) -> Result<u64> {
 
 fn encode(mut tags: Vec<Tag>, change: Change<'_>) -> Result<Vec<u8>> {
     let Some((edits, version)) = change else {
+        for tag in &tags {
+            tag.frames.iter().try_for_each(|frame| tag.check(frame))?;
+        }
         return Ok(Vec::new());
     };
     let mut languages = Languages::new();
@@ -145,8 +148,10 @@ fn chunks(file: &mut File, format: FileType, change: Change<'_>) -> Result<()> {
                 name = id;
             }
             ranges.push(pos..next);
+            let read = read_chunk(file, pos + 8, len, &mut tags);
+            // A damaged tag can still go.
             if change.is_some() {
-                read_chunk(file, pos + 8, len, &mut tags)?;
+                read?;
             }
         }
         pos = next;

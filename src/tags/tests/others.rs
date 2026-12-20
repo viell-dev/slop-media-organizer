@@ -1,23 +1,18 @@
-//! The tags that a file has besides the one that is shown.
+//! What a save does with each kind of metadata and each key.
 
-use super::{
-    Result, append_chunk, contains, edit, fixture, frame, payload, read, seed_frames, tag,
-};
+use super::{fields::FORMATS, *};
 use crate::tags::{
-    Error,
-    Field::{
-        self, Album, Artist, Comment, Composer, Date, Genre, Mood, Title, TitleSort, TrackNumber,
-        TrackTotal,
-    },
-    Fields, Items, Lost, Metadata, Mode, TagKind, Writing,
-    save::Change,
+    self,
+    Field::{self, Bpm, Mood},
+    Found, Kept, KeptValue, NativeKey, Plan,
 };
 use lofty::{
     ape::{ApeItem, ApeTag},
     config::WriteOptions,
+    file::AudioFile,
+    mpeg::MpegFile,
     tag::{ItemValue, TagExt},
 };
-use std::{fs, path::Path};
 
 /// An `ID3v1` tag with odd padding, which an edit of another field has to keep.
 fn legacy(title: &str, artist: &str, comment: &str, track: u8) -> Vec<u8> {
@@ -56,18 +51,24 @@ fn add_ape(path: &Path, items: &[(&str, &str)]) -> Result<()> {
     Ok(tag.save_to_path(path, WriteOptions::new())?)
 }
 
-fn writing(modes: &[(TagKind, Mode)]) -> Writing {
-    let mut writing = Writing::default();
-    for &(kind, mode) in modes {
-        writing.set_mode(kind, mode);
-    }
-    writing
+fn choices(format: Format, choices: &[(Location, Use)]) -> Custom {
+    settings(|rules| {
+        for &(location, usage) in choices {
+            rules.choose(format, location, usage);
+        }
+    })
 }
 
-fn others(data: &Metadata, kind: TagKind) -> Vec<(&str, Vec<&str>)> {
-    data.others
-        .get(&kind)
-        .map_or_else(Vec::new, |items| items.iter().collect())
+fn mp3(path: &Path, choices_for_mp3: &[(Location, Use)]) -> Result<Metadata> {
+    Ok(tags::read(path, &choices(Format::Mp3, choices_for_mp3))?)
+}
+
+fn found(tag: TagKind, name: &str, value: &str) -> Found {
+    Found {
+        tag,
+        name: name.into(),
+        values: texts(&[value]),
+    }
 }
 
 fn texts(values: &[&str]) -> Vec<String> {
@@ -103,29 +104,25 @@ fn others_are_written_after_long_padding() -> Result<()> {
     let start = [start(b"\x03One"), start(b"\x03Old"), vec![0; 3000]].concat();
     let file = [&start, payload("mp3", &fs::read(&path)?)].concat();
     fs::write(&path, file)?;
-    let modes = [(TagKind::Ape, Mode::Update), (TagKind::Id3v1, Mode::Update)];
-    let after = Change::new(&read(&path)?, edit(Title, "New"), writing(&modes)).save(&path)?;
-    assert_eq!(after.others[&TagKind::Ape].get("Title"), ["New"]);
-    assert_eq!(after.others[&TagKind::Id3v1].get("Title"), ["New"]);
+    let after = change(&read(&path)?, &edit(Title, "New"))?.save(&path)?;
+    for at in [Location::Ape, Location::Id3v1] {
+        assert_eq!(items(&after, at).get("Title"), ["New"]);
+    }
     Ok(())
 }
 
 #[test]
-fn others_are_left_alone_unless_asked() -> Result<()> {
+fn read_only_metadata_survives_byte_for_byte() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     three(&path)?;
     let before = fs::read(&path)?;
-    let data = read(&path)?;
-    assert_eq!(
-        data.others.keys().copied().collect::<Vec<_>>(),
-        [TagKind::Ape, TagKind::Id3v1]
-    );
-    let change = Change::new(&data, edit(Title, "New"), Writing::default());
-    let after = change.save(&path)?;
+    let data = mp3(
+        &path,
+        &[(Location::Ape, Use::Read), (Location::Id3v1, Use::Ignore)],
+    )?;
+    let after = change(&data, &edit(Title, "New"))?.save(&path)?;
     assert_eq!(after.fields[&Title], ["New"]);
-    assert_eq!(after.others, data.others);
-    // The audio and everything after it.
-    assert!(fs::read(&path)?.ends_with(payload("mp3", &before)));
+    assert!(fs::read(path)?.ends_with(payload("mp3", &before)));
     Ok(())
 }
 
@@ -136,50 +133,71 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
     three(&path)?;
     let before = fs::read(&path)?;
     let data = read(&path)?;
-    let update = writing(&Writing::OTHERS.map(|kind| (kind, Mode::Update)));
     let edits = Fields::from([
         (Title, texts(&["New"])),
         (TrackTotal, texts(&["13"])),
         (Composer, texts(&["One", "Two"])),
         (TitleSort, texts(&["New, The"])),
     ]);
-    let change = Change::new(&data, edits, update);
-    let after = change.save(&path)?;
+    let pending = change(&data, &edits)?;
+    let after = pending.save(&path)?;
+    // Nothing is added to a tag that is only updated.
+    let kept = [
+        ("Artist", vec!["Artist"]),
+        ("Cover Art (Front)", vec!["(data)"]),
+        ("Extra", vec!["keep"]),
+        ("Title", vec!["New"]),
+        ("Track", vec!["3/13"]),
+    ];
     assert_eq!(
-        others(&after, TagKind::Ape),
-        [
-            ("Artist", vec!["Somebody"]),
-            ("Composer", vec!["One", "Two"]),
-            ("Cover Art (Front)", vec!["(data)"]),
-            ("Extra", vec!["keep"]),
-            ("Title", vec!["New"]),
-            ("Titlesort", vec!["New, The"]),
-            ("Track", vec!["3/13"]),
-        ]
+        items(&after, Location::Ape).iter().collect::<Vec<_>>(),
+        kept
+    );
+    let file = MpegFile::read_from(
+        &mut fs::File::open(&path)?,
+        lofty::config::ParseOptions::new(),
+    )?;
+    for title in [
+        file.id3v2().unwrap().title(),
+        file.ape().unwrap().title(),
+        file.id3v1().unwrap().title(),
+    ] {
+        assert_eq!(title.as_deref(), Some("New"));
+    }
+    assert_eq!(
+        file.ape()
+            .unwrap()
+            .get("Track")
+            .unwrap()
+            .text_values()
+            .unwrap()
+            .collect::<Vec<_>>(),
+        ["3/13"]
     );
     let bytes = fs::read(&path)?;
     assert!(contains(&bytes, b"Cover Art (Front)\0\xff\xd8\xff"));
-    // Only the title of the last tag is new.
+    // The title and the conflicting artist change. The rest keeps its padding.
     let (was, is) = (
         before.last_chunk::<128>().unwrap(),
         bytes.last_chunk::<128>().unwrap(),
     );
     assert_eq!(is[..6], *b"TAGNew");
     assert_eq!(is[6..33], [0; 27]);
-    assert_eq!(is[33..], was[33..]);
+    assert_eq!(&is[33..39], b"Artist");
+    assert_eq!(is[39..63], [0; 24]);
+    assert_eq!(is[63..], was[63..]);
     assert!(contains(&bytes, payload("mp3", &audio)));
 
     // Clearing goes through as well.
-    let after = Change::new(&after, Fields::from([(Title, Vec::new())]), update).save(&path)?;
+    let after = change(&after, &Fields::from([(Title, Vec::new())]))?.save(&path)?;
     assert!(!after.fields.contains_key(&Title));
-    assert!(!after.others[&TagKind::Ape].contains("Title"));
-    assert!(!after.others[&TagKind::Id3v1].contains("Title"));
+    assert!(!items(&after, Location::Ape).contains("Title"));
+    assert!(!items(&after, Location::Id3v1).contains("Title"));
     Ok(())
 }
 
 #[test]
 fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
-    let always = writing(&Writing::OTHERS.map(|kind| (kind, Mode::Always)));
     let frames = [
         frame(*b"TIT2", 0, b"\x03Old"),
         frame(*b"TPE1", 0, b"\x03One\0Two"),
@@ -206,17 +224,23 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
             }
         }
         let data = read(&path)?;
-        // No empty tag for a file that has nothing to put there.
-        let update = writing(&Writing::OTHERS.map(|kind| (kind, Mode::Update)));
-        let after = Change::new(&data, edit(Album, "Album"), update).save(&path)?;
-        assert_eq!(after.others, data.others, "{ext}");
-        let after = Change::new(&after, edit(Title, "New"), always).save(&path)?;
-        assert_eq!(
-            after.others.keys().copied().collect::<Vec<_>>(),
-            added,
-            "{ext}"
+        let custom = |usage| {
+            settings(|rules| {
+                for kind in added {
+                    rules.choose(data.format, kind.location(), usage);
+                }
+            })
+        };
+        let before = tags::read(&path, &custom(Use::Update))?;
+        let after = change(&before, &edit(Album, "Album"))?.save(&path)?;
+        assert!(
+            added
+                .iter()
+                .all(|kind| after.tags.get(kind.location()).is_none())
         );
-        let text = |kind, key: &str| after.others[&kind].get(key).join("|");
+        let data = tags::read(&path, &custom(Use::Write))?;
+        let after = change(&data, &edit(Title, "New"))?.save(&path)?;
+        let text = |kind: TagKind, key: &str| items(&after, kind.location()).get(key).join("|");
         for &kind in added {
             let (title, artist) = match kind {
                 TagKind::Riff => ("INAM", "IART"),
@@ -263,8 +287,11 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
             .keys()
             .map(|&field| (field, Vec::new()))
             .collect();
-        let cleared = Change::new(&after, cleared, always).save(&path)?;
-        assert!(cleared.others.values().all(Items::is_empty), "{ext}");
+        let cleared = change(&after, &cleared)?.save(&path)?;
+        assert!(
+            cleared.tags.iter().all(|(_, items)| items.is_empty()),
+            "{ext}"
+        );
     }
     Ok(())
 }
@@ -289,23 +316,15 @@ fn what_does_not_fit_is_shortened() -> Result<()> {
         (Title, long),
         (Artist, "Don\u{2019}t"),
         (Album, "\u{65e5}\u{672c}"),
-        (Date, "May 2004"),
         (Genre, "Chamber Folk"),
         (TrackNumber, "7"),
         (Composer, long),
     ];
-    let edits = edits.map(|(field, value)| (field, texts(&[value])));
-    // ID3v2 stores no such date, so it cannot come from there.
-    let edits: Fields = edits
-        .into_iter()
-        .filter(|(field, _)| *field != Date)
-        .collect();
-    let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
-    let data = read(&path)?;
-    let change = Change::new(&data, edits, update);
-    let after = change.save(&path)?;
+    let edits = edits.map(|(field, value)| (field, texts(&[value]))).into();
+    let data = mp3(&path, &[(Location::Id3v1, Use::Write)])?;
+    let after = change(&data, &edits)?.save(&path)?;
     assert_eq!(after.fields[&Title], [long]);
-    let stored = &after.others[&TagKind::Id3v1];
+    let stored = items(&after, Location::Id3v1);
     assert_eq!(stored.get("Title"), ["A title that is longer than th"]);
     assert_eq!(stored.get("Track"), ["7"]);
     assert_eq!(stored.get("Comment"), ["A comment that takes 30 char"]);
@@ -318,7 +337,6 @@ fn values_that_differ_are_replaced() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     three(&path)?;
     let data = read(&path)?;
-    let update = writing(&[(TagKind::Ape, Mode::Update), (TagKind::Id3v1, Mode::Always)]);
     let edits = || {
         Fields::from([
             (Artist, texts(&["New"])),
@@ -326,20 +344,20 @@ fn values_that_differ_are_replaced() -> Result<()> {
             (Album, Vec::new()),
         ])
     };
-    let change = Change::new(&data, edits(), update);
+    let pending = change(&data, &edits())?;
     // Another program changes one of them in the meantime.
     let bytes = fs::read(&path)?;
     let mut changed = bytes.clone();
     let end = changed.len();
     changed[end - 128..].copy_from_slice(&legacy("Other", "Somebody", "Comment", 3));
     fs::write(&path, &changed)?;
-    assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
+    assert!(matches!(pending.save(&path), Err(Error::TagsChanged)));
     assert_eq!(fs::read(&path)?, changed);
-    // That does not matter to a save that leaves the tag alone.
-    let ape = writing(&[(TagKind::Ape, Mode::Update)]);
-    let after = Change::new(&data, edits(), ape).save(&path)?;
-    assert_eq!(after.others[&TagKind::Id3v1].get("Title"), ["Other"]);
-    assert_eq!(after.others[&TagKind::Ape].get("Artist"), ["New"]);
+    // After a fresh read the user can leave that tag alone.
+    let data = mp3(&path, &[(Location::Id3v1, Use::Ignore)])?;
+    let after = change(&data, &edits())?.save(&path)?;
+    assert_eq!(items(&after, Location::Id3v1).get("Title"), ["Other"]);
+    assert_eq!(items(&after, Location::Ape).get("Artist"), ["New"]);
     Ok(())
 }
 
@@ -353,19 +371,18 @@ fn a_total_that_only_another_tag_has_stays_with_its_number() -> Result<()> {
         // It has no place without the number.
         (Fields::from([(TrackNumber, Vec::new())]), &[]),
     ] {
-        for mode in [Mode::Update, Mode::Always] {
+        for mode in [Use::Update, Use::Write] {
             let (_dir, path) = fixture("mp3")?;
-            // Keep ID3 as the selected tag even when the last number is cleared.
             seed_frames(
                 &path,
                 4,
                 &[frame(*b"TRCK", 0, b"\x033"), frame(*b"TIT2", 0, b"\x03Old")],
             )?;
             add_ape(&path, &[("Title", "Old"), ("Track", "3/12")])?;
-            let modes = writing(&[(TagKind::Ape, mode)]);
-            let change = Change::new(&read(&path)?, edits.clone(), modes);
-            let after = change.save(&path)?;
-            assert_eq!(after.others[&TagKind::Ape].get("Track"), expected);
+            let data = mp3(&path, &[(Location::Ape, mode)])?;
+            assert_eq!(data.fields[&TrackTotal], ["12"]);
+            let after = change(&data, &edits)?.save(&path)?;
+            assert_eq!(items(&after, Location::Ape).get("Track"), expected);
         }
     }
     Ok(())
@@ -382,16 +399,14 @@ fn a_new_tag_has_the_chosen_version() -> Result<()> {
             if with_legacy {
                 add_legacy(&path, &legacy("Legacy", "Somebody", "Comment", 3))?;
             }
-            let mut data = read(&path)?;
-            assert!(data.untagged);
-            data.set_new_id3v23(v3);
+            let custom =
+                settings(|rules| rules.id3 = if v3 { Id3Version::V3 } else { Id3Version::V4 });
+            let data = tags::read(&path, &custom)?;
+            assert!(data.tags.get(Location::Id3).is_none());
             let kind = if v3 { TagKind::Id3v23 } else { TagKind::Id3v24 };
-            assert_eq!(data.tag, kind);
             if v3 {
-                let partial = Change::new(&data, edit(Date, "2004-06"), Writing::default());
-                let refused = partial.save(&path);
                 assert!(matches!(
-                    refused,
+                    plan(&data, &edit(Date, "2004-06"), None),
                     Err(Error::InvalidValue { field: Date, .. })
                 ));
             }
@@ -405,8 +420,8 @@ fn a_new_tag_has_the_chosen_version() -> Result<()> {
                 (Field::OriginalDate, "1999"),
             ];
             let edits: Fields = edits.map(|(field, value)| (field, texts(&[value]))).into();
-            let after = Change::new(&data, edits.clone(), Writing::default()).save(&path)?;
-            assert_eq!((after.tag, after.untagged), (kind, false));
+            let after = change(&data, &edits)?.save(&path)?;
+            assert_eq!(after.tags.get(Location::Id3).unwrap().0, kind);
             let mut expected = data.fields.clone();
             expected.extend(edits);
             assert_eq!(after.fields, expected);
@@ -414,12 +429,9 @@ fn a_new_tag_has_the_chosen_version() -> Result<()> {
             let bytes = fs::read(&path)?;
             assert_eq!(bytes[..4], *(if v3 { b"ID3\x03" } else { b"ID3\x04" }));
             assert!(contains(&bytes, &audio));
-            // A file with a tag keeps its version.
-            let mut again = read(&path)?;
-            again.set_new_id3v23(!v3);
-            assert_eq!(again.tag, kind);
-            let again = Change::new(&again, edit(Title, "Again"), Writing::default());
-            assert_eq!(again.save(&path)?.tag, kind);
+            let again = tags::read(&path, &same_version())?;
+            let saved = change(&again, &edit(Title, "Again"))?.save(&path)?;
+            assert_eq!(saved.tags.get(Location::Id3).unwrap().0, kind);
             assert_eq!(fs::read(&path)?[..4], bytes[..4]);
             if v3 {
                 assert!(contains(&bytes, b"TYER") && contains(&bytes, b"TDAT"));
@@ -429,76 +441,56 @@ fn a_new_tag_has_the_chosen_version() -> Result<()> {
     Ok(())
 }
 
-/// What a save with these modes removes, by tag: each field or key with what it has.
-fn lost(data: &Metadata, edits: &Fields, writing: Writing) -> Vec<(TagKind, String, String)> {
-    let lost = writing.loses(data, edits).into_iter();
-    let lost = lost.map(|Lost { tag, name, values }| (tag, name, values.concat()));
-    lost.collect()
-}
-
-fn gone(tag: TagKind, name: &str, value: &str) -> (TagKind, String, String) {
-    (tag, name.to_owned(), value.to_owned())
-}
-
-const REMOVE: Mode = Mode::Remove;
-
 #[test]
 fn other_tags_are_removed() -> Result<()> {
-    let every = writing(&Writing::OTHERS.map(|kind| (kind, REMOVE)));
+    let both = [(Location::Ape, Use::Remove), (Location::Id3v1, Use::Remove)];
     let (_dir, path) = fixture("mp3")?;
     let audio = payload("mp3", &fs::read(&path)?).to_vec();
     three(&path)?;
-    let data = read(&path)?;
-    // One of them goes, and the other one stays as it is.
+    let data = mp3(&path, &both)?;
     for (kind, other) in [
-        (TagKind::Ape, TagKind::Id3v1),
-        (TagKind::Id3v1, TagKind::Ape),
+        (Location::Ape, Location::Id3v1),
+        (Location::Id3v1, Location::Ape),
     ] {
         let (_dir, path) = fixture("mp3")?;
         three(&path)?;
-        let change = Change::new(
-            &read(&path)?,
-            edit(Title, "New"),
-            writing(&[(kind, REMOVE)]),
-        );
-        let after = change.save(&path)?;
+        let before = mp3(&path, &[(kind, Use::Remove), (other, Use::Read)])?;
+        let after = change(&before, &edit(Title, "New"))?.save(&path)?;
         assert_eq!(after.fields[&Title], ["New"]);
-        assert_eq!(after.others.len(), 1, "{kind:?}");
-        assert_eq!(after.others[&other], data.others[&other]);
+        assert!(after.tags.get(kind).is_none());
+        assert_eq!(items(&after, other), items(&data, other));
     }
     // Another artist than the shown one is no loss.
     let expected = [
-        gone(TagKind::Ape, "Cover Art (Front)", "(data)"),
-        gone(TagKind::Ape, "Extra", "keep"),
-        gone(TagKind::Id3v1, "Album", "Old album"),
-        gone(TagKind::Id3v1, "Comment", "Comment"),
-        gone(TagKind::Id3v1, "Genre", "Rock"),
-        gone(TagKind::Id3v1, "Date", "1999"),
+        found(TagKind::Ape, "Cover Art (Front)", "(data)"),
+        found(TagKind::Ape, "Extra", "keep"),
+        found(TagKind::Id3v1, "Album", "Old album"),
+        found(TagKind::Id3v1, "Comment", "Comment"),
+        found(TagKind::Id3v1, "Genre", "Rock"),
+        found(TagKind::Id3v1, "Date", "1999"),
     ];
-    assert_eq!(lost(&data, &edit(Title, "New"), every), expected);
+    assert_eq!(plan(&data, &edit(Title, "New"), None)?.lost, expected);
     // Neither is a value that the edit replaces or clears.
     let edits = Fields::from([
         (Title, Vec::new()),
         (Album, texts(&["New"])),
         (Genre, texts(&["Pop"])),
     ]);
-    let names = |kind| {
-        let lost = lost(&data, &edits, writing(&[(kind, REMOVE)]));
-        lost.into_iter()
-            .map(|(_, name, _)| name)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(names(TagKind::Ape), ["Cover Art (Front)", "Extra"]);
-    assert_eq!(names(TagKind::Id3v1), ["Comment", "Date"]);
-    let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
-    assert!(after.others.is_empty());
+    let losses = plan(&data, &edits, None)?.lost;
+    let names = losses
+        .iter()
+        .map(|found| found.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["Cover Art (Front)", "Extra", "Comment", "Date"]);
+    let after = change(&data, &edit(Title, "New"))?.save(&path)?;
+    assert_eq!(after.tags.iter().len(), 1);
     assert_eq!(after.fields[&TrackTotal], ["12"]);
     // Nothing is left behind the audio, and a second time there is nothing to do.
     assert!(fs::read(&path)?.ends_with(&audio));
     let newer = edit(Title, "Newer");
-    assert_eq!(lost(&after, &newer, every), []);
-    let after = Change::new(&after, newer, every).save(&path)?;
-    assert!(after.others.is_empty());
+    assert_eq!(plan(&after, &newer, None)?.lost, []);
+    let after = change(&after, &newer)?.save(&path)?;
+    assert_eq!(after.tags.iter().len(), 1);
     assert!(fs::read(&path)?.ends_with(&audio));
 
     for (ext, kind, chunks) in [
@@ -522,17 +514,20 @@ fn other_tags_are_removed() -> Result<()> {
         for (id, content) in chunks {
             append_chunk(&path, id, &content)?;
         }
-        let data = read(&path)?;
-        assert!(data.others.contains_key(&kind), "{ext}");
+        let data = tags::read(
+            &path,
+            &choices(read(&path)?.format, &[(kind.location(), Use::Remove)]),
+        )?;
+        assert!(data.tags.get(kind.location()).is_some(), "{ext}");
         let edits = edit(Artist, "New");
         let (name, value) = if ext == "wav" {
             ("ISBJ", "Ada")
         } else {
             ("Comment", "Note")
         };
-        assert_eq!(lost(&data, &edits, every), [gone(kind, name, value)]);
-        let after = Change::new(&data, edits, every).save(&path)?;
-        assert!(after.others.is_empty(), "{ext}");
+        assert_eq!(plan(&data, &edits, None)?.lost, [found(kind, name, value)]);
+        let after = change(&data, &edits)?.save(&path)?;
+        assert_eq!(after.tags.iter().len(), 1, "{ext}");
         assert_eq!(after.fields[&Title], ["Old"], "{ext}");
         assert_eq!(after.fields[&Artist], ["New"], "{ext}");
         let file = fs::read(&path)?;
@@ -543,76 +538,7 @@ fn other_tags_are_removed() -> Result<()> {
 }
 
 #[test]
-fn the_tag_in_view_is_never_removed() -> Result<()> {
-    let every = writing(&Writing::OTHERS.map(|kind| (kind, REMOVE)));
-    for (ext, kind) in [
-        ("mp3", TagKind::Ape),
-        ("wv", TagKind::Ape),
-        ("wav", TagKind::Riff),
-        ("aiff", TagKind::Aiff),
-        ("flac", TagKind::Vorbis),
-        ("m4a", TagKind::Mp4),
-    ] {
-        let (_dir, path) = fixture(ext)?;
-        if ext == "mp3" {
-            let audio = payload("mp3", &fs::read(&path)?).to_vec();
-            fs::write(&path, audio)?;
-            add_ape(&path, &[("Title", "Old")])?;
-            add_legacy(&path, &legacy("Old", "", "", 0))?;
-        } else {
-            super::write(&path, &edit(Title, "Old"))?;
-        }
-        let data = read(&path)?;
-        assert_eq!(data.tag, kind, "{ext}");
-        let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
-        assert_eq!((after.tag, after.untagged), (kind, false), "{ext}");
-        assert_eq!(after.fields[&Title], ["New"], "{ext}");
-        assert!(after.others.is_empty(), "{ext}");
-    }
-    // A file with only an `ID3v1` tag gets a new tag with all of its values.
-    let (_dir, path) = fixture("mp3")?;
-    let audio = payload("mp3", &fs::read(&path)?).to_vec();
-    fs::write(&path, &audio)?;
-    add_legacy(&path, &legacy("Old", "Somebody", "Comment", 3))?;
-    let data = read(&path)?;
-    assert!(data.untagged);
-    assert_eq!(lost(&data, &edit(Title, "New"), every), []);
-    let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
-    assert!(after.others.is_empty() && after.tag == TagKind::Id3v24);
-    let fields = [Title, Artist, Album, Date, Comment, TrackNumber, Genre];
-    let text = |field| after.fields[&field].concat();
-    assert_eq!(
-        fields.map(text),
-        [
-            "New",
-            "Somebody",
-            "Old album",
-            "1999",
-            "Comment",
-            "3",
-            "Rock"
-        ]
-    );
-    assert!(fs::read(&path)?.ends_with(&audio));
-
-    // Only what `ID3v2` can hold goes there.
-    let mut short = legacy("Old", "", "", 0);
-    short[93..97].copy_from_slice(b"99  ");
-    fs::write(&path, [&audio[..], &short].concat())?;
-    let data = read(&path)?;
-    assert!(data.fields[&Title] == ["Old"] && !data.fields.contains_key(&Date));
-    assert_eq!(
-        lost(&data, &edit(Title, "New"), every),
-        [gone(TagKind::Id3v1, "Date", "99")]
-    );
-    let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
-    assert!(after.others.is_empty());
-    Ok(())
-}
-
-/// The same value in another form is no loss.
-#[test]
-fn only_what_the_shown_tag_lacks_is_lost() -> Result<()> {
+fn only_values_without_another_copy_are_lost() -> Result<()> {
     let long = "A title that is longer than thirty characters";
     let gain = "-6.54 dB";
     let (_dir, path) = fixture("mp3")?;
@@ -650,8 +576,10 @@ fn only_what_the_shown_tag_lacks_is_lost() -> Result<()> {
         tag[127] = 255;
         tag
     })?;
-    let both = writing(&[(TagKind::Ape, REMOVE), (TagKind::Id3v1, REMOVE)]);
-    let data = read(&path)?;
+    let data = mp3(
+        &path,
+        &[(Location::Ape, Use::Remove), (Location::Id3v1, Use::Remove)],
+    )?;
     let edits = Fields::from([
         (Title, texts(&["New"])),
         (Artist, Vec::new()),
@@ -659,19 +587,19 @@ fn only_what_the_shown_tag_lacks_is_lost() -> Result<()> {
         (Album, texts(&["Other album"])),
         (TrackNumber, texts(&["4"])),
     ]);
-    let cover = gone(TagKind::Ape, "Cover Art (Front)", "(data)");
-    assert_eq!(lost(&data, &edits, both), [cover]);
-    let change = Change::new(&data, edits, both);
+    let cover = found(TagKind::Ape, "Cover Art (Front)", "(data)");
+    assert_eq!(plan(&data, &edits, None)?.lost, [cover]);
+    let pending = change(&data, &edits)?;
     // A change of the tag that is to be removed makes the list outdated.
     let bytes = fs::read(&path)?;
     let mut changed = bytes.clone();
     let at = changed.windows(8).position(|key| key == b"Rating\x004");
     changed[at.unwrap() + 7] = b'3';
     fs::write(&path, &changed)?;
-    assert!(matches!(change.save(&path), Err(Error::TagsChanged)));
+    assert!(matches!(pending.save(&path), Err(Error::TagsChanged)));
     assert!(fs::read(&path)? == changed);
     fs::write(&path, &bytes)?;
-    assert!(change.save(&path)?.others.is_empty());
+    assert_eq!(pending.save(&path)?.tags.iter().len(), 1);
     Ok(())
 }
 
@@ -691,37 +619,41 @@ fn old_tags_in_a_row_are_one() -> Result<()> {
     let tagged = [&start[..], &tags.concat()].concat();
     fs::write(&path, &tagged)?;
     let data = read(&path)?;
-    let kinds: Vec<_> = data.others.keys().copied().collect();
-    assert_eq!(kinds, [TagKind::Ape, TagKind::Id3v1]);
-    let legacy = &data.others[&TagKind::Id3v1];
+    assert_eq!(data.tags.iter().len(), 3);
+    let legacy = items(&data, Location::Id3v1);
     assert_eq!(legacy.get("Title"), ["Old"]);
     assert_eq!(legacy.get("Comment"), ["Hidden"]);
     assert_eq!(legacy.get("Track"), ["7"]);
 
-    let remove = writing(&[(TagKind::Id3v1, REMOVE)]);
-    assert!(lost(&data, &edit(Title, "New"), remove).contains(&gone(
-        TagKind::Id3v1,
-        "Comment",
-        "Hidden"
-    )));
-    let after = Change::new(&data, edit(Title, "New"), remove).save(&path)?;
-    assert_eq!(after.others.keys().collect::<Vec<_>>(), [&TagKind::Ape]);
+    let data = mp3(&path, &[(Location::Id3v1, Use::Remove)])?;
+    let planned = plan(&data, &edit(Title, "New"), None)?;
+    assert!(
+        planned
+            .lost
+            .contains(&found(TagKind::Id3v1, "Comment", "Hidden"))
+    );
+    let after = Change::new(&data, planned).save(&path)?;
+    assert!(after.tags.get(Location::Id3v1).is_none());
     assert!(fs::read(&path)?.ends_with(&start[start.len() - 32..]));
 
     // What is cleared does not come back from an earlier one.
     fs::write(&path, &tagged)?;
-    let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
     let clear = Fields::from([(Comment, Vec::new())]);
-    let after = Change::new(&read(&path)?, clear, update).save(&path)?;
-    let legacy = &after.others[&TagKind::Id3v1];
+    let after = change(&read(&path)?, &clear)?.save(&path)?;
+    let legacy = items(&after, Location::Id3v1);
     assert!(!legacy.contains("Comment"));
     assert_eq!(legacy.get("Track"), ["7"]);
-    let both = writing(&[(TagKind::Ape, REMOVE), (TagKind::Id3v1, REMOVE)]);
-    assert!(
-        Change::new(&after, edit(Title, "New"), both)
+    let data = mp3(
+        &path,
+        &[(Location::Ape, Use::Remove), (Location::Id3v1, Use::Remove)],
+    )?;
+    assert_eq!(
+        change(&data, &edit(Title, "New"))?
             .save(&path)?
-            .others
-            .is_empty()
+            .tags
+            .iter()
+            .len(),
+        1
     );
     assert!(fs::read(&path)?.ends_with(&audio));
     Ok(())
@@ -730,66 +662,46 @@ fn old_tags_in_a_row_are_one() -> Result<()> {
 /// A Lyrics3 tag is only found with the `ID3v1` tag behind it.
 #[test]
 fn lyrics_go_with_the_old_tag() -> Result<()> {
-    let remove = writing(&[(TagKind::Id3v1, REMOVE)]);
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
     add_ape(&path, &[("Title", "Old")])?;
     let start = fs::read(&path)?;
     let tag = legacy("Old", "Artist", "", 0);
-    let shared = [
-        ("Artist", "Artist"),
-        ("Album", "Old album"),
-        ("Date", "1999"),
-        ("Genre", "Rock"),
-    ];
     for (lyrics, own) in [
-        (
-            "LYRICSBEGINLine\r\nLYRICSEND",
-            vec![("Lyrics3 lyrics", "Line\r\n")],
-        ),
+        ("LYRICSBEGINLine\r\nLYRICSEND", vec![("LYR", "Line\r\n")]),
         ("LYRICSBEGININD0000200ETT00003Old000032LYRICS200", vec![]),
         (
             "LYRICSBEGINLYR00004LineINF00004RockAUT00003KimIMG00005a.jpg000059LYRICS200",
-            vec![
-                ("Lyrics3 lyrics", "Line"),
-                ("Lyrics3 author", "Kim"),
-                ("Lyrics3 information", "Rock"),
-                ("Lyrics3 images", "a.jpg"),
-            ],
+            vec![("IMG", "a.jpg"), ("INF", "Rock"), ("LYR", "Line")],
         ),
     ] {
         fs::write(&path, [&start[..], lyrics.as_bytes(), &tag].concat())?;
-        let data = read(&path)?;
-        let mut expected = shared.to_vec();
-        expected.extend(own);
-        let mut lost = lost(&data, &edit(Title, "New"), remove);
-        lost.sort_by_key(|lost| expected.iter().position(|(name, _)| *name == lost.1));
-        let expected = expected
+        let data = mp3(&path, &[(Location::Id3v1, Use::Remove)])?;
+        let mut expected: Vec<_> = own
             .into_iter()
-            .map(|(name, value)| gone(TagKind::Id3v1, name, value));
-        assert_eq!(lost, expected.collect::<Vec<_>>(), "{lyrics}");
-        // It stays with the tag.
-        let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
-        Change::new(&data, edit(Title, "Newer"), update).save(&path)?;
-        assert!(contains(&fs::read(&path)?, lyrics.as_bytes()));
-        let after = Change::new(&read(&path)?, edit(Title, "New"), remove).save(&path)?;
-        assert_eq!(after.others.keys().collect::<Vec<_>>(), [&TagKind::Ape]);
-        assert!(
-            fs::read(&path)?.ends_with(&start[start.len() - 32..]),
-            "{lyrics}"
+            .map(|(key, value)| found(TagKind::Lyrics3, key, value))
+            .collect();
+        expected.extend(
+            [
+                ("Album", "Old album"),
+                ("Artist", "Artist"),
+                ("Genre", "Rock"),
+                ("Date", "1999"),
+            ]
+            .map(|(key, value)| found(TagKind::Id3v1, key, value)),
         );
+        let planned = plan(&data, &edit(Title, "New"), None)?;
+        assert_eq!(planned.lost, expected, "{lyrics}");
+        let after = Change::new(&data, planned).save(&path)?;
+        assert!(after.tags.get(Location::Lyrics3).is_none());
+        assert!(after.tags.get(Location::Id3v1).is_none());
+        assert!(!contains(&fs::read(&path)?, b"LYRICSBEGIN"));
+        assert!(after.tags.get(Location::Ape).is_some());
+        fs::write(&path, [&start[..], lyrics.as_bytes(), &tag].concat())?;
+        change(&read(&path)?, &edit(Title, "Newer"))?.save(&path)?;
+        assert!(contains(&fs::read(&path)?, lyrics.as_bytes()));
     }
-
-    // With a wrong size, it is not certain where it starts.
-    let lyrics = b"LYRICSBEGININD0000200000099LYRICS200";
-    fs::write(&path, [&start[..], lyrics, &tag].concat())?;
-    let remove = [(TagKind::Id3v1, REMOVE)];
-    refuses(
-        &path,
-        &edit(Title, "New"),
-        &remove,
-        "the start of the Lyrics3 text",
-    )
+    Ok(())
 }
 
 #[test]
@@ -801,37 +713,40 @@ fn text_in_an_ape_tag_is_not_taken_for_an_old_tag() -> Result<()> {
     add_ape(&path, &[("Comment", &format!("TAG{}", "x".repeat(64)))])?;
     let file = fs::read(&path)?;
     assert!(file[file.len() - 128..].starts_with(b"TAG"));
-    let data = read(&path)?;
+    let data = mp3(&path, &[(Location::Id3v1, Use::Remove)])?;
+    assert!(data.tags.get(Location::Id3v1).is_none());
+    let after = change(&data, &edit(Title, "New"))?.save(&path)?;
     assert_eq!(
-        data.others.keys().collect::<Vec<_>>(),
-        [&TagKind::Ape],
-        "the end of the file"
+        items(&after, Location::Ape).get("Comment"),
+        items(&data, Location::Ape).get("Comment")
     );
-    let remove = writing(&[(TagKind::Id3v1, REMOVE)]);
-    let after = Change::new(&data, edit(Title, "New"), remove).save(&path)?;
-    assert_eq!(after.others, data.others);
-    let remove = writing(&[(TagKind::Ape, REMOVE)]);
-    let after = Change::new(&after, edit(Title, "Newer"), remove).save(&path)?;
-    assert!(after.others.is_empty() && fs::read(&path)?.ends_with(&audio));
+    let data = mp3(&path, &[(Location::Ape, Use::Remove)])?;
+    let after = change(&data, &edit(Title, "Newer"))?.save(&path)?;
+    assert!(after.tags.get(Location::Ape).is_none() && fs::read(&path)?.ends_with(&audio));
     Ok(())
 }
 
-/// Check that a save with these modes refuses, with the file as it was, and works without them.
-fn refuses(path: &Path, edits: &Fields, modes: &[(TagKind, Mode)], reason: &str) -> Result<()> {
+fn refuses(path: &Path, edits: &Fields, at: Location, usage: Use, reason: &str) -> Result<()> {
     let before = fs::read(path)?;
-    let data = read(path)?;
-    let change = Change::new(&data, edits.clone(), writing(modes));
-    let error = change.save(path).expect_err(reason).to_string();
+    let format = read(path)?.format;
+    let using = |usage| tags::read(path, &choices(format, &[(at, usage)]));
+    let pending = change(&using(usage)?, edits)?;
+    let error = pending
+        .save(path)
+        .err()
+        .unwrap_or_else(|| panic!("{at:?} {usage:?} {reason}"))
+        .to_string();
     assert!(error.contains(reason), "{error}");
     assert!(fs::read(path)? == before, "{reason}");
-    let after = Change::new(&data, edits.clone(), Writing::default()).save(path)?;
-    assert_eq!(after.others, data.others);
+    let data = using(Use::Ignore)?;
+    let after = change(&data, edits)?.save(path)?;
+    assert_eq!(after.tags.get(at), data.tags.get(at));
+    fs::write(path, before)?;
     Ok(())
 }
 
 #[test]
 fn a_tag_that_is_not_read_in_full_is_not_written() -> Result<()> {
-    const ALWAYS: [(TagKind, Mode); 1] = [(TagKind::Ape, Mode::Always)];
     let title = || edit(Title, "New");
     let damaged = "the tag is damaged";
     for (case, reason) in [
@@ -841,7 +756,7 @@ fn a_tag_that_is_not_read_in_full_is_not_written() -> Result<()> {
         ("missing item", "an invalid item size"),
         ("same key", "several items with the same key"),
         ("at the start", "the tag is at the start of the file"),
-        ("read-only", "Read-only APE metadata"),
+        ("read-only", "The APEv2 tag marks something as read-only"),
     ] {
         let (_dir, path) = fixture("mp3")?;
         seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
@@ -870,14 +785,12 @@ fn a_tag_that_is_not_read_in_full_is_not_written() -> Result<()> {
         let id3 = &file[..file.len() - audio.len()];
         fs::write(&path, [id3, &before_audio, &audio, &ape].concat())?;
         // Nothing is read of a tag that ends too early. Another one must not go behind it.
-        let found = read(&path)?.others.contains_key(&TagKind::Ape);
+        let found = read(&path)?.tags.get(Location::Ape).is_some();
         assert_eq!(found, case != "missing item", "{case}");
-        refuses(&path, &title(), &ALWAYS, reason)?;
-        let reason = match case {
-            "read-only" => "The APE tag cannot be removed: it is marked as read-only",
-            _ => reason,
-        };
-        refuses(&path, &title(), &[(TagKind::Ape, REMOVE)], reason)?;
+        refuses(&path, &title(), Location::Ape, Use::Write, reason)?;
+        if found {
+            refuses(&path, &title(), Location::Ape, Use::Remove, reason)?;
+        }
         assert!(contains(&fs::read(&path)?, &audio));
     }
 
@@ -889,7 +802,7 @@ fn a_tag_that_is_not_read_in_full_is_not_written() -> Result<()> {
     let count = file.len() - 16;
     file[count] -= 1;
     fs::write(&path, &file)?;
-    let change = Change::new(&read(&path)?, title(), Writing::default());
+    let change = change(&read(&path)?, &title())?;
     assert!(
         change
             .save(&path)
@@ -937,12 +850,14 @@ fn text_chunks_that_are_not_read_in_full_are_not_written() -> Result<()> {
         for (id, content) in chunks {
             append_chunk(&path, id, &content)?;
         }
-        for mode in [Mode::Always, REMOVE] {
-            refuses(&path, &edit(Title, "New"), &[(kind, mode)], reason)?;
+        for mode in [Use::Write, Use::Remove] {
+            refuses(&path, &edit(Title, "New"), kind.location(), mode, reason)?;
         }
-        // An edit that has no place in the tag leaves it as it is.
-        let update = writing(&[(kind, Mode::Always)]);
-        Change::new(&read(&path)?, edit(Mood, "Calm"), update).save(&path)?;
+        let data = tags::read(
+            &path,
+            &choices(read(&path)?.format, &[(kind.location(), Use::Read)]),
+        )?;
+        change(&data, &edit(Mood, "Calm"))?.save(&path)?;
         let file = fs::read(&path)?;
         assert!(
             contains(&file, b"One ") && contains(&file, b"Two "),
@@ -956,9 +871,9 @@ fn text_chunks_that_are_not_read_in_full_are_not_written() -> Result<()> {
 fn a_comment_only_changes_for_a_new_track_number() -> Result<()> {
     let long = "Don\u{92}t cut this comment, never!";
     for (stored, edits, expected, comment) in [
-        (0, edit(Title, "New"), None, long),
+        (0, edit(Title, "New"), Some("3"), &long[..29]),
         (3, edit(Title, "New"), Some("3"), &long[..29]),
-        (0, edit(TrackTotal, "13"), None, long),
+        (0, edit(TrackTotal, "13"), Some("3"), &long[..29]),
         (0, edit(TrackNumber, "300"), None, long),
         (3, edit(TrackNumber, "4"), Some("4"), &long[..29]),
         (3, edit(TrackNumber, "300"), None, &long[..29]),
@@ -975,10 +890,9 @@ fn a_comment_only_changes_for_a_new_track_number() -> Result<()> {
         }
         add_legacy(&path, &tag)?;
         let before = fs::read(&path)?;
-        let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
-        let change = Change::new(&read(&path)?, edits, update);
-        let after = change.save(&path)?;
-        let stored_now = &after.others[&TagKind::Id3v1];
+        let data = mp3(&path, &[(Location::Id3v1, Use::Write)])?;
+        let after = change(&data, &edits)?.save(&path)?;
+        let stored_now = &items(&after, Location::Id3v1);
         let text = |key| stored_now.get(key).first().copied();
         assert_eq!(text("Track"), expected);
         assert_eq!(text("Comment"), Some(comment));
@@ -993,23 +907,612 @@ fn a_comment_only_changes_for_a_new_track_number() -> Result<()> {
 #[test]
 fn a_tag_that_would_hold_nothing_is_not_added() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
-    let always = writing(&[(TagKind::Id3v1, Mode::Always)]);
+    let always = choices(Format::Mp3, &[(Location::Id3v1, Use::Write)]);
     let name = "\u{65e5}\u{672c}";
-    let change = Change::new(&read(&path)?, edit(Title, name), always);
-    let after = change.save(&path)?;
+    let pending = change(&tags::read(&path, &always)?, &edit(Title, name))?;
+    let after = pending.save(&path)?;
     assert_eq!(after.fields[&Title], [name]);
-    assert!(after.others.is_empty());
+    assert_eq!(after.tags.iter().len(), 1);
     // A tag without a title stays as it is.
     add_legacy(&path, &legacy("", "Artist", "", 0))?;
-    let data = read(&path)?;
-    let change = Change::new(&data, edit(Title, &format!("{name}!")), always);
-    let after = change.save(&path)?;
-    assert_eq!(after.others, data.others);
+    let data = tags::read(&path, &always)?;
+    let pending = change(&data, &edit(Title, &format!("{name}!")))?;
+    let after = pending.save(&path)?;
+    assert_eq!(
+        after.tags.get(Location::Id3v1),
+        data.tags.get(Location::Id3v1)
+    );
     let legacy_free = fs::read(&path)?;
     fs::write(&path, &legacy_free[..legacy_free.len() - 128])?;
-    let after = read(&path)?;
-    // Nothing is added without a value either.
-    let change = Change::new(&after, Fields::from([(Title, Vec::new())]), always);
-    assert!(change.save(&path)?.others.is_empty());
+    let after = tags::read(&path, &always)?;
+    let clear = after
+        .fields
+        .keys()
+        .map(|&field| (field, Vec::new()))
+        .collect();
+    let saved = change(&after, &clear)?.save(&path)?;
+    assert!(saved.tags.get(Location::Id3v1).is_none());
+    Ok(())
+}
+
+/// Save through the verified copy, then check what a fresh read of the original path finds.
+/// The plan has no replacement tags when it leaves the file alone.
+fn verify(path: &Path, data: &Metadata, planned: Plan) -> Result<Metadata> {
+    let expected = planned.tags().unwrap_or(&data.tags).clone();
+    if planned.writes() {
+        Change::new(data, planned).save(path)?;
+    }
+    let after = tags::read(path, &data.custom)?;
+    assert!(
+        expected.same(&after.tags),
+        "{expected:?} vs {:?}",
+        after.tags
+    );
+    Ok(after)
+}
+
+#[test]
+fn the_six_uses_apply_to_each_format_and_to_each_key() -> Result<()> {
+    use Use::{Ignore, Read, Remove, Take, Update, Write};
+    for ext in FORMATS.into_iter().chain(["ape"]) {
+        let (_dir, path) = fixture(ext)?;
+        let format = read(&path)?.format;
+        let original = fs::read(&path)?;
+        for &(at, _) in format.metadata() {
+            if !format.writes(at) {
+                continue;
+            }
+            let key = tags::keys::own_key(Title, at).unwrap();
+            let only = |usage| {
+                settings(|rules| {
+                    for &(other, _) in format.metadata() {
+                        rules.choose(format, other, if other == at { usage } else { Ignore });
+                    }
+                })
+            };
+            for (usage, reads, stored) in [
+                (Write, true, "New"),
+                (Update, true, "New"),
+                (Read, true, "Old"),
+                (Take, true, ""),
+                (Remove, false, ""),
+                (Ignore, false, "Old"),
+            ] {
+                for by_key in [false, true] {
+                    let mut custom = only(if by_key { Write } else { usage });
+                    if by_key {
+                        custom.choose(Title, Some(vec![NativeKey::new(at, key).with(usage)]));
+                    }
+                    fs::write(&path, &original)?;
+                    let bare = tags::read(&path, &custom)?;
+                    let case = format!("{ext} {at:?} {usage:?} by key {by_key}");
+                    let absent = plan(&bare, &edit(Title, "New"), Some(&Kept::default()))?;
+                    let add = usage == Write;
+                    assert_eq!(absent.library.contains_key(&Title), !add, "{case}");
+                    let saved = verify(&path, &bare, absent)?;
+                    let added = saved
+                        .tags
+                        .get(at)
+                        .is_some_and(|(_, items)| items.get(key) == ["New"]);
+                    assert_eq!(added, add, "{case} missing");
+                    fs::write(&path, &original)?;
+                    tags::write(&path, &edit(Title, "Old"), &only(Write))?;
+                    let data = tags::read(&path, &custom)?;
+                    assert_eq!(data.fields.contains_key(&Title), reads, "{case}");
+                    assert_eq!(items(&data, at).get(key), ["Old"], "{case}");
+                    let planned = plan(&data, &edit(Title, "New"), Some(&Kept::default()))?;
+                    assert_eq!(
+                        planned.library.contains_key(&Title),
+                        matches!(usage, Read | Take | Remove | Ignore),
+                        "{case}"
+                    );
+                    let after =
+                        verify(&path, &data, planned).unwrap_or_else(|e| panic!("{case}: {e}"));
+                    let actual = after
+                        .tags
+                        .get(at)
+                        .map_or_else(String::new, |(_, items)| items.get(key).concat());
+                    assert_eq!(actual, stored, "{case}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn read_and_remove_moves_a_value_or_leaves_it_in_place() -> Result<()> {
+    for by_key in [false, true] {
+        for destination in [Use::Write, Use::Ignore] {
+            let (_dir, path) = fixture("mp3")?;
+            bare_mp3(&path)?;
+            let mut trailer = legacy("Only", "", "", 0);
+            trailer[33..127].fill(0);
+            trailer[127] = 255;
+            add_legacy(&path, &trailer)?;
+            let source = if by_key { Use::Update } else { Use::Take };
+            let mut custom = choices(
+                Format::Mp3,
+                &[(Location::Id3, destination), (Location::Id3v1, source)],
+            );
+            if by_key {
+                custom.choose(
+                    Title,
+                    Some(vec![
+                        NativeKey::new(Location::Id3, "TIT2"),
+                        NativeKey::new(Location::Id3v1, "Title").with(Use::Take),
+                    ]),
+                );
+            }
+            let data = tags::read(&path, &custom)?;
+            assert_eq!(data.fields, edit(Title, "Only"));
+            let outside = plan(&data, &Fields::new(), None)?;
+            let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
+            assert!(inside.stays.is_empty() && inside.lost.is_empty() && outside.lost.is_empty());
+            if destination == Use::Write {
+                assert!(outside.stays.is_empty() && inside.library.is_empty());
+                assert_eq!(inside, outside);
+            } else {
+                assert_eq!(outside.stays, [found(TagKind::Id3v1, "Title", "Only")]);
+                assert!(!outside.writes());
+                assert_eq!(
+                    inside.library[&Title],
+                    Some(KeptValue {
+                        values: texts(&["Only"]),
+                        in_file: Vec::new()
+                    })
+                );
+            }
+            let saved = verify(&path, &data, inside)?;
+            assert!(
+                saved
+                    .tags
+                    .get(Location::Id3v1)
+                    .is_none_or(|(_, items)| items.is_empty())
+            );
+            if destination == Use::Write {
+                assert_eq!(items(&saved, Location::Id3).get("TIT2"), ["Only"]);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn foreign_id3_in_flac() -> Result<()> {
+    foreign_id3("flac")
+}
+
+#[test]
+fn foreign_id3_in_wavpack() -> Result<()> {
+    foreign_id3("wv")
+}
+
+fn foreign_id3(ext: &str) -> Result<()> {
+    for (usage, reads, removes) in [
+        (Use::Read, true, false),
+        (Use::Take, true, true),
+        (Use::Remove, false, true),
+        (Use::Ignore, false, false),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let prefix = tag(4, 0, &frame(*b"TIT2", 0, b"\x03Foreign"));
+        fs::write(&path, [prefix.clone(), fs::read(&path)?].concat())?;
+        let custom = settings(|rules| rules.choose_foreign(usage));
+        let data = tags::read(&path, &custom).unwrap_or_else(|e| panic!("{ext} {usage:?} {e}"));
+        assert_eq!(
+            items(&data, Location::Id3).get("TIT2"),
+            ["Foreign"],
+            "{ext}"
+        );
+        assert_eq!(data.fields.contains_key(&Title), reads);
+        let planned = plan(&data, &Fields::new(), None)?;
+        let lost = if usage == Use::Remove {
+            vec![found(TagKind::Id3v24, "Title", "Foreign")]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(planned.lost, lost);
+        let after = verify(&path, &data, planned)?;
+        assert_eq!(fs::read(path)?.starts_with(&prefix), !removes);
+        let at = if ext == "wv" {
+            Location::Ape
+        } else {
+            Location::Vorbis
+        };
+        assert_eq!(
+            after
+                .tags
+                .get(at)
+                .map_or_else(Vec::new, |(_, items)| items.get_ignoring_case("Title")),
+            if reads { vec!["Foreign"] } else { vec![] }
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_library_keeps_the_whole_value_when_only_part_fits() -> Result<()> {
+    for (ext, field, value, part) in [
+        (
+            "mp3",
+            Title,
+            "123456789012345678901234567890!",
+            "123456789012345678901234567890",
+        ),
+        ("mp3", Date, "2004-06-05", "2004"),
+        ("m4a", Bpm, "120.6", "121"),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let data = tags::read(
+            &path,
+            &choices(
+                Format::Mp3,
+                &[(Location::Id3, Use::Ignore), (Location::Id3v1, Use::Write)],
+            ),
+        )?;
+        let edits = edit(field, value);
+        let outside = plan(&data, &edits, None);
+        assert!(matches!(outside, Err(Error::InvalidValue { field: f, .. }) if f == field));
+        let planned = plan(&data, &edits, Some(&Kept::default()))?;
+        assert_eq!(
+            planned.library[&field],
+            Some(KeptValue {
+                values: texts(&[value]),
+                in_file: texts(&[part])
+            })
+        );
+        let after = verify(&path, &data, planned)?;
+        assert_eq!(after.fields[&field], [part]);
+    }
+    Ok(())
+}
+
+#[test]
+fn id3_version_changes_also_apply_without_an_edit() -> Result<()> {
+    for (version, choice, expected) in [
+        (2, Id3Version::V4, 4),
+        (3, Id3Version::V4, 4),
+        (4, Id3Version::V3, 3),
+        (2, Id3Version::Same, 4),
+        (3, Id3Version::Same, 3),
+        (4, Id3Version::Same, 4),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        let title = if version == 2 {
+            b"TT2\0\0\x04\0Old".to_vec()
+        } else {
+            frame(*b"TIT2", 0, b"\0Old")
+        };
+        seed_frames(&path, version, &[title])?;
+        let custom = settings(|rules| rules.id3 = choice);
+        let data = tags::read(&path, &custom)?;
+        let planned = plan(&data, &Fields::new(), None)?;
+        assert_eq!(planned.writes(), version != expected);
+        let after = verify(&path, &data, planned)?;
+        assert_eq!(after.fields[&Title], ["Old"]);
+        assert_eq!(fs::read(path)?[3], expected);
+    }
+    Ok(())
+}
+
+/// Give each fixture all the metadata the reader accepts, including foreign tags.
+fn filled(path: &Path, ext: &str, with_lyrics: bool) -> Result<Vec<Location>> {
+    let format = read(path)?.format;
+    let mut locations = Vec::new();
+    let custom = settings(|rules| {
+        for &(at, _) in format.metadata() {
+            if format.writes(at) {
+                locations.push(at);
+                rules.choose(format, at, Use::Write);
+            }
+        }
+    });
+    tags::write(path, &edit(Title, "First"), &custom)?;
+    if with_lyrics || matches!(ext, "mp3" | "flac" | "wv" | "ape") {
+        if matches!(ext, "mp3" | "ape") {
+            if ext == "ape" {
+                locations.push(Location::Id3v1);
+            }
+            let file = fs::read(path)?;
+            fs::write(path, &file[..file.len() - 128])?;
+        } else {
+            locations.push(Location::Id3v1);
+        }
+        if with_lyrics || matches!(ext, "mp3" | "flac") {
+            add_legacy(path, b"LYRICSBEGINLYR00004Line000023LYRICS200")?;
+            locations.push(Location::Lyrics3);
+        }
+        add_legacy(path, &legacy("Other", "Artist", "Comment", 3))?;
+    }
+    if ext == "ape" {
+        locations.push(Location::Id3);
+    }
+    if ext == "flac" {
+        let foreign = tag(4, 0, &frame(*b"TALB", 0, b"\x03Album"));
+        fs::write(path, [foreign, fs::read(path)?].concat())?;
+        locations.push(Location::Id3);
+    }
+    locations.sort_unstable();
+    Ok(locations)
+}
+
+#[test]
+fn plans_match_a_fresh_read_of_every_fixture() -> Result<()> {
+    for ext in FORMATS.into_iter().chain(["ape"]) {
+        matrix(ext, false)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ogg_with_trailers() -> Result<()> {
+    matrix("ogg", true)
+}
+
+#[test]
+fn opus_with_trailers() -> Result<()> {
+    matrix("opus", true)
+}
+
+fn matrix(ext: &str, with_lyrics: bool) -> Result<()> {
+    let (_dir, path) = fixture(ext)?;
+    let locations = filled(&path, ext, with_lyrics).unwrap_or_else(|e| panic!("seeding {ext} {e}"));
+    let original = fs::read(&path)?;
+    let before = read(&path).unwrap_or_else(|e| panic!("{ext} {e}"));
+    let present: Vec<_> = before
+        .tags
+        .iter()
+        .map(|(kind, _)| kind.location())
+        .collect();
+    assert_eq!(present, locations, "{ext}");
+    let mut cases = vec![(None, Fields::new()), (None, edit(Title, "Changed"))];
+    for &at in &locations {
+        cases.push((Some(at), Fields::new()));
+    }
+    for field in before.fields.keys() {
+        cases.push((None, Fields::from([(*field, Vec::new())])));
+    }
+    for (remove, edits) in cases {
+        fs::write(&path, &original)?;
+        let custom = settings(|rules| {
+            if let Some(at) = remove {
+                if before.format.metadata().iter().any(|&(own, _)| own == at) {
+                    rules.choose(before.format, at, Use::Remove);
+                } else {
+                    rules.choose_foreign(Use::Remove);
+                }
+            }
+        });
+        let data = tags::read(&path, &custom)?;
+        let planned = plan(&data, &edits, Some(&Kept::default()))?;
+        let saved = verify(&path, &data, planned)
+            .unwrap_or_else(|error| panic!("{ext} {remove:?} {edits:?}: {error}"));
+        if let Some(at) = remove {
+            assert!(
+                saved.tags.get(at).is_none_or(|(_, items)| items.is_empty()),
+                "{ext} {at:?}"
+            );
+        }
+        if edits == edit(Title, "Changed") {
+            assert_eq!(saved.fields[&Title], ["Changed"]);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_first_writable_key_with_a_value_wins_across_metadata() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    three(&path)?;
+    let mut data = read(&path)?;
+    assert_eq!(data.fields[&Artist], ["Artist"]);
+    let mut custom = Custom::default();
+    let ape = NativeKey::new(Location::Ape, "Artist");
+    let id3 = NativeKey::new(Location::Id3, "TPE1");
+    custom.choose(Artist, Some(vec![ape.clone(), id3.clone()]));
+    data.set_custom(&custom);
+    assert_eq!(data.fields[&Artist], ["Somebody"]);
+    custom.choose(Artist, Some(vec![ape.with(Use::Read), id3]));
+    data.set_custom(&custom);
+    assert_eq!(data.fields[&Artist], ["Artist"]);
+    let mut rules = Rules::default();
+    rules.choose(Format::Mp3, Location::Id3, Use::Read);
+    rules.choose(Format::Mp3, Location::Ape, Use::Write);
+    assert_eq!(rules.of(Format::Wav, Location::Id3), Use::Write);
+    assert_eq!(rules.of(Format::WavPack, Location::Ape), Use::Write);
+    let mut custom = Custom::default();
+    custom.set_rules(rules);
+    data.set_custom(&custom);
+    assert_eq!(data.fields[&Artist], ["Somebody"]);
+    Ok(())
+}
+
+#[test]
+fn removing_the_only_key_reports_what_is_lost() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    fields::seed_comments(&path, &[("TITLE", "Only")])?;
+    let mut custom = Custom::default();
+    custom.choose(
+        Title,
+        Some(vec![
+            NativeKey::new(Location::Vorbis, "TITLE").with(Use::Remove),
+        ]),
+    );
+    let data = tags::read(&path, &custom)?;
+    assert!(!data.fields.contains_key(&Title));
+    let planned = plan(&data, &Fields::new(), None)?;
+    assert_eq!(planned.lost, [found(TagKind::Vorbis, "Title", "Only")]);
+    let saved = verify(&path, &data, planned)?;
+    assert!(!saved.fields.contains_key(&Title));
+    Ok(())
+}
+
+#[test]
+fn ignore_and_remove_apply_to_the_halves_of_a_shared_key() -> Result<()> {
+    for (number, total, expected) in [
+        (Use::Ignore, Use::Remove, "3"),
+        (Use::Remove, Use::Remove, ""),
+        (Use::Ignore, Use::Ignore, "3/12"),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_frames(
+            &path,
+            4,
+            &[
+                frame(*b"TRCK", 0, b"\x033/12"),
+                frame(*b"TIT2", 0, b"\x03Old"),
+            ],
+        )?;
+        let mut custom = Custom::default();
+        for (field, usage) in [(TrackNumber, number), (TrackTotal, total)] {
+            custom.choose(
+                field,
+                Some(vec![NativeKey::new(Location::Id3, "TRCK").with(usage)]),
+            );
+        }
+        let data = tags::read(&path, &custom)?;
+        assert_eq!(data.fields, edit(Title, "Old"));
+        let saved = verify(&path, &data, plan(&data, &Fields::new(), None)?)?;
+        assert_eq!(items(&saved, Location::Id3).get("TRCK").concat(), expected);
+    }
+    Ok(())
+}
+
+/// Give the fields of a tag in one kind of metadata another use.
+fn with_use(custom: &mut Custom, field: Field, at: Location, usage: Use) {
+    let keys: Vec<_> = custom.keys(field).cloned().collect();
+    let keys = keys.into_iter();
+    let keys = keys.map(|key| {
+        if key.location == at {
+            key.with(usage)
+        } else {
+            key
+        }
+    });
+    custom.choose(field, Some(keys.collect()));
+    *custom = custom.checked(&Custom::default()).unwrap();
+}
+
+/// A key holds both halves, whatever the settings say of either.
+#[test]
+fn a_total_leaves_a_number_that_has_no_tag() -> Result<()> {
+    for (ext, at, key) in [
+        ("mp3", Location::Id3, "TRCK"),
+        ("m4a", Location::Mp4, "trkn"),
+        ("wv", Location::Ape, "Track"),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let both = [(TrackNumber, texts(&["3"])), (TrackTotal, texts(&["12"]))];
+        write(&path, &both.into())?;
+        let mut custom = Custom::default();
+        let keys = custom.keys(TrackNumber).filter(|key| key.location != at);
+        let keys = keys.cloned().collect();
+        custom.choose(TrackNumber, Some(keys));
+        let data = tags::read(&path, &custom)?;
+        assert_eq!(data.fields.get(&TrackNumber), None);
+        assert_eq!(data.fields[&TrackTotal], ["12"]);
+        let saved = verify(&path, &data, plan(&data, &edit(TrackTotal, "15"), None)?)?;
+        assert_eq!(items(&saved, at).get(key), ["3/15"]);
+    }
+    Ok(())
+}
+
+/// Only an atom of an M4A file has a place for a total alone.
+#[test]
+fn a_total_goes_with_a_number_that_is_removed() -> Result<()> {
+    for (ext, at, key, kind) in [
+        ("mp3", Location::Id3, "TRCK", TagKind::Id3v24),
+        ("wv", Location::Ape, "Track", TagKind::Ape),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let both = [(TrackNumber, texts(&["3"])), (TrackTotal, texts(&["12"]))];
+        write(&path, &both.into())?;
+        let mut custom = Custom::default();
+        with_use(&mut custom, TrackNumber, at, Use::Remove);
+        let data = tags::read(&path, &custom)?;
+        let edits = edit(Title, "New");
+        let inside = plan(&data, &edits, Some(&Kept::default()))?;
+        assert_eq!(inside.library[&TrackTotal].as_ref().unwrap().values, ["12"]);
+        let outside = plan(&data, &edits, None)?;
+        let lost = [
+            found(kind, "Track", "3/12"),
+            found(kind, "Total tracks", "12"),
+        ];
+        assert_eq!(outside.lost, lost);
+        let saved = verify(&path, &data, outside)?;
+        assert_eq!(items(&saved, at).get(key), [""; 0]);
+    }
+    Ok(())
+}
+
+/// The last two bytes of an `ID3v1` comment are the place of the track.
+#[test]
+fn a_comment_that_is_to_stay_keeps_a_new_track_out() -> Result<()> {
+    let comment = "123456789012345678901234567890";
+    for usage in [Use::Ignore, Use::Read] {
+        let (_dir, path) = fixture("mp3")?;
+        seed_frames(&path, 4, &[frame(*b"TRCK", 0, b"\x033/12")])?;
+        add_legacy(&path, &legacy("Title", "Artist", comment, 0))?;
+        let mut custom = choices(Format::Mp3, &[(Location::Id3v1, Use::Write)]);
+        with_use(&mut custom, Comment, Location::Id3v1, usage);
+        let data = tags::read(&path, &custom)?;
+        let planned = plan(&data, &edit(TrackNumber, "4"), None)?;
+        assert_eq!(planned.lost, []);
+        let saved = verify(&path, &data, planned)?;
+        let old = items(&saved, Location::Id3v1);
+        assert_eq!(
+            (old.get("Comment"), old.get("Track")),
+            (vec![comment], vec![])
+        );
+        assert_eq!(items(&saved, Location::Id3).get("TRCK"), ["4/12"]);
+
+        // There is no other place for it.
+        with_use(&mut custom, TrackNumber, Location::Id3, Use::Ignore);
+        let data = tags::read(&path, &custom)?;
+        let refused = plan(&data, &edit(TrackNumber, "5"), None);
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains("The comment is in its place"), "{refused}");
+    }
+    Ok(())
+}
+
+/// Such a value is not edited, so that nothing refuses the save.
+#[test]
+fn a_value_that_another_version_shortens_is_lost() -> Result<()> {
+    for usage in [Use::Write, Use::Take] {
+        let (_dir, path) = fixture("mp3")?;
+        write(&path, &edit(Date, "2004-06"))?;
+        let mut custom = settings(|rules| rules.id3 = Id3Version::V3);
+        with_use(&mut custom, Date, Location::Id3, usage);
+        let data = tags::read(&path, &custom)?;
+        let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
+        assert_eq!(inside.lost, []);
+        assert_eq!(inside.library[&Date].as_ref().unwrap().values, ["2004-06"]);
+        let outside = plan(&data, &Fields::new(), None)?;
+        assert_eq!(outside.lost, [found(TagKind::Id3v24, "Date", "2004-06")]);
+        assert_eq!(outside.stays, []);
+        let saved = verify(&path, &data, outside)?;
+        assert_eq!(saved.fields[&Date], ["2004"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_tag_with_a_read_only_frame_is_not_removed() -> Result<()> {
+    let locked = tag(4, 0, &frame(*b"TIT2", 0x1000, b"\x03Old"));
+    for (ext, format) in [("mp3", Format::Mp3), ("wav", Format::Wav)] {
+        let (_dir, path) = fixture(ext)?;
+        if ext == "mp3" {
+            seed_tag(&path, &locked)?;
+        } else {
+            append_chunk(&path, *b"id3 ", &locked)?;
+        }
+        let before = fs::read(&path)?;
+        let data = tags::read(&path, &choices(format, &[(Location::Id3, Use::Remove)]))?;
+        let refused = change(&data, &Fields::new())?.save(&path);
+        assert!(matches!(refused, Err(Error::ReadOnly(TagKind::Id3v24))));
+        assert!(fs::read(&path)? == before);
+    }
     Ok(())
 }

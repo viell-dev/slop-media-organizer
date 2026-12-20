@@ -17,7 +17,7 @@ use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
     library::FileId,
-    tags::{self, Custom, Kept, Metadata, Writing},
+    tags::{self, Custom, Kept, Metadata},
 };
 
 use super::{
@@ -60,7 +60,6 @@ pub(super) struct Editor {
     status: gtk::Label,
     issues: IssuesButton,
     custom_tags: Rc<CustomTags>,
-    writing: Writing,
     state: RefCell<State>,
 }
 
@@ -143,7 +142,6 @@ impl Editor {
             status: view.status.clone(),
             issues: view.issues.clone(),
             custom_tags: Rc::clone(custom_tags),
-            writing: settings.writing,
             state: RefCell::default(),
         });
         // Reading, saving and edits raise issues, and editing a file can settle its own.
@@ -165,7 +163,7 @@ impl Editor {
     fn update_issues(&self) {
         let issues = self.canvas.read_grid(|grid| {
             grid.source::<Records>().map_or(0, |records| {
-                records.review(grid.changes(), self.writing);
+                records.review(grid.changes());
                 records.issue_count()
             })
         });
@@ -229,12 +227,7 @@ impl Editor {
         }
 
         let (sender, receiver) = mpsc::channel();
-        let new_id3v23 = self.writing.new_id3v23;
-        let read = move |path: &Path| {
-            let mut data = tags::read(path, &custom)?;
-            data.set_new_id3v23(new_id3v23);
-            Ok(data)
-        };
+        let read = move |path: &Path| tags::read(path, &custom);
         let deliver_all = move |loaded| sender.send(loaded).is_ok();
         let loading = folder::load(files, LOADER_THREADS, read, deliver_all);
         let editor = Rc::downgrade(self);
@@ -609,7 +602,7 @@ pub(super) mod tests {
             assert_eq!(grid.value(invalid), "01");
             assert_eq!(
                 grid.invalid_reason(invalid),
-                Some("M4A stores numbers without leading zeros or signs")
+                Some("M4A stores numbers without leading zeros")
             );
         });
         assert!(window.is_visible());
@@ -651,7 +644,7 @@ pub(super) mod tests {
         assert_eq!(unsaved_file[0], "Failed to save: tone.m4a");
         assert_eq!(
             unsaved_file[2],
-            "Track: M4A stores numbers without leading zeros or signs"
+            "Track: M4A stores numbers without leading zeros"
         );
         assert!(unread[0].starts_with("Failed to read: "), "{unread:?}");
         assert_eq!(unread[2], "Not a recognized audio file");
@@ -701,7 +694,8 @@ pub(super) mod tests {
         action("batch.save");
         wait_for(|| !window.is_visible());
         let after = tags::read(&path, &Custom::default()).unwrap();
-        assert_eq!(after.tag, tags::TagKind::Id3v24);
+        let id3 = after.tags.get(tags::Location::Id3);
+        assert_eq!(id3.unwrap().0, tags::TagKind::Id3v24);
         assert_eq!(after.fields[&Field::Comment], ["x; y"]);
     }
 

@@ -8,7 +8,7 @@ use slop_media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Grid, RecordId},
     library::Store,
-    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location, NativeKey},
 };
 
 use super::{
@@ -26,12 +26,9 @@ fn written() -> Custom {
     [CustomTag {
         id: CustomId(1),
         name: "Written".into(),
-        keys: [
-            vec!["TXXX:Occasion".into()],
-            vec!["OCCASION".into()],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+        keys: vec![
+            NativeKey::new(Location::Id3, "TXXX:Occasion"),
+            NativeKey::new(Location::Vorbis, "OCCASION"),
         ],
     }]
     .into_iter()
@@ -130,7 +127,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     let performer = Field::Custom(CustomId(1));
     let mut written = Custom::default();
     let mut tag = CustomTag::named(CustomId(1), "Performer");
-    tag.keys[Location::Vorbis as usize] = vec!["SINGER".into()];
+    tag.keys = vec![NativeKey::new(Location::Vorbis, "SINGER")];
     written.insert(tag);
     for (name, artist, other) in [("a.flac", "Björk", "Zoë"), ("b.flac", "Björk", "")] {
         let path = music.join(name);
@@ -172,8 +169,8 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     wait_for(|| library.summary.text() == "B · 1 of 2 files selected");
 
     let mut chosen = Custom::default();
-    let keys = vec!["SINGER".into(), "ARTIST".into()];
-    chosen.choose(Field::Artist, Location::Vorbis, Some(keys));
+    let keys = ["SINGER", "ARTIST"].map(|key| NativeKey::new(Location::Vorbis, key));
+    chosen.choose(Field::Artist, Some(keys.into()));
     library.custom_tags.replace(&chosen).unwrap();
     assert_eq!(library.summary.text(), "B · 1 file");
     assert_eq!(names(&library), ["b.flac"]);
@@ -252,20 +249,18 @@ fn define(library: &Library) {
     let dialog = TagDialog::opened("Add Custom Tag");
     let name = dialog.name.as_ref().unwrap();
     wait_for(|| dialog.has_focus(name));
-    assert_eq!(dialog.format(), Location::Vorbis, "as the selected file");
-    let keys = || Location::ALL.map(|location| dialog.keys(location));
+    assert_eq!(dialog.format(), None, "it shows all of the fields");
+    assert_eq!(dialog.rows(), [""; 0], "they need a name");
     name.set_text("Occasion");
-    assert_eq!(
-        keys().each_ref().map(|keys| keys.join(", ")),
-        [
-            "TXXX:Occasion",
-            "OCCASION",
-            "Occasion",
-            "----:com.apple.iTunes:Occasion",
-            ""
-        ]
-    );
-    // Fields that the user changed stay when the name changes. The others still follow.
+    // The sample is the selected file, and has no other kind of metadata.
+    let usual = [
+        "ID3v2 | TXXX:Occasion",
+        "Vorbis comment | OCCASION | Party | Shown",
+        "MP4 | ----:com.apple.iTunes:Occasion",
+        "APEv2 | Occasion",
+    ];
+    assert_eq!(dialog.rows(), usual);
+    // The fields that the user changed stay when the name changes. The others still follow.
     dialog.set_keys(Location::Vorbis, &["occasion"]);
     name.set_text("Title");
     assert_eq!(dialog.keys(Location::Vorbis), ["OCCASION"]);
@@ -311,16 +306,15 @@ fn define(library: &Library) {
 /// Fields that are refused as they are added, and a tag without any. Starts and ends with the
 /// usual fields of **Occasion**.
 fn refused_keys(dialog: &TagDialog) {
-    dialog.choose_format(Location::Vorbis);
     for (key, reason) in [
         ("artist", "ARTIST already stores Artist."),
         ("Occasion", "OCCASION is in the list already."),
     ] {
-        dialog.add(key);
+        dialog.add(Location::Vorbis, key);
         assert_eq!(dialog.error().as_deref(), Some(reason));
-        assert_eq!(dialog.rows().len(), 1);
+        assert_eq!(dialog.keys(Location::Vorbis).len(), 1);
     }
-    dialog.add("Occasion");
+    dialog.add(Location::Vorbis, "Occasion");
     assert!(TagDialog::is_wrong(&dialog.key) && dialog.has_focus(&dialog.key));
     // What was typed is meant to be added, so it is not passed over.
     assert_eq!(dialog.refused(), "OCCASION is in the list already.");
@@ -333,6 +327,7 @@ fn refused_keys(dialog: &TagDialog) {
         dialog.set_keys(location, &[]);
     }
     assert_eq!(dialog.rows().len(), 0);
+    assert!(dialog.says("No field. Only the library keeps the values of this tag."));
     for (location, keys) in Location::ALL.into_iter().zip(&usual) {
         let keys: Vec<_> = keys.iter().map(String::as_str).collect();
         dialog.set_keys(location, &keys);
@@ -340,11 +335,15 @@ fn refused_keys(dialog: &TagDialog) {
     assert_eq!(dialog.error(), None);
 }
 
-/// The definitions with other keys for the first custom tag in a format.
+/// The definitions with other keys for the first custom tag in a kind of metadata.
 fn with_keys(tags: &CustomTags, location: Location, keys: &[&str]) -> Custom {
     let mut custom = tags.current();
-    let keys = keys.iter().map(|key| (*key).into()).collect();
-    custom.choose(OCCASION, location, Some(keys));
+    let others = custom.keys(OCCASION);
+    let others = others.filter(|key| key.location != location).cloned();
+    let keys = keys.iter().map(|key| NativeKey::new(location, *key));
+    let mut keys: Vec<_> = others.chain(keys).collect();
+    keys.sort_by_key(|key| key.location);
+    custom.choose(OCCASION, Some(keys));
     custom
 }
 
@@ -451,9 +450,13 @@ fn edit_and_rename(library: &Library, music: &Path) {
 
     refused_key_changes(tags, canvas, music);
     tags.replace(&renamed(&tags.current(), "Event")).unwrap();
+    let custom = tags.current();
+    let keys = custom.keys(OCCASION);
+    let keys = keys.filter(|key| key.location == Location::Vorbis);
+    let keys: Vec<_> = keys.map(|key| key.name.as_str()).collect();
     assert_eq!(
-        tags.current().chosen(OCCASION, Location::Vorbis).unwrap(),
-        ["OCCASION".into(), "EVENT".into()],
+        keys,
+        ["OCCASION", "EVENT"],
         "stored in upper case and in their order, and a rename leaves them"
     );
 
@@ -471,8 +474,7 @@ fn edit_and_rename(library: &Library, music: &Path) {
     });
     assert_eq!(canvas.pending_edits(), 1);
 
-    // An M4A file has no key for the tag, so its cell would be read-only. The MP3 file's
-    // value goes through the writer that keeps the other frames.
+    // The value of the MP3 file goes through the writer that keeps the other frames.
     canvas.with_grid(|grid| assert!(grid.edit(cell(1), "Dinner")));
     editor.activate_action("batch.save", None).unwrap();
     wait_for(|| !editor.is_visible());

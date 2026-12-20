@@ -10,15 +10,13 @@ use std::{
     time::Duration,
 };
 
-use lofty::file::FileType;
-
 use super::names::Skip;
 use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
     tags::{
-        self, Custom, DatePart, Divided, Field, Fields, Kept, KeptChanges, Metadata, Refusal,
-        Split, TagKind, Writing,
+        self, Custom, DatePart, Field, Fields, Found, InFile, Kept, KeptChanges, Location,
+        Metadata, Plan, Split, TagKind, Tags,
     },
 };
 
@@ -242,23 +240,6 @@ impl Columns {
 /// Separates the values of a multi-valued field in its cell text.
 pub use crate::tags::SEPARATOR;
 
-/// Interpret an edited cell according to the selected native tag's cardinality.
-#[must_use]
-pub fn cell_values(
-    tag: crate::tags::TagKind,
-    field: Field,
-    text: &str,
-    custom: &Custom,
-) -> Vec<String> {
-    if text.is_empty() {
-        Vec::new()
-    } else if tag.multiple(field, custom) {
-        text.split(SEPARATOR).map(str::to_owned).collect()
-    } else {
-        vec![text.to_owned()]
-    }
-}
-
 /// The audio files of a folder as grid records, in the order they were given.
 #[derive(Debug)]
 pub struct Records {
@@ -326,21 +307,21 @@ impl Entry {
     /// is one.
     ///
     /// The text that the tag has stands for its own values. In another one, the separator is between
-    /// two, although a single value can have it too.
-    fn divided(
-        &self,
-        tag: TagKind,
-        field: Field,
-        text: &str,
-        custom: &Custom,
-    ) -> (Vec<String>, Vec<String>) {
-        if let Some(split) = field.split().and_then(|_| Split::new(text)) {
+    /// two if the file can hold several, although a single value can have it too.
+    fn divided(&self, data: &Metadata, field: Field, text: &str) -> (Vec<String>, Vec<String>) {
+        let (values, split) = if let Some(split) = field.split().and_then(|_| Split::new(text)) {
             (vec![split.text()], vec![text.to_owned()])
         } else if self.joined(field) == text {
             (self.values(field).to_vec(), Vec::new())
+        } else if text.is_empty() {
+            Default::default()
+        } else if data.in_file().multiple(field) {
+            let values = text.split(SEPARATOR).map(str::to_owned);
+            (values.collect(), Vec::new())
         } else {
-            (cell_values(tag, field, text, custom), Vec::new())
-        }
+            (vec![text.to_owned()], Vec::new())
+        };
+        (values, split)
     }
 
     fn text(&self, column: Column, custom: &Custom) -> Cow<'_, str> {
@@ -469,7 +450,16 @@ impl Records {
         self.losses.get_mut().stale.extend(records);
         for entry in &mut self.entries {
             if let State::Loaded(metadata) = &mut entry.state {
+                let before = metadata.custom.clone();
                 metadata.set_custom(custom);
+                if let Some(kept) = &mut entry.kept {
+                    let after = metadata.in_file();
+                    let before = InFile {
+                        custom: &before,
+                        ..after
+                    };
+                    kept.follow(before, after);
+                }
             }
         }
         mapping
@@ -537,9 +527,8 @@ impl Records {
             if let Column::Tag(field) = self.columns.get(cell.field)
                 && let Some(data) = self.metadata(cell.record)
             {
-                let custom = self.columns.custom();
                 let entry = &self.entries[cell.record.0 as usize];
-                let (values, split) = entry.divided(data.tag, field, text, custom);
+                let (values, split) = entry.divided(data, field, text);
                 let edits = edits.entry(cell.record).or_default();
                 edits.insert(field, values);
                 let tag = field.split();
@@ -555,16 +544,12 @@ impl Records {
     #[must_use]
     pub fn values(&self, record: RecordId, field: Field, text: &str) -> Vec<String> {
         let entry = &self.entries[record.0 as usize];
-        let custom = self.columns.custom();
-        let values = entry.metadata().map(|data| {
-            let (values, _) = entry.divided(data.tag, field, text, custom);
-            values
-        });
-        values.unwrap_or_default()
+        let data = entry.metadata();
+        data.map_or_else(Vec::new, |data| entry.divided(data, field, text).0)
     }
 
-    /// Divide the edits of a loaded record into those for its file and those for the library. They
-    /// are all for the file if the library does not have it.
+    /// Plan what a save of a loaded record with these edits does to its file and to what the library
+    /// keeps. The file has to take all of them if the library does not have it.
     ///
     /// # Errors
     ///
@@ -573,39 +558,32 @@ impl Records {
     /// # Panics
     ///
     /// Panics if the record is not loaded.
-    pub fn divide(&self, record: RecordId, edits: &Fields) -> Result<Divided, tags::Error> {
+    pub fn plan(&self, record: RecordId, edits: &Fields) -> Result<Plan, tags::Error> {
         let entry = &self.entries[record.0 as usize];
         let data = entry.metadata().expect("a loaded record");
-        tags::divide(data, edits, entry.kept.as_ref())
+        tags::plan(data, edits, entry.kept.as_ref())
     }
 
-    /// Find out what files would lose if the pending `changes` were saved like this, which the
+    /// Find out what files would lose if the pending `changes` were saved, which the
     /// [`issues`](Self::issues) then say. This only looks at files that were edited since the last
     /// time.
-    pub fn review<'a>(&self, changes: impl Iterator<Item = (CellId, &'a str)>, writing: Writing) {
+    pub fn review<'a>(&self, changes: impl Iterator<Item = (CellId, &'a str)>) {
         let Losses { issues, stale } = &mut *self.losses.borrow_mut();
-        let mut stale = mem::take(stale);
-        for record in &stale {
-            issues.remove(record);
-        }
-        stale.retain(|record| {
-            let data = self.metadata(*record);
-            data.is_some_and(|data| data.tag == TagKind::Id3v22 || writing.removes(data))
-        });
+        let stale = mem::take(stale);
         if stale.is_empty() {
             return;
         }
+        for record in &stale {
+            issues.remove(record);
+        }
         let changes = changes.filter(|(cell, _)| stale.contains(&cell.record));
         for (record, edits) in self.edits(changes) {
-            // A save only writes a file that gets a change, and none with a mistake.
-            let edits = self.divide(record, &edits).map(|divided| divided.file);
-            let edits = edits.unwrap_or_default();
-            let data = self.metadata(record).filter(|_| !edits.is_empty());
-            let found = data.map_or_else(Vec::new, |data| {
-                losses(&self.path(record), data, &edits, writing)
-            });
-            if !found.is_empty() {
-                issues.insert(record, found);
+            // A save does not write a file with a mistake.
+            if let (Some(data), Ok(plan)) = (self.metadata(record), self.plan(record, &edits)) {
+                let found = losses(&self.path(record), data, &plan);
+                if !found.is_empty() {
+                    issues.insert(record, found);
+                }
             }
         }
     }
@@ -754,27 +732,11 @@ impl Source for Records {
             return None;
         };
         let entry = &self.entries[cell.record.0 as usize];
-        let metadata = entry.metadata()?;
-        let (tag, custom) = (metadata.tag, self.columns.custom());
-        let (values, split) = entry.divided(tag, field, text, custom);
-        let of_split = field.split();
-        if entry.kept.is_none() {
-            if !split.is_empty() && of_split.is_some_and(|field| !metadata.supports(field)) {
-                return Some("The file has no place for the split");
-            }
-            let mut edits = Fields::from([(field, values.clone())]);
-            edits.extend(of_split.map(|field| (field, split.clone())));
-            if let Some((_, reason)) = tags::uncleared(metadata, &edits) {
-                return Some(reason);
-            }
-        }
-        let values = values.iter().map(|value| (field, value));
-        let values = values.chain(of_split.into_iter().zip(&split));
-        let refusals = values.filter_map(|(field, value)| tag.refusal(field, value, custom));
-        refusals
-            .filter(|refusal| entry.kept.is_none() || matches!(refusal, Refusal::Mistake(_)))
-            .map(Refusal::reason)
-            .next()
+        let data = entry.metadata()?;
+        let (values, split) = entry.divided(data, field, text);
+        let mut edits = Fields::from([(field, values)]);
+        edits.extend(field.split().map(|field| (field, split)));
+        tags::refusal(data, &edits, entry.kept.is_some())
     }
 
     fn remark<'a>(
@@ -785,8 +747,6 @@ impl Source for Records {
         let column = self.columns.get(cell.field).tag()?;
         let entry = &self.entries[cell.record.0 as usize];
         let (kept, metadata) = (entry.kept.as_ref()?, entry.metadata()?);
-        let (tag, items) = (metadata.tag, &metadata.items);
-        let custom = self.columns.custom();
         let edit = |field| edits(self.columns.field(Column::Tag(field))?);
         // A split changes with the text of its tag.
         let shown = |field: Field| field.companion_of().unwrap_or(field);
@@ -794,19 +754,15 @@ impl Source for Records {
             let Some(text) = edit(shown(field)) else {
                 return entry.values(field).to_vec();
             };
-            let (values, split) = entry.divided(tag, shown(field), text, custom);
+            let (values, split) = entry.divided(metadata, shown(field), text);
             if field.is_split() { split } else { values }
         };
         let remark = |column @ (field, _): (Field, _)| {
-            let number = tags::number_before(tag, field);
-            if [Some(field), number]
-                .into_iter()
-                .flatten()
-                .any(|field| edit(shown(field)).is_some())
-            {
-                tags::remark_on_edit(column, after, tag, items, custom)
+            let mut decisive = [Some(field), field.number()].into_iter().flatten();
+            if decisive.any(|field| edit(shown(field)).is_some()) {
+                tags::remark_on_edit(column, after, metadata.in_file())
             } else {
-                kept.remark(column, tag, items, custom)
+                kept.remark(column, metadata.in_file())
             }
         };
         let of_split = || {
@@ -828,7 +784,7 @@ impl Source for Records {
         };
         // A value with NUL characters cannot be shown in a text field, so editing it would
         // replace a value the user never saw.
-        (entry.kept.is_some() || metadata.supports(field))
+        (entry.kept.is_some() || metadata.in_file().has_place(field))
             && !entry
                 .in_file(field)
                 .iter()
@@ -836,21 +792,41 @@ impl Source for Records {
     }
 }
 
-/// What the file at `path` loses when `edits` are saved.
-fn losses(path: &Path, data: &Metadata, edits: &Fields, writing: Writing) -> Vec<Issue> {
+/// What the file at `path` loses in a save, and what that leaves in it although it is to go.
+fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
     let mut issues = Vec::new();
-    if data.tag == TagKind::Id3v22 {
-        let reason = "ID3v2.2 becomes ID3v2.4, which can lose data that the app cannot read";
-        issues.push(Issue::new("Save converts the tag", path, reason, reason));
+    let id3 = |tags: &Tags| tags.get(Location::Id3).map(|(kind, _)| kind);
+    if id3(&data.tags) == Some(TagKind::Id3v22)
+        && let Some(kind) = plan.tags().and_then(id3)
+        && kind != TagKind::Id3v22
+    {
+        let reason = format!(
+            "ID3v2.2 becomes {}, which can lose data that the app cannot read",
+            kind.name()
+        );
+        issues.push(Issue::new(
+            "Save converts the tag",
+            path,
+            &*reason,
+            &*reason,
+        ));
     }
-    for lost in writing.loses(data, edits).chunk_by(|a, b| a.tag == b.tag) {
-        let tag = lost[0].tag.name();
-        let reason = format!("The {tag} tag is removed, with values that the editor does not show");
-        let values = lost.iter();
-        let values = values.map(|lost| format!("{}: {}", lost.name, lost.values.join(SEPARATOR)));
-        let values = values.collect::<Vec<_>>().join("\n");
-        issues.push(Issue::new("Save removes values", path, reason, values));
-    }
+    let mut add = |found: &[Found], kind, reason: &dyn Fn(&str) -> String| {
+        for found in found.chunk_by(|a, b| a.tag == b.tag) {
+            let values = found.iter();
+            let values =
+                values.map(|found| format!("{}: {}", found.name, found.values.join(SEPARATOR)));
+            let values = values.collect::<Vec<_>>().join("\n");
+            let reason = reason(found[0].tag.name());
+            issues.push(Issue::new(kind, path, reason, values));
+        }
+    };
+    add(&plan.lost, "Save removes values", &|tag| {
+        format!("The settings remove these values from the {tag} tag, and nothing else has them")
+    });
+    add(&plan.stays, "Save leaves values", &|tag| {
+        format!("The {tag} tag is to be removed, but nothing else has a place for these values")
+    });
     issues
 }
 
@@ -876,7 +852,7 @@ const fn column_title(column: Column) -> &'static str {
 fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
     let properties = &metadata.properties;
     match column {
-        Column::Format => format_name(metadata.format),
+        Column::Format => metadata.format.title().into(),
         Column::Duration => duration(properties.duration()).into(),
         Column::Bitrate => properties
             .audio_bitrate()
@@ -925,21 +901,6 @@ pub(crate) fn root_name(path: &Path) -> &OsStr {
     path.file_name().unwrap_or(path.as_os_str())
 }
 
-pub(crate) fn format_name(format: FileType) -> Cow<'static, str> {
-    match format {
-        FileType::Aiff => "AIFF".into(),
-        FileType::Ape => "Monkey's Audio".into(),
-        FileType::Flac => "FLAC".into(),
-        FileType::Mpeg => "MPEG audio".into(),
-        FileType::Mp4 => "MP4".into(),
-        FileType::Opus => "Opus".into(),
-        FileType::Vorbis => "Ogg Vorbis".into(),
-        FileType::Wav => "WAV".into(),
-        FileType::WavPack => "WavPack".into(),
-        other => format!("{other:?}").into(),
-    }
-}
-
 /// Format a duration as whole minutes and seconds, so that natural sorting orders it by length.
 pub(crate) fn duration(duration: Duration) -> String {
     if duration.is_zero() {
@@ -959,36 +920,4 @@ pub fn clock(seconds: u64) -> String {
 pub(crate) fn megabytes(bytes: u64) -> String {
     let tenths = bytes.saturating_add(50_000) / 100_000;
     format!("{}.{} MB", tenths / 10, tenths % 10)
-}
-
-#[test]
-fn cell_values_follow_the_selected_tag() {
-    use crate::tags::{
-        Field::{Artist, Comment, Title, TrackNumber},
-        TagKind::*,
-    };
-    let custom = Custom::default();
-    for (tag, field, multiple) in [
-        (Id3v23, Artist, false),
-        (Id3v24, Artist, true),
-        (Id3v22, Comment, false),
-        (Id3v24, Comment, false),
-        (Riff, Title, false),
-        (Aiff, Artist, false),
-        (Aiff, Title, false),
-        (Aiff, Comment, true),
-        (Vorbis, Artist, true),
-        (Ape, TrackNumber, false),
-        (Mp4, TrackNumber, false),
-    ] {
-        let values = cell_values(tag, field, "A; B", &custom);
-        if multiple {
-            assert_eq!(values, ["A", "B"]);
-        } else {
-            assert_eq!(values, ["A; B"]);
-        }
-        assert_eq!(values.join(SEPARATOR), "A; B");
-        assert_eq!(cell_values(tag, field, "", &custom), Vec::<String>::new());
-    }
-    assert_eq!(cell_values(Vorbis, Artist, "A; ", &custom), ["A", ""]);
 }

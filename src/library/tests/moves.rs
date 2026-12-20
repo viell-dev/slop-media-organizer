@@ -472,3 +472,19 @@ fn files_of_a_drive_that_is_not_connected_have_not_moved() {
     let lost = (1, "A/1.flac".to_owned(), false);
     assert_eq!(music.files(), [lost, found([(2, "B/1.flac")]).remove(0)]);
 }
+
+/// Files can be moved between the last start of an earlier version and the first one of this, which
+/// reads all of them again.
+#[test]
+fn files_that_swap_names_before_an_upgrade_keep_their_identity() {
+    let mut music = Moving::new(&["A/1.flac", "A/2.flac"]);
+    let conn = Connection::open(music.path("library.db")).unwrap();
+    conn.execute("UPDATE files SET outdated = 1", []).unwrap();
+    for (from, to) in [("1", "3"), ("2", "1"), ("3", "2")] {
+        let path = |name| format!("A/{name}.flac");
+        music.rename(&path(from), &path(to));
+    }
+    assert_eq!(music.refresh(true), 2);
+    assert_eq!(music.files(), found([(1, "A/2.flac"), (2, "A/1.flac")]));
+    assert_eq!(music.refresh(true), 0);
+}

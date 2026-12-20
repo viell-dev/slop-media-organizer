@@ -8,7 +8,9 @@ use super::{
     },
     *,
 };
-use crate::tags::{Items, Location, NativeKey, Split, Use};
+use crate::tags::{Format, Id3Version, Items, Location, NativeKey, Split, Use};
+
+const NO_FIELD: &str = "The settings give this tag no field that a save writes in such files";
 
 const SPLIT: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
 
@@ -17,9 +19,19 @@ fn songs<const N: usize>(songs: [&[(Field, &[&str])]; N]) -> Grid {
     songs_with(TagKind::Vorbis, songs)
 }
 
+/// Definitions with which a save adds no other tag to a file and leaves the version of its own.
+pub(super) fn as_they_are() -> Custom {
+    let mut custom = Custom::default();
+    let mut rules = custom.rules().clone();
+    rules.id3 = Id3Version::Same;
+    rules.choose(Format::Wav, Location::Id3, Use::Read);
+    custom.set_rules(rules);
+    custom
+}
+
 fn songs_with<const N: usize>(tag: TagKind, songs: [&[(Field, &[&str])]; N]) -> Grid {
     let names = (0..N).map(|song| PathBuf::from(format!("{song}.flac")));
-    let mut records = Records::new(PathBuf::new(), names.collect(), Custom::default());
+    let mut records = Records::new(PathBuf::new(), names.collect(), as_they_are());
     for (song, tags) in (0..).zip(songs) {
         let tags = tags.iter().map(|(field, values)| {
             let values = values.iter().map(|&value| value.to_owned());
@@ -111,15 +123,15 @@ fn an_edit_changes_the_split_with_the_text() {
 
 #[test]
 fn a_split_that_the_file_cannot_have_is_remarked() {
-    // RIFF INFO has an artist, but no custom tags.
+    // RIFF INFO has an artist, but no place for other tags.
     let song: &[(Field, &[&str])] = &[(Field::Artist, &["A & B"])];
     let artist = cell(0, Field::Artist);
     let mut grid = songs_with(TagKind::Riff, [song]);
     grid.resplit([(artist, SPLIT.to_owned())]);
     let reason = grid.invalid_reason(artist);
-    assert_eq!(reason, Some("The file has no place for the split"));
+    assert_eq!(reason, Some(NO_FIELD));
 
-    let mut records = Records::new(PathBuf::new(), paths(&["a.wav"]), Custom::default())
+    let mut records = Records::new(PathBuf::new(), paths(&["a.wav"]), as_they_are())
         .with_library(vec![Some(Kept::default())]);
     let fields = Fields::from([(Field::Artist, vec!["A & B".to_owned()])]);
     records.set(RecordId(0), Ok(tagged(TagKind::Riff, fields)));
@@ -138,16 +150,15 @@ fn a_split_that_the_file_cannot_have_is_remarked() {
 #[test]
 fn a_clear_that_would_show_another_value_is_refused() {
     let artist = cell(0, Field::Artist);
-    let keys = [("ARTIST", Use::Write), ("CREDIT", Use::Read)].map(|(name, usage)| NativeKey {
-        name: name.to_owned(),
-        usage,
-    });
+    let keys = [("ARTIST", Use::Write), ("CREDIT", Use::Read)];
+    let keys = keys.map(|(name, usage)| NativeKey::new(Location::Vorbis, name).with(usage));
     let mut custom = Custom::default();
-    custom.choose(Field::Artist, Location::Vorbis, Some(keys.into()));
+    custom.choose(Field::Artist, Some(keys.into()));
     for in_library in [false, true] {
         let fields = Fields::from([(Field::Artist, vec!["Edited".to_owned()])]);
         let mut data = tagged(TagKind::Vorbis, fields);
-        data.items = Items::from_iter([("ARTIST", "Edited"), ("CREDIT", "Original")]);
+        let items = Items::from_iter([("ARTIST", "Edited"), ("CREDIT", "Original")]);
+        data.tags = Tags::from_iter([(TagKind::Vorbis, items)]);
         let kept = in_library.then(Kept::default);
         let records = Records::new(PathBuf::new(), paths(&["a.flac"]), custom.clone());
         let mut records = records.with_library(vec![kept]);
@@ -157,13 +168,13 @@ fn a_clear_that_would_show_another_value_is_refused() {
         assert_eq!(grid.invalid_reason(artist), None);
         grid.select_all();
         grid.clear_selected();
-        let reason = "The file still has a value in a field that is read only";
+        let reason = "The file still has a value in a field that a save leaves alone";
         let expected = (!in_library).then_some(reason);
         assert_eq!(grid.invalid_reason(artist), expected);
         let records = grid.source::<Records>().unwrap();
         let mut edits = records.edits(grid.changes());
         let edits = edits.remove(&RecordId(0)).unwrap();
-        assert_eq!(records.divide(RecordId(0), &edits).is_ok(), in_library);
+        assert_eq!(records.plan(RecordId(0), &edits).is_ok(), in_library);
     }
 }
 

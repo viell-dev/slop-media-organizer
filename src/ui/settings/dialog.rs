@@ -8,8 +8,8 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
-    Known, Settings, advanced::Lock, artists, audio, mapping, names, navigation, search, tags,
-    writing,
+    Known, Settings, advanced::Lock, artists, audio, mapping, metadata, names, navigation, search,
+    tags,
 };
 use crate::ui::{close_on_escape, custom_tags::CustomTags};
 
@@ -164,7 +164,7 @@ fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[
         names::page(draft),
         artists::page(draft),
         audio::page(draft),
-        writing::page(draft),
+        metadata::page(draft),
         mapping::page(draft, custom_tags),
     ])
 }

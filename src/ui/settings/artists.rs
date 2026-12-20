@@ -17,7 +17,7 @@ use super::{
     dialog::{Draft, Page, heading, note},
     flag,
 };
-use crate::ui::{key_file, spaces};
+use crate::ui::{key_file, remove_rows, spaces};
 
 /// The part of the settings file with these rules.
 const GROUP: &str = "Multiple Artists";
@@ -280,7 +280,7 @@ impl Joiners {
 
     /// List the joiners, replacing any rows, and select one.
     fn fill(self: &Rc<Self>, selected: usize) {
-        self.list.remove_all();
+        remove_rows(&self.list);
         let joiners = self
             .draft
             .read(|settings| settings.splitting.joiners.clone());

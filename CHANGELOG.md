@@ -5,14 +5,60 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The app now reads everything that a file has about a song, and you decide what it writes and what
+it removes. The README explains [the metadata of a
+file](https://github.com/viell-dev/slop-media-organizer#the-metadata-of-a-file) and [where files
+store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store-a-tag).
+
+### Added
+
+- **Metadata in Files**, a page under **Advanced** in the settings, chooses what happens to each
+  kind of metadata in each file format, such as the APE tag of an MP3 file or RIFF INFO in a WAV
+  file: **Read and write**, **Read and update**, **Read only**, **Read and remove**, **Remove** or
+  **Ignore**. One more choice is for metadata that does not belong in its file, such as an ID3v2 tag
+  in a FLAC file. ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+- **Edit Tag…** has the same choices for each field of a tag. With **Read and remove** or
+  **Remove**, a save takes a field out of your files.
+  ([#176](https://github.com/viell-dev/slop-media-organizer/issues/176))
+- Tags can have their values in ID3v1 and Lyrics3 tags, in the text chunks of AIFF files and in
+  ID3v2 tags of FLAC, WavPack and Monkey's Audio files, also where the file has other metadata
+  too. ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
+- WavPack files with an ID3v2 tag in front can be opened.
+  ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
+- A save can keep the version of the ID3v2 tag that a file has.
+  ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+
 ### Changed
 
+- Each tag has one list of fields over all kinds of metadata, in the order they are tried. It shows
+  the first one with a value. So far the app picked one kind of metadata in each file and did not
+  look at the others. The library reads all files again once after the update.
+  ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
+- A save stores every tag in all its fields that are written, also in other metadata of the file.
+  So an old value in an ID3v1 tag no longer stays beside a new one in the ID3v2 tag.
+  ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+- **Read and update** always stores the value of the tag in the field. A different value there
+  stayed until now. `PUBLISHER` and `ORGANIZATION`, which often have another company than the
+  **Label**, are **Read only** instead.
+  ([#176](https://github.com/viell-dev/slop-media-organizer/issues/176))
+- ID3v2 tags are written as ID3v2.4, also where a file has an older version. Choose ID3v2.3 on the
+  page **Metadata in Files** if a player of yours needs it.
+  ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+- WAV files get an ID3v2 tag beside RIFF INFO, which has no field for most tags.
+  ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+- **Metadata in Files** replaces the page **Writing**. Standard tags for which you had chosen other
+  fields have the built-in ones again, and so do the choices of that page. Choose them again if you
+  need them. Custom tags keep their fields.
+  ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+- In M4A files, a number such as `07` is stored as `7`, and the library keeps the rest. The save was
+  refused before. ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
+- If a WAV file has several RIFF INFO items with the same ID, the tag shows every different value,
+  and an edit replaces them all. The edit was refused before.
+  ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
 - The settings that decide what is written to your files are in a category of their own,
-  **Advanced**. **Metadata in Files** is the former page **Writing**. **Tag Mapping** has the
-  custom tags and the fields of each tag, and **Tags** only the order. Both advanced pages are
-  locked until you unlock them, as a wrong choice there can delete tags from many files with one
-  save. You do this once, also if you have used these settings before. What you have chosen still
-  applies.
+  **Advanced**. **Tag Mapping** has the custom tags and the fields of each tag, and **Tags** only
+  the order. Both advanced pages are locked until you unlock them, as a wrong choice there can
+  delete tags from many files with one save. You do this once.
   ([#178](https://github.com/viell-dev/slop-media-organizer/issues/178))
 - **Manage Columns** only shows, hides and orders columns. Add, edit and remove custom tags on the
   page **Tag Mapping** instead. A new one still gets a column by itself, which is shown.
@@ -37,12 +83,17 @@ uses [Semantic Versioning](https://semver.org/).
   shows those of the first, as other programs do, and takes from the second only what the first
   lacks. The library shows them once it reads the files again.
   ([#175](https://github.com/viell-dev/slop-media-organizer/issues/175))
-- With **Remove** for ID3v1 tags, a save of some MP3 files failed. Several ID3v1 tags in a row are
-  now removed together, and so is a Lyrics3 tag, which belongs to them. **Issues** lists the lyrics
-  and other values that only such a tag has.
+- A save that removes ID3v1 tags failed for some MP3 files. Several ID3v1 tags in a row are now
+  removed together, and so is a Lyrics3 tag, which belongs to them. **Issues** lists the lyrics and
+  other values that only such a tag has.
   ([#180](https://github.com/viell-dev/slop-media-organizer/issues/180))
 - An APE tag in front of several ID3v1 tags was not found.
   ([#180](https://github.com/viell-dev/slop-media-organizer/issues/180))
+- A save of an Ogg Vorbis or Opus file dropped an ID3v1 tag at its end.
+  ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
+- The empty lists of joiners and cleanup rules in the settings did not say that they are empty after
+  you removed the last row.
+  ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
 
 ## [0.1.0-alpha.13] - 2026-12-20
 
@@ -185,7 +236,7 @@ going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-
   values these are. A custom tag no longer needs a field in files.
   ([#124](https://github.com/viell-dev/slop-media-organizer/issues/124))
 - The choice **Remove** for the [other tags of a
-  file](https://github.com/viell-dev/slop-media-organizer#the-other-tags-of-a-file), such as
+  file](https://github.com/viell-dev/slop-media-organizer#the-metadata-of-a-file), such as
   ID3v1 and APE tags in MP3 files. An edit then takes them out of the file. **Save** first
   lists what only they have.
   ([#136](https://github.com/viell-dev/slop-media-organizer/issues/136))

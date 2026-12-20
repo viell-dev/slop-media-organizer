@@ -7,7 +7,7 @@ use slop_media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, Grid, RecordId},
     library::Store,
-    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Location, Use},
+    tags::{self, Custom, CustomId, CustomTag, Field, Fields, Format, Location, NativeKey, Use},
 };
 
 use super::{
@@ -24,7 +24,7 @@ fn write(path: &Path, fields: &[(&str, &str)]) {
     fs::copy(fixture, path).unwrap();
     for (key, value) in fields {
         let mut tag = CustomTag::named(CustomId(1), "Written");
-        tag.keys[Location::Vorbis as usize] = vec![(*key).into()];
+        tag.keys = vec![NativeKey::new(Location::Vorbis, *key)];
         let written = Custom::from_iter([tag]);
         let edit = Fields::from([(Field::Custom(CustomId(1)), vec![(*value).to_owned()])]);
         tags::write(path, &edit, &written).unwrap();
@@ -130,7 +130,11 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let stored = Store::open(&paths.database).unwrap().custom_tags().unwrap();
     let names: Vec<_> = stored.iter().map(|tag| tag.name.as_str()).collect();
     assert_eq!(names, ["Shelf mark"]);
-    assert_eq!(stored.chosen_keys().count(), 0);
+    assert!(
+        Field::ALL
+            .iter()
+            .all(|field| stored.chosen(*field).is_none())
+    );
 }
 
 fn numbers(library: &Library) -> [String; 2] {
@@ -147,26 +151,43 @@ fn choose_fields(library: &Library) {
     let dialog = tags.edit("ISRC", "Edit Tag");
     assert!(dialog.name.is_none(), "a standard tag keeps its name");
     let built_in = dialog.built_in.as_ref().unwrap();
-    assert_eq!(dialog.format(), Location::Vorbis);
+    assert_eq!(
+        dialog.format(),
+        None,
+        "it has the fields of all kinds of metadata"
+    );
     assert!(built_in.is_active());
-    assert_eq!(dialog.rows(), ["ISRC | Not in the file"]);
+    let usual = [
+        "ID3v2 | TSRC",
+        "Vorbis comment | ISRC | Not in the file",
+        "MP4 | ----:com.apple.iTunes:ISRC",
+        "APEv2 | ISRC",
+    ];
+    assert_eq!(dialog.rows(), usual);
     assert_eq!(
         dialog.others(),
-        ["ISRCNO | CN-041 | Add", "ARTIST | Ada | Artist"],
+        [
+            "Vorbis comment | ISRCNO | CN-041 | Add",
+            "Vorbis comment | ARTIST | Ada | Artist"
+        ],
         "those that no tag has come first"
     );
+    // The list can have those of one file format alone.
+    dialog.choose_format(Some(Format::Flac));
+    assert_eq!(dialog.rows(), usual[1..2]);
+    assert_eq!(dialog.kinds(), ["Vorbis comment"]);
 
     // A field of the file is added with its button, and others by name.
     dialog.button("Add").emit_clicked();
-    dialog.add("Isrc code");
+    dialog.add(Location::Vorbis, "Isrc code");
     assert!(!built_in.is_active());
     let rows = [
-        "ISRC | Not in the file",
-        "ISRCNO | CN-041 | Shown",
-        "ISRC CODE | Not in the file",
+        "Vorbis comment | ISRC | Not in the file",
+        "Vorbis comment | ISRCNO | CN-041 | Shown",
+        "Vorbis comment | ISRC CODE | Not in the file",
     ];
     assert_eq!(dialog.rows(), rows);
-    assert_eq!(dialog.others(), ["ARTIST | Ada | Artist"]);
+    assert_eq!(dialog.others(), ["Vorbis comment | ARTIST | Ada | Artist"]);
     assert_eq!(dialog.selected(), Some(2));
 
     // The order can change, and the built-in fields can come back.
@@ -179,25 +200,18 @@ fn choose_fields(library: &Library) {
     assert_eq!(dialog.rows(), rows[..1]);
     built_in.set_active(false);
     assert_eq!(dialog.rows(), rows[..1], "the same fields, now chosen");
-    dialog.add("isrcno");
-    dialog.add("ARTIST");
+    let add = |key| dialog.add(Location::Vorbis, key);
+    add("isrcno");
+    add("ARTIST");
     assert_eq!(dialog.error().unwrap(), "ARTIST already stores Artist.");
     dialog.key.set_text("");
-    dialog.add("Other");
+    add("Other");
     dialog.press(gdk::Key::Delete, gdk::ModifierType::empty());
     assert!(dialog.is_in_list());
     assert_eq!(dialog.selected(), Some(1), "the one that took its place");
-    dialog.add("Isrc code");
-
-    // A format that has the number together with the total has nothing to choose.
+    add("Isrc code");
+    one_list(&dialog);
     dialog.save();
-    let total = tags.edit("Total tracks", "Edit Tag");
-    assert!(total.key.is_sensitive());
-    assert_eq!(total.keys(Location::Id3), ["TRCK"]);
-    assert!(!total.key.is_sensitive() && !total.built_in.as_ref().unwrap().is_sensitive());
-    total.press(gdk::Key::Delete, gdk::ModifierType::empty());
-    assert_eq!(total.rows().len(), 1);
-    total.save();
 
     assert_eq!(tags.changed(), ["ISRC | Changed fields"]);
     assert_eq!(numbers(library), ["", "7"], "nothing was applied yet");
@@ -205,6 +219,37 @@ fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["CN-041", "7"]);
     assert!(library.state.borrow().pending.is_empty(), "no file is read");
     tags.dialog.finish();
+}
+
+/// The fields of all kinds of metadata are in one order, in which each can go anywhere.
+fn one_list(dialog: &TagDialog) {
+    dialog.choose_format(None);
+    let places = || {
+        let rows = dialog.rows().into_iter();
+        let place = |row: String| row.split(" | ").take(2).collect::<Vec<_>>().join(" ");
+        rows.map(place).collect::<Vec<_>>()
+    };
+    let before = places();
+    let vorbis = ["ISRC", "ISRCNO", "ISRC CODE"].map(|key| format!("Vorbis comment {key}"));
+    assert_eq!(before[1..4], vorbis);
+    dialog.select(0);
+    for _ in 0..2 {
+        dialog.button("Move Down").emit_clicked();
+    }
+    assert_eq!(places()[..3], [&*vorbis[0], &*vorbis[1], "ID3v2 TSRC"]);
+    // Those of another format do not show, and stay where they are.
+    dialog.choose_format(Some(Format::Flac));
+    dialog.select(1);
+    dialog.press(gdk::Key::Up, gdk::ModifierType::ALT_MASK);
+    dialog.choose_format(None);
+    assert_eq!(places()[..3], [&*vorbis[1], &*vorbis[0], "ID3v2 TSRC"]);
+    dialog.select(0);
+    dialog.button("Move Down").emit_clicked();
+    dialog.select(2);
+    for _ in 0..2 {
+        dialog.button("Move Up").emit_clicked();
+    }
+    assert_eq!(places(), before);
 }
 
 /// Add, rename and remove custom tags before anything is applied. The **Search** page has those
@@ -263,7 +308,11 @@ fn custom_tags(library: &Library) {
     wait_for(|| !tags.dialog.window.is_visible());
     let custom = library.custom_tags.current();
     let shelf = custom.iter().next().unwrap();
-    assert_eq!(shelf.keys[Location::Vorbis as usize], ["SHELF".into()]);
+    assert!(
+        shelf
+            .keys
+            .contains(&NativeKey::new(Location::Vorbis, "SHELF"))
+    );
 }
 
 /// Move the custom tag to the top and the title down on the page **Tags**. The other pages have the
@@ -377,7 +426,8 @@ fn changed_elsewhere(library: &Library, paths: &Paths) {
 
 /// What a FLAC file has in each field of the ISRC.
 fn stored(path: &Path) -> [String; 3] {
-    let items = tags::read(path, &Custom::default()).unwrap().items;
+    let tags = tags::read(path, &Custom::default()).unwrap().tags;
+    let (_, items) = tags.get(Location::Vorbis).unwrap();
     ["ISRC", "ISRCNO", "ISRC CODE"].map(|key| items.get(key).join("; "))
 }
 
@@ -420,17 +470,19 @@ pub(super) fn edit(
 fn differing_values(library: &Library, music: &Path) {
     let mut chosen = library.custom_tags.current();
     for key in ["ISRCNO", "ISRC CODE"] {
-        chosen.add_key(Field::Isrc, Location::Vorbis, key).unwrap();
+        let key = NativeKey::new(Location::Vorbis, key);
+        chosen.add_key(Field::Isrc, &key).unwrap();
     }
     library.custom_tags.replace(&chosen).unwrap();
     let files = ["a.flac", "b.flac"].map(|name| music.join(name));
     let before = files.each_ref().map(|path| stored(path));
     assert_eq!(before, [["", "CN-041", ""], ["7", "", "CN 7"]]);
 
-    // Another tag leaves them alone.
+    // So does one of another tag, with the value that shows.
     let (window, _) = edit(library, 2, Column::Tag(Field::Album), "Same");
     wait_for(|| !window.is_visible());
-    assert_eq!(files.each_ref().map(|path| stored(path)), before);
+    let shown = ["CN-041", "7"].map(|shown| [shown; 3]);
+    assert_eq!(files.each_ref().map(|path| stored(path)), shown);
 
     let (window, _) = edit(library, 2, NUMBER, "CN-8");
     wait_for(|| !window.is_visible());
@@ -444,7 +496,7 @@ fn differing_values(library: &Library, music: &Path) {
     for path in &files {
         assert_eq!(stored(path), [""; 3]);
     }
-    chosen.choose(Field::Isrc, Location::Vorbis, None);
+    chosen.choose(Field::Isrc, None);
     library.custom_tags.replace(&chosen).unwrap();
 }
 
@@ -452,7 +504,7 @@ fn differing_values(library: &Library, music: &Path) {
 fn read_only_fields(library: &Library, music: &Path) {
     let vorbis = Location::Vorbis;
     let mut other = library.custom_tags.current();
-    other.choose(Field::Isrc, vorbis, Some(vec!["ISRCNO".into()]));
+    other.choose(Field::Isrc, Some(vec![NativeKey::new(vorbis, "ISRCNO")]));
     library.custom_tags.replace(&other).unwrap();
     let edit = |text: &str| {
         let (window, _) = edit(library, 2, NUMBER, text);
@@ -464,9 +516,8 @@ fn read_only_fields(library: &Library, music: &Path) {
 
     let tags = Tags::open(library);
     let dialog = tags.edit("ISRC", "Edit Tag");
-    dialog.choose_format(vorbis);
-    dialog.add("ISRC");
-    dialog.add("ISRC CODE");
+    dialog.add(vorbis, "ISRC");
+    dialog.add(vorbis, "ISRC CODE");
     assert_eq!(dialog.uses(), [Use::Write; 3]);
     dialog.select(0);
     dialog.set_use(0, Use::Read);
@@ -490,10 +541,10 @@ fn read_only_fields(library: &Library, music: &Path) {
     assert_eq!(only, "ISRC", "that it is empty");
     // Without any field, the files have no say at all.
     let mut none = library.custom_tags.current();
-    none.choose(Field::Isrc, vorbis, Some(Vec::new()));
+    none.choose(Field::Isrc, Some(Vec::new()));
     library.custom_tags.replace(&none).unwrap();
     assert_eq!(edit("CN-7"), ["", "CN-5", ""]);
     assert_eq!(text(library, "a.flac", Column::Kept), "ISRC");
-    none.choose(Field::Isrc, vorbis, None);
+    none.choose(Field::Isrc, None);
     library.custom_tags.replace(&none).unwrap();
 }
