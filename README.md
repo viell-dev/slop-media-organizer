@@ -158,9 +158,10 @@ and counts its files and the selected ones. A list shows at most 1,000,000 files
 row stands for more, the list stays empty and the summary asks for a row with fewer.
 
 Names are listed as they are written in the files, so two spellings of a name are two
-rows, and a credit such as _A feat. B_ is an artist of its own. A file with several
-values in a field is listed under each of them. Files without a value are under a last
-row such as **No Artist**. Files that have not been read yet or could not be read are
+rows. A credit such as _A feat. B_ is an artist of its own, unless the file says [what the
+names in it are](./docs/tag-fields.md#several-artists). It is listed under each of them
+then, and so is a file with several values in a field. Files without a value are under a
+last row such as **No Artist**. Files that have not been read yet or could not be read are
 not listed by tag. The rows follow the files as they are read and edited. A file whose
 new tags belong elsewhere stays in the list until you choose another row, so you can go
 on editing it.

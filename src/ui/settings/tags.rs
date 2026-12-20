@@ -305,6 +305,8 @@ fn row(custom: &Custom, tag: Field) -> gtk::Box {
     let about = match tag {
         Field::Custom(_) => "Custom tag",
         _ if Location::ALL.into_iter().any(chosen) => "Changed fields",
+        _ if tag.is_split() => "Names and the text between them",
+        _ if tag.companion_of().is_some() => "Names for other programs",
         _ => return content,
     };
     content.append(&note(about));

@@ -918,7 +918,12 @@ fn rule(field: Field, location: Location, custom: &Custom, disagrees: bool) -> S
         }
         _ => {}
     }
-    let mut rule = vec!["The tag shows the first field with a value."];
+    let shown = match field.companion_of() {
+        Some(_) if field.is_split() => "The split is in the first field with one.",
+        Some(_) => "The names are those in the first field with a value.",
+        None => "The tag shows the first field with a value.",
+    };
+    let mut rule = vec![shown];
     let about_use = |usage| match usage {
         Use::Write => "Every edit is stored in the fields to read and write.",
         Use::Update => {

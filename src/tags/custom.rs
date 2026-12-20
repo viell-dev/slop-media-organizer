@@ -331,6 +331,12 @@ impl Custom {
         &self.0.order
     }
 
+    /// The same without those that only say how another field is split, which have no columns.
+    pub fn columns(&self) -> impl Iterator<Item = Field> {
+        let order = self.order().iter().copied();
+        order.filter(|field| field.companion_of().is_none())
+    }
+
     /// List the fields in another order. Those it lacks come where they usually are.
     pub fn reorder(&mut self, order: impl IntoIterator<Item = Field>) {
         let all: Vec<_> = self.fields().collect();

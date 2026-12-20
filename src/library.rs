@@ -333,6 +333,15 @@ impl Entry {
         }
     }
 
+    /// What a field has to be found by: the names in the split of its text, or else its values.
+    #[must_use]
+    pub fn names(&self, field: Field, custom: &Custom) -> Vec<&str> {
+        let values = self.values(field, custom);
+        let split = field.split().map(|split| self.values(split, custom));
+        let names = split.and_then(|split| tags::names(&values, &split));
+        names.unwrap_or(values)
+    }
+
     /// The values that the file had for a field when it was last read.
     fn in_file(&self, field: Field, custom: &Custom) -> Vec<&str> {
         self.content

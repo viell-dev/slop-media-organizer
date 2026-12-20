@@ -27,16 +27,18 @@ pub(crate) use date::{replace as replace_date, shown as shown_date};
 pub use error::Error;
 pub use items::Items;
 pub(crate) use items::Packer;
-pub use kept::{Kept, KeptChanges, KeptValue, Split, split};
+pub use kept::{Divided, Kept, KeptChanges, KeptValue, divide};
 pub(crate) use kept::{number_before, remark_on_edit};
 mod id3;
 mod id3v1;
 mod native;
+mod split;
 mod writing;
 use native::Native;
 pub use native::{
     Refusal, Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
 };
+pub use split::{Split, locate, names};
 use writing::Other;
 pub use writing::{Lost, Mode, Writing};
 
@@ -205,13 +207,25 @@ pub enum Field {
     FileOwner,
     /// Radio station that the track was recorded from.
     RadioStation,
+    /// The [`Split`] of the artist.
+    ArtistSplit,
+    /// The [`Split`] of the album artist.
+    AlbumArtistSplit,
+    /// The [`Split`] of the sort key for the track artist.
+    ArtistSortSplit,
+    /// The [`Split`] of the sort key for the album artist.
+    AlbumArtistSortSplit,
+    /// The names in the split of the artist, for other programs.
+    ArtistNames,
+    /// The names in the split of the album artist, for other programs.
+    AlbumArtistNames,
     /// A tag the user defined.
     Custom(CustomId),
 }
 
 impl Field {
     /// Every standard field. Custom tags come from their definitions.
-    pub const ALL: [Self; 69] = [
+    pub const ALL: [Self; 75] = [
         Self::Title,
         Self::Artist,
         Self::Album,
@@ -281,6 +295,12 @@ impl Field {
         Self::OriginalFileName,
         Self::FileOwner,
         Self::RadioStation,
+        Self::ArtistSplit,
+        Self::AlbumArtistSplit,
+        Self::ArtistSortSplit,
+        Self::AlbumArtistSortSplit,
+        Self::ArtistNames,
+        Self::AlbumArtistNames,
     ];
 
     /// The stable key used in column settings. A custom tag's key holds its identity, so it
@@ -357,6 +377,12 @@ impl Field {
             Self::OriginalFileName => "original-file-name",
             Self::FileOwner => "file-owner",
             Self::RadioStation => "radio-station",
+            Self::ArtistSplit => "artist-split",
+            Self::AlbumArtistSplit => "album-artist-split",
+            Self::ArtistSortSplit => "artist-sort-split",
+            Self::AlbumArtistSortSplit => "album-artist-sort-split",
+            Self::ArtistNames => "artist-names",
+            Self::AlbumArtistNames => "album-artist-names",
             Self::Custom(CustomId(id)) => return format!("custom-{id}").into(),
         })
     }
@@ -450,8 +476,61 @@ impl Field {
             Self::OriginalFileName => "Original file name",
             Self::FileOwner => "File owner",
             Self::RadioStation => "Radio station",
+            Self::ArtistSplit => "Artist split",
+            Self::AlbumArtistSplit => "Album artist split",
+            Self::ArtistSortSplit => "Artist sort split",
+            Self::AlbumArtistSortSplit => "Album artist sort split",
+            Self::ArtistNames => "Artist names",
+            Self::AlbumArtistNames => "Album artist names",
             Self::Custom(_) => "Custom tag",
         }
+    }
+
+    /// The field with the [`Split`] of this one, if its text can be split.
+    #[must_use]
+    pub const fn split(self) -> Option<Self> {
+        match self {
+            Self::Artist => Some(Self::ArtistSplit),
+            Self::AlbumArtist => Some(Self::AlbumArtistSplit),
+            Self::ArtistSort => Some(Self::ArtistSortSplit),
+            Self::AlbumArtistSort => Some(Self::AlbumArtistSortSplit),
+            _ => None,
+        }
+    }
+
+    /// The field that tells other programs the names in the [`Split`] of this one, if there is one.
+    #[must_use]
+    pub const fn names(self) -> Option<Self> {
+        match self {
+            Self::Artist => Some(Self::ArtistNames),
+            Self::AlbumArtist => Some(Self::AlbumArtistNames),
+            _ => None,
+        }
+    }
+
+    /// The field that this one goes along with, as its [split](Self::split) or the
+    /// [names](Self::names) in that. Such a field has no column.
+    #[must_use]
+    pub const fn companion_of(self) -> Option<Self> {
+        match self {
+            Self::ArtistSplit | Self::ArtistNames => Some(Self::Artist),
+            Self::AlbumArtistSplit | Self::AlbumArtistNames => Some(Self::AlbumArtist),
+            Self::ArtistSortSplit => Some(Self::ArtistSort),
+            Self::AlbumArtistSortSplit => Some(Self::AlbumArtistSort),
+            _ => None,
+        }
+    }
+
+    /// Whether the field has a [`Split`].
+    #[must_use]
+    pub const fn is_split(self) -> bool {
+        matches!(
+            self,
+            Self::ArtistSplit
+                | Self::AlbumArtistSplit
+                | Self::ArtistSortSplit
+                | Self::AlbumArtistSortSplit
+        )
     }
 
     /// Whether the field holds a date.

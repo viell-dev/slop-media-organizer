@@ -17,7 +17,7 @@ use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
     tags::{
-        self, Custom, DatePart, Field, Fields, Kept, KeptChanges, Metadata, Refusal, Split,
+        self, Custom, DatePart, Divided, Field, Fields, Kept, KeptChanges, Metadata, Refusal,
         TagKind, Writing,
     },
 };
@@ -99,6 +99,10 @@ pub const COLUMNS: [Column; 90] = {
     let mut index = 0;
     while index < Field::ALL.len() {
         let field = Field::ALL[index];
+        index += 1;
+        if field.companion_of().is_some() {
+            continue;
+        }
         columns[next] = Column::Tag(field);
         next += 1;
         let mut part = 0;
@@ -107,7 +111,6 @@ pub const COLUMNS: [Column; 90] = {
             next += 1;
             part += 1;
         }
-        index += 1;
     }
     let rest = [
         Column::Format,
@@ -516,11 +519,13 @@ impl Records {
     /// are all for the file if the library does not have it or if one of them is a mistake, which
     /// writing the file refuses.
     #[must_use]
-    pub fn split(&self, record: RecordId, edits: Fields) -> Split {
+    pub fn divide(&self, record: RecordId, edits: Fields) -> Divided {
         let entry = &self.entries[record.0 as usize];
-        let split = entry.metadata().zip(entry.kept.as_ref());
-        let split = split.and_then(|(data, kept)| tags::split(data, &edits, kept).ok());
-        split.unwrap_or_else(|| Split {
+        let divided = entry.metadata().and_then(|data| {
+            let kept = entry.kept.as_ref();
+            tags::divide(data, &edits, kept).ok()
+        });
+        divided.unwrap_or_else(|| Divided {
             file: edits,
             library: KeptChanges::new(),
         })
@@ -544,7 +549,7 @@ impl Records {
         }
         let changes = changes.filter(|(cell, _)| stale.contains(&cell.record));
         for (record, edits) in self.edits(changes) {
-            let edits = self.split(record, edits).file;
+            let edits = self.divide(record, edits).file;
             // A save only writes a file that gets a change.
             let data = self.metadata(record).filter(|_| !edits.is_empty());
             let found = data.map_or_else(Vec::new, |data| {
