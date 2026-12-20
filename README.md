@@ -430,6 +430,21 @@ of new ID3v2 tags, and what happens to the other tags of a file.
 
 The defaults below the rules are what the options of **Tags from File Name…** start with.
 
+**Multiple Artists** has the rules for splitting a credit such as _A feat. B_ into its
+artists. Nothing is split before you ask for it in the tag editor.
+
+- **Joiners** are the texts between two artists. Their letter case does not matter, but
+  their spaces do, so the lists and fields show spaces as `␣`. Where two joiners fit, the
+  longer one counts. **Replace with** is what a split writes instead of a joiner, such as
+  ` feat. ` for ` ft `, if **Replace joiners when splitting** is on. It starts off.
+- **In sort orders** is whether a joiner also separates artists in **Artist sort** and
+  **Album artist sort**. It is off for the comma, which is a part of _Vale, Nora_. A sort
+  order is only split at joiners that also separate the artists themselves.
+- **Never split** has names that stay whole although they have a joiner in them, such as
+  _Earth, Wind & Fire_, in any letter case and also within a longer credit. The field below
+  finds names in the list and adds new ones. Many well-known names come with the program.
+  One that you remove does not come back with an update.
+
 **Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
 and goes by the song where a file has no value for its album. It starts **Off**, where every

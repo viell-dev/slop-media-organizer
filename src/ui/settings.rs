@@ -1,5 +1,6 @@
 //! What the user chooses in **Settings**, the file that keeps it, and the dialog.
 
+mod artists;
 mod audio;
 mod dialog;
 mod names;
@@ -12,7 +13,7 @@ use std::path::Path;
 
 use gtk::glib;
 use slop_media_organizer::{
-    folder::names::Options,
+    folder::{names::Options, splitting::Rules},
     library::Library,
     player::ReplayGain,
     tags::{Custom, Writing},
@@ -46,6 +47,8 @@ pub(super) struct Settings {
     pub(super) writing: Writing,
     /// How the tag editor starts to read tags from file names.
     pub(super) names: Options,
+    /// How the tag editor splits texts with several artists.
+    pub(super) splitting: Rules,
     /// The definitions of tags. The library keeps these, not the settings file, so they are only
     /// right once [complete](Self::complete).
     pub(super) tags: Custom,
@@ -60,6 +63,7 @@ impl Default for Settings {
             replay_gain: ReplayGain::Off,
             writing: Writing::default(),
             names: Options::default(),
+            splitting: Rules::default(),
             tags: Custom::default(),
         }
     }
@@ -77,6 +81,7 @@ impl Settings {
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
             writing: writing::load(&file),
             names: names::load(&file),
+            splitting: artists::load(&file),
             tags: default.tags,
         }
     }
@@ -107,6 +112,7 @@ impl Settings {
         audio::store(self.replay_gain, &file);
         writing::store(self.writing, &file);
         names::store(&self.names, &file);
+        artists::store(&self.splitting, &file);
         file
     }
 
@@ -119,6 +125,7 @@ impl Settings {
             replay_gain: self.replay_gain,
             writing: self.writing,
             names: self.names.clone(),
+            splitting: artists::tidy(&self.splitting),
             tags: known.custom.clone(),
         }
     }
@@ -134,7 +141,10 @@ mod tests {
 
     use super::*;
     use slop_media_organizer::{
-        folder::names::{Action, Rule},
+        folder::{
+            names::{Action, Rule},
+            splitting::Joiner,
+        },
         tags::{Mode, TagKind},
     };
 
@@ -143,10 +153,11 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("config/settings.ini");
         assert_eq!(Settings::load(&path), Settings::default());
-        let default = Settings::default().complete(&Known {
+        let known = Known {
             libraries: Vec::new(),
             custom: Custom::default(),
-        });
+        };
+        let default = Settings::default().complete(&known);
         let mut settings = default.clone();
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
@@ -167,8 +178,34 @@ mod tests {
             rule(true, Action::StripStart, " ", ""),
             rule(true, Action::StripEnd, "", "x"),
         ];
+        let joiner = |text: &str, replacement: &str, in_sort_orders| Joiner {
+            text: text.into(),
+            replacement: replacement.into(),
+            in_sort_orders,
+        };
+        let joiners = &mut settings.splitting.joiners;
+        joiners[0].in_sort_orders = true;
+        let usual = joiners.len();
+        joiners.remove(usual - 1);
+        joiners.extend([joiner("; ", "\t", false), joiner(" y ", "", true)]);
+        settings.splitting.replace = true;
+        settings.splitting.whole.insert("Nora; Tom");
+        settings.splitting.whole.remove("Simon & Garfunkel");
         settings.store(&default, &path).unwrap();
         assert_eq!(Settings::load(&path), settings);
+        let group = "Multiple Artists";
+        let kept = key_file::read(&path);
+        let length = |key| kept.string_list(group, key).unwrap().len();
+        assert_eq!(length("joiners"), 9, "only what differs is kept");
+        assert_eq!(length("removed-joiners"), 1);
+        assert_eq!(length("never-split"), 1);
+        assert_eq!(length("removed-never-split"), 1);
+
+        // A joiner without a text and one that is there already are gone the next time.
+        let mut untidy = settings.clone();
+        let joiners = &mut untidy.splitting.joiners;
+        joiners.extend([joiner("", "x", true), joiner(" Y ", "x", false)]);
+        assert_eq!(untidy.complete(&known).splitting, settings.splitting);
 
         // What a later version keeps in the file stays there, also in a setting that is the same.
         let later = "[Navigation]\norder=new-group\ninclude-subfolders=maybe\n[Later]\nnew=1\n";

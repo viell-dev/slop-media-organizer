@@ -16,6 +16,7 @@ use crate::ui::{
     opened, wait_for,
 };
 
+mod artists;
 mod browse;
 mod custom;
 mod date_parts;
@@ -159,6 +160,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
     date_parts::round_trip(app);
     only_in_library::round_trip(app);
     file_names::round_trip(app);
+    artists::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
