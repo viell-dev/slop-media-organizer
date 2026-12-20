@@ -26,8 +26,9 @@ uses [Semantic Versioning](https://semver.org/).
   lists it. Choose **Remove** to take it out.
 - Existing libraries use the fields already in the index. No conversion or refresh is needed.
   A new built-in tag such as **Rating** may share a name with an earlier custom tag. The custom
-  tag keeps its fields and file-name placeholder. The built-in tag gets a numbered placeholder
-  and can take over its usual fields if you remove the custom tag. Chosen mappings still win.
+  tag keeps its fields and file-name placeholder. The built-in tag gets a numbered placeholder.
+  Removing the custom tag returns its fields to the built-in tag only if that tag still uses
+  its default list. A list you chose with **Edit Tag…** or **Set All Fields** stays as chosen.
 
 ### Fixed
 

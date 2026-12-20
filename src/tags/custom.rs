@@ -630,15 +630,46 @@ impl Custom {
         self.change(|definitions| definitions.choose(field, keys));
     }
 
-    /// Set all fields of the selected tags to the same use. Leave the definitions alone
-    /// if any field cannot take it. Rebuild ownership only after all choices are in place.
-    pub fn choose_for_all(&mut self, fields: &[Field], usage: Use) {
+    /// Check the choice for all fields before changing any of them.
+    ///
+    /// # Errors
+    /// Returns why the choice is unavailable, naming the first tag that rules it out.
+    pub fn check_bulk_use(&self, fields: &[Field], usage: Use) -> Result<(), String> {
+        if !Use::BULK.contains(&usage) {
+            return Err("Choose fields to write in Edit Tag…".to_owned());
+        }
+        let mut any = false;
+        for &field in fields {
+            for key in self.keys(field) {
+                any = true;
+                if !key.uses(field).contains(&usage) {
+                    let name = self.name(field);
+                    return Err(format!(
+                        "{name} has fields that only allow Remove or Ignore. \
+                         Use Edit Tag… to set individual fields."
+                    ));
+                }
+            }
+        }
+        if !any {
+            let name = fields
+                .first()
+                .map_or("The selection", |&field| self.name(field));
+            return Err(format!("{name} has no fields. Use Edit Tag… to add one."));
+        }
+        Ok(())
+    }
+
+    /// Set all fields of the selected tags to the same use. Rebuild ownership only after
+    /// all choices are in place.
+    ///
+    /// # Errors
+    /// Returns the reason from [`Self::check_bulk_use`] without changing any definitions.
+    pub fn choose_for_all(&mut self, fields: &[Field], usage: Use) -> Result<(), String> {
+        self.check_bulk_use(fields, usage)?;
         let mut changes = Vec::new();
         for &field in fields {
             let mut keys: Vec<_> = self.keys(field).cloned().collect();
-            if keys.iter().any(|key| !key.uses(field).contains(&usage)) {
-                return;
-            }
             if keys.iter().any(|key| key.usage != usage) {
                 for key in &mut keys {
                     key.usage = usage;
@@ -651,6 +682,7 @@ impl Custom {
                 definitions.choose(field, Some(keys));
             }
         });
+        Ok(())
     }
 
     /// Define a field as `other` does, which can be not at all.

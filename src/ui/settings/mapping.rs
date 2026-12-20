@@ -32,7 +32,7 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let text = note(
         "Select a range with Shift or individual tags with Ctrl. Set All Fields applies one \
-         choice to every field of the selected tags. Edit Tag changes individual fields.",
+         choice to every field of the selected tags. Use Edit Tag… to choose fields to write.",
     );
     content.append(&text);
     let list = list(draft, about, &text);
@@ -184,22 +184,14 @@ fn bulk_menu(draft: &Rc<Draft>, list: &gtk::ListBox) -> gtk::MenuButton {
                 .filter_map(|row| tag_of(&draft, row))
                 .collect();
             let custom = draft.read(|settings| settings.tags.clone());
-            let keys = tags
-                .iter()
-                .flat_map(|&tag| custom.keys(tag).map(move |key| key.uses(tag)));
-            let choices: Vec<_> = keys.collect();
             let content = gtk::Box::new(gtk::Orientation::Vertical, 3);
             content.append(&note(&format!("Selected tags: {}", tags.len())));
-            for usage in Use::ALL {
+            for usage in Use::BULK {
                 let button = gtk::Button::with_label(usage.title());
                 button.add_css_class("flat");
-                let enabled =
-                    !choices.is_empty() && choices.iter().all(|uses| uses.contains(&usage));
-                button.set_sensitive(enabled);
-                if !enabled {
-                    button.set_tooltip_text(Some(
-                        "This choice is not available for every selected field.",
-                    ));
+                if let Err(reason) = custom.check_bulk_use(&tags, usage) {
+                    button.set_sensitive(false);
+                    button.set_tooltip_text(Some(&reason));
                 }
                 button.connect_clicked(glib::clone!(
                     #[weak]
@@ -226,7 +218,11 @@ fn bulk_menu(draft: &Rc<Draft>, list: &gtk::ListBox) -> gtk::MenuButton {
 /// Change the draft once for the selection. Keep the rows selected so the user can change
 /// the choice again before applying the settings.
 fn apply_use(draft: &Draft, list: &gtk::ListBox, tags: &[Field], usage: Use) {
-    draft.change(|settings| settings.tags.choose_for_all(tags, usage));
+    let mut updated = draft.read(|settings| settings.tags.clone());
+    if updated.choose_for_all(tags, usage).is_err() {
+        return;
+    }
+    draft.change(|settings| settings.tags = updated);
     draft.read(|settings| {
         let custom = &settings.tags;
         for row in list.selected_rows() {
