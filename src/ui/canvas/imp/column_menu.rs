@@ -19,7 +19,7 @@ use super::{
 };
 
 /// The field of the grid that shows a tag, if its fields have keys.
-pub(super) fn tag_field(grid: &Grid, field: Field) -> Option<FieldId> {
+fn tag_field(grid: &Grid, field: Field) -> Option<FieldId> {
     let key = field.key();
     (0..grid.fields())
         .map(FieldId)
@@ -90,8 +90,8 @@ impl Canvas {
         self.columns_changed();
     }
 
-    /// Give the grid a column for each custom tag of `tags`, now and as they change, and let
-    /// **Manage Columns** change them.
+    /// Give the grid a column for each custom tag of `tags`, now and as they change. That of a new
+    /// tag is shown, after the others.
     ///
     /// `apply` gives the grid's source the definitions and returns where each of its fields
     /// went, as [`Grid::reshape_source`] does, or `None` if the grid shows something else.
@@ -100,7 +100,6 @@ impl Canvas {
         tags: &Rc<CustomTags>,
         apply: impl Fn(&mut Grid, &Custom) -> Option<Vec<Option<FieldId>>> + 'static,
     ) {
-        self.custom_tags.replace(Some(Rc::clone(tags)));
         let canvas = self.obj().downgrade();
         let previous = std::cell::RefCell::new(tags.current());
         let follow = move |custom: &Custom| {
