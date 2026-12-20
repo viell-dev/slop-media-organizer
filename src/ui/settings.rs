@@ -187,7 +187,7 @@ mod tests {
         joiners[0].in_sort_orders = true;
         let usual = joiners.len();
         joiners.remove(usual - 1);
-        joiners.extend([joiner("; ", "\t", false), joiner(" y ", "", true)]);
+        joiners.extend([joiner(" ; ", "\t", false), joiner(" y ", "", true)]);
         settings.splitting.replace = true;
         settings.splitting.whole.insert("Nora; Tom");
         settings.splitting.whole.remove("Simon & Garfunkel");
