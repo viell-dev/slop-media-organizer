@@ -446,3 +446,85 @@ fn musicians_of_an_id3v23_tag_stay_apart() -> Result<()> {
     assert_eq!(items.get("TMCL:guitar"), ["Jane"]);
     Ok(())
 }
+
+/// Where a date goes, so does the year of an older frame, and Issues lists it.
+#[test]
+fn years_of_older_frames_that_go_are_listed() -> Result<()> {
+    for (version, kind, rule) in [
+        (4, TagKind::Id3v24, Id3Version::V4),
+        (3, TagKind::Id3v23, Id3Version::V3),
+    ] {
+        for (id, key, field) in [
+            (*b"TYER", "TDRC", Date),
+            (*b"TORY", "TDOR", Field::OriginalDate),
+        ] {
+            let (_dir, path) = fixture("mp3")?;
+            let frames = [frame(*b"TIT2", 0, b"\0Title"), frame(id, 0, b"\x002004")];
+            seed_tag(&path, &tag(version, 0, &frames.concat()))?;
+            let mut custom = settings(|rules| rules.id3 = rule);
+            let removed = NativeKey::new(Location::Id3, key).with(Use::Remove);
+            custom.choose(field, Some(vec![removed]));
+            let custom = custom.checked(&Custom::default()).unwrap();
+            let plan = save(&path, &custom)?;
+            let year = Found {
+                tag: kind,
+                name: custom.name(field).to_owned(),
+                values: vec!["2004".into()],
+            };
+            assert_eq!(plan.lost, [year], "{kind:?} {key}");
+            assert_eq!(keys(&path, Location::Id3)?, ["TIT2"], "{kind:?} {key}");
+        }
+    }
+    Ok(())
+}
+
+/// An `ID3v2` tag that a save does not write keeps a second tag with the IDs of `ID3v2.2`.
+#[test]
+fn a_second_tag_that_is_not_written_keeps_its_ids() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let first = tag(4, 0, &frame(*b"TIT2", 0, b"\x03Old"));
+    seed_tag(&path, &[first, tag(2, 0, &old_frames())].concat())?;
+    let mut ape = ApeTag::new();
+    ape.insert(ApeItem::new("Title".into(), ItemValue::Text("Old".into()))?);
+    ape.save_to_path(&path, WriteOptions::new())?;
+    let before = keys(&path, Location::Id3)?;
+    let custom = settings(|rules| rules.choose(Format::Mp3, Location::Ape, Use::Remove));
+    save(&path, &custom)?;
+    assert_eq!(keys(&path, Location::Ape)?, Vec::<String>::new());
+    assert_eq!(keys(&path, Location::Id3)?, before);
+    Ok(())
+}
+
+/// A frame of ID3v2.2 in a second tag is there once where the first tag has it under the later ID.
+#[test]
+fn old_frames_that_the_first_tag_has_as_well_are_there_once() -> Result<()> {
+    let volume = b"\x03\x10\0\x01\0\x01\0\x02\0\x02";
+    for version in [Id3Version::V4, Id3Version::V3] {
+        let (_dir, path) = fixture("mp3")?;
+        let first = [frame(*b"TIT2", 0, b"\x03Old"), frame(*b"RVAD", 0, volume)];
+        let first = tag(4, 0, &first.concat());
+        seed_tag(&path, &[first, tag(2, 0, &old(*b"RVA", volume))].concat())?;
+        let custom = settings(|rules| rules.id3 = version);
+        save_edits(&path, &custom, &edit(Title, "New"))?;
+        assert_eq!(keys(&path, Location::Id3)?, ["RVAD", "TIT2"], "{version:?}");
+    }
+    Ok(())
+}
+
+/// `ReplayGain` is not lost where other metadata of the file keeps it, whichever of them goes.
+#[test]
+fn replay_gain_that_other_metadata_keeps_is_not_listed() -> Result<()> {
+    for gone in [Location::Id3, Location::Ape] {
+        let (_dir, path) = fixture("mp3")?;
+        crowded(&path)?;
+        let custom = settings(|rules| rules.choose(Format::Mp3, gone, Use::Remove));
+        let plan = save(&path, &custom)?;
+        let mut names = plan.lost.iter().map(|found| found.name.as_str());
+        assert!(
+            !names.any(|name| name.contains("REPLAYGAIN")),
+            "{gone:?}: {:?}",
+            plan.lost
+        );
+    }
+    Ok(())
+}

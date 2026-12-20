@@ -501,6 +501,31 @@ fn added_keys_without_text_are_ignored() {
     assert_eq!(added.map(|key| key.usage), Some(Use::Ignore));
 }
 
+/// The frames of user texts, web addresses, credits and musicians are fields with their
+/// descriptions, which no tag can have alone. A field that could be read keeps its own reason.
+#[test]
+fn added_keys_without_text_still_follow_the_other_rules() {
+    let mut custom = Custom::default();
+    custom.insert(tag(1, "Other"));
+    let field = Field::Custom(CustomId(1));
+    for typed in ["TXXX", "wxxx", "TIPL", "IPLS", "TMCL", "TMCL:guitar"] {
+        for usage in [Use::Write, Use::Ignore, Use::Remove] {
+            let key = NativeKey::new(Location::Id3, typed).with(usage);
+            let checked = custom.check_new_key(field, &key);
+            assert!(checked.is_err(), "{typed} {usage:?}: {checked:?}");
+        }
+    }
+    let lyrics = NativeKey::new(Location::Lyrics3, "LYR").with(Use::Write);
+    let reason = "The app cannot write Lyrics3 tags.".to_owned();
+    assert_eq!(custom.check_new_key(field, &lyrics), Err(reason));
+    custom
+        .add_key(Field::Title, &NativeKey::new(Location::Id3, "APIC"))
+        .unwrap();
+    let apic = NativeKey::new(Location::Id3, "APIC");
+    let reason = "APIC already stores Title.".to_owned();
+    assert_eq!(custom.check_new_key(field, &apic), Err(reason));
+}
+
 #[test]
 fn added_keys_follow_the_built_in_ones_and_become_chosen() {
     let mut custom = Custom::default();

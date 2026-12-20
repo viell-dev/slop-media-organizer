@@ -13,7 +13,9 @@ use super::{
     id3v1,
     keys::{pair, same_key},
     split::{self, SPLITTABLE, Texts},
-    text::{DATA, complete, converted, converted_key, fit, mistake, names, read, texts, with_half},
+    text::{
+        self, DATA, complete, converted, converted_key, fit, mistake, names, read, texts, with_half,
+    },
     values::{first, owned, within},
 };
 
@@ -83,10 +85,13 @@ impl Work<'_> {
         if self.usage.removes() {
             return None;
         }
+        // Metadata that a save does not write stays as it is, also with the IDs of an older version
+        // in a second ID3v2 tag.
+        if !self.changes() {
+            return self.before.map(|(kind, items)| (kind, items.clone()));
+        }
         if self.edits.is_empty() {
-            return self
-                .before
-                .map(|_| (self.kind, self.items.clone().into_owned()));
+            return Some((self.kind, self.items.clone().into_owned()));
         }
         let stay = self.items.iter().filter(|(key, _)| !self.edited(key));
         let stay = stay.flat_map(|(key, texts)| texts.into_iter().map(move |text| (key, text)));
@@ -762,8 +767,10 @@ impl Planner<'_> {
             if !removed && !work.edited(&now) {
                 continue;
             }
-            // Another item can have the same key by then, such as musicians in ID3v2.3 credits.
-            let stays = work.texts(&now);
+            // Another item can have the same key by then, such as musicians in ID3v2.3 credits. An
+            // edit also replaces an older frame, such as `TYER` with `TDRC`.
+            let stays = after.get(work.location);
+            let stays = stays.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
             texts.retain(|text| !text.is_empty() && !stays.contains(text));
             let owners: Vec<_> = self.file.owners(kind, key).collect();
             // No tag shows a picture, so it is lost whatever else the tag keeps. Whether the other
@@ -817,6 +824,7 @@ fn same_text(one: &[&str], other: &[String]) -> bool {
 /// Whether a file has a value under a key that another kind of metadata uses for something without a
 /// tag, such as `ReplayGain`. `ID3v2` has it as user text.
 fn has(tags: &Tags, key: &str) -> bool {
+    let key = key.strip_prefix("TXXX:").unwrap_or(key);
     let mut items = tags.iter().flat_map(|(_, items)| items.iter());
     items.any(|(own, values)| {
         let own = own.strip_prefix("TXXX:").unwrap_or(own);

@@ -151,7 +151,19 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
         }
         return Ok(format!("{}{}", text::CREDIT, text::role(credited)));
     }
+    if after(text::MUSICIAN).is_some() || typed.eq_ignore_ascii_case("TMCL") {
+        return Err("The list of a tag cannot have the musicians of a TMCL frame.");
+    }
     let frame = typed.to_ascii_uppercase();
+    // The app has each user text or web address with its description, and each credit with its
+    // role.
+    match frame.as_str() {
+        "TXXX" | "WXXX" => {
+            return Err("Enter a colon and the description of the frame after its ID.");
+        }
+        "TIPL" | "IPLS" => return Err("Enter TIPL: and the role of the people."),
+        _ => {}
+    }
     if frame.len() != 4 || !frame.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Use TXXX: and a description, or the ID of a frame, such as TRSO.");
     }
@@ -679,13 +691,17 @@ impl Custom {
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
     pub fn check_new_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
-        self.check_key(field, key).or_else(|reason| {
-            if key.usage == Use::Ignore {
-                return Err(reason);
-            }
-            let ignored = key.clone().with(Use::Ignore);
-            self.check_key(field, &ignored).map_err(|_| reason)
-        })
+        let reason = match self.check_key(field, key) {
+            Ok(key) => return Ok(key),
+            Err(reason) => reason,
+        };
+        // A key that could be read is wrong for another reason, such as being in Lyrics3.
+        let read = self.check_key(field, &key.clone().with(Use::Read));
+        if key.usage == Use::Ignore || read.is_ok() {
+            return Err(reason);
+        }
+        // Which tag has it already says more than what it holds.
+        self.check_key(field, &key.clone().with(Use::Ignore))
     }
 
     /// Check a key typed for a field and add it: one that is only read at the end, and another one
