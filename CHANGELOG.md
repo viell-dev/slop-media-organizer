@@ -7,6 +7,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The settings that decide what is written to your files are in a category of their own,
+  **Advanced**. **Metadata in Files** is the former page **Writing**. **Tag Mapping** has the
+  custom tags and the fields of each tag, and **Tags** only the order. Both advanced pages are
+  locked until you unlock them, as a wrong choice there can delete tags from many files with one
+  save. You do this once, also if you have used these settings before. What you have chosen still
+  applies.
+  ([#178](https://github.com/viell-dev/slop-media-organizer/issues/178))
+- **Manage Columns** only shows, hides and orders columns. Add, edit and remove custom tags on the
+  page **Tag Mapping** instead. A new one still gets a column by itself, which is shown.
+  ([#178](https://github.com/viell-dev/slop-media-organizer/issues/178))
 - Saving a file with several ID3v2 tags leaves one tag. It keeps what the first tag has and adds
   what only the others have. Upgrading an ID3v2.2 tag now keeps frames the editor cannot read,
   too. ([#187](https://github.com/viell-dev/slop-media-organizer/issues/187))
@@ -18,6 +28,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- In the settings, the list of tags did not scroll to a custom tag that you had just added.
+  ([#178](https://github.com/viell-dev/slop-media-organizer/issues/178))
 - In the dialog that splits a cell, you could enter a **Text before** the first artist, where it
   joins nothing.
   ([#174](https://github.com/viell-dev/slop-media-organizer/pull/174))

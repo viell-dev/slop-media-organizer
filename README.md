@@ -242,10 +242,8 @@ or searching keeps the selected files that are listed and drops the rest, so the
 selection never includes files you cannot see. Typing does not edit anything in the
 library, and Enter and a double-click [play a file](#playing-files). Headings and the
 **Columns** commands in the menu work as in the editor, described below. The library's
-**Manage Columns** explains that you can change values through **Edit Tags…**. It also
-adds and removes [custom tags](#more-tags-and-custom-tags) and chooses [where files store a
-tag](#where-files-store-a-tag), as the editor's does. The library remembers its own column
-layout.
+**Manage Columns** explains that you can change values through **Edit Tags…**. The library
+remembers its own column layout.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
@@ -377,9 +375,9 @@ them for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini`
 (`~/.config/slop-media-organizer/settings.ini` by default). **Cancel** or Escape closes the
 window without them. **Reset Page** puts the settings of the page in view back to their
 defaults, which then wait for **Apply** too. Applying settings never changes your files;
-only **Save** in the tag editor writes to them. If the settings
-file has a line that the program cannot read, the settings below it have their defaults,
-and the next **Apply** keeps a copy of the file as `settings.ini.damaged`.
+only **Save** in the tag editor writes to them. If the settings file has a line that the
+program cannot read, the settings below it have their defaults, and a copy of the file is kept
+as `settings.ini.damaged` the next time that the program writes it.
 
 **Navigation** arranges the [navigation pane](#the-library):
 
@@ -405,18 +403,11 @@ later is not searched until you check it here, unless **Also search custom tags 
 added later** is on. Renaming a custom tag keeps the choice. A search in view follows when
 you apply changes.
 
-**Tags** lists every tag, and says which are custom and which have other fields than the
-built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and
-choose [where files store a tag](#where-files-store-a-tag), as those in **Manage Columns**
-do, but nothing changes before **Apply**. Enter or a double-click edits a tag. **Move Up**
-and **Move Down**, Alt+Up and Alt+Down, or dragging a tag change the order. The **Search**
-page, the placeholders for file names and the column **Only in the library** list the tags
-in this order. The columns of a table have an order of their own. **Reset Page** restores
-the usual order and the built-in fields of the standard tags, except for fields that a
-custom tag uses, and keeps the custom tags.
-
-**Writing** chooses the [tags that a save writes](#the-other-tags-of-a-file): the version
-of new ID3v2 tags, and what happens to the other tags of a file.
+**Tags** puts the tags in order. **Move Up** and **Move Down**, Alt+Up and Alt+Down, or
+dragging a tag change it. The **Search** page, the **Tag Mapping** page, the placeholders for
+file names and the column **Only in the library** list the tags in this order. The columns of a
+table have an order of their own. Custom tags, and the fields that files store each tag in,
+are on the page **Tag Mapping** under [**Advanced**](#advanced-settings).
 
 **File Names** is about [reading tags from file names](#reading-tags-from-file-names). The
 **cleanup rules** tidy a name up before its tags are read, from the top down:
@@ -453,6 +444,24 @@ file plays at its own level, as do files without such values. With mpv older tha
 which Ubuntu 24.04 has, a file also needs the peak values that scanners store with them. A
 song that would be distorted gets less gain. The playlist does not switch between the two
 by itself, and the program does not scan files for the values or write them.
+
+#### Advanced settings
+
+The two pages under **Advanced** decide what a save writes to your files, what it removes, and
+where it puts each tag. With a wrong choice, one save can delete tags from many files. So both
+pages are locked at first. They say what they can do, and **Unlock Advanced Settings…** shows
+the settings once you confirm it. This unlocks both pages for good, without **Apply**, and
+neither **Cancel** nor **Reset Page** locks them again. The app only asks again if its settings
+file is lost.
+
+**Metadata in Files** chooses the [tags that a save writes](#the-other-tags-of-a-file): the
+version of new ID3v2 tags, and what happens to the other tags of a file.
+
+**Tag Mapping** lists every tag, and says which are custom and which have other fields than the
+built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and choose
+[where files store a tag](#where-files-store-a-tag). Enter or a double-click edits a tag.
+**Reset Page** restores the built-in fields of the standard tags, except for fields that a
+custom tag uses, and keeps the custom tags.
 
 ### The tag editor
 
@@ -637,12 +646,12 @@ Programs differ in what they call the date of a song. Use **Recording date** if 
 one beside the date of the release, as most take **Date** for one or the other.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
-or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
-editor, or on the **Tags** page of [**Settings…**](#settings), and give it a name. The
-dialog fills in a field for each kind of file. Change it to match what another program
-writes, as [below](#where-files-store-a-tag), or remove it to leave the tag out of those
-files. A tag without any field is one for you alone, as [only the library
-keeps](#values-that-only-the-library-has) its values. These are the fields for a new tag:
+or an occasion. Choose **Add Custom Tag…** on the **Tag Mapping** page of the [advanced
+settings](#advanced-settings), and give it a name. The dialog fills in a field for each kind
+of file. Change it to match what another program writes, as [below](#where-files-store-a-tag),
+or remove it to leave the tag out of those files. A tag without any field is one for you
+alone, as [only the library keeps](#values-that-only-the-library-has) its values. These are
+the fields for a new tag:
 
 | Kind of file                      | Field                              | For the name `Occasion`          |
 | --------------------------------- | ---------------------------------- | -------------------------------- |
@@ -656,26 +665,25 @@ An ID3 field can also be the ID of a frame that holds plain text or a web addres
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
 credits, such as `TIPL:executive producer`.
 
-The new column appears at once in the library and the editor, shown, after the other
-columns. A custom tag accepts several values where the standard text tags of that file do.
+Its column appears once you **Apply** the settings, in the library, the playlist and the
+editor. It is shown, after the other columns, and **Manage Columns** can hide and move it. A
+custom tag accepts several values where the standard text tags of that file do.
 
-Select a custom tag's row in **Manage Columns** to use **Edit Tag…**, which can also
-rename it, or **Remove Custom Tag…**. Renaming a tag keeps its column's place, width and
-visibility, and whether searches look at it. Removing a tag removes its column and any
-unsaved edits in it after you confirm, and never changes a file: the values stay in the
-files, and a new custom tag with the same fields shows them again. Values that only the
-library has are lost, and the question says for how many files. Custom tags are kept with
-the library index and apply to every library folder.
+Select a custom tag on the same page to use **Edit Tag…**, which can also rename it, or
+**Remove Custom Tag**. Renaming a tag keeps its column's place, width and visibility, and
+whether searches look at it. Removing a tag removes its column, and never changes a file: the
+values stay in the files, and a new custom tag with the same fields shows them again. Values
+that only the library has are lost. The app asks before that, and says for how many files.
+Custom tags are kept with the library index and apply to every library folder.
 
 ### Where files store a tag
 
 Programs do not agree on where a tag belongs. The app knows [many of their
 fields](./docs/tag-fields.md), but not all, and you may want your edits in another one.
 **Edit Tag…** chooses which fields a tag is read from and written to, for the standard tags and
-for custom ones.
-Select the tag in **Manage Columns** or on the **Tags** page of
-[**Settings…**](#settings) first. Until you change them, the standard tags use the
-built-in fields on that page.
+for custom ones. Select the tag on the **Tag Mapping** page of the [advanced
+settings](#advanced-settings) first. Until you change them, the standard tags use their
+[built-in fields](./docs/tag-fields.md).
 
 Each field says what the app does with it:
 
@@ -719,12 +727,10 @@ keys that the standard tags read, such as `PUBLISHER` for the label. In ID3, APE
 track or disc number and its total are always stored together in the same field, and the
 fields in the text chunks of AIFF files are always the same.
 
-The chosen fields apply at once wherever the tag is shown: in the columns, the navigation
-pane, searches, the playlist, the player and the editor. The library takes the values from
-its index without reading the files again. Nothing moves the values from the old fields to
-the new ones. Unsaved edits belong to the fields they were made for, so save or discard
-the edits of a tag before you change its fields. The dialog refuses the change until then.
-Changed fields also clear the tag's undo history.
+With **Apply**, the chosen fields count wherever the tag is shown: in the columns, the
+navigation pane, searches, the playlist, the player and the editor. The library takes the
+values from its index without reading the files again. Nothing moves the values from the old
+fields to the new ones.
 
 ### The parts of a date
 
@@ -877,8 +883,8 @@ ID3v2 tag. The editor and the library show the ID3v2 tag where there is one, or 
 APE tag, RIFF INFO or text chunks. Other programs may read another of these tags and show
 something else.
 
-The **Writing** page of [**Settings…**](#settings) chooses for each of these other tags
-what an edit does with it:
+The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each
+of these other tags what an edit does with it:
 
 - **Leave untouched**, the default, never changes it, so it can keep an old value.
 - **Update if present** changes the same fields in it when the file has one. Its other
