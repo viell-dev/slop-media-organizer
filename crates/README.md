@@ -42,6 +42,10 @@ Local changes to Lofty include the following.
   kind that the reader takes only one of, or more comments in a chunk than it counts.
 - A file that ends in the footer of an APE tag has no ID3v1 tag, also if the text of the APE tag has
   `TAG` where one would start.
+- Of two ID3v2 tags in a file, the first one counts, and the second only adds the frames that the
+  first lacks. Upstream lets the second replace them.
+- Several ID3v1 tags in a row are found as one range, with the values of the last. The tags before
+  them are read, and writing an ID3v1 tag leaves one.
 - An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.

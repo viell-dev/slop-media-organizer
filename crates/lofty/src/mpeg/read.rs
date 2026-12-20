@@ -51,14 +51,10 @@ where
 					let id3v2 =
 						parse_id3v2(reader, header, parse_options).map_err(TagParseError::from)?;
 					if let Some(existing_tag) = &mut file.id3v2_tag {
-						// https://github.com/Serial-ATA/lofty-rs/issues/87
-						// Duplicate tags should have their frames appended to the previous
-						for frame in id3v2.frames {
-							existing_tag.insert(frame);
-						}
-						continue;
+						existing_tag.frames.fill_in(id3v2.frames);
+					} else {
+						file.id3v2_tag = Some(id3v2);
 					}
-					file.id3v2_tag = Some(id3v2);
 				} else {
 					reader.seek(SeekFrom::Current(i64::from(header.size)))?;
 				}
@@ -128,15 +124,6 @@ where
 
 						let id3v2 = parse_id3v2(reader, header, parse_options)
 							.map_err(TagParseError::from)?;
-
-						if let Some(existing_tag) = &mut file.id3v2_tag {
-							// https://github.com/Serial-ATA/lofty-rs/issues/87
-							// Duplicate tags should have their frames appended to the previous
-							for frame in id3v2.frames {
-								existing_tag.insert(frame);
-							}
-							continue;
-						}
 
 						file.id3v2_tag = Some(id3v2);
 					}

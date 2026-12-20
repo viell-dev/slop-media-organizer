@@ -994,7 +994,7 @@ impl Native {
             Self::Ape(tag) if tag.read_only || tag.into_iter().any(|item| item.read_only) => {
                 Err(Error::NotRemoved(TagKind::Ape, "it is marked as read-only"))
             }
-            Self::Id3v1(tag) => tag.remove(path),
+            Self::Id3v1(_) => id3v1::Tag::remove(path),
             // Writing it without any items removes it, after the same checks as any other save.
             _ => Self::empty(self.kind()).save(path, format),
         }
