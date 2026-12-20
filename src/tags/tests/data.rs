@@ -528,3 +528,52 @@ fn replay_gain_that_other_metadata_keeps_is_not_listed() -> Result<()> {
     }
     Ok(())
 }
+
+/// ID3v2.3 has only the year of an original date. Issues lists the rest where its tag ignores the
+/// field or no tag has it, as no edit replaces it then.
+#[test]
+fn dates_that_a_conversion_shortens_are_listed() -> Result<()> {
+    let ignored = NativeKey::new(Location::Id3, "TDOR").with(Use::Ignore);
+    let read = NativeKey::new(Location::Id3, "TDOR").with(Use::Read);
+    for (keys, name) in [
+        (vec![ignored], "Original date"),
+        (Vec::new(), "TDOR"),
+        (vec![read], "Original date"),
+    ] {
+        let (_dir, path) = fixture("mp3")?;
+        let frames = [
+            frame(*b"TIT2", 0, b"\x03Title"),
+            frame(*b"TDOR", 0, b"\x032004-06-05"),
+        ];
+        seed_tag(&path, &tag(4, 0, &frames.concat()))?;
+        let mut custom = settings(|rules| rules.id3 = Id3Version::V3);
+        custom.choose(Field::OriginalDate, Some(keys));
+        let custom = custom.checked(&Custom::default()).unwrap();
+        let plan = save(&path, &custom)?;
+        let date = Found {
+            tag: TagKind::Id3v24,
+            name: name.into(),
+            values: vec!["2004-06-05".into()],
+        };
+        assert_eq!(plan.lost, [date], "{name}");
+    }
+    Ok(())
+}
+
+/// Ogg files keep empty comments, so there is nothing left to remove once they are empty.
+#[test]
+fn ogg_files_without_comments_have_nothing_to_remove() -> Result<()> {
+    for (ext, format) in [("ogg", Format::OggVorbis), ("opus", Format::Opus)] {
+        let (_dir, path) = fixture(ext)?;
+        save_edits(&path, &Custom::default(), &edit(Title, "Old"))?;
+        let custom = settings(|rules| rules.choose(format, Location::Vorbis, Use::Remove));
+        assert!(save(&path, &custom)?.writes(), "{ext}");
+        assert_eq!(
+            keys(&path, Location::Vorbis)?,
+            Vec::<String>::new(),
+            "{ext}"
+        );
+        assert!(!plan_of(&path, &custom)?.writes(), "{ext}");
+    }
+    Ok(())
+}

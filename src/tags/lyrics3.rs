@@ -30,12 +30,29 @@ struct Found {
 }
 
 /// Read what a file has before its `ID3v1` tag. One that is damaged counts as none.
+///
+/// Several can follow each other, which a removal takes out together. The last one counts first,
+/// and those before it add what it lacks.
 pub(super) fn read(file: &mut (impl Read + Seek)) -> Result<Option<Items>> {
-    let end = id3v1::Tag::start(file)?;
-    match before(file, end) {
-        Ok(found) => Ok(found.map(|found| found.items)),
-        Err(Error::NotRemoved(..)) => Ok(None),
-        Err(error) => Err(error),
+    let mut end = id3v1::Tag::start(file)?;
+    let mut read: Option<Items> = None;
+    loop {
+        let found = match before(file, end) {
+            Ok(Some(found)) if found.start < end => found,
+            Ok(_) | Err(Error::NotRemoved(..)) => return Ok(read),
+            Err(error) => return Err(error),
+        };
+        end = found.start;
+        read = Some(match read {
+            None => found.items,
+            Some(later) => {
+                let earlier = found.items.iter().filter(|(key, _)| !later.contains(key));
+                let items = later.iter().chain(earlier);
+                items
+                    .flat_map(|(key, texts)| texts.into_iter().map(move |text| (key, text)))
+                    .collect()
+            }
+        });
     }
 }
 
@@ -150,7 +167,12 @@ mod tests {
         for (tag, expected) in [
             (old.clone(), vec![("LYR", vec!["La la"])]),
             (sized(FIELDS), fields.clone()),
-            ([old, sized(FIELDS)].concat(), fields),
+            ([old.clone(), sized(FIELDS)].concat(), fields),
+            // The lyrics of the older tag count, as the newer one has none.
+            (
+                [old, sized(b"ETT00005Title")].concat(),
+                vec![("ETT", vec!["Title"]), ("LYR", vec!["La la"])],
+            ),
         ] {
             let bytes = file(&tag);
             let items = read(&mut Cursor::new(&bytes)).unwrap().unwrap();

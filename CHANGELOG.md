@@ -63,7 +63,10 @@ store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store
   ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
 - **Metadata in Files** replaces the page **Writing**. Standard tags for which you had chosen other
   fields have the built-in ones again, and so do the choices of that page. Choose them again if you
-  need them. Custom tags keep their fields.
+  need them. Custom tags keep their fields. Where the library kept a value of a tag that a file
+  had no field for, and the file has a value of its own in a field that the app reads now, the
+  file's value counts, as after a change by another program, and the next save of the file drops
+  the one in the library. Copy the library index before the update to keep a way back to them.
   ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
 - In M4A files, a number such as `07` is stored as `7`, and the library keeps the rest. The save was
   refused before. ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
@@ -78,9 +81,10 @@ store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store
 - **Manage Columns** only shows, hides and orders columns. Add, edit and remove custom tags on the
   page **Tag Mapping** instead. A new one still gets a column by itself, which is shown.
   ([#178](https://github.com/viell-dev/slop-media-organizer/issues/178))
-- Saving a file with several ID3v2 tags leaves one tag. It keeps what the first tag has and adds
-  what only the others have. Upgrading an ID3v2.2 tag now keeps frames the editor cannot read,
-  too. ([#187](https://github.com/viell-dev/slop-media-organizer/issues/187))
+- A save that writes the ID3v2 tag of a file with several, or of a WAV or AIFF file with several ID3
+  chunks, leaves one tag. It keeps what the first tag has and adds what only the others have.
+  Upgrading an ID3v2.2 tag now keeps frames the editor cannot read, too.
+  ([#187](https://github.com/viell-dev/slop-media-organizer/issues/187))
 - The **Joiners** on the **Multiple Artists** page of the settings no longer start with
   ` battles `, ` aka `, ` a.k.a. ` and a `+` without spaces. ` battles ` and `+` are as often
   within a name, such as _C+C Music Factory_, and ` aka ` is between two names of the same

@@ -888,7 +888,9 @@ choice for unmapped fields](#the-metadata-of-a-file) removes them. ID3v2.3 dates
 year or a full date, and sort fields use the ID3v2.4 frames that other taggers
 also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
-keep in part, including files with several ID3 chunks in WAV or AIFF.
+keep in part. Only a conversion to ID3v2.3 shortens a read-only date, such as an original
+date with a month. [**Save removes values**](#saving-edits) lists that, unless the library keeps
+the whole date.
 
 An MP3 with a readable ID3v2 tag can still open when a trailing APE item has an invalid size.
 Saving leaves the APE tag alone.
@@ -970,19 +972,22 @@ copy, and replaces the file only if that has what it was to get and the rest is 
 
 **Save** reports an error and leaves the file as it was when writing or removing metadata could
 lose something. That is an APE tag that is damaged, read-only or at the start of the file, an
-ID3v2 tag with a read-only frame that is to change, RIFF INFO or text chunks that the file has
-twice, or a text chunk with the wrong number of comments.
+ID3v2 tag with a read-only frame that is to change, other than a date that a conversion to
+ID3v2.3 shortens, RIFF INFO or text chunks that the file has twice, or a text chunk with the
+wrong number of comments.
 **Read only** for that kind of metadata lets you save the other tags of such a file. An APE tag
 in which the app cannot read a single item counts as none, and stays.
 
 Some programs add a tag without taking out the one that is there. An MP3 file can then have
-two ID3v2 tags, or several ID3v1 tags. The app shows them as one, with the values that other
-programs show: those of the first ID3v2 tag and of the last ID3v1 tag, and from the others only
-what that one lacks. A save leaves only one of them.
+two ID3v2 tags, or several ID3v1 tags, and a WAV or AIFF file several ID3 chunks. The app shows
+them as one, with the values that other programs show: those of the first ID3v2 tag and of the
+last ID3v1 tag, and from the others only what that one lacks. A save that writes that kind of
+metadata leaves only one of them, and one that removes it takes them all out.
 
-A Lyrics3 tag is only found in front of an ID3v1 tag, so it goes when that is removed. It can
-have lyrics, their author and other information, which the [issues](#saving-edits) then list,
-and longer forms of the title, artist and album.
+A Lyrics3 tag is only found in front of an ID3v1 tag, so it goes when that is removed. Where several
+follow each other, they go together, and the app shows the values of the last one and from the
+others only what it lacks. It can have lyrics, their author and other information, which the
+[issues](#saving-edits) then list, and longer forms of the title, artist and album.
 
 ### Values that only the library has
 
