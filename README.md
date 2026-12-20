@@ -439,9 +439,10 @@ by itself, and the program does not scan files for the values or write them.
 The editor lists the files it was opened on. Their tags and file properties fill in as
 background threads read the files. The status line shows progress. Tag cells become
 editable once their file has loaded. As in the library, the button in the bottom right
-corner lights up when there are issues: files that could not be read or saved, and files
-that a bulk edit skipped. Click it to list them with their reasons, and choose **Show in
-List** there to select the rows of their files.
+corner lights up when there are issues: files that could not be read or saved, files that a
+bulk edit skipped, and edits with which a file [would lose something](#saving-edits). Click
+it to list them with their reasons, and choose **Show in List** there to select the rows of
+their files.
 File names, folders and file properties are read-only, and so are tag values containing
 NUL characters, which are shown as `␀`. A cell with a mark in its top right corner has a
 [value that only the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
@@ -601,7 +602,7 @@ program stored under one of these keys, the first that has one:
 
 An edit is stored under the tag's own key, and replaces the same value under the other
 keys so that they do not contradict it. A different value under one of them stays.
-Clearing the tag removes them all, and the editor asks first if their values differ.
+Clearing the tag removes them all, also where their values differ.
 
 A custom tag is a column of your own for a value the list above lacks, such as a rating
 or an occasion. Choose **Add Custom Tag…** in **Manage Columns**, in the library or the
@@ -655,16 +656,14 @@ library that has the tag. **Choose File…** shows another one.
   **Remove** or Delete takes a field out of the list.
 - **Use the built-in fields** goes back to those of a standard tag.
 
-An edit writes all the fields you have chosen for the format of the file, and clearing the
-tag clears them all. If a file has different values in them, **Save** in the tag editor
-lists what each has and gets, and asks before it changes them. An edit of another tag
-leaves them alone. With the built-in fields it is as described
+An edit writes all the fields you have chosen for the format of the file, also where they
+had different values, and clearing the tag clears them all. An edit of another tag leaves
+them alone. With the built-in fields it is as described
 [above](#more-tags-and-custom-tags): a further field with a different value stays.
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
 too, as in `3/12`. An edit of either one puts each in its own field. An edit of the total
 goes in all its fields, also the built-in ones, such as `TRACKTOTAL` and `TOTALTRACKS`.
-**Save** asks first if they have different values.
 
 **Save** in this dialog refuses a name another tag has, a field the format cannot store,
 and one that already stores another tag. It says what to correct and puts the focus there.
@@ -747,8 +746,9 @@ that row, undo or redo a change to it, or run another conversion.
 ### Saving edits
 
 Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and tag
-form and write all pending edits. An empty cell clears the field. For fields that
-accept multiple values, a semicolon followed by one space separates values. `A; B`
+form and write all pending edits. It writes them at once and asks nothing, so look at the
+marks in the grid and at the [issues](#the-tag-editor) before. An empty cell clears the
+field. For fields that accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. There is no escape for a literal separator
 in these fields. A trailing separator creates an empty value and fails validation.
 Other whitespace stays intact.
@@ -780,10 +780,17 @@ unverified. Avoid concurrent writers. File identity checks require stable inode
 numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesystems,
 the editor may report “File replaced” even when the file has not changed.
 
-If a file has different values in the [fields of a tag](#where-files-store-a-tag), the
-editor lists the files with what each field has and gets before an edit replaces or
-clears them. **Replace and Save** goes on with all edits, and **Cancel** goes back to the
-editor with the edits still pending.
+While you edit, the button in the bottom right corner lights up if a file would lose
+something that you cannot see in the grid. The **Issues** window then has these entries:
+
+- **Save removes values** lists what only a tag has that is
+  [removed](#the-other-tags-of-a-file), such as ReplayGain in an APE tag. `(data)` stands
+  for a picture or anything else that is not text.
+- **Save converts the tag** names files with an ID3v2.2 tag. It becomes an ID3v2.4 tag,
+  which can lose frames that the app cannot read.
+
+An entry goes away when you undo the edits of its file. An edit that replaces a value in
+another field or tag of a file is not listed.
 
 An edit goes into the tag that the editor shows. Files can have [other
 tags](#the-other-tags-of-a-file) besides that one, which you can have edited too.
@@ -796,8 +803,7 @@ also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
 keep in part, including files with several ID3 chunks in WAV or AIFF.
 
-The editor asks before upgrading ID3v2.2 tags to ID3v2.4 because the conversion
-can lose frames it cannot read. An MP3 with a readable ID3v2 tag can still open
+An edit of a file with an ID3v2.2 tag upgrades that to ID3v2.4. An MP3 with a readable ID3v2 tag can still open
 when a trailing APE item has an invalid size. Saving leaves the APE tag alone.
 
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
@@ -849,19 +855,11 @@ ones, and a value that does not fit in any form, such as a title in Japanese, is
 empty. A file gets no new tag if none of its values fit. An APE tag has no place for a total
 without its number.
 
-**Save** asks before any of these happens, with a list of the fields, their old and new
-values and their files:
-
-- **Replace Fields That Differ?** lists fields of another tag that did not have the value
-  that the editor showed, so that you would not know what you replace.
-- **Remove Values With Other Tags?** lists what only a tag that is to be removed has, and
-  after the arrow what the tag in the editor has instead. `(data)` stands for a picture or
-  anything else that is not text.
-- **Shorten Values in Other Tags?** lists values that another tag cannot hold in full.
-
-**Cancel** in any of them goes back to the editor with the edits still pending. The editor
-reads back all tags from the temporary copy, and replaces the file only if they have what
-was listed and their other text is as it was.
+**Save** does not ask about any of this. Before you save, the [issues](#saving-edits) list
+what only a tag has that is to be removed. Values that only differ from what you see are not
+listed, whether they are removed or replaced, and neither are those that are shortened. The
+editor reads back all tags from the temporary copy, and replaces the file only if they have
+what they were to get and their other text is as it was.
 
 **Save** reports an error and leaves the file as it was when writing or removing another tag
 could lose something. That is an APE tag that is damaged, read-only or at the start of the
@@ -884,15 +882,14 @@ no tag stores a [month without its year](#the-parts-of-a-date).
 You can enter such values anyway for the files in your library. The library keeps what the
 file cannot hold, and shows, searches, sorts and groups by it like any other value.
 
-- **Save** lists these values first and says why each does not fit. The file gets the part
-  it can hold, such as `2004` or a rounded BPM, or else loses the old value that you have
-  replaced. **Keep and Save** goes on, and **Cancel** goes back to the editor. Later edits of
-  the same tag in that file do not ask again. Nor does a [custom
-  tag](#more-tags-and-custom-tags) without any field, as no file stores it.
-- A mark in the top right corner of a cell shows that only the library has the value. Rest
-  the pointer on the cell for the reason. In **Manage Columns** you can also show the
-  column **Only in the library**, which names the tags of each file that have such values.
-  Sort by it to bring these files together.
+- A mark in the top right corner of a cell shows that only the library has the value. In the
+  tag editor, it is there as soon as you enter one, before you save. Rest the pointer on the
+  cell for the reason. In **Manage Columns** you can also show the column **Only in the
+  library**, which names the tags of each file that have such values. Sort by it to bring
+  these files together.
+- **Save** gives the file the part it can hold, such as `2004` or a rounded BPM. If there is
+  none, the file loses the old value that you have replaced. No file stores a [custom
+  tag](#more-tags-and-custom-tags) without any field.
 - A mistake is still refused, such as `2004-6` in an ID3 tag or `07` as a track number in
   M4A.
 - If another program gives the file a value of its own for the tag, that one counts.

@@ -11,11 +11,10 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Library, activate, build, field, names, opened, paths, refresh, respond, row, settled,
-    tag_settings::{edit, listed, open_editor, press},
+    Library, activate, build, field, names, paths, refresh, respond, row, settled,
+    tag_settings::{edit, open_editor},
     text, wait_for,
 };
-use crate::ui::editor::conflicts;
 
 const ALBUM_ARTIST: Column = Column::Tag(Field::AlbumArtist);
 const BPM: Column = Column::Tag(Field::Bpm);
@@ -73,34 +72,24 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
 }
 
-/// **Save** lists such values first, and the library keeps them.
+/// Such values have a mark before **Save**, and the library keeps them.
 fn keep_what_does_not_fit(library: &Library, files: &[std::path::PathBuf; 2]) {
-    let folder = files[0].parent().unwrap().display();
-    let before = files.each_ref().map(|path| fs::read(path).unwrap());
-    let (window, view) = edit(library, 2, ALBUM_ARTIST, "Various");
-    let question = opened(conflicts::KEPT.title);
     let no_place = "RIFF INFO has no place for this tag";
-    assert_eq!(
-        listed(&question),
-        [
-            "b.wav: Album artist",
-            &format!("{folder}\nLibrary: Various\n{no_place}"),
-        ]
-    );
-    press(&question, "_Cancel");
-    wait_for(|| view.status.text() == "Save cancelled");
-    let after = files.each_ref().map(|path| fs::read(path).unwrap());
-    assert!(after == before, "nothing was written");
-
+    let (window, view) = open_editor(library, 2);
     let cell = |record, column| CellId {
         record: RecordId(record),
         field: field(column),
     };
     let only_kept = format!("Only in the library: {no_place}");
     view.canvas.with_grid(|grid| {
+        for record in [0, 1] {
+            assert!(grid.edit(cell(record, ALBUM_ARTIST), "Various"));
+        }
         let remarks = [0, 1].map(|record| grid.remark(cell(record, ALBUM_ARTIST)));
         assert_eq!(remarks, [None, Some(only_kept.as_str().into())]);
         assert!(grid.edit(cell(0, BPM), "120.6"));
+        let whole = "Only in the library: M4A stores BPM as a whole number from 1 to 32767";
+        assert_eq!(grid.remark(cell(0, BPM)).as_deref(), Some(whole));
         assert!(grid.edit(cell(1, Column::Tag(Field::Title)), "Wave"));
         // A mistake is one for the library too.
         assert!(grid.edit(cell(1, Column::Tag(Field::ReleaseDate)), "2004-02-31"));
@@ -111,16 +100,6 @@ fn keep_what_does_not_fit(library: &Library, files: &[std::path::PathBuf; 2]) {
         assert_eq!(grid.undo(), 1);
     });
     window.activate_action("batch.save", None).unwrap();
-    let question = opened(conflicts::KEPT.title);
-    let whole = "M4A stores BPM as a whole number from 1 to 32767";
-    assert_eq!(
-        listed(&question)[..2],
-        [
-            "a.m4a: BPM".to_owned(),
-            format!("{folder}\nLibrary: 120.6\nFile: (empty) → 121\n{whole}"),
-        ]
-    );
-    press(&question, "_Keep and Save");
     wait_for(|| !window.is_visible());
     assert_eq!(stored(&files[0], Field::AlbumArtist), ["Various"]);
     assert_eq!(stored(&files[0], Field::Bpm), ["121"]);
@@ -144,23 +123,19 @@ fn find_it(library: &Library) {
     wait_for(|| names(library) == ["a.m4a", "b.wav"]);
 }
 
-/// Further edits go where they fit, without asking again about a tag that is known to be only in
-/// the library.
+/// Further edits go where they fit.
 fn change_it(library: &Library, files: &[std::path::PathBuf; 2]) {
     let (window, _) = edit(library, 2, ALBUM_ARTIST, "Nobody");
     wait_for(|| !window.is_visible());
     let shown = || ["a.m4a", "b.wav"].map(|name| text(library, name, ALBUM_ARTIST));
     wait_for(|| shown() == ["Nobody", "Nobody"]);
     let (window, _) = edit(library, 2, BPM, "90");
-    let question = opened(conflicts::KEPT.title);
-    assert_eq!(listed(&question)[0], "b.wav: BPM", "the other one fits now");
-    press(&question, "_Keep and Save");
     wait_for(|| !window.is_visible());
     assert_eq!(stored(&files[0], Field::Bpm), ["90"]);
     wait_for(|| text(library, "a.m4a", Column::Kept).is_empty());
     assert_eq!(text(library, "b.wav", Column::Kept), "Album artist; BPM");
 
-    // A custom tag without fields is always in the library only, which needs no question.
+    // A custom tag without fields is always in the library only.
     let mut custom = library.custom_tags.current();
     let notes = library.custom_tags.next_id().unwrap();
     custom.insert(CustomTag {

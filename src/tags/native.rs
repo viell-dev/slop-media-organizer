@@ -922,19 +922,6 @@ fn differ(tag: TagKind, items: &Items, field: Field, custom: &Custom) -> bool {
     stored.any(|(_, values)| !values.is_empty() && values != shown)
 }
 
-/// Whether an edit of a field to `values` replaces another value than the one shown. Clearing
-/// a field does that with its built-in keys too.
-pub(super) fn hides(
-    tag: TagKind,
-    items: &Items,
-    field: Field,
-    values: &[String],
-    custom: &Custom,
-) -> bool {
-    let cleared = values.is_empty() && pair(field).is_none();
-    conflict(tag, items, field, custom) || cleared && differ(tag, items, field, custom)
-}
-
 /// The same for a number or its total in Vorbis comments. An edit of either also replaces the
 /// totals that are in the number's fields, if only by leaving them out.
 fn pair_conflict(
@@ -958,44 +945,6 @@ fn pair_conflict(
         } else {
             stored(total).any(|values| differs(&values, total))
         }
-}
-
-/// What an edit does to a native key.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Replaced {
-    /// The native key.
-    pub key: String,
-    /// The values it has, without empty ones.
-    pub old: Vec<String>,
-    /// The values it gets, none to remove it.
-    pub new: Vec<String>,
-}
-
-/// What saving `changes` does to each key that the edit of `field` writes and that has a value
-/// before or after. An edit of a number or a total can write the other one's keys too.
-///
-/// # Errors
-/// Returns an error if the tag cannot store the field, or not with these changes.
-pub(super) fn replaced(
-    tag: TagKind,
-    items: &Items,
-    changes: &Fields,
-    field: Field,
-    custom: &Custom,
-) -> Result<Vec<Replaced>> {
-    let same = |&(other, _): &(&Field, _)| {
-        *other == field || pair(field).is_some_and(|pair| Some(pair) == self::pair(*other))
-    };
-    let changes = changes.iter().filter(same);
-    let changes = changes.map(|(field, values)| (*field, values.clone()));
-    let writes = writes(tag, items, &changes.collect(), custom)?.into_iter();
-    let replaced = writes.map(|Write { field, key, values }| Replaced {
-        old: owned(&stored_values(tag, items, field, &key)),
-        key,
-        new: values,
-    });
-    let replaced = replaced.filter(|key| !key.old.is_empty() || !key.new.is_empty());
-    Ok(replaced.collect())
 }
 
 /// Whether an item with this key belongs to a field.

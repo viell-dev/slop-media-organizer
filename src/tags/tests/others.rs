@@ -9,8 +9,8 @@ use crate::tags::{
         self, Album, Artist, Comment, Composer, Date, Genre, Mood, Title, TitleSort, TrackNumber,
         TrackTotal,
     },
-    Fields, Items, Metadata, Mode, Replaced, TagKind, Writing,
-    save::{Change, Loss},
+    Fields, Items, Lost, Metadata, Mode, TagKind, Writing,
+    save::Change,
 };
 use lofty::{
     ape::{ApeItem, ApeTag},
@@ -74,21 +74,6 @@ fn texts(values: &[&str]) -> Vec<String> {
     values.iter().map(|&value| value.to_owned()).collect()
 }
 
-fn replaced(key: &str, old: &str, new: &str) -> Replaced {
-    let values = |text: &str| {
-        texts(if text.is_empty() {
-            &[]
-        } else {
-            std::slice::from_ref(&text)
-        })
-    };
-    Replaced {
-        key: key.to_owned(),
-        old: values(old),
-        new: values(new),
-    }
-}
-
 /// An MP3 file with three tags.
 fn three(path: &Path) -> Result<()> {
     let frames = [
@@ -136,7 +121,6 @@ fn others_are_left_alone_unless_asked() -> Result<()> {
         [TagKind::Ape, TagKind::Id3v1]
     );
     let change = Change::new(&data, edit(Title, "New"), Writing::default());
-    assert_eq!((change.short().count(), change.differs().count()), (0, 0));
     let after = change.save(&path)?;
     assert_eq!(after.fields[&Title], ["New"]);
     assert_eq!(after.others, data.others);
@@ -160,7 +144,6 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
         (TitleSort, texts(&["New, The"])),
     ]);
     let change = Change::new(&data, edits, update);
-    assert_eq!((change.short().count(), change.differs().count()), (0, 0));
     let after = change.save(&path)?;
     assert_eq!(
         others(&after, TagKind::Ape),
@@ -294,7 +277,7 @@ fn read_fields(frames: &[Vec<u8>]) -> Result<Fields> {
 }
 
 #[test]
-fn what_does_not_fit_is_listed() -> Result<()> {
+fn what_does_not_fit_is_shortened() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
     add_legacy(
@@ -320,34 +303,6 @@ fn what_does_not_fit_is_listed() -> Result<()> {
     let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
     let data = read(&path)?;
     let change = Change::new(&data, edits, update);
-    let short: Vec<_> = change
-        .short()
-        .map(|Loss { tag, field, key }| {
-            assert_eq!(tag, Some(TagKind::Id3v1));
-            (field, key.clone())
-        })
-        .collect();
-    assert_eq!(
-        short,
-        [
-            (
-                Title,
-                replaced("Title", long, "A title that is longer than th")
-            ),
-            (Artist, replaced("Artist", "Don\u{2019}t", "Don't")),
-            (Album, replaced("Album", "\u{65e5}\u{672c}", "")),
-            (Genre, replaced("Genre", "Chamber Folk", "")),
-            // The track takes the last two bytes, although the comment is not edited.
-            (
-                Comment,
-                replaced(
-                    "Comment",
-                    "A comment that takes 30 chars.",
-                    "A comment that takes 30 char"
-                )
-            ),
-        ]
-    );
     let after = change.save(&path)?;
     assert_eq!(after.fields[&Title], [long]);
     let stored = &after.others[&TagKind::Id3v1];
@@ -355,15 +310,11 @@ fn what_does_not_fit_is_listed() -> Result<()> {
     assert_eq!(stored.get("Track"), ["7"]);
     assert_eq!(stored.get("Comment"), ["A comment that takes 30 char"]);
     assert!(!stored.contains("Album") && !stored.contains("Genre"));
-
-    // A shortened value does not differ from the whole one.
-    let change = Change::new(&after, edit(Title, "Short"), update);
-    assert_eq!((change.short().count(), change.differs().count()), (0, 0));
     Ok(())
 }
 
 #[test]
-fn values_that_differ_are_listed() -> Result<()> {
+fn values_that_differ_are_replaced() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     three(&path)?;
     let data = read(&path)?;
@@ -376,23 +327,6 @@ fn values_that_differ_are_listed() -> Result<()> {
         ])
     };
     let change = Change::new(&data, edits(), update);
-    let differs: Vec<_> = change
-        .differs()
-        .map(|Loss { tag, field, key }| (tag.unwrap(), field, key.clone()))
-        .collect();
-    assert_eq!(
-        differs,
-        [
-            (TagKind::Ape, Artist, replaced("Artist", "Somebody", "New")),
-            (
-                TagKind::Id3v1,
-                Artist,
-                replaced("Artist", "Somebody", "New")
-            ),
-            // The shown tag has no album, so clearing it is news to the user too.
-            (TagKind::Id3v1, Album, replaced("Album", "Old album", "")),
-        ]
-    );
     // Another program changes one of them in the meantime.
     let bytes = fs::read(&path)?;
     let mut changed = bytes.clone();
@@ -467,11 +401,15 @@ fn a_new_tag_has_the_chosen_version() -> Result<()> {
     Ok(())
 }
 
-/// What a save says that it removes, by tag: each field or key with what it has, and what the shown
-/// tag has instead.
-fn lost(change: &Change) -> Vec<(TagKind, Vec<Replaced>)> {
-    let removes = change.removes();
-    removes.map(|(tag, lost)| (tag, lost.to_vec())).collect()
+/// What a save with these modes removes, by tag: each field or key with what it has.
+fn lost(data: &Metadata, edits: &Fields, writing: Writing) -> Vec<(TagKind, String, String)> {
+    let lost = writing.loses(data, edits).into_iter();
+    let lost = lost.map(|Lost { tag, name, values }| (tag, name, values.concat()));
+    lost.collect()
+}
+
+fn gone(tag: TagKind, name: &str, value: &str) -> (TagKind, String, String) {
+    (tag, name.to_owned(), value.to_owned())
 }
 
 const REMOVE: Mode = Mode::Remove;
@@ -500,39 +438,39 @@ fn other_tags_are_removed() -> Result<()> {
         assert_eq!(after.others.len(), 1, "{kind:?}");
         assert_eq!(after.others[&other], data.others[&other]);
     }
-    let change = Change::new(&data, edit(Title, "New"), every);
-    assert_eq!((change.short().count(), change.differs().count()), (0, 0));
-    assert_eq!(
-        lost(&change),
-        [
-            (
-                TagKind::Ape,
-                vec![
-                    replaced("Artist", "Somebody", "Artist"),
-                    replaced("Cover Art (Front)", "(data)", "(data)"),
-                    replaced("Extra", "keep", ""),
-                ]
-            ),
-            (
-                TagKind::Id3v1,
-                vec![
-                    replaced("Album", "Old album", ""),
-                    replaced("Artist", "Somebody", "Artist"),
-                    replaced("Comment", "Comment", ""),
-                    replaced("Genre", "Rock", ""),
-                    replaced("Date", "1999", ""),
-                ]
-            ),
-        ]
-    );
-    let after = change.save(&path)?;
+    // Another artist than the shown one is no loss.
+    let expected = [
+        gone(TagKind::Ape, "Cover Art (Front)", "(data)"),
+        gone(TagKind::Ape, "Extra", "keep"),
+        gone(TagKind::Id3v1, "Album", "Old album"),
+        gone(TagKind::Id3v1, "Comment", "Comment"),
+        gone(TagKind::Id3v1, "Genre", "Rock"),
+        gone(TagKind::Id3v1, "Date", "1999"),
+    ];
+    assert_eq!(lost(&data, &edit(Title, "New"), every), expected);
+    // Neither is a value that the edit replaces or clears.
+    let edits = Fields::from([
+        (Title, Vec::new()),
+        (Album, texts(&["New"])),
+        (Genre, texts(&["Pop"])),
+    ]);
+    let names = |kind| {
+        let lost = lost(&data, &edits, writing(&[(kind, REMOVE)]));
+        lost.into_iter()
+            .map(|(_, name, _)| name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(TagKind::Ape), ["Cover Art (Front)", "Extra"]);
+    assert_eq!(names(TagKind::Id3v1), ["Comment", "Date"]);
+    let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
     assert!(after.others.is_empty());
     assert_eq!(after.fields[&TrackTotal], ["12"]);
     // Nothing is left behind the audio, and a second time there is nothing to do.
     assert!(fs::read(&path)?.ends_with(&audio));
-    let change = Change::new(&after, edit(Title, "Newer"), every);
-    assert_eq!(lost(&change), []);
-    assert!(change.save(&path)?.others.is_empty());
+    let newer = edit(Title, "Newer");
+    assert_eq!(lost(&after, &newer, every), []);
+    let after = Change::new(&after, newer, every).save(&path)?;
+    assert!(after.others.is_empty());
     assert!(fs::read(&path)?.ends_with(&audio));
 
     for (ext, kind, chunks) in [
@@ -558,15 +496,14 @@ fn other_tags_are_removed() -> Result<()> {
         }
         let data = read(&path)?;
         assert!(data.others.contains_key(&kind), "{ext}");
-        let change = Change::new(&data, edit(Artist, "New"), every);
-        let values = if ext == "wav" {
-            // Each spelling of a key is a value of its own.
-            vec![replaced("Title", "Alt", "Old"), replaced("IENG", "Ada", "")]
+        let edits = edit(Artist, "New");
+        let (name, value) = if ext == "wav" {
+            ("IENG", "Ada")
         } else {
-            vec![replaced("Comment", "Note", "")]
+            ("Comment", "Note")
         };
-        assert_eq!(lost(&change), [(kind, values)]);
-        let after = change.save(&path)?;
+        assert_eq!(lost(&data, &edits, every), [gone(kind, name, value)]);
+        let after = Change::new(&data, edits, every).save(&path)?;
         assert!(after.others.is_empty(), "{ext}");
         assert_eq!(after.fields[&Title], ["Old"], "{ext}");
         assert_eq!(after.fields[&Artist], ["New"], "{ext}");
@@ -611,9 +548,8 @@ fn the_tag_in_view_is_never_removed() -> Result<()> {
     add_legacy(&path, &legacy("Old", "Somebody", "Comment", 3))?;
     let data = read(&path)?;
     assert!(data.untagged);
-    let change = Change::new(&data, edit(Title, "New"), every);
-    assert_eq!(lost(&change), []);
-    let after = change.save(&path)?;
+    assert_eq!(lost(&data, &edit(Title, "New"), every), []);
+    let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
     assert!(after.others.is_empty() && after.tag == TagKind::Id3v24);
     let fields = [Title, Artist, Album, Date, Comment, TrackNumber, Genre];
     let text = |field| after.fields[&field].concat();
@@ -637,12 +573,12 @@ fn the_tag_in_view_is_never_removed() -> Result<()> {
     fs::write(&path, [&audio[..], &short].concat())?;
     let data = read(&path)?;
     assert!(data.fields[&Title] == ["Old"] && !data.fields.contains_key(&Date));
-    let change = Change::new(&data, edit(Title, "New"), every);
     assert_eq!(
-        lost(&change),
-        [(TagKind::Id3v1, vec![replaced("Date", "99", "")])]
+        lost(&data, &edit(Title, "New"), every),
+        [gone(TagKind::Id3v1, "Date", "99")]
     );
-    assert!(change.save(&path)?.others.is_empty());
+    let after = Change::new(&data, edit(Title, "New"), every).save(&path)?;
+    assert!(after.others.is_empty());
     Ok(())
 }
 
@@ -695,19 +631,10 @@ fn only_what_the_shown_tag_lacks_is_lost() -> Result<()> {
         (Album, texts(&["Other album"])),
         (TrackNumber, texts(&["4"])),
     ]);
+    let cover = gone(TagKind::Ape, "Cover Art (Front)", "(data)");
+    assert_eq!(lost(&data, &edits, both), [cover]);
     let change = Change::new(&data, edits, both);
-    assert_eq!(
-        lost(&change),
-        [(
-            TagKind::Ape,
-            vec![
-                replaced("Total tracks", "13", "12"),
-                replaced("Cover Art (Front)", "(data)", "(data)"),
-                replaced("Rating", "4", "5"),
-            ]
-        )]
-    );
-    // A change of the tag that is to be removed makes the question outdated.
+    // A change of the tag that is to be removed makes the list outdated.
     let bytes = fs::read(&path)?;
     let mut changed = bytes.clone();
     let at = changed.windows(8).position(|key| key == b"Rating\x004");
@@ -732,7 +659,7 @@ fn an_old_tag_goes_with_its_copies_but_not_without_lyrics() -> Result<()> {
     let after = Change::new(&read(&path)?, edit(Title, "New"), writing(&remove)).save(&path)?;
     assert!(after.others.is_empty());
     assert!(fs::read(&path)?.ends_with(&audio));
-    // Another tag before it is not one that the user was asked about.
+    // Another tag before it is not one that the user was told about.
     let other = legacy("Other", "Artist", "", 0);
     fs::write(&path, [&start[..], &other, &tag].concat())?;
     refuses(&path, &edit(Title, "New"), &remove, "Verification failed")?;
@@ -932,14 +859,11 @@ fn a_comment_only_changes_for_a_new_track_number() -> Result<()> {
         let before = fs::read(&path)?;
         let update = writing(&[(TagKind::Id3v1, Mode::Update)]);
         let change = Change::new(&read(&path)?, edits, update);
-        let short: Vec<_> = change.short().map(|loss| loss.field).collect();
         let after = change.save(&path)?;
         let stored_now = &after.others[&TagKind::Id3v1];
         let text = |key| stored_now.get(key).first().copied();
         assert_eq!(text("Track"), expected);
         assert_eq!(text("Comment"), Some(comment));
-        let shortened = stored == 0 && expected.is_some();
-        assert_eq!(short.contains(&Comment), shortened, "{short:?}");
         // The bytes are those that were there, whatever encoding they are in.
         let file = fs::read(&path)?;
         let [before, after] = [&before, &file].map(|file| &file[file.len() - 128..][97..125]);
@@ -954,28 +878,20 @@ fn a_tag_that_would_hold_nothing_is_not_added() -> Result<()> {
     let always = writing(&[(TagKind::Id3v1, Mode::Always)]);
     let name = "\u{65e5}\u{672c}";
     let change = Change::new(&read(&path)?, edit(Title, name), always);
-    let short: Vec<_> = change.short().map(|loss| loss.key.clone()).collect();
-    assert_eq!(
-        short,
-        [replaced("Title", name, "")],
-        "that is worth a question"
-    );
     let after = change.save(&path)?;
     assert_eq!(after.fields[&Title], [name]);
     assert!(after.others.is_empty());
-    // A tag without a title stays as it is, and that is worth the same question.
+    // A tag without a title stays as it is.
     add_legacy(&path, &legacy("", "Artist", "", 0))?;
     let data = read(&path)?;
     let change = Change::new(&data, edit(Title, &format!("{name}!")), always);
-    assert_eq!(change.short().count(), 1);
     let after = change.save(&path)?;
     assert_eq!(after.others, data.others);
     let legacy_free = fs::read(&path)?;
     fs::write(&path, &legacy_free[..legacy_free.len() - 128])?;
     let after = read(&path)?;
-    // Without a value there is nothing to say.
+    // Nothing is added without a value either.
     let change = Change::new(&after, Fields::from([(Title, Vec::new())]), always);
-    assert_eq!(change.short().count(), 0);
     assert!(change.save(&path)?.others.is_empty());
     Ok(())
 }

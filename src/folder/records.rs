@@ -2,8 +2,10 @@
 
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    cell::RefCell,
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::OsStr,
+    mem,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -14,7 +16,10 @@ use super::names::Skip;
 use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
-    tags::{self, Custom, DatePart, Field, Kept, KeptChanges, Metadata, Refusal},
+    tags::{
+        self, Custom, DatePart, Field, Fields, Kept, KeptChanges, Metadata, Refusal, Split,
+        TagKind, Writing,
+    },
 };
 
 /// What a column of [`Records`] shows.
@@ -247,6 +252,15 @@ pub struct Records {
     unsaved: HashMap<RecordId, String>,
     /// Why the last bulk edit skipped a file, until the file is edited.
     skipped: HashMap<RecordId, &'static str>,
+    losses: RefCell<Losses>,
+}
+
+/// What files would lose if their edits were saved.
+#[derive(Debug, Default)]
+struct Losses {
+    issues: HashMap<RecordId, Vec<Issue>>,
+    /// The files that were edited or written since these were found.
+    stale: HashSet<RecordId>,
 }
 
 #[derive(Debug)]
@@ -362,6 +376,7 @@ impl Records {
                 .collect(),
             unsaved: HashMap::new(),
             skipped: HashMap::new(),
+            losses: RefCell::default(),
             progress: Progress {
                 total,
                 ..Progress::default()
@@ -407,6 +422,8 @@ impl Records {
     /// [`Grid::reshape_source`](crate::grid::Grid::reshape_source).
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
         let mapping = self.columns.set_custom(custom);
+        let records = (0..self.progress.total).map(RecordId);
+        self.losses.get_mut().stale.extend(records);
         for entry in &mut self.entries {
             if let State::Loaded(metadata) = &mut entry.state {
                 metadata.set_custom(custom);
@@ -447,6 +464,7 @@ impl Records {
         result: Result<KeptChanges, String>,
     ) {
         self.skipped.remove(&record);
+        self.losses.get_mut().stale.insert(record);
         let entry = &mut self.entries[record.0 as usize];
         if let Some(mut data) = tags {
             data.set_custom(self.columns.custom());
@@ -466,17 +484,82 @@ impl Records {
         }
     }
 
+    /// The edits that `changes` make to the tags of each file.
+    pub fn edits<'a>(
+        &self,
+        changes: impl Iterator<Item = (CellId, &'a str)>,
+    ) -> BTreeMap<RecordId, Fields> {
+        let mut edits = BTreeMap::<_, Fields>::new();
+        for (cell, text) in changes {
+            if let Column::Tag(field) = self.columns.get(cell.field)
+                && let Some(data) = self.metadata(cell.record)
+            {
+                let values = cell_values(data.tag, field, text, self.columns.custom());
+                edits.entry(cell.record).or_default().insert(field, values);
+            }
+        }
+        edits
+    }
+
+    /// Divide the edits of a loaded record into those for its file and those for the library. They
+    /// are all for the file if the library does not have it or if one of them is a mistake, which
+    /// writing the file refuses.
+    #[must_use]
+    pub fn split(&self, record: RecordId, edits: Fields) -> Split {
+        let entry = &self.entries[record.0 as usize];
+        let split = entry.metadata().zip(entry.kept.as_ref());
+        let split = split.and_then(|(data, kept)| tags::split(data, &edits, kept).ok());
+        split.unwrap_or_else(|| Split {
+            file: edits,
+            library: KeptChanges::new(),
+        })
+    }
+
+    /// Find out what files would lose if the pending `changes` were saved like this, which the
+    /// [`issues`](Self::issues) then say. This only looks at files that were edited since the last
+    /// time.
+    pub fn review<'a>(&self, changes: impl Iterator<Item = (CellId, &'a str)>, writing: Writing) {
+        let Losses { issues, stale } = &mut *self.losses.borrow_mut();
+        let mut stale = mem::take(stale);
+        for record in &stale {
+            issues.remove(record);
+        }
+        stale.retain(|record| {
+            let data = self.metadata(*record);
+            data.is_some_and(|data| data.tag == TagKind::Id3v22 || writing.removes(data))
+        });
+        if stale.is_empty() {
+            return;
+        }
+        let changes = changes.filter(|(cell, _)| stale.contains(&cell.record));
+        for (record, edits) in self.edits(changes) {
+            let edits = self.split(record, edits).file;
+            // A save only writes a file that gets a change.
+            let data = self.metadata(record).filter(|_| !edits.is_empty());
+            let found = data.map_or_else(Vec::new, |data| {
+                losses(&self.path(record), data, &edits, writing)
+            });
+            if !found.is_empty() {
+                issues.insert(record, found);
+            }
+        }
+    }
+
     /// The number of [`issues`](Self::issues).
     #[must_use]
     pub fn issue_count(&self) -> usize {
-        self.progress.failed as usize + self.unsaved.len() + self.skipped.len()
+        let losses = self.losses.borrow();
+        let losses: usize = losses.issues.values().map(Vec::len).sum();
+        self.progress.failed as usize + self.unsaved.len() + self.skipped.len() + losses
     }
 
-    /// What went wrong, each with the record of its file, in record order: files that could not
-    /// be read, whose edits could not be saved, or that a bulk edit skipped. Editing a file
-    /// settles the last two.
+    /// What went wrong or will be lost, each with the record of its file, in record order: files
+    /// that could not be read, whose edits could not be saved, or that a bulk edit skipped, and
+    /// what saving the edits removes, as of the last [`review`](Self::review). Editing a file
+    /// settles the second and the third.
     #[must_use]
     pub fn issues(&self) -> Vec<(Issue, RecordId)> {
+        let losses = self.losses.borrow();
         let records = (0..).map(RecordId).zip(&self.entries);
         let issues = records.flat_map(|(record, entry)| {
             let path = || self.root.join(&entry.path);
@@ -494,7 +577,8 @@ impl Records {
             let skipped = self.skipped.get(&record);
             let skipped = skipped.map(|&reason| Issue::new("Skipped", path(), reason, reason));
             let issues = [failed, unsaved, skipped].into_iter().flatten();
-            issues.map(move |issue| (issue, record))
+            let losses = losses.issues.get(&record).into_iter().flatten().cloned();
+            issues.chain(losses).map(move |issue| (issue, record))
         });
         issues.collect()
     }
@@ -589,6 +673,7 @@ impl Source for Records {
     fn edited(&mut self, record: RecordId) {
         self.skipped.remove(&record);
         self.unsaved.remove(&record);
+        self.losses.get_mut().stale.insert(record);
     }
 
     fn read_only_field(&self, field: FieldId) -> bool {
@@ -646,6 +731,24 @@ impl Source for Records {
                 .iter()
                 .any(|value| value.contains('\0'))
     }
+}
+
+/// What the file at `path` loses when `edits` are saved.
+fn losses(path: &Path, data: &Metadata, edits: &Fields, writing: Writing) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    if data.tag == TagKind::Id3v22 {
+        let reason = "ID3v2.2 becomes ID3v2.4, which can lose data that the app cannot read";
+        issues.push(Issue::new("Save converts the tag", path, reason, reason));
+    }
+    for lost in writing.loses(data, edits).chunk_by(|a, b| a.tag == b.tag) {
+        let tag = lost[0].tag.name();
+        let reason = format!("The {tag} tag is removed, with values that the editor does not show");
+        let values = lost.iter();
+        let values = values.map(|lost| format!("{}: {}", lost.name, lost.values.join(SEPARATOR)));
+        let values = values.collect::<Vec<_>>().join("\n");
+        issues.push(Issue::new("Save removes values", path, reason, values));
+    }
+    issues
 }
 
 /// The heading of a file column. A custom tag's heading is its name, which [`Columns::title`]

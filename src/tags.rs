@@ -31,13 +31,12 @@ mod id3;
 mod id3v1;
 mod native;
 mod writing;
-use native::{Native, replaced};
+use native::Native;
 pub use native::{
-    Refusal, Replaced, Stored, TagKind, combined, conflict, field_values, fields, stored,
-    unrelated, written,
+    Refusal, Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
 };
-use writing::{Action, Other};
-pub use writing::{Mode, Writing};
+use writing::Other;
+pub use writing::{Lost, Mode, Writing};
 
 use lofty::{
     ape::ApeFile,
@@ -485,13 +484,12 @@ impl Opened {
         for other in others {
             let tag = tags.remove(&other.kind);
             let mut tag = tag.unwrap_or_else(|| Native::empty(other.kind));
-            match &other.action {
-                Action::Keep => {}
-                Action::Write(writes) => {
+            match other.writes() {
+                Some(writes) => {
                     tag.write(writes)?;
                     tag.save(path, self.format)?;
                 }
-                Action::Remove(_) => tag.remove(path, self.format)?,
+                None => tag.remove(path, self.format)?,
             }
         }
         Ok(())

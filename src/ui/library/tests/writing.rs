@@ -1,21 +1,21 @@
-//! **Settings**: the page about which tags a save writes, and what the tag editor asks about them.
+//! **Settings**: the page about which tags a save writes, and what the tag editor says about them.
 
 use std::{fs, path::Path};
 
 use gtk::prelude::*;
 use slop_media_organizer::{
-    folder::Column,
+    folder::{Column, Records},
+    grid::{CellId, RecordId},
     tags::{self, Custom, Field, Fields, TagKind},
 };
 
 use super::{
-    Library, build, opened, paths,
+    Library, build, field, paths,
     settings::Dialog,
     settled,
-    tag_settings::{edit, listed, press},
+    tag_settings::{edit, open_editor},
     text, wait_for,
 };
-use crate::ui::editor::conflicts;
 
 const TITLE: Column = Column::Tag(Field::Title);
 const FILES: [&str; 3] = ["a.mp3", "b.mp3", "c.mp3"];
@@ -113,36 +113,10 @@ fn page(library: &Library) {
     dialog.finish();
 }
 
-/// A save edits the `ID3v1` tags that are there, and asks about what they lose.
+/// A save edits the `ID3v1` tags that are there, with what they have room for.
 fn saves(library: &Library, files: &[std::path::PathBuf; 3]) {
-    let before = files.each_ref().map(|path| fs::read(path).unwrap());
-    let folder = files[0].parent().unwrap().display();
     let short = &LONG[..30];
-    let (window, view) = edit(library, 3, TITLE, LONG);
-    let question = opened(conflicts::DIFFERS.title);
-    assert_eq!(
-        listed(&question),
-        [
-            "b.mp3: Title".to_owned(),
-            format!("{folder}\nID3v1 Title: Other title → {short}"),
-        ]
-    );
-    press(&question, "_Replace and Save");
-    let question = opened(conflicts::SHORT.title);
-    let cut = format!("{folder}\nID3v1 Title: {LONG} → {short}");
-    assert_eq!(
-        listed(&question),
-        ["a.mp3: Title", &cut, "b.mp3: Title", &cut]
-    );
-    press(&question, "_Cancel");
-    wait_for(|| view.status.text() == "Save cancelled");
-    assert_eq!(view.canvas.pending_edits(), 3);
-    let after = files.each_ref().map(|path| fs::read(path).unwrap());
-    assert!(after == before, "nothing was written");
-
-    window.activate_action("batch.save", None).unwrap();
-    press(&opened(conflicts::DIFFERS.title), "_Replace and Save");
-    press(&opened(conflicts::SHORT.title), "_Shorten and Save");
+    let (window, _) = edit(library, 3, TITLE, LONG);
     wait_for(|| !window.is_visible());
     let with = |kind, legacy: Option<&str>| (kind, LONG.to_owned(), legacy.map(str::to_owned));
     assert_eq!(
@@ -156,7 +130,6 @@ fn saves(library: &Library, files: &[std::path::PathBuf; 3]) {
     );
     wait_for(|| FILES.iter().all(|name| text(library, name, TITLE) == LONG));
 
-    // The shortened ones are known now, and the new title fits.
     let (window, _) = edit(library, 3, TITLE, "New");
     wait_for(|| !window.is_visible());
     let legacy = files.each_ref().map(|path| stored(path).2);
@@ -167,29 +140,54 @@ fn saves(library: &Library, files: &[std::path::PathBuf; 3]) {
     wait_for(|| FILES.iter().all(|name| text(library, name, TITLE) == "New"));
 }
 
-/// A save takes the `ID3v1` tags out, and asks about what only they have.
+/// A save takes the `ID3v1` tags out. The issues say before what only they have.
 fn removes(library: &Library, files: &[std::path::PathBuf; 3]) {
     let dialog = open(library);
     choose(&dialog, 1, 3);
     dialog.finish();
-    let before = files.each_ref().map(|path| fs::read(path).unwrap());
-    let folder = files[0].parent().unwrap().display();
-    let (window, view) = edit(library, 3, TITLE, "Last");
-    let question = opened(conflicts::REMOVED.title);
-    // The tags end in a zero, which is the number of a genre.
-    let genre = format!("{folder}\nGenre: Blues → (empty)");
+    let (window, view) = open_editor(library, 3);
+    assert_eq!(view.issues.count(), 0, "nothing is edited");
+    for record in 0..3 {
+        let cell = CellId {
+            record: RecordId(record),
+            field: field(TITLE),
+        };
+        view.canvas
+            .with_grid(|grid| assert!(grid.edit(cell, "Last")));
+        // The third file has no such tag.
+        wait_for(|| view.issues.count() == [1, 2, 2][record as usize]);
+    }
+    let issues = view
+        .canvas
+        .read_grid(|grid| grid.source::<Records>().unwrap().issues());
+    let (issue, record) = &issues[1];
+    assert_eq!(*record, RecordId(1));
+    assert_eq!(issue.title(), "Save removes values: b.mp3");
     assert_eq!(
-        listed(&question),
-        ["a.mp3: ID3v1", &genre, "b.mp3: ID3v1", &genre]
+        issue.reason(),
+        "The ID3v1 tag is removed, with values that the editor does not show"
     );
-    press(&question, "_Cancel");
-    wait_for(|| view.status.text() == "Save cancelled");
-    assert_eq!(view.canvas.pending_edits(), 3);
-    let after = files.each_ref().map(|path| fs::read(path).unwrap());
-    assert!(after == before, "nothing was written");
+    // The tags end in a zero, which is the number of a genre.
+    assert_eq!(issue.detail().as_deref(), Some("Genre: Blues"));
+    // The cell gets a value in its place, and loses it again.
+    let genre = CellId {
+        record: RecordId(1),
+        field: field(Column::Tag(Field::Genre)),
+    };
+    view.canvas
+        .with_grid(|grid| assert!(grid.edit(genre, "Jazz")));
+    wait_for(|| view.issues.count() == 1);
+    let action = |name| view.canvas.activate_action(name, None).unwrap();
+    action("grid.undo");
+    wait_for(|| view.issues.count() == 2);
+    action("grid.undo");
+    action("grid.undo");
+    wait_for(|| view.issues.count() == 1);
+    action("grid.redo");
+    action("grid.redo");
+    wait_for(|| view.issues.count() == 2);
 
     window.activate_action("batch.save", None).unwrap();
-    press(&opened(conflicts::REMOVED.title), "_Remove and Save");
     wait_for(|| !window.is_visible());
     for path in files {
         let (_, title, legacy) = stored(path);
@@ -201,7 +199,8 @@ fn removes(library: &Library, files: &[std::path::PathBuf; 3]) {
             .all(|name| text(library, name, TITLE) == "Last")
     });
 
-    // Nothing is left to ask about.
-    let (window, _) = edit(library, 3, TITLE, "New");
+    // Nothing is left to lose.
+    let (window, view) = edit(library, 3, TITLE, "New");
+    assert_eq!(view.issues.count(), 0);
     wait_for(|| !window.is_visible());
 }
