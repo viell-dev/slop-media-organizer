@@ -440,7 +440,11 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         let mut key = Cow::Borrowed(name);
         if values.contains(&DATA) {
             values.retain(|text| *text != DATA);
-            converted.push((converted_key(name, true, from, to), DATA.into()));
+            // An item without text is there once, also where a second tag has it under an older ID.
+            let data = (converted_key(name, true, from, to), DATA.into());
+            if !converted.contains(&data) {
+                converted.push(data);
+            }
             if values.is_empty() {
                 continue;
             }

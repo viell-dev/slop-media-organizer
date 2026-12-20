@@ -941,7 +941,8 @@ takes every field out of the metadata that it writes, if the field is not in the
 That includes covers, lyrics, ratings, ReplayGain and whatever else other programs have stored.
 It goes by the lists of all tags under **Tag Mapping**, whether their columns show or not. To
 keep a field, put it in the list of a [custom tag](#more-tags-and-custom-tags) and choose
-**Ignore** for it. Metadata that is only read or ignored keeps all its fields. The
+**Ignore** for it. The musicians in an ID3v2 `TMCL` frame cannot be in a list, so they go too.
+Metadata that is only read or ignored keeps all its fields. The
 [issues](#saving-edits) list what a save takes out that nothing else in the file has, but the app
 keeps no copy of it.
 
