@@ -67,6 +67,15 @@ impl Column {
             Self::Tag(field) => return field.key(),
         })
     }
+
+    /// The tag field that the column shows, with the part if it shows one of its date.
+    pub(crate) const fn tag(self) -> Option<(Field, Option<DatePart>)> {
+        match self {
+            Self::Tag(field) => Some((field, None)),
+            Self::DatePart(date, part) => Some((date, Some(part))),
+            _ => None,
+        }
+    }
 }
 
 /// The stable key of the column for a part of a date.
@@ -198,17 +207,23 @@ impl Columns {
         }
     }
 
-    /// What a valid field shows a part of, if it does.
+    /// What a valid field shows a part of, if it does. That of a date leaves out the parts after
+    /// one that is not known.
     #[must_use]
     pub fn part(&self, field: FieldId) -> Option<Part> {
-        let Column::DatePart(date, part) = self.get(field) else {
-            return None;
-        };
-        Some(Part {
-            whole: field_id(Column::Tag(date)),
-            read: part.read(),
-            write: part.write(),
-        })
+        match self.get(field) {
+            Column::DatePart(date, part) => Some(Part {
+                whole: field_id(Column::Tag(date)),
+                read: part.read(),
+                write: part.write(),
+            }),
+            Column::Tag(date) if date.is_date() => Some(Part {
+                whole: field,
+                read: |date| Some(tags::shown_date(date)),
+                write: tags::replace_date,
+            }),
+            _ => None,
+        }
     }
 
     /// Change to the columns for another set of custom tags. Returns where each previous field is
@@ -312,10 +327,6 @@ impl Entry {
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
             (_, None) => "".into(),
             (Column::Tag(field), _) => value(field),
-            (Column::DatePart(date, part), _) => {
-                let date = value(date);
-                part.read()(&date).unwrap_or_default().to_owned().into()
-            }
             (Column::Kept, _) => {
                 let in_file = |field| self.in_file(field).to_vec();
                 let kept = self.kept.as_ref();
@@ -698,9 +709,7 @@ impl Source for Records {
     }
 
     fn remark(&self, cell: CellId, edit: Option<&str>) -> Option<Cow<'_, str>> {
-        let Column::Tag(field) = self.columns.get(cell.field) else {
-            return None;
-        };
+        let column @ (field, _) = self.columns.get(cell.field).tag()?;
         let entry = &self.entries[cell.record.0 as usize];
         let (kept, tag) = (entry.kept.as_ref()?, entry.metadata()?.tag);
         let custom = self.columns.custom();
@@ -708,9 +717,9 @@ impl Source for Records {
             Some("") => None,
             Some(text) => {
                 let values = cell_values(tag, field, text, custom);
-                tags::no_room(tag, field, &values, custom).map(|reason| tags::only_kept(&reason))
+                tags::remark_on_edit(column, &values, tag, custom)
             }
-            None => kept.remark(field, entry.in_file(field), tag, custom),
+            None => kept.remark(column, entry.in_file(field), tag, custom),
         };
         Some(remark?.into())
     }
@@ -757,7 +766,7 @@ const fn column_title(column: Column) -> &'static str {
     match column {
         Column::FileName => "File name",
         Column::Tag(field) => field.title(),
-        Column::DatePart(date, part) => part_title(date, part),
+        Column::DatePart(date, part) => date.part_title(part),
         Column::Format => "Format",
         Column::Duration => "Duration",
         Column::Bitrate => "Bitrate",
@@ -766,24 +775,6 @@ const fn column_title(column: Column) -> &'static str {
         Column::Size => "Size",
         Column::Folder => "Folder",
         Column::Kept => "Only in the library",
-    }
-}
-
-const fn part_title(date: Field, part: DatePart) -> &'static str {
-    use DatePart::{Day, Month, Year};
-    match (date, part) {
-        (Field::OriginalDate, Year) => "Original year",
-        (Field::OriginalDate, Month) => "Original month",
-        (Field::OriginalDate, Day) => "Original day",
-        (Field::ReleaseDate, Year) => "Release year",
-        (Field::ReleaseDate, Month) => "Release month",
-        (Field::ReleaseDate, Day) => "Release day",
-        (Field::RecordingDate, Year) => "Recording year",
-        (Field::RecordingDate, Month) => "Recording month",
-        (Field::RecordingDate, Day) => "Recording day",
-        (_, Year) => "Year",
-        (_, Month) => "Month",
-        (_, Day) => "Day",
     }
 }
 

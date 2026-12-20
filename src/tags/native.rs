@@ -211,7 +211,7 @@ impl TagKind {
         self.keys(field, custom).find_map(|key| match self {
             Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => {
                 let reason = id3_key_date(key, value, self == Self::Id3v23)?.err()?;
-                Some(if date::is_complete(value) {
+                Some(if date::error(value).is_none() {
                     Refusal::NoRoom(reason)
                 } else {
                     Refusal::Mistake(reason)
@@ -225,14 +225,14 @@ impl TagKind {
     /// What such a tag can hold of a value that it has no room for: the year of a date, or a tempo
     /// as a whole number.
     pub(super) fn fitting(self, field: Field, value: &str, custom: &Custom) -> Option<String> {
-        let fits = |value: &String| self.refusal(field, value, custom).is_none();
+        let fits = |value: &str| self.refusal(field, value, custom).is_none();
         if field.is_date() {
-            let shorter = |date: &String| Some(date.rsplit_once('-')?.0.to_owned());
-            let mut dates = std::iter::successors(shorter(&value.to_owned()), shorter);
-            return dates.find(fits);
+            let date = date::shorter(value).find(|date| fits(date));
+            return date.map(str::to_owned);
         }
         let tempo = (field == Bpm).then(|| value.parse::<f64>().ok())?;
-        tempo.map(|tempo| tempo.round().to_string()).filter(fits)
+        let tempo = tempo.map(|tempo| tempo.round().to_string());
+        tempo.filter(|tempo| fits(tempo))
     }
 
     /// Whether such tags write a total after its number, so that they have none without it.
@@ -1073,7 +1073,7 @@ fn id3_date(value: &str, v3: bool) -> std::result::Result<Timestamp, &'static st
     let reason = if v3 {
         "ID3v2.3 stores a date as YYYY or YYYY-MM-DD"
     } else {
-        "Use YYYY, YYYY-MM or YYYY-MM-DD"
+        "ID3 stores a date as YYYY, YYYY-MM or YYYY-MM-DD"
     };
     let timestamp: Timestamp = value.parse().map_err(|_| reason)?;
     if !matches!(value.len(), 4 | 7 | 10)

@@ -13,6 +13,20 @@ uses [Semantic Versioning](https://semver.org/).
   or convert an ID3v2.2 tag. Values that only the library will have get the mark in their
   corner when you enter them, as before.
   ([#153](https://github.com/viell-dev/slop-media-organizer/issues/153))
+- **Date** and the other dates only show and take dates. A month without its year is in
+  **Month** alone, where `XXXX-05` was in **Date** too. If you enter the year in **Date**,
+  that month becomes a part of it. Other text that a file already has, such as `May 2004`,
+  is shown until you change it, but cannot be entered any more, in any file format.
+  ([#153](https://github.com/viell-dev/slop-media-organizer/issues/153))
+- A date with a time can be entered for files with ID3 tags, such as MP3. The file gets the
+  date, and the library keeps the time.
+
+### Fixed
+
+- The mark for values that only the library has is on the same parts of a date in the library
+  and in the tag editor: those that the file does not have. **Only in the library** names
+  these parts, such as **Month**.
+  ([#155](https://github.com/viell-dev/slop-media-organizer/issues/155))
 
 ## [0.1.0-alpha.11] - 2026-12-19
 

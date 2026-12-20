@@ -22,7 +22,7 @@ use std::{
 
 use crate::{
     folder::{SEPARATOR, format_name, printable},
-    tags::{self, Custom, Field, Items, Kept, Summary, TagKind},
+    tags::{self, Custom, DatePart, Field, Items, Kept, Summary, TagKind},
 };
 
 mod absence;
@@ -345,13 +345,13 @@ impl Entry {
         self.kept.names(|field| self.in_file(field, custom), custom)
     }
 
-    /// What to know about the value of a field that only the library has. `None` if the file has it
-    /// or could not be read.
+    /// What to know about the value of a field, or about one part of its date, that only the library
+    /// has. `None` if the file has it or could not be read.
     #[must_use]
-    pub fn remark(&self, field: Field, custom: &Custom) -> Option<String> {
+    pub fn remark(&self, column: (Field, Option<DatePart>), custom: &Custom) -> Option<String> {
         let tag = self.content.info()?.tag;
-        let in_file = self.in_file(field, custom);
-        self.kept.remark(field, &in_file, tag, custom)
+        let in_file = self.in_file(column.0, custom);
+        self.kept.remark(column, &in_file, tag, custom)
     }
 }
 

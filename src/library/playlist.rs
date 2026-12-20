@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     folder::{Column, Columns, printable},
-    grid::{CellId, FieldId, Grid, Mark, RecordId, Source},
+    grid::{CellId, FieldId, Grid, Mark, Part, RecordId, Source},
     tags::Custom,
 };
 
@@ -582,6 +582,10 @@ impl Source for Playlist {
 
     fn shown_by_default(&self, field: FieldId) -> bool {
         self.columns.shown_by_default(field)
+    }
+
+    fn part(&self, field: FieldId) -> Option<Part> {
+        self.columns.part(field)
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {

@@ -157,6 +157,7 @@ fn value(field: Field) -> &'static str {
     match field {
         Field::OriginalDate => "1999",
         Field::ReleaseDate => "2004-05-27",
+        Field::RecordingDate => "1998-11",
         Field::Bpm => "128",
         Field::Isrc => "USRC17607839",
         _ => "Dvořák & Co",
@@ -180,7 +181,7 @@ fn added_fields_round_trip_under_their_native_keys() -> Result<()> {
             if key.is_some() {
                 edits.insert(field, vec![value(field).to_owned()]);
             } else {
-                let refused = super::write(&path, &Fields::from([(field, vec!["x".into()])]));
+                let refused = super::write(&path, &Fields::from([(field, vec!["1999".into()])]));
                 assert!(
                     matches!(refused, Err(Error::UnsupportedField(f)) if f == field),
                     "{ext} {field:?}"
@@ -261,10 +262,17 @@ fn added_fields_check_their_values() -> Result<()> {
     for text in ["1999", "1999-05", "1999-05-17"] {
         assert!(!invalid("mp3", Field::OriginalDate, text)?, "{text}");
     }
-    assert!(invalid("mp3", Field::OriginalDate, "May 1999")?);
-    assert!(!invalid("flac", Field::OriginalDate, "May 1999")?);
     assert!(!invalid("mp3", Field::ReleaseDate, "1999-05")?);
-    assert!(invalid("mp3", Field::ReleaseDate, "May 1999")?);
+    // A date is one in every format, also where the file could hold any text.
+    for (ext, field) in [
+        ("mp3", Field::OriginalDate),
+        ("mp3", Field::ReleaseDate),
+        ("flac", Field::OriginalDate),
+        ("wav", Field::Date),
+    ] {
+        assert!(invalid(ext, field, "May 1999")?, "{ext} {field:?}");
+    }
+    assert!(!invalid("flac", Field::Date, "1999-05-17T20:15")?);
     Ok(())
 }
 
@@ -1087,11 +1095,10 @@ fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
         assert_eq!(data.items.get("TDRC"), ["2004-06-05"], "v2.{version}");
         assert_eq!(data.items.get("TXXX:YEAR"), ["2004-06-05"]);
 
-        // Without the date frame, the text is free.
+        // Without the date frame, every date fits.
         let text = chosen(Field::Date, Location::Id3, &["TXXX:YEAR"]);
-        assert!(data.tag.refusal(Field::Date, "May 1999", &text).is_none());
-        let data = save_with(&path, Field::Date, &["May 1999"], &text)?;
-        assert_eq!(data.fields[&Field::Date], ["May 1999"]);
+        let data = save_with(&path, Field::Date, &["1999-05-17T20:15"], &text)?;
+        assert_eq!(data.fields[&Field::Date], ["1999-05-17T20:15"]);
         assert_eq!(data.items.get("TDRC"), ["2004-06-05"]);
 
         let custom = chosen(Field::Comment, Location::Id3, &["COMM", "TXXX:Note"]);

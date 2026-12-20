@@ -466,9 +466,8 @@ Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces
 text. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
 commit and move to the neighbouring cell. Clicking elsewhere or moving focus out of
 the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
-underline flag values the file's tag format cannot store, such as `2023-xx-03` in an
-ID3 date, and dates that no calendar has, such as `2004-02-31`. Hover over the cell for
-the reason. Save checks the complete set of changes, including fields that depend on
+underline flag values that cannot be stored, such as `Spring 2023` as a date, and dates
+that no calendar has, such as `2004-02-31`. Hover over the cell for the reason. Save checks the complete set of changes, including fields that depend on
 each other.
 
 Ctrl+D commits an open cell edit, then runs **Fill Down**. With one cell or one row
@@ -687,18 +686,21 @@ The other dates have such columns too: **Original year**, **Release year** and *
 year**, each with its month and day. All of them start hidden. The cells of one date show the
 same unsaved value, so undo and **Save** treat them as one.
 
+- **Date** takes a year, a year and month, or a whole date: `2004`, `2004-06` or `2004-06-05`.
+  A time can follow a whole date. Other text that a file already has, such as `May 2004`, is
+  shown until you change it, and the parts of such a date are read-only.
 - A part can be missing while a later one is known, such as when you know the month of a song
-  but not its year. The date then has an `X` for each missing digit: `XXXX-06` is June of an
-  unknown year, and `2004-XX-05` the fifth of an unknown month. Enter the parts in any order.
-- Files cannot store such a date, so [only the library keeps
-  it](#values-that-only-the-library-has). The file gets what comes before the missing part, such
-  as the year, or no date. Once you fill in what is missing, the file gets the whole date.
-- The parts are read-only if a date is written in another way, such as `May 2004`. Change the
-  whole date instead.
-- Other text after the date stays as it is, such as a time. You can remove the part before it
-  only together with it, in the whole date.
-- With the whole date among the selected columns, a command such as **Fill Down** changes that.
-  If you paste parts beside it, they go into the pasted date.
+  but not its year. Enter the parts in any order. **Date** shows what is known from the year
+  on: nothing without the year, and only the year without the month.
+- Files cannot store a part without those before it, so [only the library keeps
+  it](#values-that-only-the-library-has), and the file gets the rest. Once you fill in what is
+  missing, the file gets the whole date. You can do that in **Date** too. If you enter `2004`
+  for a song with the month `05`, the date becomes `2004-05`.
+- A time after the date stays as it is. You can remove the day before it only together with
+  it, in the whole date.
+- With the whole date among the selected columns, a command such as **Find and Replace**
+  changes that, and a part only if the date does not show it. If you paste parts beside the
+  date, they go into the pasted one.
 - If a month does not have the day, as in February 31, the cells are marked, and **Save** waits
   until you correct one of them.
 - ID3v2.3 stores a year or a full date, but not a year with a month. A file with these tags
@@ -757,9 +759,10 @@ Single-value fields keep the text together. For example, `A; B` is one value in
 ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A stores
 track and disc numbers and totals as integers from 1 to 65535. Omit signs and
 leading zeros. Use a minimum digit count of one when auto-numbering these fields. M4A
-also stores **BPM** as one whole number, from 1 to 32767. ID3 takes the original date
-in the forms it takes the date. For a file of the library, **Save** also takes [values
-that the file cannot hold](#values-that-only-the-library-has).
+also stores **BPM** as one whole number, from 1 to 32767. Dates have to be [written as
+dates](#the-parts-of-a-date) in every format, and ID3 stores them without a time. For a
+file of the library, **Save** also takes [values that the file cannot
+hold](#values-that-only-the-library-has).
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Once all writes succeed, the editor closes and the library rereads the files,
@@ -883,15 +886,15 @@ You can enter such values anyway for the files in your library. The library keep
 file cannot hold, and shows, searches, sorts and groups by it like any other value.
 
 - A mark in the top right corner of a cell shows that only the library has the value. In the
-  tag editor, it is there as soon as you enter one, before you save. Rest the pointer on the
-  cell for the reason. In **Manage Columns** you can also show the column **Only in the
+  tag editor, it is there as soon as you enter one, before you save. Of a date, the columns
+  that show more than the file has get the mark. Rest the pointer on the cell for the reason.
+  In **Manage Columns** you can also show the column **Only in the
   library**, which names the tags of each file that have such values. Sort by it to bring
   these files together.
 - **Save** gives the file the part it can hold, such as `2004` or a rounded BPM. If there is
   none, the file loses the old value that you have replaced. No file stores a [custom
   tag](#more-tags-and-custom-tags) without any field.
-- A mistake is still refused, such as `2004-6` in an ID3 tag or `07` as a track number in
-  M4A.
+- A mistake is still refused, such as `2004-6` as a date or `07` as a track number in M4A.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
   [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.

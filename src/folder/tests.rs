@@ -577,7 +577,10 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
         record: RecordId(2),
         ..date
     };
-    assert!(grid.edit(free_text, "2023-xx-03"));
+    assert!(grid.edit(free_text, "Spring 2023"));
+    let reason = grid.invalid_reason(free_text);
+    assert_eq!(reason, Some("Use YYYY, YYYY-MM or YYYY-MM-DD"));
+    assert!(grid.edit(free_text, "2023-03-04T07:00"));
     assert_eq!(grid.invalid_reason(free_text), None);
     let artist = first(Column::Tag(Field::Artist));
     assert!(grid.edit(artist, "A; ; B"));
@@ -636,8 +639,9 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     expect(2, "3", "2004-03-31", None);
     expect(4, "7", "2004-07; 2005", None);
     let missing = Some("No tag can store a date without its year or month");
-    expect(5, "", "2004-XX-05", missing);
+    expect(5, "", "2004", missing);
     assert!(!grid.editable(at(3, MONTH)), "no place for a month");
+    assert_eq!(grid.value(at(3, date)), "May 2004", "as the file has it");
 }
 
 /// Set tags from the names of the selected files.
