@@ -445,7 +445,7 @@ impl Tag {
                 if frame.is_read_only(self) {
                     return Err(Error::Id3ReadOnly);
                 }
-            } else if frame.id != *b"TSIZ" {
+            } else {
                 kept.push(frame);
             }
         }
@@ -503,9 +503,7 @@ impl Tag {
     }
 
     fn insert(&mut self, edits: &Edits, languages: &Languages) -> Result<()> {
-        let edits = edits
-            .iter()
-            .filter(|(id, text)| !text.is_empty() && *id != "TSIZ");
+        let edits = edits.iter().filter(|(_, text)| !text.is_empty());
         let (credits, texts): (Vec<_>, Vec<_>) = edits.partition(|(id, _)| id.starts_with(CREDIT));
         let credits = credits.into_iter().flat_map(|(id, text)| {
             let names = text.split('\0');
