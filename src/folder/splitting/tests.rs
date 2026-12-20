@@ -14,7 +14,7 @@ fn texts_are_split_at_the_joiners() {
         ("A, B & C", "|A|, |B| & |C|"),
         // Of two joiners that fit, the longer one counts.
         ("A, B, and C", "|A|, |B|, and |C|"),
-        ("A + B+C", "|A| + |B|+|C|"),
+        ("A + B", "|A| + |B|"),
         ("A duet with B", "|A| duet with |B|"),
         // A name is on both sides of each, and there are no empty ones.
         ("A & & B", "|A| & |& B|"),
@@ -26,6 +26,11 @@ fn texts_are_split_at_the_joiners() {
         // The spaces are a part of the joiner.
         ("Anderson", ""),
         ("A&B", ""),
+        ("A+B", ""),
+        // These are more often within a name, or between two names of the same artist.
+        ("A battles B", ""),
+        ("A aka B", ""),
+        ("A a.k.a. B", ""),
         ("A  &  B", "|A | & | B|"),
         // Letters that are longer in lower case keep their place.
         ("İİ & İA and İ", "|İİ| & |İA| and |İ|"),
@@ -103,7 +108,7 @@ fn joiners_are_replaced_between_names() {
     let splitter = Splitter::new(&rules);
     for (stored, expected) in [
         ("␟A␟ ft. ␟B␟ & ␟C␟", "␟A␟ feat. ␟B␟ & ␟C␟"),
-        ("␟A␟ FEATURING ␟B␟+␟C␟", "␟A␟ feat. ␟B␟ and ␟C␟"),
+        ("␟A␟ FEATURING ␟B␟ + ␟C␟", "␟A␟ feat. ␟B␟ and ␟C␟"),
         // The text around all of them is no joiner.
         (" ft ␟A␟ ft ␟B␟ ft ", " ft ␟A␟ feat. ␟B␟ ft "),
         ("␟A␟", "␟A␟"),
@@ -261,7 +266,7 @@ fn the_rows_of_a_draft_change() {
 fn a_draft_remembers_the_joiners_it_replaces() {
     let rules = Rules::default();
     let splitter = Splitter::new(&rules);
-    let mut draft = draft(" ft. |A| ft. |B|+|C| ft. ");
+    let mut draft = draft(" ft. |A| ft. |B| + |C| ft. ");
     draft.replace_joiners(Some(&splitter));
     let replaced = " ft. |A| feat. |B| and |C| ft. |";
     assert_eq!(rows(&draft), replaced, "only between names");
@@ -272,11 +277,11 @@ fn a_draft_remembers_the_joiners_it_replaces() {
     draft.replace_joiners(None);
     assert_eq!(
         rows(&draft),
-        " ft. |B| featuring |A|+|C| ft. |",
+        " ft. |B| featuring |A| + |C| ft. |",
         "what the user has typed stays"
     );
     // A name has the text of the tag.
     draft.replace_joiners(Some(&splitter));
     draft.join(2);
-    assert_eq!(rows(&draft), " ft. |B| feat. |A+C| ft. |");
+    assert_eq!(rows(&draft), " ft. |B| feat. |A + C| ft. |");
 }
