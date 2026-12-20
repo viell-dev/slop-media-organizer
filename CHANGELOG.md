@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.13] - 2026-12-20
+
+This build can split _Nora Vale ft. Tom Reed_ into two artists, so that the library lists the
+song under both. It also has 32 more tags, and you can choose how each field of a tag is used.
+[A test request](https://github.com/viell-dev/slop-media-organizer/issues/171) shows the new parts and
+asks how they look and feel.
+
+It needs the same as `0.1.0-alpha.12`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or
+newer and mpv's library. Extract it over an earlier build to update. The library, the
+settings, the playlist and the column layouts stay, but earlier builds cannot open the library
+afterwards. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Each field in **Edit Tag…** says what the app does with it, and you can change that. **Read

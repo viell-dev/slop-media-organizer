@@ -6,11 +6,11 @@ main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.12`, which [saves
-tags](#saving-edits) without asking questions first and shows [only dates as
-dates](#the-parts-of-a-date). No stable release exists yet. This README describes `main`, including
-[unreleased changes](./CHANGELOG.md#unreleased). Each build installs its own README in
-`~/.local/share/doc/slop-media-organizer`.
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.13`, which lists [songs
+with several artists](#songs-with-several-artists) under each of them and lets you choose how
+[each field of a tag](#more-tags-and-custom-tags) is used. No stable release exists yet. This
+README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
+installs its own README in `~/.local/share/doc/slop-media-organizer`.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -999,7 +999,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.12`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.13`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -1013,7 +1013,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.12
+version=0.1.0-alpha.13
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -1031,14 +1031,14 @@ the settings, the column layouts and the volume in
 the library index and the playlist, and leave audio files in their original folders.
 Builds before `0.1.0-alpha.3` have no library and ignore its index.
 
-The builds after `0.1.0-alpha.12` convert the library index at their first start, which
-keeps everything in it. `0.1.0-alpha.12` and the builds before it cannot open the converted
-index and say so. If you may want to go back to one of them, close the app before you
-update and copy `library.sqlite3` with any files beside it whose names start with it, in
-`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent. To go back, put
-the copy in place of these files. Without a copy, delete them. This forgets the library
-folders, the custom tags, the fields you have chosen and the [values that only the library
-has](#values-that-only-the-library-has). It leaves audio files and column layouts alone.
+From `0.1.0-alpha.13` on, the first start converts the library index, which keeps everything in
+it. `0.1.0-alpha.12` and the builds before it cannot open the converted index and say so. If you
+may want to go back to one of them, close the app before you update and copy `library.sqlite3`
+with any files beside it whose names start with it, in `~/.local/share/slop-media-organizer` or
+its `$XDG_DATA_HOME` equivalent. To go back, put the copy in place of these files. Without a
+copy, delete them. This forgets the library folders, the custom tags, the fields you have chosen
+and the [values that only the library has](#values-that-only-the-library-has). It leaves audio
+files and column layouts alone.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
