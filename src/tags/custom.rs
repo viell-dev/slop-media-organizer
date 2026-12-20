@@ -3,6 +3,7 @@
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use super::{Field, native};
+use crate::order;
 
 /// Stable identity of a custom tag.
 ///
@@ -266,16 +267,28 @@ impl CustomTag {
     }
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Definitions {
     /// In the order of their identities, which is the order they were created in.
     tags: Vec<CustomTag>,
     /// The keys chosen for standard fields, which can be none. The others have their built-in ones.
     chosen: BTreeMap<(Field, Location), Vec<NativeKey>>,
+    /// Every field once, in the order that the user wants to see them.
+    order: Vec<Field>,
 }
 
-/// The user's definitions: custom tags, in the order they were created, and the native keys
-/// chosen for standard fields.
+impl Default for Definitions {
+    fn default() -> Self {
+        Self {
+            tags: Vec::new(),
+            chosen: BTreeMap::new(),
+            order: Field::ALL.into(),
+        }
+    }
+}
+
+/// The user's definitions: custom tags, in the order they were created, the native keys chosen for
+/// standard fields, and the order in which to list all of them.
 ///
 /// A tag reads the first of its keys in a format that has a value, and an edit does with each what
 /// its [`Use`] says. A standard field without chosen keys follows the built-in mapping. A tag
@@ -291,10 +304,30 @@ impl Custom {
         self.0.tags.iter()
     }
 
-    /// Every field there is: the standard ones and then these tags.
+    /// Every field there is: the standard ones and then these tags. Lists of them for the user have
+    /// an [order](Self::order) of their own.
     pub fn fields(&self) -> impl Iterator<Item = Field> {
         let custom = self.iter().map(|tag| Field::Custom(tag.id));
         Field::ALL.into_iter().chain(custom)
+    }
+
+    /// Every field there is, in the order that the user wants to see them.
+    #[must_use]
+    pub fn order(&self) -> &[Field] {
+        &self.0.order
+    }
+
+    /// List the fields in another order. Those it lacks come where they usually are.
+    pub fn reorder(&mut self, order: impl IntoIterator<Item = Field>) {
+        let all: Vec<_> = self.fields().collect();
+        Arc::make_mut(&mut self.0).order = order::complete(order, &all);
+    }
+
+    /// Move a field to another position in the order.
+    pub fn move_field(&mut self, from: usize, to: usize) {
+        let order = &mut Arc::make_mut(&mut self.0).order;
+        let field = order.remove(from);
+        order.insert(to, field);
     }
 
     /// The number of custom tags.
@@ -368,16 +401,23 @@ impl Custom {
 
     /// Add a custom tag, or replace the one with its identity.
     pub fn insert(&mut self, tag: CustomTag) {
-        let tags = &mut Arc::make_mut(&mut self.0).tags;
+        let Definitions { tags, order, .. } = Arc::make_mut(&mut self.0);
         match tags.binary_search_by_key(&tag.id, |tag| tag.id) {
             Ok(position) => tags[position] = tag,
-            Err(position) => tags.insert(position, tag),
+            Err(position) => {
+                order.push(Field::Custom(tag.id));
+                tags.insert(position, tag);
+            }
         }
     }
 
     /// Forget a custom tag. Files keep the values stored in them.
     pub fn remove(&mut self, id: CustomId) {
-        Arc::make_mut(&mut self.0).tags.retain(|tag| tag.id != id);
+        let definitions = Arc::make_mut(&mut self.0);
+        definitions.tags.retain(|tag| tag.id != id);
+        definitions
+            .order
+            .retain(|field| *field != Field::Custom(id));
     }
 
     /// Store a field under these keys in a format, or with `None` under the built-in ones. A
@@ -414,11 +454,12 @@ impl Custom {
         }
     }
 
-    /// These definitions with the built-in keys for every standard field, as far as no other tag
-    /// has them. Custom tags stay as they are.
+    /// These definitions in the usual order, with the built-in keys for every standard field as far
+    /// as no other tag has them. Custom tags stay as they are.
     #[must_use]
     pub fn reset(&self) -> Self {
         let mut reset = self.clone();
+        reset.reorder([]);
         Arc::make_mut(&mut reset.0).chosen.clear();
         loop {
             // A field that keeps its keys can have those of another one, which does too then.

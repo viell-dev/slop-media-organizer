@@ -17,8 +17,15 @@ uses [Semantic Versioning](https://semver.org/).
   values for such files then.
   ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
 
+- The **Tags** page of the settings can put all tags in order, with **Move Up** and **Move
+  Down**, Alt+Up and Alt+Down, or by dragging. The **Search** page, the placeholders for file
+  names and the column **Only in the library** use this order.
+  ([#160](https://github.com/viell-dev/slop-media-organizer/issues/160))
+
 ### Changed
 
+- The **Search** page of the settings has custom tags among the others, in the order of the
+  **Tags** page.
 - The first start converts the library index, and earlier builds cannot open it afterwards.
   Copy it before you update if you may want to [go
   back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).

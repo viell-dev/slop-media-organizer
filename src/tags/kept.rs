@@ -52,7 +52,9 @@ impl Kept {
         in_file: impl Fn(Field) -> Vec<Text>,
         custom: &Custom,
     ) -> String {
-        let names = self.0.keys().flat_map(|&field| {
+        let order = custom.order().iter();
+        let kept = order.filter(|field| self.0.contains_key(field));
+        let names = kept.flat_map(|&field| {
             let in_file = in_file(field);
             let Some(values) = self.values(field, &in_file) else {
                 return Vec::new();

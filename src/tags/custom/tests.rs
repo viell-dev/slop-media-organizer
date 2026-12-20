@@ -497,3 +497,37 @@ fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
     assert_eq!(reset.checked(&custom).unwrap(), reset);
     assert_eq!(reset.reset(), reset);
 }
+
+#[test]
+fn fields_are_listed_in_the_order_of_the_user() {
+    let mut custom = Custom::from_iter([tag(1, "Shelf"), tag(2, "Other")]);
+    let usual: Vec<_> = custom.fields().collect();
+    assert_eq!(custom.order(), usual);
+    let [shelf, other, new] = [1, 2, 3].map(|id| Field::Custom(CustomId(id)));
+    custom.move_field(usual.len() - 1, 0);
+    assert_eq!(custom.order()[..2], [other, Field::Title]);
+    assert_eq!(custom.fields().collect::<Vec<_>>(), usual);
+    assert_eq!(custom.clone().checked(&Custom::default()).unwrap(), custom);
+
+    // A changed tag stays where it is, and a new one comes last.
+    let before = custom.clone();
+    let mut renamed = custom.get(CustomId(2)).unwrap().clone();
+    renamed.name = "Renamed".into();
+    custom.insert(renamed);
+    custom.insert(tag(3, "New"));
+    assert_eq!(custom.order()[..2], [other, Field::Title]);
+    assert_eq!(custom.order().last(), Some(&new));
+    assert_eq!(before.rekeyed(&custom).count(), 0);
+    custom.remove(CustomId(2));
+    assert_eq!(custom.order()[0], Field::Title);
+    assert!(custom.order().ends_with(&[shelf, new]));
+
+    custom.reorder([new, shelf, other]);
+    assert_eq!(
+        custom.order()[..3],
+        [Field::Title, Field::Artist, Field::Album]
+    );
+    assert!(custom.order().ends_with(&[new, shelf]));
+    let reset = custom.reset();
+    assert!(reset.fields().eq(reset.order().iter().copied()));
+}

@@ -1,4 +1,5 @@
-//! The page with every tag, which adds and removes custom ones and says where files store each.
+//! The page with every tag, which puts them in order, adds and removes custom ones and says where
+//! files store each.
 
 use std::rc::Rc;
 
@@ -12,10 +13,13 @@ use super::{
     Settings,
     dialog::{Draft, Page, note},
 };
-use crate::ui::custom_tags::{self, CustomTags};
+use crate::ui::{
+    custom_tags::{self, CustomTags},
+    reorder::Reorder,
+};
 
 /// How high the list of tags is at least.
-const LIST_HEIGHT: i32 = 340;
+const LIST_HEIGHT: i32 = 310;
 
 impl Settings {
     /// Define a tag as `custom` does, which can be not at all.
@@ -28,8 +32,8 @@ impl Settings {
 pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let about = note(
-        "Each kind of file stores a tag in fields of its own. Columns, searches, the navigation \
-         pane and the tag editor all use the fields chosen here.",
+        "Edit Tag chooses the fields that each kind of file stores a tag in. Lists of tags have \
+         them in this order, unless they have one of their own, as columns do.",
     );
     content.append(&about);
     let list = gtk::ListBox::builder()
@@ -49,8 +53,8 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     content.append(&buttons(draft, tags, &list));
     content.append(&note(
         "Files keep the values they have when a tag is removed or gets other fields. Reset Page \
-         gives the standard tags their built-in fields again, except for fields that a custom tag \
-         uses, and keeps custom tags.",
+         restores the usual order and the built-in fields, except for those that a custom tag \
+         uses. It keeps custom tags.",
     ));
 
     let show = glib::clone!(
@@ -73,21 +77,42 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     }
 }
 
-/// The buttons that add a custom tag, and that change and remove the tag of the selected row.
+/// The buttons that move, change and remove the tag of the selected row, and that add one.
 fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk::Box {
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    let button = |label, tooltip| {
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let [selected, custom] = [(); 2].map(|()| {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        rows.append(&row);
+        row
+    });
+    let reorder = Reorder::new(
+        list,
+        glib::clone!(
+            #[weak]
+            draft,
+            move |from, to| draft.change(|settings| settings.tags.move_field(from, to))
+        ),
+    );
+    list.add_controller(reorder.keys());
+    reorder.add_buttons(
+        &selected,
+        "Move the selected tag up (Alt+Up)",
+        "Move the selected tag down (Alt+Down)",
+    );
+    let button = |row: &gtk::Box, label, tooltip| {
         let button = gtk::Button::with_mnemonic(label);
         button.set_tooltip_text(Some(tooltip));
-        buttons.append(&button);
+        row.append(&button);
         button
     };
-    let add = button("Add C_ustom Tag…", "Define a tag of your own");
     let edit = button(
+        &selected,
         "_Edit Tag…",
         "Choose the fields that files store the selected tag in, or rename a custom tag (Enter)",
     );
+    let add = button(&custom, "Add C_ustom Tag…", "Define a tag of your own");
     let remove = button(
+        &custom,
         "Re_move Custom Tag",
         "Remove the selected custom tag. Files keep their values",
     );
@@ -153,7 +178,7 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, list: &gtk::ListBox) -> gtk
             remove_selected(&draft, &tags, &list);
         }
     ));
-    buttons
+    rows
 }
 
 /// Remove the custom tag of the selected row. Ask before if values are lost with it.
@@ -223,8 +248,8 @@ fn opener(
                 Ok(()),
                 move |custom: &Custom| {
                     draft.change(|settings| settings.define(tag, custom));
-                    let row =
-                        draft.read(|settings| settings.tags.fields().position(|row| row == tag));
+                    let order = |settings: &Settings| settings.tags.order().to_vec();
+                    let row = draft.read(order).into_iter().position(|row| row == tag);
                     fill(&list, &draft, i32::try_from(row.unwrap_or(0)).unwrap_or(0));
                     Ok(())
                 }
@@ -244,15 +269,15 @@ fn next_id(draft: &Draft, tags: &CustomTags) -> Result<CustomId, Error> {
 
 fn tag_of(draft: &Draft, row: &gtk::ListBoxRow) -> Option<Field> {
     let index = usize::try_from(row.index()).ok()?;
-    draft.read(|settings| settings.tags.fields().nth(index))
+    draft.read(|settings| settings.tags.order().get(index).copied())
 }
 
 /// List the tags, replacing any rows, and select the row at `select` or the last one.
 fn fill(list: &gtk::ListBox, draft: &Draft, select: i32) {
     list.remove_all();
     let custom = draft.read(|settings| settings.tags.clone());
-    for tag in custom.fields() {
-        list.append(&row(&custom, tag));
+    for tag in custom.order() {
+        list.append(&row(&custom, *tag));
     }
     let row = (0..=select)
         .rev()

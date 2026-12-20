@@ -356,3 +356,33 @@ fn a_custom_tag_shows_indexed_values_without_another_read() {
         ["Party"]
     );
 }
+
+#[test]
+fn the_order_of_the_tags_is_stored_unless_it_is_the_usual_one() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let rating = Field::Custom(define(&mut store, "Rating").id);
+    let conn = Connection::open(&db).unwrap();
+    let rows = || {
+        let count = "SELECT count(*) FROM tag_order";
+        let rows: i64 = conn.query_row(count, [], |row| row.get(0)).unwrap();
+        usize::try_from(rows).unwrap()
+    };
+    assert_eq!(rows(), 0);
+    let last = Field::ALL.len();
+    let moved = redefine(&mut store, |custom| custom.move_field(last, 1)).unwrap();
+    assert_eq!(moved.order()[..3], [Field::Title, rating, Field::Artist]);
+    assert_eq!(rows(), last + 1);
+
+    // Another build can lack a tag, and have one that this one does not know.
+    conn.execute("UPDATE tag_order SET tag = 'later' WHERE tag = 'album'", [])
+        .unwrap();
+    let order = store.custom_tags().unwrap().order().to_vec();
+    let start = [Field::Title, rating, Field::Artist, Field::Album];
+    assert_eq!(order[..4], start);
+
+    let usual = redefine(&mut store, |custom| custom.move_field(1, last)).unwrap();
+    assert!(usual.fields().eq(usual.order().iter().copied()));
+    assert_eq!(rows(), 0);
+}
