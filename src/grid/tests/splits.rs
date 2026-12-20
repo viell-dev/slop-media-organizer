@@ -77,12 +77,12 @@ fn a_split_cell_shows_its_text() {
 }
 
 #[test]
-fn a_split_stays_unless_another_one_or_nothing_comes() {
+fn a_split_stays_until_it_is_cleared_or_another_one_comes() {
     let mut grid = songs();
     let cell = grid.cell(at(0, 1));
     assert!(!grid.edit(cell, "Someone"), "typed text is refused");
     assert_eq!(grid.entered(cell, "Someone"), None);
-    assert_eq!(grid.entered(cell, "").unwrap(), "");
+    assert!(!grid.edit(cell, "") && grid.entered(cell, "").is_none());
     assert!(grid.edit(cell, TEXT), "it has this text");
     assert!(grid.changes().next().is_none());
 
@@ -109,6 +109,34 @@ fn a_split_stays_unless_another_one_or_nothing_comes() {
     grid.undo();
     assert_eq!(artists(&grid), [SPLIT, "Kim", "", "␟A␟ & ␟B␟"]);
     assert_eq!(grid.pending_edits(), 0);
+}
+
+/// Empty cells are other text too, unless the user clears cells.
+#[test]
+fn blank_cells_do_not_take_a_split_away() {
+    let mut grid = songs();
+    let skipped = || "A split cell was skipped".to_owned();
+    grid.select(at(0, 0), Select::Replace);
+    let pasted = refusal(&mut grid, |grid| grid.paste("New\t\n").unwrap());
+    assert_eq!(pasted, (1, skipped()));
+    assert_eq!(artists(&grid)[0], SPLIT);
+    assert_eq!(grid.text(at(0, 0)), "New");
+
+    select(&mut grid, at(2, 1), at(3, 1));
+    let filled = refusal(&mut grid, Grid::fill_down);
+    assert_eq!(filled, (0, skipped()));
+    assert_eq!(artists(&grid)[3], "␟A␟ & ␟B␟");
+    grid.select(at(3, 1), Select::Replace);
+    let filled = refusal(&mut grid, |grid| grid.fill(""));
+    assert_eq!(filled, (0, skipped()));
+
+    let clears: [fn(&mut Grid) -> usize; 2] = [Grid::clear_selected, Grid::clear_active_range];
+    for clear in clears {
+        assert_eq!(refusal(&mut grid, clear), (1, String::new()));
+        assert_eq!(artists(&grid)[3], "");
+        grid.undo();
+        assert_eq!(artists(&grid)[3], "␟A␟ & ␟B␟");
+    }
 }
 
 #[test]

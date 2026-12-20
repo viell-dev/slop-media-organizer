@@ -216,6 +216,20 @@ impl Grid {
         whole_grid: bool,
         mut value: impl FnMut(&Self, Position, CellId) -> Option<Rc<str>>,
     ) -> usize {
+        self.each_selected(whole_grid, |grid, command, position, cell| {
+            if let Some(value) = value(grid, position, cell) {
+                grid.change(command, cell, value);
+            }
+        })
+    }
+
+    /// Do something to each selected editable cell, or to all of them, as one command. Returned is
+    /// the number changed.
+    fn each_selected(
+        &mut self,
+        whole_grid: bool,
+        mut change: impl FnMut(&mut Self, &mut Command, Position, CellId),
+    ) -> usize {
         let size = self.size();
         let bounds = if whole_grid {
             (0..self.rows(), 0..self.columns())
@@ -249,16 +263,18 @@ impl Grid {
                 if whole_grid || self.is_selected(position) {
                     let cell = self.cell(position);
                     let covers = |whole| whole_grid || self.is_selected(whole);
-                    if self.editable(cell)
-                        && !self.within(cell, covers)
-                        && let Some(value) = value(self, position, cell)
-                    {
-                        self.change(&mut command, cell, value);
+                    if self.editable(cell) && !self.within(cell, covers) {
+                        change(self, &mut command, position, cell);
                     }
                 }
             }
         }
         self.record(command)
+    }
+
+    /// Clear all selected editable cells, also those that are split, and return the number changed.
+    pub fn clear_selected(&mut self) -> usize {
+        self.each_selected(false, |grid, command, _, cell| grid.clear(command, cell))
     }
 
     /// Fill all selected editable cells, returning the number changed.
@@ -272,14 +288,16 @@ impl Grid {
     ///
     /// Hidden fields keep their values, so a command never removes a value the user cannot see.
     pub fn clear_visible_tags(&mut self) -> usize {
-        let empty: Rc<str> = Rc::from("");
-        let cleared: BTreeMap<_, _> = self
-            .columns
-            .iter()
-            .filter(|&&field| self.source.tag_field(field))
-            .map(|&field| (field, Rc::clone(&empty)))
-            .collect();
-        self.edit_selected_rows(|_, _, values| values.clone_from(&cleared))
+        let mut fields = self.columns.clone();
+        fields.retain(|&field| self.source.tag_field(field));
+        fields.sort_unstable();
+        let mut command = Command::new();
+        for record in self.touched_records() {
+            for &field in &fields {
+                self.clear(&mut command, CellId { record, field });
+            }
+        }
+        self.record(command)
     }
 
     /// Return the starting row for numbering downwards from a single selected cell.
@@ -436,13 +454,11 @@ impl Grid {
             return 0;
         };
         let (first, last) = range.bounds(self.size());
-        let empty: Rc<str> = Rc::from("");
         let mut command = Command::new();
         let columns = self.parts_last(first.column..last.column + 1);
         for row in first.row..=last.row {
             for &column in &columns {
-                let cell = self.cell(Position { row, column });
-                self.change(&mut command, cell, Rc::clone(&empty));
+                self.clear(&mut command, self.cell(Position { row, column }));
             }
         }
         self.record(command)
