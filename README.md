@@ -611,7 +611,7 @@ them like any other text. What changes a split cell:
 
 ### More tags and custom tags
 
-**Manage Columns** lists 69 tags, most of which start hidden. Check one to show its column.
+**Manage Columns** lists 109 tags, most of which start hidden. Check one to show its column.
 Beyond the usual ones there are tags for
 
 - the people: **Original artist**, **Original lyricist**, **Conductor**, **Performer**,
@@ -629,6 +629,12 @@ Beyond the usual ones there are tags for
 - the file: **Encoded by**, **Encoder**, **Original file name**, **File owner** and **Radio
   station**.
 
+There are also columns for [gain and peak values, identifiers, ratings,
+lyrics and more](./docs/tag-fields.md#fields-that-start-as-read-only). They start hidden.
+These fields start as **Read only**. To store edits in your files, choose the fields to write
+under **Tag Mapping**. Ratings use the numbers in the file, with no conversion to stars. Lyrics
+are plain text where the file stores them that way.
+
 [Where files store each tag](./docs/tag-fields.md) lists the field of every tag in each format.
 Most are those that [MusicBrainz
 Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
@@ -644,8 +650,8 @@ fields](#where-files-store-a-tag) and what happens to each.
 Programs differ in what they call the date of a song. Use **Recording date** if you need that
 one beside the date of the release, as most take **Date** for one or the other.
 
-A custom tag is a column of your own for a value the list above lacks, such as a rating
-or an occasion. Choose **Add Custom Tag…** on the **Tag Mapping** page of the [advanced
+A custom tag is a column of your own for a value the list above lacks, such as an
+occasion. Choose **Add Custom Tag…** on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings), and give it a name. The dialog fills in a field for each kind
 of file. Change it to match what another program writes, as [below](#where-files-store-a-tag),
 or remove it to leave the tag out of those files. A tag without any field is one for you
@@ -664,11 +670,9 @@ An ID3 field can also be the ID of a frame that holds plain text or a web addres
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
 credits, such as `TIPL:executive producer`.
 
-A field that a tag only ignores or removes can be any field, also one without text: `APIC` for
-the pictures of an ID3v2 tag, `PRIV` or `POPM` in ID3v2, `covr` in MP4, or
-`METADATA_BLOCK_PICTURE` in Vorbis comments, where the older `COVERART` counts as the same.
-Such a field comes into the list as **Ignore**, which keeps it in your files when a save [removes
-all unmapped fields](#the-metadata-of-a-file). Choose **Remove** to take it out.
+A custom tag can also have a field without text, such as a `GEOB` frame in ID3v2. It comes
+into the list as **Ignore**, which keeps it in your files when a save [removes all unmapped
+fields](#the-metadata-of-a-file). Choose **Remove** to take it out.
 
 Its column appears once you **Apply** the settings, in the library, the playlist and the
 editor. It is shown, after the other columns, and **Manage Columns** can hide and move it. A
@@ -677,9 +681,9 @@ custom tag accepts several values where the standard text tags of that file do.
 Select a custom tag on the same page to use **Edit Tag…**, which can also rename it, or
 **Remove Custom Tag**. Renaming a tag keeps its column's place, width and visibility, and
 whether searches look at it. Removing a tag removes its column, and does not change a file: the
-values stay in the files, and a new custom tag with the same fields shows them again. Only a save
-that [removes all unmapped fields](#the-metadata-of-a-file) takes them out. Values
-that only the library has are lost. The app asks before that, and says for how many files.
+values stay in the files. A field that belongs to a standard tag again follows that tag's
+choices. Other fields go when a save [removes all unmapped fields](#the-metadata-of-a-file).
+Values that only the library has are lost. The app asks before that, and says for how many files.
 Custom tags are kept with the library index and apply to every library folder.
 
 ### Where files store a tag
@@ -708,6 +712,13 @@ Choose **Read and remove** to move a tag out of a field that only some programs 
 **Remove** for a field that you do not want in your files at all. What the **Metadata in Files**
 page has for [a whole kind of metadata](#the-metadata-of-a-file) comes first: a field in an APE
 tag that is only read is not written, whatever it says here.
+
+**Pictures**, **Private frames**, **Relative volume**, **Unique file identifiers**,
+**CD identifier** and **iTunes album ID** have no column. Choose **Edit Tag…** for them just
+as for any other tag. A field that shows `(data)` has no text to copy into another field or
+the library. **Read and remove** for that field leaves the data in the file and lists it in
+**Issues**. Choose **Remove** to delete it. Removing a whole kind of metadata takes out
+everything in it.
 
 The dialog shows what a sample file has in the fields: a selected file, or else one from the
 library that has the tag. **Choose File…** shows another one. **File format** limits both lists
@@ -866,9 +877,9 @@ something that you cannot see in the grid. The **Issues** window then has these 
   the file has, such as ReplayGain in an APE tag. `(data)` stands for a picture or anything else
   that is not text. For a file outside the library, it also lists a value that you have not edited
   and that the file no longer has in full, such as the month of a date in ID3v2.3.
-- **Save leaves values** is for files outside the library. It names values that are to be read
-  and removed, but that no other field of the file can store. They stay where they are. For a
-  file in the library, [the library keeps them](#values-that-only-the-library-has).
+- **Save leaves values** names values that **Read and remove** leaves in place because no
+  other field can store them. For a file in the library, [the library keeps the
+  text](#values-that-only-the-library-has). Binary data stays in its field even then.
 - **Save converts the tag** names files with an ID3v2.2 tag. It becomes an ID3v2.4 tag, or an
   ID3v2.3 one if you have chosen that, which can lose frames that the app cannot read.
 
@@ -883,10 +894,9 @@ same way, so that each has its value in all its fields.
 
 In the ID3v2 tag of an MP3, WAV or AIFF file, a save replaces only the frames that get another
 value, including the `TXXX` frame of a custom tag.
-Pictures, ratings, lyrics and other frames stay as stored, unless a field of a tag or [the
-choice for unmapped fields](#the-metadata-of-a-file) removes them. ID3v2.3 dates are a
-year or a full date, and sort fields use the ID3v2.4 frames that other taggers
-also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
+The built-in fields for pictures, ratings and lyrics stay as stored until you choose
+otherwise. ID3v2.3 dates are a year or a full date, and sort fields use the ID3v2.4 frames
+that other taggers also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
 keep in part. Only a conversion to ID3v2.3 shortens a read-only date, such as an original
 date with a month. [**Save removes values**](#saving-edits) lists that, unless the library keeps
@@ -940,10 +950,11 @@ write** for ID3v1 tags if an old player or car radio needs them.
 
 **Remove all unmapped fields** under **Unmapped fields** is off at first. With it, a save also
 takes every field out of the metadata that it writes, if the field is not in the list of any tag.
-That includes covers, lyrics, ratings, ReplayGain and whatever else other programs have stored.
-It goes by the lists of all tags under **Tag Mapping**, whether their columns show or not. To
-keep a field, put it in the list of a [custom tag](#more-tags-and-custom-tags) and choose
-**Ignore** for it. The musicians in an ID3v2 `TMCL` frame cannot be in a list, so they go too.
+It goes by the lists of all tags under **Tag Mapping**, whether their columns show or not.
+Pictures, lyrics, ratings and ReplayGain now have [built-in fields](./docs/tag-fields.md).
+To delete them too, select each tag, choose **Edit Tag…** and set its fields to **Remove**.
+To keep another field, add it to a [custom tag](#more-tags-and-custom-tags) and choose
+**Ignore**. The musicians in an ID3v2 `TMCL` frame cannot be in a list, so they go too.
 Metadata that is only read or ignored keeps all its fields. The
 [issues](#saving-edits) list what a save takes out that nothing else in the file has, but the app
 keeps no copy of it.

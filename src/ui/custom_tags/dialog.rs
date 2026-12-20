@@ -857,7 +857,7 @@ impl Form {
                 tags,
                 custom: &custom,
             };
-            !file.values(self.field).is_empty()
+            file.has_item(self.field)
         })
     }
 
@@ -1019,6 +1019,13 @@ fn rule(
     let used = |usage: &Use| keys.iter().any(|key| key.usage == *usage);
     let mut rule = vec![shown.to_owned()];
     rule.extend(Use::ALL.into_iter().filter(used).map(about_use));
+    if keys.iter().any(|key| !key.accepts_text()) {
+        rule.push(
+            "Fields for binary data cannot take text. Read and remove leaves (data) in the file. \
+             Choose Remove to delete it."
+                .to_owned(),
+        );
+    }
     if replaces {
         rule.push(
             "A save gives another field of the sample file the value that is shown.".to_owned(),

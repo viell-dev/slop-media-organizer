@@ -15,7 +15,11 @@ use crate::tags::{
 
 /// The fields that the first releases did not have.
 fn added() -> impl Iterator<Item = Field> {
-    Field::ALL.into_iter().skip(17)
+    Field::ALL.into_iter().skip(17).filter(|&field| {
+        keys::built_in(field)
+            .iter()
+            .any(|key| key.usage == Use::Write)
+    })
 }
 
 fn value(field: Field) -> &'static str {
@@ -47,6 +51,11 @@ fn rows(text: &str) -> BTreeMap<&str, Vec<&str>> {
 
 /// Keys as the documentation has them.
 fn documented<'a>(location: Location, keys: impl Iterator<Item = &'a str>) -> String {
+    let keys: Vec<_> = keys.collect();
+    if location == Location::Ape && keys == lofty::picture::APE_PICTURE_TYPES {
+        return "`Cover Art (…)`".into();
+    }
+    let keys = keys.into_iter();
     let keys = keys.map(|key| match key.strip_prefix("----:com.apple.iTunes:") {
         Some(name) => format!("`{name}`"),
         None if location == Location::Mp4 => format!("`{key}` atom"),
@@ -59,7 +68,13 @@ fn documented<'a>(location: Location, keys: impl Iterator<Item = &'a str>) -> St
 fn the_documentation_has_the_keys_of_every_field() {
     let text = include_str!("../../../docs/tag-fields.md");
     let (own, other) = text.split_once("## Fields of other programs").unwrap();
-    let (mut own, mut other) = (rows(own), rows(other));
+    let mut own = rows(own);
+    let mut other = rows(other);
+    other.extend(rows(
+        text.split_once("## Fields that start as read only")
+            .unwrap()
+            .1,
+    ));
     for field in Field::ALL {
         let keys = |own| {
             [
@@ -87,7 +102,8 @@ fn the_documentation_has_the_keys_of_every_field() {
                 documented(location, keys.filter(|key| is_own(key) == own))
             })
         };
-        assert_eq!(own.remove(field.title()).unwrap(), keys(true), "{field:?}");
+        let own = own.remove(field.title()).unwrap_or(vec![""; 5]);
+        assert_eq!(own, keys(true), "{field:?}");
         let other = other.remove(field.title()).unwrap_or(vec![""; 5]);
         assert_eq!(other, keys(false), "{field:?}");
     }
@@ -243,7 +259,7 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     keys::pair(field).is_some_and(|(number, _)| owner == Some(&(name, number)));
                 assert!(owner.is_none() || shared, "{name}: {field:?} {owner:?}");
                 owners.push((name, field));
-                if Some(name) == own {
+                if Some(name) == own || key.usage == Use::Ignore {
                     continue;
                 }
                 others += 1;

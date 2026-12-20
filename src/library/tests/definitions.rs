@@ -426,7 +426,7 @@ fn the_order_of_the_tags_is_stored_unless_it_is_the_usual_one() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
-    let rating = Field::Custom(define(&mut store, "Rating").id);
+    let rating = Field::Custom(define(&mut store, "My rating").id);
     let conn = Connection::open(&db).unwrap();
     let rows = || {
         let count = "SELECT count(*) FROM tag_order";
@@ -449,4 +449,53 @@ fn the_order_of_the_tags_is_stored_unless_it_is_the_usual_one() {
     let usual = redefine(&mut store, |custom| custom.move_field(1, last)).unwrap();
     assert!(usual.fields().eq(usual.order().iter().copied()));
     assert_eq!(rows(), 0);
+}
+
+/// An older index can have a custom tag with both the name and a field of a new standard tag.
+/// Its ID, settings and values still belong to it, even after changing another mapping.
+#[test]
+fn existing_custom_tags_keep_newly_recognized_keys() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    drop(Store::open(&db).unwrap());
+    Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO custom_tags (id, name) VALUES (1, 'Rating');
+             INSERT INTO tag_fields VALUES ('custom-1', 0, 'vorbis', 'RATING', 'write');
+             INSERT INTO tag_fields VALUES ('custom-1', 1, 'id3', 'POPM', 'ignore');",
+        )
+        .unwrap();
+    let mut store = Store::open(&db).unwrap();
+    let rating = Field::Custom(CustomId(1));
+    let before = store.custom_tags().unwrap();
+    assert_eq!(before.name(rating), "Rating");
+    let keys: Vec<_> = before.keys(rating).cloned().collect();
+    assert_eq!(keys.len(), 2);
+    for key in &keys {
+        assert!(!before.keys(Field::Rating).any(|other| other.same(key)));
+    }
+    let after = redefine(&mut store, |custom| {
+        custom.choose(Field::Pictures, Some(Vec::new()));
+    })
+    .unwrap();
+    assert!(after.keys(rating).eq(&keys));
+    let tags: Tags = [(TagKind::Vorbis, [("RATING", "5")].into_iter().collect())]
+        .into_iter()
+        .collect();
+    let file = tags::InFile {
+        format: Format::Flac,
+        tags: &tags,
+        custom: &after,
+    };
+    assert_eq!(file.values(rating), ["5"]);
+    assert_eq!(file.values(Field::Rating), [] as [&str; 0]);
+
+    let changed = redefine(&mut store, |custom| {
+        let keys = keys.iter().cloned().map(|key| key.with(Use::Remove));
+        custom.choose(rating, Some(keys.collect()));
+    })
+    .unwrap();
+    assert!(changed.keys(rating).all(|key| key.usage == Use::Remove));
+    assert_eq!(changed.keys(rating).len(), 2);
 }

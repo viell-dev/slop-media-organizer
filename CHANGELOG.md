@@ -5,6 +5,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Tag Mapping** has 46 more tags, including pictures, ReplayGain, MP3Gain, MusicBrainz and
+  iTunes identifiers, ratings and lyrics. Their fields start as **Read only**. The 40 new
+  columns start hidden. Ratings and lyrics show the text that files have, without a star
+  scale or a lyrics panel.
+
+### Changed
+
+- **Remove all unmapped fields** now leaves the [newly mapped fields](./docs/tag-fields.md)
+  alone. To delete them too, choose **Remove** for them in **Edit Tag…**. The new fields of
+  **Release type**, including `RELEASE_TYPE`, start as **Ignore** so a save does not copy them
+  into the main field.
+- Existing libraries use the fields already in the index. Custom tags and chosen mappings keep
+  their fields, even where a new tag would otherwise use them. No conversion or refresh is needed.
+  If a new column has the name of a custom tag, check **Insert Tag** for its numbered placeholder
+  when reading tags from file names.
+
 ### Fixed
 
 - A save no longer stops early at a FLAC or Ogg file whose old `COVERART` field holds a picture of

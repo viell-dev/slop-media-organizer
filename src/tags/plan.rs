@@ -25,7 +25,7 @@ const NO_FIELD: &str = "The settings give this tag no field that a save writes i
 const NOT_ADDED: &str = "A save only updates the fields of this tag, and the file has none of them";
 const NEEDS_NUMBER: &str = "The file can only have a total together with its number";
 const COMMENT_STAYS: &str = "The comment is in its place, and the settings leave that alone";
-const IS_DATA: &str = "The field holds a picture or other data in this file";
+const IS_DATA: &str = "This field cannot store text";
 
 /// New texts of items by their key. An item without any goes.
 pub(super) type Edits = Vec<(String, Vec<String>)>;
@@ -119,6 +119,8 @@ struct Stays {
 struct Planner<'a> {
     file: InFile<'a>,
     stays: Stays,
+    /// Binary data that neither a text field nor the library can take.
+    data: Vec<Found>,
     works: Vec<Work<'a>>,
     /// Why a field that a save writes does not hold all of the values of a tag.
     reasons: BTreeMap<Field, &'static str>,
@@ -165,6 +167,7 @@ impl<'a> Planner<'a> {
         Self {
             file,
             stays,
+            data: Vec::new(),
             works,
             reasons: BTreeMap::new(),
         }
@@ -201,6 +204,11 @@ impl<'a> Planner<'a> {
                 (Use::Take, _) if self.stays.has(slot) => None,
                 (Use::Take | Use::Remove, _) => {
                     let texts = work.texts(&slot.key.name);
+                    if usage == Use::Take && texts.contains(&DATA) {
+                        let name = self.file.custom.name(field);
+                        self.data.push(found(work.kind, name, &[DATA]));
+                        continue;
+                    }
                     let without = slot.half == Half::Total && total(&texts).is_empty();
                     if !texts.is_empty() && !without {
                         let mut rest = with_half(work.kind, slot, &texts, Vec::new());
@@ -406,7 +414,7 @@ fn write(
     if same || usage == Use::Update && now.is_empty() {
         return None;
     }
-    if stored.contains(&DATA) {
+    if stored.contains(&DATA) || !slot.key.accepts_text() {
         return (!values.is_empty()).then_some(IS_DATA);
     }
     let track = !work.texts(id3v1::NUMBER).is_empty();
@@ -730,7 +738,7 @@ impl Planner<'_> {
             Some(found(kind, self.file.custom.name(field), &values))
         });
         let mut plan = Plan {
-            stays: stays.collect(),
+            stays: stays.chain(self.data.iter().cloned()).collect(),
             ..Plan::default()
         };
         if !self.works.iter().any(Work::changes) {

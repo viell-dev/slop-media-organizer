@@ -91,14 +91,14 @@ fn part_key(date: Field, part: DatePart) -> String {
 
 /// The columns every file list has, indexed by field ID. The parts of a date follow it. The
 /// columns of custom tags come after all of these, as [`Columns`] describes.
-pub const COLUMNS: [Column; 90] = {
-    let mut columns = [Column::FileName; 90];
+pub const COLUMNS: [Column; 130] = {
+    let mut columns = [Column::FileName; 130];
     let mut next = 1;
     let mut index = 0;
     while index < Field::ALL.len() {
         let field = Field::ALL[index];
         index += 1;
-        if field.companion_of().is_some() {
+        if !field.has_column() {
             continue;
         }
         columns[next] = Column::Tag(field);
@@ -866,7 +866,7 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
         format!("The settings remove these values from the {tag} tag, and nothing else has them")
     });
     add(&plan.stays, "Save leaves values", &|tag| {
-        format!("The {tag} tag is to be removed, but nothing else has a place for these values")
+        format!("These values stay in {tag} because nothing else has a place for them")
     });
     issues
 }

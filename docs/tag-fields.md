@@ -1,7 +1,7 @@
 # Where files store each tag
 
-Media Organizer can show and edit 69 tags, and has six more for [several
-artists](#several-artists). Every kind of metadata has fields of its own for them. These are the
+Media Organizer has 109 tags with columns, six for [several artists](#several-artists) and
+six for data without text. Each kind of metadata has fields of its own for them. These are the
 built-in ones. [**Edit Tag…**](../README.md#where-files-store-a-tag) changes them for any tag, and
 the **Metadata in Files** page of the settings [chooses which kinds of
 metadata](../README.md#the-metadata-of-a-file) the app reads, writes and removes.
@@ -20,8 +20,8 @@ Three more kinds of metadata have a field for only a few tags:
   `ANNO` and **Copyright** in `(c)`.
 - ID3v1 tags have **Title**, **Artist**, **Album**, **Date**, **Comment**, **Track** and
   **Genre**.
-- Lyrics3 tags have **Title** in `ETT`, **Artist** in `EAR`, **Album** in `EAL` and **Lyricist**
-  in `AUT`. The app never writes them.
+- Lyrics3 tags have **Title** in `ETT`, **Artist** in `EAR`, **Album** in `EAL`, **Lyricist**
+  in `AUT` and **Lyrics** in `LYR`. The app never writes them.
 
 A tag shows the value of the first of its fields that has one. ID3v2 comes first, then Vorbis
 comments, MP4, APE, RIFF INFO, AIFF text and ID3v1, and within each kind the field of the app
@@ -168,7 +168,7 @@ contradicts the tag, and clearing the tag clears them all.
 | Label code         |                                                                | `LABEL_CODE`                             | `LABELCODE`                                 |                                  |           |
 | Catalog number     |                                                                | `LABELNO`, `CATALOG NUMBER`              | `Catalog`                                   |                                  |           |
 | Barcode            |                                                                | `UPC`                                    | `EAN/UPC`                                   |                                  |           |
-| Release type       | `TXXX:RELEASETYPE`                                             | `MUSICBRAINZ_ALBUMTYPE`                  | `ReleaseType`                               |                                  |           |
+| Release type       | `TXXX:RELEASETYPE`, `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`    | `MUSICBRAINZ_ALBUMTYPE`, `RELEASE_TYPE`  | `ReleaseType`, `RELEASE_TYPE`               | `RELEASE_TYPE`                   |           |
 | Release status     | `TXXX:RELEASESTATUS`                                           | `MUSICBRAINZ_ALBUMSTATUS`                | `ReleaseStatus`                             |                                  |           |
 | Release country    | `TXXX:RELEASECOUNTRY`                                          |                                          |                                             |                                  |           |
 | Key                |                                                                | `INITIALKEY`                             | `InitialKey`                                | `KEY`                            |           |
@@ -188,6 +188,78 @@ Some of them are set to **Read only**, so a save leaves them as they are. `PUBLI
 `ORGANIZATION` and `Publisher` can name another company than the **Label**, as many files have
 both. The fields of Helium for **Artist names** also have the text between the names, and `GRP1`
 is for the grouping in iTunes alone.
+
+For **Release type**, `RELEASE_TYPE` in all four kinds of metadata and `TXXX:ReleaseType` in
+ID3 start as **Ignore**. To use one as a fallback, choose **Read only**. The next save can then
+copy its value into the main field. Choose **Remove** to take it out without copying it.
+
+## Fields that start as read only
+
+A save leaves these fields as they are, even with **Remove all unmapped fields** on.
+Choose **Remove** in **Edit Tag…** for any of them you want to delete. Choose **Read and
+write** to put a tag's value in a text field, or **Read and update** if it must already exist.
+
+| Tag                             | ID3                                                                        | Vorbis comment                           | APE                             | MP4                                                              | RIFF INFO |
+| ------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------- | ---------------------------------------------------------------- | --------- |
+| ReplayGain track gain           | `TXXX:REPLAYGAIN_TRACK_GAIN`, `TXXX:replaygain_track_gain`                 | `REPLAYGAIN_TRACK_GAIN`                  | `REPLAYGAIN_TRACK_GAIN`         | `replaygain_track_gain`, `REPLAYGAIN_TRACK_GAIN`                 |           |
+| ReplayGain track peak           | `TXXX:REPLAYGAIN_TRACK_PEAK`, `TXXX:replaygain_track_peak`                 | `REPLAYGAIN_TRACK_PEAK`                  | `REPLAYGAIN_TRACK_PEAK`         | `replaygain_track_peak`, `REPLAYGAIN_TRACK_PEAK`                 |           |
+| ReplayGain track range          | `TXXX:REPLAYGAIN_TRACK_RANGE`, `TXXX:replaygain_track_range`               | `REPLAYGAIN_TRACK_RANGE`                 | `REPLAYGAIN_TRACK_RANGE`        | `replaygain_track_range`, `REPLAYGAIN_TRACK_RANGE`               |           |
+| ReplayGain album gain           | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `TXXX:replaygain_album_gain`                 | `REPLAYGAIN_ALBUM_GAIN`                  | `REPLAYGAIN_ALBUM_GAIN`         | `replaygain_album_gain`, `REPLAYGAIN_ALBUM_GAIN`                 |           |
+| ReplayGain album peak           | `TXXX:REPLAYGAIN_ALBUM_PEAK`, `TXXX:replaygain_album_peak`                 | `REPLAYGAIN_ALBUM_PEAK`                  | `REPLAYGAIN_ALBUM_PEAK`         | `replaygain_album_peak`, `REPLAYGAIN_ALBUM_PEAK`                 |           |
+| ReplayGain album range          | `TXXX:REPLAYGAIN_ALBUM_RANGE`, `TXXX:replaygain_album_range`               | `REPLAYGAIN_ALBUM_RANGE`                 | `REPLAYGAIN_ALBUM_RANGE`        | `replaygain_album_range`, `REPLAYGAIN_ALBUM_RANGE`               |           |
+| ReplayGain reference loudness   | `TXXX:REPLAYGAIN_REFERENCE_LOUDNESS`, `TXXX:replaygain_reference_loudness` | `REPLAYGAIN_REFERENCE_LOUDNESS`          | `REPLAYGAIN_REFERENCE_LOUDNESS` | `replaygain_reference_loudness`, `REPLAYGAIN_REFERENCE_LOUDNESS` |           |
+| R128 track gain                 |                                                                            | `R128_TRACK_GAIN`                        |                                 |                                                                  |           |
+| R128 album gain                 |                                                                            | `R128_ALBUM_GAIN`                        |                                 |                                                                  |           |
+| MP3Gain undo                    | `TXXX:MP3GAIN_UNDO`                                                        | `MP3GAIN_UNDO`                           | `MP3GAIN_UNDO`                  |                                                                  |           |
+| MP3Gain track range             | `TXXX:MP3GAIN_MINMAX`                                                      | `MP3GAIN_MINMAX`                         | `MP3GAIN_MINMAX`                |                                                                  |           |
+| MP3Gain album range             | `TXXX:MP3GAIN_ALBUM_MINMAX`                                                | `MP3GAIN_ALBUM_MINMAX`                   | `MP3GAIN_ALBUM_MINMAX`          |                                                                  |           |
+| iTunes Sound Check              | `COMM:iTunNORM`                                                            |                                          |                                 | `iTunNORM`                                                       |           |
+| iTunes gapless data             | `COMM:iTunSMPB`                                                            |                                          |                                 | `iTunSMPB`                                                       |           |
+| iTunes gapless album            | `COMM:iTunPGAP`                                                            |                                          |                                 | `pgap` atom                                                      |           |
+| Relative volume                 | `RVA2`, `RVAD`                                                             |                                          |                                 |                                                                  |           |
+| Pictures                        | `APIC`                                                                     | `METADATA_BLOCK_PICTURE`, `COVERARTMIME` | `Cover Art (…)`                 | `covr` atom                                                      |           |
+| Private frames                  | `PRIV`                                                                     |                                          |                                 |                                                                  |           |
+| Play count                      | `PCNT`                                                                     | `PLAYCOUNT`                              | `PlayCount`                     |                                                                  |           |
+| Rating                          | `POPM`, `TXXX:RATING`, `TXXX:Rating`, `TXXX:FMPS_RATING`                   | `RATING`, `FMPS_RATING`                  | `Rating`, `FMPS_RATING`         | `rate` atom, `RATING`, `Rating`, `FMPS_RATING`                   |           |
+| Lyrics                          | `USLT`, `USLT:Unsynchronized Lyrics`, `SYLT`                               | `LYRICS`, `UNSYNCEDLYRICS`               | `Lyrics`, `UnsyncedLyrics`      | `©lyr` atom                                                      |           |
+| Unique file identifiers         | `UFID`                                                                     |                                          |                                 |                                                                  |           |
+| CD identifier                   | `MCDI`                                                                     |                                          |                                 |                                                                  |           |
+| CD table of contents            | `TXXX:CDTOC`                                                               | `CDTOC`                                  | `CDTOC`                         | `CDTOC`                                                          |           |
+| Disc ID                         | `TXXX:DISCID`, `COMM:CDDB Disc ID`                                         | `DISCID`, `CDDB DISC ID`                 | `DiscID`                        | `DISCID`                                                         |           |
+| AccurateRip disc ID             | `TXXX:ACCURATERIPDISCID`                                                   | `ACCURATERIPDISCID`                      | `ACCURATERIPDISCID`             | `ACCURATERIPDISCID`                                              |           |
+| iTunes CDDB IDs                 | `COMM:iTunes_CDDB_IDs`                                                     | `ITUNES_CDDB_IDS`                        |                                 | `iTunes_CDDB_IDs`                                                |           |
+| iTunes CDDB data                | `COMM:iTunes_CDDB_1`                                                       | `ITUNES_CDDB_1`                          |                                 | `iTunes_CDDB_1`                                                  |           |
+| iTunes content ID               |                                                                            |                                          |                                 | `cnID` atom                                                      |           |
+| iTunes artist ID                |                                                                            |                                          |                                 | `atID` atom                                                      |           |
+| iTunes album ID                 |                                                                            |                                          |                                 | `plID` atom                                                      |           |
+| iTunes composer ID              |                                                                            |                                          |                                 | `cmID` atom                                                      |           |
+| iTunes genre ID                 |                                                                            |                                          |                                 | `geID` atom                                                      |           |
+| iTunes storefront ID            |                                                                            |                                          |                                 | `sfID` atom                                                      |           |
+| iTunes account ID               |                                                                            |                                          |                                 | `apID` atom                                                      |           |
+| MusicBrainz recording ID        | `TXXX:MusicBrainz Track Id`                                                | `MUSICBRAINZ_TRACKID`                    | `MUSICBRAINZ_TRACKID`           | `MusicBrainz Track Id`                                           |           |
+| MusicBrainz release track ID    | `TXXX:MusicBrainz Release Track Id`                                        | `MUSICBRAINZ_RELEASETRACKID`             | `MUSICBRAINZ_RELEASETRACKID`    | `MusicBrainz Release Track Id`                                   |           |
+| MusicBrainz release ID          | `TXXX:MusicBrainz Album Id`                                                | `MUSICBRAINZ_ALBUMID`                    | `MUSICBRAINZ_ALBUMID`           | `MusicBrainz Album Id`                                           |           |
+| MusicBrainz release group ID    | `TXXX:MusicBrainz Release Group Id`                                        | `MUSICBRAINZ_RELEASEGROUPID`             | `MUSICBRAINZ_RELEASEGROUPID`    | `MusicBrainz Release Group Id`                                   |           |
+| MusicBrainz artist ID           | `TXXX:MusicBrainz Artist Id`                                               | `MUSICBRAINZ_ARTISTID`                   | `MUSICBRAINZ_ARTISTID`          | `MusicBrainz Artist Id`                                          |           |
+| MusicBrainz release artist ID   | `TXXX:MusicBrainz Album Artist Id`                                         | `MUSICBRAINZ_ALBUMARTISTID`              | `MUSICBRAINZ_ALBUMARTISTID`     | `MusicBrainz Album Artist Id`                                    |           |
+| MusicBrainz work ID             | `TXXX:MusicBrainz Work Id`                                                 | `MUSICBRAINZ_WORKID`                     | `MUSICBRAINZ_WORKID`            | `MusicBrainz Work Id`                                            |           |
+| MusicBrainz disc ID             | `TXXX:MusicBrainz Disc Id`                                                 | `MUSICBRAINZ_DISCID`                     | `MUSICBRAINZ_DISCID`            | `MusicBrainz Disc Id`                                            |           |
+| MusicBrainz composer ID         | `TXXX:MusicBrainz Composer Id`                                             | `MUSICBRAINZ_COMPOSERID`                 | `MUSICBRAINZ_COMPOSERID`        | `MusicBrainz Composer Id`                                        |           |
+| MusicBrainz original artist ID  | `TXXX:MusicBrainz Original Artist Id`                                      | `MUSICBRAINZ_ORIGINALARTISTID`           | `MUSICBRAINZ_ORIGINALARTISTID`  | `MusicBrainz Original Artist Id`                                 |           |
+| MusicBrainz original release ID | `TXXX:MusicBrainz Original Album Id`                                       | `MUSICBRAINZ_ORIGINALALBUMID`            | `MUSICBRAINZ_ORIGINALALBUMID`   | `MusicBrainz Original Album Id`                                  |           |
+
+- **Pictures** includes FLAC picture blocks and the older Vorbis field `COVERART`. In APE
+  each picture type has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`.
+- Binary frames such as `PRIV`, `PCNT`, `POPM`, `SYLT` and `MCDI` show as `(data)` in
+  **Edit Tag…**. Neither these nor the numeric iTunes Store ID atoms or `pgap` take text.
+  **Remove** applies to all frames with the listed key, including every rater in `POPM`.
+- Picard stores the recording ID in an ID3 `UFID` frame. **Unique file identifiers** covers all
+  owners of that frame together, including MusicBrainz. Its **Remove** takes them all out.
+- ID3 lyrics with another description have their own field, such as `USLT:Translation`.
+  Add it to **Lyrics** if you want it included. Removing a Lyrics3 tag is a choice for the
+  whole tag in **Metadata in Files**.
+- R128 gains are separate from ReplayGain because they use different units. Ratings keep
+  the scale of the program that wrote them. The MP4 atom `rtng` marks explicit content.
 
 ## Several artists
 

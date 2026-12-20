@@ -61,6 +61,7 @@ pub(super) fn kind(_: &Custom, tag: Field) -> Option<&'static str> {
         Field::Custom(_) => Some("Custom tag"),
         _ if tag.is_split() => Some("Names and the text between them"),
         _ if tag.companion_of().is_some() => Some("Names for other programs"),
+        _ if !tag.has_column() => Some("No column"),
         _ => None,
     }
 }

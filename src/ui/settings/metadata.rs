@@ -152,10 +152,8 @@ fn unmapped(draft: &Rc<Draft>) -> (gtk::Box, Show) {
     let check = gtk::CheckButton::with_mnemonic("Remove all _unmapped fields");
     let warning = gtk::Label::builder()
         .label(
-            "<b>Every save deletes every field that is not in the list of a tag, from every file \
-             that is open in the tag editor.</b> This includes covers, lyrics, ratings, ReplayGain, \
-             and anything that other programs have stored. It cannot be undone, and no copy is \
-             kept.",
+            "<b>Every save deletes unmapped fields from the metadata it writes in every open \
+             file.</b> This cannot be undone. No copy is kept.",
         )
         .use_markup(true)
         .css_classes(["error"])
@@ -163,9 +161,10 @@ fn unmapped(draft: &Rc<Draft>) -> (gtk::Box, Show) {
         .xalign(0.0)
         .build();
     let about = note(
-        "It goes by the lists of all tags under Tag Mapping, whether or not their columns show. To \
-         spare a field, put it in the list of a custom tag and set it to Ignore. Metadata that is \
-         only read or ignored stays as it is.",
+        "A field is unmapped if no tag lists it in Tag Mapping. Pictures, ReplayGain, ratings \
+         and lyrics have tags of their own. Choose Remove for their fields to delete them too. \
+         To keep another field, add it to a custom tag and choose Ignore. Metadata that is only \
+         read or ignored stays as it is.",
     );
     for label in [&warning, &about] {
         label.set_margin_start(24);

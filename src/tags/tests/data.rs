@@ -120,12 +120,21 @@ fn a_field_with_pictures_can_be_removed() -> Result<()> {
     for (ext, at, key) in PICTURES {
         let (_dir, path) = fixture(ext)?;
         add_pictures(&path, at)?;
-        let custom = with_key(NativeKey::new(at, key).with(Use::Remove), |_| {});
+        let mut custom = settings(|rules| rules.remove_unmapped = true);
+        assert!(read(&path)?.in_file().has_item(Field::Pictures));
+        let before = save_edits(&path, &custom, &edit(Title, "New"))?;
+        assert!(before.lost.is_empty(), "{ext}");
+        assert!(keys(&path, at)?.contains(&key.to_owned()), "{ext}");
+        custom.choose(
+            Field::Pictures,
+            Some(vec![NativeKey::new(at, key).with(Use::Remove)]),
+        );
+        let custom = custom.checked(&Custom::default()).unwrap();
         let plan = save(&path, &custom)?;
         let kind = read(&path)?.tags.get(at).unwrap().0;
-        assert_eq!(plan.lost, [data(kind, "Cover")], "{ext}");
+        assert_eq!(plan.lost, [data(kind, "Pictures")], "{ext}");
         assert!(!keys(&path, at)?.contains(&key.to_owned()), "{ext}");
-        assert_eq!(read(&path)?.fields[&Title], ["Old"], "{ext}");
+        assert_eq!(read(&path)?.fields[&Title], ["New"], "{ext}");
     }
     Ok(())
 }
@@ -133,14 +142,9 @@ fn a_field_with_pictures_can_be_removed() -> Result<()> {
 /// The pictures go with the rest of the metadata, which Issues has to say.
 #[test]
 fn metadata_that_is_removed_lists_its_pictures() -> Result<()> {
-    for (ext, format, at, key) in [
-        ("mp3", Format::Mp3, Location::Id3, "APIC"),
-        (
-            "flac",
-            Format::Flac,
-            Location::Vorbis,
-            "METADATA_BLOCK_PICTURE",
-        ),
+    for (ext, format, at) in [
+        ("mp3", Format::Mp3, Location::Id3),
+        ("flac", Format::Flac, Location::Vorbis),
     ] {
         let (_dir, path) = fixture(ext)?;
         add_pictures(&path, at)?;
@@ -148,7 +152,7 @@ fn metadata_that_is_removed_lists_its_pictures() -> Result<()> {
         let custom = settings(|rules| rules.choose(format, at, Use::Remove));
         let plan = save(&path, &custom)?;
         assert!(
-            plan.lost.contains(&data(kind, key)),
+            plan.lost.contains(&data(kind, "Pictures")),
             "{ext}: {:?}",
             plan.lost
         );
@@ -179,6 +183,7 @@ fn crowded(path: &Path) -> Result<()> {
     let mut ape = ApeTag::new();
     for (key, value) in [
         ("Title", ItemValue::Text("Title".into())),
+        ("Extra", ItemValue::Text("Other".into())),
         ("REPLAYGAIN_TRACK_GAIN", ItemValue::Text("-6.00 dB".into())),
         (
             "Cover Art (Front)",
@@ -195,29 +200,38 @@ fn a_save_removes_every_unmapped_field_of_the_metadata_that_it_writes() -> Resul
     for version in [Id3Version::V4, Id3Version::V3] {
         let (_dir, path) = fixture("mp3")?;
         crowded(&path)?;
-        let spared = NativeKey::new(Location::Id3, "APIC").with(Use::Ignore);
-        let custom = with_key(spared, |rules| {
+        let mut custom = settings(|rules| {
             rules.remove_unmapped = true;
             rules.id3 = version;
         });
+        let spared = NativeKey::new(Location::Id3, "APIC").with(Use::Ignore);
+        let mut pictures: Vec<_> = custom.keys(Field::Pictures).cloned().collect();
+        pictures[0] = spared;
+        custom.choose(Field::Pictures, Some(pictures));
+        let custom = custom.checked(&Custom::default()).unwrap();
         let plan = save(&path, &custom)?;
-        for found in [
-            data(TagKind::Id3v24, "PRIV"),
-            data(TagKind::Ape, "Cover Art (Front)"),
-            Found {
-                tag: TagKind::Ape,
-                name: "REPLAYGAIN_TRACK_GAIN".into(),
-                values: vec!["-6.00 dB".into()],
-            },
-        ] {
-            assert!(plan.lost.contains(&found), "{version:?}: {:?}", plan.lost);
-        }
+        assert!(plan.lost.contains(&Found {
+            tag: TagKind::Ape,
+            name: "Extra".into(),
+            values: vec!["Other".into()],
+        }));
         assert_eq!(
             keys(&path, Location::Id3)?,
-            ["APIC", "TIPL:producer", "TIT2"],
+            [
+                "APIC",
+                "COMM:iTunNORM",
+                "PRIV",
+                "TIPL:producer",
+                "TIT2",
+                "TXXX:REPLAYGAIN_TRACK_GAIN"
+            ],
             "{version:?}"
         );
-        assert_eq!(keys(&path, Location::Ape)?, ["Title"], "{version:?}");
+        assert_eq!(
+            keys(&path, Location::Ape)?,
+            ["Cover Art (Front)", "REPLAYGAIN_TRACK_GAIN", "Title"],
+            "{version:?}"
+        );
         // Nothing is left that a second save would take.
         assert!(!plan_of(&path, &custom)?.writes(), "{version:?}");
     }
@@ -245,15 +259,11 @@ fn metadata_that_is_only_read_keeps_its_unmapped_fields() -> Result<()> {
 
 #[test]
 fn unmapped_fields_go_in_other_formats() -> Result<()> {
-    let gain = ("REPLAYGAIN_TRACK_GAIN", "-6.00 dB");
+    let extra = ("EXTRA", "Other");
     for (ext, at, unmapped) in [
-        ("flac", Location::Vorbis, "REPLAYGAIN_TRACK_GAIN"),
-        ("ogg", Location::Vorbis, "REPLAYGAIN_TRACK_GAIN"),
-        (
-            "m4a",
-            Location::Mp4,
-            "----:com.apple.iTunes:REPLAYGAIN_TRACK_GAIN",
-        ),
+        ("flac", Location::Vorbis, "EXTRA"),
+        ("ogg", Location::Vorbis, "EXTRA"),
+        ("m4a", Location::Mp4, "----:com.apple.iTunes:EXTRA"),
     ] {
         let (_dir, path) = fixture(ext)?;
         add_pictures(&path, at)?;
@@ -261,7 +271,7 @@ fn unmapped_fields_go_in_other_formats() -> Result<()> {
             let Native::Vorbis(mut tag) = native(&path, true, at)? else {
                 unreachable!()
             };
-            tag.push(gain.0.into(), gain.1.into());
+            tag.push(extra.0.into(), extra.1.into());
             tag.save_to_path(&path, WriteOptions::new())?;
         } else {
             let Native::Mp4(mut tag) = native(&path, true, at)? else {
@@ -269,9 +279,9 @@ fn unmapped_fields_go_in_other_formats() -> Result<()> {
             };
             let ident = AtomIdent::Freeform {
                 mean: "com.apple.iTunes".into(),
-                name: gain.0.into(),
+                name: extra.0.into(),
             };
-            tag.insert(Atom::new(ident, AtomData::UTF8(gain.1.into())));
+            tag.insert(Atom::new(ident, AtomData::UTF8(extra.1.into())));
             tag.save_to_path(&path, WriteOptions::new())?;
         }
         assert!(keys(&path, at)?.contains(&unmapped.to_owned()), "{ext}");
@@ -280,8 +290,7 @@ fn unmapped_fields_go_in_other_formats() -> Result<()> {
         let left = keys(&path, at)?;
         assert!(!left.contains(&unmapped.to_owned()), "{ext}: {left:?}");
         assert!(
-            !left
-                .iter()
+            left.iter()
                 .any(|key| key == "covr" || key.ends_with("PICTURE"))
         );
         assert_eq!(read(&path)?.fields[&Title], ["Old"], "{ext}");
@@ -376,9 +385,9 @@ fn frames_of_id3v22_that_go_are_listed() -> Result<()> {
             rules.remove_unmapped = true;
         });
         let plan = save(&path, &custom)?;
-        let lost = ["EQU", "LNK", "RVA", "XYZ"].map(|key| data(TagKind::Id3v22, key));
+        let lost = ["EQU", "LNK", "XYZ"].map(|key| data(TagKind::Id3v22, key));
         assert_eq!(plan.lost, lost, "{version:?}");
-        assert_eq!(keys(&path, Location::Id3)?, Vec::<String>::new());
+        assert_eq!(keys(&path, Location::Id3)?, ["RVAD"]);
     }
     Ok(())
 }
@@ -390,13 +399,14 @@ fn pictures_that_go_are_listed_whatever_their_tag_keeps() -> Result<()> {
     crowded(&path)?;
     let mut custom = Custom::default();
     let cover = NativeKey::new(Location::Ape, "Cover Art (Front)").with(Use::Remove);
+    custom.choose(Field::Pictures, Some(Vec::new()));
     custom.add_key(Title, &cover)?;
     let custom = custom.checked(&Custom::default()).unwrap();
     let plan = save(&path, &custom)?;
     assert_eq!(plan.lost, [data(TagKind::Ape, "Title")]);
     assert_eq!(
         keys(&path, Location::Ape)?,
-        ["REPLAYGAIN_TRACK_GAIN", "Title"]
+        ["Extra", "REPLAYGAIN_TRACK_GAIN", "Title"]
     );
     assert_eq!(read(&path)?.fields[&Title], ["Title"]);
     Ok(())
@@ -521,7 +531,7 @@ fn replay_gain_that_other_metadata_keeps_is_not_listed() -> Result<()> {
         let plan = save(&path, &custom)?;
         let mut names = plan.lost.iter().map(|found| found.name.as_str());
         assert!(
-            !names.any(|name| name.contains("REPLAYGAIN")),
+            !names.any(|name| name.contains("REPLAYGAIN") || name.contains("ReplayGain")),
             "{gone:?}: {:?}",
             plan.lost
         );
@@ -575,5 +585,231 @@ fn ogg_files_without_comments_have_nothing_to_remove() -> Result<()> {
         );
         assert!(!plan_of(&path, &custom)?.writes(), "{ext}");
     }
+    Ok(())
+}
+
+/// Only Remove discards binary frames. No use can turn the marker into a value, or replace a
+/// missing frame with text from another field.
+#[test]
+fn binary_fields_are_not_text_destinations() -> Result<()> {
+    for usage in Use::ALL {
+        let (_dir, path) = fixture("mp3")?;
+        seed_frames(
+            &path,
+            4,
+            &[
+                frame(*b"TIT2", 0, b"\x03Title"),
+                frame(*b"PRIV", 0, b"owner\0data"),
+                frame(*b"PCNT", 0, &[0, 0, 0, 8]),
+                frame(*b"MCDI", 0, &[0, 2, 1, 1]),
+                frame(*b"UFID", 0, b"http://musicbrainz.org\0ID"),
+                frame(*b"POPM", 0, b"listener\0\x80\0\0\0\x01"),
+                frame(*b"SYLT", 0, b"\x03eng\x02\x01\0Line\0\0\0\0\x01"),
+                frame(*b"RVA2", 0, b"track\0\x01\0\0\0"),
+                frame(*b"TXXX", 0, b"\x03RATING\0Five"),
+            ],
+        )?;
+        let mut custom = settings(|rules| rules.remove_unmapped = true);
+        let before = read(&path)?;
+        let binary = [
+            (Field::PrivateFrames, "PRIV"),
+            (Field::PlayCount, "PCNT"),
+            (Field::CdIdentifier, "MCDI"),
+            (Field::UniqueFileIds, "UFID"),
+            (Field::Rating, "POPM"),
+            (Field::Lyrics, "SYLT"),
+            (Field::RelativeVolume, "RVA2"),
+        ];
+        for (field, name) in binary {
+            assert!(before.in_file().has_item(field));
+            let stored = before.in_file().by_key(field);
+            let found = stored.iter().find(|item| item.key.name == name).unwrap();
+            assert_eq!(found.values, [DATA], "{name}");
+            let keys = stored.into_iter().map(|item| {
+                if item.key.name == name {
+                    item.key.with(usage)
+                } else {
+                    item.key
+                }
+            });
+            custom.choose(field, Some(keys.collect()));
+        }
+        let custom = custom.checked(&Custom::default()).unwrap();
+        let plan = save_edits(&path, &custom, &edit(Title, "New"))?;
+        let left = keys(&path, Location::Id3)?;
+        for (_, name) in binary {
+            assert_eq!(
+                left.iter().any(|key| key == name),
+                usage != Use::Remove,
+                "{name} {usage:?}"
+            );
+        }
+        if usage == Use::Take {
+            assert_eq!(plan.stays.len(), binary.len());
+        }
+        if usage == Use::Remove {
+            assert_eq!(plan.lost.len(), binary.len());
+        }
+        assert_eq!(read(&path)?.fields[&Field::Rating], ["Five"]);
+    }
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 4, &[frame(*b"TXXX", 0, b"\x03RATING\0Five")])?;
+    let mut custom = Custom::default();
+    let mut rating: Vec<_> = custom.keys(Field::Rating).cloned().collect();
+    rating[0].usage = Use::Write;
+    custom.choose(Field::Rating, Some(rating));
+    assert!(!plan_of(&path, &custom)?.writes());
+    Ok(())
+}
+
+/// Check every text spelling on disk. A default save must not create even another spelling of
+/// the same value. With cleanup enabled a title edit keeps them all until explicitly removed.
+#[test]
+fn new_fields_survive_cleanup_and_can_be_removed() -> Result<()> {
+    for (ext, at) in [
+        ("mp3", Location::Id3),
+        ("flac", Location::Vorbis),
+        ("wv", Location::Ape),
+        ("m4a", Location::Mp4),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        let mut write = Custom::default();
+        let mut remove = Custom::default();
+        let mut values = edit(Title, "Title");
+        let mut names = Vec::new();
+        for field in Field::ALL {
+            let keys = crate::tags::keys::built_in(field);
+            if keys.iter().any(|key| key.usage == Use::Write) && field != Field::ReleaseType {
+                continue;
+            }
+            let keys: Vec<_> = keys
+                .iter()
+                .filter(|key| {
+                    key.location == at
+                        && key.accepts_text()
+                        && (field != Field::ReleaseType || key.usage == Use::Ignore)
+                })
+                .collect();
+            if keys.is_empty() {
+                continue;
+            }
+            for key in &keys {
+                assert_eq!(
+                    key.usage,
+                    if field == Field::ReleaseType {
+                        Use::Ignore
+                    } else {
+                        Use::Read
+                    }
+                );
+                names.push(key.name.clone());
+            }
+            let with = |usage| Some(keys.iter().map(|&key| key.clone().with(usage)).collect());
+            write.choose(field, with(Use::Write));
+            remove.choose(field, with(Use::Remove));
+            values.insert(field, vec!["7".to_owned()]);
+        }
+        let write = write.checked(&Custom::default()).unwrap();
+        let remove = remove.checked(&Custom::default()).unwrap();
+        save_edits(&path, &write, &values)?;
+        let data = read(&path)?;
+        for &field in values.keys() {
+            if field == Field::ReleaseType {
+                assert!(!data.fields.contains_key(&field));
+            } else {
+                assert_eq!(data.fields[&field], values[&field], "{ext} {field:?}");
+            }
+        }
+        assert!(!plan_of(&path, &Custom::default())?.writes(), "{ext}");
+        let clean = settings(|rules| rules.remove_unmapped = true);
+        let kept = save_edits(&path, &clean, &edit(Title, "New"))?;
+        assert!(kept.lost.is_empty(), "{ext}: {:?}", kept.lost);
+        let before = keys(&path, at)?;
+        save(&path, &remove)?;
+        let after = keys(&path, at)?;
+        for name in names {
+            assert!(
+                before.contains(&name) && !after.contains(&name),
+                "{ext} {name}"
+            );
+        }
+        assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn store_identifiers_are_kept_as_numbers_or_removed() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let mut tag = Ilst::new();
+    let mut custom = Custom::default();
+    let ids = [
+        (Field::ItunesContentId, *b"cnID"),
+        (Field::ItunesArtistId, *b"atID"),
+        (Field::ItunesAlbumId, *b"plID"),
+        (Field::ItunesComposerId, *b"cmID"),
+        (Field::ItunesGenreId, *b"geID"),
+        (Field::ItunesStorefrontId, *b"sfID"),
+        (Field::GaplessAlbum, *b"pgap"),
+    ];
+    for (field, id) in ids {
+        let value = match &id {
+            b"plID" => AtomData::Unknown {
+                code: lofty::mp4::DataType::BeSignedInteger,
+                data: 1_u64.to_be_bytes().to_vec(),
+            },
+            b"pgap" => AtomData::Bool(true),
+            _ => AtomData::SignedInteger(1),
+        };
+        tag.insert(Atom::new(AtomIdent::Fourcc(id), value));
+        let keys = custom
+            .keys(field)
+            .map(|key| key.clone().with(Use::Remove))
+            .collect();
+        custom.choose(field, Some(keys));
+    }
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let clean = settings(|rules| rules.remove_unmapped = true);
+    save_edits(&path, &clean, &edit(Title, "New"))?;
+    let before = read(&path)?;
+    let custom = custom.checked(&Custom::default()).unwrap();
+    save(&path, &custom)?;
+    let after = read(&path)?;
+    for (field, id) in ids {
+        let name = str::from_utf8(&id)?;
+        let value = if matches!(&id, b"plID" | b"pgap") {
+            DATA
+        } else {
+            "1"
+        };
+        assert_eq!(items(&before, Location::Mp4).get(name), [value]);
+        if value != DATA {
+            assert_eq!(before.fields[&field], ["1"]);
+        }
+        assert!(!items(&after, Location::Mp4).contains(name));
+    }
+    Ok(())
+}
+
+#[test]
+fn release_type_alias_is_only_copied_on_request() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    fields::seed_comments(&path, &[("RELEASE_TYPE", "EP")])?;
+    let mut custom = settings(|rules| rules.remove_unmapped = true);
+    assert!(!plan_of(&path, &custom)?.writes());
+    let field = Field::ReleaseType;
+    assert!(!read(&path)?.fields.contains_key(&field));
+    let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+    let alias = keys
+        .iter_mut()
+        .find(|key| key.location == Location::Vorbis && key.name == "RELEASE_TYPE")
+        .unwrap();
+    alias.usage = Use::Read;
+    custom.choose(field, Some(keys));
+    let custom = custom.checked(&Custom::default()).unwrap();
+    assert!(save(&path, &custom)?.writes());
+    let data = read(&path)?;
+    assert_eq!(vorbis(&data).get("RELEASE_TYPE"), ["EP"]);
+    assert_eq!(vorbis(&data).get("RELEASETYPE"), ["EP"]);
     Ok(())
 }

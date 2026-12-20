@@ -132,7 +132,7 @@ fn keys(custom: &Custom) -> Vec<(Field, String)> {
     let short = SHORT.map(|(key, field)| (field, key.to_owned()));
     let long = custom
         .fields()
-        .filter(|field| field.companion_of().is_none())
+        .filter(|field| field.has_column())
         .map(|field| match squashed(custom.name(field)) {
             name if name.is_empty() => (field, "tag".to_owned()),
             name => (field, name),

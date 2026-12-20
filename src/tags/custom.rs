@@ -205,6 +205,28 @@ impl NativeKey {
         Self { usage, ..self }
     }
 
+    /// Whether a save can store text here. Binary items have no text even when the file lacks
+    /// them. Some MP4 atoms give a number but need a specific binary layout to write one.
+    #[must_use]
+    pub fn accepts_text(&self) -> bool {
+        let name = self.name.as_str();
+        match self.location {
+            Location::Id3 => !matches!(
+                name,
+                "APIC" | "PRIV" | "PCNT" | "MCDI" | "UFID" | "POPM" | "SYLT" | "RVAD" | "RVA2"
+            ),
+            Location::Vorbis => name != text::PICTURE,
+            Location::Ape => !lofty::picture::APE_PICTURE_TYPES
+                .iter()
+                .any(|key| key.eq_ignore_ascii_case(name)),
+            Location::Mp4 => !matches!(
+                name,
+                "covr" | "pgap" | "cnID" | "atID" | "plID" | "cmID" | "geID" | "sfID"
+            ),
+            _ => true,
+        }
+    }
+
     /// Whether two keys name the same item.
     #[must_use]
     pub fn same(&self, other: &Self) -> bool {
@@ -465,10 +487,10 @@ impl Custom {
         &self.0.order
     }
 
-    /// The same without those that only say how another field is split, which have no columns.
+    /// The tags with columns, in the chosen order.
     pub fn columns(&self) -> impl Iterator<Item = Field> {
         let order = self.order().iter().copied();
-        order.filter(|field| field.companion_of().is_none())
+        order.filter(|field| field.has_column())
     }
 
     /// List the fields in another order. Those it lacks come where they usually are.
@@ -653,6 +675,20 @@ impl Custom {
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
     pub fn check_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
+        let checked = Self::normalized(field, key)?;
+        let name = &checked.name;
+        match self.other_owner(field, checked.location, name) {
+            Some(other @ Field::Custom(_)) => Err(format!(
+                "{name} already stores the custom tag {}.",
+                self.name(other)
+            )),
+            Some(other) => Err(format!("{name} already stores {}.", other.title())),
+            None => Ok(checked),
+        }
+    }
+
+    /// Check the spelling and use of a key independently of who owns it.
+    fn normalized(field: Field, key: &NativeKey) -> Result<NativeKey, String> {
         let typed = key.name.trim();
         let location = key.location;
         if typed.is_empty() {
@@ -672,17 +708,10 @@ impl Custom {
             Some(own) => own.name.clone(),
             None => location.normalize(typed, key.usage)?,
         };
-        match self.other_owner(field, location, &name) {
-            Some(other @ Field::Custom(_)) => Err(format!(
-                "{name} already stores the custom tag {}.",
-                self.name(other)
-            )),
-            Some(other) => Err(format!("{name} already stores {}.", other.title())),
-            None => Ok(NativeKey {
-                name,
-                ..key.clone()
-            }),
-        }
+        Ok(NativeKey {
+            name,
+            ..key.clone()
+        })
     }
 
     /// Check a key that is to be added to a field. One that holds no text, such as a picture, can
@@ -755,7 +784,7 @@ impl Custom {
             if let Some(keys) = self.chosen(field)
                 && old != Some(keys)
             {
-                let keys = self.check_keys(field, keys, old.unwrap_or_default());
+                let keys = self.check_keys(field, keys, before.slots(field));
                 checked.choose(field, Some(keys.map_err(invalid)?));
             }
         }
@@ -768,17 +797,20 @@ impl Custom {
         &self,
         field: Field,
         keys: &[NativeKey],
-        old: &[NativeKey],
+        old: &[Slot],
     ) -> Result<Vec<NativeKey>, (Part, String)> {
         let mut others = self.clone();
         others.choose(field, Some(Vec::new()));
         let mut checked: Vec<NativeKey> = Vec::new();
         for (index, key) in keys.iter().enumerate() {
             let invalid = |reason| (Part::Key(index), reason);
-            let key = if old.contains(key) {
-                key.clone()
-            } else {
-                others.check_key(field, key).map_err(invalid)?
+            // An earlier build may have let this tag take a key that now has a built-in
+            // mapping. Changing its use does not give the key back to that other tag.
+            let previous = old.iter().find(|slot| slot.key.same(key));
+            let key = match previous {
+                Some(slot) if slot.key == *key => key.clone(),
+                Some(_) => Self::normalized(field, key).map_err(invalid)?,
+                None => others.check_key(field, key).map_err(invalid)?,
             };
             if checked.iter().any(|earlier| earlier.same(&key)) {
                 return Err(invalid(format!("{} is listed twice.", key.name)));

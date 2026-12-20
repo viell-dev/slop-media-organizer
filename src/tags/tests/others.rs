@@ -462,7 +462,7 @@ fn other_tags_are_removed() -> Result<()> {
     }
     // Another artist than the shown one is no loss.
     let expected = [
-        found(TagKind::Ape, "Cover Art (Front)", "(data)"),
+        found(TagKind::Ape, "Pictures", "(data)"),
         found(TagKind::Ape, "Extra", "keep"),
         found(TagKind::Id3v1, "Album", "Old album"),
         found(TagKind::Id3v1, "Comment", "Comment"),
@@ -481,7 +481,7 @@ fn other_tags_are_removed() -> Result<()> {
         .iter()
         .map(|found| found.name.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(names, ["Cover Art (Front)", "Extra", "Comment", "Date"]);
+    assert_eq!(names, ["Pictures", "Extra", "Comment", "Date"]);
     let after = change(&data, &edit(Title, "New"))?.save(&path)?;
     assert_eq!(after.tags.iter().len(), 1);
     assert_eq!(after.fields[&TrackTotal], ["12"]);
@@ -587,7 +587,7 @@ fn only_values_without_another_copy_are_lost() -> Result<()> {
         (Album, texts(&["Other album"])),
         (TrackNumber, texts(&["4"])),
     ]);
-    let cover = found(TagKind::Ape, "Cover Art (Front)", "(data)");
+    let cover = found(TagKind::Ape, "Pictures", "(data)");
     assert_eq!(plan(&data, &edits, None)?.lost, [cover]);
     let pending = change(&data, &edits)?;
     // A change of the tag that is to be removed makes the list outdated.
@@ -668,11 +668,11 @@ fn lyrics_go_with_the_old_tag() -> Result<()> {
     let start = fs::read(&path)?;
     let tag = legacy("Old", "Artist", "", 0);
     for (lyrics, own) in [
-        ("LYRICSBEGINLine\r\nLYRICSEND", vec![("LYR", "Line\r\n")]),
+        ("LYRICSBEGINLine\r\nLYRICSEND", vec![("Lyrics", "Line\r\n")]),
         ("LYRICSBEGININD0000200ETT00003Old000032LYRICS200", vec![]),
         (
             "LYRICSBEGINLYR00004LineINF00004RockAUT00003KimIMG00005a.jpg000059LYRICS200",
-            vec![("IMG", "a.jpg"), ("INF", "Rock"), ("LYR", "Line")],
+            vec![("IMG", "a.jpg"), ("INF", "Rock"), ("Lyrics", "Line")],
         ),
     ] {
         fs::write(&path, [&start[..], lyrics.as_bytes(), &tag].concat())?;
