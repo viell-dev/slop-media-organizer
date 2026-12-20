@@ -132,37 +132,22 @@ pub(super) fn round_trip(app: &gtk::Application) {
     refused_text_stops_commands(canvas, cell(0, MONTH));
     assert_eq!([values(0), values(1)], [["2004-06-30", "06"], ["1999", ""]]);
 
-    // The form has the month too, for every selected file.
-    // The menus before it have toggle buttons too.
-    let form = widgets::<gtk::ToggleButton>(&dialog).pop().unwrap();
-    form.set_active(true);
-    let entry = || {
-        let labels = widgets::<gtk::Label>(&dialog).into_iter();
-        let mut labels = labels.filter(|label| label.text() == "Month");
-        labels.find_map(|label| label.mnemonic_widget()?.downcast::<gtk::Entry>().ok())
-    };
-    wait_for(|| entry().is_some_and(|entry| entry.text() == "06"));
-    let entry = entry().unwrap();
-    select_all(canvas);
-    wait_for(|| entry.text().is_empty());
-    entry.set_text("9");
-    entry.emit_activate();
+    // Every selected file gets the month.
+    canvas.with_grid(|grid| {
+        for (record, select) in [(0, Select::Replace), (1, Select::Extend)] {
+            let position = grid.position(cell(record, MONTH)).unwrap();
+            grid.select(position, select);
+        }
+    });
+    canvas.imp().run_bulk(|grid| grid.fill("9"));
     assert_eq!(status(), "2 cells changed");
-    assert_eq!(
-        [values(0), values(1)],
-        [["2004-09-30", "09"], ["1999-09", "09"]]
-    );
-    wait_for(|| entry.text() == "09");
-    entry.set_text("");
-    entry.emit_activate();
+    let filled = [["2004-09-30", "09"], ["1999-09", "09"]];
+    assert_eq!([values(0), values(1)], filled);
+    canvas.activate_action("grid.clear", None).unwrap();
     assert_eq!(status(), "2 cells changed");
     assert_eq!([values(0), values(1)], [["2004", ""], ["1999", ""]]);
     canvas.activate_action("grid.undo", None).unwrap();
-    assert_eq!(
-        [values(0), values(1)],
-        [["2004-09-30", "09"], ["1999-09", "09"]]
-    );
-    wait_for(|| entry.text() == "09");
+    assert_eq!([values(0), values(1)], filled);
 
     // No file can hold a month without its year, and it is no date.
     enter(canvas, cell(1, YEAR), "");

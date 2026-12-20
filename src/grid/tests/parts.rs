@@ -334,13 +334,13 @@ fn one_command_can_change_both() {
 }
 
 #[test]
-fn clearing_and_the_form_treat_the_part_as_a_tag() {
+fn filling_and_clearing_treat_the_part_as_a_tag() {
     let mut grid = grid(&["2004-06 (reissue)", "2004-06"]);
     grid.select_column_at(at(0, MONTH), Select::Replace);
-    assert_eq!(grid.apply_form_field(MONTH, "12"), 2);
+    assert_eq!(grid.fill("12"), 2);
     let expected = pairs(&[("2004-12 (reissue)", "12"), ("2004-12", "12")]);
     assert_eq!(values(&grid), expected);
-    let (changed, reason) = grid.refusals(|grid| grid.apply_form_field(MONTH, ""));
+    let (changed, reason) = grid.refusals(|grid| grid.fill(""));
     assert_eq!(changed, 1, "one has other text");
     assert!(reason.unwrap().starts_with("Other text follows"));
     assert_eq!(grid.refusals(Grid::undo), (1, None));

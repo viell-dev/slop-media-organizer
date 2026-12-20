@@ -383,9 +383,6 @@ impl Canvas {
     /// Returns `false` if the text was refused. A command that works on the grid's values must not
     /// go on then, as it would use the old value and hide the reason.
     pub(in crate::ui) fn finish_edit(&self, commit: bool) -> bool {
-        if commit {
-            self.obj().emit_by_name::<()>("commit-form", &[]);
-        }
         // A click on a button takes the focus from the text first, which commits it before this.
         let accepted = self.refused.take() != Some(self.grid_revision.get());
         let Some(Editor {

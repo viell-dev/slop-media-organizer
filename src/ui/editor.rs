@@ -449,7 +449,6 @@ pub(super) mod tests {
         let (window, editor, view) = test_editor();
         reopen(&editor, &view, dir.path(), 1);
         unsaved_edits_need_consent(&window, &view);
-        close_with_form_edit(&window, &view);
 
         let (window, _, _) = test_editor();
         window.activate_action("batch.save", None).unwrap();
@@ -549,30 +548,6 @@ pub(super) mod tests {
         );
     }
 
-    fn artist_entry(view: &crate::ui::View) -> gtk::Entry {
-        let panel = view.layout.first_child().unwrap().last_child().unwrap();
-        panel.set_visible(true);
-        let content = panel
-            .downcast::<gtk::ScrolledWindow>()
-            .unwrap()
-            .child()
-            .and_downcast::<gtk::Viewport>()
-            .unwrap()
-            .child()
-            .unwrap();
-        wait_for(|| content.first_child().unwrap().next_sibling().is_some());
-        content
-            .first_child()
-            .unwrap()
-            .next_sibling()
-            .unwrap()
-            .next_sibling()
-            .unwrap()
-            .last_child()
-            .and_downcast::<gtk::Entry>()
-            .unwrap()
-    }
-
     fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         use gtk::subclass::prelude::ObjectSubclassIsExt;
         use slop_media_organizer::tags;
@@ -597,7 +572,6 @@ pub(super) mod tests {
                 Select::Replace,
             );
         });
-        let form_artist = artist_entry(view);
         let (_, paste_during_save) = canvas.imp().paste_request();
         let (_, paste_after_failure) = canvas.imp().paste_request();
         canvas.activate_action("grid.edit", None).unwrap();
@@ -622,7 +596,6 @@ pub(super) mod tests {
             canvas.imp().edit_status.upgrade().unwrap().text(),
             "Paste discarded because a save started"
         );
-        wait_for(|| form_artist.text() == "First; Second");
         assert_eq!(
             tags::read(&path, &Custom::default()).unwrap().fields[&Field::Artist],
             ["First", "Second"]
@@ -885,30 +858,6 @@ pub(super) mod tests {
             tags::read(&second, &Custom::default()).unwrap().fields[&Field::Title],
             ["Second"]
         );
-    }
-
-    fn close_with_form_edit(window: &gtk::Window, view: &crate::ui::View) {
-        view.canvas
-            .with_grid(|grid| grid.select(Position { row: 1, column: 2 }, Select::Replace));
-        let entry = artist_entry(view);
-        // The form still shows the previous selection, which was editable too. Let it catch up
-        // before typing, or the update would replace the text.
-        let context = glib::MainContext::default();
-        let start = std::time::Instant::now();
-        while start.elapsed() < Duration::from_millis(100) {
-            context.iteration(false);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        wait_for(|| entry.is_editable());
-        entry.set_text("Unsaved");
-        let cancel = button(&window.titlebar().unwrap(), "Cancel").unwrap();
-        cancel.emit_clicked();
-        respond("Cancel");
-        wait_for(|| view.canvas.pending_edits() == 1);
-        assert!(window.is_visible());
-        cancel.emit_clicked();
-        respond("Discard Edits");
-        wait_for(|| !window.is_visible());
     }
 
     /// Text typed into an open cell editor counts as an unsaved edit when the window closes.

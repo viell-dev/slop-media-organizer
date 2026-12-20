@@ -165,7 +165,8 @@ impl Canvas {
         }
     }
 
-    /// Let the tag form list the fields again after columns were shown, hidden or replaced.
+    /// Drop pastes that are on their way after columns were shown, hidden or replaced, as their
+    /// cells can be elsewhere now.
     fn fields_changed(&self) {
         self.grid_generation
             .set(self.grid_generation.get().wrapping_add(1));

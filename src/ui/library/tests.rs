@@ -918,7 +918,6 @@ fn editor_dialog(title: &str) -> (gtk::Window, View) {
     let layout = dialog.child().and_downcast::<gtk::Box>().unwrap();
     let canvas = layout
         .first_child()
-        .and_then(|workspace| workspace.first_child())
         .and_downcast::<gtk::ScrolledWindow>()
         .and_then(|body| body.child())
         .and_downcast::<Canvas>()

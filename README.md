@@ -529,20 +529,6 @@ fills all selected ranges. Bulk operations skip read-only cells and report the n
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 
-Use **Tag Form** (Ctrl+Shift+E) to show or hide the panel beside the grid. The form
-lists the tags whose columns show by default and the custom tags, regardless of grid
-visibility. Each of the [other tags](#more-tags-and-custom-tags) joins the form while
-its column is shown. The form includes every row touched by any selection range. It
-shows shared tag values and marks differing values as
-**Multiple values**. Use Ctrl+Tab to leave the grid and Tab to reach the fields.
-Enter or moving focus away applies a changed field to all selected files that accept
-it. Grid commands and the check for unsaved edits also commit pending form text.
-Escape restores the field before it is applied. Clear a shared value by deleting its
-text and committing. A mixed field keeps each file’s value when its text returns to
-empty. To clear a mixed field, press Delete or Backspace while it is empty to remove
-the placeholder, then commit. Close the form with Ctrl+Shift+E to return focus to
-the grid, where Ctrl+Z undoes a form edit.
-
 ### More tags and custom tags
 
 **Manage Columns** also lists the tags below. Their columns start hidden. Check one to
@@ -748,10 +734,9 @@ that row, undo or redo a change to it, or run another conversion.
 
 ### Saving edits
 
-Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and tag
-form and write all pending edits. It writes them at once and asks nothing, so look at the
-marks in the grid and at the [issues](#the-tag-editor) before. An empty cell clears the
-field. For fields that accept multiple values, a semicolon followed by one space separates values. `A; B`
+Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and write
+all pending edits. It writes them at once and asks nothing, so look at the marks in the
+grid and at the [issues](#the-tag-editor) before. An empty cell clears the field. For fields that accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. There is no escape for a literal separator
 in these fields. A trailing separator creates an empty value and fails validation.
 Other whitespace stays intact.
