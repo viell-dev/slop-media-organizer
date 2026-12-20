@@ -196,7 +196,7 @@ fn bulk_fields(library: &Library) {
         dialog.escape();
     }
     tags.dialog.button("_Reset Page").emit_clicked();
-    assert!(tags.changed().is_empty());
+    assert_eq!(tags.changed(), [""; 0]);
     tags.dialog.finish();
 }
 

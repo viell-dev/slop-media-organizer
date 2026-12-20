@@ -114,7 +114,7 @@ pub(super) fn shows(
         #[weak]
         list,
         move || {
-            let selected = list.selected_rows().first().map_or(0, |row| row.index());
+            let selected = list.selected_rows().first().map_or(0, ListBoxRowExt::index);
             fill(&list, &draft, about, selected);
         }
     )

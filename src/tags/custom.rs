@@ -169,11 +169,9 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
     if frame.len() != 4 || !frame.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Use TXXX: and a description, or the ID of a frame, such as TRSO.");
     }
-    if text
-        && (binary(Location::Id3, &frame)
-            || matches!(frame.as_str(), "COMM" | "USLT")
-            || SPECIAL_FRAMES.contains(&frame.as_str()))
-    {
+    // Only ordinary T and W frames can be assigned as text to an arbitrary tag.
+    // Other text formats such as MVIN need their own built-in mapping.
+    if text && (!frame.starts_with(['T', 'W']) || SPECIAL_FRAMES.contains(&frame.as_str())) {
         return Err(
             "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: \
              and a description for text.",
@@ -220,8 +218,8 @@ impl NativeKey {
     /// Some MP4 atoms give a number but need a specific binary layout to write one.
     #[must_use]
     pub fn accepts_text(&self) -> bool {
-        !self.is_binary()
-            && !(self.location == Location::Mp4
+        !(self.is_binary()
+            || self.location == Location::Mp4
                 && matches!(
                     self.name.as_str(),
                     "cnID" | "atID" | "cmID" | "geID" | "sfID"

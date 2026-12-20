@@ -512,7 +512,7 @@ pub(super) fn binary(location: Location, key: &str) -> bool {
             !key.starts_with(['T', 'W'])
                 && !key.starts_with("COMM:")
                 && !key.starts_with("USLT:")
-                && !matches!(key, "COMM" | "USLT")
+                && !matches!(key, "COMM" | "USLT" | "MVNM" | "MVIN" | "GRP1")
         }
         Location::Vorbis => matches!(key, super::text::PICTURE | "COVERART" | "COVERARTMIME"),
         Location::Ape => lofty::picture::APE_PICTURE_TYPES

@@ -703,10 +703,10 @@ fn the_new_mappings_accept_each_use() {
             }
             assert!(!field.shown_by_default());
             let keys = before.keys(field).cloned().map(|key| {
-                if !key.uses(field).contains(&usage) {
-                    key
-                } else {
+                if key.uses(field).contains(&usage) {
                     key.with(usage)
+                } else {
+                    key
                 }
             });
             let keys: Vec<_> = keys.collect();
