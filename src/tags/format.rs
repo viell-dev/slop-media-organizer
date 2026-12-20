@@ -328,6 +328,10 @@ impl Use {
         Self::Ignore,
     ];
 
+    /// Setting every alias to write or update could put the same value in many fields.
+    /// Writing is chosen one field at a time.
+    pub const BULK: [Self; 4] = [Self::Read, Self::Take, Self::Remove, Self::Ignore];
+
     /// What the use is called.
     #[must_use]
     pub const fn title(self) -> &'static str {

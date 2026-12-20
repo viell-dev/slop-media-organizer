@@ -186,7 +186,17 @@ fn bulk_fields(library: &Library) {
             .find(|button| button.label().as_deref() == Some(name))
             .unwrap()
     };
-    assert!(!choice("Read and write").is_sensitive());
+    let labels: Vec<_> = widgets::<gtk::Button>(&popover)
+        .into_iter()
+        .filter_map(|button| button.label())
+        .collect();
+    assert_eq!(labels, ["Read only", "Read and remove", "Remove", "Ignore"]);
+    for name in ["Read only", "Read and remove"] {
+        let button = choice(name);
+        assert!(!button.is_sensitive());
+        let reason = button.tooltip_text().unwrap();
+        assert!(reason.contains("Pictures") && reason.contains("Edit Tag…"));
+    }
     assert!(choice("Remove").activate());
     wait_for(|| tags.changed().len() == 2);
     assert!(picture.is_selected() && first.is_selected());

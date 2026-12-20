@@ -125,15 +125,19 @@ pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
     })
 }
 
+/// Built-ins added after custom tags became available give way to existing placeholders.
+/// The order in the settings has no bearing on which name gets a number.
+fn yields_to_custom_tag(field: Field) -> bool {
+    !matches!(field, Field::Custom(_)) && field >= Field::ReplayGainTrackGain
+}
+
 /// The texts between the percent signs that stand for a tag, all different. That is its name, with
 /// a number if another tag has that already. Keep established placeholders, including those
 /// of custom tags, ahead of the newer built-ins. A tag with two has the one to show first.
 fn keys(custom: &Custom) -> Vec<(Field, String)> {
     let short = SHORT.map(|(key, field)| (field, key.to_owned()));
     let mut fields: Vec<_> = custom.fields().filter(|field| field.has_column()).collect();
-    fields.sort_by_key(|field| {
-        !matches!(field, Field::Custom(_)) && *field >= Field::ReplayGainTrackGain
-    });
+    fields.sort_by_key(|&field| yields_to_custom_tag(field));
     let long = fields
         .into_iter()
         .map(|field| match squashed(custom.name(field)) {

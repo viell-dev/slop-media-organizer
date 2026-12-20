@@ -731,9 +731,15 @@ fn bulk_choices_apply_to_every_selected_key_or_none() {
     let before = Custom::from_iter([CustomTag::named(CustomId(77), "Occasion")]);
     let mut custom = before.clone();
     let mixed = [Field::Rating, Field::Pictures, extra];
-    custom.choose_for_all(&mixed, Use::Write);
+    for usage in [Use::Write, Use::Update] {
+        assert!(custom.choose_for_all(&[Field::Label], usage).is_err());
+    }
+    for usage in [Use::Read, Use::Take] {
+        let reason = custom.choose_for_all(&mixed, usage).unwrap_err();
+        assert!(reason.contains("Rating") && reason.contains("Edit Tag…"));
+    }
     assert_eq!(custom, before);
-    custom.choose_for_all(&mixed, Use::Remove);
+    custom.choose_for_all(&mixed, Use::Remove).unwrap();
     let custom = custom.checked(&before).unwrap();
     for field in mixed {
         assert!(custom.keys(field).all(|key| key.usage == Use::Remove));
@@ -741,7 +747,7 @@ fn bulk_choices_apply_to_every_selected_key_or_none() {
     }
     assert!(custom.keys(Field::Title).eq(before.keys(Field::Title)));
     let mut all = before.clone();
-    all.choose_for_all(before.order(), Use::Remove);
+    all.choose_for_all(before.order(), Use::Remove).unwrap();
     let all = all.checked(&before).unwrap();
     for field in all.fields() {
         assert!(
@@ -757,5 +763,22 @@ fn picture_fields_only_offer_ignore_and_remove() {
         for field in [Field::Pictures, Field::Custom(CustomId(1))] {
             assert_eq!(key.uses(field), [Use::Remove, Use::Ignore], "{key:?}");
         }
+    }
+}
+
+#[test]
+fn bulk_choices_require_at_least_one_field() {
+    let mut custom = Custom::default();
+    custom.choose(Field::Label, Some(Vec::new()));
+    let reason = custom
+        .choose_for_all(&[Field::Label], Use::Ignore)
+        .unwrap_err();
+    assert!(reason.contains("Label") && reason.contains("Edit Tag…"));
+    for usage in Use::BULK {
+        custom
+            .choose_for_all(&[Field::Label, Field::Mood], usage)
+            .unwrap();
+        assert!(custom.keys(Field::Mood).all(|key| key.usage == usage));
+        assert_eq!(custom.keys(Field::Label).len(), 0);
     }
 }

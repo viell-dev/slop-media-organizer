@@ -714,10 +714,10 @@ page has for [a whole kind of metadata](#the-metadata-of-a-file) comes first: a 
 tag that is only read is not written, whatever it says here.
 
 To change several tags at once in **Tag Mapping**, Shift-click to select a range, Ctrl-click
-to add or drop tags, or press Ctrl+A to select all. Choose **Set All Fields** and a choice
-available for every selected field. For example, choose **Remove** to delete those fields
-on save, or **Ignore** to leave them alone. **Apply** keeps the settings. Use **Edit Tag…**
-for individual fields.
+to add or drop tags, or press Ctrl+A to select all. **Set All Fields** offers **Read only**,
+**Read and remove**, **Remove** and **Ignore**. A choice must work for every selected field.
+Point at a disabled choice to see which tag prevents it. To write or update values, use
+**Edit Tag…** to choose individual fields for each tag. **Apply** keeps the settings.
 
 **Pictures**, **Private frames**, **Relative volume**, **Unique file identifiers**,
 **CD identifier** and **iTunes album ID** have no column. Choose **Edit Tag…** for them just

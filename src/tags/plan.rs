@@ -824,13 +824,13 @@ impl Planner<'_> {
                 if related.any(|field| values.asked(field)) {
                     continue;
                 }
-                // A library value is not a copy in the file. A fallback with a different
-                // value does not replace the one taken out either.
+                // Compare the file before and after the save. The library can have a more
+                // precise value, such as a date with a month where the file has only a year.
                 let remaining = self.values(field);
                 if !remaining.is_empty() {
-                    let wanted = values.wanted.get(&field).filter(|texts| !texts.is_empty());
+                    let before = values.before.get(&field).filter(|texts| !texts.is_empty());
                     if !stays.is_empty()
-                        || wanted.is_none_or(|wanted| same_text(&remaining, wanted))
+                        || before.is_none_or(|before| same_text(&remaining, before))
                     {
                         continue;
                     }

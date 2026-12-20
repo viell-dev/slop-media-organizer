@@ -1520,6 +1520,40 @@ fn a_tag_with_a_read_only_frame_is_not_removed() -> Result<()> {
     Ok(())
 }
 
+/// Removing a duplicate year leaves the other copy and the more precise library date intact.
+#[test]
+fn a_year_that_stays_in_the_file_is_not_lost_with_a_library_only_date() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let frames = [
+        frame(*b"TIT2", 0, b"\x00Old"),
+        frame(*b"TYER", 0, b"\x002004"),
+    ];
+    seed_frames(&path, 3, &frames)?;
+    let mut trailer = legacy("Old", "", "", 0);
+    trailer[33..93].fill(0);
+    trailer[93..97].copy_from_slice(b"2004");
+    trailer[127] = 255;
+    add_legacy(&path, &trailer)?;
+    let custom = settings(|rules| {
+        rules.choose(Format::Mp3, Location::Id3v1, Use::Remove);
+        rules.id3 = Id3Version::Same;
+    });
+    let data = tags::read(&path, &custom)?;
+    let mut kept = Kept::default();
+    let precise = KeptValue {
+        values: texts(&["2004-06"]),
+        in_file: texts(&["2004"]),
+    };
+    kept.apply([(Date, Some(precise))].into_iter().collect());
+    let planned = plan(&data, &Fields::new(), Some(&kept))?;
+    assert_eq!(planned.lost, []);
+    assert!(planned.library.is_empty());
+    let saved = verify(&path, &data, planned)?;
+    assert!(saved.tags.get(Location::Id3v1).is_none());
+    assert_eq!(saved.fields[&Date], ["2004"]);
+    Ok(())
+}
+
 /// Only the library can keep these values once a save removes their metadata.
 #[test]
 fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
@@ -1538,10 +1572,16 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
     assert!(!outside.writes());
     assert_eq!(outside.stays.len(), 2);
     let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
-    assert_eq!(inside.lost.len(), 3); // Also the picture in the APE tag.
+    assert_eq!(
+        inside.lost,
+        [
+            found(TagKind::Ape, "Pictures", "(data)"),
+            found(TagKind::Ape, "Lyrics", "Line"),
+            found(TagKind::Ape, "ReplayGain track gain", "-6 dB"),
+        ]
+    );
     for field in [Field::ReplayGainTrackGain, Field::Lyrics] {
         assert!(inside.library[&field].is_some());
-        assert!(inside.lost.iter().any(|entry| entry.name == field.title()));
     }
     let saved = Change::new(&data, inside).save(&path)?;
     assert!(saved.tags.get(Location::Ape).is_none());
