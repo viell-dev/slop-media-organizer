@@ -113,7 +113,7 @@ fn numbers_lose_leading_zeros() {
 
 #[test]
 fn every_tag_has_a_placeholder() {
-    let custom = custom(&[
+    let mut custom = custom(&[
         "Occasion",
         "Live set",
         "Liveset",
@@ -124,9 +124,11 @@ fn every_tag_has_a_placeholder() {
         "%",
         "100% live/mono",
     ]);
+    // They are listed in the user's order, which does not change them.
+    custom.move_field(custom.order().len() - 1, 0);
     let mut all = HashSet::new();
     assert_eq!(placeholders(&custom).count(), custom.fields().count());
-    for (field, (name, placeholder)) in custom.fields().zip(placeholders(&custom)) {
+    for (&field, (name, placeholder)) in custom.order().iter().zip(placeholders(&custom)) {
         assert_eq!(name, custom.name(field));
         let pattern = Pattern::parse(&placeholder, false, &custom).unwrap();
         assert_eq!(pattern.fields, [field], "{placeholder}");

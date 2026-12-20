@@ -14,7 +14,7 @@ use super::{
     Library, Paths, View, activate, build, editor_dialog, enabled, field, input, names, paths,
     respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
-use crate::ui::widgets;
+use crate::ui::{press_key, widgets};
 
 const NUMBER: Column = Column::Tag(Field::CatalogNumber);
 
@@ -227,7 +227,11 @@ fn custom_tags(library: &Library) {
     assert_eq!(widgets::<gtk::Label>(last)[0].text(), "Shelf mark");
     assert!(last.is_active(), "it is still the same tag");
     assert_eq!(library.canvas.read_grid(Grid::fields), COLUMNS.len());
+    put_in_order(&tags);
     tags.dialog.finish();
+    let order = library.custom_tags.current().order()[..2].to_vec();
+    assert_eq!(library.custom_tags.current().name(order[0]), "Shelf mark");
+    assert_eq!(order[1], Field::Artist);
     library.canvas.read_grid(|grid| {
         assert_eq!(grid.fields(), COLUMNS.len() + 1);
         let last = grid.field(grid.columns() - 1);
@@ -252,12 +256,38 @@ fn custom_tags(library: &Library) {
     assert_eq!(shelf.keys[Location::Vorbis as usize], ["SHELF".into()]);
 }
 
-/// **Reset Page** gives the standard tags their own fields again and keeps the custom tag.
+/// Move the custom tag to the top and the title down. The **Search** page has the same order.
+fn put_in_order(tags: &Tags) {
+    tags.dialog.choose("Tags");
+    let first = |count| tags.rows().into_iter().take(count).collect::<Vec<_>>();
+    tags.select("Shelf mark");
+    for _ in 0..Field::ALL.len() {
+        let moved = press_key(&tags.list, gdk::Key::Up, gdk::ModifierType::ALT_MASK);
+        assert!(moved);
+    }
+    tags.select("Title");
+    // The page about the navigation pane has such buttons too.
+    let mut buttons = tags.dialog.page::<gtk::Button>().into_iter();
+    let down = buttons.find(|button| button.label().is_some_and(|label| label == "Move Down"));
+    down.unwrap().emit_clicked();
+    let order = ["Shelf mark | Custom tag", "Artist", "Title", "Album"];
+    assert_eq!(first(4), order);
+    tags.dialog.choose("Search");
+    let checks = tags.dialog.page::<gtk::CheckButton>();
+    let names = checks.iter().map(widgets::<gtk::Label>);
+    let names: Vec<_> = names.map(|labels| labels[0].text()).collect();
+    assert_eq!(names[2..5], ["Shelf mark", "Artist", "Title"]);
+    assert!(checks[2].is_active() && checks[3].is_active());
+}
+
+/// **Reset Page** gives the standard tags their own fields again, puts all tags in the usual order
+/// and keeps the custom tag.
 fn reset(library: &Library) {
     let tags = Tags::open(library);
     assert_eq!(tags.changed().len(), 2);
     tags.dialog.button("_Reset Page").emit_clicked();
     assert_eq!(tags.changed(), ["Shelf mark | Custom tag"]);
+    assert_eq!(tags.rows()[0], "Title");
     assert_eq!(numbers(library), ["CN-041", "7"]);
     tags.dialog.finish();
     assert_eq!(numbers(library), ["", "7"]);

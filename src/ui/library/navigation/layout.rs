@@ -3,7 +3,10 @@
 use std::borrow::Cow;
 
 use gtk::glib;
-use slop_media_organizer::library::{Library, LibraryId};
+use slop_media_organizer::{
+    library::{Library, LibraryId},
+    order,
+};
 
 use super::{Target, indexed::Browse, locations};
 
@@ -97,23 +100,18 @@ impl Layout {
     /// The layout with each group there is, once. A group it lacks is shown after the one that it
     /// follows by default.
     pub(in crate::ui) fn complete(&self, libraries: &[Library]) -> Self {
-        let all = Group::all(libraries);
-        let mut groups = Vec::with_capacity(all.len());
-        for &(group, shown) in &self.groups {
-            if all.contains(&group) && !groups.iter().any(|(known, _)| *known == group) {
-                groups.push((group, shown));
-            }
-        }
-        let mut place = 0;
-        for group in all {
-            let known = groups.iter().position(|(known, _)| *known == group);
-            let index = known.unwrap_or_else(|| {
-                groups.insert(place, (group, true));
-                place
-            });
-            place = index + 1;
-        }
-        let mut layout = Self { groups };
+        let known = self.groups.iter();
+        let order = order::complete(known.map(|(group, _)| *group), &Group::all(libraries));
+        let shown = |group| {
+            let mut known = self.groups.iter();
+            known
+                .find(|(known, _)| *known == group)
+                .is_none_or(|(_, shown)| *shown)
+        };
+        let groups = order.into_iter().map(|group| (group, shown(group)));
+        let mut layout = Self {
+            groups: groups.collect(),
+        };
         if !layout.shown().any(Group::has_files) {
             let all_files = |(group, _): &&mut (Group, bool)| *group == Group::AllFiles;
             let all_files = layout.groups.iter_mut().find(all_files);

@@ -90,11 +90,10 @@ impl Search {
         let files = files
             .into_iter()
             .filter_map(|(searched, name)| searched.then_some(name));
-        let fields = targets.fields.iter().filter_map(|field| match field {
-            Field::Custom(id) => Some(custom.get(*id)?.name.clone()),
-            field => Some(field.title().to_owned()),
-        });
-        files.map(str::to_owned).chain(fields).collect()
+        let fields = custom.order().iter();
+        let fields = fields.filter(|field| targets.fields.contains(field));
+        let fields = fields.map(|field| custom.name(*field));
+        files.chain(fields).map(str::to_owned).collect()
     }
 
     pub(super) fn load(file: &glib::KeyFile) -> Self {
@@ -172,7 +171,6 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
          here. It makes no difference which columns are shown.",
     ));
     let files = [(Target::FileName, "File name"), (Target::Folder, "Folder")];
-    let tags = Field::ALL.map(|field| (Target::Tag(field), field.title()));
     let label = gtk::Label::with_mnemonic("Also search custom tags that are added _later");
     let new_tags = gtk::CheckButton::builder().child(&label).build();
     let nothing = note("Nothing is checked, so a search finds no files.");
@@ -180,14 +178,12 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let checks = Checks::default();
     content.append(&select_buttons(&checks));
     content.append(&nothing);
-    for (title, targets) in [("Files", &files[..]), ("Tags", &tags)] {
-        let title = heading(title);
-        content.append(&title);
-        content.append(&check_grid(draft, &checks, &title, targets));
-    }
-    let title = heading("Custom tags");
+    let title = heading("Files");
     content.append(&title);
-    content.append(&custom_tags(draft, &checks, &title));
+    content.append(&check_grid(draft, &checks, &title, &files));
+    let title = heading("Tags");
+    content.append(&title);
+    content.append(&tags(draft, &checks, &title));
     content.append(&new_tags);
     new_tags.connect_toggled(glib::clone!(
         #[strong]
@@ -242,9 +238,9 @@ fn select_buttons(checks: &Checks) -> gtk::Box {
     buttons
 }
 
-/// The check buttons of the custom tags below `title`, which follow those that the **Tags** page
-/// adds, renames and removes.
-fn custom_tags(draft: &Rc<Draft>, checks: &Checks, title: &gtk::Label) -> gtk::Box {
+/// The check buttons of the tags below `title`. They follow the **Tags** page, which adds, renames
+/// and removes custom ones and puts all of them in order.
+fn tags(draft: &Rc<Draft>, checks: &Checks, title: &gtk::Label) -> gtk::Box {
     let section = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let list = glib::clone!(
         #[weak]
@@ -261,18 +257,12 @@ fn custom_tags(draft: &Rc<Draft>, checks: &Checks, title: &gtk::Label) -> gtk::B
             }
             checks
                 .borrow_mut()
-                .retain(|(target, _)| !matches!(target, Target::Tag(Field::Custom(_))));
-            let tags = custom.iter();
+                .retain(|(target, _)| !matches!(target, Target::Tag(_)));
+            let tags = custom.order().iter();
             let tags: Vec<_> = tags
-                .map(|tag| (Target::Tag(Field::Custom(tag.id)), tag.name.as_str()))
+                .map(|tag| (Target::Tag(*tag), custom.name(*tag)))
                 .collect();
-            if tags.is_empty() {
-                section.append(&note(
-                    "There are none yet. The Tags page and Manage Columns can add them.",
-                ));
-            } else {
-                section.append(&check_grid(&draft, &checks, &title, &tags));
-            }
+            section.append(&check_grid(&draft, &checks, &title, &tags));
         }
     );
     let custom = draft.read(|settings| settings.tags.clone());

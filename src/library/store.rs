@@ -138,6 +138,9 @@ const ADDED_TO_3: &str = "
 ///
 /// Where a custom tag of an older index has no first key in a format, a build that only knew first
 /// keys has taken the tag out of it.
+///
+/// The order in which the user wants to see the tags is only there if it is not the usual one, so
+/// that a later build can change that.
 const SCHEMA_4: &str = "
     CREATE TABLE tag_fields (
         tag TEXT NOT NULL,
@@ -165,6 +168,10 @@ const SCHEMA_4: &str = "
             WHERE first.tag = further.tag AND first.format = further.format AND first.position = 0
         );
     DROP TABLE tag_keys;
+    CREATE TABLE tag_order (
+        position INTEGER PRIMARY KEY,
+        tag TEXT NOT NULL
+    );
     ALTER TABLE custom_tags DROP COLUMN id3;
     ALTER TABLE custom_tags DROP COLUMN vorbis;
     ALTER TABLE custom_tags DROP COLUMN ape;
@@ -504,6 +511,7 @@ impl Store {
             )?;
         }
         store_keys(&tx, &to)?;
+        store_order(&tx, &to)?;
         Ok(Staged(tx))
     }
 
@@ -750,7 +758,24 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
         }
         custom.choose(field, location, Some(keys));
     }
+    let mut stmt = conn.prepare("SELECT tag FROM tag_order ORDER BY position")?;
+    let order = stmt.query_map([], |row| row.get::<_, String>(0))?;
+    let order: Vec<_> = order.collect::<rusqlite::Result<_>>()?;
+    custom.reorder(order.iter().filter_map(|tag| Field::from_key(tag)));
     Ok(custom.settled())
+}
+
+/// Store the order of the tags.
+fn store_order(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM tag_order", [])?;
+    if custom.fields().eq(custom.order().iter().copied()) {
+        return Ok(());
+    }
+    let mut insert = conn.prepare("INSERT INTO tag_order (tag) VALUES (?1)")?;
+    for field in custom.order() {
+        insert.execute([field.key()])?;
+    }
+    Ok(())
 }
 
 /// Store the keys chosen for every tag.

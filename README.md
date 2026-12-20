@@ -407,8 +407,11 @@ you apply changes.
 **Tags** lists every tag, and says which are custom and which have other fields than the
 built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and
 choose [where files store a tag](#where-files-store-a-tag), as those in **Manage Columns**
-do, but nothing changes before **Apply**. Enter or a double-click edits a tag. **Reset
-Page** gives the standard tags their built-in fields again, except for fields that a
+do, but nothing changes before **Apply**. Enter or a double-click edits a tag. **Move Up**
+and **Move Down**, Alt+Up and Alt+Down, or dragging a tag change the order. The **Search**
+page, the placeholders for file names and the column **Only in the library** list the tags
+in this order. The columns of a table have an order of their own. **Reset Page** restores
+the usual order and the built-in fields of the standard tags, except for fields that a
 custom tag uses, and keeps the custom tags.
 
 **Writing** chooses the [tags that a save writes](#the-other-tags-of-a-file): the version
