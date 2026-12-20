@@ -103,7 +103,8 @@ fn an_edit_changes_the_split_with_the_text() {
     let expected = Fields::from([(Field::Artist, text), (Field::ArtistSplit, Vec::new())]);
     assert_eq!(edits(&grid), expected);
     grid.undo();
-    assert!(grid.edit(artist, ""));
+    grid.select_all();
+    grid.clear_selected();
     let expected = [Field::Artist, Field::ArtistSplit].map(|field| (field, Vec::new()));
     assert_eq!(edits(&grid), Fields::from(expected));
 }

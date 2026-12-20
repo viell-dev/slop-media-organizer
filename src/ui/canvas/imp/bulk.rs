@@ -51,7 +51,7 @@ static EDIT_MENU: [&[MenuCommand]; 6] = [
             imp.grid_mut().select_all();
         }),
         command("Clear Cells", "clear", &["Delete", "KP_Delete"], |imp| {
-            imp.run_bulk(|grid| grid.fill(""));
+            imp.run_bulk(Grid::clear_selected);
         }),
         command(
             "Clear Visible Tags of Selected Files",
@@ -314,7 +314,14 @@ fn fill_fields(content: &gtk::Box) -> Apply {
         content,
         "Value for selected cells only (leave blank to clear)",
     );
-    Box::new(move |grid| Ok(changed(grid.fill(&value.text()))))
+    Box::new(move |grid| {
+        let value = value.text();
+        Ok(changed(if value.is_empty() {
+            grid.clear_selected()
+        } else {
+            grid.fill(&value)
+        }))
+    })
 }
 
 fn number_fields(content: &gtk::Box, scope: &str) -> Apply {

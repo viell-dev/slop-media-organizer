@@ -779,8 +779,7 @@ impl Grid {
     #[must_use]
     pub fn entered(&self, cell: CellId, text: &str) -> Option<String> {
         let Some((part, whole)) = self.whole(cell) else {
-            let takes = text.is_empty() || self.split(cell).is_none();
-            return takes.then(|| text.to_owned());
+            return self.split(cell).is_none().then(|| text.to_owned());
         };
         let value = (part.write)(&self.stored(whole), text).ok()?;
         Some(part.text(value.into()).into_owned())
@@ -1176,8 +1175,8 @@ impl Grid {
     /// changed part edits its whole, which a command can do more than once. Returns `false` if
     /// the part cannot have the text.
     ///
-    /// A split cell only takes another split or no text, so that no command loses what the user has
-    /// said about its text.
+    /// A split cell only takes another split, so that no command loses what the user has said about
+    /// its text. Only [`clear`](Self::clear) does.
     fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) -> bool {
         let value = match Split::new(&value) {
             Some(split) if !self.source.has_splits(cell.field) => split.text().into(),
@@ -1186,10 +1185,22 @@ impl Grid {
         if !self.editable(cell) || *value == *self.value(cell) {
             return true;
         }
-        if self.split(cell).is_some() && !value.is_empty() && Split::new(&value).is_none() {
+        if self.split(cell).is_some() && Split::new(&value).is_none() {
             self.refused.splits += 1;
             return false;
         }
+        self.enter(command, cell, value)
+    }
+
+    /// Take the text of a cell away, also that of a split one, as a step of a command.
+    fn clear(&mut self, command: &mut Command, cell: CellId) {
+        if self.editable(cell) && !self.value(cell).is_empty() {
+            self.enter(command, cell, "".into());
+        }
+    }
+
+    /// Edit an editable cell, or the whole of which it has a part.
+    fn enter(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) -> bool {
         let (cell, value) = match self.whole(cell) {
             Some((part, whole)) => match (part.write)(&self.stored(whole), &value) {
                 Ok(value) => (whole, value.into()),
