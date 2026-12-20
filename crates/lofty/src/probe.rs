@@ -377,6 +377,7 @@ impl<R: Read + Seek> Probe<R> {
 				let file_type_after_id3_block = match &ident {
 					[b'M', b'A', b'C', ..] => Ok(Some(FileType::Ape)),
 					b"fLaC" => Ok(Some(FileType::Flac)),
+					b"wvpk" => Ok(Some(FileType::WavPack)),
 					// Search for a frame sync, which may be preceded by junk
 					_ => self.check_mpeg(max_junk_bytes),
 				};

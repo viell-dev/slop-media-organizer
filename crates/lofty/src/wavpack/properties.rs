@@ -122,13 +122,13 @@ const SAMPLE_RATES: [u32; 16] = [
 ];
 
 #[rustfmt::skip]
-pub(super) fn read_properties<R>(reader: &mut R, stream_length: u64, parse_mode: ParsingMode) -> Result<WavPackProperties, WavPackParseError>
+pub(super) fn read_properties<R>(reader: &mut R, start: u64, stream_length: u64, parse_mode: ParsingMode) -> Result<WavPackProperties, WavPackParseError>
 where
 	R: Read + Seek,
 {
 	let mut properties = WavPackProperties::default();
 
-	let mut offset = 0;
+	let mut offset = start;
 	let mut total_samples = 0;
 	loop {
 		reader.seek(SeekFrom::Start(offset))?;
