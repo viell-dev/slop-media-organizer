@@ -58,6 +58,7 @@ fn edit_a_grid() {
     column_dialog();
     fill_while_typing();
     bulk_actions();
+    super::split::tests::split_cells();
     crate::ui::editor::tests::open_files();
     let view = crate::ui::build(synthetic(50_000));
     let layout = view.layout;
@@ -1112,7 +1113,7 @@ fn grid_key(canvas: &Widget, key: gdk::Key, modifiers: gdk::ModifierType) -> gli
     handled.into()
 }
 
-fn click(canvas: &Widget, count: i32, x: i32, y: i32) {
+pub(super) fn click(canvas: &Widget, count: i32, x: i32, y: i32) {
     button(canvas, gdk::BUTTON_PRIMARY)
         .emit_by_name::<()>("pressed", &[&count, &f64::from(x), &f64::from(y)]);
 }

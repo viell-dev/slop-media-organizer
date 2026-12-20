@@ -1,3 +1,5 @@
+mod splits;
+
 use std::{
     fs,
     num::NonZeroUsize,

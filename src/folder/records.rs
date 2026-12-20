@@ -18,7 +18,7 @@ use crate::{
     issues::Issue,
     tags::{
         self, Custom, DatePart, Divided, Field, Fields, Kept, KeptChanges, Metadata, Refusal,
-        TagKind, Writing,
+        Split, TagKind, Writing,
     },
 };
 
@@ -259,6 +259,15 @@ pub fn cell_values(
     }
 }
 
+/// The values that an edited cell gives its tag, and the split that it has, if the text is one.
+fn divided(tag: TagKind, field: Field, text: &str, custom: &Custom) -> (Vec<String>, Vec<String>) {
+    let split = field.split().and_then(|_| Split::new(text));
+    split.map_or_else(
+        || (cell_values(tag, field, text, custom), Vec::new()),
+        |split| (vec![split.text()], vec![text.to_owned()]),
+    )
+}
+
 /// The audio files of a folder as grid records, in the order they were given.
 #[derive(Debug)]
 pub struct Records {
@@ -329,7 +338,11 @@ impl Entry {
                 .parent()
                 .map_or(Cow::Borrowed(""), |folder| folder.to_string_lossy()),
             (_, None) => "".into(),
-            (Column::Tag(field), _) => value(field),
+            (Column::Tag(field), _) => {
+                let split = field.split().map_or(&[][..], |split| self.values(split));
+                let split = tags::split_of(self.values(field), split);
+                split.map_or_else(|| value(field), Cow::Borrowed)
+            }
             (Column::Kept, _) => {
                 let in_file = |field| self.in_file(field).to_vec();
                 let kept = self.kept.as_ref();
@@ -508,8 +521,15 @@ impl Records {
             if let Column::Tag(field) = self.columns.get(cell.field)
                 && let Some(data) = self.metadata(cell.record)
             {
-                let values = cell_values(data.tag, field, text, self.columns.custom());
-                edits.entry(cell.record).or_default().insert(field, values);
+                let custom = self.columns.custom();
+                let (values, split) = divided(data.tag, field, text, custom);
+                let edits = edits.entry(cell.record).or_default();
+                edits.insert(field, values);
+                let entry = &self.entries[cell.record.0 as usize];
+                let tag = field.split();
+                // A text can lose its split and stay the same.
+                let tag = tag.filter(|tag| !split.is_empty() || !entry.values(*tag).is_empty());
+                edits.extend(tag.map(|tag| (tag, split)));
             }
         }
         edits
@@ -654,6 +674,10 @@ impl Source for Records {
         self.progress.total
     }
 
+    fn has_splits(&self, field: FieldId) -> bool {
+        matches!(self.columns.get(field), Column::Tag(field) if field.split().is_some())
+    }
+
     fn tag_field(&self, field: FieldId) -> bool {
         matches!(
             self.columns.get(field),
@@ -701,12 +725,19 @@ impl Source for Records {
             return None;
         };
         let entry = &self.entries[cell.record.0 as usize];
-        let tag = entry.metadata()?.tag;
-        let custom = self.columns.custom();
-        let values = cell_values(tag, field, text, custom);
-        let refusals = values
-            .iter()
-            .filter_map(|value| tag.refusal(field, value, custom));
+        let metadata = entry.metadata()?;
+        let (tag, custom) = (metadata.tag, self.columns.custom());
+        let (values, split) = divided(tag, field, text, custom);
+        let mut of_split = field.split().into_iter();
+        if entry.kept.is_none()
+            && !split.is_empty()
+            && of_split.any(|field| !metadata.supports(field))
+        {
+            return Some("The file has no place for the split");
+        }
+        let values = values.iter().map(|value| (field, value));
+        let values = values.chain(field.split().into_iter().zip(&split));
+        let refusals = values.filter_map(|(field, value)| tag.refusal(field, value, custom));
         refusals
             .filter(|refusal| entry.kept.is_none() || matches!(refusal, Refusal::Mistake(_)))
             .map(Refusal::reason)
@@ -718,23 +749,40 @@ impl Source for Records {
         cell: CellId,
         edits: &dyn Fn(FieldId) -> Option<&'a str>,
     ) -> Option<Cow<'a, str>> {
-        let column @ (field, _) = self.columns.get(cell.field).tag()?;
+        let column = self.columns.get(cell.field).tag()?;
         let entry = &self.entries[cell.record.0 as usize];
         let (kept, metadata) = (entry.kept.as_ref()?, entry.metadata()?);
         let (tag, items) = (metadata.tag, &metadata.items);
         let custom = self.columns.custom();
         let edit = |field| edits(self.columns.field(Column::Tag(field))?);
-        let number = tags::number_before(tag, field);
-        let remark = if edit(field).is_some() || number.is_some_and(|field| edit(field).is_some()) {
-            let after = |field| match edit(field) {
-                Some(text) => cell_values(tag, field, text, custom),
-                None => entry.values(field).to_vec(),
+        // A split changes with the text of its tag.
+        let shown = |field: Field| field.companion_of().unwrap_or(field);
+        let after = |field| {
+            let Some(text) = edit(shown(field)) else {
+                return entry.values(field).to_vec();
             };
-            tags::remark_on_edit(column, after, tag, items, custom)
-        } else {
-            kept.remark(column, tag, items, custom)
+            let (values, split) = divided(tag, shown(field), text, custom);
+            if field.is_split() { split } else { values }
         };
-        Some(remark?.into())
+        let remark = |column @ (field, _): (Field, _)| {
+            let number = tags::number_before(tag, field);
+            if [Some(field), number]
+                .into_iter()
+                .flatten()
+                .any(|field| edit(shown(field)).is_some())
+            {
+                tags::remark_on_edit(column, after, tag, items, custom)
+            } else {
+                kept.remark(column, tag, items, custom)
+            }
+        };
+        let of_split = || {
+            let (field, _) = column;
+            let split = field.split()?;
+            tags::split_of(&after(field), &after(split))?;
+            remark((split, None))
+        };
+        Some(remark(column).or_else(of_split)?.into())
     }
 
     fn editable(&self, cell: CellId) -> bool {

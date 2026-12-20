@@ -1,11 +1,7 @@
-use std::rc::Rc;
-
-use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
+use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU, from_name};
-
-type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 
 /// A command in a toolbar menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
@@ -35,7 +31,7 @@ pub(in crate::ui) static MENUS: [(&str, &[&[MenuCommand]]); 2] =
     [("Edit", &EDIT_MENU), ("Columns", &COLUMN_MENU)];
 
 /// The **Edit** menu, with a separator between the groups.
-static EDIT_MENU: [&[MenuCommand]; 5] = [
+static EDIT_MENU: [&[MenuCommand]; 6] = [
     &[
         command("Undo", "undo", &["<Control>z"], Canvas::undo),
         command(
@@ -94,6 +90,15 @@ static EDIT_MENU: [&[MenuCommand]; 5] = [
         command("Tags from File Name…", "from-name", &[], |imp| {
             from_name::open(imp);
         }),
+    ],
+    &[
+        command("Split Cell…", "split", &["<Alt>Down"], Canvas::split_cell),
+        command(
+            "Split Multiple Artists",
+            "split-selected",
+            &[],
+            Canvas::split_selected,
+        ),
     ],
     &[
         command("Uppercase", "upper", &[], |imp| {
@@ -174,13 +179,22 @@ impl Canvas {
         self.report_bulk(|grid| Ok(changed(apply(grid))));
     }
 
-    fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
+    pub(super) fn report_bulk(&self, apply: impl FnOnce(&mut Grid) -> Result<String, String>) {
+        let message = self.apply_bulk(apply).unwrap_or_else(|error| error);
+        self.report(message);
+    }
+
+    /// Run a command, and add to its message why it left out cells.
+    fn apply_bulk(
+        &self,
+        apply: impl FnOnce(&mut Grid) -> Result<String, String>,
+    ) -> Result<String, String> {
         let (result, refusal) = self.grid_mut().refusals(apply);
-        let message = result.unwrap_or_else(|error| error);
-        self.report(match refusal {
+        let with_refusal = |message| match refusal {
             Some(reason) => format!("{message}. {reason}"),
             None => message,
-        });
+        };
+        result.map(with_refusal)
     }
 
     fn undo(&self) {
@@ -191,93 +205,6 @@ impl Canvas {
                 count => changed(count),
             })
         });
-    }
-
-    fn copy(&self) {
-        let grid = self.grid().borrow();
-        if grid.cursor().is_some() {
-            match grid.copy() {
-                Ok(text) => {
-                    self.obj().clipboard().set_text(&text);
-                    self.report("Copied active range");
-                }
-                Err(error) => self.report(error.to_string()),
-            }
-        }
-    }
-
-    /// Copy the active range, then clear the same cells, so Cut never clears what it did not copy.
-    fn cut(&self) {
-        let copied = self.grid().borrow().copy();
-        match copied {
-            Ok(text) => {
-                self.obj().clipboard().set_text(&text);
-                self.report_bulk(|grid| {
-                    Ok(format!(
-                        "Cut active range · {}",
-                        changed(grid.clear_active_range())
-                    ))
-                });
-            }
-            Err(error) => self.report(error.to_string()),
-        }
-    }
-
-    pub(in crate::ui) fn discard_pastes(&self, message: Option<&str>) {
-        // Each pending callback holds a clone until it receives its clipboard result.
-        if Rc::strong_count(&self.paste_reads.borrow()) > 1 {
-            self.paste_reads.take().cancel();
-            if let Some(message) = message {
-                self.report(message);
-            }
-        }
-    }
-
-    fn paste(&self) {
-        let canvas = self.obj();
-        if canvas.is_sensitive() && canvas.is_mapped() {
-            let (request, apply) = self.paste_request();
-            canvas
-                .clipboard()
-                .read_text_async(Some(request.as_ref()), apply);
-        }
-    }
-
-    pub(in crate::ui) fn paste_request(
-        &self,
-    ) -> (Rc<gio::Cancellable>, impl FnOnce(ClipboardText) + use<>) {
-        let canvas = self.obj().downgrade();
-        let generation = self.grid_generation.get();
-        let selection = self.grid().borrow().selection_for_paste();
-        let request = Rc::clone(&self.paste_reads.borrow());
-        let apply = {
-            let request = Rc::clone(&request);
-            move |text: ClipboardText| {
-                let Some(canvas) = canvas.upgrade() else {
-                    return;
-                };
-                let imp = canvas.imp();
-                if request.is_cancelled()
-                    || !canvas.is_mapped()
-                    || !canvas.is_sensitive()
-                    || generation != imp.grid_generation.get()
-                    || imp.editor.borrow().is_some()
-                    || selection != imp.grid().borrow().selection_for_paste()
-                {
-                    return;
-                }
-                match text {
-                    Ok(Some(text)) => {
-                        imp.report_bulk(|grid| {
-                            grid.paste(&text).map(changed).map_err(|e| e.to_string())
-                        });
-                    }
-                    Ok(None) => imp.report("Clipboard has no text"),
-                    Err(error) => imp.report(error.to_string()),
-                }
-            }
-        };
-        (request, apply)
     }
 
     fn bulk_dialog(&self, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
@@ -337,8 +264,7 @@ impl Canvas {
             move |_| {
                 let imp = canvas.imp();
                 if generation == imp.grid_generation.get() {
-                    let result = apply(&mut imp.grid_mut());
-                    match result {
+                    match imp.apply_bulk(&apply) {
                         Ok(message) => {
                             imp.report(message);
                         }

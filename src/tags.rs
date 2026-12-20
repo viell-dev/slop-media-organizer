@@ -38,7 +38,7 @@ use native::Native;
 pub use native::{
     Refusal, Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
 };
-pub use split::{Split, locate, names};
+pub use split::{Split, locate, names, split_of};
 use writing::Other;
 pub use writing::{Lost, Mode, Writing};
 
@@ -494,6 +494,16 @@ impl Field {
             Self::AlbumArtist => Some(Self::AlbumArtistSplit),
             Self::ArtistSort => Some(Self::ArtistSortSplit),
             Self::AlbumArtistSort => Some(Self::AlbumArtistSortSplit),
+            _ => None,
+        }
+    }
+
+    /// The field that this one has the sort order of, if its texts can be split.
+    #[must_use]
+    pub const fn sort_order_of(self) -> Option<Self> {
+        match self {
+            Self::ArtistSort => Some(Self::Artist),
+            Self::AlbumArtistSort => Some(Self::AlbumArtist),
             _ => None,
         }
     }

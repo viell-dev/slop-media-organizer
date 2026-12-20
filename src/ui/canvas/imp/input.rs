@@ -30,6 +30,7 @@ impl Canvas {
         self.obj().add_controller(keys);
         self.install_pointer();
         self.install_headings();
+        self.install_split_button();
         self.install_context_menu();
     }
 
@@ -203,14 +204,24 @@ impl Canvas {
         }
     }
 
-    /// Edit the text of the cell at the cursor. Rows are never edited in place.
+    /// Edit the text of the cell at the cursor, or its names if it is split. Rows are never edited
+    /// in place.
     pub(super) fn start_edit(&self) {
         if self.selects_rows() {
             return;
         }
+        if self.cursor_is_split() {
+            return self.split_cell();
+        }
         if let Some(entry) = self.open_editor(true) {
             entry.select_region(0, -1);
         }
+    }
+
+    fn cursor_is_split(&self) -> bool {
+        let grid = self.grid().borrow();
+        let cell = grid.cursor().map(|cursor| grid.cell(cursor));
+        cell.is_some_and(|cell| grid.can_split(cell) && grid.split(cell).is_some())
     }
 
     /// Replace the text of the cell at the cursor with what is typed, starting with the key
@@ -218,6 +229,13 @@ impl Canvas {
     fn type_into_cell(&self, keys: &gtk::EventControllerKey) -> glib::Propagation {
         if self.editor.borrow().is_some() || self.grid().borrow().cursor().is_none() {
             return glib::Propagation::Proceed;
+        }
+        if self.cursor_is_split() {
+            self.obj().error_bell();
+            self.report(
+                "This cell is split. Press Enter to change its names, or Delete to clear it",
+            );
+            return glib::Propagation::Stop;
         }
         // The entry's input method must see the key press to compose a dead key or other input.
         if let Some(text) = self.open_editor(false).and_then(|entry| entry.delegate())
@@ -450,6 +468,11 @@ impl Canvas {
             }
         };
         let cell = grid.cell(position);
+        if !keyboard && self.split_button_at(x, y).is_some() {
+            let (left, top, width) = self.cell_bounds(position);
+            let bounds = gdk::Rectangle::new(left, top, width, height);
+            return Some(("Split into names (Alt+Down)".to_owned(), bounds));
+        }
         let text = if let Some(reason) = grid.invalid_reason(cell) {
             format!("Cannot save this value. {reason}")
         } else if !grid.editable(cell) {
@@ -531,6 +554,13 @@ impl Canvas {
         self.finish_edit(true);
         let (x, y) = (pixel(x), pixel(y));
         self.obj().grab_focus();
+        if let Some(position) = self.split_button_at(x, y) {
+            self.grid_mut().select(position, Select::Replace);
+            if count == 1 {
+                self.split_cell();
+            }
+            return;
+        }
         if count == 2
             && let Some(column) = self.resize_handle(x, y)
         {

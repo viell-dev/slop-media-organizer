@@ -41,9 +41,22 @@ impl<'a> Split<'a> {
         parts.join(MARK.encode_utf8(&mut [0; MARK.len_utf8()]))
     }
 
+    /// Whether a text has the character in it that divides the parts of a stored split, so that it
+    /// cannot be one of them.
+    #[must_use]
+    pub fn divides(text: &str) -> bool {
+        text.contains(MARK)
+    }
+
     /// The names and the text around them, in a row.
     pub fn parts(self) -> impl Iterator<Item = &'a str> {
         self.0.split(MARK)
+    }
+
+    /// The text that this is the split of.
+    #[must_use]
+    pub fn text(self) -> String {
+        self.parts().collect()
     }
 
     /// The names alone.
@@ -60,15 +73,27 @@ impl<'a> Split<'a> {
     }
 }
 
+/// The split of the values of a tag, as it is stored, given what the tag for its split has. There
+/// is none if that is not a split of them.
+#[must_use]
+pub fn split_of<'a>(values: &[impl AsRef<str>], stored: &'a [impl AsRef<str>]) -> Option<&'a str> {
+    let ([text], [stored]) = (values, stored) else {
+        return None;
+    };
+    let stored = stored.as_ref();
+    let split = Split::new(stored).filter(|split| split.is_of(text.as_ref()));
+    split.is_some().then_some(stored)
+}
+
 /// The names in the values of a tag, given what the tag for its split has. There are none if that
 /// is not a split of them.
 #[must_use]
 pub fn names<'a>(values: &[impl AsRef<str>], stored: &[&'a str]) -> Option<Vec<&'a str>> {
-    let ([text], [stored]) = (values, stored) else {
+    let &[stored] = stored else {
         return None;
     };
-    let split = Split::new(stored).filter(|split| split.is_of(text.as_ref()));
-    split.map(|split| split.names().collect())
+    split_of(values, &[stored])?;
+    Some(Split::new(stored)?.names().collect())
 }
 
 /// What some programs put between names that they store as one text.

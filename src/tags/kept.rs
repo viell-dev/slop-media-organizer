@@ -100,7 +100,7 @@ impl Kept {
         let in_file = field_values(tag, items, field, custom);
         let values = self.values(field, &in_file)?;
         adds(field, part, &joined(values), &joined(&in_file))
-            .then(|| only_kept(&why_kept(tag, items, field, values, custom)))
+            .then(|| only_kept(field, &why_kept(tag, items, field, values, custom)))
     }
 
     /// Take the changes of a save.
@@ -153,7 +153,7 @@ pub fn remark_on_edit(
         left(tag, items, field, &values, custom)
     };
     adds(field, part, &joined(&values), &joined(&in_file))
-        .then(|| only_kept(&why_kept(tag, items, field, &values, custom)))
+        .then(|| only_kept(field, &why_kept(tag, items, field, &values, custom)))
 }
 
 /// The number without which such a tag has no place for a total.
@@ -206,8 +206,12 @@ fn left(
 }
 
 /// What to know about a value that only the library has, given why.
-fn only_kept(reason: &str) -> String {
-    format!("Only in the library: {reason}")
+fn only_kept(field: Field, reason: &str) -> String {
+    if field.is_split() {
+        format!("The split is only in the library: {reason}")
+    } else {
+        format!("Only in the library: {reason}")
+    }
 }
 
 /// Why a tag with these items cannot hold values that are no mistakes, or `None` if it can.
@@ -227,6 +231,7 @@ fn no_room(
         let first = chosen.map(|keys| keys.first().map(|key| key.usage));
         let reason = match first {
             // It can still have a field that other programs use.
+            None if field.is_split() => format!("{name} has no place for it"),
             None => format!("{name} has no place for this tag"),
             Some(None) => format!("The settings give this tag no field in {name}"),
             Some(Some(Use::Read)) => {

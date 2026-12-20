@@ -12,7 +12,7 @@ use gtk::{
     subclass::prelude::ObjectSubclassIsExt,
 };
 use slop_media_organizer::{
-    folder::names::Options,
+    folder::{names::Options, splitting},
     grid::{FieldId, Grid, RecordId, Source},
     tags::Custom,
 };
@@ -86,6 +86,18 @@ impl Canvas {
     /// Set how **Tags from File Name** starts.
     pub(super) fn set_name_options(&self, options: Options) {
         self.imp().name_options.replace(options);
+    }
+
+    /// Set how cells with several artists are split.
+    pub(super) fn set_split_rules(&self, rules: splitting::Rules) {
+        self.imp().splitting.rules.replace(rules);
+    }
+
+    /// Call `keep` with a name that the user no longer wants to be split. It says why that cannot
+    /// be kept.
+    pub(super) fn connect_never_split(&self, keep: impl Fn(&str) -> Result<(), String> + 'static) {
+        let keep_whole = &self.imp().splitting.keep_whole;
+        keep_whole.replace(Some(Box::new(keep)));
     }
 
     pub(super) fn discard_pastes(&self, message: Option<&str>) {
