@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A save no longer stops early at a FLAC or Ogg file whose old `COVERART` field holds a picture of
+  fewer than 8 bytes. ([#201](https://github.com/viell-dev/slop-media-organizer/issues/201))
+
 ## [0.1.0-alpha.14] - 2026-12-20
 
 The app now reads everything that a file has about a song, and you decide what it writes and what

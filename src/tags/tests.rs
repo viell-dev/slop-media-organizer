@@ -1133,6 +1133,27 @@ fn flac_picture_survives_write() -> Result<()> {
 }
 
 #[test]
+fn a_short_old_cover_is_read_and_saved() -> Result<()> {
+    use lofty::{ogg::OggPictureStorage, picture::MimeType};
+    let (_dir, path) = fixture("flac")?;
+    let Native::Vorbis(mut tag) = native(&path, false, Location::Vorbis)? else {
+        unreachable!()
+    };
+    // The start of a JPEG in base64, shorter than the 8 bytes that recognize other formats.
+    tag.push(String::from("COVERART"), String::from("/9j/2Q=="));
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let Native::Vorbis(read) = native(&path, true, Location::Vorbis)? else {
+        unreachable!()
+    };
+    let [(picture, _)] = read.pictures() else {
+        panic!("one picture: {:?}", read.pictures())
+    };
+    assert_eq!(picture.mime_type(), Some(&MimeType::Jpeg));
+    write(&path, &Fields::from([(Title, vec!["Changed".into()])]))?;
+    Ok(())
+}
+
+#[test]
 fn errors_include_causes_and_fields() -> Result<()> {
     use std::error::Error as _;
     let (_dir, path) = fixture("wav")?;
