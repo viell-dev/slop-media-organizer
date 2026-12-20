@@ -3,7 +3,7 @@
 use std::{
     borrow::Cow,
     cell::RefCell,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ffi::OsStr,
     mem,
     path::{Path, PathBuf},
@@ -251,14 +251,19 @@ pub struct Records {
     unsaved: HashMap<RecordId, String>,
     /// Why the last bulk edit skipped a file, until the file is edited.
     skipped: HashMap<RecordId, &'static str>,
-    losses: RefCell<Losses>,
+    outlook: RefCell<Outlook>,
 }
 
-/// What files would lose if their edits were saved.
+/// What a save would do to the files.
 #[derive(Debug, Default)]
-struct Losses {
+struct Outlook {
+    /// What they would lose.
     issues: HashMap<RecordId, Vec<Issue>>,
-    /// The files that were edited or written since these were found.
+    /// The number of files with edits.
+    edited: usize,
+    /// The files without any that it would write.
+    others: BTreeSet<RecordId>,
+    /// The files that were read, edited or written since this was found.
     stale: HashSet<RecordId>,
 }
 
@@ -400,7 +405,7 @@ impl Records {
                 .collect(),
             unsaved: HashMap::new(),
             skipped: HashMap::new(),
-            losses: RefCell::default(),
+            outlook: RefCell::default(),
             progress: Progress {
                 total,
                 ..Progress::default()
@@ -447,7 +452,7 @@ impl Records {
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
         let mapping = self.columns.set_custom(custom);
         let records = (0..self.progress.total).map(RecordId);
-        self.losses.get_mut().stale.extend(records);
+        self.outlook.get_mut().stale.extend(records);
         for entry in &mut self.entries {
             if let State::Loaded(metadata) = &mut entry.state {
                 let before = metadata.custom.clone();
@@ -497,7 +502,7 @@ impl Records {
         result: Result<KeptChanges, String>,
     ) {
         self.skipped.remove(&record);
-        self.losses.get_mut().stale.insert(record);
+        self.outlook.get_mut().stale.insert(record);
         let entry = &mut self.entries[record.0 as usize];
         if let Some(mut data) = tags {
             data.set_custom(self.columns.custom());
@@ -564,45 +569,80 @@ impl Records {
         tags::plan(data, edits, entry.kept.as_ref())
     }
 
-    /// Find out what files would lose if the pending `changes` were saved, which the
-    /// [`issues`](Self::issues) then say. This only looks at files that were edited since the last
-    /// time.
+    /// Find out what a save of the pending `changes` would do: which [`others`](Self::others) it
+    /// would write, and what files would lose, which the [`issues`](Self::issues) then say. This
+    /// only looks at files that were read or edited since the last time.
     pub fn review<'a>(&self, changes: impl Iterator<Item = (CellId, &'a str)>) {
-        let Losses { issues, stale } = &mut *self.losses.borrow_mut();
-        let stale = mem::take(stale);
+        let outlook = &mut *self.outlook.borrow_mut();
+        let stale = mem::take(&mut outlook.stale);
         if stale.is_empty() {
             return;
         }
-        for record in &stale {
-            issues.remove(record);
-        }
-        let changes = changes.filter(|(cell, _)| stale.contains(&cell.record));
-        for (record, edits) in self.edits(changes) {
+        let mut edited = HashSet::new();
+        let changes = changes.filter(|(cell, _)| {
+            edited.insert(cell.record);
+            stale.contains(&cell.record)
+        });
+        let mut edits = self.edits(changes);
+        outlook.edited = edited.len();
+        for record in stale {
+            outlook.issues.remove(&record);
+            outlook.others.remove(&record);
+            let edits = edits.remove(&record);
+            let other = edits.is_none();
+            if other && self.unsaved.contains_key(&record) {
+                // Saving it again would fail again.
+                continue;
+            }
+            let Some(data) = self.metadata(record) else {
+                continue;
+            };
             // A save does not write a file with a mistake.
-            if let (Some(data), Ok(plan)) = (self.metadata(record), self.plan(record, &edits)) {
-                let found = losses(&self.path(record), data, &plan);
-                if !found.is_empty() {
-                    issues.insert(record, found);
-                }
+            let Ok(plan) = self.plan(record, &edits.unwrap_or_default()) else {
+                continue;
+            };
+            if other && !plan.writes() {
+                continue;
+            }
+            let found = losses(&self.path(record), data, &plan);
+            if !found.is_empty() {
+                outlook.issues.insert(record, found);
+            }
+            if other {
+                outlook.others.insert(record);
             }
         }
+    }
+
+    /// The number of files with edits, as of the last [`review`](Self::review).
+    #[must_use]
+    pub fn edited_files(&self) -> usize {
+        self.outlook.borrow().edited
+    }
+
+    /// The files without an edit that a save writes all the same, as the choices for metadata and
+    /// fields change something in them. This is as of the last [`review`](Self::review). A file
+    /// that could not be saved is not among them until it is edited.
+    #[must_use]
+    pub fn others(&self) -> Vec<RecordId> {
+        self.outlook.borrow().others.iter().copied().collect()
     }
 
     /// The number of [`issues`](Self::issues).
     #[must_use]
     pub fn issue_count(&self) -> usize {
-        let losses = self.losses.borrow();
-        let losses: usize = losses.issues.values().map(Vec::len).sum();
+        let outlook = self.outlook.borrow();
+        let losses: usize = outlook.issues.values().map(Vec::len).sum();
         self.progress.failed as usize + self.unsaved.len() + self.skipped.len() + losses
     }
 
     /// What went wrong or will be lost, each with the record of its file, in record order: files
-    /// that could not be read, whose edits could not be saved, or that a bulk edit skipped, and
-    /// what saving the edits removes, as of the last [`review`](Self::review). Editing a file
-    /// settles the second and the third.
+    /// that could not be read, that could not be saved, or that a bulk edit skipped, and what a save
+    /// removes, as of the last [`review`](Self::review). Editing a file settles the second and the
+    /// third.
     #[must_use]
     pub fn issues(&self) -> Vec<(Issue, RecordId)> {
-        let losses = self.losses.borrow();
+        let outlook = self.outlook.borrow();
         let records = (0..).map(RecordId).zip(&self.entries);
         let issues = records.flat_map(|(record, entry)| {
             let path = || self.root.join(&entry.path);
@@ -620,7 +660,7 @@ impl Records {
             let skipped = self.skipped.get(&record);
             let skipped = skipped.map(|&reason| Issue::new("Skipped", path(), reason, reason));
             let issues = [failed, unsaved, skipped].into_iter().flatten();
-            let losses = losses.issues.get(&record).into_iter().flatten().cloned();
+            let losses = outlook.issues.get(&record).into_iter().flatten().cloned();
             issues.chain(losses).map(move |issue| (issue, record))
         });
         issues.collect()
@@ -666,6 +706,7 @@ impl Records {
                 metadata.set_custom(self.columns.custom());
                 entry.inodes.push(metadata.file_id.1);
                 self.progress.loaded += 1;
+                self.outlook.get_mut().stale.insert(record);
                 State::Loaded(Box::new(metadata))
             }
             Err(error) => {
@@ -720,7 +761,7 @@ impl Source for Records {
     fn edited(&mut self, record: RecordId) {
         self.skipped.remove(&record);
         self.unsaved.remove(&record);
-        self.losses.get_mut().stale.insert(record);
+        self.outlook.get_mut().stale.insert(record);
     }
 
     fn read_only_field(&self, field: FieldId) -> bool {

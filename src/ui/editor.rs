@@ -8,7 +8,11 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     rc::{Rc, Weak},
-    sync::mpsc::{self, Receiver, TryRecvError},
+    sync::{
+        Arc,
+        atomic::AtomicBool,
+        mpsc::{self, Receiver, TryRecvError},
+    },
     time::Duration,
 };
 
@@ -58,7 +62,11 @@ pub(super) struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
     status: gtk::Label,
+    /// How many files a save changes.
+    changes: gtk::Label,
     issues: IssuesButton,
+    /// Closes the window, or stops a save.
+    cancel: gtk::Button,
     custom_tags: Rc<CustomTags>,
     state: RefCell<State>,
 }
@@ -67,7 +75,8 @@ pub(super) struct Editor {
 struct State {
     /// The files in the library, by record.
     indexed: Vec<Option<FileId>>,
-    saving: bool,
+    /// Tells a running save to stop once it is set.
+    saving: Option<Arc<AtomicBool>>,
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
     /// Runs once when the window has agreed to close.
@@ -140,15 +149,21 @@ impl Editor {
             window: window.downgrade(),
             canvas,
             status: view.status.clone(),
+            changes: view.changes.clone(),
             issues: view.issues.clone(),
+            cancel: gtk::Button::with_label("Cancel"),
             custom_tags: Rc::clone(custom_tags),
             state: RefCell::default(),
         });
+        editor.changes.set_tooltip_text(Some(
+            "A save also writes the open files without an edit in which the settings under Metadata \
+             in Files and Tag Mapping change something",
+        ));
         // Reading, saving and edits raise issues, and editing a file can settle its own.
         let weak = Rc::downgrade(&editor);
         editor.canvas.connect_grid_changed(move || {
             if let Some(editor) = weak.upgrade() {
-                editor.update_issues();
+                editor.review();
             }
         });
         let weak = Rc::downgrade(&editor);
@@ -160,14 +175,26 @@ impl Editor {
         editor
     }
 
-    fn update_issues(&self) {
-        let issues = self.canvas.read_grid(|grid| {
-            grid.source::<Records>().map_or(0, |records| {
+    /// Show what a save would do to the files.
+    fn review(&self) {
+        let (issues, edited, others) = self.canvas.read_grid(|grid| {
+            grid.source::<Records>().map_or((0, 0, 0), |records| {
                 records.review(grid.changes());
-                records.issue_count()
+                let others = records.others().len();
+                (records.issue_count(), records.edited_files(), others)
             })
         });
         self.issues.set_count(issues);
+        let state = self.state.borrow();
+        // The numbers change with every file that is read or written.
+        let busy = state.loading.is_some() || state.saving.is_some();
+        let changes = if busy {
+            String::new()
+        } else {
+            changes(edited, others)
+        };
+        self.changes.set_visible(!changes.is_empty());
+        self.changes.set_text(&changes);
     }
 
     /// List the issues in their own window, from which the files of some can be selected here.
@@ -202,7 +229,7 @@ impl Editor {
     ///
     /// The Folder column is relative to the deepest folder containing them all.
     pub(super) fn open(self: &Rc<Self>, files: Vec<File>) {
-        if self.state.borrow().saving {
+        if self.state.borrow().saving.is_some() {
             return;
         }
         self.stop();
@@ -243,7 +270,7 @@ impl Editor {
     }
 
     async fn confirm_discard(&self) -> bool {
-        if self.state.borrow().saving {
+        if self.state.borrow().saving.is_some() {
             return false;
         }
         // Text typed into an open editor counts as an edit, as it would on clicking elsewhere.
@@ -311,6 +338,8 @@ impl Editor {
             state.loading = None;
             // Returning `Break` removes the source, so it must not be removed again.
             state.delivery = None;
+            drop(state);
+            self.review();
             return glib::ControlFlow::Break;
         }
         glib::ControlFlow::Continue
@@ -397,6 +426,24 @@ fn status(progress: Progress) -> String {
     )
 }
 
+/// How many files a save changes: those with an edit, and others.
+fn changes(edited: usize, others: usize) -> String {
+    let edited_files = || count(edited, "edited file", "edited files");
+    match (edited, others) {
+        (0, 0) => String::new(),
+        (_, 0) => format!("Save changes {}", edited_files()),
+        (0, _) => format!(
+            "Save changes {} without an edit",
+            count(others, "file", "files")
+        ),
+        _ => format!(
+            "Save changes {} and {}",
+            edited_files(),
+            count(others, "other", "others")
+        ),
+    }
+}
+
 pub(super) fn count<T: Copy + std::fmt::Display + PartialEq + From<u8>>(
     number: T,
     one: &str,
@@ -424,7 +471,7 @@ pub(super) mod tests {
     pub(in crate::ui) fn open_files() {
         let dir = fixture_folder();
         let (window, editor, view) = test_editor();
-        reopen(&editor, &view, dir.path(), 1);
+        reopen(&editor, &view, dir.path(), 2);
         loaded_cells(&view.canvas);
         crate::ui::canvas::assert_column_states(
             &view.canvas,
@@ -434,8 +481,13 @@ pub(super) mod tests {
         partial_save(&window, &view, dir.path());
 
         let (window, editor, view) = test_editor();
-        reopen(&editor, &view, dir.path(), 1);
-        id3_upgrade(&window, &view, dir.path());
+        let others = fixture_folder();
+        let linked = others.path().join("linked.mp3");
+        fs::copy(others.path().join("Album/tone.mp3"), &linked).unwrap();
+        set_version(&linked, 3);
+        fs::hard_link(&linked, others.path().join("second name")).unwrap();
+        reopen(&editor, &view, others.path(), 2);
+        unedited_files(&window, &view, others.path());
 
         let (window, editor, view) = test_editor();
         conversions(&window, &editor, &view);
@@ -577,15 +629,21 @@ pub(super) mod tests {
         canvas.activate_action("batch.save", None).unwrap();
         wait_for(|| view.status.text().starts_with("Saving "));
         assert!(!canvas.is_sensitive());
+        assert!(!view.changes.is_visible());
+        assert!(button(window.upcast_ref(), "Stop").is_some_and(|stop| stop.is_sensitive()));
         paste_during_save(Ok(Some("Late clipboard text".into())));
         assert_eq!(artist_text(), "First; Second");
         window.close();
         assert_eq!(
             view.status.text(),
-            "Wait for the current batch to finish before closing"
+            "Wait for the save to finish, or stop it, before closing"
         );
         assert!(window.is_visible());
-        wait_for(|| view.status.text() == "Saved 1 of 2 · 1 failed");
+        // A save converts the tag of one other file, and adds a field to two.
+        wait_for(|| view.status.text().starts_with("Saved"));
+        assert_eq!(view.status.text(), "Saved 4 of 5 · 1 failed");
+        assert!(button(window.upcast_ref(), "Cancel").is_some());
+        assert_eq!(view.changes.text(), "Save changes 1 edited file");
         assert!(canvas.is_sensitive());
         paste_after_failure(Ok(Some("Another late clipboard result".into())));
         assert_eq!(artist_text(), "First; Second");
@@ -670,33 +728,63 @@ pub(super) mod tests {
         assert!(view.canvas.is_focus());
     }
 
-    /// The issues say that a tag is converted before a save does that.
-    fn id3_upgrade(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
-        use slop_media_organizer::tags;
-        let path = root.join("Album/tone.wav");
-        let cell = CellId {
+    /// Give the `ID3v2` tag that a file starts with another minor version.
+    fn set_version(path: &Path, version: u8) {
+        let mut bytes = fs::read(path).unwrap();
+        assert_eq!(&bytes[..3], b"ID3");
+        bytes[3] = version;
+        fs::write(path, bytes).unwrap();
+    }
+
+    /// A save also writes files without an edit in which the settings change something, and no
+    /// others. The window says so before that. One that fails is left alone by the next save.
+    fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
+        use std::os::unix::fs::MetadataExt;
+        let [ogg, opus, converted] =
+            ["ogg", "opus", "wav"].map(|ext| root.join(format!("Album/tone.{ext}")));
+        let files = || {
+            let files = folder::scan(root, true).unwrap().files.into_iter();
+            let files = files.map(|file| root.join(file));
+            let files = files.map(|path| (fs::metadata(&path).unwrap().ino(), path));
+            files.collect::<Vec<_>>()
+        };
+        let before = files();
+        let changes = |text| wait_for(|| view.changes.is_visible() && view.changes.text() == text);
+        let titles = || {
+            let issues = |grid: &Grid| grid.source::<Records>().unwrap().issues();
+            let issues = view.canvas.read_grid(issues).into_iter();
+            let titles = issues.map(|(issue, _)| issue.title());
+            titles.filter(|title| !title.starts_with("Failed to read"))
+        };
+        let action = |name| view.canvas.activate_action(name, None).unwrap();
+        changes("Save changes 4 files without an edit");
+        assert!(titles().eq(["Save converts the tag: tone.wav"]));
+        let comment = CellId {
             record: RecordId(6),
             field: field(Column::Tag(Field::Comment)),
         };
         view.canvas
-            .with_grid(|grid| assert!(grid.edit(cell, "x; y")));
-        let action = |name| view.canvas.activate_action(name, None).unwrap();
-        wait_for(|| view.issues.count() == 2);
-        let issues = view
-            .canvas
-            .read_grid(|grid| grid.source::<Records>().unwrap().issues());
-        let titles = issues.iter().map(|(issue, _)| issue.title());
-        assert!(
-            titles
-                .into_iter()
-                .any(|title| title == "Save converts the tag: tone.wav")
-        );
+            .with_grid(|grid| assert!(grid.edit(comment, "x; y")));
+        changes("Save changes 1 edited file and 3 others");
+        action("grid.undo");
+        changes("Save changes 4 files without an edit");
+
+        action("batch.save");
+        wait_for(|| view.status.text() == "Saved 3 of 4 · 1 failed");
+        wait_for(|| !view.changes.is_visible());
+        assert!(titles().eq(["Failed to save: linked.mp3"]));
+        let after = files();
+        let written = before.iter().zip(&after).filter(|(old, new)| old != new);
+        let written: Vec<_> = written.map(|(_, (_, path))| path).collect();
+        assert_eq!(written, [&ogg, &opus, &converted]);
+        let tags = tags::read(&converted, &Custom::default()).unwrap();
+        let id3 = tags.tags.get(tags::Location::Id3);
+        assert_eq!(id3.unwrap().0, tags::TagKind::Id3v24);
+        assert_eq!(tags.fields[&Field::Title], ["Wave"]);
+
         action("batch.save");
         wait_for(|| !window.is_visible());
-        let after = tags::read(&path, &Custom::default()).unwrap();
-        let id3 = after.tags.get(tags::Location::Id3);
-        assert_eq!(id3.unwrap().0, tags::TagKind::Id3v24);
-        assert_eq!(after.fields[&Field::Comment], ["x; y"]);
+        assert_eq!(files(), after);
     }
 
     /// Open the audio files in `folder` and its subfolders and wait until they are read, when

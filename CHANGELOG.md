@@ -27,9 +27,15 @@ store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store
   ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
 - A save can keep the version of the ID3v2 tag that a file has.
   ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
+- **Stop** ends a save in the tag editor after the file that it is writing.
+  ([#186](https://github.com/viell-dev/slop-media-organizer/issues/186))
 
 ### Changed
 
+- **Save** in the tag editor also writes the open files without an edit, if your choices for
+  metadata and fields change something in them. The bar at the bottom says how many files a save
+  changes, and **Issues** lists what they lose.
+  ([#186](https://github.com/viell-dev/slop-media-organizer/issues/186))
 - Each tag has one list of fields over all kinds of metadata, in the order they are tried. It shows
   the first one with a value. So far the app picked one kind of metadata in each file and did not
   look at the others. The library reads all files again once after the update.
