@@ -73,8 +73,10 @@ impl Work<'_> {
     /// Whether a save changes anything of it.
     fn changes(&self) -> bool {
         match self.before {
-            Some((before, _)) => {
-                self.usage.removes() || before != self.kind || !self.edits.is_empty()
+            Some((before, items)) => {
+                // Ogg files keep empty comments, as they need them.
+                let empty = self.location == Location::Vorbis && items.is_empty();
+                self.usage.removes() && !empty || before != self.kind || !self.edits.is_empty()
             }
             None => !self.edits.is_empty(),
         }
@@ -764,15 +766,27 @@ impl Planner<'_> {
         for (key, mut texts) in items.iter() {
             // The key in the file after a save, which can convert the tag to another version.
             let now = converted_key(key, texts.contains(&DATA), kind, work.kind);
-            if !removed && !work.edited(&now) {
-                continue;
-            }
             // Another item can have the same key by then, such as musicians in ID3v2.3 credits. An
             // edit also replaces an older frame, such as `TYER` with `TDRC`.
             let stays = after.get(work.location);
             let stays = stays.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
-            texts.retain(|text| !text.is_empty() && !stays.contains(text));
+            texts.retain(|text| !text.is_empty());
             let owners: Vec<_> = self.file.owners(kind, key).collect();
+            if !removed && !work.edited(&now) {
+                // A conversion to another version can still shorten a date that no edit replaces,
+                // such as one in a field that its tag ignores. A tag with a value keeps it in
+                // another way, or has it listed.
+                if kind != work.kind && text::id3_timestamp(&now) && texts != stays {
+                    let wanted = |field| values.wanted.get(field).is_some_and(|v| !v.is_empty());
+                    match owners.first() {
+                        None => add(key, &texts),
+                        Some(field) if !wanted(field) => add(self.file.custom.name(*field), &texts),
+                        Some(_) => {}
+                    }
+                }
+                continue;
+            }
+            texts.retain(|text| !stays.contains(text));
             // No tag shows a picture, so it is lost whatever else the tag keeps. Whether the other
             // metadata has one as well is not known.
             let picture = texts.contains(&DATA);

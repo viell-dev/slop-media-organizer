@@ -77,7 +77,7 @@ pub(super) fn id3_link(key: &str) -> bool {
 }
 
 /// Whether an ID3 frame holds a timestamp.
-fn id3_timestamp(key: &str) -> bool {
+pub(super) fn id3_timestamp(key: &str) -> bool {
     matches!(key, "TDRC" | "TDOR" | "TDRL")
 }
 
