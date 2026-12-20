@@ -259,15 +259,6 @@ pub fn cell_values(
     }
 }
 
-/// The values that an edited cell gives its tag, and the split that it has, if the text is one.
-fn divided(tag: TagKind, field: Field, text: &str, custom: &Custom) -> (Vec<String>, Vec<String>) {
-    let split = field.split().and_then(|_| Split::new(text));
-    split.map_or_else(
-        || (cell_values(tag, field, text, custom), Vec::new()),
-        |split| (vec![split.text()], vec![text.to_owned()]),
-    )
-}
-
 /// The audio files of a folder as grid records, in the order they were given.
 #[derive(Debug)]
 pub struct Records {
@@ -322,12 +313,37 @@ impl Entry {
             .unwrap_or(in_file)
     }
 
-    fn text(&self, column: Column, custom: &Custom) -> Cow<'_, str> {
-        let value = |field| match self.values(field) {
+    /// The values of a field as one text, without its split.
+    fn joined(&self, field: Field) -> Cow<'_, str> {
+        match self.values(field) {
             [] => Cow::Borrowed(""),
             [value] => Cow::Borrowed(value.as_str()),
             values => values.join(SEPARATOR).into(),
-        };
+        }
+    }
+
+    /// The values that a cell with this text gives its tag, and the split that it has, if the text
+    /// is one.
+    ///
+    /// The text that the tag has stands for its own values. In another one, the separator is between
+    /// two, although a single value can have it too.
+    fn divided(
+        &self,
+        tag: TagKind,
+        field: Field,
+        text: &str,
+        custom: &Custom,
+    ) -> (Vec<String>, Vec<String>) {
+        if let Some(split) = field.split().and_then(|_| Split::new(text)) {
+            (vec![split.text()], vec![text.to_owned()])
+        } else if self.joined(field) == text {
+            (self.values(field).to_vec(), Vec::new())
+        } else {
+            (cell_values(tag, field, text, custom), Vec::new())
+        }
+    }
+
+    fn text(&self, column: Column, custom: &Custom) -> Cow<'_, str> {
         match (column, self.metadata()) {
             (Column::FileName, _) => self
                 .path
@@ -341,7 +357,7 @@ impl Entry {
             (Column::Tag(field), _) => {
                 let split = field.split().map_or(&[][..], |split| self.values(split));
                 let split = tags::split_of(self.values(field), split);
-                split.map_or_else(|| value(field), Cow::Borrowed)
+                split.map_or_else(|| self.joined(field), Cow::Borrowed)
             }
             (Column::Kept, _) => {
                 let in_file = |field| self.in_file(field).to_vec();
@@ -522,10 +538,10 @@ impl Records {
                 && let Some(data) = self.metadata(cell.record)
             {
                 let custom = self.columns.custom();
-                let (values, split) = divided(data.tag, field, text, custom);
+                let entry = &self.entries[cell.record.0 as usize];
+                let (values, split) = entry.divided(data.tag, field, text, custom);
                 let edits = edits.entry(cell.record).or_default();
                 edits.insert(field, values);
-                let entry = &self.entries[cell.record.0 as usize];
                 let tag = field.split();
                 // A text can lose its split and stay the same.
                 let tag = tag.filter(|tag| !split.is_empty() || !entry.values(*tag).is_empty());
@@ -535,20 +551,32 @@ impl Records {
         edits
     }
 
-    /// Divide the edits of a loaded record into those for its file and those for the library. They
-    /// are all for the file if the library does not have it or if one of them is a mistake, which
-    /// writing the file refuses.
+    /// The values that a valid cell of a loaded file with this text gives its tag.
     #[must_use]
-    pub fn divide(&self, record: RecordId, edits: Fields) -> Divided {
+    pub fn values(&self, record: RecordId, field: Field, text: &str) -> Vec<String> {
         let entry = &self.entries[record.0 as usize];
-        let divided = entry.metadata().and_then(|data| {
-            let kept = entry.kept.as_ref();
-            tags::divide(data, &edits, kept).ok()
+        let custom = self.columns.custom();
+        let values = entry.metadata().map(|data| {
+            let (values, _) = entry.divided(data.tag, field, text, custom);
+            values
         });
-        divided.unwrap_or_else(|| Divided {
-            file: edits,
-            library: KeptChanges::new(),
-        })
+        values.unwrap_or_default()
+    }
+
+    /// Divide the edits of a loaded record into those for its file and those for the library. They
+    /// are all for the file if the library does not have it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an edit cannot be saved.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the record is not loaded.
+    pub fn divide(&self, record: RecordId, edits: &Fields) -> Result<Divided, tags::Error> {
+        let entry = &self.entries[record.0 as usize];
+        let data = entry.metadata().expect("a loaded record");
+        tags::divide(data, edits, entry.kept.as_ref())
     }
 
     /// Find out what files would lose if the pending `changes` were saved like this, which the
@@ -569,8 +597,9 @@ impl Records {
         }
         let changes = changes.filter(|(cell, _)| stale.contains(&cell.record));
         for (record, edits) in self.edits(changes) {
-            let edits = self.divide(record, edits).file;
-            // A save only writes a file that gets a change.
+            // A save only writes a file that gets a change, and none with a mistake.
+            let edits = self.divide(record, &edits).map(|divided| divided.file);
+            let edits = edits.unwrap_or_default();
             let data = self.metadata(record).filter(|_| !edits.is_empty());
             let found = data.map_or_else(Vec::new, |data| {
                 losses(&self.path(record), data, &edits, writing)
@@ -727,16 +756,20 @@ impl Source for Records {
         let entry = &self.entries[cell.record.0 as usize];
         let metadata = entry.metadata()?;
         let (tag, custom) = (metadata.tag, self.columns.custom());
-        let (values, split) = divided(tag, field, text, custom);
-        let mut of_split = field.split().into_iter();
-        if entry.kept.is_none()
-            && !split.is_empty()
-            && of_split.any(|field| !metadata.supports(field))
-        {
-            return Some("The file has no place for the split");
+        let (values, split) = entry.divided(tag, field, text, custom);
+        let of_split = field.split();
+        if entry.kept.is_none() {
+            if !split.is_empty() && of_split.is_some_and(|field| !metadata.supports(field)) {
+                return Some("The file has no place for the split");
+            }
+            let mut edits = Fields::from([(field, values.clone())]);
+            edits.extend(of_split.map(|field| (field, split.clone())));
+            if let Some((_, reason)) = tags::uncleared(metadata, &edits) {
+                return Some(reason);
+            }
         }
         let values = values.iter().map(|value| (field, value));
-        let values = values.chain(field.split().into_iter().zip(&split));
+        let values = values.chain(of_split.into_iter().zip(&split));
         let refusals = values.filter_map(|(field, value)| tag.refusal(field, value, custom));
         refusals
             .filter(|refusal| entry.kept.is_none() || matches!(refusal, Refusal::Mistake(_)))
@@ -761,7 +794,7 @@ impl Source for Records {
             let Some(text) = edit(shown(field)) else {
                 return entry.values(field).to_vec();
             };
-            let (values, split) = divided(tag, shown(field), text, custom);
+            let (values, split) = entry.divided(tag, shown(field), text, custom);
             if field.is_split() { split } else { values }
         };
         let remark = |column @ (field, _): (Field, _)| {

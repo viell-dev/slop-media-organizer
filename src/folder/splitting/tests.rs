@@ -137,10 +137,14 @@ fn the_rules_to_start_with_are_sound() {
     for name in names.lines() {
         assert_eq!(name.trim(), name);
         assert_eq!(splitter.split(name), None, "{name}");
-        let needed = splitter.joiners.iter().any(|(joiner, _)| {
-            let name: Vec<_> = folded(name).chars().collect();
-            find(&name, joiner).next().is_some()
-        });
+        let needed = splitter.joiners.iter().any(
+            |Known {
+                 characters: joiner, ..
+             }| {
+                let name: Vec<_> = folded(name).chars().collect();
+                find(&name, joiner).next().is_some()
+            },
+        );
         assert!(needed, "{name} has no joiner");
     }
 }

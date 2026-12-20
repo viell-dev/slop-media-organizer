@@ -586,14 +586,14 @@ separate values.
 In a split cell, the texts between the names are in italics and a bit lighter. The library shows
 them like any other text. What changes a split cell:
 
-| Action                                                                                    | Result                                                 |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Enter, F2 or a double-click                                                               | Opens the dialog                                       |
-| Typing                                                                                    | Changes nothing, so that no split is lost by accident  |
-| **Clear Cells**, **Cut** and **Clear Visible Tags of Selected Files**                     | Clear the text with its split                          |
-| **Paste** and **Fill Down** from a split cell                                             | Replace the text with its split                        |
-| **Paste**, **Fill Down**, **Fill with Value** and **Tags from File Name** with other text | Skip the cell, and the status line says so             |
-| **Find and Replace** and letter case                                                      | Change each name and each text between them on its own |
+| Action                                                                                                                        | Result                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Enter, F2 or a double-click                                                                                                   | Opens the dialog                                       |
+| Typing                                                                                                                        | Changes nothing, so that no split is lost by accident  |
+| **Clear Cells**, **Cut**, **Clear Visible Tags of Selected Files** and a blank **Fill with Value**                            | Clear the text with its split                          |
+| **Paste** and **Fill Down** from a split cell                                                                                 | Replace the text with its split                        |
+| **Paste** and **Fill Down** of other text or empty cells, and **Fill with Value** and **Tags from File Name** with other text | Skip the cell, and the status line says so             |
+| **Find and Replace** and letter case                                                                                          | Change each name and each text between them on its own |
 
 ### More tags and custom tags
 
@@ -945,7 +945,8 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
 - If the file can hold the value by now, for example because you gave the tag
   [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.
 - Files under **Locations** only take what they can hold, unless they are also in the
-  library and you open them from there.
+  library and you open them from there. There you also cannot clear a tag that would then show
+  the value of a field set to read only.
 - A save does not replace the file before the library has taken the values. If either
   refuses, both stay as they were and the editor keeps your edits. The library refuses if
   another file was there when it last looked. Refresh it then, and open the editor again.

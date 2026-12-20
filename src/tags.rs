@@ -28,7 +28,7 @@ pub use error::Error;
 pub use items::Items;
 pub(crate) use items::Packer;
 pub use kept::{Divided, Kept, KeptChanges, KeptValue, divide};
-pub(crate) use kept::{number_before, remark_on_edit};
+pub(crate) use kept::{number_before, remark_on_edit, uncleared};
 mod id3;
 mod id3v1;
 mod native;

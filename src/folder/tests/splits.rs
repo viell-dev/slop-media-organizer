@@ -8,7 +8,7 @@ use super::{
     },
     *,
 };
-use crate::tags::Split;
+use crate::tags::{Items, Location, NativeKey, Split, Use};
 
 const SPLIT: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
 
@@ -134,6 +134,89 @@ fn a_split_that_the_file_cannot_have_is_remarked() {
     );
 }
 
+/// Only the library can keep that a tag has no value where a field that is only read has one.
+#[test]
+fn a_clear_that_would_show_another_value_is_refused() {
+    let artist = cell(0, Field::Artist);
+    let keys = [("ARTIST", Use::Write), ("CREDIT", Use::Read)].map(|(name, usage)| NativeKey {
+        name: name.to_owned(),
+        usage,
+    });
+    let mut custom = Custom::default();
+    custom.choose(Field::Artist, Location::Vorbis, Some(keys.into()));
+    for in_library in [false, true] {
+        let fields = Fields::from([(Field::Artist, vec!["Edited".to_owned()])]);
+        let mut data = tagged(TagKind::Vorbis, fields);
+        data.items = Items::from_iter([("ARTIST", "Edited"), ("CREDIT", "Original")]);
+        let kept = in_library.then(Kept::default);
+        let records = Records::new(PathBuf::new(), paths(&["a.flac"]), custom.clone());
+        let mut records = records.with_library(vec![kept]);
+        records.set(RecordId(0), Ok(data));
+        let mut grid = Grid::new(Box::new(records));
+        assert!(grid.edit(artist, "Another"));
+        assert_eq!(grid.invalid_reason(artist), None);
+        grid.select_all();
+        grid.clear_selected();
+        let reason = "The file still has a value in a field that is read only";
+        let expected = (!in_library).then_some(reason);
+        assert_eq!(grid.invalid_reason(artist), expected);
+        let records = grid.source::<Records>().unwrap();
+        let mut edits = records.edits(grid.changes());
+        let edits = edits.remove(&RecordId(0)).unwrap();
+        assert_eq!(records.divide(RecordId(0), &edits).is_ok(), in_library);
+    }
+}
+
+/// A value can have the separator of several in it, and the text of a cell does not say which it is.
+#[test]
+fn the_values_of_a_tag_stay_what_they_are() {
+    const TEXT: &str = "Nora; Tom";
+    const SPLIT: &str = "␟Nora␟; ␟Tom␟";
+    let artist = cell(0, Field::Artist);
+    let split_all = |grid: &mut Grid| {
+        grid.select_all();
+        let rules = Rules::default();
+        split_selected(grid, &Splitter::new(&rules))
+    };
+    let single: &[(Field, &[&str])] = &[(Field::Artist, &[TEXT])];
+    let mut grid = songs([single]);
+    assert_eq!(
+        split_all(&mut grid),
+        Outcome {
+            split: 1,
+            several: 0
+        }
+    );
+    assert_eq!(grid.split(artist).unwrap(), SPLIT);
+
+    let mut grid = songs([&[(Field::Artist, &[TEXT]), (Field::ArtistSplit, &[SPLIT])]]);
+    grid.resplit([(artist, TEXT.to_owned())]);
+    let expected = [
+        (Field::Artist, vec![TEXT.to_owned()]),
+        (Field::ArtistSplit, Vec::new()),
+    ];
+    assert_eq!(edits(&grid), Fields::from(expected), "only the split goes");
+
+    // ID3v2.3 can have several values, although this app does not write them.
+    for tag in [TagKind::Id3v23, TagKind::Vorbis] {
+        let several: &[(Field, &[&str])] = &[(Field::Artist, &["Nora", "Tom"])];
+        let mut grid = songs_with(tag, [several]);
+        assert_eq!(grid.value(artist), TEXT);
+        assert_eq!(
+            split_all(&mut grid),
+            Outcome {
+                split: 0,
+                several: 1
+            },
+            "{tag:?}"
+        );
+        assert_eq!(guessed(&grid, artist)[0].0, Origin::Values);
+        assert!(grid.edit(artist, "Nora; Kim"));
+        let several = if tag == TagKind::Vorbis { 2 } else { 1 };
+        assert_eq!(edits(&grid)[&Field::Artist].len(), several);
+    }
+}
+
 #[test]
 fn the_names_are_guessed_from_what_the_file_has() {
     let grid = songs([
@@ -204,9 +287,10 @@ fn a_sort_order_is_split_like_its_names() {
     let sort = |song| {
         let cell = cell(song, Field::ArtistSort);
         let rules = Rules::default();
-        let names = sorted_names(&grid, cell, &Splitter::new(&rules));
+        let sorted = sorted_names(&grid, cell, &Splitter::new(&rules));
+        assert_eq!(sorted.guessed, song == 0, "{song}");
         let guesses = guessed(&grid, cell);
-        (guesses.last().unwrap().1.clone(), names.join("; "))
+        (guesses.last().unwrap().1.clone(), sorted.names.join("; "))
     };
     let whole = "|Vale, Nora & Reed, Tom|";
     let both = "Nora Vale; Tom Reed";
@@ -225,8 +309,8 @@ fn a_sort_order_is_split_like_its_names() {
     assert_eq!(sort(3), (whole.into(), both.into()));
     assert_eq!(sort(4), (whole.into(), String::new()));
     let rules = Rules::default();
-    let names = sorted_names(&grid, cell(0, Field::Artist), &Splitter::new(&rules));
-    assert_eq!(names, [""; 0]);
+    let sorted = sorted_names(&grid, cell(0, Field::Artist), &Splitter::new(&rules));
+    assert_eq!(sorted.names, [""; 0]);
 }
 
 #[test]
