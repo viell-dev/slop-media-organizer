@@ -106,10 +106,15 @@ where
 	}
 
 	let mut remaining_pages = Cursor::new(&remaining_file_content[..]);
+	let mut written = 0;
 	while let Ok(page) = ogg_pager::Page::read(&mut remaining_pages) {
 		write_page(&mut file, page, pages_written + idx)?;
 		idx += 1;
+		written = remaining_pages.position() as usize;
 	}
+
+	// Keep what is not a page, such as an ID3v1 tag, or the rest of the stream after a broken page
+	file.write_all(&remaining_file_content[written..])?;
 
 	log::trace!("wrote {} pages", pages_written + idx);
 

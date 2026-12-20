@@ -5,6 +5,7 @@ mod read;
 
 use crate::ape::tag::ApeTag;
 use crate::id3::v1::tag::Id3v1Tag;
+use crate::id3::v2::tag::Id3v2Tag;
 
 use lofty_attr::LoftyFile;
 
@@ -18,6 +19,9 @@ pub struct WavPackFile {
 	/// An ID3v1 tag
 	#[lofty(tag_type = "Id3v1")]
 	pub(crate) id3v1_tag: Option<Id3v1Tag>,
+	/// An ID3v2 tag (Not officially supported)
+	#[lofty(tag_type = "Id3v2")]
+	pub(crate) id3v2_tag: Option<Id3v2Tag>,
 	/// An APEv1/v2 tag
 	#[lofty(tag_type = "Ape")]
 	pub(crate) ape_tag: Option<ApeTag>,

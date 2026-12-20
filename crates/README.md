@@ -36,8 +36,9 @@ Local changes to Lofty include the following.
   different header, items that are not counted, several items with the same key, or a place at the
   start of the file. Upstream replaces all the bytes that the footer claims. The read-only flag of
   the tag is read and kept, as is that of its items. A tag read without pictures names those it
-  has, and saving an empty tag to a file without one does not write the file. `ApeTag::save_to_format` saves to a file whose
-  format the caller knows, as the probe gives up on long padding before MPEG audio.
+  has, and saving an empty tag to a file without one does not write the file.
+  `ApeTag::save_to_format` saves to a file whose format the caller knows, as the probe gives up on
+  long padding before MPEG audio.
 - Saving RIFF INFO or AIFF text chunks refuses a file that has several lists, or several chunks of a
   kind that the reader takes only one of, or more comments in a chunk than it counts.
 - A file that ends in the footer of an APE tag has no ID3v1 tag, also if the text of the APE tag has
@@ -46,6 +47,9 @@ Local changes to Lofty include the following.
   first lacks. Upstream lets the second replace them.
 - Several ID3v1 tags in a row are found as one range, with the values of the last. The tags before
   them are read, and writing an ID3v1 tag leaves one.
+- A WavPack file can have an ID3v2 tag in front, like an APE or FLAC file.
+- Saving an Ogg file keeps what follows its last page, such as an ID3v1 tag. Upstream drops it, and
+  the rest of the stream after a damaged page.
 - An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.
