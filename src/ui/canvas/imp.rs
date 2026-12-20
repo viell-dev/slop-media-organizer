@@ -1,5 +1,6 @@
 mod accessibility;
 mod bulk;
+mod clipboard;
 mod column_dialog;
 mod column_menu;
 mod columns;
@@ -8,6 +9,7 @@ mod from_name;
 mod heading;
 mod input;
 mod scroll;
+mod split;
 mod style;
 
 use self::{
@@ -29,8 +31,11 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::folder::names::Options;
-use slop_media_organizer::grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source};
+use slop_media_organizer::{
+    folder::names::Options,
+    grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
+    tags::Split,
+};
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::column_settings::{MAX_WIDTH, MIN_WIDTH};
@@ -95,6 +100,9 @@ pub struct Canvas {
     pub(in crate::ui) edit_status: glib::WeakRef<gtk::Label>,
     /// How **Tags from File Name** starts.
     pub(in crate::ui) name_options: RefCell<Options>,
+    pub(in crate::ui) splitting: split::Splitting,
+    /// Where the pointer is.
+    pointer: Value<Option<(i32, i32)>>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
     /// Builds the menu for selected rows, whose commands belong to the canvas's owner.
@@ -399,7 +407,7 @@ impl Canvas {
              without selecting and Ctrl+Space to add or remove a row."
         } else {
             "Use arrow keys to move and Shift with arrows to extend the selection. Type or press \
-             F2 to edit."
+             F2 to edit, and Alt+Down to split an artist into names."
         };
         self.obj().update_property(&[Property::Description(&format!(
             "{} rows, {} columns. {help}",
@@ -548,31 +556,21 @@ impl Canvas {
         layout.set_attributes(None);
 
         snapshot.push_clip(&rect(GUTTER, height, area.body_width, area.body_height));
+        let buttons = [grid.cursor(), self.pointed_split()];
         for &(column, x, width) in &columns {
             for row in rows.clone() {
                 let position = Position { row, column };
-                let y = row_y(height, row, top);
-                if grid.is_selected(position) {
-                    snapshot.append_color(&palette.selection, &rect(x, y, width, height));
-                }
-                let cell = grid.cell(position);
-                if grid.is_pending(cell) {
-                    palette.draw_edit(
-                        snapshot,
-                        (x, y, width, height),
-                        grid.invalid_reason(cell).is_some(),
-                    );
-                }
-                label(
+                let bounds = (x, row_y(height, row, top), width, height);
+                let button = buttons.contains(&Some(position))
+                    && split::has_button(&grid, grid.cell(position), width);
+                self.draw_cell(
                     snapshot,
-                    &layout,
-                    &foreground,
-                    &grid.text(position),
-                    (x, y, width, height),
+                    (&layout, &palette),
+                    &grid,
+                    position,
+                    bounds,
+                    button,
                 );
-                if grid.remark(cell).is_some() {
-                    palette.draw_remark(snapshot, x + width, y);
-                }
             }
             snapshot.append_color(
                 &palette.line,
@@ -609,6 +607,44 @@ impl Canvas {
         self.draw_moved_column(snapshot, &palette, &area, &column_layout);
         if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
+        }
+    }
+
+    fn draw_cell(
+        &self,
+        snapshot: &gtk::Snapshot,
+        (layout, palette): (&pango::Layout, &Palette),
+        grid: &Grid,
+        position: Position,
+        bounds: (i32, i32, i32, i32),
+        button: bool,
+    ) {
+        let (x, y, width, height) = bounds;
+        if grid.is_selected(position) {
+            snapshot.append_color(&palette.selection, &rect(x, y, width, height));
+        }
+        let cell = grid.cell(position);
+        if grid.is_pending(cell) {
+            palette.draw_edit(snapshot, bounds, grid.invalid_reason(cell).is_some());
+        }
+        let room = if button {
+            self.draw_split_button(snapshot, palette, position, bounds)
+        } else {
+            width
+        };
+        let split = grid.split(cell);
+        let joiners = split.as_deref().and_then(Split::new).map(split::joiners);
+        layout.set_attributes(joiners.as_ref());
+        label(
+            snapshot,
+            layout,
+            &self.obj().color(),
+            &grid.text(position),
+            (x, y, room, height),
+        );
+        layout.set_attributes(None);
+        if grid.remark(cell).is_some() {
+            palette.draw_remark(snapshot, x + width, y);
         }
     }
 

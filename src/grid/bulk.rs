@@ -1,8 +1,9 @@
-use std::{collections::BTreeMap, ops::Range, rc::Rc};
+use std::{borrow::Cow, collections::BTreeMap, ops::Range, rc::Rc};
 
 use regex::{NoExpand, RegexBuilder};
 
 use super::{CellId, Command, FieldId, Grid, Position, RecordId};
+use crate::tags::Split;
 
 /// Letter case to apply to selected values.
 #[derive(Clone, Copy, Debug)]
@@ -191,6 +192,25 @@ impl Grid {
         self.record(command)
     }
 
+    /// Replace the texts of selected editable cells, also of those that are split, and return the
+    /// number changed. A text can be a [`Split`] as it is stored.
+    pub fn resplit_selected(
+        &mut self,
+        mut text: impl FnMut(&Self, CellId) -> Option<String>,
+    ) -> usize {
+        let mut texts = Vec::new();
+        for row in self.selected_rows().into_iter().flatten() {
+            for column in 0..self.columns() {
+                let position = Position { row, column };
+                let cell = self.cell(position);
+                if self.is_selected(position) && self.editable(cell) {
+                    texts.extend(text(self, cell).map(|text| (cell, text)));
+                }
+            }
+        }
+        self.resplit(texts)
+    }
+
     fn transform(
         &mut self,
         whole_grid: bool,
@@ -311,7 +331,16 @@ impl Grid {
         convert: impl Fn(&str) -> Option<String>,
     ) -> usize {
         self.transform(whole_grid, |grid, _, cell| {
-            convert(&grid.value(cell)).map(Rc::from)
+            let Some(split) = grid.split(cell) else {
+                return convert(&grid.value(cell)).map(Rc::from);
+            };
+            // Each name and what is between two changes on its own, so that they stay apart.
+            let parts: Vec<_> = Split::new(&split)?.parts().collect();
+            let converted: Vec<_> = parts.iter().map(|part| convert(part)).collect();
+            let changed = converted.iter().any(Option::is_some);
+            let parts = parts.iter().zip(&converted);
+            let parts = parts.map(|(part, new)| new.as_deref().unwrap_or(part));
+            changed.then(|| Split::stored(parts).into())
         })
     }
 
@@ -362,6 +391,21 @@ impl Grid {
     ///
     /// Returns a CSV serialization error if the range cannot be encoded.
     pub fn copy(&self) -> Result<String, csv::Error> {
+        self.tsv(Self::value)
+    }
+
+    /// The same with the [splits](Split) of the texts, for [`paste`](Self::paste), or `None` if
+    /// there are none.
+    ///
+    /// # Errors
+    ///
+    /// Returns a CSV serialization error if the range cannot be encoded.
+    pub fn copy_splits(&self) -> Result<Option<String>, csv::Error> {
+        let text = self.tsv(Self::carried)?;
+        Ok((text != self.copy()?).then_some(text))
+    }
+
+    fn tsv(&self, text: impl Fn(&Self, CellId) -> Cow<'_, str>) -> Result<String, csv::Error> {
         let Some(range) = self.active_range() else {
             return Ok(String::new());
         };
@@ -373,7 +417,8 @@ impl Grid {
         for row in first.row..=last.row {
             record.clear();
             for column in first.column..=last.column {
-                record.push_field(self.text(Position { row, column }).as_bytes());
+                let cell = self.cell(Position { row, column });
+                record.push_field(text(self, cell).as_bytes());
             }
             writer.write_byte_record(&record)?;
         }
@@ -410,7 +455,8 @@ impl Grid {
     }
 
     /// Paste TSV at the cursor. A single value fills all selected editable cells, and empty text
-    /// changes nothing. A part goes into the whole value that is pasted with it.
+    /// changes nothing. A part goes into the whole value that is pasted with it. A text can have its
+    /// split, as [`copy_splits`](Self::copy_splits) gives it.
     ///
     /// # Errors
     ///

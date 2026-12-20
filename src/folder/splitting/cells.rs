@@ -1,0 +1,187 @@
+//! Splitting the texts in a grid with file records.
+
+use std::borrow::Cow;
+
+use super::Splitter;
+use crate::{
+    folder::{Column, Records, cell_values},
+    grid::{CellId, Grid},
+    tags::{self, Field, Split},
+};
+
+/// What says where the names in a text are.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Origin {
+    /// The text is split like this.
+    Split,
+    /// The tag has several values. What belongs between them is not known.
+    Values,
+    /// Another program has stored the names by themselves.
+    Names,
+    /// The joiners in the text.
+    Joiners,
+}
+
+/// The names that a text may have.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Guess {
+    /// Where they are from.
+    pub origin: Origin,
+    /// The text around the names and the names in turn, as those of a [`Split`].
+    pub parts: Vec<String>,
+}
+
+impl Guess {
+    fn new(origin: Origin, stored: &str) -> Option<Self> {
+        let parts = Split::new(stored)?.parts().map(str::to_owned);
+        let parts = parts.collect();
+        Some(Self { origin, parts })
+    }
+}
+
+/// What splitting the selected cells has done.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Outcome {
+    /// Cells split in a single undo step.
+    pub split: usize,
+    /// Cells with several values, which need to be told what belongs between them.
+    pub several: usize,
+}
+
+/// A cell whose text can be split.
+struct Cell<'a> {
+    grid: &'a Grid,
+    records: &'a Records,
+    id: CellId,
+    field: Field,
+}
+
+impl<'a> Cell<'a> {
+    fn new(grid: &'a Grid, id: CellId) -> Option<Self> {
+        let records = grid.source::<Records>()?;
+        let Column::Tag(field) = records.columns().get(id.field) else {
+            return None;
+        };
+        field.split()?;
+        Some(Self {
+            grid,
+            records,
+            id,
+            field,
+        })
+    }
+
+    fn text(&self) -> Cow<'a, str> {
+        self.grid.value(self.id)
+    }
+
+    /// The values of the tag, if it has more than one.
+    fn several(&self) -> Option<Vec<String>> {
+        let data = self.records.metadata(self.id.record)?;
+        let custom = self.records.columns().custom();
+        let values = cell_values(data.tag, self.field, &self.text(), custom);
+        (self.grid.split(self.id).is_none() && values.len() > 1).then_some(values)
+    }
+
+    /// The split by the names that another program has stored. A single one in a longer text does
+    /// not say that there are no others.
+    fn by_names(&self) -> Option<String> {
+        let data = self.records.metadata(self.id.record)?;
+        let names = data.fields.get(&self.field.names()?)?;
+        let split = tags::locate(&self.text(), names)?;
+        let several = Split::new(&split)?.names().nth(1).is_some();
+        several.then_some(split)
+    }
+
+    /// The split at joiners.
+    fn by_joiners(&self, splitter: &Splitter<'_>) -> Option<String> {
+        if self.field.sort_order_of().is_none() {
+            return splitter.split(&self.text());
+        }
+        let names = self.beside()?.known(splitter)?;
+        splitter.split_sort_order(&self.text(), Split::new(&names)?)
+    }
+
+    /// The cell with the names that this one has the sort order of.
+    fn beside(&self) -> Option<Self> {
+        let field = self.field.sort_order_of()?;
+        let field = self.records.columns().field(Column::Tag(field))?;
+        Self::new(self.grid, CellId { field, ..self.id })
+    }
+
+    /// The split that the cell has, or the best guess.
+    fn known(&self, splitter: &Splitter<'_>) -> Option<String> {
+        let split = self.grid.split(self.id).map(Cow::into_owned);
+        split.or_else(|| self.guess(splitter))
+    }
+
+    /// The best guess for a text that is not split.
+    fn guess(&self, splitter: &Splitter<'_>) -> Option<String> {
+        if self.several().is_some() {
+            return None;
+        }
+        self.by_names().or_else(|| self.by_joiners(splitter))
+    }
+}
+
+/// What the names in a valid cell may be, the best guess first. Without any joiner, the last one
+/// is that the text is a single name. There are no guesses for a cell that cannot be split.
+#[must_use]
+pub fn guesses(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec<Guess> {
+    let Some(cell) = Cell::new(grid, cell) else {
+        return Vec::new();
+    };
+    let split = grid.split(cell.id);
+    let split = split.and_then(|split| Guess::new(Origin::Split, &split));
+    let values = cell.several().map(|values| {
+        let parts = values.into_iter().flat_map(|value| [String::new(), value]);
+        Guess {
+            origin: Origin::Values,
+            parts: parts.chain([String::new()]).collect(),
+        }
+    });
+    let names = cell.by_names();
+    let names = names.and_then(|names| Guess::new(Origin::Names, &names));
+    let joiners = cell.by_joiners(splitter);
+    let joiners = joiners.and_then(|split| Guess::new(Origin::Joiners, &split));
+    let joiners = joiners.unwrap_or_else(|| Guess {
+        origin: Origin::Joiners,
+        parts: vec![String::new(), cell.text().into_owned(), String::new()],
+    });
+    let guesses = [split, values, names].into_iter().flatten();
+    guesses.chain([joiners]).collect()
+}
+
+/// The names that the parts of a valid cell with a sort order are for. Other cells have none.
+#[must_use]
+pub fn sorted_names(grid: &Grid, cell: CellId, splitter: &Splitter<'_>) -> Vec<String> {
+    let cell = Cell::new(grid, cell).and_then(|cell| cell.beside());
+    let Some(cell) = cell else {
+        return Vec::new();
+    };
+    if let Some(values) = cell.several() {
+        return values;
+    }
+    let split = cell.known(splitter);
+    let names = split.as_deref().and_then(Split::new);
+    names.map_or_else(
+        || vec![cell.text().into_owned()],
+        |names| names.names().map(str::to_owned).collect(),
+    )
+}
+
+/// Split the selected cells by the best guess for each. Those that are split already stay so.
+pub fn split_selected(grid: &mut Grid, splitter: &Splitter<'_>) -> Outcome {
+    let mut several = 0;
+    let split = grid.resplit_selected(|grid, cell| {
+        let cell = Cell::new(grid, cell).filter(|cell| grid.split(cell.id).is_none())?;
+        several += usize::from(cell.several().is_some());
+        let split = cell.guess(splitter)?;
+        let replaced = splitter.rules.replace.then(|| Split::new(&split));
+        Some(match replaced.flatten() {
+            Some(split) => splitter.replace(split),
+            None => split,
+        })
+    });
+    Outcome { split, several }
+}

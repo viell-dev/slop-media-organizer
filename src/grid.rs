@@ -16,7 +16,7 @@ mod selection;
 
 use std::{any::Any, borrow::Cow, collections::HashSet, rc::Rc};
 
-use crate::natural::Natural;
+use crate::{natural::Natural, tags::Split};
 
 pub use self::bulk::LetterCase;
 pub use self::selection::{Move, Range, Select};
@@ -69,12 +69,18 @@ pub trait Source: Any {
     fn title(&self, field: FieldId) -> Cow<'_, str>;
 
     /// Return the original text of a valid record field. A grid does not ask for that of a field
-    /// which shows a [`part`](Self::part) of another one.
+    /// which shows a [`part`](Self::part) of another one. A text that is split has its [`Split`]
+    /// instead, as that is stored, if the field [has splits](Self::has_splits).
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str>;
 
     /// What a valid field shows a part of, if it does not show all of its own text.
     fn part(&self, _field: FieldId) -> Option<Part> {
         None
+    }
+
+    /// Whether the texts of a valid field can be [split](Split), which no part of another one can.
+    fn has_splits(&self, _field: FieldId) -> bool {
+        false
     }
 
     /// Return whether the field is a tag, which clearing the visible tags of a row empties.
@@ -211,8 +217,17 @@ pub struct Grid {
     redo: Vec<Command>,
     /// Cells whose edits became source values, to drop from the history before its next use.
     settled: HashSet<CellId>,
-    /// Why a command left a cell as it was, until [`refusals`](Self::refusals) returns it.
-    refused: Option<&'static str>,
+    /// Why a command left cells as they were, until [`refusals`](Self::refusals) returns it.
+    refused: Refused,
+}
+
+/// What a command left as it was.
+#[derive(Clone, Copy, Debug, Default)]
+struct Refused {
+    /// Why a part of a value could not be changed.
+    part: Option<&'static str>,
+    /// How many cells are split.
+    splits: usize,
 }
 
 type Command = Vec<(CellId, Option<Rc<str>>)>;
@@ -243,7 +258,7 @@ impl Grid {
             undo: Vec::new(),
             redo: Vec::new(),
             settled: HashSet::new(),
-            refused: None,
+            refused: Refused::default(),
         };
         grid.selection = Selection::new(grid.size());
         grid
@@ -724,10 +739,39 @@ impl Grid {
     /// Return the current text of a valid cell, including any pending edit.
     #[must_use]
     pub fn value(&self, cell: CellId) -> Cow<'_, str> {
-        match self.whole(cell) {
-            Some((part, whole)) => part.text(self.stored(whole)),
-            None => self.stored(cell),
+        if let Some((part, whole)) = self.whole(cell) {
+            return part.text(self.stored(whole));
         }
+        let split = self.split(cell);
+        let text = split.and_then(|split| Some(Split::new(&split)?.text()));
+        text.map_or_else(|| self.stored(cell), Cow::Owned)
+    }
+
+    /// Whether the texts of a valid field can be divided into names.
+    #[must_use]
+    pub fn has_splits(&self, field: FieldId) -> bool {
+        self.source.has_splits(field)
+    }
+
+    /// Whether this can be done to the text of a valid cell.
+    #[must_use]
+    pub fn can_split(&self, cell: CellId) -> bool {
+        self.has_splits(cell.field) && self.editable(cell)
+    }
+
+    /// The split of the current text of a valid cell, as it is stored, if it has one.
+    #[must_use]
+    pub fn split(&self, cell: CellId) -> Option<Cow<'_, str>> {
+        let stored = self
+            .source
+            .has_splits(cell.field)
+            .then(|| self.stored(cell));
+        stored.filter(|stored| Split::new(stored).is_some())
+    }
+
+    /// The current text of a valid cell as another one takes it, with its split.
+    fn carried(&self, cell: CellId) -> Cow<'_, str> {
+        self.split(cell).unwrap_or_else(|| self.value(cell))
     }
 
     /// What a valid cell shows once this text is entered in it, or `None` if it does not take that.
@@ -735,7 +779,8 @@ impl Grid {
     #[must_use]
     pub fn entered(&self, cell: CellId, text: &str) -> Option<String> {
         let Some((part, whole)) = self.whole(cell) else {
-            return Some(text.to_owned());
+            let takes = text.is_empty() || self.split(cell).is_none();
+            return takes.then(|| text.to_owned());
         };
         let value = (part.write)(&self.stored(whole), text).ok()?;
         Some(part.text(value.into()).into_owned())
@@ -757,15 +802,21 @@ impl Grid {
         }
     }
 
-    /// Run a command and also return why it left out a cell that accepts edits, as a sentence.
-    /// With several such cells, it is the reason of the last one.
+    /// Run a command and also return why it left out cells that accept edits, as a sentence. With
+    /// several parts of values among them, it is the reason of the last one.
     pub fn refusals<R>(
         &mut self,
         command: impl FnOnce(&mut Self) -> R,
-    ) -> (R, Option<&'static str>) {
-        self.refused = None;
+    ) -> (R, Option<Cow<'static, str>>) {
+        self.refused = Refused::default();
         let result = command(self);
-        (result, self.refused.take())
+        let Refused { part, splits } = std::mem::take(&mut self.refused);
+        let reason = match splits {
+            0 => part.map(Cow::Borrowed),
+            1 => Some("A split cell was skipped".into()),
+            _ => Some(format!("{splits} split cells were skipped").into()),
+        };
+        (result, reason)
     }
 
     /// Replace the text of a valid cell, returning whether the cell accepted the edit.
@@ -777,6 +828,18 @@ impl Grid {
         let accepted = self.change(&mut command, cell, Rc::from(value));
         self.record(command);
         accepted
+    }
+
+    /// Replace the texts of valid cells, also of those that are split, and return the number
+    /// changed. A text can be a [`Split`] as it is stored.
+    pub fn resplit(&mut self, texts: impl IntoIterator<Item = (CellId, String)>) -> usize {
+        let mut command = Command::new();
+        for (cell, text) in texts {
+            if self.editable(cell) {
+                self.put(&mut command, cell, text.into());
+            }
+        }
+        self.record(command)
     }
 
     /// Copy the top row of the active range down, field by field, skipping read-only cells.
@@ -804,7 +867,7 @@ impl Grid {
             if !self.editable(source) {
                 continue;
             }
-            let value: Rc<str> = self.value(source).into();
+            let value: Rc<str> = self.carried(source).into();
             for row in first.row + 1..=last.row {
                 self.change(
                     &mut command,
@@ -1112,25 +1175,41 @@ impl Grid {
     /// Edit a cell as a step of a command, if it accepts that and the text is another one. A
     /// changed part edits its whole, which a command can do more than once. Returns `false` if
     /// the part cannot have the text.
+    ///
+    /// A split cell only takes another split or no text, so that no command loses what the user has
+    /// said about its text.
     fn change(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) -> bool {
+        let value = match Split::new(&value) {
+            Some(split) if !self.source.has_splits(cell.field) => split.text().into(),
+            _ => value,
+        };
         if !self.editable(cell) || *value == *self.value(cell) {
             return true;
+        }
+        if self.split(cell).is_some() && !value.is_empty() && Split::new(&value).is_none() {
+            self.refused.splits += 1;
+            return false;
         }
         let (cell, value) = match self.whole(cell) {
             Some((part, whole)) => match (part.write)(&self.stored(whole), &value) {
                 Ok(value) => (whole, value.into()),
                 Err(reason) => {
-                    self.refused = Some(reason);
+                    self.refused.part = Some(reason);
                     return false;
                 }
             },
             None => (cell, value),
         };
+        self.put(command, cell, value);
+        true
+    }
+
+    /// Edit the whole value of a cell as a step of a command, if it is another one.
+    fn put(&mut self, command: &mut Command, cell: CellId, value: Rc<str>) {
         if *value != *self.stored(cell) {
             command.push((cell, self.edits.get(cell).cloned()));
             self.write(cell, value);
         }
-        true
     }
 
     fn write(&mut self, cell: CellId, value: Rc<str>) {

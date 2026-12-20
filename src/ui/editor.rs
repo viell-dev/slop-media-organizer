@@ -81,7 +81,8 @@ pub(super) type Inodes = Vec<Vec<u64>>;
 
 /// Open the editor on `files`, in display order, in a modal window over `parent`. `columns` keeps
 /// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
-/// say how it works.
+/// say how it works, and `never_split` adds a name to those that are never split, or says why it
+/// cannot.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
@@ -91,6 +92,7 @@ pub(super) fn open_dialog(
     columns: PathBuf,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
+    never_split: impl Fn(&str) -> Result<(), String> + 'static,
     closed: impl FnOnce(Inodes) + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
@@ -110,6 +112,7 @@ pub(super) fn open_dialog(
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
     let editor = Editor::new(window.upcast_ref(), &view, custom_tags, settings);
+    view.canvas.connect_never_split(never_split);
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas.configure_column_settings(columns);
     let header = gtk::HeaderBar::new();
@@ -133,6 +136,7 @@ impl Editor {
             grid.reshape_source(|records: &mut Records| records.set_custom(custom))
         });
         canvas.set_name_options(settings.names.clone());
+        canvas.set_split_rules(settings.splitting.clone());
         let editor = Rc::new(Self {
             window: window.downgrade(),
             canvas,

@@ -171,3 +171,108 @@ fn names_that_stay_whole_are_added_and_removed() {
     names.remove("Reed & Vale");
     assert_eq!(names, WholeNames::default());
 }
+
+/// A draft from parts with bars between them, starting with the text before the first name.
+fn draft(parts: &str) -> Draft {
+    let parts: Vec<_> = parts.split('|').map(str::to_owned).collect();
+    Draft::new(&parts)
+}
+
+/// The texts before the names and the names, with a bar between the parts.
+fn rows(draft: &Draft) -> String {
+    let rows = draft.rows().iter();
+    let rows: Vec<_> = rows.flat_map(|row| [row.before(), row.name()]).collect();
+    rows.join("|")
+}
+
+#[test]
+fn a_draft_becomes_a_split() {
+    for (parts, rows_, stored) in [
+        ("|A| & |B|", "|A| & |B", "␟A␟ & ␟B␟"),
+        ("|A| (feat. |B|)", "|A| (feat. |B|)|", "␟A␟ (feat. ␟B␟)"),
+        ("“|A|”", "“|A|”|", "“␟A␟”"),
+        // A single name is no split, unless there is text around it.
+        ("|A & B|", "|A & B", "A & B"),
+    ] {
+        let draft = draft(parts);
+        assert_eq!(rows(&draft), rows_, "{parts}");
+        assert_eq!(draft.finished().as_deref(), Some(stored), "{parts}");
+        assert_eq!(draft.text(), parts.replace('|', ""), "{parts}");
+    }
+}
+
+#[test]
+fn a_draft_says_what_is_missing() {
+    for (parts, missing) in [
+        ("||", Missing::Name(0)),
+        // The values of a tag do not say what is between them.
+        ("|A||B||C|", Missing::Joiner(1)),
+        ("|A| & |B||C|", Missing::Joiner(2)),
+        ("|A| & || & |C|", Missing::Name(1)),
+        ("|A| ␟ |B|", Missing::Mark(1)),
+        ("|A␟|", Missing::Mark(0)),
+    ] {
+        let draft = draft(parts);
+        assert_eq!(draft.missing(), Some(missing), "{parts}");
+        assert_eq!(draft.finished(), None, "{parts}");
+    }
+    let mut draft = draft("|A||B|");
+    draft.set_before(1, " & ");
+    assert_eq!(draft.finished().as_deref(), Some("␟A␟ & ␟B␟"));
+}
+
+#[test]
+fn the_rows_of_a_draft_change() {
+    let start = draft("(|A| & |B| feat. |C|)");
+    let change = |change: &dyn Fn(&mut Draft)| {
+        let mut draft = start.clone();
+        change(&mut draft);
+        rows(&draft)
+    };
+    assert_eq!(change(&|_| ()), "(|A| & |B| feat. |C|)|");
+    // The texts before the names stay where they are.
+    assert_eq!(change(&|draft| draft.swap(0, 2)), "(|C| & |B| feat. |A|)|");
+    assert_eq!(change(&|draft| draft.swap(1, 0)), "(|B| & |A| feat. |C|)|");
+    assert_eq!(change(&|draft| draft.remove(0)), "(|B| feat. |C|)|");
+    assert_eq!(change(&|draft| draft.remove(1)), "(|A| feat. |C|)|");
+    assert_eq!(change(&|draft| draft.remove(3)), "(|A| & |B| feat. |C");
+    assert_eq!(change(&|draft| draft.join(1)), "(|A & B| feat. |C|)|");
+    assert_eq!(change(&|draft| draft.join(0)), change(&|_| ()));
+    let added = "(|A| & |B| feat. |C|||)|";
+    for after in [2, 3] {
+        let mut draft = start.clone();
+        assert_eq!(draft.add(after), 3);
+        assert_eq!(rows(&draft), added, "before the text at the end");
+    }
+    assert!(start.can_swap(0, 1));
+    for (one, other) in [(0, 0), (2, 3), (2, 4)] {
+        assert!(!start.can_swap(one, other), "{one} {other}");
+    }
+    let mut single = draft("|A|");
+    single.remove(0);
+    assert_eq!(rows(&single), "|A");
+}
+
+#[test]
+fn a_draft_remembers_the_joiners_it_replaces() {
+    let rules = Rules::default();
+    let splitter = Splitter::new(&rules);
+    let mut draft = draft(" ft. |A| ft. |B|+|C| ft. ");
+    draft.replace_joiners(Some(&splitter));
+    let replaced = " ft. |A| feat. |B| and |C| ft. |";
+    assert_eq!(rows(&draft), replaced, "only between names");
+    draft.replace_joiners(Some(&splitter));
+    assert_eq!(rows(&draft), replaced);
+    draft.swap(0, 1);
+    draft.set_before(1, " featuring ");
+    draft.replace_joiners(None);
+    assert_eq!(
+        rows(&draft),
+        " ft. |B| featuring |A|+|C| ft. |",
+        "what the user has typed stays"
+    );
+    // A name has the text of the tag.
+    draft.replace_joiners(Some(&splitter));
+    draft.join(2);
+    assert_eq!(rows(&draft), " ft. |B| feat. |A+C| ft. |");
+}

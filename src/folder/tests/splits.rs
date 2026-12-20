@@ -1,0 +1,274 @@
+//! Cells with the artist of a file, which can be split into names.
+
+use std::borrow::Cow;
+
+use super::{
+    super::splitting::{
+        self, Guess, Origin, Outcome, Rules, Splitter, guesses, sorted_names, split_selected,
+    },
+    *,
+};
+use crate::tags::Split;
+
+const SPLIT: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
+
+/// A grid with one FLAC file for each list of tags.
+fn songs<const N: usize>(songs: [&[(Field, &[&str])]; N]) -> Grid {
+    songs_with(TagKind::Vorbis, songs)
+}
+
+fn songs_with<const N: usize>(tag: TagKind, songs: [&[(Field, &[&str])]; N]) -> Grid {
+    let names = (0..N).map(|song| PathBuf::from(format!("{song}.flac")));
+    let mut records = Records::new(PathBuf::new(), names.collect(), Custom::default());
+    for (song, tags) in (0..).zip(songs) {
+        let tags = tags.iter().map(|(field, values)| {
+            let values = values.iter().map(|&value| value.to_owned());
+            (*field, values.collect())
+        });
+        records.set(RecordId(song), Ok(tagged(tag, tags.collect())));
+    }
+    Grid::new(Box::new(records))
+}
+
+fn cell(song: u32, tag: Field) -> CellId {
+    CellId {
+        record: RecordId(song),
+        field: field(Column::Tag(tag)),
+    }
+}
+
+/// What the unsaved edits of the first song write.
+fn edits(grid: &Grid) -> Fields {
+    let records = grid.source::<Records>().unwrap();
+    let mut edits = records.edits(grid.changes());
+    edits.remove(&RecordId(0)).unwrap_or_default()
+}
+
+/// The guesses for a cell, with bars around the names.
+fn guessed(grid: &Grid, cell: CellId) -> Vec<(Origin, String)> {
+    let rules = Rules::default();
+    let guesses = guesses(grid, cell, &Splitter::new(&rules));
+    let guesses = guesses.into_iter();
+    guesses
+        .map(|Guess { origin, parts }| (origin, parts.join("|")))
+        .collect()
+}
+
+#[test]
+fn a_cell_has_the_split_only_if_it_fits() {
+    let grid = songs([
+        &[
+            (Field::Artist, &["Nora Vale feat. Tom Reed"]),
+            (Field::ArtistSplit, &[SPLIT]),
+        ],
+        // Another program has changed the artist.
+        &[
+            (Field::Artist, &["Nora Vale"]),
+            (Field::ArtistSplit, &[SPLIT]),
+        ],
+        &[(Field::Title, &[SPLIT])],
+    ]);
+    let split = |song, tag| grid.split(cell(song, tag)).map(Cow::into_owned);
+    assert_eq!(split(0, Field::Artist).as_deref(), Some(SPLIT));
+    assert_eq!(
+        grid.value(cell(0, Field::Artist)),
+        "Nora Vale feat. Tom Reed"
+    );
+    assert_eq!(split(1, Field::Artist), None);
+    assert_eq!(grid.value(cell(1, Field::Artist)), "Nora Vale");
+    assert_eq!(split(2, Field::Title), None);
+    assert_eq!(grid.value(cell(2, Field::Title)), SPLIT);
+}
+
+#[test]
+fn an_edit_changes_the_split_with_the_text() {
+    let mut grid = songs([&[(Field::Artist, &["A & B"])]]);
+    let artist = cell(0, Field::Artist);
+    assert!(grid.resplit([(artist, SPLIT.to_owned())]) > 0);
+    let text = vec!["Nora Vale feat. Tom Reed".to_owned()];
+    let expected = Fields::from([
+        (Field::Artist, text.clone()),
+        (Field::ArtistSplit, vec![SPLIT.to_owned()]),
+    ]);
+    assert_eq!(edits(&grid), expected);
+    grid.undo();
+    assert_eq!(edits(&grid), Fields::new());
+
+    let mut grid = songs([&[
+        (Field::Artist, &["Nora Vale feat. Tom Reed"]),
+        (Field::ArtistSplit, &[SPLIT]),
+    ]]);
+    // Only the split goes away, and the text stays.
+    assert!(grid.resplit([(artist, text[0].clone())]) > 0);
+    let expected = Fields::from([(Field::Artist, text), (Field::ArtistSplit, Vec::new())]);
+    assert_eq!(edits(&grid), expected);
+    grid.undo();
+    assert!(grid.edit(artist, ""));
+    let expected = [Field::Artist, Field::ArtistSplit].map(|field| (field, Vec::new()));
+    assert_eq!(edits(&grid), Fields::from(expected));
+}
+
+#[test]
+fn a_split_that_the_file_cannot_have_is_remarked() {
+    // RIFF INFO has an artist, but no custom tags.
+    let song: &[(Field, &[&str])] = &[(Field::Artist, &["A & B"])];
+    let artist = cell(0, Field::Artist);
+    let mut grid = songs_with(TagKind::Riff, [song]);
+    grid.resplit([(artist, SPLIT.to_owned())]);
+    let reason = grid.invalid_reason(artist);
+    assert_eq!(reason, Some("The file has no place for the split"));
+
+    let mut records = Records::new(PathBuf::new(), paths(&["a.wav"]), Custom::default())
+        .with_library(vec![Some(Kept::default())]);
+    let fields = Fields::from([(Field::Artist, vec!["A & B".to_owned()])]);
+    records.set(RecordId(0), Ok(tagged(TagKind::Riff, fields)));
+    let mut grid = Grid::new(Box::new(records));
+    assert_eq!(grid.remark(artist), None);
+    grid.resplit([(artist, SPLIT.to_owned())]);
+    assert_eq!(grid.invalid_reason(artist), None);
+    let remark = grid.remark(artist).unwrap();
+    assert!(
+        remark.starts_with("The split is only in the library: "),
+        "{remark}"
+    );
+}
+
+#[test]
+fn the_names_are_guessed_from_what_the_file_has() {
+    let grid = songs([
+        &[
+            (Field::Artist, &["Paper & Glass feat. Tom Reed"]),
+            (Field::ArtistNames, &["Paper & Glass", "Tom Reed"]),
+        ],
+        &[
+            (Field::Artist, &["Nora Vale feat. Tom Reed"]),
+            // It leaves out the guest.
+            (Field::ArtistNames, &["Nora Vale"]),
+        ],
+        &[(Field::Artist, &["Nora Vale", "Tom & Kim"])],
+        &[(Field::Artist, &["Nora Vale"])],
+        &[
+            (Field::Artist, &["Nora Vale feat. Tom Reed"]),
+            (Field::ArtistSplit, &["␟Nora Vale feat. Tom␟ ␟Reed␟"]),
+        ],
+        &[],
+    ]);
+    let artist = |song| guessed(&grid, cell(song, Field::Artist));
+    let joiners = |text: &str| (Origin::Joiners, text.to_owned());
+    assert_eq!(
+        artist(0),
+        [
+            (Origin::Names, "|Paper & Glass| feat. |Tom Reed|".to_owned()),
+            joiners("|Paper| & |Glass| feat. |Tom Reed|"),
+        ]
+    );
+    assert_eq!(artist(1), [joiners("|Nora Vale| feat. |Tom Reed|")]);
+    assert_eq!(
+        artist(2),
+        [
+            (Origin::Values, "|Nora Vale||Tom & Kim|".to_owned()),
+            joiners("|Nora Vale|; |Tom| & |Kim|"),
+        ]
+    );
+    assert_eq!(artist(3), [joiners("|Nora Vale|")]);
+    assert_eq!(
+        artist(4),
+        [
+            (Origin::Split, "|Nora Vale feat. Tom| |Reed|".to_owned()),
+            joiners("|Nora Vale| feat. |Tom Reed|"),
+        ]
+    );
+    assert_eq!(artist(5), [joiners("||")]);
+    assert_eq!(guessed(&grid, cell(0, Field::Title)), []);
+}
+
+#[test]
+fn a_sort_order_is_split_like_its_names() {
+    let artist = (Field::Artist, &["Nora Vale & Tom Reed"][..]);
+    let sort = (Field::ArtistSort, &["Vale, Nora & Reed, Tom"][..]);
+    let grid = songs([
+        &[artist, sort],
+        &[
+            (Field::Artist, &["Nora Vale & Tom Reed"]),
+            (Field::ArtistSplit, &["␟Nora Vale & Tom Reed␟"]),
+            sort,
+        ],
+        &[
+            (Field::Artist, &["Nick Cave & the Bad Seeds"]),
+            (Field::ArtistSort, &["Cave, Nick & the Bad Seeds"]),
+        ],
+        &[(Field::Artist, &["Nora Vale", "Tom Reed"]), sort],
+        &[sort],
+    ]);
+    let sort = |song| {
+        let cell = cell(song, Field::ArtistSort);
+        let rules = Rules::default();
+        let names = sorted_names(&grid, cell, &Splitter::new(&rules));
+        let guesses = guessed(&grid, cell);
+        (guesses.last().unwrap().1.clone(), names.join("; "))
+    };
+    let whole = "|Vale, Nora & Reed, Tom|";
+    let both = "Nora Vale; Tom Reed";
+    assert_eq!(
+        sort(0),
+        ("|Vale, Nora| & |Reed, Tom|".into(), both.into()),
+        "by the guess for the artist"
+    );
+    assert_eq!(sort(1), (whole.into(), "Nora Vale & Tom Reed".into()));
+    let single = "|Cave, Nick & the Bad Seeds|";
+    assert_eq!(
+        sort(2),
+        (single.into(), "Nick Cave & the Bad Seeds".into()),
+        "the artist is a well-known one"
+    );
+    assert_eq!(sort(3), (whole.into(), both.into()));
+    assert_eq!(sort(4), (whole.into(), String::new()));
+    let rules = Rules::default();
+    let names = sorted_names(&grid, cell(0, Field::Artist), &Splitter::new(&rules));
+    assert_eq!(names, [""; 0]);
+}
+
+#[test]
+fn many_cells_are_split_at_once() {
+    let mut grid = songs([
+        &[
+            (Field::Title, &["One & Two"]),
+            (Field::Artist, &["Nora Vale ft. Tom Reed"]),
+            (Field::ArtistSort, &["Vale, Nora ft. Reed, Tom"]),
+        ],
+        &[(Field::Artist, &["Earth, Wind & Fire"])],
+        &[(Field::Artist, &["Nora Vale", "Tom Reed"])],
+        &[
+            (Field::Artist, &["A & B & C"]),
+            (Field::ArtistSplit, &["␟A␟ & ␟B & C␟"]),
+        ],
+    ]);
+    grid.select_all();
+    let mut rules = Rules::default();
+    let outcome = split_selected(&mut grid, &Splitter::new(&rules));
+    let expected = Outcome {
+        split: 2,
+        several: 1,
+    };
+    assert_eq!(outcome, expected);
+    let artists = |grid: &Grid| {
+        let cells = [Field::Artist, Field::ArtistSort].map(|tag| cell(0, tag));
+        cells.map(|cell| grid.split(cell).map(Cow::into_owned))
+    };
+    let expected = ["␟Nora Vale␟ ft. ␟Tom Reed␟", "␟Vale, Nora␟ ft. ␟Reed, Tom␟"];
+    assert_eq!(artists(&grid), expected.map(|text| Some(text.to_owned())));
+    let kept = grid.split(cell(3, Field::Artist)).unwrap().into_owned();
+    assert_eq!(kept, "␟A␟ & ␟B & C␟");
+    let names = splitting::between(Split::new(&kept).unwrap());
+    assert_eq!(names.collect::<Vec<_>>(), [" & "]);
+    assert_eq!(grid.undo(), 2, "in a single step");
+    assert_eq!(artists(&grid), [None, None]);
+
+    rules.replace = true;
+    split_selected(&mut grid, &Splitter::new(&rules));
+    let expected = [
+        "␟Nora Vale␟ feat. ␟Tom Reed␟",
+        "␟Vale, Nora␟ feat. ␟Reed, Tom␟",
+    ];
+    assert_eq!(artists(&grid), expected.map(|text| Some(text.to_owned())));
+}

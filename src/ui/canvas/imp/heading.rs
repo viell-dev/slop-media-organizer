@@ -234,8 +234,12 @@ impl Canvas {
             .max()
             .unwrap_or_default();
         let field = grid.field(column);
+        // The longest text is mostly that of a cell with a button, if any has one.
+        let button = estimates.first().map_or(0, |&(_, row)| {
+            super::split::button_width(&grid, grid.cell(Position { row, column }))
+        });
         drop(grid);
         let width = pixel(pango::units_to_double(width).ceil());
-        self.set_column_width(field, width.saturating_add(2 * PADDING));
+        self.set_column_width(field, width.saturating_add(2 * PADDING + button));
     }
 }

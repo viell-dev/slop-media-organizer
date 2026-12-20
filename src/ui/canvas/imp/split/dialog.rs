@@ -1,0 +1,844 @@
+//! The dialog that divides the text of a cell into names.
+
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    rc::{Rc, Weak},
+};
+
+use gtk::{
+    AccessibleAnnouncementPriority, AccessibleInvalidState,
+    accessible::{Property, Relation, State},
+    glib, pango,
+    prelude::*,
+    subclass::prelude::*,
+};
+use slop_media_organizer::{
+    folder::{
+        Column, Records,
+        splitting::{self, Draft, Guess, Missing, Origin, Row, Splitter},
+    },
+    grid::{CellId, Grid},
+    tags::{Field, Split},
+};
+
+use super::{
+    super::{Canvas, Widget, bulk::changed},
+    joiners,
+};
+use crate::ui::{close_on_escape, editor::count, spaces};
+
+/// The most that the list of names takes before it scrolls.
+const LIST_HEIGHT: i32 = 320;
+
+/// The space around and between the parts of the dialog.
+const SPACE: i32 = 12;
+
+/// What a button does.
+type Click = fn(&Dialog);
+
+/// An entry of a row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Part {
+    Before,
+    Name,
+}
+
+struct Dialog {
+    canvas: glib::WeakRef<Widget>,
+    /// The grid that was there when the dialog was opened.
+    generation: u64,
+    cell: CellId,
+    /// What the column of the cell is called.
+    title: String,
+    /// The text of the cell.
+    text: String,
+    /// The names that a sort order is for, or nothing for another cell.
+    sorted: RefCell<Vec<String>>,
+    guesses: RefCell<Vec<Guess>>,
+    draft: RefCell<Draft>,
+    /// Whether the widgets are being filled, which is no change of the user.
+    filling: Cell<bool>,
+    window: gtk::Window,
+    widgets: Widgets,
+    this: OnceCell<Weak<Self>>,
+}
+
+struct Widgets {
+    list: gtk::ListBox,
+    /// The entries with the text before the names, and the title above them.
+    before: gtk::SizeGroup,
+    /// The same for the names that a sort order is for.
+    sorted: gtk::SizeGroup,
+    message: gtk::Label,
+    /// Says that a sort order does not have as many names as it is for.
+    uneven: gtk::Label,
+    add: gtk::Button,
+    remove: gtk::Button,
+    up: gtk::Button,
+    down: gtk::Button,
+    join: gtk::Button,
+    never: gtk::Button,
+    replace: gtk::CheckButton,
+    origin: gtk::DropDown,
+    afterwards: gtk::Label,
+    unsplit: gtk::Button,
+    cancel: gtk::Button,
+    split: gtk::Button,
+}
+
+/// Open the dialog for a valid cell that can be split.
+pub(super) fn open(canvas: &Canvas, cell: CellId) {
+    let obj = canvas.obj();
+    let Some(parent) = obj.root().and_downcast::<gtk::Window>() else {
+        return;
+    };
+    let grid = canvas.grid().borrow();
+    let title = grid.title(cell.field).into_owned();
+    let window = gtk::Window::builder()
+        .title(format!("Split {title} of “{}”", song(&grid, cell)))
+        .modal(true)
+        .transient_for(&parent)
+        .destroy_with_parent(true)
+        .default_width(620)
+        .build();
+    let dialog = Rc::new(Dialog {
+        canvas: obj.downgrade(),
+        generation: canvas.grid_generation.get(),
+        cell,
+        title,
+        text: grid.value(cell).into_owned(),
+        sorted: RefCell::default(),
+        guesses: RefCell::default(),
+        draft: RefCell::new(Draft::new(&[])),
+        filling: Cell::new(false),
+        window,
+        widgets: Widgets::new(),
+        this: OnceCell::new(),
+    });
+    drop(grid);
+    dialog.this.set(Rc::downgrade(&dialog)).ok();
+    let window = &dialog.window;
+    window.set_child(Some(&dialog.layout()));
+    window.set_default_widget(Some(&dialog.widgets.split));
+    close_on_escape(window);
+    dialog.connect();
+    dialog.start(canvas);
+    window.present();
+    // The handlers of the widgets do not keep the dialog, which they are a part of.
+    let kept = RefCell::new(Some(Rc::clone(&dialog)));
+    window.connect_destroy(move |_| drop(kept.take()));
+}
+
+/// What the song of a cell is called.
+fn song(grid: &Grid, cell: CellId) -> String {
+    let records = grid.source::<Records>();
+    let names = [Column::Tag(Field::Title), Column::FileName].into_iter();
+    let fields = names.filter_map(|column| records?.columns().field(column));
+    let mut texts = fields.map(|field| grid.value(CellId { field, ..cell }));
+    let name = texts.find(|text| !text.is_empty());
+    name.unwrap_or_default().into_owned()
+}
+
+impl Widgets {
+    fn new() -> Self {
+        let button = |label, tip| {
+            gtk::Button::builder()
+                .label(label)
+                .use_underline(true)
+                .tooltip_text(tip)
+                .build()
+        };
+        let group = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        Self {
+            list: gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::Browse)
+                .build(),
+            before: group(),
+            sorted: group(),
+            message: wrapping("").visible(false).css_classes(["error"]).build(),
+            uneven: wrapping("")
+                .visible(false)
+                .css_classes(["dim-label"])
+                .build(),
+            add: button("_Add", "Add a name below the selected one"),
+            remove: button(
+                "_Remove",
+                "Take the selected name and the text before it out of the tag",
+            ),
+            up: button("Move _Up", "Let the name change places with the one above"),
+            down: button(
+                "Move _Down",
+                "Let the name change places with the one below",
+            ),
+            join: button(
+                "_Join with Previous",
+                "Make the selected name and the one above a single one",
+            ),
+            never: button("_Never Split…", "Have a name stay whole from now on"),
+            replace: gtk::CheckButton::with_mnemonic("Re_place joiners"),
+            origin: gtk::DropDown::from_strings(&[]),
+            afterwards: wrapping("").build(),
+            unsplit: button("Remove Spl_it", "Keep the text, but as a single name"),
+            cancel: gtk::Button::with_mnemonic("_Cancel"),
+            split: gtk::Button::with_mnemonic("_Split"),
+        }
+    }
+}
+
+/// A text that can take several lines. Its least width keeps it from needing more of them in a
+/// narrow window than in this one, about which GTK warns.
+fn wrapping(text: &str) -> gtk::builders::LabelBuilder {
+    gtk::Label::builder()
+        .label(text)
+        .wrap(true)
+        .width_chars(50)
+        .max_width_chars(60)
+        .xalign(0.0)
+}
+
+fn row_of(widgets: &[&gtk::Button]) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    for widget in widgets {
+        row.append(*widget);
+    }
+    row
+}
+
+impl Dialog {
+    /// Lay out the names with what changes them, what becomes of the tag, and the buttons.
+    fn layout(&self) -> gtk::Box {
+        let widgets = &self.widgets;
+        let content = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(SPACE)
+            .margin_top(SPACE)
+            .margin_bottom(SPACE)
+            .margin_start(SPACE)
+            .margin_end(SPACE)
+            .build();
+        let list = &widgets.list;
+        list.update_property(&[Property::Label("Names")]);
+        let scrolled = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(LIST_HEIGHT)
+            .vexpand(true)
+            .has_frame(true)
+            .child(list)
+            .build();
+        let table = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        table.append(&self.titles());
+        table.append(&scrolled);
+        content.append(&table);
+        content.append(&widgets.message);
+        content.append(&widgets.uneven);
+        let buttons = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        buttons.append(&row_of(&[
+            &widgets.add,
+            &widgets.remove,
+            &widgets.up,
+            &widgets.down,
+        ]));
+        buttons.append(&row_of(&[&widgets.join, &widgets.never]));
+        content.append(&buttons);
+        content.append(&widgets.replace);
+        content.append(&self.outcome());
+
+        let end = row_of(&[&widgets.cancel, &widgets.split]);
+        end.set_hexpand(true);
+        end.set_halign(gtk::Align::End);
+        let buttons = row_of(&[&widgets.unsplit]);
+        buttons.append(&end);
+        content.append(&buttons);
+        content
+    }
+
+    /// The titles of the columns.
+    fn titles(&self) -> gtk::Box {
+        let title = |text: &str| gtk::Label::builder().label(text).xalign(0.0).build();
+        let before = title("Text before");
+        self.widgets.before.add_widget(&before);
+        let name = title(&self.title);
+        name.set_hexpand(true);
+        let titles = columns();
+        titles.add_css_class("heading");
+        titles.append(&before);
+        titles.append(&name);
+        if let Some(of) = self.sort_order_of() {
+            let of = title(&of);
+            of.add_css_class("dim-label");
+            self.widgets.sorted.add_widget(&of);
+            titles.append(&of);
+        }
+        titles
+    }
+
+    /// What the column with the names of a sort order is called.
+    fn sort_order_of(&self) -> Option<String> {
+        let canvas = self.canvas.upgrade()?;
+        let grid = canvas.imp().grid().borrow();
+        let columns = grid.source::<Records>()?.columns();
+        let Column::Tag(field) = columns.get(self.cell.field) else {
+            return None;
+        };
+        let names = columns.field(Column::Tag(field.sort_order_of()?))?;
+        Some(grid.title(names).into_owned())
+    }
+
+    /// Where the names are from, and the text of the tag now and afterwards.
+    fn outcome(&self) -> gtk::Grid {
+        let outcome = gtk::Grid::builder()
+            .row_spacing(6)
+            .column_spacing(SPACE)
+            .build();
+        let now = wrapping(&self.text).build();
+        let origin = &self.widgets.origin;
+        origin.set_halign(gtk::Align::Start);
+        let rows: [(&str, &gtk::Widget); 3] = [
+            ("_Guessed from", origin.upcast_ref()),
+            ("The tag now", now.upcast_ref()),
+            ("Afterwards", self.widgets.afterwards.upcast_ref()),
+        ];
+        for (row, (text, widget)) in (0..).zip(rows) {
+            let label = gtk::Label::builder()
+                .label(text)
+                .use_underline(true)
+                .mnemonic_widget(widget)
+                .css_classes(["dim-label"])
+                .xalign(0.0)
+                .yalign(0.0)
+                .build();
+            label.set_valign(gtk::Align::Baseline);
+            widget.set_valign(gtk::Align::Baseline);
+            widget.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
+            outcome.attach(&label, 0, row, 1, 1);
+            outcome.attach(widget, 1, row, 1, 1);
+        }
+        outcome
+    }
+
+    fn connect(&self) {
+        let widgets = &self.widgets;
+        let clicks: [(&gtk::Button, Click); 9] = [
+            (&widgets.add, |dialog| {
+                let row = dialog.draft.borrow_mut().add(dialog.current());
+                dialog.fill(row, Some(Part::Before));
+            }),
+            (&widgets.remove, |dialog| {
+                let row = dialog.current();
+                dialog.draft.borrow_mut().remove(row);
+                dialog.fill(row, None);
+            }),
+            (&widgets.up, |dialog| {
+                let row = dialog.current();
+                dialog.swap(row, row.saturating_sub(1));
+            }),
+            (&widgets.down, |dialog| {
+                let row = dialog.current();
+                dialog.swap(row, row + 1);
+            }),
+            (&widgets.join, |dialog| {
+                let row = dialog.current();
+                dialog.draft.borrow_mut().join(row);
+                dialog.fill(row.saturating_sub(1), None);
+            }),
+            (&widgets.never, Self::ask_for_whole_name),
+            (&widgets.cancel, |dialog| dialog.window.close()),
+            (&widgets.unsplit, |dialog| {
+                dialog.accept(dialog.text.clone());
+            }),
+            (&widgets.split, |dialog| {
+                let finished = dialog.draft.borrow().finished();
+                if let Some(text) = finished {
+                    dialog.accept(text);
+                }
+            }),
+        ];
+        for (button, click) in clicks {
+            let this = self.this();
+            button.connect_clicked(move |_| {
+                if let Some(dialog) = this.upgrade() {
+                    click(&dialog);
+                }
+            });
+        }
+        let this = self.this();
+        widgets.list.connect_row_selected(move |_, _| {
+            if let Some(dialog) = this.upgrade().filter(|dialog| !dialog.filling.get()) {
+                dialog.update_buttons();
+            }
+        });
+        let this = self.this();
+        widgets.replace.connect_toggled(move |_| {
+            if let Some(dialog) = this.upgrade().filter(|dialog| !dialog.filling.get()) {
+                dialog.replace_joiners();
+                dialog.fill(dialog.current(), None);
+            }
+        });
+        let this = self.this();
+        widgets.origin.connect_selected_notify(move |_| {
+            if let Some(dialog) = this.upgrade().filter(|dialog| !dialog.filling.get()) {
+                dialog.take_guess();
+            }
+        });
+    }
+
+    fn this(&self) -> Weak<Self> {
+        self.this.get().expect("set on creation").clone()
+    }
+
+    /// Fill the dialog with the first guess.
+    fn start(&self, canvas: &Canvas) {
+        self.filling.set(true);
+        self.guess(canvas);
+        let is_split = canvas.grid().borrow().split(self.cell).is_some();
+        // What is split already has the joiners that the user wants.
+        let replace = canvas.splitting.rules.borrow().replace && !is_split;
+        self.widgets.replace.set_active(replace);
+        self.widgets.unsplit.set_visible(is_split);
+        self.widgets.origin.set_selected(0);
+        self.filling.set(false);
+        self.take_guess();
+        // The separate values of a tag lack what is between them, which is the first to enter.
+        let missing = matches!(self.draft.borrow().missing(), Some(Missing::Joiner(_)));
+        let (row, part) = if missing {
+            (1, Part::Before)
+        } else {
+            (0, Part::Name)
+        };
+        if let Some(entry) = self.entry(row, part) {
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, Some(&entry));
+        }
+    }
+
+    /// Find out what the names can be.
+    fn guess(&self, canvas: &Canvas) {
+        let grid = canvas.grid().borrow();
+        let rules = canvas.splitting.rules.borrow();
+        let splitter = Splitter::new(&rules);
+        let guesses = splitting::guesses(&grid, self.cell, &splitter);
+        let origins = guesses.iter().map(|guess| match guess.origin {
+            Origin::Split => "The split of the tag",
+            Origin::Values => "Separate values",
+            Origin::Names => "Names in the file",
+            Origin::Joiners => "Joiners",
+        });
+        let origins: Vec<_> = origins.collect();
+        let drop_down = &self.widgets.origin;
+        drop_down.set_model(Some(&gtk::StringList::new(&origins)));
+        drop_down.set_sensitive(origins.len() > 1);
+        self.guesses.replace(guesses);
+        self.sorted
+            .replace(splitting::sorted_names(&grid, self.cell, &splitter));
+    }
+
+    /// Show the selected guess.
+    fn take_guess(&self) {
+        let selected = self.widgets.origin.selected() as usize;
+        let draft = self
+            .guesses
+            .borrow()
+            .get(selected)
+            .map(|guess| Draft::new(&guess.parts));
+        if let Some(draft) = draft {
+            self.draft.replace(draft);
+            self.replace_joiners();
+            self.fill(0, None);
+        }
+    }
+
+    /// Write the replacements of joiners or not, as chosen.
+    fn replace_joiners(&self) {
+        let Some(canvas) = self.canvas.upgrade() else {
+            return;
+        };
+        let rules = canvas.imp().splitting.rules.borrow();
+        let splitter = Splitter::new(&rules);
+        let replace = self.widgets.replace.is_active();
+        let mut draft = self.draft.borrow_mut();
+        draft.replace_joiners(replace.then_some(&splitter));
+    }
+
+    fn current(&self) -> usize {
+        let row = self.widgets.list.selected_row();
+        let index = row.and_then(|row| usize::try_from(row.index()).ok());
+        index.unwrap_or_default()
+    }
+
+    fn swap(&self, one: usize, other: usize) {
+        let can_swap = self.draft.borrow().can_swap(one, other);
+        if can_swap {
+            self.draft.borrow_mut().swap(one, other);
+            self.fill(other, None);
+        }
+    }
+
+    /// List the names again, select one, and start to edit it if a part is given.
+    fn fill(&self, select: usize, edit: Option<Part>) {
+        self.filling.set(true);
+        let list = &self.widgets.list;
+        list.remove_all();
+        {
+            let draft = self.draft.borrow();
+            let sorted = self.sorted.borrow();
+            let is_sort_order = !sorted.is_empty();
+            for (index, row) in draft.rows().iter().enumerate() {
+                let sorted = is_sort_order.then(|| sorted.get(index).map_or("", String::as_str));
+                list.append(&self.row(index, row, sorted));
+            }
+            for name in sorted.iter().skip(draft.rows().len()) {
+                list.append(&self.row_without_entries(name));
+            }
+        }
+        let select = select.min(self.draft.borrow().rows().len() - 1);
+        list.select_row(self.row_at(select).as_ref());
+        self.filling.set(false);
+        self.update();
+        if let Some(entry) = edit.and_then(|part| self.entry(select, part)) {
+            entry.grab_focus();
+        }
+    }
+
+    fn row(&self, index: usize, row: &Row, sorted: Option<&str>) -> gtk::ListBoxRow {
+        let number = index + 1;
+        let columns = columns();
+        let widget = gtk::ListBoxRow::builder()
+            .activatable(false)
+            // The entries have the focus.
+            .focusable(false)
+            .child(&columns)
+            .build();
+        let before = spaces::entry();
+        before.set_hexpand(false);
+        before.set_width_chars(12);
+        before.set_text(row.before());
+        before.update_property(&[Property::Label(&format!("Text before name {number}"))]);
+        self.widgets.before.add_widget(&before);
+        let name = gtk::Entry::builder().hexpand(true).text(row.name()).build();
+        name.update_property(&[Property::Label(&format!("{} {number}", self.title))]);
+        for (entry, part) in [(before, Part::Before), (name, Part::Name)] {
+            entry.set_activates_default(true);
+            let this = self.this();
+            entry.connect_changed(move |entry| {
+                if let Some(dialog) = this.upgrade() {
+                    dialog.edited(index, part, &entry.text());
+                }
+            });
+            columns.append(&entry);
+        }
+        if let Some(sorted) = sorted {
+            columns.append(&self.sorted_name(sorted));
+        }
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_enter(glib::clone!(
+            #[weak(rename_to = list)]
+            self.widgets.list,
+            #[weak]
+            widget,
+            move |_| list.select_row(Some(&widget))
+        ));
+        widget.add_controller(focus);
+        widget
+    }
+
+    /// A name that the sort order lacks one for.
+    fn row_without_entries(&self, sorted: &str) -> gtk::ListBoxRow {
+        let sorted = self.sorted_name(sorted);
+        sorted.set_hexpand(true);
+        sorted.set_halign(gtk::Align::End);
+        sorted.set_margin_top(6);
+        sorted.set_margin_bottom(6);
+        let columns = columns();
+        columns.append(&sorted);
+        gtk::ListBoxRow::builder()
+            .activatable(false)
+            .selectable(false)
+            .focusable(false)
+            .child(&columns)
+            .build()
+    }
+
+    /// A name that a sort order is for, in the last column.
+    fn sorted_name(&self, name: &str) -> gtk::Label {
+        let name = gtk::Label::builder()
+            .label(name)
+            .css_classes(["dim-label"])
+            .ellipsize(pango::EllipsizeMode::End)
+            .width_chars(16)
+            .max_width_chars(24)
+            .xalign(0.0)
+            .build();
+        self.widgets.sorted.add_widget(&name);
+        name
+    }
+
+    fn row_at(&self, index: usize) -> Option<gtk::ListBoxRow> {
+        self.widgets.list.row_at_index(i32::try_from(index).ok()?)
+    }
+
+    fn entry(&self, row: usize, part: Part) -> Option<gtk::Entry> {
+        let before = self.row_at(row)?.child()?.first_child()?;
+        let entry = match part {
+            Part::Before => Some(before),
+            Part::Name => before.next_sibling(),
+        };
+        entry.and_downcast()
+    }
+
+    /// Take what the user has typed.
+    fn edited(&self, row: usize, part: Part, text: &str) {
+        {
+            let mut draft = self.draft.borrow_mut();
+            match part {
+                Part::Before => draft.set_before(row, text),
+                Part::Name => draft.set_name(row, text),
+            }
+        }
+        self.update();
+    }
+
+    /// Show what becomes of the tag, and what is missing.
+    fn update(&self) {
+        let draft = self.draft.borrow();
+        let finished = draft.finished();
+        let afterwards = &self.widgets.afterwards;
+        let split = finished.as_deref().and_then(Split::new);
+        afterwards.set_attributes(split.map(joiners).as_ref());
+        // A text that lacks a joiner or a name would look like the result.
+        let text = finished.as_ref().map(|_| draft.text());
+        afterwards.set_text(&text.unwrap_or_default());
+        self.widgets.split.set_sensitive(finished.is_some());
+        let missing = draft.missing();
+        let reason = missing.map(|missing| Self::explain(&draft, missing));
+        let names = draft.rows().iter().filter(|row| !row.name().is_empty());
+        let names = names.count();
+        drop(draft);
+        self.compare(names);
+        self.show_missing(missing, reason.as_deref());
+        self.update_buttons();
+    }
+
+    fn explain(draft: &Draft, missing: Missing) -> String {
+        match missing {
+            Missing::Joiner(row) => {
+                let name = |row: usize| draft.rows()[row].name();
+                match (name(row - 1), name(row)) {
+                    ("", _) | (_, "") => {
+                        format!("Enter the text before name {}, such as a joiner.", row + 1)
+                    }
+                    (one, other) => format!(
+                        "Enter the text between “{one}” and “{other}”, such as “ & ” with its \
+                         spaces."
+                    ),
+                }
+            }
+            Missing::Name(row) if draft.rows().len() == 1 => {
+                format!("Enter a name in row {}.", row + 1)
+            }
+            Missing::Name(row) => format!("Enter a name in row {}, or remove the row.", row + 1),
+            Missing::Mark(row) => {
+                format!(
+                    "Files mark the parts of a split with ␟. Remove it from row {}.",
+                    row + 1
+                )
+            }
+        }
+    }
+
+    /// Say what it means if a sort order has other than as many names as it is for.
+    fn compare(&self, names: usize) {
+        let sorted = self.sorted.borrow().len();
+        let uneven = &self.widgets.uneven;
+        let differs = sorted > 0 && names > 0 && sorted != names;
+        uneven.set_visible(differs);
+        if let Some(of) = self.sort_order_of().filter(|_| differs) {
+            uneven.set_text(&format!(
+                "{of} has {}. The library only uses a sort order with as many names.",
+                count(sorted, "name", "names")
+            ));
+        }
+    }
+
+    /// Say what is missing, and mark where.
+    fn show_missing(&self, missing: Option<Missing>, reason: Option<&str>) {
+        let message = &self.widgets.message;
+        let wrong = missing.map(|missing| match missing {
+            Missing::Joiner(row) => (row, Part::Before),
+            Missing::Name(row) | Missing::Mark(row) => (row, Part::Name),
+        });
+        let rows = self.draft.borrow().rows().len();
+        for row in 0..rows {
+            for part in [Part::Before, Part::Name] {
+                let Some(entry) = self.entry(row, part) else {
+                    continue;
+                };
+                if wrong == Some((row, part)) {
+                    entry.add_css_class("error");
+                    entry.update_state(&[State::Invalid(AccessibleInvalidState::True)]);
+                    entry.update_relation(&[Relation::DescribedBy(&[message.upcast_ref()])]);
+                } else if entry.has_css_class("error") {
+                    entry.remove_css_class("error");
+                    entry.reset_state(gtk::AccessibleState::Invalid);
+                    entry.reset_relation(gtk::AccessibleRelation::DescribedBy);
+                }
+            }
+        }
+        message.set_visible(reason.is_some());
+        let reason = reason.unwrap_or_default();
+        if message.text() != reason {
+            message.set_text(reason);
+            message.announce(reason, AccessibleAnnouncementPriority::Medium);
+        }
+    }
+
+    fn update_buttons(&self) {
+        let row = self.current();
+        let draft = self.draft.borrow();
+        let widgets = &self.widgets;
+        widgets.remove.set_sensitive(draft.rows().len() > 1);
+        let above = row.checked_sub(1);
+        let can_rise = above.is_some_and(|above| draft.can_swap(row, above));
+        widgets.up.set_sensitive(can_rise);
+        widgets.down.set_sensitive(draft.can_swap(row, row + 1));
+        widgets.join.set_sensitive(row > 0);
+    }
+
+    /// Put a text or a split into the cell and close the dialog.
+    fn accept(&self, text: String) {
+        if let Some(canvas) = self.canvas.upgrade()
+            && canvas.imp().grid_generation.get() == self.generation
+        {
+            let cell = self.cell;
+            canvas
+                .imp()
+                .report_bulk(|grid| Ok(changed(grid.resplit([(cell, text)]))));
+        }
+        self.window.close();
+    }
+
+    /// Ask for a name that stays whole from now on.
+    fn ask_for_whole_name(&self) {
+        let Some(canvas) = self.canvas.upgrade() else {
+            return;
+        };
+        let name = {
+            let rules = canvas.imp().splitting.rules.borrow();
+            let draft = self.draft.borrow();
+            let name = draft.rows()[self.current()].name();
+            // A name without a joiner is never split anyway.
+            let divides = Splitter::new(&rules).split(name).is_some();
+            if divides {
+                name.to_owned()
+            } else {
+                self.text.clone()
+            }
+        };
+        let this = self.this();
+        never_split(&self.window, &name, move |name| {
+            let Some(dialog) = this.upgrade() else {
+                return Ok(());
+            };
+            dialog.keep_whole(name)
+        });
+    }
+
+    /// Have a name stay whole from now on, and guess again.
+    fn keep_whole(&self, name: &str) -> Result<(), String> {
+        let Some(canvas) = self.canvas.upgrade() else {
+            return Ok(());
+        };
+        let canvas = canvas.imp();
+        if let Some(keep) = &*canvas.splitting.keep_whole.borrow() {
+            keep(name)?;
+        }
+        canvas.splitting.rules.borrow_mut().whole.insert(name);
+        self.filling.set(true);
+        self.guess(canvas);
+        // The joiners are the last guess, which is the only one that this changes.
+        let last = self.guesses.borrow().len().saturating_sub(1);
+        self.widgets
+            .origin
+            .set_selected(u32::try_from(last).unwrap_or_default());
+        self.filling.set(false);
+        self.take_guess();
+        Ok(())
+    }
+}
+
+/// The box with the columns of a row or their titles.
+fn columns() -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Horizontal, 6)
+}
+
+/// Ask which name is never split, starting with a suggestion. `keep` takes it, or says why it
+/// cannot.
+fn never_split(
+    parent: &gtk::Window,
+    name: &str,
+    keep: impl Fn(&str) -> Result<(), String> + 'static,
+) {
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(SPACE)
+        .margin_top(SPACE)
+        .margin_bottom(SPACE)
+        .margin_start(SPACE)
+        .margin_end(SPACE)
+        .build();
+    let about = wrapping(
+        "This name stays whole from now on, also within a longer text. The Multiple Artists page \
+         of the settings lists such names.",
+    )
+    .build();
+    let entry = gtk::Entry::builder()
+        .text(name)
+        .activates_default(true)
+        .build();
+    entry.update_property(&[Property::Label("Name that is never split")]);
+    entry.update_relation(&[Relation::DescribedBy(&[about.upcast_ref()])]);
+    let message = wrapping("").visible(false).css_classes(["error"]).build();
+    let cancel = gtk::Button::with_mnemonic("_Cancel");
+    let accept = gtk::Button::with_mnemonic("_Never Split");
+    let buttons = row_of(&[&cancel, &accept]);
+    buttons.set_halign(gtk::Align::End);
+    content.append(&about);
+    content.append(&entry);
+    content.append(&message);
+    content.append(&buttons);
+    let window = gtk::Window::builder()
+        .title("Never Split")
+        .modal(true)
+        .transient_for(parent)
+        .destroy_with_parent(true)
+        .default_width(420)
+        .child(&content)
+        .default_widget(&accept)
+        .build();
+    close_on_escape(&window);
+    let allow = glib::clone!(
+        #[weak]
+        accept,
+        move |entry: &gtk::Entry| accept.set_sensitive(!entry.text().trim().is_empty())
+    );
+    allow(&entry);
+    entry.connect_changed(allow);
+    cancel.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        move |_| window.close()
+    ));
+    accept.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        entry,
+        move |_| match keep(&entry.text()) {
+            Ok(()) => window.close(),
+            Err(reason) => {
+                message.set_text(&reason);
+                message.set_visible(true);
+            }
+        }
+    ));
+    window.present();
+}

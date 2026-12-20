@@ -431,7 +431,8 @@ of new ID3v2 tags, and what happens to the other tags of a file.
 The defaults below the rules are what the options of **Tags from File Name…** start with.
 
 **Multiple Artists** has the rules for splitting a credit such as _A feat. B_ into its
-artists. Nothing is split before you ask for it in the tag editor.
+artists. Nothing is split before you [ask for it in the tag
+editor](#songs-with-several-artists).
 
 - **Joiners** are the texts between two artists. Their letter case does not matter, but
   their spaces do, so the lists and fields show spaces as `␣`. Where two joiners fit, the
@@ -482,7 +483,8 @@ Ctrl+Space expands it to whole columns. Ctrl+Tab and
 Ctrl+Shift+Tab move focus out of the grid.
 
 Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
-text. Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
+text. A cell with [several artists](#songs-with-several-artists) has a dialog for that.
+Enter commits the edit and Escape cancels it. Tab, Shift+Tab, Up and Down
 commit and move to the neighbouring cell. Clicking elsewhere or moving focus out of
 the editor also commits. A colored bar and tint mark unsaved edits. A red bar and
 underline flag values that cannot be stored, such as `Spring 2023` as a date, and dates
@@ -547,6 +549,51 @@ Right-click a cell, or press the Menu key or Shift+F10, for **Cut**, **Copy** an
 fills all selected ranges. Bulk operations skip read-only cells and report the number
 of cells changed. Ctrl+Z undoes one pending edit command, including a whole bulk
 operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
+
+### Songs with several artists
+
+In the tag editor you can say that _Nora Vale ft. Tom Reed_ is by two artists. The library then
+lists the song under each of them. Until you do that, the whole text is one artist, as the app
+never splits anything on its own. **Artist**, **Album artist** and their sort orders can be
+split. The file still has the whole text in the tag, so other programs show it as before.
+[Several artists](docs/tag-fields.md#several-artists) says how files store the rest.
+
+The cell at the cursor and the one below the pointer have a button at their right that opens
+the dialog for this. Alt+Down and **Split Cell…** in the **Edit** menu do the same. In the
+dialog:
+
+- The list has a row for each artist, with the **Text before** that name. Spaces in that text
+  are shown as `␣`. All rows together are the text of the tag, and what you change there changes
+  the tag. Text after the last artist, such as a closing bracket, has a row without a name.
+- **Add** and **Remove** change the rows, and **Move Up** and **Move Down** exchange names, while
+  the texts between them stay. **Join with Previous** makes two rows a single name.
+- **Never Split…** keeps a name whole from now on, in every song. It adds the name to the
+  **Multiple Artists** page of the [settings](#settings), which also has the texts to split at.
+- **Replace joiners** writes the replacements from that page, such as ` feat. ` for ` ft. `. It
+  starts as chosen there, and off for a cell that is already split.
+- **Guessed from** says where the names are from: the texts of the settings, or a field in which
+  another program has stored them, such as `ARTISTS`. With several guesses, you can choose one.
+- If the tag has separate values, such as _Nora Vale; Tom Reed_, each has a row, and you enter
+  what belongs between them. The tag then becomes one text.
+- For a sort order, a gray column shows the artists to compare. The library only uses a sort
+  order that has as many names as the tag it belongs to.
+- **Remove Split** keeps the text, but as one artist.
+
+**Split Multiple Artists** in the **Edit** menu splits all selected cells by the best guess for
+each, without a dialog. It goes by the settings, and skips cells that are split already or have
+separate values.
+
+In a split cell, the texts between the names are in italics and a bit lighter. The library shows
+them like any other text. What changes a split cell:
+
+| Action                                                                                    | Result                                                 |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Enter, F2 or a double-click                                                               | Opens the dialog                                       |
+| Typing                                                                                    | Changes nothing, so that no split is lost by accident  |
+| **Clear Cells**, **Cut** and **Clear Visible Tags of Selected Files**                     | Clear the text with its split                          |
+| **Paste** and **Fill Down** from a split cell                                             | Replace the text with its split                        |
+| **Paste**, **Fill Down**, **Fill with Value** and **Tags from File Name** with other text | Skip the cell, and the status line says so             |
+| **Find and Replace** and letter case                                                      | Change each name and each text between them on its own |
 
 ### More tags and custom tags
 

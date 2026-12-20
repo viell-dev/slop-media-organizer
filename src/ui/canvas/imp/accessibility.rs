@@ -8,7 +8,10 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::grid::{Grid, Position};
+use slop_media_organizer::{
+    grid::{Grid, Position},
+    tags::Split,
+};
 
 use super::{Canvas, Viewport, column_heading, row_number, row_y, translation, visible_rows};
 
@@ -83,6 +86,10 @@ pub(super) fn cell_data(grid: &Grid, pos: Position) -> CellData {
         ""
     };
     let mut label = format!("{title}, row {row}, {}{unsaved}", grid.value(cell));
+    if let Some(split) = grid.split(cell).as_deref().and_then(Split::new) {
+        let names: Vec<_> = split.names().collect();
+        let _ = write!(label, ", split into {}", names.join("; "));
+    }
     let place = grid.place(pos.row);
     if place != pos.row {
         // The row is shown with this number instead.

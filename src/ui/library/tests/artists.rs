@@ -1,23 +1,40 @@
-//! **Multiple Artists** in the settings.
+//! **Multiple Artists** in the settings, and what the tag editor makes of it.
 
-use std::fs;
+use std::{fs, path::Path};
 
 use gtk::prelude::*;
+use slop_media_organizer::{
+    folder::Column,
+    grid::{CellId, RecordId, Select},
+    tags::{self, Custom, Field, Fields},
+};
 
-use super::{Library, build, paths, settings::Dialog, settled, wait_for};
-use crate::ui::{library::Paths, settings::Settings, widgets};
+use super::{
+    Library, build, field, paths, settings::Dialog, settled, tag_settings::open_editor, text,
+    wait_for,
+};
+use crate::ui::{library::Paths, opened, settings::Settings, widgets};
+
+const ARTIST: &str = "Paper & Glass feat. Kim";
 
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
+    let song = music.join("a.flac");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+    fs::copy(fixture, &song).unwrap();
+    let tags = [(Field::Title, "One"), (Field::Artist, ARTIST)];
+    let tags = tags.map(|(field, text)| (field, vec![text.to_owned()]));
+    tags::write(&song, &Fields::from(tags), &Custom::default()).unwrap();
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| settled(&library, 0, 0));
+    wait_for(|| settled(&library, 1, 0));
     joiners(&library);
     names(&library);
     kept(&library, &paths);
+    split(&library, &paths, &song);
     window.close();
     wait_for(|| !window.is_visible());
 }
@@ -64,7 +81,7 @@ fn joiners(library: &Library) {
     assert!(!row(&dialog, usual).2);
     // Selecting another one changes neither.
     list.select_row(list.row_at_index(1).as_ref());
-    assert_eq!(entries[0].text(), " & ");
+    assert_eq!(entries[0].text(), "; ");
     press(&dialog, 0, "Remove");
     assert_eq!(list.selected_row().unwrap().index(), 1);
     assert_eq!(row(&dialog, usual - 1).0, " y ");
@@ -116,7 +133,7 @@ fn names(library: &Library) {
 fn kept(library: &Library, paths: &Paths) {
     let rules = Settings::load(&paths.settings).splitting;
     assert!(rules.replace);
-    assert!(!rules.joiners.iter().any(|joiner| joiner.text == " & "));
+    assert!(!rules.joiners.iter().any(|joiner| joiner.text == "; "));
     let last = rules.joiners.last().unwrap();
     assert_eq!((&*last.text, last.in_sort_orders), (" y ", false));
     assert!(rules.whole.contains("Reed & Vale"));
@@ -124,9 +141,55 @@ fn kept(library: &Library, paths: &Paths) {
 
     let dialog = open(library);
     dialog.button("_Reset Page").emit_clicked();
-    assert_eq!(row(&dialog, 1).0, " & ");
+    assert_eq!(row(&dialog, 1).0, "; ");
     assert!(listed(&dialog).contains(&"Simon & Garfunkel".to_owned()));
     dialog.finish();
     let rules = Settings::load(&paths.settings).splitting;
     assert_eq!(rules, Settings::default().splitting);
+}
+
+/// Split the artist of a song, and keep one of the names whole from then on.
+fn split(library: &Library, paths: &Paths, song: &Path) {
+    let press = |window: &gtk::Window, label: &str| {
+        let buttons = widgets::<gtk::Button>(window).into_iter();
+        let mut buttons = buttons.filter(|button| button.label().is_some_and(|l| l == label));
+        buttons.next().expect(label).emit_clicked();
+    };
+    let (window, view) = open_editor(library, 1);
+    view.canvas.with_grid(|grid| {
+        let artist = CellId {
+            record: RecordId(0),
+            field: field(Column::Tag(Field::Artist)),
+        };
+        let position = grid.position(artist).unwrap();
+        grid.select(position, Select::Replace);
+    });
+    view.canvas.activate_action("grid.split", None).unwrap();
+    let dialog = opened("Split Artist of “One”");
+    let names = || {
+        let entries = widgets::<gtk::Entry>(&dialog).into_iter();
+        let entries: Vec<_> = entries.map(|entry| entry.text()).collect();
+        entries.join("|")
+    };
+    assert_eq!(names(), "|Paper| & |Glass| feat. |Kim");
+    press(&dialog, "_Never Split…");
+    let prompt = opened("Never Split");
+    let name = widgets::<gtk::Entry>(&prompt).remove(0);
+    name.set_text("Paper & Glass");
+    press(&prompt, "_Never Split");
+    wait_for(|| !prompt.is_visible());
+    let rules = Settings::load(&paths.settings).splitting;
+    assert_eq!(rules.whole.added().collect::<Vec<_>>(), ["Paper & Glass"]);
+    assert_eq!(names(), "|Paper & Glass| feat. |Kim");
+    press(&dialog, "_Split");
+    wait_for(|| !dialog.is_visible());
+    window.activate_action("batch.save", None).unwrap();
+    wait_for(|| !window.is_visible());
+
+    let fields = tags::read(song, &Custom::default()).unwrap().fields;
+    assert_eq!(fields[&Field::Artist], [ARTIST]);
+    assert_eq!(fields[&Field::ArtistSplit], ["␟Paper & Glass␟ feat. ␟Kim␟"]);
+    assert_eq!(fields[&Field::ArtistNames], ["Paper & Glass", "Kim"]);
+    let shown = text(library, "a.flac", Column::Tag(Field::Artist));
+    assert_eq!(shown, ARTIST, "the library shows the text");
 }

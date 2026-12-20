@@ -1325,6 +1325,14 @@ impl Library {
         Ok(settings)
     }
 
+    /// Add a name to those that the tag editor never splits.
+    fn never_split(&self, name: &str) -> Result<(), String> {
+        let old = self.settings.borrow().clone();
+        let mut new = old.clone();
+        new.splitting.whole.insert(name);
+        self.apply_settings(&old, &new).map(drop)
+    }
+
     /// Ask whether to forget missing files for which only the library has some values.
     async fn forget_spared(self: Rc<Self>, files: Vec<FileId>) {
         let (these, them) = match files.len() {
@@ -1497,12 +1505,17 @@ impl Library {
             .into_iter()
             .map(|(entry, path)| (entry.id, path))
             .collect();
+        let settings = self.this.clone();
         let editor = editor::open_dialog(
             window.upcast_ref(),
             edited,
             self.paths.editor_columns.clone(),
             &self.custom_tags,
             &self.settings.borrow(),
+            move |name| match settings.upgrade() {
+                Some(library) => library.never_split(name),
+                None => Ok(()),
+            },
             move |inodes| {
                 if let Some(library) = library.upgrade() {
                     let files = files.into_iter().zip(inodes);

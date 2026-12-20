@@ -352,7 +352,8 @@ pub(super) fn open_editor(library: &Library, files: u32) -> (gtk::Window, View) 
         .unwrap();
     wait_for(|| enabled(library, "edit-tags"));
     activate(library, "edit-tags");
-    let (window, view) = editor_dialog(&format!("Edit Tags of {files} Files"));
+    let noun = if files == 1 { "File" } else { "Files" };
+    let (window, view) = editor_dialog(&format!("Edit Tags of {files} {noun}"));
     wait_for(|| view.status.text().is_empty());
     (window, view)
 }

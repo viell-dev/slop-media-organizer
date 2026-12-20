@@ -3,6 +3,9 @@
 //! The rules say which texts come between names, the [joiners](Joiner), and which names stay whole
 //! although they have one of those in them.
 
+mod cells;
+mod draft;
+
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -11,6 +14,8 @@ use std::{
     sync::LazyLock,
 };
 
+pub use self::cells::{Guess, Origin, Outcome, guesses, sorted_names, split_selected};
+pub use self::draft::{Draft, Missing, Row};
 use crate::tags::Split;
 
 /// A text between two names, with its spaces.
