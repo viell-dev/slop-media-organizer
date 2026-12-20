@@ -12,7 +12,9 @@ use std::{
     time::Duration,
 };
 
-use lofty::{file::FileType, properties::FileProperties};
+use lofty::properties::FileProperties;
+
+use splits::as_they_are;
 
 use super::{
     names::{Conversion, Reader},
@@ -22,7 +24,10 @@ use super::{
 use crate::{
     grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
     issues::Issue,
-    tags::{self, Custom, DatePart, Field, Fields, Items, Kept, KeptChanges, Metadata, TagKind},
+    tags::{
+        self, Custom, DatePart, Field, Fields, Format, Items, Kept, KeptChanges, Location,
+        Metadata, TagKind, Tags,
+    },
 };
 
 /// The message of [`broken`].
@@ -201,11 +206,20 @@ pub(super) fn metadata(fields: Fields) -> Metadata {
     tagged(TagKind::Vorbis, fields)
 }
 
+/// The metadata of a file that has only this tag, with these values as far as it can hold them.
 pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
-    Metadata {
-        untagged: false,
-        others: std::collections::BTreeMap::new(),
-        format: FileType::Flac,
+    let location = tag.location();
+    let format = match location {
+        Location::Vorbis => Format::Flac,
+        Location::Id3 => Format::Mp3,
+        Location::Mp4 => Format::M4a,
+        Location::Ape => Format::MonkeysAudio,
+        Location::Riff => Format::Wav,
+        Location::Aiff => Format::Aiff,
+        Location::Lyrics3 | Location::Id3v1 => unreachable!("no test has such a tag alone"),
+    };
+    let mut metadata = Metadata {
+        format,
         properties: FileProperties::new(
             Duration::from_millis(3_725_400),
             Some(1_000),
@@ -217,11 +231,27 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
         ),
         file_id: (0, 0),
         size: 12_345_678,
-        fields,
-        items: Items::default(),
+        fields: Fields::new(),
+        tags: Tags::default(),
         custom: Custom::default(),
-        tag,
-    }
+    };
+    let items: Items = if location == Location::Vorbis {
+        // These can also have what a save refuses.
+        let custom = Custom::default();
+        let pairs = fields.into_iter().flat_map(|(field, values)| {
+            let mut keys = custom.keys(field);
+            let key = keys.find(|key| key.location == location).unwrap();
+            values.into_iter().map(|value| (key.name.clone(), value))
+        });
+        pairs.collect()
+    } else {
+        let plan = tags::plan(&metadata, &fields, Some(&Kept::default())).unwrap();
+        let tags = plan.tags().and_then(|tags| tags.get(location));
+        tags.map_or_else(Items::default, |(_, items)| items.clone())
+    };
+    metadata.tags = Tags::from_iter([(tag, items)]);
+    metadata.fields = metadata.in_file().fields();
+    metadata
 }
 
 fn text(records: &Records, record: u32, column: Column) -> String {
@@ -371,7 +401,7 @@ fn only_loaded_and_supported_tags_are_editable() {
     let mut records = Records::new(
         PathBuf::new(),
         paths(&["a.mp3", "b.mp3", "c.mp3", "d.wav"]),
-        Custom::default(),
+        as_they_are(),
     );
     records.set(RecordId(0), Ok(metadata(Fields::new())));
     records.set(RecordId(2), Err(broken()));
@@ -541,7 +571,7 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     let mut records = Records::new(
         "music".into(),
         paths(&["a.mp3", "b.mp3", "c.flac"]),
-        Custom::default(),
+        as_they_are(),
     );
     for (row, tag) in [
         (0, TagKind::Id3v24),
@@ -598,7 +628,7 @@ const MONTH: Column = Column::DatePart(Field::Date, DatePart::Month);
 #[test]
 fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     let names = ["a.mp3", "b.mp3", "c.flac", "d.flac", "e.flac", "f.flac"];
-    let mut records = Records::new("music".into(), paths(&names), Custom::default());
+    let mut records = Records::new("music".into(), paths(&names), as_they_are());
     for (row, tag, date) in [
         (0, TagKind::Id3v24, "2004"),
         (1, TagKind::Id3v23, "2004"),
@@ -640,7 +670,7 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
     expect(2, "2", "2004-02-31", day);
     expect(2, "3", "2004-03-31", None);
     expect(4, "7", "2004-07; 2005", None);
-    let missing = Some("No tag can store a date without its year or month");
+    let missing = Some("No file can store a date without its year or month");
     expect(5, "", "2004", missing);
     assert!(!grid.editable(at(3, MONTH)), "no place for a month");
     assert_eq!(grid.value(at(3, date)), "May 2004", "as the file has it");

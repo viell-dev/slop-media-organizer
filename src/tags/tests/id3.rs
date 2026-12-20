@@ -14,6 +14,10 @@ use crate::tags::{
 use lofty::file::FileType::{self, Aiff, Mpeg, Wav};
 use std::{fs, path::Path};
 
+fn items(path: &Path) -> Result<crate::tags::Items> {
+    Ok(super::items(&read(path)?, crate::tags::Location::Id3).clone())
+}
+
 fn convert(path: &Path, version: Version) -> Result<()> {
     Ok(save(path, Mpeg, &Edits::new(), version)?)
 }
@@ -76,11 +80,11 @@ fn upgrade_v2_and_fill_in_from_both_later_versions() -> Result<()> {
     let tags = [first, second, third].concat();
     for version in [V3, V4] {
         seed_tag(&path, &tags)?;
-        let before = read(&path)?.items;
+        let before = items(&path)?;
         let size = fs::metadata(&path)?.len();
         convert(&path, version)?;
         assert_eq!(fs::metadata(&path)?.len(), size);
-        let after = read(&path)?.items;
+        let after = items(&path)?;
         assert_eq!(after, before);
         assert_eq!(after.get("COMM"), ["original", "autre"]);
         assert_eq!(after.get("TXXX:b"), ["two"]);
@@ -157,10 +161,10 @@ fn dates_and_credits_round_trip_with_other_text() -> Result<()> {
         frame(*b"XABC", 0, b"\x03\xff\x04"),
     ];
     seed_frames(&path, 3, &frames)?;
-    let before = read(&path)?.items;
+    let before = items(&path)?;
     for version in [V4, V3, V4] {
         convert(&path, version)?;
-        assert_eq!(read(&path)?.items, before);
+        assert_eq!(items(&path)?, before);
         let bytes = fs::read(&path)?;
         assert!(contains(&bytes, &frames[5..].concat()));
         if version == V4 {
@@ -195,7 +199,7 @@ fn downgrade_keeps_complete_parts_and_combines_people() -> Result<()> {
     assert_eq!(bytes.windows(4).filter(|w| *w == b"IPLS").count(), 1);
     for version in [V3, V4] {
         convert(&path, version)?;
-        let items = read(&path)?.items;
+        let items = items(&path)?;
         for (key, value) in [
             ("TIPL:mix", "Kim"),
             ("TIPL:violin", "Jo"),
@@ -227,7 +231,7 @@ fn imperfect_dates_do_not_block_other_edits() -> Result<()> {
             assert!(contains(&fs::read(&path)?, b"2001"));
         }
         convert(&path, V4)?;
-        assert_eq!(read(&path)?.items.get("TIT2"), ["ok"]);
+        assert_eq!(items(&path)?.get("TIT2"), ["ok"]);
     }
     seed_frames(
         &path,
@@ -239,7 +243,7 @@ fn imperfect_dates_do_not_block_other_edits() -> Result<()> {
         ],
     )?;
     convert(&path, V4)?;
-    assert_eq!(read(&path)?.items.get("TDRC"), ["2004"]);
+    assert_eq!(items(&path)?.get("TDRC"), ["2004"]);
     Ok(())
 }
 
@@ -259,11 +263,11 @@ fn genre_references_and_refinements() -> Result<()> {
         )?;
         convert(&path, V4)?;
         assert_eq!(
-            read(&path)?.items.get("TCON"),
+            items(&path)?.get("TCON"),
             new.split('\0').collect::<Vec<_>>()
         );
         convert(&path, V3)?;
-        assert_eq!(read(&path)?.items.get("TCON"), [old]);
+        assert_eq!(items(&path)?.get("TCON"), [old]);
     }
     Ok(())
 }
@@ -298,7 +302,7 @@ fn edit_or_clear_each_described_field_and_binary_id() -> Result<()> {
             ("PRIV", ""),
         ];
         save(&path, Mpeg, &edits(&changes), version)?;
-        let after = read(&path)?.items;
+        let after = items(&path)?;
         for (key, value) in &changes[..6] {
             assert_eq!(after.get(key), [*value]);
         }
@@ -319,7 +323,7 @@ fn edit_or_clear_each_described_field_and_binary_id() -> Result<()> {
             ]),
             version,
         )?;
-        let after = read(&path)?.items;
+        let after = items(&path)?;
         assert_eq!(after.get("COMM:note"), ["new"]);
         assert_eq!(after.get("USLT:verse"), ["文字"]);
         assert_eq!(after.iter().count(), 2);
@@ -365,7 +369,7 @@ fn headers_translate_in_both_directions_without_touching_opaque_payloads() -> Re
     let before = fs::read(&path)?;
     assert!(matches!(
         save(&path, Mpeg, &edits(&[("TIT2", "new")]), V3),
-        Err(Error::Id3ReadOnly)
+        Err(Error::ReadOnly(crate::tags::TagKind::Id3v24))
     ));
     assert_eq!(fs::read(&path)?, before);
     convert(&path, V3)?;
@@ -486,7 +490,7 @@ fn add_convert_and_remove_odd_chunks_among_other_chunks() -> Result<()> {
         let start = original.len();
         assert_eq!(&bytes[start..start + 4], id);
         assert_eq!(&bytes[start + 8..start + 12], b"ID3\x04");
-        assert_eq!(read(&path)?.items.get("TIT2"), ["AB"]);
+        assert_eq!(items(&path)?.get("TIT2"), ["AB"]);
         assert_eq!(payload(ext, &bytes), payload(ext, &original));
         save(&path, format, &edits(&[("TIT2", "")]), V3)?;
         assert_eq!(fs::read(&path)?, original);
@@ -496,7 +500,7 @@ fn add_convert_and_remove_odd_chunks_among_other_chunks() -> Result<()> {
         append_chunk(&path, *b"JUNK", b"after")?;
         append_chunk(&path, *id, &tag(4, 0, &frame(*b"TALB", 0, b"\x03CD")))?;
         save(&path, format, &edits(&[("TPE1", &"長".repeat(800))]), V4)?;
-        let after = read(&path)?.items;
+        let after = items(&path)?;
         assert_eq!(after.get("TIT2"), ["AB"]);
         assert_eq!(after.get("TALB"), ["CD"]);
         assert_eq!(after.get("TPE1"), ["長".repeat(800)]);
@@ -532,10 +536,10 @@ fn unreadable_frames_do_not_hide_later_text_or_spread_unsynchronization() -> Res
         .concat(),
     );
     seed_tag(&path, &[first, second].concat())?;
-    let before = read(&path)?.items;
+    let before = items(&path)?;
     assert_eq!(before.get("TIT2"), ["Title"]);
     convert(&path, V4)?;
-    assert_eq!(read(&path)?.items, before);
+    assert_eq!(items(&path)?, before);
     let bytes = fs::read(&path)?;
     assert_eq!(bytes[5], 0);
     assert!(contains(&bytes, &frame(*b"PRIV", 2, b"one\0\xff\0\xe0")));

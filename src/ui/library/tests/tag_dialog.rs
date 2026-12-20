@@ -1,7 +1,7 @@
 //! The dialog that defines a tag, as the user sees and uses it.
 
 use gtk::{AccessibleRelation, AccessibleState, gdk, prelude::*};
-use slop_media_organizer::tags::{Location, Use};
+use slop_media_organizer::tags::{Format, Location, Use};
 
 use super::{button, opened, wait_for};
 use crate::ui::{press_key, widgets};
@@ -15,8 +15,31 @@ pub(super) struct TagDialog {
     /// Whether a standard tag has its built-in fields.
     pub(super) built_in: Option<gtk::CheckButton>,
     formats: gtk::DropDown,
+    /// The kind of metadata of a further field.
+    kinds: gtk::DropDown,
     list: gtk::ListBox,
     others: gtk::ListBox,
+}
+
+/// What can be chosen.
+pub(super) fn options(choice: &gtk::DropDown) -> Vec<String> {
+    let model = choice.model().and_downcast::<gtk::StringList>().unwrap();
+    let options = (0..).map_while(|index| model.string(index));
+    options.map(Into::into).collect()
+}
+
+/// What is chosen.
+pub(super) fn chosen(choice: &gtk::DropDown) -> String {
+    options(choice).remove(choice.selected() as usize)
+}
+
+/// Choose an option by its title.
+#[track_caller]
+pub(super) fn choose(choice: &gtk::DropDown, title: &str) {
+    let options = options(choice);
+    let index = options.iter().position(|option| option == title);
+    let index = index.unwrap_or_else(|| panic!("{title} is not one of {options:?}"));
+    choice.set_selected(u32::try_from(index).unwrap());
 }
 
 impl TagDialog {
@@ -26,7 +49,13 @@ impl TagDialog {
         let mut entries = widgets::<gtk::Entry>(&window);
         let key = entries.pop().unwrap();
         let mut lists = widgets::<gtk::ListBox>(&window).into_iter();
-        let formats = widgets::<gtk::DropDown>(&window).remove(0);
+        let mut choices = widgets::<gtk::DropDown>(&window);
+        let kinds = choices.pop().unwrap();
+        assert!(gtk::test_accessible_has_property(
+            &kinds,
+            gtk::AccessibleProperty::Label
+        ));
+        let formats = choices.remove(0);
         for widget in [formats.upcast_ref::<gtk::Widget>(), key.upcast_ref()] {
             assert!(
                 gtk::test_accessible_has_relation(widget, AccessibleRelation::LabelledBy),
@@ -38,18 +67,31 @@ impl TagDialog {
             key,
             built_in: widgets(&window).pop(),
             formats,
+            kinds,
             list: lists.next().unwrap(),
             others: lists.next().unwrap(),
             window,
         }
     }
 
-    pub(super) fn format(&self) -> Location {
-        Location::ALL[self.formats.selected() as usize]
+    /// The file format that the list is limited to, if it is.
+    pub(super) fn format(&self) -> Option<Format> {
+        let chosen = chosen(&self.formats);
+        Format::ALL
+            .into_iter()
+            .find(|format| format.title() == chosen)
     }
 
-    pub(super) fn choose_format(&self, location: Location) {
-        self.formats.set_selected(location as u32);
+    pub(super) fn choose_format(&self, format: Option<Format>) {
+        choose(
+            &self.formats,
+            format.map_or("All file formats", Format::title),
+        );
+    }
+
+    /// The kinds of metadata that a field can be added to.
+    pub(super) fn kinds(&self) -> Vec<String> {
+        options(&self.kinds)
     }
 
     /// What the rows of a list say, without the use of each field.
@@ -67,7 +109,7 @@ impl TagDialog {
         .collect()
     }
 
-    /// The fields of the tag, with what the sample has there.
+    /// The fields of the tag, each with its kind of metadata and what the sample has there.
     pub(super) fn rows(&self) -> Vec<String> {
         Self::texts(&self.list)
     }
@@ -80,9 +122,11 @@ impl TagDialog {
     /// The use of each field.
     pub(super) fn uses(&self) -> Vec<Use> {
         let choices = self.choices().into_iter();
-        choices
-            .map(|choice| Use::ALL[choice.selected() as usize])
-            .collect()
+        let usage = |choice| {
+            let chosen = chosen(&choice);
+            Use::ALL.into_iter().find(|usage| usage.title() == chosen)
+        };
+        choices.map(|choice| usage(choice).unwrap()).collect()
     }
 
     /// Choose another use for a field.
@@ -92,8 +136,7 @@ impl TagDialog {
             choice,
             gtk::AccessibleProperty::Label
         ));
-        let place = Use::ALL.iter().position(|other| *other == usage).unwrap();
-        choice.set_selected(u32::try_from(place).unwrap());
+        choose(choice, usage.title());
     }
 
     /// The other fields of the sample.
@@ -101,11 +144,21 @@ impl TagDialog {
         Self::texts(&self.others)
     }
 
-    /// The fields of the tag in a format.
+    /// The fields of the tag in a kind of metadata, with the row of each.
+    fn fields(&self, location: Location) -> Vec<(i32, String)> {
+        let rows = (0..).zip(self.rows());
+        let field = |(row, text): (i32, String)| {
+            let mut texts = text.split(" | ");
+            let kind = texts.next() == Some(location.title());
+            kind.then(|| (row, texts.next().unwrap().to_owned()))
+        };
+        rows.filter_map(field).collect()
+    }
+
+    /// The fields of the tag in a kind of metadata.
     pub(super) fn keys(&self, location: Location) -> Vec<String> {
-        self.choose_format(location);
-        let key = |row: String| row.split(" | ").next().unwrap().to_owned();
-        self.rows().into_iter().map(key).collect()
+        let fields = self.fields(location).into_iter();
+        fields.map(|(_, key)| key).collect()
     }
 
     pub(super) fn select(&self, index: i32) {
@@ -121,20 +174,21 @@ impl TagDialog {
         assert!(press_key(&self.list, key, modifiers));
     }
 
-    /// Type a field and press Enter.
-    pub(super) fn add(&self, key: &str) {
+    /// Choose the kind of metadata of a further field, type it and press Enter.
+    pub(super) fn add(&self, location: Location, key: &str) {
+        choose(&self.kinds, location.title());
         self.key.set_text(key);
         self.key.emit_activate();
     }
 
-    /// Give the tag these fields in a format in place of those it has.
+    /// Give the tag these fields in a kind of metadata in place of those it has.
     pub(super) fn set_keys(&self, location: Location, keys: &[&str]) {
-        for _ in self.keys(location) {
-            self.select(0);
+        while let Some((row, _)) = self.fields(location).first() {
+            self.select(*row);
             self.button("_Remove").emit_clicked();
         }
         for key in keys {
-            self.add(key);
+            self.add(location, key);
         }
     }
 
@@ -148,6 +202,12 @@ impl TagDialog {
         let mut labels = widgets::<gtk::Label>(&self.window).into_iter();
         let message = labels.find(|label| label.has_css_class("error")).unwrap();
         message.is_visible().then(|| message.text().into())
+    }
+
+    /// Whether a text is in view.
+    pub(super) fn says(&self, text: &str) -> bool {
+        let mut labels = widgets::<gtk::Label>(&self.window).into_iter();
+        labels.any(|label| label.text() == text && label.is_mapped())
     }
 
     /// Whether an entry is marked as wrong.

@@ -3,7 +3,7 @@
 mod kept;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     ffi::OsString,
     fmt, io,
     os::unix::ffi::{OsStrExt, OsStringExt},
@@ -22,12 +22,12 @@ use super::{
 use crate::{
     folder::path_key,
     tags::{
-        Custom, CustomId, CustomTag, Field, Invalid, Items, Kept, KeptChanges, Location, NativeKey,
-        Packer, TagKind, Use,
+        Custom, CustomId, CustomTag, Field, Format, Id3Version, Invalid, Items, Kept, KeptChanges,
+        Location, NativeKey, Packer, Rules, TagKind, Tags, Use,
     },
 };
 
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -181,8 +181,79 @@ const SCHEMA_4: &str = "
     ALTER TABLE custom_tags DROP COLUMN ape;
     ALTER TABLE custom_tags DROP COLUMN mp4;
     ALTER TABLE custom_tags DROP COLUMN riff;
-    UPDATE files SET modified_ns = 0 WHERE tag LIKE 'id3v2%' OR tag = 'mp4';
 ";
+
+/// Version 5 has the items of every kind of metadata in a file, not only of one. `metadata` is the
+/// [`Location`] of an item, and the [kinds](TagKind) in a file. Formats have their
+/// [code](Format::code) in place of their title.
+///
+/// The fields of a tag are in one list over all kinds of metadata. Those of custom tags come in the
+/// order in which a save had looked for them, while standard tags get their built-in ones, as the
+/// older lists were only each a part of those. A standard tag without any field has a single row
+/// without one.
+///
+/// `options` has what the user chose for the metadata of files, as far as it is not the usual.
+///
+/// `outdated` marks the files that the next refresh reads again, as an earlier version did not read
+/// all of this. Old values show until then.
+const SCHEMA_5: &str = "
+    CREATE TABLE items_5 (
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        metadata TEXT NOT NULL,
+        key TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, metadata, key, position)
+    ) WITHOUT ROWID;
+    INSERT INTO items_5 (file, metadata, key, position, value)
+        SELECT file, CASE WHEN tag LIKE 'id3v2%' THEN 'id3' ELSE tag END, key, position, value
+        FROM items JOIN files ON files.id = file WHERE tag IS NOT NULL;
+    DROP TABLE items;
+    ALTER TABLE items_5 RENAME TO items;
+    ALTER TABLE files RENAME COLUMN tag TO metadata;
+    ALTER TABLE files ADD COLUMN outdated INTEGER NOT NULL DEFAULT 0;
+    UPDATE files SET outdated = 1;
+    UPDATE files SET format = CASE format
+        WHEN 'MPEG audio' THEN 'mp3'
+        WHEN 'FLAC' THEN 'flac'
+        WHEN 'Ogg Vorbis' THEN 'ogg-vorbis'
+        WHEN 'Opus' THEN 'opus'
+        WHEN 'MP4' THEN 'm4a'
+        WHEN 'WavPack' THEN 'wavpack'
+        WHEN 'Monkey''s Audio' THEN 'monkeys-audio'
+        WHEN 'WAV' THEN 'wav'
+        WHEN 'AIFF' THEN 'aiff'
+    END;
+    CREATE TABLE tag_fields_5 (
+        tag TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        metadata TEXT,
+        key TEXT,
+        usage TEXT,
+        PRIMARY KEY (tag, position)
+    ) WITHOUT ROWID;
+    INSERT INTO tag_fields_5 (tag, position, metadata, key, usage)
+        SELECT tag, ROW_NUMBER() OVER (
+            PARTITION BY tag ORDER BY usage = 'read', format <> 'id3', format, position
+        ), format, key, usage
+        FROM tag_fields WHERE tag LIKE 'custom-%' AND key IS NOT NULL;
+    DROP TABLE tag_fields;
+    ALTER TABLE tag_fields_5 RENAME TO tag_fields;
+    CREATE TABLE options (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) WITHOUT ROWID;
+";
+
+/// The option for the version of `ID3v2` that a save writes.
+const ID3_VERSION: &str = "id3v2";
+/// The option for metadata that does not belong in the format of its file. The one for a kind of
+/// metadata in a format has the [name](option_for) of both.
+const FOREIGN: &str = "metadata/foreign";
+
+fn option_for(format: Format, location: Location) -> String {
+    format!("metadata/{}/{}", format.code(), location.code())
+}
 
 /// A library database or path error.
 #[derive(Debug)]
@@ -278,7 +349,7 @@ pub(super) struct Tracked {
     pub path: PathBuf,
     /// The file as it was when it was last read, if it ever was.
     pub stamp: Option<Stamp>,
-    /// Whether the last read succeeded.
+    /// Whether the last read succeeded and got all that this version reads.
     pub readable: bool,
     pub presence: Presence,
 }
@@ -322,10 +393,13 @@ impl Store {
             if version < 3 {
                 tx.execute_batch(SCHEMA_3)?;
             }
-            if version < VERSION {
+            if version < 4 {
                 tx.execute_batch(ADDED_TO_3)?;
                 tx.execute_batch(kept::TABLE)?;
                 tx.execute_batch(SCHEMA_4)?;
+            }
+            if version < VERSION {
+                tx.execute_batch(SCHEMA_5)?;
                 tx.pragma_update(None, "user_version", VERSION)?;
             }
             tx.commit()?;
@@ -459,7 +533,8 @@ impl Store {
         Ok(true)
     }
 
-    /// The definitions of tags: the custom tags and the native keys chosen for any tag.
+    /// The definitions of tags: the custom tags, the native keys chosen for any tag, and what a save
+    /// does to metadata.
     ///
     /// # Errors
     /// Returns an error if SQLite cannot read the definitions.
@@ -517,6 +592,15 @@ impl Store {
         }
         store_keys(&tx, &to)?;
         store_order(&tx, &to)?;
+        store_rules(&tx, to.rules())?;
+        for mut entry in query_files(&tx, true)? {
+            if let Some(info) = entry.content.info() {
+                let changes = entry.kept.follow(info.in_file(from), info.in_file(&to));
+                for (field, value) in changes {
+                    kept::set(&tx, entry.id, field, value.as_ref())?;
+                }
+            }
+        }
         Ok(Staged(tx))
     }
 
@@ -532,13 +616,7 @@ impl Store {
             .enumerate()
             .map(|(rank, root)| (root.id, rank))
             .collect();
-        let mut entries = query_entries(&tx)?;
-        attach_items(&tx, &mut entries)?;
-        for (file, kept) in kept::all(&tx)? {
-            if let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id) {
-                entries[index].kept = kept;
-            }
-        }
+        let mut entries = query_files(&tx, false)?;
         tx.commit()?;
         entries.sort_by_cached_key(|entry| (ranks[&entry.root], path_key(&entry.path), entry.id));
         Ok(entries)
@@ -740,34 +818,85 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
         Ok(CustomTag {
             id: CustomId(row.get(0)?),
             name: row.get(1)?,
-            keys: [const { Vec::new() }; 5],
+            keys: Vec::new(),
         })
     })?;
     let mut custom: Custom = tags.collect::<rusqlite::Result<_>>()?;
-    let mut stmt = conn
-        .prepare("SELECT tag, format, key, usage FROM tag_fields ORDER BY tag, format, position")?;
+    let mut chosen: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let mut stmt =
+        conn.prepare("SELECT tag, metadata, key, usage FROM tag_fields ORDER BY tag, position")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        let (tag, format): (String, String) = (row.get(0)?, row.get(1)?);
-        // A later build can have fields and formats that this one does not know.
-        let (Some(field), Some(location)) = (Field::from_key(&tag), Location::from_code(&format))
-        else {
+        // A later build can have tags and metadata that this one does not know.
+        let Some(field) = Field::from_key(row.get_ref(0)?.as_str()?) else {
             continue;
         };
-        let mut keys = custom.chosen(field, location).unwrap_or_default().to_vec();
-        if let Some(name) = row.get(2)? {
+        let keys = chosen.entry(field).or_default();
+        let location = row.get_ref(1)?.as_str_or_null()?;
+        if let (Some(location), Some(name)) = (location.and_then(Location::from_code), row.get(2)?)
+        {
             // A use that only a later build knows is not a reason to write.
-            let usage = row.get_ref(3)?.as_str().ok().and_then(Use::from_code);
+            let usage = row.get_ref(3)?.as_str_or_null()?.and_then(Use::from_code);
             let usage = usage.unwrap_or(Use::Read);
-            keys.push(NativeKey { name, usage });
+            keys.push(NativeKey {
+                location,
+                name,
+                usage,
+            });
         }
-        custom.choose(field, location, Some(keys));
+    }
+    for (field, keys) in chosen {
+        custom.choose(field, Some(keys));
     }
     let mut stmt = conn.prepare("SELECT tag FROM tag_order ORDER BY position")?;
     let order = stmt.query_map([], |row| row.get::<_, String>(0))?;
     let order: Vec<_> = order.collect::<rusqlite::Result<_>>()?;
     custom.reorder(order.iter().filter_map(|tag| Field::from_key(tag)));
+    custom.set_rules(query_rules(conn)?);
     Ok(custom.settled())
+}
+
+fn query_rules(conn: &Connection) -> rusqlite::Result<Rules> {
+    let mut rules = Rules::default();
+    let mut stmt = conn.prepare("SELECT name, value FROM options")?;
+    let options = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let options: HashMap<String, String> = options.collect::<rusqlite::Result<_>>()?;
+    let usage = |name: &str| Use::from_code(options.get(name)?);
+    for format in Format::ALL {
+        for (location, _) in format.metadata() {
+            if let Some(usage) = usage(&option_for(format, *location)) {
+                rules.choose(format, *location, usage);
+            }
+        }
+    }
+    if let Some(usage) = usage(FOREIGN) {
+        rules.choose_foreign(usage);
+    }
+    let id3 = options.get(ID3_VERSION);
+    if let Some(version) = id3.and_then(|version| Id3Version::from_code(version)) {
+        rules.id3 = version;
+    }
+    Ok(rules)
+}
+
+/// Store what a save does to metadata, as far as it is not the usual.
+fn store_rules(conn: &Connection, rules: &Rules) -> rusqlite::Result<()> {
+    conn.execute(
+        "DELETE FROM options WHERE name LIKE 'metadata/%' OR name = ?1",
+        [ID3_VERSION],
+    )?;
+    let mut insert = conn.prepare("INSERT INTO options (name, value) VALUES (?1, ?2)")?;
+    for (format, location, usage) in rules.chosen() {
+        insert.execute([&option_for(format, location), usage.code()])?;
+    }
+    let usual = Rules::default();
+    if rules.foreign() != usual.foreign() {
+        insert.execute([FOREIGN, rules.foreign().code()])?;
+    }
+    if rules.id3 != usual.id3 {
+        insert.execute([ID3_VERSION, rules.id3.code()])?;
+    }
+    Ok(())
 }
 
 /// Store the order of the tags.
@@ -786,67 +915,71 @@ fn store_order(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
 /// Store the keys chosen for every tag.
 fn store_keys(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
     let mut stored: Vec<_> = conn
-        .prepare("SELECT DISTINCT tag, format FROM tag_fields")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .prepare("SELECT DISTINCT tag FROM tag_fields")?
+        .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    // What a later build stored for a field of its own stays.
-    stored.retain(|(tag, format): &(String, String)| {
-        Field::from_key(tag).is_some() && Location::from_code(format).is_some()
-    });
-    for (tag, format) in stored {
-        conn.execute(
-            "DELETE FROM tag_fields WHERE tag = ?1 AND format = ?2",
-            [tag, format],
-        )?;
+    // What a later build stored for a tag of its own stays.
+    stored.retain(|tag: &String| Field::from_key(tag).is_some());
+    for tag in stored {
+        conn.execute("DELETE FROM tag_fields WHERE tag = ?1", [tag])?;
     }
-    let tags = custom.iter().flat_map(|tag| {
-        let keys = move |location: Location| &tag.keys[location as usize][..];
-        Location::ALL.map(|location| (Field::Custom(tag.id), location, keys(location)))
-    });
     let mut insert = conn.prepare(
-        "INSERT INTO tag_fields (tag, format, position, key, usage) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO tag_fields (tag, position, metadata, key, usage) VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
-    for (field, location, keys) in custom.chosen_keys().chain(tags) {
-        let (tag, format) = (field.key(), location.code());
+    for field in custom.fields() {
+        let Some(keys) = custom.chosen(field) else {
+            continue;
+        };
+        let tag = field.key();
         for (position, key) in (0_i64..).zip(keys) {
-            let usage = key.usage.code();
-            insert.execute(params![tag, format, position, key.name, usage])?;
+            let (metadata, usage) = (key.location.code(), key.usage.code());
+            insert.execute(params![tag, position, metadata, key.name, usage])?;
         }
         if keys.is_empty() && !matches!(field, Field::Custom(_)) {
-            insert.execute(params![tag, format, 0, None::<&str>, None::<&str>])?;
+            let none = None::<&str>;
+            insert.execute(params![tag, 0, none, none, none])?;
         }
     }
     Ok(())
 }
 
-fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
-    let mut stmt = conn.prepare(
+/// The files in the index by their IDs, or only those for which the library has values.
+fn query_files(conn: &Connection, with_kept: bool) -> rusqlite::Result<Vec<Entry>> {
+    let only = |column| {
+        let only = format!("WHERE {column} IN (SELECT file FROM kept)");
+        if with_kept { only } else { String::new() }
+    };
+    let mut entries = query_entries(conn, &only("id"))?;
+    attach_items(conn, &mut entries, &only("file"))?;
+    for (file, kept) in kept::all(conn)? {
+        if let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id) {
+            entries[index].kept = kept;
+        }
+    }
+    Ok(entries)
+}
+
+fn query_entries(conn: &Connection, only: &str) -> rusqlite::Result<Vec<Entry>> {
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, root, path, missing, size, modified_ns, device, inode,
                 state, error, format, duration_ms, bitrate_kbps, sample_rate, channels, info_size,
-                tag, COALESCE(reason, error)
-         FROM files ORDER BY id",
-    )?;
+                COALESCE(reason, error), metadata
+         FROM files {only} ORDER BY id",
+    ))?;
     stmt.query_map([], |row| {
         let content = match row.get::<_, i64>(8)? {
             0 => Content::Unread,
             1 => Content::Readable(Box::new(Info {
-                format: row.get(10)?,
+                format: read_format(row, 10)?,
                 duration_ms: decode_u64(row.get(11)?),
                 bitrate_kbps: row.get(12)?,
                 sample_rate: row.get(13)?,
                 channels: row.get(14)?,
                 size: decode_u64(row.get(15)?),
-                tag: TagKind::from_code(row.get_ref(16)?.as_str()?).ok_or(
-                    rusqlite::Error::InvalidColumnType(
-                        16,
-                        "tag".into(),
-                        rusqlite::types::Type::Text,
-                    ),
-                )?,
-                items: Items::default(),
+                tags: read_kinds(row, 17)?,
             })),
             2 => Content::Unreadable {
-                reason: row.get::<_, String>(17)?.into_boxed_str(),
+                reason: row.get::<_, String>(16)?.into_boxed_str(),
                 error: row.get::<_, String>(9)?.into_boxed_str(),
             },
             value => return Err(rusqlite::Error::IntegralValueOutOfRange(8, value)),
@@ -864,29 +997,53 @@ fn query_entries(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
     .collect()
 }
 
-/// Give each entry its items. The entries are in the order of their IDs.
-fn attach_items(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()> {
-    let mut attach = |file: FileId, items| {
-        if let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id)
+/// The kinds of metadata that a file has, still without their items.
+fn read_kinds(row: &Row<'_>, column: usize) -> rusqlite::Result<Tags> {
+    let kinds = row.get_ref(column)?.as_str()?.split_whitespace();
+    let kinds = kinds.filter_map(TagKind::from_code);
+    Ok(kinds.map(|kind| (kind, Items::default())).collect())
+}
+
+fn store_kinds(tags: &Tags) -> String {
+    let kinds: Vec<_> = tags.iter().map(|(kind, _)| kind.code()).collect();
+    kinds.join(" ")
+}
+
+fn read_format(row: &Row<'_>, column: usize) -> rusqlite::Result<Format> {
+    let format = Format::from_code(row.get_ref(column)?.as_str()?);
+    format.ok_or_else(|| {
+        let name = "format".into();
+        rusqlite::Error::InvalidColumnType(column, name, rusqlite::types::Type::Text)
+    })
+}
+
+/// Give each entry the items of its metadata. The entries are in the order of their IDs.
+fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlite::Result<()> {
+    let mut attach = |(file, location): (FileId, Option<Location>), items| {
+        if let Some(location) = location
+            && let Ok(index) = entries.binary_search_by_key(&file, |entry| entry.id)
             && let Content::Readable(info) = &mut entries[index].content
         {
-            info.items = items;
+            info.tags.fill(location, items);
         }
     };
     // The primary key supplies this order directly.
-    let mut stmt =
-        conn.prepare("SELECT file, key, value FROM items ORDER BY file, key, position")?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT file, metadata, key, value FROM items {only}
+         ORDER BY file, metadata, key, position",
+    ))?;
     let mut rows = stmt.query([])?;
     let mut packer = Packer::default();
     let mut last = None;
     while let Some(row) = rows.next()? {
-        let file = FileId(row.get(0)?);
-        if let Some(done) = last.replace(file)
-            && done != file
+        let location = Location::from_code(row.get_ref(1)?.as_str()?);
+        let tag = (FileId(row.get(0)?), location);
+        if let Some(done) = last.replace(tag)
+            && done != tag
         {
             attach(done, packer.finish());
         }
-        packer.push(row.get_ref(1)?.as_str()?, row.get_ref(2)?.as_str()?);
+        packer.push(row.get_ref(2)?.as_str()?, row.get_ref(3)?.as_str()?);
     }
     if let Some(done) = last {
         attach(done, packer.finish());
@@ -895,7 +1052,8 @@ fn attach_items(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<()
 }
 
 const TRACKED: &str =
-    "SELECT id, root, path, size, modified_ns, device, inode, state, missing FROM files";
+    "SELECT id, root, path, size, modified_ns, device, inode, state = 1 AND NOT outdated, missing
+     FROM files";
 
 fn read_tracked(row: &Row<'_>) -> rusqlite::Result<Tracked> {
     Ok(Tracked {
@@ -903,7 +1061,7 @@ fn read_tracked(row: &Row<'_>) -> rusqlite::Result<Tracked> {
         root: RootId(row.get(1)?),
         path: read_path(row, 2)?,
         stamp: read_stamp(row, 3)?,
-        readable: row.get::<_, i64>(7)? == 1,
+        readable: row.get(7)?,
         presence: read_presence(row, 8)?,
     })
 }
@@ -1023,8 +1181,8 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
         .prepare_cached(
             "UPDATE files SET missing = 0, size = ?2, modified_ns = ?3, device = ?4, inode = ?5,
                           state = ?6, error = ?7, format = ?8, duration_ms = ?9, bitrate_kbps = ?10,
-                          sample_rate = ?11, channels = ?12, info_size = ?13, tag = ?14,
-                          reason = ?15
+                          sample_rate = ?11, channels = ?12, info_size = ?13, metadata = ?14,
+                          reason = ?15, outdated = 0
          WHERE id = ?1",
         )?
         .execute(params![
@@ -1035,13 +1193,13 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
             encode_u64(stamp.inode),
             state,
             problem.map(|(_, error)| error),
-            info.map(|info| &info.format),
+            info.map(|info| info.format.code()),
             info.map(|info| encode_u64(info.duration_ms)),
             info.and_then(|info| info.bitrate_kbps),
             info.and_then(|info| info.sample_rate),
             info.and_then(|info| info.channels),
             info.map(|info| encode_u64(info.size)),
-            info.map(|info| info.tag.code()),
+            info.map(|info| store_kinds(&info.tags)),
             problem.map(|(reason, _)| reason),
         ])?;
     if changed == 0 {
@@ -1052,11 +1210,15 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
         .execute([id.0])?;
     if let Some(info) = info {
         let mut insert = conn.prepare_cached(
-            "INSERT INTO items (file, key, position, value) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO items (file, metadata, key, position, value) VALUES (?1, ?2, ?3, ?4, ?5)",
         )?;
-        for (key, values) in info.items.iter() {
+        let items = info.tags.iter().flat_map(|(kind, items)| {
+            let code = kind.location().code();
+            items.iter().map(move |(key, values)| (code, key, values))
+        });
+        for (code, key, values) in items {
             for (position, value) in (0_i64..).zip(values) {
-                insert.execute(params![id.0, key, position, value])?;
+                insert.execute(params![id.0, code, key, position, value])?;
             }
         }
     }

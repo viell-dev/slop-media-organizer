@@ -1080,6 +1080,25 @@ impl Library {
         self.order.replace(order);
     }
 
+    /// Take what the library has beside the files again, as other definitions change what the files
+    /// have in its place.
+    fn follow_kept(&self) {
+        let files: Vec<_> = {
+            let state = self.state.borrow();
+            let kept = state.entries.iter().filter(|entry| !entry.kept.is_empty());
+            kept.map(|entry| entry.id).collect()
+        };
+        // Without the index, there is nothing to take.
+        if let Some(kept) = self
+            .custom_tags
+            .kept(&files)
+            .ok()
+            .filter(|kept| !kept.is_empty())
+        {
+            self.apply(Event::Kept(kept));
+        }
+    }
+
     /// Show the values that files have under tags stored differently now, in the navigation tree
     /// and the list. Return whether the list was made again.
     fn follow_definitions(&self) -> bool {

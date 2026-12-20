@@ -317,7 +317,7 @@ pub(super) fn file_remark<'a>(
 
 fn info_text(column: Column, info: &Info) -> Cow<'_, str> {
     match column {
-        Column::Format => Cow::Borrowed(&info.format),
+        Column::Format => Cow::Borrowed(info.format.title()),
         Column::Duration => duration(Duration::from_millis(info.duration_ms)).into(),
         Column::Bitrate => info
             .bitrate_kbps

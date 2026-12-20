@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     grid::{Position, Select},
-    tags::{CustomId, CustomTag, Fields, TagKind},
+    tags::{CustomId, CustomTag, Fields, Location, NativeKey, TagKind},
 };
 
 /// Options without a cleanup.
@@ -22,7 +22,7 @@ fn plain(folders: bool) -> Options {
 fn custom(names: &[&str]) -> Custom {
     let tags = (0..).zip(names).map(|(id, name)| {
         let mut tag = CustomTag::named(CustomId(id), name);
-        tag.keys[1] = vec![format!("KEY{id}").into()];
+        tag.keys = vec![NativeKey::new(Location::Vorbis, format!("KEY{id}"))];
         tag
     });
     tags.collect()

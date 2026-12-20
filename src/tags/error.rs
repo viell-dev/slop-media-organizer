@@ -14,8 +14,6 @@ pub enum Error {
     Unreadable(Cause),
     /// A recognized format that cannot be read, by the name the message calls it.
     UnsupportedFormat(&'static str),
-    /// The selected tag has no mapping for this field.
-    UnsupportedField(Field),
     /// The field cannot accept the requested edit.
     InvalidValue {
         /// Field to correct.
@@ -25,9 +23,9 @@ pub enum Error {
     },
     /// The ID3 tag holds data that an edit cannot preserve.
     Id3Layout,
-    /// The ID3 tag marks a frame the edit would replace as read-only.
-    Id3ReadOnly,
-    /// A tag besides the selected one cannot be removed, with the reason.
+    /// The metadata marks something as read-only that a save would change.
+    ReadOnly(TagKind),
+    /// Metadata of this kind cannot be removed, with the reason.
     NotRemoved(TagKind, &'static str),
     /// The path now refers to another file.
     Replaced,
@@ -39,11 +37,11 @@ pub enum Error {
     Ownership,
     /// The source length changed while copying.
     SizeChanged,
-    /// The selected tag no longer matches the loaded fields.
+    /// The tags in the file are no longer those that were loaded.
     TagsChanged,
     /// The source changed after it was opened.
     ChangedDuringSave,
-    /// The written copy did not match the requested fields.
+    /// The written copy does not have what was planned.
     Verification,
     /// The encoder could not save the tag.
     Write(Cause),
@@ -65,8 +63,7 @@ impl Error {
             }
         }
         let name = match self {
-            Self::UnsupportedField(Field::Custom(id))
-            | Self::InvalidValue {
+            Self::InvalidValue {
                 field: Field::Custom(id),
                 ..
             } => custom.get(*id).map(|tag| tag.name.as_str()),
@@ -128,9 +125,6 @@ impl Error {
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
             Self::UnsupportedFormat(format) => write!(f, "{format} is not supported")?,
-            Self::UnsupportedField(field) => {
-                write!(f, "The selected tag cannot store {}", name(field))?;
-            }
             Self::InvalidValue { field, reason } => {
                 write!(f, "{}: {reason}", name(field))?;
             }
@@ -141,7 +135,11 @@ impl Error {
             Self::NotRemoved(tag, reason) => {
                 write!(f, "The {} tag cannot be removed: {reason}", tag.name())?;
             }
-            Self::Id3ReadOnly => write!(f, "The ID3 tag marks this field as read-only")?,
+            Self::ReadOnly(tag) => write!(
+                f,
+                "The {} tag marks something as read-only that this would change",
+                tag.name()
+            )?,
         }
         let mut cause = self.source();
         while let Some(error) = cause {

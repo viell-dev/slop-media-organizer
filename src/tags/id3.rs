@@ -9,8 +9,8 @@ mod storage;
 pub(super) use storage::{remove, save};
 
 use super::{
-    Error, Result,
-    native::{CREDIT, id3_link, role},
+    Error, Result, TagKind,
+    text::{CREDIT, id3_link, role},
 };
 use std::{
     collections::BTreeMap,
@@ -442,15 +442,25 @@ impl Tag {
                 }
             }
             if replaced {
-                if frame.is_read_only(self) {
-                    return Err(Error::Id3ReadOnly);
-                }
+                self.check(&frame)?;
             } else {
                 kept.push(frame);
             }
         }
         self.frames = kept;
         self.uncredit(edits)
+    }
+
+    /// Refuse to change or remove a frame that is marked as read-only.
+    fn check(&self, frame: &Frame) -> Result<()> {
+        if !frame.is_read_only(self) {
+            return Ok(());
+        }
+        Err(Error::ReadOnly(if self.v4 {
+            TagKind::Id3v24
+        } else {
+            TagKind::Id3v23
+        }))
     }
 
     /// Take the people with an edited role out of the lists of credits.
@@ -469,9 +479,7 @@ impl Tag {
                 frames.push(frame);
                 continue;
             }
-            if frame.is_read_only(self) {
-                return Err(Error::Id3ReadOnly);
-            }
+            self.check(&frame)?;
             if !kept.is_empty() {
                 frames.push(Frame::credits(&kept, self).ok_or(Error::Id3Layout)?);
             }
@@ -492,9 +500,7 @@ impl Tag {
             return Ok(());
         };
         let frame = &self.frames[position];
-        if frame.is_read_only(self) {
-            return Err(Error::Id3ReadOnly);
-        }
+        self.check(frame)?;
         let mut credits = frame.credited(self)?.unwrap_or_default();
         credits.extend(new);
         let frame = Frame::credits(&credits, self).ok_or(Error::Id3Layout)?;

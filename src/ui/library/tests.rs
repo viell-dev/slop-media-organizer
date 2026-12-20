@@ -24,6 +24,7 @@ mod date_parts;
 mod file_names;
 mod locations;
 mod long_list;
+mod metadata;
 mod mpris;
 mod only_in_library;
 mod play;
@@ -32,7 +33,6 @@ mod search;
 mod settings;
 mod tag_dialog;
 mod tag_settings;
-mod writing;
 
 /// Data, settings and the places of **Locations** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
@@ -157,7 +157,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
     tag_settings::round_trip(app);
-    writing::round_trip(app);
+    metadata::round_trip(app);
     date_parts::round_trip(app);
     only_in_library::round_trip(app);
     file_names::round_trip(app);
@@ -310,7 +310,9 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
         .filter_map(|entry| match entry.content {
             Content::Readable(info) => Some((
                 entry.path.file_name()?.to_string_lossy().into_owned(),
-                info.field(Field::Title, &Custom::default()).join("; "),
+                info.in_file(&Custom::default())
+                    .values(Field::Title)
+                    .join("; "),
             )),
             _ => None,
         })

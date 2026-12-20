@@ -132,6 +132,13 @@ fn forward(canvas: &Canvas, actions: &gio::SimpleActionGroup, name: &str) -> Str
     action_name
 }
 
+/// Remove the rows of a list. `remove_all` would also take the text for an empty list out.
+fn remove_rows(list: &gtk::ListBox) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+}
+
 /// Close `dialog` when Escape is pressed and nothing in it uses the key.
 fn close_on_escape(dialog: &gtk::Window) {
     let keys = gtk::EventControllerKey::new();

@@ -55,7 +55,7 @@ The library keeps an index of its files, their tags and file properties in
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, tries again to read those it could not, and
 marks files that are no longer there. Building the index never writes to audio files.
-Only **Save** in the tag editor does. The index holds every text value of a file's tag,
+Only **Save** in the tag editor does. The index holds every text value of a file's metadata,
 so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
 The index gets smaller by itself, in the background, when a large part of it is no longer
 needed, such as after you remove a library folder. The status line shows progress while
@@ -454,8 +454,9 @@ the settings once you confirm it. This unlocks both pages for good, without **Ap
 neither **Cancel** nor **Reset Page** locks them again. The app only asks again if its settings
 file is lost.
 
-**Metadata in Files** chooses the [tags that a save writes](#the-other-tags-of-a-file): the
-version of new ID3v2 tags, and what happens to the other tags of a file.
+**Metadata in Files** chooses [what the app reads and what a save
+does](#the-metadata-of-a-file) with each kind of metadata in each file format, and the version
+of ID3v2 tags.
 
 **Tag Mapping** lists every tag, and says which are custom and which have other fields than the
 built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and choose
@@ -632,14 +633,12 @@ Beyond the usual ones there are tags for
 Most are those that [MusicBrainz
 Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
 other programs read and write the same values. When a file has no value there, the column shows
-the one that another program stored in another field that the page lists, such as `PUBLISHER`
-for **Label**. An edit is stored in the tag's own field, and replaces the same value in the
-others so that they do not contradict it. A different value in one of them stays. Clearing the
-tag removes them all, also where their values differ. You can [choose other
+the one that another program stored in another field that the page lists, such as `YEAR` for
+**Date**. A save stores the value of the tag in its own field, and in most of the others that
+the file has, so that they do not contradict it. You can [choose other
 fields](#where-files-store-a-tag) and what happens to each.
 
-**Compilation** takes only `1`, for a track of a compilation, or `0`. WAV files with RIFF INFO
-and the text chunks of AIFF files have fields for few of these tags. What a file cannot store,
+**Compilation** takes only `1`, for a track of a compilation, or `0`. What a file cannot store,
 [only the library keeps](#values-that-only-the-library-has).
 
 Programs differ in what they call the date of a song. Use **Recording date** if you need that
@@ -685,52 +684,58 @@ for custom ones. Select the tag on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings) first. Until you change them, the standard tags use their
 [built-in fields](./docs/tag-fields.md).
 
-Each field says what the app does with it:
+Each tag has one list of fields over all kinds of metadata, such as ID3v2, APEv2 and Vorbis
+comments, in the order they are tried. The tag shows the complete value of the first one that
+has any in a file. Each field says what the app does with it:
 
-| Use             | What the field is for                                                                                                               |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Read and write  | Every edit of the tag is stored in it.                                                                                              |
-| Read and update | An edit changes it only where it has the value that the tag shows. Clearing the tag clears it. The app does not add it to a file.   |
-| Read only       | It gives the tag a value where the fields above it have none, and never changes. Use it for what another program has in your files. |
+| Choice          | Its value counts | What a save does with the field                             |
+| --------------- | ---------------- | ----------------------------------------------------------- |
+| Read and write  | Yes              | Stores the value of the tag, and adds a missing field       |
+| Read and update | Yes              | Stores the value of the tag, but only if the field is there |
+| Read only       | Yes              | Leaves it as it is                                          |
+| Read and remove | Yes              | Takes it out once the value is in another field             |
+| Remove          | No               | Takes it out                                                |
+| Ignore          | No               | Leaves it as it is                                          |
 
-Each kind of tag has fields of its own, so choose the **Format** first. The dialog shows
-what a sample file of that format has in them: a selected file, or else one from the
-library that has the tag. **Choose File…** shows another one.
+Choose **Read and remove** to move a tag out of a field that only some programs know, and
+**Remove** for a field that you do not want in your files at all. What the **Metadata in Files**
+page has for [a whole kind of metadata](#the-metadata-of-a-file) comes first: a field in an APE
+tag that is only read is not written, whatever it says here.
 
-- The list has the fields in the order they are tried. The tag shows the complete value of
-  the first one that has any, which is marked **Shown**. Those that are only read come last,
-  so a new value is always the one that shows.
+The dialog shows what a sample file has in the fields: a selected file, or else one from the
+library that has the tag. **Choose File…** shows another one. **File format** limits both lists
+to the fields that files of one format have.
+
+- The field with the value that the tag shows is marked **Shown**. Fields that are only read
+  come last, so a new value is always the one that shows.
 - **Other fields of the sample file** has the rest of its text. **Add** puts a field in
   the list. A field that another tag uses names that tag instead.
-- You can also type a field after **New field** and press Enter.
+- You can also choose the kind of metadata beside **New field**, type a field and press Enter.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change the order.
-  **Remove** or Delete takes a field out of the list.
+  **Remove** or Delete takes a field out of the list, which leaves it alone in your files.
 - **Use the built-in fields** goes back to those of a standard tag.
 
-An edit replaces what is in all the fields to read and write, also where they had different
-values. An edit of another tag leaves them alone. If you clear a tag whose value is in a
-field that is only read, the file keeps that value there, and [only the library
+A save stores the value of every tag in all its fields to read and write, and in those to read
+and update that the file has, also where they had other values. If you clear a tag whose value
+is in a field that is only read, the file keeps that value there, and [only the library
 knows](#values-that-only-the-library-has) that the tag is empty.
 
-You cannot remove a standard tag, but you can remove its fields. Files of that format keep
-what they have, the app no longer looks at it, and only the library keeps the tag's values
-for these files.
+You cannot remove a standard tag, but you can remove its fields. Files keep what they have, the
+app no longer looks at it, and only the library keeps the tag's values.
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
-too, as in `3/12`. An edit of either one puts each in its own field. An edit of the total
-goes in all its fields, also the built-in ones, such as `TRACKTOTAL` and `TOTALTRACKS`.
+too, as in `3/12`. A save puts each in its own field.
 
-**Save** in this dialog refuses a name another tag has, a field the format cannot store,
-and one that already stores another tag. It says what to correct and puts the focus there.
-To give a field to another tag, take it from its own tag first. This includes the other
-keys that the standard tags read, such as `PUBLISHER` for the label. In ID3, APE and MP4, a
-track or disc number and its total are always stored together in the same field, and the
-fields in the text chunks of AIFF files are always the same.
+**Save** in this dialog refuses a name another tag has, a field that its kind of metadata cannot
+store, and one that already stores another tag. It says what to correct and puts the focus
+there. To give a field to another tag, take it from its own tag first. This includes the other
+fields that the standard tags read, such as `PUBLISHER` for the label. In ID3, APE and MP4, a
+track or disc number and its total are always stored together in the same field.
 
 With **Apply**, the chosen fields count wherever the tag is shown: in the columns, the
 navigation pane, searches, the playlist, the player and the editor. The library takes the
-values from its index without reading the files again. Nothing moves the values from the old
-fields to the new ones.
+values from its index without reading the files again. The files themselves change when you next
+save them.
 
 ### The parts of a date
 
@@ -757,8 +762,8 @@ same unsaved value, so undo and **Save** treat them as one.
   date, they go into the pasted one.
 - If a month does not have the day, as in February 31, the cells are marked, and **Save** waits
   until you correct one of them.
-- ID3v2.3 stores a year or a full date, but not a year with a month. A file with these tags
-  gets the year, and the library keeps the month.
+- ID3v2.3 stores a year or a full date, but not a year with a month. If you have [chosen that
+  version](#the-metadata-of-a-file), the file gets the year, and the library keeps the month.
 
 ### Reading tags from file names
 
@@ -804,19 +809,19 @@ that row, undo or redo a change to it, or run another conversion.
 
 Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and write
 all pending edits. It writes them at once and asks nothing, so look at the marks in the
-grid and at the [issues](#the-tag-editor) before. An empty cell clears the field. For fields that accept multiple values, a semicolon followed by one space separates values. `A; B`
+grid and at the [issues](#the-tag-editor) before. An empty cell clears the field. For fields
+that accept multiple values, a semicolon followed by one space separates values. `A; B`
 writes two values and `A;B` writes one. There is no escape for a literal separator
 in these fields. A trailing separator creates an empty value and fails validation.
 Other whitespace stays intact.
 
 Single-value fields keep the text together. For example, `A; B` is one value in
 ID3v2.3 text fields, ID3 comments, RIFF INFO and AIFF titles and artists. M4A stores
-track and disc numbers and totals as integers from 1 to 65535. Omit signs and
-leading zeros. Use a minimum digit count of one when auto-numbering these fields. M4A
+track and disc numbers and totals as whole numbers from 1 to 65535, without leading zeros. Use a
+minimum digit count of one when auto-numbering these fields. M4A
 also stores **BPM** as one whole number, from 1 to 32767. Dates have to be [written as
-dates](#the-parts-of-a-date) in every format. ID3 stores **Date**, **Original date** and
-**Release date** without a time. For a file of the library, **Save** also takes [values that
-the file cannot hold](#values-that-only-the-library-has).
+dates](#the-parts-of-a-date) in every format. For a file of the library, **Save** also takes
+[values that the file cannot hold](#values-that-only-the-library-has).
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. Once all writes succeed, the editor closes and the library rereads the files,
@@ -840,70 +845,87 @@ the editor may report “File replaced” even when the file has not changed.
 While you edit, the button in the bottom right corner lights up if a file would lose
 something that you cannot see in the grid. The **Issues** window then has these entries:
 
-- **Save removes values** lists what only a tag has that is
-  [removed](#the-other-tags-of-a-file), such as ReplayGain in an APE tag. `(data)` stands
-  for a picture or anything else that is not text.
-- **Save converts the tag** names files with an ID3v2.2 tag. It becomes an ID3v2.4 tag,
-  which can lose frames that the app cannot read.
+- **Save removes values** lists what is [removed](#the-metadata-of-a-file) and nothing else in
+  the file has, such as ReplayGain in an APE tag. `(data)` stands for a picture or anything else
+  that is not text. For a file outside the library, it also lists a value that you have not edited
+  and that the file no longer has in full, such as the month of a date in ID3v2.3.
+- **Save leaves values** is for files outside the library. It names values that are to be read
+  and removed, but that no other field of the file can store. They stay where they are. For a
+  file in the library, [the library keeps them](#values-that-only-the-library-has).
+- **Save converts the tag** names files with an ID3v2.2 tag. It becomes an ID3v2.4 tag, or an
+  ID3v2.3 one if you have chosen that, which can lose frames that the app cannot read.
 
-An entry goes away when you undo the edits of its file. An edit that replaces a value in
-another field or tag of a file is not listed.
+An entry goes away when you undo the edits of its file. Values that only differ from what you
+see are not listed, whether they are replaced or removed, and neither is what a file cannot hold
+of an edit.
 
-An edit goes into the tag that the editor shows. Files can have [other
-tags](#the-other-tags-of-a-file) besides that one, which you can have edited too.
+An edit goes into every field of the tag that a save [writes](#where-files-store-a-tag), in all
+[metadata of the file](#the-metadata-of-a-file). The other tags of the file are stored in the
+same way, so that each has its value in all its fields.
 
-In MP3, WAV and AIFF files with an ID3v2.3 or ID3v2.4 tag, a save replaces only
-the frames of the edited fields, including the `TXXX` frame of a custom tag.
+In the ID3v2 tag of an MP3, WAV or AIFF file, a save replaces only the frames that get another
+value, including the `TXXX` frame of a custom tag.
 Pictures, ratings, lyrics and other frames stay as stored. ID3v2.3 dates are a
 year or a full date, and sort fields use the ID3v2.4 frames that other taggers
 also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
 keep in part, including files with several ID3 chunks in WAV or AIFF.
 
-An edit of a file with an ID3v2.2 tag upgrades that to ID3v2.4. An MP3 with a readable ID3v2 tag can still open
-when a trailing APE item has an invalid size. Saving leaves the APE tag alone.
+An MP3 with a readable ID3v2 tag can still open when a trailing APE item has an invalid size.
+Saving leaves the APE tag alone.
 
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with
 little such text can still be guessed wrong. Saving writes edited values in UTF-8
 and keeps the original bytes of every untouched item. An item's ID matches a tag in
-upper or lower case. The editor refuses to edit a tag whose ID a file stores in several
-spellings, because the field shows only one of them.
+upper or lower case. If a file has several items with the same ID, the tag shows every
+different value, and an edit replaces them all.
 
 A field shows only text. Where a file stores other data under a tag's key, such as a
 binary MP4 freeform atom or a binary APE item, the field is empty or shows only the
 text beside it, and the editor refuses to edit or clear it rather than replace that
 data.
 
-### The other tags of a file
+### The metadata of a file
 
-A file can have more than one tag. MP3 files often end in an old ID3v1 tag, and some have
-an APE tag as well. WAV files can have RIFF INFO, and AIFF files text chunks, beside their
-ID3v2 tag. The editor and the library show the ID3v2 tag where there is one, or else the
-APE tag, RIFF INFO or text chunks. Other programs may read another of these tags and show
-something else.
+A file can have several kinds of metadata. MP3 files often end in an old ID3v1 tag, and some have
+an APE tag as well. WAV files can have RIFF INFO, and AIFF files text chunks, beside their ID3v2
+tag. The app reads them all, and each tag shows the first of [its
+fields](#where-files-store-a-tag) with a value, whichever kind it is in.
 
 The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each
-of these other tags what an edit does with it:
+kind of metadata in each file format what the app reads, and what a save does with it. It has
+the same six choices as [a single field](#where-files-store-a-tag):
 
-- **Leave untouched**, the default, never changes it, so it can keep an old value.
-- **Update if present** changes the same fields in it when the file has one. Its other
-  fields and its pictures stay as they are. One exception is a track number in an ID3v1 tag,
-  which takes the place of the last two characters of a long comment. The other is a number
-  that you clear in an APE tag, which cannot keep the total without it.
-- **Always write** does the same, and adds the tag to files without one when you edit them.
-  The new tag gets everything the file has that it can store, not only the edited fields.
-- **Remove** takes the tag out of the files you edit, so that only the one you see is left.
-  That one is never removed, whatever its kind: an MP3 file with only an APE tag keeps it.
+| Choice          | At first for                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read and write  | ID3v2 in MP3, AIFF and WAV files, RIFF INFO in WAV files, Vorbis comments, MP4 in M4A files, APEv2 in WavPack and Monkey's Audio files                         |
+| Read and update | APEv2 and ID3v1 in MP3 files, and the text chunks of AIFF files                                                                                                |
+| Read only       | Lyrics3 in MP3 files, ID3v1 in WavPack and Monkey's Audio files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
 
-Only an edit writes or removes them. Opening or playing a file does not, and neither does a
-change of this setting. **Leave untouched** keeps a tag that **Always write** added. An edit
-that clears the last value of an APE tag, RIFF INFO or the text chunks removes that tag. The
-other tags use the [fields you have chosen](#where-files-store-a-tag) for their format.
+- **Read and write** adds the metadata to files without it, with every tag that it has a field
+  for.
+- **Read and update** adds nothing, neither the metadata nor another tag in it. It can be there
+  for one purpose, as many MP3 files have an APE tag with nothing but ReplayGain.
+- **Read and remove** and **Remove** take the metadata out, with everything that is in it. What
+  can be in an APE tag alone is ReplayGain or a cover, or the engineer in RIFF INFO. Before you
+  save, the [issues](#saving-edits) list what nothing else in the file has. With **Read and
+  remove**, the tags keep the values that were there.
+- Lyrics3, ID3v1 outside of MP3 files, and metadata that does not belong can only be read,
+  removed or ignored. One choice is for all metadata that does not belong in its format.
 
-Most files lose nothing with **Remove**, as their other tags repeat what the ID3v2 tag says.
-What can be in one of them alone is ReplayGain or a cover in an APE tag, or the engineer in
-RIFF INFO. Some older players and car radios read only ID3v1 tags.
+Choose **Remove** for everything but one kind to have a single tag in each file, or **Read and
+write** for ID3v1 tags if an old player or car radio needs them.
+
+A save goes by these choices in the files that you have edited, and for all their tags. So it
+can also change fields that you did not touch, such as an artist in an ID3v1 tag that differs
+from the one you see. Opening or playing a file does not change it, and neither does a change of
+the settings.
+
+ID3v2 tags are written as ID3v2.4, which upgrades older ones. Under **Version that a save
+writes**, choose **ID3v2.3** for players that cannot read the newer version. It stores a date as
+a year or a full date, and a single value in each field. With **The version that the file has**,
+only new tags and [ID3v2.2](#saving-edits) tags become ID3v2.4.
 
 An ID3v1 tag has little room. It stores the title, artist, album and comment in up to 30
 characters, or 28 for a comment beside a track number, and only the letters and signs of
@@ -913,39 +935,30 @@ ones, and a value that does not fit in any form, such as a title in Japanese, is
 empty. A file gets no new tag if none of its values fit. An APE tag has no place for a total
 without its number.
 
-**Save** does not ask about any of this. Before you save, the [issues](#saving-edits) list
-what only a tag has that is to be removed. Values that only differ from what you see are not
-listed, whether they are removed or replaced, and neither are those that are shortened. The
-editor reads back all tags from the temporary copy, and replaces the file only if they have
-what they were to get and their other text is as it was.
+**Save** does not ask about any of this. The editor reads back all metadata from the temporary
+copy, and replaces the file only if that has what it was to get and the rest is as it was.
 
-**Save** reports an error and leaves the file as it was when writing or removing another tag
-could lose something. That is an APE tag that is damaged, read-only or at the start of the
-file, RIFF INFO or text chunks that the file has twice, or a text chunk with the wrong
-number of comments. Unless it is the tag that the editor shows, **Leave untouched** for that
-kind of tag lets you save the edits of such a file.
+**Save** reports an error and leaves the file as it was when writing or removing metadata could
+lose something. That is an APE tag that is damaged, read-only or at the start of the file, an
+ID3v2 tag with a read-only frame that is to change, RIFF INFO or text chunks that the file has
+twice, or a text chunk with the wrong number of comments.
+**Read only** for that kind of metadata lets you save the other tags of such a file. An APE tag
+in which the app cannot read a single item counts as none, and stays.
 
 Some programs add a tag without taking out the one that is there. An MP3 file can then have
 two ID3v2 tags, or several ID3v1 tags. The app shows them as one, with the values that other
 programs show: those of the first ID3v2 tag and of the last ID3v1 tag, and from the others only
-what that one lacks. An edit goes into the first ID3v2 tag, and its fields are taken out of the
-other. When a save changes the ID3v1 tag, only one of them is left.
+what that one lacks. A save leaves only one of them.
 
-**Remove** for ID3v1 also takes out a Lyrics3 tag, as programs only find one in front of an
-ID3v1 tag. It can have lyrics, their author and other information, which the
-[issues](#saving-edits) then list, and longer forms of the title, artist and album.
-
-**Version of new tags in MP3 files** is for files without an ID3v2 or APE tag. They get an
-ID3v2.4 tag, or an ID3v2.3 one for players that cannot read the newer version. That stores
-a date as a year or a full date, and a single value in each field. Files that have an ID3v2
-tag keep its version, except for [ID3v2.2](#saving-edits). When a file has only an ID3v1
-tag, the editor shows its values, and the new tag gets them.
+A Lyrics3 tag is only found in front of an ID3v1 tag, so it goes when that is removed. It can
+have lyrics, their author and other information, which the [issues](#saving-edits) then list,
+and longer forms of the title, artist and album.
 
 ### Values that only the library has
 
-A tag does not have room for everything. RIFF INFO in WAV files has no place for the mood, for
-example, ID3v2.3 cannot store `2004-06`, M4A stores **BPM** only as a whole number, and no tag
-stores a [month without its year](#the-parts-of-a-date).
+A file does not have room for everything. ID3v2.3 cannot store `2004-06`, for example, M4A
+stores **BPM** only as a whole number and `07` as `7`, and no file stores a [month without its
+year](#the-parts-of-a-date).
 You can enter such values anyway for the files in your library. The library keeps what the
 file cannot hold, and shows, searches, sorts and groups by it like any other value.
 
@@ -957,9 +970,9 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   these files together.
 - **Save** gives the file the part it can hold, such as `2004` or a rounded BPM. If there is
   none, the file loses the old value that you have replaced. No file stores a [custom
-  tag](#more-tags-and-custom-tags) without any field, or a tag whose [fields for its
-  format](#where-files-store-a-tag) you have removed or set to read only.
-- A mistake is still refused, such as `2004-6` as a date or `07` as a track number in M4A.
+  tag](#more-tags-and-custom-tags) without any field, or a tag without a [field that is
+  written](#where-files-store-a-tag) in its format.
+- A mistake is still refused, such as `2004-6` as a date.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
   [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.

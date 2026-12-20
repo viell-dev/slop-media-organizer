@@ -3,27 +3,19 @@
 use std::{collections::BTreeMap, fs};
 
 use super::{
-    Native, Result, assert_extra,
+    Result, assert_extra,
     fields::{FORMATS, save, seed_comments, seed_info},
-    fields_of, fixture, frame, payload, read, seed, seed_frames,
+    fixture, frame, items, payload, read, seed, seed_frames,
 };
 use crate::tags::{
     Custom, Error,
     Field::{self, *},
-    Fields, Items, Location, TagKind, Use, field_values, native, open, written,
+    Fields, Format, Location, TagKind, Use, keys, plan,
 };
 
 /// The fields that the first releases did not have.
 fn added() -> impl Iterator<Item = Field> {
     Field::ALL.into_iter().skip(17)
-}
-
-/// The key a tag of this kind stores a field under, if it stores the field.
-fn own_key(tag: TagKind, field: Field) -> Option<&'static str> {
-    match tag {
-        TagKind::Aiff => (field == Copyright).then_some("(c) "),
-        _ => native::own_key(field, tag.location()?),
-    }
 }
 
 fn value(field: Field) -> &'static str {
@@ -70,9 +62,28 @@ fn the_documentation_has_the_keys_of_every_field() {
     let (mut own, mut other) = (rows(own), rows(other));
     for field in Field::ALL {
         let keys = |own| {
-            Location::ALL.map(|location| {
-                let keys = native::built_in(field, location).map(|(key, _)| key);
-                let is_own = |key: &&str| native::own_key(field, location) == Some(*key);
+            [
+                Location::Id3,
+                Location::Vorbis,
+                Location::Ape,
+                Location::Mp4,
+                Location::Riff,
+            ]
+            .map(|location| {
+                let keys = keys::built_in(field)
+                    .iter()
+                    .filter(|key| key.location == location);
+                // Shared number fields are already listed under the number.
+                let keys = keys.map(|key| key.name.as_str()).filter(|key| {
+                    !keys::pair(field).is_some_and(|(number, total)| {
+                        total == field
+                            && keys::own_key(field, location) != Some(*key)
+                            && keys::built_in(number)
+                                .iter()
+                                .any(|other| other.is(location, key))
+                    })
+                });
+                let is_own = |key: &&str| keys::own_key(field, location) == Some(*key);
                 documented(location, keys.filter(|key| is_own(key) == own))
             })
         };
@@ -85,60 +96,75 @@ fn the_documentation_has_the_keys_of_every_field() {
 
 #[test]
 fn added_fields_round_trip_under_their_native_keys() -> Result<()> {
-    let mut stored = Vec::new();
     for ext in FORMATS {
-        let (_dir, path) = fixture(ext)?;
-        seed(&path)?;
-        let before = read(&path)?;
-        let audio = payload(ext, &fs::read(&path)?).to_vec();
-        let mut edits = Fields::new();
-        for field in added() {
-            assert!(!field.shown_by_default(), "{field:?} starts hidden");
-            let key = own_key(before.tag, field);
-            assert_eq!(before.supports(field), key.is_some(), "{ext} {field:?}");
-            let edit = Fields::from([(field, vec![value(field).to_owned()])]);
-            if key.is_some() {
-                edits.extend(edit);
-            } else {
-                let refused = super::write(&path, &edit);
-                assert!(
-                    matches!(refused, Err(Error::UnsupportedField(f)) if f == field),
-                    "{ext} {field:?}"
-                );
-            }
-        }
-        stored.push((ext, edits.len()));
-        super::write(&path, &edits)?;
-        let after = read(&path)?;
-        for field in added() {
-            let Some(key) = own_key(before.tag, field) else {
-                assert!(!after.fields.contains_key(&field));
-                continue;
-            };
-            assert_eq!(after.fields[&field], [value(field)], "{ext} {field:?}");
-            let item = if key == "MVIN" { "2/4" } else { value(field) };
-            assert_eq!(after.items.get(key), [item], "{ext} {field:?} {key}");
-        }
-        assert_eq!(after.fields[&Artist], ["Original"]);
-        if ext != "aiff" {
-            // The seeded extra of AIFF is its copyright chunk, which the edit replaced.
-            assert_extra(&open(&path, false)?.tag);
-        }
-        assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
+        round_trip(ext)?;
+    }
+    Ok(())
+}
 
-        // Clearing removes the items.
-        let clear: Fields = edits.keys().map(|&field| (field, Vec::new())).collect();
-        super::write(&path, &clear)?;
-        let cleared = read(&path)?;
-        for field in added() {
-            assert!(!cleared.fields.contains_key(&field), "{ext} {field:?}");
-            if let Some(key) = own_key(before.tag, field) {
-                assert!(!cleared.items.contains(key), "{ext} {key}");
+#[test]
+fn mp4_movement_number_round_trips() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let data = read(&path)?;
+    let saved = super::change(&data, &super::edit(MovementNumber, "2"))?.save(&path)?;
+    assert_eq!(items(&saved, Location::Mp4).get("©mvi"), ["2"]);
+    assert_eq!(saved.fields[&MovementNumber], ["2"]);
+    Ok(())
+}
+
+fn round_trip(ext: &str) -> Result<()> {
+    let (_dir, path) = fixture(ext)?;
+    seed(&path)?;
+    let before = read(&path)?;
+    let audio = payload(ext, &fs::read(&path)?).to_vec();
+    let mut edits = Fields::new();
+    for field in added() {
+        assert!(!field.shown_by_default(), "{field:?} starts hidden");
+        assert!(before.in_file().has_place(field), "{ext} {field:?}");
+        edits.insert(field, vec![value(field).to_owned()]);
+    }
+    // A split describes its text. Other programs get one item for each name.
+    for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
+        edits.insert(field, vec![value(field).to_owned()]);
+    }
+    assert_eq!(edits.len(), 62);
+    let after = super::change(&before, &edits)?.save(&path)?;
+    for field in added() {
+        let expected = if field.is_names() {
+            vec!["Dvořák", "Co"]
+        } else {
+            vec![value(field)]
+        };
+        assert_eq!(after.fields[&field], expected, "{ext} {field:?}");
+        for (kind, items) in after.tags.iter() {
+            if let Some(key) = keys::own_key(field, kind.location()) {
+                let item = if key == "MVIN" {
+                    vec!["2/4"]
+                } else {
+                    expected.clone()
+                };
+                assert_eq!(items.get(key), item, "{ext} {field:?} {key}");
             }
         }
     }
-    let counts = [58, 58, 58, 58, 58, 9, 1, 58];
-    assert!(stored.into_iter().eq(FORMATS.into_iter().zip(counts)));
+    if ext != "aiff" {
+        // The seeded extra of AIFF is its copyright chunk, which the edit replaced.
+        assert_extra(&path)?;
+    }
+    assert_eq!(payload(ext, &fs::read(&path)?), audio, "{ext} audio");
+
+    // Clearing removes the items.
+    let clear: Fields = edits.keys().map(|&field| (field, Vec::new())).collect();
+    super::write(&path, &clear)?;
+    let cleared = read(&path)?;
+    for field in added() {
+        assert!(!cleared.fields.contains_key(&field), "{ext} {field:?}");
+        for (kind, items) in cleared.tags.iter() {
+            if let Some(key) = keys::own_key(field, kind.location()) {
+                assert!(!items.contains(key), "{ext} {key}");
+            }
+        }
+    }
     Ok(())
 }
 
@@ -194,40 +220,71 @@ fn added_fields_check_their_values() -> Result<()> {
 
 #[test]
 fn every_key_of_other_programs_is_read_and_follows_an_edit() {
-    let custom = Custom::default();
     let mut others = 0;
-    for kind in [
-        TagKind::Id3v24,
-        TagKind::Vorbis,
-        TagKind::Ape,
-        TagKind::Mp4,
-        TagKind::Riff,
+    for (ext, location, kind) in [
+        ("mp3", Location::Id3, TagKind::Id3v24),
+        ("flac", Location::Vorbis, TagKind::Vorbis),
+        ("wv", Location::Ape, TagKind::Ape),
+        ("m4a", Location::Mp4, TagKind::Mp4),
+        ("wav", Location::Riff, TagKind::Riff),
     ] {
-        let location = kind.location().unwrap();
+        let (_dir, path) = fixture(ext).unwrap();
+        let mut data = read(&path).unwrap();
         let mut owners: Vec<(&str, Field)> = Vec::new();
+        let custom = Custom::default();
         for field in Field::ALL {
-            let own = native::own_key(field, location);
-            for (key, usage) in custom.keys(field, location) {
-                // Only a number and its total share a key.
+            let own = keys::own_key(field, location);
+            for key in custom.keys(field).filter(|key| key.location == location) {
+                let name = key.name.as_str();
                 let owner = owners
                     .iter()
-                    .find(|(taken, _)| native::same_key(location, taken, key));
-                let pair = native::pair(Some(location), field);
-                let shared = pair.is_some_and(|(number, _)| owner == Some(&(key, number)));
-                assert!(owner.is_none() || shared, "{key}: {field:?} {owner:?}");
-                owners.push((key, field));
-
-                if Some(key) == own {
+                    .find(|(taken, _)| keys::same_key(location, taken, name));
+                let shared =
+                    keys::pair(field).is_some_and(|(number, _)| owner == Some(&(name, number)));
+                assert!(owner.is_none() || shared, "{name}: {field:?} {owner:?}");
+                owners.push((name, field));
+                if Some(name) == own {
                     continue;
                 }
                 others += 1;
-                let old = [value(field).to_owned()];
-                let items: Items = [(key, old[0].as_str())].into_iter().collect();
-                assert_eq!(field_values(kind, &items, field, &custom), old, "{key}");
-                let new = ["9".to_owned()];
-                let mut keys: Vec<_> = own.into_iter().collect();
-                keys.extend((usage != Use::Read).then_some(key));
-                assert_eq!(written(kind, &items, field, &new, &custom), keys);
+                let old = value(field);
+                let stored = if shared {
+                    format!("1/{old}")
+                } else {
+                    old.to_owned()
+                };
+                data.tags = [(kind, [(name, stored)].into_iter().collect())]
+                    .into_iter()
+                    .collect();
+                data.fields = data.in_file().fields();
+                assert_eq!(data.fields[&field], [old], "{name}");
+                let new = if field.is_date() { "2009" } else { "9" };
+                let edits = if field.is_names() {
+                    let tag = field.companion_of().unwrap();
+                    let mut edits = super::edit(tag, new);
+                    edits.extend(super::edit(tag.split().unwrap(), "␟9␟"));
+                    edits
+                } else {
+                    super::edit(field, new)
+                };
+                let planned = plan(&data, &edits, Some(&crate::tags::Kept::default())).unwrap();
+                let after = planned
+                    .tags()
+                    .unwrap_or(&data.tags)
+                    .get(location)
+                    .unwrap()
+                    .1;
+                let expected = if shared {
+                    "1/9"
+                } else if key.usage == Use::Read {
+                    old
+                } else {
+                    new
+                };
+                assert_eq!(after.get(name), [expected], "{name}");
+                if let Some(own) = own {
+                    assert_eq!(after.get(own), [new], "{name} -> {own}");
+                }
             }
         }
     }
@@ -255,7 +312,7 @@ fn id3_credits_share_a_list_with_other_roles() -> Result<()> {
         let before = read(&path)?;
         assert_eq!(before.fields[&Producer], ["Ada", "Tom"], "v2.{version}");
         assert_eq!(before.fields[&Mixer], ["Kim"]);
-        assert_eq!(before.items.get("TIPL:guitar"), ["Nora"]);
+        assert_eq!(items(&before, Location::Id3).get("TIPL:guitar"), ["Nora"]);
 
         // Another edit leaves the list as it was.
         save(&path, Title, &["New"])?;
@@ -263,7 +320,7 @@ fn id3_credits_share_a_list_with_other_roles() -> Result<()> {
         let after = save(&path, Producer, &["Dvořák"])?;
         assert_eq!(after.fields[&Producer], ["Dvořák"]);
         assert_eq!(after.fields[&Mixer], ["Kim"]);
-        assert_eq!(after.items.get("TIPL:guitar"), ["Nora"]);
+        assert_eq!(items(&after, Location::Id3).get("TIPL:guitar"), ["Nora"]);
         let after = save(&path, Engineer, &["Ida"])?;
         assert_eq!(after.fields[&Producer], ["Dvořák"]);
         assert_eq!(after.fields[&Engineer], ["Ida"]);
@@ -281,7 +338,10 @@ fn id3_credits_share_a_list_with_other_roles() -> Result<()> {
         }
         assert!(super::contains(&fs::read(&path)?, b"guitar\0Nora\0"));
         super::write(&path, &Fields::from([(Arranger, vec!["Eve".into()])]))?;
-        assert_eq!(read(&path)?.items.get("TIPL:guitar"), ["Nora"]);
+        assert_eq!(
+            items(&read(&path)?, Location::Id3).get("TIPL:guitar"),
+            ["Nora"]
+        );
     }
 
     // Several people with one role have an entry each where a field can have several values.
@@ -315,7 +375,7 @@ fn credits_keep_their_names_whatever_their_encoding() -> Result<()> {
         let after = save(&path, Arranger, &["Ada"])?;
         assert_eq!(after.fields[&Mixer], ["Eliška"], "{marked}");
         assert_eq!(after.fields[&Arranger], ["Ada"]);
-        assert_eq!(after.items.get("TIPL:guitar"), ["Dvořák"]);
+        assert_eq!(items(&after, Location::Id3).get("TIPL:guitar"), ["Dvořák"]);
     }
     Ok(())
 }
@@ -344,37 +404,30 @@ fn credits_of_an_old_id3_tag_move_to_the_new_list() -> Result<()> {
     let body = [&b"IPL\0\0"[..], &[size], list].concat();
     super::seed_tag(&path, &super::tag(2, 0, &body))?;
     let before = read(&path)?;
-    assert_eq!(before.tag, TagKind::Id3v22);
+    assert_eq!(before.tags.get(Location::Id3).unwrap().0, TagKind::Id3v22);
     assert_eq!(before.fields[&Mixer], ["Kim"]);
     let after = save(&path, Producer, &["Dvořák"])?;
-    assert_eq!(after.tag, TagKind::Id3v24);
+    assert_eq!(after.tags.get(Location::Id3).unwrap().0, TagKind::Id3v24);
     assert_eq!(after.fields[&Producer], ["Dvořák"]);
     assert_eq!(after.fields[&Mixer], ["Kim"]);
-    assert_eq!(after.items.get("TIPL:guitar"), ["Nora"]);
+    assert_eq!(items(&after, Location::Id3).get("TIPL:guitar"), ["Nora"]);
     Ok(())
 }
 
 #[test]
 fn only_id3_keeps_the_number_of_a_movement_with_the_total() -> Result<()> {
-    let mut tag = Native::empty(TagKind::Id3v24);
-    let custom = Custom::default();
-    let edit = |field, value: &str| Fields::from([(field, vec![value.to_owned()])]);
-    tag.apply(&edit(MovementNumber, "2"), &custom)?;
-    tag.apply(&edit(MovementTotal, "4"), &custom)?;
-    assert_eq!(tag.items().get("MVIN"), ["2/4"]);
-    assert_eq!(fields_of(&tag)[&MovementNumber], ["2"]);
-    tag.apply(&Fields::from([(MovementTotal, vec![])]), &custom)?;
-    assert_eq!(tag.items().get("MVIN"), ["2"]);
-    for location in [Location::Vorbis, Location::Ape, Location::Mp4] {
-        assert!(native::combined(MovementNumber, location).is_none());
-    }
-    assert!(native::combined(MovementTotal, Location::Id3).is_some());
-
-    // A slash is part of the number where the total has a field of its own.
+    let (_dir, path) = fixture("mp3")?;
+    save(&path, MovementNumber, &["2"])?;
+    let data = save(&path, MovementTotal, &["4"])?;
+    assert_eq!(items(&data, Location::Id3).get("MVIN"), ["2/4"]);
+    assert_eq!(data.fields[&MovementNumber], ["2"]);
+    let data = save(&path, MovementTotal, &[])?;
+    assert_eq!(items(&data, Location::Id3).get("MVIN"), ["2"]);
+    // The total in a separate field comes first.
     let (_dir, path) = fixture("flac")?;
     seed_comments(&path, &[("MOVEMENT", "2/4"), ("MOVEMENTTOTAL", "4")])?;
     let after = save(&path, MovementTotal, &["5"])?;
-    assert_eq!(after.fields[&MovementNumber], ["2/4"]);
+    assert_eq!(after.fields[&MovementNumber], ["2"]);
     assert_eq!(after.fields[&MovementTotal], ["5"]);
     Ok(())
 }
@@ -386,14 +439,19 @@ fn a_key_that_a_field_only_updates_is_not_added() -> Result<()> {
     let before = read(&path)?;
     assert_eq!(before.fields[&AlbumArtist], ["Band"]);
     assert_eq!(before.fields[&TrackNumber], ["3"]);
-    assert!(before.supports(AlbumArtist));
+    assert!(before.in_file().has_place(AlbumArtist));
     let after = save(&path, AlbumArtist, &["New"])?;
-    assert_eq!(after.items.get("IAAR"), ["New"]);
+    assert_eq!(items(&after, Location::Riff).get("IAAR"), ["New"]);
     let after = save(&path, TrackNumber, &["4"])?;
-    assert_eq!(after.items.get("ITRK"), ["4"]);
-    assert_eq!(after.items.get("IPRT"), ["4"]);
+    assert_eq!(items(&after, Location::Riff).get("ITRK"), ["4"]);
+    assert_eq!(items(&after, Location::Riff).get("IPRT"), ["4"]);
     let after = save(&path, AlbumArtist, &[])?;
-    assert!(!after.items.contains("IAAR"));
-    assert!(!after.supports(AlbumArtist));
+    assert!(!items(&after, Location::Riff).contains("IAAR"));
+    let only_riff = super::settings(|rules| rules.choose(Format::Wav, Location::Id3, Use::Ignore));
+    assert!(
+        !crate::tags::read(&path, &only_riff)?
+            .in_file()
+            .has_place(AlbumArtist)
+    );
     Ok(())
 }

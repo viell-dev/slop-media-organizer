@@ -1,7 +1,10 @@
 //! Text fields, including those embedded in binary frames.
 
 use super::Frame;
-use crate::tags::id3::{leading_text, texts, utf16};
+use crate::tags::{
+    genre,
+    id3::{leading_text, texts, utf16},
+};
 
 pub(super) fn encoded(encoding: u8, value: &str) -> Vec<u8> {
     let mut bytes = vec![encoding];
@@ -25,7 +28,12 @@ pub(super) fn convert(frame: &mut Frame, v4: bool) {
     if frame.id == *b"TCON"
         && let Some(values) = texts(encoding, data)
     {
-        let genres = genres(&values, v4);
+        let values = values.iter().map(String::as_str);
+        let genres = if v4 {
+            genre::separate(values).join("\0")
+        } else {
+            genre::joined(values)
+        };
         frame.body = encoded(if !v4 && encoding > 1 { 1 } else { encoding }, &genres);
         return;
     }
@@ -136,44 +144,4 @@ fn embedded(id: &[u8], encoding: u8, mut data: &[u8]) -> Option<Vec<u8>> {
     }
     out.extend(data);
     Some(out)
-}
-
-fn reference(text: &str) -> bool {
-    matches!(text, "RX" | "CR") || !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn genres(values: &[String], v4: bool) -> String {
-    let mut parts = Vec::new();
-    for value in values {
-        let mut rest = value.as_str();
-        while let Some((code, tail)) = rest.strip_prefix('(').and_then(|s| s.split_once(')'))
-            && reference(code)
-        {
-            parts.push(code);
-            rest = tail;
-        }
-        if !rest.is_empty() {
-            parts.push(if rest.starts_with("((") {
-                &rest[1..]
-            } else {
-                rest
-            });
-        }
-    }
-    if v4 {
-        return parts.join("\0");
-    }
-    let mut out = String::new();
-    let mut parts = parts.into_iter().peekable();
-    while let Some(code) = parts.next_if(|s| reference(s)) {
-        out.push('(');
-        out.push_str(code);
-        out.push(')');
-    }
-    let text = parts.collect::<Vec<_>>().join("; ");
-    if text.starts_with('(') {
-        out.push('(');
-    }
-    out.push_str(&text);
-    out
 }

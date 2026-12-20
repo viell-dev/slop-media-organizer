@@ -1,0 +1,462 @@
+//! What the items of each kind of metadata hold, and how much of a value fits into them.
+
+use std::{borrow::Cow, collections::BTreeSet};
+
+use lofty::tag::items::Timestamp;
+
+use super::{
+    Field, InFile, Items, Location, SEPARATOR, TagKind,
+    custom::{Half, Slot},
+    date, genre, id3v1,
+    keys::{own_key, same_key},
+    split::Split,
+};
+
+/// What stands for an item that holds no text, such as a picture.
+pub(super) const DATA: &str = "(data)";
+
+/// The field of a Vorbis comment with a picture. A FLAC file has its pictures elsewhere, which are
+/// read as if they were in this field.
+pub(super) const PICTURE: &str = "METADATA_BLOCK_PICTURE";
+
+/// What the key of an ID3 credit begins with. The role follows, such as `producer`.
+pub(super) const CREDIT: &str = "TIPL:";
+
+/// What the key of a musician begins with, which the instrument follows. Only `ID3v2.4` has a list
+/// of those apart from the other credits.
+pub(super) const MUSICIAN: &str = "TMCL:";
+
+/// The roles that a standard field has. Some programs write them in another case.
+const ROLES: [&str; 5] = ["arranger", "producer", "engineer", "mix", "DJ-mix"];
+
+/// The chunks with text of an AIFF file.
+pub(super) const AIFF: [&str; 5] = ["NAME", "AUTH", "(c) ", ANNOTATION, "COMT"];
+/// The chunk of which a file can have several.
+pub(super) const ANNOTATION: &str = "ANNO";
+
+/// The fields of a Lyrics3 tag: title, artist, album, the author of the lyrics, information, the
+/// lyrics, and links to images.
+pub(super) const LYRICS3: [&str; 7] = ["ETT", "EAR", "EAL", "AUT", "INF", "LYR", "IMG"];
+
+/// The fields of an `ID3v1` tag.
+pub(super) const ID3V1: [&str; 7] = [
+    id3v1::TITLE,
+    id3v1::ARTIST,
+    id3v1::ALBUM,
+    id3v1::YEAR,
+    id3v1::COMMENT,
+    id3v1::NUMBER,
+    id3v1::GENRE,
+];
+
+/// The ID3 frame of the genre, which can name one by its `ID3v1` number.
+const GENRE: &str = "TCON";
+
+/// The MP4 atom that marks the tracks of a compilation, which holds a flag.
+pub(super) const FLAG: &str = "cpil";
+
+/// The MP4 atoms of a number with its total.
+pub(super) const MP4_PAIRS: [&str; 2] = ["trkn", "disk"];
+
+/// Whether an MP4 atom holds a whole number: the tempo, or the number or total of movements.
+pub(super) fn mp4_integer(key: &str) -> bool {
+    ["tmpo", "©mvi", "©mvc"].contains(&key)
+}
+
+/// The four bytes of an MP4 atom that has no name. Those above ASCII are Latin-1, so that `0xA9`
+/// is `©`.
+pub(super) fn mp4_bytes(key: &str) -> Option<[u8; 4]> {
+    let bytes = key.chars().map(|c| u8::try_from(u32::from(c)).ok());
+    let bytes: Option<Vec<_>> = bytes.collect();
+    bytes?.try_into().ok()
+}
+
+/// Whether an ID3 frame holds a web address, which has neither an encoding nor a description.
+pub(super) fn id3_link(key: &str) -> bool {
+    key.len() == 4 && key.starts_with('W')
+}
+
+/// Whether an ID3 frame holds a timestamp.
+fn id3_timestamp(key: &str) -> bool {
+    matches!(key, "TDRC" | "TDOR" | "TDRL")
+}
+
+/// The ID3v2.3 frame with the year of an ID3v2.4 date. Some ID3v2.4 tags still have it.
+pub(super) fn year_frame(key: &str) -> Option<&'static str> {
+    match key {
+        "TDRC" => Some("TYER"),
+        "TDOR" => Some("TORY"),
+        _ => None,
+    }
+}
+
+/// The usual spelling of the role in an ID3 credit.
+pub(super) fn role(text: &str) -> &str {
+    let mut known = ROLES.into_iter();
+    known
+        .find(|role| role.eq_ignore_ascii_case(text))
+        .unwrap_or(text)
+}
+
+/// Whether an item with the key `stored` is the one that `key` names.
+pub(super) fn names(location: Location, key: &str, stored: &str) -> bool {
+    let parts_of_date = || key == "TDRC" && ["TYER", "TDAT", "TIME"].contains(&stored);
+    same_key(location, key, stored)
+        || location == Location::Id3 && (year_frame(key) == Some(stored) || parts_of_date())
+}
+
+/// What the item with a key holds as it is stored.
+pub(super) fn texts<'a>(kind: TagKind, items: &'a Items, key: &str) -> Vec<&'a str> {
+    match kind.location() {
+        // Other programs also write RIFF INFO IDs in lower case.
+        Location::Ape | Location::Riff => items.get_ignoring_case(key),
+        Location::Id3 => {
+            let texts = items.get(key);
+            let year = year_frame(key).filter(|_| texts.iter().all(|text| text.is_empty()));
+            year.map_or(texts, |year| items.get(year))
+        }
+        _ => items.get(key),
+    }
+}
+
+/// The values of a field in the `texts` of an item, without the empty ones that some taggers write
+/// for a blank field.
+pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<&'a str> {
+    let mut values = texts.to_vec();
+    values.retain(|text| *text != DATA);
+    if kind.location() == Location::Id3 && slot.key.name == GENRE {
+        values = genre::names(&values);
+    }
+    match kind {
+        // A list can have several items with the same ID, also in another case.
+        TagKind::Riff => {
+            let mut found = BTreeSet::new();
+            values.retain(|text| found.insert(*text));
+        }
+        // Some programs write several values to such a tag, which has no way to tell them apart.
+        TagKind::Id3v23 if multiple(TagKind::Id3v24, slot) => {}
+        _ if multiple(kind, slot) => {}
+        // Further comments without a description are in other languages.
+        _ => values.truncate(1),
+    }
+    halves(&values, slot.half)
+}
+
+/// What texts such as `3/12` hold of a number or its total, without empty ones.
+fn halves<'a>(values: &[&'a str], half: Half) -> Vec<&'a str> {
+    let part = |text: &&'a str| match half {
+        Half::Whole => text,
+        Half::Number => text.split_once('/').map_or(*text, |(number, _)| number),
+        Half::Total => text.split_once('/').map_or("", |(_, total)| total),
+    };
+    let halves = values.iter().map(part);
+    halves.filter(|text| !text.is_empty()).collect()
+}
+
+/// Whether an item can have several values.
+pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
+    let key = &*slot.key.name;
+    if slot.half != Half::Whole {
+        return kind == TagKind::Vorbis;
+    }
+    match kind {
+        TagKind::Id3v23 => key.starts_with(CREDIT),
+        TagKind::Id3v22 | TagKind::Id3v24 => {
+            let one = ["COMM", "USLT", "WXXX"];
+            !one.iter().any(|frame| key.starts_with(frame)) && !id3_timestamp(key) && !id3_link(key)
+        }
+        TagKind::Mp4 => key != FLAG && !mp4_integer(key),
+        TagKind::Vorbis | TagKind::Ape => true,
+        TagKind::Aiff => key == ANNOTATION,
+        TagKind::Riff | TagKind::Lyrics3 | TagKind::Id3v1 => false,
+    }
+}
+
+/// Why a value is a mistake in any file, if it is one.
+pub(super) fn mistake(file: InFile<'_>, field: Field, value: &str) -> Option<&'static str> {
+    if value.is_empty() {
+        return Some("Text contains an empty value");
+    }
+    if value.contains('\0') {
+        return Some("Text contains a NUL character");
+    }
+    let mut slots = file.custom.slots(field).iter();
+    let genre = slots.any(|slot| {
+        let key = &slot.key;
+        key.is(Location::Id3, GENRE)
+            && file.format.writes(Location::Id3)
+            && file.usage(key).writes()
+    });
+    if genre && genre::names(&[value]) != [value] {
+        return Some("ID3 reads this as a genre number. Enter the name");
+    }
+    if field.is_date() {
+        return date::error(value);
+    }
+    if field.is_split() && Split::new(value).is_none() {
+        return Some("This is not a split of a text");
+    }
+    if field == Field::Compilation && !["0", "1"].contains(&value) {
+        return Some("Enter 1 for a compilation, or 0");
+    }
+    if super::keys::pair(field).is_some() && value.contains('/') {
+        return Some("Enter the number and the total without a slash, each in its own column");
+    }
+    None
+}
+
+/// What an item can hold of the values of a field.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(super) struct Fit {
+    pub(super) values: Vec<String>,
+    /// Why that is not all of them.
+    pub(super) reason: Option<&'static str>,
+}
+
+/// What an item can hold of a single value, and why that is not all of it.
+type One<'a> = (Option<Cow<'a, str>>, Option<&'static str>);
+
+/// Fit the values of a field into an item. `track` is whether an `ID3v1` tag has a track number,
+/// which takes the end of a comment.
+pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], track: bool) -> Fit {
+    let key = &*slot.key.name;
+    if kind == TagKind::Id3v1 {
+        return id3v1::fit(key, values, track);
+    }
+    let mut fit = Fit::default();
+    for value in values {
+        let (fitting, reason) = fit_one(kind, field, slot, value);
+        fit.values.extend(fitting.map(Cow::into_owned));
+        fit.reason = fit.reason.or(reason);
+    }
+    if fit.values.len() < 2 || multiple(kind, slot) {
+        return fit;
+    }
+    if field.companion_of().is_some() {
+        // Other programs would take several names for one.
+        fit.values.clear();
+        fit.reason = Some("This field holds one name");
+    } else if field.is_date() || slot.half != Half::Whole || id3_link(key) || key == FLAG {
+        fit.values.truncate(1);
+        fit.reason = Some("This field holds one value");
+    } else {
+        fit.values = vec![fit.values.join(SEPARATOR)];
+    }
+    fit
+}
+
+fn fit_one<'a>(kind: TagKind, field: Field, slot: &Slot, value: &'a str) -> One<'a> {
+    let key = &*slot.key.name;
+    if field.is_date() {
+        return fit_date(kind, field, key, value);
+    }
+    let checked = match kind {
+        TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24
+            if (id3_link(key) || key.starts_with("WXXX")) && !value.is_ascii() =>
+        {
+            Err("ID3 stores a web address only in ASCII characters")
+        }
+        TagKind::Mp4 if MP4_PAIRS.contains(&key) => mp4_number::<u16>(
+            value,
+            "M4A stores numbers from 1 to 65535 without leading zeros",
+        ),
+        TagKind::Mp4 if mp4_integer(key) => {
+            mp4_number::<i16>(value, "M4A stores this as a whole number from 1 to 32767")
+        }
+        TagKind::Mp4 if key == FLAG && !["0", "1"].contains(&value) => {
+            Err("M4A stores this only as 0 or 1")
+        }
+        _ => Ok(value.into()),
+    };
+    match checked {
+        Ok(text) if *text == *value => (Some(text), None),
+        Ok(text) => (Some(text), Some(number_reason(key))),
+        Err(reason) => (None, Some(reason)),
+    }
+}
+
+/// Why an MP4 atom has another number than the tag.
+fn number_reason(key: &str) -> &'static str {
+    if MP4_PAIRS.contains(&key) {
+        "M4A stores numbers without leading zeros"
+    } else {
+        "M4A stores this only as a whole number"
+    }
+}
+
+/// A number from 1 on as MP4 stores it: without leading zeros and, for a tempo, rounded.
+fn mp4_number<'a, T: TryFrom<u64>>(
+    value: &'a str,
+    reason: &'static str,
+) -> Result<Cow<'a, str>, &'static str> {
+    let whole = value.split_once('.').map_or(Some(value), |(whole, part)| {
+        let digits = part.bytes().all(|byte| byte.is_ascii_digit());
+        digits.then_some(whole)
+    });
+    let number = whole.and_then(|whole| whole.parse::<u64>().ok());
+    // The first digit after the point says which way to round.
+    let up = value
+        .split_once('.')
+        .is_some_and(|(_, part)| part.starts_with(['5', '6', '7', '8', '9']));
+    let number = number.ok_or(reason)? + u64::from(up);
+    if number == 0 || T::try_from(number).is_err() {
+        return Err(reason);
+    }
+    Ok(number.to_string().into())
+}
+
+/// A date as an item can hold it, or as much of it as there is room for.
+fn fit_date<'a>(kind: TagKind, field: Field, key: &str, value: &'a str) -> One<'a> {
+    let holds = |date: &str| {
+        if date::has_unknown(date) {
+            // Other programs would take the placeholder for the year.
+            return Err("No file can store a date without its year or month");
+        }
+        if kind.location() == Location::Id3 {
+            return id3_date(key, date, kind == TagKind::Id3v23);
+        }
+        if only_year(field, kind, key) && date.len() > 4 {
+            return Err("This field is for the year");
+        }
+        Ok(())
+    };
+    let Err(reason) = holds(value) else {
+        return (Some(value.into()), None);
+    };
+    let shorter = date::shorter(value).find(|date| holds(date).is_ok());
+    (shorter.map(Cow::from), Some(reason))
+}
+
+/// Whether a field of another program is only for the year of a date, as its name says.
+fn only_year(field: Field, kind: TagKind, key: &str) -> bool {
+    let start = key.len().checked_sub("year".len());
+    let year = start.and_then(|start| key.get(start..));
+    year.is_some_and(|year| year.eq_ignore_ascii_case("year"))
+        && own_key(field, kind.location()) != Some(key)
+}
+
+/// Check whether an ID3 frame can hold a date.
+fn id3_date(key: &str, value: &str, v3: bool) -> Result<(), &'static str> {
+    if !id3_timestamp(key) {
+        return Ok(());
+    }
+    // A time can follow a whole date, which ID3v2.3 has without the seconds. That has no release
+    // date, so the frame keeps its ID3v2.4 form there.
+    let (lengths, reason): (&[usize], _) = match (v3, key) {
+        (true, "TDOR") => (&[4], "ID3v2.3 stores only the year of the original date"),
+        (true, "TDRC") => (&[4, 10, 16], "ID3v2.3 stores a date as YYYY or YYYY-MM-DD"),
+        _ => (
+            &[4, 7, 10, 13, 16, 19],
+            "ID3 stores a date as YYYY, YYYY-MM or YYYY-MM-DD",
+        ),
+    };
+    let timestamp = value.parse::<Timestamp>().ok();
+    let same = timestamp.is_some_and(|timestamp| timestamp.to_string() == value);
+    if same && lengths.contains(&value.len()) {
+        Ok(())
+    } else {
+        Err(reason)
+    }
+}
+
+/// Put a number or a total into texts such as `3/12`, and keep the other half.
+pub(super) fn with_half(
+    kind: TagKind,
+    slot: &Slot,
+    texts: &[&str],
+    values: Vec<String>,
+) -> Vec<String> {
+    let atom = kind == TagKind::Mp4;
+    if slot.half == Half::Whole || atom && !MP4_PAIRS.contains(&&*slot.key.name) {
+        return values;
+    }
+    let count = if multiple_numbers(kind) {
+        texts.len()
+    } else {
+        texts.len().min(1)
+    };
+    let texts = &texts[..count];
+    let mut whole = Vec::new();
+    for index in 0..count.max(values.len()) {
+        let (number, total) = texts
+            .get(index)
+            .map_or(("", ""), |text| text.split_once('/').unwrap_or((text, "")));
+        let value = values.get(index).map_or("", String::as_str);
+        let (number, total) = match slot.half {
+            Half::Total => (number, value),
+            _ => (value, total),
+        };
+        whole.push(match (number, total) {
+            ("", "") => continue,
+            // Only an atom has a place for each.
+            (number, total) if atom => format!("{number}/{total}"),
+            (number, "") => number.to_owned(),
+            (number, total) => format!("{number}/{total}"),
+        });
+    }
+    whole
+}
+
+fn multiple_numbers(kind: TagKind) -> bool {
+    kind == TagKind::Vorbis
+}
+
+/// Whether an item can hold a text such as `3/12`. A total needs its number outside of MP4.
+pub(super) fn complete(kind: TagKind, text: &str) -> bool {
+    kind == TagKind::Mp4 || !text.starts_with('/')
+}
+
+/// The text items of an `ID3v2` tag as another version of it holds them.
+pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, Items> {
+    if from == to {
+        return Cow::Borrowed(items);
+    }
+    let v3 = to == TagKind::Id3v23;
+    let mut converted = Vec::new();
+    for (key, mut values) in items.iter() {
+        let mut key = Cow::Borrowed(key);
+        if values == [DATA] {
+            converted.push((key, DATA.into()));
+            continue;
+        }
+        if *key == *GENRE {
+            if v3 {
+                converted.push((key, genre::joined(values).into()));
+                continue;
+            }
+            values = genre::separate(values);
+        } else if v3 && let Some(instrument) = key.strip_prefix(MUSICIAN) {
+            key = format!("{CREDIT}{}", role(instrument)).into();
+        } else if v3 && id3_timestamp(&key) {
+            let date = values.first().copied().unwrap_or_default();
+            let holds = |date: &&str| id3_date(&key, date, true).is_ok();
+            values = [date]
+                .into_iter()
+                .chain(date::shorter(date))
+                .find(holds)
+                .into_iter()
+                .collect();
+        } else if v3 && let Some(date) = date_frame(&key) {
+            if items.contains(date) {
+                continue;
+            }
+            key = date.into();
+        } else if v3
+            && !key.starts_with(CREDIT)
+            && !key.starts_with("COMM")
+            && !key.starts_with("USLT")
+        {
+            converted.push((key, values.join(SEPARATOR).into()));
+            continue;
+        }
+        converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
+    }
+    let converted: Vec<(Cow<'_, str>, Cow<'_, str>)> = converted;
+    Cow::Owned(converted.into_iter().collect())
+}
+
+/// The frame for the date of which an older one has the year.
+fn date_frame(key: &str) -> Option<&'static str> {
+    let mut dates = ["TDRC", "TDOR"].into_iter();
+    dates.find(|date| year_frame(date) == Some(key))
+}

@@ -1,8 +1,17 @@
-//! What the user decided about tags: tags of their own, and the native keys of any tag.
+//! What the user decided about tags: tags of their own, the fields in which files store any tag, and
+//! what a save does to the metadata of files.
 
-use std::{collections::BTreeMap, fmt, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    sync::{Arc, LazyLock},
+};
 
-use super::{Field, native};
+use super::{
+    Field, Format, Id3Version, Location, Use,
+    keys::{built_in, pair, same_key},
+    text,
+};
 use crate::order;
 
 /// Stable identity of a custom tag.
@@ -12,23 +21,6 @@ use crate::order;
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CustomId(pub u32);
 
-/// A tag format in which the keys of a tag can be chosen.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum Location {
-    /// A frame of an ID3 tag: its ID, `TXXX:` and the description of a user text frame, or `TIPL:`
-    /// and the role of the people in the list of credits.
-    Id3,
-    /// A Vorbis comment field in FLAC, Ogg Vorbis or Opus.
-    Vorbis,
-    /// An APE item.
-    Ape,
-    /// An MP4 atom, written as its four characters, or as `----:`, its namespace, a colon and
-    /// its name.
-    Mp4,
-    /// A RIFF INFO chunk ID.
-    Riff,
-}
-
 /// ID3 text and link frames that hold something other than plain text, or that are stored together
 /// with others.
 const SPECIAL_FRAMES: [&str; 17] = [
@@ -37,215 +29,181 @@ const SPECIAL_FRAMES: [&str; 17] = [
 ];
 
 impl Location {
-    /// Every location, in the order a definition lists them.
-    pub const ALL: [Self; 5] = [Self::Id3, Self::Vorbis, Self::Ape, Self::Mp4, Self::Riff];
-
-    /// The location's name with the file formats that use it.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
+    /// The key a new tag with this name gets, if one is filled in.
+    fn default_for(self, name: &str) -> Option<String> {
         match self {
-            Self::Id3 => "ID3 (MP3, WAV, AIFF)",
-            Self::Vorbis => "Vorbis comment (FLAC, Ogg, Opus)",
-            Self::Ape => "APE (WavPack, Monkey's Audio)",
-            Self::Mp4 => "MP4 (M4A)",
-            Self::Riff => "RIFF INFO (WAV)",
+            Self::Id3 => Some(format!("TXXX:{name}")),
+            Self::Vorbis => Some(name.to_uppercase()),
+            Self::Ape => Some(name.to_owned()),
+            Self::Mp4 => Some(format!("----:com.apple.iTunes:{name}")),
+            Self::Riff | Self::Aiff | Self::Lyrics3 | Self::Id3v1 => None,
         }
     }
 
-    /// A stable name for the library index.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
+    /// Check a key as typed and return it as stored, or say which rule it breaks. One that the app
+    /// does not take text from and does not store any in can be of any item.
+    fn normalize(self, typed: &str, usage: Use) -> Result<String, &'static str> {
+        let text = usage.reads();
         match self {
-            Self::Id3 => "id3",
-            Self::Vorbis => "vorbis",
-            Self::Ape => "ape",
-            Self::Mp4 => "mp4",
-            Self::Riff => "riff",
-        }
-    }
-
-    /// The location with this [`code`](Self::code).
-    #[must_use]
-    pub fn from_code(code: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|location| location.code() == code)
-    }
-
-    /// The key a new tag with this name gets, empty where none is filled in.
-    #[must_use]
-    pub fn default_for(self, name: &str) -> String {
-        let name = name.trim();
-        if name.is_empty() {
-            return String::new();
-        }
-        match self {
-            Self::Id3 => format!("TXXX:{name}"),
-            Self::Vorbis => name.to_uppercase(),
-            Self::Ape => name.to_owned(),
-            Self::Mp4 => format!("----:com.apple.iTunes:{name}"),
-            Self::Riff => String::new(),
-        }
-    }
-
-    /// Check a key as typed and return it as stored, or say which rule it breaks.
-    fn normalize(self, text: &str) -> Result<String, &'static str> {
-        let control = |text: &str| text.chars().any(char::is_control);
-        match self {
-            Self::Id3 => normalize_id3(text),
+            Self::Id3 => normalize_id3(typed, text),
             Self::Vorbis => {
-                if !text.chars().all(|c| matches!(c, ' '..='}') && c != '=') {
+                if !typed.chars().all(|c| matches!(c, ' '..='}') && c != '=') {
                     return Err(
                         "Use only ASCII letters, digits, spaces and punctuation, without = or ~.",
                     );
                 }
-                let key = text.to_ascii_uppercase();
-                if ["METADATA_BLOCK_PICTURE", "COVERART", "COVERARTMIME"].contains(&key.as_str()) {
-                    return Err("This field holds a picture.");
+                let key = typed.to_ascii_uppercase();
+                let pictures = [text::PICTURE, "COVERART", "COVERARTMIME"];
+                if text && pictures.contains(&key.as_str()) {
+                    return Err("This field holds a picture. It can only be ignored or removed.");
                 }
                 Ok(key)
             }
             Self::Ape => {
-                if !(2..=255).contains(&text.len()) {
+                if !(2..=255).contains(&typed.len()) {
                     return Err("Use 2 to 255 characters.");
                 }
-                if !text.chars().all(|c| matches!(c, ' '..='~')) {
+                if !typed.chars().all(|c| matches!(c, ' '..='~')) {
                     return Err("Use only ASCII letters, digits, spaces and punctuation.");
                 }
                 if ["ID3", "TAG", "OGGS", "MP+"]
                     .iter()
-                    .any(|reserved| reserved.eq_ignore_ascii_case(text))
+                    .any(|reserved| reserved.eq_ignore_ascii_case(typed))
                 {
                     return Err("APE tags reserve this key.");
                 }
-                Ok(text.to_owned())
+                Ok(typed.to_owned())
             }
-            Self::Mp4 => {
-                let (mean, name) = text
-                    .strip_prefix("----:")
-                    .and_then(|rest| rest.split_once(':'))
-                    .ok_or("Use ----:namespace:name, such as ----:com.apple.iTunes:MOOD.")?;
-                if mean.is_empty() || name.is_empty() {
-                    return Err("Enter both a namespace and a name after ----:");
-                }
-                if control(text) {
-                    return Err("The atom cannot contain control characters.");
-                }
-                Ok(text.to_owned())
-            }
+            Self::Mp4 => normalize_mp4(typed, text),
             Self::Riff => {
-                if text.len() != 4 || !text.chars().all(|c| c.is_ascii_alphanumeric()) {
+                if typed.len() != 4 || !typed.chars().all(|c| c.is_ascii_alphanumeric()) {
                     return Err("Use exactly four ASCII letters or digits, such as ISBJ.");
                 }
-                Ok(text.to_ascii_uppercase())
+                Ok(typed.to_ascii_uppercase())
             }
+            Self::Aiff => fixed(typed, &text::AIFF)
+                .ok_or("AIFF files only have the text chunks NAME, AUTH, (c), ANNO and COMT."),
+            Self::Lyrics3 => fixed(typed, &text::LYRICS3)
+                .ok_or("Lyrics3 tags only have the fields ETT, EAR, EAL, AUT, INF, LYR and IMG."),
+            Self::Id3v1 => fixed(typed, &text::ID3V1).ok_or(
+                "ID3v1 tags only have the fields Title, Artist, Album, Year, Comment, Track and \
+                 Genre.",
+            ),
         }
     }
 }
 
-fn normalize_id3(text: &str) -> Result<String, &'static str> {
-    let description = text
-        .get(..5)
-        .filter(|prefix| prefix.eq_ignore_ascii_case("TXXX:"))
-        .map(|_| &text[5..]);
-    if let Some(description) = description {
+/// One of the few fields that a kind of metadata has.
+fn fixed(typed: &str, known: &[&str]) -> Option<String> {
+    let mut known = known.iter();
+    let known = known.find(|key| key.trim().eq_ignore_ascii_case(typed));
+    known.map(|&key| key.to_owned())
+}
+
+fn normalize_mp4(typed: &str, text: bool) -> Result<String, &'static str> {
+    if typed.chars().any(char::is_control) {
+        return Err("The atom cannot contain control characters.");
+    }
+    if !text && text::mp4_bytes(typed).is_some() {
+        return Ok(typed.to_owned());
+    }
+    let (mean, name) = typed
+        .strip_prefix("----:")
+        .and_then(|rest| rest.split_once(':'))
+        .ok_or("Use ----:namespace:name, such as ----:com.apple.iTunes:MOOD.")?;
+    if mean.is_empty() || name.is_empty() {
+        return Err("Enter both a namespace and a name after ----:");
+    }
+    Ok(typed.to_owned())
+}
+
+fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
+    let after = |prefix: &str| {
+        let start = typed.get(..prefix.len())?;
+        start
+            .eq_ignore_ascii_case(prefix)
+            .then(|| &typed[prefix.len()..])
+    };
+    let control = |text: &str| text.chars().any(char::is_control);
+    for prefix in ["TXXX:", "WXXX:", "COMM:", "USLT:"] {
+        let Some(description) = after(prefix) else {
+            continue;
+        };
         if description.is_empty() {
-            return Err("Enter the frame's description after TXXX:");
+            return Err("Enter the description of the frame after its ID and the colon.");
         }
-        if description.chars().any(char::is_control) {
+        if control(description) {
             return Err("The description cannot contain control characters.");
         }
-        return Ok(format!("TXXX:{description}"));
+        return Ok(format!("{prefix}{description}"));
     }
-    let credited = text
-        .get(..native::CREDIT.len())
-        .filter(|prefix| prefix.eq_ignore_ascii_case(native::CREDIT))
-        .map(|prefix| &text[prefix.len()..]);
-    if let Some(credited) = credited {
+    if let Some(credited) = after(text::CREDIT) {
         if credited.is_empty() {
             return Err("Enter the role of the people after TIPL:");
         }
-        if credited.chars().any(char::is_control) {
+        if control(credited) {
             return Err("The role cannot contain control characters.");
         }
-        return Ok(format!("{}{}", native::CREDIT, native::role(credited)));
+        return Ok(format!("{}{}", text::CREDIT, text::role(credited)));
     }
-    let frame = text.to_ascii_uppercase();
-    let text_frame = frame.len() == 4
-        && frame.starts_with(['T', 'W'])
-        && frame.chars().all(|c| c.is_ascii_alphanumeric());
-    if !text_frame {
-        return Err("Use TXXX: and a description, or the ID of a text frame, such as TRSO.");
+    let frame = typed.to_ascii_uppercase();
+    if frame.len() != 4 || !frame.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("Use TXXX: and a description, or the ID of a frame, such as TRSO.");
     }
-    if SPECIAL_FRAMES.contains(&frame.as_str()) {
-        return Err("This frame does not hold plain text. Use TXXX: and a description.");
+    if text && (!frame.starts_with(['T', 'W']) || SPECIAL_FRAMES.contains(&frame.as_str())) {
+        return Err(
+            "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: \
+             and a description for text.",
+        );
     }
     Ok(frame)
 }
 
-/// What the app does with a native key of a tag.
-///
-/// The keys that an edit can write are always tried before the others, so that the new value is
-/// the one that shows.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum Use {
-    /// Every edit of the tag is stored under it.
-    Write,
-    /// An edit changes it where it has the value that the tag shows, which would otherwise
-    /// contradict the new one, and removes it with the tag.
-    Update,
-    /// It gives the tag its value where the other keys have none, and is never changed.
-    Read,
-}
-
-impl Use {
-    /// Every use, in the order the dialog of a tag offers them.
-    pub const ALL: [Self; 3] = [Self::Write, Self::Update, Self::Read];
-
-    /// What the use is called.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
-        match self {
-            Self::Write => "Read and write",
-            Self::Update => "Read and update",
-            Self::Read => "Read only",
-        }
-    }
-
-    /// A stable name for the library index.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Write => "write",
-            Self::Update => "update",
-            Self::Read => "read",
-        }
-    }
-
-    /// The use with this [`code`](Self::code).
-    #[must_use]
-    pub fn from_code(code: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|usage| usage.code() == code)
-    }
-}
-
-/// A native key chosen for a tag.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// A field in which files store a tag.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct NativeKey {
-    /// The key as the format names it.
+    /// The kind of metadata it is in.
+    pub location: Location,
+    /// The key as the metadata names it.
     pub name: String,
     /// What the app does with it.
     pub usage: Use,
 }
 
-/// A key that every edit writes.
-impl<T: Into<String>> From<T> for NativeKey {
-    fn from(name: T) -> Self {
+impl NativeKey {
+    /// A key to read and write, or only to read where the app cannot write.
+    #[must_use]
+    pub fn new(location: Location, name: impl Into<String>) -> Self {
+        let written = location != Location::Lyrics3;
         Self {
+            location,
             name: name.into(),
-            usage: Use::Write,
+            usage: if written { Use::Write } else { Use::Read },
         }
     }
+
+    /// The same key with another use.
+    #[must_use]
+    pub fn with(self, usage: Use) -> Self {
+        Self { usage, ..self }
+    }
+
+    /// Whether two keys name the same item.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        self.is(other.location, &other.name)
+    }
+
+    /// Whether this is the key of an item.
+    pub(super) fn is(&self, location: Location, name: &str) -> bool {
+        self.location == location && same_key(location, &self.name, name)
+    }
+}
+
+/// Put the keys that are only read behind the others, so that a new value is the one that shows.
+fn in_order(mut keys: Vec<NativeKey>) -> Vec<NativeKey> {
+    keys.sort_by_key(|key| key.usage == Use::Read);
+    keys
 }
 
 /// A tag defined by the user.
@@ -255,30 +213,107 @@ pub struct CustomTag {
     pub id: CustomId,
     /// The column title.
     pub name: String,
-    /// The native keys in each format, by [`Location`] order, in the order they are tried. A
-    /// format without any does not store the tag.
-    pub keys: [Vec<NativeKey>; 5],
+    /// The keys of all kinds of metadata in the order they are tried.
+    pub keys: Vec<NativeKey>,
 }
 
 impl CustomTag {
     /// A new definition with the usual keys for a name, as typed. They still need a
-    /// [check](Custom::check_key).
+    /// [check](Custom::checked).
     #[must_use]
     pub fn named(id: CustomId, name: &str) -> Self {
-        let keys = Location::ALL.map(|location| {
-            let key = location.default_for(name);
-            if key.is_empty() {
-                Vec::new()
-            } else {
-                vec![key.into()]
-            }
-        });
+        let name = name.trim();
+        let locations = Location::ALL.into_iter().filter(|_| !name.is_empty());
+        let keys = locations.filter_map(|location| Some((location, location.default_for(name)?)));
         Self {
             id,
-            name: name.trim().to_owned(),
-            keys,
+            name: name.to_owned(),
+            keys: keys
+                .map(|(location, key)| NativeKey::new(location, key))
+                .collect(),
         }
     }
+}
+
+/// What a save does to the metadata of files, whatever is in it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rules {
+    /// The uses of the kinds of metadata in each format that the user chose.
+    chosen: BTreeMap<(Format, Location), Use>,
+    foreign: Use,
+    /// The version of `ID3v2` that a save writes.
+    pub id3: Id3Version,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            chosen: BTreeMap::new(),
+            foreign: Use::Read,
+            id3: Id3Version::default(),
+        }
+    }
+}
+
+impl Rules {
+    /// What the app does with a kind of metadata in files of a format. One that does not
+    /// [belong](Format::metadata) there has the use that is the same for all of those.
+    #[must_use]
+    pub fn of(&self, format: Format, location: Location) -> Use {
+        let mut own = format.metadata().iter();
+        let Some((_, usual)) = own.find(|(own, _)| *own == location) else {
+            return self.foreign;
+        };
+        let chosen = self.chosen.get(&(format, location));
+        let chosen = chosen.filter(|usage| !usage.writes() || format.writes(location));
+        *chosen.unwrap_or(usual)
+    }
+
+    /// Choose what the app does with a kind of metadata in files of a format.
+    pub fn choose(&mut self, format: Format, location: Location, usage: Use) {
+        if usage == Self::default().of(format, location) {
+            self.chosen.remove(&(format, location));
+        } else {
+            self.chosen.insert((format, location), usage);
+        }
+    }
+
+    /// The uses that differ from the usual ones.
+    pub fn chosen(&self) -> impl Iterator<Item = (Format, Location, Use)> {
+        let chosen = self.chosen.iter();
+        chosen.map(|(&(format, location), &usage)| (format, location, usage))
+    }
+
+    /// What the app does with metadata that does not belong in the format of its file.
+    #[must_use]
+    pub fn foreign(&self) -> Use {
+        self.foreign
+    }
+
+    /// Choose what the app does with metadata that does not belong. It is never written.
+    pub fn choose_foreign(&mut self, usage: Use) {
+        if !usage.writes() {
+            self.foreign = usage;
+        }
+    }
+}
+
+/// What a key holds of its field.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Half {
+    /// All of it.
+    Whole,
+    /// A number, perhaps with its total after a slash.
+    Number,
+    /// The total after the slash behind its number.
+    Total,
+}
+
+/// A key in the list of a field.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Slot {
+    pub(super) key: NativeKey,
+    pub(super) half: Half,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -286,33 +321,111 @@ struct Definitions {
     /// In the order of their identities, which is the order they were created in.
     tags: Vec<CustomTag>,
     /// The keys chosen for standard fields, which can be none. The others have their built-in ones.
-    chosen: BTreeMap<(Field, Location), Vec<NativeKey>>,
+    chosen: BTreeMap<Field, Vec<NativeKey>>,
     /// Every field once, in the order that the user wants to see them.
     order: Vec<Field>,
+    rules: Rules,
+    /// The keys of every field, which follow from the definitions.
+    slots: BTreeMap<Field, Vec<Slot>>,
 }
 
-impl Default for Definitions {
-    fn default() -> Self {
-        Self {
+impl Definitions {
+    fn new() -> Self {
+        let mut definitions = Self {
             tags: Vec::new(),
             chosen: BTreeMap::new(),
             order: Field::ALL.into(),
+            rules: Rules::default(),
+            slots: BTreeMap::new(),
+        };
+        definitions.list();
+        definitions
+    }
+
+    /// The keys that the user gave to a field, or `None` if it has the built-in ones.
+    fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
+        match field {
+            Field::Custom(id) => {
+                let tag = self.tags.iter().find(|tag| tag.id == id);
+                Some(tag.map_or(&[], |tag| &tag.keys))
+            }
+            _ => self.chosen.get(&field).map(Vec::as_slice),
         }
+    }
+
+    /// Find out the keys of every field. A built-in key goes to a field that was given it.
+    fn list(&mut self) {
+        let custom = self.tags.iter().map(|tag| Field::Custom(tag.id));
+        let fields: Vec<_> = Field::ALL.into_iter().chain(custom).collect();
+        let given = fields.iter().copied();
+        let given = given.filter_map(|field| Some((field, self.chosen(field)?)));
+        let given: Vec<_> = given.collect();
+        let keys = |field| {
+            let taken = |key: &NativeKey| {
+                let mut others = given.iter().filter(|(other, _)| !together(*other, field));
+                others.any(|(_, keys)| keys.iter().any(|other| other.same(key)))
+            };
+            if let Some(keys) = self.chosen(field) {
+                return keys.to_vec();
+            }
+            let keys = built_in(field).iter();
+            keys.filter(|key| !taken(key)).cloned().collect()
+        };
+        let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
+        let slots = lists.iter().map(|(&field, keys)| {
+            let half = |key: &NativeKey| match pair(field) {
+                Some((number, total)) if total == field => {
+                    // The number is in such a key even if its tag no longer has that.
+                    let mut numbers = lists[&number].iter().chain(built_in(number));
+                    if numbers.any(|number| number.same(key)) {
+                        Half::Total
+                    } else {
+                        Half::Whole
+                    }
+                }
+                Some(_) => Half::Number,
+                None => Half::Whole,
+            };
+            let slots = keys.iter().map(|key| Slot {
+                half: half(key),
+                key: key.clone(),
+            });
+            (field, slots.collect())
+        });
+        self.slots = slots.collect();
     }
 }
 
-/// The user's definitions: custom tags, in the order they were created, the native keys chosen for
-/// standard fields, and the order in which to list all of them.
+/// Whether two fields can share a key: a number and its total.
+fn together(one: Field, other: Field) -> bool {
+    one == other || pair(one).is_some_and(|(number, total)| [number, total].contains(&other))
+}
+
+/// The user's definitions: custom tags, in the order they were created, the keys chosen for
+/// standard fields, the order in which to list all of them, and the [`Rules`].
 ///
-/// A tag reads the first of its keys in a format that has a value, and an edit does with each what
-/// its [`Use`] says. A standard field without chosen keys follows the built-in mapping. A tag
-/// without any key in a format has no place in such files, and only the library keeps its values.
+/// A tag reads the first of its keys that has a value, and a save does with each what its [`Use`]
+/// says. A standard field without chosen keys follows the built-in mapping. If no key of a tag has
+/// room for a value in a file, only the library keeps that.
 ///
 /// Cloning shares the definitions, so every file's metadata can carry the set it was read with.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Custom(Arc<Definitions>);
 
+impl Default for Custom {
+    fn default() -> Self {
+        static USUAL: LazyLock<Arc<Definitions>> = LazyLock::new(|| Definitions::new().into());
+        Self(Arc::clone(&USUAL))
+    }
+}
+
 impl Custom {
+    fn change(&mut self, change: impl FnOnce(&mut Definitions)) {
+        let definitions = Arc::make_mut(&mut self.0);
+        change(definitions);
+        definitions.list();
+    }
+
     /// The custom tags in order.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &CustomTag> {
         self.0.tags.iter()
@@ -389,144 +502,107 @@ impl Custom {
         }
     }
 
-    /// The keys chosen for standard fields.
-    pub fn chosen_keys(&self) -> impl Iterator<Item = (Field, Location, &[NativeKey])> {
-        let chosen = self.0.chosen.iter();
-        chosen.map(|(&(field, location), keys)| (field, location, keys.as_slice()))
-    }
-
-    /// The keys chosen for a field in a format, or `None` where it has the built-in ones. A
-    /// custom tag has no others, and none at all in a format that does not store it.
+    /// What a save does to the metadata of files.
     #[must_use]
-    pub fn chosen(&self, field: Field, location: Location) -> Option<&[NativeKey]> {
-        match field {
-            Field::Custom(id) => Some(
-                self.get(id)
-                    .map_or(&[], |tag| &tag.keys[location as usize][..]),
-            ),
-            _ => self.0.chosen.get(&(field, location)).map(Vec::as_slice),
-        }
+    pub fn rules(&self) -> &Rules {
+        &self.0.rules
     }
 
-    /// The keys of a field in a format, chosen or built in, in the order they are tried.
-    pub fn keys(&self, field: Field, location: Location) -> impl Iterator<Item = (&str, Use)> {
-        native::keys(field, Some(location), self)
+    /// Change what a save does to the metadata of files.
+    pub fn set_rules(&mut self, rules: Rules) {
+        Arc::make_mut(&mut self.0).rules = rules;
+    }
+
+    /// The keys chosen for a field, or `None` if it has the built-in ones. A custom tag has no
+    /// others.
+    #[must_use]
+    pub fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
+        self.0.chosen(field)
+    }
+
+    /// The keys of a field, chosen or built in, in the order they are tried. One that another field
+    /// was given is not among them.
+    pub fn keys(&self, field: Field) -> impl ExactSizeIterator<Item = &NativeKey> {
+        self.slots(field).iter().map(|slot| &slot.key)
+    }
+
+    /// The same with what each holds of the field.
+    pub(super) fn slots(&self, field: Field) -> &[Slot] {
+        self.0.slots.get(&field).map_or(&[], Vec::as_slice)
     }
 
     /// Add a custom tag, or replace the one with its identity.
-    pub fn insert(&mut self, tag: CustomTag) {
-        let Definitions { tags, order, .. } = Arc::make_mut(&mut self.0);
-        match tags.binary_search_by_key(&tag.id, |tag| tag.id) {
-            Ok(position) => tags[position] = tag,
-            Err(position) => {
-                order.push(Field::Custom(tag.id));
-                tags.insert(position, tag);
+    pub fn insert(&mut self, mut tag: CustomTag) {
+        tag.keys = in_order(tag.keys);
+        self.change(|Definitions { tags, order, .. }| {
+            match tags.binary_search_by_key(&tag.id, |tag| tag.id) {
+                Ok(position) => tags[position] = tag,
+                Err(position) => {
+                    order.push(Field::Custom(tag.id));
+                    tags.insert(position, tag);
+                }
             }
-        }
+        });
     }
 
     /// Forget a custom tag. Files keep the values stored in them.
     pub fn remove(&mut self, id: CustomId) {
-        let definitions = Arc::make_mut(&mut self.0);
-        definitions.tags.retain(|tag| tag.id != id);
-        definitions
-            .order
-            .retain(|field| *field != Field::Custom(id));
+        self.change(|definitions| {
+            definitions.tags.retain(|tag| tag.id != id);
+            definitions
+                .order
+                .retain(|field| *field != Field::Custom(id));
+        });
     }
 
-    /// Store a field under these keys in a format, or with `None` under the built-in ones. A
-    /// custom tag has no built-in ones, so the format no longer stores it then. Those that are only
-    /// read go behind the others.
-    pub fn choose(&mut self, field: Field, location: Location, mut keys: Option<Vec<NativeKey>>) {
-        let definitions = Arc::make_mut(&mut self.0);
-        if let Some(keys) = &mut keys {
-            keys.sort_by_key(|key| key.usage == Use::Read);
-        }
-        if let Field::Custom(id) = field {
-            if let Some(tag) = definitions.tags.iter_mut().find(|tag| tag.id == id) {
-                tag.keys[location as usize] = keys.unwrap_or_default();
+    /// Store a field under these keys, or with `None` under the built-in ones. A custom tag has no
+    /// built-in ones, so no file stores it then. Those that are only read go behind the others.
+    pub fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
+        let keys = keys.map(in_order);
+        self.change(|definitions| {
+            if let Field::Custom(id) = field {
+                if let Some(tag) = definitions.tags.iter_mut().find(|tag| tag.id == id) {
+                    tag.keys = keys.unwrap_or_default();
+                }
+            } else if let Some(keys) = keys {
+                definitions.chosen.insert(field, keys);
+            } else {
+                definitions.chosen.remove(&field);
             }
-        } else if let Some(keys) = keys {
-            definitions.chosen.insert((field, location), keys);
-        } else {
-            definitions.chosen.remove(&(field, location));
-        }
+        });
     }
 
     /// Define a field as `other` does, which can be not at all.
     pub fn adopt(&mut self, field: Field, other: &Self) {
-        if let Field::Custom(id) = field {
-            match other.get(id) {
+        match field {
+            Field::Custom(id) => match other.get(id) {
                 Some(tag) => self.insert(tag.clone()),
                 None => self.remove(id),
-            }
-            return;
-        }
-        for location in Location::ALL {
-            let keys = other.chosen(field, location).map(<[NativeKey]>::to_vec);
-            self.choose(field, location, keys);
+            },
+            _ => self.choose(field, other.chosen(field).map(<[NativeKey]>::to_vec)),
         }
     }
 
-    /// These definitions in the usual order, with the built-in keys for every standard field as far
-    /// as no other tag has them. Custom tags stay as they are.
+    /// These definitions with the built-in keys for every standard field, as far as no custom tag
+    /// has them. Custom tags stay as they are.
     #[must_use]
-    pub fn reset(&self) -> Self {
+    pub fn with_built_in_keys(&self) -> Self {
         let mut reset = self.clone();
-        reset.reorder([]);
-        Arc::make_mut(&mut reset.0).chosen.clear();
-        loop {
-            // A field that keeps its keys can have those of another one, which does too then.
-            let taken = |field, location| reset.check_keys(field, location, &[]).is_err();
-            let kept: Vec<_> = self
-                .chosen_keys()
-                .filter(|(field, location, _)| reset.chosen(*field, *location).is_none())
-                .filter(|(field, location, _)| taken(*field, *location))
-                .collect();
-            if kept.is_empty() {
-                return reset;
-            }
-            for (field, location, keys) in kept {
-                reset.choose(field, location, Some(keys.to_vec()));
-            }
-        }
+        reset.change(|definitions| definitions.chosen.clear());
+        reset
     }
 
-    /// Every key that was chosen, with what it stores.
-    fn claims(&self) -> impl Iterator<Item = (Field, Location, &str)> {
-        let custom = self.iter().flat_map(|tag| {
-            Location::ALL.into_iter().flat_map(move |location| {
-                let keys = tag.keys[location as usize].iter();
-                keys.map(move |key| (Field::Custom(tag.id), location, &*key.name))
-            })
-        });
-        let standard = self.chosen_keys().flat_map(|(field, location, keys)| {
-            let keys = keys.iter();
-            keys.map(move |key| (field, location, &*key.name))
-        });
-        custom.chain(standard)
-    }
-
-    /// Whether some tag was given this key, so that no built-in mapping reads it.
-    pub(super) fn claimed(&self, location: Location, key: &str) -> bool {
-        self.claims().any(|(_, claimed, taken)| {
-            claimed == location && native::same_key(location, taken, key)
-        })
-    }
-
-    /// The field other than `field` that has a key, compared without regard to ASCII case as
-    /// most readers do. A built-in key counts until other keys are chosen for its field.
+    /// The other field that has a key, compared without regard to ASCII case as most readers do.
     #[must_use]
     pub fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
         let custom = self.iter().map(|tag| Field::Custom(tag.id));
-        custom.chain(Field::ALL).find(|&other| {
-            let same = |taken: &str| taken.eq_ignore_ascii_case(key);
-            other != field
-                && match self.chosen(other, location) {
-                    Some(keys) => keys.iter().any(|taken| same(&taken.name)),
-                    None => native::built_in(other, location).any(|(taken, _)| same(taken)),
-                }
-        })
+        custom
+            .chain(Field::ALL)
+            .filter(|other| !together(*other, field))
+            .find(|&other| {
+                let mut keys = self.keys(other);
+                keys.any(|taken| taken.location == location && taken.name.eq_ignore_ascii_case(key))
+            })
     }
 
     /// Check a name typed for a custom tag and return it as stored.
@@ -550,70 +626,65 @@ impl Custom {
         Ok(name.to_owned())
     }
 
-    /// Check a key typed for a field against the format's rules and the keys of the other tags,
-    /// and return it as stored.
+    /// Check a key typed for a field against the rules of its kind of metadata and the keys of the
+    /// other tags, and return it as stored.
     ///
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
-    pub fn check_key(
-        &self,
-        field: Field,
-        location: Location,
-        text: &str,
-    ) -> Result<String, String> {
-        let text = text.trim();
-        if text.is_empty() {
+    pub fn check_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
+        let typed = key.name.trim();
+        let location = key.location;
+        if typed.is_empty() {
             return Err("Enter a field.".into());
         }
-        if let Some(reason) = native::combined(field, location) {
-            return Err(reason.into());
+        if key.usage.writes() && location == Location::Lyrics3 {
+            return Err("The app cannot write Lyrics3 tags.".into());
         }
         // The field's own frame or atom need not be one that another tag could use.
         // Those with a description or a name are case-sensitive, and others can use them.
-        let own = native::built_in(field, location)
-            .map(|(own, _)| own)
-            .find(|own| !own.contains(':') && own.eq_ignore_ascii_case(text));
-        let key = match own {
-            Some(own) => own.to_owned(),
-            None => location.normalize(text)?,
+        let own = built_in(field).iter().find(|own| {
+            own.location == location
+                && !own.name.contains(':')
+                && own.name.trim().eq_ignore_ascii_case(typed)
+        });
+        let name = match own {
+            Some(own) => own.name.clone(),
+            None => location.normalize(typed, key.usage)?,
         };
-        match self.other_owner(field, location, &key) {
-            Some(Field::Custom(id)) => Err(format!(
-                "{key} already stores the custom tag {}.",
-                self.name(Field::Custom(id))
+        match self.other_owner(field, location, &name) {
+            Some(other @ Field::Custom(_)) => Err(format!(
+                "{name} already stores the custom tag {}.",
+                self.name(other)
             )),
-            Some(other) => Err(format!("{key} already stores {}.", other.title())),
-            None => Ok(key),
+            Some(other) => Err(format!("{name} already stores {}.", other.title())),
+            None => Ok(NativeKey {
+                name,
+                ..key.clone()
+            }),
         }
     }
 
-    /// Check a key typed for a field and add it after those that edits of the field write in a
-    /// format. Built-in keys are chosen ones from then on.
+    /// Check a key typed for a field and add it: one that is only read at the end, and another one
+    /// behind those of the same kind of metadata. Built-in keys are chosen ones from then on.
+    /// Returns its position.
     ///
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
-    pub fn add_key(&mut self, field: Field, location: Location, text: &str) -> Result<(), String> {
-        let key = self.check_key(field, location, text)?;
-        let mut keys = self.to_vec(field, location);
-        if keys
-            .iter()
-            .any(|listed| native::same_key(location, &listed.name, &key))
-        {
-            return Err(format!("{key} is in the list already."));
+    pub fn add_key(&mut self, field: Field, key: &NativeKey) -> Result<usize, String> {
+        let key = self.check_key(field, key)?;
+        let mut keys: Vec<_> = self.keys(field).cloned().collect();
+        if keys.iter().any(|listed| listed.same(&key)) {
+            return Err(format!("{} is in the list already.", key.name));
         }
-        keys.push(key.into());
-        self.choose(field, location, Some(keys));
-        Ok(())
-    }
-
-    /// The keys of a field in a format as ones to choose.
-    #[must_use]
-    pub fn to_vec(&self, field: Field, location: Location) -> Vec<NativeKey> {
-        let keys = self.keys(field, location).map(|(name, usage)| NativeKey {
-            name: name.to_owned(),
-            usage,
-        });
-        keys.collect()
+        let read = |key: &NativeKey| key.usage == Use::Read;
+        let alike = |listed: &NativeKey| {
+            listed.location <= key.location && read(listed) == read(&key)
+                || !read(listed) && read(&key)
+        };
+        let position = keys.iter().rposition(alike).map_or(0, |last| last + 1);
+        keys.insert(position, key);
+        self.choose(field, Some(keys));
+        Ok(position)
     }
 
     /// Check what differs from `before` and return the definitions as they are stored. What was
@@ -624,165 +695,93 @@ impl Custom {
     pub fn checked(&self, before: &Self) -> Result<Self, Invalid> {
         let mut checked = self.clone();
         for field in self.fields() {
-            let invalid = |part, reason| Invalid {
+            let invalid = |(part, reason)| Invalid {
                 tag: self.name(field).to_owned(),
                 part,
                 reason,
             };
             if let Field::Custom(id) = field
                 && let Some(tag) = self.get(id)
-                && before.get(id) != Some(tag)
+                && before.get(id).is_none_or(|old| old.name != tag.name)
             {
-                let mut tag = tag.clone();
-                if before.get(id).is_none_or(|old| old.name != tag.name) {
-                    let name = self.check_name(id, &tag.name);
-                    tag.name = name.map_err(|reason| invalid(Part::Name, reason))?;
-                }
-                checked.insert(tag);
+                let name = self.check_name(id, &tag.name);
+                let name = name.map_err(|reason| invalid((Part::Name, reason)))?;
+                checked.insert(CustomTag {
+                    name,
+                    ..tag.clone()
+                });
             }
-            for location in Location::ALL {
-                let old = before.chosen(field, location);
-                if self.chosen(field, location) != old {
-                    let keys = self.check_keys(field, location, old.unwrap_or_default());
-                    let keys = keys.map_err(|reason| invalid(Part::Keys(location), reason))?;
-                    checked.choose(field, location, keys);
-                }
+            let old = before.chosen(field);
+            if let Some(keys) = self.chosen(field)
+                && old != Some(keys)
+            {
+                let keys = self.check_keys(field, keys, old.unwrap_or_default());
+                checked.choose(field, Some(keys.map_err(invalid)?));
             }
         }
         Ok(checked)
     }
 
-    /// Check the keys of a field in a format and return the chosen ones as they are stored. Any of
-    /// the `old` ones can stay.
+    /// Check the keys of a field and return them as they are stored. Any of the `old` ones can stay.
+    /// Another one cannot be taken from a standard field, whose built-in keys it would go before.
     fn check_keys(
         &self,
         field: Field,
-        location: Location,
+        keys: &[NativeKey],
         old: &[NativeKey],
-    ) -> Result<Option<Vec<NativeKey>>, String> {
-        let Some(keys) = self.chosen(field, location) else {
-            // The other built-in keys give way to a tag that was given one. The own one does not.
-            if native::combined(field, location).is_none()
-                && let Some(own) = native::own_key(field, location)
-            {
-                self.check_key(field, location, own)?;
-            }
-            return Ok(None);
-        };
-        if let Some(reason) = native::combined(field, location) {
-            return Err(reason.into());
-        }
+    ) -> Result<Vec<NativeKey>, (Part, String)> {
+        let mut others = self.clone();
+        others.choose(field, Some(Vec::new()));
         let mut checked: Vec<NativeKey> = Vec::new();
-        for NativeKey { name, usage } in keys {
-            let name = if old.iter().any(|old| old.name == *name) {
-                name.clone()
+        for (index, key) in keys.iter().enumerate() {
+            let invalid = |reason| (Part::Key(index), reason);
+            let key = if old.contains(key) {
+                key.clone()
             } else {
-                self.check_key(field, location, name)?
+                others.check_key(field, key).map_err(invalid)?
             };
-            if checked
-                .iter()
-                .any(|earlier| native::same_key(location, &earlier.name, &name))
-            {
-                return Err(format!("{name} is listed twice."));
+            if checked.iter().any(|earlier| earlier.same(&key)) {
+                return Err(invalid(format!("{} is listed twice.", key.name)));
             }
-            let usage = *usage;
-            checked.push(NativeKey { name, usage });
+            checked.push(key);
         }
-        Ok(Some(checked))
+        Ok(checked)
     }
 
-    /// The tags with other keys or uses of them in `later`, which has them too. What was read or
-    /// edited under such a tag's keys here does not belong to its keys there.
+    /// The tags that take their values from elsewhere, or store them in another way, in `later`,
+    /// which has them too. What was read or edited under a tag's keys here does not belong to its
+    /// keys there.
     pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = Field> + 'a {
         let custom = self.iter().map(|tag| tag.id);
         let custom = custom.filter(|id| later.get(*id).is_some());
         let fields = Field::ALL.into_iter().chain(custom.map(Field::Custom));
-        let moved = |field, location| !self.keys(field, location).eq(later.keys(field, location));
-        fields.filter(move |&field| {
-            // In Vorbis comments a number's field can have the total too.
-            let pair = native::pair(Some(Location::Vorbis), field);
-            let pair = pair.map(|(number, total)| [number, total]);
-            let mut pair = pair.into_iter().flatten();
-            pair.any(|field| moved(field, Location::Vorbis))
-                || Location::ALL
-                    .into_iter()
-                    .any(|location| moved(field, location))
-        })
+        fields.filter(|field| self.slots(*field) != later.slots(*field))
     }
 
-    /// These definitions with every key left to one tag, for an index that another build may
-    /// have changed.
-    ///
-    /// A key that was free when it was chosen can be a standard field's own in a later build.
-    /// That field shows its values, and two fields of one key could not be saved. An earlier
-    /// build, which does not know the keys chosen for standard fields, may have given one of them
-    /// to a custom tag, and that is the later choice.
-    ///
-    /// An earlier build also knows only the first key of a custom tag, so it may have given a
-    /// further one to another.
+    /// These definitions with every chosen key left to one tag, for an index that another build may
+    /// have changed. The tag that was created first keeps it.
     #[must_use]
     pub fn settled(mut self) -> Self {
-        // A field that gets its own key back can take it from a tag that had it meanwhile.
-        loop {
-            let settled = self.clone().settle();
-            if settled == self {
-                return settled;
-            }
-            self = settled;
-        }
-    }
-
-    fn settle(mut self) -> Self {
-        let custom = self.iter().map(|tag| Field::Custom(tag.id));
-        let custom = custom.flat_map(|tag| Location::ALL.map(|location| (tag, location)));
-        let claims: Vec<_> = custom.chain(self.0.chosen.keys().copied()).collect();
-        let mut taken: Vec<(Field, Location, String)> = Vec::new();
-        let is_taken = |taken: &[(Field, Location, String)], field, location, key: &str| {
-            let mut others = taken
-                .iter()
-                .filter(|(other, at, _)| *other != field && *at == location);
-            others.any(|(_, _, other)| other.eq_ignore_ascii_case(key))
-        };
-        let customs = claims.iter().copied();
-        for (field, location) in customs.filter(|(field, _)| matches!(field, Field::Custom(_))) {
-            let key = self.chosen(field, location).and_then(<[NativeKey]>::first);
-            if let Some(key) = key.filter(|key| !is_taken(&taken, field, location, &key.name)) {
-                taken.push((field, location, key.name.clone()));
-            }
-        }
-        for (field, location) in claims {
-            let keys = self.chosen(field, location).unwrap_or_default();
-            if keys.is_empty() {
+        let fields: Vec<_> = self.fields().collect();
+        let custom = |field: &&Field| matches!(field, Field::Custom(_));
+        let in_turn = fields.iter().filter(custom);
+        let in_turn = in_turn.chain(fields.iter().filter(|field| !custom(field)));
+        let mut taken: Vec<(Field, NativeKey)> = Vec::new();
+        for &field in in_turn {
+            let Some(keys) = self.chosen(field).map(<[NativeKey]>::to_vec) else {
                 continue;
+            };
+            let free = |key: &NativeKey| {
+                let mut taken = taken.iter();
+                !taken.any(|(other, taken)| taken.same(key) && !together(*other, field))
+            };
+            let (free, lost): (Vec<_>, Vec<_>) = keys.into_iter().partition(free);
+            taken.extend(free.iter().map(|key| (field, key.clone())));
+            if !lost.is_empty() {
+                self.choose(field, Some(free));
             }
-            let mut kept: Vec<NativeKey> = Vec::new();
-            for key in keys {
-                let name = &key.name;
-                let free = !is_taken(&taken, field, location, name)
-                    && !self.is_standard(location, name, field)
-                    && !kept
-                        .iter()
-                        .any(|kept| native::same_key(location, &kept.name, name));
-                if free {
-                    kept.push(key.clone());
-                }
-            }
-            let names = kept.iter().map(|key| key.name.clone());
-            taken.extend(names.map(|name| (field, location, name)));
-            self.choose(field, location, (!kept.is_empty()).then_some(kept));
         }
         self
-    }
-
-    /// Whether a standard field other than `field` has exactly this key for its own, and reads it
-    /// first as no other keys were chosen.
-    fn is_standard(&self, location: Location, key: &str, field: Field) -> bool {
-        Field::ALL.into_iter().any(|other| {
-            other != field
-                && !self.0.chosen.contains_key(&(other, location))
-                && native::own_key(other, location)
-                    .is_some_and(|own| native::same_key(location, own, key))
-        })
     }
 }
 
@@ -801,8 +800,8 @@ impl FromIterator<CustomTag> for Custom {
 pub enum Part {
     /// The name.
     Name,
-    /// The keys in one format.
-    Keys(Location),
+    /// The key at this position.
+    Key(usize),
 }
 
 /// Why a definition was rejected.
@@ -820,9 +819,7 @@ impl fmt::Display for Invalid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.part {
             Part::Name => f.write_str(&self.reason),
-            Part::Keys(location) => {
-                write!(f, "{}, {}: {}", self.tag, location.title(), self.reason)
-            }
+            Part::Key(_) => write!(f, "{}: {}", self.tag, self.reason),
         }
     }
 }

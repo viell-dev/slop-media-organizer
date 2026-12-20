@@ -2,10 +2,11 @@
 
 use super::{
     super::{
-        DatePart, Divided,
+        DatePart,
         Field::{self, Mood, OriginalDate},
-        Items, Kept, KeptChanges, KeptValue, Location, NativeKey, TagKind, Use, combined, divide,
-        field_values, remark_on_edit,
+        Items, Kept, KeptChanges, KeptValue, NativeKey,
+        keys::own_key,
+        remark_on_edit,
     },
     *,
 };
@@ -30,33 +31,52 @@ fn fields(values: Given<'_>) -> Fields {
 fn file(tag: TagKind, values: Given<'_>) -> Metadata {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut data = read(&fixtures.join("tone.flac")).unwrap();
-    data.tag = tag;
-    data.fields = fields(values);
-    let text = |field: Field| data.fields.get(&field).map(|values| values.concat());
-    let shared = tag
-        .location()
-        .and_then(|at| combined(TrackNumber, at))
-        .is_some();
-    let items = values.iter().filter_map(|(field, value)| {
-        let value = match (field, text(TrackNumber), text(TrackTotal)) {
-            (TrackNumber, _, Some(total)) if shared => format!("{value}/{total}"),
-            (TrackTotal, None, _) if shared => format!("/{value}"),
-            (TrackTotal, ..) if shared => return None,
-            _ => (*value).to_owned(),
-        };
-        let key = tag.keys(*field, &data.custom).next();
-        key.map(|(key, _)| (key.to_owned(), value))
+    data.format = match tag {
+        TagKind::Mp4 => Format::M4a,
+        TagKind::Ape => Format::WavPack,
+        TagKind::Vorbis => Format::Flac,
+        TagKind::Riff => Format::Wav,
+        TagKind::Aiff => Format::Aiff,
+        _ => Format::Mp3,
+    };
+    data.custom = settings(|rules| {
+        rules.id3 = Id3Version::Same;
+        for &(location, _) in data.format.metadata() {
+            rules.choose(
+                data.format,
+                location,
+                if tag.location() == location {
+                    Use::Write
+                } else {
+                    Use::Ignore
+                },
+            );
+        }
     });
-    data.items = items.collect();
+    let text = |field| {
+        values
+            .iter()
+            .find(|(f, _)| *f == field)
+            .map_or("", |(_, value)| *value)
+    };
+    let shared = matches!(
+        tag,
+        TagKind::Id3v23 | TagKind::Id3v24 | TagKind::Ape | TagKind::Mp4
+    );
+    let items = values.iter().filter_map(|&(field, value)| {
+        let key = own_key(field, tag.location())?;
+        let value = match field {
+            TrackNumber if shared && (!text(TrackTotal).is_empty() || tag == TagKind::Mp4) => {
+                format!("{value}/{}", text(TrackTotal))
+            }
+            TrackTotal if shared => return None,
+            _ => value.to_owned(),
+        };
+        (!value.is_empty()).then_some((key, value))
+    });
+    data.tags = [(tag, items.collect())].into_iter().collect();
+    data.fields = data.in_file().fields();
     data
-}
-
-/// The items of such a tag with a text under the first key of a field, or none if it is empty.
-fn items(tag: TagKind, field: Field, text: &str) -> Items {
-    let custom = Custom::default();
-    let keys = tag.keys(field, &custom).take(1);
-    let item = keys.map(|(key, _)| (key, text));
-    item.filter(|(_, text)| !text.is_empty()).collect()
 }
 
 /// The text as the values of a field, which has none if it is empty.
@@ -85,12 +105,17 @@ fn divides(
         let kept = !text.is_empty();
         (field, kept.then(|| value(text, in_file)))
     });
-    let expected = Divided {
-        file: fields(file),
-        library: library.collect(),
+    let found = plan(data, &fields(edits), Some(kept)).unwrap();
+    let mut expected = data.fields.clone();
+    expected.extend(fields(file));
+    expected.retain(|_, values| !values.is_empty());
+    let after = super::super::InFile {
+        tags: found.tags().unwrap_or(&data.tags),
+        ..data.in_file()
     };
-    let found = divide(data, &fields(edits), Some(kept)).unwrap();
-    assert_eq!(found, expected, "{:?}: {edits:?}", data.tag);
+    assert_eq!(after.fields(), expected, "{:?}: {edits:?}", data.tags);
+    assert_eq!(found.writes(), !file.is_empty(), "{edits:?}");
+    assert_eq!(found.library, library.collect(), "{edits:?}");
 }
 
 #[test]
@@ -170,14 +195,26 @@ fn neither_takes_a_mistake() {
         (TagKind::Id3v23, Date, "May 2004", "Use YYYY"),
         (TagKind::Vorbis, OriginalDate, "2004-2005", "Use YYYY"),
         (TagKind::Id3v24, Genre, "17", "genre number"),
-        (TagKind::Mp4, TrackNumber, "01", "leading zeros"),
-        (TagKind::Mp4, Field::Bpm, "0120", "whole number"),
         (TagKind::Riff, AlbumArtist, "a\0b", "NUL"),
     ] {
         let edits = fields(&[(Title, "Fine"), (field, value)]);
-        let error = divide(&file(tag, &[]), &edits, Some(&Kept::default())).unwrap_err();
+        let error = plan(&file(tag, &[]), &edits, Some(&Kept::default())).unwrap_err();
         let error = error.to_string();
         assert!(error.contains(reason), "{value}: {error}");
+    }
+}
+
+#[test]
+fn the_library_keeps_the_zeros_that_mp4_numbers_cannot_have() {
+    let data = file(TagKind::Mp4, &[]);
+    for (field, text, number) in [(TrackNumber, "01", "1"), (Field::Bpm, "0120", "120")] {
+        let edits = fields(&[(field, text)]);
+        let planned = plan(&data, &edits, Some(&Kept::default())).unwrap();
+        let kept = [(field, Some(value(text, number)))];
+        assert_eq!(planned.library, kept.into_iter().collect::<KeptChanges>());
+        // Without a library, nothing would have the zeros.
+        let error = plan(&data, &edits, None).unwrap_err();
+        assert!(matches!(error, Error::InvalidValue { field: f, .. } if f == field));
     }
 }
 
@@ -195,8 +232,6 @@ fn kept_values_follow_what_happens_to_the_file() {
     let title = [(Title, "New")];
     // Another edit leaves them alone, and an edit of theirs replaces or ends them.
     let old = file(TagKind::Id3v23, &[(Date, "2004")]);
-    let mut other = old.fields.clone();
-    other.insert(Title, vec!["New".into()]);
     let riff = file(TagKind::Riff, &[(Date, "2004")]);
     divides(
         &riff,
@@ -239,13 +274,19 @@ fn kept_values_follow_what_happens_to_the_file() {
         Some(&["12".to_owned()][..])
     );
     assert_eq!(seen.names(in_file, &changed.custom), "Total tracks");
-    divides(&changed, &seen, &title, &title, &[]);
+    divides(
+        &changed,
+        &seen,
+        &title,
+        &title,
+        &[(AlbumArtist, "", ""), (Date, "", "")],
+    );
     divides(
         &changed,
         &seen,
         &[(Date, "2006")],
         &[(Date, "2006")],
-        &[(Date, "", "")],
+        &[(Date, "", ""), (AlbumArtist, "", "")],
     );
     // A value that is gone from the file was not replaced.
     assert_eq!(
@@ -265,7 +306,6 @@ fn kept_values_follow_what_happens_to_the_file() {
 
 #[test]
 fn it_says_why_only_the_library_has_a_value() {
-    let custom = Custom::default();
     let kept = |field, text: &str, in_file: &str| {
         let kept = [(field, value(text, in_file))];
         kept.into_iter().collect::<Kept>()
@@ -276,7 +316,7 @@ fn it_says_why_only_the_library_has_a_value() {
             TagKind::Riff,
             AlbumArtist,
             "5",
-            "RIFF INFO has no place for this tag",
+            "A save only updates the fields of this tag, and the file has none of them",
         ),
         (
             TagKind::Id3v23,
@@ -288,28 +328,27 @@ fn it_says_why_only_the_library_has_a_value() {
             TagKind::Mp4,
             TrackNumber,
             "A1",
-            "M4A stores only numbers from 1 to 65535",
+            "M4A stores numbers from 1 to 65535 without leading zeros",
         ),
     ] {
-        let none = Items::default();
+        let none = file(tag, &[]);
         let after = |_| vec![value.to_owned()];
-        let new = remark_on_edit((field, None), after, tag, &none, &custom);
+        let new = remark_on_edit((field, None), after, none.in_file());
         assert_eq!(new, only(reason), "an edit");
         let kept = kept(field, value, "");
-        let old = kept.remark((field, None), tag, &none, &custom);
+        let old = kept.remark((field, None), none.in_file());
         assert_eq!(old, only(reason), "what it kept");
     }
     let remark = |kept: &Kept, field, in_file: &str, tag| {
-        kept.remark((field, None), tag, &items(tag, field, in_file), &custom)
+        kept.remark((field, None), file(tag, &[(field, in_file)]).in_file())
     };
     let total = remark(&kept(TrackTotal, "12", ""), TrackTotal, "", TagKind::Ape);
-    let needs_number = "APE has a total only together with its number";
+    let needs_number = "The file can only have a total together with its number";
     assert_eq!(total, only(needs_number));
     for (number, expected) in [("", only(needs_number)), ("3", None)] {
         let after = fields(&[(TrackNumber, number), (TrackTotal, "12")]);
         let after = |field| after[&field].clone();
-        let none = Items::default();
-        let on_edit = |tag| remark_on_edit((TrackTotal, None), after, tag, &none, &custom);
+        let on_edit = |tag| remark_on_edit((TrackTotal, None), after, file(tag, &[]).in_file());
         let total = on_edit(TagKind::Ape);
         assert_eq!(total, expected, "with the number {number:?}");
         let total = on_edit(TagKind::Vorbis);
@@ -360,24 +399,24 @@ fn it_marks_the_parts_of_a_date_that_the_file_lacks() {
             "Date",
         ),
         (
-            TagKind::Id3v24,
+            TagKind::Id3v23,
+            "2004-06-05T07:00:15",
             "2004-06-05T07:00",
-            "2004-06-05",
             [true, false, false, false],
             "Date",
         ),
     ] {
-        let none = Items::default();
+        let none = file(tag, &[]);
         let value = value(date, in_file);
         let new = columns.map(|part| {
             let after = |_| value.values.clone();
-            let remark = remark_on_edit((Date, part), after, tag, &none, &custom);
+            let remark = remark_on_edit((Date, part), after, none.in_file());
             remark.is_some()
         });
         assert_eq!(new, marked, "an edit to {date}");
         let kept: Kept = [(Date, value)].into_iter().collect();
         let old = columns.map(|part| {
-            let remark = kept.remark((Date, part), tag, &items(tag, Date, in_file), &custom);
+            let remark = kept.remark((Date, part), file(tag, &[(Date, in_file)]).in_file());
             remark.is_some()
         });
         assert_eq!(old, marked, "{date} from earlier");
@@ -400,30 +439,35 @@ fn all_uses<const N: usize>() -> Vec<[Option<Use>; N]> {
 
 /// The fields that are not left out, as keys to choose.
 fn keys(names: &[&str], uses: &[Option<Use>]) -> Vec<NativeKey> {
-    let keys = names.iter().zip(uses).filter_map(|(name, usage)| {
-        let name = (*name).to_owned();
-        usage.map(|usage| NativeKey { name, usage })
-    });
-    keys.collect()
+    names
+        .iter()
+        .zip(uses)
+        .filter_map(|(&name, usage)| {
+            usage.map(|usage| NativeKey::new(Location::Vorbis, name).with(usage))
+        })
+        .collect()
 }
 
-/// Save edits of a file with Vorbis comments and these items, as far as the file can hold them.
-/// Returns what it has then and what the library keeps for it.
-fn save(data: &mut Metadata, items: Items, edits: &Fields) -> Result<(Items, Kept)> {
-    let mut tag = Native::Vorbis(lofty::ogg::tag::VorbisComments::new());
-    for (key, values) in items.iter() {
-        let Native::Vorbis(comments) = &mut tag else {
-            unreachable!()
-        };
-        comments.push(key.into(), values.concat());
+/// Apply the predicted changes to the tags and return what the library keeps.
+fn save(data: &mut Metadata, edits: &Fields) -> Result<Kept> {
+    let planned = plan(data, edits, Some(&Kept::default()))?;
+    if planned.writes() {
+        data.tags = planned.after;
     }
-    data.fields = super::super::fields(data.tag, &items, &data.custom);
-    data.items = items;
-    let Divided { file, library } = divide(data, edits, Some(&Kept::default()))?;
-    tag.apply(&file, &data.custom)?;
     let mut kept = Kept::default();
-    kept.apply(library);
-    Ok((tag.items(), kept))
+    kept.apply(planned.library);
+    Ok(kept)
+}
+
+fn seed_vorbis(data: &mut Metadata, items: Items, fields: &[Field]) {
+    data.tags = [(TagKind::Vorbis, items)].into_iter().collect();
+    data.fields = fields
+        .iter()
+        .filter_map(|&field| {
+            let values = data.in_file().values(field);
+            (!values.is_empty()).then(|| (field, super::super::values::owned(&values)))
+        })
+        .collect();
 }
 
 /// The tag shows every edit afterwards, from the file or from the library, and every field is only
@@ -436,42 +480,42 @@ fn an_edit_shows_whatever_the_uses_of_the_fields_are() -> Result<()> {
     let mut in_library = Vec::new();
     for uses in all_uses::<3>() {
         let mut custom = Custom::default();
-        custom.choose(Mood, Location::Vorbis, Some(keys(&names, &uses)));
-        let order: Vec<_> = custom.keys(Mood, Location::Vorbis).collect();
-        data.custom = custom.clone();
+        custom.choose(Mood, Some(keys(&names, &uses)));
+        data.custom = custom;
         for (index, edit) in (0..27).flat_map(|index| ["New", ""].map(|edit| (index, edit))) {
             let seed = [index % 3, index / 3 % 3, index / 9].map(|text| texts[text]);
             let case = format!("{uses:?} {seed:?} {edit:?}");
             let items = names.iter().zip(seed).filter(|(_, text)| !text.is_empty());
             let items: Items = items.collect();
-            let shown = order.iter().map(|(key, _)| items.get(key).concat());
-            let shown = shown.into_iter().find(|text| !text.is_empty());
-            let shown = shown.unwrap_or_default();
-            let after = |_| value_of(edit);
-            let remark = remark_on_edit((Mood, None), after, data.tag, &items, &custom);
-            let (after, kept) = save(&mut data, items, &fields(&[(Mood, edit)]))?;
-
-            let in_file = field_values(data.tag, &after, Mood, &custom);
+            seed_vorbis(&mut data, items, &[Mood]);
+            let remark = remark_on_edit((Mood, None), |_| value_of(edit), data.in_file());
+            let kept = save(&mut data, &fields(&[(Mood, edit)]))?;
+            let in_file = data.in_file().values(Mood);
             let effective = kept.values(Mood, &in_file).map(<[String]>::concat);
             in_library.push(effective.is_some());
             assert_eq!(remark.is_some(), effective.is_some(), "{case} {remark:?}");
             assert_eq!(effective.unwrap_or(in_file.concat()), edit, "{case}");
-            let later = kept.remark((Mood, None), data.tag, &after, &custom);
+            let later = kept.remark((Mood, None), data.in_file());
             assert_eq!(later, remark, "{case}");
             for ((name, usage), before) in names.iter().zip(uses).zip(seed) {
                 let expected = match usage {
                     Some(Use::Write) => edit,
-                    Some(Use::Update) if edit.is_empty() => "",
-                    Some(Use::Update) if !before.is_empty() && *before == shown => edit,
+                    Some(Use::Take | Use::Remove) => "",
+                    Some(Use::Update) if !before.is_empty() => edit,
                     _ => before,
                 };
-                assert_eq!(after.get(name).concat(), expected, "{case} in {name}");
+                assert_eq!(
+                    data.tags
+                        .get(Location::Vorbis)
+                        .map_or_else(String::new, |(_, items)| items.get(name).concat()),
+                    expected,
+                    "{case} in {name}"
+                );
             }
             // What is settled stays so when something else is saved.
-            data.fields = super::super::fields(data.tag, &after, &custom);
-            data.items = after;
-            let again = divide(&data, &Fields::new(), Some(&kept))?;
-            assert_eq!(again, Divided::default(), "{case}");
+            data.fields = data.in_file().fields();
+            let again = plan(&data, &Fields::new(), Some(&kept))?;
+            assert!(again.is_empty(), "{case} {again:?}");
         }
     }
     let kept = in_library.iter().filter(|kept| **kept).count();
@@ -480,7 +524,8 @@ fn an_edit_shows_whatever_the_uses_of_the_fields_are() -> Result<()> {
 }
 
 /// The same for a number and its total, which the fields of the number can have too. An edit of
-/// one leaves the other as it was.
+/// one leaves the other as it was. Each choice of uses gets a few of the files in turn, as all of
+/// them would take a minute.
 #[test]
 fn a_number_and_its_total_show_edits_whatever_the_uses_of_their_fields_are() -> Result<()> {
     let names = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "MYTOTAL"];
@@ -493,14 +538,15 @@ fn a_number_and_its_total_show_edits_whatever_the_uses_of_their_fields_are() -> 
         &[(TrackNumber, ""), (TrackTotal, "")],
     ];
     let mut data = file(TagKind::Vorbis, &[]);
-    for uses in all_uses::<4>() {
+    for (turn, uses) in all_uses::<4>().into_iter().enumerate() {
         let mut custom = Custom::default();
         for (field, at) in [(TrackNumber, 0..2), (TrackTotal, 2..4)] {
             let keys = keys(&names[at.clone()], &uses[at]);
-            custom.choose(field, Location::Vorbis, Some(keys));
+            custom.choose(field, Some(keys));
         }
-        data.custom = custom.clone();
-        for (index, edit) in (0..32).flat_map(|index| edits.map(|edit| (index, edit))) {
+        data.custom = custom;
+        let files = (turn % 8..32).step_by(8);
+        for (index, edit) in files.flat_map(|index| edits.map(|edit| (index, edit))) {
             let seed = [
                 ["", "3", "3/12", "/12"][index % 4],
                 ["", "9/14"][index / 4 % 2],
@@ -510,22 +556,29 @@ fn a_number_and_its_total_show_edits_whatever_the_uses_of_their_fields_are() -> 
             let case = format!("{uses:?} {seed:?} {edit:?}");
             let items = names.iter().zip(seed).filter(|(_, text)| !text.is_empty());
             let items: Items = items.collect();
-            let mut expected = [TrackNumber, TrackTotal]
-                .map(|field| field_values(data.tag, &items, field, &custom).concat());
+            seed_vorbis(&mut data, items, &[TrackNumber, TrackTotal]);
+            let mut expected =
+                [TrackNumber, TrackTotal].map(|field| data.in_file().values(field).concat());
             for (field, text) in edit {
                 (*text).clone_into(&mut expected[usize::from(*field == TrackTotal)]);
             }
-            let saved = save(&mut data, items, &fields(edit));
-            let (after, kept) = saved.map_err(|error| format!("{case}: {error}"))?;
+            let saved = save(&mut data, &fields(edit));
+            let kept = saved.map_err(|error| format!("{case}: {error}"))?;
             let shown = [TrackNumber, TrackTotal].map(|field| {
-                let in_file = field_values(data.tag, &after, field, &custom);
+                let in_file = data.in_file().values(field);
                 let kept = kept.values(field, &in_file).map(<[String]>::concat);
                 kept.unwrap_or(in_file.concat())
             });
-            assert_eq!(shown, expected, "{case} {after:?} {kept:?}");
+            assert_eq!(shown, expected, "{case} {:?} {kept:?}", data.tags);
             for ((name, usage), before) in names.iter().zip(uses).zip(seed) {
-                if usage.is_none_or(|usage| usage == Use::Read) {
-                    assert_eq!(after.get(name).concat(), before, "{case} in {name}");
+                if usage.is_none_or(|usage| matches!(usage, Use::Read | Use::Ignore)) {
+                    assert_eq!(
+                        data.tags
+                            .get(Location::Vorbis)
+                            .map_or_else(String::new, |(_, items)| items.get(name).concat()),
+                        before,
+                        "{case} in {name}"
+                    );
                 }
             }
         }

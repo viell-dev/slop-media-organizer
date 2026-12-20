@@ -1,0 +1,432 @@
+//! File formats, the kinds of metadata in them, and what the app does with those.
+
+use lofty::file::FileType;
+
+/// A format of audio files that the app can read and write.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Format {
+    /// MPEG audio.
+    Mp3,
+    /// FLAC.
+    Flac,
+    /// Vorbis in an Ogg file.
+    OggVorbis,
+    /// Opus in an Ogg file.
+    Opus,
+    /// MP4 audio.
+    M4a,
+    /// `WavPack`.
+    WavPack,
+    /// Monkey's Audio.
+    MonkeysAudio,
+    /// WAV.
+    Wav,
+    /// AIFF.
+    Aiff,
+}
+
+impl Format {
+    /// Every format, in the order that the settings list them.
+    pub const ALL: [Self; 9] = [
+        Self::Mp3,
+        Self::Flac,
+        Self::OggVorbis,
+        Self::Opus,
+        Self::M4a,
+        Self::WavPack,
+        Self::MonkeysAudio,
+        Self::Wav,
+        Self::Aiff,
+    ];
+
+    /// What the format is called.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Mp3 => "MPEG audio",
+            Self::Flac => "FLAC",
+            Self::OggVorbis => "Ogg Vorbis",
+            Self::Opus => "Opus",
+            Self::M4a => "MP4",
+            Self::WavPack => "WavPack",
+            Self::MonkeysAudio => "Monkey's Audio",
+            Self::Wav => "WAV",
+            Self::Aiff => "AIFF",
+        }
+    }
+
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Mp3 => "mp3",
+            Self::Flac => "flac",
+            Self::OggVorbis => "ogg-vorbis",
+            Self::Opus => "opus",
+            Self::M4a => "m4a",
+            Self::WavPack => "wavpack",
+            Self::MonkeysAudio => "monkeys-audio",
+            Self::Wav => "wav",
+            Self::Aiff => "aiff",
+        }
+    }
+
+    /// The format with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|format| format.code() == code)
+    }
+
+    pub(super) const fn of(file: FileType) -> Option<Self> {
+        Some(match file {
+            FileType::Mpeg => Self::Mp3,
+            FileType::Flac => Self::Flac,
+            FileType::Vorbis => Self::OggVorbis,
+            FileType::Opus => Self::Opus,
+            FileType::Mp4 => Self::M4a,
+            FileType::WavPack => Self::WavPack,
+            FileType::Ape => Self::MonkeysAudio,
+            FileType::Wav => Self::Wav,
+            FileType::Aiff => Self::Aiff,
+            _ => return None,
+        })
+    }
+
+    pub(super) const fn file_type(self) -> FileType {
+        match self {
+            Self::Mp3 => FileType::Mpeg,
+            Self::Flac => FileType::Flac,
+            Self::OggVorbis => FileType::Vorbis,
+            Self::Opus => FileType::Opus,
+            Self::M4a => FileType::Mp4,
+            Self::WavPack => FileType::WavPack,
+            Self::MonkeysAudio => FileType::Ape,
+            Self::Wav => FileType::Wav,
+            Self::Aiff => FileType::Aiff,
+        }
+    }
+
+    /// The kinds of metadata that belong in such files, with what the app does with each until the
+    /// user chooses otherwise.
+    ///
+    /// An `ID3v1` tag can also end a `WavPack` or Monkey's Audio file, but `FFmpeg` then does not
+    /// find the APE tag.
+    #[must_use]
+    pub const fn metadata(self) -> &'static [(Location, Use)] {
+        match self {
+            Self::Mp3 => &[
+                (Location::Id3, Use::Write),
+                (Location::Ape, Use::Update),
+                (Location::Id3v1, Use::Update),
+                (Location::Lyrics3, Use::Read),
+            ],
+            Self::Flac | Self::OggVorbis | Self::Opus => &[(Location::Vorbis, Use::Write)],
+            Self::M4a => &[(Location::Mp4, Use::Write)],
+            Self::WavPack | Self::MonkeysAudio => {
+                &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
+            }
+            Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
+            Self::Aiff => &[(Location::Id3, Use::Write), (Location::Aiff, Use::Update)],
+        }
+    }
+
+    /// Whether a save can write a kind of metadata to such files. The rest can only be removed.
+    #[must_use]
+    pub fn writes(self, location: Location) -> bool {
+        match location {
+            Location::Lyrics3 => false,
+            Location::Id3v1 => self == Self::Mp3,
+            _ => self.metadata().iter().any(|(own, _)| *own == location),
+        }
+    }
+}
+
+/// A kind of metadata that a file can have.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Location {
+    /// `ID3v2`. A field is a frame: its ID, `TXXX:` and the description of a user text frame, or
+    /// `TIPL:` and the role of the people in the list of credits.
+    Id3,
+    /// Vorbis comments in FLAC, Ogg Vorbis and Opus files.
+    Vorbis,
+    /// MP4. A field is an atom, written as its four characters, or as `----:`, its namespace, a
+    /// colon and its name.
+    Mp4,
+    /// An APE tag. A field is an item.
+    Ape,
+    /// RIFF INFO. A field is the ID of a chunk.
+    Riff,
+    /// The text chunks of an AIFF file.
+    Aiff,
+    /// Lyrics3, which comes right before an `ID3v1` tag.
+    Lyrics3,
+    /// `ID3v1`.
+    Id3v1,
+}
+
+impl Location {
+    /// Every kind, in the order that a save writes them. `ID3v1` is last in a file too.
+    pub const ALL: [Self; 8] = [
+        Self::Id3,
+        Self::Vorbis,
+        Self::Mp4,
+        Self::Ape,
+        Self::Riff,
+        Self::Aiff,
+        Self::Lyrics3,
+        Self::Id3v1,
+    ];
+
+    /// What the kind is called.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Id3 => "ID3v2",
+            Self::Vorbis => "Vorbis comment",
+            Self::Mp4 => "MP4",
+            Self::Ape => "APEv2",
+            Self::Riff => "RIFF INFO",
+            Self::Aiff => "AIFF text",
+            Self::Lyrics3 => "Lyrics3",
+            Self::Id3v1 => "ID3v1",
+        }
+    }
+
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Id3 => "id3",
+            Self::Vorbis => "vorbis",
+            Self::Mp4 => "mp4",
+            Self::Ape => "ape",
+            Self::Riff => "riff",
+            Self::Aiff => "aiff",
+            Self::Lyrics3 => "lyrics3",
+            Self::Id3v1 => "id3v1",
+        }
+    }
+
+    /// The kind with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|location| location.code() == code)
+    }
+}
+
+/// The metadata of one kind that a file has, with its version.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum TagKind {
+    /// `ID3v2.2`, which can only be read.
+    Id3v22,
+    /// `ID3v2.3`.
+    Id3v23,
+    /// `ID3v2.4`.
+    Id3v24,
+    /// Vorbis comments in FLAC, Vorbis or Opus.
+    Vorbis,
+    /// MP4 item list.
+    Mp4,
+    /// APE items.
+    Ape,
+    /// RIFF INFO.
+    Riff,
+    /// AIFF text chunks.
+    Aiff,
+    /// Lyrics3.
+    Lyrics3,
+    /// `ID3v1`.
+    Id3v1,
+}
+
+impl TagKind {
+    const ALL: [Self; 10] = [
+        Self::Id3v22,
+        Self::Id3v23,
+        Self::Id3v24,
+        Self::Vorbis,
+        Self::Mp4,
+        Self::Ape,
+        Self::Riff,
+        Self::Aiff,
+        Self::Lyrics3,
+        Self::Id3v1,
+    ];
+
+    /// The kind of metadata without its version.
+    #[must_use]
+    pub const fn location(self) -> Location {
+        match self {
+            Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => Location::Id3,
+            Self::Vorbis => Location::Vorbis,
+            Self::Mp4 => Location::Mp4,
+            Self::Ape => Location::Ape,
+            Self::Riff => Location::Riff,
+            Self::Aiff => Location::Aiff,
+            Self::Lyrics3 => Location::Lyrics3,
+            Self::Id3v1 => Location::Id3v1,
+        }
+    }
+
+    /// What the kind is called.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Id3v22 => "ID3v2.2",
+            Self::Id3v23 => "ID3v2.3",
+            Self::Id3v24 => "ID3v2.4",
+            _ => self.location().title(),
+        }
+    }
+
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Id3v22 => "id3v2.2",
+            Self::Id3v23 => "id3v2.3",
+            Self::Id3v24 => "id3v2.4",
+            _ => self.location().code(),
+        }
+    }
+
+    /// The kind with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.code() == code)
+    }
+}
+
+/// What the app does with a kind of metadata, or with a field of a tag.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Use {
+    /// It gives the tag a value. A save stores the value of the tag in it, and adds it if it is
+    /// missing.
+    Write,
+    /// It gives the tag a value. A save stores the value of the tag in it if the file has it.
+    Update,
+    /// It gives the tag a value, and a save leaves it as it is.
+    Read,
+    /// It gives the tag a value, and a save takes it out of the file.
+    Take,
+    /// A save takes it out of the file.
+    Remove,
+    /// The app does nothing with it.
+    Ignore,
+}
+
+impl Use {
+    /// Every use, in the order that the app offers them.
+    pub const ALL: [Self; 6] = [
+        Self::Write,
+        Self::Update,
+        Self::Read,
+        Self::Take,
+        Self::Remove,
+        Self::Ignore,
+    ];
+
+    /// What the use is called.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Write => "Read and write",
+            Self::Update => "Read and update",
+            Self::Read => "Read only",
+            Self::Take => "Read and remove",
+            Self::Remove => "Remove",
+            Self::Ignore => "Ignore",
+        }
+    }
+
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Write => "write",
+            Self::Update => "update",
+            Self::Read => "read",
+            Self::Take => "take",
+            Self::Remove => "remove",
+            Self::Ignore => "ignore",
+        }
+    }
+
+    /// The use with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|usage| usage.code() == code)
+    }
+
+    /// Whether it gives the tag a value.
+    #[must_use]
+    pub const fn reads(self) -> bool {
+        matches!(self, Self::Write | Self::Update | Self::Read | Self::Take)
+    }
+
+    /// Whether a save stores values in it.
+    #[must_use]
+    pub const fn writes(self) -> bool {
+        matches!(self, Self::Write | Self::Update)
+    }
+
+    /// Whether a save takes it out of the file.
+    #[must_use]
+    pub const fn removes(self) -> bool {
+        matches!(self, Self::Take | Self::Remove)
+    }
+}
+
+/// The version of `ID3v2` that a save writes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Id3Version {
+    /// `ID3v2.4`, also for a file with an older one.
+    #[default]
+    V4,
+    /// `ID3v2.3`, also for a file with another one.
+    V3,
+    /// The one that the file has. That is `ID3v2.4` for a new tag and for `ID3v2.2`, which no
+    /// program writes any more.
+    Same,
+}
+
+impl Id3Version {
+    /// Every choice, in the order that the app offers them.
+    pub const ALL: [Self; 3] = [Self::V4, Self::V3, Self::Same];
+
+    /// What the choice is called.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::V4 => "ID3v2.4",
+            Self::V3 => "ID3v2.3",
+            Self::Same => "The version that the file has",
+        }
+    }
+
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::V4 => "2.4",
+            Self::V3 => "2.3",
+            Self::Same => "same",
+        }
+    }
+
+    /// The choice with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|version| version.code() == code)
+    }
+
+    /// The kind of tag that a file gets if it has this one.
+    pub(super) const fn of(self, before: Option<TagKind>) -> TagKind {
+        match (self, before) {
+            (Self::V3, _) | (Self::Same, Some(TagKind::Id3v23)) => TagKind::Id3v23,
+            _ => TagKind::Id3v24,
+        }
+    }
+}

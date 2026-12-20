@@ -20,8 +20,8 @@ use crate::{
     folder::{COLUMNS, Column},
     grid::{FieldId, RecordId, Source},
     tags::{
-        self, Custom, CustomId, CustomTag, DatePart, Field, Fields, Kept, Location, NativeKey,
-        TagKind, Use,
+        self, Custom, CustomId, CustomTag, DatePart, Field, Fields, Format, Id3Version, Kept,
+        Location, NativeKey, TagKind, Tags, Use,
     },
 };
 use std::rc::Rc;
@@ -51,21 +51,27 @@ fn readable(fields: Fields) -> Content {
         .into_iter()
         .flat_map(|(field, values)| {
             let custom = Custom::default();
-            let key = custom.keys(field, Location::Vorbis).next();
-            let key = key.expect("every tag has a field").0.to_owned();
+            let mut keys = custom.keys(field);
+            let key = keys.find(|key| key.location == Location::Vorbis);
+            let key = key.expect("every tag has a field").name.clone();
             values.into_iter().map(move |value| (key.clone(), value))
         })
         .collect();
     Content::Readable(Box::new(Info {
-        format: "FLAC".into(),
+        format: Format::Flac,
         duration_ms: u64::MAX,
         bitrate_kbps: Some(999),
         sample_rate: Some(48_000),
         channels: Some(2),
         size: u64::MAX - 10,
-        tag: TagKind::Vorbis,
-        items,
+        tags: Tags::from_iter([(TagKind::Vorbis, items)]),
     }))
+}
+
+/// Vorbis comments with one more item.
+fn with(tags: &Tags, key: &str, value: &str) -> Tags {
+    let (kind, items) = tags.get(Location::Vorbis).unwrap();
+    Tags::from_iter([(kind, items.with(key, value))])
 }
 
 #[test]
@@ -103,7 +109,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     assert_eq!(
         conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
@@ -112,7 +118,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     );
     // An item no field uses is kept, as a custom tag may name it later.
     conn.execute(
-        "INSERT INTO items VALUES (?1, 'MYRATING', 0, 'Five')",
+        "INSERT INTO items VALUES (?1, 'vorbis', 'MYRATING', 0, 'Five')",
         [ids[0].0],
     )
     .unwrap();
@@ -120,7 +126,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     let Content::Readable(mut info) = content else {
         unreachable!()
     };
-    info.items = info.items.with("MYRATING", "Five");
+    info.tags = with(&info.tags, "MYRATING", "Five");
     let content = Content::Readable(info);
 
     let store = Store::open(&db).unwrap();
@@ -148,7 +154,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 5;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 6;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -159,8 +165,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(5)));
-        assert!(error.to_string().contains("version 5"));
+        assert!(matches!(error, Error::NewerSchema(6)));
+        assert!(error.to_string().contains("version 6"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -533,7 +539,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -550,13 +556,9 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     let Content::Readable(info) = &read.content else {
         panic!("the file was not read again");
     };
-    assert_eq!(info.tag, TagKind::Vorbis);
-    assert_eq!(
-        info.fields(&Custom::default()),
-        tags::read(&music.join("tone.flac"), &Custom::default())
-            .unwrap()
-            .fields
-    );
+    let metadata = tags::read(&music.join("tone.flac"), &Custom::default()).unwrap();
+    assert_eq!(info.tags, metadata.tags);
+    assert_eq!(info.in_file(&Custom::default()).fields(), metadata.fields);
     // Opening it again changes nothing.
     drop(store);
     assert_eq!(Store::open(&db).unwrap().entries().unwrap(), entries);
@@ -662,7 +664,10 @@ fn titles(store: &Store) -> Vec<(String, bool, String)> {
     let entries = store.entries().unwrap();
     let titles = entries.iter().map(|entry| {
         let title = match &entry.content {
-            Content::Readable(info) => info.field(Field::Title, &Custom::default()).join("; "),
+            Content::Readable(info) => info
+                .in_file(&Custom::default())
+                .values(Field::Title)
+                .join("; "),
             Content::Unread => "unread".to_owned(),
             Content::Unreadable { reason, error } => format!("{reason} | {error}"),
         };
@@ -709,7 +714,8 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
         ]
     );
 
-    // The refresh reads only the file that had failed.
+    // The refresh reads the file that had failed, and the other one as the index now has the items
+    // of every kind of metadata.
     let events = run_refresh(&mut store);
     let read: Vec<_> = events
         .iter()
@@ -718,7 +724,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
             _ => None,
         })
         .collect();
-    assert_eq!(read, [1]);
+    assert_eq!(read, [2]);
     assert_eq!(
         titles(&store),
         [
@@ -730,7 +736,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
                  determined from the provided file"
                     .to_owned()
             ),
-            ("tone.flac".to_owned(), false, "Indexed".to_owned()),
+            ("tone.flac".to_owned(), false, String::new()),
         ]
     );
 }
@@ -747,7 +753,7 @@ fn the_upgrade_from_the_second_version_keeps_references_and_used_ids() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     let dangling = conn
         .prepare("PRAGMA foreign_key_check")
@@ -1061,8 +1067,9 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
             let Content::Readable(info) = &entry.content else {
                 panic!("fixture was unreadable");
             };
-            assert_eq!(info.fields(&Custom::default()), metadata.fields);
-            assert_eq!((info.tag, &info.items), (metadata.tag, &metadata.items));
+            let custom = Custom::default();
+            assert_eq!(info.in_file(&custom).fields(), metadata.fields);
+            assert_eq!((info.format, &info.tags), (metadata.format, &metadata.tags));
             assert_eq!(info.size, metadata.size);
             assert_eq!(
                 info.duration_ms,
@@ -1099,7 +1106,7 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
     let Content::Readable(info) = &edited[0].content else {
         panic!("edited FLAC was unreadable");
     };
-    assert_eq!(info.field(Field::Title, &Custom::default()), title);
+    assert_eq!(info.in_file(&Custom::default()).values(Field::Title), title);
 }
 
 /// Files that go away keep their last reads, and so do files in folders that cannot be read. A
@@ -1497,7 +1504,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     let Content::Readable(info) = &find("kept.flac").content else {
         panic!("reread file is readable");
     };
-    assert_eq!(info.field(Field::Title, &Custom::default()), title);
+    assert_eq!(info.in_file(&Custom::default()).values(Field::Title), title);
     assert_eq!(find("kept.flac").stamp, Some(Stamp::of(&kept).unwrap()));
     assert_eq!(find("gone.flac").presence, Presence::Missing);
     assert_eq!(find("gone.flac").content, entries[1].content);

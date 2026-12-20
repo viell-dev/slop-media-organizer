@@ -13,7 +13,7 @@ use super::{
     Settings,
     dialog::{Draft, Page, heading, note},
 };
-use crate::ui::{key_file, reorder::Reorder};
+use crate::ui::{key_file, remove_rows, reorder::Reorder};
 
 /// The part of the settings file with how names are read.
 const GROUP: &str = "File Names";
@@ -315,7 +315,7 @@ impl Rules {
 
     /// List the rules, replacing any rows, and select one.
     fn fill(self: &Rc<Self>, selected: usize) {
-        self.list.remove_all();
+        remove_rows(&self.list);
         let rules = self.draft.read(|settings| settings.names.rules.clone());
         for rule in &rules {
             self.list.append(&self.row(rule));

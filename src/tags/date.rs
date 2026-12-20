@@ -200,11 +200,22 @@ pub(super) fn has_unknown(date: &str) -> bool {
     parts.is_some_and(|parts| parts.iter().any(|part| part.starts_with('X')))
 }
 
-/// What a date becomes without its time, its day and its month, one after the other.
+/// What a date becomes without the time zone, the seconds, the time, the day and the month, one after
+/// the other.
 pub(super) fn shorter(date: &str) -> impl Iterator<Item = &str> {
-    let lengths = ["YYYY-MM-DD", "YYYY-MM", "YYYY"].map(str::len).into_iter();
+    let forms = [
+        "YYYY-MM-DDThh:mm:ss",
+        "YYYY-MM-DDThh:mm",
+        "YYYY-MM-DD",
+        "YYYY-MM",
+        "YYYY",
+    ];
+    let lengths = forms.map(str::len).into_iter();
     let lengths = lengths.filter(|length| *length < date.len());
-    lengths.filter_map(|length| date.get(..length))
+    let time = "YYYY-MM-DD".len();
+    let zone = date.get(time..).and_then(|text| text.find(['Z', '+', '-']));
+    let local = zone.map_or(date, |zone| &date[..time + zone]);
+    lengths.filter_map(|length| local.get(..length))
 }
 
 /// Whether a text after a date is a time of day as in ISO 8601, with or without a time zone.
@@ -429,7 +440,14 @@ mod tests {
     fn shortens_dates() {
         let all = |date| shorter(date).collect::<Vec<_>>();
         let date = "2004-06-05T07:00-05:00";
-        assert_eq!(all(date), ["2004-06-05", "2004-06", "2004"]);
+        let time = "2004-06-05T07:00";
+        assert_eq!(all(date), [time, "2004-06-05", "2004-06", "2004"]);
+        assert_eq!(all(time), all(date)[1..]);
+        let precise = "2004-06-05T07:00:30.5";
+        assert_eq!(
+            all(precise),
+            [&["2004-06-05T07:00:30"], &all(date)[..]].concat()
+        );
         assert_eq!(all("2004-06"), ["2004"]);
         assert_eq!(all("2004"), [""; 0]);
     }

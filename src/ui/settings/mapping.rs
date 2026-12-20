@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     library::Error,
-    tags::{Custom, CustomId, Field, Location},
+    tags::{Custom, CustomId, Field},
 };
 
 use super::{
@@ -22,17 +22,17 @@ impl Settings {
         self.search = self.search.complete(&self.tags);
     }
 
-    /// Give the standard tags their built-in fields again. The order is up to another page.
+    /// Give the standard tags their built-in fields again. The rest is up to other pages.
     fn reset_fields(&mut self) {
-        let order = self.tags.order().to_vec();
-        self.tags = self.tags.reset();
-        self.tags.reorder(order);
+        self.tags = self.tags.with_built_in_keys();
     }
 }
 
 pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let text = note("Edit Tag chooses the fields that each kind of file stores a tag in.");
+    let text = note(
+        "Edit Tag chooses the fields that files store a tag in, and which of them comes first.",
+    );
     content.append(&text);
     let list = list(draft, about, &text);
     content.append(&scrolled(&list));
@@ -56,8 +56,7 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
 
 /// What the user has decided about a tag, or else its kind.
 fn about(custom: &Custom, tag: Field) -> Option<&'static str> {
-    let chosen = |location| custom.chosen(tag, location).is_some();
-    if !matches!(tag, Field::Custom(_)) && Location::ALL.into_iter().any(chosen) {
+    if !matches!(tag, Field::Custom(_)) && custom.chosen(tag).is_some() {
         return Some("Changed fields");
     }
     kind(custom, tag)
@@ -240,7 +239,7 @@ fn tag_of(draft: &Draft, row: &gtk::ListBoxRow) -> Option<Field> {
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::tags::CustomTag;
+    use slop_media_organizer::tags::{CustomTag, Location, NativeKey};
 
     use super::*;
 
@@ -253,8 +252,8 @@ mod tests {
         settings.tags.move_field(Field::ALL.len(), 0);
         let before = settings.clone();
         for (field, key) in [(Field::Isrc, "ISRCNO"), (Field::Label, "SHELF MARK")] {
-            let added = settings.tags.add_key(field, Location::Vorbis, key);
-            added.unwrap();
+            let key = NativeKey::new(Location::Vorbis, key);
+            settings.tags.add_key(field, &key).unwrap();
         }
         assert_ne!(settings, before);
         settings.reset_fields();

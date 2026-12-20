@@ -10,9 +10,9 @@
 //! Files belong to a library folder, a [Root], and each library folder to one [Library]. The
 //! custom tags are shared by all libraries.
 //!
-//! The index keeps each file's text items under their native keys rather than field values.
-//! Fields derive from the items through the tag mappings, so the custom tags the [Store] also
-//! holds can change without reading any file again.
+//! The index keeps the text items of all metadata in each file under their native keys rather than
+//! field values. Fields derive from the items through the tag mappings, so the definitions of tags
+//! that the [Store] also holds can change without reading any file again.
 
 use std::{
     fs, io,
@@ -21,8 +21,8 @@ use std::{
 };
 
 use crate::{
-    folder::{SEPARATOR, format_name, printable},
-    tags::{self, Custom, DatePart, Field, Items, Kept, Summary, TagKind},
+    folder::{SEPARATOR, printable},
+    tags::{self, Custom, DatePart, Field, Format, InFile, Kept, Summary, Tags},
 };
 
 mod absence;
@@ -154,8 +154,8 @@ impl Edited {
 /// Display metadata for a readable file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Info {
-    /// Short display name of the audio format.
-    pub format: String,
+    /// The audio format.
+    pub format: Format,
     /// Playback duration in milliseconds.
     pub duration_ms: u64,
     /// Audio or overall bitrate in kilobits per second.
@@ -166,24 +166,20 @@ pub struct Info {
     pub channels: Option<u8>,
     /// File size in bytes when the metadata was read.
     pub size: u64,
-    /// The kind of tag the items come from, which decides how fields derive from them.
-    pub tag: TagKind,
-    /// Every text item of the tag, from the same read. Field values derive from them, so a
-    /// custom tag defined later shows its values without another read.
-    pub items: Items,
+    /// Every text item of the metadata in the file, from the same read. Field values derive from
+    /// them, so a custom tag defined later shows its values without another read.
+    pub tags: Tags,
 }
 
 impl Info {
-    /// The values of a field. A custom tag takes its definition from `custom`.
+    /// The metadata of the file with the definitions that say what it means.
     #[must_use]
-    pub fn field(&self, field: Field, custom: &Custom) -> Vec<&str> {
-        tags::field_values(self.tag, &self.items, field, custom)
-    }
-
-    /// The values of every standard field and of the custom tags in `custom`.
-    #[cfg(test)]
-    fn fields(&self, custom: &Custom) -> tags::Fields {
-        tags::fields(self.tag, &self.items, custom)
+    pub fn in_file<'a>(&'a self, custom: &'a Custom) -> InFile<'a> {
+        InFile {
+            format: self.format,
+            tags: &self.tags,
+            custom,
+        }
     }
 }
 
@@ -191,14 +187,13 @@ impl From<Summary> for Info {
     fn from(summary: Summary) -> Self {
         let properties = &summary.properties;
         Self {
-            format: format_name(summary.format).into_owned(),
+            format: summary.format,
             duration_ms: u64::try_from(properties.duration().as_millis()).unwrap_or(u64::MAX),
             bitrate_kbps: properties.audio_bitrate().or(properties.overall_bitrate()),
             sample_rate: properties.sample_rate(),
             channels: properties.channels(),
             size: summary.size,
-            tag: summary.tag,
-            items: summary.items,
+            tags: summary.tags,
         }
     }
 }
@@ -325,7 +320,7 @@ impl Entry {
     /// The last known values of a field. Those that only the library has take the place of the
     /// file's.
     #[must_use]
-    pub fn values(&self, field: Field, custom: &Custom) -> Vec<&str> {
+    pub fn values<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<&'a str> {
         let in_file = self.in_file(field, custom);
         match self.kept.values(field, &in_file) {
             Some(values) => values.iter().map(String::as_str).collect(),
@@ -335,7 +330,7 @@ impl Entry {
 
     /// What a field has to be found by: the names in the split of its text, or else its values.
     #[must_use]
-    pub fn names(&self, field: Field, custom: &Custom) -> Vec<&str> {
+    pub fn names<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<&'a str> {
         let values = self.values(field, custom);
         let split = field.split().map(|split| self.values(split, custom));
         let names = split.and_then(|split| tags::names(&values, &split));
@@ -343,10 +338,9 @@ impl Entry {
     }
 
     /// The values that the file had for a field when it was last read.
-    fn in_file(&self, field: Field, custom: &Custom) -> Vec<&str> {
-        self.content
-            .info()
-            .map_or_else(Vec::new, |info| info.field(field, custom))
+    fn in_file<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<&'a str> {
+        let info = self.content.info();
+        info.map_or_else(Vec::new, |info| info.in_file(custom).values(field))
     }
 
     /// The names of the tags whose values only the library has.
@@ -359,7 +353,7 @@ impl Entry {
     #[must_use]
     pub fn remark(&self, column: (Field, Option<DatePart>), custom: &Custom) -> Option<String> {
         let info = self.content.info()?;
-        self.kept.remark(column, info.tag, &info.items, custom)
+        self.kept.remark(column, info.in_file(custom))
     }
 }
 

@@ -36,7 +36,7 @@ fn custom_tags_are_checked_stored_and_keep_their_identity() {
     let next = other.next_custom_id().unwrap();
     let taken = {
         let mut tag = CustomTag::named(next, "Stars");
-        tag.keys[Location::Vorbis as usize] = vec!["MY RATING".into()];
+        tag.keys = written(&["MY RATING"]);
         tag
     };
     for tag in [
@@ -55,11 +55,12 @@ fn custom_tags_are_checked_stored_and_keep_their_identity() {
     // A rename keeps the identity, and with it the column key.
     let mut stars = rating.clone();
     stars.name = "Stars".into();
-    stars.keys[Location::Riff as usize] = vec!["irtg".into()];
+    stars.keys.push(NativeKey::new(Location::Riff, "irtg"));
     let renamed = redefine(&mut other, |custom| custom.insert(stars)).unwrap();
     let renamed = renamed.get(rating.id).unwrap();
     assert_eq!(renamed.name, "Stars");
-    assert_eq!(renamed.keys[Location::Riff as usize], written(&["IRTG"]));
+    let last = renamed.keys.last().unwrap();
+    assert_eq!(*last, NativeKey::new(Location::Riff, "IRTG"));
 
     // Definitions based on others than the stored ones are refused.
     let mut stale = known.clone();
@@ -83,9 +84,11 @@ fn custom_tags_are_checked_stored_and_keep_their_identity() {
     assert_eq!(stored.iter().collect::<Vec<_>>(), [renamed, &again]);
 }
 
-/// Keys that every edit writes.
+/// Keys of Vorbis comments that a save writes.
 fn written(keys: &[&str]) -> Vec<NativeKey> {
-    keys.iter().map(|&key| key.into()).collect()
+    let keys = keys.iter();
+    keys.map(|&key| NativeKey::new(Location::Vorbis, key))
+        .collect()
 }
 
 #[test]
@@ -94,44 +97,47 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let shelf = Field::Custom(define(&mut store, "Shelf").id);
-    let vorbis = Location::Vorbis;
-    let uses = [Use::Update, Use::Write, Use::Read];
-    let names = ["CATALOGNUMBER", "CATNO", "CATALOG NO"];
-    let number = names.map(str::to_owned).into_iter().zip(uses);
-    let number = number.map(|(name, usage)| NativeKey { name, usage });
-    let number: Vec<_> = number.collect();
+    let uses = [
+        ("CATALOGNUMBER", Use::Update),
+        ("CATNO", Use::Remove),
+        ("NUMBER", Use::Ignore),
+        ("CATALOG", Use::Take),
+        ("CATALOG NO", Use::Read),
+    ];
+    let number = uses.map(|(name, usage)| NativeKey::new(Location::Vorbis, name).with(usage));
+    let mut number = number.to_vec();
+    number.insert(1, NativeKey::new(Location::Ape, "CatNo"));
     let custom = redefine(&mut store, |custom| {
-        custom.choose(Field::CatalogNumber, vorbis, Some(number.clone()));
-        custom.choose(Field::Mood, vorbis, Some(Vec::new()));
-        custom.choose(shelf, vorbis, Some(written(&["RACK", "SHELF"])));
-        custom.choose(shelf, Location::Ape, None);
+        custom.choose(Field::CatalogNumber, Some(number.clone()));
+        custom.choose(Field::Mood, Some(Vec::new()));
+        custom.choose(shelf, Some(written(&["RACK", "SHELF"])));
     })
     .unwrap();
-    assert_eq!(custom.chosen(Field::CatalogNumber, vorbis).unwrap(), number);
-    assert_eq!(custom.chosen(Field::Mood, vorbis).unwrap(), []);
-    assert_eq!(custom.chosen(Field::Mood, Location::Ape), None);
-    let shelves = custom.chosen(shelf, vorbis).unwrap();
-    assert_eq!(shelves, written(&["RACK", "SHELF"]));
-    assert_eq!(custom.chosen(shelf, Location::Ape).unwrap(), []);
+    assert_eq!(custom.chosen(Field::CatalogNumber).unwrap(), number);
+    assert_eq!(custom.chosen(Field::Mood).unwrap(), []);
+    assert_eq!(custom.chosen(Field::Title), None);
+    assert_eq!(custom.chosen(shelf).unwrap(), written(&["RACK", "SHELF"]));
     drop(store);
 
-    // A later build can store keys for fields and formats of its own, and other uses.
+    // A later build can store keys for tags and metadata of its own, and other uses.
     let conn = Connection::open(&db).unwrap();
     conn.execute_batch(
         "INSERT INTO tag_fields VALUES
-             ('future', 'vorbis', 0, 'KEPT', 'write'), ('title', 'new', 0, 'KEPT', 'write');
+             ('future', 0, 'vorbis', 'KEPT', 'write'), ('custom-1', 2, 'new', 'A', 'write');
          UPDATE tag_fields SET usage = 'future' WHERE key = 'SHELF'",
     )
     .unwrap();
     let mut store = Store::open(&db).unwrap();
     let custom = store.custom_tags().unwrap();
-    let read = &custom.chosen(shelf, vorbis).unwrap()[1];
+    let [_, read] = custom.chosen(shelf).unwrap() else {
+        panic!("the key of unknown metadata is left out");
+    };
     assert_eq!((&*read.name, read.usage), ("SHELF", Use::Read));
 
     // Back to the built-in mapping, and without the custom tag.
     let custom = redefine(&mut store, |custom| {
-        custom.choose(Field::CatalogNumber, vorbis, None);
-        custom.choose(Field::Mood, vorbis, None);
+        custom.choose(Field::CatalogNumber, None);
+        custom.choose(Field::Mood, None);
         custom.remove(CustomId(1));
     })
     .unwrap();
@@ -141,12 +147,68 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
         .unwrap();
     let kept = kept.query_map([], |row| row.get(0)).unwrap();
     let kept: Vec<String> = kept.map(std::result::Result::unwrap).collect();
-    assert_eq!(kept, ["future", "title"]);
+    assert_eq!(kept, ["future"]);
 }
 
-/// What version 3 had for the definitions, and nothing else that the upgrade needs.
+#[test]
+fn what_a_save_does_to_metadata_is_stored_if_it_is_not_the_usual() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch("INSERT INTO options VALUES ('later', '1')")
+        .unwrap();
+    let options = || {
+        let mut options = conn
+            .prepare("SELECT name || '=' || value FROM options")
+            .unwrap();
+        let options = options.query_map([], |row| row.get(0)).unwrap();
+        options.collect::<rusqlite::Result<Vec<String>>>().unwrap()
+    };
+    let chosen = redefine(&mut store, |custom| {
+        let mut rules = custom.rules().clone();
+        rules.choose(Format::Mp3, Location::Id3v1, Use::Remove);
+        rules.choose(Format::Flac, Location::Vorbis, Use::Read);
+        rules.choose(Format::Wav, Location::Riff, Use::Write);
+        rules.choose_foreign(Use::Take);
+        rules.id3 = Id3Version::V3;
+        custom.set_rules(rules);
+    })
+    .unwrap();
+    let rules = chosen.rules();
+    assert_eq!(rules.of(Format::Mp3, Location::Id3v1), Use::Remove);
+    assert_eq!(rules.of(Format::Flac, Location::Id3), Use::Take);
+    assert_eq!(rules.id3, Id3Version::V3);
+    assert_eq!(
+        options(),
+        [
+            "id3v2=2.3",
+            "later=1",
+            "metadata/flac/vorbis=read",
+            "metadata/foreign=take",
+            "metadata/mp3/id3v1=remove",
+        ]
+    );
+    let other = Store::open(&db).unwrap().custom_tags().unwrap();
+    assert_eq!(other, chosen);
+
+    redefine(&mut store, |custom| {
+        custom.set_rules(tags::Rules::default());
+    })
+    .unwrap();
+    assert_eq!(options(), ["later=1"]);
+}
+
+/// What version 3 had for the definitions, and nothing else but what the upgrade needs.
 const SCHEMA_3: &str = "
-    CREATE TABLE files (id INTEGER PRIMARY KEY, tag TEXT, modified_ns INTEGER);
+    CREATE TABLE files (id INTEGER PRIMARY KEY, tag TEXT, modified_ns INTEGER, format TEXT);
+    CREATE TABLE items (
+        file INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, key, position)
+    ) WITHOUT ROWID;
     CREATE TABLE custom_tags (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
@@ -171,22 +233,33 @@ const TAG_KEYS: &str = "
     ) WITHOUT ROWID;
 ";
 
+/// Earlier versions did not read every kind of metadata.
 #[test]
-fn files_with_items_that_were_not_read_before_are_read_again() {
+fn files_of_an_earlier_version_keep_their_values_until_they_are_read_again() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let conn = Connection::open(&db).unwrap();
     conn.execute_batch(SCHEMA_3).unwrap();
     conn.execute_batch(
-        "INSERT INTO files (tag, modified_ns) VALUES
-             ('id3v2.3', 5), ('vorbis', 5), ('mp4', 5), ('ape', 5), (NULL, NULL)",
+        "INSERT INTO files (tag, modified_ns, format) VALUES
+             ('id3v2.3', 5, 'MPEG audio'), ('ape', 6, 'Monkey''s Audio'), (NULL, NULL, NULL);
+         INSERT INTO items VALUES (1, 'TIT2', 0, 'One'), (1, 'TIT2', 1, 'Two'), (2, 'Title', 0, 'A')",
     )
     .unwrap();
     Store::open(&db).unwrap();
-    let mut times = conn.prepare("SELECT modified_ns FROM files").unwrap();
-    let times = times.query_map([], |row| row.get(0)).unwrap();
-    let times: Vec<Option<i64>> = times.map(std::result::Result::unwrap).collect();
-    assert_eq!(times, [Some(0), Some(5), Some(0), Some(5), None]);
+    let rows = |query| {
+        let mut rows = conn.prepare(query).unwrap();
+        let rows = rows.query_map([], |row| row.get(0)).unwrap();
+        rows.collect::<rusqlite::Result<Vec<String>>>().unwrap()
+    };
+    assert_eq!(
+        rows("SELECT concat_ws(' ', metadata, modified_ns, format, outdated) FROM files"),
+        ["id3v2.3 5 mp3 1", "ape 6 monkeys-audio 1", "1"]
+    );
+    assert_eq!(
+        rows("SELECT concat_ws(' ', file, metadata, key, position, value) FROM items"),
+        ["1 id3 TIT2 0 One", "1 id3 TIT2 1 Two", "2 ape Title 0 A"]
+    );
 }
 
 /// The definitions in an index of version 3 with these rows.
@@ -203,65 +276,31 @@ fn upgraded(rows: &str) -> Custom {
 }
 
 #[test]
-fn the_definitions_of_an_index_of_the_third_version_stay() {
+fn the_custom_tags_of_an_index_of_the_third_version_stay() {
     let shelf = "INSERT INTO custom_tags (name, id3, vorbis, riff)
          VALUES ('Shelf', 'TXXX:Shelf', 'RACK', 'ISHF');";
     let mut expected = Custom::default();
     let mut tag = CustomTag::named(CustomId(1), "Shelf");
-    tag.keys = ["TXXX:Shelf", "RACK", "", "", "ISHF"].map(|key| {
-        let keys = [key].into_iter().filter(|key| !key.is_empty());
-        keys.map(Into::into).collect()
-    });
-    expected.insert(tag);
+    tag.keys = vec![
+        NativeKey::new(Location::Id3, "TXXX:Shelf"),
+        NativeKey::new(Location::Riff, "ISHF"),
+        NativeKey::new(Location::Vorbis, "RACK"),
+    ];
+    expected.insert(tag.clone());
     assert_eq!(upgraded(shelf), expected);
 
     // The next key of the tag in MP4 belongs to a first one that an earlier build has removed.
+    // Standard tags get the built-in keys of all kinds of metadata again.
     let further = "INSERT INTO tag_keys VALUES
         ('custom-1', 'vorbis', 1, 'SHELF'), ('custom-1', 'mp4', 1, '----:a:B'),
         ('catalog-number', 'vorbis', 0, 'CATNO'), ('catalog-number', 'vorbis', 1, 'NUMBER');";
-    let vorbis = Location::Vorbis;
-    expected.choose(
-        Field::Custom(CustomId(1)),
-        vorbis,
-        Some(written(&["RACK", "SHELF"])),
-    );
-    expected.choose(
-        Field::CatalogNumber,
-        vorbis,
-        Some(written(&["CATNO", "NUMBER"])),
-    );
+    tag.keys.push(NativeKey::new(Location::Vorbis, "SHELF"));
+    expected.insert(tag);
     assert_eq!(upgraded(&[shelf, TAG_KEYS, further].concat()), expected);
 }
 
-/// A build that only knew the first keys of custom tags could give the others, and the keys chosen
-/// for standard fields, to a tag that was added there.
 #[test]
-fn a_tag_added_by_an_earlier_build_gets_its_keys() {
-    let vorbis = Location::Vorbis;
-    let [shelf, other] = [1, 2].map(|id| Field::Custom(CustomId(id)));
-    let keys = |custom: &Custom, field| {
-        let keys = custom.keys(field, vorbis).map(|(key, _)| key.to_owned());
-        keys.collect::<Vec<_>>()
-    };
-    let rack = "
-        INSERT INTO custom_tags (name, vorbis) VALUES ('Shelf', 'SHELF'), ('Rack', 'RACK');
-        INSERT INTO tag_keys VALUES ('custom-1', 'vorbis', 1, 'RACK');";
-    let custom = upgraded(&[TAG_KEYS, rack].concat());
-    assert_eq!(keys(&custom, shelf), ["SHELF"]);
-    assert_eq!(keys(&custom, other), ["RACK"]);
-
-    // The title has its own key again, which a custom tag had meanwhile.
-    let local = "
-        INSERT INTO custom_tags (name, vorbis) VALUES ('Shelf', 'TITLE'), ('Local', 'LOCALNAME');
-        INSERT INTO tag_keys VALUES ('title', 'vorbis', 0, 'LOCALNAME');";
-    let custom = upgraded(&[TAG_KEYS, local].concat());
-    assert_eq!(keys(&custom, other), ["LOCALNAME"]);
-    assert_eq!(keys(&custom, Field::Title), ["TITLE"]);
-    assert_eq!(keys(&custom, shelf).len(), 0);
-}
-
-#[test]
-fn a_custom_tag_gives_up_a_key_that_a_standard_field_took_over() {
+fn a_custom_tag_keeps_a_key_that_a_standard_field_has_by_now() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
@@ -270,20 +309,25 @@ fn a_custom_tag_gives_up_a_key_that_a_standard_field_took_over() {
     Connection::open(&db)
         .unwrap()
         .execute(
-            "UPDATE tag_fields SET key = CASE format WHEN 'id3' THEN 'TXXX:ReleaseDate'
+            "UPDATE tag_fields SET key = CASE metadata WHEN 'id3' THEN 'TXXX:ReleaseDate'
                 WHEN 'mp4' THEN '----:com.apple.iTunes:ReleaseDate' ELSE 'RELEASEDATE' END",
             [],
         )
         .unwrap();
     let custom = store.custom_tags().unwrap();
-    let keys = |location| {
-        let keys = custom.keys(Field::Custom(tag.id), location);
-        keys.map(|(key, _)| key).collect::<Vec<_>>()
+    let has = |field, location, name| {
+        let mut keys = custom.keys(field);
+        keys.any(|key| key.location == location && key.name == name)
     };
-    assert!(keys(Location::Vorbis).is_empty() && keys(Location::Ape).is_empty());
-    // The field is not read from these, which differ in case.
-    assert_eq!(keys(Location::Id3), ["TXXX:ReleaseDate"]);
-    assert_eq!(keys(Location::Mp4), ["----:com.apple.iTunes:ReleaseDate"]);
+    for (location, name) in [
+        (Location::Vorbis, "RELEASEDATE"),
+        (Location::Id3, "TXXX:ReleaseDate"),
+        (Location::Mp4, "----:com.apple.iTunes:ReleaseDate"),
+    ] {
+        assert!(has(Field::Custom(tag.id), location, name), "{name}");
+        assert!(!has(Field::ReleaseDate, location, name), "{name}");
+    }
+    assert!(has(Field::ReleaseDate, Location::Id3, "TDRL"));
 }
 
 #[test]
@@ -299,12 +343,9 @@ fn a_custom_tag_shows_indexed_values_without_another_read() {
     let writing: Custom = [CustomTag {
         id: CustomId(1),
         name: "Written".into(),
-        keys: [
-            vec!["TXXX:Occasion".into()],
-            vec!["OCCASION".into()],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
+        keys: vec![
+            NativeKey::new(Location::Id3, "TXXX:Occasion"),
+            NativeKey::new(Location::Vorbis, "OCCASION"),
         ],
     }]
     .into_iter()
@@ -350,7 +391,9 @@ fn a_custom_tag_shows_indexed_values_without_another_read() {
     // Changing where it is stored follows at once too, and the key stays.
     let mut event = occasion.clone();
     event.name = "Event".into();
-    event.keys[Location::Vorbis as usize] = vec!["EVENT".into()];
+    let mut keys = event.keys.iter_mut();
+    let key = keys.find(|key| key.location == Location::Vorbis);
+    key.unwrap().name = "EVENT".into();
     let custom = redefine(&mut store, |custom| custom.insert(event)).unwrap();
     let kept = files.set_custom(&custom);
     assert_eq!(kept.last(), Some(&Some(field)), "the column stays in place");

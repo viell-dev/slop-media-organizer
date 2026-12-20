@@ -79,14 +79,16 @@ impl Library {
             let targets = library.targets(custom);
             let rekeyed: Vec<_> = old.rekeyed(custom).collect();
             let searched = |field| targets.fields.contains(field);
+            library.follow_kept();
+            // These decide where any tag has its values from.
+            let rules = old.rules() != custom.rules();
             // Rows of the navigation tree have the values of standard tags only.
-            let browsed = rekeyed
-                .iter()
-                .any(|field| !matches!(field, Field::Custom(_)));
+            let standard = |field: &Field| !matches!(field, Field::Custom(_));
+            let browsed = rules || rekeyed.iter().any(standard);
             if browsed && library.follow_definitions() {
                 return true;
             }
-            if library.targets(&old) != targets || rekeyed.iter().any(searched) {
+            if rules || library.targets(&old) != targets || rekeyed.iter().any(searched) {
                 library.follow_targets();
             }
             true

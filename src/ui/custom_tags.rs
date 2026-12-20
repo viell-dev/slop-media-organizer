@@ -20,15 +20,15 @@ use std::{
 
 use slop_media_organizer::{
     library::{Error, FileId, RootId, Store},
-    tags::{Custom, CustomId, Field, Items, Location, TagKind},
+    tags::{Custom, CustomId, Field, Format, Kept, Tags},
 };
 
 use super::editor::count;
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
 type Editor = Box<dyn Fn(Field) -> Option<bool>>;
-type Wanted<'a> = &'a dyn Fn(TagKind, &Items) -> bool;
-type Samples = Box<dyn Fn(Option<Location>, Wanted<'_>) -> Option<Sample>>;
+type Wanted<'a> = &'a dyn Fn(Format, &Tags) -> bool;
+type Samples = Box<dyn Fn(Option<Format>, Wanted<'_>) -> Option<Sample>>;
 
 /// Why definitions were not stored.
 #[derive(Debug)]
@@ -70,7 +70,7 @@ pub(super) struct CustomTags {
     /// Asks each grid that can hold edits whether it holds any in a tag.
     editors: RefCell<Vec<Editor>>,
     notifying: Cell<bool>,
-    /// Finds a file with a tag of a format or of any, if possible one that is wanted.
+    /// Finds a file of a format or of any, if possible one that is wanted.
     samples: RefCell<Option<Samples>>,
 }
 
@@ -109,17 +109,17 @@ impl CustomTags {
         self.editors.borrow_mut().push(Box::new(pending));
     }
 
-    /// Have `find` supply a file to show the fields of a format with, or those of its own one, if
-    /// possible a file that is wanted.
+    /// Have `find` supply a file of a format, or of any, to show the fields of a tag with, if
+    /// possible one that is wanted.
     pub(super) fn connect_samples(
         &self,
-        find: impl Fn(Option<Location>, Wanted<'_>) -> Option<Sample> + 'static,
+        find: impl Fn(Option<Format>, Wanted<'_>) -> Option<Sample> + 'static,
     ) {
         self.samples.replace(Some(Box::new(find)));
     }
 
-    fn sample(&self, location: Option<Location>, wanted: Wanted<'_>) -> Option<Sample> {
-        self.samples.borrow().as_ref()?(location, wanted)
+    fn sample(&self, format: Option<Format>, wanted: Wanted<'_>) -> Option<Sample> {
+        self.samples.borrow().as_ref()?(format, wanted)
     }
 
     /// Take the definitions read from the database.
@@ -160,6 +160,14 @@ impl CustomTags {
     /// files.
     pub(super) fn kept_in(&self, root: RootId) -> Result<Vec<FileId>, Error> {
         self.with_store(|store| store.kept_in(root))
+    }
+
+    /// What the library has for files beside what is in them.
+    pub(super) fn kept(&self, files: &[FileId]) -> Result<Vec<(FileId, Kept)>, Error> {
+        if files.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with_store(|store| store.kept(files))
     }
 
     /// Keep the definitions `to` in place of `from`, which `to` was made of. The grids have the

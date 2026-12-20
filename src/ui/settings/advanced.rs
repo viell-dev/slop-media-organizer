@@ -176,7 +176,7 @@ fn ask(lock: &Rc<Lock>, window: Option<gtk::Window>) {
 mod tests {
     use std::fs;
 
-    use slop_media_organizer::tags::{Custom, Mode, TagKind};
+    use slop_media_organizer::tags::Custom;
 
     use super::{
         super::{Known, Settings},
@@ -208,9 +208,9 @@ mod tests {
             libraries: Vec::new(),
             custom: Custom::default(),
         });
-        settings.writing.set_mode(TagKind::Id3v1, Mode::Remove);
+        settings.subfolders = false;
         settings.store(&default, &path).unwrap();
-        assert_eq!(Settings::load(&path).writing, settings.writing);
+        assert!(!Settings::load(&path).subfolders);
         assert!(Lock::load(&path).is_unlocked());
         default.store(&settings, &path).unwrap();
         assert!(Lock::load(&path).is_unlocked());
@@ -224,9 +224,10 @@ mod tests {
     fn unlocking_keeps_the_other_settings_or_fails() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("settings.ini");
-        fs::write(&path, "[Writing]\nid3v1=remove\n[Later]\nnew=1\n").unwrap();
+        let stored = "[Navigation]\ninclude-subfolders=false\n[Later]\nnew=1\n";
+        fs::write(&path, stored).unwrap();
         let before = Settings::load(&path);
-        assert_eq!(before.writing.mode(TagKind::Id3v1), Mode::Remove);
+        assert!(!before.subfolders);
         Lock::load(&path).unlock().unwrap();
         assert_eq!(Settings::load(&path), before);
         let file = key_file::read(&path);

@@ -1,53 +1,56 @@
 //! Read audio properties and edit the tags of a file without a display.
 //!
-//! One native tag per file is the one that is shown. MPEG, WAV and AIFF prefer an existing
-//! `ID3v2` tag. Otherwise MPEG uses an existing APE tag or seeds a new `ID3v2.4` tag from any
-//! `ID3v1` data.
-//! Edits to `ID3v2.3` and `ID3v2.4` tags keep all other frames as stored.
-//! Existing `ID3v2.2` tags are written as `ID3v2.4`. WAV and AIFF without ID3 use native text.
-//! Other containers use their native tag. The values of other tags in a file are never merged in,
-//! and a save leaves those tags alone unless [`Writing`] asks for more.
+//! A file can have several kinds of metadata, such as `ID3v2` and `ID3v1` ([`Location`]). A read
+//! gives every text item of each by its native key ([`Tags`]). What these mean is up to the
+//! definitions in [`Custom`]: every [`Field`] has one list of keys over all kinds of metadata, and
+//! the first one with a value gives the field its value ([`InFile`]). The built-in lists follow
+//! [MusicBrainz Picard's mapping](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html)
+//! and know where other programs store the same. A custom tag ([`CustomTag`]) is a field whose keys
+//! the user chose. As the items outlive the read, the values can be found again for other
+//! definitions without the file.
 //!
-//! A read gives every text item of the selected tag by its native key ([`Items`]). The
-//! values of a [`Field`] derive from the items through one mapping per tag format, which
-//! follows [MusicBrainz Picard's](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html)
-//! for the standard fields. A custom tag ([`CustomTag`]) is a field whose keys the user
-//! chose, read and written through the same mapping. As the items outlive the read,
-//! [`fields`] can derive the values again for other custom tags without the file.
+//! Each kind of metadata in each format, and each key of a field, has a [`Use`]: whether the app
+//! reads it, writes it or takes it out of the file. From those, the edits and the values that only
+//! the library has, a [`Plan`] works out what a save changes in a file. [`save::Change`] does that
+//! in a copy, reads it back, and puts it in the place of the file if it is as planned.
 
 mod custom;
 mod date;
 mod error;
+mod format;
+mod genre;
+mod id3;
+mod id3v1;
 mod items;
 mod kept;
+mod keys;
+mod lyrics3;
+mod native;
+mod plan;
 pub mod save;
-pub use custom::{Custom, CustomId, CustomTag, Invalid, Location, NativeKey, Part, Use};
+mod split;
+mod text;
+mod values;
+pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{replace as replace_date, shown as shown_date};
 pub use error::Error;
-pub use items::Items;
+pub use format::{Format, Id3Version, Location, TagKind, Use};
 pub(crate) use items::Packer;
-pub use kept::{Divided, Kept, KeptChanges, KeptValue, divide};
-pub(crate) use kept::{number_before, remark_on_edit, uncleared};
-mod id3;
-mod id3v1;
-mod native;
-mod split;
-mod writing;
+pub use items::{Items, Tags};
+pub(crate) use kept::remark_on_edit;
+pub use kept::{Kept, KeptChanges, KeptValue};
 use native::Native;
-pub use native::{
-    Refusal, Stored, TagKind, combined, conflict, field_values, fields, stored, unrelated, written,
-};
+use plan::Step;
+pub use plan::{Found, Plan, plan, refusal, replaces};
 pub use split::{Split, locate, names, split_of};
-use writing::Other;
-pub use writing::{Lost, Mode, Writing};
+pub use values::{InFile, Stored};
 
 use lofty::{
     ape::ApeFile,
     config::{ParseOptions, ParsingMode},
     file::{AudioFile, FileType},
     flac::FlacFile,
-    id3::v2::{Id3v2Tag, Id3v2Version},
     iff::{aiff::AiffFile, wav::WavFile},
     mp4::Mp4File,
     mpeg::MpegFile,
@@ -518,6 +521,13 @@ impl Field {
         }
     }
 
+    /// The field with the number that this one has the total of, if it is one.
+    #[must_use]
+    pub fn number(self) -> Option<Self> {
+        let pair = keys::pair(self).filter(|(_, total)| *total == self);
+        pair.map(|(number, _)| number)
+    }
+
     /// The field that this one goes along with, as its [split](Self::split) or the
     /// [names](Self::names) in that. Such a field has no column.
     #[must_use]
@@ -529,6 +539,12 @@ impl Field {
             Self::AlbumArtistSortSplit => Some(Self::AlbumArtistSort),
             _ => None,
         }
+    }
+
+    /// Whether the field has the [names](Self::names) in another one.
+    #[must_use]
+    pub const fn is_names(self) -> bool {
+        matches!(self, Self::ArtistNames | Self::AlbumArtistNames)
     }
 
     /// Whether the field has a [`Split`].
@@ -607,58 +623,47 @@ pub const SEPARATOR: &str = "; ";
 pub type Fields = BTreeMap<Field, Vec<String>>;
 
 /// Metadata and properties from the same open file.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Metadata {
-    /// Audio container identified by probing the stream.
-    pub format: FileType,
+    /// The format, as the content of the file shows it.
+    pub format: Format,
     /// Duration, bitrate, sample rate and channel count where available.
     pub properties: FileProperties,
-    /// Device and inode of the file that supplied the displayed tag.
+    /// Device and inode of the file.
     pub file_id: (u64, u64),
     /// File length in bytes, including metadata.
     pub size: u64,
-    /// Values of the standard fields and of the custom tags in `custom`, from the selected tag.
+    /// The values of the standard fields and of the custom tags in `custom`.
     pub fields: Fields,
-    /// Every text item of the selected tag, from which `fields` derive.
-    pub items: Items,
-    /// The custom tags `fields` was derived with.
+    /// Every text item of the metadata, from which `fields` derive.
+    pub tags: Tags,
+    /// The definitions that `fields` derive with.
     pub custom: Custom,
-    /// Selected native tag, including the version before any edit.
-    pub tag: TagKind,
-    /// Whether the file does not have that tag yet, so that a save would add it.
-    pub untagged: bool,
-    /// The items of the tags that the file has besides the selected one, if a save can also write
-    /// those. A picture or other data without text has `(data)` for its value.
-    pub others: BTreeMap<TagKind, Items>,
 }
 
 impl Metadata {
-    /// Whether the selected tag can store this field. Individual values, read-only
-    /// flags and conflicts with existing frames are checked at write time.
+    /// The metadata with the definitions that say what it means.
     #[must_use]
-    pub fn supports(&self, field: Field) -> bool {
-        self.tag.has_place(&self.items, field, &self.custom)
-    }
-
-    /// Choose which version of `ID3v2` a save adds to an MP3 file without a tag.
-    pub fn set_new_id3v23(&mut self, v3: bool) {
-        if self.untagged {
-            self.tag = if v3 { TagKind::Id3v23 } else { TagKind::Id3v24 };
+    pub fn in_file(&self) -> InFile<'_> {
+        InFile {
+            format: self.format,
+            tags: &self.tags,
+            custom: &self.custom,
         }
     }
 
-    /// Derive the field values again for another set of custom tags, without reading the file.
+    /// Find the values again with other definitions, without reading the file.
     pub fn set_custom(&mut self, custom: &Custom) {
         if self.custom != *custom {
             self.custom = custom.clone();
-            self.fields = fields(self.tag, &self.items, custom);
+            self.fields = self.in_file().fields();
         }
     }
 }
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// Inspect the file without writing it. `custom` are the custom tags to show values of.
+/// Inspect the file without writing it. `custom` has the tags to show values of.
 ///
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
@@ -668,11 +673,10 @@ pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
 
 /// What a library keeps of a file.
 pub(crate) struct Summary {
-    pub(crate) format: FileType,
+    pub(crate) format: Format,
     pub(crate) properties: FileProperties,
     pub(crate) size: u64,
-    pub(crate) tag: TagKind,
-    pub(crate) items: Items,
+    pub(crate) tags: Tags,
 }
 
 /// Read only what a library keeps of a file.
@@ -681,104 +685,67 @@ pub(crate) fn summary(path: &Path) -> Result<Summary> {
     Ok(Summary {
         format: opened.format,
         size: opened.stat.len(),
-        tag: opened.tag.kind(),
-        items: opened.tag.items(),
+        tags: opened.tags(),
         properties: opened.properties,
     })
 }
 
 struct Opened {
-    format: FileType,
+    format: Format,
     properties: FileProperties,
     stat: std::fs::Metadata,
-    tag: Native,
-    /// Whether the file lacks the tag.
-    untagged: bool,
-    /// The other tags that a save can write.
-    others: Vec<Native>,
+    natives: Vec<Native>,
 }
 
 impl Opened {
+    fn tags(&self) -> Tags {
+        let natives = self.natives.iter();
+        natives.map(|tag| (tag.kind(), tag.items())).collect()
+    }
+
     fn metadata(&self, custom: &Custom) -> Metadata {
-        let (tag, items) = (self.tag.kind(), self.tag.items());
-        Metadata {
+        let mut metadata = Metadata {
             format: self.format,
             properties: self.properties.clone(),
             size: self.stat.len(),
             file_id: (self.stat.dev(), self.stat.ino()),
-            fields: fields(tag, &items, custom),
-            items,
+            fields: Fields::new(),
+            tags: self.tags(),
             custom: custom.clone(),
-            tag,
-            untagged: self.untagged,
-            others: self
-                .others
-                .iter()
-                .map(|tag| (tag.kind(), tag.all_items()))
-                .collect(),
-        }
+        };
+        metadata.fields = metadata.in_file().fields();
+        metadata
     }
 
-    /// Add a missing `ID3v2` tag in the version of `kind`.
-    fn add_as(&mut self, kind: TagKind) {
-        if self.untagged
-            && kind == TagKind::Id3v23
-            && let Native::Id3(tag) = &mut self.tag
-        {
-            tag.set_original_version(Id3v2Version::V3);
-        }
-    }
-
-    /// Write the edits to the file this was read from or to a copy of it.
-    fn save(&mut self, path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
-        if changes.is_empty() {
-            return Ok(());
-        }
-        let mut written = self.tag.apply(changes, custom)?;
-        if self.untagged {
-            // A new tag also gets what an `ID3v1` tag has.
-            written.extend(self.tag.items().iter().map(|(key, _)| key.to_owned()));
-        }
-        if let Some(edits) = self.tag.id3_edits(written) {
-            return id3::save(path, self.format, &edits, self.tag.id3_version());
-        }
-        self.tag.save(path, self.format)
-    }
-
-    /// Write or remove the other tags of the file after [`save`](Self::save).
-    fn save_others(self, path: &Path, others: &[Other]) -> Result<()> {
-        let mut tags: BTreeMap<_, _> = self
-            .others
-            .into_iter()
-            .map(|tag| (tag.kind(), tag))
-            .collect();
-        for other in others {
-            let tag = tags.remove(&other.kind);
-            let mut tag = tag.unwrap_or_else(|| Native::empty(other.kind));
-            match other.writes() {
-                Some(writes) => {
-                    tag.write(writes)?;
-                    tag.save(path, self.format)?;
-                }
-                None => tag.remove(path, self.format)?,
+    /// Do what a plan says in the file that this was read from or in a copy of it.
+    fn save(self, path: &Path, steps: &[Step]) -> Result<()> {
+        let format = self.format.file_type();
+        let mut natives = self.natives;
+        for step in steps {
+            let location = step.kind.location();
+            let mut found = natives.iter();
+            let found = found.position(|tag| tag.kind().location() == location);
+            let native = found.map(|found| natives.swap_remove(found));
+            let native = native.unwrap_or_else(|| Native::empty(step.kind));
+            match &step.edits {
+                Some(edits) => native.save(path, format, step.kind, edits)?,
+                None => native.remove(path, format)?,
             }
         }
         Ok(())
     }
 }
 
-/// Replace only the supplied fields, directly in the file. The app saves through [`save::Change`]
-/// instead, which changes a copy and checks it first. Use an empty list to delete a field.
-/// Only ID3 validates date syntax (YYYY, YYYY-MM or YYYY-MM-DD).
-/// Other tags store dates as text. `ID3v2.3` requires a year or full date, and a year alone
-/// for the original date. Combined text pairs require a number when setting a total.
-/// `custom` defines the custom tags among the fields.
+/// Save edits directly in the file, as if no library had it. The app saves through [`save::Change`]
+/// instead, which changes a copy and checks it first. An empty list clears a field.
 ///
 /// # Errors
-/// Fails for unsupported fields or values, parsing errors and write failures.
-/// Writes directly to the given path. An I/O failure can leave a partial write.
-pub fn write(path: &Path, changes: &Fields, custom: &Custom) -> Result<()> {
-    open(path, true)?.save(path, changes, custom)
+/// Fails for values that the file cannot hold, parsing errors and write failures. An I/O failure
+/// can leave a partial write.
+pub fn write(path: &Path, edits: &Fields, custom: &Custom) -> Result<()> {
+    let opened = open(path, true)?;
+    let plan = plan(&opened.metadata(custom), edits, None)?;
+    opened.save(path, &plan.steps)
 }
 
 /// How to read a file of this format.
@@ -834,111 +801,101 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let file = File::open(path)?;
     let stat = file.metadata()?;
     let mut reader = BufReader::new(file);
-    let format = probe(&mut reader)?;
-    let options = options(format, read_art);
-    let mut others = Vec::new();
-    let mut untagged = false;
-    let (properties, tag) = match format {
-        FileType::Mpeg => {
-            let mut file = MpegFile::read_from(&mut reader, options)?;
-            let tag = match (file.remove_id3v2(), file.remove_ape()) {
-                (Some(tag), ape) => {
-                    others.extend(ape.map(Native::Ape));
-                    Some(Native::Id3(tag))
-                }
-                (None, ape) => ape.map(Native::Ape),
-            };
-            untagged = tag.is_none();
-            let mut legacy = id3v1::Tag::read(&mut reader)?;
-            if let Some(legacy) = &mut legacy {
-                legacy.note_lyrics(&file);
-            }
-            let tag = tag.unwrap_or_else(|| native::from_legacy(legacy.as_ref()));
-            others.extend(legacy.map(Native::Id3v1));
-            ((*file.properties()).into(), tag)
-        }
-        FileType::Flac => {
-            let mut file = FlacFile::read_from(&mut reader, options)?;
-            let mut tag = file.remove_vorbis_comments().unwrap_or_default();
-            // The comments writer replaces FLAC picture blocks too.
-            for (picture, info) in file.pictures() {
-                tag.insert_picture(picture.clone(), Some(*info))
-                    .map_err(|e| Error::Unreadable(e.into()))?;
-            }
-            ((*file.properties()).into(), Native::Vorbis(tag))
-        }
-        FileType::Vorbis => {
-            let file = VorbisFile::read_from(&mut reader, options)?;
-            (
-                (*file.properties()).into(),
-                Native::Vorbis(file.vorbis_comments().clone()),
-            )
-        }
-        FileType::Opus => {
-            let file = OpusFile::read_from(&mut reader, options)?;
-            (
-                (*file.properties()).into(),
-                Native::Vorbis(file.vorbis_comments().clone()),
-            )
-        }
-        FileType::Mp4 => {
-            let mut file = Mp4File::read_from(&mut reader, options)?;
-            (
-                file.properties().clone().into(),
-                Native::Mp4(file.remove_ilst().unwrap_or_default()),
-            )
-        }
-        FileType::WavPack => {
-            let mut file = WavPackFile::read_from(&mut reader, options)?;
-            (
-                (*file.properties()).into(),
-                Native::Ape(file.remove_ape().unwrap_or_default()),
-            )
-        }
-        FileType::Ape => {
-            let mut file = ApeFile::read_from(&mut reader, options)?;
-            (
-                file.properties().clone().into(),
-                Native::Ape(file.remove_ape().unwrap_or_default()),
-            )
-        }
-        FileType::Wav => {
-            let mut file = WavFile::read_from(&mut reader, options)?;
-            let riff = file.remove_riff_info().map(Native::Riff);
-            let tag = beside_id3(file.remove_id3v2(), riff, TagKind::Riff, &mut others);
-            ((*file.properties()).into(), tag)
-        }
-        FileType::Aiff => {
-            let mut file = AiffFile::read_from(&mut reader, options)?;
-            let text = file.remove_text_chunks().map(Native::Aiff);
-            let tag = beside_id3(file.remove_id3v2(), text, TagKind::Aiff, &mut others);
-            (file.properties().clone().into(), tag)
-        }
-        _ => return Err(Error::UnsupportedFormat("This audio format")),
-    };
+    let file_type = probe(&mut reader)?;
+    let unsupported = Error::UnsupportedFormat("This audio format");
+    let format = Format::of(file_type).ok_or(unsupported)?;
+    let options = options(file_type, read_art);
+    let (properties, mut natives) = natives(&mut reader, format, options)?;
+    // Programs add the older tags at the end of most files. WAV, AIFF and MP4 files have a size that
+    // leaves no place for them.
+    if !matches!(format, Format::Wav | Format::Aiff | Format::M4a)
+        && let Some(legacy) = id3v1::Tag::read(&mut reader)?
+    {
+        natives.extend(lyrics3::read(&mut reader)?.map(Native::Lyrics3));
+        natives.push(Native::Id3v1(legacy));
+    }
     Ok(Opened {
         format,
         properties,
         stat,
-        tag,
-        untagged,
-        others,
+        natives,
     })
 }
 
-/// Select the ID3 tag of a WAV or AIFF file if it has one, and else its native text, which is the
-/// other tag otherwise.
-fn beside_id3(
-    id3: Option<Id3v2Tag>,
-    native: Option<Native>,
-    kind: TagKind,
-    others: &mut Vec<Native>,
-) -> Native {
-    let Some(id3) = id3 else {
-        return native.unwrap_or_else(|| Native::empty(kind));
-    };
-    others.extend(native);
-    Native::Id3(id3)
+/// Read the metadata that Lofty knows in files of this format.
+fn natives(
+    reader: &mut BufReader<File>,
+    format: Format,
+    options: ParseOptions,
+) -> Result<(FileProperties, Vec<Native>)> {
+    Ok(match format {
+        Format::Mp3 => {
+            let mut file = MpegFile::read_from(reader, options)?;
+            let id3 = file.remove_id3v2().map(Native::Id3);
+            let ape = file.remove_ape().map(Native::Ape);
+            let natives = id3.into_iter().chain(ape).collect();
+            ((*file.properties()).into(), natives)
+        }
+        Format::Flac => {
+            let mut file = FlacFile::read_from(reader, options)?;
+            let mut comments = file.remove_vorbis_comments();
+            // The comments writer replaces FLAC picture blocks too.
+            for (picture, info) in file.pictures() {
+                let comments = comments.get_or_insert_default();
+                comments
+                    .insert_picture(picture.clone(), Some(*info))
+                    .map_err(|e| Error::Unreadable(e.into()))?;
+            }
+            let id3 = file.remove_id3v2().map(Native::Id3);
+            let comments = comments.map(Native::Vorbis);
+            let natives = id3.into_iter().chain(comments).collect();
+            ((*file.properties()).into(), natives)
+        }
+        Format::OggVorbis => {
+            let file = VorbisFile::read_from(reader, options)?;
+            let comments = Native::Vorbis(file.vorbis_comments().clone());
+            ((*file.properties()).into(), vec![comments])
+        }
+        Format::Opus => {
+            let file = OpusFile::read_from(reader, options)?;
+            let comments = Native::Vorbis(file.vorbis_comments().clone());
+            ((*file.properties()).into(), vec![comments])
+        }
+        Format::M4a => {
+            let mut file = Mp4File::read_from(reader, options)?;
+            let items = file.remove_ilst().map(Native::Mp4);
+            let natives = items.into_iter().collect();
+            (file.properties().clone().into(), natives)
+        }
+        Format::WavPack => {
+            let mut file = WavPackFile::read_from(reader, options)?;
+            let id3 = file.remove_id3v2().map(Native::Id3);
+            let ape = file.remove_ape().map(Native::Ape);
+            let natives = id3.into_iter().chain(ape).collect();
+            ((*file.properties()).into(), natives)
+        }
+        Format::MonkeysAudio => {
+            let mut file = ApeFile::read_from(reader, options)?;
+            let id3 = file.remove_id3v2().map(Native::Id3);
+            let ape = file.remove_ape().map(Native::Ape);
+            let natives = id3.into_iter().chain(ape).collect();
+            (file.properties().clone().into(), natives)
+        }
+        Format::Wav => {
+            let mut file = WavFile::read_from(reader, options)?;
+            let id3 = file.remove_id3v2().map(Native::Id3);
+            let riff = file.remove_riff_info().map(Native::Riff);
+            let natives = id3.into_iter().chain(riff).collect();
+            ((*file.properties()).into(), natives)
+        }
+        Format::Aiff => {
+            let mut file = AiffFile::read_from(reader, options)?;
+            let id3 = file.remove_id3v2().map(Native::Id3);
+            let text = file.remove_text_chunks().map(Native::Aiff);
+            let natives = id3.into_iter().chain(text).collect();
+            (file.properties().clone().into(), natives)
+        }
+    })
 }
 
 #[cfg(test)]

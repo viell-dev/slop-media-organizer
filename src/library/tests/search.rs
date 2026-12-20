@@ -177,7 +177,7 @@ fn texts_follow_replaced_entries_targets_and_custom_tags() {
     let Content::Readable(mut info) = before.content.clone() else {
         unreachable!("the file has tags");
     };
-    info.items = info.items.with("MYTAG", "Needle");
+    info.tags = with(&info.tags, "MYTAG", "Needle");
     let entry = Rc::new(Entry {
         content: Content::Readable(info),
         ..Entry::clone(&before)
