@@ -564,9 +564,11 @@ dialog:
 
 - The list has a row for each artist, with the **Text before** that name. Spaces in that text
   are shown as `␣`. All rows together are the text of the tag, and what you change there changes
-  the tag. Text after the last artist, such as a closing bracket, has a row without a name.
+  the tag. The first artist has nothing before the name, unless the tag starts with other text,
+  such as a bracket. Text after the last artist has a row without a name.
 - **Add** and **Remove** change the rows, and **Move Up** and **Move Down** exchange names, while
-  the texts between them stay. **Join with Previous** makes two rows a single name.
+  the texts between them stay. To put another artist first, add a row and move it up. **Join
+  with Previous** makes two rows a single name.
 - **Never Split…** keeps a name whole from now on, in every song. It adds the name to the
   **Multiple Artists** page of the [settings](#settings), which also has the texts to split at.
 - **Replace joiners** writes the replacements from that page, such as ` feat. ` for ` ft. `. It
