@@ -6,9 +6,9 @@ main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.11`, which keeps [values
-that a file cannot hold](#values-that-only-the-library-has) in the library and plays songs
-without a gap. No stable release exists yet. This README describes `main`, including
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.12`, which [saves
+tags](#saving-edits) without asking questions first and shows [only dates as
+dates](#the-parts-of-a-date). No stable release exists yet. This README describes `main`, including
 [unreleased changes](./CHANGELOG.md#unreleased). Each build installs its own README in
 `~/.local/share/doc/slop-media-organizer`.
 
@@ -955,7 +955,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.11`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.12`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -969,7 +969,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.11
+version=0.1.0-alpha.12
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -987,7 +987,7 @@ the settings, the column layouts and the volume in
 the library index and the playlist, and leave audio files in their original folders.
 Builds before `0.1.0-alpha.3` have no library and ignore its index.
 
-`0.1.0-alpha.11` uses the same index as the builds from `0.1.0-alpha.4` on, so you can
+`0.1.0-alpha.12` uses the same index as the builds from `0.1.0-alpha.4` on, so you can
 update and go back between them. If you update from `0.1.0-alpha.4`, use **Force
 refresh** once: the sort orders that later builds find in M4A files show once those files
 are read again.
