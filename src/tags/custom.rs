@@ -57,6 +57,11 @@ impl Location {
                 if text && pictures.contains(&key.as_str()) {
                     return Err("This field holds a picture. It can only be ignored or removed.");
                 }
+                // The app reads the old field as the usual one, and a save writes its picture
+                // there.
+                if key == "COVERART" {
+                    return Ok(text::PICTURE.to_owned());
+                }
                 Ok(key)
             }
             Self::Ape => {
@@ -243,6 +248,9 @@ pub struct Rules {
     foreign: Use,
     /// The version of `ID3v2` that a save writes.
     pub id3: Id3Version,
+    /// Whether a save takes every item out of the metadata that it writes that is in the list of
+    /// no tag.
+    pub remove_unmapped: bool,
 }
 
 impl Default for Rules {
@@ -251,6 +259,7 @@ impl Default for Rules {
             chosen: BTreeMap::new(),
             foreign: Use::Read,
             id3: Id3Version::default(),
+            remove_unmapped: false,
         }
     }
 }

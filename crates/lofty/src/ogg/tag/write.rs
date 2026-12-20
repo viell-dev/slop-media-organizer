@@ -192,16 +192,13 @@ where
 	Ok(new_comment_packet.into_inner())
 }
 
+/// Write the comments, also those with an empty value, which other programs leave in files
 pub(crate) fn create_comments(
 	packet: &mut impl Write,
 	count: &mut u32,
 	items: &mut dyn Iterator<Item = (&str, &str)>,
 ) -> Result<(), VorbisCommentsEncodingError> {
 	for (k, v) in items {
-		if v.is_empty() {
-			continue;
-		}
-
 		let comment = format!("{k}={v}");
 		let comment_bytes = comment.as_bytes();
 

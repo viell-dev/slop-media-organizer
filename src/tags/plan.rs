@@ -219,7 +219,25 @@ impl<'a> Planner<'a> {
         for tag in SPLITTABLE.into_iter().filter(|tag| fields.contains(tag)) {
             self.split(tag, values);
         }
+        self.remove_unmapped();
         self.cut_comment();
+    }
+
+    /// Take every item that is in the list of no tag out of the metadata that a save writes, if the
+    /// user chose so.
+    fn remove_unmapped(&mut self) {
+        let file = self.file;
+        if !file.custom.rules().remove_unmapped {
+            return;
+        }
+        for work in self.works.iter_mut().filter(|work| work.usage.writes()) {
+            let keys = work.items.iter().map(|(key, _)| key);
+            let unmapped = keys.filter(|key| file.owners(work.kind, key).next().is_none());
+            let unmapped: Vec<_> = unmapped.map(str::to_owned).collect();
+            for key in unmapped {
+                work.set(&key, Vec::new());
+            }
+        }
     }
 
     /// Store the split of a tag, if it is one of the text that the file has, and tell other programs

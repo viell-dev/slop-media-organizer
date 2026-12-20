@@ -250,6 +250,9 @@ const ID3_VERSION: &str = "id3v2";
 /// The option for metadata that does not belong in the format of its file. The one for a kind of
 /// metadata in a format has the [name](option_for) of both.
 const FOREIGN: &str = "metadata/foreign";
+/// The option that a save removes what is in the list of no tag, with [`REMOVE`] for its value.
+const UNMAPPED: &str = "metadata/unmapped";
+const REMOVE: &str = "remove";
 
 fn option_for(format: Format, location: Location) -> String {
     format!("metadata/{}/{}", format.code(), location.code())
@@ -872,6 +875,7 @@ fn query_rules(conn: &Connection) -> rusqlite::Result<Rules> {
     if let Some(usage) = usage(FOREIGN) {
         rules.choose_foreign(usage);
     }
+    rules.remove_unmapped = options.get(UNMAPPED).is_some_and(|value| value == REMOVE);
     let id3 = options.get(ID3_VERSION);
     if let Some(version) = id3.and_then(|version| Id3Version::from_code(version)) {
         rules.id3 = version;
@@ -895,6 +899,9 @@ fn store_rules(conn: &Connection, rules: &Rules) -> rusqlite::Result<()> {
     }
     if rules.id3 != usual.id3 {
         insert.execute([ID3_VERSION, rules.id3.code()])?;
+    }
+    if rules.remove_unmapped {
+        insert.execute([UNMAPPED, REMOVE])?;
     }
     Ok(())
 }

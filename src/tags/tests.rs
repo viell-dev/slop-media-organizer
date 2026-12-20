@@ -21,6 +21,7 @@ use std::{
 };
 
 mod added;
+mod data;
 mod fields;
 mod id3;
 mod kept;
@@ -1008,12 +1009,16 @@ fn empty_vorbis_items_do_not_block_edits() -> Result<()> {
         unreachable!()
     };
     tag.push("ARTIST".into(), String::new());
+    tag.push("GROUP".into(), String::new());
     tag.push("TRACKNUMBER".into(), "/12".into());
     tag.save_to_path(&path, WriteOptions::new())?;
     let metadata = read(&path)?;
     assert_eq!(metadata.fields, edit(TrackTotal, "12"));
     change(&metadata, &edit(Title, "New"))?.save(&path)?;
-    assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    let after = read(&path)?;
+    assert_eq!(after.fields[&Title], ["New"]);
+    // A save leaves the empty ones as they are.
+    assert_eq!(vorbis(&after).get("GROUP"), [""]);
     Ok(())
 }
 

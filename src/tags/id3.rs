@@ -10,7 +10,7 @@ pub(super) use storage::{remove, save};
 
 use super::{
     Error, Result, TagKind,
-    text::{CREDIT, id3_link, role},
+    text::{CREDIT, MUSICIAN, id3_link, role},
 };
 use std::{
     collections::BTreeMap,
@@ -44,6 +44,8 @@ const MAX_JUNK: u64 = 1024;
 
 /// The list of people with their roles, as the two versions name it. Either name turns up in both.
 const CREDITS: [&[u8; 4]; 2] = [b"TIPL", b"IPLS"];
+/// The list of musicians with their instruments, which only `ID3v2.4` has.
+const MUSICIANS: &[u8; 4] = b"TMCL";
 
 struct Frame {
     id: [u8; 4],
@@ -221,13 +223,18 @@ impl Frame {
 
     /// A list of people with their roles. The two versions name it differently.
     fn credits(credits: &Credits, tag: &Tag) -> Option<Self> {
-        let texts = credits.iter().flat_map(|(role, name)| [role, name]);
+        Self::list(if tag.v4 { "TIPL" } else { "IPLS" }, credits, tag)
+    }
+
+    /// A frame with pairs of texts, such as people with their roles.
+    fn list(id: &str, pairs: &Credits, tag: &Tag) -> Option<Self> {
+        let texts = pairs.iter().flat_map(|(role, name)| [role, name]);
         let ascii = texts.clone().all(|text| text.is_ascii());
         let texts = texts.map(|text| format!("{text}\0"));
-        let (id, encoding, texts): (_, _, Vec<u8>) = match (tag.v4, ascii) {
-            (true, _) => ("TIPL", 3, texts.flat_map(String::into_bytes).collect()),
-            (false, true) => ("IPLS", 0, texts.flat_map(String::into_bytes).collect()),
-            (false, false) => ("IPLS", 1, texts.flat_map(|text| utf16(&text)).collect()),
+        let (encoding, texts): (_, Vec<u8>) = match (tag.v4, ascii) {
+            (true, _) => (3, texts.flat_map(String::into_bytes).collect()),
+            (false, true) => (0, texts.flat_map(String::into_bytes).collect()),
+            (false, false) => (1, texts.flat_map(|text| utf16(&text)).collect()),
         };
         Self::new(id, [vec![encoding], texts].concat(), tag)
     }
@@ -301,6 +308,11 @@ impl Frame {
         if !CREDITS.contains(&&self.id) {
             return Ok(None);
         }
+        self.listed(tag).map(Some)
+    }
+
+    /// The pairs of texts in a list of people, such as their roles or instruments and their names.
+    fn listed(&self, tag: &Tag) -> Result<Credits> {
         let content = self.content(tag)?;
         let texts = match content.split_first() {
             Some((&encoding, texts)) => self::texts(encoding, texts).ok_or(Error::Id3Layout)?,
@@ -310,7 +322,7 @@ impl Frame {
             let name = credit.get(1).cloned();
             (credit[0].clone(), name.unwrap_or_default())
         });
-        Ok(Some(credits.collect()))
+        Ok(credits.collect())
     }
 
     /// Whether programs should not change the frame.
@@ -417,15 +429,17 @@ impl Tag {
         rest.iter().all(|&byte| byte == 0).then_some(frames)
     }
 
-    /// Remove all languages of an edited comment or lyric, remembering the first.
-    fn remove(&mut self, edits: &Edits, languages: &mut Languages) -> Result<()> {
+    /// Remove all languages of an edited comment or lyric, remembering the first. `v4` is whether
+    /// the tag becomes one of `ID3v2.4`, which alone has a list of musicians apart from the credits.
+    fn remove(&mut self, edits: &Edits, languages: &mut Languages, v4: bool) -> Result<()> {
         let mut kept = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
+            let credits = CREDITS.contains(&&frame.id) || !v4 && frame.id == *MUSICIANS;
             let mut replaced = edits.keys().any(|key| match key.as_str() {
                 "COMM" | "USLT" => false,
                 "TDRC" => [b"TDRC", b"TYER", b"TDAT", b"TIME"].contains(&&frame.id),
                 "TDOR" => [b"TDOR", b"TORY"].contains(&&frame.id),
-                "TIPL" => CREDITS.contains(&&frame.id),
+                "TIPL" => credits,
                 id => id.as_bytes() == frame.id,
             });
             if !replaced
@@ -448,7 +462,7 @@ impl Tag {
             }
         }
         self.frames = kept;
-        self.uncredit(edits)
+        self.uncredit(edits, v4)
     }
 
     /// Refuse to change or remove a frame that is marked as read-only.
@@ -463,25 +477,43 @@ impl Tag {
         }))
     }
 
-    /// Take the people with an edited role out of the lists of credits.
-    fn uncredit(&mut self, edits: &Edits) -> Result<()> {
-        let roles = edits.keys().filter_map(|key| key.strip_prefix(CREDIT));
-        let roles: Vec<_> = roles.collect();
-        if roles.is_empty() {
+    /// Take the people with an edited role or instrument out of the lists. Musicians are credits
+    /// unless the tag becomes one of `ID3v2.4`.
+    fn uncredit(&mut self, edits: &Edits, v4: bool) -> Result<()> {
+        let named = |prefix| -> Vec<_> {
+            let keys = edits.keys();
+            keys.filter_map(|key| key.strip_prefix(prefix)).collect()
+        };
+        let (roles, instruments) = (named(CREDIT), named(MUSICIAN));
+        if roles.is_empty() && instruments.is_empty() {
             return Ok(());
         }
         let mut frames = Vec::new();
         for frame in std::mem::take(&mut self.frames) {
-            let credits = frame.credited(self)?.unwrap_or_default();
+            let musicians = v4 && frame.id == *MUSICIANS;
+            let credits = if CREDITS.contains(&&frame.id) || frame.id == *MUSICIANS {
+                frame.listed(self)?
+            } else {
+                Vec::new()
+            };
             let mut kept = credits.clone();
-            kept.retain(|(text, _)| !roles.contains(&role(text)));
+            if musicians {
+                kept.retain(|(text, _)| !instruments.contains(&text.as_str()));
+            } else {
+                kept.retain(|(text, _)| !roles.contains(&role(text)));
+            }
             if kept.len() == credits.len() {
                 frames.push(frame);
                 continue;
             }
             self.check(&frame)?;
+            let list = if musicians {
+                Frame::list("TMCL", &kept, self)
+            } else {
+                Frame::credits(&kept, self)
+            };
             if !kept.is_empty() {
-                frames.push(Frame::credits(&kept, self).ok_or(Error::Id3Layout)?);
+                frames.push(list.ok_or(Error::Id3Layout)?);
             }
         }
         self.frames = frames;

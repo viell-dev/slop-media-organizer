@@ -53,6 +53,10 @@ Local changes to Lofty include the following.
 - An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.
+- An ID3v2 tag, an MP4 `ilst`, Vorbis comments and a FLAC file that are read without pictures
+  count the pictures they skip in `skipped_pictures`, so that a caller can tell that the metadata
+  has some. Upstream gives no sign of them.
+- Vorbis comments with an empty value, such as `GROUP=`, are written. Upstream drops them.
 
 At each release, review the [upstream
 changelog](https://github.com/Serial-ATA/lofty-rs/blob/main/CHANGELOG.md) for fixes to port and

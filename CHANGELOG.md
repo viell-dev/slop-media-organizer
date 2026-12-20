@@ -29,6 +29,15 @@ store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store
   ([#185](https://github.com/viell-dev/slop-media-organizer/issues/185))
 - **Stop** ends a save in the tag editor after the file that it is writing.
   ([#186](https://github.com/viell-dev/slop-media-organizer/issues/186))
+- **Remove all unmapped fields** on the page **Metadata in Files** makes a save take every field
+  out of the metadata that it writes, if no tag has the field in its list. That includes covers,
+  lyrics and ReplayGain. It is off at first. To keep a field, put it in the list of a custom tag
+  and choose **Ignore**.
+  ([#188](https://github.com/viell-dev/slop-media-organizer/issues/188))
+- The list of a tag can have fields without text, such as `APIC` with the pictures of an ID3v2 tag,
+  `covr` in MP4 or `METADATA_BLOCK_PICTURE` in Vorbis comments, to remove or ignore them.
+  **Issues** lists the pictures that a save removes as `(data)`.
+  ([#188](https://github.com/viell-dev/slop-media-organizer/issues/188))
 
 ### Changed
 
@@ -100,6 +109,9 @@ store a tag](https://github.com/viell-dev/slop-media-organizer#where-files-store
 - The empty lists of joiners and cleanup rules in the settings did not say that they are empty after
   you removed the last row.
   ([#184](https://github.com/viell-dev/slop-media-organizer/issues/184))
+- A save of a FLAC, Ogg Vorbis or Opus file with a comment without a value, such as `GROUP=`,
+  failed, as the comment was lost. Such comments now stay.
+  ([#188](https://github.com/viell-dev/slop-media-organizer/issues/188))
 
 ## [0.1.0-alpha.13] - 2026-12-20
 

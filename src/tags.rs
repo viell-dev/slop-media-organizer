@@ -839,6 +839,9 @@ fn natives(
         Format::Flac => {
             let mut file = FlacFile::read_from(reader, options)?;
             let mut comments = file.remove_vorbis_comments();
+            if file.skipped_pictures() > 0 {
+                comments.get_or_insert_default().skipped_pictures += file.skipped_pictures();
+            }
             // The comments writer replaces FLAC picture blocks too.
             for (picture, info) in file.pictures() {
                 let comments = comments.get_or_insert_default();

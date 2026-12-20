@@ -48,6 +48,7 @@ where
 		id3v2_tag: None,
 		vorbis_comments_tag: None,
 		pictures: Vec::new(),
+		skipped_pictures: 0,
 		properties: FlacProperties::default(),
 	};
 
@@ -82,6 +83,11 @@ where
 		})?;
 
 		last_block = block.last;
+
+		if block.ty == BLOCK_ID_PICTURE && !parse_options.read_cover_art {
+			flac_file.skipped_pictures += 1;
+			continue;
+		}
 
 		if block.ty == BLOCK_ID_VORBIS_COMMENTS && parse_options.read_tags {
 			// Vendor string length (4)

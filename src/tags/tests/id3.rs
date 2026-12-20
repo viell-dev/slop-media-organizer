@@ -4,7 +4,7 @@ use super::{
     Result, append_chunk, contains, fixture, frame, payload, read, seed_frames, seed_tag, tag,
 };
 use crate::tags::{
-    Error,
+    Error, Items,
     id3::{
         Edits,
         Version::{self, V3, V4},
@@ -85,7 +85,15 @@ fn upgrade_v2_and_fill_in_from_both_later_versions() -> Result<()> {
         convert(&path, version)?;
         assert_eq!(fs::metadata(&path)?.len(), size);
         let after = items(&path)?;
-        assert_eq!(after, before);
+        // The frame that no later version has keeps its content behind another ID.
+        assert_eq!(before.get("XYZ"), ["(data)"]);
+        assert_eq!(after.get("XXYZ"), ["(data)"]);
+        let known = |items: &Items| {
+            let known = items.iter().filter(|(key, _)| !key.ends_with("XYZ"));
+            let known = known.map(|(key, values)| format!("{key}={values:?}"));
+            known.collect::<Vec<_>>()
+        };
+        assert_eq!(known(&after), known(&before));
         assert_eq!(after.get("COMM"), ["original", "autre"]);
         assert_eq!(after.get("TXXX:b"), ["two"]);
         let bytes = fs::read(&path)?;

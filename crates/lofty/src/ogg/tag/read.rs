@@ -75,6 +75,7 @@ where
 		vendor,
 		items: Vec::with_capacity(number_of_items as usize),
 		pictures: Vec::new(),
+		skipped_pictures: 0,
 	};
 
 	for _ in 0..number_of_items {
@@ -104,6 +105,7 @@ where
 		match key {
 			k if k.eq_ignore_ascii_case(b"METADATA_BLOCK_PICTURE") => {
 				if !parse_options.read_cover_art {
+					tag.skipped_pictures += 1;
 					continue;
 				}
 
@@ -121,6 +123,7 @@ where
 			},
 			k if k.eq_ignore_ascii_case(b"COVERART") => {
 				if !parse_options.read_cover_art {
+					tag.skipped_pictures += 1;
 					continue;
 				}
 

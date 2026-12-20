@@ -50,6 +50,7 @@ where
 							.map_err(|e| e.with_ident_if_not_present(atom.ident))?;
 					} else {
 						skip_atom(&mut ilst_reader, atom.extended, atom.len)?;
+						tag.skipped_pictures += 1;
 					}
 
 					continue;

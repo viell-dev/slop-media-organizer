@@ -51,11 +51,20 @@ pub struct FlacFile {
 	#[lofty(tag_type = "VorbisComments")]
 	pub(crate) vorbis_comments_tag: Option<VorbisComments>,
 	pub(crate) pictures: Vec<(Picture, PictureInformation)>,
+	pub(crate) skipped_pictures: usize,
 	/// The file's audio properties
 	pub(crate) properties: FlacProperties,
 }
 
 impl FlacFile {
+	/// The number of picture blocks that were not read, as [`ParseOptions::read_cover_art`] was
+	/// off
+	///
+	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
+	pub fn skipped_pictures(&self) -> usize {
+		self.skipped_pictures
+	}
+
 	// We need a special write fn to append our pictures into a `VorbisComments` tag
 	fn write_to<F>(
 		&self,
@@ -133,6 +142,7 @@ impl From<FlacFile> for TaggedFile {
 							vendor: String::new(),
 							items: Vec::new(),
 							pictures: value.pictures,
+							skipped_pictures: 0,
 						}
 						.into(),
 					),

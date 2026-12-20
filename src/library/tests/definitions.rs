@@ -172,6 +172,7 @@ fn what_a_save_does_to_metadata_is_stored_if_it_is_not_the_usual() {
         rules.choose(Format::Wav, Location::Riff, Use::Write);
         rules.choose_foreign(Use::Take);
         rules.id3 = Id3Version::V3;
+        rules.remove_unmapped = true;
         custom.set_rules(rules);
     })
     .unwrap();
@@ -179,6 +180,7 @@ fn what_a_save_does_to_metadata_is_stored_if_it_is_not_the_usual() {
     assert_eq!(rules.of(Format::Mp3, Location::Id3v1), Use::Remove);
     assert_eq!(rules.of(Format::Flac, Location::Id3), Use::Take);
     assert_eq!(rules.id3, Id3Version::V3);
+    assert!(rules.remove_unmapped);
     assert_eq!(
         options(),
         [
@@ -187,6 +189,7 @@ fn what_a_save_does_to_metadata_is_stored_if_it_is_not_the_usual() {
             "metadata/flac/vorbis=read",
             "metadata/foreign=take",
             "metadata/mp3/id3v1=remove",
+            "metadata/unmapped=remove",
         ]
     );
     let other = Store::open(&db).unwrap().custom_tags().unwrap();
