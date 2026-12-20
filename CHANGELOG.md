@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Saving a file with several ID3v2 tags leaves one tag. It keeps what the first tag has and adds
+  what only the others have. Upgrading an ID3v2.2 tag now keeps frames the editor cannot read,
+  too. ([#187](https://github.com/viell-dev/slop-media-organizer/issues/187))
 - The **Joiners** on the **Multiple Artists** page of the settings no longer start with
   ` battles `, ` aka `, ` a.k.a. ` and a `+` without spaces. ` battles ` and `+` are as often
   within a name, such as _C+C Music Factory_, and ` aka ` is between two names of the same
