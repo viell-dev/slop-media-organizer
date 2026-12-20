@@ -171,12 +171,9 @@ impl CustomTags {
     /// An unsaved edit was made for the keys its file stores the tag under, and saving it under
     /// others would replace values the user never saw. So a tag's keys cannot change while a
     /// grid holds unsaved edits in it. A rename keeps them.
-    pub(super) fn store(&self, from: &Custom, to: &Custom) -> Result<(), Refused> {
-        self.store_with(from, to, || Ok(()))
-    }
-
-    /// Do the same together with something `other` that is to be stored. It only runs once the
-    /// definitions are accepted, and they are only kept if it succeeds.
+    ///
+    /// Something `other` is stored together with them. It only runs once the definitions are
+    /// accepted, and they are only kept if it succeeds.
     pub(super) fn store_with(
         &self,
         from: &Custom,
@@ -242,7 +239,7 @@ impl CustomTags {
 
     /// Keep these definitions in place of the current ones.
     pub(super) fn replace(&self, custom: &Custom) -> Result<(), Refused> {
-        self.store(&self.current(), custom)
+        self.store_with(&self.current(), custom, || Ok(()))
     }
 
     pub(super) fn remove(&self, id: CustomId) {

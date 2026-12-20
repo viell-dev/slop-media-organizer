@@ -85,8 +85,6 @@ pub struct Canvas {
     /// Stored column widths keyed by field so they follow a moved or hidden column.
     widths: RefCell<HashMap<FieldId, i32>>,
     column_controls: column_menu::Controls,
-    /// The custom tags the grid has columns for, if its owner lets them be managed.
-    custom_tags: RefCell<Option<Rc<crate::ui::custom_tags::CustomTags>>>,
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
     editor: RefCell<Option<Editor>>,
     heading_drag: Value<Option<heading::Drag>>,

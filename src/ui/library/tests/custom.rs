@@ -1,5 +1,5 @@
-//! Custom tags through the windows: define one in the library, edit its values and rename it
-//! in the tag editor, and remove it.
+//! Custom tags through the windows: define one in the settings, edit its values in the tag editor,
+//! rename it and remove it.
 
 use std::{fs, path::Path};
 
@@ -12,12 +12,13 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Canvas, Library, Paths, activate, build, button, column, editor_dialog, enabled, field, names,
-    paths, respond, row, selected, settled, tag_dialog::TagDialog, text, wait_for,
+    Canvas, Library, activate, build, editor_dialog, enabled, field, names, paths, row, selected,
+    settled, tag_dialog::TagDialog, tag_settings::Tags, text, wait_for,
 };
 use crate::ui::{
     canvas::{column_list, input, manage_columns_dialog},
-    custom_tags::Refused,
+    custom_tags::{CustomTags, Refused},
+    press_key, widgets,
 };
 
 /// The definition the files were written with, as by another program.
@@ -83,7 +84,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     wait_for(|| enabled(&library, "edit-tags"));
     edit_and_rename(&library, &music);
-    changed_elsewhere(&library, &paths);
+    rename_with_its_column(&library);
     remove(&library);
     assert_eq!(selected(&library), ["a.flac", "b.mp3"]);
     assert_eq!(occasion(&music.join("a.flac")), ["Wedding"]);
@@ -219,6 +220,7 @@ fn value_in_editor(library: &Library, column: Column) -> String {
 
 /// The field of the first custom tag, which follows the fixed columns.
 const CUSTOM: FieldId = FieldId(COLUMNS.len());
+const OCCASION: Field = Field::Custom(CustomId(1));
 
 fn value(canvas: &Canvas, record: u32) -> String {
     canvas.read_grid(|grid| {
@@ -230,23 +232,21 @@ fn value(canvas: &Canvas, record: u32) -> String {
     })
 }
 
-/// Define a tag in the library's **Manage Columns** dialog and see the indexed values appear.
+/// The library and the playlist, which have columns for the tags as long as they are open.
+fn lists(library: &Library) -> [&Canvas; 2] {
+    [&library.canvas, &library.player.playlist.canvas]
+}
+
+/// Define a tag in the settings and see its column with the indexed values appear.
 fn define(library: &Library) {
-    let columns = manage_columns_dialog(&library.canvas);
-    let list = column_list(&columns);
-    let find = |label| button(columns.upcast_ref(), label).unwrap();
-    let (add, edit, remove) = (
-        find("_Add Custom Tag…"),
-        find("_Edit Tag…"),
-        find("_Remove Custom Tag…"),
-    );
+    let tags = Tags::open(library);
+    let add = tags.dialog.button("Add C_ustom Tag…");
     assert!(add.is_sensitive() && add.uses_underline() && add.tooltip_text().is_some());
-    assert!(!edit.is_sensitive() && !remove.is_sensitive());
 
     // Escape leaves without a tag.
     add.emit_clicked();
     TagDialog::opened("Add Custom Tag").escape();
-    assert_eq!(library.canvas.read_grid(Grid::fields), COLUMNS.len());
+    assert_eq!(tags.changed(), [""; 0]);
 
     add.emit_clicked();
     let dialog = TagDialog::opened("Add Custom Tag");
@@ -281,34 +281,29 @@ fn define(library: &Library) {
     name.set_text("Occasion");
     assert_eq!(dialog.error(), None, "a correction clears the reason");
     refused_keys(&dialog);
-    assert_eq!(library.canvas.read_grid(Grid::fields), COLUMNS.len());
 
     dialog.set_keys(Location::Mp4, &[]);
     WidgetExt::activate_default(name);
     wait_for(|| !dialog.window.is_visible());
-    library.canvas.read_grid(|grid| {
-        assert_eq!(grid.fields(), COLUMNS.len() + 1);
-        assert_eq!(grid.title(CUSTOM), "Occasion");
-        assert_eq!(grid.field(grid.columns() - 1), CUSTOM, "shown, at the end");
-        assert!(grid.selects_rows());
-    });
+    assert_eq!(tags.changed(), ["Occasion | Custom tag"]);
+    for canvas in lists(library) {
+        let fields = canvas.read_grid(Grid::fields);
+        assert_eq!(fields, COLUMNS.len(), "it waits for Apply");
+    }
+    tags.dialog.finish();
+    for canvas in lists(library) {
+        canvas.read_grid(|grid| {
+            assert_eq!(grid.fields(), COLUMNS.len() + 1);
+            assert_eq!(grid.title(CUSTOM), "Occasion");
+            assert_eq!(grid.field(grid.columns() - 1), CUSTOM, "shown, at the end");
+        });
+    }
     // The index already held the values. No file is read for them.
     assert_eq!(
         [0, 1, 2].map(|record| value(&library.canvas, record)),
         ["Party", "Dinner", ""]
     );
     assert!(library.state.borrow().pending.is_empty());
-
-    // The dialog lists the new column and selects it, which enables its commands.
-    let selected = list.selected_row().expect("the new column is selected");
-    assert_eq!(usize::try_from(selected.index()).unwrap(), COLUMNS.len());
-    assert!(edit.is_sensitive() && remove.is_sensitive());
-    list.select_row(list.row_at_index(0).as_ref());
-    assert!(!edit.is_sensitive() && !remove.is_sensitive());
-    let title = i32::try_from(column(library, Column::Tag(Field::Title))).unwrap();
-    list.select_row(list.row_at_index(title).as_ref());
-    assert!(edit.is_sensitive() && !remove.is_sensitive());
-    columns.close();
 }
 
 /// Fields that are refused as they are added, and a tag without any. Starts and ends with the
@@ -343,24 +338,28 @@ fn refused_keys(dialog: &TagDialog) {
     assert_eq!(dialog.error(), None);
 }
 
-/// Open **Edit Custom Tag** for the first custom tag from the **Manage Columns** dialog of a
-/// canvas. Returns both dialogs.
-fn edit_dialog(canvas: &Canvas) -> (gtk::Window, TagDialog) {
-    let columns = manage_columns_dialog(canvas);
-    let list = column_list(&columns);
-    list.select_row(
-        list.row_at_index(i32::try_from(COLUMNS.len()).unwrap())
-            .as_ref(),
-    );
-    button(columns.upcast_ref(), "_Edit Tag…")
-        .unwrap()
-        .emit_clicked();
-    (columns, TagDialog::opened("Edit Custom Tag"))
+/// The definitions with other keys for the first custom tag in a format.
+fn with_keys(tags: &CustomTags, location: Location, keys: &[&str]) -> Custom {
+    let mut custom = tags.current();
+    let keys = keys.iter().map(|key| (*key).into()).collect();
+    custom.choose(OCCASION, location, Some(keys));
+    custom
 }
 
-/// Change a key of the tag in the tag editor while no edit is pending, and see that an
-/// undone edit does not come back under it.
-fn change_key(canvas: &Canvas) {
+/// The same with another name for it.
+fn renamed(custom: &Custom, name: &str) -> Custom {
+    let mut custom = custom.clone();
+    let tag = custom.get(CustomId(1)).unwrap();
+    custom.insert(CustomTag {
+        name: name.into(),
+        ..tag.clone()
+    });
+    custom
+}
+
+/// Change a key of the tag while no edit is pending, and see that an undone edit does not come back
+/// under it.
+fn change_key(tags: &CustomTags, canvas: &Canvas) {
     let cell = CellId {
         record: RecordId(1),
         field: CUSTOM,
@@ -370,12 +369,12 @@ fn change_key(canvas: &Canvas) {
         assert_eq!(grid.undo(), 1);
         assert_eq!(grid.pending_edits(), 0);
     });
-    let (columns, dialog) = edit_dialog(canvas);
-    assert_eq!(dialog.keys(Location::Ape), ["Occasion"]);
-    dialog.set_keys(Location::Ape, &["Event"]);
-    dialog.set_keys(Location::Vorbis, &["OCCASION", "Event"]);
-    dialog.save();
-    columns.close();
+    for (location, keys) in [
+        (Location::Ape, &["Event"][..]),
+        (Location::Vorbis, &["OCCASION", "Event"]),
+    ] {
+        tags.replace(&with_keys(tags, location, keys)).unwrap();
+    }
     // The values under the new key are other values, so the tag's history is gone.
     canvas.with_grid(|grid| {
         assert_eq!(grid.redo(), 0, "the undone edit cannot be redone onto them");
@@ -386,26 +385,19 @@ fn change_key(canvas: &Canvas) {
 /// Try to change or clear a key of the tag while the first file has the edit `Wedding`
 /// pending in it. The edit was made for the keys the tag has, so each change is refused, also
 /// a key of another kind of file and with a new name.
-fn refused_key_changes(canvas: &Canvas, music: &Path) {
+fn refused_key_changes(tags: &CustomTags, canvas: &Canvas, music: &Path) {
     for (location, keys, new_name) in [
         (Location::Vorbis, &["OTHER"][..], "Occasion"),
         (Location::Vorbis, &[], "Occasion"),
         (Location::Vorbis, &["EVENT", "OCCASION"], "Occasion"),
         (Location::Ape, &["Occasion"], "Event"),
     ] {
-        let (columns, dialog) = edit_dialog(canvas);
-        dialog.set_keys(location, keys);
-        dialog.name.as_ref().unwrap().set_text(new_name);
+        let custom = renamed(&with_keys(tags, location, keys), new_name);
         assert_eq!(
-            dialog.refused(),
+            tags.replace(&custom).unwrap_err().to_string(),
             "Occasion has unsaved edits, which were made for its current fields. Save or discard \
              them in the tag editor before changing the fields."
         );
-        assert!(!TagDialog::is_wrong(&dialog.key));
-        dialog.key.set_text("again");
-        assert_eq!(dialog.error(), None, "a change hides the reason");
-        dialog.escape();
-        columns.close();
         assert_eq!(
             canvas.read_grid(|grid| grid.title(CUSTOM).into_owned()),
             "Occasion"
@@ -416,7 +408,8 @@ fn refused_key_changes(canvas: &Canvas, music: &Path) {
     }
 }
 
-/// Change values in the tag editor, rename the tag there and save.
+/// Change values in the tag editor and save. Another program instance can change the tag meanwhile,
+/// which this one does with its settings only once the editor is closed.
 fn edit_and_rename(library: &Library, music: &Path) {
     activate(library, "edit-tags");
     let (editor, view) = editor_dialog("Edit Tags of 2 Files");
@@ -428,12 +421,12 @@ fn edit_and_rename(library: &Library, music: &Path) {
     };
     canvas.with_grid(|grid| {
         assert_eq!(grid.title(CUSTOM), "Occasion");
+        assert_eq!(grid.field(grid.columns() - 1), CUSTOM, "shown here too");
         assert_eq!(grid.value(cell(0)), "Party");
         assert!(grid.editable(cell(0)) && grid.editable(cell(1)));
     });
-    change_key(canvas);
     let tags = &library.custom_tags;
-    let tag = Field::Custom(CustomId(1));
+    change_key(tags, canvas);
 
     // Type a value and leave it in the cell's editor.
     let cursor = canvas.with_grid(|grid| {
@@ -443,47 +436,23 @@ fn edit_and_rename(library: &Library, music: &Path) {
     });
     canvas.activate_action("grid.edit", None).unwrap();
     canvas.editor().expect("an open editor").set_text("Wedding");
-    let mut taken = tags.current();
-    let key = vec!["ARTIST".into()];
-    taken.choose(tag, Location::Vorbis, Some(key));
+    let taken = with_keys(tags, Location::Vorbis, &["ARTIST"]);
     assert!(matches!(tags.replace(&taken), Err(Refused::Library(_))));
     assert_eq!(canvas.pending_edits(), 0, "not committed yet");
     // The text counts as an edit of the tag, as new columns would commit it.
-    let mut other = tags.current();
-    let key = vec!["OTHER".into()];
-    other.choose(tag, Location::Vorbis, Some(key));
+    let other = with_keys(tags, Location::Vorbis, &["OTHER"]);
     assert!(matches!(
         tags.replace(&other),
         Err(Refused::PendingEdits(_))
     ));
     assert_eq!(canvas.pending_edits(), 1);
 
-    refused_key_changes(canvas, music);
-
-    let (columns, dialog) = edit_dialog(canvas);
-    let list = column_list(&columns);
-    let name = dialog.name.as_ref().unwrap();
-    assert_eq!(name.text(), "Occasion");
-    let keys = ["TXXX:Occasion", "OCCASION, EVENT", "Event", "", ""];
+    refused_key_changes(tags, canvas, music);
+    tags.replace(&renamed(&tags.current(), "Event")).unwrap();
     assert_eq!(
-        Location::ALL.map(|location| dialog.keys(location).join(", ")),
-        keys,
-        "stored in upper case, and the refused changes left them"
-    );
-    name.set_text("Event");
-    assert_eq!(
-        Location::ALL.map(|location| dialog.keys(location).join(", ")),
-        keys,
-        "a rename leaves them"
-    );
-    dialog.save();
-    let row = list.selected_row().expect("the renamed column is selected");
-    assert_eq!(usize::try_from(row.index()).unwrap(), COLUMNS.len());
-    columns.close();
-    assert_eq!(
-        tags.current().chosen(tag, Location::Vorbis).unwrap(),
+        tags.current().chosen(OCCASION, Location::Vorbis).unwrap(),
         ["OCCASION".into(), "EVENT".into()],
-        "in their order"
+        "stored in upper case and in their order, and a rename leaves them"
     );
 
     // Both windows follow, and the editor keeps its edit and its cell selection.
@@ -509,54 +478,53 @@ fn edit_and_rename(library: &Library, music: &Path) {
     wait_for(|| value(&library.canvas, 0) == "Wedding");
 }
 
-/// Edit the tag while another program instance adds one. Saving is refused, also when it is tried
-/// again, and leaves what the other instance did. A dialog opened after that can change the tag.
-fn changed_elsewhere(library: &Library, paths: &Paths) {
-    let (columns, dialog) = edit_dialog(&library.canvas);
-    let mut other = Store::open(&paths.database).unwrap();
-    let from = other.custom_tags().unwrap();
-    let mut to = from.clone();
-    let id = other.next_custom_id().unwrap();
-    to.insert(CustomTag::named(id, "Elsewhere"));
-    other.set_custom_tags(&from, &to).unwrap();
-    dialog.name.as_ref().unwrap().set_text("Stale");
-    for _ in 0..2 {
-        assert_eq!(
-            dialog.refused(),
-            "The tags have been changed elsewhere meanwhile. Open this window again before \
-             changing them."
-        );
-        assert_eq!(other.custom_tags().unwrap(), to);
-    }
-    dialog.escape();
-    columns.close();
-    assert_eq!(library.custom_tags.current(), to);
-
-    let (columns, dialog) = edit_dialog(&library.canvas);
-    dialog.name.as_ref().unwrap().set_text("Again");
-    dialog.save();
-    columns.close();
-    let stored = other.custom_tags().unwrap();
-    let names: Vec<_> = stored.iter().map(|tag| tag.name.as_str()).collect();
-    assert_eq!(names, ["Again", "Elsewhere"]);
-    library.custom_tags.remove(id);
-}
-
-/// Remove the tag in the library. Cancel keeps it.
-fn remove(library: &Library) {
-    let columns = manage_columns_dialog(&library.canvas);
+/// Move and hide the column of the tag, and change the tag in the settings. The column stays as it
+/// is.
+fn rename_with_its_column(library: &Library) {
+    let canvas = &library.canvas;
+    let columns = manage_columns_dialog(canvas);
     let list = column_list(&columns);
     let custom_row = i32::try_from(COLUMNS.len()).unwrap();
-    let remove = button(columns.upcast_ref(), "_Remove Custom Tag…").unwrap();
-    for (answer, fields) in [("Cancel", COLUMNS.len() + 1), ("Remove", COLUMNS.len())] {
-        list.select_row(list.row_at_index(custom_row).as_ref());
-        remove.emit_clicked();
-        respond(answer);
-        wait_for(|| library.canvas.read_grid(Grid::fields) == fields);
+    list.select_row(list.row_at_index(custom_row).as_ref());
+    for _ in 0..custom_row {
+        let moved = press_key(&columns, gdk::Key::Up, gdk::ModifierType::ALT_MASK);
+        assert!(moved);
     }
-    wait_for(|| list.row_at_index(custom_row).is_none());
-    let selected = list.selected_row().expect("the row before is selected");
-    assert_eq!(selected.index(), custom_row - 1);
-    assert!(!remove.is_sensitive());
+    let row = list.row_at_index(0).unwrap();
+    assert_eq!(widgets::<gtk::Label>(&row)[0].text(), "Event");
+    let check = widgets::<gtk::CheckButton>(&row).remove(0);
+    check.set_active(false);
     columns.close();
+    let first = || canvas.read_grid(|grid| grid.column_layout().next().unwrap());
+    assert_eq!(first(), (CUSTOM, false));
+
+    for (name, shown) in [("Again", false), ("Occasion", true)] {
+        canvas.with_grid(|grid| grid.set_column_visible(CUSTOM, shown));
+        let tags = Tags::open(library);
+        let before = canvas.read_grid(|grid| grid.title(CUSTOM).into_owned());
+        let dialog = tags.edit(&before, "Edit Custom Tag");
+        dialog.name.as_ref().unwrap().set_text(name);
+        dialog.set_keys(Location::Vorbis, &["OCCASION"]);
+        dialog.save();
+        tags.dialog.finish();
+        assert_eq!(first(), (CUSTOM, shown));
+        assert_eq!(
+            canvas.read_grid(|grid| grid.title(CUSTOM).into_owned()),
+            name
+        );
+    }
+}
+
+/// Remove the tag in the settings. Its columns go once that is applied.
+fn remove(library: &Library) {
+    let tags = Tags::open(library);
+    tags.remove("Occasion");
+    assert_eq!(tags.changed(), [""; 0]);
+    for canvas in lists(library) {
+        assert_eq!(canvas.read_grid(Grid::fields), COLUMNS.len() + 1);
+    }
+    tags.dialog.finish();
+    for canvas in lists(library) {
+        assert_eq!(canvas.read_grid(Grid::fields), COLUMNS.len());
+    }
 }
