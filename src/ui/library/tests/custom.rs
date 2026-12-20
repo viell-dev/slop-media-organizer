@@ -216,14 +216,16 @@ fn value_in_editor(library: &Library, column: Column) -> String {
 }
 
 /// The field of the first custom tag, which follows the fixed columns.
-const CUSTOM: FieldId = FieldId(COLUMNS.len());
+fn custom_field() -> FieldId {
+    FieldId(COLUMNS.len())
+}
 const OCCASION: Field = Field::Custom(CustomId(1));
 
 fn value(canvas: &Canvas, record: u32) -> String {
     canvas.read_grid(|grid| {
         grid.value(CellId {
             record: RecordId(record),
-            field: CUSTOM,
+            field: custom_field(),
         })
         .into_owned()
     })
@@ -291,8 +293,12 @@ fn define(library: &Library) {
     for canvas in lists(library) {
         canvas.read_grid(|grid| {
             assert_eq!(grid.fields(), COLUMNS.len() + 1);
-            assert_eq!(grid.title(CUSTOM), "Occasion");
-            assert_eq!(grid.field(grid.columns() - 1), CUSTOM, "shown, at the end");
+            assert_eq!(grid.title(custom_field()), "Occasion");
+            assert_eq!(
+                grid.field(grid.columns() - 1),
+                custom_field(),
+                "shown, at the end"
+            );
         });
     }
     // The index already held the values. No file is read for them.
@@ -363,7 +369,7 @@ fn renamed(custom: &Custom, name: &str) -> Custom {
 fn change_key(tags: &CustomTags, canvas: &Canvas) {
     let cell = CellId {
         record: RecordId(1),
-        field: CUSTOM,
+        field: custom_field(),
     };
     canvas.with_grid(|grid| {
         assert!(grid.edit(cell, "Undone"));
@@ -400,7 +406,7 @@ fn refused_key_changes(tags: &CustomTags, canvas: &Canvas, music: &Path) {
              them in the tag editor before changing the fields."
         );
         assert_eq!(
-            canvas.read_grid(|grid| grid.title(CUSTOM).into_owned()),
+            canvas.read_grid(|grid| grid.title(custom_field()).into_owned()),
             "Occasion"
         );
         assert_eq!(value(canvas, 0), "Wedding");
@@ -418,11 +424,15 @@ fn edit_and_rename(library: &Library, music: &Path) {
     let canvas = &view.canvas;
     let cell = |record| CellId {
         record: RecordId(record),
-        field: CUSTOM,
+        field: custom_field(),
     };
     canvas.with_grid(|grid| {
-        assert_eq!(grid.title(CUSTOM), "Occasion");
-        assert_eq!(grid.field(grid.columns() - 1), CUSTOM, "shown here too");
+        assert_eq!(grid.title(custom_field()), "Occasion");
+        assert_eq!(
+            grid.field(grid.columns() - 1),
+            custom_field(),
+            "shown here too"
+        );
         assert_eq!(grid.value(cell(0)), "Party");
         assert!(grid.editable(cell(0)) && grid.editable(cell(1)));
     });
@@ -463,7 +473,7 @@ fn edit_and_rename(library: &Library, music: &Path) {
     // Both windows follow, and the editor keeps its edit and its cell selection.
     for canvas in [canvas, &library.canvas] {
         assert_eq!(
-            canvas.read_grid(|grid| grid.title(CUSTOM).into_owned()),
+            canvas.read_grid(|grid| grid.title(custom_field()).into_owned()),
             "Event"
         );
     }
@@ -500,20 +510,20 @@ fn rename_with_its_column(library: &Library) {
     check.set_active(false);
     columns.close();
     let first = || canvas.read_grid(|grid| grid.column_layout().next().unwrap());
-    assert_eq!(first(), (CUSTOM, false));
+    assert_eq!(first(), (custom_field(), false));
 
     for (name, shown) in [("Again", false), ("Occasion", true)] {
-        canvas.with_grid(|grid| grid.set_column_visible(CUSTOM, shown));
+        canvas.with_grid(|grid| grid.set_column_visible(custom_field(), shown));
         let tags = Tags::open(library);
-        let before = canvas.read_grid(|grid| grid.title(CUSTOM).into_owned());
+        let before = canvas.read_grid(|grid| grid.title(custom_field()).into_owned());
         let dialog = tags.edit(&before, "Edit Custom Tag");
         dialog.name.as_ref().unwrap().set_text(name);
         dialog.set_keys(Location::Vorbis, &["OCCASION"]);
         dialog.save();
         tags.dialog.finish();
-        assert_eq!(first(), (CUSTOM, shown));
+        assert_eq!(first(), (custom_field(), shown));
         assert_eq!(
-            canvas.read_grid(|grid| grid.title(CUSTOM).into_owned()),
+            canvas.read_grid(|grid| grid.title(custom_field()).into_owned()),
             name
         );
     }

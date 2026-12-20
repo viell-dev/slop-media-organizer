@@ -114,7 +114,7 @@ pub(super) fn shows(
         #[weak]
         list,
         move || {
-            let selected = list.selected_row().map_or(0, |row| row.index());
+            let selected = list.selected_rows().first().map_or(0, |row| row.index());
             fill(&list, &draft, about, selected);
         }
     )
@@ -147,7 +147,7 @@ pub(super) fn fill(list: &gtk::ListBox, draft: &Draft, about: About, select: i32
 }
 
 /// The name of a tag, with what is said about it.
-fn row(name: &str, about: Option<&str>) -> gtk::Box {
+pub(super) fn row(name: &str, about: Option<&str>) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let name = gtk::Label::builder()
         .label(name)

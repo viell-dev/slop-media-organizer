@@ -314,6 +314,10 @@ pub enum Field {
     MbOriginalArtistId,
     /// `MusicBrainz` original release ID.
     MbOriginalReleaseId,
+    /// An `AcoustID` identifier.
+    AcoustId,
+    /// An audio fingerprint for `AcoustID`.
+    AcoustFingerprint,
     /// A tag the user defined.
     Custom(CustomId),
 }
@@ -469,6 +473,8 @@ standard_fields! {
     MbComposerId, "mb-composer-id", "MusicBrainz composer ID";
     MbOriginalArtistId, "mb-original-artist-id", "MusicBrainz original artist ID";
     MbOriginalReleaseId, "mb-original-release-id", "MusicBrainz original release ID";
+    AcoustId, "acoust-id", "AcoustID";
+    AcoustFingerprint, "acoust-fingerprint", "AcoustID fingerprint";
 }
 
 impl Field {
@@ -542,17 +548,10 @@ impl Field {
     /// Whether the tag has a column. Splits and names accompany another tag, and binary data
     /// has no text to show or edit.
     #[must_use]
-    pub const fn has_column(self) -> bool {
-        self.companion_of().is_none()
-            && !matches!(
-                self,
-                Self::RelativeVolume
-                    | Self::Pictures
-                    | Self::PrivateFrames
-                    | Self::UniqueFileIds
-                    | Self::CdIdentifier
-                    | Self::ItunesAlbumId
-            )
+    pub fn has_column(self) -> bool {
+        matches!(self, Self::Custom(_))
+            || self.companion_of().is_none()
+                && keys::built_in(self).iter().any(|key| !key.is_binary())
     }
 
     /// Whether the field has the [names](Self::names) in another one.

@@ -7,21 +7,27 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Tag Mapping** has 46 more tags, including pictures, ReplayGain, MP3Gain, MusicBrainz and
-  iTunes identifiers, ratings and lyrics. Their fields start as **Read only**. The 40 new
-  columns start hidden. Ratings and lyrics show the text that files have, without a star
-  scale or a lyrics panel.
+- **Tag Mapping** has 48 more tags, including pictures, ReplayGain, MP3Gain, MusicBrainz,
+  AcoustID and iTunes identifiers, ratings and lyrics. Text and numbers start as **Read only**
+  and binary fields as **Ignore**. The 42 new columns start hidden. Ratings and lyrics show
+  the text that files have, without a star scale or a lyrics panel.
+- Select several tags in **Tag Mapping** and choose **Set All Fields** to change all their
+  fields at once.
 
 ### Changed
 
-- **Remove all unmapped fields** now leaves the [newly mapped fields](./docs/tag-fields.md)
-  alone. To delete them too, choose **Remove** for them in **Edit Tag…**. The new fields of
-  **Release type**, including `RELEASE_TYPE`, start as **Ignore** so a save does not copy them
-  into the main field.
-- Existing libraries use the fields already in the index. Custom tags and chosen mappings keep
-  their fields, even where a new tag would otherwise use them. No conversion or refresh is needed.
-  If a new column has the name of a custom tag, check **Insert Tag** for its numbered placeholder
-  when reading tags from file names.
+- **Remove all unmapped fields** leaves the [newly mapped fields](./docs/tag-fields.md)
+  alone. To delete them too, select their tags and choose **Set All Fields** → **Remove**.
+  The new fields of **Release type**, including `RELEASE_TYPE`, start as **Ignore** so a
+  save does not copy them into the main field.
+- **Save removes values** lists values that leave the file even when the library keeps them.
+  Outside the library, **Read and remove** for a whole kind of metadata can now leave it in
+  place when nothing else can store a value, such as ReplayGain in APE. **Save leaves values**
+  lists it. Choose **Remove** to take it out.
+- Existing libraries use the fields already in the index. No conversion or refresh is needed.
+  A new built-in tag such as **Rating** may share a name with an earlier custom tag. The custom
+  tag keeps its fields and file-name placeholder. The built-in tag gets a numbered placeholder
+  and can take over its usual fields if you remove the custom tag. Chosen mappings still win.
 
 ### Fixed
 

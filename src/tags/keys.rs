@@ -183,50 +183,12 @@ const SIMILAR: [&str; 3] = ["PUBLISHER", "ORGANIZATION", "Publisher"];
 #[rustfmt::skip]
 const fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
     match location {
+        Location::Lyrics3 if matches!(field, Field::Lyrics) => &["LYR"],
         Location::Aiff | Location::Lyrics3 | Location::Id3v1 => &[],
         Location::Id3 => other_id3_keys(field),
         Location::Vorbis => other_vorbis_keys(field),
-        Location::Ape => match field {
-            AlbumArtist => &["ALBUMARTIST", "ALBUM_ARTIST"],
-            OriginalArtist => &["OriginalArtist"],
-            OriginalLyricist => &["OriginalLyricist"],
-            OriginalAlbum => &["Original Album"],
-            OriginalDate => &["OriginalYear"],
-            ReleaseDate => &["ReleaseYear"],
-            RecordingDate => &["Record Date"],
-            Remixer => &["Remixer"],
-            DjMixer => &["DJ Mixer"],
-            Label => &["Publisher"],
-            LabelCode => &["LABELCODE"],
-            CatalogNumber => &["Catalog"],
-            Barcode => &["EAN/UPC"],
-            ReleaseType => &["ReleaseType", "RELEASE_TYPE"],
-            ReleaseStatus => &["ReleaseStatus"],
-            Key => &["InitialKey"],
-            RecordingLocation => &["RecordingLocation"],
-            OriginalFileName => &["Original Filename"],
-            ArtistNames => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
-            AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
-            _ => &[],
-        },
-        Location::Mp4 => match field {
-            OriginalArtist => &[freeform!("ORIGINALARTIST"), "©ope"],
-            OriginalLyricist => &[freeform!("ORIGINALLYRICIST")],
-            OriginalAlbum => &[freeform!("ORIGINALALBUM")],
-            OriginalDate => &[freeform!("ORIGINAL YEAR"), freeform!("ORIGINALYEAR")],
-            Conductor => &["©con"],
-            Performer => &["©prf"],
-            Arranger => &["©arg"],
-            Engineer => &["©sne"],
-            Producer => &["©prd"],
-            ReleaseType => &[freeform!("RELEASE_TYPE")],
-            Key => &[freeform!("KEY")],
-            Work => &[freeform!("WORK")],
-            Website => &[freeform!("WEBSITE")],
-            ArtistNames => &["muar"],
-            AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],
-            _ => &[],
-        },
+        Location::Ape => other_ape_keys(field),
+        Location::Mp4 => other_mp4_keys(field),
         Location::Riff => match field {
             AlbumArtist => &["IAAR"],
             TrackNumber => &["IPRT"],
@@ -258,6 +220,45 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Work => &["TXXX:Work"],
         ArtistNames => &["TXXX:Artists", "TXXX:#Helium Multiple Artists"],
         AlbumArtistNames => &["TXXX:ALBUM_ARTISTS", "TXXX:ALBUM ARTISTS"],
+        Field::ReplayGainTrackGain => &["TXXX:REPLAYGAIN_TRACK_GAIN", "TXXX:replaygain_track_gain", "TXXX:ReplayGain_Track_Gain"],
+        Field::ReplayGainTrackPeak => &["TXXX:REPLAYGAIN_TRACK_PEAK", "TXXX:replaygain_track_peak", "TXXX:ReplayGain_Track_Peak"],
+        Field::ReplayGainTrackRange => &["TXXX:REPLAYGAIN_TRACK_RANGE", "TXXX:replaygain_track_range", "TXXX:ReplayGain_Track_Range"],
+        Field::ReplayGainAlbumGain => &["TXXX:REPLAYGAIN_ALBUM_GAIN", "TXXX:replaygain_album_gain", "TXXX:ReplayGain_Album_Gain"],
+        Field::ReplayGainAlbumPeak => &["TXXX:REPLAYGAIN_ALBUM_PEAK", "TXXX:replaygain_album_peak", "TXXX:ReplayGain_Album_Peak"],
+        Field::ReplayGainAlbumRange => &["TXXX:REPLAYGAIN_ALBUM_RANGE", "TXXX:replaygain_album_range", "TXXX:ReplayGain_Album_Range"],
+        Field::ReplayGainReferenceLoudness => &["TXXX:REPLAYGAIN_REFERENCE_LOUDNESS", "TXXX:replaygain_reference_loudness", "TXXX:ReplayGain_Reference_Loudness"],
+        Field::Mp3GainUndo => &["TXXX:MP3GAIN_UNDO"],
+        Field::Mp3GainMinMax => &["TXXX:MP3GAIN_MINMAX"],
+        Field::Mp3GainAlbumMinMax => &["TXXX:MP3GAIN_ALBUM_MINMAX"],
+        Field::SoundCheck => &["COMM:iTunNORM"],
+        Field::Gapless => &["COMM:iTunSMPB"],
+        Field::GaplessAlbum => &["COMM:iTunPGAP"],
+        Field::RelativeVolume => &["RVA2", "RVAD"],
+        Field::Pictures => &["APIC"],
+        Field::PrivateFrames => &["PRIV"],
+        Field::PlayCount => &["PCNT", "TXXX:FMPS_Playcount", "TXXX:FMPS_PlayCount", "TXXX:FMPS_PLAYCOUNT"],
+        Field::Rating => &["POPM", "TXXX:RATING", "TXXX:Rating", "TXXX:FMPS_RATING", "TXXX:FMPS_Rating", "TXXX:rating"],
+        Field::Lyrics => &["USLT", "USLT:Unsynchronized Lyrics", "SYLT", "TXXX:LYRICS", "TXXX:UNSYNCEDLYRICS"],
+        Field::UniqueFileIds => &["UFID"],
+        Field::CdIdentifier => &["MCDI"],
+        Field::CdToc => &["TXXX:CDTOC"],
+        Field::DiscId => &["TXXX:DISCID", "COMM:CDDB Disc ID", "TXXX:DiscID"],
+        Field::AccurateRipDiscId => &["TXXX:ACCURATERIPDISCID", "TXXX:AccurateRipDiscID"],
+        Field::ItunesCddb => &["COMM:iTunes_CDDB_IDs"],
+        Field::ItunesCddbData => &["COMM:iTunes_CDDB_1"],
+        Field::MbRecordingId => &["TXXX:MusicBrainz Track Id"],
+        Field::MbReleaseTrackId => &["TXXX:MusicBrainz Release Track Id"],
+        Field::MbReleaseId => &["TXXX:MusicBrainz Album Id"],
+        Field::MbReleaseGroupId => &["TXXX:MusicBrainz Release Group Id"],
+        Field::MbArtistId => &["TXXX:MusicBrainz Artist Id"],
+        Field::MbReleaseArtistId => &["TXXX:MusicBrainz Album Artist Id"],
+        Field::MbWorkId => &["TXXX:MusicBrainz Work Id"],
+        Field::MbDiscId => &["TXXX:MusicBrainz Disc Id"],
+        Field::MbComposerId => &["TXXX:MusicBrainz Composer Id"],
+        Field::MbOriginalArtistId => &["TXXX:MusicBrainz Original Artist Id"],
+        Field::MbOriginalReleaseId => &["TXXX:MusicBrainz Original Album Id"],
+        Field::AcoustId => &["TXXX:Acoustid Id"],
+        Field::AcoustFingerprint => &["TXXX:Acoustid Fingerprint"],
         _ => &[],
     }
 }
@@ -294,6 +295,158 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         OriginalFileName => &["ORIGINAL FILENAME"],
         ArtistNames => &["H2_MULTIPLE_ARTISTS"],
         AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
+        Field::ReplayGainTrackGain => &["REPLAYGAIN_TRACK_GAIN"],
+        Field::ReplayGainTrackPeak => &["REPLAYGAIN_TRACK_PEAK"],
+        Field::ReplayGainTrackRange => &["REPLAYGAIN_TRACK_RANGE"],
+        Field::ReplayGainAlbumGain => &["REPLAYGAIN_ALBUM_GAIN"],
+        Field::ReplayGainAlbumPeak => &["REPLAYGAIN_ALBUM_PEAK"],
+        Field::ReplayGainAlbumRange => &["REPLAYGAIN_ALBUM_RANGE"],
+        Field::ReplayGainReferenceLoudness => &["REPLAYGAIN_REFERENCE_LOUDNESS"],
+        Field::R128TrackGain => &["R128_TRACK_GAIN"],
+        Field::R128AlbumGain => &["R128_ALBUM_GAIN"],
+        Field::Mp3GainUndo => &["MP3GAIN_UNDO"],
+        Field::Mp3GainMinMax => &["MP3GAIN_MINMAX"],
+        Field::Mp3GainAlbumMinMax => &["MP3GAIN_ALBUM_MINMAX"],
+        Field::Pictures => &["METADATA_BLOCK_PICTURE", "COVERARTMIME"],
+        Field::PlayCount => &["PLAYCOUNT", "FMPS_PLAYCOUNT"],
+        Field::Rating => &["RATING", "FMPS_RATING"],
+        Field::Lyrics => &["LYRICS", "UNSYNCEDLYRICS"],
+        Field::CdToc => &["CDTOC"],
+        Field::DiscId => &["DISCID", "CDDB DISC ID"],
+        Field::AccurateRipDiscId => &["ACCURATERIPDISCID"],
+        Field::ItunesCddb => &["ITUNES_CDDB_IDS"],
+        Field::ItunesCddbData => &["ITUNES_CDDB_1"],
+        Field::MbRecordingId => &["MUSICBRAINZ_TRACKID"],
+        Field::MbReleaseTrackId => &["MUSICBRAINZ_RELEASETRACKID"],
+        Field::MbReleaseId => &["MUSICBRAINZ_ALBUMID"],
+        Field::MbReleaseGroupId => &["MUSICBRAINZ_RELEASEGROUPID"],
+        Field::MbArtistId => &["MUSICBRAINZ_ARTISTID"],
+        Field::MbReleaseArtistId => &["MUSICBRAINZ_ALBUMARTISTID"],
+        Field::MbWorkId => &["MUSICBRAINZ_WORKID"],
+        Field::MbDiscId => &["MUSICBRAINZ_DISCID"],
+        Field::MbComposerId => &["MUSICBRAINZ_COMPOSERID"],
+        Field::MbOriginalArtistId => &["MUSICBRAINZ_ORIGINALARTISTID"],
+        Field::MbOriginalReleaseId => &["MUSICBRAINZ_ORIGINALALBUMID"],
+        Field::AcoustId => &["ACOUSTID_ID"],
+        Field::AcoustFingerprint => &["ACOUSTID_FINGERPRINT"],
+        _ => &[],
+    }
+}
+
+#[rustfmt::skip]
+const fn other_ape_keys(field: Field) -> &'static [&'static str] {
+    match field {
+        AlbumArtist => &["ALBUMARTIST", "ALBUM_ARTIST"],
+        OriginalArtist => &["OriginalArtist"],
+        OriginalLyricist => &["OriginalLyricist"],
+        OriginalAlbum => &["Original Album"],
+        OriginalDate => &["OriginalYear"],
+        ReleaseDate => &["ReleaseYear"],
+        RecordingDate => &["Record Date"],
+        Remixer => &["Remixer"],
+        DjMixer => &["DJ Mixer"],
+        Label => &["Publisher"],
+        LabelCode => &["LABELCODE"],
+        CatalogNumber => &["Catalog"],
+        Barcode => &["EAN/UPC"],
+        ReleaseType => &["ReleaseType", "RELEASE_TYPE"],
+        ReleaseStatus => &["ReleaseStatus"],
+        Key => &["InitialKey"],
+        RecordingLocation => &["RecordingLocation"],
+        OriginalFileName => &["Original Filename"],
+        ArtistNames => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
+        AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
+        Field::ReplayGainTrackGain => &["REPLAYGAIN_TRACK_GAIN"],
+        Field::ReplayGainTrackPeak => &["REPLAYGAIN_TRACK_PEAK"],
+        Field::ReplayGainTrackRange => &["REPLAYGAIN_TRACK_RANGE"],
+        Field::ReplayGainAlbumGain => &["REPLAYGAIN_ALBUM_GAIN"],
+        Field::ReplayGainAlbumPeak => &["REPLAYGAIN_ALBUM_PEAK"],
+        Field::ReplayGainAlbumRange => &["REPLAYGAIN_ALBUM_RANGE"],
+        Field::ReplayGainReferenceLoudness => &["REPLAYGAIN_REFERENCE_LOUDNESS"],
+        Field::Mp3GainUndo => &["MP3GAIN_UNDO"],
+        Field::Mp3GainMinMax => &["MP3GAIN_MINMAX"],
+        Field::Mp3GainAlbumMinMax => &["MP3GAIN_ALBUM_MINMAX"],
+        Field::Pictures => &lofty::picture::APE_PICTURE_TYPES,
+        Field::PlayCount => &["PlayCount", "FMPS_PLAYCOUNT"],
+        Field::Rating => &["Rating", "FMPS_RATING"],
+        Field::Lyrics => &["Lyrics", "UnsyncedLyrics"],
+        Field::CdToc => &["CDTOC"],
+        Field::DiscId => &["DiscID"],
+        Field::AccurateRipDiscId => &["ACCURATERIPDISCID"],
+        Field::MbRecordingId => &["MUSICBRAINZ_TRACKID"],
+        Field::MbReleaseTrackId => &["MUSICBRAINZ_RELEASETRACKID"],
+        Field::MbReleaseId => &["MUSICBRAINZ_ALBUMID"],
+        Field::MbReleaseGroupId => &["MUSICBRAINZ_RELEASEGROUPID"],
+        Field::MbArtistId => &["MUSICBRAINZ_ARTISTID"],
+        Field::MbReleaseArtistId => &["MUSICBRAINZ_ALBUMARTISTID"],
+        Field::MbWorkId => &["MUSICBRAINZ_WORKID"],
+        Field::MbDiscId => &["MUSICBRAINZ_DISCID"],
+        Field::MbComposerId => &["MUSICBRAINZ_COMPOSERID"],
+        Field::MbOriginalArtistId => &["MUSICBRAINZ_ORIGINALARTISTID"],
+        Field::MbOriginalReleaseId => &["MUSICBRAINZ_ORIGINALALBUMID"],
+        Field::AcoustId => &["Acoustid_Id"],
+        Field::AcoustFingerprint => &["Acoustid_Fingerprint"],
+        _ => &[],
+    }
+}
+
+#[rustfmt::skip]
+const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
+    match field {
+        OriginalArtist => &[freeform!("ORIGINALARTIST"), "©ope"],
+        OriginalLyricist => &[freeform!("ORIGINALLYRICIST")],
+        OriginalAlbum => &[freeform!("ORIGINALALBUM")],
+        OriginalDate => &[freeform!("ORIGINAL YEAR"), freeform!("ORIGINALYEAR")],
+        Conductor => &["©con"],
+        Performer => &["©prf"],
+        Arranger => &["©arg"],
+        Engineer => &["©sne"],
+        Producer => &["©prd"],
+        ReleaseType => &[freeform!("RELEASE_TYPE")],
+        Key => &[freeform!("KEY")],
+        Work => &[freeform!("WORK")],
+        Website => &[freeform!("WEBSITE")],
+        ArtistNames => &["muar"],
+        AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],
+        Field::ReplayGainTrackGain => &[freeform!("replaygain_track_gain"), freeform!("REPLAYGAIN_TRACK_GAIN")],
+        Field::ReplayGainTrackPeak => &[freeform!("replaygain_track_peak"), freeform!("REPLAYGAIN_TRACK_PEAK")],
+        Field::ReplayGainTrackRange => &[freeform!("replaygain_track_range"), freeform!("REPLAYGAIN_TRACK_RANGE")],
+        Field::ReplayGainAlbumGain => &[freeform!("replaygain_album_gain"), freeform!("REPLAYGAIN_ALBUM_GAIN")],
+        Field::ReplayGainAlbumPeak => &[freeform!("replaygain_album_peak"), freeform!("REPLAYGAIN_ALBUM_PEAK")],
+        Field::ReplayGainAlbumRange => &[freeform!("replaygain_album_range"), freeform!("REPLAYGAIN_ALBUM_RANGE")],
+        Field::ReplayGainReferenceLoudness => &[freeform!("replaygain_reference_loudness"), freeform!("REPLAYGAIN_REFERENCE_LOUDNESS")],
+        Field::SoundCheck => &[freeform!("iTunNORM")],
+        Field::Gapless => &[freeform!("iTunSMPB")],
+        Field::GaplessAlbum => &["pgap"],
+        Field::Pictures => &["covr"],
+        Field::Rating => &["rate", freeform!("RATING"), freeform!("Rating"), freeform!("FMPS_RATING"), freeform!("FMPS_Rating")],
+        Field::Lyrics => &["©lyr"],
+        Field::CdToc => &[freeform!("CDTOC")],
+        Field::DiscId => &[freeform!("DISCID"), freeform!("DiscID")],
+        Field::AccurateRipDiscId => &[freeform!("ACCURATERIPDISCID"), freeform!("AccurateRipDiscID")],
+        Field::ItunesCddb => &[freeform!("iTunes_CDDB_IDs")],
+        Field::ItunesCddbData => &[freeform!("iTunes_CDDB_1")],
+        Field::ItunesContentId => &["cnID"],
+        Field::ItunesArtistId => &["atID"],
+        Field::ItunesAlbumId => &["plID"],
+        Field::ItunesComposerId => &["cmID"],
+        Field::ItunesGenreId => &["geID"],
+        Field::ItunesStorefrontId => &["sfID"],
+        Field::ItunesAccountId => &["apID"],
+        Field::MbRecordingId => &[freeform!("MusicBrainz Track Id")],
+        Field::MbReleaseTrackId => &[freeform!("MusicBrainz Release Track Id")],
+        Field::MbReleaseId => &[freeform!("MusicBrainz Album Id")],
+        Field::MbReleaseGroupId => &[freeform!("MusicBrainz Release Group Id")],
+        Field::MbArtistId => &[freeform!("MusicBrainz Artist Id")],
+        Field::MbReleaseArtistId => &[freeform!("MusicBrainz Album Artist Id")],
+        Field::MbWorkId => &[freeform!("MusicBrainz Work Id")],
+        Field::MbDiscId => &[freeform!("MusicBrainz Disc Id")],
+        Field::MbComposerId => &[freeform!("MusicBrainz Composer Id")],
+        Field::MbOriginalArtistId => &[freeform!("MusicBrainz Original Artist Id")],
+        Field::MbOriginalReleaseId => &[freeform!("MusicBrainz Original Album Id")],
+        Field::AcoustId => &[freeform!("Acoustid Id")],
+        Field::AcoustFingerprint => &[freeform!("Acoustid Fingerprint")],
+        Field::PlayCount => &[freeform!("FMPS_Playcount"), freeform!("FMPS_PlayCount"), freeform!("FMPS_PLAYCOUNT")],
         _ => &[],
     }
 }
@@ -351,149 +504,40 @@ pub(super) fn pair(field: Field) -> Option<(Field, Field)> {
     pairs.find(|(number, total)| [*number, *total].contains(&field))
 }
 
+/// Items managed as data, including the type of a legacy Vorbis picture. They have no
+/// independent text value for a column or the library.
+pub(super) fn binary(location: Location, key: &str) -> bool {
+    match location {
+        Location::Id3 => {
+            !key.starts_with(['T', 'W'])
+                && !key.starts_with("COMM:")
+                && !key.starts_with("USLT:")
+                && !matches!(key, "COMM" | "USLT")
+        }
+        Location::Vorbis => matches!(key, super::text::PICTURE | "COVERART" | "COVERARTMIME"),
+        Location::Ape => lofty::picture::APE_PICTURE_TYPES
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(key)),
+        Location::Mp4 => matches!(key, "covr" | "pgap" | "plID"),
+        _ => false,
+    }
+}
+
 /// What the app does with one of the [`other_keys`] until the user chooses otherwise.
-fn other_use(key: &str) -> Use {
-    // Reading these aliases would start copying them into the main field on an unedited save.
-    if matches!(
-        key,
-        "RELEASE_TYPE" | "TXXX:RELEASE_TYPE" | "TXXX:ReleaseType" | freeform!("RELEASE_TYPE")
-    ) {
+fn other_use(location: Location, key: &str, has_own: bool) -> Use {
+    // Reading these aliases would copy them into the main field on an unedited save.
+    const IGNORED: [&str; 4] = [
+        "RELEASE_TYPE",
+        "TXXX:RELEASE_TYPE",
+        "TXXX:ReleaseType",
+        freeform!("RELEASE_TYPE"),
+    ];
+    if IGNORED.contains(&key) || binary(location, key) {
         Use::Ignore
-    } else if FOREIGN.contains(&key) || SIMILAR.contains(&key) {
+    } else if !has_own || FOREIGN.contains(&key) || SIMILAR.contains(&key) {
         Use::Read
     } else {
         Use::Update
-    }
-}
-
-/// Fields that start as read only. Their values can be specific to a scanner, store or player.
-/// ID3 descriptions and MP4 freeform names are case-sensitive.
-#[rustfmt::skip]
-fn read_only(field: Field, location: Location) -> &'static [&'static str] {
-    use Location::{Ape, Id3, Lyrics3, Mp4, Vorbis};
-    match (field, location) {
-        (Field::ReplayGainTrackGain, Id3) => &["TXXX:REPLAYGAIN_TRACK_GAIN", "TXXX:replaygain_track_gain"],
-        (Field::ReplayGainTrackGain, Vorbis | Ape) => &["REPLAYGAIN_TRACK_GAIN"],
-        (Field::ReplayGainTrackGain, Mp4) => &[freeform!("replaygain_track_gain"), freeform!("REPLAYGAIN_TRACK_GAIN")],
-        (Field::ReplayGainTrackPeak, Id3) => &["TXXX:REPLAYGAIN_TRACK_PEAK", "TXXX:replaygain_track_peak"],
-        (Field::ReplayGainTrackPeak, Vorbis | Ape) => &["REPLAYGAIN_TRACK_PEAK"],
-        (Field::ReplayGainTrackPeak, Mp4) => &[freeform!("replaygain_track_peak"), freeform!("REPLAYGAIN_TRACK_PEAK")],
-        (Field::ReplayGainTrackRange, Id3) => &["TXXX:REPLAYGAIN_TRACK_RANGE", "TXXX:replaygain_track_range"],
-        (Field::ReplayGainTrackRange, Vorbis | Ape) => &["REPLAYGAIN_TRACK_RANGE"],
-        (Field::ReplayGainTrackRange, Mp4) => &[freeform!("replaygain_track_range"), freeform!("REPLAYGAIN_TRACK_RANGE")],
-        (Field::ReplayGainAlbumGain, Id3) => &["TXXX:REPLAYGAIN_ALBUM_GAIN", "TXXX:replaygain_album_gain"],
-        (Field::ReplayGainAlbumGain, Vorbis | Ape) => &["REPLAYGAIN_ALBUM_GAIN"],
-        (Field::ReplayGainAlbumGain, Mp4) => &[freeform!("replaygain_album_gain"), freeform!("REPLAYGAIN_ALBUM_GAIN")],
-        (Field::ReplayGainAlbumPeak, Id3) => &["TXXX:REPLAYGAIN_ALBUM_PEAK", "TXXX:replaygain_album_peak"],
-        (Field::ReplayGainAlbumPeak, Vorbis | Ape) => &["REPLAYGAIN_ALBUM_PEAK"],
-        (Field::ReplayGainAlbumPeak, Mp4) => &[freeform!("replaygain_album_peak"), freeform!("REPLAYGAIN_ALBUM_PEAK")],
-        (Field::ReplayGainAlbumRange, Id3) => &["TXXX:REPLAYGAIN_ALBUM_RANGE", "TXXX:replaygain_album_range"],
-        (Field::ReplayGainAlbumRange, Vorbis | Ape) => &["REPLAYGAIN_ALBUM_RANGE"],
-        (Field::ReplayGainAlbumRange, Mp4) => &[freeform!("replaygain_album_range"), freeform!("REPLAYGAIN_ALBUM_RANGE")],
-        (Field::ReplayGainReferenceLoudness, Id3) => &["TXXX:REPLAYGAIN_REFERENCE_LOUDNESS", "TXXX:replaygain_reference_loudness"],
-        (Field::ReplayGainReferenceLoudness, Vorbis | Ape) => &["REPLAYGAIN_REFERENCE_LOUDNESS"],
-        (Field::ReplayGainReferenceLoudness, Mp4) => &[freeform!("replaygain_reference_loudness"), freeform!("REPLAYGAIN_REFERENCE_LOUDNESS")],
-        (Field::R128TrackGain, Vorbis) => &["R128_TRACK_GAIN"],
-        (Field::R128AlbumGain, Vorbis) => &["R128_ALBUM_GAIN"],
-        (Field::Mp3GainUndo, Id3) => &["TXXX:MP3GAIN_UNDO"],
-        (Field::Mp3GainUndo, Vorbis | Ape) => &["MP3GAIN_UNDO"],
-        (Field::Mp3GainMinMax, Id3) => &["TXXX:MP3GAIN_MINMAX"],
-        (Field::Mp3GainMinMax, Vorbis | Ape) => &["MP3GAIN_MINMAX"],
-        (Field::Mp3GainAlbumMinMax, Id3) => &["TXXX:MP3GAIN_ALBUM_MINMAX"],
-        (Field::Mp3GainAlbumMinMax, Vorbis | Ape) => &["MP3GAIN_ALBUM_MINMAX"],
-        (Field::SoundCheck, Id3) => &["COMM:iTunNORM"],
-        (Field::SoundCheck, Mp4) => &[freeform!("iTunNORM")],
-        (Field::Gapless, Id3) => &["COMM:iTunSMPB"],
-        (Field::Gapless, Mp4) => &[freeform!("iTunSMPB")],
-        (Field::GaplessAlbum, Id3) => &["COMM:iTunPGAP"],
-        (Field::GaplessAlbum, Mp4) => &["pgap"],
-        (Field::RelativeVolume, Id3) => &["RVA2", "RVAD"],
-        (Field::Pictures, Id3) => &["APIC"],
-        (Field::Pictures, Vorbis) => &["METADATA_BLOCK_PICTURE", "COVERARTMIME"],
-        (Field::Pictures, Ape) => &lofty::picture::APE_PICTURE_TYPES,
-        (Field::Pictures, Mp4) => &["covr"],
-        (Field::PrivateFrames, Id3) => &["PRIV"],
-        (Field::PlayCount, Id3) => &["PCNT"],
-        (Field::PlayCount, Vorbis) => &["PLAYCOUNT"],
-        (Field::PlayCount, Ape) => &["PlayCount"],
-        (Field::Rating, Id3) => &["POPM", "TXXX:RATING", "TXXX:Rating", "TXXX:FMPS_RATING"],
-        (Field::Rating, Vorbis) => &["RATING", "FMPS_RATING"],
-        (Field::Rating, Ape) => &["Rating", "FMPS_RATING"],
-        (Field::Rating, Mp4) => &["rate", freeform!("RATING"), freeform!("Rating"), freeform!("FMPS_RATING")],
-        (Field::Lyrics, Id3) => &["USLT", "USLT:Unsynchronized Lyrics", "SYLT"],
-        (Field::Lyrics, Vorbis) => &["LYRICS", "UNSYNCEDLYRICS"],
-        (Field::Lyrics, Ape) => &["Lyrics", "UnsyncedLyrics"],
-        (Field::Lyrics, Mp4) => &["©lyr"],
-        (Field::UniqueFileIds, Id3) => &["UFID"],
-        (Field::CdIdentifier, Id3) => &["MCDI"],
-        (Field::CdToc, Id3) => &["TXXX:CDTOC"],
-        (Field::CdToc, Vorbis | Ape) => &["CDTOC"],
-        (Field::CdToc, Mp4) => &[freeform!("CDTOC")],
-        (Field::DiscId, Id3) => &["TXXX:DISCID", "COMM:CDDB Disc ID"],
-        (Field::DiscId, Vorbis) => &["DISCID", "CDDB DISC ID"],
-        (Field::DiscId, Ape) => &["DiscID"],
-        (Field::DiscId, Mp4) => &[freeform!("DISCID")],
-        (Field::AccurateRipDiscId, Id3) => &["TXXX:ACCURATERIPDISCID"],
-        (Field::AccurateRipDiscId, Vorbis | Ape) => &["ACCURATERIPDISCID"],
-        (Field::AccurateRipDiscId, Mp4) => &[freeform!("ACCURATERIPDISCID")],
-        (Field::ItunesCddb, Id3) => &["COMM:iTunes_CDDB_IDs"],
-        (Field::ItunesCddb, Vorbis) => &["ITUNES_CDDB_IDS"],
-        (Field::ItunesCddb, Mp4) => &[freeform!("iTunes_CDDB_IDs")],
-        (Field::ItunesCddbData, Id3) => &["COMM:iTunes_CDDB_1"],
-        (Field::ItunesCddbData, Vorbis) => &["ITUNES_CDDB_1"],
-        (Field::ItunesCddbData, Mp4) => &[freeform!("iTunes_CDDB_1")],
-        (Field::ItunesContentId, Mp4) => &["cnID"],
-        (Field::ItunesArtistId, Mp4) => &["atID"],
-        (Field::ItunesAlbumId, Mp4) => &["plID"],
-        (Field::ItunesComposerId, Mp4) => &["cmID"],
-        (Field::ItunesGenreId, Mp4) => &["geID"],
-        (Field::ItunesStorefrontId, Mp4) => &["sfID"],
-        (Field::ItunesAccountId, Mp4) => &["apID"],
-        (Field::Lyrics, Lyrics3) => &["LYR"],
-        _ => musicbrainz(field, location),
-    }
-}
-
-/// Picard uses Track Id for the recording, and Release Track Id for the track on that release.
-/// Binary UFIDs can belong to any provider and have a tag of their own.
-#[rustfmt::skip]
-const fn musicbrainz(field: Field, location: Location) -> &'static [&'static str] {
-    use Location::{Ape, Id3, Mp4, Vorbis};
-    match (field, location) {
-        (Field::MbRecordingId, Id3) => &["TXXX:MusicBrainz Track Id"],
-        (Field::MbRecordingId, Vorbis | Ape) => &["MUSICBRAINZ_TRACKID"],
-        (Field::MbRecordingId, Mp4) => &[freeform!("MusicBrainz Track Id")],
-        (Field::MbReleaseTrackId, Id3) => &["TXXX:MusicBrainz Release Track Id"],
-        (Field::MbReleaseTrackId, Vorbis | Ape) => &["MUSICBRAINZ_RELEASETRACKID"],
-        (Field::MbReleaseTrackId, Mp4) => &[freeform!("MusicBrainz Release Track Id")],
-        (Field::MbReleaseId, Id3) => &["TXXX:MusicBrainz Album Id"],
-        (Field::MbReleaseId, Vorbis | Ape) => &["MUSICBRAINZ_ALBUMID"],
-        (Field::MbReleaseId, Mp4) => &[freeform!("MusicBrainz Album Id")],
-        (Field::MbReleaseGroupId, Id3) => &["TXXX:MusicBrainz Release Group Id"],
-        (Field::MbReleaseGroupId, Vorbis | Ape) => &["MUSICBRAINZ_RELEASEGROUPID"],
-        (Field::MbReleaseGroupId, Mp4) => &[freeform!("MusicBrainz Release Group Id")],
-        (Field::MbArtistId, Id3) => &["TXXX:MusicBrainz Artist Id"],
-        (Field::MbArtistId, Vorbis | Ape) => &["MUSICBRAINZ_ARTISTID"],
-        (Field::MbArtistId, Mp4) => &[freeform!("MusicBrainz Artist Id")],
-        (Field::MbReleaseArtistId, Id3) => &["TXXX:MusicBrainz Album Artist Id"],
-        (Field::MbReleaseArtistId, Vorbis | Ape) => &["MUSICBRAINZ_ALBUMARTISTID"],
-        (Field::MbReleaseArtistId, Mp4) => &[freeform!("MusicBrainz Album Artist Id")],
-        (Field::MbWorkId, Id3) => &["TXXX:MusicBrainz Work Id"],
-        (Field::MbWorkId, Vorbis | Ape) => &["MUSICBRAINZ_WORKID"],
-        (Field::MbWorkId, Mp4) => &[freeform!("MusicBrainz Work Id")],
-        (Field::MbDiscId, Id3) => &["TXXX:MusicBrainz Disc Id"],
-        (Field::MbDiscId, Vorbis | Ape) => &["MUSICBRAINZ_DISCID"],
-        (Field::MbDiscId, Mp4) => &[freeform!("MusicBrainz Disc Id")],
-        (Field::MbComposerId, Id3) => &["TXXX:MusicBrainz Composer Id"],
-        (Field::MbComposerId, Vorbis | Ape) => &["MUSICBRAINZ_COMPOSERID"],
-        (Field::MbComposerId, Mp4) => &[freeform!("MusicBrainz Composer Id")],
-        (Field::MbOriginalArtistId, Id3) => &["TXXX:MusicBrainz Original Artist Id"],
-        (Field::MbOriginalArtistId, Vorbis | Ape) => &["MUSICBRAINZ_ORIGINALARTISTID"],
-        (Field::MbOriginalArtistId, Mp4) => &[freeform!("MusicBrainz Original Artist Id")],
-        (Field::MbOriginalReleaseId, Id3) => &["TXXX:MusicBrainz Original Album Id"],
-        (Field::MbOriginalReleaseId, Vorbis | Ape) => &["MUSICBRAINZ_ORIGINALALBUMID"],
-        (Field::MbOriginalReleaseId, Mp4) => &[freeform!("MusicBrainz Original Album Id")],
-        _ => &[],
     }
 }
 
@@ -506,12 +550,12 @@ fn listed(field: Field, location: Location) -> Vec<(&'static str, Use)> {
         Use::Write
     };
     let others = other_keys(location, field).iter();
-    let others = others.map(|key| (*key, other_use(key)));
-    let keys = own.map(|own| (own, own_use)).into_iter().chain(others);
-    let read = read_only(field, location)
-        .iter()
-        .map(|&name| (name, Use::Read));
-    keys.chain(read).collect()
+    let has_own = KEYS.iter().any(|row| row.field == field);
+    let others = others.map(|key| (*key, other_use(location, key, has_own)));
+    own.map(|own| (own, own_use))
+        .into_iter()
+        .chain(others)
+        .collect()
 }
 
 fn list(field: Field) -> Vec<NativeKey> {

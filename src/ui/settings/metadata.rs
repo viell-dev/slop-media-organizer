@@ -161,10 +161,10 @@ fn unmapped(draft: &Rc<Draft>) -> (gtk::Box, Show) {
         .xalign(0.0)
         .build();
     let about = note(
-        "A field is unmapped if no tag lists it in Tag Mapping. Pictures, ReplayGain, ratings \
-         and lyrics have tags of their own. Choose Remove for their fields to delete them too. \
-         To keep another field, add it to a custom tag and choose Ignore. Metadata that is only \
-         read or ignored stays as it is.",
+        "A field is unmapped if no tag lists it in Tag Mapping. The common fields for pictures, \
+         ReplayGain, ratings and lyrics are mapped. To remove them too, select their tags under \
+         Tag Mapping and choose Set All Fields → Remove. To keep another field, add it to a \
+         custom tag and choose Ignore. Metadata that is only read or ignored stays as it is.",
     );
     for label in [&warning, &about] {
         label.set_margin_start(24);

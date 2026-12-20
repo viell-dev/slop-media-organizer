@@ -46,14 +46,6 @@ const fn example(location: Location) -> &'static str {
     }
 }
 
-/// What the app can do with a field in a kind of metadata.
-fn uses(location: Location) -> &'static [Use] {
-    match NativeKey::new(location, "").usage {
-        Use::Write => &Use::ALL,
-        _ => &[Use::Read, Use::Take, Use::Remove, Use::Ignore],
-    }
-}
-
 /// What the row of a key shows about the sample, and the use of the key.
 #[derive(Clone)]
 struct Row {
@@ -704,7 +696,7 @@ impl Form {
 
     /// The choice of what the app does with a key.
     fn usage(&self, key: &NativeKey) -> gtk::DropDown {
-        let uses = uses(key.location);
+        let uses = key.uses(self.field);
         let titles: Vec<_> = uses.iter().map(|usage| usage.title()).collect();
         let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
@@ -1021,8 +1013,8 @@ fn rule(
     rule.extend(Use::ALL.into_iter().filter(used).map(about_use));
     if keys.iter().any(|key| !key.accepts_text()) {
         rule.push(
-            "Fields for binary data cannot take text. Read and remove leaves (data) in the file. \
-             Choose Remove to delete it."
+            "Choose Ignore to keep binary data or Remove to delete it. Numeric iTunes Store IDs \
+             cannot take text."
                 .to_owned(),
         );
     }

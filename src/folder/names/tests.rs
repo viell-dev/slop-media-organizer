@@ -387,3 +387,10 @@ fn files_that_cannot_take_values_say_why() {
         .apply(&mut grid);
     assert_eq!((result.changed, result.skipped), (1, 0));
 }
+
+#[test]
+fn old_custom_rating_keeps_its_placeholder() {
+    let custom = custom(&["Rating"]);
+    assert_eq!(find("rating", &custom), Some(Field::Custom(CustomId(0))));
+    assert_eq!(find("rating2", &custom), Some(Field::Rating));
+}

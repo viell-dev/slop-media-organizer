@@ -126,13 +126,16 @@ pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
 }
 
 /// The texts between the percent signs that stand for a tag, all different. That is its name, with
-/// a number if another tag has that already. The built-in tags come first, so they always have
-/// theirs. A tag with two has the one to show first.
+/// a number if another tag has that already. Keep established placeholders, including those
+/// of custom tags, ahead of the newer built-ins. A tag with two has the one to show first.
 fn keys(custom: &Custom) -> Vec<(Field, String)> {
     let short = SHORT.map(|(key, field)| (field, key.to_owned()));
-    let long = custom
-        .fields()
-        .filter(|field| field.has_column())
+    let mut fields: Vec<_> = custom.fields().filter(|field| field.has_column()).collect();
+    fields.sort_by_key(|field| {
+        !matches!(field, Field::Custom(_)) && *field >= Field::ReplayGainTrackGain
+    });
+    let long = fields
+        .into_iter()
         .map(|field| match squashed(custom.name(field)) {
             name if name.is_empty() => (field, "tag".to_owned()),
             name => (field, name),
