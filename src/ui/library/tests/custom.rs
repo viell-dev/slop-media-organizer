@@ -285,6 +285,8 @@ fn define(library: &Library) {
     dialog.set_keys(Location::Mp4, &[]);
     WidgetExt::activate_default(name);
     wait_for(|| !dialog.window.is_visible());
+    // GTK 4.14 still looks for the parent when the last reference to a closed window goes.
+    drop(dialog);
     assert_eq!(tags.changed(), ["Occasion | Custom tag"]);
     for canvas in lists(library) {
         let fields = canvas.read_grid(Grid::fields);
