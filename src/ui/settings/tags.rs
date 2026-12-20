@@ -133,7 +133,14 @@ pub(super) fn fill(list: &gtk::ListBox, draft: &Draft, about: About, select: i32
         list.select_row(Some(&row));
         // The pages are filled before they show.
         if list.is_mapped() {
-            row.grab_focus();
+            // The list scrolls to the row with the focus, but only once the row has its place.
+            glib::idle_add_local_once(glib::clone!(
+                #[weak]
+                row,
+                move || {
+                    row.grab_focus();
+                }
+            ));
         }
     }
 }
