@@ -8,6 +8,7 @@ mod load;
 pub mod names;
 mod records;
 mod scan;
+pub mod splitting;
 
 pub use self::{
     load::{Loaded, Loading, load},

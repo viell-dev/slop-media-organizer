@@ -11,6 +11,40 @@ pub(super) fn read(path: &Path) -> glib::KeyFile {
     file
 }
 
+/// The list of texts under a key.
+pub(super) fn texts(file: &glib::KeyFile, group: &str, key: &str) -> Option<Vec<String>> {
+    let texts = file.string_list(group, key).ok()?;
+    Some(texts.iter().map(ToString::to_string).collect())
+}
+
+/// Set the list of texts under a key. Any text is kept as it is.
+pub(super) fn set_texts<'a>(
+    file: &glib::KeyFile,
+    group: &str,
+    key: &str,
+    texts: impl Iterator<Item = &'a str>,
+) {
+    let list: String = texts.map(|text| escaped(text) + ";").collect();
+    file.set_value(group, key, &list);
+}
+
+/// A text as it is written in a list.
+fn escaped(text: &str) -> String {
+    let mut escaped = String::new();
+    for character in text.chars() {
+        match character {
+            '\\' => escaped.push_str("\\\\"),
+            ';' => escaped.push_str("\\;"),
+            ' ' => escaped.push_str("\\s"),
+            '\t' => escaped.push_str("\\t"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
 /// Change some of the settings in the file at `path`. The others stay.
 ///
 /// A file that cannot be read now is left alone, as its settings would be lost. One with a line

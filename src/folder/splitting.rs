@@ -1,0 +1,401 @@
+//! Guessing the names in a text such as `Nora Vale feat. Tom Reed`, by rules of the user.
+//!
+//! The rules say which texts come between names, the [joiners](Joiner), and which names stay whole
+//! although they have one of those in them.
+
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet, HashMap},
+    iter,
+    ops::Range,
+    sync::LazyLock,
+};
+
+use crate::tags::Split;
+
+/// A text between two names, with its spaces.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Joiner {
+    /// The text as it is between the names. Its letter case does not count.
+    pub text: String,
+    /// What to write instead of it if joiners are replaced. Nothing if it stays.
+    pub replacement: String,
+    /// Whether it also comes between names in a sort order. A comma does not, as it is within one,
+    /// as in `Vale, Nora`.
+    pub in_sort_orders: bool,
+}
+
+impl Joiner {
+    /// Whether this is a joiner for the same text as another one.
+    #[must_use]
+    pub fn is_like(&self, text: &str) -> bool {
+        folded(&self.text) == folded(text)
+    }
+}
+
+/// How texts are split.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rules {
+    /// The joiners to look for. Of two that fit, the longer one counts, whatever their order.
+    pub joiners: Vec<Joiner>,
+    /// Whether joiners become their replacements.
+    pub replace: bool,
+    /// The names that stay whole.
+    pub whole: WholeNames,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        let joiners = JOINERS
+            .iter()
+            .flat_map(|(replacement, texts)| iter::repeat(replacement).zip(*texts));
+        let joiners = joiners.map(|(replacement, text)| Joiner {
+            text: (*text).to_owned(),
+            replacement: (*replacement).to_owned(),
+            in_sort_orders: *text != ", ",
+        });
+        Self {
+            joiners: joiners.collect(),
+            replace: false,
+            whole: WholeNames::default(),
+        }
+    }
+}
+
+/// The joiners to start with, after what replaces them.
+const JOINERS: [(&str, &[&str]); 8] = [
+    (
+        "",
+        &[
+            ", ",
+            " & ",
+            ", & ",
+            " and ",
+            ", and ",
+            " und ",
+            " x ",
+            " with ",
+            " mit ",
+            " med ",
+            " avec ",
+            " feat. ",
+            " vs. ",
+            " presents ",
+            " meets ",
+            " joins ",
+            " battles ",
+            " aka ",
+            " remixed by ",
+            " introducing ",
+            " starring ",
+            " duet with ",
+        ],
+    ),
+    (" and ", &["+", " + "]),
+    (
+        " feat. ",
+        &[
+            " ft ",
+            " ft. ",
+            " f/ ",
+            " f./ ",
+            " feat ",
+            " feat: ",
+            " featuring ",
+            " featuring: ",
+        ],
+    ),
+    (" vs. ", &[" vs ", " versus "]),
+    (
+        " presents ",
+        &[
+            " pres ",
+            " pres. ",
+            " present ",
+            " present. ",
+            " presenting ",
+            " presents: ",
+        ],
+    ),
+    (" with ", &[" w/ "]),
+    (" x ", &[" × "]),
+    (" aka ", &[" a.k.a. "]),
+];
+
+/// Names that stay whole, in any letter case. Many come with the app.
+///
+/// It keeps how the user's names differ from those, so that an update can bring more of them and
+/// does not bring back one that the user has removed.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WholeNames {
+    /// The names that the user has added, by how they are compared.
+    added: BTreeMap<String, String>,
+    /// The ones of the app that the user has removed, as they are compared.
+    removed: BTreeSet<String>,
+}
+
+/// The names that come with the app, by how they are compared.
+///
+/// They are artists with one of the joiners in their name, in the spellings on their records since
+/// the 1960s. Most are chosen from the data of Discogs of December 2026, which is free of copyright.
+static WELL_KNOWN: LazyLock<BTreeMap<String, &str>> = LazyLock::new(|| {
+    let names = include_str!("splitting/whole-names.txt").lines();
+    names.map(|name| (folded(name), name)).collect()
+});
+
+impl WholeNames {
+    /// The names of the app with the changes of the user.
+    #[must_use]
+    pub fn new<T: AsRef<str>>(added: &[T], removed: &[T]) -> Self {
+        let mut names = Self::default();
+        for name in added {
+            names.insert(name.as_ref());
+        }
+        for name in removed {
+            names.remove(name.as_ref());
+        }
+        names
+    }
+
+    /// The names that the user has added.
+    pub fn added(&self) -> impl Iterator<Item = &str> {
+        self.added.values().map(String::as_str)
+    }
+
+    /// The names of the app that the user has removed.
+    pub fn removed(&self) -> impl Iterator<Item = &str> {
+        let removed = self.removed.iter();
+        removed.filter_map(|name| WELL_KNOWN.get(name).copied())
+    }
+
+    /// All names, in alphabetical order.
+    #[must_use]
+    pub fn all(&self) -> Vec<&str> {
+        let known = WELL_KNOWN.iter();
+        let known = known.filter(|(name, _)| !self.removed.contains(*name));
+        let mut all: BTreeMap<&str, &str> =
+            known.map(|(key, name)| (key.as_str(), *name)).collect();
+        let added = self.added.iter();
+        all.extend(added.map(|(key, name)| (key.as_str(), name.as_str())));
+        all.into_values().collect()
+    }
+
+    /// The names that have a text in them, in alphabetical order.
+    #[must_use]
+    pub fn with(&self, text: &str) -> Vec<&str> {
+        let text = folded(text);
+        let mut names = self.all();
+        names.retain(|name| folded(name).contains(&text));
+        names
+    }
+
+    /// Whether a name is among them.
+    #[must_use]
+    pub fn contains(&self, name: &str) -> bool {
+        let name = folded(name.trim());
+        self.added.contains_key(&name)
+            || WELL_KNOWN.contains_key(&name) && !self.removed.contains(&name)
+    }
+
+    /// Add a name, without the space around it. Nothing happens if it is there.
+    pub fn insert(&mut self, name: &str) {
+        let name = name.trim();
+        let key = folded(name);
+        self.removed.remove(&key);
+        if !name.is_empty() && !WELL_KNOWN.contains_key(&key) {
+            self.added.entry(key).or_insert_with(|| name.to_owned());
+        }
+    }
+
+    /// Have a name be split like any other text.
+    pub fn remove(&mut self, name: &str) {
+        let key = folded(name.trim());
+        self.added.remove(&key);
+        if WELL_KNOWN.contains_key(&key) {
+            self.removed.insert(key);
+        }
+    }
+}
+
+/// A text as it is compared, in which neither the letter case nor the kind of apostrophe counts.
+fn folded(text: &str) -> String {
+    folded_characters(text).map(|(_, c)| c).collect()
+}
+
+/// The characters of a text as they are compared, each with where it comes from in the text.
+fn folded_characters(text: &str) -> impl Iterator<Item = (usize, char)> {
+    text.char_indices().flat_map(|(place, c)| {
+        let straight = if matches!(c, '’' | '‘') { '\'' } else { c };
+        straight.to_lowercase().map(move |c| (place, c))
+    })
+}
+
+/// Rules that are ready to split many texts.
+pub struct Splitter<'a> {
+    rules: &'a Rules,
+    joiners: Vec<(Vec<char>, &'a Joiner)>,
+    /// The names that stay whole by their first character.
+    whole: HashMap<char, Vec<Vec<char>>>,
+}
+
+impl<'a> Splitter<'a> {
+    /// Prepare to split texts by these rules.
+    #[must_use]
+    pub fn new(rules: &'a Rules) -> Self {
+        let joiners = rules.joiners.iter();
+        let joiners = joiners.map(|joiner| (folded(&joiner.text).chars().collect(), joiner));
+        let mut whole = HashMap::<_, Vec<_>>::new();
+        for name in rules.whole.all() {
+            let name: Vec<_> = folded(name).chars().collect();
+            whole.entry(name[0]).or_default().push(name);
+        }
+        Self {
+            rules,
+            joiners: joiners.collect(),
+            whole,
+        }
+    }
+
+    /// Guess the names in a text, and return its split as it is stored. There is none if the text
+    /// looks like a single name.
+    #[must_use]
+    pub fn split(&self, text: &str) -> Option<String> {
+        self.split_at(text, self.joiners.iter().map(|(text, _)| &**text))
+    }
+
+    /// Guess the names in a sort order, given the split of the text that it is for.
+    ///
+    /// Only joiners that are also in that split count, so that `Cave, Nick & the Bad Seeds` is a
+    /// single name.
+    #[must_use]
+    pub fn split_sort_order(&self, text: &str, of: Split<'_>) -> Option<String> {
+        let between: Vec<_> = between(of).collect();
+        let same = |joiner: &Joiner| {
+            let name = folded(self.name(&joiner.text));
+            between.iter().any(|text| folded(self.name(text)) == name)
+        };
+        let known = self.joiners.iter();
+        let known = known.filter(|(_, joiner)| joiner.in_sort_orders && same(joiner));
+        let known = known.map(|(text, _)| text.clone());
+        // The user can have typed one that the rules lack.
+        let others = between.iter().filter(|text| self.rule(text).is_none());
+        let others = others.map(|text| folded(text).chars().collect());
+        let joiners: Vec<Vec<char>> = known.chain(others).collect();
+        self.split_at(text, joiners.iter().map(Vec::as_slice))
+    }
+
+    /// Put the replacements into a split, as it is stored.
+    #[must_use]
+    pub fn replace(&self, split: Split<'_>) -> String {
+        let last = split.parts().count() - 1;
+        let parts = split.parts().enumerate().map(|(index, part)| {
+            let between = index % 2 == 0 && index != 0 && index != last;
+            if between { self.name(part) } else { part }
+        });
+        Split::stored(parts)
+    }
+
+    /// The rule for a joiner.
+    fn rule(&self, joiner: &str) -> Option<&'a Joiner> {
+        let mut rules = self.rules.joiners.iter();
+        rules.find(|rule| rule.is_like(joiner))
+    }
+
+    /// What a joiner becomes when joiners are replaced.
+    fn name<'b>(&self, joiner: &'b str) -> &'b str
+    where
+        'a: 'b,
+    {
+        let replacement = self.rule(joiner).map(|rule| &*rule.replacement);
+        replacement
+            .filter(|text| !text.is_empty())
+            .unwrap_or(joiner)
+    }
+
+    fn split_at<'b>(
+        &self,
+        text: &str,
+        joiners: impl Iterator<Item = &'b [char]>,
+    ) -> Option<String> {
+        let (places, characters): (Vec<_>, Vec<_>) = folded_characters(text).unzip();
+        let place = |index: usize| places.get(index).copied().unwrap_or(text.len());
+        // Some letters become several, which belong together.
+        let whole_letters = |range: &Range<usize>| {
+            let mut ends = [range.start, range.end].into_iter();
+            ends.all(|end| end == 0 || place(end) != place(end - 1))
+        };
+        let whole = self.whole_in(&characters);
+        let joiners = joiners.filter(|joiner| !joiner.is_empty());
+        let found = joiners.flat_map(|joiner| find(&characters, joiner));
+        let found = found.filter(|range| !whole.iter().any(|name| overlap(name, range)));
+        let mut found: Vec<_> = found.filter(whole_letters).collect();
+        found.sort_by_key(|range| (Reverse(range.len()), range.start));
+        let mut joiners: Vec<Range<usize>> = Vec::new();
+        for range in found {
+            if !joiners.iter().any(|joiner| overlap(joiner, &range)) {
+                joiners.push(range);
+            }
+        }
+        joiners.sort_by_key(|range| range.start);
+
+        // There is a name on both sides of each.
+        let blank = |range: Range<usize>| characters[range].iter().all(|c| c.is_whitespace());
+        let mut end = 0;
+        joiners.retain(|range| {
+            let follows_name = !blank(end..range.start);
+            end = if follows_name { range.end } else { end };
+            follows_name
+        });
+        while joiners
+            .pop_if(|last| blank(last.end..characters.len()))
+            .is_some()
+        {}
+        if joiners.is_empty() {
+            return None;
+        }
+        let mut parts = vec![""];
+        let mut start = 0;
+        for range in joiners {
+            let range = place(range.start)..place(range.end);
+            parts.extend([&text[start..range.start], &text[range.clone()]]);
+            start = range.end;
+        }
+        parts.extend([&text[start..], ""]);
+        let stored = Split::stored(parts);
+        // A text with the mark of splits in it cannot have one.
+        let complete = Split::new(&stored).is_some_and(|split| split.is_of(text));
+        complete.then_some(stored)
+    }
+
+    /// Where the names that stay whole are. They are no parts of longer words.
+    fn whole_in(&self, text: &[char]) -> Vec<Range<usize>> {
+        let letter = |index: usize| text.get(index).is_some_and(|c| c.is_alphanumeric());
+        let cut = |index: usize| index > 0 && letter(index - 1) && letter(index);
+        let starts = (0..text.len()).filter(|start| !cut(*start));
+        let found = starts.flat_map(|start| {
+            let names = self.whole.get(&text[start]).into_iter().flatten();
+            let names = names.filter(move |name| text[start..].starts_with(name));
+            names.map(move |name| start..start + name.len())
+        });
+        found.filter(|range| !cut(range.end)).collect()
+    }
+}
+
+/// The texts between the names of a split.
+pub fn between(split: Split<'_>) -> impl Iterator<Item = &str> {
+    let between = split.names().count() - 1;
+    split.parts().skip(2).step_by(2).take(between)
+}
+
+fn find(text: &[char], part: &[char]) -> impl Iterator<Item = Range<usize>> {
+    let places = text.windows(part.len()).enumerate();
+    let places = places.filter(move |(_, window)| *window == part);
+    places.map(move |(start, window)| start..start + window.len())
+}
+
+fn overlap(one: &Range<usize>, other: &Range<usize>) -> bool {
+    one.start < other.end && other.start < one.end
+}
+
+#[cfg(test)]
+mod tests;

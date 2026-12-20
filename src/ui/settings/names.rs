@@ -13,7 +13,7 @@ use super::{
     Settings,
     dialog::{Draft, Page, heading, note},
 };
-use crate::ui::reorder::Reorder;
+use crate::ui::{key_file, reorder::Reorder};
 
 /// The part of the settings file with how names are read.
 const GROUP: &str = "File Names";
@@ -69,8 +69,7 @@ pub(super) fn load(file: &glib::KeyFile) -> Options {
             *(choice.of)(&mut options) = on;
         }
     }
-    if let Ok(texts) = file.string_list(GROUP, RULES) {
-        let texts: Vec<_> = texts.iter().map(ToString::to_string).collect();
+    if let Some(texts) = key_file::texts(file, GROUP, RULES) {
         options.rules = texts.as_chunks().0.iter().filter_map(rule).collect();
     }
     options
@@ -97,25 +96,7 @@ pub(super) fn store(options: &Options, file: &glib::KeyFile) {
         let state = if rule.enabled { ON } else { OFF };
         [state, action, &rule.text, &rule.replacement]
     });
-    let list: String = texts.map(|text| escaped(text) + ";").collect();
-    file.set_value(GROUP, RULES, &list);
-}
-
-/// A text as it is written in a list of a settings file.
-fn escaped(text: &str) -> String {
-    let mut escaped = String::new();
-    for character in text.chars() {
-        match character {
-            '\\' => escaped.push_str("\\\\"),
-            ';' => escaped.push_str("\\;"),
-            ' ' => escaped.push_str("\\s"),
-            '\t' => escaped.push_str("\\t"),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => escaped.push_str("\\r"),
-            _ => escaped.push(character),
-        }
-    }
-    escaped
+    key_file::set_texts(file, GROUP, RULES, texts);
 }
 
 fn position(action: Action) -> usize {

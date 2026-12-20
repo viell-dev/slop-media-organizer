@@ -34,6 +34,13 @@ impl<'a> Split<'a> {
         (complete && split.names().all(|name| !name.is_empty())).then_some(split)
     }
 
+    /// The split with these parts, which are names and the text around them, as it is stored.
+    #[must_use]
+    pub fn stored<'b>(parts: impl IntoIterator<Item = &'b str>) -> String {
+        let parts: Vec<_> = parts.into_iter().collect();
+        parts.join(MARK.encode_utf8(&mut [0; MARK.len_utf8()]))
+    }
+
     /// The names and the text around them, in a row.
     pub fn parts(self) -> impl Iterator<Item = &'a str> {
         self.0.split(MARK)

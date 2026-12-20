@@ -9,6 +9,7 @@ mod key_file;
 mod library;
 mod reorder;
 mod settings;
+mod spaces;
 #[cfg(test)]
 mod testing;
 

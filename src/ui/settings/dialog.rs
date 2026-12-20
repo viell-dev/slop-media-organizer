@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
-use super::{Known, Settings, audio, names, navigation, search, tags, writing};
+use super::{Known, Settings, artists, audio, names, navigation, search, tags, writing};
 use crate::ui::{close_on_escape, custom_tags::CustomTags};
 
 /// Told the settings after each change.
@@ -69,6 +69,7 @@ pub(in crate::ui) fn open(
         tags::page(&draft, custom_tags),
         writing::page(&draft),
         names::page(&draft),
+        artists::page(&draft),
         audio::page(&draft),
     ]);
     let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
