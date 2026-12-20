@@ -129,6 +129,11 @@ impl Dialog {
         buttons.next().expect(label)
     }
 
+    /// Whether the text before the name of a row can be changed.
+    fn takes_text_before(&self, row: usize) -> bool {
+        self.entry(2 * row).is_sensitive()
+    }
+
     /// The buttons with these labels that can be pressed.
     fn sensitive<'a>(&self, labels: &[&'a str]) -> Vec<&'a str> {
         let labels = labels.iter().copied();
@@ -229,6 +234,8 @@ fn change_a_split(window: &Window) {
     window.run("grid.split");
     let dialog = Dialog::opened("Artist", "One");
     assert_eq!(dialog.rows(), "|Nora Vale| ft. |Tom Reed");
+    assert!(!dialog.takes_text_before(0), "the first name joins nothing");
+    assert!(dialog.takes_text_before(1));
     assert!(!dialog.origin().is_sensitive(), "there is a single guess");
     assert!(!dialog.button("Remove Spl_it").is_visible());
     let moves = ["Move _Up", "Move _Down", "_Join with Previous"];
@@ -272,6 +279,8 @@ fn change_a_split(window: &Window) {
     assert_eq!(dialog.sensitive(&moves), moves);
     dialog.button("Move _Up").emit_clicked();
     assert_eq!(dialog.rows(), "|Kim|, |Nora Vale| feat. |Tom Reed");
+    assert!(!dialog.takes_text_before(0), "the name that is first now");
+    assert!(dialog.takes_text_before(1));
     dialog.select(2);
     dialog.button("_Remove").emit_clicked();
     assert_eq!(dialog.rows(), "|Kim|, |Nora Vale");
@@ -287,6 +296,22 @@ fn change_a_split(window: &Window) {
         window.run("grid.undo");
     }
     assert_eq!(split().as_deref(), Some("|Nora Vale| feat. |Tom Reed|"));
+
+    // Text that the tag does start with can be taken out.
+    window.canvas.imp().run_bulk(|grid| {
+        let bracketed = "(␟Nora Vale␟ & ␟Kim␟".to_owned();
+        grid.resplit([(grid.cell(artist), bracketed)])
+    });
+    window.run("grid.split");
+    let dialog = Dialog::opened("Artist", "One");
+    assert_eq!(dialog.rows(), "(|Nora Vale| & |Kim");
+    assert!(dialog.takes_text_before(0));
+    dialog.entry(0).set_text("");
+    dialog.press("_Split");
+    assert_eq!(split().as_deref(), Some("|Nora Vale| & |Kim|"));
+    for _ in 0..2 {
+        window.run("grid.undo");
+    }
 }
 
 /// Nothing says what belongs between the values, so the user has to.

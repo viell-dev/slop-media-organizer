@@ -13,6 +13,12 @@ uses [Semantic Versioning](https://semver.org/).
   artist. You can add them again. What is already split stays.
   ([#171](https://github.com/viell-dev/slop-media-organizer/issues/171))
 
+### Fixed
+
+- In the dialog that splits a cell, you could enter a **Text before** the first artist, where it
+  joins nothing.
+  ([#174](https://github.com/viell-dev/slop-media-organizer/pull/174))
+
 ## [0.1.0-alpha.13] - 2026-12-20
 
 This build can split _Nora Vale ft. Tom Reed_ into two artists, so that the library lists the

@@ -513,6 +513,15 @@ impl Dialog {
         before.set_width_chars(12);
         before.set_text(row.before());
         before.update_property(&[Property::Label(&format!("Text before name {number}"))]);
+        if index == 0 && row.before().is_empty() {
+            // It joins nothing. A tag that does start with something else, such as a bracket, keeps
+            // that until the user takes it out.
+            before.set_sensitive(false);
+            before.set_tooltip_text(Some(
+                "Nothing comes before the first name. To put another one first, add it and move \
+                 it up",
+            ));
+        }
         self.widgets.before.add_widget(&before);
         let name = gtk::Entry::builder().hexpand(true).text(row.name()).build();
         name.update_property(&[Property::Label(&format!("{} {number}", self.title))]);
