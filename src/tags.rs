@@ -740,7 +740,7 @@ impl Opened {
             written.extend(self.tag.items().iter().map(|(key, _)| key.to_owned()));
         }
         if let Some(edits) = self.tag.id3_edits(written) {
-            return id3::save(path, self.format, &edits, self.tag.kind());
+            return id3::save(path, self.format, &edits, self.tag.id3_version());
         }
         self.tag.save(path, self.format)
     }
