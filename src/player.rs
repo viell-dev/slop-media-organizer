@@ -301,6 +301,15 @@ enum Stage {
     Waiting,
     Opening,
     Playing,
+    /// It came to its end just after libmpv was told not to go on with the next one.
+    Ended,
+}
+
+impl Stage {
+    /// Whether events are about the current file.
+    const fn current(self) -> bool {
+        matches!(self, Self::Opening | Self::Playing)
+    }
 }
 
 impl Drop for Engine {
@@ -388,7 +397,7 @@ impl Engine {
             self.fade_out();
             self.mpv.set_property("pause", true)?;
             self.take_events(send)?;
-            self.queue()
+            self.queue(send)
         } else {
             // This fails if the file has ended, which leaves nothing to fade.
             let _ = self.fade(true);
@@ -434,23 +443,30 @@ impl Engine {
     ) -> Result<(), Error> {
         self.unqueue(send)?;
         if after != self.number || self.stage == Stage::Over {
-            return self.queue();
+            return self.queue(send);
         }
         self.next = next;
-        self.queue()
+        self.queue(send)
     }
 
     /// Have libmpv go on with the next file by itself, once the current one can be played. If
     /// that one cannot, it may not be wanted any more.
-    fn queue(&mut self) -> Result<(), Error> {
-        if self.stage == Stage::Playing
-            && !self.queued
-            && let Some((_, file)) = &self.next
-        {
+    fn queue(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        let ended = self.stage == Stage::Ended;
+        if self.queued || !ended && self.stage != Stage::Playing {
+            return Ok(());
+        }
+        if let Some((_, file)) = &self.next {
             // If the current file has just come to its end, this starts the next one.
             self.mpv
                 .command("loadfile", &[&address(file), "append-play"])?;
             self.queued = true;
+            if ended {
+                self.stage = Stage::Waiting;
+            }
+        } else if ended {
+            self.stage = Stage::Over;
+            send(self.number, Event::Ended);
         }
         Ok(())
     }
@@ -461,6 +477,10 @@ impl Engine {
         if self.queued {
             self.mpv.command("playlist-clear", &[])?;
             self.take_events(send)?;
+            // The start of the next one would be among the events.
+            if self.queued && self.stage == Stage::Waiting {
+                self.stage = Stage::Ended;
+            }
             self.queued = false;
         }
         Ok(())
@@ -480,7 +500,7 @@ impl Engine {
                 Ok(MpvEvent::StartFile) => self.started(send),
                 Ok(MpvEvent::FileLoaded) if self.stage == Stage::Opening => {
                     self.stage = Stage::Playing;
-                    self.queue()?;
+                    self.queue(send)?;
                 }
                 Ok(MpvEvent::PropertyChange { name, .. }) if self.stage == Stage::Playing => {
                     let length = name == "duration";
@@ -496,9 +516,7 @@ impl Engine {
                     };
                     send(self.number, news);
                 }
-                Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof))
-                    if !matches!(self.stage, Stage::Over | Stage::Waiting) =>
-                {
+                Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) if self.stage.current() => {
                     if self.queued {
                         self.stage = Stage::Waiting;
                     } else {
@@ -508,7 +526,7 @@ impl Engine {
                     }
                 }
                 // Nothing else that is asked of libmpv answers with an error event.
-                Err(error) if !matches!(self.stage, Stage::Over | Stage::Waiting) => {
+                Err(error) if self.stage.current() => {
                     let failure = self.failure(&error);
                     // libmpv would go on with the next file.
                     self.give_up()?;
@@ -911,6 +929,65 @@ mod tests {
             } else {
                 assert_eq!(news, (file, Event::Ended), "after {wait} ms");
             }
+        }
+    }
+
+    /// The file can end between the moment that libmpv is told not to go on and the next look at
+    /// the events.
+    #[test]
+    fn a_file_can_end_while_what_follows_is_taken_out() {
+        type Change = fn(&mut Engine, &Path, &dyn Fn(u64, Event));
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("short.wav");
+        write_samples(&path, &tone(8820));
+        let changes: [(Change, &[(u64, Event)]); 3] = [
+            (
+                |engine, path, send| {
+                    let next = Some((3, path.to_owned()));
+                    engine.set_next(1, next, &send).unwrap();
+                },
+                &[(3, Event::Follows), (3, Event::Ended)],
+            ),
+            (
+                |engine, _, send| engine.set_next(1, None, &send).unwrap(),
+                &[(1, Event::Ended)],
+            ),
+            (
+                |engine, _, send| {
+                    engine.pause(true, &send).unwrap();
+                    engine.pause(false, &send).unwrap();
+                },
+                &[(2, Event::Follows), (2, Event::Ended)],
+            ),
+        ];
+        for (change, expected) in changes {
+            let (wake, inbox) = mpsc::channel();
+            let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+            let events = RefCell::new(Vec::new());
+            let news = |number, event| {
+                if over(&event) {
+                    events.borrow_mut().push((number, event));
+                }
+            };
+            engine.play(1, path.clone()).unwrap();
+            engine.set_next(1, Some((2, path.clone())), &news).unwrap();
+            while !engine.queued {
+                inbox.recv_timeout(TIMEOUT).unwrap();
+                engine.take_events(&news).unwrap();
+            }
+            engine.mpv.command("playlist-clear", &[]).unwrap();
+            let start = Instant::now();
+            while !engine.mpv.get_property("idle-active").unwrap_or(false) {
+                assert!(start.elapsed() < TIMEOUT);
+                thread::sleep(Duration::from_millis(10));
+            }
+            change(&mut engine, &path, &news);
+            while events.borrow().last() != expected.last() {
+                inbox.recv_timeout(TIMEOUT).unwrap();
+                engine.take_events(&news).unwrap();
+            }
+            assert_eq!(*events.borrow(), expected);
         }
     }
 
