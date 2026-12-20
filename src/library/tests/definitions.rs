@@ -59,7 +59,7 @@ fn custom_tags_are_checked_stored_and_keep_their_identity() {
     let renamed = redefine(&mut other, |custom| custom.insert(stars)).unwrap();
     let renamed = renamed.get(rating.id).unwrap();
     assert_eq!(renamed.name, "Stars");
-    assert_eq!(renamed.keys[Location::Riff as usize], ["IRTG"]);
+    assert_eq!(renamed.keys[Location::Riff as usize], written(&["IRTG"]));
 
     // Definitions based on others than the stored ones are refused.
     let mut stale = known.clone();
@@ -83,122 +83,163 @@ fn custom_tags_are_checked_stored_and_keep_their_identity() {
     assert_eq!(stored.iter().collect::<Vec<_>>(), [renamed, &again]);
 }
 
+/// Keys that every edit writes.
+fn written(keys: &[&str]) -> Vec<NativeKey> {
+    keys.iter().map(|&key| key.into()).collect()
+}
+
 #[test]
-fn chosen_keys_are_stored_in_order_and_an_earlier_build_still_opens_the_index() {
+fn chosen_keys_are_stored_in_order_with_their_uses() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let shelf = Field::Custom(define(&mut store, "Shelf").id);
-    let texts = |keys: &[&str]| keys.iter().map(|&key| key.to_owned()).collect::<Vec<_>>();
     let vorbis = Location::Vorbis;
-    let number = ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"];
-    let chosen = redefine(&mut store, |custom| {
-        custom.choose(Field::CatalogNumber, vorbis, Some(texts(&number)));
-        custom.choose(shelf, vorbis, Some(texts(&["RACK", "SHELF"])));
+    let uses = [Use::Update, Use::Write, Use::Read];
+    let names = ["CATALOGNUMBER", "LABELNO", "CATALOG NUMBER"];
+    let number = names.map(str::to_owned).into_iter().zip(uses);
+    let number = number.map(|(name, usage)| NativeKey { name, usage });
+    let number: Vec<_> = number.collect();
+    let custom = redefine(&mut store, |custom| {
+        custom.choose(Field::CatalogNumber, vorbis, Some(number.clone()));
+        custom.choose(Field::Mood, vorbis, Some(Vec::new()));
+        custom.choose(shelf, vorbis, Some(written(&["RACK", "SHELF"])));
+        custom.choose(shelf, Location::Ape, None);
     })
     .unwrap();
-    assert_eq!(chosen.chosen(Field::CatalogNumber, vorbis).unwrap(), number);
-    assert_eq!(chosen.chosen(shelf, vorbis).unwrap(), ["RACK", "SHELF"]);
+    assert_eq!(custom.chosen(Field::CatalogNumber, vorbis).unwrap(), number);
+    assert_eq!(custom.chosen(Field::Mood, vorbis).unwrap(), []);
+    assert_eq!(custom.chosen(Field::Mood, Location::Ape), None);
+    let shelves = custom.chosen(shelf, vorbis).unwrap();
+    assert_eq!(shelves, written(&["RACK", "SHELF"]));
+    assert_eq!(custom.chosen(shelf, Location::Ape).unwrap(), []);
     drop(store);
 
-    // An earlier build knows version 3 and the first key of each custom tag. What it changes
-    // there wins over what it does not know.
+    // A later build can store keys for fields and formats of its own, and other uses.
     let conn = Connection::open(&db).unwrap();
-    let version: i64 = conn
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 3);
-    conn.execute(
-        "UPDATE custom_tags SET name = 'Place', vorbis = 'LABELNO'",
-        [],
-    )
-    .unwrap();
-    // A later build can store keys for fields and formats of its own.
     conn.execute_batch(
-        "INSERT INTO tag_keys VALUES ('future', 'vorbis', 0, 'KEPT'), ('title', 'new', 0, 'KEPT')",
+        "INSERT INTO tag_fields VALUES
+             ('future', 'vorbis', 0, 'KEPT', 'write'), ('title', 'new', 0, 'KEPT', 'write');
+         UPDATE tag_fields SET usage = 'future' WHERE key = 'SHELF'",
     )
     .unwrap();
     let mut store = Store::open(&db).unwrap();
     let custom = store.custom_tags().unwrap();
-    assert_eq!(custom.name(shelf), "Place");
-    assert_eq!(custom.chosen(shelf, vorbis).unwrap(), ["LABELNO", "SHELF"]);
-    assert_eq!(
-        custom.chosen(Field::CatalogNumber, vorbis).unwrap(),
-        ["CATALOGNUMBER", "CATALOG NUMBER"]
-    );
-
-    // Cleared there, the other keys are gone with the first one.
-    conn.execute("UPDATE custom_tags SET vorbis = NULL", [])
-        .unwrap();
-    let custom = store.custom_tags().unwrap();
-    assert_eq!(custom.keys(shelf, vorbis).count(), 0);
+    let read = &custom.chosen(shelf, vorbis).unwrap()[1];
+    assert_eq!((&*read.name, read.usage), ("SHELF", Use::Read));
 
     // Back to the built-in mapping, and without the custom tag.
     let custom = redefine(&mut store, |custom| {
         custom.choose(Field::CatalogNumber, vorbis, None);
+        custom.choose(Field::Mood, vorbis, None);
         custom.remove(CustomId(1));
     })
     .unwrap();
     assert_eq!(custom, Custom::default());
-    let kept: Vec<String> = conn
-        .prepare("SELECT tag FROM tag_keys ORDER BY tag")
-        .unwrap()
-        .query_map([], |row| row.get(0))
-        .unwrap()
-        .map(std::result::Result::unwrap)
-        .collect();
+    let mut kept = conn
+        .prepare("SELECT tag FROM tag_fields ORDER BY tag")
+        .unwrap();
+    let kept = kept.query_map([], |row| row.get(0)).unwrap();
+    let kept: Vec<String> = kept.map(std::result::Result::unwrap).collect();
     assert_eq!(kept, ["future", "title"]);
 }
 
-/// An earlier build only knows the first keys of custom tags, and can give the others, and the keys
-/// chosen for standard fields, to a tag that is added there.
+/// What version 3 had for the definitions, and nothing else that the upgrade needs.
+const SCHEMA_3: &str = "
+    CREATE TABLE files (id INTEGER PRIMARY KEY);
+    CREATE TABLE custom_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        id3 TEXT,
+        vorbis TEXT,
+        ape TEXT,
+        mp4 TEXT,
+        riff TEXT
+    );
+    PRAGMA user_version = 3;
+";
+
+/// Builds from before several keys could be chosen made an index without this table. They can also
+/// have changed one that has it.
+const TAG_KEYS: &str = "
+    CREATE TABLE tag_keys (
+        tag TEXT NOT NULL,
+        format TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        PRIMARY KEY (tag, format, position)
+    ) WITHOUT ROWID;
+";
+
+/// The definitions in an index of version 3 with these rows.
+fn upgraded(rows: &str) -> Custom {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(SCHEMA_3).unwrap();
+    conn.execute_batch(rows).unwrap();
+    drop(conn);
+    let custom = Store::open(&db).unwrap().custom_tags().unwrap();
+    assert_eq!(Store::open(&db).unwrap().custom_tags().unwrap(), custom);
+    custom
+}
+
+#[test]
+fn the_definitions_of_an_index_of_the_third_version_stay() {
+    let shelf = "INSERT INTO custom_tags (name, id3, vorbis, riff)
+         VALUES ('Shelf', 'TXXX:Shelf', 'RACK', 'ISHF');";
+    let mut expected = Custom::default();
+    let mut tag = CustomTag::named(CustomId(1), "Shelf");
+    tag.keys = ["TXXX:Shelf", "RACK", "", "", "ISHF"].map(|key| {
+        let keys = [key].into_iter().filter(|key| !key.is_empty());
+        keys.map(Into::into).collect()
+    });
+    expected.insert(tag);
+    assert_eq!(upgraded(shelf), expected);
+
+    // The next key of the tag in MP4 belongs to a first one that an earlier build has removed.
+    let further = "INSERT INTO tag_keys VALUES
+        ('custom-1', 'vorbis', 1, 'SHELF'), ('custom-1', 'mp4', 1, '----:a:B'),
+        ('catalog-number', 'vorbis', 0, 'LABELNO'), ('catalog-number', 'vorbis', 1, 'NUMBER');";
+    let vorbis = Location::Vorbis;
+    expected.choose(
+        Field::Custom(CustomId(1)),
+        vorbis,
+        Some(written(&["RACK", "SHELF"])),
+    );
+    expected.choose(
+        Field::CatalogNumber,
+        vorbis,
+        Some(written(&["LABELNO", "NUMBER"])),
+    );
+    assert_eq!(upgraded(&[shelf, TAG_KEYS, further].concat()), expected);
+}
+
+/// A build that only knew the first keys of custom tags could give the others, and the keys chosen
+/// for standard fields, to a tag that was added there.
 #[test]
 fn a_tag_added_by_an_earlier_build_gets_its_keys() {
     let vorbis = Location::Vorbis;
-    let texts = |keys: &[&str]| keys.iter().map(|&key| key.to_owned()).collect::<Vec<_>>();
-    let added = |name: &str, change: &dyn Fn(&mut Custom, Field)| {
-        let dir = tempdir().unwrap();
-        let db = dir.path().join("library.db");
-        let mut store = Store::open(&db).unwrap();
-        let shelf = Field::Custom(define(&mut store, "Shelf").id);
-        redefine(&mut store, |custom| change(custom, shelf)).unwrap();
-        let sql = "INSERT INTO custom_tags (name, vorbis) VALUES (?1, upper(?1))";
-        let conn = Connection::open(&db).unwrap();
-        conn.execute(sql, [name]).unwrap();
-        (dir, store, shelf, Field::Custom(CustomId(2)))
-    };
+    let [shelf, other] = [1, 2].map(|id| Field::Custom(CustomId(id)));
     let keys = |custom: &Custom, field| {
-        let keys = custom.keys(field, vorbis).map(str::to_owned);
+        let keys = custom.keys(field, vorbis).map(|(key, _)| key.to_owned());
         keys.collect::<Vec<_>>()
     };
-
-    let (_dir, mut store, shelf, rack) = added("Rack", &|custom, shelf| {
-        custom.choose(shelf, vorbis, Some(texts(&["SHELF", "RACK"])));
-    });
-    let custom = store.custom_tags().unwrap();
+    let rack = "
+        INSERT INTO custom_tags (name, vorbis) VALUES ('Shelf', 'SHELF'), ('Rack', 'RACK');
+        INSERT INTO tag_keys VALUES ('custom-1', 'vorbis', 1, 'RACK');";
+    let custom = upgraded(&[TAG_KEYS, rack].concat());
     assert_eq!(keys(&custom, shelf), ["SHELF"]);
-    assert_eq!(keys(&custom, rack), ["RACK"]);
-    let mood = |custom: &mut Custom| {
-        custom.choose(Field::Mood, vorbis, Some(texts(&["FEELING"])));
-    };
-    let changed = redefine(&mut store, mood).unwrap();
-    assert_eq!([shelf, rack].map(|tag| keys(&changed, tag).len()), [1, 1]);
+    assert_eq!(keys(&custom, other), ["RACK"]);
 
     // The title has its own key again, which a custom tag had meanwhile.
-    let (_dir, mut store, shelf, local) = added("LocalName", &|custom, shelf| {
-        custom.choose(Field::Title, vorbis, Some(texts(&["LOCALNAME"])));
-        custom.choose(shelf, vorbis, Some(texts(&["TITLE"])));
-    });
-    let custom = store.custom_tags().unwrap();
-    assert_eq!(keys(&custom, local), ["LOCALNAME"]);
+    let local = "
+        INSERT INTO custom_tags (name, vorbis) VALUES ('Shelf', 'TITLE'), ('Local', 'LOCALNAME');
+        INSERT INTO tag_keys VALUES ('title', 'vorbis', 0, 'LOCALNAME');";
+    let custom = upgraded(&[TAG_KEYS, local].concat());
+    assert_eq!(keys(&custom, other), ["LOCALNAME"]);
     assert_eq!(keys(&custom, Field::Title), ["TITLE"]);
     assert_eq!(keys(&custom, shelf).len(), 0);
-    // What was settled stays so when the key is free again.
-    let changed = redefine(&mut store, |custom| {
-        custom.choose(Field::Title, vorbis, Some(texts(&["NAME"])));
-    })
-    .unwrap();
-    assert_eq!(keys(&changed, shelf).len(), 0);
 }
 
 #[test]
@@ -211,15 +252,15 @@ fn a_custom_tag_gives_up_a_key_that_a_standard_field_took_over() {
     Connection::open(&db)
         .unwrap()
         .execute(
-            "UPDATE custom_tags SET vorbis = 'RELEASEDATE', ape = 'RELEASEDATE',
-                id3 = 'TXXX:ReleaseDate', mp4 = '----:com.apple.iTunes:ReleaseDate'",
+            "UPDATE tag_fields SET key = CASE format WHEN 'id3' THEN 'TXXX:ReleaseDate'
+                WHEN 'mp4' THEN '----:com.apple.iTunes:ReleaseDate' ELSE 'RELEASEDATE' END",
             [],
         )
         .unwrap();
     let custom = store.custom_tags().unwrap();
     let keys = |location| {
         let keys = custom.keys(Field::Custom(tag.id), location);
-        keys.collect::<Vec<_>>()
+        keys.map(|(key, _)| key).collect::<Vec<_>>()
     };
     assert!(keys(Location::Vorbis).is_empty() && keys(Location::Ape).is_empty());
     // The field is not read from these, which differ in case.

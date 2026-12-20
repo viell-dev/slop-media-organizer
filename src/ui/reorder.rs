@@ -9,13 +9,25 @@ use gtk::{gdk, glib, prelude::*};
 #[derive(Clone)]
 pub(super) struct Reorder {
     list: glib::WeakRef<gtk::ListBox>,
-    /// Told the index a row had and the one it gets.
-    moved: Rc<dyn Fn(usize, usize)>,
+    /// Told the index a row has and the one it is moved to. Returns the one it gets.
+    moved: Rc<dyn Fn(usize, usize) -> usize>,
 }
 
 impl Reorder {
     /// Let the rows of `list` be dragged, and have `moved` follow each move, however it was made.
     pub(super) fn new(list: &gtk::ListBox, moved: impl Fn(usize, usize) + 'static) -> Self {
+        Self::within(list, move |from, to| {
+            moved(from, to);
+            to
+        })
+    }
+
+    /// Do the same where a row cannot be moved to every index. `moved` gets the index a row has and
+    /// the one it was moved to, and returns the one it gets.
+    pub(super) fn within(
+        list: &gtk::ListBox,
+        moved: impl Fn(usize, usize) -> usize + 'static,
+    ) -> Self {
         let this = Self {
             list: list.downgrade(),
             moved: Rc::new(moved),
@@ -75,11 +87,13 @@ impl Reorder {
         if let (Ok(source), Ok(target)) = (usize::try_from(from), usize::try_from(to))
             && source != target
         {
-            (self.moved)(source, target);
-            // GTK cannot select a row again that was selected when it left the list.
-            list.unselect_row(&row);
-            list.remove(&row);
-            list.insert(&row, to);
+            let target = (self.moved)(source, target);
+            if source != target {
+                // GTK cannot select a row again that was selected when it left the list.
+                list.unselect_row(&row);
+                list.remove(&row);
+                list.insert(&row, i32::try_from(target).unwrap_or(to));
+            }
         }
         list.select_row(Some(&row));
         row.grab_focus();

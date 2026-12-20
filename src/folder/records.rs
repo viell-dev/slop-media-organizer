@@ -715,7 +715,8 @@ impl Source for Records {
     ) -> Option<Cow<'a, str>> {
         let column @ (field, _) = self.columns.get(cell.field).tag()?;
         let entry = &self.entries[cell.record.0 as usize];
-        let (kept, tag) = (entry.kept.as_ref()?, entry.metadata()?.tag);
+        let (kept, metadata) = (entry.kept.as_ref()?, entry.metadata()?);
+        let (tag, items) = (metadata.tag, &metadata.items);
         let custom = self.columns.custom();
         let edit = |field| edits(self.columns.field(Column::Tag(field))?);
         let number = tags::number_before(tag, field);
@@ -724,9 +725,9 @@ impl Source for Records {
                 Some(text) => cell_values(tag, field, text, custom),
                 None => entry.values(field).to_vec(),
             };
-            tags::remark_on_edit(column, after, tag, custom)
+            tags::remark_on_edit(column, after, tag, items, custom)
         } else {
-            kept.remark(column, entry.in_file(field), tag, custom)
+            kept.remark(column, tag, items, custom)
         };
         Some(remark?.into())
     }

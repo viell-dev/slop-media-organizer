@@ -22,12 +22,12 @@ use super::{
 use crate::{
     folder::path_key,
     tags::{
-        Custom, CustomId, CustomTag, Field, Invalid, Items, Kept, KeptChanges, Location, Packer,
-        TagKind,
+        Custom, CustomId, CustomTag, Field, Invalid, Items, Kept, KeptChanges, Location, NativeKey,
+        Packer, TagKind, Use,
     },
 };
 
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -121,12 +121,9 @@ const SCHEMA_3: &str = "
     ALTER TABLE files ADD COLUMN reason TEXT;
 ";
 
-/// The native keys chosen for a tag beyond the one key per format that `custom_tags` has. A custom
-/// tag's first key stays there, at position 0.
-///
-/// The table has no schema version of its own, so that an earlier build can still open the index.
-/// That build ignores it and knows only the first key of each custom tag.
-const TAG_KEYS: &str = "
+/// Builds with version 3 may have added these tables already. `tag_keys` had the native keys of a
+/// tag beyond the first one in each format of a custom tag.
+const ADDED_TO_3: &str = "
     CREATE TABLE IF NOT EXISTS tag_keys (
         tag TEXT NOT NULL,
         format TEXT NOT NULL,
@@ -134,6 +131,45 @@ const TAG_KEYS: &str = "
         key TEXT NOT NULL,
         PRIMARY KEY (tag, format, position)
     ) WITHOUT ROWID;
+";
+
+/// Version 4 has the native keys chosen for any tag in one table, each with its use. A standard
+/// tag that was left without any in a format has a single row without a key there.
+///
+/// Where a custom tag of an older index has no first key in a format, a build that only knew first
+/// keys has taken the tag out of it.
+const SCHEMA_4: &str = "
+    CREATE TABLE tag_fields (
+        tag TEXT NOT NULL,
+        format TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        key TEXT,
+        usage TEXT,
+        PRIMARY KEY (tag, format, position)
+    ) WITHOUT ROWID;
+    INSERT INTO tag_fields (tag, format, position, key, usage)
+        SELECT 'custom-' || id, 'id3', 0, id3, 'write' FROM custom_tags WHERE id3 IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'vorbis', 0, vorbis, 'write'
+            FROM custom_tags WHERE vorbis IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'ape', 0, ape, 'write' FROM custom_tags WHERE ape IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'mp4', 0, mp4, 'write' FROM custom_tags WHERE mp4 IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'riff', 0, riff, 'write' FROM custom_tags WHERE riff IS NOT NULL;
+    INSERT INTO tag_fields (tag, format, position, key, usage)
+        SELECT tag, format, position, key, 'write' FROM tag_keys AS further
+        WHERE tag NOT LIKE 'custom-%' OR EXISTS (
+            SELECT 1 FROM tag_fields AS first
+            WHERE first.tag = further.tag AND first.format = further.format AND first.position = 0
+        );
+    DROP TABLE tag_keys;
+    ALTER TABLE custom_tags DROP COLUMN id3;
+    ALTER TABLE custom_tags DROP COLUMN vorbis;
+    ALTER TABLE custom_tags DROP COLUMN ape;
+    ALTER TABLE custom_tags DROP COLUMN mp4;
+    ALTER TABLE custom_tags DROP COLUMN riff;
 ";
 
 /// A library database or path error.
@@ -271,17 +307,16 @@ impl Store {
             if version < 2 {
                 tx.execute_batch(SCHEMA_2)?;
             }
-            if version < VERSION {
+            if version < 3 {
                 tx.execute_batch(SCHEMA_3)?;
+            }
+            if version < VERSION {
+                tx.execute_batch(ADDED_TO_3)?;
+                tx.execute_batch(kept::TABLE)?;
+                tx.execute_batch(SCHEMA_4)?;
                 tx.pragma_update(None, "user_version", VERSION)?;
             }
             tx.commit()?;
-        }
-        if !conn.table_exists(None, "tag_keys")? {
-            conn.execute_batch(TAG_KEYS)?;
-        }
-        if !conn.table_exists(None, "kept")? {
-            conn.execute_batch(kept::TABLE)?;
         }
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
@@ -458,19 +493,14 @@ impl Store {
             kept::forget(&tx, Field::Custom(tag.id))?;
         }
         let next = next_custom_id(&tx)?;
-        // Those that stay too, as they may have keys there that went to another tag.
         for tag in to.iter() {
             if from.get(tag.id).is_none() && tag.id < next {
                 return Err(Error::TagsChanged);
             }
-            let [id3, vorbis, ape, mp4, riff] = tag.keys.each_ref().map(|keys| keys.first());
             tx.execute(
-                "INSERT INTO custom_tags (id, name, id3, vorbis, ape, mp4, riff)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                 ON CONFLICT (id) DO UPDATE
-                 SET name = excluded.name, id3 = excluded.id3, vorbis = excluded.vorbis,
-                     ape = excluded.ape, mp4 = excluded.mp4, riff = excluded.riff",
-                params![tag.id.0, tag.name, id3, vorbis, ape, mp4, riff],
+                "INSERT INTO custom_tags (id, name) VALUES (?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET name = excluded.name",
+                params![tag.id.0, tag.name],
             )?;
         }
         store_keys(&tx, &to)?;
@@ -692,21 +722,17 @@ fn next_custom_id(conn: &Connection) -> rusqlite::Result<CustomId> {
 }
 
 fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
-    let mut stmt = conn.prepare("SELECT id, name, id3, vorbis, ape, mp4, riff FROM custom_tags")?;
+    let mut stmt = conn.prepare("SELECT id, name FROM custom_tags")?;
     let tags = stmt.query_map([], |row| {
-        let mut keys = [const { Vec::new() }; 5];
-        for (index, keys) in keys.iter_mut().enumerate() {
-            keys.extend(row.get::<_, Option<String>>(2 + index)?);
-        }
         Ok(CustomTag {
             id: CustomId(row.get(0)?),
             name: row.get(1)?,
-            keys,
+            keys: [const { Vec::new() }; 5],
         })
     })?;
     let mut custom: Custom = tags.collect::<rusqlite::Result<_>>()?;
-    let mut stmt =
-        conn.prepare("SELECT tag, format, key FROM tag_keys ORDER BY tag, format, position")?;
+    let mut stmt = conn
+        .prepare("SELECT tag, format, key, usage FROM tag_fields ORDER BY tag, format, position")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let (tag, format): (String, String) = (row.get(0)?, row.get(1)?);
@@ -715,21 +741,22 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
         else {
             continue;
         };
-        let keys = custom.chosen(field, location).unwrap_or_default();
-        if keys.is_empty() && matches!(field, Field::Custom(_)) {
-            // An earlier build, which knows the first key only, took the tag out of this format.
-            continue;
+        let mut keys = custom.chosen(field, location).unwrap_or_default().to_vec();
+        if let Some(name) = row.get(2)? {
+            // A use that only a later build knows is not a reason to write.
+            let usage = row.get_ref(3)?.as_str().ok().and_then(Use::from_code);
+            let usage = usage.unwrap_or(Use::Read);
+            keys.push(NativeKey { name, usage });
         }
-        let keys = keys.iter().cloned().chain([row.get(2)?]).collect();
         custom.choose(field, location, Some(keys));
     }
     Ok(custom.settled())
 }
 
-/// Store the keys that `custom_tags` has no place for.
+/// Store the keys chosen for every tag.
 fn store_keys(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
     let mut stored: Vec<_> = conn
-        .prepare("SELECT DISTINCT tag, format FROM tag_keys")?
+        .prepare("SELECT DISTINCT tag, format FROM tag_fields")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     // What a later build stored for a field of its own stays.
@@ -738,22 +765,25 @@ fn store_keys(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
     });
     for (tag, format) in stored {
         conn.execute(
-            "DELETE FROM tag_keys WHERE tag = ?1 AND format = ?2",
+            "DELETE FROM tag_fields WHERE tag = ?1 AND format = ?2",
             [tag, format],
         )?;
     }
-    let standard = custom
-        .chosen_keys()
-        .map(|(field, location, keys)| (field, location, 0, keys));
     let tags = custom.iter().flat_map(|tag| {
         let keys = move |location: Location| &tag.keys[location as usize][..];
-        Location::ALL.map(|location| (Field::Custom(tag.id), location, 1, keys(location)))
+        Location::ALL.map(|location| (Field::Custom(tag.id), location, keys(location)))
     });
-    let mut insert =
-        conn.prepare("INSERT INTO tag_keys (tag, format, position, key) VALUES (?1, ?2, ?3, ?4)")?;
-    for (field, location, first, keys) in standard.chain(tags) {
-        for (position, key) in (0_i64..).zip(keys).skip(first) {
-            insert.execute(params![field.key(), location.code(), position, key])?;
+    let mut insert = conn.prepare(
+        "INSERT INTO tag_fields (tag, format, position, key, usage) VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for (field, location, keys) in custom.chosen_keys().chain(tags) {
+        let (tag, format) = (field.key(), location.code());
+        for (position, key) in (0_i64..).zip(keys) {
+            let usage = key.usage.code();
+            insert.execute(params![tag, format, position, key.name, usage])?;
+        }
+        if keys.is_empty() && !matches!(field, Field::Custom(_)) {
+            insert.execute(params![tag, format, 0, None::<&str>, None::<&str>])?;
         }
     }
     Ok(())

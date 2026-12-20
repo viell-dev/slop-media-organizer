@@ -349,9 +349,8 @@ impl Entry {
     /// has. `None` if the file has it or could not be read.
     #[must_use]
     pub fn remark(&self, column: (Field, Option<DatePart>), custom: &Custom) -> Option<String> {
-        let tag = self.content.info()?.tag;
-        let in_file = self.in_file(column.0, custom);
-        self.kept.remark(column, &in_file, tag, custom)
+        let info = self.content.info()?;
+        self.kept.remark(column, info.tag, &info.items, custom)
     }
 }
 

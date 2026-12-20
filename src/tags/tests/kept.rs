@@ -3,8 +3,9 @@
 use super::{
     super::{
         DatePart,
-        Field::{self, OriginalDate},
-        Kept, KeptChanges, KeptValue, Split, TagKind, remark_on_edit, split,
+        Field::{self, Mood, OriginalDate},
+        Items, Kept, KeptChanges, KeptValue, Location, NativeKey, Split, TagKind, Use, combined,
+        field_values, remark_on_edit, split,
     },
     *,
 };
@@ -31,14 +32,43 @@ fn file(tag: TagKind, values: Given<'_>) -> Metadata {
     let mut data = read(&fixtures.join("tone.flac")).unwrap();
     data.tag = tag;
     data.fields = fields(values);
+    let text = |field: Field| data.fields.get(&field).map(|values| values.concat());
+    let shared = tag
+        .location()
+        .and_then(|at| combined(TrackNumber, at))
+        .is_some();
+    let items = values.iter().filter_map(|(field, value)| {
+        let value = match (field, text(TrackNumber), text(TrackTotal)) {
+            (TrackNumber, _, Some(total)) if shared => format!("{value}/{total}"),
+            (TrackTotal, None, _) if shared => format!("/{value}"),
+            (TrackTotal, ..) if shared => return None,
+            _ => (*value).to_owned(),
+        };
+        let key = tag.keys(*field, &data.custom).next();
+        key.map(|(key, _)| (key.to_owned(), value))
+    });
+    data.items = items.collect();
     data
 }
 
+/// The items of such a tag with a text under the first key of a field, or none if it is empty.
+fn items(tag: TagKind, field: Field, text: &str) -> Items {
+    let custom = Custom::default();
+    let keys = tag.keys(field, &custom).take(1);
+    let item = keys.map(|(key, _)| (key, text));
+    item.filter(|(_, text)| !text.is_empty()).collect()
+}
+
+/// The text as the values of a field, which has none if it is empty.
+fn value_of(text: &str) -> Vec<String> {
+    let text = Some(text).filter(|text| !text.is_empty());
+    text.map(str::to_owned).into_iter().collect()
+}
+
 fn value(value: &str, in_file: &str) -> KeptValue {
-    let values = |text: &str| fields(&[(Title, text)]).remove(&Title).unwrap();
     KeptValue {
-        values: values(value),
-        in_file: values(in_file),
+        values: value_of(value),
+        in_file: value_of(in_file),
     }
 }
 
@@ -261,15 +291,16 @@ fn it_says_why_only_the_library_has_a_value() {
             "M4A stores only numbers from 1 to 65535",
         ),
     ] {
-        let new = remark_on_edit((field, None), |_| vec![value.to_owned()], tag, &custom);
+        let none = Items::default();
+        let after = |_| vec![value.to_owned()];
+        let new = remark_on_edit((field, None), after, tag, &none, &custom);
         assert_eq!(new, only(reason), "an edit");
         let kept = kept(field, value, "");
-        let old = kept.remark((field, None), &[""; 0], tag, &custom);
+        let old = kept.remark((field, None), tag, &none, &custom);
         assert_eq!(old, only(reason), "what it kept");
     }
     let remark = |kept: &Kept, field, in_file: &str, tag| {
-        let in_file = value(in_file, "").values;
-        kept.remark((field, None), &in_file, tag, &custom)
+        kept.remark((field, None), tag, &items(tag, field, in_file), &custom)
     };
     let total = remark(&kept(TrackTotal, "12", ""), TrackTotal, "", TagKind::Ape);
     let needs_number = "APE has a total only together with its number";
@@ -277,9 +308,11 @@ fn it_says_why_only_the_library_has_a_value() {
     for (number, expected) in [("", only(needs_number)), ("3", None)] {
         let after = fields(&[(TrackNumber, number), (TrackTotal, "12")]);
         let after = |field| after[&field].clone();
-        let total = remark_on_edit((TrackTotal, None), after, TagKind::Ape, &custom);
+        let none = Items::default();
+        let on_edit = |tag| remark_on_edit((TrackTotal, None), after, tag, &none, &custom);
+        let total = on_edit(TagKind::Ape);
         assert_eq!(total, expected, "with the number {number:?}");
-        let total = remark_on_edit((TrackTotal, None), after, TagKind::Vorbis, &custom);
+        let total = on_edit(TagKind::Vorbis);
         assert_eq!(total, None, "Vorbis comments can have it alone");
     }
     let date = kept(Date, "2004-06", "2004");
@@ -334,19 +367,168 @@ fn it_marks_the_parts_of_a_date_that_the_file_lacks() {
             "Date",
         ),
     ] {
+        let none = Items::default();
         let value = value(date, in_file);
         let new = columns.map(|part| {
-            let remark = remark_on_edit((Date, part), |_| value.values.clone(), tag, &custom);
+            let after = |_| value.values.clone();
+            let remark = remark_on_edit((Date, part), after, tag, &none, &custom);
             remark.is_some()
         });
         assert_eq!(new, marked, "an edit to {date}");
-        let in_file = value.in_file.clone();
         let kept: Kept = [(Date, value)].into_iter().collect();
         let old = columns.map(|part| {
-            let remark = kept.remark((Date, part), &in_file, tag, &custom);
+            let remark = kept.remark((Date, part), tag, &items(tag, Date, in_file), &custom);
             remark.is_some()
         });
         assert_eq!(old, marked, "{date} from earlier");
-        assert_eq!(kept.names(|_| in_file.clone(), &custom), names);
+        assert_eq!(kept.names(|_| value_of(in_file), &custom), names);
     }
+}
+
+/// Every way to give each of `N` fields one of the uses, or to leave it out.
+fn all_uses<const N: usize>() -> Vec<[Option<Use>; N]> {
+    let choices: Vec<_> = Use::ALL.into_iter().map(Some).chain([None]).collect();
+    let count = choices.len().pow(u32::try_from(N).unwrap());
+    let nth = |index: usize| {
+        std::array::from_fn(|place| {
+            let digit = index / choices.len().pow(u32::try_from(place).unwrap());
+            choices[digit % choices.len()]
+        })
+    };
+    (0..count).map(nth).collect()
+}
+
+/// The fields that are not left out, as keys to choose.
+fn keys(names: &[&str], uses: &[Option<Use>]) -> Vec<NativeKey> {
+    let keys = names.iter().zip(uses).filter_map(|(name, usage)| {
+        let name = (*name).to_owned();
+        usage.map(|usage| NativeKey { name, usage })
+    });
+    keys.collect()
+}
+
+/// Save edits of a file with Vorbis comments and these items, as far as the file can hold them.
+/// Returns what it has then and what the library keeps for it.
+fn save(data: &mut Metadata, items: Items, edits: &Fields) -> Result<(Items, Kept)> {
+    let mut tag = Native::Vorbis(lofty::ogg::tag::VorbisComments::new());
+    for (key, values) in items.iter() {
+        let Native::Vorbis(comments) = &mut tag else {
+            unreachable!()
+        };
+        comments.push(key.into(), values.concat());
+    }
+    data.fields = super::super::fields(data.tag, &items, &data.custom);
+    data.items = items;
+    let Split { file, library } = split(data, edits, &Kept::default())?;
+    tag.apply(&file, &data.custom)?;
+    let mut kept = Kept::default();
+    kept.apply(library);
+    Ok((tag.items(), kept))
+}
+
+/// The tag shows every edit afterwards, from the file or from the library, and every field is only
+/// changed as its use says.
+#[test]
+fn an_edit_shows_whatever_the_uses_of_the_fields_are() -> Result<()> {
+    let names = ["MOOD", "FEELING", "ATMOSPHERE"];
+    let texts = ["", "Calm", "Wild"];
+    let mut data = file(TagKind::Vorbis, &[]);
+    let mut in_library = Vec::new();
+    for uses in all_uses::<3>() {
+        let mut custom = Custom::default();
+        custom.choose(Mood, Location::Vorbis, Some(keys(&names, &uses)));
+        let order: Vec<_> = custom.keys(Mood, Location::Vorbis).collect();
+        data.custom = custom.clone();
+        for (index, edit) in (0..27).flat_map(|index| ["New", ""].map(|edit| (index, edit))) {
+            let seed = [index % 3, index / 3 % 3, index / 9].map(|text| texts[text]);
+            let case = format!("{uses:?} {seed:?} {edit:?}");
+            let items = names.iter().zip(seed).filter(|(_, text)| !text.is_empty());
+            let items: Items = items.collect();
+            let shown = order.iter().map(|(key, _)| items.get(key).concat());
+            let shown = shown.into_iter().find(|text| !text.is_empty());
+            let shown = shown.unwrap_or_default();
+            let after = |_| value_of(edit);
+            let remark = remark_on_edit((Mood, None), after, data.tag, &items, &custom);
+            let (after, kept) = save(&mut data, items, &fields(&[(Mood, edit)]))?;
+
+            let in_file = field_values(data.tag, &after, Mood, &custom);
+            let effective = kept.values(Mood, &in_file).map(<[String]>::concat);
+            in_library.push(effective.is_some());
+            assert_eq!(remark.is_some(), effective.is_some(), "{case} {remark:?}");
+            assert_eq!(effective.unwrap_or(in_file.concat()), edit, "{case}");
+            let later = kept.remark((Mood, None), data.tag, &after, &custom);
+            assert_eq!(later, remark, "{case}");
+            for ((name, usage), before) in names.iter().zip(uses).zip(seed) {
+                let expected = match usage {
+                    Some(Use::Write) => edit,
+                    Some(Use::Update) if edit.is_empty() => "",
+                    Some(Use::Update) if !before.is_empty() && *before == shown => edit,
+                    _ => before,
+                };
+                assert_eq!(after.get(name).concat(), expected, "{case} in {name}");
+            }
+            // What is settled stays so when something else is saved.
+            data.fields = super::super::fields(data.tag, &after, &custom);
+            data.items = after;
+            let again = split(&data, &Fields::new(), &kept)?;
+            assert_eq!(again, Split::default(), "{case}");
+        }
+    }
+    let kept = in_library.iter().filter(|kept| **kept).count();
+    assert!(kept > 400 && in_library.len() - kept > 2000, "{kept}");
+    Ok(())
+}
+
+/// The same for a number and its total, which the fields of the number can have too. An edit of
+/// one leaves the other as it was.
+#[test]
+fn a_number_and_its_total_show_edits_whatever_the_uses_of_their_fields_are() -> Result<()> {
+    let names = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "MYTOTAL"];
+    let edits: [Given<'_>; 6] = [
+        &[(TrackNumber, "4")],
+        &[(TrackNumber, "")],
+        &[(TrackTotal, "15")],
+        &[(TrackTotal, "")],
+        &[(TrackNumber, "4"), (TrackTotal, "15")],
+        &[(TrackNumber, ""), (TrackTotal, "")],
+    ];
+    let mut data = file(TagKind::Vorbis, &[]);
+    for uses in all_uses::<4>() {
+        let mut custom = Custom::default();
+        for (field, at) in [(TrackNumber, 0..2), (TrackTotal, 2..4)] {
+            let keys = keys(&names[at.clone()], &uses[at]);
+            custom.choose(field, Location::Vorbis, Some(keys));
+        }
+        data.custom = custom.clone();
+        for (index, edit) in (0..32).flat_map(|index| edits.map(|edit| (index, edit))) {
+            let seed = [
+                ["", "3", "3/12", "/12"][index % 4],
+                ["", "9/14"][index / 4 % 2],
+                ["", "12"][index / 8 % 2],
+                ["", "99"][index / 16],
+            ];
+            let case = format!("{uses:?} {seed:?} {edit:?}");
+            let items = names.iter().zip(seed).filter(|(_, text)| !text.is_empty());
+            let items: Items = items.collect();
+            let mut expected = [TrackNumber, TrackTotal]
+                .map(|field| field_values(data.tag, &items, field, &custom).concat());
+            for (field, text) in edit {
+                (*text).clone_into(&mut expected[usize::from(*field == TrackTotal)]);
+            }
+            let saved = save(&mut data, items, &fields(edit));
+            let (after, kept) = saved.map_err(|error| format!("{case}: {error}"))?;
+            let shown = [TrackNumber, TrackTotal].map(|field| {
+                let in_file = field_values(data.tag, &after, field, &custom);
+                let kept = kept.values(field, &in_file).map(<[String]>::concat);
+                kept.unwrap_or(in_file.concat())
+            });
+            assert_eq!(shown, expected, "{case} {after:?} {kept:?}");
+            for ((name, usage), before) in names.iter().zip(uses).zip(seed) {
+                if usage.is_none_or(|usage| usage == Use::Read) {
+                    assert_eq!(after.get(name).concat(), before, "{case} in {name}");
+                }
+            }
+        }
+    }
+    Ok(())
 }

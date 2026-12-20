@@ -4,10 +4,10 @@
 //! sample file has in each, and the other fields of that file.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::BTreeMap,
     path::PathBuf,
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use gtk::{
@@ -19,7 +19,7 @@ use gtk::{
 use slop_media_organizer::{
     folder::SEPARATOR,
     library::Error,
-    tags::{self, Custom, CustomTag, Field, Location, Part},
+    tags::{self, Custom, CustomTag, Field, Location, NativeKey, Part, Use},
 };
 
 use super::{
@@ -42,11 +42,12 @@ const fn example(location: Location) -> &'static str {
     }
 }
 
-/// What the row of a key shows about the sample.
+/// What the row of a key shows about the sample, and the use of the key.
+#[derive(Clone)]
 struct Row {
     value: gtk::Label,
     shown: gtk::Label,
-    kept: gtk::Label,
+    usage: gtk::DropDown,
 }
 
 /// The definition being changed, and the widgets that show it.
@@ -62,6 +63,8 @@ struct Form {
     samples: RefCell<BTreeMap<Location, Option<Rc<Sample>>>>,
     rows: RefCell<Vec<Row>>,
     widgets: Widgets,
+    /// For the handlers of the rows.
+    this: OnceCell<Weak<Self>>,
 }
 
 struct Widgets {
@@ -83,6 +86,8 @@ struct Widgets {
     others: gtk::ListBox,
     /// The keys in both lists are as wide as each other.
     keys: gtk::SizeGroup,
+    /// As are the uses of the fields.
+    uses: gtk::SizeGroup,
     cancel: gtk::Button,
     save: gtk::Button,
 }
@@ -118,6 +123,7 @@ pub(in crate::ui) fn open(
         samples: RefCell::default(),
         rows: RefCell::default(),
         widgets: Widgets::new(),
+        this: OnceCell::new(),
     });
     let dialog = gtk::Window::builder()
         .title(title)
@@ -200,6 +206,7 @@ impl Widgets {
                 .selection_mode(gtk::SelectionMode::None)
                 .build(),
             keys: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            uses: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             cancel: button("_Cancel"),
             save: button("_Save"),
         }
@@ -251,16 +258,15 @@ impl Form {
         content.append(&title);
         let list = &widgets.list;
         list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        if self.is_custom() {
-            let empty = gtk::Label::builder()
-                .label("No field. Only the library keeps the values of this tag for such files.")
-                .wrap(true)
-                .margin_top(6)
-                .margin_start(6)
-                .margin_end(6)
-                .build();
-            list.set_placeholder(Some(&empty));
-        } else {
+        let empty = gtk::Label::builder()
+            .label("No field. Only the library keeps the values of this tag for such files.")
+            .wrap(true)
+            .margin_top(6)
+            .margin_start(6)
+            .margin_end(6)
+            .build();
+        list.set_placeholder(Some(&empty));
+        if !self.is_custom() {
             content.append(&widgets.built_in);
         }
         content.append(&scrolled(list));
@@ -331,12 +337,14 @@ impl Form {
 
     /// Have the widgets change the definition.
     fn connect(self: &Rc<Self>) {
+        self.this
+            .set(Rc::downgrade(self))
+            .expect("it is connected once");
         let widgets = &self.widgets;
         let weak = Rc::downgrade(self);
-        let reorder = Reorder::new(&widgets.list, move |from, to| {
-            if let Some(form) = weak.upgrade() {
-                form.move_key(from, to);
-            }
+        let reorder = Reorder::within(&widgets.list, move |from, to| {
+            let form = weak.upgrade();
+            form.map_or(from, |form| form.move_key(from, to))
         });
         widgets.list.add_controller(reorder.keys());
         reorder.add_buttons(
@@ -461,20 +469,19 @@ impl Form {
     }
 
     /// The keys of the tag in the format, chosen or built in.
-    fn keys(&self) -> Vec<String> {
+    fn keys(&self) -> Vec<NativeKey> {
         let custom = self.custom.borrow();
-        let keys = custom.keys(self.field, self.location.get());
-        keys.map(str::to_owned).collect()
+        custom.to_vec(self.field, self.location.get())
     }
 
     /// Store the tag under other keys in the format and list them with the row at `select`
     /// selected.
-    fn set_keys(&self, keys: Option<Vec<String>>, select: Option<usize>) {
+    fn set_keys(&self, keys: Option<Vec<NativeKey>>, select: Option<usize>) {
         self.choose(keys);
         self.fill(select);
     }
 
-    fn choose(&self, keys: Option<Vec<String>>) {
+    fn choose(&self, keys: Option<Vec<NativeKey>>) {
         let location = self.location.get();
         let mut written = self.written.get();
         written[location as usize] = true;
@@ -483,9 +490,19 @@ impl Form {
         self.clear_message();
     }
 
-    /// Follow a row of the list that moves.
-    fn move_key(&self, from: usize, to: usize) {
+    /// Follow a row of the list that is moved, and return where it goes. The keys that are only
+    /// read stay behind the others.
+    fn move_key(&self, from: usize, to: usize) -> usize {
         let mut keys = self.keys();
+        let written = keys.iter().filter(|key| key.usage != Use::Read).count();
+        let to = if from < written {
+            to.min(written - 1)
+        } else {
+            to.max(written)
+        };
+        if from == to {
+            return to;
+        }
         let key = keys.remove(from);
         keys.insert(to, key);
         self.choose(Some(keys));
@@ -495,6 +512,25 @@ impl Form {
             rows.insert(to, row);
         }
         self.update();
+        to
+    }
+
+    /// Give a key the use that its row shows.
+    fn use_key(&self, name: &str, usage: Use) {
+        let mut keys = self.keys();
+        let key = keys.iter_mut().find(|key| key.name == name);
+        let key = key.expect("every row has a key");
+        if key.usage == usage {
+            return;
+        }
+        key.usage = usage;
+        self.choose(Some(keys));
+        // The key can have another place now.
+        let place = self.keys().iter().position(|key| key.name == name);
+        self.fill(place);
+        if let Some(row) = place.and_then(|place| self.rows.borrow().get(place).cloned()) {
+            row.usage.grab_focus();
+        }
     }
 
     fn remove_selected(&self) {
@@ -528,15 +564,15 @@ impl Form {
         added
     }
 
-    /// Add a key after the others, or say why that cannot be.
+    /// Add a key after those that an edit writes, or say why that cannot be.
     fn add(&self, key: &str) -> bool {
         let mut custom = self.custom.borrow().clone();
         match custom.add_key(self.field, self.location.get(), key) {
             Ok(()) => {
-                let keys = custom.chosen(self.field, self.location.get());
-                let keys = keys.map_or_default(<[String]>::to_vec);
-                let last = keys.len() - 1;
-                self.set_keys(Some(keys), Some(last));
+                let before = self.keys();
+                let keys = custom.to_vec(self.field, self.location.get());
+                let added = keys.iter().position(|key| !before.contains(key));
+                self.set_keys(Some(keys), added);
                 true
             }
             Err(reason) => {
@@ -551,15 +587,17 @@ impl Form {
         let list = &self.widgets.list;
         list.remove_all();
         let rows = self.keys().into_iter().map(|key| {
-            let (content, value) = self.row(&key);
-            let mark = |text| {
-                let mark = gtk::Label::new(Some(text));
-                content.append(&mark);
-                mark
-            };
-            let (shown, kept) = (mark("Shown"), mark("Not written"));
+            let (content, value) = self.row(&key.name);
+            let shown = gtk::Label::new(Some("Shown"));
+            content.append(&shown);
+            let usage = self.usage(key);
+            content.append(&usage);
             list.append(&content);
-            Row { value, shown, kept }
+            Row {
+                value,
+                shown,
+                usage,
+            }
         });
         let rows = rows.collect();
         self.rows.replace(rows);
@@ -567,6 +605,31 @@ impl Form {
         let select = select.and_then(|index| list.row_at_index(index));
         list.select_row(select.as_ref());
         self.update();
+    }
+
+    /// The choice of what the app does with a key.
+    fn usage(&self, NativeKey { name, usage }: NativeKey) -> gtk::DropDown {
+        let choice = gtk::DropDown::from_strings(&Use::ALL.map(Use::title));
+        choice.set_valign(gtk::Align::Center);
+        self.widgets.uses.add_widget(&choice);
+        let label = format!("Use of {}", printable(&name));
+        choice.update_property(&[gtk::accessible::Property::Label(&label)]);
+        choice.set_selected(
+            Use::ALL
+                .iter()
+                .position(|other| *other == usage)
+                .map_or(gtk::INVALID_LIST_POSITION, |index| {
+                    u32::try_from(index).expect("there are few uses")
+                }),
+        );
+        let form = self.this.get().cloned().unwrap_or_default();
+        choice.connect_selected_notify(move |choice| {
+            let usage = Use::ALL.get(choice.selected() as usize).copied();
+            if let Some((form, usage)) = form.upgrade().zip(usage) {
+                form.use_key(&name, usage);
+            }
+        });
+        choice
     }
 
     /// A row with a key and room for what a file has there.
@@ -621,6 +684,9 @@ impl Form {
         drop(custom);
         self.list_others(&others.unwrap_or_default());
         let free = tags::combined(self.field, location).is_none();
+        for row in &*self.rows.borrow() {
+            row.usage.set_sensitive(free);
+        }
         for widget in [
             widgets.buttons.upcast_ref::<gtk::Widget>(),
             widgets.built_in.upcast_ref(),
@@ -765,7 +831,8 @@ impl Form {
         self.choose_format(location);
         let wrong = {
             let custom = self.custom.borrow();
-            let wrong = |key: &String| custom.check_key(self.field, location, key).is_err();
+            let wrong =
+                |key: &NativeKey| custom.check_key(self.field, location, &key.name).is_err();
             self.keys().iter().position(wrong)
         };
         self.show_message(reason, wrong.is_none().then_some(&self.widgets.key));
@@ -824,8 +891,6 @@ impl Row {
         self.value.set_attributes(Some(&italic));
         self.shown
             .set_visible(found.is_some_and(|found| found.shown));
-        let written = found.is_none_or(|found| found.written);
-        self.kept.set_visible(!written);
     }
 }
 
@@ -839,28 +904,41 @@ fn rule(field: Field, location: Location, custom: &Custom, disagrees: bool) -> S
     if let Some(reason) = tags::combined(field, location) {
         return reason.to_owned();
     }
-    // The fields that the user chose are written together, and so are those of a total.
-    let together = custom.chosen(field, location).is_some()
-        || matches!(field, Field::TrackTotal | Field::DiscTotal);
-    let mut rule = match (custom.keys(field, location).count(), together) {
-        (0, _) => "Files of this format do not store the tag.",
-        (1, _) => "The tag is read from this field, and an edit writes it.",
-        (_, false) => {
-            "The tag shows the first field with a value. An edit writes the first field and those \
-             that have the same value. Clearing the tag clears all of them."
+    let uses: Vec<_> = custom
+        .keys(field, location)
+        .map(|(_, usage)| usage)
+        .collect();
+    match uses[..] {
+        [] => {
+            return "Files of this format do not store the tag. Only the library keeps its values."
+                .to_owned();
         }
-        (_, true) => {
-            "The tag shows the first field with a value. An edit writes all of these fields, and \
-             clearing the tag clears all of them."
+        [Use::Write] => {
+            return "The tag is read from this field, and an edit writes it.".to_owned();
         }
+        _ => {}
     }
-    .to_owned();
+    let mut rule = vec!["The tag shows the first field with a value."];
+    let about_use = |usage| match usage {
+        Use::Write => "Every edit is stored in the fields to read and write.",
+        Use::Update => {
+            "A field to read and update changes only where it had the same value, and is cleared \
+             with the tag."
+        }
+        Use::Read => "A field to read only never changes.",
+    };
+    let about = Use::ALL.into_iter().filter(|usage| uses.contains(usage));
+    rule.extend(about.map(about_use));
+    if !uses.contains(&Use::Write) {
+        rule.push("An edit that fits none of them stays in the library.");
+    }
     if disagrees {
-        rule.push_str(
-            " They have different values in the sample file. An edit replaces all of them.",
+        rule.push(
+            "The fields to read and write have different values in the sample file. An edit \
+             replaces all of them.",
         );
     }
-    rule
+    rule.join(" ")
 }
 
 #[cfg(test)]
@@ -870,14 +948,21 @@ mod tests {
     #[test]
     fn the_rule_says_which_fields_an_edit_writes() {
         let rule = |field, custom: &Custom| rule(field, Location::Vorbis, custom, false);
-        let custom = Custom::default();
-        let some = "An edit writes the first field and those that have the same value.";
-        let all = "An edit writes all of these fields";
-        assert!(rule(Field::Label, &custom).contains(some));
-        assert!(rule(Field::TrackTotal, &custom).contains(all));
-        let mut custom = custom;
-        let keys = ["LABEL", "PUBLISHER"].map(str::to_owned).to_vec();
-        custom.choose(Field::Label, Location::Vorbis, Some(keys));
-        assert!(rule(Field::Label, &custom).contains(all));
+        let mut custom = Custom::default();
+        let [all, same, never] = [
+            "Every edit is stored in the fields to read and write.",
+            "changes only where it had the same value",
+            "never changes",
+        ];
+        let label = rule(Field::Label, &custom);
+        assert!(label.contains(all) && label.contains(same) && !label.contains(never));
+        let total = rule(Field::TrackTotal, &custom);
+        assert!(total.contains(all) && !total.contains(same));
+        let mut read = NativeKey::from("PUBLISHER");
+        read.usage = Use::Read;
+        custom.choose(Field::Label, Location::Vorbis, Some(vec![read]));
+        let label = rule(Field::Label, &custom);
+        assert!(label.contains(never) && !label.contains(all));
+        assert!(label.ends_with("stays in the library."));
     }
 }

@@ -10,9 +10,7 @@ use crate::{
 };
 
 /// The values of a field that its file cannot hold, and those that the file had in place of them.
-///
-/// Like the table of further keys, this one has no schema version, so that an earlier build can
-/// still open the index. That build shows what is in the files.
+/// Some builds with version 3 of the schema have added the table.
 pub(super) const TABLE: &str = "
     CREATE TABLE IF NOT EXISTS kept (
         file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,

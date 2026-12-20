@@ -141,16 +141,18 @@ fn together(kind: TagKind, field: Field) -> impl Iterator<Item = Field> {
     [Some(one), other].into_iter().flatten()
 }
 
-/// Fit the values of fields into another kind of tag.
+/// Fit the values of fields into another kind of tag, which has these items.
 fn fit(
     kind: TagKind,
+    items: &Items,
     values: &Fields,
     fields: &BTreeSet<Field>,
     track: bool,
     custom: &Custom,
 ) -> Fields {
     let mut fitted = Fields::new();
-    for &field in fields.iter().filter(|field| kind.supports(**field, custom)) {
+    let fields = fields.iter().copied();
+    for field in fields.filter(|field| kind.has_place(items, *field, custom)) {
         let whole = values.get(&field).cloned().unwrap_or_default();
         let fits = match id3v1::key(field).filter(|_| kind == TagKind::Id3v1) {
             Some(key) => id3v1::fit(key, &whole, track),
@@ -277,7 +279,7 @@ impl Other {
         } else {
             had_track
         };
-        let mut fitted = fit(kind, values, fields, track, custom);
+        let mut fitted = fit(kind, stored, values, fields, track, custom);
         if kind == TagKind::Id3v1 && track && !had_track && !fields.contains(&Comment) {
             // The track takes the end of a long comment.
             let comment = owned(&stored.get(id3v1::COMMENT));

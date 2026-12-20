@@ -168,6 +168,71 @@ fn normalize_id3(text: &str) -> Result<String, &'static str> {
     Ok(frame)
 }
 
+/// What the app does with a native key of a tag.
+///
+/// The keys that an edit can write are always tried before the others, so that the new value is
+/// the one that shows.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Use {
+    /// Every edit of the tag is stored under it.
+    Write,
+    /// An edit changes it where it has the value that the tag shows, which would otherwise
+    /// contradict the new one, and removes it with the tag.
+    Update,
+    /// It gives the tag its value where the other keys have none, and is never changed.
+    Read,
+}
+
+impl Use {
+    /// Every use, in the order the dialog of a tag offers them.
+    pub const ALL: [Self; 3] = [Self::Write, Self::Update, Self::Read];
+
+    /// What the use is called.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Write => "Read and write",
+            Self::Update => "Read and update",
+            Self::Read => "Read only",
+        }
+    }
+
+    /// A stable name for the library index.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Write => "write",
+            Self::Update => "update",
+            Self::Read => "read",
+        }
+    }
+
+    /// The use with this [`code`](Self::code).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|usage| usage.code() == code)
+    }
+}
+
+/// A native key chosen for a tag.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeKey {
+    /// The key as the format names it.
+    pub name: String,
+    /// What the app does with it.
+    pub usage: Use,
+}
+
+/// A key that every edit writes.
+impl<T: Into<String>> From<T> for NativeKey {
+    fn from(name: T) -> Self {
+        Self {
+            name: name.into(),
+            usage: Use::Write,
+        }
+    }
+}
+
 /// A tag defined by the user.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CustomTag {
@@ -177,7 +242,7 @@ pub struct CustomTag {
     pub name: String,
     /// The native keys in each format, by [`Location`] order, in the order they are tried. A
     /// format without any does not store the tag.
-    pub keys: [Vec<String>; 5],
+    pub keys: [Vec<NativeKey>; 5],
 }
 
 impl CustomTag {
@@ -190,7 +255,7 @@ impl CustomTag {
             if key.is_empty() {
                 Vec::new()
             } else {
-                vec![key]
+                vec![key.into()]
             }
         });
         Self {
@@ -205,16 +270,16 @@ impl CustomTag {
 struct Definitions {
     /// In the order of their identities, which is the order they were created in.
     tags: Vec<CustomTag>,
-    /// The keys chosen for standard fields. The others have their built-in ones.
-    chosen: BTreeMap<(Field, Location), Vec<String>>,
+    /// The keys chosen for standard fields, which can be none. The others have their built-in ones.
+    chosen: BTreeMap<(Field, Location), Vec<NativeKey>>,
 }
 
 /// The user's definitions: custom tags, in the order they were created, and the native keys
 /// chosen for standard fields.
 ///
-/// A tag with chosen keys in a format reads the first one with a value, and an edit writes all of
-/// them. Every custom tag is stored that way. A standard field without chosen keys follows the
-/// built-in mapping.
+/// A tag reads the first of its keys in a format that has a value, and an edit does with each what
+/// its [`Use`] says. A standard field without chosen keys follows the built-in mapping. A tag
+/// without any key in a format has no place in such files, and only the library keeps its values.
 ///
 /// Cloning shares the definitions, so every file's metadata can carry the set it was read with.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -250,14 +315,10 @@ impl Custom {
         self.0.tags.iter().find(|tag| tag.id == id)
     }
 
-    /// Whether no file has a place for a field, as it is a custom tag without any key.
+    /// Whether the user left a field without any key in a format that could have one.
     #[must_use]
-    pub fn is_unstored(&self, field: Field) -> bool {
-        let Field::Custom(id) = field else {
-            return false;
-        };
-        self.get(id)
-            .is_some_and(|tag| tag.keys.iter().all(Vec::is_empty))
+    pub fn is_unstored(&self, field: Field, location: Location) -> bool {
+        self.chosen(field, location).is_some_and(<[_]>::is_empty)
     }
 
     /// The custom tag at a position in creation order.
@@ -282,7 +343,7 @@ impl Custom {
     }
 
     /// The keys chosen for standard fields.
-    pub fn chosen_keys(&self) -> impl Iterator<Item = (Field, Location, &[String])> {
+    pub fn chosen_keys(&self) -> impl Iterator<Item = (Field, Location, &[NativeKey])> {
         let chosen = self.0.chosen.iter();
         chosen.map(|(&(field, location), keys)| (field, location, keys.as_slice()))
     }
@@ -290,7 +351,7 @@ impl Custom {
     /// The keys chosen for a field in a format, or `None` where it has the built-in ones. A
     /// custom tag has no others, and none at all in a format that does not store it.
     #[must_use]
-    pub fn chosen(&self, field: Field, location: Location) -> Option<&[String]> {
+    pub fn chosen(&self, field: Field, location: Location) -> Option<&[NativeKey]> {
         match field {
             Field::Custom(id) => Some(
                 self.get(id)
@@ -301,7 +362,7 @@ impl Custom {
     }
 
     /// The keys of a field in a format, chosen or built in, in the order they are tried.
-    pub fn keys(&self, field: Field, location: Location) -> impl Iterator<Item = &str> {
+    pub fn keys(&self, field: Field, location: Location) -> impl Iterator<Item = (&str, Use)> {
         native::keys(field, Some(location), self)
     }
 
@@ -320,9 +381,13 @@ impl Custom {
     }
 
     /// Store a field under these keys in a format, or with `None` under the built-in ones. A
-    /// custom tag has no built-in ones, so the format no longer stores it then.
-    pub fn choose(&mut self, field: Field, location: Location, keys: Option<Vec<String>>) {
+    /// custom tag has no built-in ones, so the format no longer stores it then. Those that are only
+    /// read go behind the others.
+    pub fn choose(&mut self, field: Field, location: Location, mut keys: Option<Vec<NativeKey>>) {
         let definitions = Arc::make_mut(&mut self.0);
+        if let Some(keys) = &mut keys {
+            keys.sort_by_key(|key| key.usage == Use::Read);
+        }
         if let Field::Custom(id) = field {
             if let Some(tag) = definitions.tags.iter_mut().find(|tag| tag.id == id) {
                 tag.keys[location as usize] = keys.unwrap_or_default();
@@ -344,7 +409,7 @@ impl Custom {
             return;
         }
         for location in Location::ALL {
-            let keys = other.chosen(field, location).map(<[String]>::to_vec);
+            let keys = other.chosen(field, location).map(<[NativeKey]>::to_vec);
             self.choose(field, location, keys);
         }
     }
@@ -377,11 +442,12 @@ impl Custom {
         let custom = self.iter().flat_map(|tag| {
             Location::ALL.into_iter().flat_map(move |location| {
                 let keys = tag.keys[location as usize].iter();
-                keys.map(move |key| (Field::Custom(tag.id), location, key.as_str()))
+                keys.map(move |key| (Field::Custom(tag.id), location, &*key.name))
             })
         });
         let standard = self.chosen_keys().flat_map(|(field, location, keys)| {
-            keys.iter().map(move |key| (field, location, key.as_str()))
+            let keys = keys.iter();
+            keys.map(move |key| (field, location, &*key.name))
         });
         custom.chain(standard)
     }
@@ -402,8 +468,8 @@ impl Custom {
             let same = |taken: &str| taken.eq_ignore_ascii_case(key);
             other != field
                 && match self.chosen(other, location) {
-                    Some(keys) => keys.iter().any(|taken| same(taken)),
-                    None => native::built_in(other, location).any(same),
+                    Some(keys) => keys.iter().any(|taken| same(&taken.name)),
+                    None => native::built_in(other, location).any(|(taken, _)| same(taken)),
                 }
         })
     }
@@ -450,6 +516,7 @@ impl Custom {
         // The field's own frame or atom need not be one that another tag could use.
         // Those with a description or a name are case-sensitive, and others can use them.
         let own = native::built_in(field, location)
+            .map(|(own, _)| own)
             .find(|own| !own.contains(':') && own.eq_ignore_ascii_case(text));
         let key = match own {
             Some(own) => own.to_owned(),
@@ -465,24 +532,33 @@ impl Custom {
         }
     }
 
-    /// Check a key typed for a field and add it after those the field has in a format. Built-in
-    /// keys are chosen ones from then on.
+    /// Check a key typed for a field and add it after those that edits of the field write in a
+    /// format. Built-in keys are chosen ones from then on.
     ///
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
     pub fn add_key(&mut self, field: Field, location: Location, text: &str) -> Result<(), String> {
         let key = self.check_key(field, location, text)?;
-        let keys = self.keys(field, location).map(str::to_owned);
-        let mut keys: Vec<_> = keys.collect();
+        let mut keys = self.to_vec(field, location);
         if keys
             .iter()
-            .any(|listed| native::same_key(location, listed, &key))
+            .any(|listed| native::same_key(location, &listed.name, &key))
         {
             return Err(format!("{key} is in the list already."));
         }
-        keys.push(key);
+        keys.push(key.into());
         self.choose(field, location, Some(keys));
         Ok(())
+    }
+
+    /// The keys of a field in a format as ones to choose.
+    #[must_use]
+    pub fn to_vec(&self, field: Field, location: Location) -> Vec<NativeKey> {
+        let keys = self.keys(field, location).map(|(name, usage)| NativeKey {
+            name: name.to_owned(),
+            usage,
+        });
+        keys.collect()
     }
 
     /// Check what differs from `before` and return the definitions as they are stored. What was
@@ -527,49 +603,46 @@ impl Custom {
         &self,
         field: Field,
         location: Location,
-        old: &[String],
-    ) -> Result<Option<Vec<String>>, String> {
+        old: &[NativeKey],
+    ) -> Result<Option<Vec<NativeKey>>, String> {
         let Some(keys) = self.chosen(field, location) else {
             // The other built-in keys give way to a tag that was given one. The first does not.
             if native::combined(field, location).is_none()
-                && let Some(own) = native::built_in(field, location).next()
+                && let Some((own, _)) = native::built_in(field, location).next()
             {
                 self.check_key(field, location, own)?;
             }
             return Ok(None);
         };
-        if keys.is_empty() && !matches!(field, Field::Custom(_)) {
-            return Err("Add at least one field, or use the built-in ones.".into());
+        if let Some(reason) = native::combined(field, location) {
+            return Err(reason.into());
         }
-        let mut checked: Vec<String> = Vec::new();
-        for key in keys {
-            let key = if old.contains(key) {
-                key.clone()
+        let mut checked: Vec<NativeKey> = Vec::new();
+        for NativeKey { name, usage } in keys {
+            let name = if old.iter().any(|old| old.name == *name) {
+                name.clone()
             } else {
-                self.check_key(field, location, key)?
+                self.check_key(field, location, name)?
             };
             if checked
                 .iter()
-                .any(|earlier| native::same_key(location, earlier, &key))
+                .any(|earlier| native::same_key(location, &earlier.name, &name))
             {
-                return Err(format!("{key} is listed twice."));
+                return Err(format!("{name} is listed twice."));
             }
-            checked.push(key);
+            let usage = *usage;
+            checked.push(NativeKey { name, usage });
         }
         Ok(Some(checked))
     }
 
-    /// The tags stored differently in `later`, which has them too. What was read or edited
-    /// under such a tag's keys here does not belong to its keys there.
+    /// The tags with other keys or uses of them in `later`, which has them too. What was read or
+    /// edited under such a tag's keys here does not belong to its keys there.
     pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = Field> + 'a {
         let custom = self.iter().map(|tag| tag.id);
         let custom = custom.filter(|id| later.get(*id).is_some());
         let fields = Field::ALL.into_iter().chain(custom.map(Field::Custom));
-        let moved = |field, location| {
-            // A choice of the built-in keys still changes which of them an edit writes.
-            self.chosen(field, location) != later.chosen(field, location)
-                || !self.keys(field, location).eq(later.keys(field, location))
-        };
+        let moved = |field, location| !self.keys(field, location).eq(later.keys(field, location));
         fields.filter(move |&field| {
             // In Vorbis comments a number's field can have the total too.
             let pair = native::pair(field).map(|(number, total)| [number, total]);
@@ -616,25 +689,30 @@ impl Custom {
         };
         let customs = claims.iter().copied();
         for (field, location) in customs.filter(|(field, _)| matches!(field, Field::Custom(_))) {
-            let key = self.chosen(field, location).and_then(<[String]>::first);
-            if let Some(key) = key.filter(|key| !is_taken(&taken, field, location, key)) {
-                taken.push((field, location, key.clone()));
+            let key = self.chosen(field, location).and_then(<[NativeKey]>::first);
+            if let Some(key) = key.filter(|key| !is_taken(&taken, field, location, &key.name)) {
+                taken.push((field, location, key.name.clone()));
             }
         }
         for (field, location) in claims {
             let keys = self.chosen(field, location).unwrap_or_default();
-            let mut kept: Vec<String> = Vec::new();
+            if keys.is_empty() {
+                continue;
+            }
+            let mut kept: Vec<NativeKey> = Vec::new();
             for key in keys {
-                let free = !is_taken(&taken, field, location, key)
-                    && !self.is_standard(location, key, field)
+                let name = &key.name;
+                let free = !is_taken(&taken, field, location, name)
+                    && !self.is_standard(location, name, field)
                     && !kept
                         .iter()
-                        .any(|kept| native::same_key(location, kept, key));
+                        .any(|kept| native::same_key(location, &kept.name, name));
                 if free {
                     kept.push(key.clone());
                 }
             }
-            taken.extend(kept.iter().map(|key| (field, location, key.clone())));
+            let names = kept.iter().map(|key| key.name.clone());
+            taken.extend(names.map(|name| (field, location, name)));
             self.choose(field, location, (!kept.is_empty()).then_some(kept));
         }
         self
@@ -648,7 +726,7 @@ impl Custom {
                 && !self.0.chosen.contains_key(&(other, location))
                 && native::built_in(other, location)
                     .next()
-                    .is_some_and(|own| native::same_key(location, own, key))
+                    .is_some_and(|(own, _)| native::same_key(location, own, key))
         })
     }
 }
