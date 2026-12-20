@@ -97,8 +97,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     content.append(&note(
         "Update if present edits the same fields in the other tag. Always write also adds that \
          tag to the files you edit, with everything it has a place for. Remove takes the tag out \
-         of the files you edit. You are asked before a save shortens a value to fit, or replaces \
-         or removes one that the tag editor did not show.",
+         of the files you edit. Values that only such a tag has are listed under Issues in the tag \
+         editor before you save.",
     ));
 
     let version = version.1;

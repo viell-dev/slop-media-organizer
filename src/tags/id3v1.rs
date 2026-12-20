@@ -27,9 +27,6 @@ const NO_GENRE: u8 = 255;
 const TRACK: Range<usize> = 125..127;
 /// The room for a comment beside a track number.
 const BESIDE_TRACK: usize = 28;
-/// Where a shortened text was at least cut off. Programs differ in how much of the comment they
-/// use.
-const SHORTEST_CUT: usize = 28;
 
 pub(super) const TITLE: &str = "Title";
 const ARTIST: &str = "Artist";
@@ -68,59 +65,38 @@ fn place(key: &str) -> Option<Range<usize>> {
     })
 }
 
-/// Fit the values of a field into its place, if it can hold any of them. Also returned is whether
-/// they say more than that. A comment has less room beside a track number.
-pub(super) fn fit(key: &str, values: &[String], track: bool) -> (Vec<String>, bool) {
+/// Fit the values of a field into its place, if it can hold any of them. A comment has less room
+/// beside a track number.
+pub(super) fn fit(key: &str, values: &[String], track: bool) -> Vec<String> {
     let Some(first) = values.first() else {
-        return (Vec::new(), false);
+        return Vec::new();
     };
-    let kept = |text: Option<String>, more: bool| {
-        let text = text.filter(|text| !text.is_empty());
-        let loses = more || text.is_none();
-        (text.into_iter().collect(), loses)
-    };
-    match key {
-        // The day is not lost: only the year is asked for.
-        YEAR => kept(year(first).map(str::to_owned), false),
+    let fitted = match key {
+        YEAR => year(first).map(str::to_owned),
         NUMBER => {
             let number = first.parse().ok().filter(|number: &u8| *number != 0);
-            kept(number.map(|number| number.to_string()), false)
+            number.map(|number| number.to_string())
         }
-        GENRE => {
-            let name = genre(first).map(|number| GENRES[usize::from(number)].to_owned());
-            kept(name, values.len() > 1)
-        }
+        GENRE => genre(first).map(|number| GENRES[usize::from(number)].to_owned()),
         _ => {
             let room = if key == COMMENT && track {
                 BESIDE_TRACK
             } else {
                 30
             };
-            let whole = values.join(super::SEPARATOR);
-            let plain = plain(&whole);
-            let cut = plain.as_ref().map(|text| {
+            plain(&values.join(super::SEPARATOR)).map(|text| {
                 let text: String = text.chars().take(room).collect();
                 text.trim_end().to_owned()
-            });
-            let more = cut.as_deref() != Some(whole.trim_end());
-            kept(cut, more)
+            })
         }
-    }
+    };
+    fitted.into_iter().filter(|text| !text.is_empty()).collect()
 }
 
 /// What a track number leaves of a comment in a tag without one, if that is not all of it.
 pub(super) fn beside_track(comment: &str) -> Option<String> {
     let cut: String = comment.chars().take(BESIDE_TRACK).collect();
     (cut != comment).then(|| cut.trim_end().to_owned())
-}
-
-/// Whether a field that has `old` has what fits of a value, `fitted`. Other programs may have cut
-/// a text earlier.
-pub(super) fn same(key: &str, old: &str, fitted: &str) -> bool {
-    old == fitted
-        || matches!(key, TITLE | ARTIST | ALBUM | COMMENT)
-            && old.chars().count() >= SHORTEST_CUT
-            && fitted.starts_with(old)
 }
 
 /// The year that a date starts with.
@@ -265,53 +241,44 @@ mod tests {
 
     use super::*;
 
-    fn fitted(key: &str, value: &str, track: bool) -> (String, bool) {
-        let (text, loses) = fit(key, &[value.to_owned()], track);
-        (text.concat(), loses)
+    fn fitted(key: &str, value: &str, track: bool) -> String {
+        fit(key, &[value.to_owned()], track).concat()
     }
 
     #[test]
     fn values_are_cut_and_converted_to_fit() {
         let long = "1234567890123456789012345678 0";
-        for (key, value, expected, loses) in [
-            (TITLE, "Été", "Été", false),
-            (TITLE, long, long, false),
-            (TITLE, &format!("{long}1"), long, true),
+        for (key, value, expected) in [
+            (TITLE, "Été", "Été"),
+            (TITLE, long, long),
+            (TITLE, &format!("{long}1"), long),
             (
                 ARTIST,
                 "\u{201c}A\u{201d} \u{2014} B\u{2026}",
                 "\"A\" - B...",
-                true,
             ),
-            (ALBUM, "Łódź", "", true),
-            (COMMENT, "Two\nlines", "Two lines", true),
-            (YEAR, "2004-06-05", "2004", false),
-            (YEAR, "2004", "2004", false),
-            (YEAR, "Summer", "", true),
-            (NUMBER, "03", "3", false),
-            (NUMBER, "0", "", true),
-            (NUMBER, "256", "", true),
-            (NUMBER, "A1", "", true),
-            (GENRE, "rock", "Rock", false),
-            (GENRE, "Chamber Folk", "", true),
+            (ALBUM, "Łódź", ""),
+            (COMMENT, "Two\nlines", "Two lines"),
+            (YEAR, "2004-06-05", "2004"),
+            (YEAR, "2004", "2004"),
+            (YEAR, "Summer", ""),
+            (NUMBER, "03", "3"),
+            (NUMBER, "0", ""),
+            (NUMBER, "256", ""),
+            (NUMBER, "A1", ""),
+            (GENRE, "rock", "Rock"),
+            (GENRE, "Chamber Folk", ""),
         ] {
-            let expected = (expected.to_owned(), loses);
             assert_eq!(fitted(key, value, false), expected, "{key}: {value}");
         }
         // A track number takes two bytes, and the cut leaves no space at the end.
         let short = "1234567890123456789012345678";
-        assert_eq!(fitted(COMMENT, long, true), (short.to_owned(), true));
-        assert_eq!(fitted(TITLE, long, true), (long.to_owned(), false));
+        assert_eq!(fitted(COMMENT, long, true), short);
+        assert_eq!(fitted(TITLE, long, true), long);
         let several = ["Rock", "Pop"].map(str::to_owned);
-        assert_eq!(fit(GENRE, &several, false), (vec!["Rock".to_owned()], true));
-        assert_eq!(
-            fit(ARTIST, &several, false),
-            (vec!["Rock; Pop".to_owned()], false)
-        );
-        assert_eq!(fit(ARTIST, &[], false), (Vec::new(), false));
-
-        assert!(same(TITLE, "1234567890123456789012345678", long));
-        assert!(!same(TITLE, "1234", long) && !same(YEAR, "", "2004"));
+        assert_eq!(fit(GENRE, &several, false), ["Rock"]);
+        assert_eq!(fit(ARTIST, &several, false), ["Rock; Pop"]);
+        assert_eq!(fit(ARTIST, &[], false), [""; 0]);
     }
 
     #[test]

@@ -642,7 +642,6 @@ fn native_frames_survive_edit() -> Result<()> {
             edit(Title, "Changed"),
             crate::tags::Writing::default(),
         );
-        assert!(!change.rewrites_id3());
         change.save(&path)?;
         let after = fs::read(&path)?;
         assert!(after.ends_with(payload("mp3", &before)));
@@ -682,7 +681,6 @@ fn v23_sort_frames() -> Result<()> {
             edit(Title, "Changed"),
             crate::tags::Writing::default(),
         );
-        assert!(!change.rewrites_id3());
         assert_eq!(change.save(&path)?.fields[&Title], ["Changed"]);
         let after = fs::read(&path)?;
         assert!(contains(&after, &frames.concat()));
@@ -706,7 +704,6 @@ fn embedded_v24_preserves_frame_flags_and_following_chunk() -> Result<()> {
             edit(Title, "New title"),
             crate::tags::Writing::default(),
         );
-        assert!(!change.rewrites_id3());
         assert_eq!(change.save(&path)?.fields[&Artist], ["Foo"]);
         let after = fs::read(&path)?;
         assert!(contains(&after, &artist));

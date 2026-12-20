@@ -11,10 +11,10 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Library, Paths, View, activate, build, button, editor_dialog, enabled, field, input, names,
-    opened, paths, respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
+    Library, Paths, View, activate, build, editor_dialog, enabled, field, input, names, paths,
+    respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
-use crate::ui::{editor::conflicts, widgets};
+use crate::ui::widgets;
 
 const NUMBER: Column = Column::Tag(Field::CatalogNumber);
 
@@ -349,20 +349,7 @@ pub(super) fn edit(
     (window, view)
 }
 
-/// The texts in a list of edits to agree to.
-pub(super) fn listed(question: &gtk::Window) -> Vec<String> {
-    let list = widgets::<gtk::ListView>(question).remove(0);
-    wait_for(|| !widgets::<gtk::Label>(&list).is_empty());
-    let labels = widgets::<gtk::Label>(&list).into_iter();
-    labels.map(|label| label.text().into()).collect()
-}
-
-pub(super) fn press(window: &gtk::Window, label: &str) {
-    button(window.upcast_ref(), label).unwrap().emit_clicked();
-}
-
-/// An edit of a tag writes all its fields. Where those have different values, the editor lists
-/// them and asks first.
+/// An edit of a tag writes all its fields, also where those have different values.
 fn differing_values(library: &Library, music: &Path) {
     let mut chosen = library.custom_tags.current();
     for key in ["LABELNO", "CATALOG NUMBER"] {
@@ -375,56 +362,18 @@ fn differing_values(library: &Library, music: &Path) {
     let before = files.each_ref().map(|path| stored(path));
     assert_eq!(before, [["", "CN-041", ""], ["7", "", "CN 7"]]);
 
-    // Another tag leaves them alone, without a question.
+    // Another tag leaves them alone.
     let (window, _) = edit(library, 2, Column::Tag(Field::Album), "Same");
     wait_for(|| !window.is_visible());
     assert_eq!(files.each_ref().map(|path| stored(path)), before);
 
-    let in_folder = |text: &str| format!("{}\n{text}", music.display());
-    let (window, view) = edit(library, 2, NUMBER, "CN-8");
-    let question = opened(conflicts::DIFFERS.title);
-    assert_eq!(
-        listed(&question),
-        [
-            "b.flac: Catalog number",
-            &in_folder(
-                "CATALOGNUMBER: 7 → CN-8\nLABELNO: (empty) → CN-8\nCATALOG NUMBER: CN 7 → CN-8"
-            )
-        ]
-    );
-    press(&question, "_Cancel");
-    wait_for(|| view.status.text() == "Save cancelled");
-    assert_eq!(files.each_ref().map(|path| stored(path)), before);
-    assert_eq!(view.canvas.pending_edits(), 2);
-
-    window.activate_action("batch.save", None).unwrap();
-    press(&opened(conflicts::DIFFERS.title), "_Replace and Save");
+    let (window, _) = edit(library, 2, NUMBER, "CN-8");
     wait_for(|| !window.is_visible());
     for path in &files {
         assert_eq!(stored(path), ["CN-8"; 3]);
     }
     wait_for(|| numbers(library) == ["CN-8", "CN-8"]);
 
-    for path in &files {
-        write(path, &[("CATALOGNUMBER", "1"), ("LABELNO", "2")]);
-    }
-    let (window, _) = edit(library, 2, NUMBER, "CN-9");
-    let question = opened(conflicts::DIFFERS.title);
-    let text =
-        &in_folder("CATALOGNUMBER: 1 → CN-9\nLABELNO: 2 → CN-9\nCATALOG NUMBER: (empty) → CN-9");
-    assert_eq!(
-        listed(&question),
-        [
-            "a.flac: Catalog number",
-            text,
-            "b.flac: Catalog number",
-            text
-        ]
-    );
-    press(&question, "_Replace and Save");
-    wait_for(|| !window.is_visible());
-
-    // They agree now, so clearing them all asks nothing.
     let (window, _) = edit(library, 2, NUMBER, "");
     wait_for(|| !window.is_visible());
     for path in &files {

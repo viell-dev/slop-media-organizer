@@ -17,10 +17,10 @@ use rustix::{
 use tempfile::NamedTempFile;
 
 use super::{
-    Custom, Error, Field, Fields, Metadata, Opened, Replaced, Stored, TagKind, Writing,
-    native::{hides, pair, writes},
-    open, replaced,
-    writing::{Action, Other, others},
+    Custom, Error, Fields, Metadata, Opened, Stored, TagKind, Writing,
+    native::{pair, writes},
+    open,
+    writing::{Other, others},
 };
 
 /// One file's edits and the selected tag as seen by the editor.
@@ -33,8 +33,6 @@ pub struct Change {
     edits: Fields,
     /// The custom tags the original values were read with and the edits are written with.
     custom: Custom,
-    /// What the edits replace in the tag although the original fields do not show it.
-    differs: Vec<(Field, Replaced)>,
     /// What happens to the other tags of the file.
     others: Vec<Other>,
     file_id: (u64, u64),
@@ -111,39 +109,6 @@ fn stored(data: &Metadata, edits: &Fields) -> Vec<Vec<Stored>> {
         .collect()
 }
 
-/// The keys of fields with other values than the one shown that the edits replace.
-fn hidden(data: &Metadata, edits: &Fields) -> Vec<(Field, Replaced)> {
-    let differs = edits
-        .iter()
-        .filter(|(field, values)| hides(data.tag, &data.items, **field, values, &data.custom));
-    let keys = differs.flat_map(|(&field, _)| {
-        let keys = replaced(data.tag, &data.items, edits, field, &data.custom);
-        // A save refuses edits that the tag has no place for.
-        let keys = keys.unwrap_or_default().into_iter();
-        keys.map(move |key| (field, key))
-    });
-    keys.collect()
-}
-
-fn losses(tag: Option<TagKind>, keys: &[(Field, Replaced)]) -> impl Iterator<Item = Loss<'_>> {
-    keys.iter().map(move |(field, key)| Loss {
-        tag,
-        field: *field,
-        key,
-    })
-}
-
-/// A value that a save replaces or shortens although the editor does not show it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Loss<'a> {
-    /// The tag it is in, or `None` for the one that the editor shows.
-    pub tag: Option<TagKind>,
-    /// The edited field.
-    pub field: Field,
-    /// The key with what it has and gets.
-    pub key: &'a Replaced,
-}
-
 /// A verified copy of a file with its new tags, ready to take the file's place.
 #[derive(Debug)]
 pub struct Ready {
@@ -191,7 +156,6 @@ impl Change {
             tag: data.tag,
             original: data.fields.clone(),
             replaced: stored(data, &edits),
-            differs: hidden(data, &edits),
             others: others(data, &edits, writing),
             edits,
             custom: data.custom.clone(),
@@ -209,36 +173,6 @@ impl Change {
     #[must_use]
     pub fn edits(&self) -> &Fields {
         &self.edits
-    }
-
-    /// The values that another tag of the file cannot hold in full, and what it gets of them.
-    pub fn short(&self) -> impl Iterator<Item = Loss<'_>> {
-        let others = self.others.iter();
-        others.flat_map(|other| losses(Some(other.kind), &other.short))
-    }
-
-    /// What the save replaces although it differs from what the editor shows: in further keys of
-    /// an edited field, and in other tags of the file.
-    pub fn differs(&self) -> impl Iterator<Item = Loss<'_>> {
-        let others = self.others.iter();
-        let others = others.flat_map(|other| losses(Some(other.kind), &other.differs));
-        losses(None, &self.differs).chain(others)
-    }
-
-    /// The other tags that the save removes and that have something the shown tag lacks: that, with
-    /// what the shown tag has instead.
-    pub fn removes(&self) -> impl Iterator<Item = (TagKind, &[Replaced])> {
-        self.others.iter().filter_map(|other| match &other.action {
-            Action::Remove(lost) if !lost.is_empty() => Some((other.kind, &lost[..])),
-            _ => None,
-        })
-    }
-
-    /// Whether the save encodes a whole ID3 tag again, which can lose frames the editor
-    /// cannot read. Other ID3 saves replace only the edited frames.
-    #[must_use]
-    pub fn rewrites_id3(&self) -> bool {
-        self.tag == TagKind::Id3v22
     }
 
     /// Replace the resolved target and return its verified metadata.

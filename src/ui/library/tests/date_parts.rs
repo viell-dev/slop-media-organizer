@@ -10,13 +10,10 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Canvas, activate, build, editor_dialog, enabled, field, opened, paths, settled,
-    tag_settings::{listed, press},
-    text, wait_for,
+    Canvas, activate, build, editor_dialog, enabled, field, paths, settled, text, wait_for,
 };
 use crate::ui::{
     canvas::{column_list, manage_columns_dialog},
-    editor::conflicts,
     widgets,
 };
 
@@ -170,19 +167,6 @@ pub(super) fn round_trip(app: &gtk::Application) {
     enter(canvas, cell(1, YEAR), "");
     assert_eq!(values(1), ["XXXX-09", "09"]);
     dialog.activate_action("batch.save", None).unwrap();
-    let question = opened(conflicts::KEPT.title);
-    assert_eq!(
-        listed(&question),
-        [
-            "b.flac: Date",
-            &format!(
-                "{}\nLibrary: XXXX-09\nFile: 1999 → (empty)\n\
-                 No tag can store a date without its year or month",
-                files[1].parent().unwrap().display()
-            ),
-        ]
-    );
-    press(&question, "_Keep and Save");
     wait_for(|| !dialog.is_visible());
     assert_eq!(files.each_ref().map(|path| date(path)), ["2004-09-30", ""]);
     wait_for(|| months() == ["09", "09"]);

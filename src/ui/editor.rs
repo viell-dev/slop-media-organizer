@@ -1,7 +1,6 @@
 //! The tag editor reads a fixed list of files in the background. The library opens it as a
 //! modal window on the selected files.
 
-pub(super) mod conflicts;
 mod saving;
 
 use std::{
@@ -143,7 +142,7 @@ impl Editor {
             writing: settings.writing,
             state: RefCell::default(),
         });
-        // Reading, saving and bulk edits raise issues, and editing a file can settle its own.
+        // Reading, saving and edits raise issues, and editing a file can settle its own.
         let weak = Rc::downgrade(&editor);
         editor.canvas.connect_grid_changed(move || {
             if let Some(editor) = weak.upgrade() {
@@ -160,9 +159,12 @@ impl Editor {
     }
 
     fn update_issues(&self) {
-        let issues = self
-            .canvas
-            .read_grid(|grid| grid.source::<Records>().map_or(0, Records::issue_count));
+        let issues = self.canvas.read_grid(|grid| {
+            grid.source::<Records>().map_or(0, |records| {
+                records.review(grid.changes(), self.writing);
+                records.issue_count()
+            })
+        });
         self.issues.set_count(issues);
     }
 
@@ -436,7 +438,7 @@ pub(super) mod tests {
 
         let (window, editor, view) = test_editor();
         reopen(&editor, &view, dir.path(), 1);
-        id3_cancellation(&window, &view, dir.path());
+        id3_upgrade(&window, &view, dir.path());
 
         let (window, editor, view) = test_editor();
         conversions(&window, &editor, &view);
@@ -698,10 +700,10 @@ pub(super) mod tests {
         assert!(view.canvas.is_focus());
     }
 
-    fn id3_cancellation(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
+    /// The issues say that a tag is converted before a save does that.
+    fn id3_upgrade(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         use slop_media_organizer::tags;
         let path = root.join("Album/tone.wav");
-        let before = fs::read(&path).unwrap();
         let cell = CellId {
             record: RecordId(6),
             field: field(Column::Tag(Field::Comment)),
@@ -709,13 +711,17 @@ pub(super) mod tests {
         view.canvas
             .with_grid(|grid| assert!(grid.edit(cell, "x; y")));
         let action = |name| view.canvas.activate_action(name, None).unwrap();
+        wait_for(|| view.issues.count() == 2);
+        let issues = view
+            .canvas
+            .read_grid(|grid| grid.source::<Records>().unwrap().issues());
+        let titles = issues.iter().map(|(issue, _)| issue.title());
+        assert!(
+            titles
+                .into_iter()
+                .any(|title| title == "Save converts the tag: tone.wav")
+        );
         action("batch.save");
-        respond("Cancel");
-        wait_for(|| view.status.text() == "Save cancelled");
-        assert_eq!(fs::read(&path).unwrap(), before);
-        assert_eq!(view.canvas.pending_edits(), 1);
-        action("batch.save");
-        respond("Save");
         wait_for(|| !window.is_visible());
         let after = tags::read(&path, &Custom::default()).unwrap();
         assert_eq!(after.tag, tags::TagKind::Id3v24);

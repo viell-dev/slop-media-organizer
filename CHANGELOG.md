@@ -5,6 +5,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Save** in the tag editor writes the tags and closes, without any question before. What
+  you could not see in the grid is listed while you edit instead: the button in the bottom
+  right corner lights up if a save would remove values that only another tag of a file has,
+  or convert an ID3v2.2 tag. Values that only the library will have get the mark in their
+  corner when you enter them, as before.
+  ([#153](https://github.com/viell-dev/slop-media-organizer/issues/153))
+
 ## [0.1.0-alpha.11] - 2026-12-19
 
 This build has fixes and a cleanup of the library database and of playback, and two things

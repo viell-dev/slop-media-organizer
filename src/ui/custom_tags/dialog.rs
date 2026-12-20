@@ -857,8 +857,7 @@ fn rule(field: Field, location: Location, custom: &Custom, disagrees: bool) -> S
     .to_owned();
     if disagrees {
         rule.push_str(
-            " They have different values in the sample file. Saving an edit of such a file asks \
-             first.",
+            " They have different values in the sample file. An edit replaces all of them.",
         );
     }
     rule

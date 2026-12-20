@@ -1050,42 +1050,21 @@ fn only_chosen_keys_with_different_values_conflict() {
         Field::Label,
         &custom
     ));
-    let edit = Fields::from([
-        (Field::Label, texts(&["New"])),
-        (Field::Title, texts(&["A"])),
-    ]);
-    let replaced = tags::replaced(TagKind::Vorbis, &items, &edit, Field::Label, &custom);
-    let expected = all.into_iter().zip([&["Own"][..], &["Other"], &[]]);
-    let expected = expected.map(|(key, old)| tags::Replaced {
-        key: key.to_owned(),
-        old: texts(old),
-        new: texts(&["New"]),
-    });
-    assert_eq!(replaced.unwrap(), expected.collect::<Vec<_>>());
 }
 
 /// A new value leaves a further built-in key with another one alone, but clearing the field also
-/// removes that one, which the editor does not show.
+/// removes that one.
 #[test]
-fn clearing_a_field_asks_about_another_value_under_a_built_in_key() -> Result<()> {
-    let asked = |publisher, values: &[&str]| -> Result<Vec<(String, String)>> {
+fn clearing_a_field_removes_another_value_under_a_built_in_key() -> Result<()> {
+    for (values, label, publisher) in [(&["New"][..], "New", "Other"), (&[], "", "")] {
         let (_dir, path) = fixture("flac")?;
-        seed_comments(&path, &[("LABEL", "Own"), ("PUBLISHER", publisher)])?;
-        let data = read(&path)?;
+        seed_comments(&path, &[("LABEL", "Own"), ("PUBLISHER", "Other")])?;
         let edits = Fields::from([(Field::Label, texts(values))]);
-        let change = Change::new(&data, edits, crate::tags::Writing::default());
-        let differs = change.differs().map(|loss| {
-            assert_eq!((loss.tag, loss.field), (None, Field::Label));
-            assert_eq!(loss.key.new, texts(values));
-            (loss.key.key.clone(), loss.key.old.concat())
-        });
-        Ok(differs.collect())
-    };
-    assert_eq!(asked("Other", &["New"])?, []);
-    let both = [("LABEL", "Own"), ("PUBLISHER", "Other")];
-    let both = both.map(|(key, old)| (key.to_owned(), old.to_owned()));
-    assert_eq!(asked("Other", &[])?, both);
-    assert_eq!(asked("Own", &[])?, []);
+        let change = Change::new(&read(&path)?, edits, crate::tags::Writing::default());
+        let items = change.save(&path)?.items;
+        let stored = ["LABEL", "PUBLISHER"].map(|key| items.get(key).concat());
+        assert_eq!(stored, [label, publisher]);
+    }
     Ok(())
 }
 
@@ -1156,8 +1135,8 @@ fn a_chosen_vorbis_number_can_hold_its_total() -> Result<()> {
     Ok(())
 }
 
-/// An edit of a number or its total writes the other one too where a field has both. What it
-/// would replace without showing it has to be asked about.
+/// An edit of a number or its total writes the other one too where a field has both. It replaces
+/// what is not shown only where the fields conflict.
 #[test]
 fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<()> {
     use Field::{TrackNumber, TrackTotal};
@@ -1189,8 +1168,8 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
         };
         if field == TrackNumber { number } else { total }.to_owned()
     };
-    let mut asked = 0;
-    let mut saved = 0;
+    let mut conflicts = 0;
+    let mut others = 0;
     let built_in = Custom::default();
     let own = ["TRACKNUMBER", "TRACK", "TRACKTOTAL", "TOTALTRACKS"];
     let mappings = [
@@ -1223,20 +1202,11 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
             let edit = Fields::from([(field, texts(value))]);
             tag.apply(&edit, custom)?;
             let after = tag.items();
-            // The question lists everything that becomes of the fields.
-            let replaced = tags::replaced(TagKind::Vorbis, &items, &edit, field, custom)?;
-            for key in keys {
-                let listed = replaced.iter().find(|replaced| replaced.key == key);
-                let new =
-                    listed.map_or_else(|| owned(&items.get(key)), |listed| listed.new.clone());
-                assert_eq!(after.get(key), new, "{case} {key}");
-                assert!(listed.is_none_or(|listed| listed.old == items.get(key)));
-            }
             if tags::conflict(TagKind::Vorbis, &items, field, custom) {
-                asked += 1;
+                conflicts += 1;
                 continue;
             }
-            saved += 1;
+            others += 1;
             for (part, shown) in [TrackNumber, TrackTotal].into_iter().zip(&before) {
                 let new = tags::field_values(TagKind::Vorbis, &after, part, custom);
                 let shown = owned(shown);
@@ -1257,13 +1227,13 @@ fn an_edit_of_a_vorbis_number_or_total_replaces_only_what_is_shown() -> Result<(
             }
         }
     }
-    assert!(asked > 100 && saved > 100, "{asked} {saved}");
+    assert!(conflicts > 100 && others > 100, "{conflicts} {others}");
     Ok(())
 }
 
 /// The built-in fields have two for a total, which are always written together.
 #[test]
-fn two_totals_that_differ_are_not_replaced_unasked() -> Result<()> {
+fn two_totals_that_differ_are_replaced_together() -> Result<()> {
     use Field::{CatalogNumber, TrackNumber, TrackTotal};
 
     let (_dir, path) = fixture("flac")?;
@@ -1282,19 +1252,18 @@ fn two_totals_that_differ_are_not_replaced_unasked() -> Result<()> {
     write(CatalogNumber, "14", &other)?;
     let data = tags::read(&path, &custom)?;
     assert_eq!(data.fields[&TrackTotal], ["12"]);
-    let change = |field, values: &[&str]| {
-        let edits = Fields::from([(field, texts(values))]);
-        Change::new(&data, edits, Writing::default())
-    };
-    for values in [&[][..], &["13"]] {
-        let change = change(TrackTotal, values);
-        let keys = change.differs().map(|loss| &loss.key.key);
-        assert_eq!(keys.collect::<Vec<_>>(), ["TRACKTOTAL", "TOTALTRACKS"]);
+    let before = fs::read(&path)?;
+    for (field, value, totals) in [
+        (TrackNumber, "3", ["12", "14"]),
+        (TrackTotal, "13", ["13", "13"]),
+    ] {
+        fs::write(&path, &before)?;
+        let data = tags::read(&path, &custom)?;
+        let edits = Fields::from([(field, texts(&[value]))]);
+        let saved = Change::new(&data, edits, Writing::default()).save(&path)?;
+        let stored = ["TRACKTOTAL", "TOTALTRACKS"].map(|key| saved.items.get(key).concat());
+        assert_eq!(stored, totals, "{field:?}");
     }
-    let number = change(TrackNumber, &["3"]);
-    assert_eq!(number.differs().count(), 0, "both totals stay");
-    let saved = number.save(&path)?;
-    assert_eq!(saved.items.get("TOTALTRACKS"), ["14"]);
     Ok(())
 }
 
@@ -1371,18 +1340,6 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
     assert!(tags::conflict(data.tag, &data.items, Field::Genre, &custom));
     let stored = tags::stored(data.tag, &data.items, Field::Genre, &custom);
     assert_eq!(stored[1].values, ["17"]);
-    // The editor shows the genre, so an edit asks about the other frame.
-    let edits = Fields::from([(Field::Genre, texts(&["Jazz"]))]);
-    let change = Change::new(&data, edits, crate::tags::Writing::default());
-    let differs = change.differs().map(|loss| {
-        assert_eq!((loss.tag, loss.field), (None, Field::Genre));
-        (loss.key.key.as_str(), loss.key.old.concat())
-    });
-    let expected = [("TCON", "Rock"), ("TXXX:Style", "17")];
-    assert_eq!(
-        differs.collect::<Vec<_>>(),
-        expected.map(|(key, old)| (key, old.to_owned()))
-    );
     let reason = |field, custom: &Custom| data.tag.refusal(field, "17", custom);
     assert!(reason(Field::Genre, &custom).is_some());
 
