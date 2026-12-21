@@ -5,7 +5,7 @@
 //! metadata of one file format.
 
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     rc::{Rc, Weak},
@@ -96,7 +96,7 @@ struct Form {
     panels: Vec<Panel>,
     widgets: Widgets,
     /// For the handlers of the rows.
-    this: OnceCell<Weak<Self>>,
+    this: Weak<Self>,
 }
 
 struct Widgets {
@@ -151,7 +151,7 @@ pub(in crate::ui) fn open(
         Field::Custom(_) => "Edit Custom Tag",
         _ => "Edit Tag",
     };
-    let form = Rc::new(Form {
+    let form = Rc::new_cyclic(|this| Form {
         tags: Rc::clone(tags),
         field,
         before: custom.clone(),
@@ -162,7 +162,7 @@ pub(in crate::ui) fn open(
         locations: RefCell::default(),
         panels: field.panels().map(Panel::new).collect(),
         widgets: Widgets::new(),
-        this: OnceCell::new(),
+        this: this.clone(),
     });
     let dialog = gtk::Window::builder()
         .title(title)
@@ -192,7 +192,7 @@ pub(in crate::ui) fn open(
         }
     ));
     close_on_escape(&dialog);
-    form.start();
+    form.follow_format();
     // The handlers of the widgets do not keep the form, which they are a part of.
     dialog.connect_destroy(move |_| {
         let _ = &form;
@@ -449,11 +449,18 @@ impl Form {
         grid
     }
 
+    /// A signal handler that needs the form but ignores which widget sent the signal.
+    fn handler<T>(&self, action: fn(&Self)) -> impl Fn(&T) + 'static + use<T> {
+        let weak = self.this.clone();
+        move |_| {
+            if let Some(form) = weak.upgrade() {
+                action(&form);
+            }
+        }
+    }
+
     /// Have the widgets change the definition.
-    fn connect(self: &Rc<Self>) {
-        self.this
-            .set(Rc::downgrade(self))
-            .expect("it is connected once");
+    fn connect(&self) {
         let widgets = &self.widgets;
         let lists: Vec<_> = self
             .panels
@@ -468,36 +475,28 @@ impl Form {
             "Try the selected field later (Alt+Down)",
         );
         widgets.buttons.append(&widgets.remove);
-        let weak = Rc::downgrade(self);
-        let act = move |action: fn(&Self)| {
-            if let Some(form) = weak.upgrade() {
-                action(&form);
-            }
+        widgets
+            .remove
+            .connect_clicked(self.handler(Self::remove_selected));
+        let add = |form: &Self| {
+            form.add_typed();
         };
-        let acts = |action: fn(&Self)| {
-            let act = act.clone();
-            move || act(action)
-        };
-        let remove = acts(Self::remove_selected);
-        widgets.remove.connect_clicked(move |_| remove());
-        let [add, enter] = [(); 2].map(|()| {
-            acts(|form| {
-                form.add_typed();
-            })
-        });
-        widgets.add.connect_clicked(move |_| add());
-        widgets.key.connect_activate(move |_| enter());
-        let typed = acts(Self::clear_message);
-        widgets.key.connect_changed(move |_| typed());
-        let renamed = acts(Self::rename);
-        widgets.name.connect_changed(move |_| renamed());
-        let toggled = acts(Self::toggle_built_in);
-        widgets.built_in.connect_toggled(move |_| toggled());
-        let chosen = acts(Self::follow_format);
-        widgets.formats.connect_selected_notify(move |_| chosen());
-        let chosen = acts(Self::follow_kind);
-        widgets.kinds.connect_selected_notify(move |_| chosen());
-        let weak = Rc::downgrade(self);
+        widgets.add.connect_clicked(self.handler(add));
+        widgets.key.connect_activate(self.handler(add));
+        widgets
+            .key
+            .connect_changed(self.handler(Self::clear_message));
+        widgets.name.connect_changed(self.handler(Self::rename));
+        widgets
+            .built_in
+            .connect_toggled(self.handler(Self::toggle_built_in));
+        widgets
+            .formats
+            .connect_selected_notify(self.handler(Self::follow_format));
+        widgets
+            .kinds
+            .connect_selected_notify(self.handler(Self::follow_kind));
+        let weak = self.this.clone();
         widgets.choose.connect_clicked(move |_| {
             if let Some(form) = weak.upgrade() {
                 glib::spawn_future_local(async move { form.choose_file().await });
@@ -505,15 +504,15 @@ impl Form {
         });
     }
 
-    fn connect_panel(self: &Rc<Self>, index: usize, panel: &Panel) -> Reorder {
-        let weak = Rc::downgrade(self);
+    fn connect_panel(&self, index: usize, panel: &Panel) -> Reorder {
+        let weak = self.this.clone();
         let reorder = Reorder::within(&panel.list, move |from, to| {
             weak.upgrade()
                 .map_or(from, |form| form.move_key(&form.panels[index], from, to))
         });
         panel.list.add_controller(reorder.keys());
         let keys = gtk::EventControllerKey::new();
-        let weak = Rc::downgrade(self);
+        let weak = self.this.clone();
         keys.connect_key_pressed(move |_, key, _, _| {
             if matches!(key, gdk::Key::Delete | gdk::Key::KP_Delete)
                 && let Some(form) = weak.upgrade()
@@ -524,7 +523,7 @@ impl Form {
             glib::Propagation::Proceed
         });
         panel.list.add_controller(keys);
-        let weak = Rc::downgrade(self);
+        let weak = self.this.clone();
         panel.list.connect_row_selected(move |list, row| {
             if row.is_some()
                 && let Some(form) = weak.upgrade()
@@ -548,11 +547,6 @@ impl Form {
             .unwrap_or(&self.panels[0])
     }
 
-    /// Show the fields in files of all formats.
-    fn start(&self) {
-        self.follow_format();
-    }
-
     /// Limit the list to a file format, or show all of it.
     fn choose_format(&self, format: Option<Format>) {
         let index = Format::ALL.iter().position(|other| Some(*other) == format);
@@ -569,7 +563,7 @@ impl Form {
             .set(format.and_then(|index| Format::ALL.get(index).copied()));
         self.list_kinds();
         self.clear_message();
-        self.fill(Some(0));
+        self.fill_selected(&self.panels[0], Some(0));
     }
 
     /// Offer the kinds of metadata that the list can have for a new field.
@@ -650,7 +644,7 @@ impl Form {
             custom.insert(tag);
         }
         self.clear_message();
-        self.fill(Some(0));
+        self.fill_selected(&self.panels[0], Some(0));
     }
 
     fn built_in(&self) -> bool {
@@ -668,18 +662,29 @@ impl Form {
             let keys = (!built_in).then(|| self.keys(panel));
             self.choose(panel, keys);
         }
-        self.fill(Some(0));
+        self.fill_selected(&self.panels[0], Some(0));
     }
 
     fn keys(&self, panel: &Panel) -> Vec<NativeKey> {
         self.custom.borrow().keys(panel.field).cloned().collect()
     }
 
-    /// The positions among these keys of those that the list has.
-    fn listed(&self, keys: &[NativeKey]) -> Vec<usize> {
-        let keys = keys.iter().enumerate();
-        let listed = keys.filter(|(_, key)| self.lists(key.location));
-        listed.map(|(position, _)| position).collect()
+    /// Visible keys in row order, with their positions in the complete list.
+    fn listed<'a>(
+        &self,
+        custom: &'a Custom,
+        panel: &Panel,
+    ) -> impl Iterator<Item = (usize, &'a NativeKey)> {
+        custom
+            .keys(panel.field)
+            .enumerate()
+            .filter(|(_, key)| self.lists(key.location))
+    }
+
+    fn positions(&self, panel: &Panel) -> Vec<usize> {
+        self.listed(&self.custom.borrow(), panel)
+            .map(|(index, _)| index)
+            .collect()
     }
 
     /// Store the tag under other keys.
@@ -692,30 +697,19 @@ impl Form {
     /// read stay behind the others.
     fn move_key(&self, panel: &Panel, from: usize, to: usize) -> usize {
         let mut keys = self.keys(panel);
-        let mut listed = self.listed(&keys);
+        let listed = self.positions(panel);
         let key = &keys[listed[from]];
-        if key.catch_all() {
-            return from;
-        }
-        let same_group = |i: &usize| {
-            let other = &keys[*i];
-            !other.catch_all() && (key.usage == Use::Read) == (other.usage == Use::Read)
-        };
+        let same_group = |&i: &usize| key.can_move_past(&keys[i]);
         let first = listed.iter().position(same_group).unwrap_or(from);
         let last = listed.iter().rposition(same_group).unwrap_or(from);
         let to = to.clamp(first, last);
         if from == to {
             return to;
         }
-        // It comes right before the row that it goes above, or right behind the other one.
-        let key = keys.remove(listed.remove(from));
-        let place = if to < from {
-            listed[to]
-        } else {
-            // The rows behind the one that is moved have all come closer by one.
-            listed[to - 1]
-        };
-        keys.insert(place, key);
+        // Removing the key shifts later rows back one position. Inserting at the original
+        // destination puts it after that row when moving down, before it when moving up.
+        let key = keys.remove(listed[from]);
+        keys.insert(listed[to], key);
         self.choose(panel, Some(keys));
         {
             let mut rows = panel.rows.borrow_mut();
@@ -739,7 +733,7 @@ impl Form {
         self.written.borrow_mut().insert(key.location);
         self.choose(panel, Some(keys));
         // The key can have another place now.
-        let row = self.row_of(panel, |other| other.same(key));
+        let row = self.row_of(panel, key);
         self.fill_selected(panel, row);
         if let Some(row) = row.and_then(|row| panel.rows.borrow().get(row).cloned()) {
             row.usage.grab_focus();
@@ -747,10 +741,9 @@ impl Form {
     }
 
     /// The row with the first key that is `wanted`.
-    fn row_of(&self, panel: &Panel, wanted: impl Fn(&NativeKey) -> bool) -> Option<usize> {
-        let keys = self.keys(panel);
-        let mut listed = self.listed(&keys).into_iter();
-        listed.position(|position| wanted(&keys[position]))
+    fn row_of(&self, panel: &Panel, wanted: &NativeKey) -> Option<usize> {
+        self.listed(&self.custom.borrow(), panel)
+            .position(|(_, key)| key.same(wanted))
     }
 
     fn remove_selected(&self) {
@@ -763,7 +756,7 @@ impl Form {
         };
         let index = usize::try_from(row.index()).expect("the row is in the list");
         let mut keys = self.keys(panel);
-        let listed = self.listed(&keys);
+        let listed = self.positions(panel);
         let removed = keys.remove(listed[index]);
         self.written.borrow_mut().insert(removed.location);
         self.choose(panel, Some(keys));
@@ -807,8 +800,10 @@ impl Form {
             Ok(position) => {
                 self.written.borrow_mut().insert(key.location);
                 self.clear_message();
-                let mut listed = self.listed(&self.keys(panel)).into_iter();
-                self.fill_selected(panel, listed.position(|listed| listed == position));
+                let row = self
+                    .listed(&self.custom.borrow(), panel)
+                    .position(|(i, _)| i == position);
+                self.fill_selected(panel, row);
                 true
             }
             Err(reason) => {
@@ -819,20 +814,13 @@ impl Form {
     }
 
     /// List the fields, replacing any rows, and select one.
-    fn fill(&self, select: Option<usize>) {
-        self.fill_selected(&self.panels[0], select);
-    }
-
     fn fill_selected(&self, panel: &Panel, select: Option<usize>) {
         for (index, part) in self.panels.iter().enumerate() {
             let list = &part.list;
             remove_rows(list);
-            let keys = self.keys(part);
             let rows = self
-                .listed(&keys)
-                .into_iter()
-                .map(|position| {
-                    let key = &keys[position];
+                .listed(&self.custom.borrow(), part)
+                .map(|(_, key)| {
                     let (content, value) = self.row(key);
                     let shown = gtk::Label::new(None);
                     self.widgets.used.add_widget(&shown);
@@ -873,7 +861,7 @@ impl Form {
         let chosen = uses.iter().position(|usage| *usage == key.usage);
         let chosen = chosen.and_then(|index| u32::try_from(index).ok());
         choice.set_selected(chosen.unwrap_or(gtk::INVALID_LIST_POSITION));
-        let form = self.this.get().cloned().unwrap_or_default();
+        let form = self.this.clone();
         let key = key.clone();
         choice.connect_selected_notify(move |choice| {
             let usage = uses.get(choice.selected() as usize).copied();
@@ -934,10 +922,7 @@ impl Form {
             let found = sample
                 .as_ref()
                 .map(|sample| sample.found(panel.field, &custom));
-            let keys = custom
-                .keys(panel.field)
-                .enumerate()
-                .filter(|(_, key)| self.lists(key.location));
+            let keys = self.listed(&custom, panel);
             for (row, (position, key)) in panel.rows.borrow().iter().zip(keys) {
                 listed.push(key);
                 row.show(found.as_ref().map(|fields| &fields[position]));
@@ -1000,7 +985,7 @@ impl Form {
                         .build();
                     self.widgets.owners.add_widget(&add);
                     content.append(&add);
-                    let form = self.this.get().cloned().unwrap_or_default();
+                    let form = self.this.clone();
                     add.connect_clicked(move |_| {
                         let key = key.clone();
                         let form = form.clone();
@@ -1039,7 +1024,7 @@ impl Form {
     /// Show the indexed fields immediately. Fetch artwork only for this sample,
     /// without holding up the window or replacing a later choice.
     fn picture_details(&self, format: Option<Format>, file: Rc<Sample>) {
-        let form = self.this.get().cloned().unwrap_or_default();
+        let form = self.this.clone();
         let path = file.path.clone();
         glib::spawn_future_local(async move {
             let read = gio::spawn_blocking(move || Sample::read(&path)).await;
@@ -1140,7 +1125,7 @@ impl Form {
             self.choose_format(None);
         }
         self.show_message(reason, None);
-        let row = self.row_of(panel, |key| key.same(wrong));
+        let row = self.row_of(panel, wrong);
         let list = &panel.list;
         let row = row.and_then(|row| list.row_at_index(i32::try_from(row).ok()?));
         if let Some(row) = row {
