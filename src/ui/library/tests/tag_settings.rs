@@ -275,6 +275,12 @@ fn bulk_fields(library: &Library) {
         gtk::AccessibleState::Expanded
     ));
     tags.list.emit_by_name::<()>("row-activated", &[&group]);
+    assert_eq!(
+        group.index(),
+        69,
+        "activation keeps the row alive until idle"
+    );
+    wait_for(|| tags.rows().contains(&"Track gain".to_owned()));
     let row = tags.select("Track gain");
     assert!(gtk::test_accessible_has_property(
         &row,
@@ -288,7 +294,7 @@ fn bulk_fields(library: &Library) {
     assert!(check.is_active());
     check.set_active(false);
     let group = tags.select("ReplayGain");
-    assert!(widgets::<gtk::CheckButton>(&group)[0].is_inconsistent());
+    wait_for(|| widgets::<gtk::CheckButton>(&group)[0].is_inconsistent());
     widgets::<gtk::CheckButton>(&group)[0].set_active(true);
     let first = tags.select("Track gain");
     let picture = tags.select("Pictures");
@@ -390,6 +396,7 @@ fn choose_fields(library: &Library) {
 
     // A field of the file is added with its button, and others by name.
     dialog.button("Add").emit_clicked();
+    wait_for(|| dialog.rows().len() == 2);
     dialog.add(Location::Vorbis, "Isrc code");
     assert!(!built_in.is_active());
     let rows = [
@@ -565,6 +572,7 @@ fn put_in_order(tags: &Tags) {
     );
     let group = select(&list, "MusicBrainz");
     list.emit_by_name::<()>("row-activated", &[&group]);
+    wait_for(|| rows(&list).contains(&"Work ID".to_owned()));
     let expanded = rows(&list);
     assert!(expanded.contains(&"Work ID".to_owned()));
     assert!(!expanded.contains(&"Artist ID".to_owned()));

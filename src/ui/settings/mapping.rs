@@ -110,18 +110,7 @@ fn buttons(draft: &Rc<Draft>, tags: &Rc<CustomTags>, table: &Rc<Table>) -> gtk::
                 .show(add.root().and_downcast::<gtk::Window>().as_ref()),
         }
     ));
-    let opens = open.clone();
-    table.list.connect_row_activated(glib::clone!(
-        #[weak]
-        table,
-        move |_, row| {
-            if let Some(tag) = table.item(row).and_then(Item::tag)
-                && table.single() == Some(tag)
-            {
-                opens(tag);
-            }
-        }
-    ));
+    table.activate(open.clone());
     edit.connect_clicked(glib::clone!(
         #[weak]
         table,
