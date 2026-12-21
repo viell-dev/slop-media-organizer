@@ -119,6 +119,27 @@ pub(super) fn texts<'a>(kind: TagKind, items: &'a Items, key: &str) -> Vec<&'a s
     }
 }
 
+/// A field can depend on the value of another tag. Read that tag only when needed, from
+/// the same state of the file (as read, or after the planned edits).
+pub(super) fn decode<'a>(
+    kind: TagKind,
+    slot: &Slot,
+    texts: &[&'a str],
+    values: impl FnOnce(Field) -> Vec<Cow<'a, str>>,
+) -> Vec<Cow<'a, str>> {
+    if slot.form == Form::Bars && !texts.is_empty() {
+        let artist = values(Field::Artist);
+        let [text] = artist.as_slice() else {
+            return Vec::new();
+        };
+        let split = texts
+            .iter()
+            .find_map(|bars| super::split::barred(text, bars));
+        return split.map(Cow::Owned).into_iter().collect();
+    }
+    read(kind, slot, texts)
+}
+
 /// The values of a field in the `texts` of an item, without the empty ones that some taggers write
 /// for a blank field.
 pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow<'a, str>> {
@@ -143,7 +164,7 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .into_iter()
         .filter_map(|text| {
             let value = match slot.form {
-                Form::Text => text,
+                Form::Text | Form::Bars => text,
                 Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
                 Form::Total => text.split_once('/')?.1,
                 Form::R128 => return r128_gain(text).map(Cow::Owned),

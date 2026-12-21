@@ -262,6 +262,13 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 if Some(name) == own || key.usage == Use::Ignore {
                     continue;
                 }
+                // Barred splits need a matching artist. The split tests exercise each one
+                // with and without that context.
+                if keys::barred(key) {
+                    assert_eq!(field, ArtistSplit);
+                    assert_eq!(key.usage, Use::Read);
+                    continue;
+                }
                 others += 1;
                 let (old, raw) = if name.starts_with("R128_") {
                     ("5.00 dB", "0")

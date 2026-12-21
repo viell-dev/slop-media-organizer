@@ -161,7 +161,8 @@ const KEYS: &[Keys] = &[
 /// The [`other_keys`] of one program alone. Most keep names with the text between them in a layout of
 /// their own. iTunes has `GRP1` for the grouping and the work in the frame that others have the
 /// grouping in.
-const FOREIGN: [&str; 6] = [
+const FOREIGN: [&str; 7] = [
+    "TXXX:H2_MULTIPLE_ARTISTS",
     "TXXX:#Helium Multiple Artists",
     "H2_MULTIPLE_ARTISTS",
     "H2_MultipleArtists",
@@ -169,6 +170,13 @@ const FOREIGN: [&str; 6] = [
     "MART",
     "GRP1",
 ];
+
+/// Helium stores the names between bars and omits spaces around them.
+pub(crate) fn barred(key: &NativeKey) -> bool {
+    other_keys(key.location, ArtistSplit)
+        .iter()
+        .any(|name| key.is(key.location, name))
+}
 
 /// The [`other_keys`] that can also have something else than the own key: a publisher that is not the
 /// label.
@@ -192,7 +200,7 @@ const fn other_keys(location: Location, field: Field) -> &'static [&'static str]
         Location::Riff => match field {
             AlbumArtist => &["IAAR"],
             TrackNumber => &["IPRT"],
-            ArtistNames => &["MART"],
+            ArtistSplit => &["MART"],
             _ => &[],
         },
     }
@@ -218,7 +226,8 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Mood => &["TXXX:MOOD", "TXXX:mood"],
         Grouping => &["GRP1"],
         Work => &["TXXX:Work"],
-        ArtistNames => &["TXXX:Artists", "TXXX:#Helium Multiple Artists"],
+        ArtistNames => &["TXXX:Artists"],
+        ArtistSplit => &["TXXX:#Helium Multiple Artists", "TXXX:H2_MULTIPLE_ARTISTS"],
         AlbumArtistNames => &["TXXX:ALBUM_ARTISTS", "TXXX:ALBUM ARTISTS"],
         Field::ReplayGainTrackGain => &["TXXX:REPLAYGAIN_TRACK_GAIN", "TXXX:replaygain_track_gain", "TXXX:ReplayGain_Track_Gain"],
         Field::ReplayGainTrackPeak => &["TXXX:REPLAYGAIN_TRACK_PEAK", "TXXX:replaygain_track_peak", "TXXX:ReplayGain_Track_Peak"],
@@ -293,7 +302,7 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         EncodedBy => &["ENCODED-BY", "ENCODED_BY", "ENCODED BY"],
         Encoder => &["ENCODER"],
         OriginalFileName => &["ORIGINAL FILENAME"],
-        ArtistNames => &["H2_MULTIPLE_ARTISTS"],
+        ArtistSplit => &["H2_MULTIPLE_ARTISTS"],
         AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
         Field::ReplayGainTrackGain => &["REPLAYGAIN_TRACK_GAIN", "R128_TRACK_GAIN"],
         Field::ReplayGainTrackPeak => &["REPLAYGAIN_TRACK_PEAK"],
@@ -352,7 +361,7 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         Key => &["InitialKey"],
         RecordingLocation => &["RecordingLocation"],
         OriginalFileName => &["Original Filename"],
-        ArtistNames => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
+        ArtistSplit => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
         AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
         Field::ReplayGainTrackGain => &["REPLAYGAIN_TRACK_GAIN"],
         Field::ReplayGainTrackPeak => &["REPLAYGAIN_TRACK_PEAK"],
@@ -404,7 +413,7 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Key => &[freeform!("KEY")],
         Work => &[freeform!("WORK")],
         Website => &[freeform!("WEBSITE")],
-        ArtistNames => &["muar"],
+        ArtistSplit => &["muar"],
         AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],
         Field::ReplayGainTrackGain => &[freeform!("replaygain_track_gain"), freeform!("REPLAYGAIN_TRACK_GAIN")],
         Field::ReplayGainTrackPeak => &[freeform!("replaygain_track_peak"), freeform!("REPLAYGAIN_TRACK_PEAK")],

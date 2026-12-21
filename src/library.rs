@@ -337,15 +337,22 @@ impl Entry {
     pub fn names<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         let values = self.values(field, custom);
         let split = field.split().map(|split| self.values(split, custom));
-        let names = split.and_then(|split| {
-            let [Cow::Borrowed(stored)] = split.as_slice() else {
-                return None;
-            };
-            tags::names(&values, &[stored])
+        let names = split.and_then(|split| match split.as_slice() {
+            [Cow::Borrowed(stored)] => Some(
+                tags::names(&values, &[stored])?
+                    .into_iter()
+                    .map(Cow::Borrowed)
+                    .collect(),
+            ),
+            [Cow::Owned(stored)] => Some(
+                tags::names(&values, &[stored])?
+                    .into_iter()
+                    .map(|name| Cow::Owned(name.to_owned()))
+                    .collect(),
+            ),
+            _ => None,
         });
-        names.map_or(values, |names| {
-            names.into_iter().map(Cow::Borrowed).collect()
-        })
+        names.unwrap_or(values)
     }
 
     /// The values that the file had for a field when it was last read.

@@ -361,6 +361,8 @@ pub(super) enum Form {
     Text,
     /// Gain in units of 1/256 dB relative to -23 LUFS.
     R128,
+    /// A split with bars around the names.
+    Bars,
     /// A number, perhaps with its total after a slash.
     Number,
     /// The total after the slash behind its number.
@@ -463,6 +465,7 @@ impl Definitions {
                 {
                     Form::R128
                 }
+                None if field == Field::ArtistSplit && super::barred(key) => Form::Bars,
                 None => Form::Text,
             };
             let slots = keys.iter().map(|key| Slot {
@@ -793,6 +796,9 @@ impl Custom {
             name,
             ..key.clone()
         };
+        if checked.usage.writes() && field == Field::ArtistSplit && super::barred(&checked) {
+            return Err("The app cannot write a split with bars.".into());
+        }
         if checked.usage.reads() && checked.is_binary() {
             return Err("This field can only be ignored or removed.".to_owned());
         }

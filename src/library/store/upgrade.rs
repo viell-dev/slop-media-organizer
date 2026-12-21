@@ -39,9 +39,31 @@ pub(super) fn stored_values(conn: &Connection) -> rusqlite::Result<()> {
             conn.execute("DELETE FROM tag_fields WHERE tag = ?1", [old])?;
         }
     }
+    move_splits(&mut custom);
     let custom = custom.settled();
     store_keys(conn, &custom)?;
     gains(conn, &custom)
+}
+
+/// The former names list may have choices for the fields that actually hold splits.
+fn move_splits(custom: &mut Custom) {
+    let Some(names) = custom.chosen(Field::ArtistNames) else {
+        return;
+    };
+    let (mut bars, names): (Vec<_>, Vec<_>) = names.iter().cloned().partition(crate::tags::barred);
+    if bars.is_empty() {
+        return;
+    }
+    custom.choose(Field::ArtistNames, Some(names));
+    for key in &mut bars {
+        if key.usage.writes() {
+            key.usage = crate::tags::Use::Read;
+        }
+    }
+    let mut keys: Vec<_> = custom.keys(Field::ArtistSplit).cloned().collect();
+    keys.retain(|key| !bars.iter().any(|other| other.same(key)));
+    keys.extend(bars);
+    custom.choose(Field::ArtistSplit, Some(keys));
 }
 
 fn gains(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {

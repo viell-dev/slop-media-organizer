@@ -60,7 +60,9 @@ impl<'a> InFile<'a> {
         let Some((kind, items)) = self.tags.get(slot.key.location) else {
             return Vec::new();
         };
-        read(kind, slot, &texts(kind, items, &slot.key.name))
+        text::decode(kind, slot, &texts(kind, items, &slot.key.name), |field| {
+            self.values(field)
+        })
     }
 
     /// The values of a field: those of the first of its keys that has any. Keys that the app does

@@ -70,8 +70,7 @@ fn names_of_other_programs_are_found_in_the_text() {
         (TEXT, &["Nora Vale; Tom Reed"], Some(STORED)),
         (TEXT, &["Nora Vale/Tom Reed"], Some(STORED)),
         (TEXT, &["Nora Vale\\\\Tom Reed"], Some(STORED)),
-        (TEXT, &["|Nora Vale|feat.|Tom Reed|"], Some(STORED)),
-        ("A, B & C", &["|A|,|B|&|C|"], Some("␟A␟, ␟B␟ & ␟C␟")),
+        (TEXT, &["|Nora Vale|feat.|Tom Reed|"], None),
         ("Nora", &["Nora"], Some("␟Nora␟")),
         // The separator is in the name.
         ("AC/DC", &["AC/DC"], Some("␟AC/DC␟")),
@@ -173,7 +172,7 @@ fn clearing_a_split_keeps_the_artist_text() -> Result<()> {
 /// What another program has stored only goes when it is no longer so.
 #[test]
 fn names_of_other_programs_stay_while_they_are_in_the_text() -> Result<()> {
-    let helium = "|Nora Vale|feat.|Tom Reed|";
+    let helium = "|Nora Vale|with|Tom Reed|";
     for (edits, names) in [
         (
             Fields::from([(Title, texts(&["New"]))]),
@@ -385,7 +384,7 @@ fn a_file_has_no_split_of_a_text_that_only_the_library_has() -> Result<()> {
     Ok(())
 }
 
-/// A layout that only one program knows tells the others nothing.
+/// An explicit split also writes names alongside the original layout.
 #[test]
 fn names_that_are_only_read_are_written_for_other_programs() -> Result<()> {
     let (_dir, path) = fixture("flac")?;
@@ -565,13 +564,101 @@ fn only_a_split_is_one() -> Result<()> {
             ..
         })
     ));
-    // What other programs have in a layout of their own is never changed.
-    for native in custom.keys(ArtistNames) {
-        let key = native.name.as_str();
-        let usage = native.usage;
-        let foreign = key.contains("Helium") || key.starts_with("H2_");
-        let foreign = foreign || ["muar", "MART"].contains(&key);
-        assert_eq!(usage == Use::Read, foreign, "{key}");
+    assert!(custom.keys(ArtistNames).all(|key| key.usage.writes()));
+    Ok(())
+}
+
+#[test]
+fn barred_fields_split_only_the_exact_artist() {
+    let custom = Custom::default();
+    for (format, kind, key) in [
+        (
+            Format::Mp3,
+            TagKind::Id3v24,
+            "TXXX:#Helium Multiple Artists",
+        ),
+        (Format::Mp3, TagKind::Id3v24, "TXXX:H2_MULTIPLE_ARTISTS"),
+        (Format::Flac, TagKind::Vorbis, "H2_MULTIPLE_ARTISTS"),
+        (Format::WavPack, TagKind::Ape, "H2_MULTIPLE_ARTISTS"),
+        (Format::WavPack, TagKind::Ape, "H2_MultipleArtists"),
+        (Format::M4a, TagKind::Mp4, "muar"),
+        (Format::Wav, TagKind::Riff, "MART"),
+    ] {
+        let location = kind.location();
+        let artist = super::super::keys::own_key(Artist, location).unwrap();
+        for (text, bars, split) in [
+            (TEXT, "|Nora Vale|feat.|Tom Reed|", Some(STORED)),
+            (
+                "by Å  B, C & D!",
+                "by|ÅB|,| C |&|D|!",
+                Some("by ␟Å  B␟, ␟C␟ & ␟D␟!"),
+            ),
+            (TEXT, "|Nora Vale feat. Tom Reed|", None),
+            (TEXT, "|Nora Vale|with|Tom Reed|", None),
+            (TEXT, "|Nora Vale|feat.|Tom Ray|", None),
+            (TEXT, "|Nora Vale|feat.|Tom Reed", None),
+        ] {
+            let items = Items::from_iter([(artist, text), (key, bars)]);
+            let tags = [(kind, items)].into_iter().collect();
+            let file = super::super::InFile {
+                format,
+                tags: &tags,
+                custom: &custom,
+            };
+            assert_eq!(
+                file.values(ArtistSplit),
+                split.into_iter().collect::<Vec<_>>(),
+                "{key}: {bars}"
+            );
+            assert_eq!(file.values(ArtistNames), [""; 0]);
+        }
+        let native = custom
+            .keys(ArtistSplit)
+            .find(|k| k.name == key && k.location == location)
+            .unwrap();
+        assert_eq!(native.usage, Use::Read);
+        assert_eq!(
+            native.uses(ArtistSplit),
+            &[Use::Read, Use::Take, Use::Remove, Use::Ignore]
+        );
+    }
+}
+
+#[test]
+fn barred_split_is_saved_and_can_be_cleared_in_the_library() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let key = "H2_MULTIPLE_ARTISTS";
+    let bars = "|Nora Vale|feat.|Tom Reed|";
+    seed_comments(&path, &[("ARTIST", TEXT), (key, bars)])?;
+    let (data, kept) = save(&path, &Fields::new(), &Kept::default())?;
+    assert_eq!(vorbis(&data).get("MO_ARTIST"), [STORED]);
+    assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+    let clear = Fields::from([(ArtistSplit, Vec::new())]);
+    assert!(plan(&data, &clear, None).is_err());
+    let (data, kept) = save(&path, &clear, &kept)?;
+    assert_eq!(vorbis(&data).get(key), [bars]);
+    assert!(!vorbis(&data).contains("MO_ARTIST"));
+    assert!(!vorbis(&data).contains("ARTISTS"));
+    assert_eq!(kept.values(ArtistSplit, &[STORED]), Some(&[][..]));
+    assert!(plan(&data, &Fields::new(), Some(&kept))?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn barred_split_can_be_ignored_or_taken() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    let key = "H2_MULTIPLE_ARTISTS";
+    seed_comments(
+        &path,
+        &[("ARTIST", TEXT), (key, "|Nora Vale|feat.|Tom Reed|")],
+    )?;
+    for usage in [Use::Ignore, Use::Take] {
+        let custom = using(&[(ArtistSplit, &[("MO_ARTIST", Use::Write), (key, usage)])]);
+        let data = save_using(&path, &custom, &Fields::new(), &mut Kept::default())?;
+        let taken = usage == Use::Take;
+        assert_eq!(vorbis(&data).contains(key), !taken);
+        assert_eq!(vorbis(&data).contains("MO_ARTIST"), taken);
+        assert_eq!(vorbis(&data).contains("ARTISTS"), taken);
     }
     Ok(())
 }

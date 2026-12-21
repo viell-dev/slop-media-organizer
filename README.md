@@ -564,10 +564,16 @@ operation. Ctrl+Shift+Z or Ctrl+Y redoes it.
 ### Songs with several artists
 
 In the tag editor you can say that _Nora Vale ft. Tom Reed_ is by two artists. The library then
-lists the song under each of them. Until you do that, the whole text is one artist, as the app
-never splits anything on its own. **Artist**, **Album artist** and their sort orders can be
-split. The file still has the whole text in the tag, so other programs show it as before.
+lists the song under each of them. The whole text is one artist unless you split it or the file
+already has a split. **Artist**, **Album artist** and their sort orders can be split.
+The file still has the whole text in the tag, so other programs show it as before.
 [Several artists](docs/tag-fields.md#several-artists) says how files store the rest.
+
+For **Artist**, a split stored with bars also counts. The fields are
+`TXXX:#Helium Multiple Artists`, `TXXX:H2_MULTIPLE_ARTISTS`, `H2_MULTIPLE_ARTISTS`,
+`H2_MultipleArtists`, `muar` and `MART`. The names and the text around them must match **Artist**
+apart from whitespace. A single name or a list of names alone, such as `ARTISTS`, splits nothing.
+A save also writes the split and names to the app's fields where the file can hold them.
 
 The cell at the cursor and the one below the pointer have a button at their right that opens
 the dialog for this. Alt+Down and **Split Cell…** in the **Edit** menu do the same. In the

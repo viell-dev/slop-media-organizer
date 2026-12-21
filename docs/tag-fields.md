@@ -183,13 +183,14 @@ contradicts the tag, and clearing the tag clears them all.
 | Encoded by         |                                                                | `ENCODED-BY`, `ENCODED_BY`, `ENCODED BY` |                                             |                                  |           |
 | Encoder            |                                                                | `ENCODER`                                |                                             |                                  |           |
 | Original file name |                                                                | `ORIGINAL FILENAME`                      | `Original Filename`                         |                                  |           |
-| Artist names       | `TXXX:Artists`, `TXXX:#Helium Multiple Artists`                | `H2_MULTIPLE_ARTISTS`                    | `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists` | `muar` atom                      | `MART`    |
+| Artist names       | `TXXX:Artists`                                                 |                                          |                                             |                                  |           |
+| Artist split       | `TXXX:#Helium Multiple Artists`, `TXXX:H2_MULTIPLE_ARTISTS`    | `H2_MULTIPLE_ARTISTS`                    | `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists` | `muar` atom                      | `MART`    |
 | Album artist names | `TXXX:ALBUM_ARTISTS`, `TXXX:ALBUM ARTISTS`                     | `ALBUM_ARTISTS`, `ALBUM ARTISTS`         | `ALBUM_ARTISTS`, `ALBUM ARTISTS`            | `ALBUM_ARTISTS`, `ALBUM ARTISTS` |           |
 
 Some of them are set to **Read only**, so a save leaves them as they are. `PUBLISHER`,
 `ORGANIZATION` and `Publisher` can name another company than the **Label**, as many files have
-both. The fields of Helium for **Artist names** also have the text between the names, and `GRP1`
-is for the grouping in iTunes alone.
+both. The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the
+grouping in iTunes alone.
 
 For **Release type**, `RELEASE_TYPE` in all four kinds of metadata and `TXXX:ReleaseType` in
 ID3 start as **Ignore**. To use one as a fallback, choose **Read only**. The next save can then
@@ -284,6 +285,12 @@ programs show it as before. Six tags without a column go along with these four:
   same fields, so programs that know them can list a song under each artist. ID3v2.3, RIFF INFO
   and AIFF text have no separate values, and get no such field. A file that only has names is not
   split.
+
+The **Artist split** fields of Helium Music Manager have bars around the names, as in
+`|Nora Vale|feat.|Tom Reed|`. At least two names and all the text around them must match
+**Artist** apart from whitespace. The spaces come from **Artist**. A save can copy the split to
+the app's field and the names to `ARTISTS`. Choose **Read and remove** to take the old field out
+as well, or **Ignore** to skip it. The app cannot write the form with bars.
 
 An edit of the text removes a split that does not come with the new text, and names that are not
 in it.
