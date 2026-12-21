@@ -1014,3 +1014,19 @@ fn helium_choices_are_shared_and_an_ordinary_type_wins() -> Result<()> {
     assert_eq!(vorbis(&data).get("MEDIA"), ["Digital Media"]);
     Ok(())
 }
+
+#[test]
+fn r128_gain_rounds_to_unsigned_zero_without_changing_the_number() -> Result<()> {
+    let (_dir, path) = fixture("opus")?;
+    fields::seed_comments(&path, &[("R128_TRACK_GAIN", "-1281")])?;
+    let data = read(&path)?;
+    assert_eq!(data.fields[&Field::ReplayGainTrackGain], ["0.00 dB"]);
+    let mut custom = Custom::default();
+    custom.choose(
+        Field::ReplayGainTrackGain,
+        Some(vec![NativeKey::new(Location::Vorbis, "R128_TRACK_GAIN")]),
+    );
+    save(&path, &custom)?;
+    assert_eq!(vorbis(&read(&path)?).get("R128_TRACK_GAIN"), ["-1281"]);
+    Ok(())
+}

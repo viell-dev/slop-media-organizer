@@ -323,6 +323,7 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
     if let Content::Readable(info) = &mut content {
         info.tags = with(&info.tags, "R128_ALBUM_GAIN", "256");
         info.tags = with(&info.tags, "RELEASE_TYPE", "13");
+        info.tags = with(&info.tags, "RELEASE_TYPE", "2");
     }
     store
         .apply(&[Update::Read {
@@ -339,8 +340,9 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
     INSERT INTO tag_order VALUES (1,'r128-track-gain');
     INSERT INTO tag_fields VALUES ('artist-names',0,'vorbis','H2_MULTIPLE_ARTISTS','ignore');
     INSERT INTO tag_fields VALUES ('release-type',0,'id3','TXXX:ReleaseType','write');
+    INSERT INTO tag_fields VALUES ('release-type',1,'vorbis','RELEASE_TYPE','ignore');
     INSERT INTO kept VALUES
-    (1,'medium',0,0,'CD'),
+    (1,'medium',0,0,'CD'), (1,'release-type',0,0,'single'),
     (1,'r128-track-gain',0,0,'-1536'), (1,'replay-gain-track-gain',0,0,'2.00 dB'),
     (1,'replay-gain-track-gain',1,0,'1.00 dB'), (1,'r128-album-gain',1,0,'256');",
     )
@@ -354,6 +356,7 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
         assert_eq!(entry.values(track, &custom), ["2.00 dB", "-1.00 dB"]);
         assert_eq!(entry.values(album, &custom), [""; 0]);
         assert_eq!(entry.values(Field::Medium, &custom), ["CD"]);
+        assert_eq!(entry.values(Field::ReleaseType, &custom), ["single"]);
         assert!(
             custom
                 .keys(Field::ReleaseType)
@@ -373,4 +376,114 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
                 .any(|key| key.name == "R128_TRACK_GAIN" && key.usage == Use::Update)
         );
     }
+}
+
+fn upgraded_choices(sql: &str) -> Custom {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    drop(Store::open(&db).unwrap());
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(&format!("PRAGMA user_version = 5; {sql}"))
+        .unwrap();
+    drop(conn);
+    Store::open(&db).unwrap().custom_tags().unwrap()
+}
+
+#[test]
+fn upgrade_extends_chosen_lists_with_new_fields() {
+    use Field::{ArtistSplit, Medium, ReleaseStatus, ReplayGainAlbumGain, ReplayGainTrackGain};
+    let custom = upgraded_choices(
+        "INSERT INTO tag_fields VALUES
+        ('replay-gain-track-gain',0,'vorbis','REPLAYGAIN_TRACK_GAIN','ignore'),
+        ('replay-gain-album-gain',0,'vorbis','REPLAYGAIN_ALBUM_GAIN','read'),
+        ('artist-split',0,'vorbis','MO_ARTIST','update'),
+        ('release-type',0,'vorbis','RELEASE_TYPE','take'),
+        ('release-status',0,'vorbis','RELEASESTATUS','update'),
+        ('medium',0,'vorbis','MEDIA','update'),
+        ('title',0,'id3','TXXX:H2_MULTIPLE_ARTISTS','ignore');",
+    );
+    for (field, name, usage) in [
+        (ReplayGainTrackGain, "REPLAYGAIN_TRACK_GAIN", Use::Ignore),
+        (ReplayGainTrackGain, "R128_TRACK_GAIN", Use::Read),
+        (ReplayGainAlbumGain, "R128_ALBUM_GAIN", Use::Read),
+        (ArtistSplit, "MO_ARTIST", Use::Update),
+        (ArtistSplit, "H2_MULTIPLE_ARTISTS", Use::Read),
+        (Medium, "RELEASE_TYPE", Use::Take),
+        (ReleaseStatus, "RELEASE_TYPE", Use::Take),
+    ] {
+        let mut keys = custom
+            .keys(field)
+            .filter(|key| key.location == Location::Vorbis && key.name == name);
+        assert_eq!(
+            keys.next().map(|key| key.usage),
+            Some(usage),
+            "{field:?} {name}"
+        );
+        assert!(keys.next().is_none());
+    }
+    assert!(
+        custom
+            .keys(ArtistSplit)
+            .all(|key| key.name != "TXXX:H2_MULTIPLE_ARTISTS")
+    );
+    assert!(
+        custom
+            .keys(Field::Title)
+            .any(|key| key.name == "TXXX:H2_MULTIPLE_ARTISTS")
+    );
+}
+
+#[test]
+fn upgrade_replaces_the_old_release_number_default_in_chosen_lists() {
+    let custom = upgraded_choices(
+        "INSERT INTO tag_fields VALUES
+        ('release-type',0,'vorbis','RELEASETYPE','update'),
+        ('release-type',1,'vorbis','RELEASE_TYPE','ignore'),
+        ('release-type',2,'id3','TXXX:ReleaseType','remove');",
+    );
+    for field in [Field::ReleaseType, Field::ReleaseStatus, Field::Medium] {
+        let usage = |name| {
+            custom
+                .keys(field)
+                .find(|key| key.name == name)
+                .map(|key| key.usage)
+        };
+        assert_eq!(usage("RELEASE_TYPE"), Some(Use::Read), "{field:?}");
+        assert_eq!(usage("TXXX:ReleaseType"), Some(Use::Remove));
+    }
+}
+
+#[test]
+fn cleanup_after_upgrade_keeps_the_newly_mapped_items() {
+    let mut custom = upgraded_choices(
+        "INSERT INTO tag_fields VALUES
+        ('replay-gain-track-gain',0,'vorbis','REPLAYGAIN_TRACK_GAIN','ignore'),
+        ('artist-split',0,'vorbis','MO_ARTIST','write'),
+        ('release-type',0,'vorbis','RELEASE_TYPE','ignore'),
+        ('medium',0,'vorbis','MEDIA','write');",
+    );
+    let mut rules = custom.rules().clone();
+    rules.remove_unmapped = true;
+    custom.set_rules(rules);
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("song.flac");
+    fixture("tone.flac", &path);
+    let mut data = tags::read(&path, &Custom::default()).unwrap();
+    let items = [
+        ("ARTIST", "A & B"),
+        ("H2_MULTIPLE_ARTISTS", "|A|&|B|"),
+        ("RELEASE_TYPE", "13"),
+        ("R128_TRACK_GAIN", "256"),
+    ];
+    data.tags = [(TagKind::Vorbis, items.into_iter().collect())]
+        .into_iter()
+        .collect();
+    data.set_custom(&custom);
+    let plan = tags::plan(&data, &Fields::new(), None).unwrap();
+    let (_, after) = plan.tags().unwrap().get(Location::Vorbis).unwrap();
+    for (name, value) in items {
+        assert_eq!(after.get(name), [value], "{name}");
+    }
+    assert_eq!(after.get("MO_ARTIST"), ["␟A␟ & ␟B␟"]);
+    assert_eq!(after.get("MEDIA"), ["Digital Media"]);
 }

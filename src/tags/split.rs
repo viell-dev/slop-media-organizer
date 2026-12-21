@@ -6,7 +6,7 @@
 
 use super::{
     Field::{self, AlbumArtist, AlbumArtistSort, Artist, ArtistSort},
-    Fields,
+    Fields, InFile,
     values::owned,
 };
 
@@ -183,16 +183,26 @@ fn around<'a>(text: &'a str, name: &str) -> Option<(&'a str, &'a str)> {
     })
 }
 
-/// Have edits take out the splits of texts that they replace, if they bring no other ones. `wanted`
-/// are the values of all tags with the edits.
-pub(super) fn follow(wanted: &mut Fields, edits: &Fields) {
+/// Drop splits that no longer fit an edit. A field with bars can still supply a split of
+/// the new artist, unless the user chose a split or cleared it in the library.
+pub(super) fn follow(file: InFile<'_>, wanted: &mut Fields, edits: &Fields) {
     for tag in SPLITTABLE {
         let Some(split) = tag.split() else {
             continue;
         };
         let of = |field| wanted.get(&field).map_or(&[][..], Vec::as_slice);
-        let edited = edits.contains_key(&tag) || edits.contains_key(&split);
-        if edited && !of(split).is_empty() && split_of(of(tag), of(split)).is_none() {
+        let edited = edits.contains_key(&split);
+        if !(edited || edits.contains_key(&tag)) || split_of(of(tag), of(split)).is_some() {
+            continue;
+        }
+        if tag == Artist
+            && !edited
+            && !wanted.get(&split).is_some_and(Vec::is_empty)
+            && let [artist] = of(tag)
+            && let Some(stored) = file.barred_split(artist)
+        {
+            wanted.insert(split, vec![stored]);
+        } else if !of(split).is_empty() {
             wanted.insert(split, Vec::new());
         }
     }

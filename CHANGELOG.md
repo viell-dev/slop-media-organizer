@@ -7,10 +7,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The app reads Helium release numbers as words in **Release type**, **Release status** or
-  **Medium**. A save writes the words to the usual fields.
-- **Artist** also uses a split that Helium Music Manager stored with bars when the text matches.
-  A save writes it to the app's split and names fields where the file can hold them.
+- The app now reads the release numbers from Helium Music Manager that it used to ignore.
+  It shows them as words in **Release type**, **Release status** or **Medium**. A save writes
+  the words to the usual fields.
+- Helium's artist fields with bars move from **Artist names** to **Artist split**. When the
+  text matches **Artist**, a save copies the split and names to the app's fields where the
+  file can hold them. If you chose to write Helium's artist or release number fields, that
+  choice becomes **Read only**.
 - **ReplayGain track gain** and **ReplayGain album gain** now include R128 gains in dB.
   The first start moves the R128 fields and library values to those tags. Older builds cannot
   open the converted index. [Back it up before updating](./README.md#installing-a-test-build)

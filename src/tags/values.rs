@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
-    custom::Slot,
+    custom::{Form, Slot},
     text::{self, DATA, names, read, texts},
 };
 
@@ -57,12 +57,30 @@ impl<'a> InFile<'a> {
 
     /// What the file has under a key of a field.
     fn stored(self, slot: &Slot) -> Vec<Cow<'a, str>> {
+        self.stored_with(slot, |field| self.values(field))
+    }
+
+    fn stored_with(
+        self,
+        slot: &Slot,
+        values: impl FnOnce(Field) -> Vec<Cow<'a, str>>,
+    ) -> Vec<Cow<'a, str>> {
         let Some((kind, items)) = self.tags.get(slot.key.location) else {
             return Vec::new();
         };
-        text::decode(kind, slot, &texts(kind, items, &slot.key.name), |field| {
-            self.values(field)
-        })
+        text::decode(kind, slot, &texts(kind, items, &slot.key.name), values)
+    }
+
+    /// The first split with bars that fits the edited artist, even if a stored split
+    /// of the old text comes first in the list.
+    pub(super) fn barred_split(self, artist: &str) -> Option<String> {
+        let (_, values) = first(self, Field::ArtistSplit, |slot| {
+            if slot.form != Form::Bars {
+                return Vec::new();
+            }
+            self.stored_with(slot, |_| vec![Cow::Borrowed(artist)])
+        })?;
+        values.into_iter().next().map(Cow::into_owned)
     }
 
     /// The values of a field: those of the first of its keys that has any. Keys that the app does
