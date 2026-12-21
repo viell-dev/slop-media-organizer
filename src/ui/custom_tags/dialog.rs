@@ -24,7 +24,7 @@ use slop_media_organizer::{
 };
 
 use super::{
-    super::{close_on_escape, library::printable, remove_rows, reorder::Reorder},
+    super::{close_on_escape, dialog, library::printable, remove_rows, reorder::Reorder},
     CustomTags, Refused,
     sample::{Other, Sample, belongs},
 };
@@ -164,23 +164,14 @@ pub(in crate::ui) fn open(
         widgets: Widgets::new(),
         this: this.clone(),
     });
-    let dialog = gtk::Window::builder()
-        .title(title)
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .default_width(920)
+    let dialog = dialog::modal(parent, title, 920)
         .default_height(740)
         .child(&form.layout())
         .build();
     let widgets = &form.widgets;
     dialog.set_default_widget(Some(&widgets.save));
     form.connect();
-    widgets.cancel.connect_clicked(glib::clone!(
-        #[weak]
-        dialog,
-        move |_| dialog.close()
-    ));
+    dialog::close_on_click(&widgets.cancel, &dialog);
     let weak = Rc::downgrade(&form);
     widgets.save.connect_clicked(glib::clone!(
         #[weak]
@@ -283,14 +274,7 @@ impl Form {
     /// buttons.
     fn layout(&self) -> gtk::Box {
         let widgets = &self.widgets;
-        let window = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .margin_top(12)
-            .margin_bottom(12)
-            .margin_start(12)
-            .margin_end(12)
-            .build();
+        let window = dialog::content(6);
         window.append(&self.choices());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         content.set_margin_end(10);
