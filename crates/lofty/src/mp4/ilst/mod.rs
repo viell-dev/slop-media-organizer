@@ -134,6 +134,8 @@ macro_rules! impl_flag_accessors {
 	supported_formats(Mp4)
 )]
 pub struct Ilst {
+	/// Whether reading upgraded a numbered `gnre` atom to a named genre.
+	pub upgraded_genre: bool,
 	pub(crate) atoms: Vec<Atom<'static>>,
 	/// The number of `covr` atoms that were not read, as [`ParseOptions::read_cover_art`] was off
 	///

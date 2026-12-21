@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Save** upgrades APEv1 tags to APEv2 and MP4 genre numbers to names even without an edit
+  when their metadata is set to **Read and write** or **Read and update**.
+
 ## [0.1.0-alpha.15] - 2026-12-21
 
 Pictures, ReplayGain, MusicBrainz identifiers, ratings, lyrics and other data that files often

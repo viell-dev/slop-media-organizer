@@ -32,6 +32,8 @@ Local changes to Lofty include the following.
   non-UTF-8 values, which one tagger wrote in one encoding: short values alone are often guessed
   wrong. Values written by an edit are UTF-8 and take no part. No guess determines the bytes
   written for an untouched item.
+- The reader reports APEv1 tags and MP4 genre numbers converted to names so a save can upgrade
+  them even without an edit.
 - Saving an APE tag refuses to replace one that the reader does not read in full: with a missing or
   different header, items that are not counted, several items with the same key, or a place at the
   start of the file. Upstream replaces all the bytes that the footer claims. The read-only flag of

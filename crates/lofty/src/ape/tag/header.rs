@@ -15,6 +15,7 @@ pub(super) const READ_ONLY: u32 = 1;
 
 #[derive(Copy, Clone)]
 pub(crate) struct ApeHeader {
+	pub(crate) version: u32,
 	pub(crate) size: u32,
 	pub(crate) item_count: u32,
 	pub(crate) read_only: bool,
@@ -61,6 +62,7 @@ where
 	}
 
 	Ok(ApeHeader {
+		version,
 		size,
 		item_count,
 		// Version 1 doesn't have flags

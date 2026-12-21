@@ -1265,7 +1265,52 @@ fn read_errors_have_a_short_reason_beside_the_full_message() -> Result<()> {
 }
 
 #[test]
-fn legacy_mp4_genre_is_read() -> Result<()> {
+fn legacy_ape_is_upgraded() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 4, &[frame(*b"TIT2", 0, b"\x03Old")])?;
+    let mut bytes = fs::read(&path)?;
+    let mut ape = Vec::from(b"\x03\0\0\0\0\0\0\0Title\0Old");
+    let size = u32::try_from(ape.len() + 32)?;
+    ape.extend(b"APETAGEX");
+    for word in [1000, size, 1, 0, 0, 0] {
+        ape.extend(word.to_le_bytes());
+    }
+    bytes.extend(ape);
+    fs::write(&path, &bytes)?;
+    upgrade(&path, Format::Mp3, Location::Ape, Title, "Old")?;
+    let bytes = fs::read(path)?;
+    assert_eq!(
+        &bytes[bytes.len() - 24..bytes.len() - 20],
+        &2000_u32.to_le_bytes()
+    );
+    Ok(())
+}
+
+fn upgrade(
+    path: &Path,
+    format: Format,
+    at: Location,
+    field: super::Field,
+    value: &str,
+) -> Result<()> {
+    let bytes = fs::read(path)?;
+    for usage in [Use::Read, Use::Ignore, Use::Update, Use::Write] {
+        fs::write(path, &bytes)?;
+        let custom = settings(|rules| rules.choose(format, at, usage));
+        let data = super::read(path, &custom)?;
+        let save = plan(&data, &Fields::new(), None)?;
+        assert_eq!(save.writes(), usage.writes(), "{usage:?}");
+        if save.writes() {
+            let after = Change::new(&data, save).save(path)?;
+            assert_eq!(after.fields[&field], [value]);
+            assert!(!plan(&after, &Fields::new(), None)?.writes());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn legacy_mp4_genre_is_upgraded() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
     let Native::Mp4(mut tag) = native(&path, true, Location::Mp4)? else {
         unreachable!()
@@ -1279,6 +1324,8 @@ fn legacy_mp4_genre_is_read() -> Result<()> {
     ));
     tag.save_to_path(&path, WriteOptions::new())?;
     assert_eq!(read(&path)?.fields[&Genre], ["Rock"]);
+    upgrade(&path, Format::M4a, Location::Mp4, Genre, "Rock")?;
+    assert!(!contains(&fs::read(path)?, b"gnre"));
     Ok(())
 }
 
