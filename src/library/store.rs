@@ -364,16 +364,24 @@ impl Store {
     /// # Errors
     /// Returns an error if SQLite cannot open or initialize the database or its schema is newer.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::initialize(Connection::open(path)?)
+        Self::open_with_tags(path, Vec::new)
+    }
+
+    /// Open an index, asking for tags already in use only while upgrading to version 6.
+    ///
+    /// # Errors
+    /// As for [`Self::open`].
+    pub fn open_with_tags(path: &Path, in_use: impl FnOnce() -> Vec<Field>) -> Result<Self> {
+        Self::initialize(Connection::open(path)?, in_use)
     }
 
     /// Create an index that lasts for the lifetime of the connection.
     #[cfg(test)]
     pub(super) fn open_in_memory() -> Result<Self> {
-        Self::initialize(Connection::open_in_memory()?)
+        Self::initialize(Connection::open_in_memory()?, Vec::new)
     }
 
-    fn initialize(mut conn: Connection) -> Result<Self> {
+    fn initialize(mut conn: Connection, in_use: impl FnOnce() -> Vec<Field>) -> Result<Self> {
         // Saving a file holds the lock while it is replaced, which a slow drive can take long for.
         conn.busy_timeout(Duration::from_secs(30))?;
         // A rejected connection must neither change journal mode nor merge a newer index's
@@ -407,6 +415,9 @@ impl Store {
             } else if version == 5 {
                 // Move field choices and library-only values to the tags that now read them.
                 upgrade::stored_values(&tx)?;
+            }
+            if version < 6 {
+                upgrade::tag_settings(&tx, in_use())?;
             }
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit()?;
@@ -549,28 +560,6 @@ impl Store {
         Ok(query_custom_tags(&self.conn)?)
     }
 
-    /// Initialize visibility once, preserving tags already used by the desktop settings.
-    ///
-    /// # Errors
-    /// Returns an error if the index cannot be read or updated.
-    pub fn initialize_visibility(&mut self, in_use: &[Field]) -> Result<()> {
-        if visibility(&self.conn)?.is_some() {
-            return Ok(());
-        }
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if visibility(&tx)?.is_none() {
-            let mut custom = query_custom_tags(&tx)?;
-            for &field in in_use {
-                custom.set_hidden(field, false);
-            }
-            store_visibility(&tx, &custom)?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     /// The identity for the next custom tag, which no tag has had.
     ///
     /// # Errors
@@ -621,9 +610,7 @@ impl Store {
         }
         store_keys(&tx, &to)?;
         store_order(&tx, &to)?;
-        if from.columns().ne(to.columns()) {
-            store_visibility(&tx, &to)?;
-        }
+        store_visibility(&tx, &to)?;
         store_rules(&tx, to.rules())?;
         for mut entry in query_files(&tx, true)? {
             if let Some(info) = entry.content.info() {
@@ -863,14 +850,7 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
     let order = stmt.query_map([], |row| row.get::<_, String>(0))?;
     let order: Vec<_> = order.collect::<rusqlite::Result<_>>()?;
     custom.reorder(order.iter().filter_map(|tag| Field::from_key(tag)));
-    if let Some(changes) = visibility(conn)? {
-        for field in changes.split(',').filter_map(Field::from_key) {
-            if custom.order().contains(&field) {
-                custom.set_hidden(field, field.group().is_none());
-            }
-        }
-    }
-    custom.set_rules(query_rules(conn)?);
+    query_options(conn, &mut custom)?;
     Ok(custom.settled())
 }
 
@@ -897,21 +877,16 @@ fn query_keys(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Vec<Native
     Ok(chosen)
 }
 
-// Store differences from the defaults. An empty value still marks a migrated library.
-fn visibility(conn: &Connection) -> rusqlite::Result<Option<String>> {
-    conn.query_row(
-        "SELECT value FROM options WHERE name = 'tag-visibility'",
-        [],
-        |row| row.get(0),
-    )
-    .optional()
-}
-
+// Store differences from the defaults.
 fn store_visibility(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
     let changes = custom
         .fields()
         .filter(|field| field.has_column() && custom.hidden(*field) != field.group().is_some());
     let keys: Vec<_> = changes.map(Field::key).collect();
+    if keys.is_empty() {
+        conn.execute("DELETE FROM options WHERE name = 'tag-visibility'", [])?;
+        return Ok(());
+    }
     conn.execute(
         "INSERT OR REPLACE INTO options (name, value) VALUES ('tag-visibility', ?1)",
         [keys.join(",")],
@@ -919,11 +894,18 @@ fn store_visibility(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> 
     Ok(())
 }
 
-fn query_rules(conn: &Connection) -> rusqlite::Result<Rules> {
+fn query_options(conn: &Connection, custom: &mut Custom) -> rusqlite::Result<()> {
     let mut rules = Rules::default();
     let mut stmt = conn.prepare("SELECT name, value FROM options")?;
     let options = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let options: HashMap<String, String> = options.collect::<rusqlite::Result<_>>()?;
+    if let Some(changes) = options.get("tag-visibility") {
+        for field in changes.split(',').filter_map(Field::from_key) {
+            if custom.order().contains(&field) {
+                custom.set_hidden(field, field.group().is_none());
+            }
+        }
+    }
     let usage = |name: &str| Use::from_code(options.get(name)?);
     for format in Format::ALL {
         for (location, _) in format.metadata() {
@@ -940,7 +922,8 @@ fn query_rules(conn: &Connection) -> rusqlite::Result<Rules> {
     if let Some(version) = id3.and_then(|version| Id3Version::from_code(version)) {
         rules.id3 = version;
     }
-    Ok(rules)
+    custom.set_rules(rules);
+    Ok(())
 }
 
 /// Store what a save does to metadata, as far as it is not the usual.

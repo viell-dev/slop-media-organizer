@@ -9,6 +9,19 @@ use slop_media_organizer::{
 pub(super) const MIN_WIDTH: i32 = 40;
 pub(super) const MAX_WIDTH: i32 = 1000;
 
+const GAINS: [(&str, Field); 2] = [
+    ("r128-track-gain", Field::ReplayGainTrackGain),
+    ("r128-album-gain", Field::ReplayGainAlbumGain),
+];
+
+/// The tag that now holds a value chosen for search or a column in an earlier build.
+pub(super) fn saved_tag(key: &str) -> Option<Field> {
+    GAINS
+        .into_iter()
+        .find_map(|(old, field)| (old == key).then_some(field))
+        .or_else(|| Field::from_key(key))
+}
+
 /// The tags already in use when adopting visibility defaults, before the grids exist.
 pub(super) fn visible_tags(path: &Path) -> Vec<Field> {
     let file = glib::KeyFile::new();
@@ -21,7 +34,7 @@ pub(super) fn visible_tags(path: &Path) -> Vec<Field> {
     order
         .split(',')
         .filter(|key| file.boolean(key, "visible").unwrap_or(false))
-        .filter_map(Field::from_key)
+        .filter_map(saved_tag)
         .collect()
 }
 
@@ -69,12 +82,9 @@ impl Layout {
             layout.widths.insert(field, width);
         }
         // A visible gain column from an older layout may have been the only visible one.
-        for (old, gain) in [
-            ("r128-track-gain", "replay-gain-track-gain"),
-            ("r128-album-gain", "replay-gain-album-gain"),
-        ] {
+        for (old, gain) in GAINS {
             if file.boolean(old, "visible").unwrap_or(false)
-                && let Some(id) = fields.get(gain)
+                && let Some(id) = fields.get(&gain.key())
                 && let Some((_, shown)) = layout.order.iter_mut().find(|(field, _)| field == id)
             {
                 *shown = true;
@@ -199,6 +209,7 @@ mod tests {
             Some("replay-gain-track-gain")
         );
         assert_eq!(layout.widths[&field], 120);
+        assert_eq!(visible_tags(&path), [Field::ReplayGainTrackGain]);
     }
 
     #[test]

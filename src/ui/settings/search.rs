@@ -106,7 +106,12 @@ impl Search {
         let default = Self::default();
         let fields = |(section, key)| {
             let names = file.string(section, key).ok()?;
-            Some(names.split(',').filter_map(Field::from_key).collect())
+            Some(
+                names
+                    .split(',')
+                    .filter_map(crate::ui::column_settings::saved_tag)
+                    .collect(),
+            )
         };
         Self {
             targets: Targets {

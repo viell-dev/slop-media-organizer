@@ -332,15 +332,19 @@ impl Pending {
 impl Library {
     fn new(window: &gtk::ApplicationWindow, paths: &Paths) -> Rc<Self> {
         let settings = Settings::load(&paths.settings);
-        let mut in_use: Vec<_> = settings.search.searched().collect();
-        for path in [
-            &paths.columns,
-            &paths.editor_columns,
-            &paths.playlist_columns,
-        ] {
-            in_use.extend(super::column_settings::visible_tags(path));
-        }
-        let (jobs, messages) = worker::spawn(paths.database.clone(), in_use);
+        let search = settings.search.clone();
+        let columns = [
+            paths.columns.clone(),
+            paths.editor_columns.clone(),
+            paths.playlist_columns.clone(),
+        ];
+        let (jobs, messages) = worker::spawn(paths.database.clone(), move || {
+            let mut in_use: Vec<_> = search.searched().collect();
+            for path in &columns {
+                in_use.extend(super::column_settings::visible_tags(path));
+            }
+            in_use
+        });
         let custom_tags = CustomTags::new(paths.database.clone());
         let canvas = Canvas::new(Grid::with_row_selection(Box::new(Files::new(
             &[],
