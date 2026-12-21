@@ -9,7 +9,7 @@ use slop_media_organizer::{
     tags::{Preview, SaveChange, Split, TagKind},
 };
 
-use super::{editor::count, key_file};
+use super::{dialog, editor::count, key_file};
 
 pub(super) const TITLE: &str = "Issues";
 const CHANGES: &str = "Save Information";
@@ -359,21 +359,12 @@ fn list_window<T: Copy + PartialEq + 'static>(
     layout.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     layout.append(&controls);
 
-    let window = gtk::Window::builder()
-        .title(title)
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .default_width(640)
+    let window = dialog::modal(parent, title, 640)
         .default_height(480)
         .child(&layout)
         .build();
     window.set_default_widget(Some(&show_button));
-    close.connect_clicked(glib::clone!(
-        #[weak]
-        window,
-        move |_| window.close()
-    ));
+    dialog::close_on_click(&close, &window);
     connect_show(&window, &list, &selection, &show_button, files, show);
     super::close_on_escape(&window);
     list.connect_map(|list| {
