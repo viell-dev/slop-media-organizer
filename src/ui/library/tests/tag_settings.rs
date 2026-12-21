@@ -57,7 +57,11 @@ fn rows(list: &gtk::ListBox) -> Vec<String> {
     rows.map(|row| {
         let labels = widgets::<gtk::Label>(&row).into_iter();
         let texts: Vec<_> = labels.map(|label| label.text().to_string()).collect();
-        texts.join(" | ")
+        let name = &texts[1];
+        match texts.last().map(String::as_str) {
+            Some(kind @ ("Changed" | "Custom tag")) => format!("{name} | {kind}"),
+            _ => name.clone(),
+        }
     })
     .collect()
 }
@@ -91,7 +95,7 @@ impl Tags {
 
     /// The rows of tags that are not as they come with the app.
     pub(super) fn changed(&self) -> Vec<String> {
-        let notes = ["Custom tag", "Changed fields"];
+        let notes = ["Custom tag", "Changed"];
         let rows = self.rows().into_iter();
         rows.filter(|row| notes.iter().any(|note| row.ends_with(note)))
             .collect()
@@ -164,8 +168,26 @@ fn bulk_fields(library: &Library) {
     let tags = Tags::open(library);
     // The list's Ctrl+A action covers every tag, including those without a column.
     tags.list.emit_by_name::<()>("select-all", &[]);
-    assert_eq!(tags.list.selected_rows().len(), Field::ALL.len());
-    let first = tags.select("ReplayGain track gain");
+    assert_eq!(tags.list.selected_rows().len(), tags.rows().len());
+    assert!(!tags.rows().contains(&"Artist split".to_owned()));
+    let group = tags.select("ReplayGain");
+    assert!(gtk::test_accessible_has_state(
+        &group,
+        gtk::AccessibleState::Expanded
+    ));
+    tags.list.emit_by_name::<()>("row-activated", &[&group]);
+    let row = tags.select("Track gain");
+    assert!(gtk::test_accessible_has_property(
+        &row,
+        gtk::AccessibleProperty::Level
+    ));
+    let check = widgets::<gtk::CheckButton>(&row).remove(0);
+    assert!(check.is_active());
+    check.set_active(false);
+    let group = tags.select("ReplayGain");
+    assert!(widgets::<gtk::CheckButton>(&group)[0].is_inconsistent());
+    widgets::<gtk::CheckButton>(&group)[0].set_active(true);
+    let first = tags.select("Track gain");
     let picture = tags.select("Pictures");
     tags.list.select_row(Some(&first));
     assert_eq!(tags.list.selected_rows().len(), 2);
@@ -198,9 +220,9 @@ fn bulk_fields(library: &Library) {
         assert!(reason.contains("Pictures") && reason.contains("Edit Tag…"));
     }
     assert!(choice("Remove").activate());
-    wait_for(|| tags.changed().len() == 2);
+    wait_for(|| tags.changed().len() == 3);
     assert!(picture.is_selected() && first.is_selected());
-    for name in ["Pictures", "ReplayGain track gain"] {
+    for name in ["Pictures", "Track gain"] {
         let dialog = tags.edit(name, "Edit Tag");
         assert!(dialog.uses().iter().all(|usage| *usage == Use::Remove));
         dialog.escape();
@@ -219,7 +241,7 @@ fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["", "7"]);
     input::click_row(&library.canvas, row(library, "a.flac"));
     let tags = Tags::open(library);
-    assert_eq!(tags.rows().len(), Field::ALL.len());
+    assert_eq!(tags.rows().len(), Field::ALL.len() - 6 - 39 + 7);
     assert_eq!(tags.changed(), [""; 0]);
     pictures(&tags);
     let dialog = tags.edit("ISRC", "Edit Tag");
@@ -300,7 +322,7 @@ fn choose_fields(library: &Library) {
     one_list(&dialog);
     dialog.save();
 
-    assert_eq!(tags.changed(), ["ISRC | Changed fields"]);
+    assert_eq!(tags.changed(), ["ISRC | Changed"]);
     assert_eq!(numbers(library), ["", "7"], "nothing was applied yet");
     tags.dialog.apply();
     assert_eq!(numbers(library), ["CN-041", "7"]);
@@ -424,11 +446,11 @@ fn put_in_order(tags: &Tags) {
     let first = |list, count| rows(list).into_iter().take(count).collect::<Vec<_>>();
     assert_eq!(
         rows(&list).len(),
-        Field::ALL.len() + 1,
+        Custom::default().columns().count() + 1,
         "it has the new tag"
     );
     select(&list, "Shelf mark");
-    for _ in 0..Field::ALL.len() {
+    for _ in 1..rows(&list).len() {
         let moved = press_key(&list, gdk::Key::Up, gdk::ModifierType::ALT_MASK);
         assert!(moved);
     }
@@ -452,7 +474,7 @@ fn put_in_order(tags: &Tags) {
 /// fields again on the other. Neither does what the other does, and the custom tag stays.
 fn reset(library: &Library) {
     let tags = Tags::open(library);
-    let changed = ["Shelf mark | Custom tag", "ISRC | Changed fields"];
+    let changed = ["Shelf mark | Custom tag", "ISRC | Changed"];
     assert_eq!(tags.changed(), changed);
     let reset = tags.dialog.button("_Reset Page");
     reset.emit_clicked();

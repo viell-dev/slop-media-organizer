@@ -70,7 +70,13 @@ impl Reorder {
     }
 
     fn move_selected(&self, step: i32) {
-        let row = self.list.upgrade().and_then(|list| list.selected_row());
+        let row = self
+            .list
+            .upgrade()
+            .and_then(|list| match list.selected_rows().as_slice() {
+                [row] => Some(row.clone()),
+                _ => None,
+            });
         if let Some(row) = row {
             self.move_row(row.index(), row.index() + step);
         }
@@ -88,6 +94,10 @@ impl Reorder {
             && source != target
         {
             let target = (self.moved)(source, target);
+            // Moving a group can rebuild the list and restore focus itself.
+            if row.parent().is_none() {
+                return;
+            }
             if source != target {
                 // GTK cannot select a row again that was selected when it left the list.
                 list.unselect_row(&row);
