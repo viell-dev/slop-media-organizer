@@ -5,13 +5,26 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use rusqlite::{Connection, Result};
 
-use super::{Custom, Field, FileId, kept, query_custom_tags, query_files, query_keys, store_keys};
+use super::{
+    Custom, Field, FileId, kept, query_custom_tags, query_files, query_keys, store_keys,
+    store_order, store_visibility,
+};
 use crate::tags::{KeptValue, NativeKey, Use, barred, r128_gain, release_key};
 
 const GAINS: [(&str, Field); 2] = [
     ("r128-track-gain", Field::ReplayGainTrackGain),
     ("r128-album-gain", Field::ReplayGainAlbumGain),
 ];
+
+/// Gather groups in the saved order and keep the tags already shown or searched.
+pub(super) fn tag_settings(conn: &Connection, in_use: Vec<Field>) -> Result<()> {
+    let mut custom = query_custom_tags(conn)?;
+    for field in in_use {
+        custom.set_hidden(field, false);
+    }
+    store_order(conn, &custom)?;
+    store_visibility(conn, &custom)
+}
 
 pub(super) fn stored_values(conn: &Connection) -> Result<()> {
     let mut custom = query_custom_tags(conn)?;

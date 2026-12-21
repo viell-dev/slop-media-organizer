@@ -502,9 +502,15 @@ fn existing_custom_tags_keep_newly_recognized_keys() {
 
 #[test]
 fn visibility_migrates_once_and_follows_the_tag() {
-    let mut store = Store::open_in_memory().unwrap();
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    drop(Store::open(&db).unwrap());
+    Connection::open(&db).unwrap().execute_batch(
+        "PRAGMA user_version = 5;
+         INSERT INTO tag_order(tag) VALUES ('replay-gain-track-gain'),('title'),('replay-gain-album-gain');"
+    ).unwrap();
     let gain = Field::ReplayGainTrackGain;
-    store.initialize_visibility(&[gain]).unwrap();
+    let mut store = Store::open_with_tags(&db, || vec![gain]).unwrap();
     let custom = store.custom_tags().unwrap();
     assert!(!custom.hidden(gain));
     assert!(custom.hidden(Field::ReplayGainTrackPeak));
@@ -516,7 +522,10 @@ fn visibility_migrates_once_and_follows_the_tag() {
         custom.set_hidden(Field::Date, true);
     })
     .unwrap();
-    store.initialize_visibility(&[gain, Field::Date]).unwrap();
+    drop(store);
+    let store = Store::open_with_tags(&db, || panic!("already upgraded")).unwrap();
+    let position = |field| custom.order().iter().position(|f| *f == field).unwrap();
+    assert!(position(Field::ReplayGainAlbumGain) < position(Field::Title));
     assert_eq!(store.custom_tags().unwrap(), custom);
     for tag in [gain, extra, Field::Pictures, Field::Date] {
         assert!(custom.hidden(tag));
