@@ -141,10 +141,21 @@ pub(super) fn round_trip(app: &gtk::Application) {
         &[("ISRC", "7"), ("ISRC CODE", "CN 7"), ("SHELF", "3")],
     );
     let paths = paths(dir.path());
+    // An earlier build already shows this column in the playlist.
+    fs::create_dir_all(paths.playlist_columns.parent().unwrap()).unwrap();
+    fs::write(
+        &paths.playlist_columns,
+        "[Columns]\norder=mb-work-id\n[mb-work-id]\nvisible=true\nwidth=194\n",
+    )
+    .unwrap();
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| settled(&library, 2, 0));
 
+    assert!(!library.custom_tags.current().hidden(Field::MbWorkId));
+    assert!(library.custom_tags.current().hidden(Field::MbArtistId));
+    hide_and_restore(&library);
+    credit_panels(&library);
     bulk_fields(&library);
     choose_fields(&library);
     custom_tags(&library);
@@ -164,6 +175,94 @@ pub(super) fn round_trip(app: &gtk::Application) {
     );
 }
 
+fn hide_and_restore(library: &Library) {
+    let tags = Tags::open(library);
+    let artist = field(Column::Tag(Field::Artist));
+    let available = || library.canvas.read_grid(|grid| grid.available(artist));
+    let navigable = || {
+        library
+            .navigation
+            .rows()
+            .contains(&(0, "Artist".to_owned()))
+    };
+    assert!(navigable());
+    let check = |name| widgets::<gtk::CheckButton>(&tags.select(name)).remove(0);
+    let pictures = check("Pictures");
+    assert!(pictures.is_active() && !pictures.is_sensitive());
+    check("Artist").set_active(true);
+    for page in ["Tags", "Search", "Navigation"] {
+        tags.dialog.choose(page);
+        assert!(
+            !tags
+                .dialog
+                .page::<gtk::Label>()
+                .iter()
+                .any(|label| label.text() == "Artist")
+        );
+    }
+    assert!(available());
+    tags.dialog.apply();
+    assert!(!available());
+    assert!(!navigable());
+    assert!(
+        !library
+            .settings
+            .borrow()
+            .search
+            .targets(&library.custom_tags.current())
+            .fields
+            .contains(&Field::Artist)
+    );
+    tags.dialog.choose("Tag Mapping");
+    check("Artist").set_active(false);
+    tags.dialog.choose("Search");
+    assert!(tags.dialog.check("Artist").is_active());
+    tags.dialog.finish();
+    assert!(available());
+    assert!(navigable());
+}
+
+fn credit_panels(library: &Library) {
+    let tags = Tags::open(library);
+    let dialog = tags.edit("Artist", "Edit Tag");
+    dialog.choose_format(Some(Format::Flac));
+    let lists = widgets::<gtk::ListBox>(&dialog.window);
+    assert_eq!(lists.len(), 4);
+    let panel = widgets::<gtk::DropDown>(&dialog.window)
+        .into_iter()
+        .find(|choice| super::tag_dialog::options(choice) == ["Text", "Names", "Split"])
+        .unwrap();
+    lists[1].select_row(lists[1].row_at_index(0).as_ref());
+    assert_eq!(dialog.selected(), None);
+    assert_eq!(super::tag_dialog::chosen(&panel), "Names");
+    dialog.add(Location::Vorbis, "CREDITS");
+    assert!(lists[1].selected_row().is_some());
+    super::tag_dialog::choose(&panel, "Split");
+    dialog.add(Location::Vorbis, "CREDIT_SPLIT");
+    assert!(lists[2].selected_row().is_some());
+    assert!(lists[1].selected_row().is_none());
+    dialog.save();
+    assert_eq!(tags.changed(), ["Artist | Changed"]);
+    let dialog = tags.edit("Artist", "Edit Tag");
+    let keys = |index: usize| {
+        widgets::<gtk::Label>(&widgets::<gtk::ListBox>(&dialog.window)[index])
+            .into_iter()
+            .map(|label| label.text().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(keys(1).contains(&"CREDITS".to_owned()));
+    assert!(keys(2).contains(&"CREDIT_SPLIT".to_owned()));
+    dialog.built_in.as_ref().unwrap().set_active(true);
+    assert!(!keys(1).contains(&"CREDITS".to_owned()));
+    assert!(!keys(2).contains(&"CREDIT_SPLIT".to_owned()));
+    dialog.save();
+    assert_eq!(tags.changed(), [""; 0]);
+    let sort = tags.edit("Artist sort", "Edit Tag");
+    assert_eq!(widgets::<gtk::ListBox>(&sort.window).len(), 3);
+    sort.escape();
+    tags.dialog.finish();
+}
+
 fn bulk_fields(library: &Library) {
     let tags = Tags::open(library);
     // The list's Ctrl+A action covers every tag, including those without a column.
@@ -180,6 +279,10 @@ fn bulk_fields(library: &Library) {
     assert!(gtk::test_accessible_has_property(
         &row,
         gtk::AccessibleProperty::Level
+    ));
+    assert!(gtk::test_accessible_has_state(
+        &row,
+        gtk::AccessibleState::Checked
     ));
     let check = widgets::<gtk::CheckButton>(&row).remove(0);
     assert!(check.is_active());
@@ -229,6 +332,17 @@ fn bulk_fields(library: &Library) {
     }
     tags.dialog.button("_Reset Page").emit_clicked();
     assert_eq!(tags.changed(), [""; 0]);
+
+    let child = tags.select("Track gain");
+    let group = tags.select("ReplayGain");
+    tags.list.select_row(Some(&child));
+    menu.popup();
+    wait_for(|| popover.is_mapped());
+    assert!(choice("Remove").activate());
+    wait_for(|| tags.changed().len() == 8);
+    assert!(group.is_selected() && child.is_selected());
+    assert!(tags.changed().contains(&"Album peak | Changed".into()));
+    tags.dialog.button("_Reset Page").emit_clicked();
     tags.dialog.finish();
 }
 
@@ -255,7 +369,7 @@ fn choose_fields(library: &Library) {
     assert!(built_in.is_active());
     let usual = [
         "ID3v2 | TSRC",
-        "Vorbis comment | ISRC | Not in the file",
+        "Vorbis comment | ISRC",
         "MP4 | ----:com.apple.iTunes:ISRC",
         "APEv2 | ISRC",
     ];
@@ -279,9 +393,9 @@ fn choose_fields(library: &Library) {
     dialog.add(Location::Vorbis, "Isrc code");
     assert!(!built_in.is_active());
     let rows = [
-        "Vorbis comment | ISRC | Not in the file",
-        "Vorbis comment | ISRCNO | CN-041 | Shown",
-        "Vorbis comment | ISRC CODE | Not in the file",
+        "Vorbis comment | ISRC",
+        "Vorbis comment | ISRCNO | CN-041 | ✓",
+        "Vorbis comment | ISRC CODE",
     ];
     assert_eq!(dialog.rows(), rows);
     assert_eq!(dialog.selected(), Some(2));
@@ -446,9 +560,14 @@ fn put_in_order(tags: &Tags) {
     let first = |list, count| rows(list).into_iter().take(count).collect::<Vec<_>>();
     assert_eq!(
         rows(&list).len(),
-        Custom::default().columns().count() + 1,
-        "it has the new tag"
+        Custom::default().columns().count() + 2,
+        "it has the new tag and the group already in use"
     );
+    let group = select(&list, "MusicBrainz");
+    list.emit_by_name::<()>("row-activated", &[&group]);
+    let expanded = rows(&list);
+    assert!(expanded.contains(&"Work ID".to_owned()));
+    assert!(!expanded.contains(&"Artist ID".to_owned()));
     select(&list, "Shelf mark");
     for _ in 1..rows(&list).len() {
         let moved = press_key(&list, gdk::Key::Up, gdk::ModifierType::ALT_MASK);

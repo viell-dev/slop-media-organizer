@@ -29,8 +29,32 @@ use super::{
     sample::{Other, Sample, belongs},
 };
 
-/// How high each list of fields is at least. That of the tag's own gets the room that is left.
-const LIST_HEIGHT: i32 = 112;
+/// One ordered list, with its own first value, in a tag's definition.
+struct Panel {
+    field: Field,
+    list: gtk::ListBox,
+    rows: RefCell<Vec<Row>>,
+}
+
+impl Panel {
+    fn new(field: Field) -> Self {
+        Self {
+            field,
+            list: gtk::ListBox::new(),
+            rows: RefCell::default(),
+        }
+    }
+
+    fn title(&self) -> &'static str {
+        if self.field.is_split() {
+            "Split"
+        } else if self.field.is_names() {
+            "Names"
+        } else {
+            "Text"
+        }
+    }
+}
 
 /// What a key of a kind of metadata looks like, shown while the entry for one is empty.
 const fn example(location: Location) -> &'static str {
@@ -68,7 +92,7 @@ struct Form {
     samples: RefCell<BTreeMap<Option<Format>, Option<Rc<Sample>>>>,
     /// The kinds of metadata that a new field can be added to.
     locations: RefCell<Vec<Location>>,
-    rows: RefCell<Vec<Row>>,
+    panels: Vec<Panel>,
     widgets: Widgets,
     /// For the handlers of the rows.
     this: OnceCell<Weak<Self>>,
@@ -78,7 +102,7 @@ struct Widgets {
     name: gtk::Entry,
     formats: gtk::DropDown,
     built_in: gtk::CheckButton,
-    list: gtk::ListBox,
+    panel: gtk::DropDown,
     /// The buttons that move and remove the selected field.
     buttons: gtk::Box,
     remove: gtk::Button,
@@ -98,6 +122,8 @@ struct Widgets {
     keys: gtk::SizeGroup,
     /// As are the uses of the fields.
     uses: gtk::SizeGroup,
+    used: gtk::SizeGroup,
+    owners: gtk::SizeGroup,
     cancel: gtk::Button,
     save: gtk::Button,
 }
@@ -132,7 +158,7 @@ pub(in crate::ui) fn open(
         written: RefCell::default(),
         samples: RefCell::default(),
         locations: RefCell::default(),
-        rows: RefCell::default(),
+        panels: field.panels().map(Panel::new).collect(),
         widgets: Widgets::new(),
         this: OnceCell::new(),
     });
@@ -205,7 +231,7 @@ impl Widgets {
                 .build(),
             formats: gtk::DropDown::from_strings(&formats),
             built_in: gtk::CheckButton::with_mnemonic("Use the _built-in fields"),
-            list: gtk::ListBox::new(),
+            panel: gtk::DropDown::from_strings(&[]),
             buttons: gtk::Box::new(gtk::Orientation::Horizontal, 6),
             remove,
             kinds: gtk::DropDown::from_strings(&[]),
@@ -225,6 +251,8 @@ impl Widgets {
             places: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             keys: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             uses: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            used: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            owners: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             cancel: button("_Cancel"),
             save: button("_Save"),
         }
@@ -242,15 +270,6 @@ fn heading(text: &str) -> gtk::Label {
         .build()
 }
 
-fn scrolled(list: &gtk::ListBox) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .height_request(LIST_HEIGHT)
-        .has_frame(true)
-        .child(list)
-        .build()
-}
-
 impl Form {
     /// Whether the dialog can rename the tag.
     const fn is_custom(&self) -> bool {
@@ -261,7 +280,7 @@ impl Form {
     /// buttons.
     fn layout(&self) -> gtk::Box {
         let widgets = &self.widgets;
-        let content = gtk::Box::builder()
+        let window = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
             .margin_top(12)
@@ -269,26 +288,21 @@ impl Form {
             .margin_start(12)
             .margin_end(12)
             .build();
-        content.append(&self.choices());
-
-        let title = heading("Fields, in the order they are tried");
-        content.append(&title);
-        let list = &widgets.list;
-        list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        let empty = gtk::Label::builder()
-            .label("No field. Only the library keeps the values of this tag.")
-            .wrap(true)
-            .margin_top(6)
-            .margin_start(6)
-            .margin_end(6)
-            .build();
-        list.set_placeholder(Some(&empty));
+        window.append(&self.choices());
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        content.set_margin_end(10);
+        window.append(
+            &gtk::ScrolledWindow::builder()
+                .child(&content)
+                .vexpand(true)
+                .build(),
+        );
         if !self.is_custom() {
             content.append(&widgets.built_in);
         }
-        let fields = scrolled(list);
-        fields.set_vexpand(true);
-        content.append(&fields);
+        for panel in &self.panels {
+            self.add_panel(&content, panel);
+        }
         let add = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let label = gtk::Label::with_mnemonic("Ne_w field");
         label.set_mnemonic_widget(Some(&widgets.key));
@@ -297,6 +311,16 @@ impl Form {
         widgets.key.update_relation(&[described]);
         let kind = gtk::accessible::Property::Label("Metadata of the new field");
         widgets.kinds.update_property(&[kind]);
+        if self.panels.len() > 1 {
+            let titles: Vec<_> = self.panels.iter().map(Panel::title).collect();
+            widgets
+                .panel
+                .set_model(Some(&gtk::StringList::new(&titles)));
+            widgets
+                .panel
+                .update_property(&[gtk::accessible::Property::Label("Panel of the new field")]);
+            add.append(&widgets.panel);
+        }
         add.append(&widgets.kinds);
         add.append(&widgets.key);
         add.append(&widgets.add);
@@ -309,15 +333,85 @@ impl Form {
         content.append(&title);
         let others = &widgets.others;
         others.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-        content.append(&scrolled(others));
+        content.append(&self.header(true));
+        content.append(&gtk::Frame::builder().child(others).build());
 
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         buttons.set_halign(gtk::Align::End);
         buttons.set_margin_top(6);
         buttons.append(&widgets.cancel);
         buttons.append(&widgets.save);
-        content.append(&buttons);
-        content
+        window.append(&buttons);
+        window
+    }
+
+    fn add_panel(&self, content: &gtk::Box, panel: &Panel) {
+        let title = if self.panels.len() == 1 {
+            heading("Fields, in the order they are tried")
+        } else {
+            heading(panel.title())
+        };
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        line.append(&title);
+        if self.panels.len() > 1 {
+            let text = match panel.title() {
+                "Names" => "The artists alone, for other programs",
+                "Split" => "The artists and the text between them",
+                _ => "The whole credit",
+            };
+            let description = gtk::Label::builder()
+                .label(text)
+                .margin_top(6)
+                .css_classes(["dim-label"])
+                .build();
+            line.append(&description);
+        }
+        content.append(&line);
+        panel
+            .list
+            .update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
+        let empty = gtk::Label::builder()
+            .wrap(true)
+            .label(if self.panels.len() == 1 {
+                "No field. Only the library keeps the values of this tag."
+            } else {
+                "No fields in this panel."
+            })
+            .margin_top(6)
+            .margin_bottom(6)
+            .build();
+        panel.list.set_placeholder(Some(&empty));
+        content.append(&self.header(false));
+        content.append(&gtk::Frame::builder().child(&panel.list).build());
+    }
+
+    fn header(&self, others: bool) -> gtk::Box {
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        header.set_margin_start(3);
+        header.set_margin_end(3);
+        let widgets = &self.widgets;
+        let add = |name: &str, size: Option<&gtk::SizeGroup>| {
+            let label = gtk::Label::builder()
+                .label(name)
+                .css_classes(["heading"])
+                .xalign(0.0)
+                .hexpand(size.is_none())
+                .build();
+            if let Some(size) = size {
+                size.add_widget(&label);
+            }
+            header.append(&label);
+        };
+        add("Metadata", Some(&widgets.places));
+        add("Field", Some(&widgets.keys));
+        add("In the sample file", None);
+        if others {
+            add("Tag", Some(&widgets.owners));
+        } else {
+            add("Used", Some(&widgets.used));
+            add("What the app does", Some(&widgets.uses));
+        }
+        header
     }
 
     /// The labelled name, format and sample.
@@ -363,30 +457,19 @@ impl Form {
             .set(Rc::downgrade(self))
             .expect("it is connected once");
         let widgets = &self.widgets;
-        let weak = Rc::downgrade(self);
-        let reorder = Reorder::within(&widgets.list, move |from, to| {
-            let form = weak.upgrade();
-            form.map_or(from, |form| form.move_key(from, to))
-        });
-        widgets.list.add_controller(reorder.keys());
-        reorder.add_buttons(
+        let lists: Vec<_> = self
+            .panels
+            .iter()
+            .enumerate()
+            .map(|(index, panel)| self.connect_panel(index, panel))
+            .collect();
+        Reorder::shared_buttons(
+            &lists,
             &widgets.buttons,
             "Try the selected field earlier (Alt+Up)",
             "Try the selected field later (Alt+Down)",
         );
         widgets.buttons.append(&widgets.remove);
-        let keys = gtk::EventControllerKey::new();
-        let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, _| {
-            if matches!(key, gdk::Key::Delete | gdk::Key::KP_Delete)
-                && let Some(form) = weak.upgrade()
-            {
-                form.remove_selected();
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
-        });
-        widgets.list.add_controller(keys);
         let weak = Rc::downgrade(self);
         let act = move |action: fn(&Self)| {
             if let Some(form) = weak.upgrade() {
@@ -422,6 +505,49 @@ impl Form {
                 glib::spawn_future_local(async move { form.choose_file().await });
             }
         });
+    }
+
+    fn connect_panel(self: &Rc<Self>, index: usize, panel: &Panel) -> Reorder {
+        let weak = Rc::downgrade(self);
+        let reorder = Reorder::within(&panel.list, move |from, to| {
+            weak.upgrade()
+                .map_or(from, |form| form.move_key(&form.panels[index], from, to))
+        });
+        panel.list.add_controller(reorder.keys());
+        let keys = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if matches!(key, gdk::Key::Delete | gdk::Key::KP_Delete)
+                && let Some(form) = weak.upgrade()
+            {
+                form.remove_selected();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        panel.list.add_controller(keys);
+        let weak = Rc::downgrade(self);
+        panel.list.connect_row_selected(move |list, row| {
+            if row.is_some()
+                && let Some(form) = weak.upgrade()
+            {
+                for other in &form.panels {
+                    if other.list != *list {
+                        other.list.unselect_all();
+                    }
+                }
+                form.widgets
+                    .panel
+                    .set_selected(u32::try_from(index).expect("at most three panels"));
+            }
+        });
+        reorder
+    }
+
+    fn destination(&self) -> &Panel {
+        self.panels
+            .get(self.widgets.panel.selected() as usize)
+            .unwrap_or(&self.panels[0])
     }
 
     /// Show the fields in files of all formats.
@@ -529,20 +655,26 @@ impl Form {
         self.fill(Some(0));
     }
 
+    fn built_in(&self) -> bool {
+        self.panels
+            .iter()
+            .all(|panel| self.custom.borrow().chosen(panel.field).is_none())
+    }
+
     fn toggle_built_in(&self) {
         let built_in = self.widgets.built_in.is_active();
-        if built_in == self.custom.borrow().chosen(self.field).is_none() {
-            // It shows what is so already.
+        if built_in == self.built_in() {
             return;
         }
-        let keys = (!built_in).then(|| self.keys());
-        self.choose(keys);
+        for panel in &self.panels {
+            let keys = (!built_in).then(|| self.keys(panel));
+            self.choose(panel, keys);
+        }
         self.fill(Some(0));
     }
 
-    /// The keys of the tag, chosen or built in.
-    fn keys(&self) -> Vec<NativeKey> {
-        self.custom.borrow().keys(self.field).cloned().collect()
+    fn keys(&self, panel: &Panel) -> Vec<NativeKey> {
+        self.custom.borrow().keys(panel.field).cloned().collect()
     }
 
     /// The positions among these keys of those that the list has.
@@ -553,15 +685,15 @@ impl Form {
     }
 
     /// Store the tag under other keys.
-    fn choose(&self, keys: Option<Vec<NativeKey>>) {
-        self.custom.borrow_mut().choose(self.field, keys);
+    fn choose(&self, panel: &Panel, keys: Option<Vec<NativeKey>>) {
+        self.custom.borrow_mut().choose(panel.field, keys);
         self.clear_message();
     }
 
     /// Follow a row of the list that is moved, and return where it goes. The keys that are only
     /// read stay behind the others.
-    fn move_key(&self, from: usize, to: usize) -> usize {
-        let mut keys = self.keys();
+    fn move_key(&self, panel: &Panel, from: usize, to: usize) -> usize {
+        let mut keys = self.keys(panel);
         let mut listed = self.listed(&keys);
         let read = |position: &&usize| keys[**position].usage == Use::Read;
         let written = listed.len() - listed.iter().filter(read).count();
@@ -582,9 +714,9 @@ impl Form {
             listed[to - 1]
         };
         keys.insert(place, key);
-        self.choose(Some(keys));
+        self.choose(panel, Some(keys));
         {
-            let mut rows = self.rows.borrow_mut();
+            let mut rows = panel.rows.borrow_mut();
             let row = rows.remove(from);
             rows.insert(to, row);
         }
@@ -593,8 +725,8 @@ impl Form {
     }
 
     /// Give a key the use that its row shows.
-    fn use_key(&self, key: &NativeKey, usage: Use) {
-        let mut keys = self.keys();
+    fn use_key(&self, panel: &Panel, key: &NativeKey, usage: Use) {
+        let mut keys = self.keys(panel);
         let mut same = keys.iter_mut();
         let chosen = same.find(|other| other.same(key));
         let chosen = chosen.expect("every row has a key");
@@ -603,34 +735,38 @@ impl Form {
         }
         chosen.usage = usage;
         self.written.borrow_mut().insert(key.location);
-        self.choose(Some(keys));
+        self.choose(panel, Some(keys));
         // The key can have another place now.
-        let row = self.row_of(|other| other.same(key));
-        self.fill(row);
-        if let Some(row) = row.and_then(|row| self.rows.borrow().get(row).cloned()) {
+        let row = self.row_of(panel, |other| other.same(key));
+        self.fill_selected(panel, row);
+        if let Some(row) = row.and_then(|row| panel.rows.borrow().get(row).cloned()) {
             row.usage.grab_focus();
         }
     }
 
     /// The row with the first key that is `wanted`.
-    fn row_of(&self, wanted: impl Fn(&NativeKey) -> bool) -> Option<usize> {
-        let keys = self.keys();
+    fn row_of(&self, panel: &Panel, wanted: impl Fn(&NativeKey) -> bool) -> Option<usize> {
+        let keys = self.keys(panel);
         let mut listed = self.listed(&keys).into_iter();
         listed.position(|position| wanted(&keys[position]))
     }
 
     fn remove_selected(&self) {
-        let Some(row) = self.widgets.list.selected_row() else {
+        let Some((panel, row)) = self
+            .panels
+            .iter()
+            .find_map(|p| Some((p, p.list.selected_row()?)))
+        else {
             return;
         };
         let index = usize::try_from(row.index()).expect("the row is in the list");
-        let mut keys = self.keys();
+        let mut keys = self.keys(panel);
         let listed = self.listed(&keys);
         let removed = keys.remove(listed[index]);
         self.written.borrow_mut().insert(removed.location);
-        self.choose(Some(keys));
-        self.fill(Some(index.min(listed.len().saturating_sub(2))));
-        if let Some(row) = self.widgets.list.selected_row() {
+        self.choose(panel, Some(keys));
+        self.fill_selected(panel, Some(index.min(listed.len().saturating_sub(2))));
+        if let Some(row) = panel.list.selected_row() {
             row.grab_focus();
         }
     }
@@ -650,13 +786,14 @@ impl Form {
 
     /// Add a key, or say why that cannot be.
     fn add(&self, key: &NativeKey) -> bool {
-        let added = self.custom.borrow_mut().add_key(self.field, key);
+        let panel = self.destination();
+        let added = self.custom.borrow_mut().add_key(panel.field, key);
         match added {
             Ok(position) => {
                 self.written.borrow_mut().insert(key.location);
                 self.clear_message();
-                let mut listed = self.listed(&self.keys()).into_iter();
-                self.fill(listed.position(|listed| listed == position));
+                let mut listed = self.listed(&self.keys(panel)).into_iter();
+                self.fill_selected(panel, listed.position(|listed| listed == position));
                 true
             }
             Err(reason) => {
@@ -668,26 +805,36 @@ impl Form {
 
     /// List the fields, replacing any rows, and select one.
     fn fill(&self, select: Option<usize>) {
-        let list = &self.widgets.list;
-        remove_rows(list);
-        let keys = self.keys();
-        let listed = self.listed(&keys).into_iter();
-        let rows = listed.map(|position| {
-            let key = &keys[position];
-            let (content, value) = self.row(key);
-            let shown = gtk::Label::new(Some("Shown"));
-            content.append(&shown);
-            let usage = self.usage(key);
-            content.append(&usage);
-            list.append(&content);
-            Row {
-                value,
-                shown,
-                usage,
-            }
-        });
-        let rows = rows.collect();
-        self.rows.replace(rows);
+        self.fill_selected(&self.panels[0], select);
+    }
+
+    fn fill_selected(&self, panel: &Panel, select: Option<usize>) {
+        for (index, part) in self.panels.iter().enumerate() {
+            let list = &part.list;
+            remove_rows(list);
+            let keys = self.keys(part);
+            let rows = self
+                .listed(&keys)
+                .into_iter()
+                .map(|position| {
+                    let key = &keys[position];
+                    let (content, value) = self.row(key);
+                    let shown = gtk::Label::new(None);
+                    self.widgets.used.add_widget(&shown);
+                    content.append(&shown);
+                    let usage = self.usage(index, key);
+                    content.append(&usage);
+                    list.append(&content);
+                    Row {
+                        value,
+                        shown,
+                        usage,
+                    }
+                })
+                .collect();
+            part.rows.replace(rows);
+        }
+        let list = &panel.list;
         let select = select.and_then(|index| i32::try_from(index).ok());
         let select = select.and_then(|index| list.row_at_index(index));
         list.select_row(select.as_ref());
@@ -695,8 +842,8 @@ impl Form {
     }
 
     /// The choice of what the app does with a key.
-    fn usage(&self, key: &NativeKey) -> gtk::DropDown {
-        let uses = key.uses(self.field);
+    fn usage(&self, index: usize, key: &NativeKey) -> gtk::DropDown {
+        let uses = key.uses(self.panels[index].field);
         let titles: Vec<_> = uses.iter().map(|usage| usage.title()).collect();
         let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
@@ -715,7 +862,7 @@ impl Form {
         choice.connect_selected_notify(move |choice| {
             let usage = uses.get(choice.selected() as usize).copied();
             if let Some((form, usage)) = form.upgrade().zip(usage) {
-                form.use_key(&key, usage);
+                form.use_key(&form.panels[index], &key, usage);
             }
         });
         choice
@@ -734,8 +881,9 @@ impl Form {
             .label(printable(&key.name))
             .xalign(0.0)
             .ellipsize(pango::EllipsizeMode::Middle)
-            .width_chars(16)
-            .max_width_chars(36)
+            .tooltip_text(printable(&key.name))
+            .width_chars(12)
+            .max_width_chars(20)
             .single_line_mode(true)
             .build();
         self.widgets.keys.add_widget(&label);
@@ -754,23 +902,25 @@ impl Form {
     fn update(&self) {
         let sample = self.sample();
         let widgets = &self.widgets;
-        let keys = self.keys();
-        let listed = self.listed(&keys);
         let custom = self.custom.borrow();
-        let found = sample.as_ref();
-        let found = found.map(|sample| sample.found(self.field, &custom));
-        for (row, position) in self.rows.borrow().iter().zip(&listed) {
-            let found = found.as_ref().map(|found| &found[*position]);
-            // There is nothing to say about metadata that such a file does not have.
-            let known = |found: &&Stored| {
-                let mut samples = sample.iter();
-                samples.any(|sample| sample.knows(found.key.location))
-            };
-            row.show(found.filter(known));
+        let mut listed = Vec::new();
+        let mut replaces = false;
+        for panel in &self.panels {
+            let found = sample
+                .as_ref()
+                .map(|sample| sample.found(panel.field, &custom));
+            let keys = custom
+                .keys(panel.field)
+                .enumerate()
+                .filter(|(_, key)| self.lists(key.location));
+            for (row, (position, key)) in panel.rows.borrow().iter().zip(keys) {
+                listed.push(key);
+                row.show(found.as_ref().map(|fields| &fields[position]));
+            }
+            replaces |= sample
+                .as_ref()
+                .is_some_and(|sample| sample.replaces(panel.field, &custom));
         }
-        let replaces = sample.as_ref();
-        let replaces = replaces.is_some_and(|sample| sample.replaces(self.field, &custom));
-        let listed: Vec<_> = listed.iter().map(|position| &keys[*position]).collect();
         let rule = rule(self.field, self.format.get(), &listed, &custom, replaces);
         widgets.rule.set_text(&rule);
         let name = sample.as_ref().map_or_else(
@@ -779,7 +929,7 @@ impl Form {
         );
         widgets.sample.set_text(&name);
         let others = sample.map(|sample| sample.others(self.field, &custom));
-        let built_in = custom.chosen(self.field).is_none();
+        let built_in = self.built_in();
         drop(custom);
         self.list_others(&others.unwrap_or_default());
         widgets.built_in.set_active(built_in);
@@ -793,12 +943,18 @@ impl Form {
             let (content, value) = self.row(&other.key);
             value.set_text(&text(&other.values));
             let custom = self.custom.borrow();
-            match (other.owner, custom.check_new_key(self.field, &other.key)) {
+            match (
+                other.owner,
+                custom.check_new_key(self.destination().field, &other.key),
+            ) {
                 (Some(owner), _) => {
                     let owner = gtk::Label::builder()
-                        .label(custom.name(owner))
+                        .label(custom.name(owner.companion_of().unwrap_or(owner)))
+                        .max_width_chars(22)
+                        .ellipsize(pango::EllipsizeMode::End)
                         .css_classes(["dim-label"])
                         .build();
+                    self.widgets.owners.add_widget(&owner);
                     content.append(&owner);
                 }
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
@@ -812,6 +968,7 @@ impl Form {
                         .css_classes(["flat"])
                         .tooltip_text(about)
                         .build();
+                    self.widgets.owners.add_widget(&add);
                     content.append(&add);
                     let form = self.this.get().cloned().unwrap_or_default();
                     add.connect_clicked(move |_| {
@@ -849,7 +1006,7 @@ impl Form {
                 tags,
                 custom: &custom,
             };
-            file.has_item(self.field)
+            self.field.panels().any(|field| file.has_item(field))
         })
     }
 
@@ -862,7 +1019,7 @@ impl Form {
             .modal(true)
             .build();
         dialog.set_initial_file(current.as_ref());
-        let window = self.widgets.name.root().or(self.widgets.list.root());
+        let window = self.widgets.name.root().or(self.panels[0].list.root());
         let window = window.and_downcast::<gtk::Window>();
         if let Ok(file) = dialog.open_future(window.as_ref()).await
             && let Some(path) = file.path()
@@ -900,7 +1057,7 @@ impl Form {
             Ok(()) => return true,
             Err(Refused::Library(Error::InvalidTag(invalid))) => match invalid.part {
                 Part::Name => self.show_message(&invalid.reason, Some(&self.widgets.name)),
-                Part::Key(index) => self.show_invalid(index, &invalid.reason),
+                Part::Key(index) => self.show_invalid(&invalid.tag, index, &invalid.reason),
             },
             Err(error) => self.show_message(&error.to_string(), None),
         }
@@ -908,15 +1065,22 @@ impl Form {
     }
 
     /// Show what is wrong with a key, and select it.
-    fn show_invalid(&self, index: usize, reason: &str) {
-        let keys = self.keys();
+    fn show_invalid(&self, name: &str, index: usize, reason: &str) {
+        let Some(panel) = self
+            .panels
+            .iter()
+            .find(|p| self.custom.borrow().name(p.field) == name)
+        else {
+            return self.show_message(reason, None);
+        };
+        let keys = self.keys(panel);
         let wrong = &keys[index];
         if !self.lists(wrong.location) {
             self.choose_format(None);
         }
         self.show_message(reason, None);
-        let row = self.row_of(|key| key.same(wrong));
-        let list = &self.widgets.list;
+        let row = self.row_of(panel, |key| key.same(wrong));
+        let list = &panel.list;
         let row = row.and_then(|row| list.row_at_index(i32::try_from(row).ok()?));
         if let Some(row) = row {
             list.select_row(Some(&row));
@@ -956,21 +1120,18 @@ impl Form {
 impl Row {
     /// Show what the sample has in the field, if there is a sample.
     fn show(&self, found: Option<&Stored>) {
-        let values = found.map(|found| text(&found.values));
-        let empty = values.as_ref().is_some_and(String::is_empty);
-        let value = match values {
-            Some(_) if empty => "Not in the file".to_owned(),
-            values => values.unwrap_or_default(),
-        };
+        let value = found.map_or_else(String::new, |found| text(&found.values));
         self.value.set_text(&value);
-        // Dimmed text would be hard to read in the selected row.
-        let italic = pango::AttrList::new();
-        if empty {
-            italic.insert(pango::AttrInt::new_style(pango::Style::Italic));
-        }
-        self.value.set_attributes(Some(&italic));
+        self.value
+            .set_tooltip_text((!value.is_empty()).then_some(&value));
+        let used = found.is_some_and(|found| found.shown);
+        self.shown.set_text(if used { "✓" } else { "" });
         self.shown
-            .set_visible(found.is_some_and(|found| found.shown));
+            .update_property(&[gtk::accessible::Property::Label(if used {
+                "Used"
+            } else {
+                "Unused"
+            })]);
     }
 }
 
@@ -1004,6 +1165,7 @@ fn rule(
         return String::new();
     }
     let shown = match field.companion_of() {
+        None if field.split().is_some() => "Each panel uses the first field with a value.",
         Some(_) if field.is_split() => "The split is in the first field with one.",
         Some(_) => "The names are those in the first field with a value.",
         None => "The tag shows the first field with a value.",

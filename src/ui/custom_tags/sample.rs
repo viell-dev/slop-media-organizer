@@ -72,6 +72,11 @@ impl Sample {
                 owner: custom.other_owner(field, kind.location(), name),
             })
             .collect();
+        others.retain(|other| {
+            other
+                .owner
+                .is_none_or(|owner| owner.companion_of() != Some(field))
+        });
         others.sort_by_key(|other| other.owner.is_some());
         others
     }
