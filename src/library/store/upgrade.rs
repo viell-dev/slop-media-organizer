@@ -5,10 +5,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use rusqlite::{Connection, Result};
 
-use super::{
-    Custom, Field, FileId, Info, Stamp, attach_items, kept, query_custom_tags, query_entries,
-    query_keys, store_keys, store_order, store_visibility,
-};
+use super::{Custom, Field, FileId, Info, Stamp, attach_items, definitions, kept, query_entries};
 use crate::tags::{KeptValue, NativeKey, Use, barred, r128_gain, release_key};
 
 const GAINS: [(&str, Field); 2] = [
@@ -18,18 +15,18 @@ const GAINS: [(&str, Field); 2] = [
 
 /// Gather groups in the saved order and keep the tags already shown or searched.
 pub(super) fn tag_settings(conn: &Connection, in_use: Vec<Field>) -> Result<()> {
-    let mut custom = query_custom_tags(conn)?;
+    let mut custom = definitions::query(conn)?;
     for field in in_use {
         custom.set_hidden(field, false);
     }
-    store_order(conn, &custom)?;
-    store_visibility(conn, &custom)
+    definitions::store_order(conn, &custom)?;
+    definitions::store_visibility(conn, &custom)
 }
 
 pub(super) fn stored_values(conn: &Connection) -> Result<()> {
-    let mut custom = query_custom_tags(conn)?;
+    let mut custom = definitions::query(conn)?;
     let previous = custom.before_conversions();
-    let mut chosen = query_keys(conn)?;
+    let mut chosen = definitions::query_keys(conn)?;
     for (old, field) in GAINS {
         if let Some(extra) = chosen.remove(old) {
             move_keys(&mut custom, field, extra);
@@ -61,7 +58,7 @@ pub(super) fn stored_values(conn: &Connection) -> Result<()> {
         custom.add_converted_keys(field);
     }
     let custom = custom.settled();
-    store_keys(conn, &custom)?;
+    definitions::store_keys(conn, &custom)?;
     migrate_values(conn, &previous, &custom)
 }
 
@@ -184,7 +181,7 @@ pub(super) fn follow_read(
     }
     attach_items(conn, &mut entries, &format!("WHERE file = {}", file.0))?;
     if let Some(old) = entries[0].content.info() {
-        let custom = query_custom_tags(conn)?;
+        let custom = definitions::query(conn)?;
         let changes = kept::of(conn, file)?.follow(old.in_file(&custom), info.in_file(&custom));
         kept::apply(conn, file, &changes)?;
     }
