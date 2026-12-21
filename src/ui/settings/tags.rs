@@ -166,7 +166,6 @@ pub(super) struct Table {
     checks: gtk::SizeGroup,
     usages: gtk::SizeGroup,
     kinds: gtk::SizeGroup,
-    heights: gtk::SizeGroup,
 }
 
 impl Table {
@@ -193,7 +192,6 @@ impl Table {
             checks: column(),
             usages: column(),
             kinds: column(),
-            heights: gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical),
         });
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         if mapping {
@@ -461,15 +459,14 @@ impl Table {
             fields.retain(|&field| !tags.hidden(field));
         }
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        self.heights.add_widget(&content);
         content.set_margin_start(4);
         content.set_margin_end(12);
-        content.set_margin_top(2);
-        content.set_margin_bottom(2);
+        content.set_margin_top(3);
+        content.set_margin_bottom(3);
         let number = gtk::Label::builder()
             .label(number)
             .xalign(1.0)
-            .css_classes(["dim-label"])
+            .css_classes(["dim-label", "numeric"])
             .build();
         self.numbers.add_widget(&number);
         content.append(&number);
@@ -501,7 +498,7 @@ impl Table {
                 } else {
                     "pan-end-symbolic"
                 })
-                .css_classes(["flat", "circular"])
+                .css_classes(["flat", "circular", "expander"])
                 .focusable(false)
                 .tooltip_text(if open {
                     "Collapse group"
