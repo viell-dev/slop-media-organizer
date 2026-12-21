@@ -38,13 +38,22 @@ impl Reorder {
 
     /// Add the buttons that move the selected row to `buttons`. The tooltips say what that does.
     pub(super) fn add_buttons(&self, buttons: &gtk::Box, up: &str, down: &str) {
+        Self::shared_buttons(std::slice::from_ref(self), buttons, up, down);
+    }
+
+    /// One set of buttons for lists that share one selection.
+    pub(super) fn shared_buttons(lists: &[Self], buttons: &gtk::Box, up: &str, down: &str) {
         for (label, tooltip, step) in [("Move Up", up, -1), ("Move Down", down, 1)] {
             let button = gtk::Button::builder()
                 .label(label)
                 .tooltip_text(tooltip)
                 .build();
-            let this = self.clone();
-            button.connect_clicked(move |_| this.move_selected(step));
+            let lists = lists.to_vec();
+            button.connect_clicked(move |_| {
+                for list in &lists {
+                    list.move_selected(step);
+                }
+            });
             buttons.append(&button);
         }
     }
@@ -122,12 +131,12 @@ impl Reorder {
             move |source, _, y| {
                 let row = row_at(&list, y)?;
                 source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&row))), 0, 0);
-                Some(gdk::ContentProvider::for_value(&row.index().to_value()))
+                Some(gdk::ContentProvider::for_value(&row.to_value()))
             }
         ));
         list.add_controller(source);
 
-        let target = gtk::DropTarget::new(glib::Type::I32, gdk::DragAction::MOVE);
+        let target = gtk::DropTarget::new(gtk::ListBoxRow::static_type(), gdk::DragAction::MOVE);
         target.connect_motion(glib::clone!(
             #[weak]
             list,
@@ -154,10 +163,14 @@ impl Reorder {
             false,
             move |_, value, _, y| {
                 list.drag_unhighlight_row();
-                let (Ok(from), Some(row)) = (value.get(), row_at(&list, y)) else {
+                let (Ok(from), Some(row)) = (value.get::<gtk::ListBoxRow>(), row_at(&list, y))
+                else {
                     return false;
                 };
-                this.move_row(from, row.index());
+                if from.parent().as_ref() != Some(list.upcast_ref()) {
+                    return false;
+                }
+                this.move_row(from.index(), row.index());
                 true
             }
         ));

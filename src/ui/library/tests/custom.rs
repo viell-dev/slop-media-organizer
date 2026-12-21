@@ -257,7 +257,7 @@ fn define(library: &Library) {
     // The sample is the selected file, and has no other kind of metadata.
     let usual = [
         "ID3v2 | TXXX:Occasion",
-        "Vorbis comment | OCCASION | Party | Shown",
+        "Vorbis comment | OCCASION | Party | ✓",
         "MP4 | ----:com.apple.iTunes:Occasion",
         "APEv2 | Occasion",
     ];
@@ -498,7 +498,7 @@ fn rename_with_its_column(library: &Library) {
     let canvas = &library.canvas;
     let columns = manage_columns_dialog(canvas);
     let list = column_list(&columns);
-    let custom_row = (0..)
+    let custom_row = (0..=i32::try_from(COLUMNS.len()).unwrap())
         .find(|&i| widgets::<gtk::Label>(&list.row_at_index(i).unwrap())[0].text() == "Event")
         .unwrap();
     list.select_row(list.row_at_index(custom_row).as_ref());
