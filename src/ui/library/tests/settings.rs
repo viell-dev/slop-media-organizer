@@ -9,9 +9,7 @@ use super::{
     Library, Paths, Target, activate, advanced, build, enabled, names, opened, paths, respond,
     selected, settled, wait_for,
 };
-use crate::ui::{
-    canvas::input, editor::tests::button, issues, press_key, settings::Settings, widgets,
-};
+use crate::ui::{canvas::input, issues, press_key, settings::Settings, testing::button, widgets};
 
 const DEFAULT: [&str; 11] = [
     "All files",
