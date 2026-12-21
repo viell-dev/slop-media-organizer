@@ -909,3 +909,45 @@ fn a_different_fallback_does_not_replace_the_removed_value() -> Result<()> {
     assert_eq!(after.fields[&Field::Rating], ["0.8"]);
     Ok(())
 }
+
+#[test]
+fn r128_gains_are_shown_in_db_and_written_as_numbers() -> Result<()> {
+    let (_dir, path) = fixture("opus")?;
+    // Apply unrelated defaults (such as the encoder field) before isolating gain changes.
+    save(&path, &Custom::default())?;
+    fields::seed_comments(
+        &path,
+        &[("R128_TRACK_GAIN", "-1283"), ("R128_ALBUM_GAIN", "1")],
+    )?;
+    let track = Field::ReplayGainTrackGain;
+    let album = Field::ReplayGainAlbumGain;
+    let data = read(&path)?;
+    assert_eq!(data.fields[&track], ["-0.01 dB"]);
+    assert_eq!(data.fields[&album], ["5.00 dB"]);
+    assert!(!plan(&data, &Fields::new(), None)?.writes());
+    let mut custom = Custom::default();
+    for field in [track, album] {
+        let keys = custom
+            .keys(field)
+            .cloned()
+            .map(|key| {
+                if key.name.starts_with("R128_") {
+                    key.with(Use::Write)
+                } else {
+                    key
+                }
+            })
+            .collect();
+        custom.choose(field, Some(keys));
+    }
+    assert!(!plan(&tags::read(&path, &custom)?, &Fields::new(), None)?.writes());
+    save_edits(&path, &custom, &edit(Title, "New"))?;
+    assert_eq!(vorbis(&read(&path)?).get("R128_TRACK_GAIN"), ["-1283"]);
+    save_edits(&path, &custom, &edit(track, "-1.50 dB"))?;
+    let data = tags::read(&path, &custom)?;
+    assert_eq!(vorbis(&data).get("R128_TRACK_GAIN"), ["-1664"]);
+    assert_eq!(vorbis(&data).get("R128_ALBUM_GAIN"), ["1"]);
+    assert_eq!(data.fields[&track], ["-1.50 dB"]);
+    assert!(!plan(&tags::read(&path, &custom)?, &Fields::new(), None)?.writes());
+    Ok(())
+}

@@ -356,9 +356,11 @@ impl Rules {
 
 /// What a key holds of its field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Half {
+pub(super) enum Form {
     /// All of it.
-    Whole,
+    Text,
+    /// Gain in units of 1/256 dB relative to -23 LUFS.
+    R128,
     /// A number, perhaps with its total after a slash.
     Number,
     /// The total after the slash behind its number.
@@ -369,7 +371,7 @@ pub(super) enum Half {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Slot {
     pub(super) key: NativeKey,
-    pub(super) half: Half,
+    pub(super) form: Form,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -441,21 +443,30 @@ impl Definitions {
         };
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
-            let half = |key: &NativeKey| match pair(field) {
+            let form = |key: &NativeKey| match pair(field) {
                 Some((number, total)) if total == field => {
                     // The number is in such a key even if its tag no longer has that.
                     let mut numbers = lists[&number].iter().chain(built_in(number));
                     if numbers.any(|number| number.same(key)) {
-                        Half::Total
+                        Form::Total
                     } else {
-                        Half::Whole
+                        Form::Text
                     }
                 }
-                Some(_) => Half::Number,
-                None => Half::Whole,
+                Some(_) => Form::Number,
+                None if key.location == Location::Vorbis
+                    && matches!(
+                        (field, key.name.as_str()),
+                        (Field::ReplayGainTrackGain, "R128_TRACK_GAIN")
+                            | (Field::ReplayGainAlbumGain, "R128_ALBUM_GAIN")
+                    ) =>
+                {
+                    Form::R128
+                }
+                None => Form::Text,
             };
             let slots = keys.iter().map(|key| Slot {
-                half: half(key),
+                form: form(key),
                 key: key.clone(),
             });
             (field, slots.collect())

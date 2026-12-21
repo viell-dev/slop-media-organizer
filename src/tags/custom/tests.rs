@@ -342,8 +342,8 @@ fn a_number_and_its_total_can_share_a_key_with_different_uses() {
             );
         }
         let custom = custom.checked(&Custom::default()).unwrap();
-        assert_eq!(custom.slots(Field::TrackNumber)[0].half, Half::Number);
-        assert_eq!(custom.slots(Field::TrackTotal)[0].half, Half::Total);
+        assert_eq!(custom.slots(Field::TrackNumber)[0].form, Form::Number);
+        assert_eq!(custom.slots(Field::TrackTotal)[0].form, Form::Total);
         assert_eq!(custom.keys(Field::TrackTotal).next().unwrap().usage, usage);
     }
 }

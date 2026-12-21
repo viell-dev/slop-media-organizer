@@ -147,7 +147,7 @@ impl Kept {
     }
 
     /// What is kept for a field, whether it counts or not.
-    pub(super) fn get(&self, field: Field) -> Option<&KeptValue> {
+    pub(crate) fn get(&self, field: Field) -> Option<&KeptValue> {
         self.0.get(&field)
     }
 

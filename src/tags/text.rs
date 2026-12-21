@@ -6,7 +6,7 @@ use lofty::tag::items::Timestamp;
 
 use super::{
     Field, InFile, Items, Location, SEPARATOR, TagKind,
-    custom::{Half, Slot},
+    custom::{Form, Slot},
     date, genre, id3, id3v1,
     keys::{own_key, same_key},
     split::Split,
@@ -121,7 +121,7 @@ pub(super) fn texts<'a>(kind: TagKind, items: &'a Items, key: &str) -> Vec<&'a s
 
 /// The values of a field in the `texts` of an item, without the empty ones that some taggers write
 /// for a blank field.
-pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<&'a str> {
+pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow<'a, str>> {
     let mut values = texts.to_vec();
     values.retain(|text| *text != DATA);
     if kind.location() == Location::Id3 && slot.key.name == GENRE {
@@ -139,24 +139,51 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<&'a
         // Further comments without a description are in other languages.
         _ => values.truncate(1),
     }
-    halves(&values, slot.half)
+    values
+        .into_iter()
+        .filter_map(|text| {
+            let value = match slot.form {
+                Form::Text => text,
+                Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
+                Form::Total => text.split_once('/')?.1,
+                Form::R128 => return r128_gain(text).map(Cow::Owned),
+            };
+            (!value.is_empty()).then_some(Cow::Borrowed(value))
+        })
+        .collect()
 }
 
-/// What texts such as `3/12` hold of a number or its total, without empty ones.
-fn halves<'a>(values: &[&'a str], half: Half) -> Vec<&'a str> {
-    let part = |text: &&'a str| match half {
-        Half::Whole => text,
-        Half::Number => text.split_once('/').map_or(*text, |(number, _)| number),
-        Half::Total => text.split_once('/').map_or("", |(_, total)| total),
-    };
-    let halves = values.iter().map(part);
-    halves.filter(|text| !text.is_empty()).collect()
+/// `ReplayGain` uses a reference level 5 dB above that of R128.
+pub(crate) fn r128_gain(text: &str) -> Option<String> {
+    let number = text.trim().parse::<i16>().ok()?;
+    Some(format!("{:.2} dB", f64::from(number) / 256.0 + 5.0))
+}
+
+fn r128_number(value: &str) -> Option<String> {
+    let value = value.trim();
+    let db = value
+        .strip_suffix("dB")
+        .unwrap_or(value)
+        .trim()
+        .parse::<f64>()
+        .ok()?;
+    let number = ((db - 5.0) * 256.0).round();
+    let range = f64::from(i16::MIN)..=f64::from(i16::MAX);
+    if !range.contains(&number) {
+        return None;
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "rounded and checked above")]
+    let number = number as i16;
+    Some(number.to_string())
 }
 
 /// Whether an item can have several values.
 pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
     let key = &*slot.key.name;
-    if slot.half != Half::Whole {
+    if slot.form == Form::R128 {
+        return false;
+    }
+    if slot.form != Form::Text {
         return kind == TagKind::Vorbis;
     }
     match kind {
@@ -236,7 +263,7 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
         // Other programs would take several names for one.
         fit.values.clear();
         fit.reason = Some("This field holds one name");
-    } else if field.is_date() || slot.half != Half::Whole || id3_link(key) || key == FLAG {
+    } else if field.is_date() || slot.form != Form::Text || id3_link(key) || key == FLAG {
         fit.values.truncate(1);
         fit.reason = Some("This field holds one value");
     } else {
@@ -249,6 +276,17 @@ fn fit_one<'a>(kind: TagKind, field: Field, slot: &Slot, value: &'a str) -> One<
     let key = &*slot.key.name;
     if field.is_date() {
         return fit_date(kind, field, key, value);
+    }
+    if slot.form == Form::R128 {
+        let Some(number) = r128_number(value) else {
+            return (
+                None,
+                Some("R128 needs a gain of at least -123 dB and less than 133 dB"),
+            );
+        };
+        let reason = (r128_gain(&number).as_deref() != Some(value))
+            .then_some("R128 stores gain in steps of 1/256 dB and shows two decimals");
+        return (Some(number.into()), reason);
     }
     let checked = match kind {
         TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24
@@ -359,15 +397,17 @@ fn id3_date(key: &str, value: &str, v3: bool) -> Result<(), &'static str> {
     }
 }
 
-/// Put a number or a total into texts such as `3/12`, and keep the other half.
-pub(super) fn with_half(
+/// Combine fitted values with any other part of the same item, such as a total.
+pub(super) fn encode(
     kind: TagKind,
     slot: &Slot,
     texts: &[&str],
     values: Vec<String>,
 ) -> Vec<String> {
     let atom = kind == TagKind::Mp4;
-    if slot.half == Half::Whole || atom && !MP4_PAIRS.contains(&&*slot.key.name) {
+    if !matches!(slot.form, Form::Number | Form::Total)
+        || atom && !MP4_PAIRS.contains(&&*slot.key.name)
+    {
         return values;
     }
     let count = if multiple_numbers(kind) {
@@ -382,8 +422,8 @@ pub(super) fn with_half(
             .get(index)
             .map_or(("", ""), |text| text.split_once('/').unwrap_or((text, "")));
         let value = values.get(index).map_or("", String::as_str);
-        let (number, total) = match slot.half {
-            Half::Total => (number, value),
+        let (number, total) = match slot.form {
+            Form::Total => (number, value),
             _ => (value, total),
         };
         whole.push(match (number, total) {

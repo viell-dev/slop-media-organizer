@@ -15,6 +15,7 @@
 //! that the [Store] also holds can change without reading any file again.
 
 use std::{
+    borrow::Cow,
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -320,25 +321,35 @@ impl Entry {
     /// The last known values of a field. Those that only the library has take the place of the
     /// file's.
     #[must_use]
-    pub fn values<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<&'a str> {
+    pub fn values<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         let in_file = self.in_file(field, custom);
         match self.kept.values(field, &in_file) {
-            Some(values) => values.iter().map(String::as_str).collect(),
+            Some(values) => values
+                .iter()
+                .map(|value| Cow::Borrowed(value.as_str()))
+                .collect(),
             None => in_file,
         }
     }
 
     /// What a field has to be found by: the names in the split of its text, or else its values.
     #[must_use]
-    pub fn names<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<&'a str> {
+    pub fn names<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         let values = self.values(field, custom);
         let split = field.split().map(|split| self.values(split, custom));
-        let names = split.and_then(|split| tags::names(&values, &split));
-        names.unwrap_or(values)
+        let names = split.and_then(|split| {
+            let [Cow::Borrowed(stored)] = split.as_slice() else {
+                return None;
+            };
+            tags::names(&values, &[stored])
+        });
+        names.map_or(values, |names| {
+            names.into_iter().map(Cow::Borrowed).collect()
+        })
     }
 
     /// The values that the file had for a field when it was last read.
-    fn in_file<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<&'a str> {
+    fn in_file<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         let info = self.content.info();
         info.map_or_else(Vec::new, |info| info.in_file(custom).values(field))
     }

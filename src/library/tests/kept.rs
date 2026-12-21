@@ -309,3 +309,50 @@ fn kept_values_stay_when_the_definitions_change() {
         ["Mine"]
     );
 }
+
+#[test]
+fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let file = store.insert_files(root.id, &["song.opus".into()]).unwrap()[0];
+    let track = Field::ReplayGainTrackGain;
+    let album = Field::ReplayGainAlbumGain;
+    let mut content = readable(Fields::from([(track, vec!["1.00 dB".into()])]));
+    if let Content::Readable(info) = &mut content {
+        info.tags = with(&info.tags, "R128_ALBUM_GAIN", "256");
+    }
+    store
+        .apply(&[Update::Read {
+            id: file,
+            stamp: STAMP,
+            content: &content,
+        }])
+        .unwrap();
+    drop(store);
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "PRAGMA user_version = 5;
+    INSERT INTO tag_fields VALUES ('r128-track-gain',0,'vorbis','R128_TRACK_GAIN','update');
+    INSERT INTO tag_order VALUES (1,'r128-track-gain');
+    INSERT INTO kept VALUES
+    (1,'r128-track-gain',0,0,'-1536'), (1,'replay-gain-track-gain',0,0,'2.00 dB'),
+    (1,'replay-gain-track-gain',1,0,'1.00 dB'), (1,'r128-album-gain',1,0,'256');",
+    )
+    .unwrap();
+    drop(conn);
+    for _ in 0..2 {
+        let store = Store::open(&db).unwrap();
+        let custom = store.custom_tags().unwrap();
+        let entries = store.entries().unwrap();
+        let entry = &entries[0];
+        assert_eq!(entry.values(track, &custom), ["2.00 dB", "-1.00 dB"]);
+        assert!(entry.values(album, &custom).is_empty());
+        assert!(
+            custom
+                .keys(track)
+                .any(|key| key.name == "R128_TRACK_GAIN" && key.usage == Use::Update)
+        );
+    }
+}

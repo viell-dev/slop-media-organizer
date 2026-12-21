@@ -263,11 +263,15 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     continue;
                 }
                 others += 1;
-                let old = value(field);
+                let (old, raw) = if name.starts_with("R128_") {
+                    ("5.00 dB", "0")
+                } else {
+                    (value(field), value(field))
+                };
                 let stored = if shared {
                     format!("1/{old}")
                 } else {
-                    old.to_owned()
+                    raw.to_owned()
                 };
                 data.tags = [(kind, [(name, stored)].into_iter().collect())]
                     .into_iter()
@@ -293,7 +297,7 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 let expected = if shared {
                     "1/9"
                 } else if key.usage == Use::Read {
-                    old
+                    raw
                 } else {
                     new
                 };
