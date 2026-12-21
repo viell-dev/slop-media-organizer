@@ -712,9 +712,15 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
 }
 
 /// Show NUL characters, which GTK text cannot hold, as a visible symbol.
+#[must_use]
+pub fn printable_string(text: &str) -> String {
+    text.replace('\0', "\u{2400}")
+}
+
+/// Keep borrowed text borrowed when it is already printable.
 pub(crate) fn printable(text: Cow<'_, str>) -> Cow<'_, str> {
     if text.contains('\0') {
-        text.replace('\0', "\u{2400}").into()
+        printable_string(&text).into()
     } else {
         text
     }

@@ -186,7 +186,7 @@ impl Branch {
 /// A checked check box with a name, and a path to show in its tooltip.
 fn check(name: &str, path: Option<&Path>) -> gtk::CheckButton {
     let label = gtk::Label::builder()
-        .label(super::navigation::printable(name))
+        .label(super::printable(name))
         .ellipsize(pango::EllipsizeMode::Middle)
         .xalign(0.0)
         .build();
@@ -194,7 +194,7 @@ fn check(name: &str, path: Option<&Path>) -> gtk::CheckButton {
         .child(&label)
         .active(true)
         .build();
-    let path = path.map(|path| super::navigation::printable(&path.to_string_lossy()));
+    let path = path.map(|path| super::printable(&path.to_string_lossy()));
     check.set_tooltip_text(path.as_deref());
     check.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
     check
@@ -254,7 +254,7 @@ fn text(text: &str) -> gtk::Label {
 
 /// The path of a folder, shortened in the middle if need be.
 fn path(path: &Path) -> gtk::Label {
-    let path = super::navigation::printable(&path.to_string_lossy());
+    let path = super::printable(&path.to_string_lossy());
     gtk::Label::builder()
         .label(&path)
         .tooltip_text(&path)

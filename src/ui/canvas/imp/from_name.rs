@@ -17,6 +17,7 @@ use slop_media_organizer::{
     folder::{
         Records,
         names::{self, Conversion, Found, Options, Outcome, Reader, Reading},
+        printable_string,
     },
     grid::{Grid, RecordId},
     tags::Field,
@@ -635,7 +636,7 @@ fn column(preview: &Weak<Preview>, title: &str, part: Part) -> gtk::ColumnViewCo
 /// What a column says about a file.
 fn text(reading: &Reading, part: Part, pattern: bool) -> Text {
     let text = |shown: &str, dim| Text {
-        shown: shown.replace('\0', "␀"),
+        shown: printable_string(shown),
         dim,
     };
     let found = reading.found.as_ref();

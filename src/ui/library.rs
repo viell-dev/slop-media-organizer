@@ -44,7 +44,7 @@ use slop_media_organizer::{
     player::Output,
 };
 
-pub(super) use self::navigation::{Group, Layout, Places, printable};
+pub(super) use self::navigation::{Group, Layout, Places};
 use self::{
     live::Live,
     mpris::Mpris,
@@ -61,6 +61,7 @@ use super::{
     issues::{self, ListButton},
     settings::{self, Known, Settings},
 };
+pub(super) use slop_media_organizer::folder::printable_string as printable;
 
 /// How often the window collects news from the index thread while it has work.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
