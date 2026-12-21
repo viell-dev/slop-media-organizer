@@ -5,6 +5,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.16] - 2026-12-21
+
+You can now see everything that a save changes before you save, **Tag Mapping** is a table in which
+you can hide tags, and fields that said `(data)` show what is in them. The README explains [the
+tag editor](https://github.com/viell-dev/slop-media-organizer#the-tag-editor) and [the advanced
+settings](https://github.com/viell-dev/slop-media-organizer#advanced-settings). [A test
+request](https://github.com/viell-dev/slop-media-organizer/issues/219) shows the new parts and asks
+how they look and feel.
+
+It needs the same as `0.1.0-alpha.15`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The first start converts the library
+index, and the app then reads every file again in the background. The library, the custom tags, the
+settings, the playlist and the column layouts stay. **Older builds cannot open the converted
+index.** If you may want to go back, close the app and copy the index before you update. The README
+explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Choose **Release type**, **Release status** and **Medium** from a list in the tag editor with
@@ -31,9 +48,7 @@ uses [Semantic Versioning](https://semver.org/).
   file can hold them. If you chose to write Helium's artist or release number fields, that
   choice becomes **Read only**.
 - **ReplayGain track gain** and **ReplayGain album gain** now include R128 gains in dB.
-  The first start moves the R128 fields and library values to those tags. Older builds cannot
-  open the converted index. [Back it up before updating](./README.md#installing-a-test-build)
-  if you may want to go back.
+  The first start moves the R128 fields and library values to those tags.
 - **Save** upgrades APEv1 tags to APEv2 and MP4 genre numbers to names even without an edit
   when their metadata is set to **Read and write** or **Read and update**.
 - **Tag Mapping** shows what a save does, groups related tags and lets you hide a tag throughout the
