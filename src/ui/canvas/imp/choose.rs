@@ -64,13 +64,14 @@ impl Canvas {
         content.append(&heading);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        let view = gtk::Viewport::builder().child(&list).build();
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .max_content_height((self.obj().height() - 96).clamp(96, 420))
             .width_request(220)
             .propagate_natural_width(true)
-            .child(&list)
+            .child(&view)
             .build();
         content.append(&scroll);
         let buttons = self.choices(&list, words, &cells.into());
@@ -83,6 +84,14 @@ impl Canvas {
         popup.set_child(Some(&content));
         popup.popup();
         first.grab_focus();
+        // The view can only scroll there once the list has its size.
+        view.add_tick_callback(move |view, _| {
+            if first.height() == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            view.scroll_to(&first, None);
+            glib::ControlFlow::Break
+        });
     }
 
     fn choices(
@@ -104,15 +113,17 @@ impl Canvas {
                     })
                     .build();
                 let label = if word.is_empty() { "None" } else { word };
-                button.set_label(Some(label));
                 if label.chars().count() > 28 {
                     button.set_tooltip_text(Some(label));
                 }
                 button.update_property(&[Property::Label(label)]);
-                if let Some(label) = button.last_child().and_downcast::<gtk::Label>() {
-                    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                    label.set_max_width_chars(28);
-                }
+                let label = gtk::Label::builder()
+                    .label(label)
+                    .single_line_mode(true)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .max_width_chars(28)
+                    .build();
+                button.set_child(Some(&label));
                 if choice != Choice::Further {
                     button.set_group(buttons.first());
                 }

@@ -693,8 +693,8 @@ and `live` as a further type. **Release status** says how official it is, such a
 `bootleg`. **Medium** says what it came out on, such as `CD` or `Digital Media`.
 
 In any of these three columns, click the button at the right of a cell, press Alt+Down or choose
-**Edit** → **Choose Value…**. To set a whole album at once, select the cells first. The list shows
-how many editable cells in that column the choice applies to. A dash means only some have the value.
+**Edit** → **Choose Value…**. To set a whole album at once, select the cells first. The list then
+says how many cells a choice changes, and a dash means that only some of them have the value.
 
 - Use the arrow keys to move and Space or Enter to choose. Each choice takes effect at once and
   Ctrl+Z undoes it in one step after you close the list.

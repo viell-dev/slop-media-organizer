@@ -32,6 +32,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
+    folder::SEPARATOR,
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
@@ -1564,9 +1565,8 @@ impl Library {
                     for entry in &library.state.borrow().entries {
                         // Open files already count, with their current edits.
                         if !open.contains(&entry.id) {
-                            for value in entry.values(words.field, &custom) {
-                                words.count(&value);
-                            }
+                            let values = entry.values(words.field, &custom);
+                            words.count(&values.join(SEPARATOR));
                         }
                     }
                 });

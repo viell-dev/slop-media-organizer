@@ -53,10 +53,11 @@ fn songs() -> Grid {
 }
 
 fn choice(popup: &gtk::Popover, word: &str) -> gtk::CheckButton {
-    widgets::<gtk::CheckButton>(popup)
+    let label = widgets::<gtk::Label>(popup)
         .into_iter()
-        .find(|b| b.label().as_deref() == Some(word))
-        .unwrap()
+        .find(|label| label.text() == word)
+        .unwrap();
+    label.parent().and_downcast().unwrap()
 }
 
 pub(in crate::ui::canvas::imp) fn release_cells() {
@@ -147,6 +148,19 @@ pub(in crate::ui::canvas::imp) fn release_cells() {
     choice(popup, "None").emit_activate();
     wait_for(|| !popup.is_visible());
     assert_eq!(text(0, 3), "");
+    // A value at the end of the list is in view when the list opens.
+    canvas.with_grid(|grid| grid.edit(grid.cell(at(0, 3)), "two\nlines"));
+    canvas.activate_action("grid.choose", None).unwrap();
+    let last = choice(popup, "two\nlines");
+    let scroll = widgets::<gtk::ScrolledWindow>(popup).remove(0);
+    wait_for(|| {
+        let bounds = last.compute_bounds(&scroll).unwrap();
+        let end = bounds.y() + bounds.height();
+        last.has_focus() && bounds.height() > 0.0 && f64::from(end) <= f64::from(scroll.height())
+    });
+    // The mark for a line break can come from another font, which can be a bit higher.
+    assert!(last.height() < 2 * choice(popup, "CD").height());
+    popup.popdown();
     window.close();
 }
 

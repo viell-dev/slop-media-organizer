@@ -7,13 +7,14 @@ use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU, from_
 pub(in crate::ui) struct MenuCommand {
     pub label: &'static str,
     pub name: &'static str,
-    /// Key bindings in GTK accelerator syntax. The menu shows the first one.
+    /// Key bindings in GTK accelerator syntax. The key of the cell button is not one of them, as
+    /// `Canvas::handle_key` finds out which command it stands for.
     keys: &'static [&'static str],
     run: fn(&Canvas),
 }
 
 impl MenuCommand {
-    /// The cell button has one key, whichever command it offers in the current column.
+    /// The key that the menu shows.
     pub(in crate::ui) fn accelerator(&self) -> Option<&'static str> {
         match self.name {
             "choose" | "split" => Some("<Alt>Down"),
