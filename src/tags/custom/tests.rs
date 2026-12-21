@@ -782,3 +782,22 @@ fn bulk_choices_require_at_least_one_field() {
         assert_eq!(custom.keys(Field::Label).len(), 0);
     }
 }
+
+#[test]
+fn mapping_applies_to_the_whole_credit() {
+    let mut custom = Custom::default();
+    custom
+        .choose_for_all(&[Field::Artist], Use::Remove)
+        .unwrap();
+    for field in [Field::ArtistNames, Field::ArtistSplit] {
+        assert!(custom.keys(field).all(|key| key.usage == Use::Remove));
+    }
+}
+#[test]
+fn mapping_hides_groups_by_default() {
+    assert!(
+        !Custom::default()
+            .columns()
+            .any(|tag| tag == Field::ReplayGainTrackGain)
+    );
+}

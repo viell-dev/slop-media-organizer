@@ -78,9 +78,15 @@ impl Search {
         search
     }
 
+    pub(in crate::ui) fn searched(&self) -> impl Iterator<Item = Field> + '_ {
+        self.targets.fields.iter().copied()
+    }
+
     /// What searches look at, given the custom tags there are.
     pub(in crate::ui) fn targets(&self, custom: &Custom) -> Targets {
-        self.complete(custom).targets
+        let mut targets = self.complete(custom).targets;
+        targets.fields.retain(|field| !custom.hidden(*field));
+        targets
     }
 
     /// The names of what searches look at, in the order of the page.

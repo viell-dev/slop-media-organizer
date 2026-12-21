@@ -394,3 +394,13 @@ fn old_custom_rating_keeps_its_placeholder() {
     assert_eq!(find("rating", &custom), Some(Field::Custom(CustomId(0))));
     assert_eq!(find("rating2", &custom), Some(Field::Rating));
 }
+
+#[test]
+fn hidden_tags_are_neither_offered_nor_accepted() {
+    let mut tags = Custom::default();
+    tags.set_hidden(Field::Artist, true);
+    assert!(!placeholders(&tags).any(|(name, _)| name == "Artist"));
+    assert_eq!(find("artist", &tags), None);
+    tags.set_hidden(Field::Artist, false);
+    assert_eq!(find("artist", &tags), Some(Field::Artist));
+}

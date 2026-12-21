@@ -331,7 +331,24 @@ impl Pending {
 
 impl Library {
     fn new(window: &gtk::ApplicationWindow, paths: &Paths) -> Rc<Self> {
-        let (jobs, messages) = worker::spawn(paths.database.clone());
+        let settings = Settings::load(&paths.settings);
+        let mut in_use: Vec<_> = settings.search.searched().collect();
+        for path in [
+            &paths.columns,
+            &paths.editor_columns,
+            &paths.playlist_columns,
+        ] {
+            let file = glib::KeyFile::new();
+            if file.load_from_file(path, glib::KeyFileFlags::NONE).is_ok()
+                && let Ok(order) = file.string("Columns", "order")
+            {
+                let shown = order
+                    .split(',')
+                    .filter(|key| file.boolean(key, "visible").unwrap_or(false));
+                in_use.extend(shown.filter_map(slop_media_organizer::tags::Field::from_key));
+            }
+        }
+        let (jobs, messages) = worker::spawn(paths.database.clone(), in_use);
         let custom_tags = CustomTags::new(paths.database.clone());
         let canvas = Canvas::new(Grid::with_row_selection(Box::new(Files::new(
             &[],
@@ -363,7 +380,7 @@ impl Library {
             &custom_tags,
             PlaylistPanel::new(&custom_tags, paths.playlist.clone(), paths.player.clone()),
         );
-        let settings = Settings::load(&paths.settings);
+
         player.set_replay_gain(settings.replay_gain);
         let state = State {
             jobs: Some(jobs),
@@ -751,6 +768,7 @@ impl Library {
                 // The column settings name the custom tags' columns, so they load once the
                 // grid has those.
                 self.custom_tags.set(&custom);
+                self.navigation.set_tags(&custom);
                 self.canvas
                     .configure_column_settings(self.paths.columns.clone());
                 {
@@ -1328,12 +1346,15 @@ impl Library {
         if settings.subfolders != old.subfolders {
             listed |= self.navigation.set_library_subfolders(settings.subfolders);
         }
+        if settings.tags.columns().ne(old.tags.columns()) {
+            listed |= self.navigation.set_tags(&settings.tags);
+        }
         if settings.navigation != old.navigation {
             listed |= self.navigation.set_layout(settings.navigation.clone());
         }
         self.player.set_replay_gain(settings.replay_gain);
         let custom = self.custom_tags.current();
-        let searched = settings.search.targets(&custom) != old.search.targets(&custom);
+        let searched = settings.search.targets(&custom) != old.search.targets(&old.tags);
         if searched {
             self.update_search_tip();
         }

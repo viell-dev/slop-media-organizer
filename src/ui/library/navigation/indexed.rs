@@ -15,7 +15,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     library::{Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId},
-    tags::Field,
+    tags::{Custom, Field},
 };
 
 use super::{Node, Target, layout::Group, printable};
@@ -89,13 +89,26 @@ impl Browse {
 
     /// The level of the rows below the one with these conditions. The row for files without a
     /// name is among the groups of names, and has the level that names have below it.
-    fn below(self, within: &[Condition]) -> Option<Level> {
+    fn below(self, within: &[Condition], tags: &Custom) -> Option<Level> {
         let levels = self.levels();
         let Some(last) = within.last().map(Condition::level) else {
             return levels.first().copied();
         };
-        let mut rest = levels.iter().skip_while(|level| **level != last);
-        rest.nth(1).copied()
+        let rest = levels.iter().skip_while(|level| **level != last);
+        rest.skip(1).copied().find(|level| available(*level, tags))
+    }
+
+    pub(in crate::ui) fn available(self, tags: &Custom) -> bool {
+        available(self.levels()[0], tags)
+    }
+}
+
+fn available(level: Level, tags: &Custom) -> bool {
+    match level {
+        Level::Initial(field) | Level::Value(field) => !tags.hidden(field),
+        Level::Decade | Level::Year => {
+            !tags.hidden(Field::Date) || !tags.hidden(Field::ReleaseDate)
+        }
     }
 }
 
@@ -130,6 +143,7 @@ pub(super) type Choices = Box<dyn Fn(&[Request<'_>]) -> Vec<Vec<Choice>>>;
 #[derive(Default)]
 pub(super) struct Indexed {
     shown: RefCell<Shown>,
+    pub(super) tags: RefCell<Custom>,
     choices: RefCell<Option<Choices>>,
     /// The rows under each expanded item. Lists the tree has dropped stay until the next
     /// refresh.
@@ -276,6 +290,7 @@ impl Indexed {
             Group::Unavailable => {
                 "Files that are missing or whose folder cannot be read now".to_owned()
             }
+            Group::Tags(by) if !by.available(&self.tags.borrow()) => return None,
             Group::Tags(_) => format!("The files of every library by {}", name.to_lowercase()),
         };
         Some(Node {
@@ -369,18 +384,24 @@ impl Indexed {
     ) -> Vec<Vec<Node>> {
         let requests: Vec<_> = parents
             .iter()
-            .map(|(by, above)| Request {
-                above,
-                level: by
-                    .below(above)
-                    .expect("only rows with some below them expand"),
-                chosen: chosen_below(chosen, *by, above).first(),
+            .filter_map(|(by, above)| {
+                Some(Request {
+                    above,
+                    level: by.below(above, &self.tags.borrow())?,
+                    chosen: chosen_below(chosen, *by, above).first(),
+                })
             })
             .collect();
         let find = self.choices.borrow();
         let lists = find.as_ref().filter(|_| !requests.is_empty());
         let lists = lists.map_or_else(Vec::new, |find| find(&requests));
-        let rows = parents.iter().zip(lists).map(|((by, above), choices)| {
+        let mut lists = lists.into_iter();
+        let rows = parents.iter().map(|(by, above)| {
+            // A previously expanded row can lose its last level when a tag is hidden.
+            if by.below(above, &self.tags.borrow()).is_none() {
+                return Vec::new();
+            }
+            let choices = lists.next().unwrap_or_default();
             let chosen = chosen_below(chosen, *by, above);
             let rows = choices.into_iter();
             rows.map(|choice| self.tag_row(*by, above, choice, chosen))
@@ -408,7 +429,8 @@ impl Indexed {
         within.push(condition);
         Node {
             // A group without names shows that it has nothing to expand.
-            leaf: by.below(&within).is_none() || group && empty && !leads_to_chosen,
+            leaf: by.below(&within, &self.tags.borrow()).is_none()
+                || group && empty && !leads_to_chosen,
             link: false,
             target: Target::Tagged { by, within },
             tooltip: name.clone(),

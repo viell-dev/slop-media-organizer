@@ -289,7 +289,10 @@ impl<'a> Facts<'a> {
     fn year(&self) -> Option<i32> {
         *self.year.get_or_init(|| {
             let dates = |field| self.entry.values(field, &self.order.custom).into_iter();
-            let mut dates = dates(Field::ReleaseDate).chain(dates(Field::Date));
+            let mut dates = [Field::ReleaseDate, Field::Date]
+                .into_iter()
+                .filter(|&field| !self.order.custom.hidden(field))
+                .flat_map(dates);
             dates.find_map(|date| year(&date))
         })
     }

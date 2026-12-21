@@ -232,4 +232,37 @@ mod tests {
         .unwrap();
         assert!(Layout::load(&path, &grid).is_err());
     }
+
+    #[test]
+    fn hiding_a_tag_keeps_its_column_and_date_parts_in_the_saved_layout() {
+        use slop_media_organizer::tags::Field;
+        let mut tags = Custom::default();
+        let mut grid = Grid::new(Box::new(Records::new(
+            "music".into(),
+            Vec::new(),
+            tags.clone(),
+        )));
+        let field = |key| {
+            (0..grid.fields())
+                .map(FieldId)
+                .find(|&f| grid.field_key(f).as_deref() == Some(key))
+                .unwrap()
+        };
+        let date = field("date");
+        let year = field("year");
+        grid.set_column_layout([(year, true), (date, true)]);
+        tags.set_hidden(Field::Date, true);
+        grid.reshape_source(|files: &mut Records| files.set_custom(&tags));
+        assert!(!grid.available(date) && !grid.available(year));
+        assert_ne!(grid.field(0), year);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("columns.ini");
+        Layout::save(&grid, &HashMap::from([(year, 124)]), &path).unwrap();
+        let layout = Layout::load(&path, &grid).unwrap();
+        assert_eq!(layout.widths[&year], 124);
+        grid.set_column_layout(layout.order);
+        tags.set_hidden(Field::Date, false);
+        grid.reshape_source(|files: &mut Records| files.set_custom(&tags));
+        assert_eq!([grid.field(0), grid.field(1)], [year, date]);
+    }
 }

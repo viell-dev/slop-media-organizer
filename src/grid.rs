@@ -142,6 +142,11 @@ pub trait Source: Any {
         None
     }
 
+    /// Whether a field may be shown, independently of the saved column layout.
+    fn available(&self, _field: FieldId) -> bool {
+        true
+    }
+
     /// Whether a valid field has a column until the user chooses otherwise.
     fn shown_by_default(&self, _field: FieldId) -> bool {
         true
@@ -203,6 +208,8 @@ pub struct Grid {
     source: Box<dyn Source>,
     columns: Vec<FieldId>,
     column_order: Vec<FieldId>,
+    /// Columns the layout requests, including those temporarily unavailable.
+    requested: HashSet<FieldId>,
     order: Order,
     /// Sort fields by priority. Without any, records keep the source's order.
     sort: Vec<SortKey>,
@@ -232,21 +239,44 @@ struct Refused {
 
 type Command = Vec<(CellId, Option<Rc<str>>)>;
 
+fn displayed(
+    source: &dyn Source,
+    order: &[FieldId],
+    requested: &mut HashSet<FieldId>,
+) -> Vec<FieldId> {
+    let available = order
+        .iter()
+        .copied()
+        .filter(|&field| source.available(field));
+    let mut visible: Vec<_> = available
+        .clone()
+        .filter(|f| requested.contains(f))
+        .collect();
+    if visible.is_empty() {
+        visible.extend(available.take(1));
+        if requested.is_empty() {
+            requested.extend(&visible);
+        }
+    }
+    visible
+}
+
 impl Grid {
     /// Show every record of a source in its original order, with a column for each field the
     /// source [shows by default](Source::shown_by_default).
     #[must_use]
     pub fn new(source: Box<dyn Source>) -> Self {
         let column_order: Vec<_> = (0..source.fields()).map(FieldId).collect();
-        let mut columns: Vec<_> = column_order
+        let mut requested: HashSet<_> = column_order
             .iter()
             .copied()
             .filter(|&field| source.shown_by_default(field))
             .collect();
-        columns.extend(column_order.first().filter(|_| columns.is_empty()));
+        let columns = displayed(&*source, &column_order, &mut requested);
         let mut grid = Self {
             source,
             column_order,
+            requested,
             columns,
             order: Order::default(),
             sort: Vec::new(),
@@ -878,11 +908,17 @@ impl Grid {
         self.record(command)
     }
 
-    /// All fields in layout order with their visibility.
+    /// Whether a column is offered in this view.
+    #[must_use]
+    pub fn available(&self, field: FieldId) -> bool {
+        self.source.available(field)
+    }
+
+    /// All fields in layout order with their requested visibility.
     pub fn column_layout(&self) -> impl Iterator<Item = (FieldId, bool)> + '_ {
         self.column_order
             .iter()
-            .map(|&field| (field, self.columns.contains(&field)))
+            .map(|&field| (field, self.requested.contains(&field)))
     }
 
     /// Apply a layout and start a fresh selection at the focused cell or its neighbour.
@@ -924,14 +960,9 @@ impl Grid {
             }
         }
         let shown = order.iter().filter(|(_, shown)| *shown);
-        let mut visible: Vec<_> = shown.map(|(field, _)| *field).collect();
+        self.requested = shown.map(|(field, _)| *field).collect();
         let order: Vec<_> = order.into_iter().map(|(field, _)| field).collect();
-        if visible.is_empty()
-            && let Some(&first) = order.first()
-        {
-            visible.push(first);
-        }
-        self.columns = visible;
+        self.columns = displayed(&*self.source, &order, &mut self.requested);
         self.column_order = order;
         let Some((cursor, cell)) = focused else {
             // An empty row selection still remembers a column, which may be gone.
@@ -1002,7 +1033,7 @@ impl Grid {
         let layout: Vec<_> = self
             .column_order
             .iter()
-            .filter_map(|&field| Some((mapping[field.0]?, self.columns.contains(&field))))
+            .filter_map(|&field| Some((mapping[field.0]?, self.requested.contains(&field))))
             .collect();
         // The columns must name current fields before anything looks a cell up.
         self.columns.clear();
@@ -1015,6 +1046,7 @@ impl Grid {
     /// Return whether visibility changed. The last visible field cannot be hidden.
     pub fn set_column_visible(&mut self, field: FieldId, visible: bool) -> bool {
         if field.0 >= self.source.fields()
+            || !self.available(field)
             || self.columns.contains(&field) == visible
             || (!visible && self.columns.len() == 1)
         {
@@ -1022,7 +1054,16 @@ impl Grid {
         }
         let layout: Vec<_> = self
             .column_layout()
-            .map(|(id, shown)| (id, if id == field { visible } else { shown }))
+            .map(|(id, shown)| {
+                (
+                    id,
+                    if id == field {
+                        visible
+                    } else {
+                        shown || self.columns.contains(&id)
+                    },
+                )
+            })
             .collect();
         self.set_column_layout(layout);
         true
