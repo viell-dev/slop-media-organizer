@@ -16,6 +16,9 @@ impl Canvas {
             glib::Propagation::Proceed,
             move |keys, key, _, modifiers| {
                 let imp = canvas.imp();
+                if imp.chooser.get().is_some_and(WidgetExt::is_visible) {
+                    return glib::Propagation::Proceed;
+                }
                 if imp.selects_rows() {
                     return imp.handle_row_key(key, modifiers);
                 }
@@ -30,7 +33,7 @@ impl Canvas {
         self.obj().add_controller(keys);
         self.install_pointer();
         self.install_headings();
-        self.install_split_button();
+        self.install_cell_button();
         self.install_context_menu();
     }
 
@@ -46,6 +49,14 @@ impl Canvas {
             // An empty grid has nothing to navigate, so keys such as Tab move focus onward.
             return Proceed;
         };
+        if self.editor.borrow().is_none()
+            && key == Key::Down
+            && modifiers & gtk::accelerator_get_default_mod_mask() == Mod::ALT_MASK
+        {
+            self.reveal_cursor();
+            self.open_button(cursor);
+            return Stop;
+        }
         if self.editor.borrow().is_some() || modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK) {
             return Proceed;
         }
@@ -468,10 +479,15 @@ impl Canvas {
             }
         };
         let cell = grid.cell(position);
-        if !keyboard && self.split_button_at(x, y).is_some() {
+        if !keyboard && self.cell_button_at(x, y).is_some() {
             let (left, top, width) = self.cell_bounds(position);
             let bounds = gdk::Rectangle::new(left, top, width, height);
-            return Some(("Split into names (Alt+Down)".to_owned(), bounds));
+            let tip = if grid.has_splits(cell.field) {
+                "Split into names (Alt+Down)"
+            } else {
+                "Choose a value (Alt+Down)"
+            };
+            return Some((tip.to_owned(), bounds));
         }
         let text = if let Some(reason) = grid.invalid_reason(cell) {
             format!("Cannot save this value. {reason}")
@@ -554,10 +570,9 @@ impl Canvas {
         self.finish_edit(true);
         let (x, y) = (pixel(x), pixel(y));
         self.obj().grab_focus();
-        if let Some(position) = self.split_button_at(x, y) {
-            self.grid_mut().select(position, Select::Replace);
+        if let Some(position) = self.cell_button_at(x, y) {
             if count == 1 {
-                self.split_cell();
+                self.open_button(position);
             }
             return;
         }

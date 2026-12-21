@@ -8,8 +8,18 @@ pub(in crate::ui) struct MenuCommand {
     pub label: &'static str,
     pub name: &'static str,
     /// Key bindings in GTK accelerator syntax. The menu shows the first one.
-    pub keys: &'static [&'static str],
+    keys: &'static [&'static str],
     run: fn(&Canvas),
+}
+
+impl MenuCommand {
+    /// The cell button has one key, whichever command it offers in the current column.
+    pub(in crate::ui) fn accelerator(&self) -> Option<&'static str> {
+        match self.name {
+            "choose" | "split" => Some("<Alt>Down"),
+            _ => self.keys.first().copied(),
+        }
+    }
 }
 
 pub(super) const fn command(
@@ -92,7 +102,8 @@ static EDIT_MENU: [&[MenuCommand]; 6] = [
         }),
     ],
     &[
-        command("Split Cell…", "split", &["<Alt>Down"], Canvas::split_cell),
+        command("Choose Value…", "choose", &[], Canvas::choose_value),
+        command("Split Cell…", "split", &[], Canvas::split_cell),
         command(
             "Split Multiple Artists",
             "split-selected",

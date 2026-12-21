@@ -12,7 +12,7 @@ use gtk::{
     subclass::prelude::ObjectSubclassIsExt,
 };
 use slop_media_organizer::{
-    folder::{names::Options, splitting},
+    folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
     tags::Custom,
 };
@@ -86,6 +86,14 @@ impl Canvas {
     /// Set how **Tags from File Name** starts.
     pub(super) fn set_name_options(&self, options: Options) {
         self.imp().name_options.replace(options);
+    }
+
+    /// Count words from the library when the user asks for choices in a release column.
+    pub(super) fn connect_library_words(&self, count: impl Fn(&mut Words) + 'static) {
+        self.imp()
+            .library_words
+            .set(Box::new(count))
+            .unwrap_or_else(|_| unreachable!());
     }
 
     /// Set how cells with several artists are split.

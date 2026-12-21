@@ -28,6 +28,7 @@ mod lyrics3;
 mod native;
 mod plan;
 mod preview;
+pub mod release;
 pub mod save;
 mod split;
 mod text;

@@ -688,13 +688,27 @@ the one that another program stored in another field that the page lists, such a
 the file has, so that they do not contradict it. You can [choose other
 fields](#where-files-store-a-tag) and what happens to each.
 
-**Release type** says what kind of release it is, such as `album`, `single` or `compilation`.
-**Release status** says how official it is, such as `official` or `bootleg`. **Medium** says what
-it came out on, such as `DVD` or `Digital Media`. The app reads [Helium release
-numbers](./docs/tag-fields.md#release-numbers) as words in the appropriate tag. A save writes
-the words to its normal fields. **Compilation** takes `1` to group tracks by different artists
-together in players, or `0` otherwise. What a file cannot store,
-[only the library keeps](#values-that-only-the-library-has).
+**Release type** says what kind of release it is. A live EP, for example, has `ep` as its main type
+and `live` as a further type. **Release status** says how official it is, such as `official` or
+`bootleg`. **Medium** says what it came out on, such as `CD` or `Digital Media`.
+
+In any of these three columns, click the button at the right of a cell, press Alt+Down or choose
+**Edit** → **Choose Value…**. To set a whole album at once, select the cells first. The list shows
+how many editable cells in that column the choice applies to. A dash means only some have the value.
+
+- Use the arrow keys to move and Space or Enter to choose. Each choice takes effect at once and
+  Ctrl+Z undoes it in one step after you close the list.
+- Choose one main type or **None** and check as many further types as you like. Checking a mixed
+  type adds it where missing. Uncheck it to remove it from all selected cells. Press Escape to close
+  the list. Choosing a status or medium closes it for you.
+- You can still type in the cell. The list also offers words from open files and the library, most
+  used first.
+
+The app reads [Helium release numbers](./docs/tag-fields.md#release-numbers) as words in the
+appropriate tag. A save writes the words to its normal fields. **Compilation** takes `1` to group
+tracks by different artists together in players, or `0` otherwise. A best-of album by one artist can
+have `compilation` as a type and `0` for **Compilation**. What a file cannot store, [only the
+library keeps](#values-that-only-the-library-has).
 
 Programs differ in what they call the date of a song. Use **Recording date** if you need that
 one beside the date of the release, as most take **Date** for one or the other.

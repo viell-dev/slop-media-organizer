@@ -59,6 +59,7 @@ fn edit_a_grid() {
     fill_while_typing();
     bulk_actions();
     super::split::tests::split_cells();
+    super::choose::tests::release_cells();
     crate::ui::editor::tests::open_files();
     let view = crate::ui::build(synthetic(50_000));
     let layout = view.layout;

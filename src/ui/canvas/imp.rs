@@ -1,5 +1,7 @@
 mod accessibility;
 mod bulk;
+mod button;
+mod choose;
 mod clipboard;
 mod column_dialog;
 mod column_menu;
@@ -101,6 +103,9 @@ pub struct Canvas {
     pub(in crate::ui) splitting: split::Splitting,
     /// Where the pointer is.
     pointer: Value<Option<(i32, i32)>>,
+    /// The release choices, reused so that closing does not dispose the active button.
+    chooser: OnceCell<gtk::Popover>,
+    pub(in crate::ui) library_words: OnceCell<choose::LibraryWords>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
     /// Builds the menu for selected rows, whose commands belong to the canvas's owner.
@@ -224,6 +229,9 @@ impl ObjectImpl for Canvas {
         if let Some(menu) = self.context_menu.get() {
             menu.unparent();
         }
+        if let Some(chooser) = self.chooser.get() {
+            chooser.unparent();
+        }
     }
 }
 
@@ -317,6 +325,9 @@ impl WidgetImpl for Canvas {
         if let Some(menu) = self.context_menu.get() {
             menu.present();
         }
+        if let Some(chooser) = self.chooser.get() {
+            chooser.present();
+        }
 
         if let Some(editor) = &*self.editor.borrow() {
             let position = self.grid().borrow().position(editor.cell);
@@ -405,7 +416,7 @@ impl Canvas {
              without selecting and Ctrl+Space to add or remove a row."
         } else {
             "Use arrow keys to move and Shift with arrows to extend the selection. Type or press \
-             F2 to edit, and Alt+Down to split an artist into names."
+             F2 to edit, and Alt+Down to split names or choose a release type, status or medium."
         };
         self.obj().update_property(&[Property::Description(&format!(
             "{} rows, {} columns. {help}",
@@ -554,13 +565,13 @@ impl Canvas {
         layout.set_attributes(None);
 
         snapshot.push_clip(&rect(GUTTER, height, area.body_width, area.body_height));
-        let buttons = [grid.cursor(), self.pointed_split()];
+        let buttons = [grid.cursor(), self.pointed_cell()];
         for &(column, x, width) in &columns {
             for row in rows.clone() {
                 let position = Position { row, column };
                 let bounds = (x, row_y(height, row, top), width, height);
                 let button = buttons.contains(&Some(position))
-                    && split::has_button(&grid, grid.cell(position), width);
+                    && button::has_button(&grid, grid.cell(position), width);
                 self.draw_cell(
                     snapshot,
                     (&layout, &palette),
@@ -626,7 +637,7 @@ impl Canvas {
             palette.draw_edit(snapshot, bounds, grid.invalid_reason(cell).is_some());
         }
         let room = if button {
-            self.draw_split_button(snapshot, palette, position, bounds)
+            self.draw_cell_button(snapshot, palette, position, bounds)
         } else {
             width
         };

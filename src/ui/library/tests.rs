@@ -73,12 +73,11 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     ] {
         let path = music.join(name);
         fs::copy(&fixture, &path).unwrap();
-        tags::write(
-            &path,
-            &Fields::from([(Field::Title, vec![title.to_owned()])]),
-            &Custom::default(),
-        )
-        .unwrap();
+        let mut fields = Fields::from([(Field::Title, vec![title.to_owned()])]);
+        if title == "Delta" {
+            fields.insert(Field::ReleaseType, vec!["best of".to_owned()]);
+        }
+        tags::write(&path, &fields, &Custom::default()).unwrap();
     }
     fs::write(music.join("broken.mp3"), b"not audio").unwrap();
     let paths = paths(dir.path());
@@ -228,6 +227,35 @@ fn sort_and_move_columns(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 2 of 5 files selected");
 }
 
+/// A type from a file outside the editor is available to the selected files.
+fn choose_from_library(view: &View) {
+    let cell = CellId {
+        field: field(Column::Tag(Field::ReleaseType)),
+        record: RecordId(0),
+    };
+    view.canvas.with_grid(|grid| {
+        grid.set_column_visible(cell.field, true);
+        grid.select(
+            grid.position(cell).unwrap(),
+            slop_media_organizer::grid::Select::Replace,
+        );
+    });
+    view.canvas.activate_action("grid.choose", None).unwrap();
+    let popup = crate::ui::widgets::<gtk::Popover>(&view.canvas)
+        .into_iter()
+        .find(WidgetExt::is_visible)
+        .unwrap();
+    let buttons = crate::ui::widgets::<gtk::CheckButton>(&popup);
+    buttons
+        .iter()
+        .find(|b| b.label().as_deref() == Some("best of"))
+        .unwrap()
+        .emit_activate();
+    popup.popdown();
+    view.canvas
+        .read_grid(|grid| assert_eq!(grid.value(cell), "best of"));
+}
+
 /// Edit both selected files, save one and discard the other, and see the library take the
 /// saved value only.
 fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
@@ -273,6 +301,7 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
     activate(library, "edit-tags");
     let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
     wait_for(|| view.status.text().is_empty());
+    choose_from_library(&view);
     view.canvas
         .with_grid(|grid| assert!(grid.edit(edited(0), "Discarded")));
     dialog.close();
