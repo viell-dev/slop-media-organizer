@@ -243,6 +243,12 @@ impl NativeKey {
         self.location == Location::Id3 && super::binary::FAMILIES.contains(&self.name.as_str())
     }
 
+    /// Whether Edit Tag can move one key past the other without changing read priority.
+    #[must_use]
+    pub fn can_move_past(&self, other: &Self) -> bool {
+        !self.catch_all() && self.order() == other.order()
+    }
+
     pub(super) fn order(&self) -> (bool, bool) {
         (self.catch_all(), self.usage == Use::Read)
     }
