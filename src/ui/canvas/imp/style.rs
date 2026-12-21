@@ -22,7 +22,8 @@ pub(super) struct Palette {
 
 /// Fit the cell editor to a grid cell whatever the theme gives other entries, light up the
 /// button that lists issues while there are any, and line up the names of tree rows with and
-/// without an expander, for which GTK's own theme leaves half the space.
+/// without an expander, for which GTK's own theme leaves half the space. The button that opens a
+/// group of tags is no taller than a line of text, so that all rows of the table are the same.
 ///
 /// The canvas paints the editor's background. The button has colours of its own, as a theme's
 /// warning colour can be too close to its background to notice. User style sheets often hold a
@@ -47,6 +48,7 @@ pub(super) fn install_css() {
         button.save-info:focus-visible { outline: 2px solid white; outline-offset: -4px; }
         button.issues:not(:disabled) { background: #f5c211; color: black; }
         button.issues:not(:disabled):hover { background: #f8e45c; }
+        button.expander { min-width: 20px; min-height: 0; padding: 0; }
         treeexpander > indent:nth-last-child(2) { -gtk-icon-size: 16px; }",
     );
     gtk::style_context_add_provider_for_display(
