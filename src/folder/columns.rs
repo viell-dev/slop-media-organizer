@@ -100,15 +100,6 @@ pub static COLUMNS: std::sync::LazyLock<Vec<Column>> = std::sync::LazyLock::new(
     columns
 });
 
-pub(super) fn field_id(column: Column) -> FieldId {
-    FieldId(
-        COLUMNS
-            .iter()
-            .position(|c| *c == column)
-            .expect("known column"),
-    )
-}
-
 /// The columns of a file list: [`COLUMNS`], then one for each custom tag in the order the tags
 /// were created.
 #[derive(Clone, Debug, Default)]
@@ -187,11 +178,15 @@ impl Columns {
 
     /// What a valid field shows a part of, if it does. That of a date leaves out the parts after
     /// one that is not known.
+    ///
+    /// # Panics
+    ///
+    /// Panics for an invalid field or if a date part has no corresponding date column.
     #[must_use]
     pub fn part(&self, field: FieldId) -> Option<Part> {
         match self.get(field) {
             Column::DatePart(date, part) => Some(Part {
-                whole: field_id(Column::Tag(date)),
+                whole: self.field(Column::Tag(date)).expect("known column"),
                 read: part.read(),
                 write: part.write(),
             }),

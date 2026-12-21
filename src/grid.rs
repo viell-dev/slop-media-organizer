@@ -933,18 +933,17 @@ impl Grid {
     /// An omitted field that shows a part of another one follows that. The others are appended in
     /// source order. They are shown or hidden as the source's default.
     pub fn set_column_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
-        let focused = self
-            .cursor()
-            .map(|cursor| (cursor, Some(self.cell(cursor))));
-        self.arrange_columns(layout, focused);
+        self.arrange_columns(layout, self.focused_field());
     }
 
-    /// Apply a layout. `focused` is the cursor before the change and its cell, if the cell's
-    /// field still exists.
+    fn focused_field(&self) -> Option<FieldId> {
+        self.cursor().map(|cursor| self.field(cursor.column))
+    }
+
     fn arrange_columns(
         &mut self,
         layout: impl IntoIterator<Item = (FieldId, bool)>,
-        focused: Option<(Position, Option<CellId>)>,
+        focused: Option<FieldId>,
     ) {
         let mut order: Vec<(FieldId, bool)> = Vec::new();
         let place = |order: &[(FieldId, bool)], field| order.iter().position(|(f, _)| *f == field);
@@ -972,7 +971,12 @@ impl Grid {
         let order: Vec<_> = order.into_iter().map(|(field, _)| field).collect();
         self.columns = displayed(&*self.source, &order, &mut self.requested);
         self.column_order = order;
-        let Some((cursor, cell)) = focused else {
+        self.focus_column(focused);
+    }
+
+    /// Keep focus on the same field or its nearest visible neighbor. Only a cell selection restarts.
+    fn focus_column(&mut self, focused: Option<FieldId>) {
+        let Some(cursor) = self.cursor() else {
             // An empty row selection still remembers a column, which may be gone.
             if let Some(rows) = &mut self.rows {
                 rows.set_column(0);
@@ -980,9 +984,9 @@ impl Grid {
             return;
         };
         let last = self.columns.len().saturating_sub(1);
-        let column = cell
-            .and_then(|cell| self.position(cell))
-            .map_or(cursor.column.min(last), |position| position.column);
+        let column = focused
+            .and_then(|field| self.columns.iter().position(|&id| id == field))
+            .unwrap_or(cursor.column.min(last));
         if let Some(rows) = &mut self.rows {
             rows.set_column(column);
         } else {
@@ -1008,7 +1012,7 @@ impl Grid {
     ) -> Option<Vec<Option<FieldId>>> {
         let active: Vec<_> = self.active_sort().map(|key| key.field).collect();
         let (records, fields) = (self.source.records(), self.source.fields());
-        let focused = self.cursor().map(|cursor| (cursor, self.cell(cursor)));
+        let focused = self.focused_field();
         let source: &mut dyn Any = self.source.as_mut();
         let mapping = update(source.downcast_mut()?);
         let now = self.source.fields();
@@ -1023,30 +1027,23 @@ impl Grid {
             Some(CellId { field, ..cell })
         };
         self.edits.retain_map(moved);
-        for history in [&mut self.undo, &mut self.redo] {
-            for command in history.iter_mut() {
-                *command = std::mem::take(command)
-                    .into_iter()
-                    .filter_map(|(cell, value)| Some((moved(cell)?, value)))
-                    .collect();
-            }
-            history.retain(|command| !command.is_empty());
-        }
         self.settled = self.settled.iter().copied().filter_map(moved).collect();
-        self.sort.retain_mut(|key| {
-            mapping[key.field.0].is_some_and(|field| {
-                key.field = field;
-                true
-            })
+        let remap = |field: &mut FieldId| {
+            let Some(next) = mapping[field.0] else {
+                return false;
+            };
+            *field = next;
+            true
+        };
+        bulk::retain_history(&mut self.undo, &mut self.redo, |cell| {
+            remap(&mut cell.field)
         });
+        self.sort.retain_mut(|key| remap(&mut key.field));
         let layout: Vec<_> = self
-            .column_order
-            .iter()
-            .filter_map(|&field| Some((mapping[field.0]?, self.requested.contains(&field))))
+            .column_layout()
+            .filter_map(|(field, shown)| Some((mapping[field.0]?, shown)))
             .collect();
-        // The columns must name current fields before anything looks a cell up.
-        self.columns.clear();
-        self.arrange_columns(layout, focused.map(|(cursor, cell)| (cursor, moved(cell))));
+        self.arrange_columns(layout, focused.and_then(|field| mapping[field.0]));
         self.stale = true;
         if self
             .active_sort()
@@ -1097,7 +1094,7 @@ impl Grid {
         if from == to {
             return;
         }
-        let focused = self.cursor().map(|cursor| self.cell(cursor));
+        let focused = self.focused_field();
         if from < to {
             self.columns[from..=to].rotate_left(1);
         } else {
@@ -1109,11 +1106,7 @@ impl Grid {
                 *field = remaining.next().expect("one field per visible slot");
             }
         }
-        if self.rows.is_some() {
-            self.refocus_row(focused);
-        } else {
-            self.focus(focused);
-        }
+        self.focus_column(focused);
     }
 
     /// Step a valid column through ascending, descending and no sort.
@@ -1200,32 +1193,13 @@ impl Grid {
                 Order::from_records(records)
             };
             // A row selection holds records, so it is already where they moved.
-            if self.rows.is_none() {
-                self.focus(focused);
+            if self.rows.is_none()
+                && let Some(position) = focused.and_then(|cell| self.position(cell))
+            {
+                self.select(position, Select::Replace);
             }
         }
         moved
-    }
-
-    /// Keep a row selection's focus on the field of `cell`, or the nearest visible column.
-    fn refocus_row(&mut self, cell: Option<CellId>) {
-        let last = self.columns.len().saturating_sub(1);
-        let column = cell.map_or(0, |cell| {
-            self.position(cell).map_or_else(
-                || self.cursor().map_or(0, |cursor| cursor.column),
-                |p| p.column,
-            )
-        });
-        if let Some(rows) = &mut self.rows {
-            rows.set_column(column.min(last));
-        }
-    }
-
-    /// Select the current position of a cell, if any, as a fresh selection.
-    fn focus(&mut self, cell: Option<CellId>) {
-        if let Some(position) = cell.and_then(|cell| self.position(cell)) {
-            self.select(position, Select::Replace);
-        }
     }
 
     /// Edit a cell as a step of a command, if it accepts that and the text is another one. A
