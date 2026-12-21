@@ -1,10 +1,29 @@
 use std::{collections::HashMap, fs, path::Path};
 
 use gtk::glib;
-use slop_media_organizer::grid::{FieldId, Grid};
+use slop_media_organizer::{
+    grid::{FieldId, Grid},
+    tags::Field,
+};
 
 pub(super) const MIN_WIDTH: i32 = 40;
 pub(super) const MAX_WIDTH: i32 = 1000;
+
+/// The tags already in use when adopting visibility defaults, before the grids exist.
+pub(super) fn visible_tags(path: &Path) -> Vec<Field> {
+    let file = glib::KeyFile::new();
+    if file.load_from_file(path, glib::KeyFileFlags::NONE).is_err() {
+        return Vec::new();
+    }
+    let Ok(order) = file.string("Columns", "order") else {
+        return Vec::new();
+    };
+    order
+        .split(',')
+        .filter(|key| file.boolean(key, "visible").unwrap_or(false))
+        .filter_map(Field::from_key)
+        .collect()
+}
 
 #[derive(Default)]
 pub(super) struct Layout {
@@ -235,7 +254,6 @@ mod tests {
 
     #[test]
     fn hiding_a_tag_keeps_its_column_and_date_parts_in_the_saved_layout() {
-        use slop_media_organizer::tags::Field;
         let mut tags = Custom::default();
         let mut grid = Grid::new(Box::new(Records::new(
             "music".into(),

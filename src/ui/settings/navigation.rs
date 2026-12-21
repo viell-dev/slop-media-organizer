@@ -196,7 +196,7 @@ fn row(
                 draft.change(|settings| {
                     settings
                         .navigation
-                        .set_shown(position(settings, index), check.is_active())
+                        .set_shown(position(settings, index), check.is_active());
                 });
                 keep_needed(&list, &draft);
             }

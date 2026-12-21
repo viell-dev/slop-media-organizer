@@ -144,7 +144,10 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     table.moves(&buttons);
     content.append(&buttons);
-    content.append(&note("This order applies to lists of tags. Columns have their own order. To show hidden tags or add custom tags, go to Tag Mapping under Advanced."));
+    content.append(&note(
+        "This order applies to lists of tags. Columns have their own order. To show hidden tags \
+         or add custom tags, go to Tag Mapping under Advanced.",
+    ));
     Page {
         category: "Tagging",
         name: "Tags",
@@ -318,7 +321,7 @@ impl Table {
                     (gdk::Key::Right | gdk::Key::Left, Item::Group(group))
                         if table.open.borrow().contains(group) == (key == gdk::Key::Left) =>
                     {
-                        table.toggle(group)
+                        table.toggle(group);
                     }
                     (gdk::Key::Left, _) if item.parent().is_some() => table.fill(item.parent()),
                     _ => return glib::Propagation::Proceed,
@@ -346,7 +349,7 @@ impl Table {
         let hide = fields.clone().any(|tag| !tags.hidden(tag));
         self.draft.change(|s| {
             for field in fields {
-                s.tags.set_hidden(field, hide)
+                s.tags.set_hidden(field, hide);
             }
         });
         self.refresh();
@@ -387,7 +390,6 @@ impl Table {
         if self.list.is_mapped()
             && let Some(row) = focus
         {
-            row.grab_focus();
             glib::idle_add_local_once(glib::clone!(
                 #[weak]
                 row,
@@ -400,8 +402,8 @@ impl Table {
 
     fn header(&self) -> gtk::Box {
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        header.set_margin_start(4);
-        header.set_margin_end(4);
+        header.set_margin_start(6);
+        header.set_margin_end(14);
         header.set_margin_top(6);
         header.set_margin_bottom(6);
         for (index, title) in ["", "Tag", "Hidden", "What a save does", "Fields"]
@@ -415,7 +417,7 @@ impl Table {
                 .build();
             if index == 1 {
                 label.set_hexpand(true);
-                label.set_margin_start(24);
+                label.set_margin_start(44);
             } else {
                 self.sizes[index.saturating_sub(1)].add_widget(&label);
             }
@@ -432,6 +434,10 @@ impl Table {
             .filter(|&tag| item.includes(tag) && (self.mapping || !tags.hidden(tag)))
             .collect();
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        content.set_margin_start(4);
+        content.set_margin_end(12);
+        content.set_margin_top(2);
+        content.set_margin_bottom(2);
         let number = gtk::Label::builder()
             .label(number)
             .xalign(1.0)
@@ -475,13 +481,15 @@ impl Table {
             ));
             content.append(&button);
             content.append(&label);
-            content.append(&note(&format!("{} tags", fields.len())));
+            let count = fields.len();
+            let unit = if count == 1 { "tag" } else { "tags" };
+            content.append(&note(&format!("{count} {unit}")));
         } else {
-            label.set_margin_start(if item.parent().is_some() { 48 } else { 26 });
+            label.set_margin_start(if item.parent().is_some() { 60 } else { 44 });
             content.append(&label);
         }
         if self.mapping {
-            self.mapping_cells(&content, tags, item, &fields);
+            self.mapping_cells(row, &content, tags, item, &fields);
         }
         let custom = matches!(item, Item::Tag(Field::Custom(_)));
         if custom || self.mapping {
@@ -510,6 +518,7 @@ impl Table {
 
     fn mapping_cells(
         self: &Rc<Self>,
+        row: &gtk::ListBoxRow,
         content: &gtk::Box,
         tags: &Custom,
         item: Item,
@@ -519,6 +528,16 @@ impl Table {
         let available = fields.iter().filter(|field| field.has_column());
         let all = available.clone().all(|&field| tags.hidden(field));
         let mixed = !all && available.clone().any(|&field| tags.hidden(field));
+        // Keyboard focus stays on the tree item when Space changes its check box.
+        let state = if mixed {
+            gtk::AccessibleTristate::Mixed
+        } else if all {
+            gtk::AccessibleTristate::True
+        } else {
+            gtk::AccessibleTristate::False
+        };
+        row.update_state(&[State::Checked(state)]);
+        row.update_property(&[Property::Description("Hidden")]);
         let check = gtk::CheckButton::builder()
             .active(all)
             .inconsistent(mixed)
@@ -527,13 +546,19 @@ impl Table {
             .halign(gtk::Align::Center)
             .build();
         check.update_property(&[Property::Label(&format!("Hidden: {name}"))]);
-        self.sizes[1].add_widget(&check);
+        if !check.is_sensitive() {
+            check.set_opacity(0.5);
+            check.set_tooltip_text(Some("These fields have no value to show in a column"));
+        }
+        let cell = gtk::CenterBox::new();
+        cell.set_center_widget(Some(&check));
+        self.sizes[1].add_widget(&cell);
         check.connect_toggled(glib::clone!(
             #[weak(rename_to=table)]
             self,
             move |_| table.hide(item)
         ));
-        content.append(&check);
+        content.append(&cell);
         let usage = gtk::Label::builder()
             .label(summary(tags, fields))
             .xalign(0.0)

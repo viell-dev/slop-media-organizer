@@ -619,9 +619,10 @@ impl Custom {
 
     /// Move a field to another position in the order.
     pub fn move_field(&mut self, from: usize, to: usize) {
-        let order = &mut Arc::make_mut(&mut self.0).order;
+        let mut order = self.order().to_vec();
         let field = order.remove(from);
         order.insert(to, field);
+        self.reorder(order);
     }
 
     /// The number of custom tags.

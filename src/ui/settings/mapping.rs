@@ -32,8 +32,14 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let table = Table::new(draft, &content, true);
     content.append(&buttons(draft, tags, &table));
-    content.append(&note("Hidden tags stay mapped. Select several rows with Shift or Ctrl. Set All Fields applies to every tag in a selected group."));
-    content.append(&note("Reset Page restores built-in fields except those used by custom tags. It keeps visibility, order and custom tags."));
+    content.append(&note(
+        "Space hides or shows a tag without changing how it is saved. Select several rows with \
+         Shift or Ctrl. Set All Fields applies to every tag in a selected group.",
+    ));
+    content.append(&note(
+        "Reset Page restores built-in fields except those used by custom tags. It keeps visibility, \
+         order and custom tags.",
+    ));
     Page {
         category: advanced::CATEGORY,
         name: "Tag Mapping",
