@@ -128,6 +128,7 @@ impl Tags {
 }
 
 pub(super) fn round_trip(app: &gtk::Application) {
+    owner_fields(app);
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
@@ -427,7 +428,7 @@ fn choose_fields(library: &Library) {
         [
             "Vorbis comment | ISRCNO | CN-041 | Add",
             "Vorbis comment | ARTIST | Ada | Artist",
-            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Pictures"
+            "Vorbis comment | METADATA_BLOCK_PICTURE | Cover Art (Front), image/jpeg, 4 bytes | Pictures"
         ],
         "those that no tag has come first"
     );
@@ -458,7 +459,7 @@ fn choose_fields(library: &Library) {
         dialog.others(),
         [
             "Vorbis comment | ARTIST | Ada | Artist",
-            "Vorbis comment | METADATA_BLOCK_PICTURE | (data) | Pictures"
+            "Vorbis comment | METADATA_BLOCK_PICTURE | Cover Art (Front), image/jpeg, 4 bytes | Pictures"
         ]
     );
 
@@ -499,7 +500,7 @@ fn pictures(tags: &Tags) {
     dialog.choose_format(Some(Format::Flac));
     assert_eq!(
         dialog.rows()[0],
-        "Vorbis comment | METADATA_BLOCK_PICTURE | (data)"
+        "Vorbis comment | METADATA_BLOCK_PICTURE | Cover Art (Front), image/jpeg, 4 bytes"
     );
     assert_eq!(dialog.uses()[0], Use::Ignore);
     dialog.set_use(0, Use::Remove);
@@ -845,4 +846,76 @@ fn read_only_fields(library: &Library, music: &Path) {
     assert_eq!(text(library, "a.flac", Column::Kept), "ISRC");
     none.choose(Field::Isrc, None);
     library.custom_tags.replace(&none).unwrap();
+}
+
+/// The other fields of the sample are individual owners even when a tag has the rest.
+fn owner_fields(app: &gtk::Application) {
+    use lofty::{
+        config::WriteOptions,
+        id3::v2::{Id3v2Tag, PrivateFrame},
+        tag::TagExt,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let path = music.join("Example.mp3");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.mp3"),
+        &path,
+    )
+    .unwrap();
+    let mut tag = Id3v2Tag::new();
+    for (owner, bytes) in [
+        ("PeakValue", 32767_u32.to_le_bytes().to_vec()),
+        ("Raw", vec![0; 1308]),
+        ("WM/Provider", b"A\0M\0G\0".to_vec()),
+        ("WM/WMCollectionGroupID", (1_u8..=16).collect()),
+    ] {
+        tag.insert(PrivateFrame::new(owner, bytes).into());
+    }
+    tag.save_to_path(&path, WriteOptions::new()).unwrap();
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    wait_for(|| settled(&library, 1, 0));
+    let tags = Tags::open(&library);
+    let dialog = tags.edit("Private frames", "Edit Tag");
+    assert_eq!(dialog.rows(), ["ID3v2 | PRIV (any other) | 4 others"]);
+    assert_eq!(dialog.uses(), [Use::Ignore]);
+    assert_eq!(dialog.others()[0], "ID3v2 | PRIV:PeakValue | 32767 | Add");
+    dialog.button("Add").emit_clicked();
+    wait_for(|| dialog.rows().len() == 2);
+    assert_eq!(dialog.uses(), [Use::Read, Use::Ignore]);
+    assert_eq!(dialog.rows()[1], "ID3v2 | PRIV (any other) | 3 others");
+    dialog.select(1);
+    dialog.button("Move Up").emit_clicked();
+    assert_eq!(dialog.selected(), Some(1));
+    assert_eq!(
+        dialog.others()[0],
+        "ID3v2 | PRIV:Raw | Binary data, 1,308 bytes | Add"
+    );
+    dialog.button("Add").emit_clicked();
+    wait_for(|| dialog.rows().len() == 3);
+    assert_eq!(dialog.uses(), [Use::Ignore, Use::Read, Use::Ignore]);
+    let choices = dialog.choices();
+    let options = |index: usize| super::tag_dialog::options(&choices[index]);
+    assert_eq!(options(0), ["Remove", "Ignore"]);
+    assert_eq!(
+        options(1),
+        ["Read only", "Read and remove", "Remove", "Ignore"]
+    );
+    assert_eq!(options(2), options(0));
+    dialog.save();
+    tags.add("Level");
+    let dialog = tags.edit("Level", "Edit Custom Tag");
+    dialog.choose_format(Some(Format::Mp3));
+    assert!(
+        dialog
+            .others()
+            .iter()
+            .any(|row| row.ends_with("32767 | Private frames"))
+    );
+    dialog.escape();
+    tags.dialog.finish();
+    window.close();
+    wait_for(|| !window.is_visible());
 }

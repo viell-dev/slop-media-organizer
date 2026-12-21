@@ -168,7 +168,7 @@ pub(in crate::ui) fn open(
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
-        .default_width(780)
+        .default_width(880)
         .default_height(740)
         .child(&form.layout())
         .build();
@@ -691,13 +691,17 @@ impl Form {
     fn move_key(&self, panel: &Panel, from: usize, to: usize) -> usize {
         let mut keys = self.keys(panel);
         let mut listed = self.listed(&keys);
-        let read = |position: &&usize| keys[**position].usage == Use::Read;
-        let written = listed.len() - listed.iter().filter(read).count();
-        let to = if from < written {
-            to.min(written - 1)
-        } else {
-            to.max(written)
+        let key = &keys[listed[from]];
+        if key.catch_all() {
+            return from;
+        }
+        let same_group = |i: &usize| {
+            let other = &keys[*i];
+            !other.catch_all() && (key.usage == Use::Read) == (other.usage == Use::Read)
         };
+        let first = listed.iter().position(same_group).unwrap_or(from);
+        let last = listed.iter().rposition(same_group).unwrap_or(from);
+        let to = to.clamp(first, last);
         if from == to {
             return to;
         }
@@ -780,10 +784,23 @@ impl Form {
         added
     }
 
+    fn raw(&self, key: &NativeKey) -> bool {
+        self.sample().is_some_and(|sample| {
+            sample
+                .tags
+                .get(key.location)
+                .is_some_and(|(_, items)| items.only_data(key.location, &key.name))
+        })
+    }
+
     /// Add a key, or say why that cannot be.
     fn add(&self, key: &NativeKey) -> bool {
         let panel = self.destination();
-        let added = self.custom.borrow_mut().add_key(panel.field, key);
+        let mut key = key.clone();
+        if self.raw(&key) {
+            key.usage = Use::Ignore;
+        }
+        let added = self.custom.borrow_mut().add_key(panel.field, &key);
         match added {
             Ok(position) => {
                 self.written.borrow_mut().insert(key.location);
@@ -839,7 +856,12 @@ impl Form {
 
     /// The choice of what the app does with a key.
     fn usage(&self, index: usize, key: &NativeKey) -> gtk::DropDown {
-        let uses = key.uses(self.panels[index].field);
+        // An existing read choice may still apply to other files.
+        let uses = if !key.usage.reads() && self.raw(key) {
+            &[Use::Remove, Use::Ignore][..]
+        } else {
+            key.uses(self.panels[index].field)
+        };
         let titles: Vec<_> = uses.iter().map(|usage| usage.title()).collect();
         let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
@@ -877,13 +899,17 @@ impl Form {
             .build();
         self.widgets.places.add_widget(&place);
         content.append(&place);
+        let mut name = printable(&key.name);
+        if key.catch_all() {
+            name.push_str(" (any other)");
+        }
         let label = gtk::Label::builder()
-            .label(printable(&key.name))
+            .label(&name)
             .xalign(0.0)
             .ellipsize(pango::EllipsizeMode::Middle)
-            .tooltip_text(printable(&key.name))
+            .tooltip_text(&name)
             .width_chars(12)
-            .max_width_chars(20)
+            .max_width_chars(28)
             .single_line_mode(true)
             .build();
         self.widgets.keys.add_widget(&label);
@@ -941,7 +967,9 @@ impl Form {
         list.remove_all();
         for other in others {
             let (content, value) = self.row(&other.key);
-            value.set_text(&text(&other.values));
+            let sample = text(&other.values);
+            value.set_text(&sample);
+            value.set_tooltip_text(Some(&sample));
             let custom = self.custom.borrow();
             match (
                 other.owner,
@@ -961,8 +989,10 @@ impl Form {
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
                 (None, Ok(key)) => {
                     let mut about = format!("Add {} to the fields above", printable(&key.name));
-                    if key.usage != other.key.usage {
-                        about.push_str(". It holds no text, so it is ignored or removed");
+                    if self.raw(&key) || key.is_binary() {
+                        about.push_str(". Choose Ignore or Remove for this data");
+                    } else if key.usage == Use::Read {
+                        about.push_str(". It starts as Read only");
                     }
                     let add = gtk::Button::builder()
                         .label("Add")
@@ -1177,12 +1207,11 @@ fn rule(
     let used = |usage: &Use| keys.iter().any(|key| key.usage == *usage);
     let mut rule = vec![shown.to_owned()];
     rule.extend(Use::ALL.into_iter().filter(used).map(about_use));
-    if keys.iter().any(|key| !key.accepts_text()) {
-        rule.push(
-            "Choose Ignore to keep binary data or Remove to delete it. Numeric iTunes Store IDs \
-             cannot take text."
-                .to_owned(),
-        );
+    if keys.iter().any(|key| key.catch_all()) {
+        rule.push("“Any other” applies only to owners that no tag lists separately.".to_owned());
+    }
+    if keys.iter().any(|key| key.is_binary()) {
+        rule.push("Choose Ignore to keep binary data or Remove to delete it.".to_owned());
     }
     if replaces {
         rule.push(

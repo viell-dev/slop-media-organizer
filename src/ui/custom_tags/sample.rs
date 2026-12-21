@@ -62,7 +62,7 @@ impl Sample {
         tags::replaces(self.in_file(custom), field)
     }
 
-    /// The fields with text that do not belong to a tag, first those that belong to no other one.
+    /// The fields that do not belong to a tag, first those that belong to no other one.
     pub(super) fn others(&self, field: Field, custom: &Custom) -> Vec<Other> {
         let items = self.in_file(custom).unrelated(field);
         let mut others: Vec<_> = items

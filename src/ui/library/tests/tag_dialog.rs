@@ -115,7 +115,7 @@ impl TagDialog {
     }
 
     /// The choice of each field's use.
-    fn choices(&self) -> Vec<gtk::DropDown> {
+    pub(super) fn choices(&self) -> Vec<gtk::DropDown> {
         widgets(&self.list)
     }
 

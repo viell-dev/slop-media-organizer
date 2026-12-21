@@ -189,7 +189,8 @@ pub(super) fn follow_read(
     info: &Info,
 ) -> Result<()> {
     let mut pending = conn.prepare_cached(
-        "SELECT 1 FROM files WHERE id = ?1 AND outdated AND id IN (SELECT file FROM kept WHERE file = ?1)"
+        "SELECT 1 FROM files WHERE id = ?1 AND outdated
+         AND EXISTS (SELECT 1 FROM kept WHERE file = ?1)",
     )?;
     if !pending.exists([file.0])? {
         return Ok(());

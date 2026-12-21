@@ -788,11 +788,20 @@ it, even when closed. **Set All Fields** covers all panels of the selected tags.
 prevents a disabled choice. To write or update values, use **Edit Tag…** to choose
 individual fields for each tag. **Apply** keeps the settings.
 
-**Pictures**, **Private frames**, **Relative volume**, **Unique file identifiers**, **CD
-identifier** and **iTunes album ID** have no column, so **Hidden** stays checked. You can
-still use **Edit Tag…**. Binary fields offer **Ignore** and **Remove** and start at
-**Ignore**. A field that shows `(data)` has no text to copy into another field or the
-library. Removing a whole kind of metadata takes out everything in it.
+**Pictures**, **Private frames**, **Unique file identifiers** and **CD identifier** have no
+column, so **Hidden** stays checked. You can still use **Edit Tag…**. **Relative volume** and
+**iTunes album ID** can have columns.
+
+For ID3v2 frames with an owner, **Other fields of the sample file** lists each owner separately.
+For example, add `PRIV:PeakValue` to a custom tag to see the peak in its column. **Read only**
+leaves the frame in the file. **Read and remove** can move the value into a text field of the
+same tag. If the frame has no readable value, that choice leaves it in the file.
+
+`PRIV (any other)` in **Private frames** covers the owners that no tag lists. It stays last.
+Removing a named field from its tag puts that owner back under **any other**. The same rule
+applies to `UFID`, `POPM` and `RVA2`. For the remaining owners and for raw data, choose **Ignore**
+to keep the frames or **Remove** to delete them. Removing a whole kind of metadata takes out
+everything in it.
 
 The dialog shows what a sample file has in the fields: a selected file, or else one from the
 library that has the tag. **Choose File…** shows another one. **File format** limits the
@@ -959,8 +968,9 @@ While you edit, the warning button lights up if a file would lose something that
 the grid. The **Issues** window then has these entries:
 
 - **Save removes values** lists what is [removed](#the-metadata-of-a-file) and nothing else in
-  the file has, such as ReplayGain in an APE tag. `(data)` stands for a picture or anything else
-  that is not text. A value removed from the file is listed even if the library keeps it.
+  the file has, such as ReplayGain in an APE tag. It lists pictures by type, format and size,
+  and other unreadable data by size. A value removed from the file is listed even if the library
+  keeps it.
   For a file outside the library, it also lists a value that you have not edited
   and that the file no longer has in full, such as the month of a date in ID3v2.3.
 - **Save leaves values** names values that **Read and remove** leaves in place because no
@@ -998,10 +1008,10 @@ and keeps the original bytes of every untouched item. An item's ID matches a tag
 upper or lower case. If a file has several items with the same ID, the tag shows every
 different value, and an edit replaces them all.
 
-A field shows only text. Where a file stores other data under a tag's key, such as a
-binary MP4 freeform atom or a binary APE item, the field is empty or shows only the
-text beside it, and the editor refuses to edit or clear it rather than replace that
-data.
+The app reads [some binary fields](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-lyrics)
+as numbers or text. It never writes them. Where a file stores raw data under a text field's key,
+such as a binary MP4 freeform atom or a binary APE item, the editor refuses to replace it with text.
+A description such as “Binary data, 1,308 bytes” is only for display. It never becomes a tag value.
 
 ### The metadata of a file
 
@@ -1216,7 +1226,9 @@ has](#values-that-only-the-library-has). It leaves audio files and column layout
 
 The first start of a build after `0.1.0-alpha.15` converts the index again. The two R128
 columns go away. Their fields and library-only values move to the corresponding ReplayGain tags.
-If both tags had values in the library, the ReplayGain values come first. Back up the index as
+If both tags had values in the library, the ReplayGain values come first. The next refresh reads
+every file again to find the values of binary fields and their owners. Your choices for whole
+frames still apply to the individual owners included in those choices. Back up the index as
 above before updating if you may want to go back. Older builds cannot open the converted index.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later

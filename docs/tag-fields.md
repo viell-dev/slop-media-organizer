@@ -258,11 +258,11 @@ or **Read and update** if the field must already exist.
 | iTunes Sound Check              | `COMM:iTunNORM`                                                                                                  |                                            |                                 | `iTunNORM`                                                       |           |
 | iTunes gapless data             | `COMM:iTunSMPB`                                                                                                  |                                            |                                 | `iTunSMPB`                                                       |           |
 | iTunes gapless album            | `COMM:iTunPGAP`                                                                                                  |                                            |                                 | `pgap` atom                                                      |           |
-| Relative volume                 | `RVA2`, `RVAD`                                                                                                   |                                            |                                 |                                                                  |           |
+| Relative volume                 | `RVAD`, `RVA2:track`, `RVA2:album`, `RVA2`                                                                       |                                            |                                 |                                                                  |           |
 | Pictures                        | `APIC`                                                                                                           | `METADATA_BLOCK_PICTURE`, `COVERARTMIME`   | `Cover Art (…)`                 | `covr` atom                                                      |           |
 | Private frames                  | `PRIV`                                                                                                           |                                            |                                 |                                                                  |           |
 | Play count                      | `PCNT`, `TXXX:FMPS_Playcount`, `TXXX:FMPS_PlayCount`, `TXXX:FMPS_PLAYCOUNT`                                      | `PLAYCOUNT`, `FMPS_PLAYCOUNT`              | `PlayCount`, `FMPS_PLAYCOUNT`   | `FMPS_Playcount`, `FMPS_PlayCount`, `FMPS_PLAYCOUNT`             |           |
-| Rating                          | `POPM`, `TXXX:RATING`, `TXXX:Rating`, `TXXX:FMPS_RATING`, `TXXX:FMPS_Rating`, `TXXX:rating`                      | `RATING`, `FMPS_RATING`                    | `Rating`, `FMPS_RATING`         | `rate` atom, `RATING`, `Rating`, `FMPS_RATING`, `FMPS_Rating`    |           |
+| Rating                          | `TXXX:RATING`, `TXXX:Rating`, `TXXX:FMPS_RATING`, `TXXX:FMPS_Rating`, `TXXX:rating`, `POPM`                      | `RATING`, `FMPS_RATING`                    | `Rating`, `FMPS_RATING`         | `rate` atom, `RATING`, `Rating`, `FMPS_RATING`, `FMPS_Rating`    |           |
 | Lyrics                          | `SYLT`, `USLT`, `USLT:Unsynchronized Lyrics`, `TXXX:LYRICS`, `TXXX:UNSYNCEDLYRICS`                               | `LYRICS`, `UNSYNCEDLYRICS`                 | `Lyrics`, `UnsyncedLyrics`      | `©lyr` atom                                                      |           |
 | Unique file identifiers         | `UFID`                                                                                                           |                                            |                                 |                                                                  |           |
 | CD identifier                   | `MCDI`                                                                                                           |                                            |                                 |                                                                  |           |
@@ -278,7 +278,7 @@ or **Read and update** if the field must already exist.
 | iTunes genre ID                 |                                                                                                                  |                                            |                                 | `geID` atom                                                      |           |
 | iTunes storefront ID            |                                                                                                                  |                                            |                                 | `sfID` atom                                                      |           |
 | iTunes account ID               |                                                                                                                  |                                            |                                 | `apID` atom                                                      |           |
-| MusicBrainz recording ID        | `TXXX:MusicBrainz Track Id`                                                                                      | `MUSICBRAINZ_TRACKID`                      | `MUSICBRAINZ_TRACKID`           | `MusicBrainz Track Id`                                           |           |
+| MusicBrainz recording ID        | `TXXX:MusicBrainz Track Id`, `UFID:http://musicbrainz.org`                                                       | `MUSICBRAINZ_TRACKID`                      | `MUSICBRAINZ_TRACKID`           | `MusicBrainz Track Id`                                           |           |
 | MusicBrainz release track ID    | `TXXX:MusicBrainz Release Track Id`                                                                              | `MUSICBRAINZ_RELEASETRACKID`               | `MUSICBRAINZ_RELEASETRACKID`    | `MusicBrainz Release Track Id`                                   |           |
 | MusicBrainz release ID          | `TXXX:MusicBrainz Album Id`                                                                                      | `MUSICBRAINZ_ALBUMID`                      | `MUSICBRAINZ_ALBUMID`           | `MusicBrainz Album Id`                                           |           |
 | MusicBrainz release group ID    | `TXXX:MusicBrainz Release Group Id`                                                                              | `MUSICBRAINZ_RELEASEGROUPID`               | `MUSICBRAINZ_RELEASEGROUPID`    | `MusicBrainz Release Group Id`                                   |           |
@@ -295,11 +295,22 @@ or **Read and update** if the field must already exist.
 - **Pictures** includes FLAC picture blocks and the older Vorbis field `COVERART`. In APE
   each picture type has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`.
   The legacy `COVERARTMIME` describes a picture and follows the same rules as picture data.
-- Binary frames such as `PRIV`, `PCNT`, `POPM`, `SYLT` and `MCDI` show as `(data)` in
-  **Edit Tag…**. Neither these nor the numeric iTunes Store ID atoms or `pgap` take text.
-  **Remove** applies to all frames with the listed key, including every rater in `POPM`.
-- Picard stores the recording ID in an ID3 `UFID` frame. **Unique file identifiers** covers all
-  owners of that frame together, including MusicBrainz. Its **Remove** takes them all out.
+- **Edit Tag…** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
+  owners no tag lists. It stays last and offers **Ignore** and **Remove**. A named field that
+  supplies a value also offers **Read only** and **Read and remove**. The latter leaves raw
+  bytes in place when there is no value to take. None of these frames can store edits.
+- `PRIV:PeakValue` and `PRIV:AverageLevel` hold 32-bit little-endian numbers. Under `PRIV:WM/`,
+  `MediaClassPrimaryID`, `MediaClassSecondaryID`, `WMContentID`, `WMCollectionID` and
+  `WMCollectionGroupID` are UUIDs in Windows byte order. `Provider` and `UniqueFileIdentifier`
+  hold UTF-16 text. Other private frames and `UFID` supply text only if every byte is printable
+  ASCII. Picard's `UFID:http://musicbrainz.org` supplies **MusicBrainz recording ID**.
+- `PCNT` holds a play count. Some programs reversed the bytes, so for exactly four bytes the
+  app uses the smaller of the two numbers. `POPM:email` supplies the rating on its original
+  scale. The field also shows the play count if present. `RVA2` shows volume adjustments in dB.
+- In MP4, `plID` holds the album number and `pgap` the gapless album flag, 1 or 0. Neither
+  these nor other numeric iTunes Store IDs can store edits.
+- Pictures show their type, format and size. Other binary data shows its size. A description
+  never supplies a value for a tag, a column or a search.
 - ID3 lyrics with another description have their own field, such as `USLT:Translation`.
   Add it to **Lyrics** if you want it included. Removing a Lyrics3 tag is a choice for the
   whole tag in **Metadata in Files**.

@@ -1210,3 +1210,62 @@ fn only_known_windows_ids_use_guid_order_and_only_four_byte_counts_can_be_revers
     assert_eq!(data.fields[&Title], ["(data)"]);
     Ok(())
 }
+
+#[test]
+fn removing_one_owner_keeps_the_others_and_lists_every_removed_frame() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let frames = [
+        frame(*b"UFID", 0, b"http://musicbrainz.org\0Example ID"),
+        frame(*b"UFID", 0, b"other\0\x01\x02"),
+        frame(*b"POPM", 0, b"one\0\x81\0\0\0\x01"),
+        frame(*b"POPM", 0, b"two\0\x80"),
+        frame(*b"RVA2", 0, b"track\0\x01\xfd\0\0"),
+        frame(*b"RVA2", 0, b"album\0\x01\xfc\0\0"),
+    ];
+    seed_frames(&path, 4, &frames)?;
+    let mut custom = Custom::default();
+    let key = |name| NativeKey::new(Location::Id3, name);
+    custom.choose(
+        Field::UniqueFileIds,
+        Some(vec![key("UFID").with(Use::Remove)]),
+    );
+    custom.choose(
+        Field::Rating,
+        Some(vec![
+            key("POPM:one").with(Use::Read),
+            key("POPM").with(Use::Remove),
+        ]),
+    );
+    custom.choose(
+        Field::RelativeVolume,
+        Some(vec![
+            key("RVA2:track").with(Use::Remove),
+            key("RVA2").with(Use::Ignore),
+        ]),
+    );
+    let before = tags::read(&path, &custom)?;
+    assert_eq!(before.fields[&Field::Rating], ["129"]);
+    let planned = save(&path, &custom)?;
+    let preview = tags::Preview::new(&before, &Fields::new(), None, Some(&planned));
+    let removed: Vec<_> = preview
+        .other
+        .iter()
+        .filter_map(|change| match change {
+            tags::SaveChange::Field { key, before, .. } => Some((key.as_str(), before[0].as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        removed,
+        [
+            ("POPM:two", "128"),
+            ("RVA2:track", "-1.50 dB"),
+            ("UFID:other", "Binary data, 2 bytes")
+        ]
+    );
+    let bytes = fs::read(&path)?;
+    for (i, frame) in frames.iter().enumerate() {
+        assert_eq!(contains(&bytes, frame), matches!(i, 0 | 2 | 5));
+    }
+    Ok(())
+}
