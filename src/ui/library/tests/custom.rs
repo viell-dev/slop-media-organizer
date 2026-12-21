@@ -498,7 +498,9 @@ fn rename_with_its_column(library: &Library) {
     let canvas = &library.canvas;
     let columns = manage_columns_dialog(canvas);
     let list = column_list(&columns);
-    let custom_row = i32::try_from(COLUMNS.len()).unwrap();
+    let custom_row = (0..)
+        .find(|&i| widgets::<gtk::Label>(&list.row_at_index(i).unwrap())[0].text() == "Event")
+        .unwrap();
     list.select_row(list.row_at_index(custom_row).as_ref());
     for _ in 0..custom_row {
         let moved = press_key(&columns, gdk::Key::Up, gdk::ModifierType::ALT_MASK);

@@ -201,7 +201,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         #[weak]
         nothing,
         move |settings: &Settings| {
-            nothing.set_visible(settings.search.targets == Targets::default());
+            nothing.set_visible(settings.search.targets(&settings.tags) == Targets::default());
         }
     );
     draft.connect_changed(follow.clone());

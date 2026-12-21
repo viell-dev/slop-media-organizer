@@ -339,6 +339,7 @@ fn column_dialog() {
         .grid()
         .borrow()
         .column_layout()
+        .filter(|(field, _)| canvas.imp().grid().borrow().available(*field))
         .map(|(_, shown)| shown)
         .collect();
     for (row, _) in (0..).zip(shown).skip(2).filter(|&(_, shown)| shown) {
