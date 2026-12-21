@@ -245,10 +245,12 @@ fn choose_from_library(view: &View) {
         .into_iter()
         .find(WidgetExt::is_visible)
         .unwrap();
-    let buttons = crate::ui::widgets::<gtk::CheckButton>(&popup);
-    buttons
-        .iter()
-        .find(|b| b.label().as_deref() == Some("best of"))
+    let word = crate::ui::widgets::<gtk::Label>(&popup)
+        .into_iter()
+        .find(|label| label.text() == "best of")
+        .unwrap();
+    word.parent()
+        .and_downcast::<gtk::CheckButton>()
         .unwrap()
         .emit_activate();
     popup.popdown();
