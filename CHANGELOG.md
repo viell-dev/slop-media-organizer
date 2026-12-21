@@ -26,6 +26,13 @@ uses [Semantic Versioning](https://semver.org/).
   if you may want to go back.
 - **Save** upgrades APEv1 tags to APEv2 and MP4 genre numbers to names even without an edit
   when their metadata is set to **Read and write** or **Read and update**.
+- **Tag Mapping** shows what a save does, groups related tags and lets you hide a tag throughout the
+  app without changing its fields. Tags in the seven groups start hidden unless already in use.
+  Clear **Hidden** in **Settings** → **Advanced** → **Tag Mapping** to make them available again.
+  Showing a tag restores its column and search choices.
+- **Edit Tag…** shows column headings and marks the fields used in the sample file. An artist's
+  text, names and split share one row in **Tag Mapping** and one dialog. **Set All Fields** applies
+  to them together.
 
 ## [0.1.0-alpha.15] - 2026-12-21
 
