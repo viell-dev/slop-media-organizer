@@ -330,6 +330,12 @@ fn it_says_why_only_the_library_has_a_value() {
             "A1",
             "M4A stores numbers from 1 to 65535 without leading zeros",
         ),
+        (
+            TagKind::Mp4,
+            TrackNumber,
+            "18446744073709551615.5",
+            "M4A stores numbers from 1 to 65535 without leading zeros",
+        ),
     ] {
         let none = file(tag, &[]);
         let after = |_| vec![value.to_owned()];
