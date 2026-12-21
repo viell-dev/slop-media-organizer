@@ -322,10 +322,45 @@ pub enum Field {
     Custom(CustomId),
 }
 
+/// Independent tags that move together in settings.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum TagGroup {
+    /// Gain, peak, range and loudness.
+    ReplayGain,
+    /// Volume changes and undo data.
+    Mp3Gain,
+    /// Sound check and gapless playback.
+    Playback,
+    /// Disc identifiers and tables of contents.
+    Cd,
+    /// Store identifiers and accounts.
+    Store,
+    /// Identifiers from the music database.
+    MusicBrainz,
+    /// Audio fingerprints and identifiers.
+    AcoustId,
+}
+
+impl TagGroup {
+    /// The name on the row above the grouped tags.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::ReplayGain => "ReplayGain",
+            Self::Mp3Gain => "MP3Gain",
+            Self::Playback => "iTunes playback",
+            Self::Cd => "CD identifiers",
+            Self::Store => "iTunes Store IDs",
+            Self::MusicBrainz => "MusicBrainz",
+            Self::AcoustId => "AcoustID",
+        }
+    }
+}
+
 // Keep the order, stable settings keys and display names together. A missing entry is a
 // non-exhaustive match, and custom tags keep their own identities across renames.
 macro_rules! standard_fields {
-    ($($field:ident, $key:literal, $title:literal;)+) => {
+    ($($field:ident, $key:literal, $title:literal $(, $group:ident, $short:literal)?;)+) => {
         impl Field {
             /// Every standard field. Custom tags come from their definitions.
             pub const ALL: [Self; [$(Self::$field),+].len()] = [$(Self::$field),+];
@@ -336,6 +371,15 @@ macro_rules! standard_fields {
                 match self {
                     $(Self::$field => Cow::Borrowed($key),)+
                     Self::Custom(CustomId(id)) => format!("custom-{id}").into(),
+                }
+            }
+
+            /// Group and short name to show within it.
+            #[must_use]
+            pub const fn grouped(self) -> Option<(TagGroup, &'static str)> {
+                match self {
+                    $($(Self::$field => Some((TagGroup::$group, $short)),)?)+
+                    _ => None,
                 }
             }
 
@@ -427,19 +471,19 @@ standard_fields! {
     AlbumArtistSortSplit, "album-artist-sort-split", "Album artist sort split";
     ArtistNames, "artist-names", "Artist names";
     AlbumArtistNames, "album-artist-names", "Album artist names";
-    ReplayGainTrackGain, "replay-gain-track-gain", "ReplayGain track gain";
-    ReplayGainTrackPeak, "replay-gain-track-peak", "ReplayGain track peak";
-    ReplayGainTrackRange, "replay-gain-track-range", "ReplayGain track range";
-    ReplayGainAlbumGain, "replay-gain-album-gain", "ReplayGain album gain";
-    ReplayGainAlbumPeak, "replay-gain-album-peak", "ReplayGain album peak";
-    ReplayGainAlbumRange, "replay-gain-album-range", "ReplayGain album range";
-    ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "ReplayGain reference loudness";
-    Mp3GainUndo, "mp3-gain-undo", "MP3Gain undo";
-    Mp3GainMinMax, "mp3-gain-min-max", "MP3Gain track range";
-    Mp3GainAlbumMinMax, "mp3-gain-album-min-max", "MP3Gain album range";
-    SoundCheck, "sound-check", "iTunes Sound Check";
-    Gapless, "gapless", "iTunes gapless data";
-    GaplessAlbum, "gapless-album", "iTunes gapless album";
+    ReplayGainTrackGain, "replay-gain-track-gain", "ReplayGain track gain", ReplayGain, "Track gain";
+    ReplayGainTrackPeak, "replay-gain-track-peak", "ReplayGain track peak", ReplayGain, "Track peak";
+    ReplayGainTrackRange, "replay-gain-track-range", "ReplayGain track range", ReplayGain, "Track range";
+    ReplayGainAlbumGain, "replay-gain-album-gain", "ReplayGain album gain", ReplayGain, "Album gain";
+    ReplayGainAlbumPeak, "replay-gain-album-peak", "ReplayGain album peak", ReplayGain, "Album peak";
+    ReplayGainAlbumRange, "replay-gain-album-range", "ReplayGain album range", ReplayGain, "Album range";
+    ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "ReplayGain reference loudness", ReplayGain, "Reference loudness";
+    Mp3GainUndo, "mp3-gain-undo", "MP3Gain undo", Mp3Gain, "Undo";
+    Mp3GainMinMax, "mp3-gain-min-max", "MP3Gain track range", Mp3Gain, "Track range";
+    Mp3GainAlbumMinMax, "mp3-gain-album-min-max", "MP3Gain album range", Mp3Gain, "Album range";
+    SoundCheck, "sound-check", "iTunes Sound Check", Playback, "Sound Check";
+    Gapless, "gapless", "iTunes gapless data", Playback, "Gapless data";
+    GaplessAlbum, "gapless-album", "iTunes gapless album", Playback, "Gapless album";
     RelativeVolume, "relative-volume", "Relative volume";
     Pictures, "pictures", "Pictures";
     PrivateFrames, "private-frames", "Private frames";
@@ -447,32 +491,32 @@ standard_fields! {
     Rating, "rating", "Rating";
     Lyrics, "lyrics", "Lyrics";
     UniqueFileIds, "unique-file-ids", "Unique file identifiers";
-    CdIdentifier, "cd-identifier", "CD identifier";
-    CdToc, "cd-toc", "CD table of contents";
-    DiscId, "disc-id", "Disc ID";
-    AccurateRipDiscId, "accurate-rip-disc-id", "AccurateRip disc ID";
-    ItunesCddb, "itunes-cddb", "iTunes CDDB IDs";
-    ItunesCddbData, "itunes-cddb-data", "iTunes CDDB data";
-    ItunesContentId, "itunes-content-id", "iTunes content ID";
-    ItunesArtistId, "itunes-artist-id", "iTunes artist ID";
-    ItunesAlbumId, "itunes-album-id", "iTunes album ID";
-    ItunesComposerId, "itunes-composer-id", "iTunes composer ID";
-    ItunesGenreId, "itunes-genre-id", "iTunes genre ID";
-    ItunesStorefrontId, "itunes-storefront-id", "iTunes storefront ID";
-    ItunesAccountId, "itunes-account-id", "iTunes account ID";
-    MbRecordingId, "mb-recording-id", "MusicBrainz recording ID";
-    MbReleaseTrackId, "mb-release-track-id", "MusicBrainz release track ID";
-    MbReleaseId, "mb-release-id", "MusicBrainz release ID";
-    MbReleaseGroupId, "mb-release-group-id", "MusicBrainz release group ID";
-    MbArtistId, "mb-artist-id", "MusicBrainz artist ID";
-    MbReleaseArtistId, "mb-release-artist-id", "MusicBrainz release artist ID";
-    MbWorkId, "mb-work-id", "MusicBrainz work ID";
-    MbDiscId, "mb-disc-id", "MusicBrainz disc ID";
-    MbComposerId, "mb-composer-id", "MusicBrainz composer ID";
-    MbOriginalArtistId, "mb-original-artist-id", "MusicBrainz original artist ID";
-    MbOriginalReleaseId, "mb-original-release-id", "MusicBrainz original release ID";
-    AcoustId, "acoust-id", "AcoustID";
-    AcoustFingerprint, "acoust-fingerprint", "AcoustID fingerprint";
+    CdIdentifier, "cd-identifier", "CD identifier", Cd, "Identifier";
+    CdToc, "cd-toc", "CD table of contents", Cd, "Table of contents";
+    DiscId, "disc-id", "Disc ID", Cd, "Disc ID";
+    AccurateRipDiscId, "accurate-rip-disc-id", "AccurateRip disc ID", Cd, "AccurateRip disc ID";
+    ItunesCddb, "itunes-cddb", "iTunes CDDB IDs", Cd, "iTunes CDDB IDs";
+    ItunesCddbData, "itunes-cddb-data", "iTunes CDDB data", Cd, "iTunes CDDB data";
+    ItunesContentId, "itunes-content-id", "iTunes content ID", Store, "Content ID";
+    ItunesArtistId, "itunes-artist-id", "iTunes artist ID", Store, "Artist ID";
+    ItunesAlbumId, "itunes-album-id", "iTunes album ID", Store, "Album ID";
+    ItunesComposerId, "itunes-composer-id", "iTunes composer ID", Store, "Composer ID";
+    ItunesGenreId, "itunes-genre-id", "iTunes genre ID", Store, "Genre ID";
+    ItunesStorefrontId, "itunes-storefront-id", "iTunes storefront ID", Store, "Storefront ID";
+    ItunesAccountId, "itunes-account-id", "iTunes account ID", Store, "Account ID";
+    MbRecordingId, "mb-recording-id", "MusicBrainz recording ID", MusicBrainz, "Recording ID";
+    MbReleaseTrackId, "mb-release-track-id", "MusicBrainz release track ID", MusicBrainz, "Release track ID";
+    MbReleaseId, "mb-release-id", "MusicBrainz release ID", MusicBrainz, "Release ID";
+    MbReleaseGroupId, "mb-release-group-id", "MusicBrainz release group ID", MusicBrainz, "Release group ID";
+    MbArtistId, "mb-artist-id", "MusicBrainz artist ID", MusicBrainz, "Artist ID";
+    MbReleaseArtistId, "mb-release-artist-id", "MusicBrainz release artist ID", MusicBrainz, "Release artist ID";
+    MbWorkId, "mb-work-id", "MusicBrainz work ID", MusicBrainz, "Work ID";
+    MbDiscId, "mb-disc-id", "MusicBrainz disc ID", MusicBrainz, "Disc ID";
+    MbComposerId, "mb-composer-id", "MusicBrainz composer ID", MusicBrainz, "Composer ID";
+    MbOriginalArtistId, "mb-original-artist-id", "MusicBrainz original artist ID", MusicBrainz, "Original artist ID";
+    MbOriginalReleaseId, "mb-original-release-id", "MusicBrainz original release ID", MusicBrainz, "Original release ID";
+    AcoustId, "acoust-id", "AcoustID", AcoustId, "ID";
+    AcoustFingerprint, "acoust-fingerprint", "AcoustID fingerprint", AcoustId, "Fingerprint";
 }
 
 impl Field {
@@ -550,47 +594,10 @@ impl Field {
             .chain(self.split())
     }
 
-    /// The group this tag moves with in the settings.
+    /// The group this tag moves with in settings.
     #[must_use]
-    pub const fn group(self) -> Option<&'static str> {
-        use Field as F;
-        Some(match self {
-            F::ReplayGainTrackGain
-            | F::ReplayGainTrackPeak
-            | F::ReplayGainTrackRange
-            | F::ReplayGainAlbumGain
-            | F::ReplayGainAlbumPeak
-            | F::ReplayGainAlbumRange
-            | F::ReplayGainReferenceLoudness => "ReplayGain",
-            F::Mp3GainUndo | F::Mp3GainMinMax | F::Mp3GainAlbumMinMax => "MP3Gain",
-            F::SoundCheck | F::Gapless | F::GaplessAlbum => "iTunes playback",
-            F::CdIdentifier
-            | F::CdToc
-            | F::DiscId
-            | F::AccurateRipDiscId
-            | F::ItunesCddb
-            | F::ItunesCddbData => "CD identifiers",
-            F::ItunesContentId
-            | F::ItunesArtistId
-            | F::ItunesAlbumId
-            | F::ItunesComposerId
-            | F::ItunesGenreId
-            | F::ItunesStorefrontId
-            | F::ItunesAccountId => "iTunes Store IDs",
-            F::MbRecordingId
-            | F::MbReleaseTrackId
-            | F::MbReleaseId
-            | F::MbReleaseGroupId
-            | F::MbArtistId
-            | F::MbReleaseArtistId
-            | F::MbWorkId
-            | F::MbDiscId
-            | F::MbComposerId
-            | F::MbOriginalArtistId
-            | F::MbOriginalReleaseId => "MusicBrainz",
-            F::AcoustId | F::AcoustFingerprint => "AcoustID",
-            _ => return None,
-        })
+    pub fn group(self) -> Option<TagGroup> {
+        self.grouped().map(|(group, _)| group)
     }
 
     /// Whether the tag has a column. Splits and names accompany another tag, and binary data

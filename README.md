@@ -466,8 +466,9 @@ or a double-click on a tag opens [**Edit Tag…**](#where-files-store-a-tag). Yo
 and remove [custom tags](#more-tags-and-custom-tags).
 
 - **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags** and
-  **Tags from File Name**. Press Space or click the box to change it. A dash means some tags
-  in the group are hidden. The group's box changes all the tags that can be shown.
+  **Tags from File Name**. Click the box to change it. A dash means some tags in the group
+  are hidden. The group's box changes all the tags that can be shown. Space hides all the
+  selected tags, or shows them if they are all hidden.
 - **What a save does** says **Read and write** if any field can be written or updated.
   Otherwise it shows the choice the fields share, **Mixed** if they differ, or **No
   fields**.
@@ -475,9 +476,10 @@ and remove [custom tags](#more-tags-and-custom-tags).
   standard tags' built-in fields except those a custom tag uses. It keeps custom tags, the
   order and which tags are hidden.
 
-Hiding a tag applies to every window. Showing it again restores its column choices and
-whether searches look at it. Its fields still follow the same rules, playback still uses
-ReplayGain, and **Issues** still names the tag when a save affects it.
+Hiding a tag applies to every window and leaves it out of the sort. Showing it again
+restores its column choices, sort priority and whether searches look at it. Its fields
+still follow the same rules, playback still uses ReplayGain, and **Issues** still names the
+tag when a save affects it.
 
 ### The tag editor
 
@@ -768,8 +770,8 @@ tag that is only read is not written, whatever it says here.
 To change several tags at once in **Tag Mapping**, Shift-click to select a range, Ctrl-click
 to add or drop tags, or press Ctrl+A to select all. Selecting a group includes every tag in
 it, even when closed. **Set All Fields** covers all panels of the selected tags. It offers
-**Read only**, **Read and remove**, **Remove** and **Ignore**. Point at a disabled choice to
-see which field prevents it. To write or update values, use **Edit Tag…** to choose
+**Read only**, **Read and remove**, **Remove** and **Ignore**. The menu says which field
+prevents a disabled choice. To write or update values, use **Edit Tag…** to choose
 individual fields for each tag. **Apply** keeps the settings.
 
 **Pictures**, **Private frames**, **Relative volume**, **Unique file identifiers**, **CD

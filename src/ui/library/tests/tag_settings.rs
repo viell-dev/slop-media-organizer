@@ -270,11 +270,18 @@ fn credit_panels(library: &Library) {
     tags.dialog.finish();
 }
 
-fn bulk_fields(library: &Library) {
-    let tags = Tags::open(library);
+fn group_selection(tags: &Tags) {
     // The list's Ctrl+A action covers every tag, including those without a column.
     tags.list.emit_by_name::<()>("select-all", &[]);
     assert_eq!(tags.list.selected_rows().len(), tags.rows().len());
+    let moves: Vec<_> = tags
+        .dialog
+        .page::<gtk::Button>()
+        .into_iter()
+        .filter(|b| matches!(b.label().as_deref(), Some("Move Up" | "Move Down")))
+        .collect();
+    assert_eq!(moves.len(), 2);
+    assert!(moves.iter().all(|button| !button.is_sensitive()));
     assert!(!tags.rows().contains(&"Artist split".to_owned()));
     let group = tags.select("ReplayGain");
     assert!(gtk::test_accessible_has_state(
@@ -297,12 +304,38 @@ fn bulk_fields(library: &Library) {
         &row,
         gtk::AccessibleState::Checked
     ));
+    assert!(moves.iter().all(WidgetExt::is_sensitive));
     let check = widgets::<gtk::CheckButton>(&row).remove(0);
     assert!(check.is_active());
     check.set_active(false);
     let group = tags.select("ReplayGain");
     wait_for(|| widgets::<gtk::CheckButton>(&group)[0].is_inconsistent());
     widgets::<gtk::CheckButton>(&group)[0].set_active(true);
+    let peak = tags.select("Track peak");
+    let first = tags.select("Track gain");
+    tags.list.select_row(Some(&peak));
+    assert!(press_key(
+        &tags.list,
+        gdk::Key::space,
+        gdk::ModifierType::empty()
+    ));
+    wait_for(|| {
+        [&first, &peak]
+            .iter()
+            .all(|row| !widgets::<gtk::CheckButton>(*row)[0].is_active())
+    });
+    assert_eq!(tags.list.selected_rows().len(), 2);
+    assert!(press_key(
+        &tags.list,
+        gdk::Key::space,
+        gdk::ModifierType::empty()
+    ));
+    wait_for(|| widgets::<gtk::CheckButton>(&group)[0].is_active());
+}
+
+fn bulk_fields(library: &Library) {
+    let tags = Tags::open(library);
+    group_selection(&tags);
     let first = tags.select("Track gain");
     let picture = tags.select("Pictures");
     tags.list.select_row(Some(&first));
@@ -332,9 +365,11 @@ fn bulk_fields(library: &Library) {
     for name in ["Read only", "Read and remove"] {
         let button = choice(name);
         assert!(!button.is_sensitive());
-        let reason = button.tooltip_text().unwrap();
-        assert!(reason.contains("Pictures") && reason.contains("Edit Tag…"));
     }
+    assert!(widgets::<gtk::Label>(&popover).iter().any(|label| {
+        let reason = label.text();
+        reason.contains("Pictures") && reason.contains("Edit Tag…")
+    }));
     assert!(choice("Remove").activate());
     wait_for(|| tags.changed().len() == 3);
     assert!(picture.is_selected() && first.is_selected());
@@ -526,6 +561,10 @@ fn custom_tags(library: &Library) {
     let remove = tags.dialog.button("Re_move Custom Tag");
     assert!(!remove.is_sensitive());
     tags.remove("Other");
+    assert_eq!(
+        usize::try_from(tags.list.selected_rows()[0].index()).unwrap(),
+        tags.rows().len() - 1
+    );
     assert_eq!(tags.changed()[1..], custom[..1]);
     tags.dialog.choose("Search");
     let labels = tags.dialog.page::<gtk::CheckButton>();
@@ -584,9 +623,11 @@ fn put_in_order(tags: &Tags) {
     assert!(expanded.contains(&"Work ID".to_owned()));
     assert!(!expanded.contains(&"Artist ID".to_owned()));
     select(&list, "Shelf mark");
-    for _ in 1..rows(&list).len() {
+    while list.selected_row().unwrap().index() > 0 {
+        let before = list.selected_row().unwrap().index();
         let moved = press_key(&list, gdk::Key::Up, gdk::ModifierType::ALT_MASK);
         assert!(moved);
+        wait_for(|| list.selected_row().unwrap().index() < before);
     }
     select(&list, "Title");
     // The page about the navigation pane has such buttons too.
@@ -594,7 +635,7 @@ fn put_in_order(tags: &Tags) {
     let down = buttons.find(|button| button.label().is_some_and(|label| label == "Move Down"));
     down.unwrap().emit_clicked();
     let order = ["Shelf mark | Custom tag", "Artist", "Title", "Album"];
-    assert_eq!(first(&list, 4), order);
+    wait_for(|| first(&list, 4) == order);
     assert_eq!(first(&tags.list, 4), order);
     tags.dialog.choose("Search");
     let checks = tags.dialog.page::<gtk::CheckButton>();
