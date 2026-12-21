@@ -186,6 +186,10 @@ fn hide_and_restore(library: &Library) {
             .contains(&(0, "Artist".to_owned()))
     };
     assert!(navigable());
+    library
+        .canvas
+        .with_grid(|grid| grid.set_sorting([(artist, false)]));
+    assert_eq!(names(library), ["b.flac", "a.flac"]);
     let check = |name| widgets::<gtk::CheckButton>(&tags.select(name)).remove(0);
     let pictures = check("Pictures");
     assert!(pictures.is_active() && !pictures.is_sensitive());
@@ -204,6 +208,7 @@ fn hide_and_restore(library: &Library) {
     tags.dialog.apply();
     assert!(!available());
     assert!(!navigable());
+    assert_eq!(names(library), ["a.flac", "b.flac"]);
     assert!(
         !library
             .settings
@@ -220,6 +225,8 @@ fn hide_and_restore(library: &Library) {
     tags.dialog.finish();
     assert!(available());
     assert!(navigable());
+    assert_eq!(names(library), ["b.flac", "a.flac"]);
+    library.canvas.with_grid(|grid| grid.set_sorting([]));
 }
 
 fn credit_panels(library: &Library) {

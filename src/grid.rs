@@ -489,14 +489,22 @@ impl Grid {
         self.source.place(self.order.record(row)).unwrap_or(row)
     }
 
+    fn active_sort(&self) -> impl DoubleEndedIterator<Item = &SortKey> + Clone {
+        self.sort.iter().filter(|key| self.available(key.field))
+    }
+
     /// Return how a valid display column is sorted, if it is.
     #[must_use]
     pub fn sort(&self, column: usize) -> Option<Sort> {
         let field = self.field(column);
-        let index = self.sort.iter().position(|key| key.field == field)?;
+        let keys = self.active_sort();
+        let (index, key) = keys
+            .clone()
+            .enumerate()
+            .find(|(_, key)| key.field == field)?;
         Some(Sort {
-            descending: self.sort[index].descending,
-            rank: (self.sort.len() > 1).then_some(index + 1),
+            descending: key.descending,
+            rank: (keys.count() > 1).then_some(index + 1),
             stale: self.stale,
         })
     }
@@ -998,6 +1006,7 @@ impl Grid {
         &mut self,
         update: impl FnOnce(&mut T) -> Vec<Option<FieldId>>,
     ) -> Option<Vec<Option<FieldId>>> {
+        let active: Vec<_> = self.active_sort().map(|key| key.field).collect();
         let (records, fields) = (self.source.records(), self.source.fields());
         let focused = self.cursor().map(|cursor| (cursor, self.cell(cursor)));
         let source: &mut dyn Any = self.source.as_mut();
@@ -1039,6 +1048,13 @@ impl Grid {
         self.columns.clear();
         self.arrange_columns(layout, focused.map(|(cursor, cell)| (cursor, moved(cell))));
         self.stale = true;
+        if self
+            .active_sort()
+            .map(|key| key.field)
+            .ne(active.into_iter().filter_map(|f| mapping[f.0]))
+        {
+            self.arrange();
+        }
         Some(mapping)
     }
 
@@ -1109,7 +1125,7 @@ impl Grid {
     pub fn sort_by_column(&mut self, column: usize, add: bool) {
         let field = self.field(column);
         let index = self.sort.iter().position(|key| key.field == field);
-        let index = index.filter(|_| add || self.sort.len() == 1);
+        let index = index.filter(|_| add || self.active_sort().count() == 1);
         if index.is_some() && self.stale && self.arrange() {
             return;
         }
@@ -1164,7 +1180,7 @@ impl Grid {
     fn arrange(&mut self) -> bool {
         let mut records: Vec<_> = (0..self.rows()).map(RecordId).collect();
         // Every sort is stable, so later ones keep earlier ones' order for equal values.
-        for &SortKey { field, descending } in self.sort.iter().rev() {
+        for &SortKey { field, descending } in self.active_sort().rev() {
             let text = |&record: &RecordId| Natural(self.value(CellId { record, field }));
             if descending {
                 records.sort_by_cached_key(|record| std::cmp::Reverse(text(record)));
@@ -1178,7 +1194,7 @@ impl Grid {
             .any(|(row, &record)| self.order.record(row) != record);
         if moved {
             let focused = self.cursor().map(|cursor| self.cell(cursor));
-            self.order = if self.sort.is_empty() {
+            self.order = if self.active_sort().next().is_none() {
                 Order::default()
             } else {
                 Order::from_records(records)
@@ -1271,10 +1287,11 @@ impl Grid {
     }
 
     fn edited(&mut self, cell: CellId) {
-        self.stale |= self.sort.iter().any(|key| {
+        let sorted = self.active_sort().any(|key| {
             let part = self.source.part(key.field);
             key.field == cell.field || part.is_some_and(|part| part.whole == cell.field)
         });
+        self.stale |= sorted;
         self.source.edited(cell.record);
     }
 }
