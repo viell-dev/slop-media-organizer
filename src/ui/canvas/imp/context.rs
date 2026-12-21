@@ -6,7 +6,11 @@
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Position, Select};
 
-use super::{Canvas, GUTTER, pixel};
+use super::{
+    Canvas, GUTTER,
+    bulk::{COPY, CUT, PASTE},
+    pixel,
+};
 
 impl Canvas {
     pub(super) fn install_context_menu(&self) {
@@ -79,14 +83,7 @@ impl Canvas {
                 .has_arrow(false)
                 .halign(gtk::Align::Start)
                 .build();
-            menu.set_parent(&*self.obj());
-            menu.connect_closed(glib::clone!(
-                #[weak(rename_to = canvas)]
-                self.obj(),
-                move |_| {
-                    canvas.grab_focus();
-                }
-            ));
+            self.attach_popup(menu.upcast_ref());
             menu
         });
         menu.set_menu_model(Some(&model));
@@ -101,14 +98,8 @@ impl Canvas {
 /// application accelerators.
 fn cell_menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    for (label, action, accel) in [
-        ("Cut", "grid.cut", "<Control>x"),
-        ("Copy", "grid.copy", "<Control>c"),
-        ("Paste", "grid.paste", "<Control>v"),
-    ] {
-        let item = gio::MenuItem::new(Some(label), Some(action));
-        item.set_attribute_value("accel", Some(&accel.to_variant()));
-        menu.append_item(&item);
+    for command in [CUT, COPY, PASTE] {
+        menu.append_item(&command.item(&format!("grid.{}", command.name)));
     }
     menu
 }

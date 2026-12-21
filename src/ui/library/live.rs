@@ -352,7 +352,6 @@ impl Library {
         self.start_polling();
         self.update_summary();
         self.update_issues();
-        self.update_actions();
     }
 
     /// The selected files of the live list in view.

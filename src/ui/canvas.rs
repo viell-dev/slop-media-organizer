@@ -1,10 +1,10 @@
 mod imp;
 
-pub(super) use imp::MENUS;
 #[cfg(test)]
 pub(super) use imp::tests::{
     assert_column_states, assert_label, column_list, input, manage_columns_dialog,
 };
+pub(super) use imp::{COLUMN_MENU, MENUS, MenuCommand};
 
 use gtk::{
     glib,
@@ -53,6 +53,14 @@ impl Canvas {
     pub(super) fn set_grid(&self, grid: Grid) {
         check_rows(&grid);
         self.imp().set_grid(grid);
+    }
+
+    pub(super) fn scrolled(&self) -> gtk::ScrolledWindow {
+        gtk::ScrolledWindow::builder()
+            .hexpand(true)
+            .vexpand(true)
+            .child(self)
+            .build()
     }
 
     pub(super) fn column_status(&self) -> gtk::Label {
