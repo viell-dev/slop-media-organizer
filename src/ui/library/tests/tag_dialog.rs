@@ -137,6 +137,7 @@ impl TagDialog {
             gtk::AccessibleProperty::Label
         ));
         choose(choice, usage.title());
+        wait_for(|| choice.root().is_none());
     }
 
     /// The other fields of the sample.

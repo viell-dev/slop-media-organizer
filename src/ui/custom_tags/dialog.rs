@@ -31,6 +31,8 @@ use super::{
 
 /// One ordered list, with its own first value, in a tag's definition.
 struct Panel {
+    title: &'static str,
+    description: &'static str,
     field: Field,
     list: gtk::ListBox,
     rows: RefCell<Vec<Row>>,
@@ -38,20 +40,19 @@ struct Panel {
 
 impl Panel {
     fn new(field: Field) -> Self {
+        let (title, description) = if field.is_split() {
+            ("Split", "The artists and the text between them")
+        } else if field.is_names() {
+            ("Names", "The artists alone, for other programs")
+        } else {
+            ("Text", "The whole credit")
+        };
         Self {
+            title,
+            description,
             field,
             list: gtk::ListBox::new(),
             rows: RefCell::default(),
-        }
-    }
-
-    fn title(&self) -> &'static str {
-        if self.field.is_split() {
-            "Split"
-        } else if self.field.is_names() {
-            "Names"
-        } else {
-            "Text"
         }
     }
 }
@@ -312,7 +313,7 @@ impl Form {
         let kind = gtk::accessible::Property::Label("Metadata of the new field");
         widgets.kinds.update_property(&[kind]);
         if self.panels.len() > 1 {
-            let titles: Vec<_> = self.panels.iter().map(Panel::title).collect();
+            let titles: Vec<_> = self.panels.iter().map(|p| p.title).collect();
             widgets
                 .panel
                 .set_model(Some(&gtk::StringList::new(&titles)));
@@ -349,18 +350,13 @@ impl Form {
         let title = if self.panels.len() == 1 {
             heading("Fields, in the order they are tried")
         } else {
-            heading(panel.title())
+            heading(panel.title)
         };
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.append(&title);
         if self.panels.len() > 1 {
-            let text = match panel.title() {
-                "Names" => "The artists alone, for other programs",
-                "Split" => "The artists and the text between them",
-                _ => "The whole credit",
-            };
             let description = gtk::Label::builder()
-                .label(text)
+                .label(panel.description)
                 .margin_top(6)
                 .css_classes(["dim-label"])
                 .build();
@@ -727,9 +723,9 @@ impl Form {
     /// Give a key the use that its row shows.
     fn use_key(&self, panel: &Panel, key: &NativeKey, usage: Use) {
         let mut keys = self.keys(panel);
-        let mut same = keys.iter_mut();
-        let chosen = same.find(|other| other.same(key));
-        let chosen = chosen.expect("every row has a key");
+        let Some(chosen) = keys.iter_mut().find(|other| other.same(key)) else {
+            return;
+        };
         if chosen.usage == usage {
             return;
         }
@@ -861,9 +857,13 @@ impl Form {
         let key = key.clone();
         choice.connect_selected_notify(move |choice| {
             let usage = uses.get(choice.selected() as usize).copied();
-            if let Some((form, usage)) = form.upgrade().zip(usage) {
-                form.use_key(&form.panels[index], &key, usage);
-            }
+            let key = key.clone();
+            let form = form.clone();
+            glib::idle_add_local_once(move || {
+                if let Some((form, usage)) = form.upgrade().zip(usage) {
+                    form.use_key(&form.panels[index], &key, usage);
+                }
+            });
         });
         choice
     }
@@ -950,6 +950,7 @@ impl Form {
                 (Some(owner), _) => {
                     let owner = gtk::Label::builder()
                         .label(custom.name(owner.companion_of().unwrap_or(owner)))
+                        .xalign(0.0)
                         .max_width_chars(22)
                         .ellipsize(pango::EllipsizeMode::End)
                         .css_classes(["dim-label"])
@@ -972,9 +973,13 @@ impl Form {
                     content.append(&add);
                     let form = self.this.get().cloned().unwrap_or_default();
                     add.connect_clicked(move |_| {
-                        if let Some(form) = form.upgrade() {
-                            form.add(&key);
-                        }
+                        let key = key.clone();
+                        let form = form.clone();
+                        glib::idle_add_local_once(move || {
+                            if let Some(form) = form.upgrade() {
+                                form.add(&key);
+                            }
+                        });
                     });
                 }
             }
@@ -1164,11 +1169,10 @@ fn rule(
     if keys.is_empty() {
         return String::new();
     }
-    let shown = match field.companion_of() {
-        None if field.split().is_some() => "Each panel uses the first field with a value.",
-        Some(_) if field.is_split() => "The split is in the first field with one.",
-        Some(_) => "The names are those in the first field with a value.",
-        None => "The tag shows the first field with a value.",
+    let shown = if field.split().is_some() {
+        "Each panel uses the first field with a value."
+    } else {
+        "The tag shows the first field with a value."
     };
     let used = |usage: &Use| keys.iter().any(|key| key.usage == *usage);
     let mut rule = vec![shown.to_owned()];

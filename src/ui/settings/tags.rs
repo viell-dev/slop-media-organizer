@@ -142,6 +142,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
     let table = Table::new(draft, &content, false);
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    table.activate(|_| {});
     table.moves(&buttons);
     content.append(&buttons);
     content.append(&note(
@@ -283,16 +284,19 @@ impl Table {
             .collect()
     }
 
-    fn keys(self: &Rc<Self>) {
+    pub(super) fn activate(self: &Rc<Self>, edit: impl Fn(Field) + 'static) {
         self.list.connect_row_activated(glib::clone!(
             #[weak(rename_to=table)]
             self,
-            move |_, row| {
-                if let Some(Item::Group(group)) = table.item(row) {
-                    table.toggle(group);
-                }
+            move |_, row| match table.item(row) {
+                Some(Item::Group(group)) => table.toggle(group),
+                Some(Item::Tag(tag)) if table.single() == Some(tag) => edit(tag),
+                _ => {}
             }
         ));
+    }
+
+    fn keys(self: &Rc<Self>) {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(glib::clone!(
@@ -323,7 +327,9 @@ impl Table {
                     {
                         table.toggle(group);
                     }
-                    (gdk::Key::Left, _) if item.parent().is_some() => table.fill(item.parent()),
+                    (gdk::Key::Left, _) if item.parent().is_some() => {
+                        table.later(move |table| table.fill(item.parent()));
+                    }
                     _ => return glib::Propagation::Proceed,
                 }
                 glib::Propagation::Stop
@@ -336,7 +342,17 @@ impl Table {
         if !self.open.borrow_mut().remove(group) {
             self.open.borrow_mut().insert(group);
         }
-        self.fill(Some(Item::Group(group)));
+        self.later(move |table| table.fill(Some(Item::Group(group))));
+    }
+
+    // GTK still uses the activated row or its child until signal emission returns.
+    fn later(self: &Rc<Self>, action: impl FnOnce(&Rc<Self>) + 'static) {
+        let table = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(table) = table.upgrade() {
+                action(&table);
+            }
+        });
     }
 
     fn hide(self: &Rc<Self>, item: Item) {
@@ -352,7 +368,7 @@ impl Table {
                 s.tags.set_hidden(field, hide);
             }
         });
-        self.refresh();
+        self.later(Self::refresh);
     }
 
     /// Keep the same rows for check boxes and bulk changes, including the selection anchor.
