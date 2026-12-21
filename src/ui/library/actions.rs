@@ -13,6 +13,7 @@ impl Library {
         app: &gtk::Application,
         window: &gtk::ApplicationWindow,
     ) {
+        // The action is that of the tag editor's window, which is built without the application.
         app.set_accels_for_action("batch.save", &["<Control>s"]);
         let add = |name: &str, keys: &[&str], run: fn(&Rc<Self>)| {
             if !keys.is_empty() {

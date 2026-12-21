@@ -940,6 +940,7 @@ impl Grid {
         self.cursor().map(|cursor| self.field(cursor.column))
     }
 
+    /// Order the columns by a layout, and complete it as [`Self::set_column_layout`] says.
     fn arrange_columns(
         &mut self,
         layout: impl IntoIterator<Item = (FieldId, bool)>,
@@ -974,7 +975,8 @@ impl Grid {
         self.focus_column(focused);
     }
 
-    /// Keep focus on the same field or its nearest visible neighbor. Only a cell selection restarts.
+    /// Keep the focus on the same field or its nearest visible neighbor. Only a cell selection
+    /// starts again.
     fn focus_column(&mut self, focused: Option<FieldId>) {
         let Some(cursor) = self.cursor() else {
             // An empty row selection still remembers a column, which may be gone.
