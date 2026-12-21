@@ -100,8 +100,6 @@ fn is_audio(bytes: [u8; 2]) -> bool {
     bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0 && bytes[1] & 0x06 != 0
 }
 
-/// Whether MPEG audio follows the leading tags and any amount of zero padding.
-/// Lofty's probe handles one tag and 1 KiB of padding.
 /// The ID that a save gives a frame of `ID3v2.2`, such as `RVAD` for `RVA`. One that no later
 /// version has gets an `X` before it.
 pub(super) fn upgraded_id(id: &str) -> Option<String> {
@@ -109,6 +107,8 @@ pub(super) fn upgraded_id(id: &str) -> Option<String> {
     String::from_utf8(convert::expand(id).to_vec()).ok()
 }
 
+/// Whether MPEG audio follows the leading tags and any amount of zero padding.
+/// Lofty's probe handles one tag and 1 KiB of padding.
 pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<bool> {
     let mut start = 0;
     loop {

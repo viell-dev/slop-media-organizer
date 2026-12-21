@@ -91,8 +91,8 @@ impl<'a> InFile<'a> {
             .map_or_else(Vec::new, |(_, values)| values)
     }
 
-    /// The key that the values of a field are from, with those.
-    pub(super) fn source(self, field: Field) -> Option<(&'a NativeKey, Vec<Cow<'a, str>>)> {
+    /// The slot that supplies the displayed values, along with those values.
+    pub(super) fn source(self, field: Field) -> Option<(&'a Slot, Vec<Cow<'a, str>>)> {
         first(self, field, |slot| self.stored(slot))
     }
 
@@ -118,38 +118,36 @@ impl<'a> InFile<'a> {
     /// with no readable value has a description for display only.
     #[must_use]
     pub fn by_key(self, field: Field) -> Vec<Stored> {
-        let source = self.source(field).map(|(key, _)| key);
+        let source = self.source(field).map(|(slot, _)| &slot.key);
         let slots = self.custom.slots(field).iter();
         let stored = slots.map(|slot| {
-            let mut values = self.stored(slot);
-            if let Some((_, items)) = self.tags.get(slot.key.location) {
-                if slot.key.catch_all() {
-                    let count = self.custom.covered(items, &slot.key).count();
+            let key = &slot.key;
+            let mut values = owned(&self.stored(slot));
+            if let Some((_, items)) = self.tags.get(key.location) {
+                if key.catch_all() {
+                    let count = self.custom.covered(items, key).count();
                     if count > 0 {
-                        values.push(
-                            format!("{count} {}", if count == 1 { "other" } else { "others" })
-                                .into(),
-                        );
+                        values.push(format!(
+                            "{count} {}",
+                            if count == 1 { "other" } else { "others" }
+                        ));
                     }
                 } else if slot.form == Form::Rating {
-                    values = items
-                        .get(&slot.key.name)
-                        .into_iter()
-                        .map(Cow::Borrowed)
-                        .collect();
+                    // Show the play count alongside the rating.
+                    values = owned(&items.get(&key.name));
                 } else {
                     values.extend(
                         items
-                            .descriptions(slot.key.location, &slot.key.name)
+                            .descriptions(key.location, &key.name)
                             .into_iter()
-                            .map(Cow::Borrowed),
+                            .map(str::to_owned),
                     );
                 }
             }
             Stored {
-                key: slot.key.clone(),
-                values: owned(&values),
-                shown: source == Some(&slot.key),
+                key: key.clone(),
+                values,
+                shown: source == Some(key),
             }
         });
         stored.collect()
@@ -183,25 +181,26 @@ impl<'a> InFile<'a> {
     fn places(self, field: Field) -> impl Iterator<Item = (TagKind, &'a Slot)> {
         let slots = self.custom.slots(field).iter();
         slots.filter_map(move |slot| {
-            if !slot.key.accepts_text() {
+            let key = &slot.key;
+            let usage = self.usage(key);
+            if !usage.writes() || !key.accepts_text() {
                 return None;
             }
-            let location = slot.key.location;
-            let usage = self.usage(&slot.key);
-            let kind = match self.tags.get(location) {
-                Some((kind, items)) => {
-                    let texts = texts(kind, items, &slot.key.name);
-                    let found = !read(kind, slot, &texts).is_empty();
-                    let writes = usage == Use::Write
-                        && items
-                            .descriptions(slot.key.location, &slot.key.name)
-                            .is_empty();
-                    (writes || usage == Use::Update && found).then_some(Some(kind))?
-                }
-                None if usage == Use::Write => None,
-                None => return None,
+            let before = self.tags.get(key.location);
+            let writable = match usage {
+                Use::Update => before.is_some_and(|(kind, items)| {
+                    !read(kind, slot, &texts(kind, items, &key.name)).is_empty()
+                }),
+                _ => before.is_none_or(|(_, items)| {
+                    items.descriptions(key.location, &key.name).is_empty()
+                }),
             };
-            Some((self.kind_after(location, kind), slot))
+            writable.then(|| {
+                (
+                    self.kind_after(key.location, before.map(|(kind, _)| kind)),
+                    slot,
+                )
+            })
         })
     }
 
@@ -239,7 +238,7 @@ pub(super) fn first<'a, 'b>(
     file: InFile<'a>,
     field: Field,
     stored: impl Fn(&Slot) -> Vec<Cow<'b, str>>,
-) -> Option<(&'a NativeKey, Vec<Cow<'b, str>>)> {
+) -> Option<(&'a Slot, Vec<Cow<'b, str>>)> {
     let mut only_read = None;
     for slot in file.custom.slots(field) {
         let usage = file.usage(&slot.key);
@@ -256,11 +255,16 @@ pub(super) fn first<'a, 'b>(
             continue;
         }
         if usage != Use::Read {
-            return Some((&slot.key, values));
+            return Some((slot, values));
         }
-        only_read = Some((&slot.key, values));
+        only_read = Some((slot, values));
     }
     only_read
+}
+
+/// Missing fields read as empty. Save planning still distinguishes a missing edit from a clear.
+pub(super) fn get(fields: &Fields, field: Field) -> &[String] {
+    fields.get(&field).map_or(&[], Vec::as_slice)
 }
 
 /// Copies of values.
