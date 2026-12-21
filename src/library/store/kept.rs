@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashSet};
 use rusqlite::{Connection, Row, params};
 
 use crate::{
-    library::{FileId, RootId},
-    tags::{Field, Kept, KeptValue},
+    library::{Entry, FileId, RootId},
+    tags::{Custom, Field, Kept, KeptChanges, KeptValue},
 };
 
 /// The values of a field that its file cannot hold, and those that the file had in place of them.
@@ -92,6 +92,30 @@ pub(super) fn files_in(conn: &Connection, root: RootId) -> rusqlite::Result<Vec<
     )?;
     let files = stmt.query_map([root.0], |row| Ok(FileId(row.get(0)?)))?;
     files.collect()
+}
+
+/// Keep library overrides when the same file supplies different values under new mappings.
+/// The R128 upgrade also needs the updated entries to merge the former gain tags.
+pub(super) fn remap(conn: &Connection, from: &Custom, to: &Custom) -> rusqlite::Result<Vec<Entry>> {
+    let mut entries = super::query_files(conn, true)?;
+    for entry in &mut entries {
+        if let Some(info) = entry.content.info() {
+            let changes = entry.kept.follow(info.in_file(from), info.in_file(to));
+            apply(conn, entry.id, &changes)?;
+        }
+    }
+    Ok(entries)
+}
+
+pub(super) fn apply(
+    conn: &Connection,
+    file: FileId,
+    changes: &KeptChanges,
+) -> rusqlite::Result<()> {
+    for (&field, value) in changes {
+        set(conn, file, field, value.as_ref())?;
+    }
+    Ok(())
 }
 
 /// Keep other values for a field of a file that the index has, or none.
