@@ -182,7 +182,9 @@ impl<'a> Planner<'a> {
         let stored = |slot: &Slot| {
             let work = self.work(slot.key.location);
             work.map_or_else(Vec::new, |work| {
-                read(work.kind, slot, &work.texts(&slot.key.name))
+                text::decode(work.kind, slot, &work.texts(&slot.key.name), |field| {
+                    self.values(field)
+                })
             })
         };
         first(self.file, field, stored).map_or_else(Vec::new, |(_, values)| values)
@@ -269,7 +271,8 @@ impl<'a> Planner<'a> {
         let fits = |split: &[String]| split::split_of(&text, split).is_some();
         let edited = values.asked(tag) || values.asked(field);
         // The file can have a shorter text than the library, with a split of its own.
-        let cleared = wanted.is_empty() && values.asked(field);
+        let cleared =
+            wanted.is_empty() && (values.asked(field) || values.known.contains_key(&field));
         let new = if fits(&wanted) {
             Some(&wanted)
         } else if fits(&old) && !cleared {
@@ -302,7 +305,14 @@ impl<'a> Planner<'a> {
             .as_ref()
             .is_some_and(|(key, _)| self.file.usage(key) != Use::Read);
         let stored = source.map_or_else(Vec::new, |(_, values)| owned(&values));
-        let names = split::names_after(&stored, own, library, in_file, edited);
+        // An imported split already fits before the save, but can still lack the names.
+        let imported = stored.is_empty()
+            && !wanted.is_empty()
+            && self
+                .file
+                .source(field)
+                .is_some_and(|(key, _)| super::barred(key));
+        let names = split::names_after(&stored, own, library, in_file, edited || imported);
         let names = names.or_else(|| own.then_some(stored));
         self.store(others, names.as_deref());
     }

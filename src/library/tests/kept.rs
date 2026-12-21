@@ -336,6 +336,7 @@ fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
         "PRAGMA user_version = 5;
     INSERT INTO tag_fields VALUES ('r128-track-gain',0,'vorbis','R128_TRACK_GAIN','update');
     INSERT INTO tag_order VALUES (1,'r128-track-gain');
+    INSERT INTO tag_fields VALUES ('artist-names',0,'vorbis','H2_MULTIPLE_ARTISTS','ignore');
     INSERT INTO kept VALUES
     (1,'r128-track-gain',0,0,'-1536'), (1,'replay-gain-track-gain',0,0,'2.00 dB'),
     (1,'replay-gain-track-gain',1,0,'1.00 dB'), (1,'r128-album-gain',1,0,'256');",
@@ -348,7 +349,15 @@ fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
         let entries = store.entries().unwrap();
         let entry = &entries[0];
         assert_eq!(entry.values(track, &custom), ["2.00 dB", "-1.00 dB"]);
-        assert!(entry.values(album, &custom).is_empty());
+        assert_eq!(entry.values(album, &custom), [""; 0]);
+        assert!(
+            custom
+                .keys(Field::ArtistSplit)
+                .any(|key| key.name == "H2_MULTIPLE_ARTISTS"
+                    && key.location == Location::Vorbis
+                    && key.usage == Use::Ignore)
+        );
+        assert!(custom.keys(Field::ArtistNames).next().is_none());
         assert!(
             custom
                 .keys(track)

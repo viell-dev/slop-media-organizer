@@ -473,3 +473,15 @@ fn rows_have_the_values_of_the_chosen_keys() {
         ]
     );
 }
+
+#[test]
+fn a_barred_artist_is_listed_by_each_name_before_the_first_save() {
+    let artist = Field::Artist;
+    let mut content = readable(Fields::from([(artist, vec!["A & B".into()])]));
+    if let Content::Readable(info) = &mut content {
+        info.tags = with(&info.tags, "H2_MULTIPLE_ARTISTS", "|A|&|B|");
+    }
+    let entries = [with_content(1, content)];
+    assert_eq!(names(&entries, &[], Level::Value(artist)), ["A", "B"]);
+    assert_eq!(files(&entries, &[value(artist, "B")]), [1]);
+}

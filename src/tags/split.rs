@@ -96,6 +96,41 @@ pub fn names<'a>(values: &[impl AsRef<str>], stored: &[&'a str]) -> Option<Vec<&
     Some(Split::new(stored)?.names().collect())
 }
 
+/// Read names between bars only if every non-space character agrees. Keep spaces inside a
+/// name and give the rest to the surrounding text, exactly as they are in the artist.
+pub(super) fn barred(text: &str, bars: &str) -> Option<String> {
+    if Split::divides(text) {
+        return None;
+    }
+    let mut rest = text;
+    let mut marked = String::new();
+    let mut names = 0;
+    for (index, part) in bars.split('|').enumerate() {
+        let name = index % 2 == 1;
+        if name {
+            if part.trim().is_empty() {
+                return None;
+            }
+            let start = rest.trim_start();
+            marked.push_str(&rest[..rest.len() - start.len()]);
+            rest = start;
+            marked.push(MARK);
+            names += 1;
+        }
+        let start = rest;
+        for c in part.chars().filter(|c| !c.is_whitespace()) {
+            rest = rest.trim_start().strip_prefix(c)?;
+        }
+        marked.push_str(&start[..start.len() - rest.len()]);
+        if name {
+            marked.push(MARK);
+        }
+    }
+    marked.push_str(rest);
+    (names > 1 && rest.trim().is_empty() && bars.matches('|').count().is_multiple_of(2))
+        .then_some(marked)
+}
+
 /// What some programs put between names that they store as one text.
 const SEPARATORS: [&str; 5] = ["; ", ";", " / ", "/", "\\\\"];
 
@@ -111,14 +146,7 @@ pub fn locate(text: &str, values: &[impl AsRef<str>]) -> Option<String> {
     };
     let value = value.as_ref();
     let pieces = |separator| mark(text, value.split(separator));
-    // One program has bars around every name, with the text between two in front of the second.
-    let barred = value
-        .strip_prefix('|')
-        .and_then(|rest| rest.strip_suffix('|'));
-    let barred = barred.and_then(|rest| mark(text, rest.split('|').step_by(2)));
-    barred
-        .or_else(|| mark(text, [value].into_iter()))
-        .or_else(|| SEPARATORS.into_iter().find_map(pieces))
+    mark(text, [value].into_iter()).or_else(|| SEPARATORS.into_iter().find_map(pieces))
 }
 
 /// Mark names in a text, or return `None` if one is not in what follows the one before it.
