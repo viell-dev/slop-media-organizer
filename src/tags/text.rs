@@ -399,7 +399,9 @@ fn mp4_number<'a, T: TryFrom<u64>>(
     let up = value
         .split_once('.')
         .is_some_and(|(_, part)| part.starts_with(['5', '6', '7', '8', '9']));
-    let number = number.ok_or(reason)? + u64::from(up);
+    let number = number
+        .and_then(|n| n.checked_add(u64::from(up)))
+        .ok_or(reason)?;
     if number == 0 || T::try_from(number).is_err() {
         return Err(reason);
     }
