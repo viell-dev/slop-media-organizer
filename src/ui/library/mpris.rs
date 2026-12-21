@@ -22,8 +22,8 @@ use slop_media_organizer::{
 
 use super::{
     super::{APP_ID, editor::APP_NAME},
-    navigation::printable,
     player::{FULL, Played, PlayerBar, Repeat, State},
+    printable,
 };
 
 const OBJECT: &str = "/org/mpris/MediaPlayer2";

@@ -28,6 +28,7 @@ pub(in crate::ui) use self::{
     layout::{Group, Layout},
     locations::Places,
 };
+use super::printable;
 
 /// What a navigation item shows.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -122,11 +123,6 @@ struct Node {
     /// Whether the row is for a link to a folder, which a listing of the folder above with its
     /// subfolders passes by.
     link: bool,
-}
-
-/// Text as GTK can show it, which is without NUL characters.
-pub(in crate::ui) fn printable(text: &str) -> String {
-    text.replace('\0', "\u{2400}")
 }
 
 /// The navigation tree and the Include Subfolders switch.

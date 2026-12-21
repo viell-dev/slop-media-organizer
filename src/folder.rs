@@ -15,7 +15,7 @@ pub mod splitting;
 pub use self::{
     columns::{COLUMNS, Column, Columns},
     load::{Loaded, Loading, load},
-    records::{Progress, Records, SEPARATOR, clock},
+    records::{Progress, Records, SEPARATOR, clock, printable_string},
     scan::{EXTENSIONS, Scan, scan, scan_until},
 };
 
