@@ -166,11 +166,7 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .into_iter()
         .filter_map(|text| {
             let value = match slot.form {
-                Form::Text
-                    if kind.location() == Location::Id3 && slot.key.name.starts_with("POPM:") =>
-                {
-                    text.split_once(',').map_or(text, |(rating, _)| rating)
-                }
+                Form::Rating => text.split_once(',').map_or(text, |(rating, _)| rating),
                 Form::Text | Form::Bars => text,
                 Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
                 Form::Total => text.split_once('/')?.1,
@@ -507,14 +503,11 @@ pub(super) fn complete(kind: TagKind, text: &str) -> bool {
 }
 
 /// The key that an item of a kind of metadata has once it is of another kind, such as an `ID3v2`
-/// tag of another version. `data` is whether the item holds no text.
-pub(super) fn converted_key(key: &str, data: bool, from: TagKind, to: TagKind) -> Cow<'_, str> {
+/// tag of another version.
+pub(super) fn converted_key(key: &str, from: TagKind, to: TagKind) -> Cow<'_, str> {
     let id3 = matches!(from, TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24);
     // Only ID3v2.2 has IDs of three characters. A second tag can be of that version too.
-    if id3
-        && data
-        && let Some(id) = id3::upgraded_id(key)
-    {
+    if id3 && let Some(id) = id3::upgraded_id(key) {
         return id.into();
     }
     if from != to
@@ -546,8 +539,8 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         if values.is_empty() {
             continue;
         }
-        if name.len() == 3 || super::binary::readable(Location::Id3, name) {
-            key = converted_key(name, true, from, to);
+        if let Some(id) = id3::upgraded_id(name) {
+            key = Cow::Owned(id);
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
             continue;
         }
@@ -562,7 +555,7 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
             }
             values = genre::separate(values);
         } else if v3 && key.starts_with(MUSICIAN) {
-            key = converted_key(name, false, from, to);
+            key = converted_key(name, from, to);
         } else if v3 && id3_timestamp(&key) {
             let date = values.first().copied().unwrap_or_default();
             let holds = |date: &&str| id3_date(&key, date, true).is_ok();
@@ -595,7 +588,7 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         .entries()
         .filter(|(_, _, kind)| *kind == super::ItemContent::Description)
         .filter_map(|(k, v, kind)| {
-            let key = converted_key(k, true, from, to);
+            let key = converted_key(k, from, to);
             (key == k || !items.contains(&key)).then_some((key, Cow::Borrowed(v), kind))
         });
     Cow::Owned(values.chain(descriptions).collect())

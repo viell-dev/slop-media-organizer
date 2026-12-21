@@ -48,6 +48,7 @@ pub(super) fn install_css() {
         button.save-info:focus-visible { outline: 2px solid white; outline-offset: -4px; }
         button.issues:not(:disabled) { background: #f5c211; color: black; }
         button.issues:not(:disabled):hover { background: #f8e45c; }
+        .tag-field button { min-height: 0; padding: 2px 6px; }
         button.expander { min-width: 20px; min-height: 0; padding: 0; }
         treeexpander > indent:nth-last-child(2) { -gtk-icon-size: 16px; }",
     );

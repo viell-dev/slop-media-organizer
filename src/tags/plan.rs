@@ -826,29 +826,13 @@ impl Planner<'_> {
             let mut texts = items.values(key);
             // The key in the file after a save, which can convert the tag to another version.
             let stays = after.get(work.location);
-            let now = matched_key(
-                key,
-                key.len() == 3 || !data.is_empty(),
-                kind,
-                work.kind,
-                items,
-                stays.map(|(_, items)| items),
-            );
+            let now = matched_key(key, kind, work.kind, items, stays.map(|(_, items)| items));
             // Another item can have the same key by then, such as musicians in ID3v2.3 credits. An
             // edit also replaces an older frame, such as `TYER` with `TDRC`.
             let stays = stays.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
             texts.retain(|text| !text.is_empty());
-            let owners: Vec<_> = self
-                .file
-                .owners(
-                    kind,
-                    if key.len() == 3 || !data.is_empty() {
-                        &now
-                    } else {
-                        key
-                    },
-                )
-                .collect();
+            let original = converted_key(key, kind, kind);
+            let owners: Vec<_> = self.file.owners(kind, &original).collect();
             if !removed && !work.edited(&now) {
                 // A conversion to another version can still shorten a date that no edit replaces,
                 // such as one in a field that its tag ignores. A tag with a value keeps it in
@@ -946,13 +930,12 @@ pub(super) fn has(tags: &Tags, key: &str, matches: impl Fn(&str) -> bool) -> boo
 /// Match an original field to its key after conversion or replacement by an edit.
 pub(super) fn matched_key<'a>(
     key: &'a str,
-    data: bool,
     old: TagKind,
     kind: TagKind,
     before: &Items,
     after: Option<&'a Items>,
 ) -> Cow<'a, str> {
-    let name = converted_key(key, data, old, kind);
+    let name = converted_key(key, old, kind);
     if let Some(after) = after
         && !after.contains(&name)
         && (matches!(kind, TagKind::Ape | TagKind::Riff) || matches!(key, "TYER" | "TORY"))

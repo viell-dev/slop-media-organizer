@@ -799,13 +799,16 @@ same tag. If the frame has no readable value, that choice leaves it in the file.
 
 `PRIV (any other)` in **Private frames** covers the owners that no tag lists. It stays last.
 Removing a named field from its tag puts that owner back under **any other**. The same rule
-applies to `UFID`, `POPM` and `RVA2`. For the remaining owners and for raw data, choose **Ignore**
-to keep the frames or **Remove** to delete them. Removing a whole kind of metadata takes out
-everything in it.
+applies to `UFID`, `POPM` and `RVA2`. A colon with nothing after it, as in `POPM:`, means **no
+owner**. For the remaining owners, raw data and tags without a column, choose **Ignore** to keep
+the frames or **Remove** to delete them. Removing a whole kind of metadata takes out everything
+in it.
 
 The dialog shows what a sample file has in the fields: a selected file, or else one from the
 library that has the tag. **Choose File…** shows another one. **File format** limits the
-lists to fields that files of one format have.
+lists to fields that files of one format have. The library skips the picture data when it scans
+files. **Edit Tag…** reads it for the sample file to show the type, format and size of each
+picture. If that fails, the dialog still shows the other fields.
 
 - An empty cell under **In the sample file** means there is no value there. A check mark
   under **Used** shows which field supplies the value in each panel. Fields set to **Read
@@ -968,9 +971,8 @@ While you edit, the warning button lights up if a file would lose something that
 the grid. The **Issues** window then has these entries:
 
 - **Save removes values** lists what is [removed](#the-metadata-of-a-file) and nothing else in
-  the file has, such as ReplayGain in an APE tag. It lists pictures by type, format and size,
-  and other unreadable data by size. A value removed from the file is listed even if the library
-  keeps it.
+  the file has, such as ReplayGain in an APE tag. It lists each picture and shows the size of
+  other unreadable data. A value removed from the file is listed even if the library keeps it.
   For a file outside the library, it also lists a value that you have not edited
   and that the file no longer has in full, such as the month of a date in ID3v2.3.
 - **Save leaves values** names values that **Read and remove** leaves in place because no

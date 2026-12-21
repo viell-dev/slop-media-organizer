@@ -13,10 +13,10 @@ uses [Semantic Versioning](https://semver.org/).
   private frames and keep the rest, or read a peak value into a custom tag. **MusicBrainz
   recording ID** reads the identifier that Picard stores in MP3 files. **Relative volume** and
   **iTunes album ID** can have columns.
-- **Edit Tag…**, **Issues** and the list of other changes show numbers, text, picture details
-  or the size of the data. The first refresh after the update reads every file again. Existing
-  choices for whole frames still apply to their owners.
-
+- **Edit Tag…**, **Issues** and the list of other changes show numbers, text or a description
+  of the data. **Edit Tag…** also shows the type, format and size of each picture in the sample
+  file. The first refresh after the update reads every file again. Existing choices for whole
+  frames still apply to their owners.
 - The information button in the tag editor lists values that only the library has, including those
   in hidden columns. Turn on **Show other changes** to see what else a save changes in each file,
   including metadata conversions, shortened values and removed fields.

@@ -137,7 +137,7 @@ pub struct Ilst {
 	/// Whether reading upgraded a numbered `gnre` atom to a named genre.
 	pub upgraded_genre: bool,
 	pub(crate) atoms: Vec<Atom<'static>>,
-	/// The number of `covr` atoms that were not read, as [`ParseOptions::read_cover_art`] was off
+	/// The number of pictures in `covr` atoms that were not read, as [`ParseOptions::read_cover_art`] was off
 	///
 	/// [`ParseOptions::read_cover_art`]: crate::config::ParseOptions::read_cover_art
 	pub skipped_pictures: usize,

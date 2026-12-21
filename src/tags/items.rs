@@ -12,11 +12,10 @@ use super::{Location, TagKind};
 ///   in `TXXX:BARCODE`. A comment without a description is `COMM`.
 /// - Vorbis comments: the field name in upper case, as names differing only in case are the
 ///   same field.
-/// - APE: the item key as stored. Look it up with [`get_ignoring_case`](Self::get_ignoring_case).
+/// - APE: the item key as stored.
 /// - MP4: the four-character atom, such as `©nam`, or `----:mean:name` for a freeform atom.
 ///   Track and disc atoms hold `number/total`, with an unset half left empty.
-/// - RIFF INFO: the four-character ID as stored. Look it up with
-///   [`get_ignoring_case`](Self::get_ignoring_case).
+/// - RIFF INFO: the four-character ID as stored.
 /// - AIFF: the text chunk ID.
 /// - Lyrics3: the field ID, such as `EAL`, or `LYR` for the lyrics of the older version.
 /// - `ID3v1`: the name of the field, such as `Title`.
@@ -114,14 +113,6 @@ impl Items {
         position
             .checked_sub(1)
             .map_or(0, |before| self.ends[before][1] as usize)
-    }
-
-    /// The values of the first key equal to this one apart from ASCII case.
-    #[must_use]
-    pub fn get_ignoring_case(&self, key: &str) -> Vec<&str> {
-        let pairs = self.pairs(0);
-        let same = pairs.filter(|(stored, _)| stored.eq_ignore_ascii_case(key));
-        same.map(|(_, value)| value).collect()
     }
 
     /// Whether a key is stored, even with only empty values.
@@ -310,8 +301,6 @@ mod tests {
         assert_eq!(items.get(""), ["no key"]);
         assert_eq!(items.get("TIT"), [""; 0]);
         assert_eq!(items.get("title"), [""; 0]);
-        assert_eq!(items.get_ignoring_case("title"), ["Two", "Öne", ""]);
-        assert_eq!(items.get_ignoring_case("ALBUM"), [""; 0]);
         assert!(items.contains("Title") && !items.contains("title"));
         let keys: Vec<_> = items.iter().collect();
         assert_eq!(

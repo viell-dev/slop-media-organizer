@@ -412,7 +412,16 @@ impl Store {
             }
             if version < 5 {
                 tx.execute_batch(SCHEMA_5)?;
-            } else if version == 5 {
+            }
+            if version < 6 {
+                // All earlier readers used this placeholder, including for fields
+                // that can now supply a value. Keep it out of tags until refresh.
+                tx.execute(
+                    "UPDATE items SET value = CAST('Binary data' AS BLOB) WHERE value = '(data)'",
+                    [],
+                )?;
+            }
+            if version == 5 {
                 // Move field choices and library-only values to the tags that now read them.
                 upgrade::stored_values(&tx)?;
             }

@@ -49,8 +49,7 @@ where
 						handle_covr(&mut ilst_reader, parsing_mode, &mut tag, &atom)
 							.map_err(|e| e.with_ident_if_not_present(atom.ident))?;
 					} else {
-						skip_atom(&mut ilst_reader, atom.extended, atom.len)?;
-						tag.skipped_pictures += 1;
+						tag.skipped_pictures += skip_covers(&mut ilst_reader, &atom)?;
 					}
 
 					continue;
@@ -374,6 +373,28 @@ fn parse_int(bytes: &[u8]) -> Result<i32, AtomParseError> {
 			"unexpected atom size for type \"BE signed integer\"",
 		)),
 	}
+}
+
+// A single covr can contain several pictures. Count the data atoms in the buffered
+// ilst without decoding their contents. An unreadable covr still counts as a picture.
+fn skip_covers<R: Read + Seek>(
+	reader: &mut AtomReader<R>,
+	atom: &AtomInfo,
+) -> Result<usize, AtomParseError> {
+	let end = atom.start + atom.len;
+	let mut count = 0;
+	while reader.stream_position()? < end {
+		let Ok(Some(child)) = reader.next() else {
+			break;
+		};
+		if child.ident != DATA_ATOM_IDENT || child.len < 16 || child.len > end - child.start {
+			break;
+		}
+		count += 1;
+		reader.seek(SeekFrom::Start(child.start + child.len))?;
+	}
+	reader.seek(SeekFrom::Start(end))?;
+	Ok(count.max(1))
 }
 
 fn handle_covr<R>(

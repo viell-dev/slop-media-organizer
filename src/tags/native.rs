@@ -137,7 +137,8 @@ impl Native {
                 let pictures = tag.pictures().iter().map(|(picture, _)| {
                     (PICTURE.to_owned(), binary::picture(picture), Description)
                 });
-                items.chain(pictures).collect()
+                let skipped = (0..tag.skipped_pictures).map(|_| skipped_picture(PICTURE));
+                items.chain(pictures).chain(skipped).collect()
             }
             Self::Ape(tag) => {
                 let mut items = Vec::new();
@@ -160,6 +161,11 @@ impl Native {
                         );
                     }
                 }
+                items.extend(
+                    tag.skipped_pictures
+                        .iter()
+                        .map(|key| (key.as_str(), "Picture".to_owned(), Description)),
+                );
                 items.into_iter().collect()
             }
             Self::Mp4(tag) => mp4_items(tag),
@@ -263,14 +269,9 @@ impl Native {
 /// The frames of an ID3 tag. A comment, lyrics or link frame with a description has it in its key,
 /// and a user text frame always does. Frames with owners include them in the key.
 fn id3_items(tag: &Id3v2Tag) -> Items {
-    let mut items = Vec::new();
-    if tag.skipped_pictures > 0 {
-        items.push((
-            "APIC".to_owned(),
-            "Unreadable picture".to_owned(),
-            Description,
-        ));
-    }
+    let mut items: Vec<_> = (0..tag.skipped_pictures)
+        .map(|_| skipped_picture("APIC"))
+        .collect();
     let described = |id: &str, description: &str| {
         if description.is_empty() {
             id.to_owned()
@@ -319,8 +320,14 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
     items.into_iter().collect()
 }
 
+fn skipped_picture(key: &str) -> (String, String, super::ItemContent) {
+    (key.to_owned(), "Picture".to_owned(), Description)
+}
+
 fn mp4_items(tag: &Ilst) -> Items {
-    let mut items = Vec::new();
+    let mut items: Vec<_> = (0..tag.skipped_pictures)
+        .map(|_| skipped_picture("covr"))
+        .collect();
     let number = |n: Option<u32>| n.filter(|n| *n != 0).map(|n| n.to_string());
     for (key, n, total) in [
         ("trkn", tag.track(), tag.track_total()),

@@ -296,21 +296,24 @@ or **Read and update** if the field must already exist.
   each picture type has a field of its own, such as `Cover Art (Front)` or `Cover Art (Back)`.
   The legacy `COVERARTMIME` describes a picture and follows the same rules as picture data.
 - **Edit Tag…** lists each ID3 owner separately. A frame ID alone, such as `PRIV`, covers the
-  owners no tag lists. It stays last and offers **Ignore** and **Remove**. A named field that
-  supplies a value also offers **Read only** and **Read and remove**. The latter leaves raw
-  bytes in place when there is no value to take. None of these frames can store edits.
+  owners no tag lists. It stays last and offers **Ignore** and **Remove**. A trailing colon,
+  as in `POPM:`, selects frames with no owner. In tags that can have a column, an owner field
+  with a value also offers **Read only** and **Read and remove**. The latter leaves raw bytes
+  in place when there is no value to take. None of these frames can store edits.
 - `PRIV:PeakValue` and `PRIV:AverageLevel` hold 32-bit little-endian numbers. Under `PRIV:WM/`,
   `MediaClassPrimaryID`, `MediaClassSecondaryID`, `WMContentID`, `WMCollectionID` and
   `WMCollectionGroupID` are UUIDs in Windows byte order. `Provider` and `UniqueFileIdentifier`
   hold UTF-16 text. Other private frames and `UFID` supply text only if every byte is printable
   ASCII. Picard's `UFID:http://musicbrainz.org` supplies **MusicBrainz recording ID**.
 - `PCNT` holds a play count. Some programs reversed the bytes, so for exactly four bytes the
-  app uses the smaller of the two numbers. `POPM:email` supplies the rating on its original
-  scale. The field also shows the play count if present. `RVA2` shows volume adjustments in dB.
-- In MP4, `plID` holds the album number and `pgap` the gapless album flag, 1 or 0. Neither
-  these nor other numeric iTunes Store IDs can store edits.
-- Pictures show their type, format and size. Other binary data shows its size. A description
-  never supplies a value for a tag, a column or a search.
+  app uses the smaller of the two numbers. **Rating** ignores `POPM` by default. Add the owner's
+  field, such as `POPM:email`, to **Rating** to read the rating on its original scale. The field
+  also shows the play count if present. `RVA2` shows volume adjustments in dB.
+- In MP4, `plID` holds the album ID and `pgap` the gapless album flag, 1 or 0. Neither these
+  nor other numeric iTunes Store IDs can store edits.
+- A scan lists each picture as **Picture**. **Edit Tag…** reads the sample file's pictures
+  to show their type, format and size. Other binary data shows its size. A description never
+  supplies a value for a tag, a column or a search.
 - ID3 lyrics with another description have their own field, such as `USLT:Translation`.
   Add it to **Lyrics** if you want it included. Removing a Lyrics3 tag is a choice for the
   whole tag in **Metadata in Files**.

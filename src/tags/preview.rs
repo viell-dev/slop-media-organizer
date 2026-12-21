@@ -211,8 +211,7 @@ fn previous_items<'a>(
 ) -> BTreeMap<Cow<'a, str>, Vec<&'a str>> {
     let mut previous = BTreeMap::<_, Vec<_>>::new();
     for (key, values) in before.iter() {
-        let data = key.len() == 3 || !before.descriptions(old.location(), key).is_empty();
-        let name = matched_key(key, data, old, kind, before, Some(after));
+        let name = matched_key(key, old, kind, before, Some(after));
         previous.entry(name).or_default().extend(values);
     }
     previous
@@ -291,7 +290,7 @@ fn decoded<'a>(
     slot: &Slot,
     texts: &[&'a str],
 ) -> Vec<Cow<'a, str>> {
-    if slot.form == Form::Text {
+    if matches!(slot.form, Form::Text | Form::Rating) {
         return raw(texts);
     }
     let decoded = text::decode(kind, slot, texts, |field| file.values(field));

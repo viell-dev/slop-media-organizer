@@ -26,12 +26,16 @@ pub(super) struct Other {
 
 impl Sample {
     pub(super) fn read(path: &Path) -> Result<Self, tags::Error> {
-        let metadata = tags::read(path, &Custom::default())?;
+        let (format, tags) = tags::sample(path)?;
         Ok(Self {
             path: path.to_owned(),
-            format: metadata.format,
-            tags: metadata.tags,
+            format,
+            tags,
         })
+    }
+
+    pub(super) fn has_pictures(&self) -> bool {
+        self.in_file(&Custom::default()).has_item(Field::Pictures)
     }
 
     pub(super) fn name(&self) -> String {
@@ -93,6 +97,27 @@ mod tests {
     use slop_media_organizer::tags::{TagKind, Use};
 
     use super::*;
+
+    #[test]
+    fn sample_falls_back_when_a_flac_picture_is_cut_short() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.flac");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+        let mut bytes = std::fs::read(fixture).unwrap();
+        // Insert an incomplete PICTURE block after STREAMINFO.
+        bytes.splice(42..42, [6, 0, 0, 2, 0, 0]);
+        std::fs::write(&path, bytes).unwrap();
+        let sample = Sample::read(&path).unwrap();
+        assert_eq!(
+            sample
+                .tags
+                .get(Location::Vorbis)
+                .unwrap()
+                .1
+                .get("METADATA_BLOCK_PICTURE"),
+            ["Picture"]
+        );
+    }
 
     fn sample(items: &[(&str, &str)]) -> Sample {
         Sample {

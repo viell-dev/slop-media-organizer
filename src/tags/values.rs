@@ -136,7 +136,7 @@ impl<'a> InFile<'a> {
                                 .into(),
                         );
                     }
-                } else if slot.key.name.starts_with("POPM:") && slot.key.location == Location::Id3 {
+                } else if slot.form == Form::Rating {
                     values = items
                         .get(&slot.key.name)
                         .into_iter()

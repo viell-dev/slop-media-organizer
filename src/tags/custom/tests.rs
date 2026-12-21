@@ -811,7 +811,7 @@ fn the_frame_id_is_normalized_but_the_owner_is_exact() {
     assert_eq!(at, 0);
     assert_eq!(
         custom.keys(field).next(),
-        Some(&key("PRIV:Tagger").with(Use::Read))
+        Some(&key("PRIV:Tagger").with(Use::Ignore))
     );
     assert_eq!(
         custom.other_owner(Field::Title, Location::Id3, "PRIV:Tagger"),
@@ -822,4 +822,35 @@ fn the_frame_id_is_normalized_but_the_owner_is_exact() {
         None
     );
     assert!(custom.keys(field).last().unwrap().catch_all());
+}
+
+#[test]
+fn named_owners_need_a_column_to_supply_values() {
+    let custom = Custom::default();
+    for field in [Field::PrivateFrames, Field::UniqueFileIds, Field::Pictures] {
+        let key = NativeKey::new(Location::Id3, "PRIV:PeakValue");
+        assert_eq!(key.uses(field), [Use::Remove, Use::Ignore]);
+        assert_eq!(
+            custom.check_new_key(field, &key).unwrap().usage,
+            Use::Ignore
+        );
+    }
+}
+
+#[test]
+fn owner_can_be_empty_but_not_contain_controls() {
+    let custom = Custom::default();
+    for id in ["PRIV", "POPM", "UFID", "RVA2"] {
+        let key = NativeKey::new(Location::Id3, format!("{id}:"));
+        let checked = custom.check_new_key(Field::Rating, &key).unwrap();
+        assert_eq!(checked.usage, Use::Read);
+        assert!(!checked.catch_all());
+        let bad = NativeKey::new(Location::Id3, format!("{id}:a\nb"));
+        assert!(
+            custom
+                .check_new_key(Field::Rating, &bad)
+                .unwrap_err()
+                .contains("owner")
+        );
+    }
 }

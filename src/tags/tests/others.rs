@@ -154,7 +154,7 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
     // Nothing is added to a tag that is only updated.
     let kept = [
         ("Artist", vec!["Artist"]),
-        ("Cover Art (Front)", vec!["Binary data, 3 bytes"]),
+        ("Cover Art (Front)", vec!["Picture"]),
         ("Extra", vec!["keep"]),
         ("Title", vec!["New"]),
         ("Track", vec!["3/13"]),
@@ -478,11 +478,11 @@ fn other_tags_are_removed() -> Result<()> {
         let after = change(&before, &edit(Title, "New"))?.save(&path)?;
         assert_eq!(after.fields[&Title], ["New"]);
         assert!(after.tags.get(kind).is_none());
-        assert_eq!(items(&after, other), items(&data, other));
+        assert_eq!(items(&read(&path)?, other), items(&data, other));
     }
     // Another artist than the shown one is no loss.
     let expected = [
-        found(TagKind::Ape, "Pictures", "Binary data, 3 bytes"),
+        found(TagKind::Ape, "Pictures", "Picture"),
         found(TagKind::Ape, "Extra", "keep"),
         found(TagKind::Id3v1, "Album", "Old album"),
         found(TagKind::Id3v1, "Comment", "Comment"),
@@ -609,7 +609,7 @@ fn only_values_without_another_copy_are_lost() -> Result<()> {
         (Album, texts(&["Other album"])),
         (TrackNumber, texts(&["4"])),
     ]);
-    let cover = found(TagKind::Ape, "Pictures", "Binary data, 3 bytes");
+    let cover = found(TagKind::Ape, "Pictures", "Picture");
     assert_eq!(plan(&data, &edits, None)?.lost, [cover]);
     let pending = change(&data, &edits)?;
     // A change of the tag that is to be removed makes the list outdated.
@@ -763,8 +763,8 @@ fn refuses(path: &Path, edits: &Fields, at: Location, usage: Use, reason: &str) 
     assert!(error.contains(reason), "{error}");
     assert!(fs::read(path)? == before, "{reason}");
     let data = using(Use::Ignore)?;
-    let after = change(&data, edits)?.save(path)?;
-    assert_eq!(after.tags.get(at), data.tags.get(at));
+    change(&data, edits)?.save(path)?;
+    assert_eq!(using(Use::Ignore)?.tags.get(at), data.tags.get(at));
     fs::write(path, before)?;
     Ok(())
 }
@@ -1266,7 +1266,9 @@ fn foreign_id3(ext: &str) -> Result<()> {
             after
                 .tags
                 .get(at)
-                .map_or_else(Vec::new, |(_, items)| items.get_ignoring_case("Title")),
+                .map_or_else(Vec::new, |(kind, items)| tags::text::texts(
+                    kind, items, "TITLE"
+                )),
             if reads { vec!["Foreign"] } else { vec![] }
         );
     }
@@ -1727,7 +1729,7 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
     assert_eq!(
         inside.lost,
         [
-            found(TagKind::Ape, "Pictures", "Binary data, 3 bytes"),
+            found(TagKind::Ape, "Pictures", "Picture"),
             found(TagKind::Ape, "Lyrics", "Line"),
             found(TagKind::Ape, "ReplayGain track gain", "-6 dB"),
         ]
@@ -1855,7 +1857,7 @@ fn preview_names_the_distinct_artist_of_removed_metadata() -> Result<()> {
         TagKind::Ape,
         Some(Field::Pictures),
         "Cover Art (Front)",
-        &["Binary data, 3 bytes"],
+        &["Picture"],
         &[]
     )));
     assert!(

@@ -135,9 +135,15 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
             .then(|| &typed[prefix.len()..])
     };
     let control = |text: &str| text.chars().any(char::is_control);
-    for prefix in [
-        "TXXX:", "WXXX:", "COMM:", "USLT:", "PRIV:", "UFID:", "POPM:", "RVA2:",
-    ] {
+    for id in super::binary::FAMILIES {
+        if let Some(owner) = after(id).and_then(|tail| tail.strip_prefix(':')) {
+            if control(owner) {
+                return Err("The owner cannot contain control characters.");
+            }
+            return Ok(format!("{id}:{owner}"));
+        }
+    }
+    for prefix in ["TXXX:", "WXXX:", "COMM:", "USLT:"] {
         let Some(description) = after(prefix) else {
             continue;
         };
@@ -223,6 +229,12 @@ impl NativeKey {
         (self.location == Location::Id3)
             .then(|| super::binary::family(&self.name))
             .flatten()
+    }
+
+    /// The frame ID alone when the field names an empty owner.
+    #[must_use]
+    pub fn empty_owner(&self) -> Option<&str> {
+        self.family().filter(|id| self.name.len() == id.len() + 1)
     }
 
     /// A catch-all covers only the owners that have no entry of their own.
@@ -386,6 +398,8 @@ impl Rules {
 pub(super) enum Form {
     /// All of it.
     Text,
+    /// The rating before the optional play count.
+    Rating,
     /// Gain in units of 1/256 dB relative to -23 LUFS.
     R128,
     /// A split with bars around the names.
@@ -500,6 +514,7 @@ impl Definitions {
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
             let form = |key: &NativeKey| match pair(field) {
+                _ if key.family() == Some(super::binary::RATING) => Form::Rating,
                 Some((number, total)) if total == field => {
                     // The number is in such a key even if its tag no longer has that.
                     let mut numbers = lists[&number].iter().chain(built_in(number));
@@ -984,7 +999,9 @@ impl Custom {
         if checked.usage.writes() && field == Field::ArtistSplit && super::barred(&checked) {
             return Err("The app cannot write a split with bars.".into());
         }
-        if checked.usage.reads() && checked.is_binary() {
+        if checked.usage.reads()
+            && (checked.is_binary() || checked.family().is_some() && !field.has_column())
+        {
             return Err("This field can only be ignored or removed.".to_owned());
         }
         if checked.usage.writes() && !checked.accepts_text() {
