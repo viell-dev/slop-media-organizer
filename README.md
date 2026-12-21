@@ -982,6 +982,9 @@ a year or a full date, a single value in each field, and the musicians among the
 With **The version that the file has**, only new tags and [ID3v2.2](#saving-edits) tags become
 ID3v2.4.
 
+A save also upgrades APEv1 tags to APEv2 and replaces the old MP4 genre number with its name.
+These upgrades apply with **Read and write** or **Read and update**, even without an edit.
+
 An ID3v1 tag has little room. It stores the title, artist, album and comment in up to 30
 characters, or 28 for a comment beside a track number, and only the letters and signs of
 Western European languages. It also has the year of the date, a track number up to 255 and a

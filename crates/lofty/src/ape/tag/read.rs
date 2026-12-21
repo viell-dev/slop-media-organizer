@@ -69,6 +69,7 @@ where
 	}
 
 	let mut tag = ApeTag {
+		was_v1: header.version == 1000,
 		read_only: header.read_only,
 		..ApeTag::default()
 	};

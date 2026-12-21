@@ -165,8 +165,8 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
             let one = ["COMM", "USLT", "WXXX"];
             !one.iter().any(|frame| key.starts_with(frame)) && !id3_timestamp(key) && !id3_link(key)
         }
-        TagKind::Mp4 => key != FLAG && !mp4_integer(key),
-        TagKind::Vorbis | TagKind::Ape => true,
+        TagKind::Mp4 | TagKind::Mp4Gnre => key != FLAG && !mp4_integer(key),
+        TagKind::Vorbis | TagKind::Ape | TagKind::ApeV1 => true,
         TagKind::Aiff => key == ANNOTATION,
         TagKind::Riff | TagKind::Lyrics3 | TagKind::Id3v1 => false,
     }
@@ -428,6 +428,9 @@ pub(super) fn converted_key(key: &str, data: bool, from: TagKind, to: TagKind) -
 
 /// The text items of an `ID3v2` tag as another version of it holds them.
 pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, Items> {
+    if from.location() != Location::Id3 {
+        return Cow::Borrowed(items);
+    }
     let renamed = |(key, values): &(&str, Vec<&str>)| {
         converted_key(key, values.contains(&DATA), from, to) != *key
     };

@@ -157,6 +157,7 @@ where
 	}
 
 	if parse_options.implicit_conversions && !upgraded_gnres.is_empty() {
+		tag.upgraded_genre = true;
 		if tag.contains(&AtomIdent::Fourcc(*b"\xa9gen")) {
 			log::warn!("Encountered '©gen' atom, discarding upgraded 'gnre' atom(s)");
 			return Ok(tag);

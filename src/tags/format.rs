@@ -227,6 +227,10 @@ pub enum TagKind {
     Id3v24,
     /// Vorbis comments in FLAC, Vorbis or Opus.
     Vorbis,
+    /// MP4 item list read with a numbered genre.
+    Mp4Gnre,
+    /// An `APEv1` tag.
+    ApeV1,
     /// MP4 item list.
     Mp4,
     /// APE items.
@@ -242,7 +246,9 @@ pub enum TagKind {
 }
 
 impl TagKind {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 12] = [
+        Self::Mp4Gnre,
+        Self::ApeV1,
         Self::Id3v22,
         Self::Id3v23,
         Self::Id3v24,
@@ -261,8 +267,8 @@ impl TagKind {
         match self {
             Self::Id3v22 | Self::Id3v23 | Self::Id3v24 => Location::Id3,
             Self::Vorbis => Location::Vorbis,
-            Self::Mp4 => Location::Mp4,
-            Self::Ape => Location::Ape,
+            Self::Mp4Gnre | Self::Mp4 => Location::Mp4,
+            Self::ApeV1 | Self::Ape => Location::Ape,
             Self::Riff => Location::Riff,
             Self::Aiff => Location::Aiff,
             Self::Lyrics3 => Location::Lyrics3,
@@ -277,6 +283,8 @@ impl TagKind {
             Self::Id3v22 => "ID3v2.2",
             Self::Id3v23 => "ID3v2.3",
             Self::Id3v24 => "ID3v2.4",
+            Self::Mp4Gnre => "MP4 (gnre)",
+            Self::ApeV1 => "APEv1",
             _ => self.location().title(),
         }
     }
@@ -288,6 +296,8 @@ impl TagKind {
             Self::Id3v22 => "id3v2.2",
             Self::Id3v23 => "id3v2.3",
             Self::Id3v24 => "id3v2.4",
+            Self::Mp4Gnre => "mp4-gnre",
+            Self::ApeV1 => "apev1",
             _ => self.location().code(),
         }
     }

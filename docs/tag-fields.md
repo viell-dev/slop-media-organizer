@@ -115,6 +115,8 @@ Most of them are those that [MusicBrainz
 Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
 other programs read and write the same values. Some need a remark:
 
+- When a save writes APE or MP4 metadata, it upgrades APEv1 to APEv2 and stores **Genre** in
+  `©gen` instead of the old `gnre` atom. If both are present, `©gen` takes precedence.
 - **Movement number** and **Total movements** share a frame in ID3, as `2/4`, like tracks and
   discs.
 - **Arranger**, **DJ mixer**, **Mixer**, **Engineer** and **Producer** are entries of one

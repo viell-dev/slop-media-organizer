@@ -96,6 +96,8 @@ macro_rules! impl_accessor {
 	supported_formats(Ape, Mpeg, WavPack)
 )]
 pub struct ApeTag {
+	/// Whether the file had an APEv1 tag, which a save writes as APEv2.
+	pub was_v1: bool,
 	/// Whether or not to mark the tag as read only
 	pub read_only: bool,
 	/// The keys of the pictures that [`ParseOptions::read_cover_art`] left out
