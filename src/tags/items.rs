@@ -122,6 +122,13 @@ impl Items {
         pairs.next().is_some_and(|(stored, _)| stored == key)
     }
 
+    /// Each stored key once, without collecting its values.
+    pub(super) fn keys(&self) -> impl Iterator<Item = &str> {
+        let mut previous = None;
+        self.pairs(0)
+            .filter_map(move |(key, _)| (previous.replace(key) != Some(key)).then_some(key))
+    }
+
     /// Each key with its values, in key order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, Vec<&str>)> {
         let mut pairs = self.pairs(0).peekable();

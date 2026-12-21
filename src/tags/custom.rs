@@ -8,7 +8,7 @@ use std::{
 };
 
 use super::{
-    Field, Format, Id3Version, Location, Use,
+    Field, Format, Id3Version, Items, Location, TagKind, Use,
     keys::{
         R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, release_key, same_key,
     },
@@ -263,6 +263,11 @@ impl NativeKey {
                     self.name.as_str(),
                     "cnID" | "atID" | "cmID" | "geID" | "sfID"
                 ))
+    }
+
+    /// Whether a stored field belongs to this key, including older ID3 date frames.
+    pub(super) fn names(&self, kind: TagKind, stored: &str) -> bool {
+        self.location == kind.location() && text::names(self.location, &self.name, stored)
     }
 
     /// The choices that are valid for this field of this tag. A custom tag can have an
@@ -738,6 +743,25 @@ impl Custom {
         name
     }
 
+    /// The fields that belong to a catch-all after accounting for individually named owners.
+    pub(super) fn covered<'a>(
+        &self,
+        items: &'a Items,
+        key: &NativeKey,
+    ) -> impl Iterator<Item = &'a str> {
+        items
+            .keys()
+            .filter(move |name| self.mapped_key(key.location, name) == key.name)
+    }
+
+    /// Tags that use this item, in field order, with the part that each reads.
+    pub(super) fn owners(&self, kind: TagKind, key: &str) -> impl Iterator<Item = (Field, &Slot)> {
+        let key = self.mapped_key(kind.location(), key);
+        self.0.slots.iter().filter_map(move |(&field, slots)| {
+            Some((field, slots.iter().find(|slot| slot.key.names(kind, key))?))
+        })
+    }
+
     /// Add new forms to a version 5 list without restoring ordinary keys the user left out.
     pub(crate) fn add_converted_keys(&mut self, field: Field) {
         let Some(chosen) = self.chosen(field) else {
@@ -917,12 +941,17 @@ impl Custom {
         reset
     }
 
+    /// Custom tags claim keys in creation order before the built-in mappings.
+    fn custom_first(&self) -> impl Iterator<Item = Field> {
+        self.iter()
+            .map(|tag| Field::Custom(tag.id))
+            .chain(Field::ALL)
+    }
+
     /// The other tag that has a key. Owner names are exact, even when only their case differs.
     #[must_use]
     pub fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
-        let custom = self.iter().map(|tag| Field::Custom(tag.id));
-        custom
-            .chain(Field::ALL)
+        self.custom_first()
             .filter(|other| !together(*other, field, location, key))
             .find(|&other| {
                 let mut keys = self.keys(other);
@@ -940,7 +969,7 @@ impl Custom {
     ///
     /// # Errors
     /// Returns why the name cannot be used, as a sentence.
-    pub fn check_name(&self, id: CustomId, text: &str) -> Result<String, String> {
+    fn check_name(&self, id: CustomId, text: &str) -> Result<String, String> {
         let name = text.trim();
         if name.is_empty() {
             return Err("Enter a name.".into());
@@ -962,7 +991,7 @@ impl Custom {
     ///
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
-    pub fn check_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
+    fn check_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
         let checked = Self::normalized(field, key)?;
         let name = &checked.name;
         match self.other_owner(field, checked.location, name) {
@@ -1133,22 +1162,19 @@ impl Custom {
     /// which has them too. What was read or edited under a tag's keys here does not belong to its
     /// keys there.
     pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = Field> + 'a {
-        let custom = self.iter().map(|tag| tag.id);
-        let custom = custom.filter(|id| later.get(*id).is_some());
-        let fields = Field::ALL.into_iter().chain(custom.map(Field::Custom));
-        fields.filter(|field| self.slots(*field) != later.slots(*field))
+        self.0
+            .slots
+            .iter()
+            .filter_map(|(&field, slots)| (later.0.slots.get(&field)? != slots).then_some(field))
     }
 
     /// These definitions with every chosen key left to one tag, for an index that another build may
     /// have changed. The tag that was created first keeps it.
     #[must_use]
     pub fn settled(mut self) -> Self {
-        let fields: Vec<_> = self.fields().collect();
-        let custom = |field: &&Field| matches!(field, Field::Custom(_));
-        let in_turn = fields.iter().filter(custom);
-        let in_turn = in_turn.chain(fields.iter().filter(|field| !custom(field)));
+        let in_turn: Vec<_> = self.custom_first().collect();
         let mut taken: Vec<(Field, NativeKey)> = Vec::new();
-        for &field in in_turn {
+        for field in in_turn {
             let Some(keys) = self.chosen(field).map(<[NativeKey]>::to_vec) else {
                 continue;
             };

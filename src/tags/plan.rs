@@ -62,6 +62,13 @@ impl Work<'_> {
         }
     }
 
+    /// Remove entire items, including any earlier edits to them.
+    fn remove_keys(&mut self, keys: Vec<String>) {
+        for key in keys {
+            self.set(&key, Vec::new());
+        }
+    }
+
     /// Whether an item gets other texts.
     fn edited(&self, key: &str) -> bool {
         let mut edits = self.edits.iter();
@@ -203,17 +210,8 @@ impl<'a> Planner<'a> {
                 (Use::Take, _) if self.stays.has(slot) => None,
                 (Use::Take | Use::Remove, _) => {
                     if slot.key.catch_all() {
-                        let keys = work
-                            .items
-                            .iter()
-                            .filter(|(key, _)| {
-                                self.file.custom.mapped_key(location, key) == slot.key.name
-                            })
-                            .map(|(key, _)| key.to_owned())
-                            .collect::<Vec<_>>();
-                        for key in keys {
-                            work.set(&key, Vec::new());
-                        }
+                        let keys = self.file.custom.covered(&work.items, &slot.key);
+                        work.remove_keys(keys.map(str::to_owned).collect());
                         continue;
                     }
                     let data = work.items.descriptions(location, &slot.key.name);
@@ -243,7 +241,7 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Store the values of every tag. `asked` are those that the user has edited.
+    /// Store the text before its split, which has to fit what the file will hold.
     fn run(&mut self, values: &Values<'_>, fields: &[Field]) {
         let whole = |field: &&Field| field.companion_of().is_none();
         for field in fields.iter().filter(whole) {
@@ -264,12 +262,11 @@ impl<'a> Planner<'a> {
             return;
         }
         for work in self.works.iter_mut().filter(|work| work.usage.writes()) {
-            let keys = work.items.iter().map(|(key, _)| key);
-            let unmapped = keys.filter(|key| file.owners(work.kind, key).next().is_none());
-            let unmapped: Vec<_> = unmapped.map(str::to_owned).collect();
-            for key in unmapped {
-                work.set(&key, Vec::new());
-            }
+            let keys = work
+                .items
+                .keys()
+                .filter(|key| file.custom.owners(work.kind, key).next().is_none());
+            work.remove_keys(keys.map(str::to_owned).collect());
         }
     }
 
@@ -349,16 +346,16 @@ impl<'a> Planner<'a> {
             return;
         };
         let custom = self.file.custom;
-        let mut slots = custom.fields().flat_map(|field| custom.slots(field));
-        if slots
-            .any(|Slot { key, .. }| key.is(Location::Id3v1, id3v1::COMMENT) && key.usage.writes())
+        if custom
+            .owners(work.kind, id3v1::COMMENT)
+            .any(|(_, slot)| slot.key.usage.writes())
         {
             work.set(id3v1::COMMENT, vec![cut]);
             return;
         }
         // A tag with a track has no such comment, so that the track is new.
         work.edits.retain(|(key, _)| key != id3v1::NUMBER);
-        for field in self.file.owners(TagKind::Id3v1, id3v1::NUMBER) {
+        for (field, _) in custom.owners(work.kind, id3v1::NUMBER) {
             self.reasons.insert(field, COMMENT_STAYS);
         }
     }
@@ -371,12 +368,11 @@ impl<'a> Planner<'a> {
         if let Some(reason) = self.reasons.get(&field) {
             return reason;
         }
-        let rules = self.file.custom.rules();
-        let mut slots = self.file.custom.slots(field).iter();
-        let written = slots.any(|slot| {
-            let metadata = rules.of(self.file.format, slot.key.location);
-            metadata.writes() && slot.key.usage.writes()
-        });
+        let written = self
+            .file
+            .custom
+            .keys(field)
+            .any(|key| self.file.usage(key).writes());
         if written { NOT_ADDED } else { NO_FIELD }
     }
 }
@@ -821,35 +817,39 @@ impl Planner<'_> {
                 lost.push(found(kind, name, texts));
             }
         };
-        for (key, _) in items.iter() {
-            let data = items.descriptions(kind.location(), key);
+        let saved = after.get(work.location);
+        for key in items.keys() {
             let mut texts = items.values(key);
             // The key in the file after a save, which can convert the tag to another version.
-            let stays = after.get(work.location);
-            let now = matched_key(key, kind, work.kind, items, stays.map(|(_, items)| items));
+            let now = matched_key(key, kind, work.kind, items, saved.map(|(_, items)| items));
             // Another item can have the same key by then, such as musicians in ID3v2.3 credits. An
             // edit also replaces an older frame, such as `TYER` with `TDRC`.
-            let stays = stays.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
+            let stays = saved.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
             texts.retain(|text| !text.is_empty());
             let original = converted_key(key, kind, kind);
-            let owners: Vec<_> = self.file.owners(kind, &original).collect();
+            let mut owners = self.file.custom.owners(kind, &original).peekable();
             if !removed && !work.edited(&now) {
                 // A conversion to another version can still shorten a date that no edit replaces,
                 // such as one in a field that its tag ignores. A tag with a value keeps it in
                 // another way, or has it listed.
                 if kind != work.kind && text::id3_timestamp(&now) && texts != stays {
                     let wanted = |field| values.wanted.get(field).is_some_and(|v| !v.is_empty());
-                    match owners.first() {
+                    match owners.peek() {
                         None => add(key, &texts),
-                        Some(field) if !wanted(field) => add(self.file.custom.name(*field), &texts),
+                        Some((field, _)) if !wanted(field) => {
+                            add(self.file.custom.name(*field), &texts);
+                        }
                         Some(_) => {}
                     }
                 }
                 continue;
             }
             texts.retain(|text| !stays.contains(text));
+            let data = items.descriptions(kind.location(), key);
             if !data.is_empty() {
-                let owner = owners.first().map(|&field| self.file.custom.name(field));
+                let owner = owners
+                    .peek()
+                    .map(|(field, _)| self.file.custom.name(*field));
                 let named =
                     kind.location() == Location::Id3 && super::binary::family(key).is_some();
                 add(if named { key } else { owner.unwrap_or(key) }, &data);
@@ -860,10 +860,10 @@ impl Planner<'_> {
                 add(key, &texts);
                 continue;
             }
-            if owners.is_empty() && !has(after, key, |value| !value.is_empty()) {
+            if owners.peek().is_none() && !has(after, key, |value| !value.is_empty()) {
                 add(key, &texts);
             }
-            for field in owners {
+            for (field, slot) in owners {
                 // The split of a text and the names in it follow the text.
                 let text = field.companion_of().unwrap_or(field);
                 let related = [Some(text), text.split(), Some(field)];
@@ -883,8 +883,7 @@ impl Planner<'_> {
                     }
                 }
                 let name = self.file.custom.name(field);
-                if super::keys::RELEASE.contains(&field) && super::release_key(kind.location(), key)
-                {
+                if let Form::Release(_) = slot.form {
                     // The value belongs to just one tag. List an unknown number once.
                     let mapped = texts.iter().filter_map(|text| {
                         let (tag, value) =
@@ -892,7 +891,7 @@ impl Planner<'_> {
                         (tag == field).then_some(value)
                     });
                     add(name, &mapped.collect::<Vec<_>>());
-                } else if pair(field).is_some_and(|(_, total)| total == field) {
+                } else if field.number().is_some() {
                     add(name, &self::total(&texts));
                 } else {
                     add(name, &texts);

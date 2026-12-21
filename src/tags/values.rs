@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::{Form, Slot},
-    text::{self, names, read, texts},
+    text::{self, read, texts},
 };
 
 /// The metadata of a file, with the definitions that say what it means.
@@ -124,12 +124,7 @@ impl<'a> InFile<'a> {
             let mut values = self.stored(slot);
             if let Some((_, items)) = self.tags.get(slot.key.location) {
                 if slot.key.catch_all() {
-                    let count = items
-                        .iter()
-                        .filter(|(key, _)| {
-                            self.custom.mapped_key(slot.key.location, key) == slot.key.name
-                        })
-                        .count();
+                    let count = self.custom.covered(items, &slot.key).count();
                     if count > 0 {
                         values.push(
                             format!("{count} {}", if count == 1 { "other" } else { "others" })
@@ -162,16 +157,13 @@ impl<'a> InFile<'a> {
 
     /// Whether the file has something other than text under a key of a field.
     fn has_data(self, slot: &Slot) -> bool {
-        let Some((kind, items)) = self.tags.get(slot.key.location) else {
+        let Some((_, items)) = self.tags.get(slot.key.location) else {
             return false;
         };
         !items
             .descriptions(slot.key.location, &slot.key.name)
             .is_empty()
-            || slot.key.catch_all()
-                && items
-                    .iter()
-                    .any(|(key, _)| self.custom.mapped_key(kind.location(), key) == slot.key.name)
+            || slot.key.catch_all() && self.custom.covered(items, &slot.key).next().is_some()
     }
 
     /// The items that a field has no part in, each with the metadata it is in.
@@ -182,25 +174,7 @@ impl<'a> InFile<'a> {
         });
         items.filter(move |(kind, key, _)| {
             let mut slots = self.custom.slots(field).iter();
-            !slots.any(|slot| belongs(slot, *kind, key))
-        })
-    }
-
-    /// The fields that an item with this key belongs to. A number and its total can share one.
-    pub(super) fn owners(self, kind: TagKind, key: &str) -> impl Iterator<Item = Field> {
-        self.owner_slots(kind, key).map(|(field, _)| field)
-    }
-
-    /// The same fields, with the part of the item that each holds.
-    pub(super) fn owner_slots(
-        self,
-        kind: TagKind,
-        key: &str,
-    ) -> impl Iterator<Item = (Field, &'a Slot)> {
-        let key = self.custom.mapped_key(kind.location(), key);
-        self.custom.fields().filter_map(move |field| {
-            let mut slots = self.custom.slots(field).iter();
-            Some((field, slots.find(|slot| belongs(slot, kind, key))?))
+            !slots.any(|slot| slot.key.names(*kind, key))
         })
     }
 
@@ -287,11 +261,6 @@ pub(super) fn first<'a, 'b>(
         only_read = Some((&slot.key, values));
     }
     only_read
-}
-
-/// Whether a key of a field names an item of a kind of metadata.
-fn belongs(slot: &Slot, kind: TagKind, key: &str) -> bool {
-    slot.key.location == kind.location() && names(slot.key.location, &slot.key.name, key)
 }
 
 /// Copies of values.

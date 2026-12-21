@@ -46,11 +46,11 @@ pub(super) fn read(file: &mut (impl Read + Seek)) -> Result<Option<Items>> {
         read = Some(match read {
             None => found.items,
             Some(later) => {
-                let earlier = found.items.iter().filter(|(key, _)| !later.contains(key));
-                let items = later.iter().chain(earlier);
-                items
-                    .flat_map(|(key, texts)| texts.into_iter().map(move |text| (key, text)))
-                    .collect()
+                let earlier = found
+                    .items
+                    .entries()
+                    .filter(|(key, ..)| !later.contains(key));
+                later.entries().chain(earlier).collect()
             }
         });
     }

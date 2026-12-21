@@ -229,7 +229,7 @@ fn fields(
 ) {
     let removed = saved.tags.get(kind.location()).is_none();
     let added = file.tags.get(kind.location()).is_none();
-    let mut owners = file.owner_slots(kind, key).peekable();
+    let mut owners = file.custom.owners(kind, key).peekable();
     // A description never counts as a value, even if a tag has that exact text.
     // These items can disappear, but a save never creates or edits one.
     if file
