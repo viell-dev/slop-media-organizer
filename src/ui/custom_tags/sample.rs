@@ -53,7 +53,7 @@ impl Sample {
 
     /// Whether the file has this kind of metadata, or could have it.
     pub(super) fn knows(&self, location: Location) -> bool {
-        belongs(self.format, location) || self.tags.get(location).is_some()
+        self.format.has(location) || self.tags.get(location).is_some()
     }
 
     /// What the file has in each field of a tag, in their order.
@@ -84,12 +84,6 @@ impl Sample {
         others.sort_by_key(|other| other.owner.is_some());
         others
     }
-}
-
-/// Whether a kind of metadata belongs in a format.
-pub(super) fn belongs(format: Format, location: Location) -> bool {
-    let mut own = format.metadata().iter();
-    own.any(|(own, _)| *own == location)
 }
 
 #[cfg(test)]

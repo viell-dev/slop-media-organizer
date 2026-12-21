@@ -130,13 +130,19 @@ impl Format {
         }
     }
 
+    /// Whether a kind of metadata [belongs](Self::metadata) in such files.
+    #[must_use]
+    pub fn has(self, location: Location) -> bool {
+        self.metadata().iter().any(|(own, _)| *own == location)
+    }
+
     /// Whether a save can write a kind of metadata to such files. The rest can only be removed.
     #[must_use]
     pub fn writes(self, location: Location) -> bool {
         match location {
             Location::Lyrics3 => false,
             Location::Id3v1 => self == Self::Mp3,
-            _ => self.metadata().iter().any(|(own, _)| *own == location),
+            _ => self.has(location),
         }
     }
 }

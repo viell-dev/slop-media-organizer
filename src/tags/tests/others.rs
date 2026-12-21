@@ -1426,7 +1426,7 @@ fn matrix(ext: &str, with_lyrics: bool) -> Result<()> {
         fs::write(&path, &original)?;
         let custom = settings(|rules| {
             if let Some(at) = remove {
-                if before.format.metadata().iter().any(|&(own, _)| own == at) {
+                if before.format.has(at) {
                     rules.choose(before.format, at, Use::Remove);
                 } else {
                     rules.choose_foreign(Use::Remove);
