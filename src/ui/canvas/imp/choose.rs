@@ -39,14 +39,7 @@ impl Canvas {
         }
         let popup = self.chooser.get_or_init(|| {
             let popup = gtk::Popover::new();
-            popup.set_parent(&*self.obj());
-            popup.connect_closed(glib::clone!(
-                #[weak(rename_to = canvas)]
-                self.obj(),
-                move |_| {
-                    canvas.grab_focus();
-                }
-            ));
+            self.attach_popup(&popup);
             popup
         });
         self.report("");

@@ -55,7 +55,7 @@ use self::{
 };
 use super::{
     MAX_ROWS,
-    canvas::{Canvas, MENUS},
+    canvas::{COLUMN_MENU, Canvas},
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     issues::{self, ListButton},
@@ -145,10 +145,9 @@ fn build(
         .build();
     let library = Library::new(&window, paths);
     library.state.borrow_mut().deferred = folder;
-    library.install_actions(&window);
+    library.install_actions(app, &window);
     library.connect_search();
     library.connect_samples();
-    actions::shortcuts(app);
     window.set_titlebar(Some(&library.header()));
     window.set_child(Some(&library.layout()));
 
@@ -204,7 +203,6 @@ fn build(
     library.start_polling();
     library.send(Job::Refresh(Refresh::default()));
     library.update_summary();
-    library.update_actions();
     (window, library)
 }
 
@@ -392,7 +390,7 @@ impl Library {
         })
     }
 
-    fn header(self: &Rc<Self>) -> gtk::HeaderBar {
+    fn header(&self) -> gtk::HeaderBar {
         let header = gtk::HeaderBar::new();
         header.pack_start(
             &gtk::Button::builder()
@@ -418,14 +416,9 @@ impl Library {
         menu.append_section(None, &library);
         // The columns commands belong to the file list. Forward them from the header.
         let actions = gio::SimpleActionGroup::new();
-        for group in MENUS[1].1 {
-            let section = gio::Menu::new();
-            for command in *group {
-                let name = super::forward(&self.canvas, &actions, command.name);
-                section.append(Some(command.label), Some(&name));
-            }
-            menu.append_section(None, &section);
-        }
+        super::append_commands(&menu, &COLUMN_MENU, |name| {
+            super::forward(&self.canvas, &actions, name)
+        });
         let settings = gio::Menu::new();
         settings.append(Some("Settings…"), Some("win.settings"));
         menu.append_section(None, &settings);
@@ -448,11 +441,6 @@ impl Library {
     }
 
     fn layout(&self) -> gtk::Paned {
-        let body = gtk::ScrolledWindow::builder()
-            .hexpand(true)
-            .vexpand(true)
-            .child(&self.canvas)
-            .build();
         self.canvas.set_edit_status(&self.report);
         let bar = gtk::Box::builder()
             .spacing(12)
@@ -469,7 +457,7 @@ impl Library {
         top.append(&self.search);
         let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
         files.append(&top);
-        files.append(&body);
+        files.append(&self.canvas.scrolled());
         files.append(&self.canvas.column_status());
         files.append(&bar);
         let lists = gtk::Paned::builder()
@@ -1051,7 +1039,6 @@ impl Library {
         self.canvas.set_grid(grid);
         self.update_summary();
         self.update_issues();
-        self.update_actions();
     }
 
     /// Show a folder. If no library folder contains it, it is first added to the selected

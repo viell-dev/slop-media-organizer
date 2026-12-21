@@ -113,11 +113,7 @@ impl PlaylistPanel {
             .margin_bottom(6)
             .visible(false)
             .build();
-        let list = gtk::ScrolledWindow::builder()
-            .hexpand(true)
-            .vexpand(true)
-            .child(&canvas)
-            .build();
+        let list = canvas.scrolled();
         let widget = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .visible(false)

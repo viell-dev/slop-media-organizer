@@ -58,7 +58,7 @@ impl From<PathBuf> for File {
 }
 
 /// The files shown in the grid and the background work filling it.
-pub(super) struct Editor {
+struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
     status: gtk::Label,
@@ -86,7 +86,7 @@ struct State {
 
 /// The inode numbers that each file had while it was open, in the order in which they were given.
 /// The last one is that of the file as it was saved.
-pub(super) type Inodes = Vec<Vec<u64>>;
+type Inodes = Vec<Vec<u64>>;
 
 /// Open the editor on `files`, in display order, in a modal window over `parent`. `paths` keeps
 /// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
@@ -140,7 +140,7 @@ pub(super) fn open_dialog(
 }
 
 impl Editor {
-    pub(super) fn new(
+    fn new(
         window: &gtk::Window,
         view: &View,
         custom_tags: &Rc<CustomTags>,
@@ -260,7 +260,7 @@ impl Editor {
     }
 
     /// An empty grid with the file columns and those of the custom tags.
-    pub(super) fn empty_grid(custom: &Custom) -> Grid {
+    fn empty_grid(custom: &Custom) -> Grid {
         Grid::new(Box::new(Records::new(
             PathBuf::new(),
             Vec::new(),
@@ -271,7 +271,7 @@ impl Editor {
     /// Show `files` in that order and start reading their tags.
     ///
     /// The Folder column is relative to the deepest folder containing them all.
-    pub(super) fn open(self: &Rc<Self>, files: Vec<File>) {
+    fn open(self: &Rc<Self>, files: Vec<File>) {
         if self.state.borrow().saving.is_some() {
             return;
         }

@@ -7,36 +7,17 @@ use slop_media_organizer::grid::Grid;
 
 use super::{Library, Pending, Target};
 
-pub(super) fn shortcuts(app: &gtk::Application) {
-    for (action, keys) in [
-        ("win.add-folder", &["<Control>o"][..]),
-        ("win.refresh", &["F5", "<Control>r"]),
-        ("win.edit-tags", &["<Control>e"]),
-        ("win.find", &["<Control>f"]),
-        (
-            "win.add-to-playlist",
-            &["<Control>Return", "<Control>KP_Enter"],
-        ),
-        (
-            "win.play-next",
-            &["<Control><Shift>Return", "<Control><Shift>KP_Enter"],
-        ),
-        ("win.play-pause", &["<Control>p"]),
-        ("win.stop", &["<Control><Shift>p"]),
-        ("win.previous", &["<Control>b"]),
-        ("win.next", &["<Control>n"]),
-        ("win.shuffle", &["<Control>u"]),
-        ("win.repeat", &["<Control>l"]),
-        ("win.settings", &["<Control>comma"]),
-        ("batch.save", &["<Control>s"]),
-    ] {
-        app.set_accels_for_action(action, keys);
-    }
-}
-
 impl Library {
-    pub(super) fn install_actions(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
-        let add = |name: &str, run: fn(&Rc<Self>)| {
+    pub(super) fn install_actions(
+        self: &Rc<Self>,
+        app: &gtk::Application,
+        window: &gtk::ApplicationWindow,
+    ) {
+        app.set_accels_for_action("batch.save", &["<Control>s"]);
+        let add = |name: &str, keys: &[&str], run: fn(&Rc<Self>)| {
+            if !keys.is_empty() {
+                app.set_accels_for_action(&format!("win.{name}"), keys);
+            }
             let action = gio::SimpleAction::new(name, None);
             let library = Rc::downgrade(self);
             action.connect_activate(move |_, _| {
@@ -46,10 +27,10 @@ impl Library {
             });
             window.add_action(&action);
         };
-        add("add-folder", |library| {
+        add("add-folder", &["<Control>o"], |library| {
             glib::spawn_future_local(Rc::clone(library).choose_folder());
         });
-        add("refresh", |library| {
+        add("refresh", &["F5", "<Control>r"], |library| {
             // A folder under Locations is listed again. The index is not concerned.
             if let Some(Target::Place(folder)) = library.navigation.target() {
                 library.list_place(Some(folder));
@@ -57,28 +38,46 @@ impl Library {
                 library.ask_to_refresh_all();
             }
         });
-        add("refresh-all", |library| library.ask_to_refresh_all());
-        add("edit-tags", Self::edit_selection);
-        add("remove-folder", |library| {
+        add("refresh-all", &[], |library| library.ask_to_refresh_all());
+        add("edit-tags", &["<Control>e"], Self::edit_selection);
+        add("remove-folder", &[], |library| {
             if let Some(Target::Folder { root, .. }) = library.navigation.target() {
                 glib::spawn_future_local(Rc::clone(library).remove_folder(root));
             }
         });
-        add("find", |library| {
+        add("find", &["<Control>f"], |library| {
             library.search.grab_focus();
         });
-        add("add-to-playlist", |library| library.add_to_playlist(false));
-        add("play-next", |library| library.add_to_playlist(true));
-        add("play-pause", |library| library.player.toggle());
-        add("stop", |library| library.player.stop());
-        add("previous", |library| library.player.previous());
-        add("next", |library| library.player.next());
-        add("shuffle", |library| library.player.change_shuffle());
-        add("repeat", |library| {
+        add(
+            "add-to-playlist",
+            &["<Control>Return", "<Control>KP_Enter"],
+            |library| library.add_to_playlist(false),
+        );
+        add(
+            "play-next",
+            &["<Control><Shift>Return", "<Control><Shift>KP_Enter"],
+            |library| library.add_to_playlist(true),
+        );
+        add("play-pause", &["<Control>p"], |library| {
+            library.player.toggle();
+        });
+        add("stop", &["<Control><Shift>p"], |library| {
+            library.player.stop();
+        });
+        add("previous", &["<Control>b"], |library| {
+            library.player.previous();
+        });
+        add("next", &["<Control>n"], |library| library.player.next());
+        add("shuffle", &["<Control>u"], |library| {
+            library.player.change_shuffle();
+        });
+        add("repeat", &["<Control>l"], |library| {
             library.player.change_repeat();
             library.update_actions();
         });
-        add("settings", |library| library.open_settings());
+        add("settings", &["<Control>comma"], |library| {
+            library.open_settings();
+        });
         // These are given the path of a folder, so that a menu command acts on the row it was
         // opened for.
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
@@ -148,7 +147,7 @@ impl Library {
             ("previous", previous),
             ("next", next),
             // The libraries are among what there is to choose about, so they have to be known.
-            ("settings", free && state.ready),
+            ("settings", idle),
         ] {
             if let Some(action) = self.action(name) {
                 action.set_enabled(enabled);

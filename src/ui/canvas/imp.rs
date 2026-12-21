@@ -14,12 +14,15 @@ mod scroll;
 mod split;
 mod style;
 
+pub(in crate::ui) use self::{
+    bulk::{MENUS, MenuCommand},
+    column_menu::COLUMN_MENU,
+};
 use self::{
     columns::ColumnLayout,
     scroll::Axis,
     style::{Palette, Rules},
 };
-pub(in crate::ui) use bulk::MENUS;
 
 use std::{
     cell::{Cell as Value, OnceCell, RefCell},
@@ -403,7 +406,8 @@ impl Canvas {
         let rows = self.selects_rows();
         let obj = self.obj();
         obj.action_set_enabled("grid.edit", !rows);
-        for name in bulk::command_names() {
+        for command in bulk::commands() {
+            let name = command.name;
             obj.action_set_enabled(&format!("grid.{name}"), bulk::available(name, rows));
         }
         obj.update_property(&[Property::Label(if rows { "File list" } else { "Tag grid" })]);
@@ -482,6 +486,19 @@ impl Canvas {
 
     pub(in crate::ui) fn grid(&self) -> &RefCell<Grid> {
         self.grid.get().expect("Canvas::new sets the grid")
+    }
+
+    /// Both cell choices and context menus hand focus back to the grid when they close.
+    fn attach_popup(&self, popup: &gtk::Popover) {
+        let canvas = self.obj();
+        popup.set_parent(&*canvas);
+        popup.connect_closed(glib::clone!(
+            #[weak]
+            canvas,
+            move |_| {
+                canvas.grab_focus();
+            }
+        ));
     }
 
     fn columns(&self, grid: &Grid) -> ColumnLayout {

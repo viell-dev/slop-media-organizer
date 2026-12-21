@@ -1,25 +1,29 @@
-use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
+use gtk::{gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU, from_name};
 
 /// A command in a toolbar menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
-    pub label: &'static str,
-    pub name: &'static str,
+    label: &'static str,
+    pub(in crate::ui) name: &'static str,
     /// Key bindings in GTK accelerator syntax. The key of the cell button is not one of them, as
-    /// `Canvas::handle_key` finds out which command it stands for.
+    /// `Canvas::handle_grid_key` finds out which command it stands for.
     keys: &'static [&'static str],
     run: fn(&Canvas),
 }
 
 impl MenuCommand {
-    /// The key that the menu shows.
-    pub(in crate::ui) fn accelerator(&self) -> Option<&'static str> {
-        match self.name {
+    pub(in crate::ui) fn item(&self, action: &str) -> gio::MenuItem {
+        let item = gio::MenuItem::new(Some(self.label), Some(action));
+        let key = match self.name {
             "choose" | "split" => Some("<Alt>Down"),
             _ => self.keys.first().copied(),
+        };
+        if let Some(key) = key {
+            item.set_attribute_value("accel", Some(&key.to_variant()));
         }
+        item
     }
 }
 
@@ -41,6 +45,12 @@ pub(super) const fn command(
 pub(in crate::ui) static MENUS: [(&str, &[&[MenuCommand]]); 2] =
     [("Edit", &EDIT_MENU), ("Columns", &COLUMN_MENU)];
 
+pub(super) const CUT: MenuCommand = command("Cut", "cut", &["<Control>x"], Canvas::cut);
+
+pub(super) const COPY: MenuCommand = command("Copy", "copy", &["<Control>c"], Canvas::copy);
+
+pub(super) const PASTE: MenuCommand = command("Paste", "paste", &["<Control>v"], Canvas::paste);
+
 /// The **Edit** menu, with a separator between the groups.
 static EDIT_MENU: [&[MenuCommand]; 6] = [
     &[
@@ -55,9 +65,9 @@ static EDIT_MENU: [&[MenuCommand]; 6] = [
         ),
     ],
     &[
-        command("Cut", "cut", &["<Control>x"], Canvas::cut),
-        command("Copy", "copy", &["<Control>c"], Canvas::copy),
-        command("Paste", "paste", &["<Control>v"], Canvas::paste),
+        CUT,
+        COPY,
+        PASTE,
         command("Select All", "select-all", &["<Control>a"], |imp| {
             imp.grid_mut().select_all();
         }),
@@ -128,30 +138,24 @@ static EDIT_MENU: [&[MenuCommand]; 6] = [
     ],
 ];
 
-/// Commands that keep a meaning when the grid selects whole rows. The others work on cells.
-const ROW_COMMANDS: [&str; 4] = [
-    "select-all",
-    "manage-columns",
-    "sort-column",
-    "reset-columns",
-];
-
-/// Every command name installed as `grid.<name>`.
-pub(super) fn command_names() -> impl Iterator<Item = &'static str> {
+pub(super) fn commands() -> impl Iterator<Item = &'static MenuCommand> {
     MENUS
         .into_iter()
         .flat_map(|(_, groups)| groups.iter().copied().flatten())
-        .map(|command| command.name)
 }
 
-/// Whether a command works in a grid that does or does not select whole rows.
+/// Row grids offer all column commands and only Select All from the Edit menu.
 pub(super) fn available(name: &str, rows: bool) -> bool {
-    !rows || ROW_COMMANDS.contains(&name)
+    !rows
+        || name == "select-all"
+        || COLUMN_MENU
+            .into_iter()
+            .flatten()
+            .any(|command| command.name == name)
 }
 
 pub(super) fn install(class: &mut <Canvas as ObjectSubclass>::Class) {
-    let groups = MENUS.into_iter().flat_map(|(_, groups)| groups);
-    for command in groups.copied().flatten() {
+    for command in commands() {
         let action = format!("grid.{}", command.name);
         class.install_action(&action, None, |canvas, _, _| {
             let imp = canvas.imp();
@@ -290,22 +294,7 @@ impl Canvas {
                 dialog.close();
             }
         ));
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(glib::clone!(
-            #[weak]
-            dialog,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, key, _, _| {
-                if key == gdk::Key::Escape {
-                    dialog.close();
-                    glib::Propagation::Stop
-                } else {
-                    glib::Propagation::Proceed
-                }
-            }
-        ));
-        dialog.add_controller(keys);
+        crate::ui::close_on_escape(&dialog);
         Some((dialog, commit))
     }
 }

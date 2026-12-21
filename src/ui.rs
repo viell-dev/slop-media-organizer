@@ -36,10 +36,10 @@ pub(crate) enum Start {
 }
 
 /// The grid, its toolbar with the status line, and the button that lists issues.
-pub(crate) struct View {
-    pub(crate) layout: gtk::Box,
-    pub(crate) canvas: Canvas,
-    pub(crate) status: gtk::Label,
+struct View {
+    layout: gtk::Box,
+    canvas: Canvas,
+    status: gtk::Label,
     /// How many files a save changes.
     changes: gtk::Label,
     info: ListButton,
@@ -135,6 +135,21 @@ fn forward(canvas: &Canvas, actions: &gio::SimpleActionGroup, name: &str) -> Str
     action_name
 }
 
+/// Forward groups of canvas commands from the editor toolbar or the library header.
+fn append_commands(
+    menu: &gio::Menu,
+    groups: &[&[canvas::MenuCommand]],
+    forward: impl Fn(&str) -> String,
+) {
+    for group in groups {
+        let section = gio::Menu::new();
+        for command in *group {
+            section.append_item(&command.item(&forward(command.name)));
+        }
+        menu.append_section(None, &section);
+    }
+}
+
 /// Remove the rows of a list. `remove_all` would also take the text for an empty list out.
 fn remove_rows(list: &gtk::ListBox) {
     while let Some(row) = list.row_at_index(0) {
@@ -163,8 +178,9 @@ fn close_on_escape(dialog: &gtk::Window) {
 }
 
 /// Build the grid with its toolbar and status line.
-pub(crate) fn build(grid: Grid) -> View {
-    let (body, canvas) = viewport(grid);
+fn build(grid: Grid) -> View {
+    let canvas = Canvas::new(grid);
+    let body = canvas.scrolled();
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     controls.set_margin_top(6);
     controls.set_margin_bottom(6);
@@ -183,17 +199,7 @@ pub(crate) fn build(grid: Grid) -> View {
     );
     for (label, groups) in canvas::MENUS {
         let menu = gio::Menu::new();
-        for group in groups {
-            let section = gio::Menu::new();
-            for command in *group {
-                let item = gio::MenuItem::new(Some(command.label), Some(&forward(command.name)));
-                if let Some(key) = command.accelerator() {
-                    item.set_attribute_value("accel", Some(&key.to_variant()));
-                }
-                section.append_item(&item);
-            }
-            menu.append_section(None, &section);
-        }
+        append_commands(&menu, groups, forward);
         controls.append(
             &gtk::MenuButton::builder()
                 .label(label)
@@ -222,8 +228,6 @@ pub(crate) fn build(grid: Grid) -> View {
     controls.append(&issues.widget);
 
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.set_hexpand(true);
-    body.set_vexpand(true);
     layout.append(&body);
     layout.append(&controls);
     let edit_status = gtk::Label::builder().xalign(0.0).margin_start(6).build();
@@ -241,16 +245,6 @@ pub(crate) fn build(grid: Grid) -> View {
         info,
         issues,
     }
-}
-
-fn viewport(grid: Grid) -> (gtk::ScrolledWindow, Canvas) {
-    let canvas = Canvas::new(grid);
-    let body = gtk::ScrolledWindow::builder()
-        .kinetic_scrolling(true)
-        .overlay_scrolling(true)
-        .child(&canvas)
-        .build();
-    (body, canvas)
 }
 
 #[cfg(test)]
