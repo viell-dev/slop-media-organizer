@@ -9,8 +9,13 @@ use gtk::{gdk, glib, prelude::*};
 #[derive(Clone)]
 pub(super) struct Reorder {
     list: glib::WeakRef<gtk::ListBox>,
-    /// Told the index a row has and the one it is moved to. Returns the one it gets.
-    moved: Rc<dyn Fn(usize, usize) -> usize>,
+    moved: Rc<dyn Fn(usize, usize, Motion) -> Option<usize>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Motion {
+    Step,
+    Drop,
 }
 
 impl Reorder {
@@ -27,6 +32,15 @@ impl Reorder {
     pub(super) fn within(
         list: &gtk::ListBox,
         moved: impl Fn(usize, usize) -> usize + 'static,
+    ) -> Self {
+        Self::managed(list, move |from, to, _| Some(moved(from, to)))
+    }
+
+    /// Return the destination for a plain row, or None to handle selection and focus in the
+    /// callback, as when moving a whole group.
+    pub(super) fn managed(
+        list: &gtk::ListBox,
+        moved: impl Fn(usize, usize, Motion) -> Option<usize> + 'static,
     ) -> Self {
         let this = Self {
             list: list.downgrade(),
@@ -48,6 +62,17 @@ impl Reorder {
                 .label(label)
                 .tooltip_text(tooltip)
                 .build();
+            if let [one] = lists
+                && let Some(list) = one.list.upgrade()
+                && list.selection_mode() == gtk::SelectionMode::Multiple
+            {
+                button.set_sensitive(list.selected_rows().len() == 1);
+                list.connect_selected_rows_changed(glib::clone!(
+                    #[weak]
+                    button,
+                    move |list| button.set_sensitive(list.selected_rows().len() == 1)
+                ));
+            }
             let lists = lists.to_vec();
             button.connect_clicked(move |_| {
                 for list in &lists {
@@ -87,12 +112,12 @@ impl Reorder {
                 _ => None,
             });
         if let Some(row) = row {
-            self.move_row(row.index(), row.index() + step);
+            self.move_row(row.index(), row.index() + step, Motion::Step);
         }
     }
 
     /// Move a row and select it. A move past either end does nothing.
-    fn move_row(&self, from: i32, to: i32) {
+    fn move_row(&self, from: i32, to: i32, motion: Motion) {
         let Some(list) = self.list.upgrade() else {
             return;
         };
@@ -102,11 +127,9 @@ impl Reorder {
         if let (Ok(source), Ok(target)) = (usize::try_from(from), usize::try_from(to))
             && source != target
         {
-            let target = (self.moved)(source, target);
-            // Moving a group can rebuild the list and restore focus itself.
-            if row.parent().is_none() {
+            let Some(target) = (self.moved)(source, target, motion) else {
                 return;
-            }
+            };
             if source != target {
                 // GTK cannot select a row again that was selected when it left the list.
                 list.unselect_row(&row);
@@ -170,7 +193,7 @@ impl Reorder {
                 if from.parent().as_ref() != Some(list.upcast_ref()) {
                     return false;
                 }
-                this.move_row(from.index(), row.index());
+                this.move_row(from.index(), row.index(), Motion::Drop);
                 true
             }
         ));

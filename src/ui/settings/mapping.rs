@@ -153,12 +153,15 @@ fn bulk_menu(draft: &Rc<Draft>, table: &Rc<Table>) -> gtk::MenuButton {
             let custom = draft.read(|settings| settings.tags.clone());
             let content = gtk::Box::new(gtk::Orientation::Vertical, 3);
             content.append(&note(&format!("Selected tags: {}", tags.len())));
+            let mut reasons = Vec::new();
             for usage in Use::BULK {
                 let button = gtk::Button::with_label(usage.title());
                 button.add_css_class("flat");
                 if let Err(reason) = custom.check_bulk_use(&tags, usage) {
                     button.set_sensitive(false);
-                    button.set_tooltip_text(Some(&reason));
+                    if !reasons.contains(&reason) {
+                        reasons.push(reason);
+                    }
                 }
                 button.connect_clicked(glib::clone!(
                     #[weak]
@@ -175,6 +178,11 @@ fn bulk_menu(draft: &Rc<Draft>, table: &Rc<Table>) -> gtk::MenuButton {
                     }
                 ));
                 content.append(&button);
+            }
+            for reason in reasons {
+                let reason = note(&reason);
+                reason.set_max_width_chars(40);
+                content.append(&reason);
             }
             popover.set_child(Some(&content));
         }

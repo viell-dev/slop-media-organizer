@@ -7,14 +7,14 @@ use gtk::{
     gdk, glib,
     prelude::*,
 };
-use slop_media_organizer::tags::{Custom, Field, Use};
+use slop_media_organizer::tags::{Custom, Field, TagGroup, Use};
 
 use super::dialog::{Draft, Page, note};
-use crate::ui::reorder::Reorder;
+use crate::ui::reorder::{Motion, Reorder};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Item {
-    Group(&'static str),
+    Group(TagGroup),
     Tag(Field),
 }
 
@@ -40,33 +40,21 @@ impl Item {
     fn name(self, tags: &Custom) -> &str {
         match self {
             Self::Tag(field) => tags.name(field),
-            Self::Group(group) => group,
+            Self::Group(group) => group.title(),
         }
-    }
-
-    fn label(self, tags: &Custom) -> String {
-        let name = self.name(tags);
-        let Some(Self::Group(group)) = self.parent() else {
-            return name.to_owned();
-        };
-        let prefix = match group {
-            "iTunes playback" | "iTunes Store IDs" => "iTunes",
-            _ => group,
-        };
-        if name == "AcoustID" {
-            return "ID".into();
-        }
-        let mut chars = name
-            .strip_prefix(prefix)
-            .unwrap_or(name)
-            .trim_start()
-            .chars();
-        let first = chars.next().unwrap_or_default();
-        format!("{}{}", first.to_uppercase(), chars.as_str())
     }
 }
 
-fn rows(tags: &Custom, mapping: bool, open: &BTreeSet<&str>) -> Vec<(Item, String)> {
+/// A selection may contain both a group and some of its members.
+fn members(tags: &Custom, items: &[Item]) -> Vec<Field> {
+    tags.order()
+        .iter()
+        .copied()
+        .filter(|&field| items.iter().any(|item| item.includes(field)))
+        .collect()
+}
+
+fn rows(tags: &Custom, mapping: bool, open: &BTreeSet<TagGroup>) -> Vec<(Item, String)> {
     let mut rows = Vec::new();
     let mut top = 0;
     let mut child = 0;
@@ -82,7 +70,7 @@ fn rows(tags: &Custom, mapping: bool, open: &BTreeSet<&str>) -> Vec<(Item, Strin
                 child = 0;
                 rows.push((Item::Group(name), top.to_string()));
             }
-            if open.contains(name) {
+            if open.contains(&name) {
                 child += 1;
                 rows.push((Item::Tag(tag), format!("{top}.{child}")));
             }
@@ -96,12 +84,21 @@ fn rows(tags: &Custom, mapping: bool, open: &BTreeSet<&str>) -> Vec<(Item, Strin
 }
 
 /// Move a top-level row past the whole target group, even when it is open. Children stay inside.
-fn move_item(tags: &mut Custom, rows: &[(Item, String)], from: usize, to: usize) -> bool {
+fn move_item(
+    tags: &mut Custom,
+    rows: &[(Item, String)],
+    from: usize,
+    to: usize,
+    motion: Motion,
+) -> bool {
     let item = rows[from].0;
     let mut target = rows[to].0;
     if item.parent().is_none() {
         target = target.parent().unwrap_or(target);
         if item == target {
+            if motion == Motion::Drop {
+                return false;
+            }
             let Some(next) = rows
                 .iter()
                 .skip(to + 1)
@@ -163,8 +160,13 @@ pub(super) struct Table {
     draft: Rc<Draft>,
     mapping: bool,
     rows: RefCell<Vec<(Item, String)>>,
-    open: RefCell<BTreeSet<&'static str>>,
-    sizes: [gtk::SizeGroup; 4],
+    open: RefCell<BTreeSet<TagGroup>>,
+    numbers: gtk::SizeGroup,
+    expanders: gtk::SizeGroup,
+    checks: gtk::SizeGroup,
+    usages: gtk::SizeGroup,
+    kinds: gtk::SizeGroup,
+    heights: gtk::SizeGroup,
 }
 
 impl Table {
@@ -179,13 +181,19 @@ impl Table {
             .accessible_role(gtk::AccessibleRole::Tree)
             .build();
         list.update_property(&[Property::Label("Tags")]);
+        let column = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let table = Rc::new(Self {
             list: list.clone(),
             draft: draft.clone(),
             mapping,
             rows: RefCell::default(),
             open: RefCell::default(),
-            sizes: std::array::from_fn(|_| gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal)),
+            numbers: column(),
+            expanders: column(),
+            checks: column(),
+            usages: column(),
+            kinds: column(),
+            heights: gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical),
         });
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         if mapping {
@@ -220,21 +228,21 @@ impl Table {
     }
 
     pub(super) fn moves(self: &Rc<Self>, buttons: &gtk::Box) {
-        let reorder = Reorder::within(
+        let reorder = Reorder::managed(
             &self.list,
             glib::clone!(
                 #[weak(rename_to=table)]
                 self,
                 #[upgrade_or]
-                0,
-                move |from, to| {
+                None,
+                move |from, to, motion| {
                     let item = table.rows.borrow()[from].0;
                     let mut tags = table.tags();
-                    if move_item(&mut tags, &table.rows.borrow(), from, to) {
+                    if move_item(&mut tags, &table.rows.borrow(), from, to, motion) {
                         table.draft.change(|s| s.tags = tags);
-                        table.fill(Some(item));
+                        table.later(move |table| table.fill(Some(item)));
                     }
-                    from
+                    None
                 }
             ),
         );
@@ -275,13 +283,7 @@ impl Table {
     }
 
     pub(super) fn selection(&self) -> Vec<Field> {
-        let selected = self.selected();
-        self.tags()
-            .order()
-            .iter()
-            .copied()
-            .filter(|&tag| selected.iter().any(|item| item.includes(tag)))
-            .collect()
+        members(&self.tags(), &self.selected())
     }
 
     pub(super) fn activate(self: &Rc<Self>, edit: impl Fn(Field) + 'static) {
@@ -321,9 +323,16 @@ impl Table {
                     return glib::Propagation::Proceed;
                 };
                 match (key, item) {
-                    (gdk::Key::space, _) if table.mapping => table.hide(item),
+                    (gdk::Key::space, _) if table.mapping => {
+                        let selected = table.selected();
+                        if selected.len() > 1 {
+                            table.hide(&selected);
+                        } else {
+                            table.hide(&[item]);
+                        }
+                    }
                     (gdk::Key::Right | gdk::Key::Left, Item::Group(group))
-                        if table.open.borrow().contains(group) == (key == gdk::Key::Left) =>
+                        if table.open.borrow().contains(&group) == (key == gdk::Key::Left) =>
                     {
                         table.toggle(group);
                     }
@@ -338,8 +347,8 @@ impl Table {
         self.list.add_controller(keys);
     }
 
-    fn toggle(self: &Rc<Self>, group: &'static str) {
-        if !self.open.borrow_mut().remove(group) {
+    fn toggle(self: &Rc<Self>, group: TagGroup) {
+        if !self.open.borrow_mut().remove(&group) {
             self.open.borrow_mut().insert(group);
         }
         self.later(move |table| table.fill(Some(Item::Group(group))));
@@ -355,14 +364,10 @@ impl Table {
         });
     }
 
-    fn hide(self: &Rc<Self>, item: Item) {
+    fn hide(self: &Rc<Self>, items: &[Item]) {
         let tags = self.tags();
-        let fields = tags
-            .order()
-            .iter()
-            .copied()
-            .filter(|&tag| item.includes(tag) && tag.has_column());
-        let hide = fields.clone().any(|tag| !tags.hidden(tag));
+        let fields = members(&tags, items);
+        let hide = fields.iter().any(|&tag| !tags.hidden(tag));
         self.draft.change(|s| {
             for field in fields {
                 s.tags.set_hidden(field, hide);
@@ -383,6 +388,11 @@ impl Table {
 
     pub(super) fn fill(self: &Rc<Self>, select: Option<Item>) {
         let previous = self.selected();
+        let index = self
+            .list
+            .selected_rows()
+            .first()
+            .map_or(0, ListBoxRowExt::index);
         let tags = self.tags();
         self.list.remove_all();
         self.rows
@@ -400,7 +410,7 @@ impl Table {
             }
         }
         if focus.is_none() {
-            focus = self.list.row_at_index(0);
+            focus = (0..=index).rev().find_map(|i| self.list.row_at_index(i));
             self.list.select_row(focus.as_ref());
         }
         if self.list.is_mapped()
@@ -422,20 +432,23 @@ impl Table {
         header.set_margin_end(14);
         header.set_margin_top(6);
         header.set_margin_bottom(6);
-        for (index, title) in ["", "Tag", "Hidden", "What a save does", "Fields"]
-            .into_iter()
-            .enumerate()
-        {
+        for (title, column) in [
+            ("", Some(&self.numbers)),
+            ("", Some(&self.expanders)),
+            ("Tag", None),
+            ("Hidden", Some(&self.checks)),
+            ("What a save does", Some(&self.usages)),
+            ("Fields", Some(&self.kinds)),
+        ] {
             let label = gtk::Label::builder()
                 .label(title)
                 .xalign(0.0)
                 .css_classes(["heading"])
                 .build();
-            if index == 1 {
-                label.set_hexpand(true);
-                label.set_margin_start(44);
+            if let Some(size) = column {
+                size.add_widget(&label);
             } else {
-                self.sizes[index.saturating_sub(1)].add_widget(&label);
+                label.set_hexpand(true);
             }
             header.append(&label);
         }
@@ -443,13 +456,12 @@ impl Table {
     }
 
     fn populate(self: &Rc<Self>, row: &gtk::ListBoxRow, tags: &Custom, item: Item, number: &str) {
-        let fields: Vec<_> = tags
-            .order()
-            .iter()
-            .copied()
-            .filter(|&tag| item.includes(tag) && (self.mapping || !tags.hidden(tag)))
-            .collect();
+        let mut fields = members(tags, &[item]);
+        if !self.mapping {
+            fields.retain(|&field| !tags.hidden(field));
+        }
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        self.heights.add_widget(&content);
         content.set_margin_start(4);
         content.set_margin_end(12);
         content.set_margin_top(2);
@@ -459,7 +471,7 @@ impl Table {
             .xalign(1.0)
             .css_classes(["dim-label"])
             .build();
-        self.sizes[0].add_widget(&number);
+        self.numbers.add_widget(&number);
         content.append(&number);
         let name = item.name(tags);
         row.update_property(&[
@@ -467,14 +479,21 @@ impl Table {
             Property::Level(if item.parent().is_some() { 2 } else { 1 }),
         ]);
         let label = gtk::Label::builder()
-            .label(item.label(tags))
+            .label(
+                item.tag()
+                    .and_then(Field::grouped)
+                    .map_or(name, |(_, short)| short),
+            )
             .hexpand(true)
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
-        label.set_tooltip_text(Some(name));
+        if item.parent().is_some() {
+            label.set_margin_start(16);
+            label.set_tooltip_text(Some(name));
+        }
         if let Item::Group(group) = item {
-            let open = self.open.borrow().contains(group);
+            let open = self.open.borrow().contains(&group);
             row.update_state(&[State::Expanded(Some(open))]);
             let button = gtk::Button::builder()
                 .icon_name(if open {
@@ -495,13 +514,20 @@ impl Table {
                 self,
                 move |_| table.toggle(group)
             ));
+            self.expanders.add_widget(&button);
             content.append(&button);
+            label.set_hexpand(false);
             content.append(&label);
             let count = fields.len();
             let unit = if count == 1 { "tag" } else { "tags" };
-            content.append(&note(&format!("{count} {unit}")));
+            let count = note(&format!("{count} {unit}"));
+            count.set_hexpand(true);
+            count.set_wrap(false);
+            content.append(&count);
         } else {
-            label.set_margin_start(if item.parent().is_some() { 60 } else { 44 });
+            let space = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            self.expanders.add_widget(&space);
+            content.append(&space);
             content.append(&label);
         }
         if self.mapping {
@@ -526,7 +552,7 @@ impl Table {
                 .xalign(0.0)
                 .css_classes(["dim-label"])
                 .build();
-            self.sizes[3].add_widget(&kind);
+            self.kinds.add_widget(&kind);
             content.append(&kind);
         }
         row.set_child(Some(&content));
@@ -568,18 +594,18 @@ impl Table {
         }
         let cell = gtk::CenterBox::new();
         cell.set_center_widget(Some(&check));
-        self.sizes[1].add_widget(&cell);
+        self.checks.add_widget(&cell);
         check.connect_toggled(glib::clone!(
             #[weak(rename_to=table)]
             self,
-            move |_| table.hide(item)
+            move |_| table.hide(&[item])
         ));
         content.append(&cell);
         let usage = gtk::Label::builder()
             .label(summary(tags, fields))
             .xalign(0.0)
             .build();
-        self.sizes[2].add_widget(&usage);
+        self.usages.add_widget(&usage);
         content.append(&usage);
     }
 }
@@ -621,13 +647,14 @@ mod tests {
         order.insert(0, peak);
         tags.reorder(order);
         assert_eq!(&tags.order()[..2], &[peak, gain]);
-        let open = BTreeSet::from(["ReplayGain"]);
+        let open = BTreeSet::from([TagGroup::ReplayGain]);
         let list = rows(&tags, true, &open);
         assert_eq!(list[1], (Item::Tag(peak), "1.1".into()));
-        assert!(!move_item(&mut tags, &list, 1, 0));
-        assert!(move_item(&mut tags, &list, 1, 2));
+        assert!(!move_item(&mut tags, &list, 1, 0, Motion::Step));
+        assert!(move_item(&mut tags, &list, 1, 2, Motion::Step));
         assert_eq!(&tags.order()[..2], &[gain, peak]);
-        assert!(move_item(&mut tags, &list, 0, 1));
+        assert!(!move_item(&mut tags, &list, 0, 1, Motion::Drop));
+        assert!(move_item(&mut tags, &list, 0, 1, Motion::Step));
         assert_eq!(tags.order()[0], Field::Title);
         assert_eq!(tags.order()[1], gain);
         assert_eq!(tags.order()[2], peak);
