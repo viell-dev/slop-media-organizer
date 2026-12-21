@@ -8,7 +8,7 @@ use super::{
     kept::{WRITABLE, marked_names, valid},
     plan::{matched_key, outcome, same_text},
     split_of, text,
-    values::owned,
+    values::{get, owned},
 };
 
 /// Values only the library has and other changes in one file.
@@ -85,7 +85,7 @@ impl Preview {
 /// Include marks that predate the edits, even if a new setting lets the file take the value now.
 fn library(data: &Metadata, edits: &Fields, kept: &Kept, plan: Option<&Plan>) -> Vec<LibraryValue> {
     let file = data.in_file();
-    let original = |field: Field| data.fields.get(&field).map_or(&[][..], Vec::as_slice);
+    let original = |field| get(&data.fields, field);
     let known = |field| kept.values(field, original(field));
     let value = |field| {
         edits

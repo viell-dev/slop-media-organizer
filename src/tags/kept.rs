@@ -1,6 +1,6 @@
 //! Values that the library keeps for a file, as the file cannot hold them.
 
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use super::{
     Custom, DatePart, Field, Fields, InFile, SEPARATOR, date, plan::outcome, split, values::owned,
@@ -23,15 +23,6 @@ pub type KeptChanges = BTreeMap<Field, Option<KeptValue>>;
 pub struct Kept(BTreeMap<Field, KeptValue>);
 
 impl Kept {
-    /// The fields with a value that counts, given what the file has for a field.
-    fn fields<Text: AsRef<str>>(
-        &self,
-        in_file: impl Fn(Field) -> Vec<Text>,
-    ) -> impl Iterator<Item = Field> {
-        let fields = self.0.keys().copied();
-        fields.filter(move |&field| self.values(field, &in_file(field)).is_some())
-    }
-
     /// Whether something other than a split of a text that has changed since is kept for a field.
     fn fits<Text: AsRef<str>>(&self, field: Field, in_file: &impl Fn(Field) -> Vec<Text>) -> bool {
         let Some(tag) = field.companion_of() else {
@@ -107,13 +98,16 @@ impl Kept {
 
     /// The values that the library shows for a file with these, and the fields whose values no
     /// longer count, as they are splits of a text that has changed since.
-    pub(super) fn shown(&self, in_file: &Fields) -> (Fields, Vec<Field>) {
-        let mut shown = in_file.clone();
+    pub(super) fn shown<'a>(&self, in_file: &'a Fields) -> (Cow<'a, Fields>, Vec<Field>) {
+        let mut shown = Cow::Borrowed(in_file);
         let mut forgotten = Vec::new();
         let of = |field| in_file.get(&field).cloned().unwrap_or_default();
-        for field in self.fields(of) {
+        for &field in self.0.keys() {
+            let Some(values) = self.values(field, super::values::get(in_file, field)) else {
+                continue;
+            };
             if self.fits(field, &of) {
-                shown.insert(field, self.0[&field].values.clone());
+                shown.to_mut().insert(field, values.to_vec());
             } else {
                 forgotten.push(field);
             }

@@ -7,7 +7,7 @@
 use super::{
     Field::{self, AlbumArtist, AlbumArtistSort, Artist, ArtistSort},
     Fields, InFile,
-    values::owned,
+    values::{get, owned},
 };
 
 /// The tags whose text can be split.
@@ -190,7 +190,7 @@ pub(super) fn follow(file: InFile<'_>, wanted: &mut Fields, edits: &Fields) {
         let Some(split) = tag.split() else {
             continue;
         };
-        let of = |field| wanted.get(&field).map_or(&[][..], Vec::as_slice);
+        let of = |field| get(wanted, field);
         let edited = edits.contains_key(&split);
         if !(edited || edits.contains_key(&tag)) || split_of(of(tag), of(split)).is_some() {
             continue;

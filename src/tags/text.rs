@@ -78,13 +78,20 @@ pub(super) fn id3_timestamp(key: &str) -> bool {
     matches!(key, "TDRC" | "TDOR" | "TDRL")
 }
 
-/// The ID3v2.3 frame with the year of an ID3v2.4 date. Some ID3v2.4 tags still have it.
+const DATE_FRAMES: [(&str, &str); 2] = [("TDRC", "TYER"), ("TDOR", "TORY")];
+
+/// The ID3v2.3 year frame for an ID3v2.4 date. Some ID3v2.4 tags still have it.
 pub(super) fn year_frame(key: &str) -> Option<&'static str> {
-    match key {
-        "TDRC" => Some("TYER"),
-        "TDOR" => Some("TORY"),
-        _ => None,
-    }
+    DATE_FRAMES
+        .into_iter()
+        .find_map(|(date, year)| (date == key).then_some(year))
+}
+
+/// The date frame that replaces an older year frame.
+pub(super) fn date_frame(key: &str) -> Option<&'static str> {
+    DATE_FRAMES
+        .into_iter()
+        .find_map(|(date, year)| (year == key).then_some(date))
 }
 
 /// The usual spelling of the role in an ID3 credit.
@@ -97,7 +104,7 @@ pub(super) fn role(text: &str) -> &str {
 
 /// Whether an item with the key `stored` is the one that `key` names.
 pub(super) fn names(location: Location, key: &str, stored: &str) -> bool {
-    let parts_of_date = || key == "TDRC" && ["TYER", "TDAT", "TIME"].contains(&stored);
+    let parts_of_date = || key == "TDRC" && matches!(stored, "TDAT" | "TIME");
     same_key(location, key, stored)
         || location == Location::Id3 && (year_frame(key) == Some(stored) || parts_of_date())
 }
@@ -454,19 +461,28 @@ fn id3_date(key: &str, value: &str, v3: bool) -> Result<(), &'static str> {
 }
 
 /// Combine fitted values with any other part of the same item, such as a total.
-pub(super) fn encode(
-    kind: TagKind,
-    slot: &Slot,
-    texts: &[&str],
-    values: Vec<String>,
-) -> Vec<String> {
+pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -> Fit {
+    if matches!(slot.form, Form::Number | Form::Total) {
+        fit.values = combine(kind, slot, texts, fit.values);
+    }
+    // Outside MP4 a total cannot stand alone. Clearing the number also clears its total.
+    if kind != TagKind::Mp4 && slot.form != Form::Text {
+        let count = fit.values.len();
+        fit.values.retain(|value| !value.starts_with('/'));
+        if slot.form == Form::Total && fit.values.len() < count {
+            fit.reason
+                .get_or_insert("The file can only have a total together with its number");
+        }
+    }
+    fit
+}
+
+fn combine(kind: TagKind, slot: &Slot, texts: &[&str], values: Vec<String>) -> Vec<String> {
     let atom = kind == TagKind::Mp4;
-    if !matches!(slot.form, Form::Number | Form::Total)
-        || atom && !MP4_PAIRS.contains(&&*slot.key.name)
-    {
+    if atom && !MP4_PAIRS.contains(&slot.key.name.as_str()) {
         return values;
     }
-    let count = if multiple_numbers(kind) {
+    let count = if multiple(kind, slot) {
         texts.len()
     } else {
         texts.len().min(1)
@@ -485,27 +501,17 @@ pub(super) fn encode(
         whole.push(match (number, total) {
             ("", "") => continue,
             // Only an atom has a place for each.
-            (number, total) if atom => format!("{number}/{total}"),
-            (number, "") => number.to_owned(),
+            (number, "") if !atom => number.to_owned(),
             (number, total) => format!("{number}/{total}"),
         });
     }
     whole
 }
 
-fn multiple_numbers(kind: TagKind) -> bool {
-    kind == TagKind::Vorbis
-}
-
-/// Whether an item can hold a text such as `3/12`. A total needs its number outside of MP4.
-pub(super) fn complete(kind: TagKind, text: &str) -> bool {
-    kind == TagKind::Mp4 || !text.starts_with('/')
-}
-
 /// The key that an item of a kind of metadata has once it is of another kind, such as an `ID3v2`
 /// tag of another version.
 pub(super) fn converted_key(key: &str, from: TagKind, to: TagKind) -> Cow<'_, str> {
-    let id3 = matches!(from, TagKind::Id3v22 | TagKind::Id3v23 | TagKind::Id3v24);
+    let id3 = from.location() == Location::Id3;
     // Only ID3v2.2 has IDs of three characters. A second tag can be of that version too.
     if id3 && let Some(id) = id3::upgraded_id(key) {
         return id.into();
@@ -535,16 +541,11 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
     let mut converted = Vec::new();
     for name in items.keys() {
         let mut values = items.values(name);
-        let mut key = Cow::Borrowed(name);
         if values.is_empty() {
             continue;
         }
-        if let Some(id) = id3::upgraded_id(name) {
-            key = Cow::Owned(id);
-            converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
-            continue;
-        }
-        if from == to {
+        let mut key = converted_key(name, from, to);
+        if from == to || key != name {
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
             continue;
         }
@@ -554,10 +555,8 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
                 continue;
             }
             values = genre::separate(values);
-        } else if v3 && key.starts_with(MUSICIAN) {
-            key = converted_key(name, from, to);
         } else if v3 && id3_timestamp(&key) {
-            let date = values.first().copied().unwrap_or_default();
+            let date = values[0];
             let holds = |date: &&str| id3_date(&key, date, true).is_ok();
             values = [date]
                 .into_iter()
@@ -592,10 +591,4 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
             (key == k || !items.contains(&key)).then_some((key, Cow::Borrowed(v), kind))
         });
     Cow::Owned(values.chain(descriptions).collect())
-}
-
-/// The frame for the date of which an older one has the year.
-fn date_frame(key: &str) -> Option<&'static str> {
-    let mut dates = ["TDRC", "TDOR"].into_iter();
-    dates.find(|date| year_frame(date) == Some(key))
 }

@@ -11,17 +11,16 @@ use super::{
     SEPARATOR, TagKind, Tags, Use,
     custom::{Form, Slot},
     id3v1,
-    keys::{pair, same_key},
+    keys::same_key,
     split::{self, SPLITTABLE, Texts},
-    text::{self, complete, converted, converted_key, encode, fit, mistake, names, read, texts},
-    values::{first, owned, within},
+    text::{self, Fit, converted, converted_key, encode, fit, mistake, names, read, texts},
+    values::{first, get, owned, within},
 };
 
 /// Why clearing a tag leaves a value in a file.
 const READ_ONLY: &str = "The file still has a value in a field that a save leaves alone";
 const NO_FIELD: &str = "The settings give this tag no field that a save writes in such files";
 const NOT_ADDED: &str = "A save only updates the fields of this tag, and the file has none of them";
-const NEEDS_NUMBER: &str = "The file can only have a total together with its number";
 const COMMENT_STAYS: &str = "The comment is in its place, and the settings leave that alone";
 const IS_DATA: &str = "This field cannot store text";
 
@@ -30,7 +29,6 @@ pub(super) type Edits = Vec<(String, Vec<String>)>;
 
 /// One kind of metadata while a save is planned.
 struct Work<'a> {
-    location: Location,
     before: Option<(TagKind, &'a Items)>,
     usage: Use,
     /// The kind that the file gets.
@@ -47,7 +45,7 @@ impl Work<'_> {
             return Vec::new();
         }
         let mut edits = self.edits.iter();
-        let edited = edits.find(|(edited, _)| same_key(self.location, edited, key));
+        let edited = edits.find(|(edited, _)| same_key(self.kind.location(), edited, key));
         match edited {
             Some((_, texts)) => texts.iter().map(String::as_str).collect(),
             None => texts(self.kind, &self.items, key),
@@ -56,7 +54,7 @@ impl Work<'_> {
 
     fn set(&mut self, key: &str, texts: Vec<String>) {
         let mut edits = self.edits.iter_mut();
-        match edits.find(|(edited, _)| same_key(self.location, edited, key)) {
+        match edits.find(|(edited, _)| same_key(self.kind.location(), edited, key)) {
             Some((_, edited)) => *edited = texts,
             None => self.edits.push((key.to_owned(), texts)),
         }
@@ -72,7 +70,7 @@ impl Work<'_> {
     /// Whether an item gets other texts.
     fn edited(&self, key: &str) -> bool {
         let mut edits = self.edits.iter();
-        edits.any(|(edited, _)| names(self.location, edited, key))
+        edits.any(|(edited, _)| names(self.kind.location(), edited, key))
     }
 
     /// Whether a save changes anything of it.
@@ -80,7 +78,7 @@ impl Work<'_> {
         match self.before {
             Some((before, items)) => {
                 // Ogg files keep empty comments, as they need them.
-                let empty = self.location == Location::Vorbis && items.is_empty();
+                let empty = self.kind == TagKind::Vorbis && items.is_empty();
                 self.usage.removes() && !empty || before != self.kind || !self.edits.is_empty()
             }
             None => !self.edits.is_empty(),
@@ -151,7 +149,6 @@ impl<'a> Planner<'a> {
                 None => (file.kind_after(location, None), Cow::default()),
             };
             Some(Work {
-                location,
                 before,
                 usage,
                 kind,
@@ -161,10 +158,10 @@ impl<'a> Planner<'a> {
         });
         let mut works: Vec<_> = works.collect();
         // A Lyrics3 tag is only found with the ID3v1 tag behind it.
-        let goes = |work: &Work<'_>| work.location == Location::Id3v1 && work.usage.removes();
+        let goes = |work: &Work<'_>| work.kind == TagKind::Id3v1 && work.usage.removes();
         if works.iter().any(goes) {
             let mut lyrics = works.iter_mut();
-            if let Some(lyrics) = lyrics.find(|work| work.location == Location::Lyrics3) {
+            if let Some(lyrics) = lyrics.find(|work| work.kind == TagKind::Lyrics3) {
                 lyrics.usage = Use::Remove;
             }
         }
@@ -178,7 +175,9 @@ impl<'a> Planner<'a> {
     }
 
     fn work(&self, location: Location) -> Option<&Work<'a>> {
-        self.works.iter().find(|work| work.location == location)
+        self.works
+            .iter()
+            .find(|work| work.kind.location() == location)
     }
 
     /// The values that a tag has in the file after what was planned so far.
@@ -200,7 +199,7 @@ impl<'a> Planner<'a> {
         for slot in self.file.custom.slots(field) {
             let location = slot.key.location;
             let mut works = self.works.iter_mut();
-            let work = works.find(|work| work.location == location && work.usage.writes());
+            let work = works.find(|work| work.kind.location() == location && work.usage.writes());
             let Some(work) = work else {
                 continue;
             };
@@ -227,9 +226,8 @@ impl<'a> Planner<'a> {
                     let texts = work.texts(&slot.key.name);
                     let without = slot.form == Form::Total && total(&texts).is_empty();
                     if !texts.is_empty() && !without {
-                        let mut rest = encode(work.kind, slot, &texts, Vec::new());
-                        rest.retain(|text| slot.form == Form::Text || complete(work.kind, text));
-                        work.set(&slot.key.name, rest);
+                        let rest = encode(work.kind, slot, &texts, Fit::default());
+                        work.set(&slot.key.name, rest.values);
                     }
                     None
                 }
@@ -276,47 +274,41 @@ impl<'a> Planner<'a> {
         let Some(field) = tag.split() else {
             return;
         };
-        let none = &[][..];
-        let of =
-            |fields: &'_ Fields, field| fields.get(&field).map_or(none, Vec::as_slice).to_vec();
         let text = owned(&self.values(tag));
-        let (wanted, old) = (of(values.wanted, field), of(values.before, field));
+        let (wanted, old) = (get(values.wanted, field), get(values.before, field));
         let fits = |split: &[String]| split::split_of(&text, split).is_some();
         let edited = values.asked(tag) || values.asked(field);
         // The file can have a shorter text than the library, with a split of its own.
         let cleared =
             wanted.is_empty() && (values.asked(field) || values.known.contains_key(&field));
-        let new = if fits(&wanted) {
-            Some(&wanted)
-        } else if fits(&old) && !cleared {
-            Some(&old)
+        let new = if fits(wanted) {
+            Some(wanted)
+        } else if fits(old) && !cleared {
+            Some(old)
         } else {
             None
         };
         // One that fits no text any more only goes with an edit. Another program left it.
         let stale = new.is_none() && !edited && wanted == old;
-        self.store(field, new.map(Vec::as_slice).or((!stale).then_some(none)));
+        self.store(field, new.or((!stale).then_some(&[])));
 
         let Some(others) = tag.names() else {
             return;
         };
         let split_after = owned(&self.values(field));
-        let (before, text_before) = (of(values.before, field), of(values.before, tag));
         let in_file = Texts {
-            before: (&text_before, &before),
+            before: (get(values.before, tag), old),
             after: (&text, &split_after),
         };
-        let (known, known_text) = (of(values.known, field), of(values.known, tag));
-        let text_wanted = of(values.wanted, tag);
         let library = Texts {
-            before: (&known_text, &known),
-            after: (&text_wanted, &wanted),
+            before: (get(values.known, tag), get(values.known, field)),
+            after: (get(values.wanted, tag), wanted),
         };
         let source = self.file.source(others);
         // Those that the app only reads are for one program alone.
         let own = source
             .as_ref()
-            .is_some_and(|(key, _)| self.file.usage(key) != Use::Read);
+            .is_some_and(|(slot, _)| self.file.usage(&slot.key) != Use::Read);
         let stored = source.map_or_else(Vec::new, |(_, values)| owned(&values));
         // An imported split already fits before the save, but can still lack the names.
         let imported = stored.is_empty()
@@ -324,7 +316,7 @@ impl<'a> Planner<'a> {
             && self
                 .file
                 .source(field)
-                .is_some_and(|(key, _)| super::barred(key));
+                .is_some_and(|(slot, _)| slot.form == Form::Bars);
         let names = split::names_after(&stored, own, library, in_file, edited || imported);
         let names = names.or_else(|| own.then_some(stored));
         self.store(others, names.as_deref());
@@ -386,7 +378,7 @@ impl Stays {
     /// Leave what a tag has its value from, if that is to be read and removed. Returns whether that
     /// was not so before.
     fn add(&mut self, file: InFile<'_>, field: Field) -> bool {
-        let Some((key, _)) = file.source(field) else {
+        let Some((Slot { key, .. }, _)) = file.source(field) else {
             return false;
         };
         if file.usage(key) != Use::Take || self.fields.contains(&field) {
@@ -413,10 +405,9 @@ fn total<'a>(texts: &[&'a str]) -> Vec<&'a str> {
 
 /// Whether numbers differ in nothing but zeros at the start.
 fn same_numbers(one: &[Cow<'_, str>], other: &[String]) -> bool {
-    let bare = |text: &str| text.trim_start_matches('0').to_owned();
     one.iter()
-        .map(|text| bare(text))
-        .eq(other.iter().map(|text| bare(text)))
+        .map(|text| text.trim_start_matches('0'))
+        .eq(other.iter().map(|text| text.trim_start_matches('0')))
 }
 
 /// Store values in an item. Returns why it does not hold all of them, if so.
@@ -436,10 +427,11 @@ fn write(
     if same || usage == Use::Update && now.is_empty() {
         return None;
     }
-    if !work.items.descriptions(work.location, key).is_empty() || !slot.key.accepts_text() {
+    let data = work.items.descriptions(slot.key.location, key);
+    if !data.is_empty() || !slot.key.accepts_text() {
         return (!values.is_empty()).then_some(IS_DATA);
     }
-    let track = !work.texts(id3v1::NUMBER).is_empty();
+    let track = work.kind == TagKind::Id3v1 && !work.texts(id3v1::NUMBER).is_empty();
     let fit = fit(work.kind, field, slot, values, track);
     let unchanged = match slot.form {
         Form::R128 => stored == fit.values,
@@ -448,14 +440,23 @@ fn write(
     if unchanged {
         return fit.reason;
     }
-    let mut texts = encode(work.kind, slot, &stored, fit.values);
-    let found = texts.len();
-    texts.retain(|text| slot.form == Form::Text || complete(work.kind, text));
-    let alone = texts.len() < found && slot.form == Form::Total;
-    if !(texts.is_empty() && stored.is_empty()) {
-        work.set(key, texts);
+    let encoded = encode(work.kind, slot, &stored, fit);
+    if !(encoded.values.is_empty() && stored.is_empty()) {
+        work.set(key, encoded.values);
     }
-    fit.reason.or(alone.then_some(NEEDS_NUMBER))
+    encoded.reason
+}
+
+/// Apply edits and update any dependent splits. A save without edits uses the displayed
+/// values directly, including any library overrides.
+fn edited<'a>(file: InFile<'_>, shown: &'a Fields, edits: &Fields) -> Cow<'a, Fields> {
+    if edits.is_empty() {
+        return Cow::Borrowed(shown);
+    }
+    let mut wanted = shown.clone();
+    wanted.extend(edits.clone());
+    split::follow(file, &mut wanted, edits);
+    Cow::Owned(wanted)
 }
 
 /// What tags have and are to have.
@@ -553,9 +554,7 @@ pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan
     let none = Kept::default();
     let known = kept.unwrap_or(&none);
     let (shown, forgotten) = known.shown(&data.fields);
-    let mut wanted = shown.clone();
-    wanted.extend(edits.clone());
-    split::follow(file, &mut wanted, edits);
+    let wanted = edited(file, &shown, edits);
     let values = Values {
         before: &data.fields,
         known: &shown,
@@ -598,9 +597,7 @@ pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'st
     if in_library || mistake.is_some() {
         return mistake.map(|(_, reason)| reason);
     }
-    let mut wanted = data.fields.clone();
-    wanted.extend(edits.clone());
-    split::follow(file, &mut wanted, edits);
+    let wanted = edited(file, &data.fields, edits);
     let values = Values {
         before: &data.fields,
         known: &data.fields,
@@ -620,8 +617,7 @@ pub(super) fn outcome(
     value: impl Fn(Field) -> Vec<String>,
 ) -> (Vec<String>, &'static str) {
     let fields = beside([field].into_iter());
-    let companions = |field: &Field| [Some(*field), field.split(), field.names()];
-    let all = fields.iter().flat_map(companions).flatten();
+    let all = fields.iter().copied().flat_map(Field::panels);
     let all: Vec<_> = all.collect();
     let before = all.iter().map(|&field| (field, owned(&file.values(field))));
     let before: Fields = before.collect();
@@ -665,10 +661,7 @@ pub fn replaces(file: InFile<'_>, field: Field) -> bool {
 /// Tags with those that decide about what a file holds of them: the number of a total, and the text
 /// of a split.
 fn beside(fields: impl Iterator<Item = Field>) -> Vec<Field> {
-    let fields = fields.flat_map(|field| {
-        let number = pair(field).map(|(number, _)| number);
-        [number, field.companion_of().or(Some(field))]
-    });
+    let fields = fields.flat_map(|field| [field.number(), field.companion_of().or(Some(field))]);
     let fields: BTreeSet<_> = fields.flatten().collect();
     fields.into_iter().collect()
 }
@@ -705,7 +698,8 @@ impl Planner<'_> {
     fn shorten(&self, values: &Values<'_>, plan: &mut Plan) {
         for field in self.unheld(values) {
             let source = self.file.source(field);
-            let Some((kind, _)) = source.and_then(|(key, _)| self.file.tags.get(key.location))
+            let Some((kind, _)) =
+                source.and_then(|(slot, _)| self.file.tags.get(slot.key.location))
             else {
                 continue;
             };
@@ -732,7 +726,7 @@ impl Planner<'_> {
     /// The first edit that the file would not have all of, and why.
     fn unfit(&self, values: &Values<'_>) -> Option<(Field, &'static str)> {
         let mut changed = values.wanted.iter().filter(|(field, wanted)| {
-            let before = values.before.get(field).map_or(&[][..], Vec::as_slice);
+            let before = get(values.before, **field);
             !field.is_names() && before != *wanted
         });
         changed.find_map(|(&field, wanted)| {
@@ -779,8 +773,8 @@ impl Planner<'_> {
 
     fn finish(&self, values: &Values<'_>) -> Plan {
         let stays = self.stays.fields.iter().filter_map(|&field| {
-            let (key, values) = self.file.source(field)?;
-            let (kind, _) = self.file.tags.get(key.location)?;
+            let (slot, values) = self.file.source(field)?;
+            let (kind, _) = self.file.tags.get(slot.key.location)?;
             Some(found(kind, self.file.custom.name(field), &values))
         });
         let mut plan = Plan {
@@ -817,7 +811,7 @@ impl Planner<'_> {
                 lost.push(found(kind, name, texts));
             }
         };
-        let saved = after.get(work.location);
+        let saved = after.get(work.kind.location());
         for key in items.keys() {
             let mut texts = items.values(key);
             // The key in the file after a save, which can convert the tag to another version.
@@ -937,10 +931,10 @@ pub(super) fn matched_key<'a>(
     let name = converted_key(key, old, kind);
     if let Some(after) = after
         && !after.contains(&name)
-        && (matches!(kind, TagKind::Ape | TagKind::Riff) || matches!(key, "TYER" | "TORY"))
-        && let Some((new, _)) = after
-            .iter()
-            .find(|(new, _)| !before.contains(new) && names(kind.location(), new, &name))
+        && (matches!(kind, TagKind::Ape | TagKind::Riff) || text::date_frame(key).is_some())
+        && let Some(new) = after
+            .keys()
+            .find(|new| !before.contains(new) && names(kind.location(), new, &name))
     {
         return new.into();
     }
