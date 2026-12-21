@@ -338,6 +338,12 @@ fn it_says_why_only_the_library_has_a_value() {
         let kept = kept(field, value, "");
         let old = kept.remark((field, None), none.in_file());
         assert_eq!(old, only(reason), "what it kept");
+        let planned = plan(&none, &Fields::new(), Some(&kept)).unwrap();
+        let preview =
+            super::super::Preview::new(&none, &Fields::new(), Some(&kept), Some(&planned));
+        assert_eq!(preview.library.len(), 1);
+        assert_eq!(preview.library[0].values, [value]);
+        assert_eq!(preview.library[0].reason, reason);
     }
     let remark = |kept: &Kept, field, in_file: &str, tag| {
         kept.remark((field, None), file(tag, &[(field, in_file)]).in_file())
@@ -421,6 +427,16 @@ fn it_marks_the_parts_of_a_date_that_the_file_lacks() {
         });
         assert_eq!(old, marked, "{date} from earlier");
         assert_eq!(kept.names(|_| value_of(in_file), &custom), names);
+        let data = file(tag, &[(Date, in_file)]);
+        let edits = Fields::new();
+        let planned = plan(&data, &edits, Some(&kept)).unwrap();
+        let preview = super::super::Preview::new(&data, &edits, Some(&kept), Some(&planned));
+        let listed: Vec<_> = preview
+            .library
+            .iter()
+            .map(|value| value.tag.as_str())
+            .collect();
+        assert_eq!(listed.join("; "), names);
     }
 }
 

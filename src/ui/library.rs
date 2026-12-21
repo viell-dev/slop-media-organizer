@@ -56,7 +56,7 @@ use super::{
     canvas::{Canvas, MENUS},
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
-    issues::{self, IssuesButton},
+    issues::{self, ListButton},
     settings::{self, Known, Settings},
 };
 
@@ -239,7 +239,7 @@ struct Library {
     summary: gtk::Label,
     search: gtk::SearchEntry,
     status: gtk::Label,
-    issues: IssuesButton,
+    issues: ListButton,
     report: gtk::Label,
     player: Rc<PlayerBar>,
     /// The player as the desktop controls it, until the window closes.
@@ -387,7 +387,7 @@ impl Library {
                 .xalign(1.0)
                 .ellipsize(gtk::pango::EllipsizeMode::Start)
                 .build(),
-            issues: IssuesButton::new(),
+            issues: ListButton::issues(),
             report: gtk::Label::builder().xalign(0.0).build(),
             mpris: RefCell::new(Mpris::offer(window, &player)),
             player,
@@ -1529,7 +1529,7 @@ impl Library {
         let editor = editor::open_dialog(
             window.upcast_ref(),
             edited,
-            self.paths.editor_columns.clone(),
+            &self.paths,
             &self.custom_tags,
             &self.settings.borrow(),
             move |name| match settings.upgrade() {

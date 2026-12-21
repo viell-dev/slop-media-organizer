@@ -71,13 +71,7 @@ impl Kept {
             let Some(values) = self.values(field, &in_file) else {
                 return Vec::new();
             };
-            let (values, in_file) = (joined(values), joined(&in_file));
-            if adds(field, None, &values, &in_file) {
-                return vec![custom.name(field)];
-            }
-            let parts = DatePart::ALL.into_iter().filter(|_| field.is_date());
-            let parts = parts.filter(|part| adds(field, Some(*part), &values, &in_file));
-            parts.map(|part| field.part_title(part)).collect()
+            marked_names(custom, field, values, &in_file)
         });
         // The index can have values for a custom tag that an earlier build has removed.
         let names: Vec<_> = names.filter(|name| !name.is_empty()).collect();
@@ -103,8 +97,8 @@ impl Kept {
             kept.map_or_else(|| owned(&in_file), <[String]>::to_vec)
         };
         let (after, reason) = outcome(file, field, value);
-        let reason = if after == *values {
-            "The file can hold it by now, and gets it when its tags are saved again"
+        let reason = if after.join(SEPARATOR) == values.join(SEPARATOR) {
+            WRITABLE
         } else {
             reason
         };
@@ -174,6 +168,25 @@ impl FromIterator<(Field, KeptValue)> for Kept {
     }
 }
 
+pub(super) const WRITABLE: &str =
+    "The file can hold it by now, and gets it when its tags are saved again";
+
+/// The same marks as in the grid, naming only the affected parts if the date looks unchanged.
+pub(super) fn marked_names<'a>(
+    custom: &'a Custom,
+    field: Field,
+    values: &[String],
+    in_file: &[impl AsRef<str>],
+) -> Vec<&'a str> {
+    let (values, in_file) = (joined(values), joined(in_file));
+    if adds(field, None, &values, &in_file) {
+        return vec![custom.name(field)];
+    }
+    let parts = DatePart::ALL.into_iter().filter(|_| field.is_date());
+    let parts = parts.filter(|part| adds(field, Some(*part), &values, &in_file));
+    parts.map(|part| field.part_title(part)).collect()
+}
+
 /// Whether a column for a field, or for one part of its date, shows something else of the values
 /// that the library has than of those in the file.
 fn adds(field: Field, part: Option<DatePart>, library: &str, in_file: &str) -> bool {
@@ -190,6 +203,13 @@ fn joined(values: &[impl AsRef<str>]) -> String {
     values.join(SEPARATOR)
 }
 
+/// Invalid edits are refused altogether, so the library cannot keep them either.
+pub(super) fn valid(file: InFile<'_>, field: Field, values: &[String]) -> bool {
+    values
+        .iter()
+        .all(|value| super::text::mistake(file, field, value).is_none())
+}
+
 /// What to know about the value of a field, or about one part of its date, if the file cannot hold
 /// it. `after` gives the values of a field as edits leave them.
 pub fn remark_on_edit(
@@ -198,6 +218,9 @@ pub fn remark_on_edit(
     file: InFile<'_>,
 ) -> Option<String> {
     let values = after(field);
+    if !valid(file, field, &values) {
+        return None;
+    }
     let (in_file, reason) = outcome(file, field, after);
     adds(field, part, &joined(&values), &joined(&in_file)).then(|| only_kept(field, reason))
 }

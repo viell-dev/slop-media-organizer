@@ -467,13 +467,21 @@ custom tag uses, and keeps the custom tags.
 
 ### The tag editor
 
-The editor lists the files it was opened on. Their tags and file properties fill in as
-background threads read the files. The status line shows progress. Tag cells become
-editable once their file has loaded. As in the library, the button in the bottom right
-corner lights up when there are issues: files that could not be read or saved, files that a
-bulk edit skipped, and edits with which a file [would lose something](#saving-edits). Click
-it to list them with their reasons, and choose **Show in List** there to select the rows of
-their files.
+The editor lists the files it was opened on. Their tags and file properties fill in as background
+threads read the files. The status line shows progress. Tag cells become editable once their file
+has loaded. Two buttons in the bottom right corner light up when there is something to show.
+
+- The information button opens **Save Information**. It counts each file once if it has [values that
+  only the library has](#values-that-only-the-library-has) or if a save makes [other
+  changes](#saving-edits). **Only in the library** lists the tags and their values, what the file
+  has or gets instead and why, even for hidden columns.
+- The warning button opens **Issues**. It lists files that could not be read or saved, files that a
+  bulk edit skipped and what a save would remove for good.
+
+Click a button, or press Ctrl+Tab to leave the grid, Tab to the button and Enter or Space to open
+its list. Select entries and choose **Show in List** or press Enter to select their rows in the
+editor. Escape closes the window without changing the selection.
+
 File names, folders and file properties are read-only, and so are tag values containing
 NUL characters, which are shown as `␀`. A cell with a mark in its top right corner has a
 [value that only the library has](#values-that-only-the-library-has). Italic headings mark read-only columns. Hover
@@ -871,6 +879,14 @@ ID3v2.4 tag. A file in which nothing would change is not written. The bottom bar
 says how many files a save changes, such as "Save changes 1 edited file and 212 others". To
 change only some files, open only those.
 
+To see what changes beyond the edits in the grid, open **Save Information** and turn on **Show other
+changes**. The toggle starts off and remembers your choice. The number beside it counts files with
+such changes, including files you edited. The list shows what metadata a save adds, removes or
+converts, and the old and new values of fields that change. For example, if you edit **Artist**, a
+field that gets exactly what you entered needs no entry, but you see what fits in ID3v1 if the name
+is too long. A field without a tag has just its key. Values that the file loses are also listed in
+**Issues**.
+
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. The files with edits are written first. **Stop** in place of **Cancel** ends the save
 after the file that it is writing. Once all writes succeed, the editor closes and the library
@@ -892,8 +908,8 @@ unverified. Avoid concurrent writers. File identity checks require stable inode
 numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesystems,
 the editor may report “File replaced” even when the file has not changed.
 
-While you edit, the button in the bottom right corner lights up if a file would lose
-something that you cannot see in the grid. The **Issues** window then has these entries:
+While you edit, the warning button lights up if a file would lose something that you cannot see in
+the grid. The **Issues** window then has these entries:
 
 - **Save removes values** lists what is [removed](#the-metadata-of-a-file) and nothing else in
   the file has, such as ReplayGain in an APE tag. `(data)` stands for a picture or anything else

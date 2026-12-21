@@ -22,7 +22,7 @@ use slop_media_organizer::{grid::Grid, player, synthetic::Synthetic};
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, widgets};
-use self::{canvas::Canvas, editor::APP_NAME, issues::IssuesButton};
+use self::{canvas::Canvas, editor::APP_NAME, issues::ListButton};
 
 /// What the window shows when it opens.
 #[derive(Clone, Debug)]
@@ -42,7 +42,8 @@ pub(crate) struct View {
     pub(crate) status: gtk::Label,
     /// How many files a save changes.
     changes: gtk::Label,
-    issues: IssuesButton,
+    info: ListButton,
+    issues: ListButton,
 }
 
 const APP_ID: &str = "io.github.viell_dev.SlopMediaOrganizer";
@@ -202,7 +203,8 @@ pub(crate) fn build(grid: Grid) -> View {
     }
     controls.insert_action_group("grid", Some(&actions));
 
-    let issues = IssuesButton::new();
+    let info = ListButton::info();
+    let issues = ListButton::issues();
     let status = gtk::Label::builder()
         .hexpand(true)
         .xalign(1.0)
@@ -216,6 +218,7 @@ pub(crate) fn build(grid: Grid) -> View {
         .build();
     controls.append(&status);
     controls.append(&changes);
+    controls.append(&info.widget);
     controls.append(&issues.widget);
 
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -235,6 +238,7 @@ pub(crate) fn build(grid: Grid) -> View {
         canvas,
         status,
         changes,
+        info,
         issues,
     }
 }

@@ -28,6 +28,10 @@ comments, MP4, APE, RIFF INFO, AIFF text and ID3v1, and within each kind the fie
 before those of other programs. Fields that are only read come last. What a file cannot store,
 [only the library keeps](../README.md#values-that-only-the-library-has).
 
+In the tag editor, [**Save Information**](../README.md#saving-edits) names the tag, kind of metadata
+and field for changes beyond the edits you see. For example, **Artist (ID3v2.4 · TPE1)** and
+**Artist (RIFF INFO · IART)** are two fields of the same tag in a WAV file.
+
 ## Fields of the app
 
 These fields are set to **Read and write**: a save stores the tag there, and adds the field if it

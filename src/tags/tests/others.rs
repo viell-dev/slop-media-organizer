@@ -4,7 +4,7 @@ use super::{fields::FORMATS, *};
 use crate::tags::{
     self,
     Field::{self, Bpm, Mood},
-    Found, Kept, KeptValue, NativeKey, Plan,
+    Found, Kept, KeptValue, NativeKey, Plan, SaveChange,
 };
 use lofty::{
     ape::{ApeItem, ApeTag},
@@ -139,8 +139,18 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
         (Composer, texts(&["One", "Two"])),
         (TitleSort, texts(&["New, The"])),
     ]);
-    let pending = change(&data, &edits)?;
-    let after = pending.save(&path)?;
+    let (preview, after) = preview_save(&path, &data, &edits)?;
+    assert!(preview.other.contains(&field_change(
+        TagKind::Ape,
+        Some(Field::Artist),
+        "Artist",
+        &["Somebody"],
+        &["Artist"]
+    )));
+    assert!(
+        !has_key(&preview, "TRCK"),
+        "only the total changed, as entered"
+    );
     // Nothing is added to a tag that is only updated.
     let kept = [
         ("Artist", vec!["Artist"]),
@@ -239,9 +249,10 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
                 .all(|kind| after.tags.get(kind.location()).is_none())
         );
         let data = tags::read(&path, &custom(Use::Write))?;
-        let after = change(&data, &edit(Title, "New"))?.save(&path)?;
+        let (preview, after) = preview_save(&path, &data, &edit(Title, "New"))?;
         let text = |kind: TagKind, key: &str| items(&after, kind.location()).get(key).join("|");
         for &kind in added {
+            assert!(preview.other.contains(&SaveChange::Add(kind)));
             let (title, artist) = match kind {
                 TagKind::Riff => ("INAM", "IART"),
                 TagKind::Aiff => ("NAME", "AUTH"),
@@ -257,6 +268,7 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
         }
         match ext {
             "mp3" => {
+                assert!(!has_key(&preview, "Track"), "the pair moves unchanged");
                 assert_eq!(text(TagKind::Ape, "Year"), "2004-06-05");
                 assert_eq!(text(TagKind::Id3v1, "Year"), "2004");
                 assert_eq!(text(TagKind::Id3v1, "Track"), "3");
@@ -322,7 +334,15 @@ fn what_does_not_fit_is_shortened() -> Result<()> {
     ];
     let edits = edits.map(|(field, value)| (field, texts(&[value]))).into();
     let data = mp3(&path, &[(Location::Id3v1, Use::Write)])?;
-    let after = change(&data, &edits)?.save(&path)?;
+    let (preview, after) = preview_save(&path, &data, &edits)?;
+    assert!(preview.other.contains(&field_change(
+        TagKind::Id3v1,
+        Some(Field::Title),
+        "Title",
+        &["Old"],
+        &["A title that is longer than th"]
+    )));
+    assert!(!has_key(&preview, "TIT2"));
     assert_eq!(after.fields[&Title], [long]);
     let stored = items(&after, Location::Id3v1);
     assert_eq!(stored.get("Title"), ["A title that is longer than th"]);
@@ -469,7 +489,9 @@ fn other_tags_are_removed() -> Result<()> {
         found(TagKind::Id3v1, "Genre", "Rock"),
         found(TagKind::Id3v1, "Date", "1999"),
     ];
-    assert_eq!(plan(&data, &edit(Title, "New"), None)?.lost, expected);
+    let edits = edit(Title, "New");
+    let planned = plan(&data, &edits, None)?;
+    assert_eq!(planned.lost, expected);
     // Neither is a value that the edit replaces or clears.
     let edits = Fields::from([
         (Title, Vec::new()),
@@ -937,6 +959,123 @@ fn a_tag_that_would_hold_nothing_is_not_added() -> Result<()> {
     Ok(())
 }
 
+fn field_change(
+    kind: TagKind,
+    tag: Option<Field>,
+    key: &str,
+    before: &[&str],
+    after: &[&str],
+) -> SaveChange {
+    SaveChange::Field {
+        kind,
+        tag: tag.map(|field| (field, field.title().to_owned())),
+        key: key.to_owned(),
+        before: texts(before),
+        after: texts(after),
+    }
+}
+
+fn has_key(preview: &tags::Preview, name: &str) -> bool {
+    preview
+        .other
+        .iter()
+        .any(|change| matches!(change, SaveChange::Field { key, .. } if key == name))
+}
+
+/// Check both directions against the items read back from disk. These fixtures have no renamed
+/// fields. The union of their keys catches insertions as well as removals and replacements.
+fn verify_preview(path: &Path, data: &Metadata, edits: &Fields, planned: Plan) -> Result<Metadata> {
+    let preview = tags::Preview::new(data, edits, Some(&Kept::default()), Some(&planned));
+    let after = verify(path, data, planned)?;
+    let mut listed = preview.other;
+    let mut expect = |change: SaveChange| {
+        let Some(index) = listed.iter().position(|actual| *actual == change) else {
+            panic!("missing {change:?} in {listed:?} for {path:?} {edits:?}");
+        };
+        listed.swap_remove(index);
+    };
+    for at in Location::ALL {
+        let old = data.tags.get(at);
+        let new = after.tags.get(at);
+        if old == new {
+            continue;
+        }
+        // Some containers retain a mandatory empty block after their last item is removed.
+        let new = new.filter(|(_, items)| !items.is_empty());
+        let kind = match (old, new) {
+            (None, None) => continue,
+            (None, Some((kind, _))) => {
+                expect(SaveChange::Add(kind));
+                kind
+            }
+            (Some((kind, _)), None) => {
+                expect(SaveChange::Remove(kind));
+                kind
+            }
+            (Some((from, _)), Some((to, _))) => {
+                if from != to {
+                    expect(SaveChange::Convert(from, to));
+                }
+                to
+            }
+        };
+        let keys: std::collections::BTreeSet<_> = old
+            .into_iter()
+            .chain(new)
+            .flat_map(|(_, items)| items.iter().map(|(key, _)| key))
+            .collect();
+        for key in keys {
+            let before = old.map_or_else(Vec::new, |(_, items)| items.get(key));
+            let saved = new.map_or_else(Vec::new, |(_, items)| items.get(key));
+            if before == saved {
+                continue;
+            }
+            let mut owners = data.in_file().owner_slots(kind, key).peekable();
+            if owners.peek().is_none() {
+                expect(field_change(kind, None, key, &before, &saved));
+            }
+            for (field, slot) in owners {
+                let was = data.in_file().stored(slot);
+                let now = after.in_file().stored(slot);
+                if was == now
+                    || edits.get(&field).is_some_and(|typed| *typed == now)
+                    || old.is_none() && data.in_file().values(field) == now
+                    || new.is_none() && after.in_file().values(field) == was
+                {
+                    continue;
+                }
+                expect(field_change(
+                    kind,
+                    Some(field),
+                    key,
+                    &was.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
+                    &now.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
+                ));
+            }
+        }
+    }
+    assert!(
+        listed.is_empty(),
+        "unexpected {listed:?} for {path:?} {edits:?}"
+    );
+    if let Some(title) = edits.get(&Title) {
+        let saved = after.fields.get(&Title).cloned().unwrap_or_default();
+        let entry = preview.library.iter().find(|value| value.tag == "Title");
+        assert_eq!(
+            entry.map(|e| (&e.values, &e.in_file)),
+            (*title != saved).then_some((title, &saved))
+        );
+    }
+    Ok(after)
+}
+
+/// List what will change, then save that plan and read the file again.
+fn preview_save(path: &Path, data: &Metadata, edits: &Fields) -> Result<(tags::Preview, Metadata)> {
+    let planned = plan(data, edits, None)?;
+    let preview = tags::Preview::new(data, edits, None, Some(&planned));
+    Ok((preview, verify(path, data, planned)?))
+}
+
 /// Save through the verified copy, then check what a fresh read of the original path finds.
 /// The plan has no replacement tags when it leaves the file alone.
 fn verify(path: &Path, data: &Metadata, planned: Plan) -> Result<Metadata> {
@@ -991,7 +1130,7 @@ fn the_six_uses_apply_to_each_format_and_to_each_key() -> Result<()> {
                     let absent = plan(&bare, &edit(Title, "New"), Some(&Kept::default()))?;
                     let add = usage == Write;
                     assert_eq!(absent.library.contains_key(&Title), !add, "{case}");
-                    let saved = verify(&path, &bare, absent)?;
+                    let saved = verify_preview(&path, &bare, &edit(Title, "New"), absent)?;
                     let added = saved
                         .tags
                         .get(at)
@@ -1008,8 +1147,8 @@ fn the_six_uses_apply_to_each_format_and_to_each_key() -> Result<()> {
                         matches!(usage, Read | Take | Remove | Ignore),
                         "{case}"
                     );
-                    let after =
-                        verify(&path, &data, planned).unwrap_or_else(|e| panic!("{case}: {e}"));
+                    let after = verify_preview(&path, &data, &edit(Title, "New"), planned)
+                        .unwrap_or_else(|e| panic!("{case}: {e}"));
                     let actual = after
                         .tags
                         .get(at)
@@ -1192,7 +1331,12 @@ fn id3_version_changes_also_apply_without_an_edit() -> Result<()> {
         let data = tags::read(&path, &custom)?;
         let planned = plan(&data, &Fields::new(), None)?;
         assert_eq!(planned.writes(), version != expected);
+        let preview = tags::Preview::new(&data, &Fields::new(), None, Some(&planned));
         let after = verify(&path, &data, planned)?;
+        let from = data.tags.get(Location::Id3).unwrap().0;
+        let to = after.tags.get(Location::Id3).unwrap().0;
+        let conversion = (from != to).then_some(SaveChange::Convert(from, to));
+        assert_eq!(preview.other, conversion.as_slice());
         assert_eq!(after.fields[&Title], ["Old"]);
         assert_eq!(fs::read(path)?[3], expected);
     }
@@ -1289,7 +1433,7 @@ fn matrix(ext: &str, with_lyrics: bool) -> Result<()> {
         });
         let data = tags::read(&path, &custom)?;
         let planned = plan(&data, &edits, Some(&Kept::default()))?;
-        let saved = verify(&path, &data, planned)
+        let saved = verify_preview(&path, &data, &edits, planned)
             .unwrap_or_else(|error| panic!("{ext} {remove:?} {edits:?}: {error}"));
         if let Some(at) = remove {
             assert!(
@@ -1495,6 +1639,14 @@ fn a_value_that_another_version_shortens_is_lost() -> Result<()> {
         let outside = plan(&data, &Fields::new(), None)?;
         assert_eq!(outside.lost, [found(TagKind::Id3v24, "Date", "2004-06")]);
         assert_eq!(outside.stays, []);
+        let preview = tags::Preview::new(&data, &Fields::new(), None, Some(&outside));
+        assert!(preview.other.contains(&field_change(
+            TagKind::Id3v23,
+            Some(Field::Date),
+            "TDRC",
+            &["2004-06"],
+            &["2004"]
+        )));
         let saved = verify(&path, &data, outside)?;
         assert_eq!(saved.fields[&Date], ["2004"]);
     }
@@ -1609,6 +1761,170 @@ fn removed_foreign_frames_are_listed_in_the_library() -> Result<()> {
             inside.lost.iter().any(|entry| entry.name == field.title()),
             "{field:?}"
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn preview_joins_values_like_the_cell_and_library() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 3, &[frame(*b"TPE1", 0, b"\0A; B")])?;
+    let data = tags::read(&path, &settings(|rules| rules.id3 = Id3Version::Same))?;
+    let kept: Kept = [(
+        Artist,
+        KeptValue {
+            values: texts(&["A", "B"]),
+            in_file: texts(&["A; B"]),
+        },
+    )]
+    .into_iter()
+    .collect();
+    assert_eq!(kept.remark((Artist, None), data.in_file()), None);
+    assert_eq!(kept.names(|f| data.in_file().values(f), &data.custom), "");
+    for edits in [Fields::new(), Fields::from([(Artist, texts(&["C", "D"]))])] {
+        let planned = plan(&data, &edits, Some(&kept))?;
+        let preview = tags::Preview::new(&data, &edits, Some(&kept), Some(&planned));
+        assert!(
+            preview.library.is_empty() && preview.other.is_empty(),
+            "{preview:?}"
+        );
+        verify(&path, &data, planned)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn preview_skips_a_mistake_but_keeps_other_marks() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(&path, 3, &[frame(*b"TYER", 0, b"\x002004")])?;
+    let data = tags::read(&path, &settings(|rules| rules.id3 = Id3Version::Same))?;
+    let edits = edit(Date, "abc");
+    let kept = Kept::default();
+    assert!(plan(&data, &edits, Some(&kept)).is_err());
+    assert!(tags::remark_on_edit((Date, None), |_| texts(&["abc"]), data.in_file()).is_none());
+    let preview = tags::Preview::new(&data, &edits, Some(&kept), None);
+    assert!(preview.library.is_empty(), "{preview:?}");
+    let kept: Kept = [(
+        Field::OriginalDate,
+        KeptValue {
+            values: texts(&["2004-06"]),
+            in_file: vec![],
+        },
+    )]
+    .into_iter()
+    .collect();
+    assert!(
+        kept.remark((Field::OriginalDate, None), data.in_file())
+            .is_some()
+    );
+    let preview = tags::Preview::new(&data, &edits, Some(&kept), None);
+    assert_eq!(preview.library.len(), 1);
+    assert_eq!(preview.library[0].values, ["2004-06"]);
+    assert_eq!(preview.other, []);
+    Ok(())
+}
+
+#[test]
+fn preview_names_the_distinct_artist_of_removed_metadata() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    three(&path)?;
+    let data = mp3(
+        &path,
+        &[(Location::Ape, Use::Remove), (Location::Id3v1, Use::Read)],
+    )?;
+    let edits = Fields::new();
+    let planned = plan(&data, &edits, None)?;
+    let preview = tags::Preview::new(&data, &edits, None, Some(&planned));
+    assert!(!has_key(&preview, "Artist"), "a second copy survives");
+    let data = mp3(
+        &path,
+        &[(Location::Ape, Use::Remove), (Location::Id3v1, Use::Remove)],
+    )?;
+    let (preview, _) = preview_save(&path, &data, &edits)?;
+    assert!(
+        preview.other.contains(&field_change(
+            TagKind::Ape,
+            Some(Field::Artist),
+            "Artist",
+            &["Somebody"],
+            &[]
+        )),
+        "{preview:?}"
+    );
+    assert!(preview.other.contains(&field_change(
+        TagKind::Ape,
+        Some(Field::Pictures),
+        "Cover Art (Front)",
+        &["(data)"],
+        &[]
+    )));
+    assert!(
+        preview
+            .other
+            .contains(&field_change(TagKind::Ape, None, "Extra", &["keep"], &[]))
+    );
+    Ok(())
+}
+
+/// Check every permitted use of each encoded key, both on its own and alongside edits.
+/// A split with bars depends on the artist of that side of the change.
+#[test]
+fn preview_reads_encoded_fields_in_their_file() -> Result<()> {
+    for release in ["7", "4", "13"] {
+        encoded_fields(release)?;
+    }
+    Ok(())
+}
+
+fn encoded_fields(release: &str) -> Result<()> {
+    use Field::{ArtistSplit, ReleaseType, ReplayGainTrackGain};
+    let (_dir, path) = fixture("flac")?;
+    fields::seed_comments(
+        &path,
+        &[
+            ("RELEASE_TYPE", release),
+            ("R128_TRACK_GAIN", "-1664"),
+            ("ARTIST", "Nora Vale feat. Tom Reed"),
+            ("H2_MULTIPLE_ARTISTS", "|Nora Vale|feat.|Tom Reed|"),
+        ],
+    )?;
+    let original = fs::read(&path)?;
+    for (field, name) in [
+        (ReleaseType, "RELEASE_TYPE"),
+        (ReplayGainTrackGain, "R128_TRACK_GAIN"),
+        (ArtistSplit, "H2_MULTIPLE_ARTISTS"),
+    ] {
+        let key = NativeKey::new(Location::Vorbis, name);
+        for &usage in key.uses(field) {
+            let mut custom = Custom::default();
+            let gain = NativeKey::new(Location::Vorbis, "REPLAYGAIN_TRACK_GAIN");
+            let r128 = NativeKey::new(Location::Vorbis, "R128_TRACK_GAIN");
+            custom.choose(
+                ReplayGainTrackGain,
+                Some(vec![gain.with(Use::Write), r128.with(Use::Read)]),
+            );
+            let keys = custom
+                .keys(field)
+                .cloned()
+                .map(|k| if k.same(&key) { k.with(usage) } else { k })
+                .collect();
+            custom.choose(field, Some(keys));
+            for edits in [
+                Fields::new(),
+                edit(ReplayGainTrackGain, "-2.50 dB"),
+                edit(ReplayGainTrackGain, "-2.5 dB"),
+                edit(Artist, "Someone else"),
+            ] {
+                fs::write(&path, &original)?;
+                let data = tags::read(&path, &custom)?;
+                let planned = plan(&data, &edits, Some(&Kept::default()))?;
+                let saved = verify_preview(&path, &data, &edits, planned)?;
+                let next = plan(&saved, &Fields::new(), Some(&Kept::default()))?;
+                let preview =
+                    tags::Preview::new(&saved, &Fields::new(), Some(&Kept::default()), Some(&next));
+                assert_eq!(preview.other, [], "{name} {usage:?} {edits:?}");
+            }
+        }
     }
     Ok(())
 }

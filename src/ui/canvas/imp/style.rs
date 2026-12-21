@@ -42,6 +42,9 @@ pub(super) fn install_css() {
             color: inherit;
         }
         entry.grid-editor { padding: 0 8px; }
+        button.save-info:not(:disabled) { background: #1c71d8; color: white; }
+        button.save-info:not(:disabled):hover { background: #1a5fb4; }
+        button.save-info:focus-visible { outline: 2px solid white; outline-offset: -4px; }
         button.issues:not(:disabled) { background: #f5c211; color: black; }
         button.issues:not(:disabled):hover { background: #f8e45c; }
         treeexpander > indent:nth-last-child(2) { -gtk-icon-size: 16px; }",

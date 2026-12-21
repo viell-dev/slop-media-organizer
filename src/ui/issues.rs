@@ -1,53 +1,78 @@
-//! Issues in a window: the button in its bottom right corner that lights up while there are
-//! any, and the list it opens, with a way to the files it names.
+//! The lists of issues and save changes, with a way back to their files.
 
-use std::rc::Rc;
+use std::{path::PathBuf, rc::Rc};
 
 use gtk::{accessible::Property, gio, glib, pango, prelude::*};
-use slop_media_organizer::issues::Issue;
+use slop_media_organizer::{
+    grid::RecordId,
+    issues::{self, Issue},
+    tags::{Preview, SaveChange, Split, TagKind},
+};
 
-use super::editor::count;
+use super::{editor::count, key_file};
 
 pub(super) const TITLE: &str = "Issues";
+const CHANGES: &str = "Save Information";
+const GROUP: &str = "Tag Editor";
+const OTHER: &str = "show-other-changes";
 
-/// The button that opens the list. It shows a warning sign, dim while there are no issues, and
-/// otherwise lit up with their number beside it.
+/// The button that opens a list, dim until there is something to show.
 #[derive(Clone)]
-pub(super) struct IssuesButton {
+pub(super) struct ListButton {
     pub(super) widget: gtk::Button,
     number: gtk::Label,
 }
 
-impl IssuesButton {
-    pub(super) fn new() -> Self {
-        let number = gtk::Label::new(None);
-        let content = gtk::Box::builder().spacing(6).build();
-        content.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
-        content.append(&number);
-        let widget = gtk::Button::builder()
-            .child(&content)
-            .has_frame(false)
-            .css_classes(["issues"])
-            .focus_on_click(false)
-            .build();
-        let button = Self { widget, number };
+impl ListButton {
+    pub(super) fn issues() -> Self {
+        let button = Self::with_icon("dialog-warning-symbolic", "issues");
         button.set_count(0);
         button
     }
 
-    /// Light the button up for this number of issues, or dim it for none.
+    pub(super) fn info() -> Self {
+        let button = Self::with_icon("help-about-symbolic", "save-info");
+        button.set_files(0);
+        button
+    }
+
+    fn with_icon(icon: &str, class: &str) -> Self {
+        let number = gtk::Label::new(None);
+        let content = gtk::Box::builder().spacing(6).build();
+        content.append(&gtk::Image::from_icon_name(icon));
+        content.append(&number);
+        let widget = gtk::Button::builder()
+            .child(&content)
+            .has_frame(false)
+            .css_classes([class])
+            .focus_on_click(false)
+            .build();
+        Self { widget, number }
+    }
+
     pub(super) fn set_count(&self, issues: usize) {
-        let any = issues > 0;
-        self.widget.set_sensitive(any);
-        self.number.set_visible(any);
-        self.number.set_text(&issues.to_string());
-        let text = if any {
+        let text = if issues > 0 {
             count(issues, "issue", "issues")
         } else {
             "No issues".to_owned()
         };
-        self.widget.set_tooltip_text(Some(&text));
-        self.widget.update_property(&[Property::Label(&text)]);
+        self.update(issues, &text);
+    }
+
+    pub(super) fn set_files(&self, files: usize) {
+        let n = count(files, "file", "files");
+        self.update(
+            files,
+            &format!("Only in the library and other changes on save · {n}"),
+        );
+    }
+
+    fn update(&self, number: usize, text: &str) {
+        self.widget.set_sensitive(number > 0);
+        self.number.set_visible(number > 0);
+        self.number.set_text(&number.to_string());
+        self.widget.set_tooltip_text(Some(text));
+        self.widget.update_property(&[Property::Label(text)]);
     }
 
     /// The button whose widget is `widget`.
@@ -79,36 +104,224 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     show: impl Fn(Vec<T>) + 'static,
 ) -> gtk::Window {
     let listed = issues.len();
-    let mut files = Vec::with_capacity(listed);
-    let items = issues.into_iter().map(|(issue, file)| {
-        files.push(file);
-        glib::BoxedAnyObject::new(issue)
+    let (rows, files): (Vec<_>, _) = issues.into_iter().unzip();
+    let note = if total > listed {
+        format!("The first {listed} of {total} issues")
+    } else {
+        count(total, "issue", "issues")
+    };
+    let label = gtk::Label::builder()
+        .label(note)
+        .xalign(0.0)
+        .wrap(true)
+        .hexpand(true)
+        .build();
+    let (window, selection) = list_window(parent, TITLE, &label, None, files, show);
+    fill(
+        &selection,
+        rows.into_iter().enumerate().map(|(index, issue)| Row {
+            index,
+            title: issue.title(),
+            path: issue.path().to_owned(),
+            text: issue.reason().into_owned(),
+            detail: issue.detail().map(std::borrow::Cow::into_owned),
+        }),
+    );
+    window.present();
+    window
+}
+
+/// One entry per file, with the same snapshot on either side of the toggle.
+pub(super) fn preview(
+    parent: &gtk::Window,
+    previews: Vec<(RecordId, PathBuf, Preview)>,
+    settings: PathBuf,
+    show: impl Fn(Vec<RecordId>) + 'static,
+) {
+    let active = key_file::read(&settings)
+        .boolean(GROUP, OTHER)
+        .unwrap_or(false);
+    let toggle = gtk::CheckButton::builder()
+        .label("Show _other changes")
+        .use_underline(true)
+        .active(active)
+        .build();
+    let others = previews
+        .iter()
+        .filter(|(_, _, p)| !p.other.is_empty())
+        .count();
+    let number = count(others, "file", "files");
+    let note = gtk::Label::new(Some(&format!("({number})")));
+    toggle.update_property(&[Property::Label(&format!("Show other changes in {number}"))]);
+    note.add_css_class("dim-label");
+    let options = gtk::Box::builder().spacing(6).hexpand(true).build();
+    options.append(&toggle);
+    options.append(&note);
+    let files = previews.iter().map(|(id, _, _)| Some(*id)).collect();
+    let empty = gtk::Label::builder()
+        .label("No values are only in the library.")
+        .vexpand(true)
+        .css_classes(["dim-label"])
+        .build();
+    let (window, selection) = list_window(parent, CHANGES, &options, Some(&empty), files, show);
+    let update = move |all| {
+        let rows = previews
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (_, path, preview))| Row::preview(index, path, preview, all));
+        fill(&selection, rows);
+    };
+    update(active);
+    toggle.connect_toggled(move |toggle| {
+        let active = toggle.is_active();
+        update(active);
+        if let Err(error) =
+            key_file::change(&settings, |file| file.set_boolean(GROUP, OTHER, active))
+        {
+            note.set_text(&format!("Could not save setting: {error}"));
+            note.set_wrap(true);
+        }
     });
-    let model: gio::ListStore = items.collect();
-    let selection = gtk::MultiSelection::new(Some(model));
-    // One issue is a common case, and Enter then shows its file.
-    selection.select_item(0, true);
+    window.present();
+}
+
+/// One block in either window. The index refers to the unfiltered file list.
+struct Row {
+    index: usize,
+    title: String,
+    path: PathBuf,
+    text: String,
+    detail: Option<String>,
+}
+
+impl Row {
+    fn preview(index: usize, path: &std::path::Path, preview: &Preview, all: bool) -> Option<Self> {
+        let other = all && !preview.other.is_empty();
+        let title = match (preview.library.is_empty(), other) {
+            (true, false) => return None,
+            (true, true) => "Other changes",
+            (false, _) => "Only in the library",
+        };
+        let mut lines: Vec<_> = preview
+            .library
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{}: {} · File: {}\n{}.",
+                    entry.tag,
+                    display(&entry.values, entry.field.is_split()),
+                    display(&entry.in_file, entry.field.is_split()),
+                    entry.reason
+                )
+            })
+            .collect();
+        if other {
+            if !lines.is_empty() {
+                lines.push("\nOther changes".to_owned());
+            }
+            lines.extend(preview.other.iter().map(change));
+        }
+        Some(Self {
+            index,
+            title: issues::file_title(title, path),
+            path: path.to_owned(),
+            text: lines.join("\n").replace('\0', "␀"),
+            detail: None,
+        })
+    }
+}
+
+fn display(values: &[String], split: bool) -> String {
+    if values.is_empty() {
+        return "(empty)".to_owned();
+    }
+    let quoted = values.iter().map(|value| {
+        if split && let Some(split) = Split::new(value) {
+            // Quote the names and leave the text around them as the artist wrote it.
+            return split
+                .parts()
+                .enumerate()
+                .map(|(index, part)| {
+                    if index % 2 == 1 {
+                        format!("“{part}”")
+                    } else {
+                        part.to_owned()
+                    }
+                })
+                .collect::<String>();
+        }
+        if value == "(data)" {
+            value.clone()
+        } else {
+            format!("“{value}”")
+        }
+    });
+    quoted.collect::<Vec<_>>().join(", ")
+}
+
+fn change(change: &SaveChange) -> String {
+    match change {
+        SaveChange::Add(kind) => format!("Add {}", kind.name()),
+        SaveChange::Remove(TagKind::Mp4Gnre) => "Remove MP4".to_owned(),
+        SaveChange::Remove(kind) => format!("Remove {}", kind.name()),
+        SaveChange::Mp4Genre => "Genre (MP4 · gnre → ©gen)".to_owned(),
+        SaveChange::Convert(old, new) => format!("Convert {} to {}", old.name(), new.name()),
+        SaveChange::Field {
+            kind,
+            tag,
+            key,
+            before,
+            after,
+        } => {
+            let (kind, key) = match kind {
+                TagKind::Mp4Gnre if key == "©gen" => (TagKind::Mp4, "gnre"),
+                TagKind::Mp4Gnre => (TagKind::Mp4, key.as_str()),
+                _ => (*kind, key.as_str()),
+            };
+            let (label, split) = match tag {
+                Some((field, name)) => (
+                    format!("{name} ({} · {key})", kind.name()),
+                    field.is_split(),
+                ),
+                None => (key.to_owned(), false),
+            };
+            format!(
+                "{label}: {} → {}",
+                display(before, split),
+                display(after, split)
+            )
+        }
+    }
+}
+
+fn fill(selection: &gtk::MultiSelection, rows: impl Iterator<Item = Row>) {
+    let model: gio::ListStore = rows.map(glib::BoxedAnyObject::new).collect();
+    selection.set_model(Some(&model));
+    if selection.n_items() > 0 {
+        selection.select_item(0, true);
+    }
+}
+
+fn list_window<T: Copy + PartialEq + 'static>(
+    parent: &gtk::Window,
+    title: &str,
+    note: &impl IsA<gtk::Widget>,
+    empty: Option<&gtk::Label>,
+    files: Vec<Option<T>>,
+    show: impl Fn(Vec<T>) + 'static,
+) -> (gtk::Window, gtk::MultiSelection) {
+    let selection = gtk::MultiSelection::new(None::<gio::ListStore>);
     let list = gtk::ListView::builder()
         .model(&selection)
         .factory(&blocks())
         .show_separators(true)
         .build();
-    list.update_property(&[Property::Label(TITLE)]);
+    list.update_property(&[Property::Label(title)]);
     let body = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .hexpand(true)
         .vexpand(true)
         .child(&list)
-        .build();
-    let note = gtk::Label::builder()
-        .label(if total > listed {
-            format!("The first {listed} of {total} issues")
-        } else {
-            count(total, "issue", "issues")
-        })
-        .xalign(0.0)
-        .wrap(true)
-        .hexpand(true)
         .build();
     let close = gtk::Button::builder()
         .label("_Close")
@@ -117,7 +330,7 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     let show_button = gtk::Button::builder()
         .label("_Show in List")
         .use_underline(true)
-        .tooltip_text("Close this window and select the files of the selected issues in the list")
+        .tooltip_text("Close this window and select the chosen files in the list")
         .css_classes(["suggested-action"])
         .build();
     let controls = gtk::Box::builder()
@@ -127,16 +340,31 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
         .margin_top(6)
         .margin_bottom(6)
         .build();
-    controls.append(&note);
+    controls.append(note);
     controls.append(&close);
     controls.append(&show_button);
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(empty) = empty {
+        layout.append(empty);
+        selection.connect_items_changed(glib::clone!(
+            #[weak]
+            body,
+            #[weak]
+            empty,
+            move |selection, _, _, _| {
+                let any = selection.n_items() > 0;
+                empty.set_visible(!any);
+                body.set_visible(any);
+            }
+        ));
+        body.set_visible(false);
+    }
     layout.append(&body);
     layout.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     layout.append(&controls);
 
     let window = gtk::Window::builder()
-        .title(TITLE)
+        .title(title)
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
@@ -153,10 +381,11 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     connect_show(&window, &list, &selection, &show_button, files, show);
     super::close_on_escape(&window);
     list.connect_map(|list| {
-        list.scroll_to(0, gtk::ListScrollFlags::FOCUS, None);
+        if list.model().is_some_and(|model| model.n_items() > 0) {
+            list.scroll_to(0, gtk::ListScrollFlags::FOCUS, None);
+        }
     });
-    window.present();
-    window
+    (window, selection)
 }
 
 /// Build the blocks of text in the list: what failed, the folder, which has its full path in its
@@ -195,16 +424,13 @@ fn blocks() -> gtk::SignalListItemFactory {
         ) else {
             return;
         };
-        let issue = issue.borrow::<Issue>();
-        let title = issue.title();
-        let place = issue.place().map(|place| format!("Path: {place}"));
-        let reason = issue.reason();
-        let detail = issue.detail();
+        let row = issue.borrow::<Row>();
+        let place = issues::place(&row.path).map(|place| format!("Path: {place}"));
         let lines = [
-            Some(title.as_str()),
+            Some(row.title.as_str()),
             place.as_deref(),
-            Some(&reason),
-            detail.as_deref(),
+            Some(row.text.as_str()),
+            row.detail.as_deref(),
         ];
         let mut label = block.first_child().and_downcast::<gtk::Label>();
         for (index, text) in lines.into_iter().enumerate() {
@@ -214,12 +440,12 @@ fn blocks() -> gtk::SignalListItemFactory {
             line.set_text(text.unwrap_or_default());
             line.set_visible(text.is_some());
             if index == 1 {
-                line.set_tooltip_text(issue.folder().as_deref());
+                line.set_tooltip_text(issues::folder(&row.path).as_deref());
             }
             label = line.next_sibling().and_downcast();
         }
-        item.set_accessible_label(&title);
-        item.set_accessible_description(&reason);
+        item.set_accessible_label(&row.title);
+        item.set_accessible_description(&row.text);
     });
     factory
 }
@@ -239,10 +465,15 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         let Some(selection) = weak.upgrade() else {
             return Vec::new();
         };
-        let issues = (0..).zip(&files);
-        let mut selected: Vec<_> = issues
-            .filter(|(position, _)| selection.is_selected(*position))
-            .filter_map(|(_, file)| *file)
+        let positions = selection.selection();
+        let mut selected: Vec<_> = (0..positions.size())
+            .filter_map(|nth| {
+                let position = positions.nth(u32::try_from(nth).ok()?);
+                let item = selection
+                    .item(position)
+                    .and_downcast::<glib::BoxedAnyObject>()?;
+                files[item.borrow::<Row>().index]
+            })
             .collect();
         // Issues with the same file are listed together.
         selected.dedup();
@@ -256,7 +487,11 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         move || button.set_sensitive(!selected().is_empty())
     );
     update();
-    selection.connect_selection_changed(move |_, _, _| update());
+    selection.connect_selection_changed({
+        let update = update.clone();
+        move |_, _, _| update()
+    });
+    selection.connect_items_changed(move |_, _, _, _| update());
     button.connect_clicked(glib::clone!(
         #[weak]
         window,
@@ -291,13 +526,31 @@ pub(super) struct Opened {
 impl Opened {
     /// Wait for the list to open.
     pub(super) fn wait() -> Self {
-        let window = super::opened(TITLE);
+        Self::for_title(TITLE)
+    }
+
+    pub(super) fn preview() -> Self {
+        Self::for_title(CHANGES)
+    }
+
+    fn for_title(title: &str) -> Self {
+        let window = super::opened(title);
         let layout = window.child().unwrap();
-        let body = layout.first_child().and_downcast::<gtk::ScrolledWindow>();
+        let body = super::widgets::<gtk::ScrolledWindow>(&layout).remove(0);
         let controls = layout.last_child().unwrap();
         Self {
-            list: body.unwrap().child().and_downcast().unwrap(),
-            note: controls.first_child().and_downcast().unwrap(),
+            list: body.child().and_downcast().unwrap(),
+            note: controls
+                .first_child()
+                .and_then(|note| {
+                    if note.is::<gtk::Box>() {
+                        note.last_child()
+                    } else {
+                        Some(note)
+                    }
+                })
+                .and_downcast()
+                .unwrap(),
             show: controls.last_child().and_downcast().unwrap(),
             window,
         }
@@ -310,11 +563,11 @@ impl Opened {
         items
             .map(|item| {
                 let item = item.downcast::<glib::BoxedAnyObject>().unwrap();
-                let issue = item.borrow::<Issue>();
+                let row = item.borrow::<Row>();
                 [
-                    issue.title(),
-                    issue.place().unwrap_or_default(),
-                    issue.reason().into_owned(),
+                    row.title.clone(),
+                    issues::place(&row.path).unwrap_or_default(),
+                    row.text.clone(),
                 ]
             })
             .collect()
@@ -323,5 +576,80 @@ impl Opened {
     /// Select only the issue at `position`, as a click does.
     pub(super) fn select(&self, position: u32) {
         self.list.model().unwrap().select_item(position, true);
+    }
+}
+
+#[test]
+fn legacy_metadata_names_the_change() {
+    assert_eq!(
+        change(&SaveChange::Convert(TagKind::ApeV1, TagKind::Ape)),
+        "Convert APEv1 to APEv2"
+    );
+    assert_eq!(change(&SaveChange::Mp4Genre), "Genre (MP4 · gnre → ©gen)");
+}
+
+#[test]
+fn preview_shows_words_gains_and_split_names() {
+    use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
+    use slop_media_organizer::{
+        folder::Records,
+        tags::{self, Custom, Field, Location, NativeKey, Use},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.flac");
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
+    std::fs::copy(source, &path).unwrap();
+    let mut comments = VorbisComments::default();
+    for (key, value) in [
+        ("ARTIST", "Nora Vale feat. Tom Reed"),
+        ("H2_MULTIPLE_ARTISTS", "|Nora Vale|feat.|Tom Reed|"),
+        ("RELEASE_TYPE", "13"),
+        ("R128_TRACK_GAIN", "-1664"),
+    ] {
+        comments.insert(key.into(), value.into());
+    }
+    comments
+        .save_to_path(&path, WriteOptions::default())
+        .unwrap();
+    for usage in [Use::Read, Use::Take] {
+        let mut custom = Custom::default();
+        for (field, key, own) in [
+            (Field::ArtistSplit, "H2_MULTIPLE_ARTISTS", "MO_ARTIST"),
+            (Field::Medium, "RELEASE_TYPE", "MEDIA"),
+            (
+                Field::ReplayGainTrackGain,
+                "R128_TRACK_GAIN",
+                "REPLAYGAIN_TRACK_GAIN",
+            ),
+        ] {
+            custom.choose(
+                field,
+                Some(vec![
+                    NativeKey::new(Location::Vorbis, own).with(Use::Write),
+                    NativeKey::new(Location::Vorbis, key).with(usage),
+                ]),
+            );
+        }
+        let mut records = Records::new(dir.path().into(), vec!["song.flac".into()], custom.clone());
+        records.set(RecordId(0), tags::read(&path, &custom));
+        records.review(std::iter::empty());
+        let row = Row::preview(0, &path, &records.previews()[0].2, true).unwrap();
+        let mut expected = vec![
+            "Artist names (Vorbis comment · ARTISTS): (empty) → “Nora Vale”, “Tom Reed”",
+            "Medium (Vorbis comment · MEDIA): (empty) → “Digital Media”",
+            "Artist split (Vorbis comment · MO_ARTIST): (empty) → “Nora Vale” feat. “Tom Reed”",
+            "ReplayGain track gain (Vorbis comment · REPLAYGAIN_TRACK_GAIN): (empty) → “-1.50 dB”",
+        ];
+        if usage == Use::Take {
+            expected.extend([
+                "Artist split (Vorbis comment · H2_MULTIPLE_ARTISTS): “Nora Vale” feat. “Tom Reed” → (empty)",
+                "Medium (Vorbis comment · RELEASE_TYPE): “Digital Media” → (empty)",
+                "ReplayGain track gain (Vorbis comment · R128_TRACK_GAIN): “-1.50 dB” → (empty)",
+            ]);
+        }
+        let mut listed: Vec<_> = row.text.lines().collect();
+        expected.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(listed, expected);
     }
 }
