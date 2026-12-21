@@ -12,8 +12,9 @@ use slop_media_organizer::library::Library;
 use super::{
     Settings,
     dialog::{Draft, Page, heading, note},
+    lists,
 };
-use crate::ui::{library::Group, reorder::Reorder};
+use crate::ui::{check_list, library::Group, reorder::Reorder};
 
 /// The height of the list, which leaves room for what comes below it.
 const LIST_HEIGHT: i32 = 260;
@@ -25,16 +26,8 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     content.append(&note(
         "The groups with a check mark are in the navigation pane, in this order.",
     ));
-    let list = gtk::ListBox::builder()
-        // A click selects a row. Its check button, Enter and Space show or hide the group.
-        .activate_on_single_click(false)
-        .build();
+    let list = check_list::new();
     list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
-    list.connect_row_activated(|_, row| {
-        if let Some(check) = check_of(row).filter(WidgetExt::is_sensitive) {
-            check.set_active(!check.is_active());
-        }
-    });
     let reorder = Reorder::new(
         &list,
         glib::clone!(
@@ -48,14 +41,7 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
         ),
     );
     list.add_controller(reorder.keys());
-    content.append(
-        &gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .height_request(LIST_HEIGHT)
-            .has_frame(true)
-            .child(&list)
-            .build(),
-    );
+    content.append(&lists::frame(&list, LIST_HEIGHT));
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     reorder.add_buttons(
         &buttons,
@@ -158,21 +144,9 @@ fn row(
     name: &str,
     shown: bool,
 ) -> gtk::ListBoxRow {
-    let check = gtk::CheckButton::builder()
-        .active(shown)
-        // The row has the focus and passes activation on.
-        .focusable(false)
-        .build();
-    let label = gtk::Label::builder()
-        .label(name)
-        .hexpand(true)
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .build();
-    check.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
-    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.append(&check);
-    content.append(&label);
+    let label = gtk::Label::new(Some(name));
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    let (content, check) = check_list::content(&label, shown);
     if group == Group::Unavailable {
         content.append(&note("while there are any"));
     }
@@ -205,15 +179,11 @@ fn keep_needed(list: &gtk::ListBox, draft: &Draft) {
         for (index, row) in (0..).map_while(|index| Some((index, list.row_at_index(index)?))) {
             let index = usize::try_from(index).expect("rows count from 0");
             let needed = settings.navigation.is_needed(position(settings, index));
-            if let Some(check) = check_of(&row) {
+            if let Some(check) = check_list::check_of(&row) {
                 check.set_sensitive(!needed);
             }
             let reason = "All files or a library is always shown, so that the files can be found";
             row.set_tooltip_text(needed.then_some(reason));
         }
     });
-}
-
-fn check_of(row: &gtk::ListBoxRow) -> Option<gtk::CheckButton> {
-    row.child()?.first_child().and_downcast()
 }

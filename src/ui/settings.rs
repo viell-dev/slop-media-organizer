@@ -4,6 +4,7 @@ mod advanced;
 mod artists;
 mod audio;
 mod dialog;
+mod lists;
 mod mapping;
 mod metadata;
 mod names;
