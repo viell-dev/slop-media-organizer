@@ -55,6 +55,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
     input::drag_column(&library.player.playlist.canvas, 2, -DEFAULT_WIDTH - 20);
     window.close();
     wait_for(|| !window.is_visible());
+    // The first refresh of a version 5 index reads every file again. The playlist
+    // must reopen with the same songs, position and columns through that refresh.
+    rusqlite::Connection::open(&paths.database)
+        .unwrap()
+        .pragma_update(None, "user_version", 5)
+        .unwrap();
     start_again(app, &paths, &music);
     start_again_shuffled(app, &paths);
     start_with_a_damaged_playlist(app, &paths);

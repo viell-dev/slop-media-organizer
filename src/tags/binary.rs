@@ -2,7 +2,7 @@
 
 use lofty::{
     config::WriteOptions,
-    id3::v2::{Frame, Id3v2Version},
+    id3::v2::{ChannelType, Frame, Id3v2Version},
     picture::Picture,
 };
 
@@ -146,11 +146,11 @@ pub(super) fn frame(frame: &Frame<'_>, version: Id3v2Version) -> (String, String
             let texts: Vec<_> = channels
                 .iter()
                 .map(|c| {
-                    let gain = f64::from(c.volume_adjustment) / 512.0;
-                    if c.channel_type as u8 == 1 {
-                        format!("{gain:.2} dB")
+                    let gain = super::text::decibels(f64::from(c.volume_adjustment) / 512.0);
+                    if c.channel_type == ChannelType::MasterVolume {
+                        gain
                     } else {
-                        format!("{:?} {gain:.2} dB", c.channel_type)
+                        format!("{:?} {gain}", c.channel_type)
                     }
                 })
                 .collect();

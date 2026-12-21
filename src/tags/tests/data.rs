@@ -1084,6 +1084,7 @@ fn owners_and_counters_are_read_without_rewriting_frames() -> Result<()> {
         frame(*b"POPM", 0, b"name@example.org\0\xc8\0\0\0\x05"),
         frame(*b"POPM", 0, b"x\0\x11"),
         frame(*b"POPM", 0, b"y\0\x11\0\0\0\0"),
+        frame(*b"RVA2", 0, b"album\0\x01\xff\xff\0"),
         frame(*b"RVA2", 0, b"track\0\x01\xfd\0\0"),
     ];
     seed_frames(&path, 4, &frames)?;
@@ -1103,6 +1104,7 @@ fn owners_and_counters_are_read_without_rewriting_frames() -> Result<()> {
         ("POPM:name@example.org", "200, 5 plays"),
         ("POPM:x", "17"),
         ("POPM:y", "17, 0 plays"),
+        ("RVA2:album", "0.00 dB"),
         ("RVA2:track", "-1.50 dB"),
     ] {
         assert_eq!(id3.get(key), [value], "{key}");
