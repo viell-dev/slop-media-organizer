@@ -13,15 +13,27 @@ fn synthetic(records: u32) -> Grid {
 }
 
 /// A small source with one field per column of literal text.
-struct Table(Vec<Vec<&'static str>>);
+struct Table {
+    rows: Vec<Vec<&'static str>>,
+    editable: fn(CellId) -> bool,
+}
+
+impl Table {
+    fn new(rows: &[&[&'static str]]) -> Self {
+        Self {
+            rows: rows.iter().map(|row| row.to_vec()).collect(),
+            editable: |_| true,
+        }
+    }
+}
 
 impl Source for Table {
     fn records(&self) -> u32 {
-        u32::try_from(self.0.len()).unwrap()
+        u32::try_from(self.rows.len()).unwrap()
     }
 
     fn fields(&self) -> usize {
-        self.0.first().map_or(0, Vec::len)
+        self.rows.first().map_or(0, Vec::len)
     }
 
     fn title(&self, field: FieldId) -> Cow<'_, str> {
@@ -29,14 +41,24 @@ impl Source for Table {
     }
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
-        self.0[record.0 as usize][field.0].into()
+        self.rows[record.0 as usize][field.0].into()
+    }
+
+    fn editable(&self, cell: CellId) -> bool {
+        (self.editable)(cell)
     }
 }
 
 fn table(rows: &[&[&'static str]]) -> Grid {
-    Grid::new(Box::new(Table(
-        rows.iter().map(|row| row.to_vec()).collect(),
-    )))
+    Grid::new(Box::new(Table::new(rows)))
+}
+
+/// The first column holds read-only data.
+fn locked(rows: &[&[&'static str]]) -> Grid {
+    Grid::new(Box::new(Table {
+        editable: |cell| cell.field != FieldId(0),
+        ..Table::new(rows)
+    }))
 }
 
 fn column(grid: &Grid, column: usize) -> Vec<String> {
@@ -375,35 +397,9 @@ fn only_changes_to_the_sorted_field_make_the_sort_stale() {
     );
 }
 
-/// A table whose first field is read-only.
-struct Locked(Table);
-
-impl Source for Locked {
-    fn records(&self) -> u32 {
-        self.0.records()
-    }
-
-    fn fields(&self) -> usize {
-        self.0.fields()
-    }
-
-    fn title(&self, field: FieldId) -> Cow<'_, str> {
-        self.0.title(field)
-    }
-
-    fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
-        self.0.text(record, field)
-    }
-
-    fn editable(&self, cell: CellId) -> bool {
-        cell.field != FieldId(0)
-    }
-}
-
 #[test]
 fn read_only_cells_ignore_edits_and_fill_down() {
-    let table = Table(vec![vec!["a", "x"], vec!["b", "y"], vec!["c", "z"]]);
-    let mut grid = Grid::new(Box::new(Locked(table)));
+    let mut grid = locked(&[&["a", "x"], &["b", "y"], &["c", "z"]]);
     assert!(!grid.editable(grid.cell(at(0, 0))));
     assert!(!grid.edit(grid.cell(at(1, 0)), "changed"));
     assert!(grid.edit(grid.cell(at(1, 1)), "changed"));
@@ -416,12 +412,7 @@ fn read_only_cells_ignore_edits_and_fill_down() {
 
 #[test]
 fn cut_clears_only_the_editable_cells_it_copies() {
-    let table = Table(vec![
-        vec!["a", "x", "1"],
-        vec!["b", "y", "2"],
-        vec!["c", "z", "3"],
-    ]);
-    let mut grid = Grid::new(Box::new(Locked(table)));
+    let mut grid = locked(&[&["a", "x", "1"], &["b", "y", "2"], &["c", "z", "3"]]);
     grid.select(at(2, 2), Select::Replace);
     grid.select(at(0, 0), Select::Add);
     grid.select(at(1, 1), Select::Extend);
@@ -453,7 +444,7 @@ fn a_replacement_grid_can_take_over_the_sort() {
 fn resorting_moves_changed_rows_into_place() {
     let mut grid = table(&[&["b"], &["c"], &["d"]]);
     grid.sort_by_column(0, false);
-    grid.update_source(|table: &mut Table| table.0[0][0] = "z");
+    grid.update_source(|table: &mut Table| table.rows[0][0] = "z");
     assert_eq!(column(&grid, 0), ["z", "c", "d"], "rows stay until asked");
     grid.resort();
     assert_eq!(column(&grid, 0), ["c", "d", "z"]);
@@ -463,26 +454,10 @@ fn resorting_moves_changed_rows_into_place() {
 fn fill_down_ignores_a_read_only_top_cell_above_editable_cells() {
     // Only the top cell of the first column is read-only, like a file that failed to load above
     // files that did.
-    struct TopLocked(Table);
-    impl Source for TopLocked {
-        fn records(&self) -> u32 {
-            self.0.records()
-        }
-        fn fields(&self) -> usize {
-            self.0.fields()
-        }
-        fn title(&self, field: FieldId) -> Cow<'_, str> {
-            self.0.title(field)
-        }
-        fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
-            self.0.text(record, field)
-        }
-        fn editable(&self, cell: CellId) -> bool {
-            cell.record != RecordId(0) || cell.field != FieldId(0)
-        }
-    }
-    let table = Table(vec![vec!["", ""], vec!["b", "y"], vec!["c", "z"]]);
-    let mut grid = Grid::new(Box::new(TopLocked(table)));
+    let mut grid = Grid::new(Box::new(Table {
+        editable: |cell| cell.record != RecordId(0) || cell.field != FieldId(0),
+        ..Table::new(&[&["", ""], &["b", "y"], &["c", "z"]])
+    }));
     grid.select(at(0, 0), Select::Replace);
     grid.select(at(2, 1), Select::Extend);
     assert_eq!(
@@ -503,7 +478,7 @@ fn updating_the_source_in_place_marks_the_sort_stale() {
 
     grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["a", "b"]);
-    grid.update_source(|table: &mut Table| table.0[1][0] = "c");
+    grid.update_source(|table: &mut Table| table.rows[1][0] = "c");
     assert_eq!(column(&grid, 0), ["c", "b"], "rows stay in place");
     assert!(grid.sort(0).unwrap().stale);
     grid.sort_by_column(0, false);
@@ -514,13 +489,12 @@ fn updating_the_source_in_place_marks_the_sort_stale() {
 #[should_panic(expected = "a source update keeps its shape")]
 fn updating_the_source_must_keep_its_shape() {
     let mut grid = table(&[&["a"]]);
-    grid.update_source(|table: &mut Table| table.0.push(vec!["b"]));
+    grid.update_source(|table: &mut Table| table.rows.push(vec!["b"]));
 }
 
 #[test]
 fn bulk_commands_follow_display_order_and_undo_by_cell_identity() {
-    let source = Table(vec![vec!["c", "one"], vec!["a", "two"], vec!["b", "three"]]);
-    let mut grid = Grid::new(Box::new(Locked(source)));
+    let mut grid = locked(&[&["c", "one"], &["a", "two"], &["b", "three"]]);
     grid.sort_by_column(0, false);
     grid.select(at(0, 0), Select::Replace);
     grid.select(at(2, 1), Select::Extend);
@@ -591,7 +565,7 @@ fn clipboard_round_trip_preserves_delimiters_and_clips_at_grid_edges() {
     let mut source = table(&[&["a\tb", "quote \""], &["line\nnext", ""]]);
     source.select(at(1, 1), Select::Extend);
     let text = source.copy().unwrap();
-    let mut target = Grid::new(Box::new(Locked(Table(vec![vec!["locked", "old"]]))));
+    let mut target = locked(&[&["locked", "old"]]);
     assert_eq!(target.paste(&text).unwrap(), 1);
     assert_eq!(target.text(at(0, 0)), "locked");
     assert_eq!(target.text(at(0, 1)), "quote \"");
@@ -735,7 +709,7 @@ fn saved_edits_leave_the_undo_history() {
     grid.select(at(0, 0), Select::Replace);
     assert_eq!(grid.paste("saved\nkept").unwrap(), 2);
     assert!(grid.edit(grid.cell(at(0, 1)), "alone"));
-    grid.update_source(|table: &mut Table| table.0[0] = vec!["Saved", "alone"]);
+    grid.update_source(|table: &mut Table| table.rows[0] = vec!["Saved", "alone"]);
     grid.mark_saved(RecordId(0));
     assert_eq!(grid.pending_edits(), 1);
 
@@ -818,9 +792,7 @@ fn hiding_sorted_column_keeps_the_sort_and_last_visible_column() {
 }
 
 fn row_table(rows: &[&[&'static str]]) -> Grid {
-    Grid::with_row_selection(Box::new(Table(
-        rows.iter().map(|row| row.to_vec()).collect(),
-    )))
+    Grid::with_row_selection(Box::new(Table::new(rows)))
 }
 
 fn selected(grid: &Grid) -> Vec<u32> {

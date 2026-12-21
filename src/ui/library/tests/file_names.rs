@@ -16,7 +16,7 @@ use super::{
     Library, activate, build, editor_dialog, enabled, field, opened, paths, settings::Dialog,
     settled, wait_for,
 };
-use crate::ui::{canvas::Canvas, editor::tests::button, press_key, widgets};
+use crate::ui::{canvas::Canvas, press_key, testing::button, widgets};
 
 const COMMAND: &str = "Tags from File Name";
 

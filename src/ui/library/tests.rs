@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use gtk::gdk;
 use slop_media_organizer::{
-    folder::{COLUMNS, Column},
+    folder::Column,
     grid::{CellId, FieldId, Position, RecordId},
     library::{Content, Store},
     tags::{self, Custom, Field, Fields},
@@ -12,8 +12,9 @@ use super::{refresh::tests::Opened, *};
 use crate::ui::{
     View,
     canvas::{DEFAULT_WIDTH, assert_label, input},
-    editor::tests::{button, respond},
-    opened, wait_for,
+    opened,
+    testing::{button, field, respond},
+    wait_for,
 };
 
 mod advanced;
@@ -992,10 +993,6 @@ fn enabled(library: &Library, name: &str) -> bool {
     library.action(name).unwrap().is_enabled()
 }
 
-fn field(column: Column) -> FieldId {
-    FieldId(COLUMNS.iter().position(|&known| known == column).unwrap())
-}
-
 /// The display column showing `column`.
 fn column(library: &Library, column: Column) -> usize {
     library.canvas.read_grid(|grid| {
@@ -1005,20 +1002,20 @@ fn column(library: &Library, column: Column) -> usize {
     })
 }
 
-/// The file names in display order.
+/// File names in display order, even if the file name column is hidden or moved.
 fn names(library: &Library) -> Vec<String> {
     library.canvas.read_grid(|grid| {
-        (0..grid.rows())
-            .map(|row| {
-                let record = grid.cell(Position { row, column: 0 }).record;
-                grid.value(CellId {
-                    record,
-                    field: FieldId(0),
-                })
-                .into_owned()
-            })
-            .collect()
+        let records = (0..grid.rows()).map(|row| grid.record_at(row).unwrap());
+        file_names(grid, records)
     })
+}
+
+fn file_names(grid: &Grid, records: impl IntoIterator<Item = RecordId>) -> Vec<String> {
+    let field = field(Column::FileName);
+    records
+        .into_iter()
+        .map(|record| grid.value(CellId { record, field }).into_owned())
+        .collect()
 }
 
 fn row(library: &Library, name: &str) -> u32 {
@@ -1031,18 +1028,9 @@ fn row(library: &Library, name: &str) -> u32 {
 
 /// The selected file names in display order.
 fn selected(library: &Library) -> Vec<String> {
-    library.canvas.read_grid(|grid| {
-        grid.selected_records()
-            .into_iter()
-            .map(|record| {
-                grid.value(CellId {
-                    record,
-                    field: FieldId(0),
-                })
-                .into_owned()
-            })
-            .collect()
-    })
+    library
+        .canvas
+        .read_grid(|grid| file_names(grid, grid.selected_records()))
 }
 
 fn text(library: &Library, name: &str, column: Column) -> String {

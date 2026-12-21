@@ -4,6 +4,11 @@ use std::time::{Duration, Instant};
 
 use gtk::{gdk, glib, prelude::*};
 
+use slop_media_organizer::{
+    folder::{Column, Columns},
+    grid::FieldId,
+};
+
 /// Run the main loop until `condition` holds, failing after five seconds.
 #[track_caller]
 pub(super) fn wait_for(condition: impl Fn() -> bool) {
@@ -57,4 +62,31 @@ pub(super) fn press_key(
     let controllers = widget.observe_controllers().snapshot().into_iter();
     let mut keys = controllers.filter_map(|item| item.downcast::<gtk::EventControllerKey>().ok());
     keys.any(|keys| keys.emit_by_name("key-pressed", &[&key, &0u32, &modifiers]))
+}
+
+pub(super) fn field(column: Column) -> FieldId {
+    Columns::default().field(column).unwrap()
+}
+
+/// Press the button labelled `label` in the open alert dialog.
+pub(super) fn respond(label: &str) {
+    let find = || {
+        gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|window| window.downcast::<gtk::Window>().ok())
+            .filter(gtk::prelude::WidgetExt::is_visible)
+            .filter(|window| window.is_modal() && window.transient_for().is_some())
+            .find_map(|window| button(window.upcast_ref(), label))
+    };
+    wait_for(|| find().is_some());
+    let button = find().unwrap();
+    let dialog = button.root().and_downcast::<gtk::Window>().unwrap();
+    button.emit_clicked();
+    wait_for(|| !dialog.is_visible());
+}
+
+pub(super) fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+    widgets::<gtk::Button>(widget)
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some(label))
 }

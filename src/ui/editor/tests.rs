@@ -2,13 +2,16 @@ use std::{fs, path::Path};
 
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
 use slop_media_organizer::{
-    folder::{COLUMNS, Column},
-    grid::{CellId, FieldId, Position, RecordId, Select},
+    folder::Column,
+    grid::{CellId, Position, RecordId, Select},
     tags::Field,
 };
 
 use super::*;
-use crate::ui::wait_for;
+use crate::ui::{
+    testing::{button, field, respond},
+    wait_for,
+};
 
 /// Exercise successful saves, partial failures, and consent to discard unsaved edits.
 pub(in crate::ui) fn open_files() {
@@ -601,43 +604,6 @@ fn unsaved_edits_need_consent(window: &gtk::Window, view: &crate::ui::View) {
     );
     view.canvas.activate_action("grid.undo", None).unwrap();
     assert_eq!(view.canvas.pending_edits(), 0);
-}
-
-fn field(column: Column) -> FieldId {
-    FieldId(COLUMNS.iter().position(|&known| known == column).unwrap())
-}
-
-/// Press the button labelled `label` in the open alert dialog.
-pub(in crate::ui) fn respond(label: &str) {
-    let find = || {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk::Window>().ok())
-            .filter(gtk::prelude::WidgetExt::is_visible)
-            .filter(|window| window.is_modal() && window.transient_for().is_some())
-            .find_map(|window| button(window.upcast_ref(), label))
-    };
-    wait_for(|| find().is_some());
-    let button = find().unwrap();
-    let dialog = button.root().and_downcast::<gtk::Window>().unwrap();
-    button.emit_clicked();
-    wait_for(|| !dialog.is_visible());
-}
-
-pub(in crate::ui) fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
-    if let Some(button) = widget.downcast_ref::<gtk::Button>()
-        && button.label().as_deref() == Some(label)
-    {
-        return Some(button.clone());
-    }
-    let mut child = widget.first_child();
-    while let Some(widget) = child {
-        if let Some(found) = button(&widget, label) {
-            return Some(found);
-        }
-        child = widget.next_sibling();
-    }
-    None
 }
 
 fn progress(loaded: u32, failed: u32, total: u32) -> Progress {
