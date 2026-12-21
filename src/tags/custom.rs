@@ -892,7 +892,7 @@ impl Custom {
         reset
     }
 
-    /// The other field that has a key, compared without regard to ASCII case as most readers do.
+    /// The other tag that has a key. Owner names are exact, even when only their case differs.
     #[must_use]
     pub fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
         let custom = self.iter().map(|tag| Field::Custom(tag.id));
@@ -1005,7 +1005,10 @@ impl Custom {
         };
         // A key that could be read is wrong for another reason, such as being in Lyrics3.
         let read = self.check_key(field, &key.clone().with(Use::Read));
-        if super::binary::readable(key.location, &key.name) && read.is_ok() {
+        if read
+            .as_ref()
+            .is_ok_and(|key| super::binary::readable(key.location, &key.name))
+        {
             return read;
         }
         if key.usage == Use::Ignore || read.is_ok() {

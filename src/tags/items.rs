@@ -64,6 +64,15 @@ impl Items {
             .collect()
     }
 
+    /// Whether a field in this sample holds only data that has no readable value.
+    #[must_use]
+    pub fn only_data(&self, location: Location, key: &str) -> bool {
+        !self.descriptions(location, key).is_empty()
+            && !self.entries().any(|(stored, _, kind)| {
+                kind == Content::Value && super::keys::same_key(location, stored, key)
+            })
+    }
+
     pub(super) fn descriptions(&self, location: Location, key: &str) -> Vec<&str> {
         self.descriptions
             .iter()

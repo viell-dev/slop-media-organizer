@@ -163,6 +163,9 @@ impl<'a> PopularimeterFrame<'a> {
 			write_options.lossy_text_encoding,
 		)?);
 		content.push(self.rating);
+		if !self.has_counter {
+			return Ok(content);
+		}
 
 		// When the counter reaches all one's, one byte is inserted in front of the counter
 		// thus making the counter eight bits bigger in the same away as the play counter ("PCNT")

@@ -9,6 +9,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Choose **Release type**, **Release status** and **Medium** from a list in the tag editor with
   Alt+Down or the button in the cell. Each choice can change several selected cells at once.
+- **Edit Tag…** lists ID3v2 frames by owner. For example, you can now remove one program's
+  private frames and keep the rest, or read a peak value into a custom tag. **MusicBrainz
+  recording ID** reads the identifier that Picard stores in MP3 files. **Relative volume** and
+  **iTunes album ID** can have columns.
+- **Edit Tag…**, **Issues** and the list of other changes show numbers, text, picture details
+  or the size of the data. The first refresh after the update reads every file again. Existing
+  choices for whole frames still apply to their owners.
+
 - The information button in the tag editor lists values that only the library has, including those
   in hidden columns. Turn on **Show other changes** to see what else a save changes in each file,
   including metadata conversions, shortened values and removed fields.

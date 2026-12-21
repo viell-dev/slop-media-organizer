@@ -20,6 +20,8 @@ formatting options accepted by stable rustfmt.
 
 Local changes to Lofty include the following.
 
+- The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
+  count from a count of zero.
 - The ID3v2.3 encoder keeps frames introduced in ID3v2.4, including common sort fields. The ID3
   encoder clears flags for transformations it does not apply to plain data. The editor separately
   preserves unedited frames directly in MP3, WAV and AIFF because parsed tags can omit duplicate

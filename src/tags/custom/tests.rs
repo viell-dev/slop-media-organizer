@@ -801,3 +801,25 @@ fn mapping_hides_groups_by_default() {
             .any(|tag| tag == Field::ReplayGainTrackGain)
     );
 }
+
+#[test]
+fn the_frame_id_is_normalized_but_the_owner_is_exact() {
+    let mut custom = Custom::default();
+    let field = Field::PrivateFrames;
+    let key = |name| NativeKey::new(Location::Id3, name);
+    let at = custom.add_key(field, &key("priv:Tagger")).unwrap();
+    assert_eq!(at, 0);
+    assert_eq!(
+        custom.keys(field).next(),
+        Some(&key("PRIV:Tagger").with(Use::Read))
+    );
+    assert_eq!(
+        custom.other_owner(Field::Title, Location::Id3, "PRIV:Tagger"),
+        Some(field)
+    );
+    assert_eq!(
+        custom.other_owner(Field::Title, Location::Id3, "PRIV:tagger"),
+        None
+    );
+    assert!(custom.keys(field).last().unwrap().catch_all());
+}
