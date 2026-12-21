@@ -40,7 +40,7 @@ pub(crate) use items::Packer;
 pub use items::{Items, Tags};
 pub(crate) use kept::remark_on_edit;
 pub use kept::{Kept, KeptChanges, KeptValue};
-pub(crate) use keys::barred;
+pub(crate) use keys::{barred, release_key};
 use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};

@@ -124,7 +124,7 @@ other programs read and write the same values. Some need a remark:
   are. A custom tag can have any other role, such as `TIPL:executive producer`.
 - **Performer** takes the text as it is, such as `Nora Vale (guitar)`. The list of musicians by
   instrument that ID3v2.4 has in `TMCL` is not shown.
-- **Compilation** is `1` for the tracks of a compilation, or else `0`.
+- **Compilation** is `1` to group tracks by different artists together, or else `0`.
 - **Artist website** has no accented characters in ID3.
 - **Encoder** is the software, and **Encoded by** the person. Picard writes the person to the
   `©too` atom of M4A files, where most programs have the software.
@@ -139,62 +139,88 @@ These fields are set to **Read and update**: the tag shows them where the field 
 value, and a save stores the value of the tag there too if the file has the field. So none of them
 contradicts the tag, and clearing the tag clears them all.
 
-| Tag                | ID3                                                            | Vorbis comment                           | APE                                         | MP4                              | RIFF INFO |
-| ------------------ | -------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------- | -------------------------------- | --------- |
-| Album artist       | `TXXX:ALBUM ARTIST`, `TXXX:ALBUMARTIST`, `TXXX:AlbumArtist`    | `ALBUM ARTIST`, `ALBUM_ARTIST`           | `ALBUMARTIST`, `ALBUM_ARTIST`               |                                  | `IAAR`    |
-| Track              |                                                                |                                          |                                             |                                  | `IPRT`    |
-| Total tracks       |                                                                | `TOTALTRACKS`                            |                                             |                                  |           |
-| Total discs        |                                                                | `TOTALDISCS`                             |                                             |                                  |           |
-| Date               |                                                                | `YEAR`                                   |                                             |                                  |           |
-| Title sort         |                                                                | `TITLESORTORDER`                         |                                             |                                  |           |
-| Artist sort        |                                                                | `ARTISTSORTORDER`                        |                                             |                                  |           |
-| Album sort         |                                                                | `ALBUMSORTORDER`                         |                                             |                                  |           |
-| Album artist sort  | `TXXX:ALBUMARTISTSORT`, `TXXX:#Helium Album Artist Sort Order` | `ALBUMARTISTSORTORDER`                   |                                             |                                  |           |
-| Composer sort      | `TXXX:COMPOSERSORT`                                            | `COMPOSERSORTORDER`                      |                                             |                                  |           |
-| Original artist    |                                                                | `ORIGINAL ARTIST`                        | `OriginalArtist`                            | `ORIGINALARTIST`, `©ope` atom    |           |
-| Original lyricist  |                                                                | `ORIGINALLYRICIST`                       | `OriginalLyricist`                          | `ORIGINALLYRICIST`               |           |
-| Original album     |                                                                | `ORIGINAL ALBUM`                         | `Original Album`                            | `ORIGINALALBUM`                  |           |
-| Original date      |                                                                | `ORIGINALYEAR`                           | `OriginalYear`                              | `ORIGINAL YEAR`, `ORIGINALYEAR`  |           |
-| Release date       | `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`                         | `RELEASEYEAR`                            | `ReleaseYear`                               |                                  |           |
-| Recording date     |                                                                |                                          | `Record Date`                               |                                  |           |
-| Conductor          |                                                                |                                          |                                             | `©con` atom                      |           |
-| Performer          | `TXXX:Performer`                                               |                                          |                                             | `©prf` atom                      |           |
-| Writer             | `TXXX:WRITER`                                                  |                                          |                                             |                                  |           |
-| Arranger           | `TXXX:ARRANGER`                                                |                                          |                                             | `©arg` atom                      |           |
-| Remixer            |                                                                | `MIXARTIST`                              | `Remixer`                                   |                                  |           |
-| DJ mixer           | `TXXX:DJMIXER`                                                 |                                          | `DJ Mixer`                                  |                                  |           |
-| Mixer              | `TXXX:MIXER`                                                   |                                          |                                             |                                  |           |
-| Engineer           | `TXXX:ENGINEER`                                                |                                          |                                             | `©sne` atom                      |           |
-| Producer           | `TXXX:PRODUCER`                                                |                                          |                                             | `©prd` atom                      |           |
-| Label              |                                                                | `PUBLISHER`, `ORGANIZATION`              | `Publisher`                                 |                                  |           |
-| Label code         |                                                                | `LABEL_CODE`                             | `LABELCODE`                                 |                                  |           |
-| Catalog number     |                                                                | `LABELNO`, `CATALOG NUMBER`              | `Catalog`                                   |                                  |           |
-| Barcode            |                                                                | `UPC`                                    | `EAN/UPC`                                   |                                  |           |
-| Release type       | `TXXX:RELEASETYPE`, `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`    | `MUSICBRAINZ_ALBUMTYPE`, `RELEASE_TYPE`  | `ReleaseType`, `RELEASE_TYPE`               | `RELEASE_TYPE`                   |           |
-| Release status     | `TXXX:RELEASESTATUS`                                           | `MUSICBRAINZ_ALBUMSTATUS`                | `ReleaseStatus`                             |                                  |           |
-| Release country    | `TXXX:RELEASECOUNTRY`                                          |                                          |                                             |                                  |           |
-| Key                |                                                                | `INITIALKEY`                             | `InitialKey`                                | `KEY`                            |           |
-| Mood               | `TXXX:MOOD`, `TXXX:mood`                                       |                                          |                                             |                                  |           |
-| Grouping           | `GRP1`                                                         |                                          |                                             |                                  |           |
-| Work               | `TXXX:Work`                                                    |                                          |                                             | `WORK`                           |           |
-| Disc subtitle      |                                                                | `SETSUBTITLE`                            |                                             |                                  |           |
-| Recording location |                                                                | `RECORDINGLOCATION`                      | `RecordingLocation`                         |                                  |           |
-| Artist website     |                                                                |                                          |                                             | `WEBSITE`                        |           |
-| Encoded by         |                                                                | `ENCODED-BY`, `ENCODED_BY`, `ENCODED BY` |                                             |                                  |           |
-| Encoder            |                                                                | `ENCODER`                                |                                             |                                  |           |
-| Original file name |                                                                | `ORIGINAL FILENAME`                      | `Original Filename`                         |                                  |           |
-| Artist names       | `TXXX:Artists`                                                 |                                          |                                             |                                  |           |
-| Artist split       | `TXXX:#Helium Multiple Artists`, `TXXX:H2_MULTIPLE_ARTISTS`    | `H2_MULTIPLE_ARTISTS`                    | `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists` | `muar` atom                      | `MART`    |
-| Album artist names | `TXXX:ALBUM_ARTISTS`, `TXXX:ALBUM ARTISTS`                     | `ALBUM_ARTISTS`, `ALBUM ARTISTS`         | `ALBUM_ARTISTS`, `ALBUM ARTISTS`            | `ALBUM_ARTISTS`, `ALBUM ARTISTS` |           |
+| Tag                | ID3                                                            | Vorbis comment                            | APE                                         | MP4                              | RIFF INFO |
+| ------------------ | -------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------- | -------------------------------- | --------- |
+| Album artist       | `TXXX:ALBUM ARTIST`, `TXXX:ALBUMARTIST`, `TXXX:AlbumArtist`    | `ALBUM ARTIST`, `ALBUM_ARTIST`            | `ALBUMARTIST`, `ALBUM_ARTIST`               |                                  | `IAAR`    |
+| Track              |                                                                |                                           |                                             |                                  | `IPRT`    |
+| Total tracks       |                                                                | `TOTALTRACKS`                             |                                             |                                  |           |
+| Total discs        |                                                                | `TOTALDISCS`                              |                                             |                                  |           |
+| Date               |                                                                | `YEAR`                                    |                                             |                                  |           |
+| Title sort         |                                                                | `TITLESORTORDER`                          |                                             |                                  |           |
+| Artist sort        |                                                                | `ARTISTSORTORDER`                         |                                             |                                  |           |
+| Album sort         |                                                                | `ALBUMSORTORDER`                          |                                             |                                  |           |
+| Album artist sort  | `TXXX:ALBUMARTISTSORT`, `TXXX:#Helium Album Artist Sort Order` | `ALBUMARTISTSORTORDER`                    |                                             |                                  |           |
+| Composer sort      | `TXXX:COMPOSERSORT`                                            | `COMPOSERSORTORDER`                       |                                             |                                  |           |
+| Original artist    |                                                                | `ORIGINAL ARTIST`                         | `OriginalArtist`                            | `ORIGINALARTIST`, `©ope` atom    |           |
+| Original lyricist  |                                                                | `ORIGINALLYRICIST`                        | `OriginalLyricist`                          | `ORIGINALLYRICIST`               |           |
+| Original album     |                                                                | `ORIGINAL ALBUM`                          | `Original Album`                            | `ORIGINALALBUM`                  |           |
+| Original date      |                                                                | `ORIGINALYEAR`                            | `OriginalYear`                              | `ORIGINAL YEAR`, `ORIGINALYEAR`  |           |
+| Release date       | `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`                         | `RELEASEYEAR`                             | `ReleaseYear`                               |                                  |           |
+| Recording date     |                                                                |                                           | `Record Date`                               |                                  |           |
+| Conductor          |                                                                |                                           |                                             | `©con` atom                      |           |
+| Performer          | `TXXX:Performer`                                               |                                           |                                             | `©prf` atom                      |           |
+| Writer             | `TXXX:WRITER`                                                  |                                           |                                             |                                  |           |
+| Arranger           | `TXXX:ARRANGER`                                                |                                           |                                             | `©arg` atom                      |           |
+| Remixer            |                                                                | `MIXARTIST`                               | `Remixer`                                   |                                  |           |
+| DJ mixer           | `TXXX:DJMIXER`                                                 |                                           | `DJ Mixer`                                  |                                  |           |
+| Mixer              | `TXXX:MIXER`                                                   |                                           |                                             |                                  |           |
+| Engineer           | `TXXX:ENGINEER`                                                |                                           |                                             | `©sne` atom                      |           |
+| Producer           | `TXXX:PRODUCER`                                                |                                           |                                             | `©prd` atom                      |           |
+| Label              |                                                                | `PUBLISHER`, `ORGANIZATION`               | `Publisher`                                 |                                  |           |
+| Label code         |                                                                | `LABEL_CODE`                              | `LABELCODE`                                 |                                  |           |
+| Catalog number     |                                                                | `LABELNO`, `CATALOG NUMBER`               | `Catalog`                                   |                                  |           |
+| Barcode            |                                                                | `UPC`                                     | `EAN/UPC`                                   |                                  |           |
+| Medium             | `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`                        | `RELEASE_TYPE`                            | `RELEASE_TYPE`                              | `RELEASE_TYPE`                   |           |
+| Release type       | `TXXX:RELEASETYPE`, `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`    | `MUSICBRAINZ_ALBUMTYPE`, `RELEASE_TYPE`   | `ReleaseType`, `RELEASE_TYPE`               | `RELEASE_TYPE`                   |           |
+| Release status     | `TXXX:RELEASESTATUS`, `TXXX:RELEASE_TYPE`, `TXXX:ReleaseType`  | `MUSICBRAINZ_ALBUMSTATUS`, `RELEASE_TYPE` | `ReleaseStatus`, `RELEASE_TYPE`             | `RELEASE_TYPE`                   |           |
+| Release country    | `TXXX:RELEASECOUNTRY`                                          |                                           |                                             |                                  |           |
+| Key                |                                                                | `INITIALKEY`                              | `InitialKey`                                | `KEY`                            |           |
+| Mood               | `TXXX:MOOD`, `TXXX:mood`                                       |                                           |                                             |                                  |           |
+| Grouping           | `GRP1`                                                         |                                           |                                             |                                  |           |
+| Work               | `TXXX:Work`                                                    |                                           |                                             | `WORK`                           |           |
+| Disc subtitle      |                                                                | `SETSUBTITLE`                             |                                             |                                  |           |
+| Recording location |                                                                | `RECORDINGLOCATION`                       | `RecordingLocation`                         |                                  |           |
+| Artist website     |                                                                |                                           |                                             | `WEBSITE`                        |           |
+| Encoded by         |                                                                | `ENCODED-BY`, `ENCODED_BY`, `ENCODED BY`  |                                             |                                  |           |
+| Encoder            |                                                                | `ENCODER`                                 |                                             |                                  |           |
+| Original file name |                                                                | `ORIGINAL FILENAME`                       | `Original Filename`                         |                                  |           |
+| Artist names       | `TXXX:Artists`                                                 |                                           |                                             |                                  |           |
+| Artist split       | `TXXX:#Helium Multiple Artists`, `TXXX:H2_MULTIPLE_ARTISTS`    | `H2_MULTIPLE_ARTISTS`                     | `H2_MULTIPLE_ARTISTS`, `H2_MultipleArtists` | `muar` atom                      | `MART`    |
+| Album artist names | `TXXX:ALBUM_ARTISTS`, `TXXX:ALBUM ARTISTS`                     | `ALBUM_ARTISTS`, `ALBUM ARTISTS`          | `ALBUM_ARTISTS`, `ALBUM ARTISTS`            | `ALBUM_ARTISTS`, `ALBUM ARTISTS` |           |
 
 Some of them are set to **Read only**, so a save leaves them as they are. `PUBLISHER`,
 `ORGANIZATION` and `Publisher` can name another company than the **Label**, as many files have
 both. The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the
 grouping in iTunes alone.
 
-For **Release type**, `RELEASE_TYPE` in all four kinds of metadata and `TXXX:ReleaseType` in
-ID3 start as **Ignore**. To use one as a fallback, choose **Read only**. The next save can then
-copy its value into the main field. Choose **Remove** to take it out without copying it.
+### Release numbers
+
+**Release type** describes the kind of release, **Release status** how official it is and
+**Medium** the format it came out on. **Compilation** tells players to group tracks by different
+artists together. A best-of album by one artist can have `compilation` as a type and `0` for
+**Compilation**.
+
+`RELEASE_TYPE` (including `TXXX:RELEASE_TYPE`) and `TXXX:ReleaseType` start as **Read only**.
+Each field has the same choice in all three lists. A save writes the words to the normal fields.
+Choose **Read and remove** to take the old field out too. The app does not write numbers back.
+
+Helium Music Manager uses these numbers. Other numbers give no value. Text in the same fields
+is the release type as it stands.
+
+| Number  | Tag            | Value           |
+| ------- | -------------- | --------------- |
+| 1       | Release type   | `single`        |
+| 2       | Release type   | `album`         |
+| 3, 5, 8 | Release type   | `compilation`   |
+| 4       | Release status | `bootleg`       |
+| 6       | Release type   | `soundtrack`    |
+| 7       | Release type   | `live`          |
+| 9       | Release type   | `audiobook`     |
+| 10      | Release type   | `sound effects` |
+| 11      | Release type   | `video`         |
+| 12      | Medium         | `DVD`           |
+| 13      | Medium         | `Digital Media` |
+| 14      | Release type   | `ep`            |
 
 ## Fields for gain, pictures, identifiers, ratings and lyrics
 

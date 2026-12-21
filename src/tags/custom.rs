@@ -9,7 +9,7 @@ use std::{
 
 use super::{
     Field, Format, Id3Version, Location, Use,
-    keys::{binary, built_in, pair, same_key},
+    keys::{RELEASE, binary, built_in, pair, release_key, same_key},
     text,
 };
 use crate::order;
@@ -363,6 +363,8 @@ pub(super) enum Form {
     R128,
     /// A split with bars around the names.
     Bars,
+    /// A release type, status or medium from a shared field.
+    Release(Field),
     /// A number, perhaps with its total after a slash.
     Number,
     /// The total after the slash behind its number.
@@ -423,6 +425,16 @@ impl Definitions {
         } else {
             self.chosen.remove(&field);
         }
+        if RELEASE.contains(&field) {
+            // The one item cannot be removed for one of its tags and left for another.
+            let shared = self.chosen(field).unwrap_or_else(|| built_in(field));
+            let shared = shared.to_vec();
+            for other in RELEASE.into_iter().filter(|other| *other != field) {
+                if let Some(keys) = self.chosen.get_mut(&other) {
+                    share_usage(keys, &shared);
+                }
+            }
+        }
     }
 
     /// Find out the keys of every field. A built-in key goes to a field that was given it.
@@ -434,14 +446,24 @@ impl Definitions {
         let given: Vec<_> = given.collect();
         let keys = |field| {
             let taken = |key: &NativeKey| {
-                let mut others = given.iter().filter(|(other, _)| !together(*other, field));
+                let mut others = given
+                    .iter()
+                    .filter(|(other, _)| !together(*other, field, key.location, &key.name));
                 others.any(|(_, keys)| keys.iter().any(|other| other.same(key)))
             };
             if let Some(keys) = self.chosen(field) {
                 return keys.to_vec();
             }
             let keys = built_in(field).iter();
-            keys.filter(|key| !taken(key)).cloned().collect()
+            let mut keys: Vec<_> = keys.filter(|key| !taken(key)).cloned().collect();
+            if RELEASE.contains(&field) {
+                for other in RELEASE {
+                    if let Some(shared) = self.chosen(other) {
+                        share_usage(&mut keys, shared);
+                    }
+                }
+            }
+            keys
         };
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
@@ -466,6 +488,9 @@ impl Definitions {
                     Form::R128
                 }
                 None if field == Field::ArtistSplit && super::barred(key) => Form::Bars,
+                None if RELEASE.contains(&field) && release_key(key.location, &key.name) => {
+                    Form::Release(field)
+                }
                 None => Form::Text,
             };
             let slots = keys.iter().map(|key| Slot {
@@ -478,9 +503,23 @@ impl Definitions {
     }
 }
 
-/// Whether two fields can share a key: a number and its total.
-fn together(one: Field, other: Field) -> bool {
-    one == other || pair(one).is_some_and(|(number, total)| [number, total].contains(&other))
+fn share_usage(keys: &mut [NativeKey], source: &[NativeKey]) {
+    for key in keys
+        .iter_mut()
+        .filter(|key| release_key(key.location, &key.name))
+    {
+        if let Some(shared) = source.iter().find(|other| other.same(key)) {
+            key.usage = shared.usage;
+        }
+    }
+    keys.sort_by_key(|key| key.usage == Use::Read);
+}
+
+/// Numbers and totals can use different halves. Release tags interpret the same item.
+fn together(one: Field, other: Field, location: Location, name: &str) -> bool {
+    one == other
+        || pair(one).is_some_and(|(number, total)| [number, total].contains(&other))
+        || RELEASE.contains(&one) && RELEASE.contains(&other) && release_key(location, name)
 }
 
 /// The user's definitions: custom tags, in the order they were created, the keys chosen for
@@ -600,6 +639,25 @@ impl Custom {
     #[must_use]
     pub fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
         self.0.chosen(field)
+    }
+
+    /// The values that version 5 saw, so an index upgrade can distinguish a change of
+    /// mapping from a change another program made to the file.
+    pub(crate) fn before_conversions(&self) -> Self {
+        let mut old = self.clone();
+        let definitions = Arc::make_mut(&mut old.0);
+        let chosen = definitions.chosen.contains_key(&Field::ReleaseType);
+        for slots in definitions.slots.values_mut() {
+            slots.retain_mut(|slot| match slot.form {
+                Form::Release(Field::ReleaseType) if chosen => {
+                    slot.form = Form::Text;
+                    true
+                }
+                Form::R128 | Form::Bars | Form::Release(_) => false,
+                _ => true,
+            });
+        }
+        old
     }
 
     /// The keys of a field, chosen or built in, in the order they are tried. One that another field
@@ -725,7 +783,7 @@ impl Custom {
         let custom = self.iter().map(|tag| Field::Custom(tag.id));
         custom
             .chain(Field::ALL)
-            .filter(|other| !together(*other, field))
+            .filter(|other| !together(*other, field, location, key))
             .find(|&other| {
                 let mut keys = self.keys(other);
                 keys.any(|taken| taken.location == location && taken.name.eq_ignore_ascii_case(key))
@@ -796,6 +854,12 @@ impl Custom {
             name,
             ..key.clone()
         };
+        if checked.usage.writes()
+            && RELEASE.contains(&field)
+            && release_key(location, &checked.name)
+        {
+            return Err("The app cannot write a shared release number.".into());
+        }
         if checked.usage.writes() && field == Field::ArtistSplit && super::barred(&checked) {
             return Err("The app cannot write a split with bars.".into());
         }
@@ -939,7 +1003,9 @@ impl Custom {
             };
             let free = |key: &NativeKey| {
                 let mut taken = taken.iter();
-                !taken.any(|(other, taken)| taken.same(key) && !together(*other, field))
+                !taken.any(|(other, taken)| {
+                    taken.same(key) && !together(*other, field, key.location, &key.name)
+                })
             };
             let (free, lost): (Vec<_>, Vec<_>) = keys.into_iter().partition(free);
             taken.extend(free.iter().map(|key| (field, key.clone())));

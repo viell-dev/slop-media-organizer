@@ -7,6 +7,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The app reads Helium release numbers as words in **Release type**, **Release status** or
+  **Medium**. A save writes the words to the usual fields.
 - **Artist** also uses a split that Helium Music Manager stored with bars when the text matches.
   A save writes it to the app's split and names fields where the file can hold them.
 - **ReplayGain track gain** and **ReplayGain album gain** now include R128 gains in dB.

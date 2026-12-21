@@ -167,11 +167,37 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
                 Form::Text | Form::Bars => text,
                 Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
                 Form::Total => text.split_once('/')?.1,
+                Form::Release(field) => release(text).filter(|(tag, _)| *tag == field)?.1,
                 Form::R128 => return r128_gain(text).map(Cow::Owned),
             };
             (!value.is_empty()).then_some(Cow::Borrowed(value))
         })
         .collect()
+}
+
+/// Positions in Helium Music Manager's list. Other programs use these fields for text.
+pub(super) fn release(text: &str) -> Option<(Field, &str)> {
+    use Field::{Medium, ReleaseStatus, ReleaseType};
+    let number = text.trim();
+    let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Some((ReleaseType, text));
+    }
+    Some(match number.parse::<u8>().ok()? {
+        1 => (ReleaseType, "single"),
+        2 => (ReleaseType, "album"),
+        3 | 5 | 8 => (ReleaseType, "compilation"),
+        4 => (ReleaseStatus, "bootleg"),
+        6 => (ReleaseType, "soundtrack"),
+        7 => (ReleaseType, "live"),
+        9 => (ReleaseType, "audiobook"),
+        10 => (ReleaseType, "sound effects"),
+        11 => (ReleaseType, "video"),
+        12 => (Medium, "DVD"),
+        13 => (Medium, "Digital Media"),
+        14 => (ReleaseType, "ep"),
+        _ => return None,
+    })
 }
 
 /// `ReplayGain` uses a reference level 5 dB above that of R128.
@@ -204,7 +230,7 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
     if slot.form == Form::R128 {
         return false;
     }
-    if slot.form != Form::Text {
+    if matches!(slot.form, Form::Number | Form::Total) {
         return kind == TagKind::Vorbis;
     }
     match kind {

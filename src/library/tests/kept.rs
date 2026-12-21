@@ -311,7 +311,7 @@ fn kept_values_stay_when_the_definitions_change() {
 }
 
 #[test]
-fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
+fn choices_and_library_values_follow_converted_fields_on_upgrade() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
@@ -322,6 +322,7 @@ fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
     let mut content = readable(Fields::from([(track, vec!["1.00 dB".into()])]));
     if let Content::Readable(info) = &mut content {
         info.tags = with(&info.tags, "R128_ALBUM_GAIN", "256");
+        info.tags = with(&info.tags, "RELEASE_TYPE", "13");
     }
     store
         .apply(&[Update::Read {
@@ -337,7 +338,9 @@ fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
     INSERT INTO tag_fields VALUES ('r128-track-gain',0,'vorbis','R128_TRACK_GAIN','update');
     INSERT INTO tag_order VALUES (1,'r128-track-gain');
     INSERT INTO tag_fields VALUES ('artist-names',0,'vorbis','H2_MULTIPLE_ARTISTS','ignore');
+    INSERT INTO tag_fields VALUES ('release-type',0,'id3','TXXX:ReleaseType','write');
     INSERT INTO kept VALUES
+    (1,'medium',0,0,'CD'),
     (1,'r128-track-gain',0,0,'-1536'), (1,'replay-gain-track-gain',0,0,'2.00 dB'),
     (1,'replay-gain-track-gain',1,0,'1.00 dB'), (1,'r128-album-gain',1,0,'256');",
     )
@@ -350,6 +353,12 @@ fn r128_choices_and_library_values_follow_the_gain_on_upgrade() {
         let entry = &entries[0];
         assert_eq!(entry.values(track, &custom), ["2.00 dB", "-1.00 dB"]);
         assert_eq!(entry.values(album, &custom), [""; 0]);
+        assert_eq!(entry.values(Field::Medium, &custom), ["CD"]);
+        assert!(
+            custom
+                .keys(Field::ReleaseType)
+                .any(|key| key.name == "TXXX:ReleaseType" && key.usage == Use::Read)
+        );
         assert!(
             custom
                 .keys(Field::ArtistSplit)

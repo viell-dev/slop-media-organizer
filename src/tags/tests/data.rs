@@ -684,29 +684,18 @@ fn new_fields_survive_cleanup_and_can_be_removed() -> Result<()> {
         let mut names = Vec::new();
         for field in Field::ALL {
             let keys = crate::tags::keys::built_in(field);
-            if keys.iter().any(|key| key.usage == Use::Write) && field != Field::ReleaseType {
+            if keys.iter().any(|key| key.usage == Use::Write) {
                 continue;
             }
             let keys: Vec<_> = keys
                 .iter()
-                .filter(|key| {
-                    key.location == at
-                        && key.accepts_text()
-                        && (field != Field::ReleaseType || key.usage == Use::Ignore)
-                })
+                .filter(|key| key.location == at && key.accepts_text())
                 .collect();
             if keys.is_empty() {
                 continue;
             }
             for key in &keys {
-                assert_eq!(
-                    key.usage,
-                    if field == Field::ReleaseType {
-                        Use::Ignore
-                    } else {
-                        Use::Read
-                    }
-                );
+                assert_eq!(key.usage, Use::Read);
                 names.push(key.name.clone());
             }
             let with = |usage| Some(keys.iter().map(|&key| key.clone().with(usage)).collect());
@@ -719,11 +708,7 @@ fn new_fields_survive_cleanup_and_can_be_removed() -> Result<()> {
         save_edits(&path, &write, &values)?;
         let data = read(&path)?;
         for &field in values.keys() {
-            if field == Field::ReleaseType {
-                assert!(!data.fields.contains_key(&field));
-            } else {
-                assert_eq!(data.fields[&field], values[&field], "{ext} {field:?}");
-            }
+            assert_eq!(data.fields[&field], values[&field], "{ext} {field:?}");
         }
         assert!(!plan_of(&path, &Custom::default())?.writes(), "{ext}");
         let clean = settings(|rules| rules.remove_unmapped = true);
@@ -797,21 +782,16 @@ fn store_identifiers_are_kept_as_numbers_or_removed() -> Result<()> {
 }
 
 #[test]
-fn release_type_alias_is_only_copied_on_request() -> Result<()> {
+fn release_type_text_is_copied_unless_ignored() -> Result<()> {
     let (_dir, path) = fixture("flac")?;
     fields::seed_comments(&path, &[("RELEASE_TYPE", "EP")])?;
     let mut custom = settings(|rules| rules.remove_unmapped = true);
-    assert!(!plan_of(&path, &custom)?.writes());
-    let field = Field::ReleaseType;
-    assert!(!read(&path)?.fields.contains_key(&field));
-    let mut keys: Vec<_> = custom.keys(field).cloned().collect();
-    let alias = keys
-        .iter_mut()
-        .find(|key| key.location == Location::Vorbis && key.name == "RELEASE_TYPE")
+    assert_eq!(read(&path)?.fields[&Field::ReleaseType], ["EP"]);
+    custom
+        .choose_for_all(&[Field::ReleaseType], Use::Ignore)
         .unwrap();
-    alias.usage = Use::Read;
-    custom.choose(field, Some(keys));
-    let custom = custom.checked(&Custom::default()).unwrap();
+    assert!(!plan_of(&path, &custom)?.writes());
+    let custom = settings(|rules| rules.remove_unmapped = true);
     assert!(save(&path, &custom)?.writes());
     let data = read(&path)?;
     assert_eq!(vorbis(&data).get("RELEASE_TYPE"), ["EP"]);
@@ -949,5 +929,88 @@ fn r128_gains_are_shown_in_db_and_written_as_numbers() -> Result<()> {
     assert_eq!(vorbis(&data).get("R128_ALBUM_GAIN"), ["1"]);
     assert_eq!(data.fields[&track], ["-1.50 dB"]);
     assert!(!plan(&tags::read(&path, &custom)?, &Fields::new(), None)?.writes());
+    Ok(())
+}
+
+#[test]
+fn helium_numbers_fill_only_the_tag_they_describe() -> Result<()> {
+    use Field::{Medium, ReleaseStatus, ReleaseType};
+    for (number, field, value) in [
+        ("1", ReleaseType, "single"),
+        ("2", ReleaseType, "album"),
+        ("3", ReleaseType, "compilation"),
+        ("4", ReleaseStatus, "bootleg"),
+        ("5", ReleaseType, "compilation"),
+        ("6", ReleaseType, "soundtrack"),
+        ("7", ReleaseType, "live"),
+        ("8", ReleaseType, "compilation"),
+        ("9", ReleaseType, "audiobook"),
+        ("10", ReleaseType, "sound effects"),
+        ("11", ReleaseType, "video"),
+        ("12", Medium, "DVD"),
+        ("13", Medium, "Digital Media"),
+        ("14", ReleaseType, "ep"),
+        ("15", ReleaseType, ""),
+        ("-1", ReleaseType, ""),
+        ("9999999999999999999999", ReleaseType, ""),
+        ("Special", ReleaseType, "Special"),
+    ] {
+        let (_dir, path) = fixture("flac")?;
+        fields::seed_comments(&path, &[("RELEASE_TYPE", number)])?;
+        let data = read(&path)?;
+        for tag in [Medium, ReleaseStatus, ReleaseType] {
+            let expected = if tag == field { value } else { "" };
+            assert_eq!(
+                data.in_file().values(tag).join(""),
+                expected,
+                "{number} {tag:?}"
+            );
+        }
+        let custom = Custom::default();
+        let planned = plan(&data, &Fields::new(), None)?;
+        if !value.is_empty() {
+            assert!(planned.writes());
+            let data = Change::new(&data, planned).save(&path)?;
+            let name = tags::keys::own_key(field, Location::Vorbis).unwrap();
+            assert_eq!(vorbis(&data).get(name), [value]);
+            assert_eq!(vorbis(&data).get("RELEASE_TYPE"), [number]);
+            assert!(!plan_of(&path, &custom)?.writes());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn helium_choices_are_shared_and_an_ordinary_type_wins() -> Result<()> {
+    use Field::{Medium, ReleaseStatus, ReleaseType};
+    let (_dir, path) = fixture("flac")?;
+    fields::seed_comments(&path, &[("RELEASE_TYPE", "7"), ("RELEASETYPE", "ep")])?;
+    assert_eq!(read(&path)?.fields[&ReleaseType], ["ep"]);
+    let mut custom = Custom::default();
+    for (field, usage) in [
+        (Medium, Use::Ignore),
+        (ReleaseStatus, Use::Remove),
+        (ReleaseType, Use::Take),
+    ] {
+        let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+        keys.iter_mut()
+            .find(|key| key.name == "RELEASE_TYPE" && key.location == Location::Vorbis)
+            .unwrap()
+            .usage = usage;
+        custom.choose(field, Some(keys));
+        for tag in [Medium, ReleaseStatus, ReleaseType] {
+            let mut keys = custom.keys(tag);
+            assert!(keys.any(|key| key.name == "RELEASE_TYPE"
+                && key.location == Location::Vorbis
+                && key.usage == usage));
+        }
+    }
+    let (_dir, path) = fixture("flac")?;
+    fields::seed_comments(&path, &[("RELEASE_TYPE", "13")])?;
+    let planned = save(&path, &custom)?;
+    assert!(planned.lost.is_empty(), "{:?}", planned.lost);
+    let data = read(&path)?;
+    assert!(!vorbis(&data).contains("RELEASE_TYPE"));
+    assert_eq!(vorbis(&data).get("MEDIA"), ["Digital Media"]);
     Ok(())
 }

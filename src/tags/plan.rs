@@ -850,9 +850,19 @@ impl Planner<'_> {
                     }
                 }
                 let name = self.file.custom.name(field);
-                match pair(field) {
-                    Some((_, total)) if total == field => add(name, &self::total(&texts)),
-                    _ => add(name, &texts),
+                if super::keys::RELEASE.contains(&field) && super::release_key(kind.location(), key)
+                {
+                    // The value belongs to just one tag. List an unknown number once.
+                    let mapped = texts.iter().filter_map(|text| {
+                        let (tag, value) =
+                            text::release(text).unwrap_or((Field::ReleaseType, text));
+                        (tag == field).then_some(value)
+                    });
+                    add(name, &mapped.collect::<Vec<_>>());
+                } else if pair(field).is_some_and(|(_, total)| total == field) {
+                    add(name, &self::total(&texts));
+                } else {
+                    add(name, &texts);
                 }
             }
         }

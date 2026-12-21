@@ -5,7 +5,7 @@ use super::{
     Connection, Custom, Field, Location, kept, query_custom_tags, query_files, query_keys,
     store_keys,
 };
-use crate::tags::r128_gain;
+use crate::tags::{Use, r128_gain};
 
 const GAINS: [(&str, Field, &str); 2] = [
     (
@@ -40,9 +40,20 @@ pub(super) fn stored_values(conn: &Connection) -> rusqlite::Result<()> {
         }
     }
     move_splits(&mut custom);
+    // Older versions could write arbitrary text here. There is no unique inverse
+    // for a release type such as compilation.
+    if let Some(keys) = custom.chosen(Field::ReleaseType) {
+        let mut keys = keys.to_vec();
+        for key in &mut keys {
+            if key.usage.writes() && crate::tags::release_key(key.location, &key.name) {
+                key.usage = Use::Read;
+            }
+        }
+        custom.choose(Field::ReleaseType, Some(keys));
+    }
     let custom = custom.settled();
     store_keys(conn, &custom)?;
-    gains(conn, &custom)
+    migrate_values(conn, &custom)
 }
 
 /// The former names list may have choices for the fields that actually hold splits.
@@ -57,7 +68,7 @@ fn move_splits(custom: &mut Custom) {
     custom.choose(Field::ArtistNames, Some(names));
     for key in &mut bars {
         if key.usage.writes() {
-            key.usage = crate::tags::Use::Read;
+            key.usage = Use::Read;
         }
     }
     let mut keys: Vec<_> = custom.keys(Field::ArtistSplit).cloned().collect();
@@ -66,8 +77,19 @@ fn move_splits(custom: &mut Custom) {
     custom.choose(Field::ArtistSplit, Some(keys));
 }
 
-fn gains(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
-    let entries = query_files(conn, true)?;
+fn migrate_values(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
+    let mut entries = query_files(conn, true)?;
+    let previous = custom.before_conversions();
+    for entry in &mut entries {
+        if let Some(info) = entry.content.info() {
+            let changes = entry
+                .kept
+                .follow(info.in_file(&previous), info.in_file(custom));
+            for (field, value) in changes {
+                kept::set(conn, entry.id, field, value.as_ref())?;
+            }
+        }
+    }
     for (old, field, _) in GAINS {
         let mut stmt = conn.prepare(
             "SELECT file, in_file, value FROM kept WHERE field = ?1 ORDER BY file, in_file, position"
@@ -88,17 +110,12 @@ fn gains(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
             }
         }
         for entry in &entries {
-            let moved = values.remove(&entry.id);
-            let previous = entry.kept.get(field);
-            if previous.is_none() && moved.is_none() {
+            let Some(mut value) = values.remove(&entry.id) else {
                 continue;
-            }
-            let mut value = previous.cloned().unwrap_or_default();
-            if let Some(moved) = moved {
-                value.values.extend(moved.values);
-                if previous.is_none() {
-                    value.in_file = moved.in_file;
-                }
+            };
+            if let Some(previous) = entry.kept.get(field) {
+                value.values.splice(..0, previous.values.iter().cloned());
+                value.in_file.clone_from(&previous.in_file);
             }
             // The first field can now be another one. Remember what the index already saw,
             // so that only a later change in the file displaces the library value.
