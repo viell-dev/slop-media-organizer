@@ -239,7 +239,8 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Store the text before its split, which has to fit what the file will hold.
+    /// Plan the whole save: every tag, what goes as no tag has it, and the comment of an `ID3v1`
+    /// tag. A split comes after its text, as it has to fit what the file will hold of that.
     fn run(&mut self, values: &Values<'_>, fields: &[Field]) {
         let whole = |field: &&Field| field.companion_of().is_none();
         for field in fields.iter().filter(whole) {
@@ -447,9 +448,9 @@ fn write(
     encoded.reason
 }
 
-/// Apply edits and update any dependent splits. A save without edits uses the displayed
-/// values directly, including any library overrides.
-fn edited<'a>(file: InFile<'_>, shown: &'a Fields, edits: &Fields) -> Cow<'a, Fields> {
+/// The displayed values with the edits, and the splits that follow from them. A save without edits
+/// wants the displayed values, including any that only the library has.
+fn wanted<'a>(file: InFile<'_>, shown: &'a Fields, edits: &Fields) -> Cow<'a, Fields> {
     if edits.is_empty() {
         return Cow::Borrowed(shown);
     }
@@ -554,7 +555,7 @@ pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan
     let none = Kept::default();
     let known = kept.unwrap_or(&none);
     let (shown, forgotten) = known.shown(&data.fields);
-    let wanted = edited(file, &shown, edits);
+    let wanted = wanted(file, &shown, edits);
     let values = Values {
         before: &data.fields,
         known: &shown,
@@ -597,7 +598,7 @@ pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'st
     if in_library || mistake.is_some() {
         return mistake.map(|(_, reason)| reason);
     }
-    let wanted = edited(file, &data.fields, edits);
+    let wanted = wanted(file, &data.fields, edits);
     let values = Values {
         before: &data.fields,
         known: &data.fields,

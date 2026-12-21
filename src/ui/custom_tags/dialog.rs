@@ -26,7 +26,7 @@ use slop_media_organizer::{
 use super::{
     super::{close_on_escape, dialog, library::printable, remove_rows, reorder::Reorder},
     CustomTags, Refused,
-    sample::{Other, Sample, belongs},
+    sample::{Other, Sample},
 };
 
 /// One ordered list, with its own first value, in a tag's definition.
@@ -596,7 +596,7 @@ impl Form {
             return true;
         };
         let sample = self.sample();
-        belongs(format, location) || sample.is_some_and(|sample| sample.knows(location))
+        format.has(location) || sample.is_some_and(|sample| sample.knows(location))
     }
 
     /// Give the tag the name as typed. The keys of a new one follow it until they are changed.

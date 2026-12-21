@@ -3,7 +3,10 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use super::{
-    Custom, DatePart, Field, Fields, InFile, SEPARATOR, date, plan::outcome, split, values::owned,
+    Custom, DatePart, Field, Fields, InFile, SEPARATOR, date,
+    plan::outcome,
+    split,
+    values::{get, owned},
 };
 
 /// A value that only the library has.
@@ -101,9 +104,9 @@ impl Kept {
     pub(super) fn shown<'a>(&self, in_file: &'a Fields) -> (Cow<'a, Fields>, Vec<Field>) {
         let mut shown = Cow::Borrowed(in_file);
         let mut forgotten = Vec::new();
-        let of = |field| in_file.get(&field).cloned().unwrap_or_default();
+        let of = |field| get(in_file, field).to_vec();
         for &field in self.0.keys() {
-            let Some(values) = self.values(field, super::values::get(in_file, field)) else {
+            let Some(values) = self.values(field, get(in_file, field)) else {
                 continue;
             };
             if self.fits(field, &of) {
