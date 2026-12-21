@@ -187,7 +187,7 @@ pub(crate) fn build(grid: Grid) -> View {
             let section = gio::Menu::new();
             for command in *group {
                 let item = gio::MenuItem::new(Some(command.label), Some(&forward(command.name)));
-                if let Some(key) = command.keys.first() {
+                if let Some(key) = command.accelerator() {
                     item.set_attribute_value("accel", Some(&key.to_variant()));
                 }
                 section.append_item(&item);

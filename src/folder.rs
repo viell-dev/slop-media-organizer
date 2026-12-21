@@ -7,6 +7,7 @@
 mod load;
 pub mod names;
 mod records;
+pub mod release;
 mod scan;
 pub mod splitting;
 

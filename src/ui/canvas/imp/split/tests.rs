@@ -200,7 +200,7 @@ fn button(window: &Window) {
     let (x, y, width) = canvas.cell_bounds(at(0, ARTIST));
     let (right, middle) = (x + width - 5, y + 5);
     canvas.point_at(Some((x + 5, middle)));
-    assert_eq!(canvas.pointed_split(), Some(at(0, ARTIST)));
+    assert_eq!(canvas.pointed_cell(), Some(at(0, ARTIST)));
     assert_eq!(canvas.pointed_button(), None);
     canvas.point_at(Some((right, middle)));
     assert_eq!(canvas.pointed_button(), Some(at(0, ARTIST)));
@@ -209,7 +209,7 @@ fn button(window: &Window) {
     assert_eq!(tip(x + 5), None);
     let (x, _, width) = canvas.cell_bounds(at(0, 2));
     canvas.point_at(Some((x + width - 5, middle)));
-    assert_eq!(canvas.pointed_split(), None, "the format is no such tag");
+    assert_eq!(canvas.pointed_cell(), None, "the format is no such tag");
     canvas.point_at(None);
 
     window.run("grid.split");

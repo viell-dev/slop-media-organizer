@@ -204,6 +204,14 @@ grouping in iTunes alone.
 artists together. A best-of album by one artist can have `compilation` as a type and `0` for
 **Compilation**.
 
+The editor offers MusicBrainz [release types](https://musicbrainz.org/doc/Release_Group/Type),
+[statuses](https://musicbrainz.org/doc/Style/Release#Status) and common
+[media](https://musicbrainz.org/statistics/formats). As in Picard, types and statuses are lowercase
+and media keep their capitalization. Choosing a type puts the main type first, then the further
+types in list order, then any other words in their original order. Words you keep retain their
+spelling. A choice that leaves the types the same leaves their order alone. The usual [rules for
+multiple values](../README.md#saving-edits) apply.
+
 `RELEASE_TYPE` (including `TXXX:RELEASE_TYPE`) and `TXXX:ReleaseType` start as **Read only**.
 Each field has the same choice in all three lists. A save writes the words to the normal fields.
 Choose **Read and remove** to take the old field out too. The app does not write numbers back.

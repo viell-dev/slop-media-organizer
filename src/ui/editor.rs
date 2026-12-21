@@ -90,8 +90,7 @@ pub(super) type Inodes = Vec<Vec<u64>>;
 
 /// Open the editor on `files`, in display order, in a modal window over `parent`. `paths` keeps
 /// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
-/// say how it works, and `never_split` adds a name to those that are never split, or says why it
-/// cannot.
+/// say how it works. `connect` gives the canvas access to the library’s words and split rules.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
@@ -101,7 +100,7 @@ pub(super) fn open_dialog(
     paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
-    never_split: impl Fn(&str) -> Result<(), String> + 'static,
+    connect: impl FnOnce(&Canvas),
     closed: impl FnOnce(Inodes) + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
@@ -127,7 +126,7 @@ pub(super) fn open_dialog(
         settings,
         paths.settings.clone(),
     );
-    view.canvas.connect_never_split(never_split);
+    connect(&view.canvas);
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas
         .configure_column_settings(paths.editor_columns.clone());

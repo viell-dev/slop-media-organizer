@@ -1539,15 +1539,37 @@ impl Library {
             .map(|(entry, path)| (entry.id, path))
             .collect();
         let settings = self.this.clone();
+        let source = self.this.clone();
+        let open: HashSet<_> = files
+            .iter()
+            .filter(|_| live.is_none())
+            .map(|(id, _)| *id)
+            .collect();
         let editor = editor::open_dialog(
             window.upcast_ref(),
             edited,
             &self.paths,
             &self.custom_tags,
             &self.settings.borrow(),
-            move |name| match settings.upgrade() {
-                Some(library) => library.never_split(name),
-                None => Ok(()),
+            move |canvas| {
+                canvas.connect_never_split(move |name| match settings.upgrade() {
+                    Some(library) => library.never_split(name),
+                    None => Ok(()),
+                });
+                canvas.connect_library_words(move |words| {
+                    let Some(library) = source.upgrade() else {
+                        return;
+                    };
+                    let custom = library.custom_tags.current();
+                    for entry in &library.state.borrow().entries {
+                        // Open files already count, with their current edits.
+                        if !open.contains(&entry.id) {
+                            for value in entry.values(words.field, &custom) {
+                                words.count(&value);
+                            }
+                        }
+                    }
+                });
             },
             move |inodes| {
                 if let Some(library) = library.upgrade() {

@@ -175,6 +175,21 @@ impl Grid {
         rows.map(|row| self.order.record(row)).collect()
     }
 
+    /// Edit specific cells together, with the same checks as a single edit.
+    pub(crate) fn edit_cells(
+        &mut self,
+        cells: &[CellId],
+        mut change: impl FnMut(&str) -> Option<String>,
+    ) -> usize {
+        let mut command = Command::new();
+        for &cell in cells {
+            if let Some(value) = change(&self.value(cell)) {
+                self.change(&mut command, cell, value.into());
+            }
+        }
+        self.record(command)
+    }
+
     /// Compute field replacements for each selected row in display order. Apply
     /// valid edits as one undoable command and return the changed cell count.
     pub fn edit_selected_rows(
