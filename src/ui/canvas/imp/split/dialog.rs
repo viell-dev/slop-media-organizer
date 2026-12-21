@@ -25,7 +25,7 @@ use super::{
     super::{Canvas, Widget, bulk::changed},
     joiners,
 };
-use crate::ui::{close_on_escape, editor::count, spaces};
+use crate::ui::{close_on_escape, dialog, editor::count, spaces};
 
 /// The most that the list of names takes before it scrolls.
 const LIST_HEIGHT: i32 = 320;
@@ -94,13 +94,12 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
     };
     let grid = canvas.grid().borrow();
     let title = grid.title(cell.field).into_owned();
-    let window = gtk::Window::builder()
-        .title(format!("Split {title} of “{}”", song(&grid, cell)))
-        .modal(true)
-        .transient_for(&parent)
-        .destroy_with_parent(true)
-        .default_width(620)
-        .build();
+    let window = dialog::modal(
+        &parent,
+        format!("Split {title} of “{}”", song(&grid, cell)),
+        620,
+    )
+    .build();
     let dialog = Rc::new(Dialog {
         canvas: obj.downgrade(),
         generation: canvas.grid_generation.get(),
@@ -210,14 +209,7 @@ impl Dialog {
     /// Lay out the names with what changes them, what becomes of the tag, and the buttons.
     fn layout(&self) -> gtk::Box {
         let widgets = &self.widgets;
-        let content = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(SPACE)
-            .margin_top(SPACE)
-            .margin_bottom(SPACE)
-            .margin_start(SPACE)
-            .margin_end(SPACE)
-            .build();
+        let content = dialog::content(SPACE);
         let list = &widgets.list;
         list.update_property(&[Property::Label("Names")]);
         let scrolled = gtk::ScrolledWindow::builder()
@@ -801,14 +793,7 @@ fn never_split(
     name: &str,
     keep: impl Fn(&str) -> Result<(), String> + 'static,
 ) {
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(SPACE)
-        .margin_top(SPACE)
-        .margin_bottom(SPACE)
-        .margin_start(SPACE)
-        .margin_end(SPACE)
-        .build();
+    let content = dialog::content(SPACE);
     let about = wrapping(
         "This name stays whole from now on, also within a longer text. The Multiple Artists page \
          of the settings lists such names.",
@@ -829,12 +814,7 @@ fn never_split(
     content.append(&entry);
     content.append(&message);
     content.append(&buttons);
-    let window = gtk::Window::builder()
-        .title("Never Split")
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .default_width(420)
+    let window = dialog::modal(parent, "Never Split", 420)
         .child(&content)
         .default_widget(&accept)
         .build();
@@ -846,11 +826,7 @@ fn never_split(
     );
     allow(&entry);
     entry.connect_changed(allow);
-    cancel.connect_clicked(glib::clone!(
-        #[weak]
-        window,
-        move |_| window.close()
-    ));
+    dialog::close_on_click(&cancel, &window);
     accept.connect_clicked(glib::clone!(
         #[weak]
         window,

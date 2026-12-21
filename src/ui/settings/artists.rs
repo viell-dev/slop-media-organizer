@@ -108,22 +108,16 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     content.append(&joiners.table());
     content.append(&joiners.buttons());
     content.append(&joiners.fields);
-    let replace = gtk::CheckButton::with_mnemonic("Replace _joiners when splitting");
     let about = note(
         "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The \
          dialog that splits a single tag can choose differently.",
     );
-    about.set_margin_start(24);
-    replace.update_relation(&[Relation::DescribedBy(&[about.upcast_ref()])]);
+    let replace = crate::ui::dialog::option(&content, "Replace _joiners when splitting", &about);
     replace.connect_toggled(glib::clone!(
         #[strong]
         draft,
         move |replace| draft.change(|settings| settings.splitting.replace = replace.is_active())
     ));
-    let option = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    option.append(&replace);
-    option.append(&about);
-    content.append(&option);
 
     let title = heading("Never split");
     title.set_margin_top(6);

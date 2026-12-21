@@ -4,7 +4,7 @@ use gtk::{accessible::Relation, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::FieldId;
 
 use super::{Canvas, Widget};
-use crate::ui::{close_on_escape, reorder::Reorder};
+use crate::ui::{close_on_escape, dialog, reorder::Reorder};
 
 impl Canvas {
     pub(super) fn manage_columns(&self) {
@@ -42,11 +42,7 @@ impl Canvas {
             ),
         );
 
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        content.set_margin_top(12);
-        content.set_margin_bottom(12);
-        content.set_margin_start(12);
-        content.set_margin_end(12);
+        let content = dialog::content(12);
         content.append(
             &gtk::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk::PolicyType::Never)
@@ -64,15 +60,10 @@ impl Canvas {
                 .xalign(0.0)
                 .build(),
         );
-        let dialog = gtk::Window::builder()
-            .title("Manage Columns")
-            .modal(true)
-            .transient_for(&window)
-            .destroy_with_parent(true)
-            .default_width(360)
+        let dialog = dialog::modal(&window, "Manage Columns", 360)
             .child(&content)
             .build();
-        content.append(&buttons(&reorder));
+        content.append(&buttons(&reorder, &dialog));
         dialog.add_controller(reorder.keys());
         close_on_escape(&dialog);
         fill(&canvas, &list, current);
@@ -148,7 +139,7 @@ fn row(canvas: &Widget, field: FieldId, title: &str, shown: bool) -> gtk::ListBo
     gtk::ListBoxRow::builder().child(&content).build()
 }
 
-fn buttons(reorder: &Reorder) -> gtk::Box {
+fn buttons(reorder: &Reorder, dialog: &gtk::Window) -> gtk::Box {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     reorder.add_buttons(
         &buttons,
@@ -160,11 +151,7 @@ fn buttons(reorder: &Reorder) -> gtk::Box {
         .hexpand(true)
         .halign(gtk::Align::End)
         .build();
-    close.connect_clicked(|close| {
-        if let Some(dialog) = close.root().and_downcast::<gtk::Window>() {
-            dialog.close();
-        }
-    });
+    dialog::close_on_click(&close, dialog);
     buttons.append(&close);
     buttons
 }

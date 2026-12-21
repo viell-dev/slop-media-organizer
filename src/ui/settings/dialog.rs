@@ -11,7 +11,7 @@ use super::{
     Known, Settings, advanced::Lock, artists, audio, mapping, metadata, names, navigation, search,
     tags,
 };
-use crate::ui::{close_on_escape, custom_tags::CustomTags};
+use crate::ui::{close_on_escape, custom_tags::CustomTags, dialog};
 
 /// Told the settings after each change.
 type Listener = Box<dyn Fn(&Settings)>;
@@ -83,12 +83,7 @@ pub(in crate::ui) fn open(
     content.append(&body);
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     content.append(&buttons.row);
-    let dialog = gtk::Window::builder()
-        .title("Settings")
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .default_width(860)
+    let dialog = dialog::modal(parent, "Settings", 860)
         .default_height(720)
         .child(&content)
         .build();
@@ -122,11 +117,7 @@ pub(in crate::ui) fn open(
             }
         }
     ));
-    buttons.cancel.connect_clicked(glib::clone!(
-        #[weak]
-        dialog,
-        move |_| dialog.close()
-    ));
+    dialog::close_on_click(&buttons.cancel, &dialog);
     buttons.apply.connect_clicked(glib::clone!(
         #[weak]
         dialog,
