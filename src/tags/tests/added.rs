@@ -257,7 +257,15 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     .find(|(taken, _)| keys::same_key(location, taken, name));
                 let shared =
                     keys::pair(field).is_some_and(|(number, _)| owner == Some(&(name, number)));
-                assert!(owner.is_none() || shared, "{name}: {field:?} {owner:?}");
+                let release = keys::release_key(location, name);
+                if release {
+                    assert!(keys::RELEASE.contains(&field));
+                    assert_eq!(key.usage, Use::Read);
+                }
+                assert!(
+                    owner.is_none() || shared || release,
+                    "{name}: {field:?} {owner:?}"
+                );
                 owners.push((name, field));
                 if Some(name) == own || key.usage == Use::Ignore {
                     continue;
@@ -272,6 +280,13 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 others += 1;
                 let (old, raw) = if name.starts_with("R128_") {
                     ("5.00 dB", "0")
+                } else if release {
+                    match field {
+                        ReleaseType => ("live", "7"),
+                        ReleaseStatus => ("bootleg", "4"),
+                        Medium => ("DVD", "12"),
+                        _ => unreachable!(),
+                    }
                 } else {
                     (value(field), value(field))
                 };

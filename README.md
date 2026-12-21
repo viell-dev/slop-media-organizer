@@ -655,7 +655,12 @@ the one that another program stored in another field that the page lists, such a
 the file has, so that they do not contradict it. You can [choose other
 fields](#where-files-store-a-tag) and what happens to each.
 
-**Compilation** takes only `1`, for a track of a compilation, or `0`. What a file cannot store,
+**Release type** says what kind of release it is, such as `album`, `single` or `compilation`.
+**Release status** says how official it is, such as `official` or `bootleg`. **Medium** says what
+it came out on, such as `DVD` or `Digital Media`. The app reads [Helium release
+numbers](./docs/tag-fields.md#release-numbers) as words in the appropriate tag. A save writes
+the words to its normal fields. **Compilation** takes `1` to group tracks by different artists
+together in players, or `0` otherwise. What a file cannot store,
 [only the library keeps](#values-that-only-the-library-has).
 
 Programs differ in what they call the date of a song. Use **Recording date** if you need that

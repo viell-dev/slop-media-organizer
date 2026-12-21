@@ -220,7 +220,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Mixer => &["TXXX:MIXER"],
         Engineer => &["TXXX:ENGINEER"],
         Producer => &["TXXX:PRODUCER"],
-        ReleaseType => &["TXXX:RELEASETYPE", "TXXX:RELEASE_TYPE", "TXXX:ReleaseType"],
+        ReleaseType => &["TXXX:RELEASETYPE"],
         ReleaseStatus => &["TXXX:RELEASESTATUS"],
         ReleaseCountry => &["TXXX:RELEASECOUNTRY"],
         Mood => &["TXXX:MOOD", "TXXX:mood"],
@@ -294,7 +294,7 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         LabelCode => &["LABEL_CODE"],
         CatalogNumber => &["LABELNO", "CATALOG NUMBER"],
         Barcode => &["UPC"],
-        ReleaseType => &["MUSICBRAINZ_ALBUMTYPE", "RELEASE_TYPE"],
+        ReleaseType => &["MUSICBRAINZ_ALBUMTYPE"],
         ReleaseStatus => &["MUSICBRAINZ_ALBUMSTATUS"],
         Key => &["INITIALKEY"],
         DiscSubtitle => &["SETSUBTITLE"],
@@ -356,7 +356,7 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         LabelCode => &["LABELCODE"],
         CatalogNumber => &["Catalog"],
         Barcode => &["EAN/UPC"],
-        ReleaseType => &["ReleaseType", "RELEASE_TYPE"],
+        ReleaseType => &["ReleaseType"],
         ReleaseStatus => &["ReleaseStatus"],
         Key => &["InitialKey"],
         RecordingLocation => &["RecordingLocation"],
@@ -409,7 +409,6 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Arranger => &["©arg"],
         Engineer => &["©sne"],
         Producer => &["©prd"],
-        ReleaseType => &[freeform!("RELEASE_TYPE")],
         Key => &[freeform!("KEY")],
         Work => &[freeform!("WORK")],
         Website => &[freeform!("WEBSITE")],
@@ -530,16 +529,27 @@ pub(super) fn binary(location: Location, key: &str) -> bool {
     }
 }
 
+pub(super) const RELEASE: [Field; 3] = [ReleaseType, ReleaseStatus, Medium];
+
+/// One Helium field can say which kind of release, its status or its medium.
+fn release_keys(location: Location) -> &'static [&'static str] {
+    match location {
+        Location::Id3 => &["TXXX:RELEASE_TYPE", "TXXX:ReleaseType"],
+        Location::Vorbis | Location::Ape => &["RELEASE_TYPE"],
+        Location::Mp4 => &[freeform!("RELEASE_TYPE")],
+        _ => &[],
+    }
+}
+
+pub(crate) fn release_key(location: Location, name: &str) -> bool {
+    release_keys(location)
+        .iter()
+        .any(|key| same_key(location, key, name))
+}
+
 /// What the app does with one of the [`other_keys`] until the user chooses otherwise.
 fn other_use(location: Location, key: &str, has_own: bool) -> Use {
-    // Reading these aliases would copy them into the main field on an unedited save.
-    const IGNORED: [&str; 4] = [
-        "RELEASE_TYPE",
-        "TXXX:RELEASE_TYPE",
-        "TXXX:ReleaseType",
-        freeform!("RELEASE_TYPE"),
-    ];
-    if IGNORED.contains(&key) || binary(location, key) {
+    if binary(location, key) {
         Use::Ignore
     } else if !has_own || FOREIGN.contains(&key) || SIMILAR.contains(&key) {
         Use::Read
@@ -569,6 +579,9 @@ fn list(field: Field) -> Vec<NativeKey> {
     let mut list = Vec::new();
     for location in Location::ALL {
         let mut keys = listed(field, location);
+        if RELEASE.contains(&field) {
+            keys.extend(release_keys(location).iter().map(|&name| (name, Use::Read)));
+        }
         // The place of a number can have the total too. Where both always share it, it is the
         // total's own.
         if let Some((number, total)) = pair(field)
