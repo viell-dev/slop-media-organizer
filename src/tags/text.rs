@@ -12,9 +12,6 @@ use super::{
     split::Split,
 };
 
-/// What stands for an item that holds no text, such as a picture.
-pub(super) const DATA: &str = "(data)";
-
 /// The field of a Vorbis comment with a picture. A FLAC file has its pictures elsewhere, which are
 /// read as if they were in this field.
 pub(super) const PICTURE: &str = "METADATA_BLOCK_PICTURE";
@@ -109,13 +106,19 @@ pub(super) fn names(location: Location, key: &str, stored: &str) -> bool {
 pub(super) fn texts<'a>(kind: TagKind, items: &'a Items, key: &str) -> Vec<&'a str> {
     match kind.location() {
         // Other programs also write RIFF INFO IDs in lower case.
-        Location::Ape | Location::Riff => items.get_ignoring_case(key),
+        Location::Ape | Location::Riff => items
+            .entries()
+            .filter_map(|(stored, text, content)| {
+                (content == super::ItemContent::Value && stored.eq_ignore_ascii_case(key))
+                    .then_some(text)
+            })
+            .collect(),
         Location::Id3 => {
-            let texts = items.get(key);
+            let texts = items.values(key);
             let year = year_frame(key).filter(|_| texts.iter().all(|text| text.is_empty()));
-            year.map_or(texts, |year| items.get(year))
+            year.map_or(texts, |year| items.values(year))
         }
-        _ => items.get(key),
+        _ => items.values(key),
     }
 }
 
@@ -144,7 +147,6 @@ pub(super) fn decode<'a>(
 /// for a blank field.
 pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow<'a, str>> {
     let mut values = texts.to_vec();
-    values.retain(|text| *text != DATA);
     if kind.location() == Location::Id3 && slot.key.name == GENRE {
         values = genre::names(&values);
     }
@@ -164,6 +166,11 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .into_iter()
         .filter_map(|text| {
             let value = match slot.form {
+                Form::Text
+                    if kind.location() == Location::Id3 && slot.key.name.starts_with("POPM:") =>
+                {
+                    text.split_once(',').map_or(text, |(rating, _)| rating)
+                }
                 Form::Text | Form::Bars => text,
                 Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
                 Form::Total => text.split_once('/')?.1,
@@ -521,26 +528,25 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
     if from.location() != Location::Id3 {
         return Cow::Borrowed(items);
     }
-    let renamed = |(key, values): &(&str, Vec<&str>)| {
-        converted_key(key, values.contains(&DATA), from, to) != *key
-    };
-    if from == to && !items.iter().any(|item| renamed(&item)) {
+    if from == to
+        && !items
+            .entries()
+            .any(|(key, _, _)| id3::upgraded_id(key).is_some())
+    {
         return Cow::Borrowed(items);
     }
     let v3 = to == TagKind::Id3v23;
     let mut converted = Vec::new();
-    for (name, mut values) in items.iter() {
+    for (name, _) in items.iter() {
+        let mut values = items.values(name);
         let mut key = Cow::Borrowed(name);
-        if values.contains(&DATA) {
-            values.retain(|text| *text != DATA);
-            // An item without text is there once, also where a second tag has it under an older ID.
-            let data = (converted_key(name, true, from, to), DATA.into());
-            if !converted.contains(&data) {
-                converted.push(data);
-            }
-            if values.is_empty() {
-                continue;
-            }
+        if values.is_empty() {
+            continue;
+        }
+        if name.len() == 3 || super::binary::readable(Location::Id3, name) {
+            key = converted_key(name, true, from, to);
+            converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
+            continue;
         }
         if from == to {
             converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
@@ -579,7 +585,17 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
         converted.extend(values.into_iter().map(|value| (key.clone(), value.into())));
     }
     let converted: Vec<(Cow<'_, str>, Cow<'_, str>)> = converted;
-    Cow::Owned(converted.into_iter().collect())
+    let values = converted
+        .into_iter()
+        .map(|(k, v)| (k, v, super::ItemContent::Value));
+    let descriptions = items
+        .entries()
+        .filter(|(_, _, kind)| *kind == super::ItemContent::Description)
+        .filter_map(|(k, v, kind)| {
+            let key = converted_key(k, true, from, to);
+            (key == k || !items.contains(&key)).then_some((key, Cow::Borrowed(v), kind))
+        });
+    Cow::Owned(values.chain(descriptions).collect())
 }
 
 /// The frame for the date of which an older one has the year.

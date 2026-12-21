@@ -6,8 +6,8 @@ use std::{borrow::Cow, collections::BTreeMap};
 use rusqlite::{Connection, Result};
 
 use super::{
-    Custom, Field, FileId, kept, query_custom_tags, query_files, query_keys, store_keys,
-    store_order, store_visibility,
+    Custom, Field, FileId, Info, Stamp, attach_items, kept, query_custom_tags, query_entries,
+    query_files, query_keys, store_keys, store_order, store_visibility,
 };
 use crate::tags::{KeptValue, NativeKey, Use, barred, r128_gain, release_key};
 
@@ -27,6 +27,13 @@ pub(super) fn tag_settings(conn: &Connection, in_use: Vec<Field>) -> Result<()> 
 }
 
 pub(super) fn stored_values(conn: &Connection) -> Result<()> {
+    // A previous index only recorded the presence of binary items. Refresh every file
+    // once, keeping the IDs and stamps that identify moved files and playlist entries.
+    conn.execute("UPDATE files SET outdated = 1", [])?;
+    conn.execute(
+        "UPDATE items SET value = CAST('Binary data' AS BLOB) WHERE value = '(data)'",
+        [],
+    )?;
     let mut custom = query_custom_tags(conn)?;
     let previous = custom.before_conversions();
     let mut chosen = query_keys(conn)?;
@@ -37,6 +44,7 @@ pub(super) fn stored_values(conn: &Connection) -> Result<()> {
         }
     }
     move_splits(&mut custom);
+    move_owners(&mut custom);
     // Version 5 included Ignore by default in every chosen list. Writing is no longer
     // possible either, as several numbers can mean compilation.
     if let Some(keys) = custom.chosen(Field::ReleaseType) {
@@ -62,6 +70,35 @@ pub(super) fn stored_values(conn: &Connection) -> Result<()> {
     let custom = custom.settled();
     store_keys(conn, &custom)?;
     migrate_values(conn, &previous, &custom)
+}
+
+/// An explicit choice for a whole frame still covers the new built-in owners. With
+/// the defaults the named owners start as read only, independently of the rest.
+fn move_owners(custom: &mut Custom) {
+    for field in [Field::RelativeVolume, Field::MbRecordingId] {
+        let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+        let defaults = Custom::default();
+        for key in defaults.keys(field) {
+            let Some(family) = key.family() else { continue };
+            let previous = custom
+                .fields()
+                .filter_map(|other| custom.chosen(other))
+                .flatten()
+                .find(|other| other.catch_all() && other.name == family);
+            let mut named = key.clone();
+            if let Some(previous) = previous {
+                named.usage = previous.usage;
+            }
+            if let Some(current) = keys.iter_mut().find(|k| k.same(key)) {
+                current.usage = named.usage;
+            } else if custom.other_owner(field, key.location, &key.name).is_none() {
+                keys.push(named);
+            }
+        }
+        if !custom.keys(field).eq(&keys) {
+            custom.choose(field, Some(keys));
+        }
+    }
 }
 
 /// The former names list may have choices for the fields that actually hold splits.
@@ -139,6 +176,35 @@ fn migrate_values(conn: &Connection, previous: &Custom, custom: &Custom) -> Resu
             kept::set(conn, entry.id, field, Some(&value))?;
         }
         conn.execute("DELETE FROM kept WHERE field = ?1", [old])?;
+    }
+    Ok(())
+}
+
+/// An unchanged file can supply a value for the first time after an upgrade. Follow
+/// that change just as for a change of mapping, preserving any library override.
+pub(super) fn follow_read(
+    conn: &Connection,
+    file: FileId,
+    stamp: Stamp,
+    info: &Info,
+) -> Result<()> {
+    let mut pending = conn.prepare_cached(
+        "SELECT 1 FROM files WHERE id = ?1 AND outdated AND id IN (SELECT file FROM kept WHERE file = ?1)"
+    )?;
+    if !pending.exists([file.0])? {
+        return Ok(());
+    }
+    let mut entries = query_entries(conn, &format!("WHERE id = {}", file.0))?;
+    if entries[0].stamp != Some(stamp) {
+        return Ok(());
+    }
+    attach_items(conn, &mut entries, &format!("WHERE file = {}", file.0))?;
+    if let Some(old) = entries[0].content.info() {
+        let custom = query_custom_tags(conn)?;
+        let changes = kept::of(conn, file)?.follow(old.in_file(&custom), info.in_file(&custom));
+        for (field, value) in changes {
+            kept::set(conn, file, field, value.as_ref())?;
+        }
     }
     Ok(())
 }

@@ -21,9 +21,8 @@ use super::{Location, TagKind};
 /// - Lyrics3: the field ID, such as `EAL`, or `LYR` for the lyrics of the older version.
 /// - `ID3v1`: the name of the field, such as `Title`.
 ///
-/// An item without text, such as a picture, has `(data)` once under its key, whether or not the
-/// pictures were read. An ID3 frame of that kind has only its ID. Vorbis comments have their
-/// pictures under `METADATA_BLOCK_PICTURE`, also those of a FLAC file and an old `COVERART`.
+/// Named ID3 frames have the owner after a colon. Descriptions of binary content are
+/// available for display but kept separate from values a tag can take.
 ///
 /// An index keeps these for every file, so they are packed closely.
 #[derive(Clone, Default, Eq, PartialEq)]
@@ -32,6 +31,15 @@ pub struct Items {
     text: Box<str>,
     /// Where the key and the value of each item end in the text.
     ends: Box<[[u32; 2]]>,
+    /// Positions of descriptions, usually empty.
+    descriptions: Box<[usize]>,
+}
+
+/// Only a value can supply a tag. Both kinds can be displayed in a list of items.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Content {
+    Value,
+    Description,
 }
 
 impl Items {
@@ -42,6 +50,39 @@ impl Items {
         values
             .map_while(|(stored, value)| (stored == key).then_some(value))
             .collect()
+    }
+
+    /// The items of this key that a tag can read.
+    pub(super) fn values(&self, key: &str) -> Vec<&str> {
+        let start = self.first(key);
+        self.pairs(start)
+            .take_while(|(k, _)| *k == key)
+            .enumerate()
+            .filter_map(|(i, (_, value))| {
+                (!self.descriptions.contains(&(start + i))).then_some(value)
+            })
+            .collect()
+    }
+
+    pub(super) fn descriptions(&self, location: Location, key: &str) -> Vec<&str> {
+        self.descriptions
+            .iter()
+            .filter_map(|&i| {
+                let (stored, value) = self.pairs(i).next()?;
+                super::keys::same_key(location, stored, key).then_some(value)
+            })
+            .collect()
+    }
+
+    pub(crate) fn entries(&self) -> impl Iterator<Item = (&str, &str, Content)> {
+        self.pairs(0).enumerate().map(|(i, (key, value))| {
+            let kind = if self.descriptions.contains(&i) {
+                Content::Description
+            } else {
+                Content::Value
+            };
+            (key, value, kind)
+        })
     }
 
     /// The position of the first item whose key does not come before this one.
@@ -127,11 +168,20 @@ impl fmt::Debug for Items {
 /// Values of the same key keep the order in which they are given.
 impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V)> for Items {
     fn from_iter<T: IntoIterator<Item = (K, V)>>(pairs: T) -> Self {
+        pairs
+            .into_iter()
+            .map(|(k, v)| (k, v, Content::Value))
+            .collect()
+    }
+}
+
+impl<K: AsRef<str>, V: AsRef<str>> FromIterator<(K, V, Content)> for Items {
+    fn from_iter<T: IntoIterator<Item = (K, V, Content)>>(pairs: T) -> Self {
         let mut pairs: Vec<_> = pairs.into_iter().collect();
-        pairs.sort_by(|(a, _), (b, _)| a.as_ref().cmp(b.as_ref()));
+        pairs.sort_by(|(a, ..), (b, ..)| a.as_ref().cmp(b.as_ref()));
         let mut packer = Packer::default();
-        for (key, value) in &pairs {
-            packer.push(key.as_ref(), value.as_ref());
+        for (key, value, kind) in &pairs {
+            packer.push_item(key.as_ref(), value.as_ref(), *kind);
         }
         packer.finish()
     }
@@ -169,11 +219,16 @@ impl Tags {
 
     /// Whether both have the same items, where no items are as good as no tag.
     pub(super) fn same(&self, other: &Self) -> bool {
-        let filled = |tags: &'_ Self| -> Vec<_> {
-            let filled = tags.0.iter().filter(|(_, items)| !items.is_empty());
-            filled.cloned().collect()
-        };
-        self == other || filled(self) == filled(other)
+        // Descriptions can change when a frame is converted (LINK gains a byte).
+        // Verify each item's presence, and compare only actual values.
+        fn contents(tags: &Tags) -> impl Iterator<Item = (TagKind, &str, Option<&str>)> {
+            tags.iter().flat_map(|(tag, items)| {
+                items.entries().map(move |(key, text, kind)| {
+                    (tag, key, (kind == Content::Value).then_some(text))
+                })
+            })
+        }
+        self == other || contents(self).eq(contents(other))
     }
 }
 
@@ -192,9 +247,17 @@ impl FromIterator<(TagKind, Items)> for Tags {
 pub(crate) struct Packer {
     text: String,
     ends: Vec<[u32; 2]>,
+    descriptions: Vec<usize>,
 }
 
 impl Packer {
+    pub(crate) fn push_item(&mut self, key: &str, text: &str, kind: Content) {
+        if kind == Content::Description {
+            self.descriptions.push(self.ends.len());
+        }
+        self.push(key, text);
+    }
+
     /// Add a value. Its key must not come before the last one.
     pub(crate) fn push(&mut self, key: &str, value: &str) {
         let mut add = |text| {
@@ -210,6 +273,7 @@ impl Packer {
         let items = Items {
             text: self.text.as_str().into(),
             ends: self.ends.as_slice().into(),
+            descriptions: std::mem::take(&mut self.descriptions).into(),
         };
         self.text.clear();
         self.ends.clear();

@@ -2,7 +2,7 @@
 //! tag.
 
 use super::{id3::old, *};
-use crate::tags::{self, CustomId, CustomTag, Field, Found, NativeKey, Plan, text::DATA};
+use crate::tags::{self, CustomId, CustomTag, Field, Found, NativeKey, Plan};
 use lofty::{
     ape::ApeTag,
     mp4::Ilst,
@@ -92,25 +92,35 @@ fn save_edits(path: &Path, custom: &Custom, edits: &Fields) -> Result<Plan> {
     Ok(plan)
 }
 
-fn data(tag: TagKind, name: &str) -> Found {
+fn data(tag: TagKind, name: &str, values: &[&str]) -> Found {
     Found {
         tag,
         name: name.into(),
-        values: vec![DATA.into()],
+        values: values.iter().map(|s| (*s).into()).collect(),
     }
 }
 
-/// A save checks that the file has the same metadata as when it was read, and it reads the pictures
-/// there, which the library does not.
+/// Different pictures under the same key are listed separately.
 #[test]
-fn pictures_are_items_whether_or_not_they_are_read() -> Result<()> {
+fn pictures_have_a_type_format_and_size() -> Result<()> {
     for (ext, at, key) in PICTURES {
         let (_dir, path) = fixture(ext)?;
         add_pictures(&path, at)?;
-        let light = open(&path, false)?.tags();
+        let light = read(&path)?.tags;
         assert_eq!(light, open(&path, true)?.tags(), "{ext}");
         let (_, items) = light.get(at).unwrap();
-        assert_eq!(items.get(key), [DATA], "{ext}");
+        let pictures = items.get(key);
+        assert_eq!(pictures.len(), 2, "{ext}");
+        assert!(
+            pictures
+                .iter()
+                .all(|item| item.ends_with("image/jpeg, 4 bytes")),
+            "{pictures:?}"
+        );
+        if at != Location::Mp4 {
+            assert!(pictures[0].contains("Front"));
+            assert!(pictures[1].contains("Back"));
+        }
     }
     Ok(())
 }
@@ -122,6 +132,8 @@ fn a_field_with_pictures_can_be_removed() -> Result<()> {
         add_pictures(&path, at)?;
         let mut custom = settings(|rules| rules.remove_unmapped = true);
         assert!(read(&path)?.in_file().has_item(Field::Pictures));
+        let initial = read(&path)?;
+        let pictures = items(&initial, at).get(key);
         let before = save_edits(&path, &custom, &edit(Title, "New"))?;
         assert!(before.lost.is_empty(), "{ext}");
         assert!(keys(&path, at)?.contains(&key.to_owned()), "{ext}");
@@ -132,7 +144,7 @@ fn a_field_with_pictures_can_be_removed() -> Result<()> {
         let custom = custom.checked(&Custom::default()).unwrap();
         let plan = save(&path, &custom)?;
         let kind = read(&path)?.tags.get(at).unwrap().0;
-        assert_eq!(plan.lost, [data(kind, "Pictures")], "{ext}");
+        assert_eq!(plan.lost, [data(kind, "Pictures", &pictures)], "{ext}");
         assert!(!keys(&path, at)?.contains(&key.to_owned()), "{ext}");
         assert_eq!(read(&path)?.fields[&Title], ["New"], "{ext}");
     }
@@ -148,11 +160,17 @@ fn metadata_that_is_removed_lists_its_pictures() -> Result<()> {
     ] {
         let (_dir, path) = fixture(ext)?;
         add_pictures(&path, at)?;
-        let kind = read(&path)?.tags.get(at).unwrap().0;
+        let initial = read(&path)?;
+        let (kind, items) = initial.tags.get(at).unwrap();
+        let pictures = items.get(if at == Location::Id3 {
+            "APIC"
+        } else {
+            "METADATA_BLOCK_PICTURE"
+        });
         let custom = settings(|rules| rules.choose(format, at, Use::Remove));
         let plan = save(&path, &custom)?;
         assert!(
-            plan.lost.contains(&data(kind, "Pictures")),
+            plan.lost.contains(&data(kind, "Pictures", &pictures)),
             "{ext}: {:?}",
             plan.lost
         );
@@ -220,7 +238,7 @@ fn a_save_removes_every_unmapped_field_of_the_metadata_that_it_writes() -> Resul
             [
                 "APIC",
                 "COMM:iTunNORM",
-                "PRIV",
+                "PRIV:owner",
                 "TIPL:producer",
                 "TIT2",
                 "TXXX:REPLAYGAIN_TRACK_GAIN"
@@ -329,9 +347,12 @@ fn two_cover_atoms(path: &Path) -> Result<()> {
 fn separate_cover_atoms_are_one_item() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
     two_cover_atoms(&path)?;
-    let light = open(&path, false)?.tags();
+    let light = read(&path)?.tags;
     assert_eq!(light, open(&path, true)?.tags());
-    assert_eq!(light.get(Location::Mp4).unwrap().1.get("covr"), [DATA]);
+    assert_eq!(
+        light.get(Location::Mp4).unwrap().1.get("covr"),
+        ["Cover Art (Other), image/jpeg, 5 bytes"; 2]
+    );
     write(&path, &edit(Title, "New"))?;
     assert_eq!(read(&path)?.fields[&Title], ["New"]);
     assert!(keys(&path, Location::Mp4)?.contains(&"covr".to_owned()));
@@ -385,7 +406,12 @@ fn frames_of_id3v22_that_go_are_listed() -> Result<()> {
             rules.remove_unmapped = true;
         });
         let plan = save(&path, &custom)?;
-        let lost = ["EQU", "LNK", "XYZ"].map(|key| data(TagKind::Id3v22, key));
+        let lost = [
+            ("EQU", "Binary data, 4 bytes"),
+            ("LNK", "Binary data, 22 bytes"),
+            ("XYZ", "abc"),
+        ]
+        .map(|(key, value)| data(TagKind::Id3v22, key, &[value]));
         assert_eq!(plan.lost, lost, "{version:?}");
         assert_eq!(keys(&path, Location::Id3)?, ["RVAD"]);
     }
@@ -403,7 +429,10 @@ fn pictures_that_go_are_listed_whatever_their_tag_keeps() -> Result<()> {
     custom.add_key(Title, &cover)?;
     let custom = custom.checked(&Custom::default()).unwrap();
     let plan = save(&path, &custom)?;
-    assert_eq!(plan.lost, [data(TagKind::Ape, "Title")]);
+    assert_eq!(
+        plan.lost,
+        [data(TagKind::Ape, "Title", &["Binary data, 3 bytes"])]
+    );
     assert_eq!(
         keys(&path, Location::Ape)?,
         ["Extra", "REPLAYGAIN_TRACK_GAIN", "Title"]
@@ -588,7 +617,7 @@ fn ogg_files_without_comments_have_nothing_to_remove() -> Result<()> {
     Ok(())
 }
 
-/// Only Remove discards binary frames. No use can turn the marker into a value, or replace a
+/// Only Remove discards binary frames. No use can turn a description into a value, or replace a
 /// missing frame with text from another field.
 #[test]
 fn binary_fields_are_not_text_destinations() -> Result<()> {
@@ -602,10 +631,10 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
                 frame(*b"PRIV", 0, b"owner\0data"),
                 frame(*b"PCNT", 0, &[0, 0, 0, 8]),
                 frame(*b"MCDI", 0, &[0, 2, 1, 1]),
-                frame(*b"UFID", 0, b"http://musicbrainz.org\0ID"),
+                frame(*b"UFID", 0, b"another\0ID"),
                 frame(*b"POPM", 0, b"listener\0\x80\0\0\0\x01"),
                 frame(*b"SYLT", 0, b"\x03eng\x02\x01\0Line\0\0\0\0\x01"),
-                frame(*b"RVA2", 0, b"track\0\x01\0\0\0"),
+                frame(*b"RVA2", 0, b"another\0\x01\0\0\0"),
                 frame(*b"TXXX", 0, b"\x03RATING\0Five"),
             ],
         )?;
@@ -624,7 +653,7 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
             assert!(before.in_file().has_item(field));
             let stored = before.in_file().by_key(field);
             let found = stored.iter().find(|item| item.key.name == name).unwrap();
-            assert_eq!(found.values, [DATA], "{name}");
+            assert!(!found.values.is_empty(), "{name}");
             let keys = stored.into_iter().map(|item| {
                 if item.key.name == name {
                     item.key.with(usage)
@@ -643,13 +672,13 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
         let left = keys(&path, Location::Id3)?;
         for (_, name) in binary {
             assert_eq!(
-                left.iter().any(|key| key == name),
+                left.iter().any(|key| key.split(':').next() == Some(name)),
                 usage != Use::Remove,
                 "{name} {usage:?}"
             );
         }
         if usage == Use::Remove {
-            assert_eq!(plan.lost.len(), binary.len());
+            assert_eq!(plan.lost.len(), binary.len(), "{:?}", plan.lost);
         }
         assert_eq!(read(&path)?.fields[&Field::Rating], ["Five"]);
     }
@@ -759,6 +788,9 @@ fn store_identifiers_are_kept_as_numbers_or_removed() -> Result<()> {
         custom.choose(field, Some(keys));
     }
     tag.save_to_path(&path, WriteOptions::new())?;
+    let original = fs::read(&path)?;
+    write(&path, &Fields::new())?;
+    assert_eq!(fs::read(&path)?, original);
     let clean = settings(|rules| rules.remove_unmapped = true);
     save_edits(&path, &clean, &edit(Title, "New"))?;
     let before = read(&path)?;
@@ -767,15 +799,8 @@ fn store_identifiers_are_kept_as_numbers_or_removed() -> Result<()> {
     let after = read(&path)?;
     for (field, id) in ids {
         let name = str::from_utf8(&id)?;
-        let value = if matches!(&id, b"plID" | b"pgap") {
-            DATA
-        } else {
-            "1"
-        };
-        assert_eq!(items(&before, Location::Mp4).get(name), [value]);
-        if value != DATA {
-            assert_eq!(before.fields[&field], ["1"]);
-        }
+        assert_eq!(items(&before, Location::Mp4).get(name), ["1"]);
+        assert_eq!(before.fields[&field], ["1"]);
         assert!(!items(&after, Location::Mp4).contains(name));
     }
     Ok(())
@@ -824,11 +849,19 @@ fn older_picture_frames_are_listed_by_tag() -> Result<()> {
     let custom = settings(|rules| rules.choose(Format::Mp3, Location::Id3, Use::Remove));
     let mut before = tags::read(&path, &custom)?;
     // An index can have the original ID, even when the file reader has upgraded it.
-    before.tags = [(TagKind::Id3v22, [("PIC", DATA)].into_iter().collect())]
-        .into_iter()
-        .collect();
+    before.tags = [(
+        TagKind::Id3v22,
+        [("PIC", "Picture", tags::ItemContent::Description)]
+            .into_iter()
+            .collect(),
+    )]
+    .into_iter()
+    .collect();
     let planned = plan(&before, &Fields::new(), Some(&tags::Kept::default()))?;
-    assert_eq!(planned.lost, [data(TagKind::Id3v22, "Pictures")]);
+    assert_eq!(
+        planned.lost,
+        [data(TagKind::Id3v22, "Pictures", &["Picture"])]
+    );
     Ok(())
 }
 
@@ -1028,5 +1061,152 @@ fn r128_gain_rounds_to_unsigned_zero_without_changing_the_number() -> Result<()>
     );
     save(&path, &custom)?;
     assert_eq!(vorbis(&read(&path)?).get("R128_TRACK_GAIN"), ["-1281"]);
+    Ok(())
+}
+
+#[test]
+fn owners_and_counters_are_read_without_rewriting_frames() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let frames = [
+        frame(*b"PRIV", 0, b"PeakValue\0\xff\x7f\0\0"),
+        frame(*b"PRIV", 0, b"AverageLevel\0\xe2\x17\0\0"),
+        frame(*b"PRIV", 0, b"WM/Provider\0A\0M\0G\0\0\0"),
+        frame(*b"PRIV", 0, b"WM/UniqueFileIdentifier\0\xff\xfeA\0B\0"),
+        frame(
+            *b"PRIV",
+            0,
+            b"WM/WMContentID\0\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10",
+        ),
+        frame(*b"PRIV", 0, b"Example\0abcdefghij123456"),
+        frame(*b"PRIV", 0, b"Unknown\0\xff\x01"),
+        frame(*b"UFID", 0, b"http://musicbrainz.org\0Example ID"),
+        frame(*b"PCNT", 0, b"\x01\0\0\0"),
+        frame(*b"POPM", 0, b"name@example.org\0\xc8\0\0\0\x05"),
+        frame(*b"POPM", 0, b"x\0\x11"),
+        frame(*b"POPM", 0, b"y\0\x11\0\0\0\0"),
+        frame(*b"RVA2", 0, b"track\0\x01\xfd\0\0"),
+    ];
+    seed_frames(&path, 4, &frames)?;
+    let data = read(&path)?;
+    let id3 = items(&data, Location::Id3);
+    for (key, value) in [
+        ("PRIV:PeakValue", "32767"),
+        ("PRIV:AverageLevel", "6114"),
+        ("PRIV:WM/Provider", "AMG"),
+        ("PRIV:WM/UniqueFileIdentifier", "AB"),
+        (
+            "PRIV:WM/WMContentID",
+            "04030201-0605-0807-090a-0b0c0d0e0f10",
+        ),
+        ("PRIV:Example", "abcdefghij123456"),
+        ("PRIV:Unknown", "Binary data, 2 bytes"),
+        ("POPM:name@example.org", "200, 5 plays"),
+        ("POPM:x", "17"),
+        ("POPM:y", "17, 0 plays"),
+        ("RVA2:track", "-1.50 dB"),
+    ] {
+        assert_eq!(id3.get(key), [value], "{key}");
+    }
+    assert_eq!(data.fields[&Field::MbRecordingId], ["Example ID"]);
+    assert_eq!(data.fields[&Field::PlayCount], ["1"]);
+    assert_eq!(data.fields[&Field::RelativeVolume], ["-1.50 dB"]);
+    assert!(!plan(&data, &Fields::new(), None)?.writes());
+    let original = fs::read(&path)?;
+    write(&path, &Fields::new())?;
+    assert_eq!(fs::read(&path)?, original);
+    write(&path, &edit(Title, "New"))?;
+    let bytes = fs::read(path)?;
+    for original in frames {
+        assert!(contains(&bytes, &original));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_named_owner_precedes_the_rest_and_raw_bytes_survive_take() -> Result<()> {
+    for rest in [Use::Remove, Use::Ignore] {
+        for usage in [Use::Remove, Use::Ignore, Use::Read, Use::Take] {
+            let (_dir, path) = fixture("mp3")?;
+            seed_frames(
+                &path,
+                4,
+                &[
+                    frame(*b"PRIV", 0, b"PeakValue\0\xff\x7f\0\0"),
+                    frame(*b"PRIV", 0, b"raw\0\0\xff"),
+                    frame(*b"PRIV", 0, b"other\0untouched"),
+                ],
+            )?;
+            let key = |name| NativeKey::new(Location::Id3, name);
+            let mut custom = settings(|rules| rules.remove_unmapped = true);
+            custom.choose(Field::PrivateFrames, Some(vec![key("PRIV").with(rest)]));
+            let mut tag = CustomTag::named(CustomId(1), "Peak");
+            tag.keys = vec![
+                key("TXXX:Peak"),
+                key("PRIV:PeakValue").with(usage),
+                key("PRIV:raw").with(Use::Take),
+            ];
+            custom.insert(tag);
+            let mut custom = custom.checked(&Custom::default()).unwrap();
+            let data = tags::read(&path, &custom)?;
+            assert_eq!(
+                data.fields.contains_key(&Field::Custom(CustomId(1))),
+                usage.reads()
+            );
+            if plan_of(&path, &custom)?.writes() {
+                save(&path, &custom)?;
+            }
+            let data = tags::read(&path, &custom)?;
+            let id3 = items(&data, Location::Id3);
+            assert_eq!(id3.contains("PRIV:PeakValue"), !usage.removes());
+            assert_eq!(id3.contains("PRIV:other"), rest == Use::Ignore);
+            assert!(id3.contains("PRIV:raw"));
+            assert_eq!(id3.contains("TXXX:Peak"), usage.reads());
+            assert!(!plan(&data, &Fields::new(), None)?.writes());
+            custom.remove(CustomId(1));
+            if plan_of(&path, &custom)?.writes() {
+                save(&path, &custom)?;
+            }
+            assert_eq!(
+                read(&path)?
+                    .tags
+                    .get(Location::Id3)
+                    .is_some_and(|(_, items)| items.contains("PRIV:raw")),
+                rest == Use::Ignore
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn only_known_windows_ids_use_guid_order_and_only_four_byte_counts_can_be_reversed() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    let ids = [
+        "WM/MediaClassPrimaryID",
+        "WM/MediaClassSecondaryID",
+        "WM/WMContentID",
+        "WM/WMCollectionID",
+        "WM/WMCollectionGroupID",
+    ];
+    let mut frames = ids
+        .map(|id| frame(*b"PRIV", 0, format!("{id}\0abcdefghijklmnop").as_bytes()))
+        .to_vec();
+    frames.push(frame(*b"PCNT", 0, b"\x01\0\0\0\0"));
+    frames.push(frame(*b"PRIV", 0, b"WM/OtherID\0abcdefghijklmnop"));
+    frames.push(frame(*b"UFID", 0, b"other\0name\n"));
+    frames.push(frame(*b"TIT2", 0, b"\x03(data)"));
+    seed_frames(&path, 4, &frames)?;
+    let data = read(&path)?;
+    let id3 = items(&data, Location::Id3);
+    for id in ids {
+        assert_eq!(
+            id3.get(&format!("PRIV:{id}")),
+            ["64636261-6665-6867-696a-6b6c6d6e6f70"]
+        );
+    }
+    assert_eq!(id3.get("PRIV:WM/OtherID"), ["abcdefghijklmnop"]);
+    assert_eq!(id3.get("UFID:other"), ["Binary data, 5 bytes"]);
+    assert_eq!(data.fields[&Field::PlayCount], ["4294967296"]);
+    assert_eq!(data.fields[&Title], ["(data)"]);
     Ok(())
 }

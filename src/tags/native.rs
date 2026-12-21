@@ -17,9 +17,11 @@ use lofty::{
 };
 
 use super::{
-    Error, Items, Result, TagKind, id3, id3v1, lyrics3,
+    Error,
+    ItemContent::{Description, Value},
+    Items, Result, TagKind, binary, id3, id3v1, lyrics3,
     plan::Edits,
-    text::{CREDIT, DATA, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
+    text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
 };
 
 pub(super) enum Native {
@@ -124,30 +126,41 @@ impl Native {
         }
     }
 
-    /// Every item with a text by its key, and [`DATA`] once under the key of items that hold
-    /// something else, such as pictures. That is also there when the pictures were not read.
+    /// Native values and descriptions, including a description for each picture.
     pub(super) fn items(&self) -> Items {
         match self {
             Self::Id3(tag) => id3_items(tag),
             Self::Vorbis(tag) => {
                 let items = tag
                     .items()
-                    .map(|(key, value)| (key.to_ascii_uppercase(), value));
-                // Lofty reads a picture under `COVERART` as one in the usual field, and writes it
-                // there.
-                let pictures = !tag.pictures().is_empty() || tag.skipped_pictures > 0;
-                let pictures = pictures.then(|| (PICTURE.to_owned(), DATA));
+                    .map(|(key, value)| (key.to_ascii_uppercase(), value.to_owned(), Value));
+                let pictures = tag.pictures().iter().map(|(picture, _)| {
+                    (PICTURE.to_owned(), binary::picture(picture), Description)
+                });
                 items.chain(pictures).collect()
             }
             Self::Ape(tag) => {
-                let items = tag.into_iter().flat_map(|item| {
-                    let texts = item.text_values().into_iter().flatten();
-                    let data = matches!(item.value(), ItemValue::Binary(_)).then_some(DATA);
-                    texts.chain(data).map(|value| (item.key(), value))
-                });
-                let skipped = tag.skipped_pictures.iter();
-                let skipped = skipped.map(|key| (key.as_str(), DATA));
-                items.chain(skipped).collect()
+                let mut items = Vec::new();
+                for item in tag {
+                    let key = item.key();
+                    if let ItemValue::Binary(bytes) = item.value() {
+                        let picture = super::keys::binary(super::Location::Ape, key)
+                            .then(|| lofty::picture::Picture::from_ape_bytes(key, bytes).ok())
+                            .flatten();
+                        let text = picture
+                            .as_ref()
+                            .map_or_else(|| binary::data(bytes.len()), binary::picture);
+                        items.push((key, text, Description));
+                    } else {
+                        items.extend(
+                            item.text_values()
+                                .into_iter()
+                                .flatten()
+                                .map(|text| (key, text.to_owned(), Value)),
+                        );
+                    }
+                }
+                items.into_iter().collect()
             }
             Self::Mp4(tag) => mp4_items(tag),
             Self::Riff(tag) => tag.into_iter().map(|(key, text)| (key, text)).collect(),
@@ -248,17 +261,15 @@ impl Native {
 }
 
 /// The frames of an ID3 tag. A comment, lyrics or link frame with a description has it in its key,
-/// and a user text frame always does. Frames without text are there by their ID alone.
+/// and a user text frame always does. Frames with owners include them in the key.
 fn id3_items(tag: &Id3v2Tag) -> Items {
-    let mut items = Vec::<(String, String)>::new();
-    let mut add = |key: String, text: &str| {
-        let again = text == DATA && items.contains(&(key.clone(), DATA.to_owned()));
-        if !again {
-            items.push((key, text.to_owned()));
-        }
-    };
+    let mut items = Vec::new();
     if tag.skipped_pictures > 0 {
-        add("APIC".to_owned(), DATA);
+        items.push((
+            "APIC".to_owned(),
+            "Unreadable picture".to_owned(),
+            Description,
+        ));
     }
     let described = |id: &str, description: &str| {
         if description.is_empty() {
@@ -268,6 +279,7 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
         }
     };
     for frame in tag {
+        let mut add = |key: String, text: &str| items.push((key, text.to_owned(), Value));
         let id = frame.id_str();
         match frame {
             Frame::Text(text) => {
@@ -301,7 +313,7 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
             }
             Frame::Url(link) => add(id.to_owned(), link.url()),
             Frame::UserUrl(link) => add(format!("{id}:{}", link.description), &link.content),
-            _ => add(id.to_owned(), DATA),
+            _ => items.push(binary::frame(frame, tag.original_version())),
         }
     }
     items.into_iter().collect()
@@ -317,7 +329,7 @@ fn mp4_items(tag: &Ilst) -> Items {
         let (n, total) = (number(n), number(total));
         if n.is_some() || total.is_some() {
             let (n, total) = (n.unwrap_or_default(), total.unwrap_or_default());
-            items.push((key.to_owned(), format!("{n}/{total}")));
+            items.push((key.to_owned(), format!("{n}/{total}"), Value));
         }
     }
     for atom in tag {
@@ -325,24 +337,20 @@ fn mp4_items(tag: &Ilst) -> Items {
         if MP4_PAIRS.contains(&key.as_str()) {
             continue;
         }
-        let mut data = false;
         for value in atom.data() {
-            match mp4_text(&key, value) {
-                Some(text) => items.push((key.clone(), text)),
-                None => data = true,
-            }
+            let (text, kind) = match value {
+                AtomData::Picture(pic) => (binary::picture(pic), Description),
+                _ => match mp4_text(&key, value) {
+                    Some(text) => (text, Value),
+                    None => match value {
+                        AtomData::Unknown { data, .. } => (binary::data(data.len()), Description),
+                        AtomData::Bool(_) => (binary::data(1), Description),
+                        _ => ("Binary data".into(), Description),
+                    },
+                },
+            };
+            items.push((key.clone(), text, kind));
         }
-        // Several atoms can have the same key, as some programs write each picture in its own.
-        if data
-            && !items
-                .iter()
-                .any(|(listed, text)| *listed == key && text == DATA)
-        {
-            items.push((key, DATA.to_owned()));
-        }
-    }
-    if tag.skipped_pictures > 0 && !items.iter().any(|(key, _)| key == "covr") {
-        items.push(("covr".to_owned(), DATA.to_owned()));
     }
     items.into_iter().collect()
 }
@@ -374,7 +382,10 @@ fn mp4_text(key: &str, data: &AtomData) -> Option<String> {
         AtomData::UTF8(text) | AtomData::UTF16(text) => Some(text.clone()),
         AtomData::SignedInteger(n) => Some(n.to_string()),
         AtomData::UnsignedInteger(n) => Some(n.to_string()),
-        AtomData::Bool(set) if key == FLAG => Some(u8::from(*set).to_string()),
+        AtomData::Unknown { data, .. } if key == "plID" => {
+            Some(u64::from_be_bytes(data.as_slice().try_into().ok()?).to_string())
+        }
+        AtomData::Bool(set) if key == FLAG || key == "pgap" => Some(u8::from(*set).to_string()),
         // Some programs store a sort order without its type. Those atoms hold nothing but text. In
         // others the missing type can stand for binary data.
         AtomData::Unknown {

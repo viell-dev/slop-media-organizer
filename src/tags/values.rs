@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::{Form, Slot},
-    text::{self, DATA, names, read, texts},
+    text::{self, names, read, texts},
 };
 
 /// The metadata of a file, with the definitions that say what it means.
@@ -115,15 +115,41 @@ impl<'a> InFile<'a> {
     }
 
     /// What the file has under each of the keys of a field, in the order they are tried. A key
-    /// with a picture or other data and no text has `(data)`, which the field does not show.
+    /// with no readable value has a description for display only.
     #[must_use]
     pub fn by_key(self, field: Field) -> Vec<Stored> {
         let source = self.source(field).map(|(key, _)| key);
         let slots = self.custom.slots(field).iter();
         let stored = slots.map(|slot| {
             let mut values = self.stored(slot);
-            if values.is_empty() && self.has_data(slot) {
-                values.push(DATA.into());
+            if let Some((_, items)) = self.tags.get(slot.key.location) {
+                if slot.key.catch_all() {
+                    let count = items
+                        .iter()
+                        .filter(|(key, _)| {
+                            self.custom.mapped_key(slot.key.location, key) == slot.key.name
+                        })
+                        .count();
+                    if count > 0 {
+                        values.push(
+                            format!("{count} {}", if count == 1 { "other" } else { "others" })
+                                .into(),
+                        );
+                    }
+                } else if slot.key.name.starts_with("POPM:") && slot.key.location == Location::Id3 {
+                    values = items
+                        .get(&slot.key.name)
+                        .into_iter()
+                        .map(Cow::Borrowed)
+                        .collect();
+                } else {
+                    values.extend(
+                        items
+                            .descriptions(slot.key.location, &slot.key.name)
+                            .into_iter()
+                            .map(Cow::Borrowed),
+                    );
+                }
             }
             Stored {
                 key: slot.key.clone(),
@@ -139,7 +165,13 @@ impl<'a> InFile<'a> {
         let Some((kind, items)) = self.tags.get(slot.key.location) else {
             return false;
         };
-        texts(kind, items, &slot.key.name).contains(&DATA)
+        !items
+            .descriptions(slot.key.location, &slot.key.name)
+            .is_empty()
+            || slot.key.catch_all()
+                && items
+                    .iter()
+                    .any(|(key, _)| self.custom.mapped_key(kind.location(), key) == slot.key.name)
     }
 
     /// The items that a field has no part in, each with the metadata it is in.
@@ -165,6 +197,7 @@ impl<'a> InFile<'a> {
         kind: TagKind,
         key: &str,
     ) -> impl Iterator<Item = (Field, &'a Slot)> {
+        let key = self.custom.mapped_key(kind.location(), key);
         self.custom.fields().filter_map(move |field| {
             let mut slots = self.custom.slots(field).iter();
             Some((field, slots.find(|slot| belongs(slot, kind, key))?))
@@ -185,7 +218,10 @@ impl<'a> InFile<'a> {
                 Some((kind, items)) => {
                     let texts = texts(kind, items, &slot.key.name);
                     let found = !read(kind, slot, &texts).is_empty();
-                    let writes = usage == Use::Write && !texts.contains(&text::DATA);
+                    let writes = usage == Use::Write
+                        && items
+                            .descriptions(slot.key.location, &slot.key.name)
+                            .is_empty();
                     (writes || usage == Use::Update && found).then_some(Some(kind))?
                 }
                 None if usage == Use::Write => None,

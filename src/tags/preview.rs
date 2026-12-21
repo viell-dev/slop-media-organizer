@@ -7,8 +7,7 @@ use super::{
     custom::{Form, Slot},
     kept::{WRITABLE, marked_names, valid},
     plan::{matched_key, outcome, same_text},
-    split_of,
-    text::{self, DATA},
+    split_of, text,
     values::owned,
 };
 
@@ -212,7 +211,8 @@ fn previous_items<'a>(
 ) -> BTreeMap<Cow<'a, str>, Vec<&'a str>> {
     let mut previous = BTreeMap::<_, Vec<_>>::new();
     for (key, values) in before.iter() {
-        let name = matched_key(key, values.contains(&DATA), old, kind, before, Some(after));
+        let data = key.len() == 3 || !before.descriptions(old.location(), key).is_empty();
+        let name = matched_key(key, data, old, kind, before, Some(after));
         previous.entry(name).or_default().extend(values);
     }
     previous
@@ -231,6 +231,26 @@ fn fields(
     let removed = saved.tags.get(kind.location()).is_none();
     let added = file.tags.get(kind.location()).is_none();
     let mut owners = file.owner_slots(kind, key).peekable();
+    // A description never counts as a value, even if a tag has that exact text.
+    // These items can disappear, but a save never creates or edits one.
+    if file
+        .tags
+        .get(kind.location())
+        .is_some_and(|(_, items)| !items.descriptions(kind.location(), key).is_empty())
+    {
+        if after.is_empty() {
+            changes.push(SaveChange::Field {
+                kind,
+                key: key.to_owned(),
+                tag: owners
+                    .next()
+                    .map(|(field, _)| (field, file.custom.name(field).to_owned())),
+                before: owned(&raw(before)),
+                after: Vec::new(),
+            });
+        }
+        return;
+    }
     let mut push = |field: Option<Field>, before: &[Cow<'_, str>], after: &[Cow<'_, str>]| {
         if removed && retained(saved, field, key, before) {
             return;
@@ -252,10 +272,7 @@ fn fields(
         let exact = edits
             .get(&field)
             .is_some_and(|values| same_text(&after, values));
-        if before == after
-            || exact && !before.iter().any(|value| value == DATA)
-            || added && file.values(field) == after
-        {
+        if before == after || exact || added && file.values(field) == after {
             continue;
         }
         push(Some(field), &before, &after);
@@ -294,11 +311,7 @@ fn decoded<'a>(
 }
 
 /// A different value of the same tag elsewhere does not account for the one that disappears.
-/// Binary items have no identity beyond the placeholder, so always show their removal.
 fn retained(saved: InFile<'_>, field: Option<Field>, key: &str, before: &[Cow<'_, str>]) -> bool {
-    if before.iter().any(|v| v == DATA) {
-        return false;
-    }
     let Some(field) = field else {
         return before
             .iter()

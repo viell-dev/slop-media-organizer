@@ -154,7 +154,7 @@ fn an_edit_reaches_the_tags_that_are_there() -> Result<()> {
     // Nothing is added to a tag that is only updated.
     let kept = [
         ("Artist", vec!["Artist"]),
-        ("Cover Art (Front)", vec!["(data)"]),
+        ("Cover Art (Front)", vec!["Binary data, 3 bytes"]),
         ("Extra", vec!["keep"]),
         ("Title", vec!["New"]),
         ("Track", vec!["3/13"]),
@@ -482,7 +482,7 @@ fn other_tags_are_removed() -> Result<()> {
     }
     // Another artist than the shown one is no loss.
     let expected = [
-        found(TagKind::Ape, "Pictures", "(data)"),
+        found(TagKind::Ape, "Pictures", "Binary data, 3 bytes"),
         found(TagKind::Ape, "Extra", "keep"),
         found(TagKind::Id3v1, "Album", "Old album"),
         found(TagKind::Id3v1, "Comment", "Comment"),
@@ -609,7 +609,7 @@ fn only_values_without_another_copy_are_lost() -> Result<()> {
         (Album, texts(&["Other album"])),
         (TrackNumber, texts(&["4"])),
     ]);
-    let cover = found(TagKind::Ape, "Pictures", "(data)");
+    let cover = found(TagKind::Ape, "Pictures", "Binary data, 3 bytes");
     assert_eq!(plan(&data, &edits, None)?.lost, [cover]);
     let pending = change(&data, &edits)?;
     // A change of the tag that is to be removed makes the list outdated.
@@ -1727,7 +1727,7 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
     assert_eq!(
         inside.lost,
         [
-            found(TagKind::Ape, "Pictures", "(data)"),
+            found(TagKind::Ape, "Pictures", "Binary data, 3 bytes"),
             found(TagKind::Ape, "Lyrics", "Line"),
             found(TagKind::Ape, "ReplayGain track gain", "-6 dB"),
         ]
@@ -1855,7 +1855,7 @@ fn preview_names_the_distinct_artist_of_removed_metadata() -> Result<()> {
         TagKind::Ape,
         Some(Field::Pictures),
         "Cover Art (Front)",
-        &["(data)"],
+        &["Binary data, 3 bytes"],
         &[]
     )));
     assert!(

@@ -1093,7 +1093,17 @@ fn attach_items(conn: &Connection, entries: &mut [Entry], only: &str) -> rusqlit
         {
             attach(done, packer.finish());
         }
-        packer.push(row.get_ref(2)?.as_str()?, row.get_ref(3)?.as_str()?);
+        let key = row.get_ref(2)?.as_str()?;
+        // SQLite preserves a BLOB in a TEXT column. Descriptions have their own storage
+        // class so no user text, even a literal description, has a special meaning.
+        match row.get_ref(3)? {
+            rusqlite::types::ValueRef::Blob(bytes) => {
+                let text =
+                    std::str::from_utf8(bytes).map_err(|e| rusqlite::Error::Utf8Error(3, e))?;
+                packer.push_item(key, text, crate::tags::ItemContent::Description);
+            }
+            text => packer.push(key, text.as_str()?),
+        }
     }
     if let Some(done) = last {
         attach(done, packer.finish());
@@ -1227,6 +1237,9 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
         Content::Readable(info) => (1, None, Some(info.as_ref())),
         Content::Unreadable { reason, error } => (2, Some((reason.as_ref(), error.as_ref())), None),
     };
+    if let Some(info) = info {
+        upgrade::follow_read(conn, id, stamp, info)?;
+    }
     let changed = conn
         .prepare_cached(
             "UPDATE files SET missing = 0, size = ?2, modified_ns = ?3, device = ?4, inode = ?5,
@@ -1262,12 +1275,14 @@ fn write_read(conn: &Connection, id: FileId, stamp: Stamp, content: &Content) ->
         let mut insert = conn.prepare_cached(
             "INSERT INTO items (file, metadata, key, position, value) VALUES (?1, ?2, ?3, ?4, ?5)",
         )?;
-        let items = info.tags.iter().flat_map(|(kind, items)| {
+        for (kind, items) in info.tags.iter() {
             let code = kind.location().code();
-            items.iter().map(move |(key, values)| (code, key, values))
-        });
-        for (code, key, values) in items {
-            for (position, value) in (0_i64..).zip(values) {
+            for (position, (key, text, content)) in (0_i64..).zip(items.entries()) {
+                let bytes = text.as_bytes();
+                let value: &dyn rusqlite::ToSql = match content {
+                    crate::tags::ItemContent::Value => &text,
+                    crate::tags::ItemContent::Description => &bytes,
+                };
                 insert.execute(params![id.0, code, key, position, value])?;
             }
         }

@@ -13,9 +13,7 @@ use super::{
     id3v1,
     keys::{pair, same_key},
     split::{self, SPLITTABLE, Texts},
-    text::{
-        self, DATA, complete, converted, converted_key, encode, fit, mistake, names, read, texts,
-    },
+    text::{self, complete, converted, converted_key, encode, fit, mistake, names, read, texts},
     values::{first, owned, within},
 };
 
@@ -95,11 +93,10 @@ impl Work<'_> {
         if self.edits.is_empty() {
             return Some((self.kind, self.items.clone().into_owned()));
         }
-        let stay = self.items.iter().filter(|(key, _)| !self.edited(key));
-        let stay = stay.flat_map(|(key, texts)| texts.into_iter().map(move |text| (key, text)));
+        let stay = self.items.entries().filter(|(key, _, _)| !self.edited(key));
         let new = self.edits.iter().flat_map(|(key, texts)| {
             let texts = texts.iter();
-            texts.map(move |text| (key.as_str(), text.as_str()))
+            texts.map(move |text| (key.as_str(), text.as_str(), super::ItemContent::Value))
         });
         let items: Items = stay.chain(new).collect();
         (!items.is_empty()).then_some((self.kind, items))
@@ -205,12 +202,31 @@ impl<'a> Planner<'a> {
                 (Use::Write | Use::Update, Some(values)) => write(work, field, slot, usage, values),
                 (Use::Take, _) if self.stays.has(slot) => None,
                 (Use::Take | Use::Remove, _) => {
-                    let texts = work.texts(&slot.key.name);
-                    if usage == Use::Take && texts.contains(&DATA) {
-                        let name = self.file.custom.name(field);
-                        self.data.push(found(work.kind, name, &[DATA]));
+                    if slot.key.catch_all() {
+                        let keys = work
+                            .items
+                            .iter()
+                            .filter(|(key, _)| {
+                                self.file.custom.mapped_key(location, key) == slot.key.name
+                            })
+                            .map(|(key, _)| key.to_owned())
+                            .collect::<Vec<_>>();
+                        for key in keys {
+                            work.set(&key, Vec::new());
+                        }
                         continue;
                     }
+                    let data = work.items.descriptions(location, &slot.key.name);
+                    if !data.is_empty() {
+                        if usage == Use::Take {
+                            self.data
+                                .push(found(work.kind, self.file.custom.name(field), &data));
+                        } else {
+                            work.set(&slot.key.name, Vec::new());
+                        }
+                        continue;
+                    }
+                    let texts = work.texts(&slot.key.name);
                     let without = slot.form == Form::Total && total(&texts).is_empty();
                     if !texts.is_empty() && !without {
                         let mut rest = encode(work.kind, slot, &texts, Vec::new());
@@ -424,7 +440,7 @@ fn write(
     if same || usage == Use::Update && now.is_empty() {
         return None;
     }
-    if stored.contains(&DATA) || !slot.key.accepts_text() {
+    if !work.items.descriptions(work.location, key).is_empty() || !slot.key.accepts_text() {
         return (!values.is_empty()).then_some(IS_DATA);
     }
     let track = !work.texts(id3v1::NUMBER).is_empty();
@@ -470,7 +486,7 @@ pub struct Found {
     pub tag: TagKind,
     /// The name of the tag, or the key of an item that belongs to none.
     pub name: String,
-    /// The values, or `(data)` for what is not text.
+    /// The values or descriptions of binary items.
     pub values: Vec<String>,
 }
 
@@ -805,12 +821,14 @@ impl Planner<'_> {
                 lost.push(found(kind, name, texts));
             }
         };
-        for (key, mut texts) in items.iter() {
+        for (key, _) in items.iter() {
+            let data = items.descriptions(kind.location(), key);
+            let mut texts = items.values(key);
             // The key in the file after a save, which can convert the tag to another version.
             let stays = after.get(work.location);
             let now = matched_key(
                 key,
-                texts.contains(&DATA),
+                key.len() == 3 || !data.is_empty(),
                 kind,
                 work.kind,
                 items,
@@ -822,7 +840,14 @@ impl Planner<'_> {
             texts.retain(|text| !text.is_empty());
             let owners: Vec<_> = self
                 .file
-                .owners(kind, if texts.contains(&DATA) { &now } else { key })
+                .owners(
+                    kind,
+                    if key.len() == 3 || !data.is_empty() {
+                        &now
+                    } else {
+                        key
+                    },
+                )
                 .collect();
             if !removed && !work.edited(&now) {
                 // A conversion to another version can still shorten a date that no edit replaces,
@@ -839,13 +864,17 @@ impl Planner<'_> {
                 continue;
             }
             texts.retain(|text| !stays.contains(text));
-            // No tag shows a picture, so it is lost whatever else the tag keeps. Whether the other
-            // metadata has one as well is not known.
-            let picture = texts.contains(&DATA);
-            texts.retain(|text| *text != DATA);
-            if picture {
+            if !data.is_empty() {
                 let owner = owners.first().map(|&field| self.file.custom.name(field));
-                add(owner.unwrap_or(key), &[DATA]);
+                let named =
+                    kind.location() == Location::Id3 && super::binary::family(key).is_some();
+                add(if named { key } else { owner.unwrap_or(key) }, &data);
+            }
+            // The catch-all supplies no tag value. A different owner's rating, for
+            // example, cannot take the place of this one.
+            if self.file.custom.mapped_key(kind.location(), key) != key {
+                add(key, &texts);
+                continue;
             }
             if owners.is_empty() && !has(after, key, |value| !value.is_empty()) {
                 add(key, &texts);
@@ -907,10 +936,10 @@ pub(super) fn same_text(one: &[Cow<'_, str>], other: &[String]) -> bool {
 /// tag, such as `ReplayGain`. `ID3v2` has it as user text.
 pub(super) fn has(tags: &Tags, key: &str, matches: impl Fn(&str) -> bool) -> bool {
     let key = key.strip_prefix("TXXX:").unwrap_or(key);
-    let mut items = tags.iter().flat_map(|(_, items)| items.iter());
-    items.any(|(own, values)| {
+    let mut items = tags.iter().flat_map(|(_, items)| items.entries());
+    items.any(|(own, value, kind)| {
         let own = own.strip_prefix("TXXX:").unwrap_or(own);
-        own.eq_ignore_ascii_case(key) && values.into_iter().any(&matches)
+        own.eq_ignore_ascii_case(key) && kind == super::ItemContent::Value && matches(value)
     })
 }
 

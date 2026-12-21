@@ -14,6 +14,7 @@
 //! the library has, a [`Plan`] works out what a save changes in a file. [`save::Change`] does that
 //! in a copy, reads it back, and puts it in the place of the file if it is as planned.
 
+mod binary;
 mod custom;
 mod date;
 mod error;
@@ -38,7 +39,7 @@ pub use date::DatePart;
 pub(crate) use date::{replace as replace_date, shown as shown_date};
 pub use error::Error;
 pub use format::{Format, Id3Version, Location, TagKind, Use};
-pub(crate) use items::Packer;
+pub(crate) use items::{Content as ItemContent, Packer};
 pub use items::{Items, Tags};
 pub(crate) use kept::remark_on_edit;
 pub use kept::{Kept, KeptChanges, KeptValue};
@@ -737,7 +738,7 @@ type Result<T> = std::result::Result<T, Error>;
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
-    Ok(open(path, false)?.metadata(custom))
+    Ok(open(path, true)?.metadata(custom))
 }
 
 /// What a library keeps of a file.
@@ -750,7 +751,7 @@ pub(crate) struct Summary {
 
 /// Read only what a library keeps of a file.
 pub(crate) fn summary(path: &Path) -> Result<Summary> {
-    let opened = open(path, false)?;
+    let opened = open(path, true)?;
     Ok(Summary {
         format: opened.format,
         size: opened.stat.len(),
