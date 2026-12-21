@@ -184,7 +184,6 @@ const SCHEMA_5: &str = "
     ALTER TABLE items_5 RENAME TO items;
     ALTER TABLE files RENAME COLUMN tag TO metadata;
     ALTER TABLE files ADD COLUMN outdated INTEGER NOT NULL DEFAULT 0;
-    UPDATE files SET outdated = 1;
     UPDATE files SET format = CASE format
         WHEN 'MPEG audio' THEN 'mp3'
         WHEN 'FLAC' THEN 'flac'
@@ -253,18 +252,16 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             tx.execute_batch(SCHEMA_5)?;
         }
         if version < 6 {
-            // All earlier readers used this placeholder, including for fields
-            // that can now supply a value. Keep it out of tags until refresh.
+            // Earlier readers only recorded the presence of binary data. Refresh every
+            // file once, keeping its identity and treating placeholders as descriptions.
+            tx.execute("UPDATE files SET outdated = 1", [])?;
             tx.execute(
                 "UPDATE items SET value = CAST('Binary data' AS BLOB) WHERE value = '(data)'",
                 [],
             )?;
-        }
-        if version == 5 {
-            // Move field choices and library-only values to the tags that now read them.
-            upgrade::stored_values(&tx)?;
-        }
-        if version < 6 {
+            if version == 5 {
+                upgrade::stored_values(&tx)?;
+            }
             upgrade::tag_settings(&tx, in_use())?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;

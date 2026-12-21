@@ -366,14 +366,7 @@ impl Store {
         store_order(&tx, &to)?;
         store_visibility(&tx, &to)?;
         store_rules(&tx, to.rules())?;
-        for mut entry in query_files(&tx, true)? {
-            if let Some(info) = entry.content.info() {
-                let changes = entry.kept.follow(info.in_file(from), info.in_file(&to));
-                for (field, value) in changes {
-                    kept::set(&tx, entry.id, field, value.as_ref())?;
-                }
-            }
-        }
+        kept::remap(&tx, from, &to)?;
         Ok(Staged(tx))
     }
 
@@ -495,9 +488,7 @@ impl Store {
         if !same {
             return Err(Error::UnknownFile);
         }
-        for (field, value) in changes {
-            kept::set(&tx, edited.file, *field, value.as_ref())?;
-        }
+        kept::apply(&tx, edited.file, changes)?;
         // A full disk is to show before the file is replaced.
         tx.cache_flush()?;
         Ok(Staged(tx))
@@ -587,11 +578,8 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
         })
     })?;
     let mut custom: Custom = tags.collect::<rusqlite::Result<_>>()?;
-    for (name, keys) in query_keys(conn)? {
-        if let Some(field) = Field::from_key(&name) {
-            custom.choose(field, Some(keys));
-        }
-    }
+    let choices = query_keys(conn)?.into_iter();
+    custom.choose_many(choices.filter_map(|(name, keys)| Some((Field::from_key(&name)?, keys))));
     let mut stmt = conn.prepare("SELECT tag FROM tag_order ORDER BY position")?;
     let order = stmt.query_map([], |row| row.get::<_, String>(0))?;
     let order: Vec<_> = order.collect::<rusqlite::Result<_>>()?;
@@ -742,8 +730,11 @@ fn store_keys(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
 /// The files in the index by their IDs, or only those for which the library has values.
 fn query_files(conn: &Connection, with_kept: bool) -> rusqlite::Result<Vec<Entry>> {
     let only = |column| {
-        let only = format!("WHERE {column} IN (SELECT file FROM kept)");
-        if with_kept { only } else { String::new() }
+        if with_kept {
+            format!("WHERE {column} IN (SELECT file FROM kept)")
+        } else {
+            String::new()
+        }
     };
     let mut entries = query_entries(conn, &only("id"))?;
     attach_items(conn, &mut entries, &only("file"))?;

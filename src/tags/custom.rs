@@ -817,8 +817,7 @@ impl Custom {
     /// Store a field under these keys, or with `None` under the built-in ones. A custom tag has no
     /// built-in ones, so no file stores it then. Those that are only read go behind the others.
     pub fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
-        let keys = keys.map(in_order);
-        self.change(|definitions| definitions.choose(field, keys));
+        self.change(|definitions| definitions.choose(field, keys.map(in_order)));
     }
 
     /// Check the choice for all fields before changing any of them.
@@ -875,12 +874,23 @@ impl Custom {
                 changes.push((field, keys));
             }
         }
-        self.change(|definitions| {
-            for (field, keys) in changes {
-                definitions.choose(field, Some(keys));
-            }
-        });
+        self.choose_many(changes);
         Ok(())
+    }
+
+    /// Rebuild the slots once for a whole set of choices, including when opening an index.
+    pub(crate) fn choose_many(
+        &mut self,
+        changes: impl IntoIterator<Item = (Field, Vec<NativeKey>)>,
+    ) {
+        let mut changes = changes.into_iter().peekable();
+        if changes.peek().is_some() {
+            self.change(|definitions| {
+                for (field, keys) in changes {
+                    definitions.choose(field, Some(in_order(keys)));
+                }
+            });
+        }
     }
 
     /// Define a field as `other` does, which can be not at all.

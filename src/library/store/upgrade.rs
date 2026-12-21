@@ -7,7 +7,7 @@ use rusqlite::{Connection, Result};
 
 use super::{
     Custom, Field, FileId, Info, Stamp, attach_items, kept, query_custom_tags, query_entries,
-    query_files, query_keys, store_keys, store_order, store_visibility,
+    query_keys, store_keys, store_order, store_visibility,
 };
 use crate::tags::{KeptValue, NativeKey, Use, barred, r128_gain, release_key};
 
@@ -27,9 +27,6 @@ pub(super) fn tag_settings(conn: &Connection, in_use: Vec<Field>) -> Result<()> 
 }
 
 pub(super) fn stored_values(conn: &Connection) -> Result<()> {
-    // A previous index only recorded the presence of binary items. Refresh every file
-    // once, keeping the IDs and stamps that identify moved files and playlist entries.
-    conn.execute("UPDATE files SET outdated = 1", [])?;
     let mut custom = query_custom_tags(conn)?;
     let previous = custom.before_conversions();
     let mut chosen = query_keys(conn)?;
@@ -123,17 +120,7 @@ fn move_keys(custom: &mut Custom, field: Field, moved: Vec<NativeKey>) {
 }
 
 fn migrate_values(conn: &Connection, previous: &Custom, custom: &Custom) -> Result<()> {
-    let mut entries = query_files(conn, true)?;
-    for entry in &mut entries {
-        if let Some(info) = entry.content.info() {
-            let changes = entry
-                .kept
-                .follow(info.in_file(previous), info.in_file(custom));
-            for (field, value) in changes {
-                kept::set(conn, entry.id, field, value.as_ref())?;
-            }
-        }
-    }
+    let entries = kept::remap(conn, previous, custom)?;
     for (old, field) in GAINS {
         let mut stmt = conn.prepare(
             "SELECT file, in_file, value FROM kept WHERE field = ?1 ORDER BY file, in_file, position"
@@ -199,9 +186,7 @@ pub(super) fn follow_read(
     if let Some(old) = entries[0].content.info() {
         let custom = query_custom_tags(conn)?;
         let changes = kept::of(conn, file)?.follow(old.in_file(&custom), info.in_file(&custom));
-        for (field, value) in changes {
-            kept::set(conn, file, field, value.as_ref())?;
-        }
+        kept::apply(conn, file, &changes)?;
     }
     Ok(())
 }
