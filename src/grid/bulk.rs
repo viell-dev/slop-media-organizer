@@ -49,14 +49,14 @@ impl LetterCase {
     }
 }
 
-fn retain_history(
+pub(super) fn retain_history(
     undo: &mut Vec<Command>,
     redo: &mut Vec<Command>,
-    keep: impl Fn(&CellId) -> bool,
+    keep: impl Fn(&mut CellId) -> bool,
 ) {
     for stack in [undo, redo] {
         for command in stack.iter_mut() {
-            command.retain(|(cell, _)| keep(cell));
+            command.retain_mut(|(cell, _)| keep(cell));
         }
         stack.retain(|command| !command.is_empty());
     }
