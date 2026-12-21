@@ -1,0 +1,274 @@
+//! Create an index or upgrade it in one transaction.
+
+use rusqlite::{Connection, TransactionBehavior};
+
+use super::{Error, Field, Result, VERSION, kept, upgrade};
+
+/// The tables of version 1 with the `tag` column of version 2. Later versions change them
+/// through the statements below, which a new index runs too, so that new and upgraded indexes
+/// have one schema.
+const SCHEMA: &str = "
+    CREATE TABLE roots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path BLOB NOT NULL UNIQUE
+    );
+    CREATE TABLE files (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        root INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+        path BLOB NOT NULL,
+        missing INTEGER NOT NULL DEFAULT 0,
+        size INTEGER,
+        modified_ns INTEGER,
+        device INTEGER,
+        inode INTEGER,
+        state INTEGER NOT NULL DEFAULT 0 CHECK (state IN (0, 1, 2)),
+        error TEXT,
+        format TEXT,
+        duration_ms INTEGER,
+        bitrate_kbps INTEGER,
+        sample_rate INTEGER,
+        channels INTEGER,
+        info_size INTEGER,
+        tag TEXT,
+        UNIQUE (root, path)
+    );
+";
+
+/// The tables version 2 added. Items are a file's text by native key. Custom tag IDs are never
+/// reused, as column settings name them.
+const SCHEMA_2: &str = "
+    CREATE TABLE items (
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, key, position)
+    ) WITHOUT ROWID;
+    CREATE TABLE custom_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        id3 TEXT,
+        vorbis TEXT,
+        ape TEXT,
+        mp4 TEXT,
+        riff TEXT
+    );
+";
+
+/// Version 1 stored field values, which cannot give the items. Every file becomes unread, so
+/// the next refresh reads it again.
+const UPGRADE_1: &str = "
+    DROP TABLE tags;
+    ALTER TABLE files ADD COLUMN tag TEXT;
+    UPDATE files SET state = 0, error = NULL, format = NULL, duration_ms = NULL,
+                     bitrate_kbps = NULL, sample_rate = NULL, channels = NULL, info_size = NULL;
+";
+
+/// Version 3 added libraries, which own the library folders, and a short reason beside each
+/// read error. Errors stored before have none, and stand in for it until the next refresh,
+/// which tries every unreadable file again.
+///
+/// Every folder of an older index moves into the first library. SQLite cannot add a required
+/// reference to an existing table, so the folders table is rebuilt, with its IDs and their
+/// high-water mark. Foreign keys must be off meanwhile, or dropping the old table would delete
+/// its files.
+const SCHEMA_3: &str = "
+    CREATE TABLE libraries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL
+    );
+    INSERT INTO libraries (name) VALUES ('My Library');
+    CREATE TABLE roots_3 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        library INTEGER NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+        path BLOB NOT NULL UNIQUE
+    );
+    INSERT INTO roots_3 (id, library, path)
+        SELECT id, (SELECT id FROM libraries), path FROM roots;
+    DELETE FROM sqlite_sequence WHERE name = 'roots_3';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'roots_3', seq FROM sqlite_sequence WHERE name = 'roots';
+    DROP TABLE roots;
+    ALTER TABLE roots_3 RENAME TO roots;
+    ALTER TABLE files ADD COLUMN reason TEXT;
+";
+
+/// Builds with version 3 may have added these tables already. `tag_keys` had the native keys of a
+/// tag beyond the first one in each format of a custom tag.
+const ADDED_TO_3: &str = "
+    CREATE TABLE IF NOT EXISTS tag_keys (
+        tag TEXT NOT NULL,
+        format TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        PRIMARY KEY (tag, format, position)
+    ) WITHOUT ROWID;
+";
+
+/// Version 4 has the native keys chosen for any tag in one table, each with its use. A standard
+/// tag that was left without any in a format has a single row without a key there.
+///
+/// Where a custom tag of an older index has no first key in a format, a build that only knew first
+/// keys has taken the tag out of it.
+///
+/// The order in which the user wants to see the tags is only there if it is not the usual one, so
+/// that a later build can change that.
+///
+/// Earlier builds did not read every item of ID3 and MP4 tags that a field has by now, such as the
+/// people of a production. With a time that such files never had, the next refresh reads them
+/// again. Their old values show until then.
+const SCHEMA_4: &str = "
+    CREATE TABLE tag_fields (
+        tag TEXT NOT NULL,
+        format TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        key TEXT,
+        usage TEXT,
+        PRIMARY KEY (tag, format, position)
+    ) WITHOUT ROWID;
+    INSERT INTO tag_fields (tag, format, position, key, usage)
+        SELECT 'custom-' || id, 'id3', 0, id3, 'write' FROM custom_tags WHERE id3 IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'vorbis', 0, vorbis, 'write'
+            FROM custom_tags WHERE vorbis IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'ape', 0, ape, 'write' FROM custom_tags WHERE ape IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'mp4', 0, mp4, 'write' FROM custom_tags WHERE mp4 IS NOT NULL
+        UNION ALL
+        SELECT 'custom-' || id, 'riff', 0, riff, 'write' FROM custom_tags WHERE riff IS NOT NULL;
+    INSERT INTO tag_fields (tag, format, position, key, usage)
+        SELECT tag, format, position, key, 'write' FROM tag_keys AS further
+        WHERE tag NOT LIKE 'custom-%' OR EXISTS (
+            SELECT 1 FROM tag_fields AS first
+            WHERE first.tag = further.tag AND first.format = further.format AND first.position = 0
+        );
+    DROP TABLE tag_keys;
+    CREATE TABLE tag_order (
+        position INTEGER PRIMARY KEY,
+        tag TEXT NOT NULL
+    );
+    ALTER TABLE custom_tags DROP COLUMN id3;
+    ALTER TABLE custom_tags DROP COLUMN vorbis;
+    ALTER TABLE custom_tags DROP COLUMN ape;
+    ALTER TABLE custom_tags DROP COLUMN mp4;
+    ALTER TABLE custom_tags DROP COLUMN riff;
+";
+
+/// Version 5 has the items of every kind of metadata in a file, not only of one. `metadata` is the
+/// [`Location`] of an item, and the [kinds](TagKind) in a file. Formats have their
+/// [code](Format::code) in place of their title.
+///
+/// The fields of a tag are in one list over all kinds of metadata. Those of custom tags come in the
+/// order in which a save had looked for them, while standard tags get their built-in ones, as the
+/// older lists were only each a part of those. A standard tag without any field has a single row
+/// without one.
+///
+/// `options` has what the user chose for the metadata of files, as far as it is not the usual.
+///
+/// `outdated` marks the files that the next refresh reads again, as an earlier version did not read
+/// all of this. Old values show until then.
+const SCHEMA_5: &str = "
+    CREATE TABLE items_5 (
+        file INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        metadata TEXT NOT NULL,
+        key TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (file, metadata, key, position)
+    ) WITHOUT ROWID;
+    INSERT INTO items_5 (file, metadata, key, position, value)
+        SELECT file, CASE WHEN tag LIKE 'id3v2%' THEN 'id3' ELSE tag END, key, position, value
+        FROM items JOIN files ON files.id = file WHERE tag IS NOT NULL;
+    DROP TABLE items;
+    ALTER TABLE items_5 RENAME TO items;
+    ALTER TABLE files RENAME COLUMN tag TO metadata;
+    ALTER TABLE files ADD COLUMN outdated INTEGER NOT NULL DEFAULT 0;
+    UPDATE files SET outdated = 1;
+    UPDATE files SET format = CASE format
+        WHEN 'MPEG audio' THEN 'mp3'
+        WHEN 'FLAC' THEN 'flac'
+        WHEN 'Ogg Vorbis' THEN 'ogg-vorbis'
+        WHEN 'Opus' THEN 'opus'
+        WHEN 'MP4' THEN 'm4a'
+        WHEN 'WavPack' THEN 'wavpack'
+        WHEN 'Monkey''s Audio' THEN 'monkeys-audio'
+        WHEN 'WAV' THEN 'wav'
+        WHEN 'AIFF' THEN 'aiff'
+    END;
+    CREATE TABLE tag_fields_5 (
+        tag TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        metadata TEXT,
+        key TEXT,
+        usage TEXT,
+        PRIMARY KEY (tag, position)
+    ) WITHOUT ROWID;
+    INSERT INTO tag_fields_5 (tag, position, metadata, key, usage)
+        SELECT tag, ROW_NUMBER() OVER (
+            PARTITION BY tag ORDER BY usage = 'read', format <> 'id3', format, position
+        ), format, key, usage
+        FROM tag_fields WHERE tag LIKE 'custom-%' AND key IS NOT NULL;
+    DROP TABLE tag_fields;
+    ALTER TABLE tag_fields_5 RENAME TO tag_fields;
+    CREATE TABLE options (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) WITHOUT ROWID;
+";
+
+fn schema_version(conn: &Connection) -> Result<i64> {
+    let version = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version > VERSION {
+        return Err(Error::NewerSchema(version));
+    }
+    Ok(version)
+}
+
+pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Field>) -> Result<()> {
+    if schema_version(conn)? < VERSION {
+        // Version 3 rebuilds a table that others refer to. The setting cannot change
+        // inside a transaction.
+        conn.pragma_update(None, "foreign_keys", false)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Another connection may have changed the schema while we waited for the lock.
+        let version = schema_version(&tx)?;
+        if version == 0 {
+            tx.execute_batch(SCHEMA)?;
+        } else if version == 1 {
+            tx.execute_batch(UPGRADE_1)?;
+        }
+        if version < 2 {
+            tx.execute_batch(SCHEMA_2)?;
+        }
+        if version < 3 {
+            tx.execute_batch(SCHEMA_3)?;
+        }
+        if version < 4 {
+            tx.execute_batch(ADDED_TO_3)?;
+            tx.execute_batch(kept::TABLE)?;
+            tx.execute_batch(SCHEMA_4)?;
+        }
+        if version < 5 {
+            tx.execute_batch(SCHEMA_5)?;
+        }
+        if version < 6 {
+            // All earlier readers used this placeholder, including for fields
+            // that can now supply a value. Keep it out of tags until refresh.
+            tx.execute(
+                "UPDATE items SET value = CAST('Binary data' AS BLOB) WHERE value = '(data)'",
+                [],
+            )?;
+        }
+        if version == 5 {
+            // Move field choices and library-only values to the tags that now read them.
+            upgrade::stored_values(&tx)?;
+        }
+        if version < 6 {
+            upgrade::tag_settings(&tx, in_use())?;
+        }
+        tx.pragma_update(None, "user_version", VERSION)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
