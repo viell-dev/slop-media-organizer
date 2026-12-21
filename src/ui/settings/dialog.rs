@@ -88,8 +88,8 @@ pub(in crate::ui) fn open(
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
-        .default_width(720)
-        .default_height(660)
+        .default_width(860)
+        .default_height(720)
         .child(&content)
         .build();
 

@@ -133,7 +133,9 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
 fn song(grid: &Grid, cell: CellId) -> String {
     let records = grid.source::<Records>();
     let names = [Column::Tag(Field::Title), Column::FileName].into_iter();
-    let fields = names.filter_map(|column| records?.columns().field(column));
+    let fields = names
+        .filter_map(|column| records?.columns().field(column))
+        .filter(|&field| grid.available(field));
     let mut texts = fields.map(|field| grid.value(CellId { field, ..cell }));
     let name = texts.find(|text| !text.is_empty());
     name.unwrap_or_default().into_owned()
@@ -282,7 +284,8 @@ impl Dialog {
             return None;
         };
         let names = columns.field(Column::Tag(field.sort_order_of()?))?;
-        Some(grid.title(names).into_owned())
+        grid.available(names)
+            .then(|| grid.title(names).into_owned())
     }
 
     /// Where the names are from, and the text of the tag now and afterwards.
@@ -428,8 +431,10 @@ impl Dialog {
         drop_down.set_model(Some(&gtk::StringList::new(&origins)));
         drop_down.set_sensitive(origins.len() > 1);
         self.guesses.replace(guesses);
-        self.sorted
-            .replace(splitting::sorted_names(&grid, self.cell, &splitter));
+        if self.sort_order_of().is_some() {
+            self.sorted
+                .replace(splitting::sorted_names(&grid, self.cell, &splitter));
+        }
     }
 
     /// Show the selected guess.

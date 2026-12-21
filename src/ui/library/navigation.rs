@@ -15,7 +15,10 @@ use std::{
 };
 
 use gtk::{gdk, gio, glib, graphene, prelude::*};
-use slop_media_organizer::library::{Choice, Condition, LibraryId, Request, RootId, Scope};
+use slop_media_organizer::{
+    library::{Choice, Condition, LibraryId, Request, RootId, Scope},
+    tags::Custom,
+};
 
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
@@ -201,7 +204,15 @@ impl Navigation {
         }
     }
 
-    pub(super) fn set_tags(&self, tags: &slop_media_organizer::tags::Custom) -> bool {
+    /// Only changes to the available levels require rebuilding the tree. Each nested level
+    /// also has a group of its own.
+    pub(super) fn levels_changed(old: &Custom, new: &Custom) -> bool {
+        Browse::ALL
+            .into_iter()
+            .any(|by| by.available(old) != by.available(new))
+    }
+
+    pub(super) fn set_tags(&self, tags: &Custom) -> bool {
         self.tree.change(|| {
             self.tree.indexed.tags.replace(tags.clone());
             self.tree.indexed.refresh_values(None);

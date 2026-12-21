@@ -12,7 +12,7 @@ use slop_media_organizer::{
     tags::{Custom, Field},
 };
 
-use super::Library;
+use super::{Library, Navigation};
 
 /// The name of the key controller that leads from the field to the files found.
 pub(super) const KEYS: &str = "search-keys";
@@ -84,7 +84,18 @@ impl Library {
             let rules = old.rules() != custom.rules();
             // Rows of the navigation tree have the values of standard tags only.
             let standard = |field: &Field| !matches!(field, Field::Custom(_));
-            let browsed = rules || rekeyed.iter().any(standard);
+            if Navigation::levels_changed(&old, custom) {
+                library.relearn_order();
+                if library.navigation.set_tags(custom) {
+                    library.show_scope();
+                    return true;
+                }
+            }
+            let browsed = rules
+                || rekeyed.iter().any(standard)
+                || [Field::Date, Field::ReleaseDate]
+                    .into_iter()
+                    .any(|f| old.hidden(f) != custom.hidden(f));
             if browsed && library.follow_definitions() {
                 return true;
             }
