@@ -1151,8 +1151,8 @@ in place of these files. Without a copy, delete them. This forgets the library f
 tags, the fields you have chosen and the [values that only the library
 has](#values-that-only-the-library-has). It leaves audio files and column layouts alone.
 
-The first start after `0.1.0-alpha.15` converts the index again. The two R128 columns go away.
-Their fields and values that only the library has move to the corresponding ReplayGain tags.
+The first start of a build after `0.1.0-alpha.15` converts the index again. The two R128
+columns go away. Their fields and library-only values move to the corresponding ReplayGain tags.
 If both tags had values in the library, the ReplayGain values come first. Back up the index as
 above before updating if you may want to go back. Older builds cannot open the converted index.
 

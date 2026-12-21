@@ -175,7 +175,8 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .collect()
 }
 
-/// Positions in Helium Music Manager's list. Other programs use these fields for text.
+/// Positions in Helium Music Manager's list of release types. Files confirmed 1, 2, 3, 6, 7,
+/// 8, 13 and 14. The other numbers follow the order of the list.
 pub(super) fn release(text: &str) -> Option<(Field, &str)> {
     use Field::{Medium, ReleaseStatus, ReleaseType};
     let number = text.trim();
@@ -203,7 +204,9 @@ pub(super) fn release(text: &str) -> Option<(Field, &str)> {
 /// `ReplayGain` uses a reference level 5 dB above that of R128.
 pub(crate) fn r128_gain(text: &str) -> Option<String> {
     let number = text.trim().parse::<i16>().ok()?;
-    Some(format!("{:.2} dB", f64::from(number) / 256.0 + 5.0))
+    let db = f64::from(number) / 256.0 + 5.0;
+    let db = if db.abs() < 0.005 { 0.0 } else { db };
+    Some(format!("{db:.2} dB"))
 }
 
 fn r128_number(value: &str) -> Option<String> {

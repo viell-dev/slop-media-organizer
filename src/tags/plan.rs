@@ -541,7 +541,7 @@ pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan
     let (shown, forgotten) = known.shown(&data.fields);
     let mut wanted = shown.clone();
     wanted.extend(edits.clone());
-    split::follow(&mut wanted, edits);
+    split::follow(file, &mut wanted, edits);
     let values = Values {
         before: &data.fields,
         known: &shown,
@@ -583,7 +583,7 @@ pub fn refusal(data: &Metadata, edits: &Fields, in_library: bool) -> Option<&'st
     }
     let mut wanted = data.fields.clone();
     wanted.extend(edits.clone());
-    split::follow(&mut wanted, edits);
+    split::follow(file, &mut wanted, edits);
     let values = Values {
         before: &data.fields,
         known: &data.fields,

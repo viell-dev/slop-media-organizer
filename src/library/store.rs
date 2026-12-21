@@ -405,7 +405,7 @@ impl Store {
             if version < 5 {
                 tx.execute_batch(SCHEMA_5)?;
             } else if version == 5 {
-                // Only version 5 knew the R128 tags.
+                // Move field choices and library-only values to the tags that now read them.
                 upgrade::stored_values(&tx)?;
             }
             tx.pragma_update(None, "user_version", VERSION)?;

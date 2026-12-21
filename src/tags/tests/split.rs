@@ -662,3 +662,45 @@ fn barred_split_can_be_ignored_or_taken() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn barred_split_follows_an_artist_edit_with_or_without_a_saved_split() -> Result<()> {
+    for saved in [false, true] {
+        let (_dir, path) = fixture("flac")?;
+        seed_comments(
+            &path,
+            &[
+                ("ARTIST", "Nora Vale  feat. Tom Reed"),
+                ("H2_MULTIPLE_ARTISTS", "|Nora Vale|feat.|Tom Reed|"),
+            ],
+        )?;
+        let kept = Kept::default();
+        if saved {
+            save(&path, &Fields::new(), &kept)?;
+        }
+        let data = read(&path)?;
+        let edit = Fields::from([(Artist, texts(&[TEXT]))]);
+        assert_eq!(crate::tags::refusal(&data, &edit, false), None);
+        assert!(plan(&data, &edit, None)?.writes());
+        let (data, kept) = save(&path, &edit, &kept)?;
+        assert!(kept.is_empty());
+        assert_eq!(vorbis(&data).get("MO_ARTIST"), [STORED]);
+        assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+        assert!(plan(&data, &Fields::new(), Some(&kept))?.is_empty());
+
+        let edit = Fields::from([(Artist, texts(&["Someone else"]))]);
+        assert_eq!(crate::tags::refusal(&data, &edit, false), None);
+        assert!(plan(&data, &edit, None)?.writes());
+        let (data, kept) = save(&path, &edit, &kept)?;
+        assert!(kept.is_empty());
+        assert!(!data.fields.contains_key(&ArtistSplit));
+        assert!(!vorbis(&data).contains("ARTISTS"));
+
+        let edit = Fields::from([(Artist, texts(&[TEXT]))]);
+        let (data, kept) = save(&path, &edit, &kept)?;
+        assert_eq!(vorbis(&data).get("MO_ARTIST"), [STORED]);
+        assert_eq!(vorbis(&data).get("ARTISTS"), ["Nora Vale", "Tom Reed"]);
+        assert!(kept.is_empty());
+    }
+    Ok(())
+}

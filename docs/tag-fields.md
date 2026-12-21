@@ -204,8 +204,9 @@ artists together. A best-of album by one artist can have `compilation` as a type
 Each field has the same choice in all three lists. A save writes the words to the normal fields.
 Choose **Read and remove** to take the old field out too. The app does not write numbers back.
 
-Helium Music Manager uses these numbers. Other numbers give no value. Text in the same fields
-is the release type as it stands.
+The numbers are positions in Helium Music Manager's list of release types. Files confirmed
+1, 2, 3, 6, 7, 8, 13 and 14, and the rest follow the order of the list. Other numbers give no
+value. Text in the same fields is the release type as it stands.
 
 | Number  | Tag            | Value           |
 | ------- | -------------- | --------------- |

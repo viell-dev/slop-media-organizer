@@ -9,7 +9,9 @@ use std::{
 
 use super::{
     Field, Format, Id3Version, Location, Use,
-    keys::{RELEASE, binary, built_in, pair, release_key, same_key},
+    keys::{
+        R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, release_key, same_key,
+    },
     text,
 };
 use crate::order;
@@ -481,8 +483,8 @@ impl Definitions {
                 None if key.location == Location::Vorbis
                     && matches!(
                         (field, key.name.as_str()),
-                        (Field::ReplayGainTrackGain, "R128_TRACK_GAIN")
-                            | (Field::ReplayGainAlbumGain, "R128_ALBUM_GAIN")
+                        (Field::ReplayGainTrackGain, R128_TRACK_GAIN)
+                            | (Field::ReplayGainAlbumGain, R128_ALBUM_GAIN)
                     ) =>
                 {
                     Form::R128
@@ -503,6 +505,7 @@ impl Definitions {
     }
 }
 
+/// Apply the same choice to a release key in every list that has it.
 fn share_usage(keys: &mut [NativeKey], source: &[NativeKey]) {
     for key in keys
         .iter_mut()
@@ -515,7 +518,8 @@ fn share_usage(keys: &mut [NativeKey], source: &[NativeKey]) {
     keys.sort_by_key(|key| key.usage == Use::Read);
 }
 
-/// Numbers and totals can use different halves. Release tags interpret the same item.
+/// Whether two tags may share this key. A number and its total can share any of their
+/// keys. Release type, status and medium share only the keys with Helium's numbers.
 fn together(one: Field, other: Field, location: Location, name: &str) -> bool {
     one == other
         || pair(one).is_some_and(|(number, total)| [number, total].contains(&other))
@@ -639,6 +643,27 @@ impl Custom {
     #[must_use]
     pub fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
         self.0.chosen(field)
+    }
+
+    /// Add new forms to a version 5 list without restoring ordinary keys the user left out.
+    pub(crate) fn add_converted_keys(&mut self, field: Field) {
+        let Some(chosen) = self.chosen(field) else {
+            return;
+        };
+        // Resolve the defaults with all other choices in place, including shared uses.
+        let mut defaults = self.clone();
+        defaults.change(|definitions| {
+            definitions.chosen.remove(&field);
+        });
+        let mut keys = chosen.to_vec();
+        for slot in defaults.slots(field) {
+            if matches!(slot.form, Form::Bars | Form::R128 | Form::Release(_))
+                && !keys.iter().any(|key| key.same(&slot.key))
+            {
+                keys.push(slot.key.clone());
+            }
+        }
+        self.choose(field, Some(keys));
     }
 
     /// The values that version 5 saw, so an index upgrade can distinguish a change of
