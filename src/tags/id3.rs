@@ -451,6 +451,22 @@ impl Tag {
                 id => id.as_bytes() == frame.id,
             });
             if !replaced
+                && matches!(&frame.id, b"PRIV" | b"UFID" | b"POPM" | b"RVA2")
+                && edits
+                    .keys()
+                    .any(|key| key.as_bytes().starts_with(&frame.id))
+            {
+                let body = frame.content(self)?;
+                let owner: String = body
+                    .iter()
+                    .take_while(|&&b| b != 0)
+                    .copied()
+                    .map(char::from)
+                    .collect();
+                let id = String::from_utf8_lossy(&frame.id);
+                replaced = edits.contains_key(&format!("{id}:{owner}"));
+            }
+            if !replaced
                 && matches!(&frame.id, b"TXXX" | b"WXXX" | b"COMM" | b"USLT")
                 && edits
                     .keys()

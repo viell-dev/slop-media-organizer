@@ -250,11 +250,7 @@ fn display(values: &[String], split: bool) -> String {
                 })
                 .collect::<String>();
         }
-        if value == "(data)" {
-            value.clone()
-        } else {
-            format!("“{value}”")
-        }
+        format!("“{value}”")
     });
     quoted.collect::<Vec<_>>().join(", ")
 }

@@ -86,8 +86,8 @@ fn upgrade_v2_and_fill_in_from_both_later_versions() -> Result<()> {
         assert_eq!(fs::metadata(&path)?.len(), size);
         let after = items(&path)?;
         // The frame that no later version has keeps its content behind another ID.
-        assert_eq!(before.get("XYZ"), ["(data)"]);
-        assert_eq!(after.get("XXYZ"), ["(data)"]);
+        assert_eq!(before.get("XYZ"), ["unread"]);
+        assert_eq!(after.get("XXYZ"), ["unread"]);
         let known = |items: &Items| {
             let known = items.iter().filter(|(key, _)| !key.ends_with("XYZ"));
             let known = known.map(|(key, values)| format!("{key}={values:?}"));

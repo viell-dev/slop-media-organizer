@@ -113,7 +113,8 @@ fn normalize_mp4(typed: &str, text: bool) -> Result<String, &'static str> {
     if typed.chars().any(char::is_control) {
         return Err("The atom cannot contain control characters.");
     }
-    if !text && text::mp4_bytes(typed).is_some() {
+    if (!text || super::binary::readable(Location::Mp4, typed)) && text::mp4_bytes(typed).is_some()
+    {
         return Ok(typed.to_owned());
     }
     let (mean, name) = typed
@@ -134,7 +135,9 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
             .then(|| &typed[prefix.len()..])
     };
     let control = |text: &str| text.chars().any(char::is_control);
-    for prefix in ["TXXX:", "WXXX:", "COMM:", "USLT:"] {
+    for prefix in [
+        "TXXX:", "WXXX:", "COMM:", "USLT:", "PRIV:", "UFID:", "POPM:", "RVA2:",
+    ] {
         let Some(description) = after(prefix) else {
             continue;
         };
@@ -173,7 +176,10 @@ fn normalize_id3(typed: &str, text: bool) -> Result<String, &'static str> {
     }
     // Only ordinary T and W frames can be assigned as text to an arbitrary tag.
     // Other text formats such as MVIN need their own built-in mapping.
-    if text && (!frame.starts_with(['T', 'W']) || SPECIAL_FRAMES.contains(&frame.as_str())) {
+    if text
+        && frame != "PCNT"
+        && (!frame.starts_with(['T', 'W']) || SPECIAL_FRAMES.contains(&frame.as_str()))
+    {
         return Err(
             "This frame does not hold plain text, so it can only be ignored or removed. Use TXXX: \
              and a description for text.",
@@ -211,6 +217,24 @@ impl NativeKey {
         Self { usage, ..self }
     }
 
+    /// The frame ID of an individually named owner.
+    #[must_use]
+    pub(crate) fn family(&self) -> Option<&str> {
+        (self.location == Location::Id3)
+            .then(|| super::binary::family(&self.name))
+            .flatten()
+    }
+
+    /// A catch-all covers only the owners that have no entry of their own.
+    #[must_use]
+    pub fn catch_all(&self) -> bool {
+        self.location == Location::Id3 && super::binary::FAMILIES.contains(&self.name.as_str())
+    }
+
+    pub(super) fn order(&self) -> (bool, bool) {
+        (self.catch_all(), self.usage == Use::Read)
+    }
+
     /// Whether this item is managed as a unit without a text value.
     #[must_use]
     pub fn is_binary(&self) -> bool {
@@ -221,6 +245,7 @@ impl NativeKey {
     #[must_use]
     pub fn accepts_text(&self) -> bool {
         !(self.is_binary()
+            || super::binary::readable(self.location, &self.name)
             || self.location == Location::Mp4
                 && matches!(
                     self.name.as_str(),
@@ -256,7 +281,7 @@ impl NativeKey {
 
 /// Put the keys that are only read behind the others, so that a new value is the one that shows.
 fn in_order(mut keys: Vec<NativeKey>) -> Vec<NativeKey> {
-    keys.sort_by_key(|key| key.usage == Use::Read);
+    keys.sort_by_key(NativeKey::order);
     keys
 }
 
@@ -520,7 +545,7 @@ fn share_usage(keys: &mut [NativeKey], source: &[NativeKey]) {
             key.usage = shared.usage;
         }
     }
-    keys.sort_by_key(|key| key.usage == Use::Read);
+    keys.sort_by_key(NativeKey::order);
 }
 
 /// Whether two tags may share this key. A number and its total can share any of their
@@ -680,6 +705,22 @@ impl Custom {
     #[must_use]
     pub fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
         self.0.chosen(field)
+    }
+
+    /// A named owner takes precedence over the rest in every tag.
+    pub(super) fn mapped_key<'a>(&self, location: Location, name: &'a str) -> &'a str {
+        if location == Location::Id3
+            && let Some(id) = super::binary::family(name)
+            && !self
+                .0
+                .slots
+                .values()
+                .flatten()
+                .any(|slot| slot.key.is(location, name))
+        {
+            return id;
+        }
+        name
     }
 
     /// Add new forms to a version 5 list without restoring ordinary keys the user left out.
@@ -860,7 +901,13 @@ impl Custom {
             .filter(|other| !together(*other, field, location, key))
             .find(|&other| {
                 let mut keys = self.keys(other);
-                keys.any(|taken| taken.location == location && taken.name.eq_ignore_ascii_case(key))
+                keys.any(|taken| {
+                    if taken.family().is_some() {
+                        taken.is(location, key)
+                    } else {
+                        taken.location == location && taken.name.eq_ignore_ascii_case(key)
+                    }
+                })
             })
     }
 
@@ -958,6 +1005,9 @@ impl Custom {
         };
         // A key that could be read is wrong for another reason, such as being in Lyrics3.
         let read = self.check_key(field, &key.clone().with(Use::Read));
+        if super::binary::readable(key.location, &key.name) && read.is_ok() {
+            return read;
+        }
         if key.usage == Use::Ignore || read.is_ok() {
             return Err(reason);
         }
@@ -977,11 +1027,8 @@ impl Custom {
         if keys.iter().any(|listed| listed.same(&key)) {
             return Err(format!("{} is in the list already.", key.name));
         }
-        let read = |key: &NativeKey| key.usage == Use::Read;
-        let alike = |listed: &NativeKey| {
-            listed.location <= key.location && read(listed) == read(&key)
-                || !read(listed) && read(&key)
-        };
+        let alike =
+            |listed: &NativeKey| (listed.order(), listed.location) <= (key.order(), key.location);
         let position = keys.iter().rposition(alike).map_or(0, |last| last + 1);
         keys.insert(position, key);
         self.choose(field, Some(keys));

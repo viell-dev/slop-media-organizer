@@ -245,7 +245,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Field::SoundCheck => &["COMM:iTunNORM"],
         Field::Gapless => &["COMM:iTunSMPB"],
         Field::GaplessAlbum => &["COMM:iTunPGAP"],
-        Field::RelativeVolume => &["RVA2", "RVAD"],
+        Field::RelativeVolume => &["RVA2:track", "RVA2:album", "RVAD", "RVA2"],
         Field::Pictures => &["APIC"],
         Field::PrivateFrames => &["PRIV"],
         Field::PlayCount => &["PCNT", "TXXX:FMPS_Playcount", "TXXX:FMPS_PlayCount", "TXXX:FMPS_PLAYCOUNT"],
@@ -258,7 +258,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Field::AccurateRipDiscId => &["TXXX:ACCURATERIPDISCID", "TXXX:AccurateRipDiscID"],
         Field::ItunesCddb => &["COMM:iTunes_CDDB_IDs"],
         Field::ItunesCddbData => &["COMM:iTunes_CDDB_1"],
-        Field::MbRecordingId => &["TXXX:MusicBrainz Track Id"],
+        Field::MbRecordingId => &["TXXX:MusicBrainz Track Id", "UFID:http://musicbrainz.org"],
         Field::MbReleaseTrackId => &["TXXX:MusicBrainz Release Track Id"],
         Field::MbReleaseId => &["TXXX:MusicBrainz Album Id"],
         Field::MbReleaseGroupId => &["TXXX:MusicBrainz Release Group Id"],
@@ -516,6 +516,9 @@ pub(super) fn pair(field: Field) -> Option<(Field, Field)> {
 /// Items managed as data, including the type of a legacy Vorbis picture. They have no
 /// independent text value for a column or the library.
 pub(super) fn binary(location: Location, key: &str) -> bool {
+    if super::binary::readable(location, key) {
+        return false;
+    }
     match location {
         Location::Id3 => {
             !key.starts_with(['T', 'W'])
@@ -527,7 +530,7 @@ pub(super) fn binary(location: Location, key: &str) -> bool {
         Location::Ape => lofty::picture::APE_PICTURE_TYPES
             .iter()
             .any(|name| name.eq_ignore_ascii_case(key)),
-        Location::Mp4 => matches!(key, "covr" | "pgap" | "plID"),
+        Location::Mp4 => key == "covr",
         _ => false,
     }
 }
@@ -602,7 +605,7 @@ fn list(field: Field) -> Vec<NativeKey> {
             usage,
         }));
     }
-    list.sort_by_key(|key| key.usage == Use::Read);
+    list.sort_by_key(NativeKey::order);
     list
 }
 

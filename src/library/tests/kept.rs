@@ -487,3 +487,68 @@ fn cleanup_after_upgrade_keeps_the_newly_mapped_items() {
     assert_eq!(after.get("MO_ARTIST"), ["␟A␟ & ␟B␟"]);
     assert_eq!(after.get("MEDIA"), ["Digital Media"]);
 }
+
+#[test]
+fn upgrade_rereads_once_and_preserves_choices_for_whole_frames() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let path = music.join("song.mp3");
+    fixture("tone.mp3", &path);
+    let audio = fs::read(&path).unwrap();
+    let tag = b"ID3\x04\0\0\0\0\0\x0ePCNT\0\0\0\x04\0\0\0\0\0\x08";
+    fs::write(&path, [tag.as_slice(), &audio[20..]].concat()).unwrap();
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    run_refresh(&mut store);
+    let id = store.entries().unwrap()[0].id;
+    keep(&mut store, id, Field::PlayCount, "47", "");
+    drop(store);
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(
+        "PRAGMA user_version=5;
+    UPDATE items SET value = '(data)' WHERE key = 'PCNT';
+    INSERT INTO tag_fields VALUES
+    ('private-frames',0,'id3','PRIV','remove'),
+    ('unique-file-ids',0,'id3','UFID','remove'),
+    ('rating',0,'id3','POPM','ignore'),
+    ('relative-volume',0,'id3','RVA2','remove');",
+    )
+    .unwrap();
+    drop(conn);
+    let mut store = Store::open(&db).unwrap();
+    let custom = store.custom_tags().unwrap();
+    for (field, key, usage) in [
+        (Field::PrivateFrames, "PRIV", Use::Remove),
+        (Field::UniqueFileIds, "UFID", Use::Remove),
+        (Field::Rating, "POPM", Use::Ignore),
+        (Field::RelativeVolume, "RVA2", Use::Remove),
+        (Field::RelativeVolume, "RVA2:track", Use::Remove),
+        (
+            Field::MbRecordingId,
+            "UFID:http://musicbrainz.org",
+            Use::Remove,
+        ),
+    ] {
+        assert_eq!(
+            custom.keys(field).find(|k| k.name == key).map(|k| k.usage),
+            Some(usage),
+            "{key}"
+        );
+    }
+    assert_listing(&run_refresh(&mut store), root.id, 1);
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+    let entries = store.entries().unwrap();
+    assert_eq!(entries[0].id, id);
+    assert_eq!(
+        entries[0]
+            .content
+            .info()
+            .unwrap()
+            .in_file(&custom)
+            .values(Field::PlayCount),
+        ["8"]
+    );
+    assert_eq!(entries[0].values(Field::PlayCount, &custom), ["47"]);
+}

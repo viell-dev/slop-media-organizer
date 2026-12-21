@@ -33,6 +33,8 @@ pub struct PopularimeterFrame<'a> {
 	///
 	/// This is a `u64` for simplicity. It may change if it becomes an issue.
 	pub counter: u64,
+	/// Whether the optional play counter was present in the file.
+	pub has_counter: bool,
 }
 
 impl PartialEq for PopularimeterFrame<'_> {
@@ -53,8 +55,8 @@ impl FrameConstraints for PopularimeterFrame<'_> {
 
 	// Email (1)
 	// Rating (1)
-	// Play counter (4)
-	const MIN_CONTENT_SIZE_V4: u32 = 6;
+	// The play counter is optional.
+	const MIN_CONTENT_SIZE_V4: u32 = 2;
 }
 
 impl<'a> PopularimeterFrame<'a> {
@@ -66,6 +68,7 @@ impl<'a> PopularimeterFrame<'a> {
 			email: email.into(),
 			rating,
 			counter,
+			has_counter: true,
 		}
 	}
 
@@ -135,6 +138,7 @@ impl<'a> PopularimeterFrame<'a> {
 				email: Cow::Owned(email.content),
 				rating,
 				counter,
+				has_counter: remaining_size != 0,
 			})
 		}
 
@@ -184,6 +188,7 @@ impl PopularimeterFrame<'_> {
 			email: Cow::Borrowed(&self.email),
 			rating: self.rating,
 			counter: self.counter,
+			has_counter: self.has_counter,
 		}
 	}
 }
@@ -196,6 +201,7 @@ impl<'a> From<crate::tag::items::popularimeter::Popularimeter<'a>> for Popularim
 			email: item.email.unwrap_or(Cow::Borrowed("")),
 			rating,
 			counter: item.play_counter,
+			has_counter: true,
 		}
 	}
 }
