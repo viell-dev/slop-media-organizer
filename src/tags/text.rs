@@ -211,9 +211,12 @@ pub(super) fn release(text: &str) -> Option<(Field, &str)> {
 /// `ReplayGain` uses a reference level 5 dB above that of R128.
 pub(crate) fn r128_gain(text: &str) -> Option<String> {
     let number = text.trim().parse::<i16>().ok()?;
-    let db = f64::from(number) / 256.0 + 5.0;
+    Some(decibels(f64::from(number) / 256.0 + 5.0))
+}
+
+pub(super) fn decibels(db: f64) -> String {
     let db = if db.abs() < 0.005 { 0.0 } else { db };
-    Some(format!("{db:.2} dB"))
+    format!("{db:.2} dB")
 }
 
 fn r128_number(value: &str) -> Option<String> {
