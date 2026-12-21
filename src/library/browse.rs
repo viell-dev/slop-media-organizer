@@ -2,6 +2,7 @@
 //! years under their decade, and what the files with a name or year have in other fields.
 
 use std::{
+    borrow::Cow,
     cell::OnceCell,
     collections::{HashMap, HashSet},
     fmt,
@@ -141,11 +142,13 @@ impl Condition {
     }
 }
 
-impl Condition<&str> {
+impl Condition<Cow<'_, str>> {
     fn to_owned(&self) -> Condition {
         match *self {
             Self::Initial(field, initial) => Condition::Initial(field, initial),
-            Self::Value(field, value) => Condition::Value(field, value.map(str::to_owned)),
+            Self::Value(field, ref value) => {
+                Condition::Value(field, value.as_deref().map(str::to_owned))
+            }
             Self::Decade(decade) => Condition::Decade(decade),
             Self::Year(year) => Condition::Year(year),
         }
@@ -218,7 +221,7 @@ impl SortOrder {
         field: Field,
         sort: Field,
     ) -> HashMap<String, String> {
-        let mut counts = HashMap::<&str, HashMap<&str, usize>>::new();
+        let mut counts = HashMap::<Cow<'_, str>, HashMap<Cow<'_, str>, usize>>::new();
         for entry in entries {
             let sorts = entry.names(sort, &self.custom);
             if sorts.is_empty() {
@@ -232,15 +235,15 @@ impl SortOrder {
                 }
             }
         }
-        let most = |sorts: HashMap<&str, usize>| {
+        let most = |sorts: HashMap<Cow<'_, str>, usize>| {
             let most = sorts.into_iter().max_by(|(a, files), (b, other)| {
                 files.cmp(other).then_with(|| natural::compare(b, a))
             });
-            most.map(|(sort, _)| sort.to_owned())
+            most.map(|(sort, _)| sort.into_owned())
         };
         let names = counts.into_iter();
         names
-            .filter_map(|(name, sorts)| Some((name.to_owned(), most(sorts)?)))
+            .filter_map(|(name, sorts)| Some((name.into_owned(), most(sorts)?)))
             .collect()
     }
 
@@ -257,21 +260,26 @@ impl SortOrder {
     }
 }
 
+type GroupedName<'a> = (Cow<'a, str>, Initial);
+
 /// What a file is told apart by, each found when it is first looked at.
 pub(super) struct Facts<'a> {
     entry: &'a Entry,
     order: &'a SortOrder,
     /// What fields have to be found by, with the group that each name is listed under.
-    names: Vec<(Field, Vec<(&'a str, Initial)>)>,
+    names: Vec<(Field, Vec<GroupedName<'a>>)>,
     year: OnceCell<Option<i32>>,
 }
 
 impl<'a> Facts<'a> {
-    fn names(&mut self, field: Field) -> &[(&'a str, Initial)] {
+    fn names(&mut self, field: Field) -> &[GroupedName<'a>] {
         let known = self.names.iter().position(|(known, _)| *known == field);
         let index = known.unwrap_or_else(|| {
             let names = self.entry.names(field, &self.order.custom).into_iter();
-            let names = names.map(|name| (name, self.order.initial(field, name)));
+            let names = names.map(|name| {
+                let initial = self.order.initial(field, &name);
+                (name, initial)
+            });
             self.names.push((field, names.collect()));
             self.names.len() - 1
         });
@@ -282,7 +290,7 @@ impl<'a> Facts<'a> {
         *self.year.get_or_init(|| {
             let dates = |field| self.entry.values(field, &self.order.custom).into_iter();
             let mut dates = dates(Field::ReleaseDate).chain(dates(Field::Date));
-            dates.find_map(year)
+            dates.find_map(|date| year(&date))
         })
     }
 }
@@ -343,7 +351,7 @@ struct List<'a> {
     request: &'a Request<'a>,
     /// The conditions that decide whether a file counts.
     deciding: Vec<&'a Condition>,
-    found: HashSet<Condition<&'a str>>,
+    found: HashSet<Condition<Cow<'a, str>>>,
 }
 
 impl<'a> List<'a> {
@@ -378,7 +386,7 @@ impl<'a> List<'a> {
                 let names = file.names(field).iter();
                 let names = names.filter(|(_, initial)| group.is_none_or(|group| group == initial));
                 self.found
-                    .extend(names.map(|(name, _)| Condition::Value(field, Some(*name))));
+                    .extend(names.map(|(name, _)| Condition::Value(field, Some(name.clone()))));
             }
             Level::Decade => {
                 let decade = file.year().map(decade_of);
@@ -400,7 +408,7 @@ impl<'a> List<'a> {
                 empty: !self.found.contains(&Condition::Initial(field, initial)),
             }));
         }
-        let found = self.found.iter().map(Condition::<&str>::to_owned);
+        let found = self.found.iter().map(Condition::<Cow<'_, str>>::to_owned);
         let mut choices: Vec<_> = found
             .filter(|condition| !matches!(condition, Condition::Initial(..)))
             .map(|condition| Choice {

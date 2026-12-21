@@ -7,6 +7,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **ReplayGain track gain** and **ReplayGain album gain** now include R128 gains in dB.
+  The first start moves the R128 fields and library values to those tags. Older builds cannot
+  open the converted index. [Back it up before updating](./README.md#installing-a-test-build)
+  if you may want to go back.
 - **Save** upgrades APEv1 tags to APEv2 and MP4 genre numbers to names even without an edit
   when their metadata is set to **Read and write** or **Read and update**.
 

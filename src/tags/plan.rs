@@ -9,12 +9,12 @@ use std::{
 use super::{
     Error, Field, Fields, InFile, Items, Kept, KeptChanges, KeptValue, Location, Metadata,
     SEPARATOR, TagKind, Tags, Use,
-    custom::{Half, Slot},
+    custom::{Form, Slot},
     id3v1,
     keys::{pair, same_key},
     split::{self, SPLITTABLE, Texts},
     text::{
-        self, DATA, complete, converted, converted_key, fit, mistake, names, read, texts, with_half,
+        self, DATA, complete, converted, converted_key, encode, fit, mistake, names, read, texts,
     },
     values::{first, owned, within},
 };
@@ -178,7 +178,7 @@ impl<'a> Planner<'a> {
     }
 
     /// The values that a tag has in the file after what was planned so far.
-    fn values(&self, field: Field) -> Vec<&str> {
+    fn values(&self, field: Field) -> Vec<Cow<'_, str>> {
         let stored = |slot: &Slot| {
             let work = self.work(slot.key.location);
             work.map_or_else(Vec::new, |work| {
@@ -209,10 +209,10 @@ impl<'a> Planner<'a> {
                         self.data.push(found(work.kind, name, &[DATA]));
                         continue;
                     }
-                    let without = slot.half == Half::Total && total(&texts).is_empty();
+                    let without = slot.form == Form::Total && total(&texts).is_empty();
                     if !texts.is_empty() && !without {
-                        let mut rest = with_half(work.kind, slot, &texts, Vec::new());
-                        rest.retain(|text| slot.half == Half::Whole || complete(work.kind, text));
+                        let mut rest = encode(work.kind, slot, &texts, Vec::new());
+                        rest.retain(|text| slot.form == Form::Text || complete(work.kind, text));
                         work.set(&slot.key.name, rest);
                     }
                     None
@@ -390,7 +390,7 @@ fn total<'a>(texts: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// Whether numbers differ in nothing but zeros at the start.
-fn same_numbers(one: &[&str], other: &[String]) -> bool {
+fn same_numbers(one: &[Cow<'_, str>], other: &[String]) -> bool {
     let bare = |text: &str| text.trim_start_matches('0').to_owned();
     one.iter()
         .map(|text| bare(text))
@@ -410,7 +410,7 @@ fn write(
     let now = read(work.kind, slot, &stored);
     let same = now == values
         // A total behind its number can be written like that.
-        || usage == Use::Update && slot.half == Half::Total && same_numbers(&now, values);
+        || usage == Use::Update && slot.form == Form::Total && same_numbers(&now, values);
     if same || usage == Use::Update && now.is_empty() {
         return None;
     }
@@ -419,13 +419,17 @@ fn write(
     }
     let track = !work.texts(id3v1::NUMBER).is_empty();
     let fit = fit(work.kind, field, slot, values, track);
-    if now == fit.values {
+    let unchanged = match slot.form {
+        Form::R128 => stored == fit.values,
+        _ => now == fit.values,
+    };
+    if unchanged {
         return fit.reason;
     }
-    let mut texts = with_half(work.kind, slot, &stored, fit.values);
+    let mut texts = encode(work.kind, slot, &stored, fit.values);
     let found = texts.len();
-    texts.retain(|text| slot.half == Half::Whole || complete(work.kind, text));
-    let alone = texts.len() < found && slot.half == Half::Total;
+    texts.retain(|text| slot.form == Form::Text || complete(work.kind, text));
+    let alone = texts.len() < found && slot.form == Form::Total;
     if !(texts.is_empty() && stored.is_empty()) {
         work.set(key, texts);
     }
@@ -846,7 +850,7 @@ impl Planner<'_> {
     }
 }
 
-fn found(tag: TagKind, name: &str, values: &[&str]) -> Found {
+fn found(tag: TagKind, name: &str, values: &[impl AsRef<str>]) -> Found {
     Found {
         tag,
         name: name.to_owned(),
@@ -855,7 +859,7 @@ fn found(tag: TagKind, name: &str, values: &[&str]) -> Found {
 }
 
 /// Whether values are the same as one text.
-fn same_text(one: &[&str], other: &[String]) -> bool {
+fn same_text(one: &[Cow<'_, str>], other: &[String]) -> bool {
     one == other || one.join(SEPARATOR) == other.join(SEPARATOR)
 }
 

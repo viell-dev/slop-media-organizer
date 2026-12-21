@@ -1,5 +1,7 @@
 //! The values of the fields that a file has, found through the keys of each.
 
+use std::borrow::Cow;
+
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::Slot,
@@ -54,7 +56,7 @@ impl<'a> InFile<'a> {
     }
 
     /// What the file has under a key of a field.
-    fn stored(self, slot: &Slot) -> Vec<&'a str> {
+    fn stored(self, slot: &Slot) -> Vec<Cow<'a, str>> {
         let Some((kind, items)) = self.tags.get(slot.key.location) else {
             return Vec::new();
         };
@@ -64,13 +66,13 @@ impl<'a> InFile<'a> {
     /// The values of a field: those of the first of its keys that has any. Keys that the app does
     /// not write come after those that it does, so that a new value is the one that shows.
     #[must_use]
-    pub fn values(self, field: Field) -> Vec<&'a str> {
+    pub fn values(self, field: Field) -> Vec<Cow<'a, str>> {
         self.source(field)
             .map_or_else(Vec::new, |(_, values)| values)
     }
 
     /// The key that the values of a field are from, with those.
-    pub(super) fn source(self, field: Field) -> Option<(&'a NativeKey, Vec<&'a str>)> {
+    pub(super) fn source(self, field: Field) -> Option<(&'a NativeKey, Vec<Cow<'a, str>>)> {
         first(self, field, |slot| self.stored(slot))
     }
 
@@ -101,7 +103,7 @@ impl<'a> InFile<'a> {
         let stored = slots.map(|slot| {
             let mut values = self.stored(slot);
             if values.is_empty() && self.has_data(slot) {
-                values.push(DATA);
+                values.push(DATA.into());
             }
             Stored {
                 key: slot.key.clone(),
@@ -198,8 +200,8 @@ impl<'a> InFile<'a> {
 pub(super) fn first<'a, 'b>(
     file: InFile<'a>,
     field: Field,
-    stored: impl Fn(&Slot) -> Vec<&'b str>,
-) -> Option<(&'a NativeKey, Vec<&'b str>)> {
+    stored: impl Fn(&Slot) -> Vec<Cow<'b, str>>,
+) -> Option<(&'a NativeKey, Vec<Cow<'b, str>>)> {
     let mut only_read = None;
     for slot in file.custom.slots(field) {
         let usage = file.usage(&slot.key);

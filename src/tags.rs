@@ -44,6 +44,7 @@ use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
 pub use split::{Split, locate, names, split_of};
+pub(crate) use text::r128_gain;
 pub use values::{InFile, Stored};
 
 use lofty::{
@@ -236,10 +237,6 @@ pub enum Field {
     ReplayGainAlbumRange,
     /// `ReplayGain` reference loudness.
     ReplayGainReferenceLoudness,
-    /// R128 track gain.
-    R128TrackGain,
-    /// R128 album gain.
-    R128AlbumGain,
     /// `MP3Gain` undo.
     Mp3GainUndo,
     /// `MP3Gain` track range.
@@ -434,8 +431,6 @@ standard_fields! {
     ReplayGainAlbumPeak, "replay-gain-album-peak", "ReplayGain album peak";
     ReplayGainAlbumRange, "replay-gain-album-range", "ReplayGain album range";
     ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "ReplayGain reference loudness";
-    R128TrackGain, "r128-track-gain", "R128 track gain";
-    R128AlbumGain, "r128-album-gain", "R128 album gain";
     Mp3GainUndo, "mp3-gain-undo", "MP3Gain undo";
     Mp3GainMinMax, "mp3-gain-min-max", "MP3Gain track range";
     Mp3GainAlbumMinMax, "mp3-gain-album-min-max", "MP3Gain album range";

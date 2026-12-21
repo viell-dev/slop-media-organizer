@@ -49,6 +49,18 @@ impl Layout {
             layout.order.push((field, shown));
             layout.widths.insert(field, width);
         }
+        // A visible gain column from an older layout may have been the only visible one.
+        for (old, gain) in [
+            ("r128-track-gain", "replay-gain-track-gain"),
+            ("r128-album-gain", "replay-gain-album-gain"),
+        ] {
+            if file.boolean(old, "visible").unwrap_or(false)
+                && let Some(id) = fields.get(gain)
+                && let Some((_, shown)) = layout.order.iter_mut().find(|(field, _)| field == id)
+            {
+                *shown = true;
+            }
+        }
         // Fields the file leaves out are shown or hidden by default. If none of those is
         // shown either, the grid still keeps one column.
         if layout.order.len() == grid.fields() && layout.order.iter().all(|&(_, shown)| !shown) {
@@ -145,6 +157,29 @@ mod tests {
             .column_layout()
             .find(|&(field, _)| grid.field_key(field).as_deref() == Some("conductor"));
         assert!(matches!(conductor, Some((_, false))));
+    }
+
+    #[test]
+    fn a_visible_r128_column_shows_the_corresponding_gain() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("columns.ini");
+        let grid = grid(&Custom::default());
+        fs::write(
+            &path,
+            "[Columns]\norder=r128-track-gain,replay-gain-track-gain\n\
+        [r128-track-gain]\nvisible=true\nwidth=80\n\
+        [replay-gain-track-gain]\nvisible=false\nwidth=120\n",
+        )
+        .unwrap();
+        let layout = Layout::load(&path, &grid).unwrap();
+        assert_eq!(layout.order.len(), 1);
+        let (field, shown) = layout.order[0];
+        assert!(shown);
+        assert_eq!(
+            grid.field_key(field).as_deref(),
+            Some("replay-gain-track-gain")
+        );
+        assert_eq!(layout.widths[&field], 120);
     }
 
     #[test]

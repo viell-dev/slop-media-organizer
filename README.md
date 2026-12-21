@@ -612,7 +612,7 @@ them like any other text. What changes a split cell:
 
 ### More tags and custom tags
 
-**Manage Columns** lists 111 tags, most of which start hidden. Check one to show its column.
+**Manage Columns** lists 109 tags, most of which start hidden. Check one to show its column.
 Beyond the usual ones there are tags for
 
 - the people: **Original artist**, **Original lyricist**, **Conductor**, **Performer**,
@@ -635,6 +635,10 @@ and more](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-
 They start hidden. Text and numbers start as **Read only**. To store edits in your files,
 choose the fields to write under **Tag Mapping**. Ratings use the numbers in the file,
 with no conversion to stars. Lyrics are plain text where the file stores them that way.
+
+**ReplayGain track gain** and **ReplayGain album gain** also show R128 values in dB. To write
+those numbers in Opus files, choose **Read and write** for `R128_TRACK_GAIN` and
+`R128_ALBUM_GAIN` in the lists of those tags.
 
 [Where files store each tag](./docs/tag-fields.md) lists the field of every tag in each format.
 Most are those that [MusicBrainz
@@ -1136,9 +1140,10 @@ in place of these files. Without a copy, delete them. This forgets the library f
 tags, the fields you have chosen and the [values that only the library
 has](#values-that-only-the-library-has). It leaves audio files and column layouts alone.
 
-`0.1.0-alpha.14` opens the library of later builds, but does not know the tags for pictures,
-ReplayGain, identifiers and the like that `0.1.0-alpha.15` added. With **Remove all unmapped
-fields**, its saves take those fields out of your files.
+The first start after `0.1.0-alpha.15` converts the index again. The two R128 columns go away.
+Their fields and values that only the library has move to the corresponding ReplayGain tags.
+If both tags had values in the library, the ReplayGain values come first. Back up the index as
+above before updating if you may want to go back. Older builds cannot open the converted index.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

@@ -123,7 +123,9 @@ fn searched(entry: &Entry, targets: &Targets, root: &Path, custom: &Custom) -> B
         add(&name.to_string_lossy());
     }
     for field in &targets.fields {
-        entry.values(*field, custom).into_iter().for_each(&mut add);
+        for value in entry.values(*field, custom) {
+            add(&value);
+        }
     }
     text.into()
 }

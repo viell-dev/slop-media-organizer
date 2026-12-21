@@ -1,6 +1,7 @@
 //! SQLite persistence for the library index.
 
 mod kept;
+mod upgrade;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -27,7 +28,7 @@ use crate::{
     },
 };
 
-const VERSION: i64 = 5;
+const VERSION: i64 = 6;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -401,10 +402,13 @@ impl Store {
                 tx.execute_batch(kept::TABLE)?;
                 tx.execute_batch(SCHEMA_4)?;
             }
-            if version < VERSION {
+            if version < 5 {
                 tx.execute_batch(SCHEMA_5)?;
-                tx.pragma_update(None, "user_version", VERSION)?;
+            } else if version == 5 {
+                // Only version 5 knew the R128 tags.
+                upgrade::stored_values(&tx)?;
             }
+            tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit()?;
         }
         conn.pragma_update(None, "journal_mode", "WAL")?;
@@ -825,16 +829,26 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
         })
     })?;
     let mut custom: Custom = tags.collect::<rusqlite::Result<_>>()?;
+    for (name, keys) in query_keys(conn)? {
+        if let Some(field) = Field::from_key(&name) {
+            custom.choose(field, Some(keys));
+        }
+    }
+    let mut stmt = conn.prepare("SELECT tag FROM tag_order ORDER BY position")?;
+    let order = stmt.query_map([], |row| row.get::<_, String>(0))?;
+    let order: Vec<_> = order.collect::<rusqlite::Result<_>>()?;
+    custom.reorder(order.iter().filter_map(|tag| Field::from_key(tag)));
+    custom.set_rules(query_rules(conn)?);
+    Ok(custom.settled())
+}
+
+fn query_keys(conn: &Connection) -> rusqlite::Result<BTreeMap<String, Vec<NativeKey>>> {
     let mut chosen: BTreeMap<_, Vec<_>> = BTreeMap::new();
     let mut stmt =
         conn.prepare("SELECT tag, metadata, key, usage FROM tag_fields ORDER BY tag, position")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        // A later build can have tags and metadata that this one does not know.
-        let Some(field) = Field::from_key(row.get_ref(0)?.as_str()?) else {
-            continue;
-        };
-        let keys = chosen.entry(field).or_default();
+        let keys = chosen.entry(row.get(0)?).or_default();
         let location = row.get_ref(1)?.as_str_or_null()?;
         if let (Some(location), Some(name)) = (location.and_then(Location::from_code), row.get(2)?)
         {
@@ -848,15 +862,7 @@ fn query_custom_tags(conn: &Connection) -> rusqlite::Result<Custom> {
             });
         }
     }
-    for (field, keys) in chosen {
-        custom.choose(field, Some(keys));
-    }
-    let mut stmt = conn.prepare("SELECT tag FROM tag_order ORDER BY position")?;
-    let order = stmt.query_map([], |row| row.get::<_, String>(0))?;
-    let order: Vec<_> = order.collect::<rusqlite::Result<_>>()?;
-    custom.reorder(order.iter().filter_map(|tag| Field::from_key(tag)));
-    custom.set_rules(query_rules(conn)?);
-    Ok(custom.settled())
+    Ok(chosen)
 }
 
 fn query_rules(conn: &Connection) -> rusqlite::Result<Rules> {
