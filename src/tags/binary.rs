@@ -11,7 +11,8 @@ use super::{
     Location,
 };
 
-pub(super) const FAMILIES: [&str; 4] = ["PRIV", "UFID", "POPM", "RVA2"];
+pub(super) const RATING: &str = "POPM";
+pub(super) const FAMILIES: [&str; 4] = ["PRIV", "UFID", RATING, "RVA2"];
 
 pub(super) fn family(key: &str) -> Option<&str> {
     let (id, _) = key.split_once(':')?;
@@ -147,11 +148,18 @@ pub(super) fn frame(frame: &Frame<'_>, version: Id3v2Version) -> (String, String
                 .iter()
                 .map(|c| {
                     let gain = super::text::decibels(f64::from(c.volume_adjustment) / 512.0);
-                    if c.channel_type == ChannelType::MasterVolume {
-                        gain
-                    } else {
-                        format!("{:?} {gain}", c.channel_type)
-                    }
+                    let channel = match c.channel_type {
+                        ChannelType::MasterVolume => return gain,
+                        ChannelType::Other => "other",
+                        ChannelType::FrontRight => "front right",
+                        ChannelType::FrontLeft => "front left",
+                        ChannelType::BackRight => "back right",
+                        ChannelType::BackLeft => "back left",
+                        ChannelType::FrontCentre => "front center",
+                        ChannelType::BackCentre => "back center",
+                        ChannelType::Subwoofer => "subwoofer",
+                    };
+                    format!("{channel} {gain}")
                 })
                 .collect();
             (named(&f.identification), texts.join(", "), Value)

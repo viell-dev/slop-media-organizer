@@ -107,8 +107,11 @@ fn pictures_have_a_type_format_and_size() -> Result<()> {
         let (_dir, path) = fixture(ext)?;
         add_pictures(&path, at)?;
         let light = read(&path)?.tags;
-        assert_eq!(light, open(&path, true)?.tags(), "{ext}");
-        let (_, items) = light.get(at).unwrap();
+        assert_eq!(light, tags::summary(&path)?.tags);
+        let skipped = light.get(at).unwrap().1.get(key);
+        assert_eq!(skipped, ["Picture"; 2], "{ext}");
+        let full = open(&path, true)?.tags();
+        let (_, items) = full.get(at).unwrap();
         let pictures = items.get(key);
         assert_eq!(pictures.len(), 2, "{ext}");
         assert!(
@@ -348,9 +351,17 @@ fn separate_cover_atoms_are_one_item() -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
     two_cover_atoms(&path)?;
     let light = read(&path)?.tags;
-    assert_eq!(light, open(&path, true)?.tags());
     assert_eq!(
         light.get(Location::Mp4).unwrap().1.get("covr"),
+        ["Picture"; 2]
+    );
+    assert_eq!(
+        open(&path, true)?
+            .tags()
+            .get(Location::Mp4)
+            .unwrap()
+            .1
+            .get("covr"),
         ["Cover Art (Other), image/jpeg, 5 bytes"; 2]
     );
     write(&path, &edit(Title, "New"))?;
@@ -429,10 +440,7 @@ fn pictures_that_go_are_listed_whatever_their_tag_keeps() -> Result<()> {
     custom.add_key(Title, &cover)?;
     let custom = custom.checked(&Custom::default()).unwrap();
     let plan = save(&path, &custom)?;
-    assert_eq!(
-        plan.lost,
-        [data(TagKind::Ape, "Title", &["Binary data, 3 bytes"])]
-    );
+    assert_eq!(plan.lost, [data(TagKind::Ape, "Title", &["Picture"])]);
     assert_eq!(
         keys(&path, Location::Ape)?,
         ["Extra", "REPLAYGAIN_TRACK_GAIN", "Title"]
@@ -1269,5 +1277,60 @@ fn removing_one_owner_keeps_the_others_and_lists_every_removed_frame() -> Result
     for (i, frame) in frames.iter().enumerate() {
         assert_eq!(contains(&bytes, frame), matches!(i, 0 | 2 | 5));
     }
+    Ok(())
+}
+
+#[test]
+fn damaged_picture_does_not_hide_the_title_in_the_library_or_editor() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    add_pictures(&path, Location::Vorbis)?;
+    let mut bytes = fs::read(&path)?;
+    let mime = bytes.windows(10).position(|w| w == b"image/jpeg").unwrap();
+    bytes[mime] = 0xff;
+    fs::write(&path, bytes)?;
+    assert!(open(&path, true).is_err());
+    let summary = tags::summary(&path)?;
+    assert_eq!(
+        summary.tags.get(Location::Vorbis).unwrap().1.get("TITLE"),
+        ["Old"]
+    );
+    assert_eq!(read(&path)?.fields[&Title], ["Old"]);
+    Ok(())
+}
+
+#[test]
+fn empty_owner_is_distinct_from_the_rest_and_channels_have_plain_names() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    seed_frames(
+        &path,
+        4,
+        &[
+            frame(*b"POPM", 0, b"\0\x64"),
+            frame(*b"POPM", 0, b"other\0\x80"),
+            frame(*b"RVA2", 0, b"track\0\x02\xfc\0\0"),
+        ],
+    )?;
+    let data = read(&path)?;
+    assert_eq!(
+        data.fields[&Field::RelativeVolume],
+        ["front right -2.00 dB"]
+    );
+    let mut custom = Custom::default();
+    let empty = NativeKey::new(Location::Id3, "POPM:");
+    custom.add_key(Field::Rating, &empty).unwrap();
+    let data = tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&Field::Rating], ["100"]);
+    custom.choose(
+        Field::Rating,
+        Some(vec![
+            empty.with(Use::Remove),
+            NativeKey::new(Location::Id3, "POPM").with(Use::Ignore),
+        ]),
+    );
+    save(&path, &custom)?;
+    let after = read(&path)?;
+    let id3 = items(&after, Location::Id3);
+    assert!(!id3.contains("POPM:"));
+    assert_eq!(id3.get("POPM:other"), ["128"]);
     Ok(())
 }

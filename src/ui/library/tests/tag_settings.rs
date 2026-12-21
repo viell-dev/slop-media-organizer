@@ -423,6 +423,7 @@ fn choose_fields(library: &Library) {
         "APEv2 | ISRC",
     ];
     assert_eq!(dialog.rows(), usual);
+    wait_for(|| dialog.others().iter().any(|row| row.contains("image/jpeg")));
     assert_eq!(
         dialog.others(),
         [
@@ -455,6 +456,7 @@ fn choose_fields(library: &Library) {
         "METADATA_BLOCK_PICTURE already stores Pictures."
     );
     dialog.key.set_text("");
+    wait_for(|| dialog.others().iter().any(|row| row.contains("image/jpeg")));
     assert_eq!(
         dialog.others(),
         [
@@ -498,6 +500,7 @@ fn choose_fields(library: &Library) {
 fn pictures(tags: &Tags) {
     let dialog = tags.edit("Pictures", "Edit Tag");
     dialog.choose_format(Some(Format::Flac));
+    wait_for(|| dialog.rows()[0].contains("image/jpeg"));
     assert_eq!(
         dialog.rows()[0],
         "Vorbis comment | METADATA_BLOCK_PICTURE | Cover Art (Front), image/jpeg, 4 bytes"
@@ -884,7 +887,7 @@ fn owner_fields(app: &gtk::Application) {
     assert_eq!(dialog.others()[0], "ID3v2 | PRIV:PeakValue | 32767 | Add");
     dialog.button("Add").emit_clicked();
     wait_for(|| dialog.rows().len() == 2);
-    assert_eq!(dialog.uses(), [Use::Read, Use::Ignore]);
+    assert_eq!(dialog.uses(), [Use::Ignore; 2]);
     assert_eq!(dialog.rows()[1], "ID3v2 | PRIV (any other) | 3 others");
     dialog.select(1);
     dialog.button("Move Up").emit_clicked();
@@ -895,14 +898,11 @@ fn owner_fields(app: &gtk::Application) {
     );
     dialog.button("Add").emit_clicked();
     wait_for(|| dialog.rows().len() == 3);
-    assert_eq!(dialog.uses(), [Use::Ignore, Use::Read, Use::Ignore]);
+    assert_eq!(dialog.uses(), [Use::Ignore; 3]);
     let choices = dialog.choices();
     let options = |index: usize| super::tag_dialog::options(&choices[index]);
     assert_eq!(options(0), ["Remove", "Ignore"]);
-    assert_eq!(
-        options(1),
-        ["Read only", "Read and remove", "Remove", "Ignore"]
-    );
+    assert_eq!(options(1), options(0));
     assert_eq!(options(2), options(0));
     dialog.save();
     tags.add("Level");
@@ -913,6 +913,26 @@ fn owner_fields(app: &gtk::Application) {
             .others()
             .iter()
             .any(|row| row.ends_with("32767 | Private frames"))
+    );
+    dialog.add(Location::Id3, "POPM:");
+    assert!(
+        dialog
+            .keys(Location::Id3)
+            .iter()
+            .any(|name| name == "POPM (no owner)")
+    );
+    assert_eq!(dialog.uses().last(), Some(&Use::Read));
+    let lists = widgets::<gtk::ListBox>(&dialog.window);
+    let rows: Vec<_> = lists
+        .iter()
+        .flat_map(|list| (0..).map_while(|i| list.row_at_index(i)))
+        .collect();
+    wait_for(|| rows.iter().all(|row| row.height() > 0));
+    let heights: Vec<_> = rows.iter().map(WidgetExt::height).collect();
+    assert!(heights.iter().all(|h| *h == heights[0]), "{heights:?}");
+    assert!(
+        rows.iter()
+            .all(|row| row.child().unwrap().margin_start() == 4)
     );
     dialog.escape();
     tags.dialog.finish();

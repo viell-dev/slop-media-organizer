@@ -30,10 +30,6 @@ pub(super) fn stored_values(conn: &Connection) -> Result<()> {
     // A previous index only recorded the presence of binary items. Refresh every file
     // once, keeping the IDs and stamps that identify moved files and playlist entries.
     conn.execute("UPDATE files SET outdated = 1", [])?;
-    conn.execute(
-        "UPDATE items SET value = CAST('Binary data' AS BLOB) WHERE value = '(data)'",
-        [],
-    )?;
     let mut custom = query_custom_tags(conn)?;
     let previous = custom.before_conversions();
     let mut chosen = query_keys(conn)?;

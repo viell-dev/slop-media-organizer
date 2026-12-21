@@ -531,3 +531,21 @@ fn visibility_migrates_once_and_follows_the_tag() {
         assert!(custom.hidden(tag));
     }
 }
+
+#[test]
+fn version_three_picture_markers_are_descriptions_before_refresh() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(SCHEMA_3).unwrap();
+    conn.execute_batch(
+        "INSERT INTO files (tag, modified_ns, format) VALUES ('id3v2.3', 5, 'MPEG audio');
+        INSERT INTO items VALUES (1, 'APIC', 0, '(data)');",
+    )
+    .unwrap();
+    Store::open(&db).unwrap();
+    let value: Vec<u8> = conn
+        .query_row("SELECT value FROM items", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(value, b"Binary data");
+}

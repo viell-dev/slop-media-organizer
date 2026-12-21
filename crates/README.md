@@ -59,7 +59,8 @@ Local changes to Lofty include the following.
   tag and a valid APE footer establish the metadata and audio boundary.
 - An ID3v2 tag, an MP4 `ilst`, Vorbis comments and a FLAC file that are read without pictures
   count the pictures they skip in `skipped_pictures`, so that a caller can tell that the metadata
-  has some. Upstream gives no sign of them.
+  has some. A single MP4 `covr` atom can hold several pictures. The reader counts its `data`
+  atoms in the buffered metadata. Upstream gives no sign of skipped pictures.
 - Vorbis comments with an empty value, such as `GROUP=`, are written. Upstream drops them.
 - The format of a picture is recognized from fewer than 8 bytes, as an old `COVERART` field can
   hold. Upstream panics.

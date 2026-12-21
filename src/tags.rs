@@ -738,7 +738,16 @@ type Result<T> = std::result::Result<T, Error>;
 /// # Errors
 /// Returns an error for I/O failures, unsupported containers or invalid files.
 pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
-    Ok(open(path, true)?.metadata(custom))
+    Ok(open(path, false)?.metadata(custom))
+}
+
+/// Inspect a sample for Edit Tag, including picture details when readable.
+///
+/// # Errors
+/// Returns an error if the metadata cannot be read even with artwork skipped.
+pub fn sample(path: &Path) -> Result<(Format, Tags)> {
+    let opened = open(path, true).or_else(|_| open(path, false))?;
+    Ok((opened.format, opened.tags()))
 }
 
 /// What a library keeps of a file.
@@ -751,7 +760,7 @@ pub(crate) struct Summary {
 
 /// Read only what a library keeps of a file.
 pub(crate) fn summary(path: &Path) -> Result<Summary> {
-    let opened = open(path, true)?;
+    let opened = open(path, false)?;
     Ok(Summary {
         format: opened.format,
         size: opened.stat.len(),

@@ -125,6 +125,7 @@ struct Widgets {
     uses: gtk::SizeGroup,
     used: gtk::SizeGroup,
     owners: gtk::SizeGroup,
+    heights: gtk::SizeGroup,
     cancel: gtk::Button,
     save: gtk::Button,
 }
@@ -168,7 +169,7 @@ pub(in crate::ui) fn open(
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
-        .default_width(880)
+        .default_width(920)
         .default_height(740)
         .child(&form.layout())
         .build();
@@ -254,6 +255,7 @@ impl Widgets {
             uses: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             used: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             owners: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            heights: gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical),
             cancel: button("_Cancel"),
             save: button("_Save"),
         }
@@ -383,8 +385,8 @@ impl Form {
 
     fn header(&self, others: bool) -> gtk::Box {
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        header.set_margin_start(3);
-        header.set_margin_end(3);
+        header.set_margin_start(7);
+        header.set_margin_end(7);
         let widgets = &self.widgets;
         let add = |name: &str, size: Option<&gtk::SizeGroup>| {
             let label = gtk::Label::builder()
@@ -866,11 +868,7 @@ impl Form {
         let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
         self.widgets.uses.add_widget(&choice);
-        let label = format!(
-            "Use of {} in {}",
-            printable(&key.name),
-            key.location.title()
-        );
+        let label = format!("Use of {} in {}", field_name(key), key.location.title());
         choice.update_property(&[gtk::accessible::Property::Label(&label)]);
         let chosen = uses.iter().position(|usage| *usage == key.usage);
         let chosen = chosen.and_then(|index| u32::try_from(index).ok());
@@ -893,16 +891,17 @@ impl Form {
     /// A row with a key and room for what a file has there.
     fn row(&self, key: &NativeKey) -> (gtk::Box, gtk::Label) {
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        content.add_css_class("tag-field");
+        content.set_margin_start(4);
+        content.set_margin_end(4);
+        self.widgets.heights.add_widget(&content);
         let place = gtk::Label::builder()
             .label(key.location.title())
             .xalign(0.0)
             .build();
         self.widgets.places.add_widget(&place);
         content.append(&place);
-        let mut name = printable(&key.name);
-        if key.catch_all() {
-            name.push_str(" (any other)");
-        }
+        let name = field_name(key);
         let label = gtk::Label::builder()
             .label(&name)
             .xalign(0.0)
@@ -988,8 +987,8 @@ impl Form {
                 }
                 (None, Err(reason)) => content.set_tooltip_text(Some(&reason)),
                 (None, Ok(key)) => {
-                    let mut about = format!("Add {} to the fields above", printable(&key.name));
-                    if self.raw(&key) || key.is_binary() {
+                    let mut about = format!("Add {} to the fields above", field_name(&key));
+                    if self.raw(&key) || key.usage == Use::Ignore {
                         about.push_str(". Choose Ignore or Remove for this data");
                     } else if key.usage == Use::Read {
                         about.push_str(". It starts as Read only");
@@ -1027,10 +1026,37 @@ impl Form {
         let known = self.samples.borrow().get(&format).cloned();
         known.unwrap_or_else(|| {
             let sample = self.find_sample(format).map(Rc::new);
-            let mut samples = self.samples.borrow_mut();
-            samples.insert(format, sample.clone());
+            self.samples.borrow_mut().insert(format, sample.clone());
+            if let Some(file) = &sample
+                && file.has_pictures()
+            {
+                self.picture_details(format, file.clone());
+            }
             sample
         })
+    }
+
+    /// Show the indexed fields immediately. Fetch artwork only for this sample,
+    /// without holding up the window or replacing a later choice.
+    fn picture_details(&self, format: Option<Format>, file: Rc<Sample>) {
+        let form = self.this.get().cloned().unwrap_or_default();
+        let path = file.path.clone();
+        glib::spawn_future_local(async move {
+            let read = gio::spawn_blocking(move || Sample::read(&path)).await;
+            let (Some(form), Ok(Ok(sample))) = (form.upgrade(), read) else {
+                return;
+            };
+            let mut samples = form.samples.borrow_mut();
+            if let Some(Some(current)) = samples.get_mut(&format)
+                && Rc::ptr_eq(current, &file)
+            {
+                *current = Rc::new(sample);
+                drop(samples);
+                if form.format.get() == format {
+                    form.update();
+                }
+            }
+        });
     }
 
     fn find_sample(&self, format: Option<Format>) -> Option<Sample> {
@@ -1167,6 +1193,16 @@ impl Row {
             } else {
                 "Unused"
             })]);
+    }
+}
+
+fn field_name(key: &NativeKey) -> String {
+    if let Some(id) = key.empty_owner() {
+        format!("{id} (no owner)")
+    } else if key.catch_all() {
+        format!("{} (any other)", key.name)
+    } else {
+        printable(&key.name)
     }
 }
 
