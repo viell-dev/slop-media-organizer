@@ -132,10 +132,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
         "Tags from File Name starts with these. You can change them there for one run.",
     ));
     let checks = CHOICES.map(|choice| {
-        let check = gtk::CheckButton::with_mnemonic(choice.name);
         let about = note(choice.about);
-        about.set_margin_start(24);
-        check.update_relation(&[Relation::DescribedBy(&[about.upcast_ref()])]);
+        let check = crate::ui::dialog::option(&content, choice.name, &about);
         check.connect_toggled(glib::clone!(
             #[strong]
             draft,
@@ -143,10 +141,6 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
                 draft.change(|settings| *(choice.of)(&mut settings.names) = check.is_active());
             }
         ));
-        let option = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        option.append(&check);
-        option.append(&about);
-        content.append(&option);
         (check, choice.of)
     });
     let show = glib::clone!(

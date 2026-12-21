@@ -9,6 +9,8 @@ use std::{
 use gtk::{accessible::Relation, glib, pango, prelude::*};
 use slop_media_organizer::library::{Library, Refresh, Root, RootId, folders};
 
+use crate::ui::dialog;
+
 /// The folders a refresh can cover.
 pub(super) enum Folders<'a> {
     /// Library folders to choose from, in their libraries.
@@ -20,14 +22,7 @@ pub(super) enum Folders<'a> {
 /// Ask how to refresh folders in a window over `parent`, then pass the answer to `start`. Enter
 /// starts the refresh with what is chosen at first: every folder, without the missing files.
 pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(Refresh) + 'static) {
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .margin_top(12)
-        .margin_bottom(12)
-        .margin_start(12)
-        .margin_end(12)
-        .build();
+    let content = dialog::content(12);
     let (title, what, choice) = match folders {
         Folders::All(libraries, roots) => (
             "Refresh All",
@@ -40,14 +35,7 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
             Choice::Folder(root.id, folder.to_path_buf()),
         ),
     };
-    let dialog = gtk::Window::builder()
-        .title(title)
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .default_width(480)
-        .child(&content)
-        .build();
+    let dialog = dialog::modal(parent, title, 480).child(&content).build();
     content.append(&text(what));
     match (folders, &choice) {
         (Folders::Within(root, folder), _) => content.append(&path(&root.folder(folder))),
@@ -67,19 +55,9 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
         "Reads the tags of every file again, also of files that look unchanged.",
     );
 
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    buttons.set_halign(gtk::Align::End);
-    let cancel = gtk::Button::with_label("Cancel");
     let refresh = gtk::Button::with_mnemonic("_Refresh");
-    buttons.append(&cancel);
-    buttons.append(&refresh);
-    content.append(&buttons);
+    dialog::buttons(&dialog, &content, &refresh);
     choice.allow(&refresh);
-    cancel.connect_clicked(glib::clone!(
-        #[weak]
-        dialog,
-        move |_| dialog.close()
-    ));
     refresh.connect_clicked(glib::clone!(
         #[weak]
         dialog,
@@ -93,7 +71,6 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
         }
     ));
     super::super::close_on_escape(&dialog);
-    dialog.set_default_widget(Some(&refresh));
     // On a check box, Enter would switch that instead.
     GtkWindowExt::set_focus(&dialog, Some(&refresh));
     dialog.present();
@@ -261,16 +238,9 @@ fn tree(branches: &[Branch]) -> gtk::ScrolledWindow {
 
 /// Add a check box to `content` with an explanation below it.
 fn option(content: &gtk::Box, label: &str, explanation: &str) -> gtk::CheckButton {
-    let check = gtk::CheckButton::with_mnemonic(label);
     let explanation = text(explanation);
     explanation.add_css_class("dim-label");
-    explanation.set_margin_start(24);
-    check.update_relation(&[Relation::DescribedBy(&[explanation.upcast_ref()])]);
-    let option = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    option.append(&check);
-    option.append(&explanation);
-    content.append(&option);
-    check
+    dialog::option(content, label, &explanation)
 }
 
 fn text(text: &str) -> gtk::Label {

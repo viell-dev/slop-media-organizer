@@ -28,6 +28,7 @@ use super::{
     View,
     canvas::Canvas,
     custom_tags::CustomTags,
+    dialog,
     issues::{self, ListButton},
     settings::Settings,
 };
@@ -108,12 +109,7 @@ pub(super) fn open_dialog(
         1 => "Edit Tags of 1 File".to_owned(),
         count => format!("Edit Tags of {count} Files"),
     };
-    let window = gtk::Window::builder()
-        .title(title)
-        .modal(true)
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .default_width(1100)
+    let window = dialog::modal(parent, title, 1100)
         .default_height(640)
         .child(&view.layout)
         .build();

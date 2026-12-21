@@ -67,23 +67,17 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     let title = heading("Library folders");
     title.set_margin_top(6);
     content.append(&title);
-    let subfolders = gtk::CheckButton::with_mnemonic("Include _subfolders by default");
     let about = note(
         "Include Subfolders below the navigation pane starts this way for folders in a library. \
          Folders under Locations always start without, so that choosing a drive does not search \
          all of it.",
     );
-    about.set_margin_start(24);
-    subfolders.update_relation(&[Relation::DescribedBy(&[about.upcast_ref()])]);
+    let subfolders = crate::ui::dialog::option(&content, "Include _subfolders by default", &about);
     subfolders.connect_toggled(glib::clone!(
         #[strong]
         draft,
         move |check| draft.change(|settings| settings.subfolders = check.is_active())
     ));
-    let option = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    option.append(&subfolders);
-    option.append(&about);
-    content.append(&option);
 
     let libraries: Rc<[Library]> = libraries.into();
     let show = glib::clone!(

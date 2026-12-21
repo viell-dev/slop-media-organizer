@@ -1,7 +1,8 @@
 use gtk::{gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Grid, LetterCase};
 
-use super::{super::super::editor::count, Canvas, column_menu::COLUMN_MENU, from_name};
+use super::{Canvas, column_menu::COLUMN_MENU, from_name};
+use crate::ui::{dialog, editor::count};
 
 /// A command in a toolbar menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
@@ -237,19 +238,8 @@ impl Canvas {
     ) -> Option<(gtk::Window, gtk::Button)> {
         let canvas = self.obj();
         let window = canvas.root().and_downcast::<gtk::Window>()?;
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        let dialog = gtk::Window::builder()
-            .title(title)
-            .modal(true)
-            .transient_for(&window)
-            .destroy_with_parent(true)
-            .default_width(420)
-            .child(&content)
-            .build();
-        content.set_margin_top(12);
-        content.set_margin_bottom(12);
-        content.set_margin_start(12);
-        content.set_margin_end(12);
+        let content = dialog::content(6);
+        let dialog = dialog::modal(&window, title, 420).child(&content).build();
         let apply = fields(&content);
         let error = gtk::Label::builder()
             .wrap(true)
@@ -257,20 +247,8 @@ impl Canvas {
             .visible(false)
             .build();
         content.append(&error);
-        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        buttons.set_halign(gtk::Align::End);
-        let cancel = gtk::Button::with_label("Cancel");
         let commit = gtk::Button::with_label("Apply");
-        buttons.append(&cancel);
-        buttons.append(&commit);
-        content.append(&buttons);
-        dialog.set_default_widget(Some(&commit));
-        cancel.connect_clicked(glib::clone!(
-            #[weak]
-            dialog,
-            move |_| dialog.close()
-        ));
-
+        dialog::buttons(&dialog, &content, &commit);
         let generation = self.grid_generation.get();
         commit.connect_clicked(glib::clone!(
             #[weak]

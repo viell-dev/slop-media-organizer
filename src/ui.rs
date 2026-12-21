@@ -3,6 +3,7 @@
 mod canvas;
 mod column_settings;
 mod custom_tags;
+mod dialog;
 mod editor;
 mod issues;
 mod key_file;
