@@ -404,11 +404,13 @@ later is not searched until you check it here, unless **Also search custom tags 
 added later** is on. Renaming a custom tag keeps the choice. A search in view follows when
 you apply changes.
 
-**Tags** puts the tags in order. **Move Up** and **Move Down**, Alt+Up and Alt+Down, or
-dragging a tag change it. The **Search** page, the **Tag Mapping** page, the placeholders for
-file names and the column **Only in the library** list the tags in this order. The columns of a
-table have an order of their own. Custom tags, and the fields that files store each tag in,
-are on the page **Tag Mapping** under [**Advanced**](#advanced-settings).
+**Tags** and **Tag Mapping** share one order. Drag a row, use **Move Up** and **Move Down**
+or press Alt+Up and Alt+Down. A group moves as a whole. Open it to move a tag within it. The
+Right and Left keys open and close a group. **Tags** leaves out tags hidden on **Tag
+Mapping** under [**Advanced**](#advanced-settings).
+
+**Search**, the placeholders for file names and the column **Only in the library** list tags
+in this order. The columns of a table have an order of their own.
 
 **File Names** is about [reading tags from file names](#reading-tags-from-file-names). The
 **cleanup rules** tidy a name up before its tags are read, from the top down:
@@ -459,11 +461,23 @@ file is lost.
 does](#the-metadata-of-a-file) with each kind of metadata in each file format, the version
 of ID3v2 tags, and whether a save removes all fields that no tag has.
 
-**Tag Mapping** lists every tag, and says which are custom and which have other fields than the
-built-in ones. Its buttons add and remove [custom tags](#more-tags-and-custom-tags) and choose
-[where files store a tag](#where-files-store-a-tag). Enter or a double-click edits a tag.
-**Reset Page** restores the built-in fields of the standard tags, except for fields that a
-custom tag uses, and keeps the custom tags.
+**Tag Mapping** lists every tag. Open a group such as **ReplayGain** to see its tags. Enter
+or a double-click on a tag opens [**Edit Tag…**](#where-files-store-a-tag). You can also add
+and remove [custom tags](#more-tags-and-custom-tags).
+
+- **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags** and
+  **Tags from File Name**. Press Space or click the box to change it. A dash means some tags
+  in the group are hidden. The group's box changes all the tags that can be shown.
+- **What a save does** says **Read and write** if any field can be written or updated.
+  Otherwise it shows the choice the fields share, **Mixed** if they differ, or **No
+  fields**.
+- **Fields** says **Built-in**, **Changed** or **Custom tag**. **Reset Page** restores the
+  standard tags' built-in fields except those a custom tag uses. It keeps custom tags, the
+  order and which tags are hidden.
+
+Hiding a tag applies to every window. Showing it again restores its column choices and
+whether searches look at it. Its fields still follow the same rules, playback still uses
+ReplayGain, and **Issues** still names the tag when a save affects it.
 
 ### The tag editor
 
@@ -534,6 +548,9 @@ to move one. Changes apply at once, and at least one column stays visible. The m
 also has **Sort by Current Column**, which works like a click on its heading, and
 **Reset Columns**, which restores the default visibility, order and widths. The editor
 remembers its layout across sessions, separately from the library's.
+
+To hide a column in just this table, use **Manage Columns**. If a tag is missing there,
+clear **Hidden** on [**Tag Mapping**](#advanced-settings) and apply the change first.
 
 Hiding or showing a column starts a new selection at the cursor or the nearest visible
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
@@ -626,8 +643,8 @@ them like any other text. What changes a split cell:
 
 ### More tags and custom tags
 
-**Manage Columns** lists 109 tags, most of which start hidden. Check one to show its column.
-Beyond the usual ones there are tags for
+In **Manage Columns**, check a tag to show its column. Beyond the usual ones there are tags
+for
 
 - the people: **Original artist**, **Original lyricist**, **Conductor**, **Performer**,
   **Ensemble**, **Lyricist**, **Writer**, **Arranger**, **Remixer**, **DJ mixer**, **Mixer**,
@@ -644,11 +661,17 @@ Beyond the usual ones there are tags for
 - the file: **Encoded by**, **Encoder**, **Original file name**, **File owner** and **Radio
   station**.
 
-There are also columns for [gain and peak values, identifiers, ratings, lyrics
-and more](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-lyrics).
-They start hidden. Text and numbers start as **Read only**. To store edits in your files,
-choose the fields to write under **Tag Mapping**. Ratings use the numbers in the file,
-with no conversion to stars. Lyrics are plain text where the file stores them that way.
+There are also columns for [gain and peak values, identifiers, ratings, lyrics and
+more](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-lyrics). The
+groups **ReplayGain**, **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store
+IDs**, **MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
+tags you already show as columns or search stay available. The app gathers each group at its
+first tag and keeps the order within it.
+
+Text and numbers in these additional tags start as **Read only**. To store edits in your
+files, choose the fields to write under **Tag Mapping**. Ratings use the numbers in the
+file, with no conversion to stars. Lyrics are plain text where the file stores them that
+way.
 
 **ReplayGain track gain** and **ReplayGain album gain** also show R128 values in dB. To write
 those numbers in Opus files, choose **Read and write** for `R128_TRACK_GAIN` and
@@ -698,9 +721,10 @@ A custom tag can also have a field without text, such as a `GEOB` frame in ID3v2
 into the list as **Ignore**, which keeps it in your files when a save [removes all unmapped
 fields](#the-metadata-of-a-file). Choose **Remove** to take it out.
 
-Its column appears once you **Apply** the settings, in the library, the playlist and the
-editor. It is shown, after the other columns, and **Manage Columns** can hide and move it. A
-custom tag accepts several values where the standard text tags of that file do.
+A custom tag has its own row outside the groups. Unless you check **Hidden**, its column
+appears after the others in the library, the playlist and the editor once you **Apply**.
+**Manage Columns** can hide and move it. A custom tag accepts several values where the
+standard text tags of that file do.
 
 Select a custom tag on the same page to use **Edit Tag…**, which can also rename it, or
 **Remove Custom Tag**. Renaming a tag keeps its column's place, width and visibility, and
@@ -719,9 +743,13 @@ for custom ones. Select the tag on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings) first. Until you change them, the standard tags use their
 [built-in fields](./docs/tag-fields.md).
 
-Each tag has one list of fields over all kinds of metadata, such as ID3v2, APEv2 and Vorbis
-comments, in the order they are tried. The tag shows the complete value of the first one that
-has any in a file. Each field says what the app does with it:
+The list of fields covers all kinds of metadata, such as ID3v2, APEv2 and Vorbis comments.
+The first field with a value supplies the whole value. **Artist** and **Album artist** have
+three panels, each with its own order of fields. **Text** holds the whole credit, **Names**
+the artists alone and **Split** the names and the text between them. **Artist sort** and
+**Album artist sort** have **Text** and **Split** only.
+
+**What the app does** gives these choices for each field.
 
 | Choice          | Its value counts | What a save does with the field                             |
 | --------------- | ---------------- | ----------------------------------------------------------- |
@@ -738,30 +766,33 @@ page has for [a whole kind of metadata](#the-metadata-of-a-file) comes first: a 
 tag that is only read is not written, whatever it says here.
 
 To change several tags at once in **Tag Mapping**, Shift-click to select a range, Ctrl-click
-to add or drop tags, or press Ctrl+A to select all. **Set All Fields** offers **Read only**,
-**Read and remove**, **Remove** and **Ignore**. A choice must work for every selected field.
-Point at a disabled choice to see which tag prevents it. To write or update values, use
-**Edit Tag…** to choose individual fields for each tag. **Apply** keeps the settings.
+to add or drop tags, or press Ctrl+A to select all. Selecting a group includes every tag in
+it, even when closed. **Set All Fields** covers all panels of the selected tags. It offers
+**Read only**, **Read and remove**, **Remove** and **Ignore**. Point at a disabled choice to
+see which field prevents it. To write or update values, use **Edit Tag…** to choose
+individual fields for each tag. **Apply** keeps the settings.
 
-**Pictures**, **Private frames**, **Relative volume**, **Unique file identifiers**,
-**CD identifier** and **iTunes album ID** have no column. Choose **Edit Tag…** for them just
-as for any other tag. Binary fields offer **Ignore** and **Remove** and start at **Ignore**.
-A field that shows `(data)` has no text to copy into another field or the library. Removing a
-whole kind of metadata takes out everything in it.
+**Pictures**, **Private frames**, **Relative volume**, **Unique file identifiers**, **CD
+identifier** and **iTunes album ID** have no column, so **Hidden** stays checked. You can
+still use **Edit Tag…**. Binary fields offer **Ignore** and **Remove** and start at
+**Ignore**. A field that shows `(data)` has no text to copy into another field or the
+library. Removing a whole kind of metadata takes out everything in it.
 
 The dialog shows what a sample file has in the fields: a selected file, or else one from the
-library that has the tag. **Choose File…** shows another one. **File format** limits both lists
-to the fields that files of one format have.
+library that has the tag. **Choose File…** shows another one. **File format** limits the
+lists to fields that files of one format have.
 
-- The field with the value that the tag shows is marked **Shown**. Fields that are only read
-  come last, so a new value is always the one that shows.
-- **Other fields of the sample file** has the rest of its text. **Add** puts a field in
-  the list. A field that another tag uses names that tag instead.
-- You can also choose the kind of metadata beside **New field**, type a field and press Enter.
-- **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change the order.
-  **Remove** or Delete takes a field out of the list, which leaves it alone in your files
-  unless a save [removes all unmapped fields](#the-metadata-of-a-file).
-- **Use the built-in fields** goes back to those of a standard tag.
+- An empty cell under **In the sample file** means there is no value there. A check mark
+  under **Used** shows which field supplies the value in each panel. Fields set to **Read
+  only** come last.
+- Select a field to choose its panel beside **New field**, or choose the panel there. Pick
+  the kind of metadata, type a field and press Enter.
+- **Other fields of the sample file** lists the rest of its text. **Tag** names the tag that
+  uses a field. For a field without a tag, **Add** puts it in the chosen panel.
+- **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change its order
+  within the panel. **Remove** or Delete takes it out of the list, which leaves it alone in
+  your files unless a save [removes all unmapped fields](#the-metadata-of-a-file).
+- **Use the built-in fields** restores all panels of a standard tag together.
 
 A save stores the value of every tag in all its fields to read and write, and in those to read
 and update that the file has, also where they had other values. If you clear a tag whose value

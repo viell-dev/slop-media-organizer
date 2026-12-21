@@ -1,9 +1,9 @@
 # Where files store each tag
 
-Media Organizer has 109 tags with columns, six for [several artists](#several-artists) and
-six for data without text. Each kind of metadata has fields of its own for them. These are the
-built-in ones. [**Edit Tag…**](../README.md#where-files-store-a-tag) changes them for any tag, and
-the **Metadata in Files** page of the settings [chooses which kinds of
+Each kind of metadata has fields of its own for each tag. The tables list the built-in fields,
+including those for [several artists](#several-artists) and tags hidden on **Tag Mapping**. Hiding a
+tag leaves its fields in use. [**Edit Tag…**](../README.md#where-files-store-a-tag) changes them for
+any tag, and the **Metadata in Files** page of the settings [chooses which kinds of
 metadata](../README.md#the-metadata-of-a-file) the app reads, writes and removes.
 
 - **ID3** is the ID3v2 tag of MP3, WAV and AIFF files. `TXXX:` stands for a user text frame with
@@ -304,18 +304,18 @@ or **Read and update** if the field must already exist.
 
 ## Several artists
 
-**Artist**, **Album artist**, **Artist sort** and **Album artist sort** can have a split, which
-says what the names in their text are. The tag itself always keeps the whole text, so other
-programs show it as before. Six tags without a column go along with these four:
+**Artist**, **Album artist**, **Artist sort** and **Album artist sort** can have a split, which says
+what the names in their text are. The tag itself always keeps the whole text, so other programs show
+it as before. **Edit Tag…** lists the fields for each part in its own panel. The rows below for
+names and splits belong to the same tag as the text.
 
-- The ones called **split** have all names and the text between them, with the symbol `␟` around
-  every name. `␟Nora Vale␟ feat. ␟Tom Reed␟` is the split of `Nora Vale feat. Tom Reed`. When
-  another program has changed the text since, the split no longer fits and has no effect. Only
-  this app reads these fields, and their names can still change before the first stable version.
-- The ones called **names** have the names alone, as separate values. MusicBrainz Picard uses the
-  same fields, so programs that know them can list a song under each artist. ID3v2.3, RIFF INFO
-  and AIFF text have no separate values, and get no such field. A file that only has names is not
-  split.
+- The **Split** fields have all names and the text between them, with the symbol `␟` around every
+  name. `␟Nora Vale␟ feat. ␟Tom Reed␟` is the split of `Nora Vale feat. Tom Reed`. When another
+  program has changed the text since, the split no longer fits and has no effect. Only this app
+  reads these fields, and their names can still change before the first stable version.
+- The **Names** fields have the names alone, as separate values. MusicBrainz Picard uses the same
+  fields, so programs that know them can list a song under each artist. ID3v2.3, RIFF INFO and AIFF
+  text have no separate values, and get no such field. A file that only has names is not split.
 
 The **Artist split** fields of Helium Music Manager have bars around the names, as in
 `|Nora Vale|feat.|Tom Reed|`. At least two names and all the text around them must match
