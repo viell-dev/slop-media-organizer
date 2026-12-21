@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fs, path::Path};
+use std::{collections::HashMap, path::Path};
 
 use gtk::glib;
 use slop_media_organizer::{
@@ -22,13 +22,16 @@ pub(super) fn saved_tag(key: &str) -> Option<Field> {
         .or_else(|| Field::from_key(key))
 }
 
+fn read_order(path: &Path) -> Result<(glib::KeyFile, glib::GString), glib::Error> {
+    let file = glib::KeyFile::new();
+    file.load_from_file(path, glib::KeyFileFlags::NONE)?;
+    let order = file.string("Columns", "order")?;
+    Ok((file, order))
+}
+
 /// The tags already in use when adopting visibility defaults, before the grids exist.
 pub(super) fn visible_tags(path: &Path) -> Vec<Field> {
-    let file = glib::KeyFile::new();
-    if file.load_from_file(path, glib::KeyFileFlags::NONE).is_err() {
-        return Vec::new();
-    }
-    let Ok(order) = file.string("Columns", "order") else {
+    let Ok((file, order)) = read_order(path) else {
         return Vec::new();
     };
     order
@@ -48,12 +51,7 @@ impl Layout {
     /// Read the layout of `grid`'s fields, which the file names by their keys. A name no field
     /// has is ignored, such as the column of a custom tag that has since been removed.
     pub(super) fn load(path: &Path, grid: &Grid) -> Result<Self, String> {
-        let file = glib::KeyFile::new();
-        file.load_from_file(path, glib::KeyFileFlags::NONE)
-            .map_err(|error| error.to_string())?;
-        let order = file
-            .string("Columns", "order")
-            .map_err(|error| error.to_string())?;
+        let (file, order) = read_order(path).map_err(|error| error.to_string())?;
         if order.is_empty() {
             return Err("Empty column order".into());
         }
@@ -121,15 +119,14 @@ impl Layout {
             names.push(name);
         }
         file.set_string("Columns", "order", &names.join(","));
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        }
-        file.save_to_file(path).map_err(|error| error.to_string())
+        super::key_file::save(path, &file)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use slop_media_organizer::{
         folder::{COLUMNS, Records},
         tags::{Custom, CustomId, CustomTag},

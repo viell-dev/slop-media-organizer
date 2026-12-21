@@ -63,6 +63,10 @@ pub(super) fn change(path: &Path, change: impl FnOnce(&glib::KeyFile)) -> Result
         }
     }
     change(&file);
+    save(path, &file)
+}
+
+pub(super) fn save(path: &Path, file: &glib::KeyFile) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
