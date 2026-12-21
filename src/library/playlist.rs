@@ -580,6 +580,10 @@ impl Source for Playlist {
         Some(self.columns.get(field).key())
     }
 
+    fn available(&self, field: FieldId) -> bool {
+        self.columns.available(field)
+    }
+
     fn shown_by_default(&self, field: FieldId) -> bool {
         self.columns.shown_by_default(field)
     }

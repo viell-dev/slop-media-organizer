@@ -40,7 +40,11 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
         glib::clone!(
             #[strong]
             draft,
-            move |from, to| draft.change(|settings| settings.navigation.move_group(from, to))
+            move |from, to| draft.change(|settings| {
+                let from = position(settings, from);
+                let to = position(settings, to);
+                settings.navigation.move_group(from, to);
+            })
         ),
     );
     list.add_controller(reorder.keys());
@@ -96,6 +100,14 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
             subfolders.set_active(draft.read(|settings| settings.subfolders));
         }
     );
+    let known = std::cell::RefCell::new(draft.read(|settings| settings.tags.clone()));
+    let refresh = show.clone();
+    draft.connect_changed(move |settings| {
+        if known.borrow().columns().ne(settings.tags.columns()) {
+            known.replace(settings.tags.clone());
+            refresh();
+        }
+    });
     Page {
         category: "Views",
         name: "Navigation",
@@ -109,10 +121,35 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     }
 }
 
+fn available(settings: &Settings, group: Group) -> bool {
+    !matches!(group, Group::Tags(by) if !by.available(&settings.tags))
+}
+
+/// The saved layout includes groups whose tag is hidden.
+fn position(settings: &Settings, index: usize) -> usize {
+    settings
+        .navigation
+        .groups()
+        .iter()
+        .enumerate()
+        .filter(|(_, (group, _))| available(settings, *group))
+        .nth(index)
+        .expect("a listed group")
+        .0
+}
+
 /// List the groups in their order, replacing any rows.
 fn fill(list: &gtk::ListBox, draft: &Rc<Draft>, libraries: &[Library]) {
     list.remove_all();
-    let groups = draft.read(|settings| settings.navigation.groups().to_vec());
+    let groups = draft.read(|settings| {
+        settings
+            .navigation
+            .groups()
+            .iter()
+            .copied()
+            .filter(|(group, _)| available(settings, *group))
+            .collect::<Vec<_>>()
+    });
     for (group, shown) in groups {
         list.append(&row(list, draft, group, group.name(libraries), shown));
     }
@@ -156,7 +193,11 @@ fn row(
         draft,
         move |check| {
             if let Ok(index) = usize::try_from(row.index()) {
-                draft.change(|settings| settings.navigation.set_shown(index, check.is_active()));
+                draft.change(|settings| {
+                    settings
+                        .navigation
+                        .set_shown(position(settings, index), check.is_active())
+                });
                 keep_needed(&list, &draft);
             }
         }
@@ -169,7 +210,7 @@ fn keep_needed(list: &gtk::ListBox, draft: &Draft) {
     draft.read(|settings| {
         for (index, row) in (0..).map_while(|index| Some((index, list.row_at_index(index)?))) {
             let index = usize::try_from(index).expect("rows count from 0");
-            let needed = settings.navigation.is_needed(index);
+            let needed = settings.navigation.is_needed(position(settings, index));
             if let Some(check) = check_of(&row) {
                 check.set_sensitive(!needed);
             }

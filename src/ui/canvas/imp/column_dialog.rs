@@ -83,6 +83,13 @@ impl Canvas {
     fn move_field(&self, from: usize, to: usize) {
         let mut grid = self.grid_mut();
         let mut layout: Vec<_> = grid.column_layout().collect();
+        let mut positions = layout
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (f, _))| grid.available(*f).then_some(i));
+        let (Some(from), Some(to)) = (positions.clone().nth(from), positions.nth(to)) else {
+            return;
+        };
         let field = layout.remove(from);
         layout.insert(to, field);
         grid.set_column_layout(layout);
@@ -96,7 +103,8 @@ impl Canvas {
 fn fill(canvas: &Widget, list: &gtk::ListBox, select: Option<FieldId>) {
     let mut selected = None;
     let grid = canvas.imp().grid().borrow();
-    for (field, shown) in grid.column_layout() {
+    for (field, _) in grid.column_layout().filter(|(f, _)| grid.available(*f)) {
+        let shown = (0..grid.columns()).any(|i| grid.field(i) == field);
         let mut title = grid.title(field);
         if grid.read_only_field(field) {
             title.to_mut().push_str(" (read-only)");

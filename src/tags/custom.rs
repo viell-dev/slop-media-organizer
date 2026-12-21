@@ -2,7 +2,7 @@
 //! what a save does to the metadata of files.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fmt,
     sync::{Arc, LazyLock},
 };
@@ -388,6 +388,7 @@ struct Definitions {
     chosen: BTreeMap<Field, Vec<NativeKey>>,
     /// Every field once, in the order that the user wants to see them.
     order: Vec<Field>,
+    hidden: BTreeSet<Field>,
     rules: Rules,
     /// The keys of every field, which follow from the definitions.
     slots: BTreeMap<Field, Vec<Slot>>,
@@ -399,6 +400,10 @@ impl Definitions {
             tags: Vec::new(),
             chosen: BTreeMap::new(),
             order: Field::ALL.into(),
+            hidden: Field::ALL
+                .into_iter()
+                .filter(|f| f.group().is_some() && f.has_column())
+                .collect(),
             rules: Rules::default(),
             slots: BTreeMap::new(),
         };
@@ -572,13 +577,44 @@ impl Custom {
     /// The tags with columns, in the chosen order.
     pub fn columns(&self) -> impl Iterator<Item = Field> {
         let order = self.order().iter().copied();
-        order.filter(|field| field.has_column())
+        order.filter(|field| !self.hidden(*field))
+    }
+
+    /// Hidden tags keep their fields and values, but are unavailable as columns and choices.
+    #[must_use]
+    pub fn hidden(&self, field: Field) -> bool {
+        !field.has_column() || self.0.hidden.contains(&field)
+    }
+
+    /// Change whether a tag with a column is offered outside Tag Mapping.
+    pub fn set_hidden(&mut self, field: Field, hidden: bool) {
+        if field.has_column() && self.hidden(field) != hidden {
+            let definitions = Arc::make_mut(&mut self.0);
+            if hidden {
+                definitions.hidden.insert(field);
+            } else {
+                definitions.hidden.remove(&field);
+            }
+        }
     }
 
     /// List the fields in another order. Those it lacks come where they usually are.
     pub fn reorder(&mut self, order: impl IntoIterator<Item = Field>) {
         let all: Vec<_> = self.fields().collect();
-        Arc::make_mut(&mut self.0).order = order::complete(order, &all);
+        let complete = order::complete(order, &all);
+        // Earlier orders could interleave groups. Gather each at its first member.
+        let mut groups = BTreeSet::new();
+        let mut order = Vec::with_capacity(all.len());
+        for &field in &complete {
+            if let Some(group) = field.group() {
+                if groups.insert(group) {
+                    order.extend(complete.iter().filter(|f| f.group() == Some(group)));
+                }
+            } else {
+                order.push(field);
+            }
+        }
+        Arc::make_mut(&mut self.0).order = order;
     }
 
     /// Move a field to another position in the order.
@@ -714,6 +750,7 @@ impl Custom {
     pub fn remove(&mut self, id: CustomId) {
         self.change(|definitions| {
             definitions.tags.retain(|tag| tag.id != id);
+            definitions.hidden.remove(&Field::Custom(id));
             definitions
                 .order
                 .retain(|field| *field != Field::Custom(id));
@@ -736,14 +773,21 @@ impl Custom {
             return Err("Choose fields to write in Edit Tag…".to_owned());
         }
         let mut any = false;
-        for &field in fields {
+        for field in fields.iter().copied().flat_map(Field::panels) {
             for key in self.keys(field) {
                 any = true;
                 if !key.uses(field).contains(&usage) {
-                    let name = self.name(field);
+                    let name = self.name(field.companion_of().unwrap_or(field));
+                    let choices = key
+                        .uses(field)
+                        .iter()
+                        .map(|u| u.title())
+                        .collect::<Vec<_>>()
+                        .join(" or ");
                     return Err(format!(
-                        "{name} has fields that only allow Remove or Ignore. \
-                         Use Edit Tag… to set individual fields."
+                        "{name} ({}) only allows {choices}. \
+                         Use Edit Tag… to set individual fields.",
+                        key.name
                     ));
                 }
             }
@@ -765,7 +809,7 @@ impl Custom {
     pub fn choose_for_all(&mut self, fields: &[Field], usage: Use) -> Result<(), String> {
         self.check_bulk_use(fields, usage)?;
         let mut changes = Vec::new();
-        for &field in fields {
+        for field in fields.iter().copied().flat_map(Field::panels) {
             let mut keys: Vec<_> = self.keys(field).cloned().collect();
             if keys.iter().any(|key| key.usage != usage) {
                 for key in &mut keys {
@@ -789,7 +833,11 @@ impl Custom {
                 Some(tag) => self.insert(tag.clone()),
                 None => self.remove(id),
             },
-            _ => self.choose(field, other.chosen(field).map(<[NativeKey]>::to_vec)),
+            _ => self.change(|definitions| {
+                for part in field.panels() {
+                    definitions.choose(part, other.chosen(part).map(<[NativeKey]>::to_vec));
+                }
+            }),
         }
     }
 

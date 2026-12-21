@@ -182,6 +182,12 @@ impl Columns {
         }
     }
 
+    pub(crate) fn available(&self, field: FieldId) -> bool {
+        self.get(field)
+            .tag()
+            .is_none_or(|(tag, _)| !self.custom.hidden(tag))
+    }
+
     /// Whether a valid field is shown until the user chooses otherwise.
     #[must_use]
     pub fn shown_by_default(&self, field: FieldId) -> bool {
@@ -759,6 +765,10 @@ impl Source for Records {
 
     fn field_key(&self, field: FieldId) -> Option<Cow<'_, str>> {
         Some(self.columns.get(field).key())
+    }
+
+    fn available(&self, field: FieldId) -> bool {
+        self.columns.available(field)
     }
 
     fn shown_by_default(&self, field: FieldId) -> bool {

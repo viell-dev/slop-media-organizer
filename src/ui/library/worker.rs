@@ -17,7 +17,7 @@ use slop_media_organizer::{
     library::{
         self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, Root, RootId, Store,
     },
-    tags::Custom,
+    tags::{Custom, Field},
 };
 
 use super::super::editor::LOADER_THREADS;
@@ -71,12 +71,15 @@ pub(super) enum Message {
 /// Start the index thread on the database at `path`.
 ///
 /// Each job comes with a flag that cancels it. The thread ends when the job sender is dropped.
-pub(super) fn spawn(path: PathBuf) -> (Sender<(Job, Arc<AtomicBool>)>, Receiver<Message>) {
+pub(super) fn spawn(
+    path: PathBuf,
+    in_use: Vec<Field>,
+) -> (Sender<(Job, Arc<AtomicBool>)>, Receiver<Message>) {
     let (jobs, inbox) = mpsc::channel();
     let (outbox, messages) = mpsc::channel();
     thread::Builder::new()
         .name("library index".into())
-        .spawn(move || run(&path, &inbox, &outbox))
+        .spawn(move || run(&path, &in_use, &inbox, &outbox))
         .expect("index thread starts");
     (jobs, messages)
 }
@@ -94,8 +97,8 @@ fn next(jobs: &Jobs, store: &Store) -> Option<(Job, Arc<AtomicBool>)> {
     }
 }
 
-fn run(path: &Path, jobs: &Jobs, out: &Sender<Message>) {
-    let mut store = match open(path) {
+fn run(path: &Path, in_use: &[Field], jobs: &Jobs, out: &Sender<Message>) {
+    let mut store = match open(path, in_use) {
         Ok((store, libraries, roots, entries, custom)) => {
             let opened = Message::Opened {
                 libraries,
@@ -159,11 +162,14 @@ fn run(path: &Path, jobs: &Jobs, out: &Sender<Message>) {
 
 type Opened = (Store, Vec<Library>, Vec<Root>, Vec<Entry>, Custom);
 
-fn open(path: &Path) -> Result<Opened, String> {
+fn open(path: &Path, in_use: &[Field]) -> Result<Opened, String> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
-    let store = Store::open(path).map_err(|error| error.to_string())?;
+    let mut store = Store::open(path).map_err(|error| error.to_string())?;
+    store
+        .initialize_visibility(in_use)
+        .map_err(|error| error.to_string())?;
     let libraries = store.libraries().map_err(|error| error.to_string())?;
     let roots = store.roots().map_err(|error| error.to_string())?;
     let entries = store.entries().map_err(|error| error.to_string())?;
@@ -201,7 +207,7 @@ mod tests {
                 .sum()
         };
 
-        let (jobs, messages) = spawn(index.join("library.sqlite3"));
+        let (jobs, messages) = spawn(index.join("library.sqlite3"), Vec::new());
         let mut library = None;
         let mut root = None;
         let mut finish = |job: Option<Job>| {

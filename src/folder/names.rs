@@ -165,7 +165,7 @@ fn keys(custom: &Custom) -> Vec<(Field, String)> {
 fn find(key: &str, custom: &Custom) -> Option<Field> {
     let key = squashed(key);
     let mut keys = keys(custom).into_iter();
-    keys.find(|(_, other)| *other == key)
+    keys.find(|(field, other)| *other == key && !custom.hidden(*field))
         .map(|(field, _)| field)
 }
 

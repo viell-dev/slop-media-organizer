@@ -499,3 +499,26 @@ fn existing_custom_tags_keep_newly_recognized_keys() {
     assert!(changed.keys(rating).all(|key| key.usage == Use::Remove));
     assert_eq!(changed.keys(rating).len(), 2);
 }
+
+#[test]
+fn visibility_migrates_once_and_follows_the_tag() {
+    let mut store = Store::open_in_memory().unwrap();
+    let gain = Field::ReplayGainTrackGain;
+    store.initialize_visibility(&[gain]).unwrap();
+    let custom = store.custom_tags().unwrap();
+    assert!(!custom.hidden(gain));
+    assert!(custom.hidden(Field::ReplayGainTrackPeak));
+    let extra = Field::Custom(define(&mut store, "Shelf").id);
+    let custom = redefine(&mut store, |custom| {
+        custom.set_hidden(gain, true);
+        custom.set_hidden(extra, true);
+        custom.set_hidden(Field::Pictures, false);
+        custom.set_hidden(Field::Date, true);
+    })
+    .unwrap();
+    store.initialize_visibility(&[gain, Field::Date]).unwrap();
+    assert_eq!(store.custom_tags().unwrap(), custom);
+    for tag in [gain, extra, Field::Pictures, Field::Date] {
+        assert!(custom.hidden(tag));
+    }
+}

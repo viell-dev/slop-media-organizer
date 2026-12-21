@@ -543,6 +543,56 @@ impl Field {
         }
     }
 
+    /// The parts of one tag, in the order of the panels in Edit Tag.
+    pub fn panels(self) -> impl Iterator<Item = Self> {
+        std::iter::once(self)
+            .chain(self.names())
+            .chain(self.split())
+    }
+
+    /// The group this tag moves with in the settings.
+    #[must_use]
+    pub const fn group(self) -> Option<&'static str> {
+        use Field as F;
+        Some(match self {
+            F::ReplayGainTrackGain
+            | F::ReplayGainTrackPeak
+            | F::ReplayGainTrackRange
+            | F::ReplayGainAlbumGain
+            | F::ReplayGainAlbumPeak
+            | F::ReplayGainAlbumRange
+            | F::ReplayGainReferenceLoudness => "ReplayGain",
+            F::Mp3GainUndo | F::Mp3GainMinMax | F::Mp3GainAlbumMinMax => "MP3Gain",
+            F::SoundCheck | F::Gapless | F::GaplessAlbum => "iTunes playback",
+            F::CdIdentifier
+            | F::CdToc
+            | F::DiscId
+            | F::AccurateRipDiscId
+            | F::ItunesCddb
+            | F::ItunesCddbData => "CD identifiers",
+            F::ItunesContentId
+            | F::ItunesArtistId
+            | F::ItunesAlbumId
+            | F::ItunesComposerId
+            | F::ItunesGenreId
+            | F::ItunesStorefrontId
+            | F::ItunesAccountId => "iTunes Store IDs",
+            F::MbRecordingId
+            | F::MbReleaseTrackId
+            | F::MbReleaseId
+            | F::MbReleaseGroupId
+            | F::MbArtistId
+            | F::MbReleaseArtistId
+            | F::MbWorkId
+            | F::MbDiscId
+            | F::MbComposerId
+            | F::MbOriginalArtistId
+            | F::MbOriginalReleaseId => "MusicBrainz",
+            F::AcoustId | F::AcoustFingerprint => "AcoustID",
+            _ => return None,
+        })
+    }
+
     /// Whether the tag has a column. Splits and names accompany another tag, and binary data
     /// has no text to show or edit.
     #[must_use]

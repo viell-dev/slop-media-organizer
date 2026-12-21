@@ -201,6 +201,13 @@ impl Navigation {
         }
     }
 
+    pub(super) fn set_tags(&self, tags: &slop_media_organizer::tags::Custom) -> bool {
+        self.tree.change(|| {
+            self.tree.indexed.tags.replace(tags.clone());
+            self.tree.indexed.refresh_values(None);
+        })
+    }
+
     /// Arrange the groups by `layout`. The chosen item stays, unless its group is hidden now.
     /// Return whether another one is chosen.
     pub(super) fn set_layout(&self, layout: Layout) -> bool {
