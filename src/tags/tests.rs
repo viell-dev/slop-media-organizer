@@ -1300,6 +1300,13 @@ fn upgrade(
         let data = super::read(path, &custom)?;
         let save = plan(&data, &Fields::new(), None)?;
         assert_eq!(save.writes(), usage.writes(), "{usage:?}");
+        let preview = super::Preview::new(&data, &Fields::new(), None, Some(&save));
+        let upgrade = match at {
+            Location::Ape => super::SaveChange::Convert(TagKind::ApeV1, TagKind::Ape),
+            Location::Mp4 => super::SaveChange::Mp4Genre,
+            _ => unreachable!(),
+        };
+        assert_eq!(preview.other, usage.writes().then_some(upgrade).as_slice());
         if save.writes() {
             let after = Change::new(&data, save).save(path)?;
             assert_eq!(after.fields[&field], [value]);

@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The information button in the tag editor lists values that only the library has, including those
+  in hidden columns. Turn on **Show other changes** to see what else a save changes in each file,
+  including metadata conversions, shortened values and removed fields.
+
 ### Changed
 
 - The app now reads the release numbers from Helium Music Manager that it used to ignore.

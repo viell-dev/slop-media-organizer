@@ -46,31 +46,7 @@ impl Issue {
     /// What failed, with the name of the file or folder.
     #[must_use]
     pub fn title(&self) -> String {
-        let name = printable(root_name(&self.path).to_string_lossy());
-        format!("{}: {name}", self.failure)
-    }
-
-    /// The folder it is in by its name and the one of the folder above, such as
-    /// `…/Artist/Album/`, or nothing for `/`.
-    #[must_use]
-    pub fn place(&self) -> Option<String> {
-        let folder = self.path.parent()?;
-        let names: Vec<_> = folder.iter().map(OsStr::to_string_lossy).collect();
-        // The first one is the root folder.
-        Some(match &names[..] {
-            [_, .., above, name] if names.len() > 3 => {
-                printable(format!("…/{above}/{name}/").into()).into_owned()
-            }
-            _ => self.folder()?,
-        })
-    }
-
-    /// The full path of the folder it is in, or nothing for `/`.
-    #[must_use]
-    pub fn folder(&self) -> Option<String> {
-        // Joining nothing adds the slash at the end.
-        let folder = self.path.parent()?.join("");
-        Some(printable(folder.to_string_lossy()).into_owned())
+        file_title(self.failure, &self.path)
     }
 
     /// Why it failed, in plain language.
@@ -85,6 +61,36 @@ impl Issue {
         let detail = self.detail.as_deref()?;
         Some(printable(Cow::Borrowed(detail)))
     }
+}
+
+/// A list entry heading with the name of the file or folder.
+#[must_use]
+pub fn file_title(heading: &str, path: &Path) -> String {
+    let name = printable(root_name(path).to_string_lossy());
+    format!("{heading}: {name}")
+}
+
+/// The folder it is in by its name and the one of the folder above, such as
+/// `…/Artist/Album/`, or nothing for `/`.
+#[must_use]
+pub fn place(path: &Path) -> Option<String> {
+    let parent = path.parent()?;
+    let names: Vec<_> = parent.iter().map(OsStr::to_string_lossy).collect();
+    // The first one is the root folder.
+    Some(match &names[..] {
+        [_, .., above, name] if names.len() > 3 => {
+            printable(format!("…/{above}/{name}/").into()).into_owned()
+        }
+        _ => folder(path)?,
+    })
+}
+
+/// The full path of the folder it is in, or nothing for `/`.
+#[must_use]
+pub fn folder(path: &Path) -> Option<String> {
+    // Joining nothing adds the slash at the end.
+    let folder = path.parent()?.join("");
+    Some(printable(folder.to_string_lossy()).into_owned())
 }
 
 /// Why the system refused access to a file or folder, to end a short reason with.
@@ -123,8 +129,8 @@ mod tests {
         ] {
             let issue = issue(path);
             assert_eq!(issue.title(), title);
-            assert_eq!(issue.place().as_deref(), place);
-            assert_eq!(issue.folder().as_deref(), folder);
+            assert_eq!(super::place(issue.path()).as_deref(), place);
+            assert_eq!(super::folder(issue.path()).as_deref(), folder);
         }
     }
 

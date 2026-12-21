@@ -1,0 +1,320 @@
+//! What a save does beyond the edits the grid already shows.
+
+use std::{borrow::Cow, collections::BTreeMap};
+
+use super::{
+    Field, Fields, InFile, Items, Kept, Metadata, Plan, TagKind,
+    custom::{Form, Slot},
+    kept::{WRITABLE, marked_names, valid},
+    plan::{matched_key, outcome, same_text},
+    split_of,
+    text::{self, DATA},
+    values::owned,
+};
+
+/// Values only the library has and other changes in one file.
+#[derive(Clone, Debug, Default)]
+pub struct Preview {
+    /// Each value that only the library has, and why.
+    pub library: Vec<LibraryValue>,
+    /// Changes to the file beyond what the user typed.
+    pub other: Vec<SaveChange>,
+}
+
+/// A marked tag, including one in a hidden column.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LibraryValue {
+    /// Tag whose value is marked.
+    pub field: Field,
+    /// Name of the tag or date part.
+    pub tag: String,
+    /// Values shown in the editor.
+    pub values: Vec<String>,
+    /// What the file holds instead.
+    pub in_file: Vec<String>,
+    /// The reason for the mark.
+    pub reason: &'static str,
+}
+
+/// A change to metadata as a whole or to one of its fields.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SaveChange {
+    /// Add this kind of metadata.
+    Add(TagKind),
+    /// Remove this kind of metadata.
+    Remove(TagKind),
+    /// Convert from one version to another.
+    Convert(TagKind, TagKind),
+    /// Replace the numbered MP4 genre with its name.
+    Mp4Genre,
+    /// Replace the values of one field.
+    Field {
+        /// Kind of metadata containing the field.
+        kind: TagKind,
+        /// Tag and its display name, if mapped.
+        tag: Option<(Field, String)>,
+        /// Native field name.
+        key: String,
+        /// Values before the save.
+        before: Vec<String>,
+        /// Values after the save.
+        after: Vec<String>,
+    },
+}
+
+impl Preview {
+    /// Without a plan (a failed save or an invalid edit), existing marks still count.
+    pub(crate) fn new(
+        data: &Metadata,
+        edits: &Fields,
+        kept: Option<&Kept>,
+        plan: Option<&Plan>,
+    ) -> Self {
+        let mut preview = Self::default();
+        if let Some(kept) = kept
+            && (!kept.is_empty() || plan.map_or(!edits.is_empty(), |plan| !plan.library.is_empty()))
+        {
+            preview.library = library(data, edits, kept, plan);
+        }
+        if let Some(plan) = plan.filter(|plan| plan.writes()) {
+            preview.other = changes(data.in_file(), edits, plan);
+        }
+        preview
+    }
+}
+
+/// Include marks that predate the edits, even if a new setting lets the file take the value now.
+fn library(data: &Metadata, edits: &Fields, kept: &Kept, plan: Option<&Plan>) -> Vec<LibraryValue> {
+    let file = data.in_file();
+    let original = |field: Field| data.fields.get(&field).map_or(&[][..], Vec::as_slice);
+    let known = |field| kept.values(field, original(field));
+    let value = |field| {
+        edits
+            .get(&field)
+            .map(Vec::as_slice)
+            .or_else(|| known(field))
+            .unwrap_or_else(|| original(field))
+    };
+    let mut entries = Vec::new();
+    for &field in data.custom.order() {
+        let edited = edits.contains_key(&field)
+            || field
+                .number()
+                .is_some_and(|number| edits.contains_key(&number));
+        let marked = known(field).is_some() || plan.is_some_and(|p| p.reasons.contains_key(&field));
+        if !(marked || plan.is_none() && edited) {
+            continue;
+        }
+        let wanted = value(field);
+        if field.is_split()
+            && let Some(tag) = field.companion_of()
+            && split_of(value(tag), wanted).is_none()
+            && !wanted.is_empty()
+        {
+            continue;
+        }
+        let (after, reason) = if let Some(plan) = plan {
+            let after = InFile {
+                tags: plan.tags().unwrap_or(&data.tags),
+                ..file
+            }
+            .values(field);
+            (
+                owned(&after),
+                plan.reasons.get(&field).copied().unwrap_or(WRITABLE),
+            )
+        } else {
+            // A mistake blocks the whole plan. The other cells still have their own marks.
+            if edited && !valid(file, field, wanted) {
+                continue;
+            }
+            outcome(file, field, |field| value(field).to_vec())
+        };
+        let (instead, reason) =
+            if !edited && after.join(super::SEPARATOR) == wanted.join(super::SEPARATOR) {
+                (original(field), WRITABLE)
+            } else {
+                (after.as_slice(), reason)
+            };
+        for tag in marked_names(file.custom, field, wanted, instead) {
+            entries.push(LibraryValue {
+                field,
+                tag: tag.to_owned(),
+                values: wanted.to_vec(),
+                in_file: instead.to_vec(),
+                reason,
+            });
+        }
+    }
+    entries
+}
+
+/// Compare only the kinds of metadata the plan writes. A tag that disappears as a whole gets
+/// one entry plus the values that the file loses with it.
+fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
+    let mut changes = Vec::new();
+    let saved = InFile {
+        tags: &plan.after,
+        ..file
+    };
+    for step in &plan.steps {
+        let at = step.kind.location();
+        let before = file.tags.get(at);
+        let after = plan.after.get(at);
+        let Some((kind, items)) = after else {
+            if let Some((old, before)) = before {
+                changes.push(SaveChange::Remove(old));
+                for (key, values) in before.iter() {
+                    fields(&mut changes, file, edits, old, key, (&values, &[]), saved);
+                }
+            }
+            continue;
+        };
+        let Some((old, before)) = before else {
+            changes.push(SaveChange::Add(kind));
+            for (key, values) in items.iter() {
+                fields(&mut changes, file, edits, kind, key, (&[], &values), saved);
+            }
+            continue;
+        };
+        // The reader already presents a numbered genre under its new key, with the name.
+        // There is no field move to report if the save removes the genre instead.
+        if old == TagKind::Mp4Gnre && kind == TagKind::Mp4 {
+            if items.contains("©gen") {
+                changes.push(SaveChange::Mp4Genre);
+            }
+        } else if old != kind {
+            changes.push(SaveChange::Convert(old, kind));
+        }
+        if before == items {
+            continue;
+        }
+        let mut previous = previous_items(before, old, kind, items);
+        for (key, values) in items.iter() {
+            let was = previous.remove(key).unwrap_or_default();
+            if was != values {
+                fields(&mut changes, file, edits, kind, key, (&was, &values), saved);
+            }
+        }
+        for (key, was) in previous {
+            fields(&mut changes, file, edits, old, &key, (&was, &[]), saved);
+        }
+    }
+    changes
+}
+
+/// Match renamed frames across versions without converting the old values.
+fn previous_items<'a>(
+    before: &'a Items,
+    old: TagKind,
+    kind: TagKind,
+    after: &'a Items,
+) -> BTreeMap<Cow<'a, str>, Vec<&'a str>> {
+    let mut previous = BTreeMap::<_, Vec<_>>::new();
+    for (key, values) in before.iter() {
+        let name = matched_key(key, values.contains(&DATA), old, kind, before, Some(after));
+        previous.entry(name).or_default().extend(values);
+    }
+    previous
+}
+
+/// A number and its total can share one key, as can different kinds of release information.
+fn fields(
+    changes: &mut Vec<SaveChange>,
+    file: InFile<'_>,
+    edits: &Fields,
+    kind: TagKind,
+    key: &str,
+    (before, after): (&[&str], &[&str]),
+    saved: InFile<'_>,
+) {
+    let removed = saved.tags.get(kind.location()).is_none();
+    let added = file.tags.get(kind.location()).is_none();
+    let mut owners = file.owner_slots(kind, key).peekable();
+    let mut push = |field: Option<Field>, before: &[Cow<'_, str>], after: &[Cow<'_, str>]| {
+        if removed && retained(saved, field, key, before) {
+            return;
+        }
+        changes.push(SaveChange::Field {
+            kind,
+            key: key.to_owned(),
+            tag: field.map(|field| (field, file.custom.name(field).to_owned())),
+            before: owned(before),
+            after: owned(after),
+        });
+    };
+    if owners.peek().is_none() {
+        push(None, &raw(before), &raw(after));
+    }
+    for (field, slot) in owners {
+        let before = decoded(file, kind, slot, before);
+        let after = decoded(saved, kind, slot, after);
+        let exact = edits
+            .get(&field)
+            .is_some_and(|values| same_text(&after, values));
+        if before == after
+            || exact && !before.iter().any(|value| value == DATA)
+            || added && file.values(field) == after
+        {
+            continue;
+        }
+        push(Some(field), &before, &after);
+    }
+}
+
+fn raw<'a>(texts: &[&'a str]) -> Vec<Cow<'a, str>> {
+    texts.iter().copied().map(Cow::Borrowed).collect()
+}
+
+/// Preserve every item of an ordinary text field. Interpret encoded fields in the context
+/// of the file on the same side of the change, including the artist of a split with bars.
+fn decoded<'a>(
+    file: InFile<'a>,
+    kind: TagKind,
+    slot: &Slot,
+    texts: &[&'a str],
+) -> Vec<Cow<'a, str>> {
+    if slot.form == Form::Text {
+        return raw(texts);
+    }
+    let decoded = text::decode(kind, slot, texts, |field| file.values(field));
+    if decoded.is_empty() && !texts.is_empty() {
+        // Keep an unreadable value visible on removal, just once for a shared release key.
+        match slot.form {
+            Form::R128 | Form::Bars => return raw(texts),
+            Form::Release(Field::ReleaseType)
+                if texts.iter().all(|v| text::release(v).is_none()) =>
+            {
+                return raw(texts);
+            }
+            _ => {}
+        }
+    }
+    decoded
+}
+
+/// A different value of the same tag elsewhere does not account for the one that disappears.
+/// Binary items have no identity beyond the placeholder, so always show their removal.
+fn retained(saved: InFile<'_>, field: Option<Field>, key: &str, before: &[Cow<'_, str>]) -> bool {
+    if before.iter().any(|v| v == DATA) {
+        return false;
+    }
+    let Some(field) = field else {
+        return before
+            .iter()
+            .all(|value| super::plan::has(saved.tags, key, |v| v == *value));
+    };
+    let mut remaining = Vec::new();
+    for slot in saved.custom.slots(field) {
+        let values = saved.stored(slot);
+        if values == before
+            || values.len() != before.len()
+                && !values.is_empty()
+                && values.join(super::SEPARATOR) == before.join(super::SEPARATOR)
+        {
+            return true;
+        }
+        remaining.extend(values);
+    }
+    before.iter().all(|v| remaining.contains(v))
+}

@@ -139,6 +139,10 @@ fn a_split_that_the_file_cannot_have_is_remarked() {
     assert_eq!(grid.remark(artist), None);
     grid.resplit([(artist, SPLIT.to_owned())]);
     assert_eq!(grid.invalid_reason(artist), None);
+    let records = grid.source::<Records>().unwrap();
+    records.review(grid.changes());
+    assert_eq!(records.preview_count(), 1);
+    assert_eq!(records.previews()[0].2.library[0].values, [SPLIT]);
     let remark = grid.remark(artist).unwrap();
     assert!(
         remark.starts_with("The split is only in the library: "),

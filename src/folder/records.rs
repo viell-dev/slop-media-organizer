@@ -16,7 +16,7 @@ use crate::{
     issues::Issue,
     tags::{
         self, Custom, DatePart, Field, Fields, Found, InFile, Kept, KeptChanges, Location,
-        Metadata, Plan, Split, TagKind, Tags,
+        Metadata, Plan, Preview, Split, TagKind, Tags,
     },
 };
 
@@ -243,6 +243,8 @@ pub struct Records {
 struct Outlook {
     /// What they would lose.
     issues: HashMap<RecordId, Vec<Issue>>,
+    /// What the info button lists, in record order.
+    previews: BTreeMap<RecordId, Preview>,
     /// The number of files with edits.
     edited: usize,
     /// The files without any that it would write.
@@ -572,17 +574,20 @@ impl Records {
         for record in stale {
             outlook.issues.remove(&record);
             outlook.others.remove(&record);
-            let edits = edits.remove(&record);
-            let other = edits.is_none();
-            if other && self.unsaved.contains_key(&record) {
-                // Saving it again would fail again.
-                continue;
-            }
+            outlook.previews.remove(&record);
             let Some(data) = self.metadata(record) else {
                 continue;
             };
-            // A save does not write a file with a mistake.
-            let Ok(plan) = self.plan(record, &edits.unwrap_or_default()) else {
+            let edits = edits.remove(&record).unwrap_or_default();
+            let other = edits.is_empty();
+            // A save skips unedited files that failed last time and files with invalid edits.
+            let skip = other && self.unsaved.contains_key(&record);
+            let plan = (!skip).then(|| self.plan(record, &edits).ok()).flatten();
+            let preview = Preview::new(data, &edits, self.kept(record), plan.as_ref());
+            if !preview.library.is_empty() || !preview.other.is_empty() {
+                outlook.previews.insert(record, preview);
+            }
+            let Some(plan) = plan else {
                 continue;
             };
             if other && !plan.writes() {
@@ -610,6 +615,29 @@ impl Records {
     #[must_use]
     pub fn others(&self) -> Vec<RecordId> {
         self.outlook.borrow().others.iter().copied().collect()
+    }
+
+    /// Number of [`others`](Self::others), without copying the list after every edit.
+    #[must_use]
+    pub fn other_count(&self) -> usize {
+        self.outlook.borrow().others.len()
+    }
+
+    /// How many files have library-only values or other changes, counting each file once.
+    #[must_use]
+    pub fn preview_count(&self) -> usize {
+        self.outlook.borrow().previews.len()
+    }
+
+    /// The files the info button lists, as of the last [`review`](Self::review).
+    #[must_use]
+    pub fn previews(&self) -> Vec<(RecordId, PathBuf, Preview)> {
+        self.outlook
+            .borrow()
+            .previews
+            .iter()
+            .map(|(&record, preview)| (record, self.path(record), preview.clone()))
+            .collect()
     }
 
     /// The number of [`issues`](Self::issues).

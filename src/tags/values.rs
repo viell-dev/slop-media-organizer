@@ -56,7 +56,7 @@ impl<'a> InFile<'a> {
     }
 
     /// What the file has under a key of a field.
-    fn stored(self, slot: &Slot) -> Vec<Cow<'a, str>> {
+    pub(super) fn stored(self, slot: &Slot) -> Vec<Cow<'a, str>> {
         self.stored_with(slot, |field| self.values(field))
     }
 
@@ -156,10 +156,18 @@ impl<'a> InFile<'a> {
 
     /// The fields that an item with this key belongs to. A number and its total can share one.
     pub(super) fn owners(self, kind: TagKind, key: &str) -> impl Iterator<Item = Field> {
-        let fields = self.custom.fields();
-        fields.filter(move |&field| {
+        self.owner_slots(kind, key).map(|(field, _)| field)
+    }
+
+    /// The same fields, with the part of the item that each holds.
+    pub(super) fn owner_slots(
+        self,
+        kind: TagKind,
+        key: &str,
+    ) -> impl Iterator<Item = (Field, &'a Slot)> {
+        self.custom.fields().filter_map(move |field| {
             let mut slots = self.custom.slots(field).iter();
-            slots.any(|slot| belongs(slot, kind, key))
+            Some((field, slots.find(|slot| belongs(slot, kind, key))?))
         })
     }
 

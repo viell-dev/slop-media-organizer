@@ -492,6 +492,8 @@ pub struct Plan {
     pub(super) after: Tags,
     /// What changes in the library.
     pub library: KeptChanges,
+    /// Why a value stays in the library, including one kept by an earlier save.
+    pub(super) reasons: BTreeMap<Field, &'static str>,
     /// What the file loses, as no tag has it afterwards.
     pub lost: Vec<Found>,
     /// What stays in the file, as nothing else has a place for it.
@@ -558,18 +560,21 @@ pub fn plan(data: &Metadata, edits: &Fields, kept: Option<&Kept>) -> Result<Plan
         }
         stays = planner.stays;
     };
-    let mut library = KeptChanges::new();
-    if kept.is_some() {
-        library.extend(forgotten.into_iter().map(|field| (field, None)));
-        library.extend(planner.kept(&values, known));
-    } else if let Some((field, reason)) = planner.unfit(&values) {
+    if kept.is_none()
+        && let Some((field, reason)) = planner.unfit(&values)
+    {
         return Err(Error::invalid(field, reason));
     }
     let mut plan = planner.finish(&values);
-    if kept.is_none() {
+    if kept.is_some() {
+        plan.library
+            .extend(forgotten.into_iter().map(|field| (field, None)));
+        plan.library
+            .extend(planner.kept(&values, known, &mut plan.reasons));
+    } else {
         planner.shorten(&values, &mut plan);
     }
-    Ok(Plan { library, ..plan })
+    Ok(plan)
 }
 
 /// Why edits cannot be saved, if so: a mistake or, for a file outside the library, a value that the
@@ -732,7 +737,12 @@ impl Planner<'_> {
     }
 
     /// What changes of the values that only the library has.
-    fn kept(&self, values: &Values<'_>, known: &Kept) -> KeptChanges {
+    fn kept(
+        &self,
+        values: &Values<'_>,
+        known: &Kept,
+        reasons: &mut BTreeMap<Field, &'static str>,
+    ) -> KeptChanges {
         let unchanged = values.edits.is_empty() && known.is_empty();
         if unchanged && !self.works.iter().any(Work::changes) {
             return KeptChanges::new();
@@ -742,6 +752,9 @@ impl Planner<'_> {
         let kept = wanted.map(|(&field, wanted)| {
             let after = self.values(field);
             let differs = after != *wanted;
+            if differs {
+                reasons.insert(field, self.reason(field, wanted));
+            }
             let value = differs.then(|| KeptValue {
                 values: wanted.clone(),
                 in_file: owned(&after),
@@ -794,10 +807,17 @@ impl Planner<'_> {
         };
         for (key, mut texts) in items.iter() {
             // The key in the file after a save, which can convert the tag to another version.
-            let now = converted_key(key, texts.contains(&DATA), kind, work.kind);
+            let stays = after.get(work.location);
+            let now = matched_key(
+                key,
+                texts.contains(&DATA),
+                kind,
+                work.kind,
+                items,
+                stays.map(|(_, items)| items),
+            );
             // Another item can have the same key by then, such as musicians in ID3v2.3 credits. An
             // edit also replaces an older frame, such as `TYER` with `TDRC`.
-            let stays = after.get(work.location);
             let stays = stays.map_or_else(Vec::new, |(kind, items)| text::texts(kind, items, &now));
             texts.retain(|text| !text.is_empty());
             let owners: Vec<_> = self
@@ -827,7 +847,7 @@ impl Planner<'_> {
                 let owner = owners.first().map(|&field| self.file.custom.name(field));
                 add(owner.unwrap_or(key), &[DATA]);
             }
-            if owners.is_empty() && !has(after, key) {
+            if owners.is_empty() && !has(after, key, |value| !value.is_empty()) {
                 add(key, &texts);
             }
             for field in owners {
@@ -879,17 +899,39 @@ fn found(tag: TagKind, name: &str, values: &[impl AsRef<str>]) -> Found {
 }
 
 /// Whether values are the same as one text.
-fn same_text(one: &[Cow<'_, str>], other: &[String]) -> bool {
+pub(super) fn same_text(one: &[Cow<'_, str>], other: &[String]) -> bool {
     one == other || one.join(SEPARATOR) == other.join(SEPARATOR)
 }
 
 /// Whether a file has a value under a key that another kind of metadata uses for something without a
 /// tag, such as `ReplayGain`. `ID3v2` has it as user text.
-fn has(tags: &Tags, key: &str) -> bool {
+pub(super) fn has(tags: &Tags, key: &str, matches: impl Fn(&str) -> bool) -> bool {
     let key = key.strip_prefix("TXXX:").unwrap_or(key);
     let mut items = tags.iter().flat_map(|(_, items)| items.iter());
     items.any(|(own, values)| {
         let own = own.strip_prefix("TXXX:").unwrap_or(own);
-        own.eq_ignore_ascii_case(key) && values.iter().any(|value| !value.is_empty())
+        own.eq_ignore_ascii_case(key) && values.into_iter().any(&matches)
     })
+}
+
+/// Match an original field to its key after conversion or replacement by an edit.
+pub(super) fn matched_key<'a>(
+    key: &'a str,
+    data: bool,
+    old: TagKind,
+    kind: TagKind,
+    before: &Items,
+    after: Option<&'a Items>,
+) -> Cow<'a, str> {
+    let name = converted_key(key, data, old, kind);
+    if let Some(after) = after
+        && !after.contains(&name)
+        && (matches!(kind, TagKind::Ape | TagKind::Riff) || matches!(key, "TYER" | "TORY"))
+        && let Some((new, _)) = after
+            .iter()
+            .find(|(new, _)| !before.contains(new) && names(kind.location(), new, &name))
+    {
+        return new.into();
+    }
+    name
 }

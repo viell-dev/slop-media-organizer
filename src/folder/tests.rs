@@ -696,15 +696,29 @@ fn a_total_without_a_number_is_marked() {
     let marked = |grid: &Grid| {
         [0, 1, 2].map(|record| grid.remark(cell(record, Field::TrackTotal)).is_some())
     };
+    let listed = |grid: &Grid| {
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        records
+            .previews()
+            .into_iter()
+            .filter_map(|(id, _, preview)| (!preview.library.is_empty()).then_some(id.0))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed(&grid), Vec::<u32>::new());
     assert_eq!(marked(&grid), [false; 3]);
     grid.edit(cell(0, Field::TrackTotal), "12");
     grid.edit(cell(2, Field::TrackTotal), "12");
     assert_eq!(marked(&grid), [true, false, false]);
+    assert_eq!(listed(&grid), [0]);
     grid.edit(cell(0, Field::TrackNumber), "3");
     assert_eq!(marked(&grid), [false; 3]);
+    assert_eq!(listed(&grid), Vec::<u32>::new());
     grid.undo();
+    assert_eq!(listed(&grid), [0]);
     grid.edit(cell(1, Field::TrackNumber), "");
     assert_eq!(marked(&grid), [true, true, false], "its number was cleared");
+    assert_eq!(listed(&grid), [0, 1]);
 }
 
 /// Set tags from the names of the selected files.
@@ -804,6 +818,15 @@ fn a_save_includes_files_without_an_edit() {
             .iter()
             .map(|record| record.0)
             .collect::<Vec<_>>();
+        assert_eq!(records.preview_count(), records.previews().len());
+        assert!(records.previews().iter().all(|(_, _, preview)| matches!(
+            preview.other.first(),
+            Some(crate::tags::SaveChange::Convert(..))
+        )));
+        assert_eq!(
+            records.preview_count(),
+            others.len() + records.edited_files()
+        );
         (records.edited_files(), others)
     };
     assert_eq!(review(&grid), (0, vec![0, 2]));

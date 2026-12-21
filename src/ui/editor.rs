@@ -28,7 +28,7 @@ use super::{
     View,
     canvas::Canvas,
     custom_tags::CustomTags,
-    issues::{self, IssuesButton},
+    issues::{self, ListButton},
     settings::Settings,
 };
 
@@ -64,7 +64,8 @@ pub(super) struct Editor {
     status: gtk::Label,
     /// How many files a save changes.
     changes: gtk::Label,
-    issues: IssuesButton,
+    info: ListButton,
+    issues: ListButton,
     /// Closes the window, or stops a save.
     cancel: gtk::Button,
     custom_tags: Rc<CustomTags>,
@@ -87,7 +88,7 @@ struct State {
 /// The last one is that of the file as it was saved.
 pub(super) type Inodes = Vec<Vec<u64>>;
 
-/// Open the editor on `files`, in display order, in a modal window over `parent`. `columns` keeps
+/// Open the editor on `files`, in display order, in a modal window over `parent`. `paths` keeps
 /// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
 /// say how it works, and `never_split` adds a name to those that are never split, or says why it
 /// cannot.
@@ -97,7 +98,7 @@ pub(super) type Inodes = Vec<Vec<u64>>;
 pub(super) fn open_dialog(
     parent: &gtk::Window,
     files: Vec<File>,
-    columns: PathBuf,
+    paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
     never_split: impl Fn(&str) -> Result<(), String> + 'static,
@@ -119,10 +120,17 @@ pub(super) fn open_dialog(
         .build();
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
-    let editor = Editor::new(window.upcast_ref(), &view, custom_tags, settings);
+    let editor = Editor::new(
+        window.upcast_ref(),
+        &view,
+        custom_tags,
+        settings,
+        paths.settings.clone(),
+    );
     view.canvas.connect_never_split(never_split);
     // The settings name the custom tags' columns, which the grid has by now.
-    view.canvas.configure_column_settings(columns);
+    view.canvas
+        .configure_column_settings(paths.editor_columns.clone());
     let header = gtk::HeaderBar::new();
     editor.install_save_actions(window.upcast_ref(), &header);
     window.set_titlebar(Some(&header));
@@ -138,6 +146,7 @@ impl Editor {
         view: &View,
         custom_tags: &Rc<CustomTags>,
         settings: &Settings,
+        settings_path: PathBuf,
     ) -> Rc<Self> {
         let canvas = view.canvas.clone();
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
@@ -150,6 +159,7 @@ impl Editor {
             canvas,
             status: view.status.clone(),
             changes: view.changes.clone(),
+            info: view.info.clone(),
             issues: view.issues.clone(),
             cancel: gtk::Button::with_label("Cancel"),
             custom_tags: Rc::clone(custom_tags),
@@ -167,6 +177,12 @@ impl Editor {
             }
         });
         let weak = Rc::downgrade(&editor);
+        editor.info.widget.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.list_changes(settings_path.clone());
+            }
+        });
+        let weak = Rc::downgrade(&editor);
         editor.issues.widget.connect_clicked(move |_| {
             if let Some(editor) = weak.upgrade() {
                 editor.list_issues();
@@ -177,14 +193,20 @@ impl Editor {
 
     /// Show what a save would do to the files.
     fn review(&self) {
-        let (issues, edited, others) = self.canvas.read_grid(|grid| {
-            grid.source::<Records>().map_or((0, 0, 0), |records| {
+        let (issues, files, edited, others) = self.canvas.read_grid(|grid| {
+            grid.source::<Records>().map_or((0, 0, 0, 0), |records| {
                 records.review(grid.changes());
-                let others = records.others().len();
-                (records.issue_count(), records.edited_files(), others)
+                let others = records.other_count();
+                (
+                    records.issue_count(),
+                    records.preview_count(),
+                    records.edited_files(),
+                    others,
+                )
             })
         });
         self.issues.set_count(issues);
+        self.info.set_files(files);
         let state = self.state.borrow();
         // The numbers change with every file that is read or written.
         let busy = state.loading.is_some() || state.saving.is_some();
@@ -195,6 +217,28 @@ impl Editor {
         };
         self.changes.set_visible(!changes.is_empty());
         self.changes.set_text(&changes);
+    }
+
+    fn list_changes(&self, settings: PathBuf) {
+        let Some(window) = self.window() else { return };
+        if !self.canvas.commit_edit() {
+            return;
+        }
+        // The usual review runs at idle, after the click that committed an open cell.
+        self.review();
+        let previews = self.canvas.read_grid(|grid| {
+            grid.source::<Records>()
+                .map_or_else(Vec::new, Records::previews)
+        });
+        if previews.is_empty() {
+            return;
+        }
+        let canvas = self.canvas.downgrade();
+        issues::preview(&window, previews, settings, move |files| {
+            if let Some(canvas) = canvas.upgrade() {
+                select_files(&canvas, &files);
+            }
+        });
     }
 
     /// List the issues in their own window, from which the files of some can be selected here.
@@ -470,6 +514,7 @@ pub(super) mod tests {
     /// Exercise successful saves, partial failures, and consent to discard unsaved edits.
     pub(in crate::ui) fn open_files() {
         let dir = fixture_folder();
+        save_information(dir.path());
         let (window, editor, view) = test_editor();
         reopen(&editor, &view, dir.path(), 2);
         loaded_cells(&view.canvas);
@@ -505,6 +550,10 @@ pub(super) mod tests {
     }
 
     fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {
+        test_editor_with_settings(PathBuf::new())
+    }
+
+    fn test_editor_with_settings(settings: PathBuf) -> (gtk::Window, Rc<Editor>, crate::ui::View) {
         // No test of the editor defines a custom tag, so the database is never opened.
         let custom_tags = CustomTags::new(PathBuf::new());
         let view = super::super::build(Editor::empty_grid(&custom_tags.current()));
@@ -513,12 +562,94 @@ pub(super) mod tests {
             .default_height(400)
             .child(&view.layout)
             .build();
-        let editor = Editor::new(&window, &view, &custom_tags, &Settings::default());
+        let editor = Editor::new(&window, &view, &custom_tags, &Settings::default(), settings);
         let header = gtk::HeaderBar::new();
         editor.install_save_actions(&window, &header);
         window.set_titlebar(Some(&header));
         window.present();
         (window, editor, view)
+    }
+
+    /// The toggle filters whole files and the details of a file. Its setting survives reopening
+    /// the window, even when only changes to the files remain.
+    fn save_information(root: &Path) {
+        use crate::ui::{canvas::assert_label, widgets};
+        use tags::Id3Version;
+        let settings = root.join("settings.ini");
+        let (window, editor, view) = test_editor_with_settings(settings);
+        let mp3 = root.join("Album/tone.mp3");
+        let original = fs::read(&mp3).unwrap();
+        set_version(&mp3, 3);
+        let files = [mp3.clone(), root.join("Album/tone.m4a")];
+        editor.open(
+            files
+                .into_iter()
+                .zip(1..)
+                .map(|(path, id)| File {
+                    path,
+                    indexed: Some((FileId(id), Kept::default())),
+                })
+                .collect(),
+        );
+        wait_for(|| view.status.text().is_empty() && view.info.count() == 1);
+        let info = &view.info.widget;
+        let label = "Only in the library and other changes on save · 1 file";
+        assert_eq!(info.tooltip_text().as_deref(), Some(label));
+        assert_label(info, label);
+        let open = || {
+            info.emit_clicked();
+            let list = issues::Opened::preview();
+            let toggle = widgets::<gtk::CheckButton>(&list.window).remove(0);
+            (list, toggle)
+        };
+        let (list, toggle) = open();
+        assert!(!toggle.is_active());
+        assert_eq!(list.list.model().unwrap().n_items(), 0);
+        assert!(!list.show.is_sensitive());
+        assert_eq!(list.note.text(), "(1 file)");
+        assert!(widgets::<gtk::Label>(&list.window).iter().any(
+            |label| label.is_visible() && label.text() == "No values are only in the library."
+        ));
+        toggle.set_active(true);
+        assert!(list.issues()[0][2].contains("Convert ID3v2.3 to ID3v2.4"));
+        list.window.close();
+
+        let track = CellId {
+            record: RecordId(1),
+            field: field(Column::Tag(Field::TrackNumber)),
+        };
+        view.canvas
+            .with_grid(|grid| assert!(grid.edit(track, "02")));
+        wait_for(|| view.info.count() == 2);
+        let (list, toggle) = open();
+        assert!(toggle.is_active());
+        assert_eq!(list.issues().len(), 2);
+        assert!(list.issues()[1][2].contains("Track (MP4 · trkn): (empty) → “2”"));
+        toggle.set_active(false);
+        let rows = list.issues();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0][0], "Only in the library: tone.m4a");
+        assert!(rows[0][2].contains("Track: “02” · File: “2”"));
+        assert!(!rows[0][2].contains("trkn"));
+        list.show.emit_clicked();
+        wait_for(|| !list.window.is_visible());
+        view.canvas.with_grid(|grid| {
+            assert!(grid.is_selected(Position { row: 1, column: 0 }));
+            assert!(!grid.is_selected(Position { row: 0, column: 0 }));
+            assert_eq!(grid.undo(), 1);
+        });
+        wait_for(|| view.info.count() == 1);
+        let mut custom = Custom::default();
+        let mut rules = custom.rules().clone();
+        rules.id3 = Id3Version::Same;
+        custom.set_rules(rules);
+        editor.custom_tags.set(&custom);
+        wait_for(|| !info.is_sensitive());
+        editor.custom_tags.set(&Custom::default());
+        wait_for(|| view.info.count() == 1);
+        window.close();
+        wait_for(|| !window.is_visible());
+        fs::write(mp3, original).unwrap();
     }
 
     /// A folder with the fixtures in a subfolder, an unreadable file, an unrelated file, and a
@@ -772,6 +903,7 @@ pub(super) mod tests {
         action("batch.save");
         wait_for(|| view.status.text() == "Saved 3 of 4 · 1 failed");
         wait_for(|| !view.changes.is_visible());
+        assert_eq!(view.info.count(), 0);
         assert!(titles().eq(["Failed to save: linked.mp3"]));
         let after = files();
         let written = before.iter().zip(&after).filter(|(old, new)| old != new);
