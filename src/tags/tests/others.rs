@@ -1030,7 +1030,7 @@ fn verify_preview(path: &Path, data: &Metadata, edits: &Fields, planned: Plan) -
             if before == saved {
                 continue;
             }
-            let mut owners = data.in_file().owner_slots(kind, key).peekable();
+            let mut owners = data.custom.owners(kind, key).peekable();
             if owners.peek().is_none() {
                 expect(field_change(kind, None, key, &before, &saved));
             }

@@ -533,7 +533,7 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
     }
     let v3 = to == TagKind::Id3v23;
     let mut converted = Vec::new();
-    for (name, _) in items.iter() {
+    for name in items.keys() {
         let mut values = items.values(name);
         let mut key = Cow::Borrowed(name);
         if values.is_empty() {
