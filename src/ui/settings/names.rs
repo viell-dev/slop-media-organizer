@@ -12,8 +12,9 @@ use slop_media_organizer::folder::names::{Action, Options, Rule, visible};
 use super::{
     Settings,
     dialog::{Draft, Page, heading, note},
+    lists,
 };
-use crate::ui::{key_file, remove_rows, reorder::Reorder};
+use crate::ui::{check_list, key_file, remove_rows, reorder::Reorder};
 
 /// The part of the settings file with how names are read.
 const GROUP: &str = "File Names";
@@ -114,14 +115,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
          this order, before it looks for tags in it. The files keep their names.",
     ));
     let rules = Rules::new(draft, &title);
-    content.append(
-        &gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .height_request(LIST_HEIGHT)
-            .has_frame(true)
-            .child(&rules.list)
-            .build(),
-    );
+    content.append(&lists::frame(&rules.list, LIST_HEIGHT));
     content.append(&rules.buttons());
     content.append(&rules.fields);
 
@@ -177,17 +171,9 @@ struct Rules {
 
 impl Rules {
     fn new(draft: &Rc<Draft>, title: &gtk::Label) -> Rc<Self> {
-        let list = gtk::ListBox::builder()
-            // A click selects a row. Its check button, Enter and Space turn the rule on or off.
-            .activate_on_single_click(false)
-            .build();
+        let list = check_list::new();
         list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
         list.set_placeholder(Some(&note("No rules")));
-        list.connect_row_activated(|_, row| {
-            if let Some((check, _)) = parts(row) {
-                check.set_active(!check.is_active());
-            }
-        });
         let fields = gtk::Grid::builder()
             .row_spacing(6)
             .column_spacing(12)
@@ -216,22 +202,11 @@ impl Rules {
             fields.attach(&shown, 2, row, 1, 1);
             entry
         };
-        let label = |row, name, field: &gtk::Widget| {
-            let label = gtk::Label::builder()
-                .label(name)
-                .use_underline(true)
-                .mnemonic_widget(field)
-                .xalign(0.0)
-                .build();
-            fields.attach(&label, 0, row, 1, 1);
-            fields.attach(field, 1, row, 1, 1);
-            label
-        };
         let (text, replacement) = (entry(1), entry(2));
-        label(0, "A_ction", action.upcast_ref());
-        label(1, "_Text", text.upcast_ref());
+        lists::field(&fields, 0, "A_ction", &action);
+        lists::field(&fields, 1, "_Text", &text);
         let replacement = (
-            label(2, "Replace _with", replacement.upcast_ref()),
+            lists::field(&fields, 2, "Replace _with", &replacement),
             replacement,
         );
         let rules = Rc::new(Self {
@@ -265,26 +240,7 @@ impl Rules {
 
     /// The buttons that add, remove and move rules.
     fn buttons(self: &Rc<Self>) -> gtk::Box {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let button = |label, tooltip| {
-            let button = gtk::Button::builder()
-                .label(label)
-                .tooltip_text(tooltip)
-                .build();
-            row.append(&button);
-            button
-        };
-        button("Add", "Add a rule to the end of the list").connect_clicked(glib::clone!(
-            #[weak(rename_to = rules)]
-            self,
-            move |_| rules.add()
-        ));
-        let remove = button("Remove", "Remove the selected rule");
-        remove.connect_clicked(glib::clone!(
-            #[weak(rename_to = rules)]
-            self,
-            move |_| rules.remove()
-        ));
+        let row = lists::buttons(self, "rule", Self::add, Self::remove);
         let reorder = Reorder::new(
             &self.list,
             glib::clone!(
@@ -314,28 +270,14 @@ impl Rules {
         for rule in &rules {
             self.list.append(&self.row(rule));
         }
-        let last = rules.len().checked_sub(1);
-        let selected = last.and_then(|last| i32::try_from(selected.min(last)).ok());
-        let row = selected.and_then(|index| self.list.row_at_index(index));
-        self.list.select_row(row.as_ref());
+        let row = lists::select(&self.list, selected, rules.len());
         self.show_fields(row.as_ref());
     }
 
     fn row(self: &Rc<Self>, rule: &Rule) -> gtk::ListBoxRow {
-        let check = gtk::CheckButton::builder()
-            .active(rule.enabled)
-            // The row has the focus and passes activation on.
-            .focusable(false)
-            .build();
-        let label = gtk::Label::builder()
-            .hexpand(true)
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        check.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
-        let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        content.append(&check);
-        content.append(&label);
+        let label = gtk::Label::new(None);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let (content, check) = check_list::content(&label, rule.enabled);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         describe(&row, rule);
         check.connect_toggled(glib::clone!(
@@ -371,12 +313,7 @@ impl Rules {
     fn show_fields(&self, row: Option<&gtk::ListBoxRow>) {
         let rule = row.and_then(|row| self.rule(row));
         self.fields.set_sensitive(rule.is_some());
-        let rule = rule.unwrap_or(Rule {
-            enabled: true,
-            action: Action::Replace,
-            text: String::new(),
-            replacement: String::new(),
-        });
+        let rule = rule.unwrap_or_else(blank_rule);
         self.filling.set(true);
         let action = u32::try_from(position(rule.action)).expect("there are few");
         self.action.set_selected(action);
@@ -408,12 +345,7 @@ impl Rules {
     }
 
     fn add(self: &Rc<Self>) {
-        let rule = Rule {
-            enabled: true,
-            action: Action::Replace,
-            text: String::new(),
-            replacement: String::new(),
-        };
+        let rule = blank_rule();
         self.draft
             .change(|settings| settings.names.rules.push(rule));
         self.fill(usize::MAX);
@@ -432,17 +364,20 @@ impl Rules {
     }
 }
 
+fn blank_rule() -> Rule {
+    Rule {
+        enabled: true,
+        action: Action::Replace,
+        text: String::new(),
+        replacement: String::new(),
+    }
+}
+
 /// Say in a row what its rule does.
 fn describe(row: &gtk::ListBoxRow, rule: &Rule) {
     let text = rule.to_string();
-    if let Some((_, label)) = parts(row) {
+    if let Some(label) = check_list::label_of(row) {
         label.set_text(&text);
     }
     row.update_property(&[Property::Label(&text)]);
-}
-
-fn parts(row: &gtk::ListBoxRow) -> Option<(gtk::CheckButton, gtk::Label)> {
-    let check = row.child()?.first_child()?;
-    let label = check.next_sibling()?;
-    Some((check.downcast().ok()?, label.downcast().ok()?))
 }

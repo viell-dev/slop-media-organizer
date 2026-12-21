@@ -15,7 +15,7 @@ use slop_media_organizer::folder::{
 use super::{
     Settings,
     dialog::{Draft, Page, heading, note},
-    flag,
+    flag, lists,
 };
 use crate::ui::{key_file, remove_rows, spaces};
 
@@ -106,7 +106,12 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     ));
     let joiners = Joiners::new(draft, &title);
     content.append(&joiners.table());
-    content.append(&joiners.buttons());
+    content.append(&lists::buttons(
+        &joiners,
+        "joiner",
+        Joiners::add,
+        Joiners::remove,
+    ));
     content.append(&joiners.fields);
     let about = note(
         "A split then writes the replacements into the tag. Otherwise the tag keeps its text. The \
@@ -127,7 +132,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
          program. One that you remove does not come back with an update.",
     ));
     let names = Names::new(draft, &title);
-    content.append(&names.list());
+    content.append(&lists::frame(&names.view, NAMES_HEIGHT));
     content.append(&names.controls);
 
     let show = glib::clone!(
@@ -181,14 +186,7 @@ impl Joiners {
             .build();
         let entry = |row, name| {
             let entry = spaces::entry();
-            let label = gtk::Label::builder()
-                .label(name)
-                .use_underline(true)
-                .mnemonic_widget(&entry)
-                .xalign(0.0)
-                .build();
-            fields.attach(&label, 0, row, 1, 1);
-            fields.attach(&entry, 1, row, 1, 1);
+            lists::field(&fields, row, name, &entry);
             entry
         };
         let text = entry(0, "J_oiner");
@@ -235,41 +233,8 @@ impl Joiners {
         titles.row.add_css_class("heading");
         let table = gtk::Box::new(gtk::Orientation::Vertical, 3);
         table.append(&titles.row);
-        table.append(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .height_request(JOINERS_HEIGHT)
-                .has_frame(true)
-                .child(&self.list)
-                .build(),
-        );
+        table.append(&lists::frame(&self.list, JOINERS_HEIGHT));
         table
-    }
-
-    /// The buttons that add and remove joiners.
-    fn buttons(self: &Rc<Self>) -> gtk::Box {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let add = gtk::Button::builder()
-            .label("Add")
-            .tooltip_text("Add a joiner to the end of the list")
-            .build();
-        add.connect_clicked(glib::clone!(
-            #[weak(rename_to = joiners)]
-            self,
-            move |_| joiners.add()
-        ));
-        let remove = gtk::Button::builder()
-            .label("Remove")
-            .tooltip_text("Remove the selected joiner")
-            .build();
-        remove.connect_clicked(glib::clone!(
-            #[weak(rename_to = joiners)]
-            self,
-            move |_| joiners.remove()
-        ));
-        row.append(&add);
-        row.append(&remove);
-        row
     }
 
     /// List the joiners, replacing any rows, and select one.
@@ -281,10 +246,7 @@ impl Joiners {
         for joiner in &joiners {
             self.list.append(&self.row(joiner));
         }
-        let last = joiners.len().checked_sub(1);
-        let selected = last.and_then(|last| i32::try_from(selected.min(last)).ok());
-        let row = selected.and_then(|index| self.list.row_at_index(index));
-        self.list.select_row(row.as_ref());
+        let row = lists::select(&self.list, selected, joiners.len());
         self.show_fields(row.as_ref());
     }
 
@@ -514,15 +476,6 @@ impl Names {
             move |_| names.remove()
         ));
         names
-    }
-
-    fn list(&self) -> gtk::ScrolledWindow {
-        gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .height_request(NAMES_HEIGHT)
-            .has_frame(true)
-            .child(&self.view)
-            .build()
     }
 
     /// List the names that have the text of the field in them.

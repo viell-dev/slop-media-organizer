@@ -1,6 +1,7 @@
 //! The GTK interface: the library window, the tag editor it opens, and the grid they share.
 
 mod canvas;
+mod check_list;
 mod column_settings;
 mod custom_tags;
 mod dialog;

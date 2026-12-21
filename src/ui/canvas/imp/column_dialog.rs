@@ -1,10 +1,10 @@
 //! The dialog that orders, shows and hides columns. Changes apply at once.
 
-use gtk::{accessible::Relation, glib, prelude::*, subclass::prelude::*};
+use gtk::{glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::FieldId;
 
 use super::{Canvas, Widget};
-use crate::ui::{close_on_escape, dialog, reorder::Reorder};
+use crate::ui::{check_list, close_on_escape, dialog, reorder::Reorder};
 
 impl Canvas {
     pub(super) fn manage_columns(&self) {
@@ -12,10 +12,7 @@ impl Canvas {
         let Some(window) = canvas.root().and_downcast::<gtk::Window>() else {
             return;
         };
-        let list = gtk::ListBox::builder()
-            // A click selects a row. Its check button, Enter and Space show or hide the column.
-            .activate_on_single_click(false)
-            .build();
+        let list = check_list::new();
         let (current, note) = {
             let grid = self.grid().borrow();
             let note = if grid.selects_rows() {
@@ -25,14 +22,6 @@ impl Canvas {
             };
             (grid.cursor().map(|cursor| grid.field(cursor.column)), note)
         };
-        list.connect_row_activated(|_, row| {
-            let check = row
-                .child()
-                .and_then(|content| content.first_child())
-                .and_downcast::<gtk::CheckButton>()
-                .expect("a column row starts with a check button");
-            check.set_active(!check.is_active());
-        });
         let reorder = Reorder::new(
             &list,
             glib::clone!(
@@ -114,11 +103,7 @@ fn fill(canvas: &Widget, list: &gtk::ListBox, select: Option<FieldId>) {
 }
 
 fn row(canvas: &Widget, field: FieldId, title: &str, shown: bool) -> gtk::ListBoxRow {
-    let check = gtk::CheckButton::builder()
-        .active(shown)
-        // The row has the focus and passes activation on.
-        .focusable(false)
-        .build();
+    let (content, check) = check_list::content(&gtk::Label::new(Some(title)), shown);
     check.connect_toggled(glib::clone!(
         #[weak]
         canvas,
@@ -127,15 +112,6 @@ fn row(canvas: &Widget, field: FieldId, title: &str, shown: bool) -> gtk::ListBo
             check.set_active(canvas.imp().set_column_visible(field, check.is_active()));
         }
     ));
-    let label = gtk::Label::builder()
-        .label(title)
-        .hexpand(true)
-        .xalign(0.0)
-        .build();
-    check.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
-    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.append(&check);
-    content.append(&label);
     gtk::ListBoxRow::builder().child(&content).build()
 }
 
