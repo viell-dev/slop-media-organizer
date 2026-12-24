@@ -297,6 +297,12 @@ impl Entry {
         }
     }
 
+    /// Whether the index has the file, rather than a list of a folder outside the library.
+    #[must_use]
+    pub fn is_indexed(&self) -> bool {
+        self.root.0 >= 0
+    }
+
     /// The file's title, or its name if it has none.
     #[must_use]
     pub fn title(&self, custom: &Custom) -> String {

@@ -7,7 +7,7 @@ use gtk::{accessible::Property, prelude::*};
 
 use super::{
     Library,
-    panels::{Panels, Side, close_button, heading, toggle},
+    panels::{Panels, Side, WIDTH, close_button, heading, toggle},
 };
 use crate::ui::{editor::APP_NAME, icons::Icon, toolbar::Toolbar};
 
@@ -65,22 +65,27 @@ impl Library {
     pub(super) fn layout(&self) -> gtk::Box {
         let navigation = self.navigation_panel();
         let playlist = &self.player.playlist.widget;
+        let now_playing = &self.player.now_playing.widget;
         let files = self.files_panel(&[
             toggle("Navigation", "navigation", Icon::LeftPanel, &navigation),
             toggle("Playlist", "playlist", Icon::BottomPanel, playlist),
+            toggle("Now Playing", "now_playing", Icon::RightPanel, now_playing),
         ]);
         let file = &self.paths.panels;
         let vertical = gtk::Orientation::Vertical;
         let height = self.player.playlist.first_height();
         let lists = Side::end("playlist", &files, playlist, vertical, height, file);
-        let columns = Side::start("navigation", &navigation, &lists.paned, file);
+        let horizontal = gtk::Orientation::Horizontal;
+        let rest = &lists.paned;
+        let right = Side::end("now-playing", rest, now_playing, horizontal, WIDTH, file);
+        let columns = Side::start("navigation", &navigation, &right.paned, file);
         let window = gtk::Box::new(vertical, 0);
         window.append(&columns.paned);
         window.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         window.append(&self.player.widget);
         let panels = Panels {
             file: file.clone(),
-            sides: vec![columns, lists],
+            sides: vec![columns, lists, right],
         };
         assert!(self.panels.set(panels).is_ok(), "the window is built once");
         self.canvas.connect_map(|canvas| {

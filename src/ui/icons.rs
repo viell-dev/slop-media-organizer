@@ -67,6 +67,7 @@ pub(super) enum Icon {
     /// The panels at the left, the bottom and the right of the window.
     LeftPanel,
     BottomPanel,
+    RightPanel,
     Equalizer,
     Visualizer,
     Favorite,
@@ -217,6 +218,7 @@ impl Icon {
             )],
             Self::LeftPanel => &[Holed("M0 2H18V16H0ZM6 4H16V14H6Z")],
             Self::BottomPanel => &[Holed("M0 2H18V16H0ZM2 4H16V10H2Z")],
+            Self::RightPanel => &[Holed("M0 2H18V16H0ZM2 4H12V14H2Z")],
             Self::Equalizer => &[Solid(
                 "M2 0H4V4H6V8H4V18H2V8H0V4H2ZM8 0H10V10H12V14H10V18H8V14H6V10H8Z\
                  M14 0H16V3H18V7H16V18H14V7H12V3H14Z",
