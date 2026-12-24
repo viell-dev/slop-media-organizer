@@ -6,7 +6,7 @@ main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.16`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.17`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. No stable release exists yet. This
@@ -973,8 +973,9 @@ same unsaved value, so undo and **Save** treat them as one.
 ### Reading tags from file names
 
 Select cells in the rows to change and choose **Tags from File Name…** under **More**. The pattern
-is the name of a file without its extension, with a placeholder for each tag. For example, `%track%
-- %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A` and title `B - C`.
+is the name of a file without its extension, with a placeholder for each tag. For example,
+`%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A` and title
+`B - C`.
 
 - **Insert Tag** lists the placeholders of all tags, also of [custom
   tags](#more-tags-and-custom-tags). A placeholder is the name of the tag, in which case and
@@ -1276,7 +1277,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.16`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.17`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -1290,7 +1291,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.16
+version=0.1.0-alpha.17
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -1329,7 +1330,7 @@ every file again to find the values of binary fields and their owners. Your choi
 frames still apply to the individual owners included in those choices. Back up the index as
 above before updating if you may want to go back. Older builds cannot open the converted index.
 
-The first start of a build after `0.1.0-alpha.16` shows the default columns, as it does not read
+From `0.1.0-alpha.17` on, the first start shows the default columns, as it does not read
 the column layouts of earlier builds.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later

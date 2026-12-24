@@ -5,6 +5,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.17] - 2026-12-24
+
+The app has a design of its own: panels with their own colors, light and dark, a player with the
+cover of the song, **Now Playing**, presets for columns, and new dialogs. The README explains [the
+settings for the look](https://github.com/viell-dev/slop-media-organizer#settings) and [columns and
+presets](https://github.com/viell-dev/slop-media-organizer#columns-and-presets). [A test
+request](https://github.com/viell-dev/slop-media-organizer/issues/242) shows the new parts and asks
+how they look and feel. Buttons that are dim whatever you select, such as **Rename files** and the
+stars, are for features that are still to come.
+
+It needs the same as `0.1.0-alpha.16`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings and the playlist stay, and **your column layouts start over**. An update from
+`0.1.0-alpha.15` or earlier converts the library index, which older builds cannot open then. The
+README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - The app has its own look, with a color for each panel, compact striped lists and its own icons.
