@@ -27,6 +27,7 @@ use slop_media_organizer::{
 use super::{
     View,
     canvas::Canvas,
+    column_settings::Table,
     custom_tags::CustomTags,
     dialog,
     issues::{self, ListButton},
@@ -125,7 +126,7 @@ pub(super) fn open_dialog(
     connect(&view.canvas);
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas
-        .configure_column_settings(paths.editor_columns.clone());
+        .configure_column_settings(Table::EditTags, paths.editor_columns.clone());
     let header = gtk::HeaderBar::new();
     editor.install_save_actions(window.upcast_ref(), &header);
     window.set_titlebar(Some(&header));

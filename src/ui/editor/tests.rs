@@ -20,11 +20,7 @@ pub(in crate::ui) fn open_files() {
     let (window, editor, view) = test_editor();
     reopen(&editor, &view, dir.path(), 2);
     loaded_cells(&view.canvas);
-    crate::ui::canvas::assert_column_states(
-        &view.canvas,
-        "Italic headings in the grid mark read-only columns.",
-        false,
-    );
+    crate::ui::canvas::assert_column_states(&view.canvas, "Edit Tags", false);
     partial_save(&window, &view, dir.path());
 
     let (window, editor, view) = test_editor();

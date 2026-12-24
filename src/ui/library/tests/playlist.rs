@@ -38,6 +38,10 @@ pub(super) fn round_trip(app: &gtk::Application) {
         tag(&path, name);
     }
     let paths = paths(dir.path());
+    // The names of the files come first, as they tell the songs apart.
+    fs::create_dir(dir.path().join("config")).unwrap();
+    let columns = "[Layout]\norder=file-name,title,artist\nshown=file-name,title,artist\n";
+    fs::write(&paths.playlist_columns, columns).unwrap();
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 7 files");

@@ -564,6 +564,10 @@ impl Source for Records {
         self.columns.available(field)
     }
 
+    fn width_sample(&self, field: FieldId) -> Option<&'static str> {
+        self.columns.width_sample(field)
+    }
+
     fn shown_by_default(&self, field: FieldId) -> bool {
         self.columns.shown_by_default(field)
     }

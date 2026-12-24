@@ -17,11 +17,12 @@ use slop_media_organizer::{
     tags::Custom,
 };
 
-use super::appearance::Panel;
+use super::{appearance::Panel, column_settings::Table};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
-pub(super) const DEFAULT_WIDTH: i32 = 154;
+/// How wide a column is at first, unless its texts are all short.
+pub(super) const DEFAULT_WIDTH: i32 = 250;
 
 glib::wrapper! {
     pub struct Canvas(ObjectSubclass<imp::Canvas>)
@@ -74,8 +75,9 @@ impl Canvas {
         self.imp().column_status()
     }
 
-    pub(super) fn configure_column_settings(&self, path: std::path::PathBuf) {
-        self.imp().configure_column_settings(path);
+    /// See [`imp::Canvas::configure_column_settings`].
+    pub(super) fn configure_column_settings(&self, table: Table, path: std::path::PathBuf) {
+        self.imp().configure_column_settings(table, path);
     }
 
     /// Give the grid a column for each custom tag, now and as the tags change. See

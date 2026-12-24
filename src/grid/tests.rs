@@ -1000,6 +1000,23 @@ fn fields_that_start_hidden_wait_in_the_column_order() {
     assert_eq!(layout(&grid), initial, "a reset returns to the defaults");
     assert!(grid.set_column_visible(FieldId(1), true));
     assert_eq!(grid.field(1), FieldId(1), "shown in its place");
+
+    // A layout can also leave out the others altogether.
+    let only = grid.complete_layout([(FieldId(2), true)], false);
+    let rest = [(FieldId(2), true), (FieldId(0), false), (FieldId(1), false)];
+    assert_eq!(only, rest);
+}
+
+#[test]
+fn an_unused_grid_starts_on_the_first_column_of_its_layout() {
+    let layout = [(FieldId(2), true), (FieldId(0), true)];
+    let grid = || Grid::new(Box::new(Shaped(vec!["a", "b", "c"])));
+    let mut used = grid();
+    used.set_column_layout(layout);
+    assert_eq!(used.field(used.cursor().unwrap().column), FieldId(0));
+    let mut unused = grid();
+    unused.start_with_layout(layout);
+    assert_eq!(unused.field(unused.cursor().unwrap().column), FieldId(2));
 }
 
 #[test]

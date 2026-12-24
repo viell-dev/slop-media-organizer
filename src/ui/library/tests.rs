@@ -99,11 +99,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     assert_eq!(app.accels_for_action("batch.save"), ["<Control>s"]);
     assert!(!enabled(&library, "edit-tags"), "nothing is selected yet");
 
-    crate::ui::canvas::assert_column_states(
-        &library.canvas,
-        "The library shows tag values. Use Edit Tags… to change them.",
-        true,
-    );
+    crate::ui::canvas::assert_column_states(&library.canvas, "Files", true);
     select_with_input(&library);
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
@@ -922,7 +918,7 @@ fn show_in_list(library: &Library) {
         "the shown file has the focus, which is scrolled into view"
     );
     let name = column(library, Column::FileName);
-    wait_for(|| input::text_in_view(&library.canvas, focused, name));
+    wait_for(|| input::row_in_view(&library.canvas, focused));
     assert_eq!(
         input::tip(&library.canvas, focused, name).as_deref(),
         Some(UNRECOGNIZED),

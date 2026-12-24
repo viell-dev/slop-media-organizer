@@ -62,6 +62,7 @@ use super::{
     MAX_ROWS,
     appearance::{Appearance, Style},
     canvas::Canvas,
+    column_settings::Table,
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     issues::{self, ListButton},
@@ -540,7 +541,7 @@ impl Library {
                 // grid has those.
                 self.custom_tags.set(&custom);
                 self.canvas
-                    .configure_column_settings(self.paths.columns.clone());
+                    .configure_column_settings(Table::Files, self.paths.columns.clone());
                 {
                     let mut state = self.state.borrow_mut();
                     state.ready = true;
@@ -560,7 +561,7 @@ impl Library {
             }
             Message::Unavailable(error) => {
                 self.canvas
-                    .configure_column_settings(self.paths.columns.clone());
+                    .configure_column_settings(Table::Files, self.paths.columns.clone());
                 {
                     let mut state = self.state.borrow_mut();
                     state.jobs = None;
@@ -1264,7 +1265,7 @@ impl Library {
         // The custom tags have their columns by now, as in the file list.
         let columns = self.paths.playlist_columns.clone();
         let canvas = &self.player.playlist.canvas;
-        canvas.configure_column_settings(columns);
+        canvas.configure_column_settings(Table::Playlist, columns);
         let mut unknown = Vec::new();
         self.player.playlist.restore(|files| {
             let state = self.state.borrow();

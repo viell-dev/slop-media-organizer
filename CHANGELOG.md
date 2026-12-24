@@ -17,6 +17,8 @@ uses [Semantic Versioning](https://semver.org/).
   artist, title, album, year, genre or release type lists every file of the library with it.
 - The speaker beside the volume mutes the sound (Ctrl+M).
 - The heading of a column has a context menu with **Manage Columns…** and **Reset Columns**.
+- The files, the playlist and the tag editor each have a simple and an advanced preset of columns.
+  **Manage Columns** chooses between them, and can save, overwrite and delete presets of your own.
 - The navigation pane has two more groups. **Recording year** leads to files by the year of their
   **Recording date**, and **Release type** to albums, EPs, live albums and other types. Settings →
   **Navigation** can hide and move them like the others.
@@ -34,6 +36,14 @@ uses [Semantic Versioning](https://semver.org/).
   expanded.
 - The ▶ of the current song and the mark of a song that cannot be played are beside the number of
   the song instead of in its place.
+- **Manage Columns** can select several columns, and move them together with buttons, Alt+Up and
+  Alt+Down or by dragging.
+- **Reset Columns** asks whether to restore the default preset, the widths or both.
+- The files and the playlist start with fewer columns, in a new order that begins with the artist
+  and the title. Columns are wider at first, except for durations, dates and the numbers of tracks
+  and discs, which are as wide as their values need.
+- **Your column layouts start over.** The first start after the update shows the default columns
+  and widths of each table. Arrange them again with **Manage Columns**.
 
 ### Removed
 
