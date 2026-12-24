@@ -4,12 +4,15 @@ use std::{fs, path::Path};
 
 use gtk::prelude::*;
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
-use slop_media_organizer::tags::{self, Custom, Field, Fields};
+use slop_media_organizer::{
+    grid::MarkKind,
+    tags::{self, Custom, Field, Fields},
+};
 
 use crate::ui::testing::widgets;
 
 use super::{
-    Library, activate, build, enabled, input, paths, playlist::command, refresh, row,
+    Library, activate, build, enabled, input, paths, playlist::command, refresh, row, selected,
     settings::Dialog, wait_for,
 };
 
@@ -186,6 +189,8 @@ pub(super) fn bar(app: &gtk::Application) {
     assert!(!player.mute.is_active(), "moving the slider is heard");
     assert!((player.heard() - 45.0).abs() < 0.1);
 
+    listed(&library);
+
     // A file without a picture takes the one of the file before it away.
     input::click_row(&library.canvas, row(&library, "long.flac"));
     activate(&library, "add-to-playlist");
@@ -205,6 +210,38 @@ pub(super) fn bar(app: &gtk::Application) {
     wait_for(|| player.text.text() == "plain.flac");
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The mark of the file that is played in the list of files, whose selection is the user's.
+fn listed(library: &Library) {
+    let canvas = &library.canvas;
+    let songs = &library.player.playlist.canvas;
+    let mark = |name| {
+        let row = row(library, name);
+        let mark = canvas.read_grid(|grid| grid.mark(row));
+        mark.map(|mark| (mark.kind, mark.highlighted))
+    };
+    let current = |highlighted| Some((MarkKind::Current, highlighted));
+    wait_for(|| mark("long.flac") == current(false));
+    assert_eq!(mark("plain.flac"), None);
+    input::click_row(canvas, row(library, "long.flac"));
+    activate(library, "add-to-playlist");
+    input::click_row(canvas, row(library, "plain.flac"));
+    wait_for(|| mark("long.flac") == current(true));
+    input::double_click_row(songs, 0);
+    activate(library, "play-pause");
+    assert_eq!(mark("long.flac"), current(true), "it is paused there");
+    assert_eq!(selected(library), ["plain.flac"]);
+    assert!(input::fills_highlight(canvas));
+    // Another list of files has the mark too.
+    library.navigation.choose_below(&["My Library"]);
+    wait_for(|| library.summary.text().starts_with("My Library"));
+    assert_eq!(mark("long.flac"), current(true));
+    library.navigation.choose_below(&["My Library", "Music"]);
+    wait_for(|| library.summary.text().starts_with("Music"));
+    wait_for(|| command(library, "clear"));
+    wait_for(|| mark("long.flac") == current(false));
+    activate(library, "play-pause");
 }
 
 /// The panel about the song, and its links to the files with the same values.

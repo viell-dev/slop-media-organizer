@@ -10,7 +10,7 @@ mod fields;
 mod flexible;
 
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{Cell, RefCell},
     ops::Deref,
     path::{Path, PathBuf},
     rc::Rc,
@@ -21,7 +21,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 use slop_media_organizer::{
     folder::{clock, printable_string},
     grid::{RecordId, Source},
-    library::{Content, Entry, Playlist, Song},
+    library::{Content, Entry, Playing, Playlist, Song},
     player::{Event, Output, Player, ReplayGain},
     tags::{Field as TagField, Format, SEPARATOR},
 };
@@ -98,7 +98,7 @@ pub(super) struct PlayerBar {
     /// How many songs in a row could not be played.
     failures: Cell<u32>,
     /// Told after each change of what is played and how.
-    changed: OnceCell<Box<dyn Fn()>>,
+    changed: RefCell<Vec<Box<dyn Fn()>>>,
 }
 
 /// The file played last.
@@ -172,7 +172,7 @@ impl PlayerBar {
             played: RefCell::default(),
             next: RefCell::default(),
             failures: Cell::default(),
-            changed: OnceCell::new(),
+            changed: RefCell::default(),
         });
         bar.volume_changed();
         bar.show();
@@ -295,12 +295,11 @@ impl PlayerBar {
 
     /// Have `changed` run after each change of what is played and how. It may still be going on.
     pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
-        let first = self.changed.set(Box::new(changed)).is_ok();
-        assert!(first, "only one can be told");
+        self.changed.borrow_mut().push(Box::new(changed));
     }
 
     fn changed(&self) {
-        if let Some(changed) = self.changed.get() {
+        for changed in &*self.changed.borrow() {
             changed();
         }
     }
@@ -348,6 +347,18 @@ impl PlayerBar {
     fn is(&self, state: &State) -> bool {
         let played = self.played.borrow();
         played.as_ref().is_some_and(|played| played.state == *state)
+    }
+
+    /// The file that is played, or that playing was paused in.
+    pub(super) fn playing(&self) -> Option<Playing> {
+        let played = self.played.borrow();
+        let played = played.as_ref()?;
+        let path = match played.state {
+            State::Playing | State::Paused | State::PausedAtEnd => played.song.path(),
+            State::Stopped | State::Ended | State::Failed(_) => return None,
+        };
+        let listed = self.playlist.read(|playlist| playlist.contains(&path));
+        Some(Playing { path, listed })
     }
 
     fn pause(&self, pause: bool) {

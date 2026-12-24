@@ -28,12 +28,14 @@ use crate::{
 const CURRENT: Mark = Mark {
     kind: MarkKind::Current,
     meaning: "current song",
+    highlighted: false,
 };
 
 /// The mark of a song that could not be played.
 const FAILED: Mark = Mark {
     kind: MarkKind::Failed,
     meaning: "could not be played",
+    highlighted: false,
 };
 
 /// A file in a playlist.

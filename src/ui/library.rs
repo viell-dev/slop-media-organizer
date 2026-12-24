@@ -42,8 +42,8 @@ use slop_media_organizer::{
     issues::{Issue, access_reason},
     library::{
         self as index, Change, Edited, Entry, Event, FileId, Files, ListState, Listing, Moved,
-        Presence, Query, Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts, choices,
-        folders, unavailable_folders,
+        Playing, Presence, Query, Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts,
+        choices, folders, unavailable_folders,
     },
     player::Output,
 };
@@ -237,6 +237,8 @@ struct Library {
     issues: ListButton,
     report: gtk::Label,
     player: Rc<PlayerBar>,
+    /// The file that the list marks as played.
+    playing: RefCell<Option<Playing>>,
     /// The player as the desktop controls it, until the window closes.
     mpris: RefCell<Option<Rc<Mpris>>>,
     paths: Paths,
@@ -351,6 +353,7 @@ impl Library {
             Vec::new(),
             custom_tags.current(),
         ))));
+        canvas.select_by_dragging();
         canvas.follow_custom_tags(&custom_tags, |grid, custom| {
             grid.reshape_source(|files: &mut Files| files.set_custom(custom))
         });
@@ -395,6 +398,7 @@ impl Library {
             report: gtk::Label::builder().xalign(0.0).build(),
             mpris: RefCell::new(Mpris::offer(window, &player)),
             player,
+            playing: RefCell::default(),
             paths: paths.clone(),
             header: gtk::HeaderBar::builder()
                 .show_title_buttons(settings.appearance.shows_controls())
@@ -449,13 +453,43 @@ impl Library {
                 library.show_tagged(by, value);
             }
         });
-        // Whether there is a previous and a next song depends on the playlist.
+        // Whether there is a previous and a next song depends on the playlist, and how the file
+        // that is played looks in the list.
         let weak = self.this.clone();
         self.player.playlist.canvas.connect_grid_changed(move || {
             if let Some(library) = weak.upgrade() {
                 library.update_actions();
+                library.mark_playing();
             }
         });
+        let weak = self.this.clone();
+        self.player.connect_changed(move || {
+            // The player and the list that a file was opened in can be in the middle of a change.
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(library) = weak.upgrade() {
+                    library.mark_playing();
+                }
+            });
+        });
+    }
+
+    /// Show a new list of files.
+    fn show_grid(&self, mut grid: Grid) {
+        let playing = self.playing.borrow().clone();
+        grid.update_marks(|files: &mut Files| files.set_playing(playing));
+        self.canvas.set_grid(grid);
+    }
+
+    /// Mark the file that is played in the list, which leaves the selection alone.
+    fn mark_playing(&self) {
+        let playing = self.player.playing();
+        if *self.playing.borrow() == playing {
+            return;
+        }
+        self.playing.replace(playing.clone());
+        self.canvas
+            .with_grid(|grid| grid.update_marks(|files: &mut Files| files.set_playing(playing)));
     }
 
     fn editor(&self) -> Option<gtk::Window> {
@@ -981,7 +1015,7 @@ impl Library {
         let cursor = cursor.and_then(|id| files.record(id));
         let mut grid = Grid::with_row_selection(Box::new(files));
         grid.select_records(records, cursor);
-        self.canvas.set_grid(grid);
+        self.show_grid(grid);
         self.update_summary();
         self.update_issues();
     }

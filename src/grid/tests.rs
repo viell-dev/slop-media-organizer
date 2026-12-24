@@ -478,6 +478,8 @@ fn updating_the_source_in_place_marks_the_sort_stale() {
 
     grid.sort_by_column(0, false);
     assert_eq!(column(&grid, 0), ["a", "b"]);
+    grid.update_marks(|_: &mut Table| ());
+    assert!(!grid.sort(0).unwrap().stale, "marks decide no order");
     grid.update_source(|table: &mut Table| table.rows[1][0] = "c");
     assert_eq!(column(&grid, 0), ["c", "b"], "rows stay in place");
     assert!(grid.sort(0).unwrap().stale);

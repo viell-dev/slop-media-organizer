@@ -190,7 +190,10 @@ impl Canvas {
             area.body_width + 2,
             area.height,
         ));
-        snapshot.append_color(&palette.selection, &rect(start, 0, width, area.height));
+        snapshot.append_color(
+            &palette.selection.color,
+            &rect(start, 0, width, area.height),
+        );
         if let Some((_, edge)) = columns.drop_target(column, x, left) {
             snapshot.append_color(&palette.cursor, &rect(edge - 2, 0, 3, area.height));
         }

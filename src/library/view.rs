@@ -18,7 +18,7 @@ use crate::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
         root_name,
     },
-    grid::{CellId, FieldId, Part, RecordId, Source},
+    grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source},
     tags::Custom,
 };
 
@@ -124,6 +124,16 @@ pub struct Files {
     roots: HashMap<RootId, Rc<Path>>,
     entries: Vec<Rc<Entry>>,
     records: HashMap<FileId, RecordId>,
+    playing: Option<Playing>,
+}
+
+/// The file that is played, or that playing was paused in.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Playing {
+    /// Its full path.
+    pub path: PathBuf,
+    /// Whether the playlist has it.
+    pub listed: bool,
 }
 
 impl Files {
@@ -150,6 +160,7 @@ impl Files {
                 .collect(),
             entries: Vec::with_capacity(expected),
             records: HashMap::with_capacity(expected),
+            playing: None,
         };
         for entry in entries {
             files.push(entry);
@@ -173,6 +184,11 @@ impl Files {
     /// Learn a library folder added since, so that its files can be shown.
     pub fn add_root(&mut self, root: &Root) {
         self.roots.insert(root.id, root.path.as_path().into());
+    }
+
+    /// Mark the file that is played, and no other. It need not be one of these.
+    pub fn set_playing(&mut self, playing: Option<Playing>) {
+        self.playing = playing;
     }
 
     /// Return the entry shown by a valid record.
@@ -282,6 +298,17 @@ impl Source for Files {
         _edits: &dyn Fn(FieldId) -> Option<&'a str>,
     ) -> Option<Cow<'a, str>> {
         file_remark(&self.columns, self.entry(cell.record), cell.field)
+    }
+
+    fn mark(&self, record: RecordId) -> Option<Mark> {
+        let playing = self.playing.as_ref()?;
+        let entry = self.entry(record);
+        let path = playing.path.strip_prefix(&self.roots[&entry.root]);
+        (path == Ok(&entry.path)).then_some(Mark {
+            kind: MarkKind::Current,
+            meaning: "current song",
+            highlighted: playing.listed,
+        })
     }
 
     fn editable(&self, _cell: CellId) -> bool {

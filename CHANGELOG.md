@@ -16,6 +16,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **Now Playing**, on the right, has the cover, the tags and the lyrics of the song. A click on an
   artist, title, album, year, genre or release type lists every file of the library with it.
 - The speaker beside the volume mutes the sound (Ctrl+M).
+- The file list marks the file that is played with a ▶, and with the color of the playlist if it is
+  in there. Drag over rows of the file list to select them.
 - The heading of a column has a context menu with **Manage Columns…** and **Reset Columns**.
 - The files, the playlist and the tag editor each have a simple and an advanced preset of columns.
   **Manage Columns** chooses between them, and can save, overwrite and delete presets of your own.
@@ -34,6 +36,8 @@ uses [Semantic Versioning](https://semver.org/).
   Subfolders** moved to the context menu of a folder.
 - The groups of the navigation pane have icons, and names line up whether or not a row can be
   expanded.
+- The playlist selects each song that starts and brings it to the middle once. It no longer scrolls
+  back to that song after another sort order or a random one.
 - The ▶ of the current song and the mark of a song that cannot be played are beside the number of
   the song instead of in its place.
 - **Manage Columns** can select several columns, and move them together with buttons, Alt+Up and

@@ -106,7 +106,7 @@ impl Canvas {
         snapshot.push_rounded_clip(&shape);
         snapshot.append_color(&palette.header, &area);
         if self.pointed_button() == Some(position) {
-            snapshot.append_color(&palette.selection, &area);
+            snapshot.append_color(&palette.selection.color, &area);
         }
         snapshot.pop();
         snapshot.append_border(&shape, &[1.0; 4], &[palette.line; 4]);

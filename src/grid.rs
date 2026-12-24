@@ -196,6 +196,8 @@ pub struct Mark {
     pub kind: MarkKind,
     /// What it means, for assistive technologies.
     pub meaning: &'static str,
+    /// Whether the whole row stands out as well, unless it is selected.
+    pub highlighted: bool,
 }
 
 /// How one column takes part in the sort.
@@ -636,6 +638,15 @@ impl Grid {
         );
         self.stale = true;
         Some(result)
+    }
+
+    /// Change the marks of the source's records in place, if it has type `T`. A sort stays as it
+    /// is, as marks decide no order.
+    pub fn update_marks<T: Source>(&mut self, update: impl FnOnce(&mut T)) {
+        let source: &mut dyn Any = self.source.as_mut();
+        if let Some(source) = source.downcast_mut() {
+            update(source);
+        }
     }
 
     /// Change the source in place if it has type `T`, allowing it to gain records at the end.

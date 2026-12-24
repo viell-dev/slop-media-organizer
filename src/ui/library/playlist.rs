@@ -19,7 +19,7 @@ use std::{
 use gtk::{accessible::Property, gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::clock,
-    grid::{FieldId, Grid, RecordId, Source},
+    grid::{Grid, RecordId, Source},
     library::{Playlist, Progress, Song},
     tags::Custom,
 };
@@ -76,8 +76,6 @@ pub(super) struct PlaylistPanel {
     /// What was stored last, once the stored playlist has been taken up.
     stored: RefCell<Option<Stored>>,
     saving: Cell<bool>,
-    /// How the songs were sorted when the current one was last brought to the middle.
-    sorting: RefCell<Vec<(FieldId, bool)>>,
 }
 
 /// What tells one state of the playlist from another.
@@ -136,7 +134,6 @@ impl PlaylistPanel {
             settings,
             stored: RefCell::default(),
             saving: Cell::default(),
-            sorting: RefCell::default(),
         });
         panel.install_commands();
         panel.changed();
@@ -147,12 +144,8 @@ impl PlaylistPanel {
                 panel.save_soon();
             }
         });
-        let weak = Rc::downgrade(&panel);
         panel.canvas.connect_map(move |canvas| {
             list.set_min_content_height(LEAST_ROWS * canvas.row_height());
-            if let Some(panel) = weak.upgrade() {
-                panel.center();
-            }
         });
         panel
     }
@@ -210,11 +203,7 @@ impl PlaylistPanel {
             self.canvas.with_grid(|grid| grid.set_sorting([]));
         }
         self.show(next);
-        if name == "randomize" {
-            self.center();
-        } else {
-            self.canvas.reveal_cursor();
-        }
+        self.canvas.reveal_cursor();
     }
 
     /// Show a changed playlist in the place of the current one, scrolled to the same place and
@@ -265,9 +254,6 @@ impl PlaylistPanel {
                     _ => selected && sorting.is_empty(),
                 });
             }
-        }
-        if self.sorting.replace(sorting.clone()) != sorting {
-            self.center();
         }
     }
 
@@ -414,9 +400,12 @@ impl PlaylistPanel {
     }
 
     /// Have the playlist go to one of its songs, if there is one to go to, and return that one to
-    /// be played.
+    /// be played. It is selected and brought to the middle, once, so that the list then stays where
+    /// the user puts it until the next song starts.
     pub(super) fn go(&self, to: impl FnOnce(&mut Playlist) -> Option<RecordId>) -> Option<Song> {
         let record = self.change(to)?;
+        self.canvas
+            .with_grid(|grid| grid.select_records([record], Some(record)));
         self.center();
         Some(self.read(|playlist| playlist.song(record).clone()))
     }

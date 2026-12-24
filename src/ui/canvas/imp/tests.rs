@@ -177,11 +177,10 @@ fn headings(canvas: &Widget) {
     };
     assert_eq!(fields(), [0, 2, 3, 1]);
     assert!(sort(3).is_none(), "moving does not sort");
-    let drag = controller::<gtk::GestureDrag>(canvas);
-    drag.emit_by_name::<()>("drag-begin", &[&f64::from(edge(3) + 20), &10.0f64]);
-    drag.emit_by_name::<()>("drag-update", &[&f64::from(-DEFAULT_WIDTH), &0.0f64]);
+    emit_drag(canvas, "drag-begin", edge(3) + 20, 10);
+    emit_drag(canvas, "drag-update", -DEFAULT_WIDTH, 0);
     key(canvas, gdk::Key::Escape, gdk::ModifierType::empty());
-    drag.emit_by_name::<()>("drag-end", &[&f64::from(-DEFAULT_WIDTH), &0.0f64]);
+    emit_drag(canvas, "drag-end", -DEFAULT_WIDTH, 0);
     assert_eq!(fields(), [0, 2, 3, 1], "Escape cancels a move");
     drag_heading(canvas, edge(3) + 20, -2 * DEFAULT_WIDTH);
     assert_eq!(fields(), [0, 1, 2, 3]);
@@ -192,11 +191,19 @@ fn headings(canvas: &Widget) {
 }
 
 fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
-    let drag = controller::<gtk::GestureDrag>(canvas);
-    let distance = f64::from(distance);
-    drag.emit_by_name::<()>("drag-begin", &[&f64::from(x), &10.0f64]);
-    drag.emit_by_name::<()>("drag-update", &[&distance, &0.0f64]);
-    drag.emit_by_name::<()>("drag-end", &[&distance, &0.0f64]);
+    emit_drag(canvas, "drag-begin", x, 10);
+    emit_drag(canvas, "drag-update", distance, 0);
+    emit_drag(canvas, "drag-end", distance, 0);
+}
+
+/// Tell everything that follows a drag of the canvas about it, as a pointer does.
+fn emit_drag(canvas: &Widget, name: &str, x: i32, y: i32) {
+    let controllers = canvas.observe_controllers();
+    let drags = (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index).and_downcast::<gtk::GestureDrag>());
+    for drag in drags.collect::<Vec<_>>() {
+        drag.emit_by_name::<()>(name, &[&f64::from(x), &f64::from(y)]);
+    }
 }
 
 pub(in crate::ui) fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
@@ -531,10 +538,11 @@ fn display_settings(canvas: &Widget) {
             .or_else(|| style.lookup_color("theme_selected_bg_color"))
     };
     assert_eq!(
-        Some(palette.selection),
+        Some(palette.selection.color),
         accent.map(|accent| accent.with_alpha(0.25))
     );
     assert_ne!(palette.cursor, palette.background);
+    assert!(!palette.fills_highlight(), "it would seem to be selected");
     assert_ne!(palette.background, palette.line);
     let provider = gtk::CssProvider::new();
     provider.load_from_string("@define-color accent_color #123456; @define-color warning_color #fedcba; @define-color borders #abcdef;");
@@ -546,7 +554,7 @@ fn display_settings(canvas: &Widget) {
     );
     let palette = super::Palette::new(canvas, crate::ui::appearance::Panel::Files);
     let accent = gdk::RGBA::parse("#123456").unwrap();
-    assert_eq!(palette.selection, accent.with_alpha(0.25));
+    assert_eq!(palette.selection.color, accent.with_alpha(0.25));
     assert_eq!(palette.pending, gdk::RGBA::parse("#fedcba").unwrap());
     assert_eq!(palette.line, gdk::RGBA::parse("#abcdef").unwrap());
     gtk::style_context_remove_provider_for_display(&display, &provider);
@@ -1099,7 +1107,7 @@ pub(in crate::ui) mod input {
     use gtk::{gdk, prelude::*, subclass::prelude::*};
     use slop_media_organizer::grid::Position;
 
-    use super::{Widget, button, click, drag_heading, grid_key};
+    use super::{super::style::Palette, Widget, button, click, drag_heading, emit_drag, grid_key};
 
     /// The middle of a cell, in widget coordinates.
     fn point(canvas: &Widget, row: u32, column: usize) -> (i32, i32) {
@@ -1119,6 +1127,23 @@ pub(in crate::ui) mod input {
     pub(in crate::ui) fn click_row(canvas: &Widget, row: u32) {
         let (x, y) = point(canvas, row, 0);
         click(canvas, 1, x, y);
+    }
+
+    /// Press the primary button on a display row and drag to `y`, holding it there while `held`
+    /// runs.
+    pub(in crate::ui) fn drag_rows(canvas: &Widget, from: u32, to: i32, held: impl FnOnce()) {
+        let (x, y) = point(canvas, from, 0);
+        click(canvas, 1, x, y);
+        emit_drag(canvas, "drag-begin", x, y);
+        emit_drag(canvas, "drag-update", 1, 1);
+        emit_drag(canvas, "drag-update", 0, to - y);
+        held();
+        emit_drag(canvas, "drag-end", 0, to - y);
+    }
+
+    /// Whether the background of a highlighted row differs from that of a selected one.
+    pub(in crate::ui) fn fills_highlight(canvas: &Widget) -> bool {
+        Palette::new(canvas, canvas.imp().panel.get()).fills_highlight()
     }
 
     /// Press the primary button twice over a display row, opening it.
