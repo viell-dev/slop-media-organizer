@@ -11,7 +11,7 @@ use slop_media_organizer::{
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
-use crate::ui::{opened, press_key, wait_for};
+use crate::ui::{opened, wait_for};
 
 /// A part of the smoke test, with the application of its windows.
 type Part = fn(&gtk::Application);
@@ -57,7 +57,7 @@ fn edit_a_grid() {
     empty_grid();
     accessible_grid();
     first_fit();
-    column_dialog();
+    super::column_dialog::tests::arrange_columns();
     fill_while_typing();
     bulk_actions();
     super::split::tests::split_cells();
@@ -169,7 +169,8 @@ fn headings(canvas: &Widget) {
     }
     assert_eq!(canvas.imp().grid().borrow().cursor(), before);
 
-    drag_heading(canvas, edge(1) + 20, 2 * DEFAULT_WIDTH + 100);
+    // Past the middle of the last column.
+    drag_heading(canvas, edge(1) + 20, 11 * DEFAULT_WIDTH / 4);
     let fields = || {
         let grid = canvas.imp().grid().borrow();
         [0, 1, 2, 3].map(|column| grid.field(column).0)
@@ -200,10 +201,10 @@ fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
 
 pub(in crate::ui) fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
     canvas.activate_action("grid.manage-columns", None).unwrap();
-    opened("Manage Columns")
+    opened(&format!("Manage Columns · {}", canvas.imp().table().name()))
 }
 
-pub(in crate::ui) fn assert_column_states(canvas: &Widget, note: &str, title_read_only: bool) {
+pub(in crate::ui) fn assert_column_states(canvas: &Widget, table: &str, title_read_only: bool) {
     use slop_media_organizer::{
         folder::{COLUMNS, Column},
         tags::Field,
@@ -211,12 +212,8 @@ pub(in crate::ui) fn assert_column_states(canvas: &Widget, note: &str, title_rea
 
     wait_for(|| canvas.first_accessible_child().is_some());
     let dialog = manage_columns_dialog(canvas);
-    let label = dialog
-        .child()
-        .and_then(|content| content.first_child()?.next_sibling())
-        .and_downcast::<gtk::Label>()
-        .unwrap();
-    assert_eq!(label.text(), note);
+    let title = format!("Manage Columns · {table}");
+    assert_eq!(dialog.title().as_deref(), Some(&*title));
     dialog.close();
 
     let header = canvas.first_accessible_child().unwrap();
@@ -290,124 +287,7 @@ pub(in crate::ui) fn assert_label(widget: &impl IsA<gtk::Accessible>, expected: 
 
 /// The list of columns in the **Manage Columns** dialog.
 pub(in crate::ui) fn column_list(dialog: &gtk::Window) -> gtk::ListBox {
-    dialog
-        .child()
-        .and_then(|content| content.first_child())
-        .and_downcast::<gtk::ScrolledWindow>()
-        .and_then(|scroller| scroller.child()?.first_child())
-        .and_downcast::<gtk::ListBox>()
-        .unwrap()
-}
-
-/// Change the columns in the dialog, and see the grid and the settings file follow.
-fn column_dialog() {
-    use crate::ui::column_settings::Layout;
-
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("columns.ini");
-    let view = crate::ui::build(folder_grid());
-    let canvas = view.canvas;
-    canvas.configure_column_settings(path.clone());
-    let status = canvas.imp().column_controls.status.upgrade().unwrap();
-    assert!(
-        !status.is_visible(),
-        "a missing settings file is the normal first run"
-    );
-    let paint = canvas.imp().track_paint();
-    let window = gtk::Window::builder()
-        .default_width(1180)
-        .default_height(720)
-        .child(&view.layout)
-        .build();
-    window.present();
-    // All shown columns do not fit in the window, but more than the two that stay do.
-    wait_for(|| paint.get().1 > 2);
-
-    let dialog = manage_columns_dialog(&canvas);
-    let list = column_list(&dialog);
-    let toggle = |row| {
-        let row = list.row_at_index(row).unwrap();
-        list.emit_by_name::<()>("row-activated", &[&row]);
-        let check = row.child().unwrap().first_child();
-        check
-            .and_downcast::<gtk::CheckButton>()
-            .unwrap()
-            .is_active()
-    };
-    let columns = || canvas.imp().grid().borrow().columns();
-    let count = i32::try_from(columns()).unwrap();
-    // Hide every column but the first two. The fields that start hidden have rows too.
-    let shown: Vec<_> = canvas
-        .imp()
-        .grid()
-        .borrow()
-        .column_layout()
-        .filter(|(field, _)| canvas.imp().grid().borrow().available(*field))
-        .map(|(_, shown)| shown)
-        .collect();
-    for (row, _) in (0..).zip(shown).skip(2).filter(|&(_, shown)| shown) {
-        assert!(!toggle(row));
-    }
-    wait_for(|| paint.get().1 == 2);
-    let headers = canvas.first_child().unwrap();
-    let row = headers.next_sibling().unwrap();
-    assert_eq!(row.observe_children().n_items(), 2);
-
-    assert!(!toggle(0));
-    wait_for(|| {
-        paint.get().1 == 1
-            && Layout::load(&path, &canvas.imp().grid().borrow())
-                .is_ok_and(|layout| layout.order.first() == Some(&(FieldId(0), false)))
-    });
-    assert!(row.parent().is_none());
-    let rebuilt_row = canvas.first_child().unwrap().next_sibling().unwrap();
-    assert_eq!(rebuilt_row.observe_children().n_items(), 1);
-    let grid = canvas.imp().grid().borrow();
-    assert_eq!(grid.cursor(), Some(cell(0, 0)));
-    assert_eq!(grid.field(0), FieldId(1));
-    drop(grid);
-    let saved = Layout::load(&path, &canvas.imp().grid().borrow()).unwrap();
-    assert_eq!(
-        &saved.order[..2],
-        &[(FieldId(0), false), (FieldId(1), true)]
-    );
-    assert!(toggle(1), "the last visible column stays");
-    assert_eq!(columns(), 1);
-
-    let order = || -> Vec<_> {
-        let grid = canvas.imp().grid().borrow();
-        grid.column_layout()
-            .map(|(field, _)| field.0)
-            .take(3)
-            .collect()
-    };
-    assert!(toggle(0));
-    list.select_row(list.row_at_index(0).as_ref());
-    let alt = |key| {
-        assert!(press_key(&dialog, key, gdk::ModifierType::ALT_MASK));
-    };
-    alt(gdk::Key::Up);
-    assert_eq!(order(), [0, 1, 2]);
-    alt(gdk::Key::Down);
-    alt(gdk::Key::Down);
-    assert_eq!(order(), [1, 2, 0]);
-    assert_eq!(list.selected_row().unwrap().index(), 2);
-    assert_eq!(canvas.imp().grid().borrow().field(1), FieldId(0));
-    dialog.close();
-
-    canvas.set_grid(folder_grid());
-    assert_eq!(canvas.imp().grid().borrow().field(0), FieldId(1));
-    canvas.activate_action("grid.reset-columns", None).unwrap();
-    canvas.flush_column_settings();
-    assert_eq!(i32::try_from(columns()), Ok(count));
-    let layout = Layout::load(&path, &canvas.imp().grid().borrow()).unwrap();
-    assert_eq!(
-        layout.order,
-        folder_grid().column_layout().collect::<Vec<_>>(),
-        "a reset shows the columns that start shown, in their first order"
-    );
-    assert_eq!(layout.order[0].0, FieldId(0));
-    window.close();
+    crate::ui::widgets(dialog).remove(0)
 }
 
 fn accessible_grid() {
@@ -485,10 +365,14 @@ fn accessible_grid() {
     assert!(canvas.imp().scale_handler.borrow().is_none());
 }
 
-fn folder_grid() -> Grid {
+pub(super) fn folder_grid() -> Grid {
+    grid_of(vec!["music/a.flac".into()])
+}
+
+pub(super) fn grid_of(files: Vec<std::path::PathBuf>) -> Grid {
     Grid::new(Box::new(slop_media_organizer::folder::Records::new(
         "music".into(),
-        vec!["music/a.flac".into()],
+        files,
         slop_media_organizer::tags::Custom::default(),
     )))
 }
@@ -677,14 +561,16 @@ fn first_fit() {
         .child(&view.layout)
         .build();
     window.present();
-    wait_for(|| canvas.width() > GUTTER + 7 * DEFAULT_WIDTH);
-    click(&canvas, 2, GUTTER + 7 * DEFAULT_WIDTH, 10);
+    wait_for(|| canvas.is_drawable());
     let imp = canvas.imp();
-    assert_eq!(imp.widths.borrow()[&FieldId(6)], super::MIN_WIDTH);
+    let total = FieldId(6);
+    let bounds = || imp.columns(&imp.grid().borrow()).bounds(6, 0);
+    let (x, width) = bounds();
+    assert!(width < DEFAULT_WIDTH, "a number needs little room");
+    click(&canvas, 2, x + width, 10);
+    assert_eq!(imp.widths.borrow()[&total], super::MIN_WIDTH);
     assert_eq!(
-        imp.tip_at(GUTTER + 6 * DEFAULT_WIDTH + 5, 10, false)
-            .unwrap()
-            .0,
+        imp.tip_at(bounds().0 + 5, 10, false).unwrap().0,
         "Total tracks"
     );
     assert_eq!(
@@ -1213,7 +1099,7 @@ pub(in crate::ui) mod input {
     use gtk::{gdk, prelude::*, subclass::prelude::*};
     use slop_media_organizer::grid::Position;
 
-    use super::{super::PADDING, Widget, button, click, drag_heading, grid_key};
+    use super::{Widget, button, click, drag_heading, grid_key};
 
     /// The middle of a cell, in widget coordinates.
     fn point(canvas: &Widget, row: u32, column: usize) -> (i32, i32) {
@@ -1227,15 +1113,6 @@ pub(in crate::ui) mod input {
         let imp = canvas.imp();
         let (_, y, _) = imp.cell_bounds(Position { row, column: 0 });
         y >= imp.row_height() && y + imp.row_height() <= canvas.height()
-    }
-
-    /// Whether the column is wide enough for the whole text of a cell and in view.
-    pub(in crate::ui) fn text_in_view(canvas: &Widget, row: u32, column: usize) -> bool {
-        let position = Position { row, column };
-        let text = canvas.read_grid(|grid| grid.text(position).into_owned());
-        let text = canvas.create_pango_layout(Some(&text)).pixel_size().0;
-        let (x, _, width) = canvas.imp().cell_bounds(position);
-        text + 2 * PADDING <= width && x + width <= canvas.width()
     }
 
     /// Click a display row with the primary button.

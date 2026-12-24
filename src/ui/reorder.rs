@@ -1,6 +1,10 @@
 //! Lists whose rows the user puts in order: with buttons, with Alt+Up and Alt+Down, and by
 //! dragging one onto another.
 
+mod together;
+
+pub(super) use self::together::Together;
+
 use std::rc::Rc;
 
 use gtk::{gdk, glib, prelude::*};

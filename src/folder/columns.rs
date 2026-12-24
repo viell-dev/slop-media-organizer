@@ -176,6 +176,20 @@ impl Columns {
         }
     }
 
+    /// The longest usual text of a valid field whose texts are all short.
+    #[must_use]
+    pub fn width_sample(&self, field: FieldId) -> Option<&'static str> {
+        match self.get(field) {
+            Column::Duration => Some("999:99"),
+            Column::Tag(Field::TrackNumber | Field::TrackTotal) => Some("999"),
+            Column::Tag(Field::DiscNumber | Field::DiscTotal) => Some("99"),
+            Column::Tag(date) if date.is_date() => Some("0000-00-00"),
+            Column::DatePart(_, DatePart::Year) => Some("0000"),
+            Column::DatePart(..) => Some("00"),
+            _ => None,
+        }
+    }
+
     /// What a valid field shows a part of, if it does. That of a date leaves out the parts after
     /// one that is not known.
     ///

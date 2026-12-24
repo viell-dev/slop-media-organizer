@@ -1,8 +1,4 @@
-use std::collections::HashMap;
-
 use slop_media_organizer::grid::{FieldId, Grid};
-
-use super::DEFAULT_WIDTH;
 
 /// How far from a column's edge the pointer can drag it.
 const HANDLE: i32 = 5;
@@ -13,14 +9,10 @@ pub(super) struct ColumnLayout {
 }
 
 impl ColumnLayout {
-    pub(super) fn new(grid: &Grid, widths: &HashMap<FieldId, i32>, gutter: i32) -> Self {
+    pub(super) fn new(grid: &Grid, width: impl Fn(FieldId) -> i32, gutter: i32) -> Self {
         let mut edges = vec![0];
         for column in 0..grid.columns() {
-            let width = widths
-                .get(&grid.field(column))
-                .copied()
-                .unwrap_or(DEFAULT_WIDTH);
-            edges.push(edges[column] + width);
+            edges.push(edges[column] + width(grid.field(column)));
         }
         Self { edges, gutter }
     }
@@ -90,15 +82,16 @@ impl ColumnLayout {
 mod tests {
     use slop_media_organizer::synthetic::Synthetic;
 
-    use super::super::GUTTER;
+    use super::super::{DEFAULT_WIDTH, GUTTER};
     use super::*;
 
     #[test]
     fn layout_tracks_field_order_and_clips_at_column_edges() {
         let mut grid = Grid::new(Box::new(Synthetic::new(1)));
-        let widths = HashMap::from([(grid.field(0), 200)]);
+        let first = grid.field(0);
+        let width = |field| if field == first { 200 } else { DEFAULT_WIDTH };
         grid.move_column(0, 1);
-        let layout = ColumnLayout::new(&grid, &widths, GUTTER);
+        let layout = ColumnLayout::new(&grid, width, GUTTER);
         assert_eq!(layout.extent(), 14 * DEFAULT_WIDTH + 200);
         assert_eq!(layout.bounds(1, DEFAULT_WIDTH), (GUTTER, 200));
         assert_eq!(layout.hit(GUTTER - 1, DEFAULT_WIDTH), None);
@@ -114,7 +107,7 @@ mod tests {
     #[test]
     fn edges_take_a_resize_and_middles_a_move() {
         let grid = Grid::new(Box::new(Synthetic::new(1)));
-        let layout = ColumnLayout::new(&grid, &HashMap::new(), GUTTER);
+        let layout = ColumnLayout::new(&grid, |_| DEFAULT_WIDTH, GUTTER);
         let edge = |column| GUTTER + column * DEFAULT_WIDTH;
         assert_eq!(layout.handle(edge(0), 0), None);
         for x in [edge(1) - 5, edge(1) + 5] {

@@ -147,6 +147,11 @@ pub trait Source: Any {
         true
     }
 
+    /// The longest usual text of a valid field, if a column needs no more room than that at first.
+    fn width_sample(&self, _field: FieldId) -> Option<&'static str> {
+        None
+    }
+
     /// Whether a valid field has a column until the user chooses otherwise.
     fn shown_by_default(&self, _field: FieldId) -> bool {
         true
@@ -925,6 +930,12 @@ impl Grid {
         self.record(command)
     }
 
+    /// The text that a valid field's column is as wide as at first, if its texts are all short.
+    #[must_use]
+    pub fn width_sample(&self, field: FieldId) -> Option<&'static str> {
+        self.source.width_sample(field)
+    }
+
     /// Whether a column is offered in this view.
     #[must_use]
     pub fn available(&self, field: FieldId) -> bool {
@@ -938,23 +949,15 @@ impl Grid {
             .map(|&field| (field, self.requested.contains(&field)))
     }
 
-    /// Apply a layout and start a fresh selection at the focused cell or its neighbour.
-    /// An omitted field that shows a part of another one follows that. The others are appended in
-    /// source order. They are shown or hidden as the source's default.
-    pub fn set_column_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
-        self.arrange_columns(layout, self.focused_field());
-    }
-
-    fn focused_field(&self) -> Option<FieldId> {
-        self.cursor().map(|cursor| self.field(cursor.column))
-    }
-
-    /// Order the columns by a layout, and complete it as [`Self::set_column_layout`] says.
-    fn arrange_columns(
-        &mut self,
+    /// All fields in the order of a layout. An omitted field that shows a part of another one
+    /// follows that. The others are appended in source order. With `others`, the source's default
+    /// decides whether omitted ones are shown, and else they are hidden.
+    #[must_use]
+    pub fn complete_layout(
+        &self,
         layout: impl IntoIterator<Item = (FieldId, bool)>,
-        focused: Option<FieldId>,
-    ) {
+        others: bool,
+    ) -> Vec<(FieldId, bool)> {
         let mut order: Vec<(FieldId, bool)> = Vec::new();
         let place = |order: &[(FieldId, bool)], field| order.iter().position(|(f, _)| *f == field);
         for (field, shown) in layout {
@@ -973,9 +976,37 @@ impl Grid {
                 let place = after.map_or(order.len(), |after| {
                     after + 1 + order[after + 1..].iter().take_while(before).count()
                 });
-                order.insert(place, (field, self.source.shown_by_default(field)));
+                order.insert(
+                    place,
+                    (field, others && self.source.shown_by_default(field)),
+                );
             }
         }
+        order
+    }
+
+    /// Apply a layout and start a fresh selection at the focused cell or its neighbour.
+    /// It is [completed](Self::complete_layout) with the source's defaults.
+    pub fn set_column_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
+        self.arrange_columns(layout, self.focused_field());
+    }
+
+    /// Apply a layout to a grid that is not in use yet, so that the focus is on its first column.
+    pub fn start_with_layout(&mut self, layout: impl IntoIterator<Item = (FieldId, bool)>) {
+        self.arrange_columns(layout, None);
+    }
+
+    fn focused_field(&self) -> Option<FieldId> {
+        self.cursor().map(|cursor| self.field(cursor.column))
+    }
+
+    /// Order the columns by a layout, and complete it as [`Self::set_column_layout`] says.
+    fn arrange_columns(
+        &mut self,
+        layout: impl IntoIterator<Item = (FieldId, bool)>,
+        focused: Option<FieldId>,
+    ) {
+        let order = self.complete_layout(layout, true);
         let shown = order.iter().filter(|(_, shown)| *shown);
         self.requested = shown.map(|(field, _)| *field).collect();
         let order: Vec<_> = order.into_iter().map(|(field, _)| field).collect();

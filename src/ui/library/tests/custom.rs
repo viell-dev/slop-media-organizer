@@ -102,8 +102,8 @@ pub(super) fn round_trip(app: &gtk::Application) {
     // Column settings that still name the removed tag load without it.
     fs::write(
         &paths.columns,
-        "[Columns]\norder=custom-1,title\n[custom-1]\nvisible=true\nwidth=90\n\
-         [title]\nvisible=true\nwidth=200\n",
+        "[Layout]\norder=custom-1,title\nshown=custom-1,title\n\
+         [Widths]\ncustom-1=90\ntitle=200\n",
     )
     .unwrap();
     let (window, library) = build(app, &paths, None);
@@ -501,6 +501,7 @@ fn rename_with_its_column(library: &Library) {
     let custom_row = (0..=i32::try_from(COLUMNS.len()).unwrap())
         .find(|&i| widgets::<gtk::Label>(&list.row_at_index(i).unwrap())[0].text() == "Event")
         .unwrap();
+    list.unselect_all();
     list.select_row(list.row_at_index(custom_row).as_ref());
     for _ in 0..custom_row {
         let moved = press_key(&columns, gdk::Key::Up, gdk::ModifierType::ALT_MASK);

@@ -91,6 +91,8 @@ pub struct Canvas {
     navigation: RefCell<accessibility::Navigation>,
     /// The serial of the font, the height of a row and the width of the widest digit.
     metrics: Value<Option<(u32, i32, i32)>>,
+    /// The serial of the font, and how wide columns for short texts are with it.
+    samples: RefCell<(u32, HashMap<&'static str, i32>)>,
     settings_handler: RefCell<Option<(gtk::Settings, glib::SignalHandlerId)>>,
     scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
     grid: OnceCell<RefCell<Grid>>,
@@ -102,7 +104,8 @@ pub struct Canvas {
     pub(in crate::ui) reveal: Value<bool>,
     /// The record to scroll to the middle at the next allocation.
     pub(in crate::ui) centered: Value<Option<RecordId>>,
-    /// Stored column widths keyed by field so they follow a moved or hidden column.
+    /// The widths that the user chose, keyed by field so they follow a moved or hidden column. The
+    /// other columns have their first ones.
     widths: RefCell<HashMap<FieldId, i32>>,
     column_controls: column_menu::Controls,
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
@@ -527,7 +530,30 @@ impl Canvas {
     }
 
     fn columns(&self, grid: &Grid) -> ColumnLayout {
-        ColumnLayout::new(grid, &self.widths.borrow(), self.gutter())
+        let widths = self.widths.borrow();
+        let width = |field| {
+            let chosen = widths.get(&field).copied();
+            chosen.unwrap_or_else(|| self.first_width(grid, field))
+        };
+        ColumnLayout::new(grid, width, self.gutter())
+    }
+
+    /// How wide a column is until the user chooses otherwise: enough for its longest usual text if
+    /// all are short.
+    fn first_width(&self, grid: &Grid, field: FieldId) -> i32 {
+        let Some(sample) = grid.width_sample(field) else {
+            return DEFAULT_WIDTH;
+        };
+        let serial = self.obj().pango_context().serial();
+        let mut samples = self.samples.borrow_mut();
+        if samples.0 != serial {
+            *samples = (serial, HashMap::new());
+        }
+        *samples.1.entry(sample).or_insert_with(|| {
+            let text = self.text_layout();
+            text.set_text(sample);
+            (text.pixel_size().0 + 2 * PADDING).clamp(MIN_WIDTH, MAX_WIDTH)
+        })
     }
 
     fn sort_column(&self) {

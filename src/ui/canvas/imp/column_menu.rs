@@ -1,5 +1,5 @@
 use std::{
-    cell::{Cell, OnceCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
     path::PathBuf,
     rc::Rc,
@@ -11,7 +11,11 @@ use slop_media_organizer::{
     tags::{Custom, Field},
 };
 
-use crate::ui::{column_settings::Layout, custom_tags::CustomTags};
+use crate::ui::{
+    column_settings::{Arrangement, Layout, Table, differs},
+    custom_tags::CustomTags,
+    presets::Presets,
+};
 
 use super::{
     Canvas,
@@ -50,16 +54,36 @@ pub(in crate::ui) static COLUMN_MENU: [&[MenuCommand]; 2] = [
     )],
 ];
 
-#[derive(Default)]
 pub(super) struct Controls {
     pub(super) status: glib::WeakRef<gtk::Label>,
+    table: Cell<Table>,
+    pub(super) presets: RefCell<Presets<Arrangement>>,
     path: OnceCell<PathBuf>,
     dirty: Cell<bool>,
     scheduled: Cell<bool>,
     reported_save_error: Cell<bool>,
 }
 
+impl Default for Controls {
+    fn default() -> Self {
+        let table = Table::default();
+        Self {
+            status: glib::WeakRef::new(),
+            table: Cell::new(table),
+            presets: RefCell::new(table.presets()),
+            path: OnceCell::new(),
+            dirty: Cell::default(),
+            scheduled: Cell::default(),
+            reported_save_error: Cell::default(),
+        }
+    }
+}
+
 impl Canvas {
+    pub(super) fn table(&self) -> Table {
+        self.column_controls.table.get()
+    }
+
     pub(in crate::ui) fn column_status(&self) -> gtk::Label {
         let status = gtk::Label::builder()
             .xalign(0.0)
@@ -78,9 +102,10 @@ impl Canvas {
         }
     }
 
-    /// Keep the column layout in the file at `path`, and load it if it exists. The grid must
-    /// already have the columns of its custom tags, as the file names them.
-    pub(in crate::ui) fn configure_column_settings(&self, path: PathBuf) {
+    /// Be this table, and keep its column layout in the file at `path`, which is loaded if it
+    /// exists. The grid must already have the columns of its custom tags, as the file names them.
+    pub(in crate::ui) fn configure_column_settings(&self, table: Table, path: PathBuf) {
+        self.column_controls.table.set(table);
         assert!(self.column_controls.path.set(path).is_ok());
         let mut grid = self.grid_mut();
         if grid.has_field_keys() {
@@ -171,24 +196,29 @@ impl Canvas {
             .set(self.grid_generation.get().wrapping_add(1));
     }
 
+    /// Show the default preset, or what the settings have.
     fn load_column_layout(&self, grid: &mut Grid) {
-        let Some(path) = self.column_controls.path.get() else {
+        let controls = &self.column_controls;
+        let Some(path) = controls.path.get() else {
             return;
         };
+        let table = controls.table.get();
         // No file is the normal state until the layout is first changed. Only report other failures.
-        if matches!(path.try_exists(), Ok(false)) {
-            return;
-        }
-        match Layout::load(path, grid) {
-            Ok(layout) => {
-                grid.set_column_layout(layout.order);
-                self.widths.replace(layout.widths);
-                self.fields_changed();
-            }
-            Err(error) => self.report_column_settings(&format!(
-                "Using default columns. Could not load column settings ({error})"
-            )),
-        }
+        let layout = match path.try_exists() {
+            Ok(false) => None,
+            _ => Layout::load(path, table, grid)
+                .inspect_err(|error| {
+                    self.report_column_settings(&format!(
+                        "Using default columns. Could not load column settings ({error})"
+                    ));
+                })
+                .ok(),
+        };
+        let layout = layout.unwrap_or_else(|| Layout::first(table, grid));
+        grid.start_with_layout(layout.order);
+        self.widths.replace(layout.widths);
+        controls.presets.replace(layout.presets);
+        self.fields_changed();
     }
 
     /// Carry the column layout and sort over to a grid replacing one of the same kind. Fields
@@ -216,7 +246,7 @@ impl Canvas {
                     .filter_map(|(field, width)| Some((moved(field)?, width)))
                     .collect(),
             );
-            next.set_column_layout(layout);
+            next.start_with_layout(layout);
             next.set_sorting(sorting);
         } else {
             self.widths.borrow_mut().clear();
@@ -239,12 +269,42 @@ impl Canvas {
         shown
     }
 
-    fn reset_columns(&self) {
-        self.grid_mut().set_column_layout([]);
-        self.widths.borrow_mut().clear();
+    /// Whether the columns are not as the chosen preset has them.
+    pub(super) fn differs_from_preset(&self) -> bool {
+        differs(
+            &self.grid().borrow(),
+            &self.column_controls.presets.borrow(),
+        )
+    }
+
+    /// Show the columns of the chosen preset. Their widths stay.
+    pub(super) fn apply_preset(&self) {
+        let layout = {
+            let presets = self.column_controls.presets.borrow();
+            presets.chosen().layout(&self.grid().borrow())
+        };
+        self.set_column_layout(layout);
+    }
+
+    /// Show these columns in this order.
+    pub(super) fn set_column_layout(&self, layout: Vec<(FieldId, bool)>) {
+        self.grid_mut().set_column_layout(layout);
         self.fields_changed();
         self.columns_changed();
         self.schedule_column_save();
+    }
+
+    /// Go back to the default preset, to the first widths of all columns, or to both.
+    pub(super) fn put_columns_back(&self, preset: bool, widths: bool) {
+        if widths {
+            self.widths.borrow_mut().clear();
+            self.columns_changed();
+            self.schedule_column_save();
+        }
+        if preset {
+            self.column_controls.presets.borrow_mut().reset();
+            self.apply_preset();
+        }
     }
 
     pub(super) fn columns_changed(&self) {
@@ -283,7 +343,8 @@ impl Canvas {
             .expect("dirty layout has a settings path");
         let grid = self.grid().borrow();
         if grid.has_field_keys() {
-            match Layout::save(&grid, &self.widths.borrow(), path) {
+            let presets = controls.presets.borrow();
+            match Layout::save(path, &grid, &presets, &self.widths.borrow()) {
                 Ok(()) => {
                     controls.dirty.set(false);
                     if let Some(status) = controls.status.upgrade() {

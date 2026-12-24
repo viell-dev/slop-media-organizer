@@ -257,10 +257,8 @@ and showing columns and refreshes keep the same files selected. Choosing another
 or searching keeps the selected files that are listed and drops the rest, so the
 selection never includes files you cannot see. Typing does not edit anything in the
 library, and Enter and a double-click [play a file](#playing-files). Headings work as
-in the editor, described below. Right-click one for **Manage Columns…** and **Reset
-Columns**. The library's
-**Manage Columns** explains that you can change values through **Edit Tags…**. The library
-remembers its own column layout.
+in the editor. [Columns and presets](#columns-and-presets) describes how to choose which
+columns show.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
@@ -367,8 +365,8 @@ goes on with the playlist at once.
 - **Remove:** Delete takes the selected songs off the playlist. The files stay, and a song
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
   all of them.
-- **Columns:** the playlist has the same columns as the library, with a layout of its own.
-  Drag the headings, or right-click one and choose **Manage Columns…**.
+- **Columns:** the playlist can show the same columns as the library, with a [layout and
+  presets](#columns-and-presets) of its own.
 
 **Shuffle** (Ctrl+U) plays the songs in a random order and leaves the playlist as it is.
 
@@ -593,15 +591,9 @@ Drag a heading to move its column, or press Escape to leave it where it was. Dra
 the right edge of a heading to resize the column, or double-click the edge to fit
 the column to its cell contents. Long headings can be clipped. Hover to read them.
 
-**Manage Columns** in the **Columns** menu lists all columns in order, from left to
-right. Clear a check box to hide a column, and drag a row or press Alt+Up and Alt+Down
-to move one. Changes apply at once, and at least one column stays visible. The menu
-also has **Sort by Current Column**, which works like a click on its heading, and
-**Reset Columns**, which restores the default visibility, order and widths. The editor
-remembers its layout across sessions, separately from the library's.
-
-To hide a column in just this table, use **Manage Columns**. If a tag is missing there,
-clear **Hidden** on [**Tag Mapping**](#advanced-settings) and apply the change first.
+The **Columns** menu and the context menu of a heading have **Manage Columns…** and **Reset
+Columns**, described [below](#columns-and-presets). The **Columns** menu also has **Sort by Current
+Column**, which works like a click on its heading.
 
 Hiding or showing a column starts a new selection at the cursor or the nearest visible
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
@@ -691,6 +683,50 @@ them like any other text. What changes a split cell:
 | **Paste** and **Fill Down** from a split cell                                                                                 | Replace the text with its split                        |
 | **Paste** and **Fill Down** of other text or empty cells, and **Fill with Value** and **Tags from File Name** with other text | Skip the cell, and the status line says so             |
 | **Find and Replace** and letter case                                                                                          | Change each name and each text between them on its own |
+
+### Columns and presets
+
+The files, the playlist and the tag editor each have their own columns, which the app remembers.
+Right-click a heading for **Manage Columns…** and **Reset Columns**. The title of either window
+names the table that it changes.
+
+**Manage Columns** lists the columns in order, from left to right. Changes apply at once, and
+**Close** keeps them.
+
+- Clear a check box to hide a column. At least one column stays visible.
+- Click a row to select it, Shift+click to select a range and Ctrl+click to add or remove one.
+- **Move Up**, **Move Down**, Alt+Up and Alt+Down move all selected columns. You can also drag them.
+  A line shows where they go, and Escape leaves them where they were.
+- If a tag is missing from the list, clear **Hidden** on [**Tag Mapping**](#advanced-settings) and
+  apply the change first.
+
+A preset is a choice of columns and their order. Each table comes with two:
+
+- **Files Simple** shows the artist, title, duration, album artist, album, year, track and disc
+  numbers with their totals, genre, folder and file name. **Files Advanced** has the whole date
+  instead of the year, more tags, and the format, bitrate and size of each file, among others. The
+  files start with **Files Simple**.
+- **Playlist Simple** shows the artist, title, duration, album artist, album and year. **Playlist
+  Advanced** has the whole date instead of the year, a few more tags, and the format, bitrate and
+  size. The playlist starts with **Playlist Simple**.
+- **Edit Tags Simple** shows the file name and the most common tags. **Edit Tags Advanced** also
+  shows the less common ones and the properties of the file. The tag editor starts with **Edit Tags
+  Advanced**.
+
+The advanced presets show your custom tags too. The simple ones hide those that exist when you
+choose the preset.
+
+**Save** keeps your columns as a preset of your own. The list shows your presets below the ones that
+come with the app. After you change the columns, it shows **Custom**, or the name of your own preset
+with **(changed)**. Choose a preset again to undo the changes, or **Save** to overwrite your own
+preset or save a copy under another name. **Delete** removes a preset of your own after asking, and
+leaves the columns as they are.
+
+Presets do not change how wide the columns are. A new column is 250 pixels wide. Durations, dates
+and the numbers and totals of tracks and discs get the room that their values need.
+
+**Reset Columns** restores the default preset of the table, the widths of all columns or both. Your
+own presets stay.
 
 ### More tags and custom tags
 
@@ -788,7 +824,8 @@ fields](#the-metadata-of-a-file). Choose **Remove** to take it out.
 
 A custom tag has its own row outside the groups. Unless you check **Hidden**, its column
 appears after the others in the library, the playlist and the editor once you **Apply**.
-**Manage Columns** can hide and move it. A custom tag accepts several values where the
+**Manage Columns** can hide and move it, and a simple [preset](#columns-and-presets) hides it. A
+custom tag accepts several values where the
 standard text tags of that file do.
 
 Select a custom tag on the same page to use **Edit Tag…**, which can also rename it, or
@@ -899,7 +936,8 @@ save them.
 **Manage Columns** can show the columns **Year**, **Month** and **Day**, which show and edit
 the parts of **Date**. Changing the month of `2004-06-05` to `9` makes the date `2004-09-05`.
 The other dates have such columns too: **Original year**, **Release year** and **Recording
-year**, each with its month and day. All of them start hidden. The cells of one date show the
+year**, each with its month and day. The library and the playlist start with **Year**, and the
+others start hidden. The cells of one date show the
 same unsaved value, so undo and **Save** treat them as one.
 
 - **Date** takes a year, a year and month, or a whole date: `2004`, `2004-06` or `2004-06-05`.
@@ -1281,6 +1319,9 @@ If both tags had values in the library, the ReplayGain values come first. The ne
 every file again to find the values of binary fields and their owners. Your choices for whole
 frames still apply to the individual owners included in those choices. Back up the index as
 above before updating if you may want to go back. Older builds cannot open the converted index.
+
+The first start of a build after `0.1.0-alpha.16` shows the default columns, as it does not read
+the column layouts of earlier builds.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

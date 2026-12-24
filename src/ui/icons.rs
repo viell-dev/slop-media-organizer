@@ -72,6 +72,11 @@ pub(super) enum Icon {
     Visualizer,
     Favorite,
     Star,
+    Columns,
+    Save,
+    Delete,
+    /// Dots at which a row can be dragged.
+    Handle,
 }
 
 /// The cone of the loudspeakers. It stays in place as the waves change.
@@ -232,6 +237,18 @@ impl Icon {
             Self::Star => &[Line(
                 1.5,
                 "M9 1.8L11.2 6.6L16.4 7.2L12.6 10.8L13.6 16L9 13.4L4.4 16L5.4 10.8L1.6 7.2L6.8 6.6Z",
+            )],
+            Self::Columns => &[Holed(
+                "M0 3H18V16H0ZM2 6V14H5V6ZM7 6V14H11V6ZM13 6V14H16V6Z",
+            )],
+            Self::Save => &[Holed(
+                "M1 1H14L17 4V17H1ZM4 2.5V7H12V2.5ZM8.5 3H10.5V6H8.5ZM4 10V15.5H14V10Z",
+            )],
+            Self::Delete => &[Holed(
+                "M6 0H12V2H17V4H1V2H6ZM2 5H16V18H2ZM5 7V16H7V7ZM8 7V16H10V7ZM11 7V16H13V7Z",
+            )],
+            Self::Handle => &[Solid(
+                "M6 3H8V5H6ZM10 3H12V5H10ZM6 8H8V10H6ZM10 8H12V10H10ZM6 13H8V15H6ZM10 13H12V15H10Z",
             )],
         }
     }

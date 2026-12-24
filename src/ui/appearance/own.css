@@ -239,3 +239,23 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 .example .playlist-selected, .example .files-playing {
     background: linear-gradient(to bottom, @playlist_selected_top, @playlist_selected);
 }
+
+/* Dialogs about a panel. */
+.files-dialog check:checked, .files-dialog radio:checked,
+.files-dialog button.suggested-action { background: @files_control; }
+.playlist-dialog check:checked, .playlist-dialog radio:checked,
+.playlist-dialog button.suggested-action { background: @playlist_control; }
+.files-dialog button.suggested-action:hover { background: mix(@files_control, black, 0.15); }
+.playlist-dialog button.suggested-action:hover { background: mix(@playlist_control, black, 0.15); }
+.files-dialog button.suggested-action:active { background: mix(@files_control, black, 0.3); }
+.playlist-dialog button.suggested-action:active { background: mix(@playlist_control, black, 0.3); }
+.files-dialog button.suggested-action:disabled { background: alpha(@files_control, 0.4); }
+.playlist-dialog button.suggested-action:disabled { background: alpha(@playlist_control, 0.4); }
+.files-dialog entry:focus-within { border-color: @files_control; outline-color: @files_control; }
+.playlist-dialog entry:focus-within {
+    border-color: @playlist_control;
+    outline-color: @playlist_control;
+}
+.playlist-dialog row:selected {
+    background: linear-gradient(to bottom, @playlist_selected_top, @playlist_selected);
+}

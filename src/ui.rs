@@ -11,6 +11,7 @@ mod icons;
 mod issues;
 mod key_file;
 mod library;
+mod presets;
 mod reorder;
 mod settings;
 mod spaces;
