@@ -39,6 +39,14 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
 .panel-toolbar entry { min-height: 24px; padding: 0 6px; }
 .panel-toolbar entry > text { min-height: 0; padding: 0; margin: 0; }
 .panel-toolbar button.panel-toggle { padding: 2px 5px; }
+
+.player { padding: 11px 16px 11px 8px; }
+.player .transport { min-width: 42px; min-height: 42px; padding: 0; }
+.player .icon-only { min-width: 24px; min-height: 24px; padding: 0; }
+.player scale { padding: 0; min-height: 14px; }
+.player scale > trough { margin: 5px 0; }
+.player .song { font-weight: bold; }
+
 .status-line { padding: 4px 8px; }
 headerbar.app-title { min-height: 32px; padding: 0 8px; }
 headerbar.app-title .title { margin: 0; padding: 0; }

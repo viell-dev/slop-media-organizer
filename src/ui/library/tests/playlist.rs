@@ -91,15 +91,15 @@ fn add_and_play(library: &Library) {
     assert!(shows(library, "Double-click a file to play it"));
     assert_eq!(available(library), [true, true, false, true]);
     press(library, "play-pause");
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
     assert!(offers(library, "Pause"));
     assert_eq!(mark(library, 0), "current song");
     wait_for(|| available(library) == [true, true, false, true]);
 
     // The short song is followed by the next one, where the buttons stop at the end.
     press(library, "next");
-    assert!(shows(library, "short1 · Björk · Homogenic"));
-    wait_for(|| shows(library, "long2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
+    wait_for(|| shows(library, "Björk · long2 · Homogenic"));
     assert_eq!(
         [0, 1, 2].map(|row| mark(library, row)),
         ["", "", "current song"]
@@ -108,10 +108,10 @@ fn add_and_play(library: &Library) {
 
     // A double-click and Enter in the panel play from there.
     input::double_click_row(&panel.canvas, 1);
-    assert!(shows(library, "short1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
     input::click_row(&panel.canvas, 0);
     input::enter(&panel.canvas);
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
 }
 
 /// A song stays in the playlist and goes on playing when its file moves to another folder.
@@ -133,7 +133,7 @@ fn follow_moves(library: &Library, music: &Path) {
         wait_for(|| path() == *to);
         assert_eq!(listed(library), [name, "short1", "long2"]);
         assert_eq!(mark(library, 0), "current song");
-        assert!(shows(library, "long1 · Björk · Homogenic"));
+        assert!(shows(library, "Björk · long1 · Homogenic"));
         assert!(offers(library, "Pause"));
         let files = "Music · 1 of 7 files selected";
         assert_eq!(library.summary.text(), files, "none is new or missing");
@@ -150,7 +150,7 @@ fn follow_moves(library: &Library, music: &Path) {
         refresh(library);
         wait_for(|| listed(library) == names);
         assert_eq!(mark(library, 0), "current song");
-        assert!(shows(library, "long1 · Björk · Homogenic"));
+        assert!(shows(library, "Björk · long1 · Homogenic"));
         wait_for(|| library.state.borrow().pending.is_empty());
     }
 }
@@ -158,34 +158,34 @@ fn follow_moves(library: &Library, music: &Path) {
 fn interrupt(library: &Library) {
     // The playlist goes on with its next song after another file, and has not gained that file.
     input::double_click_row(&library.canvas, row(library, "short2.mp3"));
-    assert!(shows(library, "short2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short2 · Homogenic"));
     assert_eq!(
         mark(library, 0),
         "current song",
         "the playlist keeps its place"
     );
-    wait_for(|| shows(library, "short1 · Björk · Homogenic"));
-    wait_for(|| shows(library, "long2 · Björk · Homogenic"));
+    wait_for(|| shows(library, "Björk · short1 · Homogenic"));
+    wait_for(|| shows(library, "Björk · long2 · Homogenic"));
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
 
     // Going back returns to the song that was interrupted, and going on leaves it.
     input::double_click_row(&library.canvas, row(library, "long1.flac"));
     wait_for(|| available(library) == [true, true, true, false]);
     press(library, "previous");
-    assert!(shows(library, "long2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long2 · Homogenic"));
     press(library, "previous");
-    assert!(shows(library, "short1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
 
     // Without another song in the playlist, playing stops after the file.
-    wait_for(|| shows(library, "long2 · Björk · Homogenic"));
+    wait_for(|| shows(library, "Björk · long2 · Homogenic"));
     input::double_click_row(&library.canvas, row(library, "short2.mp3"));
     wait_for(|| offers(library, "Play"));
-    assert!(shows(library, "short2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short2 · Homogenic"));
     // That file is there to be played again, like any other one.
     press(library, "play-pause");
-    assert!(shows(library, "short2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short2 · Homogenic"));
     press(library, "previous");
-    assert!(shows(library, "long2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long2 · Homogenic"));
 }
 
 fn rearrange(library: &Library) {
@@ -219,20 +219,20 @@ fn rearrange(library: &Library) {
     // What plays is heard to its end after it was removed, and the song after it follows.
     add(library, &["short2.mp3"]);
     input::double_click_row(canvas, 2);
-    assert!(shows(library, "short1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
     wait_for(|| command(library, "remove"));
     assert_eq!(listed(library), ["long1", "long2", "short2"]);
-    assert!(shows(library, "short1 · Björk · Homogenic"));
-    wait_for(|| shows(library, "short2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
+    wait_for(|| shows(library, "Björk · short2 · Homogenic"));
     // Played to its end, the playlist starts over.
     wait_for(|| offers(library, "Play"));
     press(library, "play-pause");
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
 
     // The same goes for an empty one, which has nothing to follow.
     assert!(command(library, "clear"));
     assert_eq!(listed(library), [""; 0]);
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
     assert!(offers(library, "Pause"));
     let hint = "The playlist is empty. Select files and press Ctrl+Enter to add them.";
     wait_for(|| library.player.playlist.summary.text() == hint);
@@ -258,9 +258,9 @@ fn repeat_and_shuffle(library: &Library) {
     input::double_click_row(&panel.canvas, 0);
     let first = bar.number();
     wait_for(|| bar.number() >= first + 3);
-    assert!(shows(library, "short1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
     press(library, "next");
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
     wait_for(|| !enabled(library, "next"));
 
     // The playlist repeats from its start, and goes back to its end.
@@ -268,9 +268,9 @@ fn repeat_and_shuffle(library: &Library) {
     assert!(repeats("off"));
     press(library, "repeat");
     press(library, "next");
-    assert!(shows(library, "short1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
     press(library, "previous");
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
 
     // Shuffled, each song comes once in a loop, with the one to play next in its place.
     bar.shuffle.emit_clicked();
@@ -286,9 +286,9 @@ fn repeat_and_shuffle(library: &Library) {
         seen.push(bar.text.text());
         press(library, "next");
     }
-    assert!(seen[1].starts_with("x1 "), "{seen:?}");
-    assert!(seen[2].starts_with("long2 "), "{seen:?}");
-    assert!(seen[3].starts_with("short1 "), "{seen:?}");
+    assert!(seen[1].contains(" · x1 · "), "{seen:?}");
+    assert!(seen[2].contains(" · long2 · "), "{seen:?}");
+    assert!(seen[3].contains(" · short1 · "), "{seen:?}");
 
     // Stopped, it starts with any song. In order again, it starts with the first.
     press(library, "stop");
@@ -298,7 +298,7 @@ fn repeat_and_shuffle(library: &Library) {
     assert!(!bar.shuffle.is_active());
     wait_for(|| available(library) == [true, true, false, true]);
     press(library, "play-pause");
-    assert!(shows(library, "short1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · short1 · Homogenic"));
 
     // A random order takes the place of the one they had, and is shown.
     input::click_heading(&panel.canvas, 0);
@@ -328,10 +328,10 @@ fn pause_at_the_end(library: &Library) {
     for (song, next) in [("long1", "long2"), ("long2", "long1")] {
         press(library, "play-pause");
         bar.receive(bar.number(), Event::Ended);
-        assert!(shows(library, &format!("{song} · Björk · Homogenic")));
+        assert!(shows(library, &format!("Björk · {song} · Homogenic")));
         assert!(offers(library, "Play"));
         press(library, "play-pause");
-        assert!(shows(library, &format!("{next} · Björk · Homogenic")));
+        assert!(shows(library, &format!("Björk · {next} · Homogenic")));
         assert!(offers(library, "Pause"));
     }
     press(library, "play-pause");
@@ -360,7 +360,7 @@ fn follow_on(library: &Library) {
 
     let number = bar.told().unwrap().0;
     bar.receive(number, Event::Follows);
-    assert!(shows(library, "long2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long2 · Homogenic"));
     assert_eq!(bar.number(), number, "it was not started again");
     assert_eq!(
         [0, 1, 2].map(|row| mark(library, row)),
@@ -371,7 +371,7 @@ fn follow_on(library: &Library) {
     assert_eq!(name, "x1.mp3");
     press(library, "play-pause");
     bar.receive(next, Event::Follows);
-    assert!(shows(library, "x1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · x1 · Homogenic"));
     assert!(offers(library, "Play"));
 
     // Told of a change too late, the player has gone on with another song, which is replaced.
@@ -382,13 +382,13 @@ fn follow_on(library: &Library) {
     press(library, "play-next");
     wait_for(|| told().as_deref() == Some("long1.flac"));
     bar.receive(late, Event::Follows);
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
     assert!(bar.number() > late);
     // Nothing is started any more once it was stopped.
     let next = bar.told().map_or(0, |(number, _)| number);
     press(library, "stop");
     bar.receive(next, Event::Follows);
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
     assert!(offers(library, "Play"));
     wait_for(|| command(library, "clear"));
 }
@@ -452,7 +452,7 @@ fn pass_over(library: &Library, music: &Path) {
     }
     input::double_click_row(canvas, 0);
     wait_for(|| [0, 1].map(|row| mark(library, row)) == ["could not be played", "current song"]);
-    assert!(shows(library, "long1 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long1 · Homogenic"));
     let reason = |row| {
         canvas.read_grid(|grid| {
             let cell = grid.cell(Position { row, column: 0 });
@@ -482,7 +482,7 @@ fn pass_over(library: &Library, music: &Path) {
     wait_for(|| shows(library, text));
     assert!(offers(library, "Play"));
     press(library, "next");
-    assert!(shows(library, "long2 · Björk · Homogenic"));
+    assert!(shows(library, "Björk · long2 · Homogenic"));
 
     let song =
         canvas.read_grid(|grid| grid.source::<Playlist>().unwrap().song(RecordId(0)).clone());
@@ -521,7 +521,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     assert!(shows(&library, "Double-click a file to play it"));
     wait_for(|| available(&library) == [false, true, true, false]);
     press(&library, "play-pause");
-    assert!(shows(&library, "outside · Björk · Homogenic"));
+    assert!(shows(&library, "Björk · outside · Homogenic"));
 
     // A new song is stored after the others, however they are sorted.
     let stored = |row: usize, name: &str| {
@@ -579,7 +579,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     assert!(panel.problem.text().starts_with(problem));
     fs::remove_dir(&paths.player).unwrap();
     input::double_click_row(shown(&library, 4), 4);
-    assert!(shows(&library, "outside · Björk · Homogenic"));
+    assert!(shows(&library, "Björk · outside · Homogenic"));
     wait_for(|| !panel.problem.is_visible());
     assert_eq!(row(), Ok(4));
     window.close();
@@ -664,7 +664,7 @@ fn press(library: &Library, name: &str) {
 }
 
 /// Run a command of the panel, if it is enabled, and return whether it is.
-fn command(library: &Library, name: &str) -> bool {
+pub(super) fn command(library: &Library, name: &str) -> bool {
     let panel = &library.player.playlist;
     let enabled = panel.actions.is_action_enabled(name);
     if enabled {
@@ -679,8 +679,13 @@ fn available(library: &Library) -> [bool; 4] {
     ["add-to-playlist", "play-pause", "previous", "next"].map(|name| enabled(library, name))
 }
 
+/// Whether the player has this text, after the place in the playlist if there is one.
 fn shows(library: &Library, text: &str) -> bool {
-    library.player.text.text() == text
+    let shown = library.player.text.text();
+    let place =
+        |(first, _): &(&str, &str)| first.split('/').all(|part| part.parse::<u32>().is_ok());
+    let rest = shown.split_once(" · ").filter(place);
+    rest.map_or(&*shown, |(_, rest)| rest) == text
 }
 
 /// The names of the songs in the playlist without their extensions, in the order shown.

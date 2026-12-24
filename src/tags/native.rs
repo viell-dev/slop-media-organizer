@@ -1,6 +1,6 @@
 //! The metadata that a file has, as Lofty or one of the app's own readers holds it.
 
-use std::{collections::BTreeSet, fs::File, path::Path};
+use std::{borrow::Cow, collections::BTreeSet, fs::File, path::Path};
 
 use lofty::{
     ape::{ApeItem, ApeTag},
@@ -13,6 +13,7 @@ use lofty::{
     },
     mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
     ogg::{OggPictureStorage, tag::VorbisComments},
+    picture::Picture,
     tag::{Accessor, ItemValue, TagExt},
 };
 
@@ -126,6 +127,38 @@ impl Native {
         }
     }
 
+    /// The pictures that were read.
+    pub(super) fn pictures(&self) -> Vec<Cow<'_, Picture>> {
+        match self {
+            Self::Id3(tag) => tag
+                .into_iter()
+                .filter_map(|frame| match frame {
+                    Frame::Picture(frame) => Some(Cow::Borrowed(&*frame.picture)),
+                    _ => None,
+                })
+                .collect(),
+            Self::Vorbis(tag) => {
+                let pictures = tag.pictures().iter();
+                pictures
+                    .map(|(picture, _)| Cow::Borrowed(picture))
+                    .collect()
+            }
+            Self::Mp4(tag) => {
+                let data = tag.into_iter().flat_map(Atom::data);
+                data.filter_map(|data| match data {
+                    AtomData::Picture(picture) => Some(Cow::Borrowed(picture)),
+                    _ => None,
+                })
+                .collect()
+            }
+            Self::Ape(tag) => {
+                let items = tag.into_iter();
+                items.filter_map(ape_picture).map(Cow::Owned).collect()
+            }
+            Self::Riff(_) | Self::Aiff(_) | Self::Lyrics3(_) | Self::Id3v1(_) => Vec::new(),
+        }
+    }
+
     /// Native values and descriptions, including a description for each picture.
     pub(super) fn items(&self) -> Items {
         match self {
@@ -145,10 +178,7 @@ impl Native {
                 for item in tag {
                     let key = item.key();
                     if let ItemValue::Binary(bytes) = item.value() {
-                        let picture = super::keys::binary(super::Location::Ape, key)
-                            .then(|| lofty::picture::Picture::from_ape_bytes(key, bytes).ok())
-                            .flatten();
-                        let text = picture
+                        let text = ape_picture(item)
                             .as_ref()
                             .map_or_else(|| binary::data(bytes.len()), binary::picture);
                         items.push((key, text, Description));
@@ -318,6 +348,15 @@ fn id3_items(tag: &Id3v2Tag) -> Items {
         }
     }
     items.into_iter().collect()
+}
+
+fn ape_picture(item: &ApeItem) -> Option<Picture> {
+    match item.value() {
+        ItemValue::Binary(bytes) if super::keys::binary(super::Location::Ape, item.key()) => {
+            Picture::from_ape_bytes(item.key(), bytes).ok()
+        }
+        _ => None,
+    }
 }
 
 fn skipped_picture(key: &str) -> (String, String, super::ItemContent) {

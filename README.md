@@ -273,9 +273,10 @@ discarded edits never reach the index.
 ### Playing files
 
 Double-click a file in the library, or press Enter on the focused one, to play it. This
-works in every list, including those of **This device**. The bar below the list shows the
-file's title, artists and album, or its name if it has no title, and the time played
-and the length. With several files selected, Enter plays only the focused one. Playing
+works in every list, including those of **This device**. The bar at the bottom shows the
+cover, the artist, the title or else the file name, the album with its release year, the
+genre, the bitrate and the format. A song that is played from the playlist has its place in
+front, such as **2/38**. In a narrow window, whole fields are left out. With several files selected, Enter plays only the focused one. Playing
 another file replaces the current one.
 
 - **Play and pause** (Ctrl+P): after the end, the file or the playlist starts over.
@@ -283,14 +284,21 @@ another file replaces the current one.
 - **Repeat** (Ctrl+L): goes from off to the playlist, then to this song, and back. A song
   repeats until you turn that off or play another one, also if it is not in the playlist.
 
-To play several files after each other, add them to [the playlist](#the-playlist). Moving
-to another place in a file is not possible yet.
+Click or drag on the track in the bar to go to another place in the file. The player goes
+there when you let go. With the keyboard, focus the track and use the arrow keys for 5
+seconds or Page Up and Page Down for 30.
+
+The cover is the front cover that is stored in the file, or else its first picture. PNG,
+JPEG and TIFF pictures are shown.
+
+To play several files after each other, add them to [the playlist](#the-playlist).
 
 **ReplayGain** evens out how loud songs are, by values that a scanner has stored in their
 tags. It is off until you choose it in [**Settings**](#settings).
 
-The slider sets the volume from 0 to 100%, where 100% is the file's own level. It
-belongs to the app, beside the volume of your desktop. The volume and what is repeated
+The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
+speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
+ends that. The volume belongs to the app, beside the volume of your desktop. The volume and what is repeated
 are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
@@ -298,6 +306,8 @@ the file that plays: it keeps playing, and the bar shows the new values once the
 has read them. While the tag editor is open, the bar cannot be reached, but
 [media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
 ends playing.
+
+The heart, the stars, the equalizer and the visualizer in the bar are not available yet.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you

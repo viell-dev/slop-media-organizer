@@ -11,7 +11,9 @@ uses [Semantic Versioning](https://semver.org/).
   The new **Appearance** page of the settings chooses the theme, light or dark, the panel colors and
   whether the title bar has window buttons. **System default** follows the desktop between light and
   dark, also while the app is open.
-
+- The player shows the cover of the song, its genre, bitrate and format, and its place in the
+  playlist. Its track goes to another place in the song.
+- The speaker beside the volume mutes the sound (Ctrl+M).
 - The heading of a column has a context menu with **Manage Columns…** and **Reset Columns**.
 
 - The navigation pane has two more groups. **Recording year** leads to files by the year of their
@@ -23,6 +25,8 @@ uses [Semantic Versioning](https://semver.org/).
 - The window is arranged in panels with a heading and a toolbar each. The commands of the former menu
   are in the toolbars and context menus, and × hides the navigation pane and the playlist. The app
   remembers which panels are shown and their sizes. The playlist is shown from the start.
+- The player has larger buttons and names the artist before the title. Where it has little room it
+  leaves out whole fields.
 - **All files** is now **Entire collection**, and **Locations** is **This device**. **Include
   Subfolders** moved to the context menu of a folder.
 - The groups of the navigation pane have icons, and names line up whether or not a row can be

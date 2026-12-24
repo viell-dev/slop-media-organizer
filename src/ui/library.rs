@@ -7,6 +7,7 @@
 //! folder under **This device** are kept apart from them and never reach the index.
 
 mod actions;
+mod artwork;
 mod live;
 mod mpris;
 mod navigation;
