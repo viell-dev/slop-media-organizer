@@ -81,20 +81,22 @@ pub(in crate::ui) fn open(
     let lock = Lock::load(file);
     let stack = stack(&pages, &lock);
     let list = chooser(&pages, &stack);
+    let dialog = dialog::modal(parent, "Settings", 860);
+    dialog.set_default_height(720);
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.append(&page_heading(&dialog, &stack));
+    page.append(&stack);
     let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     body.append(&list);
     body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    body.append(&stack);
+    body.append(&page);
     let buttons = Buttons::new();
     guard_reset(&buttons.reset, &list, &pages, &lock);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.append(&body);
     content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     content.append(&buttons.row);
-    let dialog = dialog::modal(parent, "Settings", 860)
-        .default_height(720)
-        .child(&content)
-        .build();
+    dialog.set_child(Some(&content));
 
     let show = Rc::new(show);
     let update = glib::clone!(
@@ -193,7 +195,7 @@ fn stack(pages: &[Page], lock: &Rc<Lock>) -> gtk::Stack {
         } else {
             page.content.clone()
         };
-        stack.add_named(&framed(page.name, &content), Some(page.name));
+        stack.add_named(&framed(&content), Some(page.name));
     }
     stack
 }
@@ -313,23 +315,25 @@ fn chooser(pages: &Rc<[Page]>, stack: &gtk::Stack) -> gtk::ListBox {
     list
 }
 
-/// The content of a page with its name above it, scrolled if it does not fit.
-fn framed(name: &str, page: &gtk::Box) -> gtk::ScrolledWindow {
-    let title = gtk::Label::builder()
-        .label(name)
-        .css_classes(["title-2"])
-        .accessible_role(gtk::AccessibleRole::Heading)
-        .xalign(0.0)
-        .build();
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .margin_top(12)
-        .margin_bottom(12)
-        .margin_start(18)
-        .margin_end(18)
-        .build();
-    content.append(&title);
+/// The name of the page in view with the button that closes the window. The list of the pages goes
+/// up to the edge of the window, so it takes the place of a title bar.
+fn page_heading(window: &gtk::Window, stack: &gtk::Stack) -> gtk::WindowHandle {
+    // Without a title bar of its own, the window would get one.
+    window.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
+    let (heading, title) = dialog::heading(window, None, "");
+    let update = glib::clone!(
+        #[weak]
+        title,
+        move |stack: &gtk::Stack| title.set_label(&stack.visible_child_name().unwrap_or_default())
+    );
+    update(stack);
+    stack.connect_visible_child_name_notify(update);
+    heading
+}
+
+/// The content of a page, scrolled if it does not fit.
+fn framed(page: &gtk::Box) -> gtk::ScrolledWindow {
+    let content = dialog::content(0);
     content.append(page);
     gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)

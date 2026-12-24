@@ -14,7 +14,7 @@ use crate::ui::{
     canvas::{DEFAULT_WIDTH, assert_label, input},
     opened,
     testing::{button, field, respond},
-    wait_for,
+    wait_for, widgets,
 };
 
 mod advanced;
@@ -827,9 +827,9 @@ fn issue_list(library: &Library, music: &Path) {
     assert!(button.is_visible() && button.is_sensitive() && button.is_focusable());
     assert_eq!(button.tooltip_text().unwrap(), "2 issues");
     button.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     assert!(opened.window.is_modal());
-    assert_label(&opened.list, "Issues");
+    assert_label(&opened.list, "Library issues");
     let folder = music.parent().unwrap().file_name().unwrap();
     let above = format!("…/{}/Music/", folder.display());
     let album = "…/Music/Album/".to_owned();
@@ -891,7 +891,9 @@ fn issue_lines(list: &gtk::ListView) -> Vec<Vec<gtk::Label>> {
         let first = widget.first_child();
         std::iter::successors(first, WidgetExt::next_sibling)
     };
-    let blocks = children(list.upcast_ref()).filter_map(|row| row.first_child());
+    // The context menu is a child of the list as well.
+    let rows = children(list.upcast_ref()).filter(|child| !child.is::<gtk::Popover>());
+    let blocks = rows.filter_map(|row| row.first_child());
     let lines = blocks.map(|block| {
         let lines = children(&block).filter_map(|line| line.downcast::<gtk::Label>().ok());
         lines.filter(WidgetExt::is_visible).collect()
@@ -903,7 +905,7 @@ fn issue_lines(list: &gtk::ListView) -> Vec<Vec<gtk::Label>> {
 /// view lacks them.
 fn show_in_list(library: &Library) {
     library.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     opened.list.model().unwrap().select_all();
     assert!(opened.show.is_sensitive());
     opened.show.emit_clicked();
@@ -928,7 +930,7 @@ fn show_in_list(library: &Library) {
     // Enter and a double-click show the file too, here in the list already in view.
     input::click_row(&library.canvas, row(library, "c.flac"));
     library.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     opened.select(1);
     opened.list.emit_by_name::<()>("activate", &[&1u32]);
     wait_for(|| !opened.window.is_visible());
@@ -965,22 +967,28 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
 fn editor_dialog(title: &str) -> (gtk::Window, View) {
     let dialog = opened(title);
     let layout = dialog.child().and_downcast::<gtk::Box>().unwrap();
-    let canvas = layout
-        .first_child()
-        .and_downcast::<gtk::ScrolledWindow>()
-        .and_then(|body| body.child())
-        .and_downcast::<Canvas>()
+    let work = layout.first_child().unwrap();
+    let canvas = widgets::<Canvas>(&work).remove(0);
+    let path_row = work.last_child().and_downcast::<gtk::Box>().unwrap();
+    let path = path_row.last_child().and_downcast().unwrap();
+    let footer = layout.last_child().and_downcast::<gtk::Box>().unwrap();
+    let issues = widgets::<gtk::Button>(&footer)
+        .into_iter()
+        .find(|button| button.has_css_class("issues"))
         .unwrap();
-    let controls = layout.last_child().unwrap();
-    let issues = controls.last_child().and_downcast::<gtk::Button>().unwrap();
     let info = issues.prev_sibling().and_downcast::<gtk::Button>().unwrap();
-    let changes = info.prev_sibling().and_downcast::<gtk::Label>().unwrap();
+    let lists = issues.parent().unwrap();
+    let changes = lists.prev_sibling().and_downcast::<gtk::Label>().unwrap();
     let status = changes.prev_sibling().and_downcast().unwrap();
     (
         dialog,
         View {
             layout,
             canvas,
+            path_row,
+            path,
+            footer,
+            parts: Vec::new(),
             status,
             changes,
             info: ListButton::of(info),

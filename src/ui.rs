@@ -41,10 +41,17 @@ pub(crate) enum Start {
     Synthetic(u32),
 }
 
-/// The grid, its toolbar with the status line, and the button that lists issues.
+/// The grid with what is below it.
 struct View {
     layout: gtk::Box,
     canvas: Canvas,
+    /// The row with the path of the file that the cursor is on. It is hidden without files.
+    path_row: gtk::Box,
+    path: gtk::Entry,
+    /// The row at the bottom, with space for more at its end.
+    footer: gtk::Box,
+    /// What a save makes insensitive.
+    parts: Vec<gtk::Widget>,
     status: gtk::Label,
     /// How many files a save changes.
     changes: gtk::Label,
@@ -141,15 +148,15 @@ fn forward(canvas: &Canvas, actions: &gio::SimpleActionGroup, name: &str) -> Str
     action_name
 }
 
-/// Forward groups of canvas commands from the editor toolbar or the library header.
+/// Forward groups of canvas commands to the menus of the editor.
 fn append_commands(
     menu: &gio::Menu,
-    groups: &[&[canvas::MenuCommand]],
+    groups: impl IntoIterator<Item = &'static [canvas::MenuCommand]>,
     forward: impl Fn(&str) -> String,
 ) {
     for group in groups {
         let section = gio::Menu::new();
-        for command in *group {
+        for command in group {
             section.append_item(&command.item(&forward(command.name)));
         }
         menu.append_section(None, &section);
@@ -183,74 +190,105 @@ fn close_on_escape(dialog: &gtk::Window) {
     dialog.add_controller(keys);
 }
 
-/// Build the grid with its toolbar and status line.
+/// Build the grid with the file path, the commands and the status line below it.
 fn build(grid: Grid) -> View {
     let canvas = Canvas::new(grid);
-    let body = canvas.scrolled();
-    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    controls.set_margin_top(6);
-    controls.set_margin_bottom(6);
-    controls.set_margin_start(6);
-    controls.set_margin_end(6);
-    let actions = gio::SimpleActionGroup::new();
-    // The toolbar is a sibling of the canvas, so forward its actions to the widget.
-    let forward = |name: &str| forward(&canvas, &actions, name);
-    controls.append(
-        &gtk::Button::builder()
-            .label("Fill Down")
-            .action_name(forward("fill-down"))
-            // Clicking a toolbar button keeps keyboard focus in the grid.
-            .focus_on_click(false)
-            .build(),
-    );
-    for (label, groups) in canvas::MENUS {
-        let menu = gio::Menu::new();
-        append_commands(&menu, groups, forward);
-        controls.append(
-            &gtk::MenuButton::builder()
-                .label(label)
-                .menu_model(&menu)
-                .build(),
-        );
-    }
-    controls.insert_action_group("grid", Some(&actions));
-
-    let info = ListButton::info();
-    let issues = ListButton::issues();
-    let status = gtk::Label::builder()
+    let commands = command_buttons(&canvas);
+    let edit_status = gtk::Label::builder()
         .hexpand(true)
-        .xalign(1.0)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    canvas.set_edit_status(&edit_status);
+    let status = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::Start)
-        .margin_start(12)
         .build();
     let changes = gtk::Label::builder()
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .margin_start(12)
         .visible(false)
         .build();
-    controls.append(&status);
-    controls.append(&changes);
-    controls.append(&info.widget);
-    controls.append(&issues.widget);
+    let info = ListButton::info();
+    let issues = ListButton::issues();
+    let lists = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    lists.append(&info.widget);
+    lists.append(&issues.widget);
+    let footer = gtk::Box::builder()
+        .spacing(6)
+        .css_classes(["editor-footer"])
+        .build();
+    footer.append(&commands);
+    footer.append(&edit_status);
+    footer.append(&status);
+    footer.append(&changes);
+    footer.append(&lists);
 
+    let (path_row, path) = path_row();
+    let body = canvas.scrolled();
+    body.add_css_class("editor-table");
+    let work = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    work.append(&body);
+    work.append(&canvas.column_status());
+    work.append(&path_row);
     let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    layout.append(&body);
-    layout.append(&controls);
-    let edit_status = gtk::Label::builder().xalign(0.0).margin_start(6).build();
-    canvas.set_edit_status(&edit_status);
-    layout.insert_child_after(&edit_status, Some(&body));
-    layout.insert_child_after(&canvas.column_status(), Some(&edit_status));
+    layout.append(&work);
+    layout.append(&footer);
     canvas.connect_map(|canvas| {
         canvas.grab_focus();
     });
     View {
         layout,
         canvas,
+        path_row,
+        path,
+        footer,
+        parts: vec![work.upcast(), commands.upcast(), lists.upcast()],
         status,
         changes,
         info,
         issues,
     }
+}
+
+/// The buttons for the commands of the grid, and the menu with those that are used less.
+fn command_buttons(canvas: &Canvas) -> gtk::Box {
+    let commands = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let actions = gio::SimpleActionGroup::new();
+    // The buttons are not in the canvas, so forward their actions to it.
+    let forward = |name: &str| forward(canvas, &actions, name);
+    for command in &canvas::BUTTONS {
+        commands.append(
+            &gtk::Button::builder()
+                .label(command.label)
+                .action_name(forward(command.name))
+                // Clicking a button keeps keyboard focus in the grid.
+                .focus_on_click(false)
+                .build(),
+        );
+    }
+    let menu = gio::Menu::new();
+    append_commands(&menu, canvas::MORE_MENU, forward);
+    let more = gtk::MenuButton::builder()
+        .label("More")
+        .menu_model(&menu)
+        .build();
+    commands.append(&more);
+    commands.insert_action_group("grid", Some(&actions));
+    commands
+}
+
+/// A field with a path that can be selected and copied, but not changed.
+fn path_row() -> (gtk::Box, gtk::Entry) {
+    let path = gtk::Entry::builder().editable(false).hexpand(true).build();
+    let label = gtk::Label::new(Some("Filepath:"));
+    path.update_relation(&[gtk::accessible::Relation::LabelledBy(&[label.upcast_ref()])]);
+    let row = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["editor-path"])
+        .visible(false)
+        .build();
+    row.append(&label);
+    row.append(&path);
+    (row, path)
 }
 
 #[cfg(test)]

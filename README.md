@@ -112,26 +112,26 @@ disk.
 
 #### Issues
 
-The button with a warning sign above the files lights up when something went wrong and
-shows the number of issues. Click it, or reach it with Tab and press Enter or
-Space, to list them in the **Issues** window. Each says what failed and with which file or
-folder, the two folders it is in, the reason, and the full message where that says more.
-Rest the pointer on the folders for their full path. There are these kinds:
+The button with a warning sign above the files lights up when something went wrong and shows the
+number of issues. Click it, or reach it with Tab and press Enter or Space, to list them in the
+**Library issues** window. Each says what failed and with which file or folder, the two folders it
+is in, the reason, and the full message where that says more. No issue is selected at first. Rest
+the pointer on the folders for their full path. There are these kinds:
 
 - **Failed to read**: a file could not be read, such as _Not a recognized audio file_ or
   _Damaged tags or audio data_, or a library folder could not.
 - **Failed to list**: a file or folder in a library folder could not be listed.
 - The library index could not be opened or updated.
 
-While a folder under **This device** is chosen, its issues are listed too. Select issues with
-a click, Ctrl+click or Shift+click, or the arrow keys, and choose **Show in List**, press
-Enter or double-click: the window closes and the list behind it selects their files and
-scrolls to the first, so that you can inspect them or open them in the tag editor. If the list in view does
-not have them all, **Entire collection** is shown instead. That has no files from outside the
-library, so show issues under **This device** and in the library one after the other.
-**Close** or Escape closes the window and leaves the library as it was. The window shows
-the issues there were when it opened, and at most the first 1,000,000 of them. An issue
-goes away once a refresh finds it settled.
+While a folder under **This device** is chosen, its issues are listed too. Select issues with a
+click, Ctrl+click or Shift+click, or the arrow keys, and choose **Show in List**, press Enter or
+double-click, or use the context menu: the window closes and the list behind it selects their files
+and scrolls to the first, so that you can inspect them or open them in the tag editor. If the list
+in view does not have them all, **Entire collection** is shown instead. That has no files from
+outside the library, so show issues under **This device** and in the library one after the other.
+**Close** or Escape closes the window and leaves the library as it was. The window shows the issues
+there were when it opened, and at most the first 1,000,000 of them. An issue goes away once a
+refresh finds it settled.
 
 The navigation pane leads to the files in several ways. From the top:
 
@@ -536,9 +536,13 @@ tag when a save affects it.
 
 The editor lists the files it was opened on. Their tags and file properties fill in as background
 threads read the files. The status line shows progress. Tag cells become editable once their file
-has loaded. Two buttons in the bottom right corner light up when there is something to show.
+has loaded. The window opens at 90% of the width and 80% of the height of the main window and can be
+resized. **Filepath** below the table is the full path of the file that the cursor is on. You can
+select and copy it. In the bottom row, **Undo**, **Redo** and **More** are at the left, and
+**Cancel** and **Save** at the right. Two buttons beside them light up when there is something to
+show.
 
-- The information button opens **Save Information**. It counts each file once if it has [values that
+- **Info** opens **Save Information**. Its tooltip counts each file once if it has [values that
   only the library has](#values-that-only-the-library-has) or if a save makes [other
   changes](#saving-edits). **Only in the library** lists the tags and their values, what the file
   has or gets instead and why, even for hidden columns.
@@ -595,9 +599,9 @@ Drag a heading to move its column, or press Escape to leave it where it was. Dra
 the right edge of a heading to resize the column, or double-click the edge to fit
 the column to its cell contents. Long headings can be clipped. Hover to read them.
 
-The **Columns** menu and the context menu of a heading have **Manage Columns…** and **Reset
-Columns**, described [below](#columns-and-presets). The **Columns** menu also has **Sort by Current
-Column**, which works like a click on its heading.
+The context menus of a heading and of a cell have **Manage Columns…** and **Reset Columns**,
+described [below](#columns-and-presets). That of a cell, which also opens with Shift+F10 or the Menu
+key, has **Sort by Current Column** as well, which works like a click on the heading.
 
 Hiding or showing a column starts a new selection at the cursor or the nearest visible
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
@@ -610,9 +614,10 @@ rows and keeps the cursor row available when it scrolls out of view. GTK 4.24's
 AT-SPI backend lacks table navigation commands. Cell names and announcements give
 the column, row and value. Announcements also report selection changes.
 
-The **Edit** menu groups bulk operations. **Fill with Value** sets selected editable
-cells to one value. **Clear Visible Tags of Selected Files** clears every tag that
-has a column, in each row with a selected cell, and leaves hidden tags alone.
+**More** has the commands that change several cells, and cutting, copying and pasting are in the
+context menu of the cells. **Fill with Value** sets selected editable cells to one value. **Clear
+Visible Tags of Selected Files** clears every tag that has a column, in each row with a selected
+cell, and leaves hidden tags alone.
 
 **Auto-number** starts at a single selected cell and continues to the bottom of its
 column. Select the first cell to number the entire column. With multiple cells
@@ -647,9 +652,8 @@ For **Artist**, a split stored with bars also counts. The fields are
 apart from whitespace. A single name or a list of names alone, such as `ARTISTS`, splits nothing.
 A save also writes the split and names to the app's fields where the file can hold them.
 
-The cell at the cursor and the one below the pointer have a button at their right that opens
-the dialog for this. Alt+Down and **Split Cell…** in the **Edit** menu do the same. In the
-dialog:
+The cell at the cursor and the one below the pointer have a button at their right that opens the
+dialog for this. Alt+Down and **Split Cell…** under **More** do the same. In the dialog:
 
 - The list has a row for each artist, with the **Text before** that name. Spaces in that text
   are shown as `␣`. All rows together are the text of the tag, and what you change there changes
@@ -672,9 +676,9 @@ dialog:
   save, though, a semicolon followed by a space still separates two artists, as [anywhere in the
   editor](#saving-edits).
 
-**Split Multiple Artists** in the **Edit** menu splits all selected cells by the best guess for
-each, without a dialog. It goes by the settings, and skips cells that are split already or have
-separate values.
+**Split Multiple Artists** under **More** splits all selected cells by the best guess for each,
+without a dialog. It goes by the settings, and skips cells that are split already or have separate
+values.
 
 In a split cell, the texts between the names are in italics and a bit lighter. The library shows
 them like any other text. What changes a split cell:
@@ -781,9 +785,9 @@ fields](#where-files-store-a-tag) and what happens to each.
 and `live` as a further type. **Release status** says how official it is, such as `official` or
 `bootleg`. **Medium** says what it came out on, such as `CD` or `Digital Media`.
 
-In any of these three columns, click the button at the right of a cell, press Alt+Down or choose
-**Edit** → **Choose Value…**. To set a whole album at once, select the cells first. The list then
-says how many cells a choice changes, and a dash means that only some of them have the value.
+In any of these three columns, click the button at the right of a cell, or press Alt+Down. To set a
+whole album at once, select the cells first. The list then says how many cells a choice changes, and
+a dash means that only some of them have the value.
 
 - Use the arrow keys to move and Space or Enter to choose. Each choice takes effect at once and
   Ctrl+Z undoes it in one step after you close the list.
@@ -966,10 +970,9 @@ same unsaved value, so undo and **Save** treat them as one.
 
 ### Reading tags from file names
 
-Select cells in the rows to change and choose **Tags from File Name…** in the **Edit**
-menu. The pattern is the name of a file without its extension, with a placeholder for each
-tag. For example, `%track% - %artist% - %title%` reads `01 - A - B - C.flac` as track `1`,
-artist `A` and title `B - C`.
+Select cells in the rows to change and choose **Tags from File Name…** under **More**. The pattern
+is the name of a file without its extension, with a placeholder for each tag. For example, `%track%
+- %artist% - %title%` reads `01 - A - B - C.flac` as track `1`, artist `A` and title `B - C`.
 
 - **Insert Tag** lists the placeholders of all tags, also of [custom
   tags](#more-tags-and-custom-tags). A placeholder is the name of the tag, in which case and

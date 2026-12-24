@@ -61,11 +61,32 @@ fn test_editor_with_settings(settings: PathBuf) -> (gtk::Window, Rc<Editor>, cra
         .child(&view.layout)
         .build();
     let editor = Editor::new(&window, &view, &custom_tags, &Settings::default(), settings);
-    let header = gtk::HeaderBar::new();
-    editor.install_save_actions(&window, &header);
-    window.set_titlebar(Some(&header));
+    editor.install_save_actions(&window, &view.footer);
     window.present();
     (window, editor, view)
+}
+
+/// The path follows the cursor, also as the order of the files changes, and cannot be changed.
+fn file_path(view: &crate::ui::View, first: &Path, second: &Path) {
+    let shown = |path: &Path| wait_for(|| view.path.text() == path.to_str().unwrap());
+    assert!(!view.path.is_editable());
+    shown(first);
+    let go = |row| {
+        view.canvas
+            .with_grid(|grid| grid.select(Position { row, column: 0 }, Select::Replace));
+    };
+    go(1);
+    shown(second);
+    assert_eq!(view.path.position(), i32::from(view.path.text_length()));
+    // Sorting leaves the cursor on the file, which comes first then.
+    let name = field(Column::FileName);
+    view.canvas
+        .with_grid(|grid| grid.set_sorting([(name, false)]));
+    view.canvas
+        .with_grid(|grid| assert_eq!(grid.cursor().unwrap().row, 0));
+    shown(second);
+    view.canvas.with_grid(|grid| grid.set_sorting([]));
+    go(0);
 }
 
 /// The toggle filters whole files and the details of a file. Its setting survives reopening
@@ -90,6 +111,7 @@ fn save_information(root: &Path) {
             .collect(),
     );
     wait_for(|| view.status.text().is_empty() && view.info.count() == 1);
+    file_path(&view, &mp3, &root.join("Album/tone.m4a"));
     let info = &view.info.widget;
     let label = "Only in the library and other changes on save · 1 file";
     assert_eq!(info.tooltip_text().as_deref(), Some(label));
@@ -129,6 +151,7 @@ fn save_information(root: &Path) {
     assert_eq!(rows[0][0], "Only in the library: tone.m4a");
     assert!(rows[0][2].contains("Track: “02” · File: “2”"));
     assert!(!rows[0][2].contains("trkn"));
+    list.select(0);
     list.show.emit_clicked();
     wait_for(|| !list.window.is_visible());
     view.canvas.with_grid(|grid| {
@@ -259,6 +282,9 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     wait_for(|| view.status.text().starts_with("Saving "));
     assert!(!canvas.is_sensitive());
     assert!(!view.changes.is_visible());
+    for label in ["Undo", "Save"] {
+        assert!(button(window.upcast_ref(), label).is_some_and(|button| !button.is_sensitive()));
+    }
     assert!(button(window.upcast_ref(), "Stop").is_some_and(|stop| stop.is_sensitive()));
     paste_during_save(Ok(Some("Late clipboard text".into())));
     assert_eq!(artist_text(), "First; Second");
@@ -271,7 +297,9 @@ fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     // A save converts the tag of one other file, and adds a field to two.
     wait_for(|| view.status.text().starts_with("Saved"));
     assert_eq!(view.status.text(), "Saved 4 of 5 · 1 failed");
-    assert!(button(window.upcast_ref(), "Cancel").is_some());
+    for label in ["Undo", "Cancel", "Save"] {
+        assert!(button(window.upcast_ref(), label).is_some_and(|button| button.is_sensitive()));
+    }
     assert_eq!(view.changes.text(), "Save changes 1 edited file");
     assert!(canvas.is_sensitive());
     paste_after_failure(Ok(Some("Another late clipboard result".into())));
@@ -323,7 +351,7 @@ fn issues(view: &crate::ui::View, unsaved: RecordId) {
     wait_for(|| view.issues.count() == 2);
     assert_eq!(view.issues.widget.tooltip_text().unwrap(), "2 issues");
     view.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::editor();
     let issues = opened.issues();
     let [unsaved_file, unread] = &issues[..] else {
         panic!("two issues, not {issues:?}");
@@ -493,11 +521,12 @@ fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View
     assert_eq!(text(1, Column::Tag(Field::Title)), "");
     wait_for(|| view.issues.count() == 1);
     view.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::editor();
     let issues = opened.issues();
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0][0], "Skipped: Other.flac");
     assert_eq!(issues[0][2], "File name did not match pattern");
+    opened.right_click();
     opened.show.emit_clicked();
     wait_for(|| !opened.window.is_visible());
     canvas.with_grid(|grid| {

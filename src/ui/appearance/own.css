@@ -10,6 +10,7 @@ window, .background, dialog {
 }
 .app-icon { color: @icon_color; }
 .dim-label { color: @dim_fg_color; opacity: 1; }
+row:selected .dim-label { color: inherit; opacity: 0.85; }
 label.error { color: @error_color; }
 label > selection, text > selection { background: alpha(@accent_color, 0.35); color: inherit; }
 link, button.link { color: @link_color; }

@@ -167,7 +167,7 @@ impl<P: Presettable> Row<P> {
         let (Some(host), Some(parent)) = (self.host.upgrade(), self.window()) else {
             return;
         };
-        let (window, content) = dialog::titled(&parent, Some(Icon::Save), "Save preset", 380);
+        let (window, content) = dialog::titled(&parent, Icon::Save, "Save preset", 380);
         let name = gtk::Entry::builder()
             .placeholder_text("Enter a preset name")
             .activates_default(true)
@@ -243,7 +243,7 @@ impl<P: Presettable> Row<P> {
         let Some(name) = presets.own_name() else {
             return;
         };
-        let (window, content) = dialog::titled(&parent, Some(Icon::Delete), "Delete preset", 360);
+        let (window, content) = dialog::titled(&parent, Icon::Delete, "Delete preset", 360);
         content.append(
             &gtk::Label::builder()
                 .label(format!("Are you sure you want to delete “{name}”?"))

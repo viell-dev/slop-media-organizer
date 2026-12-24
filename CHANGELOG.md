@@ -46,6 +46,13 @@ uses [Semantic Versioning](https://semver.org/).
 - The files and the playlist start with fewer columns, in a new order that begins with the artist
   and the title. Columns are wider at first, except for durations, dates and the numbers of tracks
   and discs, which are as wide as their values need.
+- Dialogs have a large heading that stays in place, and always an × to close them.
+- The tag editor opens at 90% of the width and 80% of the height of the main window, and shows the
+  path of the file that the cursor is on. **Undo**, **Redo** and **More** are below the table at the
+  left, and **Cancel** and **Save** at the right. **More** takes the place of the **Edit** menu, and
+  what was in the **Columns** menu is in the context menu of the cells.
+- The issues of the library open in a window of that name, without an issue selected at first. Its
+  context menu has **Show in List**.
 - **Your column layouts start over.** The first start after the update shows the default columns
   and widths of each table. Arrange them again with **Manage Columns**.
 

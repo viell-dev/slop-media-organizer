@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-use gtk::{glib, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     folder::{self, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
@@ -30,7 +30,9 @@ use super::{
     column_settings::Table,
     custom_tags::CustomTags,
     dialog,
+    icons::Icon,
     issues::{self, ListButton},
+    library::printable,
     settings::Settings,
 };
 
@@ -63,6 +65,10 @@ impl From<PathBuf> for File {
 struct Editor {
     window: glib::WeakRef<gtk::Window>,
     canvas: Canvas,
+    /// The path of the file that the cursor is on.
+    path: gtk::Entry,
+    /// What cannot be used during a save.
+    parts: Vec<gtk::Widget>,
     status: gtk::Label,
     /// How many files a save changes.
     changes: gtk::Label,
@@ -70,6 +76,7 @@ struct Editor {
     issues: ListButton,
     /// Closes the window, or stops a save.
     cancel: gtk::Button,
+    save: gio::SimpleAction,
     custom_tags: Rc<CustomTags>,
     state: RefCell<State>,
 }
@@ -110,14 +117,14 @@ pub(super) fn open_dialog(
         1 => "Edit Tags of 1 File".to_owned(),
         count => format!("Edit Tags of {count} Files"),
     };
-    let window = dialog::modal(parent, title, 1100)
-        .default_height(640)
-        .child(&view.layout)
-        .build();
+    let (width, height) = size_over(parent);
+    let window = dialog::headed(parent, Icon::EditTags, &title, width);
+    window.set_default_height(height);
+    window.set_child(Some(&view.layout));
     // Application shortcuts such as Ctrl+S reach only windows the application knows.
     window.set_application(parent.application().as_ref());
     let editor = Editor::new(
-        window.upcast_ref(),
+        &window,
         &view,
         custom_tags,
         settings,
@@ -127,13 +134,18 @@ pub(super) fn open_dialog(
     // The settings name the custom tags' columns, which the grid has by now.
     view.canvas
         .configure_column_settings(Table::EditTags, paths.editor_columns.clone());
-    let header = gtk::HeaderBar::new();
-    editor.install_save_actions(window.upcast_ref(), &header);
-    window.set_titlebar(Some(&header));
+    view.path_row.set_visible(true);
+    editor.install_save_actions(&window, &view.footer);
     editor.state.borrow_mut().closed = Some(Box::new(closed));
     editor.open(files);
     window.present();
     window
+}
+
+/// The size to open at: most of the window that it is over.
+fn size_over(parent: &gtk::Window) -> (i32, i32) {
+    let part = |size: i32, tenths: i32, least| (size * tenths / 10).max(least);
+    (part(parent.width(), 9, 640), part(parent.height(), 8, 400))
 }
 
 impl Editor {
@@ -153,11 +165,14 @@ impl Editor {
         let editor = Rc::new(Self {
             window: window.downgrade(),
             canvas,
+            path: view.path.clone(),
+            parts: view.parts.clone(),
             status: view.status.clone(),
             changes: view.changes.clone(),
             info: view.info.clone(),
             issues: view.issues.clone(),
             cancel: gtk::Button::with_label("Cancel"),
+            save: gio::SimpleAction::new("save", None),
             custom_tags: Rc::clone(custom_tags),
             state: RefCell::default(),
         });
@@ -201,6 +216,7 @@ impl Editor {
                 )
             })
         });
+        self.show_path();
         self.issues.set_count(issues);
         self.info.set_files(files);
         let state = self.state.borrow();
@@ -213,6 +229,22 @@ impl Editor {
         };
         self.changes.set_visible(!changes.is_empty());
         self.changes.set_text(&changes);
+    }
+
+    /// Show the path of the file that the cursor is on.
+    fn show_path(&self) {
+        let path = self.canvas.read_grid(|grid| {
+            let path = grid
+                .source::<Records>()?
+                .path(grid.cell(grid.cursor()?).record);
+            Some(printable(&path.to_string_lossy()))
+        });
+        let path = path.unwrap_or_default();
+        if self.path.text() != path {
+            self.path.set_text(&path);
+            // The end, with the name of the file, is what tells one from another.
+            self.path.set_position(-1);
+        }
     }
 
     fn list_changes(&self, settings: PathBuf) {
@@ -249,7 +281,7 @@ impl Editor {
         });
         let total = issues.len();
         let canvas = self.canvas.downgrade();
-        issues::open(&window, issues, total, move |files| {
+        issues::open(&window, issues::TITLE, issues, total, move |files| {
             if let Some(canvas) = canvas.upgrade() {
                 select_files(&canvas, &files);
             }

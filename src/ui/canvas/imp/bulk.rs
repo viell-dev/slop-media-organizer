@@ -2,11 +2,11 @@ use gtk::{gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Grid, LetterCase};
 
 use super::{Canvas, column_menu::COLUMN_MENU, from_name};
-use crate::ui::{dialog, editor::count};
+use crate::ui::{dialog, editor::count, icons::Icon};
 
-/// A command in a toolbar menu, installed on the canvas as the action `grid.<name>`.
+/// A command of a button or a menu, installed on the canvas as the action `grid.<name>`.
 pub(in crate::ui) struct MenuCommand {
-    label: &'static str,
+    pub(in crate::ui) label: &'static str,
     pub(in crate::ui) name: &'static str,
     /// Key bindings in GTK accelerator syntax. The key of the cell button is not one of them, as
     /// `Canvas::handle_grid_key` finds out which command it stands for.
@@ -42,46 +42,39 @@ pub(super) const fn command(
     }
 }
 
-/// The toolbar menus with their labels.
-pub(in crate::ui) static MENUS: [(&str, &[&[MenuCommand]]); 2] =
-    [("Edit", &EDIT_MENU), ("Columns", &COLUMN_MENU)];
+/// The commands with buttons of their own below the grid.
+pub(in crate::ui) static BUTTONS: [MenuCommand; 2] = [
+    command("Undo", "undo", &["<Control>z"], Canvas::undo),
+    command(
+        "Redo",
+        "redo",
+        &["<Control><Shift>z", "<Control>y"],
+        |imp| {
+            imp.run_bulk(Grid::redo);
+        },
+    ),
+];
 
-pub(super) const CUT: MenuCommand = command("Cut", "cut", &["<Control>x"], Canvas::cut);
+/// What the context menu of a cell starts with.
+pub(super) static CELL_MENU: [&[MenuCommand]; 1] = [&[
+    command("Cut", "cut", &["<Control>x"], Canvas::cut),
+    command("Copy", "copy", &["<Control>c"], Canvas::copy),
+    command("Paste", "paste", &["<Control>v"], Canvas::paste),
+    command("Select All", "select-all", &["<Control>a"], |imp| {
+        imp.grid_mut().select_all();
+    }),
+]];
 
-pub(super) const COPY: MenuCommand = command("Copy", "copy", &["<Control>c"], Canvas::copy);
+/// What only the cells themselves offer.
+static IN_CELL: [MenuCommand; 1] = [command(
+    "Choose Value…",
+    "choose",
+    &[],
+    Canvas::choose_value,
+)];
 
-pub(super) const PASTE: MenuCommand = command("Paste", "paste", &["<Control>v"], Canvas::paste);
-
-/// The **Edit** menu, with a separator between the groups.
-static EDIT_MENU: [&[MenuCommand]; 6] = [
-    &[
-        command("Undo", "undo", &["<Control>z"], Canvas::undo),
-        command(
-            "Redo",
-            "redo",
-            &["<Control><Shift>z", "<Control>y"],
-            |imp| {
-                imp.run_bulk(Grid::redo);
-            },
-        ),
-    ],
-    &[
-        CUT,
-        COPY,
-        PASTE,
-        command("Select All", "select-all", &["<Control>a"], |imp| {
-            imp.grid_mut().select_all();
-        }),
-        command("Clear Cells", "clear", &["Delete", "KP_Delete"], |imp| {
-            imp.run_bulk(Grid::clear_selected);
-        }),
-        command(
-            "Clear Visible Tags of Selected Files",
-            "clear-visible-tags",
-            &[],
-            |imp| imp.run_bulk(Grid::clear_visible_tags),
-        ),
-    ],
+/// The menu **More** below the grid, with a separator between the groups.
+pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 5] = [
     &[
         command("Fill Down", "fill-down", &["<Control>d"], |imp| {
             imp.run_bulk(Grid::fill_down);
@@ -114,7 +107,6 @@ static EDIT_MENU: [&[MenuCommand]; 6] = [
         }),
     ],
     &[
-        command("Choose Value…", "choose", &[], Canvas::choose_value),
         command("Split Cell…", "split", &[], Canvas::split_cell),
         command(
             "Split Multiple Artists",
@@ -137,15 +129,25 @@ static EDIT_MENU: [&[MenuCommand]; 6] = [
             imp.run_bulk(|grid| grid.convert_case(LetterCase::Sentence));
         }),
     ],
+    &[
+        command("Clear Cells", "clear", &["Delete", "KP_Delete"], |imp| {
+            imp.run_bulk(Grid::clear_selected);
+        }),
+        command(
+            "Clear Visible Tags of Selected Files",
+            "clear-visible-tags",
+            &[],
+            |imp| imp.run_bulk(Grid::clear_visible_tags),
+        ),
+    ],
 ];
 
 pub(super) fn commands() -> impl Iterator<Item = &'static MenuCommand> {
-    MENUS
-        .into_iter()
-        .flat_map(|(_, groups)| groups.iter().copied().flatten())
+    let groups = CELL_MENU.into_iter().chain(MORE_MENU).chain(COLUMN_MENU);
+    BUTTONS.iter().chain(&IN_CELL).chain(groups.flatten())
 }
 
-/// Row grids offer all column commands and only Select All from the Edit menu.
+/// Row grids offer all column commands, and of the others only Select All.
 pub(super) fn available(name: &str, rows: bool) -> bool {
     !rows
         || name == "select-all"
@@ -238,8 +240,8 @@ impl Canvas {
     ) -> Option<(gtk::Window, gtk::Button)> {
         let canvas = self.obj();
         let window = canvas.root().and_downcast::<gtk::Window>()?;
-        let content = dialog::content(6);
-        let dialog = dialog::modal(&window, title, 420).child(&content).build();
+        let (dialog, content) = dialog::titled(&window, Icon::EditTags, title, 420);
+        content.set_spacing(6);
         let apply = fields(&content);
         let error = gtk::Label::builder()
             .wrap(true)
@@ -272,7 +274,6 @@ impl Canvas {
                 dialog.close();
             }
         ));
-        crate::ui::close_on_escape(&dialog);
         Some((dialog, commit))
     }
 }
