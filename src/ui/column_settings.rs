@@ -115,9 +115,11 @@ fn fields(grid: &Grid) -> HashMap<String, FieldId> {
         .collect()
 }
 
-/// The group of the user's own preset with this number, from one.
+/// What the groups of the user's own presets start with, before a number.
+const PRESET: &str = "Preset ";
+
 fn group(number: usize) -> String {
-    format!("Preset {number}")
+    format!("{PRESET}{number}")
 }
 
 /// What the file of a table has.
@@ -146,12 +148,16 @@ impl Layout {
         file.load_from_file(path, glib::KeyFileFlags::NONE)
             .map_err(|error| error.to_string())?;
         let mut presets = table.presets();
-        for number in 1.. {
-            let group = group(number);
-            let Some(arrangement) = Arrangement::load(&file, &group) else {
-                break;
-            };
-            if let Ok(name) = file.string(&group, "name") {
+        let mut numbers: Vec<usize> = file
+            .groups()
+            .iter()
+            .filter_map(|group| group.strip_prefix(PRESET)?.parse().ok())
+            .collect();
+        numbers.sort_unstable();
+        for group in numbers.into_iter().map(group) {
+            if let Some(arrangement) = Arrangement::load(&file, &group)
+                && let Ok(name) = file.string(&group, "name")
+            {
                 presets.save(&name, arrangement);
             }
         }

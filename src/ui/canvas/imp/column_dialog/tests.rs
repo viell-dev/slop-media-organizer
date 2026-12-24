@@ -70,6 +70,8 @@ fn choose(dialog: &gtk::Window, name: &str) {
 }
 
 /// Press the pointer on a row and move it by `distance` before `check` and the release.
+///
+/// The pointer moves a bit further after `check`.
 fn drag(list: &gtk::ListBox, title: &str, distance: f64, check: impl Fn()) {
     let row = row(list, title);
     let bounds = || row.compute_bounds(list).unwrap();
@@ -85,6 +87,7 @@ fn drag(list: &gtk::ListBox, title: &str, distance: f64, check: impl Fn()) {
     drag.emit_by_name::<()>("drag-begin", &[&20.0f64, &start]);
     drag.emit_by_name::<()>("drag-update", &[&0.0f64, &distance]);
     check();
+    drag.emit_by_name::<()>("drag-update", &[&1.0f64, &distance]);
     drag.emit_by_name::<()>("drag-end", &[&0.0f64, &distance]);
 }
 

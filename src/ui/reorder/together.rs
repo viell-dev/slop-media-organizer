@@ -28,8 +28,8 @@ struct Drag {
 /// Moves the selected rows of a list.
 pub(in crate::ui) struct Together {
     list: gtk::ListBox,
-    /// Where the button was pressed.
-    pressed: Cell<f64>,
+    /// Where the button was pressed, for as long as it can drag.
+    pressed: Cell<Option<f64>>,
     drag: Cell<Option<Drag>>,
     moved: RefCell<Option<Box<dyn Fn()>>>,
     /// The buttons, and whether each moves rows up.
@@ -97,7 +97,11 @@ impl Together {
             move |_, key, _, modifiers| {
                 let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
                 match key {
-                    gdk::Key::Escape if this.drag.get().is_some() => this.stop_drag(),
+                    gdk::Key::Escape if this.drag.get().is_some() => {
+                        this.stop_drag();
+                        // The button is still held.
+                        this.pressed.set(None);
+                    }
                     gdk::Key::Up | gdk::Key::KP_Up if alt => this.step(true),
                     gdk::Key::Down | gdk::Key::KP_Down if alt => this.step(false),
                     _ => return glib::Propagation::Proceed,
@@ -156,13 +160,15 @@ impl Together {
         drag.connect_drag_begin(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_, _, y| this.pressed.set(y)
+            move |_, _, y| this.pressed.set(Some(y))
         ));
         drag.connect_drag_update(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |gesture, dx, dy| {
-                let y = this.pressed.get();
+                let Some(y) = this.pressed.get() else {
+                    return;
+                };
                 if this.drag.get().is_none() {
                     let (dx, dy) = (pixel(dx), pixel(dy));
                     if !this.list.drag_check_threshold(0, 0, dx, dy) || !this.start_drag(y) {

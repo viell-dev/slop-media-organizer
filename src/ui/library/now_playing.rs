@@ -51,20 +51,22 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
     let indexed = entry.is_indexed();
     let named = |label, by, field| Detail {
         label,
-        by: (indexed && !custom.hidden(field)).then_some(by),
-        values: entry
-            .names(field, custom)
-            .into_iter()
-            .map(Cow::into_owned)
-            .collect(),
+        by: indexed.then_some(by),
+        values: if custom.hidden(field) {
+            Vec::new()
+        } else {
+            let names = entry.names(field, custom).into_iter();
+            names.map(Cow::into_owned).collect()
+        },
     };
     let plain = |label, value: Option<String>| Detail {
         label,
         by: None,
         values: value.into_iter().collect(),
     };
-    let year = entry
-        .year(Field::ReleaseDate, custom)
+    let year = Some(Field::ReleaseDate)
+        .filter(|&field| !custom.hidden(field))
+        .and_then(|field| entry.year(field, custom))
         .map(|year| year.to_string());
     // The first one is the main one, such as Album. The others say more about it.
     let mut release_type = named("Release Type", Browse::ReleaseType, Field::ReleaseType);
@@ -183,7 +185,11 @@ impl NowPlaying {
                 self.details.append(&self.column(&column));
             }
         }
-        let words = entry.values(Field::Lyrics, custom).join("\n\n");
+        let words = if custom.hidden(Field::Lyrics) {
+            String::new()
+        } else {
+            entry.values(Field::Lyrics, custom).join("\n\n")
+        };
         // GTK takes a text up to the first NUL.
         let words = words.replace('\0', "\n");
         self.lyrics.set_visible(!words.trim().is_empty());

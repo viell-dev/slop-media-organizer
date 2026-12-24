@@ -12,8 +12,8 @@ use slop_media_organizer::{
 use crate::ui::testing::widgets;
 
 use super::{
-    Library, activate, build, enabled, input, paths, playlist::command, refresh, row, selected,
-    settings::Dialog, wait_for,
+    Files, Library, activate, build, enabled, input, paths, playlist::command, refresh, row,
+    selected, settings::Dialog, wait_for,
 };
 
 /// Play files with the pointer and the keyboard, pause and repeat them, follow an edit of the
@@ -267,6 +267,7 @@ fn now_playing(library: &Library) {
         let label = links.find(|label| label.text() == value).unwrap();
         label.emit_by_name::<bool>("activate-link", &[&"navigation:"]);
     };
+    hidden_tags(library);
     library.search.set_text("nothing has this");
     for value in ["Björk", "Long", "Homogenic", "1997", "Electronic", "Album"] {
         link(value);
@@ -278,6 +279,26 @@ fn now_playing(library: &Library) {
     assert!(!clock.uses_markup(), "a length leads nowhere");
     library.navigation.choose_below(&["My Library", "Music"]);
     wait_for(|| library.summary.text() == "Music · 1 of 2 files selected");
+}
+
+/// Tags that are hidden everywhere are hidden here too.
+fn hidden_tags(library: &Library) {
+    let panel = &library.player.now_playing;
+    let song = library.canvas.read_grid(|grid| {
+        let files = grid.source::<Files>().unwrap();
+        files.song(grid.cursor_record().unwrap())
+    });
+    let shown = library.custom_tags.current();
+    let mut custom = shown.clone();
+    for field in [Field::Genre, Field::ReleaseDate, Field::Lyrics] {
+        custom.set_hidden(field, true);
+    }
+    panel.show(&song, &custom, 60);
+    let fields = panel.fields().into_iter().map(|(label, _)| label);
+    let left = ["Artist", "Title", "Album", "Duration", "Release Type"];
+    assert_eq!(fields.collect::<Vec<_>>(), left);
+    assert_eq!(panel.lyrics(), None);
+    panel.show(&song, &shown, 60);
 }
 
 /// A block of a FLAC file with a front cover of this size.

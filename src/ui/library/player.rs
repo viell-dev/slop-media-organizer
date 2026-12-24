@@ -786,6 +786,9 @@ impl PlayerBar {
         let custom = self.playlist.custom();
         let entry = &played.song.entry;
         let text = |field| {
+            if custom.hidden(field) {
+                return String::new();
+            }
             let text = entry.values(field, &custom).join(SEPARATOR);
             printable_string(&text)
         };
@@ -800,7 +803,9 @@ impl PlayerBar {
         let album = text(TagField::Album);
         if !album.is_empty() {
             line.push(Field::new(3, album));
-            let year = entry.year(TagField::ReleaseDate, &custom);
+            let year = Some(TagField::ReleaseDate)
+                .filter(|&field| !custom.hidden(field))
+                .and_then(|field| entry.year(field, &custom));
             line.extend(year.map(|year| Field::attached(4, format!("({year})"))));
         }
         line.retain(|field| !field.is_empty());

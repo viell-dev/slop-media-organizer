@@ -85,6 +85,7 @@ fn add_and_play(library: &Library) {
     }
     let panel = &library.player.playlist;
     // Adding a song opens it.
+    menu_without_songs(&panel.canvas);
     panel.widget.set_visible(false);
     assert_eq!(available(library), [false; 4]);
     add(library, &["long1.flac", "short1.mp3", "long2.flac"]);
@@ -116,6 +117,22 @@ fn add_and_play(library: &Library) {
     input::click_row(&panel.canvas, 0);
     input::enter(&panel.canvas);
     assert!(shows(library, "Björk · long1 · Homogenic"));
+}
+
+/// The keyboard reaches the commands for the columns also without a row.
+fn menu_without_songs(canvas: &Canvas) {
+    let none = gtk::gdk::ModifierType::empty();
+    assert!(crate::ui::press_key(canvas, gtk::gdk::Key::Menu, none));
+    let menus = crate::ui::widgets::<gtk::PopoverMenu>(canvas).into_iter();
+    let menu = menus.into_iter().find(WidgetExt::is_visible).unwrap();
+    let labels: Vec<_> = crate::ui::widgets::<gtk::Label>(&menu)
+        .iter()
+        .map(gtk::Label::text)
+        .collect();
+    for command in ["Manage Columns…", "Sort by Current Column", "Reset Columns"] {
+        assert!(labels.iter().any(|label| label == command), "{labels:?}");
+    }
+    menu.popdown();
 }
 
 /// A song stays in the playlist and goes on playing when its file moves to another folder.
@@ -621,6 +638,7 @@ fn start_again_shuffled(app: &gtk::Application, paths: &Paths) {
     };
     let before = order(&library);
     assert_eq!((before.0.len(), before.1.played), (4, 2));
+    library.player.playlist.widget.set_visible(false);
     window.close();
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, paths, None);
@@ -628,6 +646,7 @@ fn start_again_shuffled(app: &gtk::Application, paths: &Paths) {
     wait_for(|| library.player.shuffle.is_active());
     assert!(library.player.repeat.is_active());
     assert_eq!(order(&library), before);
+    assert!(!library.player.playlist.widget.is_visible());
     window.close();
 }
 

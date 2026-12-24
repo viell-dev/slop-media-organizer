@@ -444,7 +444,6 @@ impl Library {
             );
             menu.append(Some(&format!("Play {files} Next")), Some("win.play-next"));
             menu.append(Some("Select All"), Some("grid.select-all"));
-            menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
             menu.upcast()
         });
         let weak = self.this.clone();

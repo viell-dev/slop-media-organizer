@@ -65,14 +65,6 @@ pub(super) static CELL_MENU: [&[MenuCommand]; 1] = [&[
     }),
 ]];
 
-/// What only the cells themselves offer.
-static IN_CELL: [MenuCommand; 1] = [command(
-    "Choose Value…",
-    "choose",
-    &[],
-    Canvas::choose_value,
-)];
-
 /// The menu **More** below the grid, with a separator between the groups.
 pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 5] = [
     &[
@@ -144,7 +136,7 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 5] = [
 
 pub(super) fn commands() -> impl Iterator<Item = &'static MenuCommand> {
     let groups = CELL_MENU.into_iter().chain(MORE_MENU).chain(COLUMN_MENU);
-    BUTTONS.iter().chain(&IN_CELL).chain(groups.flatten())
+    BUTTONS.iter().chain(groups.flatten())
 }
 
 /// Row grids offer all column commands, and of the others only Select All.

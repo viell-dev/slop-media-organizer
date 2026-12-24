@@ -260,7 +260,8 @@ editor. [Columns and presets](#columns-and-presets) describes how to choose whic
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
-**Add _n_ Files to Playlist**, **Play _n_ Files Next** and **Select All**.
+**Add _n_ Files to Playlist**, **Play _n_ Files Next**, **Select All** and the commands for
+[columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. No library command clears
 tags, deletes, moves or renames files. The editor reads the files again and has its own
 column layout. Close it to return to the library with the same selection. The library
@@ -516,9 +517,9 @@ of ID3v2 tags, and whether a save removes all fields that no tag has.
 or a double-click on a tag opens [**Edit Tag…**](#where-files-store-a-tag). You can also add
 and remove [custom tags](#more-tags-and-custom-tags).
 
-- **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags** and
-  **Tags from File Name**. Click the box to change it. A dash means some tags in the group
-  are hidden. The group's box changes all the tags that can be shown. Space hides all the
+- **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags**, **Tags from
+  File Name**, the player and **Now Playing**. The player still names the song. Click the box to
+  change it. A dash means some tags in the group are hidden. The group's box changes all the tags that can be shown. Space hides all the
   selected tags, or shows them if they are all hidden.
 - **What a save does** says **Read and write** if any field can be written or updated.
   Otherwise it shows the choice the fields share, **Mixed** if they differ, or **No
@@ -695,7 +696,8 @@ them like any other text. What changes a split cell:
 ### Columns and presets
 
 The files, the playlist and the tag editor each have their own columns, which the app remembers.
-Right-click a heading for **Manage Columns…** and **Reset Columns**. The title of either window
+Right-click a heading for **Manage Columns…** and **Reset Columns**, which are in the context menu of
+the rows as well. The title of either window
 names the table that it changes.
 
 **Manage Columns** lists the columns in order, from left to right. Changes apply at once, and
