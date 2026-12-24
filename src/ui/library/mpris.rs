@@ -324,7 +324,7 @@ fn property(player: &PlayerBar, name: &str) -> glib::Variant {
                 .map_or_default(|played| metadata(played, &custom))
                 .to_variant()
         }
-        "Volume" => (player.volume.value() / FULL).to_variant(),
+        "Volume" => (player.heard() / FULL).to_variant(),
         "Position" => microseconds(current.map_or(0, |played| played.position)).to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0.to_variant(),
         "CanGoNext" => next.to_variant(),

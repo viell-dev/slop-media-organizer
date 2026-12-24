@@ -64,6 +64,28 @@ fn add_pictures(path: &Path, at: Location) -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn the_front_cover_comes_before_other_pictures() -> Result<()> {
+    let (_dir, path) = fixture("mp3")?;
+    assert_eq!(tags::picture(&path)?, None);
+    let pictures = [
+        (PictureType::CoverBack, b"\xff\xd8\xffback".to_vec()),
+        (PictureType::CoverFront, b"\xff\xd8\xfffront".to_vec()),
+    ];
+    for count in 1..=2 {
+        let mut tag = Id3v2Tag::new();
+        for (kind, data) in &pictures[..count] {
+            let picture = Picture::unchecked(data.clone())
+                .pic_type(*kind)
+                .mime_type(MimeType::Jpeg);
+            tag.insert_picture(picture.build());
+        }
+        tag.save_to_path(&path, WriteOptions::new())?;
+        assert_eq!(tags::picture(&path)?, Some(pictures[count - 1].1.clone()));
+    }
+    Ok(())
+}
+
 /// The definitions with a custom tag that has one key, and the rules that `configure` sets.
 fn with_key(key: NativeKey, configure: impl FnOnce(&mut Rules)) -> Custom {
     let mut tag = CustomTag::named(CustomId(1), "Cover");
@@ -120,6 +142,8 @@ fn pictures_have_a_type_format_and_size() -> Result<()> {
                 .all(|item| item.ends_with("image/jpeg, 4 bytes")),
             "{pictures:?}"
         );
+        // The order in the file does not matter where the kinds of the pictures are known.
+        assert_eq!(tags::picture(&path)?.unwrap().len(), 4, "{ext}");
         if at != Location::Mp4 {
             assert!(pictures[0].contains("Front"));
             assert!(pictures[1].contains("Back"));

@@ -94,6 +94,29 @@ fn a_file_is_paused_continued_and_replaced() {
 }
 
 #[test]
+fn a_file_goes_on_from_another_place() {
+    let (player, events) = player();
+    let number = player.play(fixture("../playback/silence.flac"));
+    let next = player.set_next(number, Some(fixture("tone.flac")));
+    wait(&events, number, |event| *event == Event::Position(1));
+    player.seek(number, 40);
+    wait(&events, number, |event| *event == Event::Sought);
+    wait(&events, number, |event| *event == Event::Position(41));
+    player.pause(true);
+    player.seek(number, 10);
+    wait(&events, number, |event| *event == Event::Sought);
+    // The first one can still be the place itself.
+    player.pause(false);
+    wait(&events, number, |event| *event == Event::Position(11));
+    // What follows still does, and a late wish for the file before it changes nothing.
+    player.seek(number, 59);
+    wait(&events, number, |event| *event == Event::Sought);
+    while wait_for_number(&events, next) != Event::Follows {}
+    player.seek(number, 0);
+    while wait_for_number(&events, next) != Event::Ended {}
+}
+
+#[test]
 fn a_stopped_file_is_not_heard_of_again() {
     let (player, events) = player();
     let number = player.play(fixture("../playback/silence.flac"));

@@ -5,23 +5,33 @@
 //! unless the file repeats. The player learns early what comes next, so that it can go on without
 //! a gap.
 
+mod controls;
+mod fields;
+mod flexible;
+
 use std::{
     cell::{Cell, OnceCell, RefCell},
+    ops::Deref,
     path::{Path, PathBuf},
     rc::Rc,
 };
 
 use futures_channel::mpsc;
-use gtk::{accessible::Property, glib, pango, prelude::*};
+use gtk::{accessible::Property, glib, prelude::*};
 use slop_media_organizer::{
-    folder::clock,
+    folder::{clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playlist, Song},
     player::{Event, Output, Player, ReplayGain},
+    tags::{Field as TagField, Format, SEPARATOR},
 };
+
+use controls::Controls;
+use fields::Field;
 
 use super::{
     super::{custom_tags::CustomTags, icons::Icon, key_file},
+    artwork::Artwork,
     playlist::PlaylistPanel,
 };
 
@@ -66,19 +76,15 @@ impl Repeat {
 }
 
 pub(super) struct PlayerBar {
-    pub(super) widget: gtk::Box,
+    pub(super) controls: Controls,
+    pub(super) artwork: Rc<Artwork>,
     pub(super) playlist: Rc<PlaylistPanel>,
-    /// Play and pause.
-    pub(super) button: gtk::Button,
-    pub(super) shuffle: gtk::ToggleButton,
-    pub(super) repeat: gtk::ToggleButton,
-    /// What is played, or why it cannot be.
-    pub(super) text: gtk::Label,
-    pub(super) time: gtk::Label,
-    pub(super) volume: gtk::Scale,
-    /// The volume in percent.
-    pub(super) level: gtk::Label,
-    icon: gtk::Image,
+    /// Whether nothing is heard, whatever the volume is.
+    muted: Cell<bool>,
+    /// The second that the pointer or a key has moved the seek track to, until the player is there.
+    sought: Cell<Option<u64>>,
+    /// Whether a pointer button is down on the seek track, which goes there when it is let go.
+    held: Cell<bool>,
     /// The file that keeps the volume and what is repeated.
     settings: PathBuf,
     /// Plays the files until the window closes.
@@ -138,72 +144,23 @@ impl PlayerBar {
         custom_tags: &CustomTags,
         playlist: Rc<PlaylistPanel>,
     ) -> Rc<Self> {
-        let play = control::<gtk::Button>("win.play-pause", "Play", Icon::Play);
-        let shuffle =
-            control::<gtk::ToggleButton>("win.shuffle", "Shuffle (Ctrl+U)", Icon::Shuffle);
-        let repeat = control::<gtk::ToggleButton>("win.repeat", "Repeat", Icon::Repeat);
-        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        for button in [
-            &control("win.previous", "Previous (Ctrl+B)", Icon::Previous),
-            &play,
-            &control("win.stop", "Stop (Ctrl+Shift+P)", Icon::Stop),
-            &control("win.next", "Next (Ctrl+N)", Icon::Next),
-            shuffle.upcast_ref(),
-            repeat.upcast_ref(),
-        ] {
-            buttons.append(button);
-        }
-        let text = gtk::Label::builder()
-            .hexpand(true)
-            .xalign(0.0)
-            .ellipsize(pango::EllipsizeMode::End)
-            .label("Double-click a file to play it")
-            .build();
-        let digits = pango::AttrList::new();
-        // Keeps them from moving as they change.
-        digits.insert(pango::AttrFontFeatures::new("tnum=1"));
-        let time = gtk::Label::builder().attributes(&digits).build();
-        let level = gtk::Label::builder()
-            .attributes(&digits)
-            .width_chars(4)
-            .xalign(1.0)
-            .build();
-        let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, FULL, 5.0);
-        volume.set_width_request(120);
-        volume.set_round_digits(0);
-        volume.set_value(stored_volume(&settings));
-        volume.update_property(&[Property::Label("Volume")]);
-        let icon = Icon::Muted.image();
-        let widget = gtk::Box::builder()
-            .spacing(8)
-            .margin_start(8)
-            .margin_end(8)
-            .margin_top(4)
-            .margin_bottom(4)
-            .build();
-        widget.append(&buttons);
-        widget.append(&text);
-        widget.append(&time);
-        widget.append(&icon);
-        widget.append(&volume);
-        widget.append(&level);
-
+        let controls = Controls::new();
+        controls.volume.set_value(stored_volume(&settings));
+        controls.text.say("Double-click a file to play it");
+        let artwork = Rc::new(Artwork::default());
+        artwork.show_in(&controls.cover);
         let (news, mut received) = mpsc::unbounded();
         let player = Player::new(output, move |number, event| {
             // Nothing listens any more once the window has closed.
             let _ = news.unbounded_send((number, event));
         });
         let bar = Rc::new(Self {
-            widget,
+            controls,
+            artwork,
             playlist,
-            button: play,
-            shuffle,
-            repeat,
-            text,
-            time,
-            volume,
-            level,
-            icon,
+            muted: Cell::default(),
+            sought: Cell::default(),
+            held: Cell::default(),
             repeats: Cell::new(stored_repeat(&settings)),
             settings,
             player: RefCell::new(Some(player)),
@@ -244,14 +201,91 @@ impl PlayerBar {
         self.playlist.canvas.connect_grid_changed(move || {
             if let Some(bar) = weak.upgrade() {
                 bar.prepare_next();
+                bar.show_place();
             }
         });
         let weak = Rc::downgrade(self);
         self.volume.connect_value_changed(move |_| {
             if let Some(bar) = weak.upgrade() {
+                bar.muted.set(false);
                 bar.volume_changed();
             }
         });
+        let weak = Rc::downgrade(self);
+        self.seek.connect_change_value(move |seek, _, to| {
+            if let Some(bar) = weak.upgrade() {
+                let to = to.clamp(0.0, seek.adjustment().upper());
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "it is a number of seconds"
+                )]
+                bar.seek_to(to.round() as u64);
+            }
+            glib::Propagation::Proceed
+        });
+        // The track itself takes the clicks, and does not say when one is over.
+        let pointer = gtk::EventControllerLegacy::new();
+        pointer.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        pointer.connect_event(move |_, event| {
+            use gtk::gdk::EventType::{
+                ButtonPress, ButtonRelease, TouchBegin, TouchCancel, TouchEnd,
+            };
+            if let Some(bar) = weak.upgrade() {
+                match event.event_type() {
+                    ButtonPress | TouchBegin => bar.held.set(true),
+                    ButtonRelease | TouchEnd | TouchCancel => bar.let_go(),
+                    _ => {}
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        self.seek.add_controller(pointer);
+    }
+
+    /// Go to this second of the file that plays, once the pointer lets go of the track.
+    fn seek_to(&self, second: u64) {
+        if self.is(&State::Playing) || self.is(&State::Paused) {
+            self.sought.set(Some(second));
+            if !self.held.get() {
+                self.go_to_sought();
+            }
+            if let Some(played) = &*self.played.borrow() {
+                self.show_time(played);
+            }
+        }
+    }
+
+    fn let_go(&self) {
+        if self.held.replace(false) {
+            self.go_to_sought();
+        }
+    }
+
+    fn go_to_sought(&self) {
+        let mut played = self.played.borrow_mut();
+        if let (Some(second), Some(played)) = (self.sought.get(), played.as_mut()) {
+            played.position = second;
+            if let Some(player) = &*self.player.borrow() {
+                player.seek(played.number, second);
+            }
+        }
+    }
+
+    /// Have nothing heard, or the volume that is set.
+    pub(super) fn change_mute(&self) {
+        self.muted.set(!self.muted.get());
+        self.volume_changed();
+    }
+
+    /// What is heard of the files' own level, in percent.
+    pub(super) fn heard(&self) -> f64 {
+        if self.muted.get() {
+            0.0
+        } else {
+            self.volume.value()
+        }
     }
 
     /// Have `changed` run after each change of what is played and how. It may still be going on.
@@ -568,6 +602,7 @@ impl PlayerBar {
             let path = played.song.path();
             let next = self.next.take();
             let next = next.filter(|next| next.playing && next.path.as_ref() == Some(&path));
+            self.sought.set(None);
             self.played.replace(Some(Played {
                 number: next.map_or_else(|| player.play(path), |next| next.number),
                 state: State::Playing,
@@ -601,8 +636,18 @@ impl PlayerBar {
                 return self.show_time(played);
             }
             Event::Position(position) => {
-                played.position = position;
-                return self.show_time(played);
+                if self.sought.get().is_none() {
+                    played.position = position;
+                    self.show_time(played);
+                }
+                return;
+            }
+            Event::Sought => {
+                // The pointer may have moved on.
+                if self.sought.get() == Some(played.position) && !self.held.get() {
+                    self.sought.set(None);
+                }
+                return;
             }
             Event::Ended if paused => {
                 // It was still heard while the sound faded out.
@@ -637,15 +682,17 @@ impl PlayerBar {
     fn volume_changed(&self) {
         let volume = self.volume.value();
         if let Some(player) = &*self.player.borrow() {
-            player.set_volume(volume);
+            player.set_volume(self.heard());
         }
         let icon = match volume {
-            ..1.0 => Icon::Muted,
+            _ if self.muted.get() => Icon::Muted,
+            ..1.0 => Icon::Speaker(0),
             ..34.0 => Icon::Speaker(1),
             ..67.0 => Icon::Speaker(2),
             _ => Icon::Speaker(3),
         };
-        icon.show(&self.icon);
+        icon.show_in(&self.mute);
+        self.mute.set_active(self.muted.get());
         self.level.set_text(&format!("{volume:.0}%"));
         self.changed();
     }
@@ -694,42 +741,93 @@ impl PlayerBar {
         let Some(played) = &*played else {
             return;
         };
+        self.artwork.show(&played.song);
         if let State::Failed(reason) = &played.state {
             let path = played.song.path();
             let name = path.file_name().unwrap_or_default().display();
-            let text = format!("Could not play {name}: {reason}");
-            self.text.set_text(&text);
-            // The reason is at the end.
-            self.text.set_ellipsize(pango::EllipsizeMode::Middle);
+            self.text.say(&format!("Could not play {name}: {reason}"));
+            self.about.set(Vec::new());
         } else {
-            self.text
-                .set_text(&played.song.entry.summary(&self.playlist.custom()));
-            self.text.set_ellipsize(pango::EllipsizeMode::End);
+            self.show_song(played);
         }
         self.show_time(played);
     }
 
+    /// Show the place of the song in the playlist after a change of that.
+    fn show_place(&self) {
+        if let Some(played) = &*self.played.borrow()
+            && !matches!(played.state, State::Failed(_))
+        {
+            self.show_song(played);
+        }
+    }
+
+    /// Show what the tags of the file say, and where it is in the playlist if it is played from
+    /// there.
+    fn show_song(&self, played: &Played) {
+        let custom = self.playlist.custom();
+        let entry = &played.song.entry;
+        let text = |field| {
+            let text = entry.values(field, &custom).join(SEPARATOR);
+            printable_string(&text)
+        };
+        let mut line = Vec::new();
+        let place = self.playlist.read(|playlist| {
+            let current = playlist.current().filter(|_| played.listed)?;
+            Some(format!("{}/{}", current.0 + 1, playlist.records()))
+        });
+        line.extend(place.map(|place| Field::new(2, place)));
+        line.push(Field::new(1, text(TagField::Artist)));
+        line.push(Field::new(0, printable_string(&entry.title(&custom))));
+        let album = text(TagField::Album);
+        if !album.is_empty() {
+            line.push(Field::new(3, album));
+            let year = entry.year(TagField::ReleaseDate, &custom);
+            line.extend(year.map(|year| Field::attached(4, format!("({year})"))));
+        }
+        line.retain(|field| !field.is_empty());
+        self.text.set(line);
+
+        let mut about = vec![Field::new(0, text(TagField::Genre))];
+        if let Some(info) = entry.content.info() {
+            let bitrate = info.bitrate_kbps;
+            about.extend(bitrate.map(|rate| Field::new(1, format!("{rate} kbps"))));
+            about.push(Field::new(2, short(info.format)));
+        }
+        about.retain(|field| !field.is_empty());
+        self.about.set(about);
+    }
+
     fn show_time(&self, played: &Played) {
-        let mut time = clock(played.position);
+        let position = self.sought.get().unwrap_or(played.position);
+        let mut time = clock(position);
         if played.length > 0 {
             time = format!("{time} / {}", clock(played.length));
         }
         self.time.set_text(&time);
+        let active = matches!(played.state, State::Playing | State::Paused);
+        self.seek.set_sensitive(active && played.length > 0);
+        #[expect(clippy::cast_precision_loss, reason = "files are not that long")]
+        let [length, position] = [played.length.max(1), position].map(|seconds| seconds as f64);
+        self.seek.set_range(0.0, length);
+        self.seek.set_value(position);
     }
 }
 
-/// A button of the player for an action of the window.
-fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: Icon) -> B {
-    let control = B::default();
-    let button: &gtk::Button = control.upcast_ref();
-    button.set_action_name(Some(action));
-    button.set_child(Some(&icon.image()));
-    button.set_tooltip_text(Some(label));
-    // Clicking it keeps keyboard focus in the list.
-    button.set_focus_on_click(false);
-    button.set_has_frame(false);
-    button.update_property(&[Property::Label(label)]);
-    control
+impl Deref for PlayerBar {
+    type Target = Controls;
+
+    fn deref(&self) -> &Controls {
+        &self.controls
+    }
+}
+
+/// What people call files of a format.
+const fn short(format: Format) -> &'static str {
+    match format {
+        Format::Mp3 => "MP3",
+        format => format.title(),
+    }
 }
 
 /// The length of a file in seconds, from its last read.

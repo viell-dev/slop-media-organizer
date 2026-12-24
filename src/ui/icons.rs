@@ -67,6 +67,10 @@ pub(super) enum Icon {
     /// The panels at the left, the bottom and the right of the window.
     LeftPanel,
     BottomPanel,
+    Equalizer,
+    Visualizer,
+    Favorite,
+    Star,
 }
 
 /// The cone of the loudspeakers. It stays in place as the waves change.
@@ -213,6 +217,20 @@ impl Icon {
             )],
             Self::LeftPanel => &[Holed("M0 2H18V16H0ZM6 4H16V14H6Z")],
             Self::BottomPanel => &[Holed("M0 2H18V16H0ZM2 4H16V10H2Z")],
+            Self::Equalizer => &[Solid(
+                "M2 0H4V4H6V8H4V18H2V8H0V4H2ZM8 0H10V10H12V14H10V18H8V14H6V10H8Z\
+                 M14 0H16V3H18V7H16V18H14V7H12V3H14Z",
+            )],
+            Self::Visualizer => &[Solid(
+                "M0 10H2V18H0ZM4 4H6V18H4ZM8 7H10V18H8ZM12 1H14V18H12ZM16 8H18V18H16Z",
+            )],
+            Self::Favorite => &[Solid(
+                "M9 17L1.5 9.5A4.6 4.6 0 0 1 8 3L9 4L10 3A4.6 4.6 0 0 1 16.5 9.5Z",
+            )],
+            Self::Star => &[Line(
+                1.5,
+                "M9 1.8L11.2 6.6L16.4 7.2L12.6 10.8L13.6 16L9 13.4L4.4 16L5.4 10.8L1.6 7.2L6.8 6.6Z",
+            )],
         }
     }
 

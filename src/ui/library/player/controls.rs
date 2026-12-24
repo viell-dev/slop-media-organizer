@@ -1,0 +1,189 @@
+//! What the player bar consists of.
+
+use gtk::{accessible::Property, pango, prelude::*};
+
+use super::{super::artwork::Cover, FULL, fields::Fields, flexible::Flexible};
+use crate::ui::icons::Icon;
+
+/// The widths of the seek track and of what is at the right end.
+const SEEK: (i32, i32) = (150, 384);
+const LEVEL: i32 = 130;
+/// The size of the cover.
+const COVER: i32 = 56;
+/// The seconds that the seek track moves by with the arrow keys and with Page Up and Page Down.
+const STEPS: (f64, f64) = (5.0, 30.0);
+
+pub(in crate::ui::library) struct Controls {
+    pub(in crate::ui::library) widget: gtk::Box,
+    pub(in crate::ui::library) button: gtk::Button,
+    pub(in crate::ui::library) shuffle: gtk::ToggleButton,
+    pub(in crate::ui::library) repeat: gtk::ToggleButton,
+    pub(in crate::ui::library) seek: gtk::Scale,
+    pub(in crate::ui::library) time: gtk::Label,
+    pub(in crate::ui::library) cover: Cover,
+    pub(in crate::ui::library) text: Fields,
+    pub(in crate::ui::library) about: Fields,
+    pub(in crate::ui::library) mute: gtk::ToggleButton,
+    pub(in crate::ui::library) volume: gtk::Scale,
+    pub(in crate::ui::library) level: gtk::Label,
+}
+
+impl Controls {
+    pub(super) fn new() -> Self {
+        let button = control::<gtk::Button>("win.play-pause", "Play", Icon::Play);
+        let transport = row(8);
+        for button in [
+            &control("win.previous", "Previous (Ctrl+B)", Icon::Previous),
+            &button,
+            &control("win.stop", "Stop (Ctrl+Shift+P)", Icon::Stop),
+            &control("win.next", "Next (Ctrl+N)", Icon::Next),
+        ] {
+            button.set_css_classes(&["transport"]);
+            button.set_valign(gtk::Align::Center);
+            transport.append(button);
+        }
+        let digits = pango::AttrList::new();
+        // Keeps them from moving as they change.
+        digits.insert(pango::AttrFontFeatures::new("tnum=1"));
+        let time = gtk::Label::builder()
+            .attributes(&digits)
+            .hexpand(true)
+            .xalign(1.0)
+            .build();
+        let level = gtk::Label::builder()
+            .attributes(&digits)
+            .width_chars(5)
+            .xalign(1.0)
+            .build();
+        let shuffle = icon("win.shuffle", "Shuffle (Ctrl+U)", Icon::Shuffle);
+        let repeat = icon("win.repeat", "Repeat", Icon::Repeat);
+        let mute = icon("win.mute", "Mute (Ctrl+M)", Icon::Speaker(3));
+        let seek = track("Position", 1.0);
+        seek.set_increments(STEPS.0, STEPS.1);
+        seek.set_sensitive(false);
+        let volume = track("Volume", FULL);
+        volume.set_increments(5.0, 20.0);
+        volume.set_round_digits(0);
+        volume.set_width_request(LEVEL);
+
+        let below = row(4);
+        below.append(&shuffle);
+        below.append(&repeat);
+        let more = row(4);
+        more.append(&planned(Icon::Equalizer, "equalizer"));
+        more.append(&planned(Icon::Visualizer, "visualizer"));
+        below.append(&Flexible::optional(&more));
+        below.append(&time);
+        let place = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        place.set_valign(gtk::Align::Center);
+        place.append(&seek);
+        place.append(&below);
+
+        let cover = Cover::slot(COVER);
+        let text = Fields::with_class("song");
+        let about = Fields::with_class("dim-label");
+        let lines = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .hexpand(true)
+            .valign(gtk::Align::Center)
+            .build();
+        lines.append(&text);
+        lines.append(&about);
+
+        let widget = row(12);
+        widget.add_css_class("player");
+        widget.append(&transport);
+        widget.append(&Flexible::between(SEEK.0, SEEK.1, &place));
+        widget.append(&divider());
+        widget.append(&cover);
+        widget.append(&lines);
+        widget.append(&divider());
+        widget.append(&right(&mute, &volume, &level));
+        Self {
+            widget,
+            button,
+            shuffle,
+            repeat,
+            seek,
+            time,
+            cover,
+            text,
+            about,
+            mute,
+            volume,
+            level,
+        }
+    }
+}
+
+/// The rating above the volume, with the stars as wide as the track.
+fn right(mute: &gtk::ToggleButton, volume: &gtk::Scale, level: &gtk::Label) -> gtk::Grid {
+    let stars = row(10);
+    for _ in 0..5 {
+        stars.append(&Icon::Star.image());
+    }
+    stars.set_sensitive(false);
+    stars.set_tooltip_text(Some("Not available yet: rate the song"));
+    let grid = gtk::Grid::builder()
+        .column_spacing(12)
+        .row_spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+    grid.attach(&planned(Icon::Favorite, "favorite"), 0, 0, 1, 1);
+    grid.attach(&stars, 1, 0, 1, 1);
+    grid.attach(mute, 0, 1, 1, 1);
+    grid.attach(volume, 1, 1, 1, 1);
+    grid.attach(level, 2, 1, 1, 1);
+    grid
+}
+
+fn row(spacing: i32) -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Horizontal, spacing)
+}
+
+fn divider() -> gtk::Separator {
+    gtk::Separator::new(gtk::Orientation::Vertical)
+}
+
+fn track(label: &str, end: f64) -> gtk::Scale {
+    let track = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, end, 1.0);
+    track.set_draw_value(false);
+    track.update_property(&[Property::Label(label)]);
+    track
+}
+
+/// A button of the player for an action of the window.
+fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: Icon) -> B {
+    let control = B::default();
+    let button: &gtk::Button = control.upcast_ref();
+    button.set_action_name(Some(action));
+    button.set_child(Some(&icon.image()));
+    button.set_tooltip_text(Some(label));
+    // Clicking it keeps keyboard focus in the list.
+    button.set_focus_on_click(false);
+    button.update_property(&[Property::Label(label)]);
+    control
+}
+
+/// The same with nothing but its icon, which shows whether it is on.
+fn icon(action: &str, label: &str, icon: Icon) -> gtk::ToggleButton {
+    let button = control::<gtk::ToggleButton>(action, label, icon);
+    button.add_css_class("icon-only");
+    button.set_has_frame(false);
+    button
+}
+
+/// The place of something that the app is to have.
+fn planned(icon: Icon, name: &str) -> gtk::Button {
+    let label = format!("Not available yet: {name}");
+    let button = gtk::Button::builder()
+        .child(&icon.image())
+        .tooltip_text(&label)
+        .has_frame(false)
+        .sensitive(false)
+        .css_classes(["icon-only"])
+        .build();
+    button.update_property(&[Property::Label(&label)]);
+    button
+}

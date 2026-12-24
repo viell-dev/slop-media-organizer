@@ -301,13 +301,21 @@ impl<'a> Facts<'a> {
         if let Some((_, year)) = self.years.iter().find(|(known, _)| *known == field) {
             return *year;
         }
-        let custom = &self.order.custom;
-        let mut dates = dates(field)
-            .filter(|&field| !custom.hidden(field))
-            .flat_map(|field| self.entry.values(field, custom));
-        let year = dates.find_map(|date| year(&date));
+        let year = self.entry.year(field, &self.order.custom);
         self.years.push((field, year));
         year
+    }
+}
+
+impl Entry {
+    /// The year in a date `field`, or in the one that stands in for it, of the tags that are not
+    /// hidden.
+    #[must_use]
+    pub fn year(&self, field: Field, custom: &Custom) -> Option<i32> {
+        let mut dates = dates(field)
+            .filter(|&field| !custom.hidden(field))
+            .flat_map(|field| self.values(field, custom));
+        dates.find_map(|date| year(&date))
     }
 }
 

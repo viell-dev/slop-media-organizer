@@ -70,6 +70,9 @@ impl Library {
             library.player.change_repeat();
             library.update_actions();
         });
+        add("mute", &["<Control>m"], |library| {
+            library.player.change_mute();
+        });
         add("settings", &["<Control>comma"], |library| {
             library.open_settings();
         });

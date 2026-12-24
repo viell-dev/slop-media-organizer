@@ -63,6 +63,7 @@ use lofty::{
     mp4::Mp4File,
     mpeg::MpegFile,
     ogg::{OggPictureStorage, OpusFile, VorbisFile},
+    picture::PictureType,
     probe::Probe,
     properties::FileProperties,
     wavpack::WavPackFile,
@@ -137,6 +138,21 @@ pub fn read(path: &Path, custom: &Custom) -> Result<Metadata> {
 pub fn sample(path: &Path) -> Result<(Format, Tags)> {
     let opened = open(path, true).or_else(|_| open(path, false))?;
     Ok((opened.format, opened.tags()))
+}
+
+/// The picture of a file as it is stored, such as a JPEG image: the front cover, or else the first
+/// one. `None` if the file has none.
+///
+/// # Errors
+/// Returns an error if the metadata cannot be read together with its pictures.
+pub fn picture(path: &Path) -> Result<Option<Vec<u8>>> {
+    let opened = open(path, true)?;
+    let mut pictures: Vec<_> = opened.natives.iter().flat_map(Native::pictures).collect();
+    let front = pictures
+        .iter()
+        .position(|picture| picture.pic_type() == PictureType::CoverFront);
+    let picture = (!pictures.is_empty()).then(|| pictures.swap_remove(front.unwrap_or(0)));
+    Ok(picture.map(|picture| picture.data().to_vec()))
 }
 
 /// What a library keeps of a file.

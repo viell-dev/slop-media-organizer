@@ -22,7 +22,7 @@ use std::{
 };
 
 use crate::{
-    folder::{SEPARATOR, printable},
+    folder::SEPARATOR,
     tags::{self, Custom, DatePart, Field, Format, InFile, Kept, Summary, Tags},
 };
 
@@ -295,16 +295,6 @@ impl Entry {
             Presence::Missing => Some(MISSING),
             Presence::Unreachable => Some(UNREACHABLE),
         }
-    }
-
-    /// The file's title, artists and album in one line, as far as it has them. The file name
-    /// stands in for the title. `custom` has the keys chosen for these tags.
-    #[must_use]
-    pub fn summary(&self, custom: &Custom) -> String {
-        let text = |field| self.values(field, custom).join(SEPARATOR);
-        let mut parts = vec![self.title(custom), text(Field::Artist), text(Field::Album)];
-        parts.retain(|part| !part.is_empty());
-        printable(parts.join(" · ").into()).into_owned()
     }
 
     /// The file's title, or its name if it has none.

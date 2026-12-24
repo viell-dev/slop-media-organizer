@@ -210,6 +210,10 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 }
 
 .player { background: @window_bg_color; }
+.player .icon-only, .player .icon-only:hover, .player .icon-only:active,
+.player .icon-only:checked, .player .icon-only:disabled { background: none; border-color: transparent; }
+.player .icon-only:hover { opacity: 0.62; }
+.player .icon-only:checked .app-icon { color: @playlist_active; }
 .player scale > trough > highlight, .player scale > trough > slider {
     background: @playlist_control;
 }

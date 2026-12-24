@@ -90,6 +90,9 @@ pub enum Event {
     Length(u64),
     /// The seconds played.
     Position(u64),
+    /// The player has gone to the place that [`seek`](Player::seek) was called with, or could not.
+    /// Positions before this are about the place that it left.
+    Sought,
     /// The file was played to its end, and nothing follows it.
     Ended,
     /// The file could not be played, or not to its end, for this reason.
@@ -126,6 +129,8 @@ enum Message {
     /// What is to follow the file with this number.
     Next(u64, Option<(u64, PathBuf)>),
     Pause(bool),
+    /// Go to this second of the file with this number.
+    Seek(u64, u64),
     Stop,
     Volume(f64),
     ReplayGain(ReplayGain),
@@ -191,6 +196,11 @@ impl Player {
     /// Pause, or go on from where the file was paused.
     pub fn pause(&self, paused: bool) {
         self.send(Message::Pause(paused));
+    }
+
+    /// Go to this second of the file with this number, unless it is over by then.
+    pub fn seek(&self, number: u64, seconds: u64) {
+        self.send(Message::Seek(number, seconds));
     }
 
     /// Stop playing the file. Further news about it can only be earlier ones that were on their
@@ -270,9 +280,21 @@ fn run(
             }
             (Message::Next(after, next), Some(engine)) => engine.set_next(after, next, send),
             (Message::Pause(paused), Some(engine)) => engine.pause(paused, send),
+            (Message::Seek(number, seconds), Some(engine)) => {
+                let sought = engine.seek(number, seconds, send);
+                send(number, Event::Sought);
+                sought
+            }
             (Message::Wake, Some(engine)) => engine.take_events(send),
             (Message::Stop, Some(engine)) => engine.stop(),
-            (Message::Next(..) | Message::Pause(_) | Message::Stop | Message::Wake, None) => Ok(()),
+            (
+                Message::Next(..)
+                | Message::Pause(_)
+                | Message::Seek(..)
+                | Message::Stop
+                | Message::Wake,
+                None,
+            ) => Ok(()),
         };
         if let (Err(error), Some(engine)) = (result, &engine) {
             send(engine.number, Event::Failed(reason(&error)));
@@ -403,6 +425,20 @@ impl Engine {
             let _ = self.fade(true);
             self.mpv.set_property("pause", false)
         }
+    }
+
+    fn seek(&mut self, number: u64, seconds: u64, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        // As in `stop`.
+        self.unqueue(send)?;
+        if number == self.number && self.stage == Stage::Playing {
+            self.fade_out();
+            // This fails if the file has ended meanwhile. The sound has its own level afterwards.
+            let _ = self
+                .mpv
+                .command("seek", &[&seconds.to_string(), "absolute+exact"]);
+            self.take_events(send)?;
+        }
+        self.queue(send)
     }
 
     fn stop(&mut self) -> Result<(), Error> {

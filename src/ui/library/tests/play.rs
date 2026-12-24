@@ -6,7 +6,8 @@ use gtk::prelude::*;
 use slop_media_organizer::tags::{self, Custom, Field, Fields};
 
 use super::{
-    Library, activate, build, enabled, input, paths, refresh, row, settings::Dialog, wait_for,
+    Library, activate, build, enabled, input, paths, playlist::command, refresh, row,
+    settings::Dialog, wait_for,
 };
 
 /// Play files with the pointer and the keyboard, pause and repeat them, follow an edit of the
@@ -37,18 +38,18 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(shows("Double-click a file to play it", ""));
 
     input::double_click_row(&library.canvas, row(&library, "long.flac"));
-    assert!(shows("Long · Björk · Homogenic", "0:00 / 1:00"));
+    assert!(shows("Björk · Long · Homogenic", "0:00 / 1:00"));
     assert!(offers(&library, "Pause"));
-    wait_for(|| shows("Long · Björk · Homogenic", "0:01 / 1:00"));
+    wait_for(|| shows("Björk · Long · Homogenic", "0:01 / 1:00"));
     activate(&library, "play-pause");
     assert!(offers(&library, "Play"));
     // A file that is played keeps playing while its tags are saved, as that replaces it.
     tag(&long, "Longer");
     refresh(&library);
-    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
+    wait_for(|| shows("Björk · Longer · Homogenic", "0:01 / 1:00"));
     activate(&library, "play-pause");
     assert!(offers(&library, "Pause"));
-    wait_for(|| shows("Longer · Björk · Homogenic", "0:02 / 1:00"));
+    wait_for(|| shows("Björk · Longer · Homogenic", "0:02 / 1:00"));
 
     // A file that ends stays there to be played again.
     input::click_row(&library.canvas, row(&library, "short.opus"));
@@ -63,13 +64,13 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     // Stopped, it starts over, and nothing more is heard of it.
     input::double_click_row(&library.canvas, row(&library, "long.flac"));
-    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
+    wait_for(|| shows("Björk · Longer · Homogenic", "0:01 / 1:00"));
     activate(&library, "stop");
-    assert!(shows("Longer · Björk · Homogenic", "0:00 / 1:00"));
+    assert!(shows("Björk · Longer · Homogenic", "0:00 / 1:00"));
     assert!(offers(&library, "Play"));
     wait_for(|| !enabled(&library, "stop"));
     activate(&library, "play-pause");
-    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
+    wait_for(|| shows("Björk · Longer · Homogenic", "0:01 / 1:00"));
 
     // The file is named, as it no longer has the tags in the list.
     fs::write(&broken, b"not audio").unwrap();
@@ -90,7 +91,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     dialog.check(by_album).set_active(true);
     dialog.finish();
     assert!(offers(&library, "Pause"), "it plays on");
-    wait_for(|| shows("Longer · Björk · Homogenic", "0:01 / 1:00"));
+    wait_for(|| shows("Björk · Longer · Homogenic", "0:01 / 1:00"));
     library.player.volume.set_value(40.0);
     window.close();
     wait_for(|| !window.is_visible());
@@ -103,6 +104,115 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(dialog.check(by_album).is_active());
     dialog.window.close();
     window.close();
+}
+
+/// Move to another place in a file while it plays and while it is paused, mute the sound, and show
+/// the cover, the other fields and the place in the playlist.
+pub(super) fn bar(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/playback");
+    let mut plain = fs::read(fixtures.join("silence.flac")).unwrap();
+    fs::write(music.join("plain.flac"), &plain).unwrap();
+    // The pictures come after the first block, which always has the same size.
+    plain.splice(42..42, picture_block(3, 2));
+    let long = music.join("long.flac");
+    fs::write(&long, plain).unwrap();
+    let values = [
+        (Field::Title, "Long"),
+        (Field::Artist, "Björk"),
+        (Field::Album, "Homogenic"),
+        (Field::ReleaseDate, "1997-09-22"),
+        (Field::Genre, "Electronic"),
+    ];
+    let fields = values.map(|(field, value)| (field, vec![value.to_owned()]));
+    tags::write(&long, &Fields::from(fields), &Custom::default()).unwrap();
+    let paths = paths(dir.path());
+    let (window, library) = build(app, &paths, Some(music));
+    window.present();
+    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.summary.text() == "Music · 2 files");
+    let player = &library.player;
+    assert!(!player.seek.is_sensitive() && player.cover.picture().is_none());
+
+    input::double_click_row(&library.canvas, row(&library, "long.flac"));
+    assert_eq!(player.text.text(), "Björk · Long · Homogenic (1997)");
+    let about = player.about.text();
+    assert!(about.starts_with("Electronic · "), "{about}");
+    assert!(about.ends_with(" kbps · FLAC"), "{about}");
+    let size = || {
+        player
+            .cover
+            .picture()
+            .map(|picture| (picture.width(), picture.height()))
+    };
+    wait_for(|| size() == Some((3, 2)));
+
+    let seek = |to: f64| {
+        let step = gtk::ScrollType::Jump;
+        player
+            .seek
+            .emit_by_name::<bool>("change-value", &[&step, &to]);
+    };
+    let time = |text: &str| player.time.text() == text;
+    wait_for(|| time("0:01 / 1:00"));
+    seek(40.4);
+    assert!(time("0:40 / 1:00"));
+    wait_for(|| time("0:41 / 1:00"));
+    assert!((player.seek.value() - 41.0).abs() < 0.1);
+    activate(&library, "play-pause");
+    seek(20.0);
+    assert!(time("0:20 / 1:00") && offers(&library, "Play"));
+    activate(&library, "play-pause");
+    wait_for(|| time("0:21 / 1:00"));
+
+    player.volume.set_value(40.0);
+    activate(&library, "mute");
+    assert!(player.mute.is_active() && player.heard() == 0.0);
+    assert_eq!(player.level.text(), "40%");
+    player.volume.set_value(45.0);
+    assert!(!player.mute.is_active(), "moving the slider is heard");
+    assert!((player.heard() - 45.0).abs() < 0.1);
+
+    // A file without a picture takes the one of the file before it away.
+    input::click_row(&library.canvas, row(&library, "long.flac"));
+    activate(&library, "add-to-playlist");
+    input::click_row(&library.canvas, row(&library, "plain.flac"));
+    activate(&library, "add-to-playlist");
+    let songs = &player.playlist.canvas;
+    input::double_click_row(songs, 1);
+    assert_eq!(player.text.text(), "2/2 · plain.flac");
+    wait_for(|| size().is_none());
+    input::click_row(songs, 0);
+    wait_for(|| command(&library, "remove"));
+    wait_for(|| player.text.text() == "1/1 · plain.flac");
+    wait_for(|| command(&library, "clear"));
+    wait_for(|| player.text.text() == "plain.flac");
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
+/// A block of a FLAC file with a front cover of this size.
+fn picture_block(width: i32, height: i32) -> Vec<u8> {
+    let pixels =
+        gtk::glib::Bytes::from_owned(vec![200; usize::try_from(width * height * 4).unwrap()]);
+    let format = gtk::gdk::MemoryFormat::R8g8b8a8;
+    let stride = usize::try_from(width * 4).unwrap();
+    let picture = gtk::gdk::MemoryTexture::new(width, height, format, &pixels, stride);
+    let png = picture.save_to_png_bytes();
+    let number = |number: usize| u32::try_from(number).unwrap().to_be_bytes();
+    let mut body = number(3).to_vec();
+    body.extend(number(9));
+    body.extend(b"image/png");
+    // No description, and the size and the colors of the picture, which nothing reads.
+    body.extend([0; 20]);
+    body.extend(number(png.len()));
+    body.extend_from_slice(&png);
+    let mut block = number(body.len()).to_vec();
+    block[0] = 6;
+    block.extend(body);
+    block
 }
 
 /// Give a file a title, and the same artist and album as the others.
