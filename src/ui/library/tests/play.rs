@@ -3,7 +3,10 @@
 use std::{fs, path::Path};
 
 use gtk::prelude::*;
+use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
 use slop_media_organizer::tags::{self, Custom, Field, Fields};
+
+use crate::ui::testing::widgets;
 
 use super::{
     Library, activate, build, enabled, input, paths, playlist::command, refresh, row,
@@ -113,18 +116,25 @@ pub(super) fn bar(app: &gtk::Application) {
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/playback");
-    let mut plain = fs::read(fixtures.join("silence.flac")).unwrap();
-    fs::write(music.join("plain.flac"), &plain).unwrap();
-    // The pictures come after the first block, which always has the same size.
-    plain.splice(42..42, picture_block(3, 2));
+    let plain = music.join("plain.flac");
+    fs::copy(fixtures.join("silence.flac"), &plain).unwrap();
+    // The app itself does not write lyrics.
     let long = music.join("long.flac");
-    fs::write(&long, plain).unwrap();
+    fs::copy(&plain, &long).unwrap();
+    let mut lyrics = VorbisComments::default();
+    lyrics.push("LYRICS".into(), "La la".into());
+    lyrics.save_to_path(&long, WriteOptions::new()).unwrap();
+    // The pictures come after the first block, which always has the same size.
+    let mut bytes = fs::read(&long).unwrap();
+    bytes.splice(42..42, picture_block(3, 2));
+    fs::write(&long, bytes).unwrap();
     let values = [
         (Field::Title, "Long"),
         (Field::Artist, "Björk"),
         (Field::Album, "Homogenic"),
         (Field::ReleaseDate, "1997-09-22"),
         (Field::Genre, "Electronic"),
+        (Field::ReleaseType, "album"),
     ];
     let fields = values.map(|(field, value)| (field, vec![value.to_owned()]));
     tags::write(&long, &Fields::from(fields), &Custom::default()).unwrap();
@@ -149,6 +159,7 @@ pub(super) fn bar(app: &gtk::Application) {
     };
     wait_for(|| size() == Some((3, 2)));
 
+    now_playing(&library);
     let seek = |to: f64| {
         let step = gtk::ScrollType::Jump;
         player
@@ -184,6 +195,9 @@ pub(super) fn bar(app: &gtk::Application) {
     input::double_click_row(songs, 1);
     assert_eq!(player.text.text(), "2/2 · plain.flac");
     wait_for(|| size().is_none());
+    let panel = &player.now_playing;
+    assert_eq!(panel.fields(), [("Duration", vec!["1:00".to_owned()])]);
+    assert!(!panel.cover.is_visible() && panel.lyrics().is_none());
     input::click_row(songs, 0);
     wait_for(|| command(&library, "remove"));
     wait_for(|| player.text.text() == "1/1 · plain.flac");
@@ -191,6 +205,42 @@ pub(super) fn bar(app: &gtk::Application) {
     wait_for(|| player.text.text() == "plain.flac");
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// The panel about the song, and its links to the files with the same values.
+fn now_playing(library: &Library) {
+    let panel = &library.player.now_playing;
+    let fields = [
+        ("Artist", "Björk"),
+        ("Title", "Long"),
+        ("Album", "Homogenic"),
+        ("Release Year", "1997"),
+        ("Duration", "1:00"),
+        ("Genre", "Electronic"),
+        ("Release Type", "Album"),
+    ];
+    let fields = fields.map(|(label, value)| (label, vec![value.to_owned()]));
+    assert_eq!(panel.fields(), fields);
+    assert_eq!(panel.lyrics().unwrap(), "La la");
+    assert!(panel.cover.is_visible());
+    let labels = widgets::<gtk::Label>(&panel.widget);
+    let link = |value: &str| {
+        // The name of a field can be the value of another.
+        let mut links = labels.iter().filter(|label| label.uses_markup());
+        let label = links.find(|label| label.text() == value).unwrap();
+        label.emit_by_name::<bool>("activate-link", &[&"navigation:"]);
+    };
+    library.search.set_text("nothing has this");
+    for value in ["Björk", "Long", "Homogenic", "1997", "Electronic", "Album"] {
+        link(value);
+        wait_for(|| library.summary.text() == format!("{value} · 1 of 1 file selected"));
+        assert_eq!(library.navigation.name(), value);
+    }
+    assert_eq!(library.search.text(), "", "all files are listed");
+    let clock = labels.iter().find(|label| label.text() == "1:00").unwrap();
+    assert!(!clock.uses_markup(), "a length leads nowhere");
+    library.navigation.choose_below(&["My Library", "Music"]);
+    wait_for(|| library.summary.text() == "Music · 1 of 2 files selected");
 }
 
 /// A block of a FLAC file with a front cover of this size.

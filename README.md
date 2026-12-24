@@ -36,9 +36,10 @@ and its companion crates under [`crates/`](./crates/README.md).
 
 ### The window
 
-The navigation pane is on the left, the files are beside it with the playlist below them, and the
-player is at the bottom. The two buttons at the end of the toolbar above the files show and hide the
-navigation pane and the playlist, as does the × of each. Drag the edge between two panels to
+The navigation pane is on the left, the files are beside it with the playlist below them, [Now
+Playing](#now-playing) is on the right, and the player is at the bottom. The three buttons at the end
+of the toolbar above the files show and hide the navigation pane, the playlist and Now Playing, as
+does the × of each. Drag the edge between two panels to
 resize them. A toolbar that is too narrow for its buttons goes on in a second line. The app
 remembers which panels are shown and how large they are. **Edit Tags (wizard)** and **Rename
 files** are not available yet.
@@ -313,6 +314,14 @@ If a file cannot be played, the bar says why, such as that it was not found or t
 there is no sound device. Files are played with mpv's library, without the settings you
 may have for mpv. A playlist that has the name of an audio file is not played, so that
 playing a file never opens another file or an address.
+
+### Now Playing
+
+The panel on the right has the cover of the song that is played or was played last, its tags and
+its lyrics. The artist, title, album, album artist, release year, genre and release type are links
+that list every file of the library with the same value and choose its row in the navigation pane.
+For a file outside the library they are plain text. The lyrics are shown as they are stored in the file, and
+are only there if it has some.
 
 ### Media keys and the desktop's player controls
 

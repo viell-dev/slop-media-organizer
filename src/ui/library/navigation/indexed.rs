@@ -14,7 +14,10 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    library::{Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, dates},
+    library::{
+        Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, SortOrder,
+        dates,
+    },
     tags::{Custom, Field},
 };
 
@@ -112,6 +115,26 @@ impl Browse {
             ],
             Self::ReleaseType => &[Value(Field::ReleaseType), Initial(Field::Album), ALBUM],
             Self::Label => &[Initial(Field::Label), Value(Field::Label), ALBUM],
+        }
+    }
+
+    /// The row for the files with this name or year.
+    pub(in crate::ui::library) fn with(self, value: &str, order: &SortOrder) -> Option<Target> {
+        let mut within = Vec::new();
+        for level in self.levels() {
+            within.push(level.choice(value, order)?);
+            if matches!(level, Level::Value(_) | Level::Year(_)) {
+                break;
+            }
+        }
+        Some(Target::Tagged { by: self, within })
+    }
+
+    /// The field whose names it groups under their first character.
+    pub(in crate::ui::library) fn sorted_by(self) -> Option<Field> {
+        match self.levels()[0] {
+            Level::Initial(field) => Some(field),
+            _ => None,
         }
     }
 
@@ -346,7 +369,9 @@ impl Indexed {
             // still wanted a moment later arrive before the next frame is drawn.
             let (this, wanted) = (Rc::downgrade(self), list.downgrade());
             glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
-                if let (Some(this), Some(list)) = (this.upgrade(), wanted.upgrade()) {
+                if let (Some(this), Some(list)) = (this.upgrade(), wanted.upgrade())
+                    && list.n_items() == 0
+                {
                     this.fill(&list, &target);
                 }
                 glib::ControlFlow::Break
@@ -355,6 +380,15 @@ impl Indexed {
             self.fill(&list, &target);
         }
         Some(list.upcast())
+    }
+
+    /// Have the rows under an item that was just expanded at once.
+    pub(super) fn hurry(&self, target: &Target) {
+        let list = self.lists.borrow().get(target).cloned();
+        let list = list.and_then(|list| list.upgrade());
+        if let Some(list) = list.filter(|list| list.n_items() == 0) {
+            self.fill(&list, target);
+        }
     }
 
     /// Show the rows under an item in a new list.

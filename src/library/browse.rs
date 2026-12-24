@@ -86,6 +86,19 @@ pub fn dates(field: Field) -> impl Iterator<Item = Field> {
     [field].into_iter().chain(other)
 }
 
+impl Level {
+    /// The choice of this level that a file with this name or year is in.
+    #[must_use]
+    pub fn choice(self, value: &str, order: &SortOrder) -> Option<Condition> {
+        Some(match self {
+            Self::Initial(field) => Condition::Initial(field, order.initial(field, value)),
+            Self::Value(field) => Condition::Value(field, Some(value.to_owned())),
+            Self::Decade(field) => Condition::Decade(field, decade_of(value.parse().ok()?)),
+            Self::Year(field) => Condition::Year(field, Some(value.parse().ok()?)),
+        })
+    }
+}
+
 /// What files have in common. Files that have not been read or could not be read meet none.
 ///
 /// The year for a date comes from its [`dates`]. Only those that start with a year of four digits

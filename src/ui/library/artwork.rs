@@ -158,6 +158,13 @@ impl Cover {
         cover
     }
 
+    /// A cover as wide as its place, which is not there while there is no picture.
+    pub(super) fn wide() -> Self {
+        let cover: Self = glib::Object::new();
+        cover.set(None);
+        cover
+    }
+
     fn set(&self, picture: Option<gdk::Texture>) {
         let label = if picture.is_some() {
             "Cover"

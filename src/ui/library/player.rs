@@ -32,6 +32,7 @@ use fields::Field;
 use super::{
     super::{custom_tags::CustomTags, icons::Icon, key_file},
     artwork::Artwork,
+    now_playing::NowPlaying,
     playlist::PlaylistPanel,
 };
 
@@ -79,6 +80,7 @@ pub(super) struct PlayerBar {
     pub(super) controls: Controls,
     pub(super) artwork: Rc<Artwork>,
     pub(super) playlist: Rc<PlaylistPanel>,
+    pub(super) now_playing: NowPlaying,
     /// Whether nothing is heard, whatever the volume is.
     muted: Cell<bool>,
     /// The second that the pointer or a key has moved the seek track to, until the player is there.
@@ -149,6 +151,8 @@ impl PlayerBar {
         controls.text.say("Double-click a file to play it");
         let artwork = Rc::new(Artwork::default());
         artwork.show_in(&controls.cover);
+        let now_playing = NowPlaying::new();
+        artwork.show_in(&now_playing.cover);
         let (news, mut received) = mpsc::unbounded();
         let player = Player::new(output, move |number, event| {
             // Nothing listens any more once the window has closed.
@@ -158,6 +162,7 @@ impl PlayerBar {
             controls,
             artwork,
             playlist,
+            now_playing,
             muted: Cell::default(),
             sought: Cell::default(),
             held: Cell::default(),
@@ -632,6 +637,7 @@ impl PlayerBar {
         played.state = match event {
             Event::Length(length) => {
                 played.length = length;
+                self.show_details(played);
                 self.changed();
                 return self.show_time(played);
             }
@@ -742,6 +748,7 @@ impl PlayerBar {
             return;
         };
         self.artwork.show(&played.song);
+        self.show_details(played);
         if let State::Failed(reason) = &played.state {
             let path = played.song.path();
             let name = path.file_name().unwrap_or_default().display();
@@ -796,6 +803,11 @@ impl PlayerBar {
         }
         about.retain(|field| !field.is_empty());
         self.about.set(about);
+    }
+
+    fn show_details(&self, played: &Played) {
+        let custom = self.playlist.custom();
+        self.now_playing.show(&played.song, &custom, played.length);
     }
 
     fn show_time(&self, played: &Played) {

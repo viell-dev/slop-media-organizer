@@ -11,6 +11,7 @@ mod artwork;
 mod live;
 mod mpris;
 mod navigation;
+mod now_playing;
 mod panels;
 mod player;
 mod playlist;
@@ -51,7 +52,7 @@ pub(super) use self::navigation::{Group, Layout, Places};
 use self::{
     live::Live,
     mpris::Mpris,
-    navigation::{Navigation, Shown, Target},
+    navigation::{Browse, Navigation, Shown, Target},
     panels::Panels,
     player::PlayerBar,
     playlist::PlaylistPanel,
@@ -440,6 +441,12 @@ impl Library {
             menu.append(Some("Select All"), Some("grid.select-all"));
             menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
             menu.upcast()
+        });
+        let weak = self.this.clone();
+        self.player.now_playing.connect_followed(move |by, value| {
+            if let Some(library) = weak.upgrade() {
+                library.show_tagged(by, value);
+            }
         });
         // Whether there is a previous and a next song depends on the playlist.
         let weak = self.this.clone();
@@ -853,6 +860,21 @@ impl Library {
         // In a large library this takes a pass over all files.
         let pause = VALUES_INTERVAL.max(start.elapsed() * 20);
         self.state.borrow_mut().values_due = Some(Instant::now() + pause);
+    }
+
+    /// List every file that has this value, whatever the search asks for.
+    fn show_tagged(&self, by: Browse, value: &str) {
+        let target = {
+            let mut order = self.order.borrow_mut();
+            if let Some(field) = by.sorted_by() {
+                order.learn(field, &self.state.borrow().entries);
+            }
+            by.with(value, &order)
+        };
+        self.end_search();
+        if let Some(target) = target {
+            self.navigation.select(&target);
+        }
     }
 
     /// Forget which names files have and how they sort them.

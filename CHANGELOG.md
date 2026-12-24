@@ -13,9 +13,10 @@ uses [Semantic Versioning](https://semver.org/).
   dark, also while the app is open.
 - The player shows the cover of the song, its genre, bitrate and format, and its place in the
   playlist. Its track goes to another place in the song.
+- **Now Playing**, on the right, has the cover, the tags and the lyrics of the song. A click on an
+  artist, title, album, year, genre or release type lists every file of the library with it.
 - The speaker beside the volume mutes the sound (Ctrl+M).
 - The heading of a column has a context menu with **Manage Columns…** and **Reset Columns**.
-
 - The navigation pane has two more groups. **Recording year** leads to files by the year of their
   **Recording date**, and **Release type** to albums, EPs, live albums and other types. Settings →
   **Navigation** can hide and move them like the others.

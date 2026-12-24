@@ -47,6 +47,12 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
 .player scale > trough { margin: 5px 0; }
 .player .song { font-weight: bold; }
 
+.cards { padding: 12px; }
+.card { padding: 12px; }
+.card-title { font-weight: bold; font-size: 1.1em; }
+.field-name { font-weight: 500; }
+.field-value { margin-left: 10px; }
+
 .status-line { padding: 4px 8px; }
 headerbar.app-title { min-height: 32px; padding: 0 8px; }
 headerbar.app-title .title { margin: 0; padding: 0; }

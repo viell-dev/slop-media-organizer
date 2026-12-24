@@ -28,13 +28,18 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, None);
     window.present();
     wait_for(|| settled(&library, 0, 0));
-    let [navigation, lists] = &library.panels.get().unwrap().sides[..] else {
-        panic!("there are two panels");
+    let [navigation, lists, right] = &library.panels.get().unwrap().sides[..] else {
+        panic!("there are three panels");
     };
     let playlist = &library.player.playlist.widget;
     let first = library.player.playlist.first_height();
     wait_for(|| navigation.paned.position() == panels::WIDTH);
     wait_for(|| (playlist.height() - first).abs() <= 1);
+    let now_playing = &library.player.now_playing.widget;
+    wait_for(|| (now_playing.width() - panels::WIDTH).abs() <= 1);
+    wait_for(|| now_playing.width_request() == -1);
+    right.paned.set_position(right.paned.position() + 30);
+    wait_for(|| (now_playing.width() + 30 - panels::WIDTH).abs() <= 1);
     // It is only the size to start with.
     wait_for(|| playlist.height_request() == -1);
 

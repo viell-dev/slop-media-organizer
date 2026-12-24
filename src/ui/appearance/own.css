@@ -178,6 +178,8 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 .panel-heading button:active { background: alpha(white, 0.3); }
 .navigation-panel { background: @navigation_bg_color; }
 .now_playing-panel { background: @window_bg_color; }
+.card { background: @view_bg_color; border: 1px solid @borders; }
+.now_playing-toggle:checked .app-icon { color: @now_playing_active; }
 .panel-toolbar { background: @window_bg_color; border-bottom: 1px solid @borders; }
 
 .navigation-panel .panel-toolbar button:hover {

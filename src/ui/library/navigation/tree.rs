@@ -235,8 +235,9 @@ impl Tree {
         let mut row = (0..tree.model().n_items())
             .filter_map(|index| tree.child_row(index))
             .find(|row| row_target(row).as_ref() == Some(top))?;
-        for target in below {
+        for (above, target) in targets.iter().zip(below) {
             row.set_expanded(true);
+            self.indexed.hurry(above);
             row = (0..row.children()?.n_items())
                 .filter_map(|index| row.child_row(index))
                 .find(|row| row_target(row).as_ref() == Some(target))?;
