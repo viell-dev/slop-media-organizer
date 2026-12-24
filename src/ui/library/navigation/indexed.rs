@@ -14,7 +14,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    library::{Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId},
+    library::{Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, dates},
     tags::{Custom, Field},
 };
 
@@ -29,17 +29,21 @@ pub(in crate::ui) enum Browse {
     Title,
     Genre,
     ReleaseYear,
+    RecordingYear,
+    ReleaseType,
     Label,
 }
 
 impl Browse {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Artist,
         Self::AlbumArtist,
         Self::Album,
         Self::Title,
         Self::Genre,
         Self::ReleaseYear,
+        Self::RecordingYear,
+        Self::ReleaseType,
         Self::Label,
     ];
 
@@ -51,6 +55,8 @@ impl Browse {
             Self::Title => "Title",
             Self::Genre => "Genre",
             Self::ReleaseYear => "Release year",
+            Self::RecordingYear => "Recording year",
+            Self::ReleaseType => "Release type",
             Self::Label => "Label",
         }
     }
@@ -63,6 +69,8 @@ impl Browse {
             Self::Title => Icon::Title,
             Self::Genre => Icon::Genre,
             Self::ReleaseYear => Icon::ReleaseYear,
+            Self::RecordingYear => Icon::RecordingYear,
+            Self::ReleaseType => Icon::ReleaseType,
             Self::Label => Icon::Label,
         }
     }
@@ -76,6 +84,8 @@ impl Browse {
             Self::Title => "title",
             Self::Genre => "genre",
             Self::ReleaseYear => "release-year",
+            Self::RecordingYear => "recording-year",
+            Self::ReleaseType => "release-type",
             Self::Label => "label",
         }
     }
@@ -94,7 +104,13 @@ impl Browse {
             Self::Album => &[Initial(Field::Album), ALBUM],
             Self::Title => &[Initial(Field::Title), Value(Field::Title)],
             Self::Genre => &[Value(Field::Genre), Value(Field::Artist), ALBUM],
-            Self::ReleaseYear => &[Decade, Year, ALBUM],
+            Self::ReleaseYear => &[Decade(Field::ReleaseDate), Year(Field::ReleaseDate), ALBUM],
+            Self::RecordingYear => &[
+                Decade(Field::RecordingDate),
+                Year(Field::RecordingDate),
+                ALBUM,
+            ],
+            Self::ReleaseType => &[Value(Field::ReleaseType), Initial(Field::Album), ALBUM],
             Self::Label => &[Initial(Field::Label), Value(Field::Label), ALBUM],
         }
     }
@@ -118,9 +134,7 @@ impl Browse {
 fn available(level: Level, tags: &Custom) -> bool {
     match level {
         Level::Initial(field) | Level::Value(field) => !tags.hidden(field),
-        Level::Decade | Level::Year => {
-            !tags.hidden(Field::Date) || !tags.hidden(Field::ReleaseDate)
-        }
+        Level::Decade(field) | Level::Year(field) => dates(field).any(|date| !tags.hidden(date)),
     }
 }
 
@@ -137,13 +151,15 @@ fn name(condition: &Condition) -> String {
                 Field::Title => "Title",
                 Field::Genre => "Genre",
                 Field::Label => "Label",
+                Field::ReleaseType => "Release Type",
                 _ => unreachable!("no rows are made for this field"),
             };
             format!("No {field}")
         }
-        Condition::Decade(year) => format!("{year}s"),
-        Condition::Year(Some(year)) => year.to_string(),
-        Condition::Year(None) => "No Release Year".to_owned(),
+        Condition::Decade(_, year) => format!("{year}s"),
+        Condition::Year(_, Some(year)) => year.to_string(),
+        Condition::Year(Field::RecordingDate, None) => "No Recording Year".to_owned(),
+        Condition::Year(_, None) => "No Release Year".to_owned(),
     }
 }
 
@@ -432,7 +448,8 @@ impl Indexed {
     ) -> Node {
         let Choice { condition, empty } = choice;
         let group = matches!(condition, Condition::Initial(..));
-        if empty && !group {
+        // Every group is there at the top, but further down only those with a name are.
+        if empty && !(group && above.is_empty()) {
             self.outdated.set(true);
         }
         let leads_to_chosen = chosen.len() > 1 && chosen[0] == condition;

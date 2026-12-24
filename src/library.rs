@@ -37,7 +37,7 @@ mod search;
 mod store;
 mod view;
 
-pub use browse::{Choice, Condition, Initial, Level, Request, SortOrder, choices};
+pub use browse::{Choice, Condition, Initial, Level, Request, SortOrder, choices, dates};
 pub use list::{Change, ListState, Rules, Step, Test};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};

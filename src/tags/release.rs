@@ -25,6 +25,27 @@ pub const FURTHER: &[&str] = &[
     "field recording",
 ];
 
+/// The name to show for a release type: a word from the lists above in sentence case, in whatever
+/// case it is written, or other text with a capital first letter.
+#[must_use]
+pub fn name(kind: &str) -> String {
+    let mut words = MAIN.iter().chain(FURTHER);
+    match words.find(|word| word.eq_ignore_ascii_case(kind)) {
+        Some(&"ep") => "EP".to_owned(),
+        Some(&"dj-mix") => "DJ-mix".to_owned(),
+        Some(word) => capitalized(word),
+        None => capitalized(kind),
+    }
+}
+
+fn capitalized(text: &str) -> String {
+    let mut letters = text.chars();
+    let Some(first) = letters.next() else {
+        return String::new();
+    };
+    first.to_uppercase().chain(letters).collect()
+}
+
 /// How official a release is.
 pub const STATUS: &[&str] = &[
     "official",
@@ -55,3 +76,26 @@ pub const MEDIA: &[&str] = &[
     "DVD-Video",
     "Blu-ray",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn types_have_names_in_sentence_case() {
+        for (kind, expected) in [
+            ("album", "Album"),
+            ("ALBUM", "Album"),
+            ("Audio Drama", "Audio drama"),
+            ("ep", "EP"),
+            ("Ep", "EP"),
+            ("DJ-Mix", "DJ-mix"),
+            ("mixtape/street", "Mixtape/street"),
+            ("sound effects", "Sound effects"),
+            ("LP", "LP"),
+            ("éxito", "Éxito"),
+        ] {
+            assert_eq!(name(kind), expected);
+        }
+    }
+}

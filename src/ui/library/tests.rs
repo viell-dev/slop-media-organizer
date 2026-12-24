@@ -464,6 +464,8 @@ fn tree(folders: &[(u32, &str)], unavailable: &[(u32, &str)]) -> Vec<(u32, Strin
         "Title",
         "Genre",
         "Release year",
+        "Recording year",
+        "Release type",
         "Label",
     ];
     let rows = [(0, "Entire collection"), (0, "My Library")].into_iter();

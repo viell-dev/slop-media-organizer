@@ -1,5 +1,7 @@
 //! Browsing files by their tags.
 
+use std::slice;
+
 use super::*;
 use crate::tags::KeptValue;
 
@@ -73,8 +75,8 @@ fn names(entries: &[Rc<Entry>], above: &[Condition], level: Level) -> Vec<String
         .map(|choice| match choice.condition {
             Condition::Initial(_, initial) => initial.to_string(),
             Condition::Value(_, value) => value.unwrap_or("-".into()),
-            Condition::Decade(decade) => format!("{decade}s"),
-            Condition::Year(year) => year.map_or("-".into(), |year| year.to_string()),
+            Condition::Decade(_, decade) => format!("{decade}s"),
+            Condition::Year(_, year) => year.map_or("-".into(), |year| year.to_string()),
         })
         .collect()
 }
@@ -327,15 +329,98 @@ fn years_are_grouped_by_decade() {
         dated(8, &[], &[]),
     ];
     entries.extend(unknown());
-    let decades = names(&entries, &[], Level::Decade);
+    let decades = names(&entries, &[], Level::Decade(Field::ReleaseDate));
     assert_eq!(decades, ["1960s", "1970s", "2000s", "-"]);
-    let sixties = [Condition::Decade(1960)];
-    assert_eq!(names(&entries, &sixties, Level::Year), ["1960", "1969"]);
+    let sixties = [Condition::Decade(Field::ReleaseDate, 1960)];
+    assert_eq!(
+        names(&entries, &sixties, Level::Year(Field::ReleaseDate)),
+        ["1960", "1969"]
+    );
     assert_eq!(files(&entries, &sixties), [2, 4]);
-    let year = [Condition::Decade(1960), Condition::Year(Some(1969))];
+    let year = [
+        Condition::Decade(Field::ReleaseDate, 1960),
+        Condition::Year(Field::ReleaseDate, Some(1969)),
+    ];
     assert_eq!(files(&entries, &year), [2]);
     assert_eq!(names(&entries, &year, Level::Value(Album)), ["Album"]);
-    assert_eq!(files(&entries, &[Condition::Year(None)]), [6, 7, 8]);
+    assert_eq!(
+        files(&entries, &[Condition::Year(Field::ReleaseDate, None)]),
+        [6, 7, 8]
+    );
+}
+
+/// The recording date alone says when a file was recorded, whatever its other dates are.
+#[test]
+fn years_of_recording_are_apart_from_those_of_release() {
+    use Field::{Date, RecordingDate, ReleaseDate};
+
+    let mut entries = vec![
+        file(
+            1,
+            ROOT,
+            &[(RecordingDate, &["1969-02-22"]), (ReleaseDate, &["1970"])],
+        ),
+        file(2, ROOT, &[(RecordingDate, &["1971"]), (Date, &["1969"])]),
+        file(3, ROOT, &[(Date, &["1969"])]),
+    ];
+    entries.extend(unknown());
+    let decades = names(&entries, &[], Level::Decade(RecordingDate));
+    assert_eq!(decades, ["1960s", "1970s", "-"]);
+    let sixties = Condition::Decade(RecordingDate, 1960);
+    assert_eq!(files(&entries, slice::from_ref(&sixties)), [1]);
+    let year = [sixties, Condition::Year(RecordingDate, Some(1969))];
+    assert_eq!(files(&entries, &year), [1]);
+    assert_eq!(
+        files(&entries, &[Condition::Year(RecordingDate, None)]),
+        [3]
+    );
+    let released = [Condition::Year(ReleaseDate, Some(1969))];
+    assert_eq!(files(&entries, &released), [2, 3]);
+}
+
+/// A file is under each of its types, which are the same in any letter case. Below a type, only
+/// the groups with an album are there, and the chosen one.
+#[test]
+fn release_types_lead_to_the_albums_of_each() {
+    use Field::{Album, ReleaseType};
+
+    let mut entries = vec![
+        file(
+            1,
+            ROOT,
+            &[(ReleaseType, &["album", "live"]), (Album, &["Paper"])],
+        ),
+        file(2, ROOT, &[(ReleaseType, &["Album"]), (Album, &["Relay"])]),
+        file(3, ROOT, &[(ReleaseType, &["ep"])]),
+        file(4, ROOT, &[(Album, &["Paper"])]),
+    ];
+    entries.extend(unknown());
+    let types = names(&entries, &[], Level::Value(ReleaseType));
+    assert_eq!(types, ["Album", "EP", "Live", "-"]);
+    let kind = |name| [value(ReleaseType, name)];
+    assert_eq!(files(&entries, &kind("Album")), [1, 2]);
+    assert_eq!(files(&entries, &kind("Live")), [1]);
+    assert_eq!(files(&entries, &[Condition::Value(ReleaseType, None)]), [4]);
+
+    let mut order = SortOrder::default();
+    let mut groups = |kind: &str, chosen: Option<&Condition>| -> Vec<_> {
+        let above = [value(ReleaseType, kind)];
+        let level = Level::Initial(Album);
+        let found = choices(&entries, &above, level, chosen, &mut order);
+        let found = found.into_iter();
+        found
+            .map(|choice| (choice.condition, choice.empty))
+            .collect()
+    };
+    let (p, r) = (letter(Album, 'P'), letter(Album, 'R'));
+    assert_eq!(
+        groups("Album", None),
+        [(p.clone(), false), (r.clone(), false)]
+    );
+    assert_eq!(groups("Live", Some(&r)), [(p.clone(), false), (r, true)]);
+    assert_eq!(groups("EP", None), [(Condition::Value(Album, None), false)]);
+    let albums = [value(ReleaseType, "Live"), p];
+    assert_eq!(names(&entries, &albums, Level::Value(Album)), ["Paper"]);
 }
 
 /// A chosen row keeps its place when its files have gone.
@@ -373,9 +458,13 @@ fn lists_found_together_are_the_same_as_alone() {
         (vec![letter(Field::Artist, 'C')], artist, Some(&chosen)),
         (vec![value(Field::Artist, "Bob")], album, None),
         (vec![Condition::Value(Field::Artist, None)], album, None),
-        (vec![], Level::Decade, None),
-        (vec![Condition::Decade(1990)], Level::Year, None),
-        (vec![Condition::Year(None)], album, None),
+        (vec![], Level::Decade(Field::ReleaseDate), None),
+        (
+            vec![Condition::Decade(Field::ReleaseDate, 1990)],
+            Level::Year(Field::ReleaseDate),
+            None,
+        ),
+        (vec![Condition::Year(Field::ReleaseDate, None)], album, None),
     ];
     let requests: Vec<_> = above
         .iter()
@@ -453,7 +542,7 @@ fn rows_have_the_values_of_the_chosen_keys() {
         [
             named(Level::Initial(Artist)),
             named(Level::Value(Artist)),
-            named(Level::Decade),
+            named(Level::Decade(Field::ReleaseDate)),
         ]
     };
     assert_eq!(
@@ -461,7 +550,7 @@ fn rows_have_the_values_of_the_chosen_keys() {
         [
             vec![letter(Artist, 'X')],
             vec![value(Artist, "Björk")],
-            vec![Condition::Decade(1990)],
+            vec![Condition::Decade(Field::ReleaseDate, 1990)],
         ]
     );
     assert_eq!(
@@ -469,7 +558,7 @@ fn rows_have_the_values_of_the_chosen_keys() {
         [
             vec![letter(Artist, 'B')],
             vec![value(Artist, "Xyz")],
-            vec![Condition::Year(None)],
+            vec![Condition::Year(Field::ReleaseDate, None)],
         ]
     );
 }

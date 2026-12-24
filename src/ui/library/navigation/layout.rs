@@ -214,7 +214,8 @@ mod tests {
         names.collect::<Vec<_>>().join(", ")
     }
 
-    const TAGS: &str = "Artist, Album artist, Album, Title, Genre, Release year, Label";
+    const TAGS: &str = "Artist, Album artist, Album, Title, Genre, Release year, Recording year, \
+                        Release type, Label";
 
     #[test]
     fn without_settings_every_group_is_shown_in_the_default_order() {
@@ -276,8 +277,23 @@ mod tests {
         let layout = Layout::load(&file).complete(&[]);
         assert_eq!(
             names(&layout, &[]),
-            "(Genre), Release year, Label, Entire collection, This device, Unavailable files, Artist, Album \
-             artist, Album, Title",
+            "(Genre), Release year, Recording year, Release type, Label, Entire collection, \
+             This device, Unavailable files, Artist, Album artist, Album, Title",
+        );
+    }
+
+    /// Settings from before there were recording years and release types.
+    #[test]
+    fn a_stored_order_gets_new_groups_after_the_release_year() {
+        let file = glib::KeyFile::new();
+        let order = "release-year,label,artist,all-files,locations,unavailable-files,album-artist,\
+                     album,title,genre";
+        file.set_string(ORDER.0, ORDER.1, order);
+        file.set_string(HIDDEN.0, HIDDEN.1, "release-year,title");
+        assert_eq!(
+            names(&Layout::load(&file).complete(&[]), &[]),
+            "(Release year), Recording year, Release type, Label, Artist, Entire collection, \
+             This device, Unavailable files, Album artist, Album, (Title), Genre",
         );
     }
 
