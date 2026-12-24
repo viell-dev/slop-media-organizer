@@ -137,10 +137,10 @@ pub(super) fn bar(app: &gtk::Application) {
         (Field::Album, "Homogenic"),
         (Field::ReleaseDate, "1997-09-22"),
         (Field::Genre, "Electronic"),
-        (Field::ReleaseType, "album"),
     ];
-    let fields = values.map(|(field, value)| (field, vec![value.to_owned()]));
-    tags::write(&long, &Fields::from(fields), &Custom::default()).unwrap();
+    let mut fields = Fields::from(values.map(|(field, value)| (field, vec![value.to_owned()])));
+    fields.insert(Field::ReleaseType, vec!["album".into(), "live".into()]);
+    tags::write(&long, &fields, &Custom::default()).unwrap();
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
