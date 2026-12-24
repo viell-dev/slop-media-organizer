@@ -21,7 +21,7 @@ use slop_media_organizer::{
 };
 
 use super::{
-    super::{custom_tags::CustomTags, key_file},
+    super::{custom_tags::CustomTags, icons::Icon, key_file},
     playlist::PlaylistPanel,
 };
 
@@ -138,19 +138,16 @@ impl PlayerBar {
         custom_tags: &CustomTags,
         playlist: Rc<PlaylistPanel>,
     ) -> Rc<Self> {
-        let play = control::<gtk::Button>("win.play-pause", "Play", "media-playback-start");
-        let shuffle = control::<gtk::ToggleButton>(
-            "win.shuffle",
-            "Shuffle (Ctrl+U)",
-            "media-playlist-shuffle",
-        );
-        let repeat = control::<gtk::ToggleButton>("win.repeat", "Repeat", "media-playlist-repeat");
+        let play = control::<gtk::Button>("win.play-pause", "Play", Icon::Play);
+        let shuffle =
+            control::<gtk::ToggleButton>("win.shuffle", "Shuffle (Ctrl+U)", Icon::Shuffle);
+        let repeat = control::<gtk::ToggleButton>("win.repeat", "Repeat", Icon::Repeat);
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         for button in [
-            &control("win.previous", "Previous (Ctrl+B)", "media-skip-backward"),
+            &control("win.previous", "Previous (Ctrl+B)", Icon::Previous),
             &play,
-            &control("win.stop", "Stop (Ctrl+Shift+P)", "media-playback-stop"),
-            &control("win.next", "Next (Ctrl+N)", "media-skip-forward"),
+            &control("win.stop", "Stop (Ctrl+Shift+P)", Icon::Stop),
+            &control("win.next", "Next (Ctrl+N)", Icon::Next),
             shuffle.upcast_ref(),
             repeat.upcast_ref(),
         ] {
@@ -176,7 +173,7 @@ impl PlayerBar {
         volume.set_round_digits(0);
         volume.set_value(stored_volume(&settings));
         volume.update_property(&[Property::Label("Volume")]);
-        let icon = gtk::Image::new();
+        let icon = Icon::Muted.image();
         let widget = gtk::Box::builder()
             .spacing(8)
             .margin_start(8)
@@ -643,12 +640,13 @@ impl PlayerBar {
         if let Some(player) = &*self.player.borrow() {
             player.set_volume(volume);
         }
-        self.icon.set_icon_name(Some(match volume {
-            ..1.0 => "audio-volume-muted-symbolic",
-            ..34.0 => "audio-volume-low-symbolic",
-            ..67.0 => "audio-volume-medium-symbolic",
-            _ => "audio-volume-high-symbolic",
-        }));
+        let icon = match volume {
+            ..1.0 => Icon::Muted,
+            ..34.0 => Icon::Speaker(1),
+            ..67.0 => Icon::Speaker(2),
+            _ => Icon::Speaker(3),
+        };
+        icon.show(&self.icon);
         self.level.set_text(&format!("{volume:.0}%"));
         self.changed();
     }
@@ -665,13 +663,13 @@ impl PlayerBar {
         let shuffled = self.playlist.read(Playlist::is_shuffled);
         self.shuffle.set_active(shuffled);
         let (what, icon) = match self.repeats.get() {
-            Repeat::Nothing => ("off", "media-playlist-repeat-symbolic"),
-            Repeat::Playlist => ("the playlist", "media-playlist-repeat-symbolic"),
-            Repeat::Song => ("this song", "media-playlist-repeat-song-symbolic"),
+            Repeat::Nothing => ("off", Icon::Repeat),
+            Repeat::Playlist => ("the playlist", Icon::Repeat),
+            Repeat::Song => ("this song", Icon::RepeatOne),
         };
         self.repeat
             .set_active(self.repeats.get() != Repeat::Nothing);
-        self.repeat.set_icon_name(icon);
+        icon.show_in(&self.repeat);
         let label = format!("Repeat: {what}");
         self.repeat
             .set_tooltip_text(Some(&format!("{label} (Ctrl+L)")));
@@ -686,11 +684,11 @@ impl PlayerBar {
             .as_ref()
             .is_some_and(|played| played.state == State::Playing);
         let (label, icon) = if playing {
-            ("Pause", "media-playback-pause-symbolic")
+            ("Pause", Icon::Pause)
         } else {
-            ("Play", "media-playback-start-symbolic")
+            ("Play", Icon::Play)
         };
-        self.button.set_icon_name(icon);
+        icon.show_in(&self.button);
         self.button
             .set_tooltip_text(Some(&format!("{label} (Ctrl+P)")));
         self.button.update_property(&[Property::Label(label)]);
@@ -722,11 +720,11 @@ impl PlayerBar {
 }
 
 /// A button of the player for an action of the window.
-fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: &str) -> B {
+fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: Icon) -> B {
     let control = B::default();
     let button: &gtk::Button = control.upcast_ref();
     button.set_action_name(Some(action));
-    button.set_icon_name(&format!("{icon}-symbolic"));
+    button.set_child(Some(&icon.image()));
     button.set_tooltip_text(Some(label));
     // Clicking it keeps keyboard focus in the list.
     button.set_focus_on_click(false);
@@ -738,7 +736,7 @@ fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: &str)
 /// The button that shows and hides the playlist.
 fn playlist_button(playlist: &gtk::Box) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder()
-        .icon_name("view-list-symbolic")
+        .child(&Icon::Choices.image())
         .tooltip_text("Show the playlist")
         .focus_on_click(false)
         .has_frame(false)

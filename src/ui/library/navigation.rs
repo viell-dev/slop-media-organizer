@@ -29,6 +29,7 @@ pub(in crate::ui) use self::{
     locations::Places,
 };
 use super::printable;
+use crate::ui::icons::Icon;
 
 /// What a navigation item shows.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -59,6 +60,17 @@ impl Target {
     /// Whether this is **Locations** or a folder under it, rather than part of a library.
     pub(super) fn in_locations(&self) -> bool {
         matches!(self, Self::Locations | Self::Place(_) | Self::Drive(_))
+    }
+
+    /// The icon of its group.
+    fn icon(&self) -> Icon {
+        match self {
+            Self::All => Icon::Collection,
+            Self::Library(_) | Self::Folder { .. } => Icon::Library,
+            Self::Unavailable | Self::UnavailableIn { .. } => Icon::Warning,
+            Self::Tagged { by, .. } => by.icon(),
+            Self::Locations | Self::Place(_) | Self::Drive(_) => Icon::Device,
+        }
     }
 
     /// The group it belongs to, if `library_of` finds the library of a library folder.
@@ -174,7 +186,7 @@ impl Navigation {
         let tree = Tree::new(places, layout, subfolders.clone());
         let list = gtk::ListView::builder()
             .model(&tree.selection)
-            .css_classes(["navigation-sidebar"])
+            .css_classes(["navigation-sidebar", "navigation-tree"])
             .build();
         let factory = row_factory(&tree.menus, &list);
         list.set_factory(Some(&factory));
@@ -536,7 +548,10 @@ fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFa
                 .single_line_mode(true)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .build();
-            let expander = gtk::TreeExpander::builder().child(&label).build();
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            content.append(&Icon::default().image());
+            content.append(&label);
+            let expander = gtk::TreeExpander::builder().child(&content).build();
             // A right-click selects the row, so that the menu acts on what is highlighted.
             let clicks = gtk::GestureClick::builder()
                 .button(gdk::BUTTON_SECONDARY)
@@ -581,12 +596,13 @@ fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFa
             .and_downcast::<gtk::TreeExpander>()
             .expect("expander");
         expander.set_list_row(Some(&row));
-        let label = expander
-            .child()
-            .and_downcast::<gtk::Label>()
-            .expect("label");
+        let content = expander.child().expect("icon and label");
+        let image = content.first_child().and_downcast().expect("icon");
+        let label = content.last_child().and_downcast::<gtk::Label>();
+        let label = label.expect("label");
         if let Some(node) = row.item().and_downcast::<glib::BoxedAnyObject>() {
             let node = node.borrow::<Node>();
+            show_icon(&content, &image, (row.depth() == 0).then(|| &node.target));
             label.set_text(&node.name);
             label.set_tooltip_text(Some(&node.tooltip));
             let dimmed = matches!(node.target, Target::Drive(_));
@@ -594,6 +610,16 @@ fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFa
         }
     });
     factory
+}
+
+/// Show the icon of a group before its name. Names further down start where that of their group
+/// does, or 20 pixels further for each level, after the space for an expander.
+fn show_icon(content: &gtk::Widget, image: &gtk::Image, group: Option<&Target>) {
+    image.set_visible(group.is_some());
+    content.set_margin_start(if group.is_some() { 4 } else { 8 });
+    if let Some(icon) = group.map(Target::icon) {
+        icon.show(image);
+    }
 }
 
 /// The name of the key controller that opens the context menu.

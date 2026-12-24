@@ -1,0 +1,57 @@
+/* What the app needs with every theme: mostly the sizes of its parts. */
+
+entry.grid-editor, entry.grid-editor > text {
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    background: none;
+    color: inherit;
+}
+entry.grid-editor { padding: 0 8px; }
+
+button.save-info:not(:disabled) { background: #1c71d8; color: white; }
+button.save-info:not(:disabled):hover { background: #1a5fb4; }
+button.save-info:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+button.save-info:not(:disabled) .app-icon { color: white; }
+/* The same in light and dark, so that it always stands out. */
+button.issues:not(:disabled) { background: #e8c35e; color: black; border-color: #b8912f; }
+button.issues:not(:disabled):hover { background: #f0d07a; border-color: #b8912f; }
+button.issues:not(:disabled) .app-icon { color: black; }
+
+.tag-field button { min-height: 0; padding: 2px 6px; }
+/* It is no taller than a line of text, so that all rows of the table are the same. */
+button.expander { min-width: 20px; min-height: 0; padding: 0; }
+
+.panel-heading {
+    min-height: 20px;
+    padding: 5px 8px;
+    font-size: 1em;
+    font-weight: normal;
+    text-shadow: none;
+}
+.panel-heading button { min-width: 20px; min-height: 20px; margin: -5px 0; padding: 0; }
+.panel-toolbar { padding: 4px 8px; }
+.panel-toolbar button { min-width: 20px; min-height: 20px; padding: 2px 9px; }
+.panel-toolbar entry { min-height: 26px; }
+
+/* Rows as high as those of the lists, with 20 pixels for each level. Rows without an expander keep
+   the space for one, so that the names of a level line up. */
+.navigation-tree { padding: 6px 0; }
+.navigation-tree > row { min-height: 24px; margin: 0; padding: 0 14px; border-radius: 0; }
+.navigation-tree treeexpander { border-spacing: 0; }
+.navigation-tree treeexpander > expander { min-width: 16px; min-height: 16px; }
+.navigation-tree treeexpander > indent { -gtk-icon-size: 20px; }
+/* This one takes the place of an expander. */
+.navigation-tree treeexpander > indent:nth-last-child(2) { -gtk-icon-size: 16px; }
+
+/* The pages of the settings. */
+list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
+
+.example { border-width: 1px; border-style: solid; font-size: 0.9em; }
+.example .line { padding: 2px 8px; }
+.example .panel-heading { min-height: 0; padding: 3px 8px; }
+.chip { min-width: 16px; min-height: 16px; }

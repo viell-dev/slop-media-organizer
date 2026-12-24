@@ -175,11 +175,20 @@ impl Part {
     }
 }
 
-/// A mark that a row shows in place of its number.
+/// What a mark says about its row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MarkKind {
+    /// It is the current one.
+    Current,
+    /// Something went wrong with it.
+    Failed,
+}
+
+/// A mark that a row shows beside its number.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Mark {
-    /// The character to show.
-    pub symbol: &'static str,
+    /// What to show.
+    pub kind: MarkKind,
     /// What it means, for assistive technologies.
     pub meaning: &'static str,
 }

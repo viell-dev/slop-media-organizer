@@ -1,0 +1,227 @@
+/* The app's own theme, over the light or dark theme that is part of GTK. The names of the colors
+   are defined in front of it. */
+
+* { border-radius: 0; }
+radio, spinner, scale > trough > slider { border-radius: 100%; }
+
+window, .background, dialog {
+    background: @window_bg_color;
+    color: @theme_fg_color;
+}
+.app-icon { color: @icon_color; }
+.dim-label { color: @dim_fg_color; opacity: 1; }
+label.error { color: @error_color; }
+label > selection, text > selection { background: alpha(@accent_color, 0.35); color: inherit; }
+link, button.link { color: @link_color; }
+:focus-visible { outline-color: alpha(@accent_color, 0.65); }
+
+headerbar, .titlebar {
+    min-height: 32px;
+    padding: 0 8px;
+    background: @window_bg_color;
+    color: @theme_fg_color;
+    border: none;
+    box-shadow: none;
+}
+windowcontrols > button {
+    min-width: 26px;
+    min-height: 26px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+}
+windowcontrols > button:hover { background: alpha(@theme_fg_color, 0.1); }
+windowcontrols > button:active { background: alpha(@theme_fg_color, 0.18); }
+
+button {
+    background: @button_bg_color;
+    color: @theme_fg_color;
+    border: 1px solid @borders;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+button:hover {
+    background: mix(@button_bg_color, @accent_color, 0.1);
+    border-color: mix(@view_bg_color, @accent_color, 0.3);
+}
+button:active, button:checked {
+    background: mix(@button_bg_color, @accent_color, 0.24);
+    border-color: mix(@view_bg_color, @accent_color, 0.5);
+}
+button:disabled {
+    background: alpha(@button_bg_color, 0.5);
+    color: alpha(@theme_fg_color, 0.45);
+    border-color: @borders;
+}
+button.flat, button.image-button.flat {
+    background: none;
+    border-color: transparent;
+}
+button.flat:hover { background: alpha(@theme_fg_color, 0.08); }
+button.flat:active, button.flat:checked { background: alpha(@theme_fg_color, 0.15); }
+button.suggested-action {
+    background: @accent_color;
+    color: @accent_fg_color;
+    border-color: transparent;
+}
+button.suggested-action:hover { background: mix(@accent_color, @theme_fg_color, 0.15); }
+button.suggested-action:active { background: mix(@accent_color, @theme_fg_color, 0.3); }
+button.suggested-action:disabled { background: alpha(@accent_color, 0.4); }
+button.destructive-action { background: #b62a32; color: white; border-color: transparent; }
+button.destructive-action:hover { background: #9c202a; }
+
+entry, spinbutton, dropdown > button {
+    background: @view_bg_color;
+    color: @theme_fg_color;
+    border: 1px solid @borders;
+    box-shadow: none;
+}
+entry:focus-within, spinbutton:focus-within {
+    border-color: @accent_color;
+    outline: 1px solid @accent_color;
+    outline-offset: -2px;
+}
+entry:disabled, spinbutton:disabled { background: @window_bg_color; }
+entry.error { border-color: @error_color; color: @error_color; }
+spinbutton > button { background: none; border-width: 0 0 0 1px; }
+
+check, radio {
+    background: @view_bg_color;
+    color: @theme_fg_color;
+    border: 1px solid mix(@borders, @theme_fg_color, 0.35);
+    box-shadow: none;
+}
+check:checked, check:indeterminate, radio:checked {
+    background: @accent_color;
+    color: @accent_fg_color;
+    border-color: transparent;
+}
+check:disabled, radio:disabled { opacity: 0.5; }
+
+scale > trough {
+    background: alpha(@theme_fg_color, 0.16);
+    border: none;
+    box-shadow: none;
+}
+scale.horizontal > trough { min-height: 4px; }
+scale > trough > highlight {
+    min-width: 4px;
+    min-height: 4px;
+    margin: 0;
+    background: @accent_color;
+    border: none;
+}
+scale > trough > slider {
+    min-width: 12px;
+    min-height: 12px;
+    margin: -4px;
+    background: @accent_color;
+    border: none;
+    box-shadow: none;
+    transition: none;
+}
+
+.view, listview, list, columnview, textview, textview > text, iconview {
+    background: @view_bg_color;
+    color: @theme_fg_color;
+}
+row:hover { background: alpha(@accent_color, 0.1); }
+row:selected {
+    background: linear-gradient(to bottom, @files_selected_top, @files_selected);
+    color: @theme_fg_color;
+}
+.navigation-sidebar, stacksidebar { background: @navigation_bg_color; color: @theme_fg_color; }
+.navigation-sidebar > row:hover { background: alpha(@navigation_selected, 0.4); }
+.navigation-sidebar > row:selected {
+    background: linear-gradient(to bottom, @navigation_selected_top, @navigation_selected);
+    color: @theme_fg_color;
+}
+columnview > header > button {
+    background: @window_bg_color;
+    color: @theme_fg_color;
+    border: none;
+    border-right: 1px solid @borders;
+    border-bottom: 1px solid @borders;
+}
+frame, scrolledwindow.frame { border: 1px solid @borders; }
+separator { background: @borders; }
+/* The handle is wide enough to grab and lies over the panels. Only the edge itself is painted. */
+paned.horizontal > separator { background: image(@borders) left / 1px 100% no-repeat; }
+paned.vertical > separator { background: image(@borders) top / 100% 1px no-repeat; }
+scrollbar, scrollbar > range > trough { background: none; border: none; }
+scrollbar > range > trough > slider { background-color: alpha(@theme_fg_color, 0.4); }
+scrollbar > range > trough > slider:hover { background-color: alpha(@theme_fg_color, 0.6); }
+
+popover > contents {
+    background: @view_bg_color;
+    color: @theme_fg_color;
+    border: 1px solid @borders;
+}
+popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
+popover.menu modelbutton:hover, popover.menu modelbutton:selected {
+    background: alpha(@accent_color, 0.18);
+    color: @theme_fg_color;
+}
+
+/* The panels. */
+.panel-heading { color: white; border: none; }
+.navigation-panel .panel-heading { background: @navigation_heading; }
+.files-panel .panel-heading { background: @files_heading; }
+.playlist-panel .panel-heading { background: @playlist_heading; }
+.now_playing-panel .panel-heading { background: @now_playing_heading; }
+.panel-heading .app-icon { color: white; }
+.panel-heading button { background: none; border: none; color: white; outline-color: white; }
+.panel-heading button:hover { background: alpha(white, 0.18); }
+.panel-heading button:active { background: alpha(white, 0.3); }
+.navigation-panel { background: @navigation_bg_color; }
+.now_playing-panel { background: @window_bg_color; }
+.panel-toolbar { background: @window_bg_color; border-bottom: 1px solid @borders; }
+
+.navigation-panel .panel-toolbar button:hover {
+    background: mix(@button_bg_color, @navigation_active, 0.1);
+    border-color: mix(@view_bg_color, @navigation_active, 0.3);
+}
+.navigation-panel .panel-toolbar button:active {
+    background: mix(@button_bg_color, @navigation_active, 0.26);
+    border-color: mix(@view_bg_color, @navigation_active, 0.52);
+}
+.files-panel .panel-toolbar button:hover {
+    background: mix(@button_bg_color, @files_active, 0.1);
+    border-color: mix(@view_bg_color, @files_active, 0.3);
+}
+.files-panel .panel-toolbar button:active {
+    background: mix(@button_bg_color, @files_active, 0.26);
+    border-color: mix(@view_bg_color, @files_active, 0.52);
+}
+.files-panel .panel-toolbar entry:focus-within {
+    border-color: @files_control;
+    outline-color: @files_control;
+}
+
+.player { background: @window_bg_color; }
+.player scale > trough > highlight, .player scale > trough > slider {
+    background: @playlist_control;
+}
+.player .transport:hover {
+    background: mix(@button_bg_color, @icon_color, 0.09);
+    border-color: @borders;
+}
+.player .transport:active { background: mix(@button_bg_color, @icon_color, 0.18); }
+
+/* The example in the settings. The other themes show it with their own colors. */
+.example { border-color: @borders; }
+.example .plain { background: @view_bg_color; }
+.example .navigation-panel .plain { background: none; }
+.example .navigation-selected {
+    background: linear-gradient(to bottom, @navigation_selected_top, @navigation_selected);
+}
+.example .files-selected {
+    background: linear-gradient(to bottom, @files_selected_top, @files_selected);
+}
+.example .files-stripe { background: @files_stripe; }
+.example .playlist-selected, .example .files-playing {
+    background: linear-gradient(to bottom, @playlist_selected_top, @playlist_selected);
+}

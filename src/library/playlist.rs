@@ -20,19 +20,19 @@ use super::{
 };
 use crate::{
     folder::{Column, Columns, printable},
-    grid::{CellId, FieldId, Grid, Mark, Part, RecordId, Source},
+    grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source},
     tags::Custom,
 };
 
 /// The mark of the song that the playlist is at.
 const CURRENT: Mark = Mark {
-    symbol: "▶",
+    kind: MarkKind::Current,
     meaning: "current song",
 };
 
 /// The mark of a song that could not be played.
 const FAILED: Mark = Mark {
-    symbol: "⚠",
+    kind: MarkKind::Failed,
     meaning: "could not be played",
 };
 

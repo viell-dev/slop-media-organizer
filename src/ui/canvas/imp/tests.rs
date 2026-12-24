@@ -32,11 +32,13 @@ fn gtk_smoke() {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(None::<&gio::Cancellable>).unwrap();
-    let parts: [(&str, Part); 6] = [
+    let parts: [(&str, Part); 8] = [
         ("grid", |_| edit_a_grid()),
         ("library", crate::ui::library::tests::round_trip),
         ("finding", crate::ui::library::tests::find_files),
         ("arranging", crate::ui::library::tests::arrange),
+        ("tagging", crate::ui::library::tests::write_tags),
+        ("looking", crate::ui::library::tests::look),
         ("playing", crate::ui::library::tests::play_files),
         ("playlist", crate::ui::library::tests::play_a_playlist),
     ];
@@ -635,7 +637,7 @@ fn display_settings(canvas: &Widget) {
     settings.set_gtk_font_name(font.as_deref());
 
     settings.set_gtk_theme_name(Some("HighContrast"));
-    let palette = super::Palette::new(canvas);
+    let palette = super::Palette::new(canvas, crate::ui::appearance::Panel::Files);
     #[expect(deprecated, reason = "verify the GTK 4.14 named theme fallback")]
     let accent = {
         let style = canvas.style_context();
@@ -658,7 +660,7 @@ fn display_settings(canvas: &Widget) {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
     );
-    let palette = super::Palette::new(canvas);
+    let palette = super::Palette::new(canvas, crate::ui::appearance::Panel::Files);
     let accent = gdk::RGBA::parse("#123456").unwrap();
     assert_eq!(palette.selection, accent.with_alpha(0.25));
     assert_eq!(palette.pending, gdk::RGBA::parse("#fedcba").unwrap());

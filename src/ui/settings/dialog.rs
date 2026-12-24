@@ -11,28 +11,33 @@ use super::{
     Known, Settings, advanced::Lock, artists, audio, mapping, metadata, names, navigation, search,
     tags,
 };
-use crate::ui::{close_on_escape, custom_tags::CustomTags, dialog};
+use crate::ui::{
+    appearance::{self, Appearance},
+    close_on_escape,
+    custom_tags::CustomTags,
+    dialog,
+};
 
 /// Told the settings after each change.
 type Listener = Box<dyn Fn(&Settings)>;
 
 /// The settings as the dialog has them.
-pub(super) struct Draft {
+pub(in crate::ui) struct Draft {
     settings: RefCell<Settings>,
     listeners: RefCell<Vec<Listener>>,
 }
 
 impl Draft {
     /// Call `changed` with the settings after each change.
-    pub(super) fn connect_changed(&self, changed: impl Fn(&Settings) + 'static) {
+    pub(in crate::ui) fn connect_changed(&self, changed: impl Fn(&Settings) + 'static) {
         self.listeners.borrow_mut().push(Box::new(changed));
     }
 
-    pub(super) fn read<R>(&self, read: impl FnOnce(&Settings) -> R) -> R {
+    pub(in crate::ui) fn read<R>(&self, read: impl FnOnce(&Settings) -> R) -> R {
         read(&self.settings.borrow())
     }
 
-    pub(super) fn change(&self, change: impl FnOnce(&mut Settings)) {
+    pub(in crate::ui) fn change(&self, change: impl FnOnce(&mut Settings)) {
         change(&mut self.settings.borrow_mut());
         for changed in &*self.listeners.borrow() {
             self.read(changed);
@@ -41,14 +46,14 @@ impl Draft {
 }
 
 /// A page with some of the settings.
-pub(super) struct Page {
-    pub(super) category: &'static str,
-    pub(super) name: &'static str,
-    pub(super) content: gtk::Box,
+pub(in crate::ui) struct Page {
+    pub(in crate::ui) category: &'static str,
+    pub(in crate::ui) name: &'static str,
+    pub(in crate::ui) content: gtk::Box,
     /// Show the settings that the draft has.
-    pub(super) show: Box<dyn Fn()>,
+    pub(in crate::ui) show: Box<dyn Fn()>,
     /// Put the settings of the page back to their defaults.
-    pub(super) reset: Box<dyn Fn(&mut Settings)>,
+    pub(in crate::ui) reset: Box<dyn Fn(&mut Settings)>,
 }
 
 /// Open the dialog over `parent` with `settings`, which are complete for what is in `known`.
@@ -56,6 +61,8 @@ pub(super) struct Page {
 /// `apply` gets the settings as they were and new ones, keeps those, puts them to use and returns
 /// them as they are kept. If it fails, the reason is shown and the dialog still has them. The `file`
 /// with the settings also has whether the advanced ones are unlocked.
+///
+/// `show` has the app look as the draft says at once, and as before if that is not applied.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     file: &Path,
@@ -63,6 +70,7 @@ pub(in crate::ui) fn open(
     known: &Known,
     custom_tags: &Rc<CustomTags>,
     apply: impl Fn(&Settings, &Settings) -> Result<Settings, String> + 'static,
+    show: impl Fn(Appearance) + 'static,
 ) {
     let draft = Rc::new(Draft {
         settings: RefCell::new(settings.clone()),
@@ -88,6 +96,7 @@ pub(in crate::ui) fn open(
         .child(&content)
         .build();
 
+    let show = Rc::new(show);
     let update = glib::clone!(
         #[strong]
         applied,
@@ -95,7 +104,10 @@ pub(in crate::ui) fn open(
         buttons.cancel,
         #[weak(rename_to = apply)]
         buttons.apply,
+        #[strong]
+        show,
         move |draft: &Settings| {
+            show(draft.appearance);
             let changed = *draft != *applied.borrow();
             apply.set_sensitive(changed);
             // After Apply there is nothing left to cancel.
@@ -121,6 +133,8 @@ pub(in crate::ui) fn open(
     buttons.apply.connect_clicked(glib::clone!(
         #[weak]
         dialog,
+        #[strong]
+        applied,
         move |_| {
             let wanted = draft.read(Settings::clone);
             let kept = apply(&applied.borrow(), &wanted);
@@ -142,6 +156,14 @@ pub(in crate::ui) fn open(
             }
         }
     ));
+    dialog.connect_close_request(glib::clone!(
+        #[strong]
+        applied,
+        move |_| {
+            show(applied.borrow().appearance);
+            glib::Propagation::Proceed
+        }
+    ));
     close_on_escape(&dialog);
     dialog.present();
 }
@@ -149,6 +171,7 @@ pub(in crate::ui) fn open(
 /// The pages in the order they are listed, those of a category after each other.
 fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[Page]> {
     Rc::new([
+        appearance::page(draft),
         navigation::page(draft, &known.libraries),
         search::page(draft),
         tags::page(draft),
@@ -315,7 +338,7 @@ fn framed(name: &str, page: &gtk::Box) -> gtk::ScrolledWindow {
 }
 
 /// A heading within a page.
-pub(super) fn heading(text: &str) -> gtk::Label {
+pub(in crate::ui) fn heading(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .css_classes(["heading"])
@@ -325,7 +348,7 @@ pub(super) fn heading(text: &str) -> gtk::Label {
 }
 
 /// An explanation within a page.
-pub(super) fn note(text: &str) -> gtk::Label {
+pub(in crate::ui) fn note(text: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .css_classes(["dim-label"])

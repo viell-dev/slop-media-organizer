@@ -6,7 +6,7 @@ use gtk::{gdk, glib, pango, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{FieldId, Position};
 
 use super::{
-    Canvas, GUTTER, MAX_WIDTH, MIN_WIDTH, PADDING, Viewport, columns::ColumnLayout, pixel, rect,
+    Canvas, MAX_WIDTH, MIN_WIDTH, PADDING, Viewport, columns::ColumnLayout, pixel, rect,
     style::Palette,
 };
 
@@ -138,7 +138,7 @@ impl Canvas {
             return glib::ControlFlow::Break;
         };
         let right = self.obj().width() - SCROLL_ZONE;
-        let beyond = (x - right).max(0) + (x - GUTTER - SCROLL_ZONE).min(0);
+        let beyond = (x - right).max(0) + (x - self.gutter() - SCROLL_ZONE).min(0);
         if beyond != 0 {
             let adjustment = self.horizontal.get();
             let step = beyond.clamp(-SCROLL_ZONE, SCROLL_ZONE) / 2;
@@ -184,7 +184,12 @@ impl Canvas {
         };
         let (left, _) = self.offsets();
         let (start, width) = columns.bounds(column, left);
-        snapshot.push_clip(&rect(GUTTER - 2, 0, area.body_width + 2, area.height));
+        snapshot.push_clip(&rect(
+            self.gutter() - 2,
+            0,
+            area.body_width + 2,
+            area.height,
+        ));
         snapshot.append_color(&palette.selection, &rect(start, 0, width, area.height));
         if let Some((_, edge)) = columns.drop_target(column, x, left) {
             snapshot.append_color(&palette.cursor, &rect(edge - 2, 0, 3, area.height));

@@ -18,7 +18,7 @@ use slop_media_organizer::{
     tags::{Custom, Field},
 };
 
-use super::{Node, Target, layout::Group, printable};
+use super::{Icon, Node, Target, layout::Group, printable};
 
 /// A way to browse files by their tags. Each is a row of its own, which lists no files itself.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -52,6 +52,18 @@ impl Browse {
             Self::Genre => "Genre",
             Self::ReleaseYear => "Release year",
             Self::Label => "Label",
+        }
+    }
+
+    pub(super) fn icon(self) -> Icon {
+        match self {
+            Self::Artist => Icon::Artist,
+            Self::AlbumArtist => Icon::AlbumArtist,
+            Self::Album => Icon::Album,
+            Self::Title => Icon::Title,
+            Self::Genre => Icon::Genre,
+            Self::ReleaseYear => Icon::ReleaseYear,
+            Self::Label => Icon::Label,
         }
     }
 

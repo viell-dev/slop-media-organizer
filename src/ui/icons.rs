@@ -1,0 +1,262 @@
+//! The app's own icons, drawn at 18 pixels in the color of the text around them.
+//!
+//! They look the same with every theme and icon set. Each is a few shapes, so that it stays sharp
+//! at any scale and follows light, dark and high contrast without a file for each.
+
+use std::cell::Cell;
+
+use gtk::{gdk, glib, gsk, prelude::*, subclass::prelude::*};
+
+/// The size that the shapes are drawn for.
+pub(super) const SIZE: i32 = 18;
+
+/// A shape of an icon, as an SVG path.
+enum Shape {
+    /// Filled where an odd number of outlines surround it, so that an outline inside another one
+    /// is a hole.
+    Holed(&'static str),
+    /// Filled everywhere inside its outlines, also where they overlap.
+    Solid(&'static str),
+    /// A line of this width.
+    Line(f32, &'static str),
+}
+
+use Shape::{Holed, Line, Solid};
+
+/// What an icon stands for.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum Icon {
+    #[default]
+    App,
+    Collection,
+    Library,
+    Device,
+    Warning,
+    Artist,
+    AlbumArtist,
+    Album,
+    Title,
+    Genre,
+    ReleaseYear,
+    Label,
+    Previous,
+    Play,
+    Pause,
+    Stop,
+    Next,
+    Shuffle,
+    Repeat,
+    RepeatOne,
+    /// A loudspeaker with this many waves, from 0 to 3.
+    Speaker(u8),
+    Muted,
+    Choices,
+    Info,
+}
+
+/// The cone of the loudspeakers. It stays in place as the waves change.
+const CONE: Shape = Solid("M0 6H3L7 2V16L3 12H0Z");
+const NEAR: Shape = Line(1.6, "M9 6Q12 9 9 12");
+const MIDDLE: Shape = Line(1.6, "M11.5 3.8Q17 9 11.5 14.2");
+const FAR: Shape = Line(1.6, "M14 1.5Q21 9 14 16.5");
+
+impl Icon {
+    fn shapes(self) -> &'static [Shape] {
+        match self {
+            Self::App => &[Holed("M0 2H2V16H0ZM4 2H6V16H4ZM8 2H18V16H8ZM11 5V13L16 9Z")],
+            Self::Collection => &[
+                Holed("M1 0H17V18H15V17H3V18H1ZM3 2V8H15V2ZM3 10V15H15V10Z"),
+                Solid(
+                    "M4 3H6V8H4ZM7 4H9V8H7ZM10 3.5L12 3L14 8H12ZM4 12H9V15H4ZM10 11H12V15H10Z\
+                     M13 11H14V15H13Z",
+                ),
+            ],
+            Self::Library => &[Solid(
+                "M0 15H18V17H0ZM2 3H5V14H2ZM6 1H9V14H6ZM10 4L13 3L16.5 13L13.5 14Z",
+            )],
+            Self::Device => &[Holed(
+                "M3 2H15L18 9H0ZM0 10H18V16H0ZM2 12H10V14H2ZM14 12H16V14H14Z",
+            )],
+            Self::Warning => &[Holed("M9 1L18 17H0ZM8 6H10V12H8ZM8 13H10V15H8Z")],
+            Self::Artist => &[Solid(
+                "M9 0C6.5 0 5 1.9 5 4.5Q5 7 7 9V10L3 12Q1 13 1 16V17H17V16Q17 13 15 12L11 10V9\
+                 Q13 7 13 4.5C13 1.9 11.5 0 9 0Z",
+            )],
+            Self::AlbumArtist => &[
+                Solid(
+                    "M4 0C1.5 0 0 1.8 0 4Q0 6.5 2.5 8V9.5L0 11V16H7V10.5L5.5 9.5V8Q8 6.5 8 4\
+                     C8 1.8 6.5 0 4 0Z",
+                ),
+                Holed(
+                    "M8 8H18V18H8ZM9 9V17H17V9ZM13 10A3 3 0 1 0 13 16A3 3 0 1 0 13 10Z\
+                     M13 12A1 1 0 1 0 13 14A1 1 0 1 0 13 12Z",
+                ),
+            ],
+            Self::Album => &[Holed(
+                "M0 1H18V17H0ZM2 3V15H3V3ZM5 3V15H16V3ZM10.5 4A5 5 0 1 0 10.5 14A5 5 0 1 0 10.5 4Z\
+                 M10.5 7.5A1.5 1.5 0 1 0 10.5 10.5A1.5 1.5 0 1 0 10.5 7.5Z",
+            )],
+            Self::Title => &[Holed(
+                "M0 14L1.7 4H4L5.8 14H4.1L3.8 12H2L1.7 14ZM2.2 10.5H3.6L2.9 6Z\
+                 M6.6 4H9.4Q12 4 12 6.6Q12 8.2 10.9 8.8Q12.2 9.5 12.2 11.3Q12.2 14 9.4 14H6.6Z\
+                 M8.3 5.6V8H9.3Q10.4 8 10.4 6.8Q10.4 5.6 9.3 5.6Z\
+                 M8.3 9.6V12.4H9.4Q10.5 12.4 10.5 11Q10.5 9.6 9.4 9.6Z\
+                 M18 4V5.8H16Q14.8 5.8 14.8 7V11Q14.8 12.2 16 12.2H18V14H16Q13 14 13 11V7\
+                 Q13 4 16 4Z",
+            )],
+            Self::Genre => &[Solid(
+                "M6 3L17 1V12C17 16 10 17 10 13.5Q10 10.5 15 10V5L8 6.3V14C8 18 1 19 1 15.5\
+                 Q1 12.5 6 12Z",
+            )],
+            Self::ReleaseYear => &[Solid(
+                "M0 1H2V16H18V18H0ZM4 12H7V15H4ZM9 10H12V15H9ZM14 8H17V15H14Z\
+                 M3 9L13 2H10V0H17V6H15V3L4.2 10.6Z",
+            )],
+            Self::Label => &[Holed(
+                "M1 17V1H12V6H17V17H10V13H7V17ZM3 3H5V5H3ZM7 3H9V5H7ZM3 7H5V9H3ZM7 7H9V9H7Z\
+                 M3 11H5V13H3ZM13 8H15V10H13ZM13 12H15V14H13Z",
+            )],
+            Self::Previous => &[Solid("M0 0H3V18H0ZM18 0L5 9L18 18Z")],
+            Self::Play => &[Solid("M2 0L17 9L2 18Z")],
+            Self::Pause => &[Solid("M2 0H7V18H2ZM11 0H16V18H11Z")],
+            Self::Stop => &[Solid("M0 0H18V18H0Z")],
+            Self::Next => &[Solid("M0 0L13 9L0 18ZM15 0H18V18H15Z")],
+            Self::Shuffle => &[Solid(
+                "M0 4H5L13 12H14V9L18 13L14 17V14H12L4 6H0ZM0 12H4L6 10L7.5 11.5L5 14H0Z\
+                 M10 6L12 4H14V1L18 5L14 9V6H13L11.5 7.5Z",
+            )],
+            Self::Repeat => &[Solid(
+                "M9 1L12 4L9 7V5H5A3 3 0 0 0 2 8V10Q2 11.2 2.9 12.1L1.5 13.5A5 5 0 0 1 0 10V8\
+                 A5 5 0 0 1 5 3H9Z\
+                 M9 17L6 14L9 11V13H13A3 3 0 0 0 16 10V8Q16 6.8 15.1 5.9L16.5 4.5A5 5 0 0 1 18 8V10\
+                 A5 5 0 0 1 13 15H9Z",
+            )],
+            Self::RepeatOne => &[Solid(
+                "M8 1L11 4L8 7V5H5A3 3 0 0 0 2 8V10Q2 11.2 2.9 12.1L1.5 13.5A5 5 0 0 1 0 10V8\
+                 A5 5 0 0 1 5 3H8Z\
+                 M9 17L6 14L9 11V13H13A3 3 0 0 0 16 10V9H18V10A5 5 0 0 1 13 15H9Z\
+                 M12 2L14 0H16V7H18V8H12V7H14V2L12 4Z",
+            )],
+            Self::Speaker(0) => const { &[CONE] },
+            Self::Speaker(1) => const { &[CONE, NEAR] },
+            Self::Speaker(2) => const { &[CONE, NEAR, MIDDLE] },
+            Self::Speaker(_) => const { &[CONE, NEAR, MIDDLE, FAR] },
+            Self::Muted => const { &[CONE, Line(2.0, "M10 5.5L17 12.5M10 12.5L17 5.5")] },
+            Self::Choices => &[Solid(
+                "M1 3H3V5H1ZM5 3H17V5H5ZM1 8H3V10H1ZM5 8H17V10H5ZM1 13H3V15H1ZM5 13H17V15H5Z",
+            )],
+            Self::Info => &[Holed(
+                "M9 0A9 9 0 1 0 9 18A9 9 0 1 0 9 0ZM8 4H10V6H8ZM8 8H10V14H8Z",
+            )],
+        }
+    }
+
+    /// Draw the icon at the origin.
+    pub(super) fn draw(self, snapshot: &gdk::Snapshot, color: &gdk::RGBA) {
+        let snapshot = snapshot
+            .downcast_ref::<gtk::Snapshot>()
+            .expect("GTK draws on its own snapshots");
+        for shape in self.shapes() {
+            let (Holed(path) | Solid(path) | Line(_, path)) = shape;
+            let path = gsk::Path::parse(path).expect("the icon has valid paths");
+            match shape {
+                Holed(_) => snapshot.append_fill(&path, gsk::FillRule::EvenOdd, color),
+                Solid(_) => snapshot.append_fill(&path, gsk::FillRule::Winding, color),
+                Line(width, _) => snapshot.append_stroke(&path, &gsk::Stroke::new(*width), color),
+            }
+        }
+    }
+
+    pub(super) fn paintable(self) -> Drawing {
+        let drawing: Drawing = glib::Object::new();
+        drawing.imp().icon.set(self);
+        drawing
+    }
+
+    /// The icon at its own size, which says nothing to assistive technologies.
+    pub(super) fn image(self) -> gtk::Image {
+        let image = gtk::Image::builder()
+            .pixel_size(SIZE)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        image.add_css_class("app-icon");
+        self.show(&image);
+        image
+    }
+
+    /// Have a button with an image from [`image`](Self::image) show this icon.
+    pub(super) fn show_in(self, button: &impl IsA<gtk::Button>) {
+        if let Some(image) = button.child().and_downcast::<gtk::Image>() {
+            self.show(&image);
+        }
+    }
+
+    /// Have an image from [`image`](Self::image) show this icon.
+    pub(super) fn show(self, image: &gtk::Image) {
+        image.set_paintable(Some(&self.paintable()));
+    }
+}
+
+mod imp {
+    use super::{Cell, Icon, ObjectImpl, ObjectSubclass, PaintableImpl, SIZE, gdk, glib};
+    use gtk::{prelude::*, subclass::prelude::SymbolicPaintableImpl};
+
+    #[derive(Default)]
+    pub struct Drawing {
+        pub(super) icon: Cell<Icon>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Drawing {
+        const NAME: &'static str = "SlopIcon";
+        type Type = super::Drawing;
+        type Interfaces = (gdk::Paintable, gtk::SymbolicPaintable);
+    }
+
+    impl ObjectImpl for Drawing {}
+
+    impl PaintableImpl for Drawing {
+        fn flags(&self) -> gdk::PaintableFlags {
+            gdk::PaintableFlags::STATIC_SIZE | gdk::PaintableFlags::STATIC_CONTENTS
+        }
+
+        fn intrinsic_width(&self) -> i32 {
+            SIZE
+        }
+
+        fn intrinsic_height(&self) -> i32 {
+            SIZE
+        }
+
+        fn snapshot(&self, snapshot: &gdk::Snapshot, width: f64, height: f64) {
+            self.snapshot_symbolic(snapshot, width, height, &[gdk::RGBA::BLACK]);
+        }
+    }
+
+    impl SymbolicPaintableImpl for Drawing {
+        #[expect(clippy::cast_possible_truncation, reason = "icons are small")]
+        fn snapshot_symbolic(
+            &self,
+            snapshot: &gdk::Snapshot,
+            width: f64,
+            height: f64,
+            colors: &[gdk::RGBA],
+        ) {
+            let size = f64::from(SIZE);
+            let Some(snapshot) = snapshot.downcast_ref::<gtk::Snapshot>() else {
+                return;
+            };
+            snapshot.save();
+            snapshot.scale((width / size) as f32, (height / size) as f32);
+            let color = colors.first().unwrap_or(&gdk::RGBA::BLACK);
+            self.icon.get().draw(snapshot.upcast_ref(), color);
+            snapshot.restore();
+        }
+    }
+}
+
+glib::wrapper! {
+    /// An [`Icon`] that takes the color of the widget that shows it.
+    pub struct Drawing(ObjectSubclass<imp::Drawing>)
+        @implements gdk::Paintable, gtk::SymbolicPaintable;
+}

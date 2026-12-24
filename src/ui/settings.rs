@@ -3,7 +3,7 @@
 mod advanced;
 mod artists;
 mod audio;
-mod dialog;
+pub(super) mod dialog;
 mod lists;
 mod mapping;
 mod metadata;
@@ -24,7 +24,7 @@ use slop_media_organizer::{
 
 pub(super) use self::dialog::open;
 use self::search::Search;
-use super::{key_file, library::Layout};
+use super::{appearance::Appearance, key_file, library::Layout};
 
 /// Where the settings file has the default of **Include Subfolders**.
 const SUBFOLDERS: (&str, &str) = ("Navigation", "include-subfolders");
@@ -37,6 +37,8 @@ pub(super) struct Known {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Settings {
+    /// The theme and colors.
+    pub(super) appearance: Appearance,
     /// The groups of the navigation pane.
     pub(super) navigation: Layout,
     /// Whether library folders start with the files in their subfolders. It does not apply to
@@ -58,6 +60,7 @@ pub(super) struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            appearance: Appearance::default(),
             navigation: Layout::default(),
             subfolders: true,
             search: Search::default(),
@@ -75,6 +78,7 @@ impl Settings {
         let file = key_file::read(path);
         let default = Self::default();
         Self {
+            appearance: Appearance::load(&file),
             navigation: Layout::load(&file),
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
             search: Search::load(&file),
@@ -105,6 +109,7 @@ impl Settings {
     /// A file with every setting.
     fn file(&self) -> glib::KeyFile {
         let file = glib::KeyFile::new();
+        self.appearance.store(&file);
         self.navigation.store(&file);
         file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
         self.search.store(&file);
@@ -117,6 +122,7 @@ impl Settings {
     /// The settings with each thing there is to choose about, such as every library.
     pub(super) fn complete(&self, known: &Known) -> Self {
         Self {
+            appearance: self.appearance,
             navigation: self.navigation.complete(&known.libraries),
             subfolders: self.subfolders,
             search: self.search.complete(&known.custom),
