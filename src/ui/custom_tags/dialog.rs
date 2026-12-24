@@ -24,7 +24,9 @@ use slop_media_organizer::{
 };
 
 use super::{
-    super::{close_on_escape, dialog, library::printable, remove_rows, reorder::Reorder},
+    super::{
+        close_on_escape, dialog, icons::Icon, library::printable, remove_rows, reorder::Reorder,
+    },
     CustomTags, Refused,
     sample::{Other, Sample},
 };
@@ -164,10 +166,9 @@ pub(in crate::ui) fn open(
         widgets: Widgets::new(),
         this: this.clone(),
     });
-    let dialog = dialog::modal(parent, title, 920)
-        .default_height(740)
-        .child(&form.layout())
-        .build();
+    let dialog = dialog::headed(parent, Icon::EditTags, title, 920);
+    dialog.set_default_height(740);
+    dialog.set_child(Some(&form.layout()));
     let widgets = &form.widgets;
     dialog.set_default_widget(Some(&widgets.save));
     form.connect();

@@ -97,3 +97,13 @@ list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
 /* Where rows that are dragged go. */
 .column-list > row.insert-before { box-shadow: inset 0 2px currentColor; }
 .column-list > row.insert-after { box-shadow: inset 0 -2px currentColor; }
+
+/* The rules above and below the table are like those between its rows. */
+.editor-table { border: solid @borders; border-width: 1px 0; }
+.editor-path { padding: 8px 12px 0; }
+.editor-path entry { min-height: 26px; }
+.editor-footer { padding: 8px 12px; }
+.editor-footer separator { margin: 2px 6px; }
+
+/* The scrollbar that every menu has would make one with a single command higher than that. */
+.single-command scrollbar, .single-command scrollbar slider { min-height: 0; }

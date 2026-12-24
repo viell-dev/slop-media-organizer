@@ -1520,7 +1520,8 @@ impl Library {
             (issues, total)
         };
         let library = self.this.clone();
-        issues::open(window.upcast_ref(), issues, total, move |files| {
+        let title = issues::LIBRARY_TITLE;
+        issues::open(window.upcast_ref(), title, issues, total, move |files| {
             if let Some(library) = library.upgrade() {
                 library.show_files(&files);
             }

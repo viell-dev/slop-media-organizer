@@ -6,11 +6,9 @@
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Position, Select};
 
-use super::{
-    Canvas,
-    bulk::{COPY, CUT, PASTE},
-    pixel,
-};
+use crate::ui::append_commands;
+
+use super::{Canvas, bulk::CELL_MENU, column_menu::COLUMN_MENU, pixel};
 
 impl Canvas {
     pub(super) fn install_context_menu(&self) {
@@ -108,14 +106,13 @@ fn heading_menu() -> gio::Menu {
     menu
 }
 
-/// Clipboard commands for the cells of the editor.
+/// Commands for the cells of the editor and, for those who use the keyboard, its columns.
 ///
 /// The canvas handles these keys itself, so the menu names them rather than relying on
 /// application accelerators.
 fn cell_menu() -> gio::Menu {
     let menu = gio::Menu::new();
-    for command in [CUT, COPY, PASTE] {
-        menu.append_item(&command.item(&format!("grid.{}", command.name)));
-    }
+    let groups = CELL_MENU.into_iter().chain(COLUMN_MENU);
+    append_commands(&menu, groups, |name| format!("grid.{name}"));
     menu
 }

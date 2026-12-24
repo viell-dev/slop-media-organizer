@@ -38,7 +38,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     drag_over_rows(&library);
 
     library.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     let issues = opened.issues();
     assert_eq!(issues.len(), FILES as usize);
     assert_eq!(opened.note.text(), "120 issues");
@@ -52,7 +52,7 @@ pub(super) fn show_far_file(app: &gtk::Application) {
 
     library.state.borrow_mut().max_rows = 3;
     library.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     assert_eq!(opened.issues().len(), 3);
     assert_eq!(opened.note.text(), "The first 3 of 120 issues");
     opened.window.close();

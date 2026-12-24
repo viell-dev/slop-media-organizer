@@ -2,7 +2,7 @@
 
 use std::{path::PathBuf, rc::Rc};
 
-use gtk::{accessible::Property, gio, glib, pango, prelude::*};
+use gtk::{accessible::Property, gdk, gio, glib, pango, prelude::*};
 use slop_media_organizer::{
     grid::RecordId,
     issues::{self, Issue},
@@ -12,48 +12,45 @@ use slop_media_organizer::{
 use super::{dialog, editor::count, icons::Icon, key_file};
 
 pub(super) const TITLE: &str = "Issues";
+pub(super) const LIBRARY_TITLE: &str = "Library issues";
 const CHANGES: &str = "Save Information";
 const GROUP: &str = "Tag Editor";
 const OTHER: &str = "show-other-changes";
+/// The command in the context menu.
+const SHOW: &str = "issues.show";
 
 /// The button that opens a list, dim until there is something to show.
 #[derive(Clone)]
 pub(super) struct ListButton {
     pub(super) widget: gtk::Button,
-    number: gtk::Label,
-    /// Whether it says what it counts.
-    named: bool,
+    label: gtk::Label,
 }
 
 impl ListButton {
     pub(super) fn issues() -> Self {
-        let button = Self::with_icon(Icon::Warning, "issues", true);
+        let button = Self::with_icon(Icon::Warning, "issues");
         button.set_count(0);
         button
     }
 
     pub(super) fn info() -> Self {
-        let button = Self::with_icon(Icon::Info, "save-info", false);
+        let button = Self::with_icon(Icon::Info, "save-info");
+        button.label.set_text("Info");
         button.set_files(0);
         button
     }
 
-    fn with_icon(icon: Icon, class: &str, named: bool) -> Self {
-        let number = gtk::Label::new(None);
+    fn with_icon(icon: Icon, class: &str) -> Self {
+        let label = gtk::Label::new(None);
         let content = gtk::Box::builder().spacing(6).build();
         content.append(&icon.image());
-        content.append(&number);
+        content.append(&label);
         let widget = gtk::Button::builder()
             .child(&content)
-            .has_frame(named)
             .css_classes([class])
             .focus_on_click(false)
             .build();
-        Self {
-            widget,
-            number,
-            named,
-        }
+        Self { widget, label }
     }
 
     pub(super) fn set_count(&self, issues: usize) {
@@ -62,6 +59,7 @@ impl ListButton {
         } else {
             "No issues".to_owned()
         };
+        self.label.set_text(&text);
         self.update(issues, &text);
     }
 
@@ -75,12 +73,6 @@ impl ListButton {
 
     fn update(&self, number: usize, text: &str) {
         self.widget.set_sensitive(number > 0);
-        self.number.set_visible(number > 0 || self.named);
-        if self.named {
-            self.number.set_text(text);
-        } else {
-            self.number.set_text(&number.to_string());
-        }
         self.widget.set_tooltip_text(Some(text));
         self.widget.update_property(&[Property::Label(text)]);
     }
@@ -88,33 +80,30 @@ impl ListButton {
     /// The button whose widget is `widget`.
     #[cfg(test)]
     pub(super) fn of(widget: gtk::Button) -> Self {
-        let number = widget.child().and_then(|content| content.last_child());
-        let number = number.and_downcast().unwrap();
-        let named = widget.has_css_class("issues");
-        Self {
-            widget,
-            number,
-            named,
-        }
+        let label = widget.child().and_then(|content| content.last_child());
+        let label = label.and_downcast().unwrap();
+        Self { widget, label }
     }
 
     #[cfg(test)]
     pub(super) fn count(&self) -> usize {
         if self.widget.is_sensitive() {
-            let text = self.number.text();
-            text.split(' ').next().unwrap().parse().unwrap()
+            let text = self.widget.tooltip_text().unwrap();
+            let number = text.rsplit(" · ").next().unwrap();
+            number.split(' ').next().unwrap().parse().unwrap()
         } else {
             0
         }
     }
 }
 
-/// List `issues`, the first of `total` there are, in a window over `parent`. Each comes with the
-/// file it is about, if the list behind the window has one. **Show in List** closes the window
-/// and passes the files of the selected issues to `show`, in the order listed and each once.
-/// Closing it any other way changes nothing.
+/// List `issues`, the first of `total` there are, in a window called `title` over `parent`. Each
+/// comes with the file it is about, if the list behind the window has one. **Show in List** closes
+/// the window and passes the files of the selected issues to `show`, in the order listed and each
+/// once. Closing it any other way changes nothing.
 pub(super) fn open<T: Copy + PartialEq + 'static>(
     parent: &gtk::Window,
+    title: &str,
     issues: Vec<(Issue, Option<T>)>,
     total: usize,
     show: impl Fn(Vec<T>) + 'static,
@@ -128,11 +117,11 @@ pub(super) fn open<T: Copy + PartialEq + 'static>(
     };
     let label = gtk::Label::builder()
         .label(note)
-        .xalign(0.0)
+        .xalign(1.0)
         .wrap(true)
         .hexpand(true)
         .build();
-    let (window, selection) = list_window(parent, TITLE, &label, None, files, show);
+    let (window, selection) = list_window(parent, Icon::Warning, title, &label, None, files, show);
     fill(
         &selection,
         rows.into_iter().enumerate().map(|(index, issue)| Row {
@@ -170,7 +159,11 @@ pub(super) fn preview(
     let note = gtk::Label::new(Some(&format!("({number})")));
     toggle.update_property(&[Property::Label(&format!("Show other changes in {number}"))]);
     note.add_css_class("dim-label");
-    let options = gtk::Box::builder().spacing(6).hexpand(true).build();
+    let options = gtk::Box::builder()
+        .spacing(6)
+        .hexpand(true)
+        .halign(gtk::Align::End)
+        .build();
     options.append(&toggle);
     options.append(&note);
     let files = previews.iter().map(|(id, _, _)| Some(*id)).collect();
@@ -179,7 +172,9 @@ pub(super) fn preview(
         .vexpand(true)
         .css_classes(["dim-label"])
         .build();
-    let (window, selection) = list_window(parent, CHANGES, &options, Some(&empty), files, show);
+    let empty = Some(&empty);
+    let (window, selection) =
+        list_window(parent, Icon::Info, CHANGES, &options, empty, files, show);
     let update = move |all| {
         let rows = previews
             .iter()
@@ -309,13 +304,11 @@ fn change(change: &SaveChange) -> String {
 fn fill(selection: &gtk::MultiSelection, rows: impl Iterator<Item = Row>) {
     let model: gio::ListStore = rows.map(glib::BoxedAnyObject::new).collect();
     selection.set_model(Some(&model));
-    if selection.n_items() > 0 {
-        selection.select_item(0, true);
-    }
 }
 
 fn list_window<T: Copy + PartialEq + 'static>(
     parent: &gtk::Window,
+    icon: Icon,
     title: &str,
     note: &impl IsA<gtk::Widget>,
     empty: Option<&gtk::Label>,
@@ -325,14 +318,15 @@ fn list_window<T: Copy + PartialEq + 'static>(
     let selection = gtk::MultiSelection::new(None::<gio::ListStore>);
     let list = gtk::ListView::builder()
         .model(&selection)
-        .factory(&blocks())
         .show_separators(true)
         .build();
+    list.set_factory(Some(&blocks(&list)));
     list.update_property(&[Property::Label(title)]);
     let body = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .hexpand(true)
         .vexpand(true)
+        .has_frame(true)
         .child(&list)
         .build();
     let close = gtk::Button::builder()
@@ -345,17 +339,12 @@ fn list_window<T: Copy + PartialEq + 'static>(
         .tooltip_text("Close this window and select the chosen files in the list")
         .css_classes(["suggested-action"])
         .build();
-    let controls = gtk::Box::builder()
-        .spacing(6)
-        .margin_start(8)
-        .margin_end(8)
-        .margin_top(6)
-        .margin_bottom(6)
-        .build();
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    controls.append(&show_button);
     controls.append(note);
     controls.append(&close);
-    controls.append(&show_button);
-    let layout = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let (window, layout) = dialog::titled(parent, icon, title, 640);
+    window.set_default_height(480);
     if let Some(empty) = empty {
         layout.append(empty);
         selection.connect_items_changed(glib::clone!(
@@ -372,17 +361,11 @@ fn list_window<T: Copy + PartialEq + 'static>(
         body.set_visible(false);
     }
     layout.append(&body);
-    layout.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     layout.append(&controls);
 
-    let window = dialog::modal(parent, title, 640)
-        .default_height(480)
-        .child(&layout)
-        .build();
     window.set_default_widget(Some(&show_button));
     dialog::close_on_click(&close, &window);
     connect_show(&window, &list, &selection, &show_button, files, show);
-    super::close_on_escape(&window);
     list.connect_map(|list| {
         if list.model().is_some_and(|model| model.n_items() > 0) {
             list.scroll_to(0, gtk::ListScrollFlags::FOCUS, None);
@@ -392,10 +375,12 @@ fn list_window<T: Copy + PartialEq + 'static>(
 }
 
 /// Build the blocks of text in the list: what failed, the folder, which has its full path in its
-/// tooltip, the reason, and the full message where it says more.
-fn blocks() -> gtk::SignalListItemFactory {
+/// tooltip, the reason, and the full message where it says more. A right-click opens the menu.
+fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, item| {
+    let menu = menu(list);
+    let list = list.downgrade();
+    factory.connect_setup(move |_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
         let block = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -417,6 +402,30 @@ fn blocks() -> gtk::SignalListItemFactory {
             }
             block.append(&line);
         }
+        let clicks = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        clicks.connect_pressed(glib::clone!(
+            #[weak]
+            item,
+            #[weak]
+            block,
+            #[strong]
+            list,
+            #[weak]
+            menu,
+            move |clicks, _, x, y| {
+                let Some(list) = list.upgrade() else { return };
+                clicks.set_state(gtk::EventSequenceState::Claimed);
+                select_for_menu(&list, item.position());
+                #[expect(clippy::cast_possible_truncation, reason = "graphene uses f32")]
+                let point = gtk::graphene::Point::new(x as f32, y as f32);
+                if let Some(point) = block.compute_point(&list, &point) {
+                    popup(&menu, point);
+                }
+            }
+        ));
+        block.add_controller(clicks);
         item.set_child(Some(&block));
     });
     factory.connect_bind(|_, item| {
@@ -453,7 +462,81 @@ fn blocks() -> gtk::SignalListItemFactory {
     factory
 }
 
-/// Make the button, and Enter and a double-click in the list, close the window and pass the
+/// The context menu of the list, which also opens with the Menu key and Shift+F10.
+fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
+    let model = gio::Menu::new();
+    model.append(Some("Show in List"), Some(SHOW));
+    let menu = gtk::PopoverMenu::builder()
+        .menu_model(&model)
+        .has_arrow(false)
+        .halign(gtk::Align::Start)
+        .css_classes(["menu", "single-command"])
+        .build();
+    menu.set_parent(list);
+    list.connect_destroy(glib::clone!(
+        #[weak]
+        menu,
+        move |_| menu.unparent()
+    ));
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        menu,
+        #[weak]
+        list,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, _, modifiers| {
+            let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
+            if key != gdk::Key::Menu && !(key == gdk::Key::F10 && shift) {
+                return glib::Propagation::Proceed;
+            }
+            let Some(row) = list.focus_child() else {
+                return glib::Propagation::Proceed;
+            };
+            let Some(bounds) = row.compute_bounds(&list) else {
+                return glib::Propagation::Proceed;
+            };
+            // As with a right-click, the menu acts on this issue if it is not selected.
+            if !row.state_flags().contains(gtk::StateFlags::SELECTED) {
+                let alone = (false, false).to_variant();
+                row.activate_action("listitem.select", Some(&alone))
+                    .expect("rows of a list can be selected");
+            }
+            let middle = bounds.y() + bounds.height() / 2.0;
+            popup(&menu, gtk::graphene::Point::new(bounds.x() + 24.0, middle));
+            glib::Propagation::Stop
+        }
+    ));
+    list.add_controller(keys);
+    menu
+}
+
+fn popup(menu: &gtk::PopoverMenu, point: gtk::graphene::Point) {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "widget positions are small"
+    )]
+    let place = gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, 1);
+    menu.set_pointing_to(Some(&place));
+    menu.popup();
+}
+
+/// The menu acts on what is selected. Unless that includes the issue at `position`, select only
+/// this one.
+fn select_for_menu(list: &gtk::ListView, position: u32) {
+    if let Some(selection) = list.model()
+        && !selection.is_selected(position)
+    {
+        list.scroll_to(
+            position,
+            gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS,
+            None,
+        );
+    }
+}
+
+/// Make the button, the command in the menu, and Enter and a double-click in the list, close the window and pass the
 /// selected ones among `files` to `show`.
 fn connect_show<T: Copy + PartialEq + 'static>(
     window: &gtk::Window,
@@ -482,12 +565,25 @@ fn connect_show<T: Copy + PartialEq + 'static>(
         selected.dedup();
         selected
     });
+    let actions = gio::SimpleActionGroup::new();
+    let action = gio::SimpleAction::new("show", None);
+    action.connect_activate(glib::clone!(
+        #[weak]
+        button,
+        move |_, _| button.emit_clicked()
+    ));
+    actions.add_action(&action);
+    window.insert_action_group("issues", Some(&actions));
     let update = glib::clone!(
         #[weak]
         button,
         #[strong]
         selected,
-        move || button.set_sensitive(!selected().is_empty())
+        move || {
+            let any = !selected().is_empty();
+            button.set_sensitive(any);
+            action.set_enabled(any);
+        }
     );
     update();
     selection.connect_selection_changed({
@@ -510,7 +606,11 @@ fn connect_show<T: Copy + PartialEq + 'static>(
     list.connect_activate(glib::clone!(
         #[weak]
         button,
-        move |_, _| button.emit_clicked()
+        move |list, position| {
+            // The keyboard can be on an issue that is not selected.
+            select_for_menu(list, position);
+            button.emit_clicked();
+        }
     ));
 }
 
@@ -527,8 +627,13 @@ pub(super) struct Opened {
 
 #[cfg(test)]
 impl Opened {
-    /// Wait for the list to open.
-    pub(super) fn wait() -> Self {
+    /// Wait for the list of the library to open.
+    pub(super) fn library() -> Self {
+        Self::for_title(LIBRARY_TITLE)
+    }
+
+    /// Wait for the list of the editor to open.
+    pub(super) fn editor() -> Self {
         Self::for_title(TITLE)
     }
 
@@ -541,10 +646,11 @@ impl Opened {
         let layout = window.child().unwrap();
         let body = super::widgets::<gtk::ScrolledWindow>(&layout).remove(0);
         let controls = layout.last_child().unwrap();
+        let show = controls.first_child().unwrap();
         Self {
             list: body.child().and_downcast().unwrap(),
-            note: controls
-                .first_child()
+            note: show
+                .next_sibling()
                 .and_then(|note| {
                     if note.is::<gtk::Box>() {
                         note.last_child()
@@ -554,7 +660,7 @@ impl Opened {
                 })
                 .and_downcast()
                 .unwrap(),
-            show: controls.last_child().and_downcast().unwrap(),
+            show: show.downcast().unwrap(),
             window,
         }
     }
@@ -574,6 +680,35 @@ impl Opened {
                 ]
             })
             .collect()
+    }
+
+    /// Right-click the first issue, which selects it, and return the menu.
+    pub(super) fn right_click(&self) -> gtk::PopoverMenu {
+        let row = || {
+            let first = self.list.first_child();
+            let mut children = std::iter::successors(first, WidgetExt::next_sibling);
+            children.find(|child| !child.is::<gtk::Popover>())
+        };
+        super::wait_for(|| row().is_some_and(|row| row.is_mapped()));
+        let block = row().unwrap().first_child().unwrap();
+        let clicks = block.observe_controllers();
+        let clicks = (0..clicks.n_items())
+            .find_map(|index| clicks.item(index).and_downcast::<gtk::GestureClick>())
+            .unwrap();
+        clicks.emit_by_name::<()>("pressed", &[&1i32, &4f64, &4f64]);
+        let menu = super::widgets::<gtk::PopoverMenu>(&self.list).remove(0);
+        assert!(menu.is_visible() && self.show.is_sensitive());
+        menu
+    }
+
+    /// Open the menu with the keyboard for the issue that has the focus.
+    pub(super) fn press_menu_key(&self) -> gtk::PopoverMenu {
+        super::wait_for(|| self.list.focus_child().is_some());
+        let keys = gdk::ModifierType::empty();
+        assert!(super::press_key(&self.list, gdk::Key::Menu, keys));
+        let menu = super::widgets::<gtk::PopoverMenu>(&self.list).remove(0);
+        assert!(menu.is_visible() && self.show.is_sensitive());
+        menu
     }
 
     /// Select only the issue at `position`, as a click does.

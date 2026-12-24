@@ -393,7 +393,8 @@ fn reveal(library: &Rc<Library>, music: &Path) {
     let album = ["My Library", "Music", "Album"];
     choose(library, &album, "Album · 1 of 2 files selected");
     library.issues.widget.emit_clicked();
-    let issues = issues::Opened::wait();
+    let issues = issues::Opened::library();
+    issues.select(0);
     issues.show.emit_clicked();
     wait_for(|| !issues.window.is_visible());
     wait_for(|| library.summary.text() == "Entire collection · 1 of 5 files selected");

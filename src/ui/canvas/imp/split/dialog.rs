@@ -25,7 +25,7 @@ use super::{
     super::{Canvas, Widget, bulk::changed},
     joiners,
 };
-use crate::ui::{close_on_escape, dialog, editor::count, spaces};
+use crate::ui::{close_on_escape, dialog, editor::count, icons::Icon, spaces};
 
 /// The most that the list of names takes before it scrolls.
 const LIST_HEIGHT: i32 = 320;
@@ -94,12 +94,8 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
     };
     let grid = canvas.grid().borrow();
     let title = grid.title(cell.field).into_owned();
-    let window = dialog::modal(
-        &parent,
-        format!("Split {title} of “{}”", song(&grid, cell)),
-        620,
-    )
-    .build();
+    let heading = format!("Split {title} of “{}”", song(&grid, cell));
+    let window = dialog::headed(&parent, Icon::Artist, &heading, 620);
     let dialog = Rc::new(Dialog {
         canvas: obj.downgrade(),
         generation: canvas.grid_generation.get(),
@@ -793,7 +789,8 @@ fn never_split(
     name: &str,
     keep: impl Fn(&str) -> Result<(), String> + 'static,
 ) {
-    let content = dialog::content(SPACE);
+    let (window, content) = dialog::titled(parent, Icon::Artist, "Never Split", 420);
+    content.set_spacing(SPACE);
     let about = wrapping(
         "This name stays whole from now on, also within a longer text. The Multiple Artists page \
          of the settings lists such names.",
@@ -814,11 +811,7 @@ fn never_split(
     content.append(&entry);
     content.append(&message);
     content.append(&buttons);
-    let window = dialog::modal(parent, "Never Split", 420)
-        .child(&content)
-        .default_widget(&accept)
-        .build();
-    close_on_escape(&window);
+    window.set_default_widget(Some(&accept));
     let allow = glib::clone!(
         #[weak]
         accept,

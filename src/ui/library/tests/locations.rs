@@ -119,7 +119,7 @@ fn without_index(app: &gtk::Application, paths: &Paths) {
     wait_for(|| library.summary.text() == "The library could not be opened");
     assert_eq!(library.issues.count(), 1);
     library.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     let title = &opened.issues()[0][0];
     assert_eq!(title, "Failed to open the library index: drive");
     opened.window.close();
@@ -360,9 +360,11 @@ fn cancellation(library: &Library) {
     navigation.choose(2, "Big");
     wait_for(|| library.summary.text() == "Big · 600 files" && library.issues.count() == 600);
     library.issues.widget.emit_clicked();
-    let opened = issues::Opened::wait();
+    let opened = issues::Opened::library();
     let title = opened.issues()[0][0].clone();
-    opened.show.emit_clicked();
+    assert!(!opened.show.is_sensitive(), "nothing is selected at first");
+    let menu = opened.press_menu_key();
+    menu.activate_action("issues.show", None).unwrap();
     wait_for(|| !opened.window.is_visible());
     let files = selected(library);
     assert_eq!(files.len(), 1);

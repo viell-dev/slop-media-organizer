@@ -9,7 +9,7 @@ use std::{
 use gtk::{accessible::Relation, glib, pango, prelude::*};
 use slop_media_organizer::library::{Library, Refresh, Root, RootId, folders};
 
-use crate::ui::dialog;
+use crate::ui::{dialog, icons::Icon};
 
 /// The folders a refresh can cover.
 pub(super) enum Folders<'a> {
@@ -22,7 +22,6 @@ pub(super) enum Folders<'a> {
 /// Ask how to refresh folders in a window over `parent`, then pass the answer to `start`. Enter
 /// starts the refresh with what is chosen at first: every folder, without the missing files.
 pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(Refresh) + 'static) {
-    let content = dialog::content(12);
     let (title, what, choice) = match folders {
         Folders::All(libraries, roots) => (
             "Refresh All",
@@ -35,7 +34,7 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
             Choice::Folder(root.id, folder.to_path_buf()),
         ),
     };
-    let dialog = dialog::modal(parent, title, 480).child(&content).build();
+    let (dialog, content) = dialog::titled(parent, Icon::Refresh, title, 480);
     content.append(&text(what));
     match (folders, &choice) {
         (Folders::Within(root, folder), _) => content.append(&path(&root.folder(folder))),
@@ -70,7 +69,6 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
             });
         }
     ));
-    super::super::close_on_escape(&dialog);
     // On a check box, Enter would switch that instead.
     GtkWindowExt::set_focus(&dialog, Some(&refresh));
     dialog.present();

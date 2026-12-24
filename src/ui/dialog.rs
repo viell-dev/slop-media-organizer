@@ -8,37 +8,40 @@ use gtk::{
 
 use super::{appearance::Panel, close_on_escape, icons::Icon};
 
-pub(super) fn modal(
-    parent: &gtk::Window,
-    title: impl Into<glib::GString>,
-    width: i32,
-) -> gtk::builders::WindowBuilder {
+/// A modal window without a heading.
+pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Window {
     gtk::Window::builder()
         .title(title)
         .modal(true)
         .transient_for(parent)
         .destroy_with_parent(true)
         .default_width(width)
+        .build()
 }
 
-/// A modal window with the app's own heading, which stays in place, and the box for what is below.
-/// Escape closes it. It has the colors of the part of the window that `parent` has, if any.
-pub(super) fn titled(
-    parent: &gtk::Window,
-    icon: Option<Icon>,
-    title: &str,
-    width: i32,
-) -> (gtk::Window, gtk::Box) {
-    let window = modal(parent, title, width).build();
-    window.set_titlebar(Some(&heading(&window, icon, title)));
+/// A modal window with the app's own heading, which stays in place. It has the colors of the part
+/// of the window that `parent` has, if any.
+pub(super) fn headed(parent: &gtk::Window, icon: Icon, title: &str, width: i32) -> gtk::Window {
+    let window = modal(parent, title, width);
+    window.set_titlebar(Some(&heading(&window, Some(icon), title).0));
     for class in parent.css_classes() {
         if class.ends_with(COLORED) {
             window.add_css_class(&class);
         }
     }
+    window
+}
+
+/// A window with a [heading](headed) that Escape closes, and the box for what is below.
+pub(super) fn titled(
+    parent: &gtk::Window,
+    icon: Icon,
+    title: &str,
+    width: i32,
+) -> (gtk::Window, gtk::Box) {
+    let window = headed(parent, icon, title, width);
     close_on_escape(&window);
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.add_css_class("dialog-content");
+    let content = content(12);
     window.set_child(Some(&content));
     (window, content)
 }
@@ -51,8 +54,13 @@ pub(super) fn set_panel(window: &gtk::Window, panel: Panel) {
     window.add_css_class(&format!("{}{COLORED}", panel.key()));
 }
 
-/// The title with its icon and the button that closes the window. The window can be moved by it.
-fn heading(window: &gtk::Window, icon: Option<Icon>, title: &str) -> gtk::WindowHandle {
+/// The title, also by itself, with its icon and the button that closes the window. The window can be
+/// moved by it.
+pub(super) fn heading(
+    window: &gtk::Window,
+    icon: Option<Icon>,
+    title: &str,
+) -> (gtk::WindowHandle, gtk::Label) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     if let Some(icon) = icon {
         row.append(&icon.image());
@@ -64,7 +72,12 @@ fn heading(window: &gtk::Window, icon: Option<Icon>, title: &str) -> gtk::Window
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .accessible_role(gtk::AccessibleRole::Heading)
         .css_classes(["dialog-title"])
+        .has_tooltip(true)
         .build();
+    title.connect_query_tooltip(|title, _, _, _, tooltip| {
+        tooltip.set_text(Some(&title.text()));
+        title.layout().is_ellipsized()
+    });
     row.append(&title);
     let close = gtk::Button::builder()
         .child(&Icon::Close.image())
@@ -75,20 +88,19 @@ fn heading(window: &gtk::Window, icon: Option<Icon>, title: &str) -> gtk::Window
     close.update_property(&[Property::Label("Close")]);
     close_on_click(&close, window);
     row.append(&close);
-    gtk::WindowHandle::builder()
+    let handle = gtk::WindowHandle::builder()
         .child(&row)
         .css_classes(["dialog-heading"])
-        .build()
+        .build();
+    (handle, title)
 }
 
+/// The box for what is below the heading.
 pub(super) fn content(spacing: i32) -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(spacing)
-        .margin_top(12)
-        .margin_bottom(12)
-        .margin_start(12)
-        .margin_end(12)
+        .css_classes(["dialog-content"])
         .build()
 }
 

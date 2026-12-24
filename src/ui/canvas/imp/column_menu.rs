@@ -30,8 +30,8 @@ fn tag_field(grid: &Grid, field: Field) -> Option<FieldId> {
         .find(|&field| grid.field_key(field).as_deref() == Some(&*key))
 }
 
-/// The **Columns** menu, with a separator between the groups.
-pub(in crate::ui) static COLUMN_MENU: [&[MenuCommand]; 2] = [
+/// What concerns the columns, with a separator between the groups.
+pub(super) static COLUMN_MENU: [&[MenuCommand]; 2] = [
     &[
         command(
             "Manage Columns…",

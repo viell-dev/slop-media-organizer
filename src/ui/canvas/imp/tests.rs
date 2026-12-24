@@ -71,10 +71,7 @@ fn edit_a_grid() {
         .and_downcast::<gtk::ScrolledWindow>()
         .unwrap();
     let toolbar = layout.last_child().expect("toolbar");
-    let fill = toolbar
-        .first_child()
-        .and_downcast::<gtk::Button>()
-        .expect("Fill Down button");
+    let undo = crate::ui::widgets::<gtk::Button>(&toolbar).remove(0);
     let size = if std::env::var_os("GRID_SMOKE_LARGE").is_some() {
         (1500, 1000)
     } else {
@@ -102,7 +99,7 @@ fn edit_a_grid() {
     ));
     assert!(canvas.editor().is_none());
 
-    edit_focus(&canvas, &window, &fill);
+    edit_focus(&canvas, &window, &undo);
     click_selection(&canvas);
     keyboard_navigation(&canvas);
 
@@ -610,9 +607,9 @@ fn fill_while_typing() {
         assert_eq!(grid.undo(), 1);
     });
     let toolbar = view.layout.last_child().unwrap();
-    toolbar.first_child().unwrap().grab_focus();
-    toolbar
-        .activate_action("grid.clear-visible-tags", None)
+    let undo = crate::ui::widgets::<gtk::Button>(&toolbar).remove(0);
+    undo.grab_focus();
+    undo.activate_action("grid.clear-visible-tags", None)
         .unwrap();
     assert!(canvas.has_focus());
     window.close();
@@ -694,7 +691,9 @@ fn cell_menu(canvas: &Widget) {
     let selected = canvas.with_grid(|grid| grid.selected_ranges().collect::<Vec<_>>());
     assert_eq!(selected, [(cell(2, 2), cell(2, 2))]);
     let menu = canvas.imp().context_menu.get().cloned().expect("cell menu");
-    let model = menu.menu_model().unwrap();
+    let sections = menu.menu_model().unwrap();
+    assert!(sections.n_items() > 1, "the columns follow");
+    let model = sections.item_link(0, "section").unwrap();
     let attribute = |item, name| {
         model
             .item_attribute_value(item, name, None)
@@ -709,7 +708,8 @@ fn cell_menu(canvas: &Widget) {
         [
             ("Cut".into(), "grid.cut".into()),
             ("Copy".into(), "grid.copy".into()),
-            ("Paste".into(), "grid.paste".into())
+            ("Paste".into(), "grid.paste".into()),
+            ("Select All".into(), "grid.select-all".into())
         ]
     );
 
@@ -785,7 +785,7 @@ fn synthetic(rows: u32) -> Grid {
     Grid::new(Box::new(Synthetic::new(rows)))
 }
 
-fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
+fn edit_focus(canvas: &Widget, window: &gtk::Window, undo: &gtk::Button) {
     use gdk::{Key, ModifierType as Mod};
 
     key(canvas, Key::Right, Mod::empty());
@@ -823,12 +823,12 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
         Key::ISO_Left_Tab,
         Mod::CONTROL_MASK | Mod::SHIFT_MASK
     ));
-    assert!(fill.grab_focus());
+    assert!(undo.grab_focus());
     wait_for(|| canvas.editor().is_none());
     assert_finished(canvas, cell(0, 1), "Focus leave commit");
     assert_eq!(
         gtk::prelude::RootExt::focus(window),
-        Some(fill.clone().upcast())
+        Some(undo.clone().upcast())
     );
     assert_eq!(
         canvas.imp().grid().borrow().text(cell(1, 1)),
@@ -836,10 +836,15 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
     );
 
     key(canvas, Key::Down, Mod::SHIFT_MASK);
-    fill.emit_clicked();
+    canvas.activate_action("grid.fill-down", None).unwrap();
     assert_eq!(
         canvas.imp().grid().borrow().text(cell(1, 1)),
         "Focus leave commit"
+    );
+    undo.emit_clicked();
+    assert_eq!(
+        canvas.imp().grid().borrow().text(cell(1, 1)),
+        "Track 000002"
     );
     key(canvas, Key::Up, Mod::empty());
 
@@ -880,18 +885,15 @@ fn edit_focus(canvas: &Widget, window: &gtk::Window, fill: &gtk::Button) {
     entry.set_text("Action commit");
     canvas.activate_action("grid.fill-down", None).unwrap();
     assert_finished(canvas, cell(0, 2), "Action commit");
-    assert!(
-        grid_focused(),
-        "a toolbar action must return focus to the grid"
-    );
+    assert!(grid_focused(), "a command must return focus to the grid");
 
     let entry = edit(canvas);
     entry.set_text("Escape discard");
     assert!(editor_key(&entry, Key::Escape, Mod::empty()));
     assert!(grid_focused(), "Escape must return focus to the grid");
     assert!(
-        !fill.gets_focus_on_click(),
-        "toolbar clicks must not take focus"
+        !undo.gets_focus_on_click(),
+        "clicks below the table must not take focus"
     );
 }
 

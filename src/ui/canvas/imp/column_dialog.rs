@@ -39,7 +39,7 @@ impl Canvas {
             return;
         };
         let title = format!("Manage Columns · {}", self.table().name());
-        let (window, content) = dialog::titled(&parent, Some(Icon::Columns), &title, 546);
+        let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 546);
         window.set_default_height(716);
         dialog::set_panel(&window, self.panel.get());
 
@@ -116,7 +116,7 @@ impl Canvas {
             return;
         };
         let title = format!("Reset Columns · {}", self.table().name());
-        let (window, content) = dialog::titled(&parent, Some(Icon::Columns), &title, 374);
+        let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 374);
         dialog::set_panel(&window, self.panel.get());
         let [preset, sizes, both] = [
             "Column _preset only",

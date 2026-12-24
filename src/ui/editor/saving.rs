@@ -78,15 +78,20 @@ impl Editor {
     pub(in crate::ui) fn install_save_actions(
         self: &Rc<Self>,
         window: &gtk::Window,
-        header: &gtk::HeaderBar,
+        footer: &gtk::Box,
     ) {
         let actions = gio::SimpleActionGroup::new();
-        let save = gio::SimpleAction::new("save", None);
-        let editor = Rc::clone(self);
-        save.connect_activate(move |_, _| editor.start_save());
-        actions.add_action(&save);
+        let editor = Rc::downgrade(self);
+        self.save.connect_activate(move |_, _| {
+            if let Some(editor) = editor.upgrade() {
+                editor.start_save();
+            }
+        });
+        actions.add_action(&self.save);
         window.insert_action_group("batch", Some(&actions));
-        header.pack_end(
+        footer.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        footer.append(&self.cancel);
+        footer.append(
             &gtk::Button::builder()
                 .label("Save")
                 .action_name("batch.save")
@@ -107,7 +112,6 @@ impl Editor {
                 cancel.set_sensitive(false);
             }
         ));
-        header.pack_start(&self.cancel);
         let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
             if editor.state.borrow().saving.is_some() {
@@ -166,9 +170,6 @@ impl Editor {
         if !self.canvas.commit_edit() {
             return;
         }
-        let Some(content) = window.child() else {
-            return;
-        };
         self.canvas
             .discard_pastes(Some("Paste discarded because a save started"));
         let jobs = self.pending();
@@ -181,7 +182,7 @@ impl Editor {
         self.state.borrow_mut().saving = Some(Arc::clone(&stop));
         self.cancel.set_label("Stop");
         self.review();
-        content.set_sensitive(false);
+        self.lock(true);
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
             let saved = editor.run_batch(jobs, stop).await;
@@ -192,10 +193,18 @@ impl Editor {
                 editor.cancel.set_label("Cancel");
                 editor.cancel.set_sensitive(true);
                 editor.review();
-                content.set_sensitive(true);
+                editor.lock(false);
                 editor.canvas.grab_focus();
             }
         });
+    }
+
+    /// Leave only the button that stops the save, or give everything back.
+    fn lock(&self, saving: bool) {
+        for part in &self.parts {
+            part.set_sensitive(!saving);
+        }
+        self.save.set_enabled(!saving);
     }
 
     /// Write files until all are done or `stop` is set. Return whether all were saved.
