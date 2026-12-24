@@ -95,7 +95,7 @@ impl Stored {
 }
 
 impl PlaylistPanel {
-    /// An empty playlist, hidden until it has songs. It is stored in `file`, and its place in
+    /// An empty playlist. It is stored in `file`, and its place in
     /// `settings`, once [`restore`](Self::restore) was called.
     pub(super) fn new(custom_tags: &Rc<CustomTags>, file: PathBuf, settings: PathBuf) -> Rc<Self> {
         let playlist = Playlist::new(custom_tags.current());
@@ -179,7 +179,6 @@ impl PlaylistPanel {
             menu.append_item(&item);
         }
         menu.append(Some("Select All"), Some("grid.select-all"));
-        menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
         self.widget
             .insert_action_group("playlist", Some(&self.actions));
         self.canvas.add_controller(keys);
@@ -257,15 +256,21 @@ impl PlaylistPanel {
         }
     }
 
-    /// Add songs at the end, or after the current one. The first ones bring the panel into view.
-    /// Return whether there is room for them.
+    /// Add songs at the end, or after the current one, as the user asked. The first ones bring the
+    /// panel into view. Return whether there is room for them.
     pub(super) fn add(&self, songs: Vec<Song>, next: bool) -> bool {
+        let first = !songs.is_empty() && self.canvas.read_grid(Grid::rows) == 0;
+        let added = self.insert(songs, next);
+        if added && first {
+            self.widget.set_visible(true);
+        }
+        added
+    }
+
+    fn insert(&self, songs: Vec<Song>, next: bool) -> bool {
         let before = self.canvas.read_grid(Grid::rows);
         if before as usize + songs.len() > MAX_ROWS as usize {
             return false;
-        }
-        if before == 0 && !songs.is_empty() {
-            self.widget.set_visible(true);
         }
         if next {
             let grid = self
@@ -295,7 +300,7 @@ impl PlaylistPanel {
                 ));
             }
         };
-        self.add(find(files), false);
+        self.insert(find(files), false);
         let (group, [place, current, played, asked]) = PLACE;
         let settings = key_file::read(&self.settings);
         let number = |key| settings.uint64(group, key).unwrap_or_default();

@@ -42,6 +42,7 @@ impl Canvas {
         let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 546);
         window.set_default_height(716);
         dialog::set_panel(&window, self.panel.get());
+        self.column_controls.manager.set(Some(&window));
 
         let list = check_list::new();
         list.update_property(&[Property::Label("Columns")]);

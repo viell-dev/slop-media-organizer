@@ -251,7 +251,11 @@ fn choose_from_library(view: &View) {
             slop_media_organizer::grid::Select::Replace,
         );
     });
-    view.canvas.activate_action("grid.choose", None).unwrap();
+    assert!(crate::ui::press_key(
+        &view.canvas,
+        gtk::gdk::Key::Down,
+        gtk::gdk::ModifierType::ALT_MASK
+    ));
     let popup = crate::ui::widgets::<gtk::Popover>(&view.canvas)
         .into_iter()
         .find(WidgetExt::is_visible)
@@ -366,9 +370,10 @@ fn edit_round_trip(library: &Library, music: &Path, database: &Path) {
 fn context_menu(library: &Library) {
     let canvas = &library.canvas;
     let attribute = |menu: &gtk::PopoverMenu, item, name| {
-        menu.menu_model()
-            .unwrap()
-            .item_attribute_value(item, name, None)
+        let model = menu.menu_model().unwrap();
+        // What is about the rows comes first, and what is about the columns after it.
+        let rows = model.item_link(0, "section").unwrap_or(model);
+        rows.item_attribute_value(item, name, None)
             .and_then(|value| value.get::<String>())
             .unwrap()
     };

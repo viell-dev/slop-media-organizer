@@ -58,6 +58,8 @@ pub(super) struct Controls {
     pub(super) status: glib::WeakRef<gtk::Label>,
     table: Cell<Table>,
     pub(super) presets: RefCell<Presets<Arrangement>>,
+    /// The open dialog **Manage Columns**.
+    pub(super) manager: glib::WeakRef<gtk::Window>,
     path: OnceCell<PathBuf>,
     dirty: Cell<bool>,
     scheduled: Cell<bool>,
@@ -71,6 +73,7 @@ impl Default for Controls {
             status: glib::WeakRef::new(),
             table: Cell::new(table),
             presets: RefCell::new(table.presets()),
+            manager: glib::WeakRef::new(),
             path: OnceCell::new(),
             dirty: Cell::default(),
             scheduled: Cell::default(),
@@ -105,6 +108,7 @@ impl Canvas {
     /// Be this table, and keep its column layout in the file at `path`, which is loaded if it
     /// exists. The grid must already have the columns of its custom tags, as the file names them.
     pub(in crate::ui) fn configure_column_settings(&self, table: Table, path: PathBuf) {
+        self.close_manager();
         self.column_controls.table.set(table);
         assert!(self.column_controls.path.set(path).is_ok());
         let mut grid = self.grid_mut();
@@ -160,6 +164,14 @@ impl Canvas {
         });
     }
 
+    /// Close the dialog that lists the columns, as there are others now. That happens if it is open
+    /// before the library is.
+    fn close_manager(&self) {
+        if let Some(window) = self.column_controls.manager.upgrade() {
+            window.close();
+        }
+    }
+
     /// Change which fields the grid's source has. What belongs to a field follows it.
     fn reshape(&self, apply: impl FnOnce(&mut Grid) -> Option<Vec<Option<FieldId>>>) {
         // An open editor's cell may be about to go.
@@ -169,6 +181,7 @@ impl Canvas {
         let Some(mapping) = mapping else {
             return;
         };
+        self.close_manager();
         let widths = self.widths.take();
         self.widths.replace(
             widths

@@ -141,6 +141,26 @@ fn changes_presets_and_widths_are_kept() {
     assert!(next.column_layout().eq(saved.column_layout()));
 }
 
+/// Someone can take a preset out of the file, or break one.
+#[test]
+fn presets_are_read_past_a_gap() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("columns.ini");
+    let preset =
+        |number, name| format!("[Preset {number}]\nname={name}\norder=title,artist\nshown=title\n");
+    let broken = "[Preset 3]\nname=Broken\n";
+    let text = [&preset(10, "Last"), broken, &preset(2, "First")].concat();
+    fs::write(&path, text).unwrap();
+    let layout = Layout::load(&path, Table::Files, &grid(&Custom::default())).unwrap();
+    let names: Vec<_> = layout
+        .presets
+        .own()
+        .iter()
+        .map(|(name, _)| &**name)
+        .collect();
+    assert_eq!(names, ["First", "Last"]);
+}
+
 #[test]
 fn custom_tag_columns_are_saved_by_identity_and_ignored_once_removed() {
     let mut saved = grid(&custom(&[3, 7]));

@@ -58,8 +58,10 @@ impl Canvas {
     }
 
     pub(super) fn popup_menu_at_cursor(&self) {
-        let Some(cursor) = self.grid().borrow().cursor() else {
-            return;
+        let cursor = self.grid().borrow().cursor();
+        let Some(cursor) = cursor else {
+            // A list without rows still has columns.
+            return self.popup_menu(self.gutter(), self.row_height());
         };
         self.reveal_cursor();
         let (x, y, width) = self.cell_bounds(cursor);
@@ -74,7 +76,7 @@ impl Canvas {
     fn popup_menu(&self, x: i32, y: i32) {
         let model: gio::MenuModel = if self.selects_rows() {
             match &*self.row_menu.borrow() {
-                Some(build) => build(),
+                Some(build) => row_menu(&build()).upcast(),
                 None => return,
             }
         } else {
@@ -103,6 +105,14 @@ fn heading_menu() -> gio::Menu {
     let menu = gio::Menu::new();
     menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
     menu.append(Some("Reset Columns"), Some("grid.reset-columns"));
+    menu
+}
+
+/// The commands of a list for its rows, and those for its columns.
+fn row_menu(rows: &gio::MenuModel) -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append_section(None, rows);
+    append_commands(&menu, COLUMN_MENU, |name| format!("grid.{name}"));
     menu
 }
 

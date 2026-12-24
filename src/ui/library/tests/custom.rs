@@ -523,7 +523,10 @@ fn rename_with_its_column(library: &Library) {
         dialog.name.as_ref().unwrap().set_text(name);
         dialog.set_keys(Location::Vorbis, &["OCCASION"]);
         dialog.save();
+        // Its rows are those of the columns before.
+        let columns = manage_columns_dialog(canvas);
         tags.dialog.finish();
+        wait_for(|| !columns.is_visible());
         assert_eq!(first(), (custom_field(), shown));
         assert_eq!(
             canvas.read_grid(|grid| grid.title(custom_field()).into_owned()),

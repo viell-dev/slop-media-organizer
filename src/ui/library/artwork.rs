@@ -2,13 +2,13 @@
 
 use std::{
     cell::{Cell, RefCell},
-    path::{Path, PathBuf},
+    path::Path,
     rc::Rc,
 };
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
-    library::{Song, Stamp},
+    library::{Entry, Song},
     tags,
 };
 
@@ -16,8 +16,8 @@ use slop_media_organizer::{
 #[derive(Default)]
 pub(super) struct Artwork {
     covers: RefCell<Vec<Cover>>,
-    /// The state of the file that was asked for last.
-    asked: RefCell<Option<(PathBuf, Option<Stamp>)>>,
+    /// The file that was asked for last.
+    asked: RefCell<Option<Rc<Entry>>>,
     /// How often a file was asked for.
     number: Cell<u64>,
 }
@@ -31,12 +31,12 @@ impl Artwork {
     /// Show the picture of a song. The one before stays until this one has been read, as songs of
     /// an album have the same one.
     pub(super) fn show(self: &Rc<Self>, song: &Song) {
-        let path = song.path();
-        let asked = Some((path.clone(), song.entry.stamp));
-        if *self.asked.borrow() == asked {
+        let entry = &song.entry;
+        let before = self.asked.replace(Some(Rc::clone(entry)));
+        if before.is_some_and(|before| same_picture(&before, entry)) {
             return;
         }
-        self.asked.replace(asked);
+        let path = song.path();
         self.number.update(|number| number + 1);
         let number = self.number.get();
         let artwork = Rc::downgrade(self);
@@ -51,6 +51,13 @@ impl Artwork {
             }
         });
     }
+}
+
+/// Whether two states of a file have the same picture. A file outside the library has no stamp to
+/// tell, so it can have another one each time that it was read.
+fn same_picture(a: &Rc<Entry>, b: &Rc<Entry>) -> bool {
+    let unchanged = a.stamp.is_some() && a.stamp == b.stamp && a.path == b.path && a.root == b.root;
+    Rc::ptr_eq(a, b) || unchanged
 }
 
 /// The picture of a file, if it has one that can be shown.
@@ -184,4 +191,34 @@ impl Cover {
     pub(super) fn picture(&self) -> Option<gdk::Texture> {
         self.imp().picture.borrow().clone()
     }
+}
+
+#[test]
+fn a_file_without_a_stamp_is_read_again_with_its_tags() {
+    use slop_media_organizer::{
+        library::{Content, FileId, Presence, RootId, Stamp},
+        tags::Kept,
+    };
+    let entry = |stamp| {
+        Rc::new(Entry {
+            id: FileId(1),
+            root: RootId(1),
+            path: "a.flac".into(),
+            stamp,
+            content: Content::Unread,
+            kept: Kept::default(),
+            presence: Presence::Found,
+        })
+    };
+    let outside = entry(None);
+    assert!(same_picture(&outside, &Rc::clone(&outside)));
+    assert!(!same_picture(&outside, &entry(None)));
+    let stamp = Some(Stamp {
+        size: 1,
+        modified_ns: 1,
+        device: 1,
+        inode: 1,
+    });
+    assert!(same_picture(&entry(stamp), &entry(stamp)));
+    assert!(!same_picture(&entry(stamp), &entry(None)));
 }

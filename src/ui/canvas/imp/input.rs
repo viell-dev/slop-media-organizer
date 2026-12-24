@@ -135,9 +135,6 @@ impl Canvas {
         use gdk::{Key, ModifierType as Mod};
         use glib::Propagation::{Proceed, Stop};
 
-        let Some(cursor) = self.grid().borrow().cursor() else {
-            return Proceed;
-        };
         if modifiers.intersects(Mod::ALT_MASK | Mod::SUPER_MASK) {
             return Proceed;
         }
@@ -145,6 +142,9 @@ impl Canvas {
             self.popup_menu_at_cursor();
             return Stop;
         }
+        let Some(cursor) = self.grid().borrow().cursor() else {
+            return Proceed;
+        };
         let ctrl = modifiers.contains(Mod::CONTROL_MASK);
         let shift = modifiers.contains(Mod::SHIFT_MASK);
         let movement = match key {

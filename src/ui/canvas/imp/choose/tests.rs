@@ -133,24 +133,24 @@ pub(in crate::ui::canvas::imp) fn release_cells() {
     assert_eq!(text(0, 1), "Album; live");
     assert_eq!(text(1, 1), "album; live");
     select(0, 2);
-    assert!(press_key(
-        canvas,
-        gdk::Key::Down,
-        gdk::ModifierType::ALT_MASK
-    ));
+    let alt = gdk::ModifierType::ALT_MASK;
+    let open = || {
+        assert!(press_key(canvas, gdk::Key::Down, alt));
+    };
+    open();
     assert!(choice(popup, "official").is_active());
     choice(popup, "promotion").set_active(true);
     wait_for(|| !popup.is_visible() && canvas.has_focus());
     assert_eq!(text(0, 2), "promotion");
     select(0, 3);
-    canvas.activate_action("grid.choose", None).unwrap();
+    open();
     assert!(choice(popup, "CD").is_active());
     choice(popup, "None").emit_activate();
     wait_for(|| !popup.is_visible());
     assert_eq!(text(0, 3), "");
     // A value at the end of the list is in view when the list opens.
     canvas.with_grid(|grid| grid.edit(grid.cell(at(0, 3)), "two\nlines"));
-    canvas.activate_action("grid.choose", None).unwrap();
+    open();
     let last = choice(popup, "two\nlines");
     let scroll = widgets::<gtk::ScrolledWindow>(popup).remove(0);
     wait_for(|| {

@@ -20,14 +20,6 @@ use super::Canvas;
 pub(in crate::ui) type LibraryWords = Box<dyn Fn(&mut Words)>;
 
 impl Canvas {
-    pub(super) fn choose_value(&self) {
-        let Some(at) = self.grid().borrow().cursor() else {
-            return;
-        };
-        self.reveal_cursor();
-        self.choose_at(at);
-    }
-
     pub(super) fn choose_at(&self, at: Position) {
         let Some((mut words, cells)) = Words::at(&self.grid().borrow(), at) else {
             self.obj().error_bell();
