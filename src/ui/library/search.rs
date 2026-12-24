@@ -23,11 +23,14 @@ const MOST_NAMES: usize = 10;
 pub(super) fn field() -> gtk::SearchEntry {
     let field = gtk::SearchEntry::builder()
         .placeholder_text("Search these files")
-        .width_request(260)
-        .margin_end(8)
-        .margin_top(4)
-        .margin_bottom(4)
+        .max_width_chars(24)
+        .width_request(100)
+        .hexpand(true)
         .build();
+    // The toolbar has a larger one before the field.
+    if let Some(icon) = field.first_child().and_downcast::<gtk::Image>() {
+        icon.set_visible(false);
+    }
     field.update_property(&[gtk::accessible::Property::Label("Search these files")]);
     field
 }

@@ -53,7 +53,7 @@ impl Song {
     }
 
     /// Whether this song is another file than one that has moved away from its path. The library can
-    /// learn late of a move, and a song from **Locations** can be from after it.
+    /// learn late of a move, and a song from **This device** can be from after it.
     #[must_use]
     pub fn is_other_than(&self, moved: &Self) -> bool {
         let contents = (&self.entry.content, &moved.entry.content);
@@ -1052,7 +1052,7 @@ mod tests {
         assert_eq!(names(&playlist), "fdff");
     }
 
-    /// Files can have traded names before one of them was added from **Locations**, and the library
+    /// Files can have traded names before one of them was added from **This device**, and the library
     /// finds that out later.
     #[test]
     fn a_song_that_was_added_after_a_move_stays_where_it_is() {

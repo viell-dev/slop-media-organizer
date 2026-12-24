@@ -187,7 +187,6 @@ impl PlayerBar {
         widget.append(&icon);
         widget.append(&volume);
         widget.append(&level);
-        widget.append(&playlist_button(&playlist.widget));
 
         let (news, mut received) = mpsc::unbounded();
         let player = Player::new(output, move |number, event| {
@@ -731,23 +730,6 @@ fn control<B: IsA<gtk::Button> + Default>(action: &str, label: &str, icon: Icon)
     button.set_has_frame(false);
     button.update_property(&[Property::Label(label)]);
     control
-}
-
-/// The button that shows and hides the playlist.
-fn playlist_button(playlist: &gtk::Box) -> gtk::ToggleButton {
-    let button = gtk::ToggleButton::builder()
-        .child(&Icon::Choices.image())
-        .tooltip_text("Show the playlist")
-        .focus_on_click(false)
-        .has_frame(false)
-        .build();
-    button.update_property(&[Property::Label("Playlist")]);
-    playlist
-        .bind_property("visible", &button, "active")
-        .bidirectional()
-        .sync_create()
-        .build();
-    button
 }
 
 /// The length of a file in seconds, from its last read.

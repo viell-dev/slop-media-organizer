@@ -1,4 +1,4 @@
-//! The **Locations** part of the navigation tree: the home folder, the file system and the drives,
+//! The **This device** part of the navigation tree: the home folder, the file system and the drives,
 //! each with its subfolders.
 //!
 //! Nothing is read until a row is expanded. Subfolders are then listed off the main thread and
@@ -24,7 +24,7 @@ use self::open::{Opener, Progress};
 use super::{Node, Target, printable, selection_target};
 
 /// The name of the row.
-pub(super) const NAME: &str = "Locations";
+pub(super) const NAME: &str = "This device";
 
 /// How long the fixed places have to appear before the desktop is asked for its drives.
 const DRIVES_DELAY: Duration = Duration::from_millis(50);
@@ -32,7 +32,7 @@ const DRIVES_DELAY: Duration = Duration::from_millis(50);
 /// The file system attribute that tells network drives from local ones.
 const REMOTE: &str = "filesystem::remote";
 
-/// The places **Locations** lists.
+/// The places **This device** lists.
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Places {
     /// The home folder.
@@ -81,7 +81,7 @@ impl Places {
     }
 }
 
-/// The rows directly under **Locations**.
+/// The rows directly under **This device**.
 pub(super) struct Locations {
     places: Places,
     rows: gio::ListStore,
@@ -129,7 +129,7 @@ impl Locations {
         self.list.set(Some(list));
     }
 
-    /// The rows under **Locations** or under one of its folders.
+    /// The rows under **This device** or under one of its folders.
     pub(super) fn children(self: &Rc<Self>, target: &Target) -> Option<gio::ListModel> {
         match target {
             Target::Locations => Some(self.rows.clone().upcast()),
@@ -139,7 +139,7 @@ impl Locations {
         }
     }
 
-    /// List the places, the first time **Locations** is expanded. Until then nothing is asked of
+    /// List the places, the first time **This device** is expanded. Until then nothing is asked of
     /// the desktop or the disk.
     pub(super) fn load(self: &Rc<Self>) {
         if self.loaded.replace(true) {
@@ -327,7 +327,7 @@ impl Locations {
         self.list.upgrade()?.model().and_downcast()
     }
 
-    /// The row directly under **Locations** for this item, if it is in view.
+    /// The row directly under **This device** for this item, if it is in view.
     fn row(&self, target: &Target) -> Option<gtk::TreeListRow> {
         let selection = self.selection()?;
         (0..selection.n_items())

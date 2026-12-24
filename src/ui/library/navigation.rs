@@ -1,10 +1,11 @@
-//! The navigation pane: all files, the libraries with their library folders, **Locations** with the
+//! The navigation pane: all files, the libraries with their library folders, **This device** with the
 //! folders outside the library, the unavailable files, every file by artist and other tags, and
-//! the choice of including subfolders.
+//! whether subfolders are included.
 
 mod indexed;
 mod layout;
 mod locations;
+mod subfolders;
 mod top;
 mod tree;
 
@@ -23,18 +24,18 @@ use slop_media_organizer::{
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
 use self::locations::Drive;
-use self::tree::Tree;
 pub(in crate::ui) use self::{
     layout::{Group, Layout},
     locations::Places,
 };
+use self::{subfolders::Subfolders, tree::Tree};
 use super::printable;
 use crate::ui::icons::Icon;
 
 /// What a navigation item shows.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Target {
-    /// **All files** of every library.
+    /// **Entire collection** of every library.
     All,
     /// Every file of a library.
     Library(LibraryId),
@@ -48,16 +49,16 @@ pub(super) enum Target {
     /// the top, such as a letter, an artist and one of the artist's albums. Without conditions it
     /// is the row above them, such as **Artist**, which lists nothing.
     Tagged { by: Browse, within: Vec<Condition> },
-    /// **Locations** itself, which lists nothing.
+    /// **This device** itself, which lists nothing.
     Locations,
-    /// A folder under **Locations**, by its full path. Several rows can lead to one folder.
+    /// A folder under **This device**, by its full path. Several rows can lead to one folder.
     Place(PathBuf),
-    /// A drive under **Locations** that is not mounted, by its number.
+    /// A drive under **This device** that is not mounted, by its number.
     Drive(u32),
 }
 
 impl Target {
-    /// Whether this is **Locations** or a folder under it, rather than part of a library.
+    /// Whether this is **This device** or a folder under it, rather than part of a library.
     pub(super) fn in_locations(&self) -> bool {
         matches!(self, Self::Locations | Self::Place(_) | Self::Drive(_))
     }
@@ -137,10 +138,10 @@ struct Node {
     link: bool,
 }
 
-/// The navigation tree and the Include Subfolders switch.
+/// The navigation tree and the **Include Subfolders** command.
 pub(super) struct Navigation {
-    pub(super) widget: gtk::Box,
-    pub(super) subfolders: gtk::CheckButton,
+    pub(super) widget: gtk::ScrolledWindow,
+    pub(super) subfolders: Subfolders,
     #[cfg(test)]
     list: gtk::ListView,
     tree: Rc<Tree>,
@@ -171,18 +172,10 @@ fn selection_target(selection: &gtk::SingleSelection) -> Option<Target> {
 }
 
 impl Navigation {
-    /// Build the pane with its groups arranged by `layout` and **Locations** listing `places`.
+    /// Build the pane with its groups arranged by `layout` and **This device** listing `places`.
     /// Library folders start with the files in their subfolders if `subfolders` is true.
     pub(super) fn new(places: Places, layout: Layout, subfolders: bool) -> Self {
-        let subfolders = gtk::CheckButton::builder()
-            .label("Include Subfolders")
-            .active(subfolders)
-            .tooltip_text("Also list the files in the subfolders of the selected folder")
-            .margin_start(6)
-            .margin_end(6)
-            .margin_top(6)
-            .margin_bottom(6)
-            .build();
+        let subfolders = Subfolders::new(subfolders);
         let tree = Tree::new(places, layout, subfolders.clone());
         let list = gtk::ListView::builder()
             .model(&tree.selection)
@@ -195,14 +188,11 @@ impl Navigation {
         )]);
         install_menu_keys(&tree.menus, &list);
         tree.locations.set_list(&list);
-        let scrolled = gtk::ScrolledWindow::builder()
+        let widget = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .child(&list)
             .build();
-        let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        widget.append(&scrolled);
-        widget.append(&subfolders);
         Self {
             widget,
             subfolders,
@@ -234,13 +224,13 @@ impl Navigation {
     }
 
     /// Have library folders list the files in their subfolders too, or no longer, as the switch
-    /// does. It leaves **Locations** alone. Return whether the files of the chosen item change.
+    /// does. It leaves **This device** alone. Return whether the files of the chosen item change.
     pub(super) fn set_library_subfolders(&self, include: bool) -> bool {
         self.tree.set_library_subfolders(include)
     }
 
-    /// Call `changed` when the user chooses another item or switches Include Subfolders, and
-    /// when a chosen folder under **Locations** goes away, which selects a row above it.
+    /// Call `changed` when the user chooses another item or switches **Include Subfolders**, and
+    /// when a chosen folder under **This device** goes away, which selects a row above it.
     pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
         self.tree.connect_changed(changed);
     }
@@ -288,7 +278,7 @@ impl Navigation {
         self.tree.refresh_values();
     }
 
-    /// The name of a chosen folder under **Locations** that has gone away since it was last
+    /// The name of a chosen folder under **This device** that has gone away since it was last
     /// asked for.
     pub(super) fn take_gone(&self) -> Option<String> {
         self.tree.take_gone()
@@ -297,12 +287,12 @@ impl Navigation {
     /// Show the libraries with their library folders, and the folders with unavailable files.
     ///
     /// The current item stays selected where it remains. Otherwise the nearest remaining row
-    /// above it is selected, or else **All files**. Rows that remain stay expanded or collapsed.
+    /// above it is selected, or else **Entire collection**. Rows that remain stay expanded or collapsed.
     /// New libraries start with their library folders in view, and new folders collapsed. Return
     /// whether the selected item changed. Selection changes here do not reach
     /// [`connect_changed`](Self::connect_changed).
     ///
-    /// **Locations** and the rows under it are left alone, as is a selection there.
+    /// **This device** and the rows under it are left alone, as is a selection there.
     pub(super) fn show(&self, shown: Shown) -> bool {
         let chosen = self.target();
         let tree = &self.tree;
@@ -320,7 +310,7 @@ impl Navigation {
             .map_or_else(String::new, |node| node.borrow::<Node>().name.clone())
     }
 
-    /// The library of the selected row. While **Locations** is selected, it is the library that was
+    /// The library of the selected row. While **This device** is selected, it is the library that was
     /// selected last.
     pub(super) fn library(&self) -> Option<LibraryId> {
         self.tree.library()
@@ -345,7 +335,7 @@ impl Navigation {
                 subfolders: self.subfolders.is_active(),
                 unavailable: true,
             },
-            // A row such as Artist would list what All files does, and folders under Locations are
+            // A row such as Artist would list what Entire collection does, and folders under This device are
             // not in the index.
             Target::Tagged { .. } | Target::Locations | Target::Place(_) | Target::Drive(_) => {
                 return None;
@@ -386,7 +376,7 @@ impl Navigation {
         rows.collect()
     }
 
-    /// The last row in view at `depth` with `name`, which is the one under **Locations** where a
+    /// The last row in view at `depth` with `name`, which is the one under **This device** where a
     /// library has the folder too.
     fn row_named(&self, depth: u32, name: &str) -> Option<gtk::TreeListRow> {
         let rows = (0..self.tree.selection.n_items()).filter_map(|index| {
@@ -455,7 +445,7 @@ impl Navigation {
         self.tree.selection.set_selected(row.position());
     }
 
-    /// Show these drives under **Locations**, as when the desktop mounts and unmounts them.
+    /// Show these drives under **This device**, as when the desktop mounts and unmounts them.
     pub(super) fn set_drives(&self, drives: &[(&str, &Path)]) {
         let drives = drives.iter().map(|(name, path)| Drive {
             number: None,
@@ -465,7 +455,7 @@ impl Navigation {
         self.tree.locations.set_drives(drives.collect());
     }
 
-    /// Show a drive under **Locations** that is mounted at `folder` or not mounted.
+    /// Show a drive under **This device** that is mounted at `folder` or not mounted.
     pub(super) fn set_drive(&self, name: &str, folder: Option<&Path>) {
         self.tree.locations.set_drives(vec![Drive {
             number: Some(0),

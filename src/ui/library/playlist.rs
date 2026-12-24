@@ -24,12 +24,15 @@ use slop_media_organizer::{
     tags::Custom,
 };
 
-use super::super::{
-    appearance::Panel,
-    canvas::{Canvas, MAX_ROWS},
-    custom_tags::CustomTags,
-    editor::count,
-    key_file,
+use super::{
+    super::{
+        appearance::Panel,
+        canvas::{Canvas, MAX_ROWS},
+        custom_tags::CustomTags,
+        editor::count,
+        key_file,
+    },
+    panels::{close_button, heading},
 };
 
 /// How long after a change it is stored, along with others made meanwhile.
@@ -42,8 +45,14 @@ const PLACE: (&str, [&str; 4]) = ("Playlist", ["row", "current", "played", "aske
 /// What the line with the shuffled order starts with. Songs are numbered from zero.
 const SHUFFLED: &str = "#SLOP-MEDIA-ORGANIZER-SHUFFLED:";
 
-/// Room for the headings and five songs, so that two are seen before and after the current one.
-const ROWS: i32 = 6;
+/// The fewest rows that the user can leave room for, with the headings among them.
+const LEAST_ROWS: i32 = 3;
+
+/// How many of them there is room for at first.
+const FIRST_ROWS: i32 = 11;
+
+/// About the height of the heading of the panel.
+const HEADING: i32 = 30;
 
 /// The commands of the panel, as `playlist.<name>`: label, name and keys.
 const COMMANDS: [(&str, &str, &str); 5] = [
@@ -97,11 +106,7 @@ impl PlaylistPanel {
             grid.reshape_source(|playlist: &mut Playlist| playlist.set_custom(custom))
         });
         canvas.set_panel(Panel::Playlist);
-        let summary = gtk::Label::builder()
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .css_classes(["panel-heading"])
-            .build();
+        let summary = gtk::Label::new(None);
         let problem = gtk::Label::builder()
             .xalign(0.0)
             .wrap(true)
@@ -115,9 +120,9 @@ impl PlaylistPanel {
         let widget = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["playlist-panel"])
-            .visible(false)
             .build();
-        widget.append(&summary);
+        let close = close_button("Playlist", &widget);
+        widget.append(&heading(&summary, &[&close]));
         widget.append(&list);
         widget.append(&problem);
         widget.append(&canvas.column_status());
@@ -144,12 +149,17 @@ impl PlaylistPanel {
         });
         let weak = Rc::downgrade(&panel);
         panel.canvas.connect_map(move |canvas| {
-            list.set_min_content_height(ROWS * canvas.row_height());
+            list.set_min_content_height(LEAST_ROWS * canvas.row_height());
             if let Some(panel) = weak.upgrade() {
                 panel.center();
             }
         });
         panel
+    }
+
+    /// The height of the panel until the user chooses another one.
+    pub(super) fn first_height(&self) -> i32 {
+        HEADING + FIRST_ROWS * self.canvas.row_height()
     }
 
     fn install_commands(self: &Rc<Self>) {

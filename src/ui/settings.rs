@@ -42,7 +42,7 @@ pub(super) struct Settings {
     /// The groups of the navigation pane.
     pub(super) navigation: Layout,
     /// Whether library folders start with the files in their subfolders. It does not apply to
-    /// **Locations**.
+    /// **This device**.
     pub(super) subfolders: bool,
     /// What searches look at.
     pub(super) search: Search,

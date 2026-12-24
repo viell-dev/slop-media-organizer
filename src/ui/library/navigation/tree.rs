@@ -11,7 +11,7 @@ use slop_media_organizer::library::LibraryId;
 
 use super::{
     Menus, Node, Places, Target, indexed::Indexed, layout::Layout, locations::Locations, row_node,
-    row_target, selection_target, top::Top,
+    row_target, selection_target, subfolders::Subfolders, top::Top,
 };
 
 /// A selected row and the rows above it, nearest first, each with what it showed.
@@ -25,10 +25,10 @@ pub(super) struct Tree {
     pub(super) selection: gtk::SingleSelection,
     pub(super) indexed: Rc<Indexed>,
     pub(super) locations: Rc<Locations>,
-    pub(super) subfolders: gtk::CheckButton,
+    pub(super) subfolders: Subfolders,
     pub(super) menus: Rc<Menus>,
     top: Rc<Top>,
-    /// The row of **Locations**, held so that its first expansion is noticed.
+    /// The row of **This device**, held so that its first expansion is noticed.
     locations_row: RefCell<Option<gtk::TreeListRow>>,
     /// Set while a change is not the user's.
     quiet: Cell<bool>,
@@ -36,19 +36,19 @@ pub(super) struct Tree {
     changing: Cell<bool>,
     /// Whether the files in the subfolders of library folders are listed too.
     library_subfolders: Cell<bool>,
-    /// The chosen folder under **Locations**, if the files in its subfolders are listed too.
+    /// The chosen folder under **This device**, if the files in its subfolders are listed too.
     place_subfolders: RefCell<Option<PathBuf>>,
     /// The library selected last, itself or through one of its folders.
     library: Cell<Option<LibraryId>>,
     /// The selected row and the rows above it.
     trail: RefCell<Trail>,
-    /// The name of a selected folder under **Locations** that went away, until it is asked for.
+    /// The name of a selected folder under **This device** that went away, until it is asked for.
     gone: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 impl Tree {
-    pub(super) fn new(places: Places, layout: Layout, subfolders: gtk::CheckButton) -> Rc<Self> {
+    pub(super) fn new(places: Places, layout: Layout, subfolders: Subfolders) -> Rc<Self> {
         let top = Rc::new(Top::new(layout));
         let indexed = Rc::new(Indexed::default());
         let locations = Locations::new(places);
@@ -97,7 +97,7 @@ impl Tree {
             }
         });
         let weak = Rc::downgrade(&tree);
-        tree.subfolders.connect_toggled(move |_| {
+        tree.subfolders.connect_toggled(move || {
             if let Some(tree) = weak.upgrade().filter(|tree| !tree.quiet.get()) {
                 tree.include_subfolders();
             }
@@ -180,7 +180,7 @@ impl Tree {
         targets.swap_remove(index.expect("one of them is always shown"))
     }
 
-    /// Have the places under **Locations** listed once its row is expanded, also after it has got
+    /// Have the places under **This device** listed once its row is expanded, also after it has got
     /// a new one.
     fn follow_locations(&self) {
         let row = self.reach(&[Target::Locations]);
@@ -334,7 +334,7 @@ impl Tree {
 
     /// Show whether the files in the subfolders of the chosen item are listed too.
     ///
-    /// Library folders have one setting. A folder under **Locations** starts without, so that
+    /// Library folders have one setting. A folder under **This device** starts without, so that
     /// choosing a drive never searches all of it. In the rows below a folder that is listed with
     /// its subfolders the switch stays on, as that covers no more. A link on the way can lead to
     /// another drive, so it starts without again.
@@ -380,7 +380,7 @@ impl Tree {
     }
 
     /// When the selected row has gone, as after a row above it collapsed, its folder under
-    /// **Locations** was deleted or its drive unmounted, the tree selects whatever took its place.
+    /// **This device** was deleted or its drive unmounted, the tree selects whatever took its place.
     /// Select the nearest remaining row above it instead, given the rows `previous`ly selected
     /// and above. Return whether that led to another selection, which is then followed on its
     /// own.

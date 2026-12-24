@@ -178,7 +178,7 @@ fn names_line_up(library: &Library) {
         let bounds = labels.next()?.compute_bounds(&navigation.widget)?;
         Some(bounds.x())
     };
-    let names = ["All files", "Artist", "Music", "A", "Ada", "Post"];
+    let names = ["Entire collection", "Artist", "Music", "A", "Ada", "Post"];
     let places = [58.0, 58.0, 58.0, 58.0, 78.0, 98.0];
     wait_for(|| names.map(start) == places.map(Some));
 }

@@ -19,9 +19,11 @@ enum Shape {
     Solid(&'static str),
     /// A line of this width.
     Line(f32, &'static str),
+    /// The part of the second path, filled everywhere inside, that is within the first one.
+    Within(&'static str, &'static str),
 }
 
-use Shape::{Holed, Line, Solid};
+use Shape::{Holed, Line, Solid, Within};
 
 /// What an icon stands for.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -52,6 +54,17 @@ pub(super) enum Icon {
     Muted,
     Choices,
     Info,
+    Close,
+    Settings,
+    Search,
+    AddFolder,
+    Refresh,
+    EditTags,
+    Wizard,
+    Rename,
+    /// The panels at the left, the bottom and the right of the window.
+    LeftPanel,
+    BottomPanel,
 }
 
 /// The cone of the loudspeakers. It stays in place as the waves change.
@@ -61,6 +74,7 @@ const MIDDLE: Shape = Line(1.6, "M11.5 3.8Q17 9 11.5 14.2");
 const FAR: Shape = Line(1.6, "M14 1.5Q21 9 14 16.5");
 
 impl Icon {
+    #[expect(clippy::too_many_lines, reason = "it is a list")]
     fn shapes(self) -> &'static [Shape] {
         match self {
             Self::App => &[Holed("M0 2H2V16H0ZM4 2H6V16H4ZM8 2H18V16H8ZM11 5V13L16 9Z")],
@@ -148,6 +162,47 @@ impl Icon {
             Self::Info => &[Holed(
                 "M9 0A9 9 0 1 0 9 18A9 9 0 1 0 9 0ZM8 4H10V6H8ZM8 8H10V14H8Z",
             )],
+            Self::Close => &[Solid(
+                "M3 4.5L4.5 3L9 7.5L13.5 3L15 4.5L10.5 9L15 13.5L13.5 15L9 10.5L4.5 15L3 13.5L7.5 9Z",
+            )],
+            Self::Settings => &[Holed(
+                "M7.5 0H10.5L11 2.4L12.3 3L14.4 1.6L16.4 3.6L15 5.7L15.6 7L18 7.5V10.5L15.6 11\
+                 L15 12.3L16.4 14.4L14.4 16.4L12.3 15L11 15.6L10.5 18H7.5L7 15.6L5.7 15L3.6 16.4\
+                 L1.6 14.4L3 12.3L2.4 11L0 10.5V7.5L2.4 7L3 5.7L1.6 3.6L3.6 1.6L5.7 3L7 2.4Z\
+                 M9 5.5A3.5 3.5 0 1 0 9 12.5A3.5 3.5 0 1 0 9 5.5Z",
+            )],
+            Self::Search => &[
+                Line(
+                    2.5,
+                    "M7 1.25A5.75 5.75 0 1 0 7 12.75A5.75 5.75 0 1 0 7 1.25Z",
+                ),
+                Solid("M10 12L12 10L18 16L16 18Z"),
+            ],
+            Self::AddFolder => &[Solid(
+                "M6 1H8C8 5 13 6 10 12Q10 9 8 8V14C8 18 0 19 0 15Q0 11 6 12Z\
+                 M13 0H15V3H18V5H15V8H13V5H10V3H13Z",
+            )],
+            Self::Refresh => &[
+                Within(
+                    "M0 0H8V5A6 6 0 0 0 14 11V18H0Z",
+                    "M0 5A6 2.5 0 1 0 12 5A6 2.5 0 1 0 0 5Z\
+                     M0 7Q6 10.5 12 7V10Q6 14 0 10ZM0 11.5Q6 15.5 12 11.5V15Q6 19 0 15Z",
+                ),
+                Line(2.0, "M17 6A3.5 3.5 0 1 1 16 2"),
+                Solid("M18 0V5H13Z"),
+            ],
+            Self::EditTags => &[Holed(
+                "M1 3H11L17 9L11 15H1ZM11 7.5A1.5 1.5 0 1 0 11 10.5A1.5 1.5 0 1 0 11 7.5Z",
+            )],
+            Self::Wizard => &[Holed(
+                "M1 7H8L12.5 11.5L8 16H1ZM8.5 10A1.5 1.5 0 1 0 8.5 13A1.5 1.5 0 1 0 8.5 10Z\
+                 M10 6L12 5L17 12L15 13ZM9 0L10 2L12 3L10 4L9 6L8 4L6 3L8 2Z",
+            )],
+            Self::Rename => &[Solid(
+                "M0 4H6L8 6V7H0ZM0 8H17L15 16H0ZM9 3H13V0L18 4L13 8V5H9Z",
+            )],
+            Self::LeftPanel => &[Holed("M0 2H18V16H0ZM6 4H16V14H6Z")],
+            Self::BottomPanel => &[Holed("M0 2H18V16H0ZM2 4H16V10H2Z")],
         }
     }
 
@@ -156,12 +211,18 @@ impl Icon {
         let snapshot = snapshot
             .downcast_ref::<gtk::Snapshot>()
             .expect("GTK draws on its own snapshots");
+        let parse = |path| gsk::Path::parse(path).expect("the icon has valid paths");
         for shape in self.shapes() {
-            let (Holed(path) | Solid(path) | Line(_, path)) = shape;
-            let path = gsk::Path::parse(path).expect("the icon has valid paths");
+            let (Holed(path) | Solid(path) | Line(_, path) | Within(_, path)) = shape;
+            let path = parse(path);
             match shape {
                 Holed(_) => snapshot.append_fill(&path, gsk::FillRule::EvenOdd, color),
                 Solid(_) => snapshot.append_fill(&path, gsk::FillRule::Winding, color),
+                Within(bounds, _) => {
+                    snapshot.push_fill(&parse(bounds), gsk::FillRule::Winding);
+                    snapshot.append_fill(&path, gsk::FillRule::Winding, color);
+                    snapshot.pop();
+                }
                 Line(width, _) => snapshot.append_stroke(&path, &gsk::Stroke::new(*width), color),
             }
         }

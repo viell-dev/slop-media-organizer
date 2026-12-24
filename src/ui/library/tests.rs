@@ -35,8 +35,9 @@ mod search;
 mod settings;
 mod tag_dialog;
 mod tag_settings;
+mod window;
 
-/// Data, settings and the places of **Locations** inside a test's own folder, so that no test lists
+/// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
 /// a real one, and no sound.
 fn paths(dir: &Path) -> Paths {
     Paths {
@@ -45,6 +46,7 @@ fn paths(dir: &Path) -> Paths {
         editor_columns: dir.join("config/columns.ini"),
         settings: dir.join("config/settings.ini"),
         player: dir.join("config/player.ini"),
+        panels: dir.join("config/panels.ini"),
         playlist: dir.join("data/playlist.m3u8"),
         playlist_columns: dir.join("config/playlist-columns.ini"),
         output: Output::Silent,
@@ -153,7 +155,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     browse::round_trip(app);
 }
 
-/// Browse Locations, arrange the navigation pane in Settings and define tags there.
+/// Browse This device, arrange the navigation pane in Settings and define tags there.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
@@ -172,6 +174,7 @@ pub(in crate::ui) fn write_tags(app: &gtk::Application) {
 /// Choose how the app looks, and have it follow the desktop.
 pub(in crate::ui) fn look(app: &gtk::Application) {
     appearance::round_trip(app);
+    window::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
@@ -390,6 +393,10 @@ fn context_menu(library: &Library) {
     menu.activate_action(&attribute(&menu, 3, "action"), None)
         .unwrap();
     menu.popdown();
+    let menu = input::right_click_heading(canvas);
+    assert_eq!(label(&menu, 0), "Manage Columns…");
+    assert_eq!(attribute(&menu, 1, "action"), "grid.reset-columns");
+    menu.popdown();
     let menu = input::right_click_row(canvas, row(library, "b.flac"));
     assert_eq!(
         selected(library).len(),
@@ -437,10 +444,6 @@ fn navigation(library: &Library) {
         !library.navigation.subfolders.is_sensitive(),
         "a library lists every file it has"
     );
-    assert!(
-        !enabled(library, "remove-folder"),
-        "a library is not a library folder"
-    );
 }
 
 /// The library every index starts with, as a navigation item.
@@ -463,9 +466,9 @@ fn tree(folders: &[(u32, &str)], unavailable: &[(u32, &str)]) -> Vec<(u32, Strin
         "Release year",
         "Label",
     ];
-    let rows = [(0, "All files"), (0, "My Library")].into_iter();
+    let rows = [(0, "Entire collection"), (0, "My Library")].into_iter();
     let rows = rows.chain(folders.iter().copied());
-    let rows = rows.chain([(0, "Locations")]);
+    let rows = rows.chain([(0, "This device")]);
     let rows = rows.chain(unavailable.iter().copied());
     let rows = rows.chain(tags.map(|name| (0, name)));
     rows.map(|(depth, name)| (depth, name.to_owned())).collect()
@@ -496,7 +499,7 @@ fn library_rows(library: &Library) {
     let expanded = tree(&[(1, "Music"), (2, "Album"), (2, "Other")], &[]);
     assert_eq!(navigation.rows(), expanded);
     let album = ["My Library", "Music", "Album"];
-    assert!(!navigation.is_expandable(&["All files"]));
+    assert!(!navigation.is_expandable(&["Entire collection"]));
     assert!(navigation.is_expandable(&album[..2]));
     assert!(!navigation.is_expandable(&album), "it has no subfolders");
     assert!(navigation.select(&folder("Album")));
@@ -703,7 +706,7 @@ fn unavailable_files(library: &Library, find_again: impl Fn()) {
     menu.popdown();
 
     find_again();
-    wait_for(|| library.summary.text() == "All files · 5 files");
+    wait_for(|| library.summary.text() == "Entire collection · 5 files");
     assert_eq!(navigation.target(), Some(Target::All));
     let folders = [(1, "Music"), (2, "Album"), (2, "Other")];
     assert_eq!(navigation.rows(), tree(&folders, &[]));
@@ -725,7 +728,7 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     let path = music.join("Other/d.flac");
     let held = music.with_file_name("held.flac");
     fs::rename(&path, &held).unwrap();
-    let opened = open("refresh-all");
+    let opened = open("refresh");
     assert!(opened.dialog.is_modal());
     assert_eq!(active(&opened), [true, true, true, false]);
     let focus = gtk::prelude::GtkWindowExt::focus(&opened.dialog);
@@ -782,7 +785,7 @@ fn refresh_dialogs(library: &Library, music: &Path) {
 
     // The file is as good as new when it returns.
     fs::rename(&held, &path).unwrap();
-    let opened = open("refresh-all");
+    let opened = open("refresh");
     opened.refresh.emit_clicked();
     wait_for(|| settled(library, 5, 1));
     assert_eq!(title_of(library, "d.flac"), "Delta");
@@ -790,12 +793,12 @@ fn refresh_dialogs(library: &Library, music: &Path) {
     wait_for(|| library.summary.text() == "My Library · 5 files");
 }
 
-/// The label, action and target of each command in a menu.
+/// The label, action and target of each command in a menu that is given a folder.
 fn menu_items(menu: &gio::MenuModel) -> Vec<(String, String, glib::Variant)> {
-    let items = (0..menu.n_items()).map(|index| {
-        let attribute = |name| menu.item_attribute_value(index, name, None).unwrap();
-        let text = |name| attribute(name).get().unwrap();
-        (text("label"), text("action"), attribute("target"))
+    let items = (0..menu.n_items()).filter_map(|index| {
+        let attribute = |name| menu.item_attribute_value(index, name, None);
+        let text = |name| attribute(name).unwrap().get().unwrap();
+        Some((text("label"), text("action"), attribute("target")?))
     });
     items.collect()
 }
@@ -906,7 +909,7 @@ fn show_in_list(library: &Library) {
     assert!(opened.show.is_sensitive());
     opened.show.emit_clicked();
     wait_for(|| !opened.window.is_visible());
-    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+    wait_for(|| library.summary.text() == "Entire collection · 1 of 5 files selected");
     assert_eq!(library.navigation.target(), Some(Target::All));
     assert_eq!(selected(library), ["broken.mp3"]);
     let focused = library.canvas.read_grid(|grid| grid.cursor().unwrap().row);
@@ -930,7 +933,7 @@ fn show_in_list(library: &Library) {
     opened.select(1);
     opened.list.emit_by_name::<()>("activate", &[&1u32]);
     wait_for(|| !opened.window.is_visible());
-    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+    wait_for(|| library.summary.text() == "Entire collection · 1 of 5 files selected");
     assert_eq!(selected(library), ["broken.mp3"]);
     // Without a window manager, as in CI, nothing activates the library's window again.
     assert!(library.canvas.is_focus());
@@ -944,7 +947,7 @@ fn remove_folder(library: &Library, music: &Path, database: &Path) {
         root,
         path: PathBuf::new(),
     }));
-    assert!(enabled(library, "remove-folder"));
+    assert!(enabled(library, "remove-from-library"));
     let menu = library.navigation.right_click(1, "Music").unwrap();
     let (label, action, target) = menu_items(&menu.menu_model().unwrap()).remove(1);
     assert_eq!(label, "Remove Folder from Library…");

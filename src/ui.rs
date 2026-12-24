@@ -16,6 +16,7 @@ mod settings;
 mod spaces;
 #[cfg(test)]
 mod testing;
+mod toolbar;
 
 pub(crate) use canvas::MAX_ROWS;
 

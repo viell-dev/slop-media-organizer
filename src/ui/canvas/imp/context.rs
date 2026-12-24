@@ -1,4 +1,4 @@
-//! The context menu of cells and rows.
+//! The context menus of cells, rows and headings.
 //!
 //! A right-click on something outside the selection selects it first, so the menu always acts
 //! on what is highlighted. Inside the selection, the selection stays as it is.
@@ -29,11 +29,11 @@ impl Canvas {
     }
 
     pub(super) fn context_press(&self, x: i32, y: i32) {
-        if y < self.row_height() {
-            return;
-        }
         self.finish_edit(true);
         self.obj().grab_focus();
+        if y < self.row_height() {
+            return self.popup(&heading_menu().upcast(), x, y);
+        }
         let row = self.hit_row(y);
         let column = self.hit_column(x).map(|(column, ..)| column);
         let rows = self.selects_rows();
@@ -82,6 +82,10 @@ impl Canvas {
         } else {
             cell_menu().upcast()
         };
+        self.popup(&model, x, y);
+    }
+
+    fn popup(&self, model: &gio::MenuModel, x: i32, y: i32) {
         let menu = self.context_menu.get_or_init(|| {
             let menu = gtk::PopoverMenu::builder()
                 .has_arrow(false)
@@ -90,10 +94,18 @@ impl Canvas {
             self.attach_popup(menu.upcast_ref());
             menu
         });
-        menu.set_menu_model(Some(&model));
+        menu.set_menu_model(Some(model));
         menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
         menu.popup();
     }
+}
+
+/// What concerns all columns.
+fn heading_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
+    menu.append(Some("Reset Columns"), Some("grid.reset-columns"));
+    menu
 }
 
 /// Clipboard commands for the cells of the editor.

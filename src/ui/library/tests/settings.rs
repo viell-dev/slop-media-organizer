@@ -12,9 +12,9 @@ use super::{
 use crate::ui::{canvas::input, issues, press_key, settings::Settings, testing::button, widgets};
 
 const DEFAULT: [&str; 11] = [
-    "All files",
+    "Entire collection",
     "My Library",
-    "Locations",
+    "This device",
     "Unavailable files",
     "Artist",
     "Album artist",
@@ -182,7 +182,7 @@ fn default_top() -> Vec<&'static str> {
 }
 
 /// Arrange the navigation pane of a library with two albums and a broken file, next to the same
-/// folder under Locations.
+/// folder under This device.
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("home/Music");
@@ -248,7 +248,7 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
     assert!(!dialog.button("_Apply").is_sensitive());
 
     dialog.button("Move Down").emit_clicked();
-    assert_eq!(dialog.groups()[..2], ["My Library", "All files"]);
+    assert_eq!(dialog.groups()[..2], ["My Library", "Entire collection"]);
     assert!(dialog.button("_Apply").is_sensitive());
     dialog.button("Move Up").emit_clicked();
     assert!(!dialog.button("_Apply").is_sensitive(), "as it was");
@@ -263,9 +263,9 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
         dialog.groups()[..8],
         [
             "Artist",
-            "All files",
+            "Entire collection",
             "My Library",
-            "Locations",
+            "This device",
             "Unavailable files",
             "Album artist",
             "-Album",
@@ -292,17 +292,17 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
 }
 
 /// Moving groups keeps the chosen folder, the selected files and the expanded rows, also those
-/// under Locations.
+/// under This device.
 fn rearrange(library: &Rc<Library>) {
     let navigation = &library.navigation;
-    navigation.expand(0, "Locations", true);
+    navigation.expand(0, "This device", true);
     navigation.expand(1, "Home", true);
     let artists = ["Artist", "A"];
     navigation.expand_below(&artists[..1], true);
     wait_for(|| !navigation.below(&artists[..1]).is_empty());
     navigation.expand_below(&artists, true);
     wait_for(|| navigation.below(&artists) == ["Ada"]);
-    let home = ["Locations", "Home"];
+    let home = ["This device", "Home"];
     wait_for(|| navigation.below(&home) == ["Music"]);
     let album = ["My Library", "Music", "Album"];
     choose(library, &album, "Album · 2 files");
@@ -311,7 +311,7 @@ fn rearrange(library: &Rc<Library>) {
     let rows = navigation.rows().len();
 
     let dialog = Dialog::open(library);
-    dialog.move_by("Locations", -2);
+    dialog.move_by("This device", -2);
     dialog.move_by("Artist", -3);
     dialog.toggle("Genre");
     dialog.apply();
@@ -319,9 +319,9 @@ fn rearrange(library: &Rc<Library>) {
     assert_eq!(
         top(library),
         [
-            "Locations",
+            "This device",
             "Artist",
-            "All files",
+            "Entire collection",
             "My Library",
             "Album artist",
             "Album",
@@ -338,17 +338,21 @@ fn rearrange(library: &Rc<Library>) {
     assert_eq!(selected(library), ["b.flac"]);
     wait_for(|| library.summary.text() == "Album · 1 of 2 files selected");
 
-    // A folder under Locations stays chosen as well.
-    choose(library, &["Locations", "Home", "Music"], "Music · 2 files");
-    dialog.move_by("Locations", 20);
+    // A folder under This device stays chosen as well.
+    choose(
+        library,
+        &["This device", "Home", "Music"],
+        "Music · 2 files",
+    );
+    dialog.move_by("This device", 20);
     dialog.finish();
-    assert_eq!(top(library).last().unwrap(), "Locations");
+    assert_eq!(top(library).last().unwrap(), "This device");
     assert_eq!(navigation.below(&home), ["Music"]);
     assert!(matches!(navigation.target(), Some(Target::Place(_))));
     wait_for(|| library.summary.text() == "Music · 2 files");
 }
 
-/// Hiding the group in view shows every file instead, with the same files selected. All files or
+/// Hiding the group in view shows every file instead, with the same files selected. Entire collection or
 /// a library cannot be hidden when it is the last of them.
 fn hide_the_chosen_group(library: &Library) {
     let navigation = &library.navigation;
@@ -360,18 +364,18 @@ fn hide_the_chosen_group(library: &Library) {
     input::click_row(&library.canvas, 0);
     let dialog = Dialog::open(library);
     dialog.toggle("My Library");
-    let (row, all_files) = dialog.row("All files");
+    let (row, all_files) = dialog.row("Entire collection");
     assert!(!all_files.is_sensitive() && row.has_tooltip());
     dialog.groups.emit_by_name::<()>("row-activated", &[&row]);
     assert!(all_files.is_active());
     dialog.apply();
     assert_eq!(navigation.target(), Some(Target::All));
-    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+    wait_for(|| library.summary.text() == "Entire collection · 1 of 5 files selected");
     assert_eq!(selected(library), ["a.flac"]);
 
     dialog.toggle("My Library");
     assert!(all_files.is_sensitive() && !row.has_tooltip());
-    dialog.toggle("All files");
+    dialog.toggle("Entire collection");
     dialog.finish();
     assert_eq!(navigation.name(), "My Library", "the library is left");
     wait_for(|| library.summary.text() == "My Library · 1 of 5 files selected");
@@ -380,7 +384,7 @@ fn hide_the_chosen_group(library: &Library) {
 /// A command that leads to a hidden group shows it for as long as it is in use.
 fn reveal(library: &Rc<Library>, music: &Path) {
     let navigation = &library.navigation;
-    let all_files = || top(library).contains(&"All files".to_owned());
+    let all_files = || top(library).contains(&"Entire collection".to_owned());
     assert!(!all_files());
     let album = ["My Library", "Music", "Album"];
     choose(library, &album, "Album · 1 of 2 files selected");
@@ -388,12 +392,12 @@ fn reveal(library: &Rc<Library>, music: &Path) {
     let issues = issues::Opened::wait();
     issues.show.emit_clicked();
     wait_for(|| !issues.window.is_visible());
-    wait_for(|| library.summary.text() == "All files · 1 of 5 files selected");
+    wait_for(|| library.summary.text() == "Entire collection · 1 of 5 files selected");
     assert_eq!(selected(library), ["broken.mp3"]);
     assert!(all_files(), "Show in List needs it");
     let dialog = Dialog::open(library);
     assert!(
-        dialog.groups().contains(&"-All files".to_owned()),
+        dialog.groups().contains(&"-Entire collection".to_owned()),
         "it is still a hidden one"
     );
     dialog.move_by("Label", -1);
@@ -403,7 +407,7 @@ fn reveal(library: &Rc<Library>, music: &Path) {
     wait_for(|| !all_files());
 
     let dialog = Dialog::open(library);
-    dialog.toggle("All files");
+    dialog.toggle("Entire collection");
     dialog.toggle("My Library");
     dialog.finish();
     let my_library = || top(library).contains(&"My Library".to_owned());
@@ -414,19 +418,19 @@ fn reveal(library: &Rc<Library>, music: &Path) {
     assert!(my_library());
     choose(library, &["My Library", "Music"], "Music · 5 files");
     assert!(my_library(), "a row of the same group is in view");
-    navigation.choose(0, "All files");
+    navigation.choose(0, "Entire collection");
     wait_for(|| !my_library());
-    wait_for(|| library.summary.text() == "All files · 5 files");
+    wait_for(|| library.summary.text() == "Entire collection · 5 files");
 
     let dialog = Dialog::open(library);
     dialog.toggle("My Library");
-    dialog.toggle("All files");
+    dialog.toggle("Entire collection");
     dialog.finish();
     assert_eq!(navigation.name(), "My Library");
 }
 
 /// The default for library folders takes effect at once. Until it changes again, the switch in
-/// the window keeps what it was set to. No folder under Locations is searched because of it.
+/// the window keeps what it was set to. No folder under This device is searched because of it.
 fn subfolders(library: &Library) {
     let navigation = &library.navigation;
     let folder = ["My Library", "Music"];
@@ -449,7 +453,7 @@ fn subfolders(library: &Library) {
     assert!(navigation.subfolders.is_active());
     wait_for(|| library.summary.text() == "Music · 5 files");
 
-    let place = ["Locations", "Home", "Music"];
+    let place = ["This device", "Home", "Music"];
     for (include, files) in [(true, 5), (false, 2)] {
         choose(library, &place, "Music · 2 files");
         set(include);

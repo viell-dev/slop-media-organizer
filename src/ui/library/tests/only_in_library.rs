@@ -184,7 +184,7 @@ fn change_it(library: &Library, files: &[std::path::PathBuf; 2]) {
 fn lose_nothing_unasked(library: &Library, path: &Path) {
     fs::remove_file(path).unwrap();
     for (answer, files) in [("Keep", 2), ("Remove from Library", 1)] {
-        activate(library, "refresh-all");
+        activate(library, "refresh");
         refresh::tests::opened("Refresh All").refresh.emit_clicked();
         respond(answer);
         wait_for(|| settled(library, files, 0));

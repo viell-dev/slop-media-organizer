@@ -15,7 +15,7 @@ use super::{
 };
 use crate::ui::{canvas::input, widgets};
 
-/// Search a library and a folder under Locations, go on to the files found, follow tags that
+/// Search a library and a folder under This device, go on to the files found, follow tags that
 /// change under a search, end it by key and by showing particular files or folders, and choose
 /// what searches look at.
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -201,12 +201,12 @@ fn shown_files_and_folders(library: &std::rc::Rc<Library>, music: &Path) {
     assert_eq!(library.canvas.read_grid(Grid::rows), 3);
 }
 
-/// A folder under Locations is searched as it is listed. A file joins once its tags are read.
+/// A folder under This device is searched as it is listed. A file joins once its tags are read.
 fn locations(library: &Library, home: &Path) {
     let navigation = &library.navigation;
     library.search.set_text("tango");
     wait_for(|| library.summary.text() == "Other · 0 of 3 files found");
-    navigation.expand(0, "Locations", true);
+    navigation.expand(0, "This device", true);
     navigation.expand(1, "Home", true);
     let has_row = |name: &str| navigation.rows().contains(&(2, name.to_owned()));
     wait_for(|| has_row("Stuff"));
@@ -230,7 +230,7 @@ fn locations(library: &Library, home: &Path) {
 }
 
 /// A genre is searched once that is chosen in Settings, which the search in view follows, in the
-/// library and under Locations. Its column does not matter.
+/// library and under This device. Its column does not matter.
 fn targets(library: &Library, music: &Path, home: &Path) {
     let navigation = &library.navigation;
     let jazz = Fields::from([(Field::Genre, vec!["Jazz".to_owned()])]);
