@@ -422,21 +422,35 @@ fn show_in_the_middle(library: &Library) {
         "two are seen on each side"
     );
 
-    // Elsewhere, it stays there until the next song or another order.
+    // The one of several entries of the song that is played.
+    let selected = || canvas.read_grid(|grid| (grid.selected_records(), grid.cursor_record()));
+    let only = |record| (vec![RecordId(record)], Some(RecordId(record)));
+    assert_eq!(selected(), only(5));
+
+    // Elsewhere, it stays there until the next song, whatever happens to the list.
     scroll.set_value(0.0);
     input::click_row(canvas, 0);
+    let (end, row) = (scroll.upper(), height);
     wait_for(|| command(library, "remove"));
-    wait_for(|| scroll.upper() < 12.0 * height);
+    wait_for(|| scroll.upper() < end - row / 2.0);
     assert!(scroll.value() < 1.0);
     input::click_heading(canvas, 0);
-    wait_for(|| is_at(4.5));
-    // So it does in a panel that was hidden meanwhile.
+    let selection = selected();
+    panel.widget.set_visible(false);
+    panel.widget.set_visible(true);
+    wait_for(|| canvas.is_mapped() && canvas.height() > 0);
+    for _ in 0..20 {
+        gtk::glib::MainContext::default().iteration(false);
+    }
+    assert!(scroll.value() < 1.0 && selected() == selection);
+    // A panel that was hidden meanwhile has it in the middle.
     panel.widget.set_visible(false);
     for _ in 0..2 {
         press(library, "next");
     }
     panel.widget.set_visible(true);
     wait_for(|| is_at(6.5));
+    assert_eq!(selected(), only(6));
     input::click_heading(canvas, 0);
     input::click_heading(canvas, 0);
     assert!(command(library, "clear"));

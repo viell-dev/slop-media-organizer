@@ -10,6 +10,7 @@ mod context;
 mod from_name;
 mod heading;
 mod input;
+mod row_drag;
 mod scroll;
 mod split;
 mod style;
@@ -111,6 +112,8 @@ pub struct Canvas {
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
     editor: RefCell<Option<Editor>>,
     heading_drag: Value<Option<heading::Drag>>,
+    /// The rows being selected by dragging.
+    row_drag: Value<Option<row_drag::Drag>>,
     paint_sample: OnceCell<PaintSample>,
     /// Shared by clipboard reads that are still allowed to apply their text.
     paste_reads: RefCell<Rc<gio::Cancellable>>,
@@ -409,6 +412,7 @@ impl Canvas {
         if let Some(current) = self.grid.get() {
             self.finish_edit(false);
             self.heading_drag.set(None);
+            self.row_drag.set(None);
             self.prepare_column_layout(&mut grid, &current.borrow());
             *current.borrow_mut() = grid;
             self.horizontal.get().set_value(0.0);
@@ -730,11 +734,18 @@ impl Canvas {
         snapshot.push_clip(&rect(0, height, area.width, area.body_height));
         for row in rows {
             let y = row_y(height, row, top);
+            let whole = rect(0, y, area.width, height);
             if grid.is_selected(Position { row, column: 0 }) {
-                palette.fill_selected(snapshot, &rect(0, y, area.width, height));
-            } else if row % 2 == 1 {
+                palette.selection.draw(snapshot, &whole);
+                continue;
+            }
+            let highlighted = grid.mark(row).is_some_and(|mark| mark.highlighted);
+            if row % 2 == 1 && !(highlighted && palette.fills_highlight()) {
                 let stripe = rect(self.gutter(), y, area.body_width, height);
                 snapshot.append_color(&palette.stripe, &stripe);
+            }
+            if highlighted {
+                palette.draw_highlight(snapshot, &whole);
             }
         }
         snapshot.pop();
@@ -797,7 +808,7 @@ impl Canvas {
     ) {
         let (x, y, width, height) = bounds;
         if !grid.selects_rows() && grid.is_selected(position) {
-            palette.fill_selected(snapshot, &rect(x, y, width, height));
+            palette.selection.draw(snapshot, &rect(x, y, width, height));
         }
         let cell = grid.cell(position);
         if grid.is_pending(cell) {

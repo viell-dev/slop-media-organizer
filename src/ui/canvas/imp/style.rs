@@ -14,15 +14,39 @@ pub(super) struct Palette {
     pub cursor: gdk::RGBA,
     /// The background of every other whole row.
     pub stripe: gdk::RGBA,
-    /// The background of selected cells, whose text keeps its normal colour. In the app's own theme
-    /// it starts with another colour at the top.
-    pub selection: gdk::RGBA,
-    selection_top: Option<gdk::RGBA>,
+    /// The background of selected cells, whose text keeps its normal colour.
+    pub selection: Fill,
+    /// The background of a highlighted row, which is that of a selected one in the playlist.
+    highlight: Fill,
+    /// The outline of a highlighted row where that background would make it look selected.
+    outline: gdk::RGBA,
     /// The mark on cells with unsaved edits, and the tint behind their text.
     pub pending: gdk::RGBA,
     pub pending_fill: gdk::RGBA,
     pub invalid: gdk::RGBA,
     pub invalid_fill: gdk::RGBA,
+}
+
+/// A background. In the app's own theme it starts with another colour at the top.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Fill {
+    pub color: gdk::RGBA,
+    top: Option<gdk::RGBA>,
+}
+
+impl Fill {
+    pub(super) fn draw(self, snapshot: &gtk::Snapshot, bounds: &graphene::Rect) {
+        let Some(top) = self.top else {
+            snapshot.append_color(&self.color, bounds);
+            return;
+        };
+        let (start, end) = (bounds.top_left(), bounds.bottom_left());
+        let stops = [
+            gsk::ColorStop::new(0.0, top),
+            gsk::ColorStop::new(1.0, self.color),
+        ];
+        snapshot.append_linear_gradient(bounds, &start, &end, &stops);
+    }
 }
 
 /// Install what the app needs with every theme: the sizes of its parts, a cell editor that fits a
@@ -42,17 +66,18 @@ pub(super) fn install_css() {
 }
 
 impl Palette {
-    pub(super) fn fill_selected(&self, snapshot: &gtk::Snapshot, bounds: &graphene::Rect) {
-        let Some(top) = self.selection_top else {
-            snapshot.append_color(&self.selection, bounds);
-            return;
-        };
-        let (start, end) = (bounds.top_left(), bounds.bottom_left());
-        let stops = [
-            gsk::ColorStop::new(0.0, top),
-            gsk::ColorStop::new(1.0, self.selection),
-        ];
-        snapshot.append_linear_gradient(bounds, &start, &end, &stops);
+    /// Whether the background of a highlighted row tells it from a selected one.
+    pub(super) fn fills_highlight(&self) -> bool {
+        self.highlight != self.selection
+    }
+
+    pub(super) fn draw_highlight(&self, snapshot: &gtk::Snapshot, bounds: &graphene::Rect) {
+        if self.fills_highlight() {
+            self.highlight.draw(snapshot, bounds);
+        } else {
+            let outline = gsk::RoundedRect::from_rect(*bounds, 0.0);
+            snapshot.append_border(&outline, &[1.0; 4], &[self.outline; 4]);
+        }
     }
 
     pub(super) fn draw_edit(
@@ -114,15 +139,24 @@ impl Palette {
         let invalid = color(&["error_color", "error_bg_color"], gdk::RGBA::RED);
         let translucent = |color: gdk::RGBA, alpha| color.with_alpha(color.alpha() * alpha);
         let named = |shade: &str| style.lookup_color(&format!("{}_{shade}", panel.key()));
+        let selected = |panel: Panel| {
+            let shade = |shade| style.lookup_color(&format!("{}_{shade}", panel.key()));
+            Fill {
+                color: shade("selected").unwrap_or(translucent(accent, 0.25)),
+                top: shade("selected_top"),
+            }
+        };
+        // Some dark themes have an accent barely lighter than the background.
+        let cursor = mix(accent, text, 0.25);
         Self {
             background,
             stripe: named("stripe").unwrap_or(header),
             header,
             line: color(&["borders"], text),
-            // Some dark themes have an accent barely lighter than the background.
-            cursor: mix(accent, text, 0.25),
-            selection: named("selected").unwrap_or(translucent(accent, 0.25)),
-            selection_top: named("selected_top"),
+            cursor,
+            selection: selected(panel),
+            highlight: selected(Panel::Playlist),
+            outline: named("edge").unwrap_or(cursor),
             pending,
             pending_fill: translucent(pending, 0.15),
             invalid,

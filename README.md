@@ -247,18 +247,16 @@ selected last and shows it there. For a folder that a library already has, the c
 in Library**. Right-clicking a folder selects it first. File operations and remembering the last
 folder between sessions are not part of **This device** yet.
 
-The library selects whole files. Click a row to select it, Ctrl+click to add or remove
-one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move
-between rows, Shift extends the selection and Ctrl moves without changing it. Space
-selects the focused row, Ctrl+Space adds or removes it and Shift+Space extends the
-selection to it. Ctrl+A selects all files and Ctrl+Shift+A none. Clicking below the last
-row also clears the selection. Left and Right scroll sideways. Sorting, moving, hiding
-and showing columns and refreshes keep the same files selected. Choosing another folder
-or searching keeps the selected files that are listed and drops the rest, so the
-selection never includes files you cannot see. Typing does not edit anything in the
-library, and Enter and a double-click [play a file](#playing-files). Headings work as
-in the editor. [Columns and presets](#columns-and-presets) describes how to choose which
-columns show.
+The library selects whole files. Click a row to select it, Ctrl+click to add or remove one and
+Shift+click or drag over rows to select a range. Up, Down, Page Up, Page Down, Home and End move
+between rows, Shift extends the selection and Ctrl moves without changing it. Space selects the
+focused row, Ctrl+Space adds or removes it and Shift+Space extends the selection to it. Ctrl+A
+selects all files and Ctrl+Shift+A none. Clicking below the last row also clears the selection. Left
+and Right scroll sideways. Sorting, moving, hiding and showing columns and refreshes keep the same
+files selected. Choosing another folder or searching keeps the selected files that are listed and
+drops the rest, so the selection never includes files you cannot see. Typing does not edit anything
+in the library, and Enter and a double-click [play a file](#playing-files). Headings work as in the
+editor. [Columns and presets](#columns-and-presets) describes how to choose which columns show.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
@@ -347,8 +345,14 @@ to change its height. Adding files does not play them. A file can be in the play
 Double-click a song in the playlist, or press Enter on the focused one, to play from
 there. The playlist goes on by itself and stops after its last song, unless it repeats.
 The buttons beside play and pause go to the previous song (Ctrl+B) and the next one
-(Ctrl+N). A ▶ beside its number marks the song the playlist is at. Each time another
-song starts, the playlist scrolls to have it in the middle.
+(Ctrl+N). A ▶ beside its number marks the song the playlist is at. Each time a song starts,
+the playlist selects it and scrolls to have it in the middle, also if the song is in the list
+several times. Until the next one starts, the list stays where you scroll it, with the songs that
+you select.
+
+The file list has a ▶ beside the file that is played as well. If the file is in the playlist, its
+row also has the color that selected rows have in the playlist, or an outline if both lists use the
+same color. It is not selected by that, so commands for the selected files leave it alone.
 
 Playing a file from the library does not add it to the playlist and only interrupts it.
 After that file, the playlist goes on with its next song from the start, not within the

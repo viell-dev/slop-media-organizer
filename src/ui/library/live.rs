@@ -343,12 +343,8 @@ impl Library {
         });
         let roots: Vec<_> = live.iter().map(Live::root).collect();
         self.state.borrow_mut().live = live;
-        self.canvas
-            .set_grid(Grid::with_row_selection(Box::new(Files::new(
-                &roots,
-                Vec::new(),
-                self.custom_tags.current(),
-            ))));
+        let files = Files::new(&roots, Vec::new(), self.custom_tags.current());
+        self.show_grid(Grid::with_row_selection(Box::new(files)));
         self.start_polling();
         self.update_summary();
         self.update_issues();
@@ -481,7 +477,7 @@ impl Library {
             selected.iter().filter_map(record),
             cursor.as_ref().and_then(record),
         );
-        self.canvas.set_grid(grid);
+        self.show_grid(grid);
         self.update_summary();
     }
 

@@ -184,6 +184,11 @@ impl Canvas {
         self.imp().measure_row()
     }
 
+    /// Let dragging over whole rows select them.
+    pub(super) fn select_by_dragging(&self) {
+        self.imp().select_by_dragging();
+    }
+
     /// Scroll a record's row to the middle once the grid has its size, so that those before and
     /// after it can be seen too.
     pub(super) fn center(&self, record: RecordId) {

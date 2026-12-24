@@ -3,9 +3,12 @@
 use std::fs;
 
 use gtk::prelude::*;
-use slop_media_organizer::library::Scope;
+use slop_media_organizer::{
+    grid::{Grid, Position},
+    library::Scope,
+};
 
-use super::{build, paths, row, selected, settled, wait_for};
+use super::{Library, build, paths, row, selected, settled, wait_for};
 use crate::ui::{canvas::input, issues};
 
 /// The number of unreadable files, several times what fits in either list.
@@ -32,6 +35,8 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     wait_for(|| library.canvas.height() > 0);
     assert!(!input::row_in_view(&library.canvas, row(&library, &target)));
 
+    drag_over_rows(&library);
+
     library.issues.widget.emit_clicked();
     let opened = issues::Opened::wait();
     let issues = opened.issues();
@@ -54,4 +59,31 @@ pub(super) fn show_far_file(app: &gtk::Application) {
     wait_for(|| !opened.window.is_visible());
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// Dragging selects the rows from the pressed one to the pointer, and scrolls beyond the ends.
+fn drag_over_rows(library: &Library) {
+    let canvas = &library.canvas;
+    let height = canvas.row_height();
+    let count = || canvas.read_grid(Grid::selected_count);
+    let middle = |row: i32| (row + 1) * height + height / 2;
+    input::drag_rows(canvas, 1, middle(3), || assert_eq!(count(), 3));
+    input::drag_rows(canvas, 3, middle(2), || assert_eq!(count(), 2));
+    let rows = canvas.read_grid(|grid| {
+        let selected = |row: &u32| {
+            let row = *row;
+            grid.is_selected(Position { row, column: 0 })
+        };
+        (0..grid.rows()).filter(selected).collect::<Vec<_>>()
+    });
+    assert_eq!(rows, [2, 3]);
+    let scroll = canvas.vadjustment().unwrap();
+    input::drag_rows(canvas, 0, canvas.height() + 400, || {
+        wait_for(|| count() == FILES);
+    });
+    assert!(scroll.value() > 0.0);
+    // Letting go ends it.
+    scroll.set_value(0.0);
+    input::click_row(canvas, 0);
+    assert_eq!(count(), 1);
 }
