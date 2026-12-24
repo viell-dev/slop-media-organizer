@@ -196,6 +196,14 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
     background: mix(@button_bg_color, @files_active, 0.26);
     border-color: mix(@view_bg_color, @files_active, 0.52);
 }
+.panel-toggle, .panel-toggle:hover, .panel-toggle:active, .panel-toggle:checked,
+.files-panel .panel-toolbar button.panel-toggle {
+    background: none;
+    border-color: transparent;
+}
+.panel-toggle:hover { opacity: 0.62; }
+.navigation-toggle:checked .app-icon { color: @navigation_active; }
+.playlist-toggle:checked .app-icon { color: @playlist_active; }
 .files-panel .panel-toolbar entry:focus-within {
     border-color: @files_control;
     outline-color: @files_control;

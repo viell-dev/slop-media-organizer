@@ -21,33 +21,39 @@ const OTHER: &str = "show-other-changes";
 pub(super) struct ListButton {
     pub(super) widget: gtk::Button,
     number: gtk::Label,
+    /// Whether it says what it counts.
+    named: bool,
 }
 
 impl ListButton {
     pub(super) fn issues() -> Self {
-        let button = Self::with_icon(Icon::Warning, "issues");
+        let button = Self::with_icon(Icon::Warning, "issues", true);
         button.set_count(0);
         button
     }
 
     pub(super) fn info() -> Self {
-        let button = Self::with_icon(Icon::Info, "save-info");
+        let button = Self::with_icon(Icon::Info, "save-info", false);
         button.set_files(0);
         button
     }
 
-    fn with_icon(icon: Icon, class: &str) -> Self {
+    fn with_icon(icon: Icon, class: &str, named: bool) -> Self {
         let number = gtk::Label::new(None);
         let content = gtk::Box::builder().spacing(6).build();
         content.append(&icon.image());
         content.append(&number);
         let widget = gtk::Button::builder()
             .child(&content)
-            .has_frame(false)
+            .has_frame(named)
             .css_classes([class])
             .focus_on_click(false)
             .build();
-        Self { widget, number }
+        Self {
+            widget,
+            number,
+            named,
+        }
     }
 
     pub(super) fn set_count(&self, issues: usize) {
@@ -69,8 +75,12 @@ impl ListButton {
 
     fn update(&self, number: usize, text: &str) {
         self.widget.set_sensitive(number > 0);
-        self.number.set_visible(number > 0);
-        self.number.set_text(&number.to_string());
+        self.number.set_visible(number > 0 || self.named);
+        if self.named {
+            self.number.set_text(text);
+        } else {
+            self.number.set_text(&number.to_string());
+        }
         self.widget.set_tooltip_text(Some(text));
         self.widget.update_property(&[Property::Label(text)]);
     }
@@ -80,13 +90,19 @@ impl ListButton {
     pub(super) fn of(widget: gtk::Button) -> Self {
         let number = widget.child().and_then(|content| content.last_child());
         let number = number.and_downcast().unwrap();
-        Self { widget, number }
+        let named = widget.has_css_class("issues");
+        Self {
+            widget,
+            number,
+            named,
+        }
     }
 
     #[cfg(test)]
     pub(super) fn count(&self) -> usize {
         if self.widget.is_sensitive() {
-            self.number.text().parse().unwrap()
+            let text = self.number.text();
+            text.split(' ').next().unwrap().parse().unwrap()
         } else {
             0
         }

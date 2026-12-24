@@ -32,20 +32,14 @@ impl Library {
             glib::spawn_future_local(Rc::clone(library).choose_folder());
         });
         add("refresh", &["F5", "<Control>r"], |library| {
-            // A folder under Locations is listed again. The index is not concerned.
+            // A folder under This device is listed again. The index is not concerned.
             if let Some(Target::Place(folder)) = library.navigation.target() {
                 library.list_place(Some(folder));
             } else if !library.navigation.open_drive() {
                 library.ask_to_refresh_all();
             }
         });
-        add("refresh-all", &[], |library| library.ask_to_refresh_all());
         add("edit-tags", &["<Control>e"], Self::edit_selection);
-        add("remove-folder", &[], |library| {
-            if let Some(Target::Folder { root, .. }) = library.navigation.target() {
-                glib::spawn_future_local(Rc::clone(library).remove_folder(root));
-            }
-        });
         add("find", &["<Control>f"], |library| {
             library.search.grab_focus();
         });
@@ -79,6 +73,7 @@ impl Library {
         add("settings", &["<Control>comma"], |library| {
             library.open_settings();
         });
+        window.add_action(&self.navigation.subfolders.0);
         // These are given the path of a folder, so that a menu command acts on the row it was
         // opened for.
         let add = |name: &str, run: fn(&Rc<Self>, PathBuf)| {
@@ -120,9 +115,7 @@ impl Library {
         let idle = state.ready && free;
         let selected = self.canvas.read_grid(Grid::selected_count) > 0;
         let target = self.navigation.target();
-        let root = matches!(&target, Some(Target::Folder { path, .. })
-            if path.as_os_str().is_empty());
-        // A folder or drive under Locations needs no index.
+        // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
         let remove_queued = state
             .pending
@@ -135,11 +128,9 @@ impl Library {
         for (name, enabled) in [
             ("add-folder", idle),
             ("refresh", if place { free } else { refreshable }),
-            ("refresh-all", refreshable),
             ("refresh-folder", refreshable),
             ("edit-tags", (idle || place && free) && selected),
             ("add-to-library", idle),
-            ("remove-folder", idle && root && !remove_queued),
             ("remove-from-library", idle && !remove_queued),
             ("add-to-playlist", addable),
             ("play-next", addable),

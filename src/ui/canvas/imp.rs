@@ -14,10 +14,7 @@ mod scroll;
 mod split;
 mod style;
 
-pub(in crate::ui) use self::{
-    bulk::{MENUS, MenuCommand},
-    column_menu::COLUMN_MENU,
-};
+pub(in crate::ui) use self::bulk::{MENUS, MenuCommand};
 use self::{
     columns::ColumnLayout,
     scroll::Axis,

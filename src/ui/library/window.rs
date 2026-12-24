@@ -1,0 +1,188 @@
+//! What the library window consists of: the title bar, the panels with their toolbars, and the
+//! player below them.
+
+use std::rc::Rc;
+
+use gtk::{accessible::Property, prelude::*};
+
+use super::{
+    Library,
+    panels::{Panels, Side, close_button, heading, toggle},
+};
+use crate::ui::{editor::APP_NAME, icons::Icon, toolbar::Toolbar};
+
+/// A button of a toolbar with an icon and a name.
+fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    content.append(&icon.image());
+    content.append(&gtk::Label::new(Some(label)));
+    let button = gtk::Button::builder()
+        .child(&content)
+        .tooltip_text(tooltip)
+        .focus_on_click(false)
+        .build();
+    button.update_property(&[Property::Label(label)]);
+    if action.is_empty() {
+        button.set_sensitive(false);
+    } else {
+        button.set_action_name(Some(action));
+    }
+    button
+}
+
+fn divider() -> gtk::Separator {
+    gtk::Separator::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .margin_start(6)
+        .margin_end(6)
+        .build()
+}
+
+fn column(class: &str) -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes([class])
+        .build()
+}
+
+impl Library {
+    /// Put the icon and the name of the app at the start of the title bar.
+    pub(super) fn fill_header(&self) {
+        let title = gtk::Label::builder()
+            .label(APP_NAME)
+            .css_classes(["title"])
+            .build();
+        let name = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        name.append(&Icon::App.image());
+        name.append(&title);
+        self.header.pack_start(&name);
+        // Otherwise the bar has the title in the middle as well.
+        let middle = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        self.header.set_title_widget(Some(&middle));
+        self.header.add_css_class("app-title");
+    }
+
+    pub(super) fn layout(&self) -> gtk::Box {
+        let navigation = self.navigation_panel();
+        let playlist = &self.player.playlist.widget;
+        let files = self.files_panel(&[
+            toggle("Navigation", "navigation", Icon::LeftPanel, &navigation),
+            toggle("Playlist", "playlist", Icon::BottomPanel, playlist),
+        ]);
+        let file = &self.paths.panels;
+        let vertical = gtk::Orientation::Vertical;
+        let height = self.player.playlist.first_height();
+        let lists = Side::end("playlist", &files, playlist, vertical, height, file);
+        let columns = Side::start("navigation", &navigation, &lists.paned, file);
+        let window = gtk::Box::new(vertical, 0);
+        window.append(&columns.paned);
+        window.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        window.append(&self.player.widget);
+        let panels = Panels {
+            file: file.clone(),
+            sides: vec![columns, lists],
+        };
+        assert!(self.panels.set(panels).is_ok(), "the window is built once");
+        self.canvas.connect_map(|canvas| {
+            canvas.grab_focus();
+        });
+        window
+    }
+
+    fn navigation_panel(&self) -> gtk::Box {
+        let panel = column("navigation-panel");
+        let close = close_button("Navigation", &panel);
+        let title = gtk::Label::new(Some("Navigation"));
+        panel.append(&heading(&title, &[&close]));
+        let toolbar = Toolbar::new("Navigation");
+        toolbar.append(&labelled(
+            Icon::AddFolder,
+            "Add Folder",
+            "win.add-folder",
+            "Add a music folder to the library (Ctrl+O)",
+        ));
+        toolbar.append(&labelled(
+            Icon::Refresh,
+            "Refresh",
+            "win.refresh",
+            "Look for new, changed and missing files (F5)",
+        ));
+        panel.append(&toolbar);
+        panel.append(&self.navigation.widget);
+        panel
+    }
+
+    fn files_panel(&self, toggles: &[gtk::ToggleButton]) -> gtk::Box {
+        self.canvas.set_edit_status(&self.report);
+        let panel = column("files-panel");
+        panel.append(&heading(&self.summary, &[]));
+        let toolbar = Toolbar::new("Files");
+        for (icon, label, action, tooltip) in [
+            (
+                Icon::Settings,
+                "Settings",
+                "win.settings",
+                "Choose how the app looks and works (Ctrl+,)",
+            ),
+            (
+                Icon::EditTags,
+                "Edit Tags",
+                "win.edit-tags",
+                "Edit the tags of the selected files (Ctrl+E)",
+            ),
+            (
+                Icon::Wizard,
+                "Edit Tags (wizard)",
+                "",
+                "Not available yet: edit the selected files one after the other",
+            ),
+            (
+                Icon::Rename,
+                "Rename files",
+                "",
+                "Not available yet: name the selected files after their tags",
+            ),
+        ] {
+            toolbar.append(&labelled(icon, label, action, tooltip));
+        }
+        toolbar.append(&divider());
+        toolbar.append(&self.issues.widget);
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        end.append(&Icon::Search.image());
+        end.append(&self.search);
+        end.append(&divider());
+        for toggle in toggles {
+            end.append(toggle);
+        }
+        toolbar.append_end(&end);
+        panel.append(&toolbar);
+        panel.append(&self.canvas.scrolled());
+        panel.append(&self.canvas.column_status());
+        panel.append(&self.status_line());
+        panel
+    }
+
+    /// The line below the files, which is there while it has something to say.
+    fn status_line(&self) -> gtk::Box {
+        let line = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["status-line"])
+            .visible(false)
+            .build();
+        let labels = Rc::new([self.report.clone(), self.status.clone()]);
+        for label in &*labels {
+            line.append(label);
+            let (line, labels) = (line.downgrade(), Rc::downgrade(&labels));
+            label.connect_label_notify(move |_| {
+                if let Some((line, labels)) = line.upgrade().zip(labels.upgrade()) {
+                    line.set_visible(labels.iter().any(|label| !label.text().is_empty()));
+                }
+            });
+        }
+        // The labels are held by the line, as long as it is there.
+        line.connect_destroy(move |_| {
+            let _ = &labels;
+        });
+        line
+    }
+}

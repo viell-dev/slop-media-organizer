@@ -57,7 +57,7 @@ impl Group {
     /// The name that its row has.
     pub(in crate::ui) fn name(self, libraries: &[Library]) -> &str {
         match self {
-            Self::AllFiles => "All files",
+            Self::AllFiles => "Entire collection",
             Self::Library(id) => libraries
                 .iter()
                 .find(|library| library.id == id)
@@ -221,7 +221,9 @@ mod tests {
         let libraries = libraries(&[1, 4]);
         assert_eq!(
             names(&Layout::default().complete(&libraries), &libraries),
-            format!("All files, Library 1, Library 4, Locations, Unavailable files, {TAGS}"),
+            format!(
+                "Entire collection, Library 1, Library 4, This device, Unavailable files, {TAGS}"
+            ),
         );
     }
 
@@ -233,7 +235,7 @@ mod tests {
         layout.set_shown(0, false);
         layout.set_shown(3, false);
         let expected = format!(
-            "(Artist), All files, Library 1, (Locations), Unavailable files, {}",
+            "(Artist), Entire collection, Library 1, (This device), Unavailable files, {}",
             TAGS.strip_prefix("Artist, ").unwrap()
         );
         assert_eq!(names(&layout, &libraries), expected);
@@ -259,7 +261,9 @@ mod tests {
         let now = libraries(&[1, 3]);
         assert_eq!(
             names(&layout.complete(&now), &now),
-            format!("All files, Locations, Unavailable files, {TAGS}, Library 1, Library 3"),
+            format!(
+                "Entire collection, This device, Unavailable files, {TAGS}, Library 1, Library 3"
+            ),
         );
     }
 
@@ -272,7 +276,7 @@ mod tests {
         let layout = Layout::load(&file).complete(&[]);
         assert_eq!(
             names(&layout, &[]),
-            "(Genre), Release year, Label, All files, Locations, Unavailable files, Artist, Album \
+            "(Genre), Release year, Label, Entire collection, This device, Unavailable files, Artist, Album \
              artist, Album, Title",
         );
     }
@@ -288,7 +292,7 @@ mod tests {
         assert!(layout.groups[1].1, "it cannot be hidden");
         assert!(
             !layout.is_needed(2),
-            "Locations does not lead to the library"
+            "This device does not lead to the library"
         );
 
         // The library is not there yet while the index opens.

@@ -12,12 +12,24 @@ uses [Semantic Versioning](https://semver.org/).
   whether the title bar has window buttons. **System default** follows the desktop between light and
   dark, also while the app is open.
 
+- The heading of a column has a context menu with **Manage Columns…** and **Reset Columns**.
+
 ### Changed
 
+- The window is arranged in panels with a heading and a toolbar each. The commands of the former menu
+  are in the toolbars and context menus, and × hides the navigation pane and the playlist. The app
+  remembers which panels are shown and their sizes. The playlist is shown from the start.
+- **All files** is now **Entire collection**, and **Locations** is **This device**. **Include
+  Subfolders** moved to the context menu of a folder.
 - The groups of the navigation pane have icons, and names line up whether or not a row can be
   expanded.
 - The ▶ of the current song and the mark of a song that cannot be played are beside the number of
   the song instead of in its place.
+
+### Removed
+
+- **Refresh All…** is not offered while a folder under **This device** is chosen, where **Refresh**
+  lists that folder again. The context menu of a library folder can refresh it from there.
 
 ## [0.1.0-alpha.16] - 2026-12-21
 

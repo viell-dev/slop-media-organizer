@@ -55,7 +55,7 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     content.append(&title);
     let about = note(
         "Include Subfolders below the navigation pane starts this way for folders in a library. \
-         Folders under Locations always start without, so that choosing a drive does not search \
+         Folders under This device always start without, so that choosing a drive does not search \
          all of it.",
     );
     let subfolders = crate::ui::dialog::option(&content, "Include _subfolders by default", &about);
@@ -182,7 +182,8 @@ fn keep_needed(list: &gtk::ListBox, draft: &Draft) {
             if let Some(check) = check_list::check_of(&row) {
                 check.set_sensitive(!needed);
             }
-            let reason = "All files or a library is always shown, so that the files can be found";
+            let reason =
+                "Entire collection or a library is always shown, so that the files can be found";
             row.set_tooltip_text(needed.then_some(reason));
         }
     });

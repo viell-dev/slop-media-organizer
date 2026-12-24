@@ -1,24 +1,26 @@
 //! The library window: libraries and their folders in a navigation pane, their files in a list
 //! that selects whole files, the tag editor opened on the selection, and the list of issues.
-//! Folders outside the library are listed from **Locations** in the same pane.
+//! Folders outside the library are listed from **This device** in the same pane.
 //!
 //! The index lives on a background thread. The window keeps its own copy of the entries, shares
 //! them with the file list, and updates both as the thread reports changes. The files of a
-//! folder under **Locations** are kept apart from them and never reach the index.
+//! folder under **This device** are kept apart from them and never reach the index.
 
 mod actions;
 mod live;
 mod mpris;
 mod navigation;
+mod panels;
 mod player;
 mod playlist;
 mod refresh;
 mod samples;
 mod search;
+mod window;
 mod worker;
 
 use std::{
-    cell::RefCell,
+    cell::{OnceCell, RefCell},
     collections::{HashMap, HashSet, VecDeque},
     io,
     path::{Path, PathBuf},
@@ -49,6 +51,7 @@ use self::{
     live::Live,
     mpris::Mpris,
     navigation::{Navigation, Shown, Target},
+    panels::Panels,
     player::PlayerBar,
     playlist::PlaylistPanel,
     worker::{Job, Message},
@@ -56,7 +59,7 @@ use self::{
 use super::{
     MAX_ROWS,
     appearance::{Appearance, Style},
-    canvas::{COLUMN_MENU, Canvas},
+    canvas::Canvas,
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     issues::{self, ListButton},
@@ -69,6 +72,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// How often at most the navigation tree takes new field values while files are being read.
 const VALUES_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The command that lists the files in the subfolders of a folder too.
+const SUBFOLDERS: &str = "Include Subfolders";
 
 /// Where the library keeps its data and settings, and where the sound goes.
 #[derive(Clone, Debug)]
@@ -83,6 +89,8 @@ pub(super) struct Paths {
     pub(super) settings: PathBuf,
     /// Settings of the player.
     pub(super) player: PathBuf,
+    /// How large the panels are, and which are open.
+    panels: PathBuf,
     /// The songs of the playlist.
     pub(super) playlist: PathBuf,
     /// Column settings of the playlist.
@@ -90,7 +98,7 @@ pub(super) struct Paths {
     pub(super) output: Output,
     /// The service that knows whether the desktop prefers light or dark.
     pub(super) portal: &'static str,
-    /// What **Locations** lists.
+    /// What **This device** lists.
     pub(super) places: Places,
 }
 
@@ -104,6 +112,7 @@ impl Paths {
             editor_columns: config.join("columns.ini"),
             settings: config.join("settings.ini"),
             player: config.join("player.ini"),
+            panels: config.join("panels.ini"),
             playlist: glib::user_data_dir().join("slop-media-organizer/playlist.m3u8"),
             playlist_columns: config.join("playlist-columns.ini"),
             output: Output::Default,
@@ -145,15 +154,16 @@ fn build(
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
-        .default_width(1280)
-        .default_height(760)
+        .default_width(1440)
+        .default_height(900)
         .build();
     let library = Library::new(&window, paths);
     library.state.borrow_mut().deferred = folder;
     library.install_actions(app, &window);
     library.connect_search();
     library.connect_samples();
-    window.set_titlebar(Some(&library.header()));
+    library.fill_header();
+    window.set_titlebar(Some(&library.header));
     window.set_child(Some(&library.layout()));
 
     let weak = Rc::downgrade(&library);
@@ -231,6 +241,7 @@ struct Library {
     style: Rc<Style>,
     /// The title bar, which has the window controls.
     header: gtk::HeaderBar,
+    panels: OnceCell<Panels>,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
     messages: Receiver<Message>,
@@ -276,11 +287,11 @@ struct State {
     /// Whether the index could not be opened.
     unavailable: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
-    /// The files of the chosen folder under **Locations**, while one is chosen.
+    /// The files of the chosen folder under **This device**, while one is chosen.
     live: Option<Live>,
     /// The number of live lists shown so far, which tells them apart.
     serial: u64,
-    /// The name of a chosen folder under **Locations** that went away, until another is chosen.
+    /// The name of a chosen folder under **This device** that went away, until another is chosen.
     gone: Option<String>,
 }
 
@@ -340,16 +351,7 @@ impl Library {
         canvas.follow_custom_tags(&custom_tags, |grid, custom| {
             grid.reshape_source(|files: &mut Files| files.set_custom(custom))
         });
-        let summary = gtk::Label::builder()
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .margin_start(8)
-            .margin_end(8)
-            .margin_top(6)
-            .margin_bottom(6)
-            .build();
-        summary.add_css_class("heading");
+        let summary = gtk::Label::new(None);
         // Reasons why a folder or drive could not be opened can be long.
         summary.set_has_tooltip(true);
         summary.connect_query_tooltip(|summary, _, _, _, tooltip| {
@@ -394,6 +396,7 @@ impl Library {
             header: gtk::HeaderBar::builder()
                 .show_title_buttons(settings.appearance.shows_controls())
                 .build(),
+            panels: OnceCell::new(),
             settings: RefCell::new(settings),
             style,
             custom_tags,
@@ -401,102 +404,6 @@ impl Library {
             order: RefCell::default(),
             state: RefCell::new(state),
         })
-    }
-
-    fn header(&self) -> gtk::HeaderBar {
-        let header = self.header.clone();
-        header.pack_start(
-            &gtk::Button::builder()
-                .label("Add Folder…")
-                .action_name("win.add-folder")
-                .tooltip_text("Add a music folder to the library (Ctrl+O)")
-                .build(),
-        );
-        header.pack_start(
-            &gtk::Button::builder()
-                .label("Refresh All…")
-                .action_name("win.refresh-all")
-                .tooltip_text("Look for new, changed and missing files (F5)")
-                .build(),
-        );
-
-        let menu = gio::Menu::new();
-        let library = gio::Menu::new();
-        library.append(
-            Some("Remove Folder from Library…"),
-            Some("win.remove-folder"),
-        );
-        menu.append_section(None, &library);
-        // The columns commands belong to the file list. Forward them from the header.
-        let actions = gio::SimpleActionGroup::new();
-        super::append_commands(&menu, &COLUMN_MENU, |name| {
-            super::forward(&self.canvas, &actions, name)
-        });
-        let settings = gio::Menu::new();
-        settings.append(Some("Settings…"), Some("win.settings"));
-        menu.append_section(None, &settings);
-        header.insert_action_group("grid", Some(&actions));
-        header.pack_end(
-            &gtk::MenuButton::builder()
-                .icon_name("open-menu-symbolic")
-                .tooltip_text("Library menu")
-                .menu_model(&menu)
-                .build(),
-        );
-        let edit = gtk::Button::builder()
-            .label("Edit Tags…")
-            .action_name("win.edit-tags")
-            .tooltip_text("Edit the tags of the selected files (Ctrl+E)")
-            .build();
-        edit.add_css_class("suggested-action");
-        header.pack_end(&edit);
-        header
-    }
-
-    fn layout(&self) -> gtk::Paned {
-        self.canvas.set_edit_status(&self.report);
-        let bar = gtk::Box::builder()
-            .spacing(12)
-            .margin_start(8)
-            .margin_end(8)
-            .margin_top(4)
-            .margin_bottom(4)
-            .build();
-        bar.append(&self.report);
-        bar.append(&self.status);
-        bar.append(&self.issues.widget);
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        top.append(&self.summary);
-        top.append(&self.search);
-        let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        files.append(&top);
-        files.append(&self.canvas.scrolled());
-        files.append(&self.canvas.column_status());
-        files.append(&bar);
-        let lists = gtk::Paned::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .start_child(&files)
-            .end_child(&self.player.playlist.widget)
-            .resize_end_child(false)
-            .shrink_start_child(false)
-            .shrink_end_child(false)
-            .vexpand(true)
-            .build();
-        let right = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        right.append(&lists);
-        right.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        right.append(&self.player.widget);
-        self.canvas.connect_map(|canvas| {
-            canvas.grab_focus();
-        });
-        gtk::Paned::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .start_child(&self.navigation.widget)
-            .end_child(&right)
-            .resize_start_child(false)
-            .shrink_start_child(false)
-            .position(240)
-            .build()
     }
 
     /// Follow the file list, and say what its rows do.
@@ -530,6 +437,7 @@ impl Library {
             );
             menu.append(Some(&format!("Play {files} Next")), Some("win.play-next"));
             menu.append(Some("Select All"), Some("grid.select-all"));
+            menu.append(Some("Manage Columns…"), Some("grid.manage-columns"));
             menu.upcast()
         });
         // Whether there is a previous and a next song depends on the playlist.
@@ -650,7 +558,7 @@ impl Library {
                     state.jobs = None;
                     state.unavailable = true;
                 }
-                // Only Locations works without the index, and Settings could not show it.
+                // Only This device works without the index, and Settings could not show it.
                 let mut layout = self.settings.borrow().navigation.clone();
                 layout.show(Group::Locations);
                 self.navigation.set_layout(layout);
@@ -887,7 +795,7 @@ impl Library {
                 return;
             }
         }
-        // A list of Locations shows no indexed files.
+        // A list of This device shows no indexed files.
         let Some(scope) = self.navigation.scope() else {
             return;
         };
@@ -1026,7 +934,7 @@ impl Library {
             Some(Target::Place(folder)) => return self.show_place(Some(folder)),
             _ => {}
         }
-        // Leaving Locations ends its listing.
+        // Leaving This device ends its listing.
         self.state.borrow_mut().live = None;
         let scope = self.navigation.scope();
         let (selected, cursor) = self.canvas.read_grid(|grid| {
@@ -1328,7 +1236,7 @@ impl Library {
     }
 
     /// Take up the playlist of the last time, with what the index knows of its files. Others, such
-    /// as those from **Locations**, are read in the background.
+    /// as those from **This device**, are read in the background.
     fn restore_playlist(&self) {
         // The custom tags have their columns by now, as in the file list.
         let columns = self.paths.playlist_columns.clone();
@@ -1495,7 +1403,7 @@ impl Library {
             let text = match &state.live {
                 Some(live) => live.summary(&name, listed, state.max_rows),
                 None => self.navigation.drive_status().unwrap_or_else(|| {
-                    "Choose a folder under Locations to list its files".to_owned()
+                    "Choose a folder under This device to list its files".to_owned()
                 }),
             };
             match &state.gone {
@@ -1630,6 +1538,9 @@ impl Library {
         self.mpris.take();
         self.player.close();
         self.canvas.flush_column_settings();
+        if let Some(panels) = self.panels.get() {
+            panels.store();
+        }
     }
 }
 
@@ -1678,6 +1589,7 @@ impl State {
             Target::Folder { root, path } | Target::UnavailableIn { root, path } => {
                 let folder = self.root(*root)?.folder(path);
                 menu.append_item(&item("Refresh…", "win.refresh-folder", &folder));
+                menu.append(Some(SUBFOLDERS), Some("win.include-subfolders"));
                 if path.as_os_str().is_empty() {
                     // Not in a section of its own. GTK adds the line between sections once the
                     // menu has its size, which then is too small.
@@ -1692,6 +1604,7 @@ impl State {
                     "Add to Library"
                 };
                 menu.append_item(&item(label, "win.add-to-library", folder));
+                menu.append(Some(SUBFOLDERS), Some("win.include-subfolders"));
             }
             _ => return None,
         }
@@ -1754,7 +1667,7 @@ impl State {
     }
 
     /// What went wrong, each issue with the file it is about if a list can show that: with the
-    /// index and the library folders, then in the folder in view under **Locations**, then with
+    /// index and the library folders, then in the folder in view under **This device**, then with
     /// reading indexed files. A path that comes up in several of them is listed once.
     fn issues(&self) -> Vec<(Issue, Option<FileId>)> {
         let failures = self.failures.iter().map(|(_, issue)| (issue.clone(), None));

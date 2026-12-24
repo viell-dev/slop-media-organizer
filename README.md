@@ -34,10 +34,19 @@ cargo run --locked
 The root package is the GTK application. The Cargo workspace includes the tag library
 and its companion crates under [`crates/`](./crates/README.md).
 
+### The window
+
+The navigation pane is on the left, the files are beside it with the playlist below them, and the
+player is at the bottom. The two buttons at the end of the toolbar above the files show and hide the
+navigation pane and the playlist, as does the × of each. Drag the edge between two panels to
+resize them. A toolbar that is too narrow for its buttons goes on in a second line. The app
+remembers which panels are shown and how large they are. **Edit Tags (wizard)** and **Rename
+files** are not available yet.
+
 ### The library
 
 The window opens on the library. Music folders belong to a library, and every index
-starts with one named **My Library**. Choose **Add Folder…** (Ctrl+O), or pass a folder
+starts with one named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder
 as in `cargo run --locked -- ~/Music`, to add a music folder to it. Creating further
 libraries is planned. The library lists the audio files in the folder and its
 subfolders: files ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`,
@@ -59,11 +68,11 @@ marks files that are no longer there. Building the index never writes to audio f
 Only **Save** in the tag editor does. The index holds every text value of a file's metadata,
 so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
 The index gets smaller by itself, in the background, when a large part of it is no longer
-needed, such as after you remove a library folder. The status line shows progress while
-there is work.
+needed, such as after you remove a library folder. A line below the files shows progress
+while there is work.
 
-**Refresh All…** (F5) runs a refresh again. It lists the libraries with their folders, all
-of them checked. The check box of a library switches all its folders. Enter starts the
+**Refresh** (F5) above the navigation pane runs a refresh again. It lists the libraries with their
+folders, all of them checked. The check box of a library switches all its folders. Enter starts the
 refresh as it is. There are two options:
 
 - **Remove missing files** (on) makes the library forget files that are
@@ -97,13 +106,13 @@ see what is known about it:
   else is there. An empty library folder counts as one whose drive is not mounted.
 
 Either returns to normal when a refresh finds it again. **Remove Folder from Library…**,
-in the same context menu and in the menu at the top right, forgets a library folder with
-all its files and leaves them on disk.
+in the same context menu, forgets a library folder with all its files and leaves them on
+disk.
 
 #### Issues
 
-The button with a warning sign in the bottom right corner lights up when something went
-wrong and shows the number of issues. Click it, or reach it with Tab and press Enter or
+The button with a warning sign above the files lights up when something went wrong and
+shows the number of issues. Click it, or reach it with Tab and press Enter or
 Space, to list them in the **Issues** window. Each says what failed and with which file or
 folder, the two folders it is in, the reason, and the full message where that says more.
 Rest the pointer on the folders for their full path. There are these kinds:
@@ -113,30 +122,30 @@ Rest the pointer on the folders for their full path. There are these kinds:
 - **Failed to list**: a file or folder in a library folder could not be listed.
 - The library index could not be opened or updated.
 
-While a folder under **Locations** is chosen, its issues are listed too. Select issues with
+While a folder under **This device** is chosen, its issues are listed too. Select issues with
 a click, Ctrl+click or Shift+click, or the arrow keys, and choose **Show in List**, press
 Enter or double-click: the window closes and the list behind it selects their files and
 scrolls to the first, so that you can inspect them or open them in the tag editor. If the list in view does
-not have them all, **All files** is shown instead. That has no files from outside the
-library, so show issues under **Locations** and in the library one after the other.
+not have them all, **Entire collection** is shown instead. That has no files from outside the
+library, so show issues under **This device** and in the library one after the other.
 **Close** or Escape closes the window and leaves the library as it was. The window shows
 the issues there were when it opened, and at most the first 1,000,000 of them. An issue
 goes away once a refresh finds it settled.
 
 The navigation pane leads to the files in several ways. From the top:
 
-- **All files** lists every file of every library.
+- **Entire collection** lists every file of every library.
 - **My Library** lists every file of that library. Below it are its library folders, and
   under each of those its subfolders that contain audio files.
-- **Locations** reaches folders outside the library, as described below.
+- **This device** reaches folders outside the library, as described below.
 - **Unavailable files** lists the files that are missing or not reachable, and is there
   only while there are any. Below it are the folders they are in. A file leaves it when a
   refresh finds the file again.
 - **Artist**, **Album artist**, **Album**, **Title**, **Genre**, **Release year** and
   **Label** lead to the files of every library by their tags. Expand one and choose a row
-  below it. These rows themselves list nothing, as **All files** has every file.
+  below it. These rows themselves list nothing, as **Entire collection** has every file.
 
-[**Settings…**](#settings) can hide these groups and put them in another order.
+[**Settings**](#settings) can hide these groups and put them in another order.
 
 Names are grouped under their first character: **0-9**, **A** to **Z** and **Other**,
 which has names that start with anything else, such as a quotation mark or a letter of
@@ -152,11 +161,11 @@ different sort orders, the one that most of them give it counts, so each name ha
 place with all its files. The release year is the year of **Release date**, or of
 **Date** if that gives none.
 
-Choose a row to list its files. **Include Subfolders** decides whether files in a chosen
-folder's subfolders are listed too. It starts on for library folders unless
-[**Settings…**](#settings) says otherwise. The summary above the list names the chosen row
-and counts its files and the selected ones. A list shows at most 1,000,000 files. When a
-row stands for more, the list stays empty and the summary asks for a row with fewer.
+Choose a row to list its files. **Include Subfolders**, in the context menu of a folder, decides
+whether files in a chosen folder's subfolders are listed too. It starts on for library folders
+unless [**Settings**](#settings) says otherwise. The heading above the list names the chosen row and
+counts its files and the selected ones. A list shows at most 1,000,000 files. When a row stands for
+more, the list stays empty and the heading asks for a row with fewer.
 
 Names are listed as they are written in the files, so two spellings of a name are two
 rows. A credit such as _A feat. B_ is an artist of its own, unless the file says [what the
@@ -170,18 +179,18 @@ on editing it.
 Type in **Search these files**, above the list, to narrow the list to the files that
 have every word you type. Ctrl+F goes there from the list. A word can be anywhere in the
 file name, the folder as the list shows it, the title, the artist, the album artist or
-the album. [**Settings…**](#settings) can add other tags, such as the genre, and leave
+the album. [**Settings**](#settings) can add other tags, such as the genre, and leave
 these out, and the tooltip of the field says what is searched. Hiding a column changes
 nothing. Letter case, accents and typographic quotes and dashes make no difference, so
 `bjork` finds _Björk_ and `royksopp` finds _Röyksopp_. Enter or Down goes on to the
 files found and selects the first one. The search holds while you choose another row,
-also under **Locations**, and the summary says how many of the files are found. Escape
+also under **This device**, and the heading says how many of the files are found. Escape
 or the clear button ends it and keeps the selected files selected. A file that you edit
 under a search stays in the list until you change the search or choose something else,
 even when its new tags no longer match. Adding a folder or showing a file from the
 **Issues** window ends a search that would hide it.
 
-**Locations** in the navigation pane reaches folders outside the library. Expand it for
+**This device** in the navigation pane reaches folders outside the library. Expand it for
 **Home**, **File System** and the drives the desktop knows, under the names it gives
 them: connected drives, network shares and other drives in `/etc/fstab`. Mounted ones
 need a local path to be listed. A mount the desktop does not announce is found through
@@ -190,7 +199,7 @@ need a local path to be listed. A mount the desktop does not announce is found t
 A drive that is not mounted is dimmed. Choose or expand it to open it. The desktop asks
 for a password if the drive needs one, and a network share that the system mounts on
 demand only has to be opened. This can take a while for a share that does not answer,
-and you can go on working meanwhile. If the drive cannot be opened, the summary above
+and you can go on working meanwhile. If the drive cannot be opened, the heading above
 the list says why, and F5 tries again. The desktop tells drives without a device file
 apart only by name. If several have the same name, open those that the system mounts on
 demand through **File System**, or name them with `x-gvfs-name` in `/etc/fstab`.
@@ -199,11 +208,11 @@ A folder shows its subfolders once you expand it, and the rows follow changes on
 On a network drive they do not: collapse and expand a folder there to see its subfolders
 as they are now. Links to folders are shown and open like folders. Names starting with a
 dot are shown, except directly in the home folder, where programs keep their settings.
-Nothing on disk is read until you expand **Locations**, and refreshing the library leaves
+Nothing on disk is read until you expand **This device**, and refreshing the library leaves
 its rows as they are. A row whose folder changes its permissions or other properties on
 disk may collapse.
 
-Choose a folder under **Locations** to list its audio files at once, with the tags filled
+Choose a folder under **This device** to list its audio files at once, with the tags filled
 in as they are read. Nothing is added to the index. The columns, sorting, selection and
 custom tags are the library's. **Include Subfolders** starts off for each folder here,
 whatever it is for library folders, so that choosing a drive never searches all of it.
@@ -211,26 +220,25 @@ Switched on, it stays on for the folders below the chosen one and goes off when 
 any other. Changing it keeps the selected files that are still listed. With it on, links
 to folders inside the chosen folder are not followed, and it goes off when you choose such
 a link. A listing of **File System** passes by `/proc`, `/sys` and `/dev`. Choosing
-another item ends a listing, also while it is still looking for files. The summary above
+another item ends a listing, also while it is still looking for files. The heading above
 the list counts the files and shows the progress. A folder that cannot be read, such as
 one without permission, gives the reason there instead.
 When the chosen folder is deleted or its drive unmounted, the folder above it is chosen
-and the summary says that it is no longer available. A folder with more than 1,000,000
-files lists none, as in the library. **Locations** itself lists nothing and asks you to
+and the heading says that it is no longer available. A folder with more than 1,000,000
+files lists none, as in the library. **This device** itself lists nothing and asks you to
 choose a folder.
 
-While a folder under **Locations** is chosen, F5 lists it again and keeps the selected
-files it still has, without refreshing the library. **Edit Tags…** opens the same
-editor. When it closes, the list reads the edited files again and keeps the selection.
-Edited files that are also in a library are read into the index as well, if their path
-is the one the library has. A file reached another way, such as through a link to its
-folder, is updated by the library's next refresh. **Add Folder…** and **Refresh All…**
-work as elsewhere. Right-click a folder under **Locations**, or select it and press the
-Menu key or Shift+F10, for **Add to Library**: it adds the folder to the library that
-was selected last and shows it there. For a folder that a library already has, the
-command reads **Show in Library**. Right-clicking a folder selects it first. File
-operations and remembering the last folder between sessions are not part of **Locations**
-yet.
+While a folder under **This device** is chosen, F5 lists it again and keeps the selected files it
+still has, without refreshing the library. **Edit Tags…** opens the same editor. When it closes, the
+list reads the edited files again and keeps the selection. Edited files that are also in a library
+are read into the index as well, if their path is the one the library has. A file reached another
+way, such as through a link to its folder, is updated by the library's next refresh. **Add Folder**
+works as elsewhere. To refresh the library, choose a row outside **This device** first, or use the
+context menu of a library folder. Right-click a folder under **This device**, or select it and press
+the Menu key or Shift+F10, for **Add to Library**: it adds the folder to the library that was
+selected last and shows it there. For a folder that a library already has, the command reads **Show
+in Library**. Right-clicking a folder selects it first. File operations and remembering the last
+folder between sessions are not part of **This device** yet.
 
 The library selects whole files. Click a row to select it, Ctrl+click to add or remove
 one and Shift+click to select a range. Up, Down, Page Up, Page Down, Home and End move
@@ -241,8 +249,9 @@ row also clears the selection. Left and Right scroll sideways. Sorting, moving, 
 and showing columns and refreshes keep the same files selected. Choosing another folder
 or searching keeps the selected files that are listed and drops the rest, so the
 selection never includes files you cannot see. Typing does not edit anything in the
-library, and Enter and a double-click [play a file](#playing-files). Headings and the
-**Columns** commands in the menu work as in the editor, described below. The library's
+library, and Enter and a double-click [play a file](#playing-files). Headings work as
+in the editor, described below. Right-click one for **Manage Columns…** and **Reset
+Columns**. The library's
 **Manage Columns** explains that you can change values through **Edit Tags…**. The library
 remembers its own column layout.
 
@@ -258,7 +267,7 @@ discarded edits never reach the index.
 ### Playing files
 
 Double-click a file in the library, or press Enter on the focused one, to play it. This
-works in every list, including those of **Locations**. The bar below the list shows the
+works in every list, including those of **This device**. The bar below the list shows the
 file's title, artists and album, or its name if it has no title, and the time played
 and the length. With several files selected, Enter plays only the focused one. Playing
 another file replaces the current one.
@@ -272,7 +281,7 @@ To play several files after each other, add them to [the playlist](#the-playlist
 to another place in a file is not possible yet.
 
 **ReplayGain** evens out how loud songs are, by values that a scanner has stored in their
-tags. It is off until you choose it in [**Settings…**](#settings).
+tags. It is off until you choose it in [**Settings**](#settings).
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. It
 belongs to the app, beside the volume of your desktop. The volume and what is repeated
@@ -307,12 +316,10 @@ to another place in a file and cover pictures are not part of it yet.
 
 ### The playlist
 
-Select files and press Ctrl+Enter, or right-click them and choose **Add to Playlist**, to
-add them at the end of the playlist. Ctrl+Shift+Enter, or **Play Next** in that menu, adds
-them after the current song instead. The playlist opens between the file list and the
-player bar, where the button at the end of the bar shows and hides it. Drag its upper edge
-to change its height. Adding files does not play them. A file can be in the playlist
-several times.
+Select files and press Ctrl+Enter, or right-click them and choose **Add to Playlist**, to add them
+at the end of the playlist. Ctrl+Shift+Enter, or **Play Next** in that menu, adds them after the
+current song instead. The playlist is between the file list and the player bar. Drag its upper edge
+to change its height. Adding files does not play them. A file can be in the playlist several times.
 
 Double-click a song in the playlist, or press Enter on the focused one, to play from
 there. The playlist goes on by itself and stops after its last song, unless it repeats.
@@ -336,7 +343,7 @@ goes on with the playlist at once.
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
   all of them.
 - **Columns:** the playlist has the same columns as the library, with a layout of its own.
-  Drag the headings, or choose **Manage Columns…** in the context menu.
+  Drag the headings, or right-click one and choose **Manage Columns…**.
 
 **Shuffle** (Ctrl+U) plays the songs in a random order and leaves the playlist as it is.
 
@@ -369,16 +376,15 @@ before can already have it.
 
 ### Settings
 
-**Settings…** (Ctrl+Comma), in the menu at the top right of the library, has pages with
-settings, listed on the left. It is available once the library has opened and while no tag
-editor is open. Changes on every page wait for **Apply**, which uses them at once and keeps
-them for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini`
-(`~/.config/slop-media-organizer/settings.ini` by default). **Cancel** or Escape closes the
-window without them. **Reset Page** puts the settings of the page in view back to their
-defaults, which then wait for **Apply** too. Applying settings never changes your files;
-only **Save** in the tag editor writes to them. If the settings file has a line that the
-program cannot read, the settings below it have their defaults, and a copy of the file is kept
-as `settings.ini.damaged` the next time that the program writes it.
+**Settings** (Ctrl+Comma), above the files, has pages with settings, listed on the left. It is
+available once the library has opened and while no tag editor is open. Changes on every page wait
+for **Apply**, which uses them at once and keeps them for the next start in
+`$XDG_CONFIG_HOME/slop-media-organizer/settings.ini` (`~/.config/slop-media-organizer/settings.ini`
+by default). **Cancel** or Escape closes the window without them. **Reset Page** puts the settings
+of the page in view back to their defaults, which then wait for **Apply** too. Applying settings
+never changes your files; only **Save** in the tag editor writes to them. If the settings file has a
+line that the program cannot read, the settings below it have their defaults, and a copy of the file
+is kept as `settings.ini.damaged` the next time that the program writes it.
 
 **Appearance** chooses how the app looks. You see a choice at once, in all its windows, and
 **Cancel** takes it back:
@@ -404,19 +410,19 @@ of GTK instead.
   **Unavailable files** is always in this list, and in the pane only while there are such
   files.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a group change the order.
-- **All files** or one library is always shown, as they lead to your files. The last one of
+- **Entire collection** or one library is always shown, as they lead to your files. The last one of
   them cannot be hidden.
 - **Include subfolders by default** is whether **Include Subfolders** starts on for library
-  folders. It has no effect on **Locations**.
+  folders. It has no effect on **This device**.
 
 The chosen row, the selected files and the expanded rows stay when you apply changes. If
-the chosen row was in a group that you hid, **All files** is shown instead, or else the
-first library. A command that leads to a hidden group, such as **Add Folder…** or **Show in
-List**, shows the group until you choose a row of another one. **Locations** is also shown
+the chosen row was in a group that you hid, **Entire collection** is shown instead, or else the
+first library. A command that leads to a hidden group, such as **Add Folder** or **Show in
+List**, shows the group until you choose a row of another one. **This device** is also shown
 while the library cannot be opened, as it works without.
 
 **Search** chooses what the [search field](#the-library) looks at, both in the library and
-under **Locations**: the file name, the folder and each tag. **Select All** and **Select
+under **This device**: the file name, the folder and each tag. **Select All** and **Select
 None** check or clear all of them. A [custom tag](#more-tags-and-custom-tags) that you add
 later is not searched until you check it here, unless **Also search custom tags that are
 added later** is on. Renaming a custom tag keeps the choice. A search in view follows when
@@ -909,7 +915,7 @@ artist `A` and title `B - C`.
   pattern is case sensitive.
 - Track and disc numbers and totals lose leading zeros when all digits.
 
-The options start as you have chosen in [**Settings…**](#settings). A change here is for
+The options start as you have chosen in [**Settings**](#settings). A change here is for
 this run only:
 
 - **Apply cleanup rules** tidies a name up before the pattern reads it, so write the pattern
@@ -1145,7 +1151,7 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
   [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.
-- Files under **Locations** only take what they can hold, unless they are also in the
+- Files under **This device** only take what they can hold, unless they are also in the
   library and you open them from there. There you also cannot clear a tag that would then show
   the value of a field set to read only.
 - A save does not replace the file before the library has taken the values. If either

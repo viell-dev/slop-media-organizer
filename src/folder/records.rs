@@ -154,7 +154,7 @@ pub struct Progress {
     pub loaded: u32,
     /// Files that could not be read.
     pub failed: u32,
-    /// All files.
+    /// Entire collection.
     pub total: u32,
 }
 

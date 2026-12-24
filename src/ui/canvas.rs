@@ -4,7 +4,7 @@ mod imp;
 pub(super) use imp::tests::{
     assert_column_states, assert_label, column_list, input, manage_columns_dialog,
 };
-pub(super) use imp::{COLUMN_MENU, MENUS, MenuCommand};
+pub(super) use imp::{MENUS, MenuCommand};
 
 use gtk::{
     glib,

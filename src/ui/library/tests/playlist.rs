@@ -80,7 +80,8 @@ fn add_and_play(library: &Library) {
         assert_eq!(app.accels_for_action(action)[0], keys);
     }
     let panel = &library.player.playlist;
-    assert!(!panel.widget.is_visible(), "an empty playlist is hidden");
+    // Adding a song opens it.
+    panel.widget.set_visible(false);
     assert_eq!(available(library), [false; 4]);
     add(library, &["long1.flac", "short1.mp3", "long2.flac"]);
     assert!(panel.widget.is_visible());
@@ -398,6 +399,9 @@ fn show_in_the_middle(library: &Library) {
     let canvas = &panel.canvas;
     let scroll = canvas.vadjustment().unwrap();
     let height = f64::from(canvas.row_height());
+    // Ten rows would show nearly all of them at once.
+    let lists = &library.panels.get().unwrap().sides[1].paned;
+    lists.set_position(lists.position() + 4 * canvas.row_height());
     add(library, &["long1.flac"; 12]);
     wait_for(|| scroll.upper() >= 12.0 * height);
     let middle = || (scroll.value() + scroll.page_size() / 2.0) / height;
@@ -505,9 +509,8 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     let (window, library) = build(app, paths, None);
     window.present();
     let panel = &library.player.playlist;
-    wait_for(|| panel.widget.is_visible());
     let songs = ["x1", "long1", "x1", "x2", "x3", "outside"];
-    assert_eq!(listed(&library), songs);
+    wait_for(|| listed(&library) == songs);
     assert_eq!(mark(&library, 5), "current song");
     let columns = panel
         .canvas
@@ -604,8 +607,7 @@ fn start_again_shuffled(app: &gtk::Application, paths: &Paths) {
     wait_for(|| !window.is_visible());
     let (window, library) = build(app, paths, None);
     window.present();
-    wait_for(|| library.player.playlist.widget.is_visible());
-    assert!(library.player.shuffle.is_active());
+    wait_for(|| library.player.shuffle.is_active());
     assert!(library.player.repeat.is_active());
     assert_eq!(order(&library), before);
     window.close();
@@ -617,8 +619,7 @@ fn start_with_a_damaged_playlist(app: &gtk::Application, paths: &Paths) {
     let (window, library) = build(app, paths, None);
     window.present();
     let panel = &library.player.playlist;
-    wait_for(|| panel.widget.is_visible());
-    assert!(panel.problem.is_visible());
+    wait_for(|| panel.problem.is_visible());
     let problem = "Changes to this playlist are not saved. Could not read ";
     assert!(panel.problem.text().starts_with(problem));
     // It can still be used, but does not take the place of what is stored.

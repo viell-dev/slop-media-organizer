@@ -1258,7 +1258,15 @@ pub(in crate::ui) mod input {
 
     /// Press the secondary button over a display row, opening the context menu.
     pub(in crate::ui) fn right_click_row(canvas: &Widget, row: u32) -> gtk::PopoverMenu {
-        let (x, y) = point(canvas, row, 0);
+        right_click(canvas, point(canvas, row, 0))
+    }
+
+    /// Press the secondary button over the first heading.
+    pub(in crate::ui) fn right_click_heading(canvas: &Widget) -> gtk::PopoverMenu {
+        right_click(canvas, (canvas.imp().row_height() / 2, 2))
+    }
+
+    fn right_click(canvas: &Widget, (x, y): (i32, i32)) -> gtk::PopoverMenu {
         button(canvas, gdk::BUTTON_SECONDARY)
             .emit_by_name::<()>("pressed", &[&1i32, &f64::from(x), &f64::from(y)]);
         canvas

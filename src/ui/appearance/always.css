@@ -36,7 +36,12 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
 .panel-heading button { min-width: 20px; min-height: 20px; margin: -5px 0; padding: 0; }
 .panel-toolbar { padding: 4px 8px; }
 .panel-toolbar button { min-width: 20px; min-height: 20px; padding: 2px 9px; }
-.panel-toolbar entry { min-height: 26px; }
+.panel-toolbar entry { min-height: 24px; padding: 0 6px; }
+.panel-toolbar entry > text { min-height: 0; padding: 0; margin: 0; }
+.panel-toolbar button.panel-toggle { padding: 2px 5px; }
+.status-line { padding: 4px 8px; }
+headerbar.app-title { min-height: 32px; padding: 0 8px; }
+headerbar.app-title .title { margin: 0; padding: 0; }
 
 /* Rows as high as those of the lists, with 20 pixels for each level. Rows without an expander keep
    the space for one, so that the names of a level line up. */
