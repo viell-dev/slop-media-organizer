@@ -7,7 +7,7 @@ use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Position, Select};
 
 use super::{
-    Canvas, GUTTER,
+    Canvas,
     bulk::{COPY, CUT, PASTE},
     pixel,
 };
@@ -65,7 +65,11 @@ impl Canvas {
         };
         self.reveal_cursor();
         let (x, y, width) = self.cell_bounds(cursor);
-        let x = if self.selects_rows() { GUTTER } else { x };
+        let x = if self.selects_rows() {
+            self.gutter()
+        } else {
+            x
+        };
         self.popup_menu(x + width.min(24), y + self.row_height() / 2);
     }
 

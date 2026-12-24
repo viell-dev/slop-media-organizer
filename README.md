@@ -317,7 +317,7 @@ several times.
 Double-click a song in the playlist, or press Enter on the focused one, to play from
 there. The playlist goes on by itself and stops after its last song, unless it repeats.
 The buttons beside play and pause go to the previous song (Ctrl+B) and the next one
-(Ctrl+N). A ▶ in place of its number marks the song the playlist is at. Each time another
+(Ctrl+N). A ▶ beside its number marks the song the playlist is at. Each time another
 song starts, the playlist scrolls to have it in the middle.
 
 Playing a file from the library does not add it to the playlist and only interrupts it.
@@ -379,6 +379,24 @@ defaults, which then wait for **Apply** too. Applying settings never changes you
 only **Save** in the tag editor writes to them. If the settings file has a line that the
 program cannot read, the settings below it have their defaults, and a copy of the file is kept
 as `settings.ini.damaged` the next time that the program writes it.
+
+**Appearance** chooses how the app looks. You see a choice at once, in all its windows, and
+**Cancel** takes it back:
+
+- **Theme** is **Media Organizer** with the app's own colors, **GTK (built-in)** with the
+  look that comes with GTK, or **System (desktop theme)** with the theme and style sheet that
+  your desktop has for GTK apps. The app's icons are the same in all of them.
+- **Color mode** is **Light**, **Dark** or **System default**, which follows your desktop, also
+  when that changes by itself in the evening. It asks the desktop's settings portal; without
+  one, the app is light.
+- **Show window controls** is about the buttons at the end of the title bar, such as Close. They
+  are off on Hyprland and on elsewhere until you choose.
+- **Panel colors** gives each panel one of five colors for the **Media Organizer** theme. A color
+  comes with the shades for stripes, selected rows and controls, in light and dark. Several
+  panels can have the same one. **Example** shows them together.
+
+If the desktop asks for high contrast, the **Media Organizer** theme uses the high contrast colors
+of GTK instead.
 
 **Navigation** arranges the [navigation pane](#the-library):
 
@@ -558,8 +576,8 @@ Hiding or showing a column starts a new selection at the cursor or the nearest v
 column. Grid navigation, bulk edits, copy and paste use visible columns. Hidden columns
 keep their pending edits, which **Save** includes, and their place in the sort.
 
-The grid follows the GTK font and theme, including high contrast and the theme's
-accent colors. Row height adjusts to the font. Use the arrow keys to
+The grid follows the GTK font, the chosen [theme](#settings) and high contrast.
+Row height adjusts to the font. Use the arrow keys to
 move between cells and type or press F2 to open a native text entry. The grid exposes the visible
 rows and keeps the cursor row available when it scrolls out of view. GTK 4.24's
 AT-SPI backend lacks table navigation commands. Cell names and announcements give
@@ -1167,7 +1185,7 @@ that your media keys and the desktop's player controls do not see it.
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
-`arranging`, `playing` or `playlist`.
+`arranging`, `tagging`, `looking`, `playing` or `playlist`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest

@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The app has its own look, with a color for each panel, compact striped lists and its own icons.
+  The new **Appearance** page of the settings chooses the theme, light or dark, the panel colors and
+  whether the title bar has window buttons. **System default** follows the desktop between light and
+  dark, also while the app is open.
+
+### Changed
+
+- The groups of the navigation pane have icons, and names line up whether or not a row can be
+  expanded.
+- The ▶ of the current song and the mark of a song that cannot be played are beside the number of
+  the song instead of in its place.
+
 ## [0.1.0-alpha.16] - 2026-12-21
 
 You can now see everything that a save changes before you save, **Tag Mapping** is a table in which

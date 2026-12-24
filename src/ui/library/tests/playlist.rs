@@ -92,14 +92,17 @@ fn add_and_play(library: &Library) {
     press(library, "play-pause");
     assert!(shows(library, "long1 · Björk · Homogenic"));
     assert!(offers(library, "Pause"));
-    assert_eq!(mark(library, 0), "▶");
+    assert_eq!(mark(library, 0), "current song");
     wait_for(|| available(library) == [true, true, false, true]);
 
     // The short song is followed by the next one, where the buttons stop at the end.
     press(library, "next");
     assert!(shows(library, "short1 · Björk · Homogenic"));
     wait_for(|| shows(library, "long2 · Björk · Homogenic"));
-    assert_eq!([0, 1, 2].map(|row| mark(library, row)), ["", "", "▶"]);
+    assert_eq!(
+        [0, 1, 2].map(|row| mark(library, row)),
+        ["", "", "current song"]
+    );
     wait_for(|| available(library) == [true, true, true, false]);
 
     // A double-click and Enter in the panel play from there.
@@ -128,7 +131,7 @@ fn follow_moves(library: &Library, music: &Path) {
         };
         wait_for(|| path() == *to);
         assert_eq!(listed(library), [name, "short1", "long2"]);
-        assert_eq!(mark(library, 0), "▶");
+        assert_eq!(mark(library, 0), "current song");
         assert!(shows(library, "long1 · Björk · Homogenic"));
         assert!(offers(library, "Pause"));
         let files = "Music · 1 of 7 files selected";
@@ -145,7 +148,7 @@ fn follow_moves(library: &Library, music: &Path) {
         }
         refresh(library);
         wait_for(|| listed(library) == names);
-        assert_eq!(mark(library, 0), "▶");
+        assert_eq!(mark(library, 0), "current song");
         assert!(shows(library, "long1 · Björk · Homogenic"));
         wait_for(|| library.state.borrow().pending.is_empty());
     }
@@ -155,7 +158,11 @@ fn interrupt(library: &Library) {
     // The playlist goes on with its next song after another file, and has not gained that file.
     input::double_click_row(&library.canvas, row(library, "short2.mp3"));
     assert!(shows(library, "short2 · Björk · Homogenic"));
-    assert_eq!(mark(library, 0), "▶", "the playlist keeps its place");
+    assert_eq!(
+        mark(library, 0),
+        "current song",
+        "the playlist keeps its place"
+    );
     wait_for(|| shows(library, "short1 · Björk · Homogenic"));
     wait_for(|| shows(library, "long2 · Björk · Homogenic"));
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
@@ -188,7 +195,7 @@ fn rearrange(library: &Library) {
     input::click_row(canvas, 2);
     input::click_heading(canvas, 0);
     assert_eq!(listed(library), ["long1", "long2", "short1"]);
-    assert_eq!(mark(library, 1), "▶");
+    assert_eq!(mark(library, 1), "current song");
     let places = || canvas.read_grid(|grid| [0, 1, 2].map(|row| grid.place(row)));
     assert_eq!(places(), [0, 2, 1]);
     wait_for(|| !panel.actions.is_action_enabled("move-up"));
@@ -354,7 +361,10 @@ fn follow_on(library: &Library) {
     bar.receive(number, Event::Follows);
     assert!(shows(library, "long2 · Björk · Homogenic"));
     assert_eq!(bar.number(), number, "it was not started again");
-    assert_eq!([0, 1, 2].map(|row| mark(library, row)), ["", "▶", ""]);
+    assert_eq!(
+        [0, 1, 2].map(|row| mark(library, row)),
+        ["", "current song", ""]
+    );
     // So it does while paused, as the sound is still heard while it fades out.
     let (next, name) = bar.told().unwrap();
     assert_eq!(name, "x1.mp3");
@@ -389,7 +399,7 @@ fn show_in_the_middle(library: &Library) {
     let scroll = canvas.vadjustment().unwrap();
     let height = f64::from(canvas.row_height());
     add(library, &["long1.flac"; 12]);
-    wait_for(|| scroll.upper() > 11.5 * height);
+    wait_for(|| scroll.upper() >= 12.0 * height);
     let middle = || (scroll.value() + scroll.page_size() / 2.0) / height;
     let is_at = |row: f64| (middle() - row).abs() * height <= 1.0;
     input::double_click_row(canvas, 1);
@@ -397,7 +407,7 @@ fn show_in_the_middle(library: &Library) {
     for _ in 2..6 {
         press(library, "next");
     }
-    assert_eq!(mark(library, 5), "▶");
+    assert_eq!(mark(library, 5), "current song");
     wait_for(|| is_at(5.5));
     assert!(
         scroll.page_size() >= 5.0 * height,
@@ -408,7 +418,7 @@ fn show_in_the_middle(library: &Library) {
     scroll.set_value(0.0);
     input::click_row(canvas, 0);
     wait_for(|| command(library, "remove"));
-    wait_for(|| scroll.upper() < 11.5 * height);
+    wait_for(|| scroll.upper() < 12.0 * height);
     assert!(scroll.value() < 1.0);
     input::click_heading(canvas, 0);
     wait_for(|| is_at(4.5));
@@ -437,7 +447,7 @@ fn pass_over(library: &Library, music: &Path) {
         fs::remove_file(music.join(name)).unwrap();
     }
     input::double_click_row(canvas, 0);
-    wait_for(|| [0, 1].map(|row| mark(library, row)) == ["⚠", "▶"]);
+    wait_for(|| [0, 1].map(|row| mark(library, row)) == ["could not be played", "current song"]);
     assert!(shows(library, "long1 · Björk · Homogenic"));
     let reason = |row| {
         canvas.read_grid(|grid| {
@@ -455,7 +465,12 @@ fn pass_over(library: &Library, music: &Path) {
     assert!(offers(library, "Play"));
     assert_eq!(
         [2, 3, 4, 5].map(|row| mark(library, row)),
-        ["⚠", "⚠", "⚠", ""]
+        [
+            "could not be played",
+            "could not be played",
+            "could not be played",
+            ""
+        ]
     );
     // So it does after a file that is not in the playlist.
     input::double_click_row(&library.canvas, row(library, "x1.mp3"));
@@ -493,7 +508,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
     wait_for(|| panel.widget.is_visible());
     let songs = ["x1", "long1", "x1", "x2", "x3", "outside"];
     assert_eq!(listed(&library), songs);
-    assert_eq!(mark(&library, 5), "▶");
+    assert_eq!(mark(&library, 5), "current song");
     let columns = panel
         .canvas
         .read_grid(|grid| [0, 1, 2].map(|column| grid.field(column)));
@@ -681,6 +696,6 @@ fn mark(library: &Library, row: u32) -> &'static str {
     let canvas = &library.player.playlist.canvas;
     canvas.read_grid(|grid| {
         assert_eq!(grid.title(FieldId(0)), "File name");
-        grid.mark(row).map_or("", |mark| mark.symbol)
+        grid.mark(row).map_or("", |mark| mark.meaning)
     })
 }

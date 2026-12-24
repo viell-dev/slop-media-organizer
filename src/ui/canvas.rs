@@ -17,6 +17,8 @@ use slop_media_organizer::{
     tags::Custom,
 };
 
+use super::appearance::Panel;
+
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
 pub(super) const DEFAULT_WIDTH: i32 = 154;
@@ -43,6 +45,11 @@ impl Canvas {
         let canvas: Self = glib::Object::new();
         canvas.imp().set_grid(grid);
         canvas
+    }
+
+    /// Give the grid the colors of a part of the window. It has those of the file list at first.
+    pub(super) fn set_panel(&self, panel: Panel) {
+        self.imp().panel.set(panel);
     }
 
     /// Show `grid` instead of the current one, discarding any open editor and scroll position.

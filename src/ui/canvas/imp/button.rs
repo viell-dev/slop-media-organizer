@@ -7,10 +7,11 @@ use slop_media_organizer::{
 };
 
 use super::{Canvas, pixel, style::Palette, unit};
+use crate::ui::icons::{Icon, SIZE};
 
 /// The width of the button in a cell, and that of its icon.
 const BUTTON: i32 = 26;
-const ICON: i32 = 16;
+const ICON: i32 = 14;
 
 impl Canvas {
     /// A click acts on the pointed cell. Alt+Down acts on the cursor.
@@ -94,15 +95,14 @@ impl Canvas {
         (x, y, width, height): (i32, i32, i32, i32),
     ) -> i32 {
         let left = x + width - BUTTON;
-        // It is a bit higher than wide, as the cell is.
-        let (beside, above) = (2.0, 4.0);
+        let (beside, above) = (2.0, 2.0);
         let area = graphene::Rect::new(
             unit(left) + beside,
             unit(y) + above,
             unit(BUTTON) - 2.0 * beside,
             unit(height) - 2.0 * above,
         );
-        let shape = gsk::RoundedRect::from_rect(area, 4.0);
+        let shape = gsk::RoundedRect::from_rect(area, 0.0);
         snapshot.push_rounded_clip(&shape);
         snapshot.append_color(&palette.header, &area);
         if self.pointed_button() == Some(position) {
@@ -110,22 +110,14 @@ impl Canvas {
         }
         snapshot.pop();
         snapshot.append_border(&shape, &[1.0; 4], &[palette.line; 4]);
-        let obj = self.obj();
-        let icon = gtk::IconTheme::for_display(&obj.display()).lookup_icon(
-            "view-list-symbolic",
-            &[],
-            ICON,
-            obj.scale_factor(),
-            obj.direction(),
-            gtk::IconLookupFlags::FORCE_SYMBOLIC,
-        );
-        let size = f64::from(ICON);
         snapshot.save();
         snapshot.translate(&graphene::Point::new(
             unit(left + (BUTTON - ICON) / 2),
             unit(y + (height - ICON) / 2),
         ));
-        icon.snapshot_symbolic(snapshot, size, size, &[obj.color()]);
+        let scale = unit(ICON) / unit(SIZE);
+        snapshot.scale(scale, scale);
+        Icon::Choices.draw(snapshot.upcast_ref(), &self.obj().color());
         snapshot.restore();
         width - BUTTON
     }

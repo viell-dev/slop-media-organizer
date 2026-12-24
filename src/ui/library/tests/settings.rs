@@ -38,12 +38,14 @@ impl Dialog {
         activate(library, "settings");
         let window = opened("Settings");
         let mut lists = widgets::<gtk::ListBox>(&window).into_iter();
-        Self {
+        let dialog = Self {
             pages: lists.next().unwrap(),
             groups: lists.next().unwrap(),
             subfolders: check(&window, "Include subfolders by default"),
             window,
-        }
+        };
+        dialog.choose("Navigation");
+        dialog
     }
 
     fn rows(&self) -> impl Iterator<Item = (gtk::ListBoxRow, gtk::CheckButton, String)> {
@@ -241,7 +243,7 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
     let dialog = Dialog::open(library);
     assert!(dialog.window.is_modal());
     assert_eq!(dialog.groups(), DEFAULT);
-    assert!(dialog.pages.row_at_index(0).unwrap().is_selected());
+    assert!(dialog.pages.row_at_index(1).unwrap().is_selected());
     assert!(dialog.subfolders.is_active());
     assert!(!dialog.button("_Apply").is_sensitive());
 

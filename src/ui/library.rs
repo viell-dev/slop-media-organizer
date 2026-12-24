@@ -55,6 +55,7 @@ use self::{
 };
 use super::{
     MAX_ROWS,
+    appearance::{Appearance, Style},
     canvas::{COLUMN_MENU, Canvas},
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
@@ -87,6 +88,8 @@ pub(super) struct Paths {
     /// Column settings of the playlist.
     pub(super) playlist_columns: PathBuf,
     pub(super) output: Output,
+    /// The service that knows whether the desktop prefers light or dark.
+    pub(super) portal: &'static str,
     /// What **Locations** lists.
     pub(super) places: Places,
 }
@@ -104,6 +107,7 @@ impl Paths {
             playlist: glib::user_data_dir().join("slop-media-organizer/playlist.m3u8"),
             playlist_columns: config.join("playlist-columns.ini"),
             output: Output::Default,
+            portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
         }
     }
@@ -224,6 +228,9 @@ struct Library {
     mpris: RefCell<Option<Rc<Mpris>>>,
     paths: Paths,
     settings: RefCell<Settings>,
+    style: Rc<Style>,
+    /// The title bar, which has the window controls.
+    header: gtk::HeaderBar,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
     messages: Receiver<Message>,
@@ -310,6 +317,7 @@ impl Pending {
 impl Library {
     fn new(window: &gtk::ApplicationWindow, paths: &Paths) -> Rc<Self> {
         let settings = Settings::load(&paths.settings);
+        let style = Style::new(paths.portal, settings.appearance);
         let search = settings.search.clone();
         let columns = [
             paths.columns.clone(),
@@ -383,7 +391,11 @@ impl Library {
             mpris: RefCell::new(Mpris::offer(window, &player)),
             player,
             paths: paths.clone(),
+            header: gtk::HeaderBar::builder()
+                .show_title_buttons(settings.appearance.shows_controls())
+                .build(),
             settings: RefCell::new(settings),
+            style,
             custom_tags,
             messages,
             order: RefCell::default(),
@@ -392,7 +404,7 @@ impl Library {
     }
 
     fn header(&self) -> gtk::HeaderBar {
-        let header = gtk::HeaderBar::new();
+        let header = self.header.clone();
         header.pack_start(
             &gtk::Button::builder()
                 .label("Add Folder…")
@@ -1159,6 +1171,15 @@ impl Library {
             Some(library) => library.apply_settings(from, to),
             None => Ok(to.clone()),
         };
+        let library = self.this.clone();
+        let show = move |appearance: Appearance| {
+            if let Some(library) = library.upgrade() {
+                library.style.show(appearance);
+                library
+                    .header
+                    .set_show_title_buttons(appearance.shows_controls());
+            }
+        };
         settings::open(
             window.upcast_ref(),
             &self.paths.settings,
@@ -1166,6 +1187,7 @@ impl Library {
             &known,
             &self.custom_tags,
             apply,
+            show,
         );
     }
 

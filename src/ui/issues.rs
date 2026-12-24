@@ -9,7 +9,7 @@ use slop_media_organizer::{
     tags::{Preview, SaveChange, Split, TagKind},
 };
 
-use super::{dialog, editor::count, key_file};
+use super::{dialog, editor::count, icons::Icon, key_file};
 
 pub(super) const TITLE: &str = "Issues";
 const CHANGES: &str = "Save Information";
@@ -25,21 +25,21 @@ pub(super) struct ListButton {
 
 impl ListButton {
     pub(super) fn issues() -> Self {
-        let button = Self::with_icon("dialog-warning-symbolic", "issues");
+        let button = Self::with_icon(Icon::Warning, "issues");
         button.set_count(0);
         button
     }
 
     pub(super) fn info() -> Self {
-        let button = Self::with_icon("help-about-symbolic", "save-info");
+        let button = Self::with_icon(Icon::Info, "save-info");
         button.set_files(0);
         button
     }
 
-    fn with_icon(icon: &str, class: &str) -> Self {
+    fn with_icon(icon: Icon, class: &str) -> Self {
         let number = gtk::Label::new(None);
         let content = gtk::Box::builder().spacing(6).build();
-        content.append(&gtk::Image::from_icon_name(icon));
+        content.append(&icon.image());
         content.append(&number);
         let widget = gtk::Button::builder()
             .child(&content)

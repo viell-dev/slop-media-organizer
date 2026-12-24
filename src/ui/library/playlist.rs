@@ -25,6 +25,7 @@ use slop_media_organizer::{
 };
 
 use super::super::{
+    appearance::Panel,
     canvas::{Canvas, MAX_ROWS},
     custom_tags::CustomTags,
     editor::count,
@@ -95,14 +96,11 @@ impl PlaylistPanel {
         canvas.follow_custom_tags(custom_tags, |grid, custom| {
             grid.reshape_source(|playlist: &mut Playlist| playlist.set_custom(custom))
         });
+        canvas.set_panel(Panel::Playlist);
         let summary = gtk::Label::builder()
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
-            .margin_start(8)
-            .margin_end(8)
-            .margin_top(6)
-            .margin_bottom(6)
-            .css_classes(["heading"])
+            .css_classes(["panel-heading"])
             .build();
         let problem = gtk::Label::builder()
             .xalign(0.0)
@@ -116,6 +114,7 @@ impl PlaylistPanel {
         let list = canvas.scrolled();
         let widget = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
+            .css_classes(["playlist-panel"])
             .visible(false)
             .build();
         widget.append(&summary);

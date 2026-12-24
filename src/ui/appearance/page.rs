@@ -1,0 +1,253 @@
+//! The page about how the app looks.
+
+use std::rc::Rc;
+
+use gtk::{accessible::Relation, glib, pango, prelude::*};
+
+use super::{
+    super::settings::dialog::{Draft, Page, heading, note},
+    Appearance, Choice, ColorMode, Panel, Swatch, Theme,
+};
+use crate::ui::icons::Icon;
+
+/// The lists of the example, with the song that plays and the row that is selected in each.
+const SONGS: [(&str, &str); 4] = [
+    ("Glass Harbor", "Ada Fern"),
+    ("Slow Tide", "Ada Fern"),
+    ("Paper Lanterns", "Ada Fern"),
+    ("Harbor Line", "Brass Atlas"),
+];
+
+pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let first = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let theme = chooser::<Theme>(draft, |settings, theme| settings.theme = theme);
+    let mode = chooser::<ColorMode>(draft, |settings, mode| settings.mode = mode);
+    first.append(&labelled("_Theme", &theme));
+    first.append(&labelled("Color _mode", &mode));
+    let controls = gtk::CheckButton::builder()
+        .label("Show _window controls")
+        .use_underline(true)
+        .tooltip_text("The buttons in the title bar of the main window, such as Close")
+        .valign(gtk::Align::End)
+        .build();
+    controls.connect_toggled(glib::clone!(
+        #[strong]
+        draft,
+        move |check| draft.change(|settings| settings.appearance.show_controls(check.is_active()))
+    ));
+    first.append(&controls);
+    content.append(&first);
+
+    let title = heading("Panel colors");
+    title.set_margin_top(6);
+    content.append(&title);
+    let about = note(
+        "Each color comes with shades for rows, selections and icons. The Media Organizer theme \
+         uses them.",
+    );
+    content.append(&about);
+    let row = gtk::Box::builder().spacing(12).homogeneous(true).build();
+    let swatches = Panel::ALL.map(|panel| {
+        let choice = chooser::<Swatch>(draft, move |settings, swatch| {
+            settings.set_swatch(panel, swatch);
+        });
+        choice.set_factory(Some(&chips()));
+        choice.update_relation(&[Relation::DescribedBy(&[about.upcast_ref()])]);
+        row.append(&labelled(panel.name(), &choice));
+        choice
+    });
+    content.append(&row);
+    let title = heading("Example");
+    title.set_margin_top(6);
+    content.append(&title);
+    content.append(&example());
+
+    let show = glib::clone!(
+        #[weak]
+        draft,
+        #[weak]
+        row,
+        move || {
+            let appearance = draft.read(|settings| settings.appearance);
+            select(&theme, appearance.theme);
+            select(&mode, appearance.mode);
+            controls.set_active(appearance.shows_controls());
+            for (panel, choice) in Panel::ALL.into_iter().zip(&swatches) {
+                select(choice, appearance.swatch(panel));
+            }
+            row.set_sensitive(appearance.theme == Theme::Own);
+        }
+    );
+    draft.connect_changed(glib::clone!(
+        #[weak]
+        row,
+        move |settings| row.set_sensitive(settings.appearance.theme == Theme::Own)
+    ));
+    Page {
+        category: "Views",
+        name: "Appearance",
+        content,
+        show: Box::new(show),
+        reset: Box::new(|settings| settings.appearance = Appearance::default()),
+    }
+}
+
+/// A list with every choice of a kind. `choose` puts the chosen one into the settings.
+fn chooser<T: Choice>(
+    draft: &Rc<Draft>,
+    choose: impl Fn(&mut Appearance, T) + 'static,
+) -> gtk::DropDown {
+    let names: Vec<_> = T::ALL.iter().map(|(.., name)| *name).collect();
+    let list = gtk::DropDown::from_strings(&names);
+    list.connect_selected_notify(glib::clone!(
+        #[strong]
+        draft,
+        move |list| {
+            if let Some((choice, ..)) = T::ALL.get(list.selected() as usize) {
+                draft.change(|settings| choose(&mut settings.appearance, *choice));
+            }
+        }
+    ));
+    list
+}
+
+/// The colors as a patch of each beside its name.
+fn chips() -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        line.append(&gtk::Box::builder().valign(gtk::Align::Center).build());
+        line.append(&text(""));
+        item.set_child(Some(&line));
+    });
+    factory.connect_bind(|_, item| {
+        let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
+        let line = item.child().expect("patch and name");
+        let label = line.last_child().and_downcast::<gtk::Label>();
+        if let Some((_, key, name)) = Swatch::ALL.get(item.position() as usize) {
+            label.expect("name").set_text(name);
+            let patch = line.first_child().expect("patch");
+            patch.set_css_classes(&["chip", key]);
+        }
+    });
+    factory
+}
+
+fn select<T: Choice>(list: &gtk::DropDown, choice: T) {
+    let place = T::ALL.iter().position(|(known, ..)| *known == choice);
+    let place = place.and_then(|place| u32::try_from(place).ok());
+    list.set_selected(place.expect("every choice is listed"));
+}
+
+fn labelled(name: &str, list: &gtk::DropDown) -> gtk::Box {
+    let label = gtk::Label::builder()
+        .label(name)
+        .use_underline(true)
+        .mnemonic_widget(list)
+        .xalign(0.0)
+        .build();
+    let labelled = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    labelled.append(&label);
+    labelled.append(list);
+    labelled
+}
+
+/// A small window with made-up songs. It has the colors of the real one, which follow the choices.
+fn example() -> gtk::Box {
+    let example = gtk::Box::builder()
+        .css_classes(["example"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .overflow(gtk::Overflow::Hidden)
+        .build();
+    let navigation = panel(Panel::Navigation, "Navigation");
+    for (icon, name) in [
+        (Icon::Collection, "Entire collection"),
+        (Icon::Library, "My Library"),
+        (Icon::Artist, "Artist"),
+        (Icon::Album, "Album"),
+        (Icon::Genre, "Genre"),
+    ] {
+        let line = line(if name == "Entire collection" {
+            "navigation-selected"
+        } else {
+            "plain"
+        });
+        line.append(&icon.image());
+        line.append(&text(name));
+        navigation.append(&line);
+    }
+    let lists = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .hexpand(true)
+        .build();
+    let files = panel(Panel::Files, "Files");
+    let playlist = panel(Panel::Playlist, "Playlist");
+    for (list, rows) in [
+        (
+            &files,
+            ["plain", "files-playing", "files-selected", "files-stripe"].as_slice(),
+        ),
+        (&playlist, &["plain", "playlist-selected", "plain"]),
+    ] {
+        for (index, (class, (title, artist))) in rows.iter().zip(SONGS).enumerate() {
+            let line = line(class);
+            let number = text(&(index + 1).to_string());
+            number.set_width_chars(2);
+            line.append(&number);
+            let mark = if index == 1 { "▶" } else { "" };
+            let mark = text(mark);
+            mark.set_width_chars(2);
+            line.append(&mark);
+            for value in [title, artist] {
+                let value = text(value);
+                value.set_hexpand(true);
+                value.set_width_chars(14);
+                line.append(&value);
+            }
+            list.append(&line);
+        }
+        lists.append(list);
+    }
+    let playing = panel(Panel::NowPlaying, "Now Playing");
+    for value in ["Slow Tide", "Ada Fern", "Paper Lanterns"] {
+        let line = line("plain");
+        line.append(&text(value));
+        playing.append(&line);
+    }
+    playing.set_width_request(130);
+    for part in [&navigation, &lists, &playing] {
+        example.append(part);
+    }
+    example
+}
+
+fn panel(panel: Panel, title: &str) -> gtk::Box {
+    let widget = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes([format!("{}-panel", panel.key())])
+        .build();
+    let heading = gtk::Label::builder()
+        .label(title)
+        .css_classes(["panel-heading"])
+        .xalign(0.0)
+        .build();
+    widget.append(&heading);
+    widget
+}
+
+fn line(class: &str) -> gtk::Box {
+    gtk::Box::builder()
+        .spacing(6)
+        .css_classes(["line", class])
+        .build()
+}
+
+fn text(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .ellipsize(pango::EllipsizeMode::End)
+        .build()
+}

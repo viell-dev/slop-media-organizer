@@ -38,14 +38,28 @@ use gtk::{
 };
 use slop_media_organizer::{
     folder::names::Options,
-    grid::{CellId, FieldId, Grid, Position, RecordId, Select, Source},
+    grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select, Source},
     tags::Split,
 };
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
-use crate::ui::column_settings::{MAX_WIDTH, MIN_WIDTH};
+use crate::ui::{
+    appearance::Panel,
+    column_settings::{MAX_WIDTH, MIN_WIDTH},
+    icons::{Icon, SIZE},
+};
 
+/// The width of the row numbers before the first layout, and the least beside cells.
 const GUTTER: i32 = 64;
+
+/// The width of the mark beside a row number, such as that of the song that plays.
+const MARK: i32 = 12;
+
+/// Free space after the last column and the last row, which belongs to no cell.
+const TRAILING: i32 = 16;
+
+/// How much higher a row is than its text or the icon in it.
+const ROW_PADDING: i32 = 6;
 
 /// The space on either side of a cell's text.
 const PADDING: i32 = 8;
@@ -73,9 +87,13 @@ type RowActivated = Box<dyn Fn(RecordId)>;
 #[derive(Default)]
 pub struct Canvas {
     row_height: Value<i32>,
+    gutter: Value<i32>,
+    /// The part of the window whose colors the grid has.
+    pub(in crate::ui) panel: Value<Panel>,
     accessible_rows: RefCell<Vec<accessibility::Row>>,
     navigation: RefCell<accessibility::Navigation>,
-    metrics: Value<Option<(u32, i32)>>,
+    /// The serial of the font, the height of a row and the width of the widest digit.
+    metrics: Value<Option<(u32, i32, i32)>>,
     settings_handler: RefCell<Option<(gtk::Settings, glib::SignalHandlerId)>>,
     scale_handler: RefCell<Option<(gdk::Surface, glib::SignalHandlerId)>>,
     grid: OnceCell<RefCell<Grid>>,
@@ -242,7 +260,7 @@ impl ScrollableImpl for Canvas {
     fn border(&self) -> Option<gtk::Border> {
         Some(
             gtk::Border::builder()
-                .left(i16::try_from(GUTTER).expect("gutter fits in GtkBorder"))
+                .left(i16::try_from(self.gutter()).expect("gutter fits in GtkBorder"))
                 .top(i16::try_from(self.row_height()).expect("header fits in GtkBorder"))
                 .build(),
         )
@@ -310,6 +328,7 @@ impl WidgetImpl for Canvas {
         let previous = self.row_height.get();
         let height_px = self.measure_row();
         self.row_height.set(height_px);
+        self.gutter.set(self.measure_gutter());
         let top = self.vertical.get().value();
         self.configure_adjustments(width, height);
         if self.reveal.take() {
@@ -338,10 +357,10 @@ impl WidgetImpl for Canvas {
             if let Some(position) = position {
                 let (x, y, editor_width) = self.editor_bounds(position, width);
                 editor.clip.allocate(
-                    (width - GUTTER).max(0),
+                    (width - self.gutter()).max(0),
                     (height - self.row_height()).max(0),
                     -1,
-                    Some(translation(GUTTER, self.row_height())),
+                    Some(translation(self.gutter(), self.row_height())),
                 );
                 // GTK reads the font metrics that centre the text while measuring.
                 editor
@@ -351,7 +370,7 @@ impl WidgetImpl for Canvas {
                     editor_width,
                     self.row_height(),
                     -1,
-                    Some(translation(x - GUTTER, y - self.row_height())),
+                    Some(translation(x - self.gutter(), y - self.row_height())),
                 );
             }
         }
@@ -364,6 +383,15 @@ impl WidgetImpl for Canvas {
         tooltip.set_text(Some(&text));
         tooltip.set_tip_area(&bounds);
         true
+    }
+
+    fn state_flags_changed(&self, before: &gtk::StateFlags) {
+        self.parent_state_flags_changed(before);
+        // The outline of a row depends on it.
+        let changed = *before ^ self.obj().state_flags();
+        if changed.contains(gtk::StateFlags::FOCUS_VISIBLE) {
+            self.obj().queue_draw();
+        }
     }
 
     fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -502,7 +530,7 @@ impl Canvas {
     }
 
     fn columns(&self, grid: &Grid) -> ColumnLayout {
-        ColumnLayout::new(grid, &self.widths.borrow())
+        ColumnLayout::new(grid, &self.widths.borrow(), self.gutter())
     }
 
     fn sort_column(&self) {
@@ -516,19 +544,50 @@ impl Canvas {
     }
 
     pub(in crate::ui) fn measure_row(&self) -> i32 {
+        self.measure().0
+    }
+
+    /// The height of a row and the width of the widest digit.
+    fn measure(&self) -> (i32, i32) {
         // Pango reports logical pixels, already adjusted for font DPI. Leave space
         // for padding and the entry. Bound the million-row adjustment to i32.
         // GTK updates the Pango context when CSS changes the font.
         let serial = self.obj().pango_context().serial();
-        if let Some((cached, height)) = self.metrics.get()
+        if let Some((cached, height, digit)) = self.metrics.get()
             && cached == serial
         {
-            return height;
+            return (height, digit);
         }
-        let line = self.obj().create_pango_layout(Some("Mg")).pixel_size().1;
-        let height = (line + 16).clamp(34, 2000);
-        self.metrics.set(Some((serial, height)));
-        height
+        let layout = self.obj().create_pango_layout(Some("Mg"));
+        let line = layout.pixel_size().1;
+        let height = (line.max(SIZE) + ROW_PADDING).min(2000);
+        let digits = ('0'..='9').map(|digit| {
+            layout.set_text(digit.encode_utf8(&mut [0; 4]));
+            layout.pixel_size().0
+        });
+        let digit = digits.max().unwrap_or_default();
+        self.metrics.set(Some((serial, height, digit)));
+        (height, digit)
+    }
+
+    /// The width for the largest row number and, beside whole rows, for a mark.
+    fn measure_gutter(&self) -> i32 {
+        let grid = self.grid().borrow();
+        let digits = grid.rows().max(100).ilog10() + 1;
+        let digits = i32::try_from(digits).expect("row numbers have few digits");
+        let numbers = digits * self.measure().1 + 2 * PADDING;
+        if grid.selects_rows() {
+            numbers + MARK + PADDING
+        } else {
+            numbers.max(GUTTER)
+        }
+    }
+
+    fn gutter(&self) -> i32 {
+        match self.gutter.get() {
+            0 => GUTTER,
+            width => width,
+        }
     }
 
     fn row_height(&self) -> i32 {
@@ -549,7 +608,7 @@ impl Canvas {
     fn draw(&self, snapshot: &gtk::Snapshot) {
         let height = self.row_height();
         let foreground = self.obj().color();
-        let palette = Palette::new(&self.obj());
+        let palette = Palette::new(&self.obj(), self.panel.get());
         let rules = Rules::for_widget(&self.obj());
         let area = Viewport::new(&self.obj());
         let grid = self.grid().borrow();
@@ -557,15 +616,19 @@ impl Canvas {
 
         snapshot.append_color(&palette.background, &rect(0, 0, area.width, area.height));
         snapshot.append_color(&palette.header, &rect(0, 0, area.width, height));
-        snapshot.append_color(&palette.header, &rect(0, height, GUTTER, area.body_height));
+        let gutter = self.gutter();
+        snapshot.append_color(&palette.header, &rect(0, height, gutter, area.body_height));
         let (left, top) = self.offsets();
         let rows = visible_rows(height, top, area.body_height, grid.rows());
+        if grid.selects_rows() {
+            self.draw_rows(snapshot, &grid, &palette, &area, rows.clone(), top);
+        }
         let column_layout = self.columns(&grid);
         let columns: Vec<_> = column_layout.visible(left, area.body_width).collect();
 
         let italic = pango::AttrList::new();
         italic.insert(pango::AttrInt::new_style(pango::Style::Italic));
-        snapshot.push_clip(&rect(GUTTER, 0, area.body_width, height));
+        snapshot.push_clip(&rect(gutter, 0, area.body_width, height));
         for &(column, x, width) in &columns {
             let heading = column_heading(&grid, column);
             layout.set_attributes(grid.read_only_field(grid.field(column)).then_some(&italic));
@@ -581,7 +644,7 @@ impl Canvas {
         snapshot.pop();
         layout.set_attributes(None);
 
-        snapshot.push_clip(&rect(GUTTER, height, area.body_width, area.body_height));
+        snapshot.push_clip(&rect(gutter, height, area.body_width, area.body_height));
         let buttons = [grid.cursor(), self.pointed_cell()];
         for &(column, x, width) in &columns {
             for row in rows.clone() {
@@ -598,42 +661,106 @@ impl Canvas {
                     button,
                 );
             }
-            snapshot.append_color(
-                &palette.line,
-                &rules.vertical(x + width, height, area.body_height),
-            );
+            if !grid.selects_rows() {
+                snapshot.append_color(
+                    &palette.line,
+                    &rules.vertical(x + width, height, area.body_height),
+                );
+            }
         }
         snapshot.pop();
 
-        snapshot.push_clip(&rect(0, height, area.width, area.body_height));
-        for row in rows.clone() {
-            let y = row_y(height, row, top);
-            // A selected file is marked across its row number too.
-            if grid.selects_rows() && grid.is_selected(Position { row, column: 0 }) {
-                snapshot.append_color(&palette.selection, &rect(0, y, GUTTER, height));
-            }
-            let number = grid.mark(row).map_or_else(
-                || (grid.place(row) + 1).to_string(),
-                |mark| mark.symbol.to_owned(),
-            );
-            label(
-                snapshot,
-                &layout,
-                &foreground,
-                &number,
-                (0, y, GUTTER, height),
-            );
-            snapshot.append_color(&palette.line, &rules.horizontal(y + height, area.width));
-        }
-        snapshot.pop();
+        self.draw_numbers(
+            snapshot,
+            (&layout, &palette, &rules),
+            &grid,
+            rows.clone(),
+            top,
+        );
         snapshot.append_color(&palette.line, &rules.horizontal(height, area.width));
-        snapshot.append_color(&palette.line, &rules.vertical(GUTTER, 0, area.height));
+        // Beside whole rows, only the headings are apart from the numbers.
+        let line = if grid.selects_rows() {
+            height
+        } else {
+            area.height
+        };
+        snapshot.append_color(&palette.line, &rules.vertical(gutter, 0, line));
 
         self.draw_cursor(snapshot, &grid, &palette, &area);
         self.draw_moved_column(snapshot, &palette, &area, &column_layout);
         if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
         }
+    }
+
+    /// Draw the backgrounds of whole rows across the grid, with every other one tinted.
+    fn draw_rows(
+        &self,
+        snapshot: &gtk::Snapshot,
+        grid: &Grid,
+        palette: &Palette,
+        area: &Viewport,
+        rows: std::ops::Range<u32>,
+        top: i32,
+    ) {
+        let height = self.row_height();
+        snapshot.push_clip(&rect(0, height, area.width, area.body_height));
+        for row in rows {
+            let y = row_y(height, row, top);
+            if grid.is_selected(Position { row, column: 0 }) {
+                palette.fill_selected(snapshot, &rect(0, y, area.width, height));
+            } else if row % 2 == 1 {
+                let stripe = rect(self.gutter(), y, area.body_width, height);
+                snapshot.append_color(&palette.stripe, &stripe);
+            }
+        }
+        snapshot.pop();
+    }
+
+    /// Draw the row numbers with the marks beside them, and the lines between rows of cells.
+    fn draw_numbers(
+        &self,
+        snapshot: &gtk::Snapshot,
+        (layout, palette, rules): (&pango::Layout, &Palette, &Rules),
+        grid: &Grid,
+        rows: std::ops::Range<u32>,
+        top: i32,
+    ) {
+        let height = self.row_height();
+        let gutter = self.gutter();
+        let foreground = self.obj().color();
+        let area = Viewport::new(&self.obj());
+        snapshot.push_clip(&rect(0, height, area.width, area.body_height));
+        for row in rows {
+            let y = row_y(height, row, top);
+            let number = (grid.place(row) + 1).to_string();
+            let marks = if grid.selects_rows() {
+                MARK + PADDING
+            } else {
+                0
+            };
+            let bounds = (0, y, gutter - marks, height);
+            label(snapshot, layout, &foreground, &number, bounds);
+            if let Some(mark) = grid.mark(row) {
+                let x = gutter - MARK - PADDING;
+                match mark.kind {
+                    MarkKind::Current => triangle(snapshot, &foreground, (x, y, height)),
+                    MarkKind::Failed => {
+                        snapshot.save();
+                        let above = (height - MARK) / 2;
+                        snapshot.translate(&graphene::Point::new(unit(x), unit(y + above)));
+                        let scale = unit(MARK) / unit(SIZE);
+                        snapshot.scale(scale, scale);
+                        Icon::Warning.draw(snapshot.upcast_ref(), &foreground);
+                        snapshot.restore();
+                    }
+                }
+            }
+            if !grid.selects_rows() {
+                snapshot.append_color(&palette.line, &rules.horizontal(y + height, area.width));
+            }
+        }
+        snapshot.pop();
     }
 
     fn draw_cell(
@@ -646,8 +773,8 @@ impl Canvas {
         button: bool,
     ) {
         let (x, y, width, height) = bounds;
-        if grid.is_selected(position) {
-            snapshot.append_color(&palette.selection, &rect(x, y, width, height));
+        if !grid.selects_rows() && grid.is_selected(position) {
+            palette.fill_selected(snapshot, &rect(x, y, width, height));
         }
         let cell = grid.cell(position);
         if grid.is_pending(cell) {
@@ -684,19 +811,23 @@ impl Canvas {
         let height = self.row_height();
         // The cursor covers the lines around its cell, including those beside the headings.
         snapshot.push_clip(&rect(
-            GUTTER - 1,
+            self.gutter() - 1,
             height - 1,
             area.body_width + 1,
             area.body_height + 1,
         ));
-        let mut cursor = grid.cursor().map(|cursor| {
-            if grid.selects_rows() {
-                // The focus belongs to the whole file, so it outlines the row.
-                let (_, y, _) = self.cell_bounds(cursor);
-                (GUTTER, y, area.body_width)
-            } else {
-                self.cell_bounds(cursor)
+        let mut cursor = grid.cursor().and_then(|cursor| {
+            if !grid.selects_rows() {
+                return Some(self.cell_bounds(cursor));
             }
+            // The focus belongs to the whole file, so it outlines the row. Only those who use the
+            // keyboard need to see it beside the selection.
+            let shown = self
+                .obj()
+                .state_flags()
+                .contains(gtk::StateFlags::FOCUS_VISIBLE);
+            let (_, y, _) = self.cell_bounds(cursor);
+            shown.then_some((self.gutter(), y, area.body_width))
         });
         if let Some(editor) = &*self.editor.borrow()
             && let Some(position) = grid.position(editor.cell)
@@ -718,13 +849,13 @@ impl Canvas {
 
     fn configure_adjustments(&self, width: i32, height: i32) {
         let grid = self.grid().borrow();
-        let scroll_width = self.columns(&grid).extent();
-        let scroll_height = row_number(grid.rows()) * self.row_height();
+        let scroll_width = self.columns(&grid).extent() + TRAILING;
+        let scroll_height = row_number(grid.rows()) * self.row_height() + TRAILING;
         drop(grid);
         configure(
             &self.horizontal.get(),
             scroll_width,
-            width - GUTTER,
+            width - self.gutter(),
             DEFAULT_WIDTH,
         );
         configure(
@@ -736,20 +867,26 @@ impl Canvas {
     }
 
     fn reveal_cursor(&self) {
-        let Some(cursor) = self.grid().borrow().cursor() else {
+        let grid = self.grid().borrow();
+        let Some(cursor) = grid.cursor() else {
             return;
         };
+        // The last column and row come with the free space after them.
+        let after = |last| if last { TRAILING } else { 0 };
+        let right = after(cursor.column + 1 == grid.columns());
+        let below = after(cursor.row + 1 == grid.rows());
+        drop(grid);
         let (x, y, width) = self.cell_bounds(cursor);
         let (left, top) = self.offsets();
-        let start = f64::from(x - GUTTER + left);
-        let horizontal_span = f64::from(width).min(self.horizontal.get().page_size());
-        self.horizontal
-            .get()
-            .clamp_page(start, start + horizontal_span);
-        let start = f64::from(y - self.row_height() + top);
-        self.vertical
-            .get()
-            .clamp_page(start, start + f64::from(self.row_height()));
+        let show = |axis: &Axis, start: i32, length: i32, after: i32| {
+            let adjustment = axis.get();
+            let start = f64::from(start);
+            let length = f64::from(length + after).min(adjustment.page_size());
+            adjustment.clamp_page(start, start + length);
+        };
+        show(&self.horizontal, x - self.gutter() + left, width, right);
+        let height = self.row_height();
+        show(&self.vertical, y - height + top, height, below);
     }
 
     /// Scroll a record's row to the middle, or as far as the rows reach.
@@ -790,7 +927,7 @@ impl Canvas {
         let cursor = grid.cursor().unwrap_or_default();
         match (row, column) {
             (Some(row), Some(column)) => grid.select(Position { row, column }, how),
-            (Some(row), None) if x < GUTTER => {
+            (Some(row), None) if x < self.gutter() => {
                 grid.select_row_at(Position { row, ..cursor }, how);
             }
             _ => return false,
@@ -842,7 +979,7 @@ impl Canvas {
         if width >= EDITOR_WIDTH || x >= canvas_width {
             return (x, y, width.max(EDITOR_WIDTH));
         }
-        let rightmost = (canvas_width - EDITOR_WIDTH).max(GUTTER);
+        let rightmost = (canvas_width - EDITOR_WIDTH).max(self.gutter());
         (x.min(rightmost), y, EDITOR_WIDTH)
     }
 }
@@ -879,7 +1016,7 @@ impl Viewport {
         Self {
             width,
             height,
-            body_width: (width - GUTTER).max(0),
+            body_width: (width - widget.imp().gutter()).max(0),
             body_height: (height - widget.imp().row_height()).max(0),
         }
     }
@@ -937,6 +1074,17 @@ fn translation(x: i32, y: i32) -> gsk::Transform {
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> graphene::Rect {
     graphene::Rect::new(unit(x), unit(y), unit(width), unit(height))
+}
+
+/// Draw the mark of the song that plays, in the middle of a row.
+fn triangle(snapshot: &gtk::Snapshot, color: &gdk::RGBA, (x, y, height): (i32, i32, i32)) {
+    let (left, middle) = (unit(x), unit(y) + unit(height) / 2.0);
+    let shape = gsk::PathBuilder::new();
+    shape.move_to(left, middle - 7.0);
+    shape.line_to(left + unit(MARK), middle);
+    shape.line_to(left, middle + 7.0);
+    shape.close();
+    snapshot.append_fill(&shape.to_path(), gsk::FillRule::Winding, color);
 }
 
 fn label(

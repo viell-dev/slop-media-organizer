@@ -18,6 +18,7 @@ use crate::ui::{
 };
 
 mod advanced;
+mod appearance;
 mod artists;
 mod browse;
 mod custom;
@@ -47,6 +48,7 @@ fn paths(dir: &Path) -> Paths {
         playlist: dir.join("data/playlist.m3u8"),
         playlist_columns: dir.join("config/playlist-columns.ini"),
         output: Output::Silent,
+        portal: "io.github.viell_dev.TestPortal",
         places: Places {
             home: dir.join("home"),
             file_system: dir.join("root"),
@@ -151,17 +153,25 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     browse::round_trip(app);
 }
 
-/// Browse Locations, arrange the navigation pane in Settings, define tags there, and choose how they
-/// are written.
+/// Browse Locations, arrange the navigation pane in Settings and define tags there.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
     tag_settings::round_trip(app);
+}
+
+/// Choose how tags are written, and where from.
+pub(in crate::ui) fn write_tags(app: &gtk::Application) {
     metadata::round_trip(app);
     date_parts::round_trip(app);
     only_in_library::round_trip(app);
     file_names::round_trip(app);
     artists::round_trip(app);
+}
+
+/// Choose how the app looks, and have it follow the desktop.
+pub(in crate::ui) fn look(app: &gtk::Application) {
+    appearance::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {

@@ -1,6 +1,7 @@
 use gtk::{gdk, graphene, gsk, prelude::*};
 
 use super::{PENDING_BAR, Widget, rect, unit};
+use crate::ui::appearance::{self, Panel};
 
 /// The size of the mark in the corner of a cell.
 const REMARK: i32 = 7;
@@ -11,8 +12,12 @@ pub(super) struct Palette {
     pub line: gdk::RGBA,
     /// The outline of the cursor's cell.
     pub cursor: gdk::RGBA,
-    /// Drawn over selected cells, whose text keeps its normal colour.
+    /// The background of every other whole row.
+    pub stripe: gdk::RGBA,
+    /// The background of selected cells, whose text keeps its normal colour. In the app's own theme
+    /// it starts with another colour at the top.
     pub selection: gdk::RGBA,
+    selection_top: Option<gdk::RGBA>,
     /// The mark on cells with unsaved edits, and the tint behind their text.
     pub pending: gdk::RGBA,
     pub pending_fill: gdk::RGBA,
@@ -20,46 +25,36 @@ pub(super) struct Palette {
     pub invalid_fill: gdk::RGBA,
 }
 
-/// Fit the cell editor to a grid cell whatever the theme gives other entries, light up the
-/// button that lists issues while there are any, and line up the names of tree rows with and
-/// without an expander, for which GTK's own theme leaves half the space. The button that opens a
-/// group of tags is no taller than a line of text, so that all rows of the table are the same.
+/// Install what the app needs with every theme: the sizes of its parts, a cell editor that fits a
+/// grid cell whatever the theme gives other entries, and the button that lists issues lit up while
+/// there are any.
 ///
 /// The canvas paints the editor's background. The button has colours of its own, as a theme's
-/// warning colour can be too close to its background to notice. User style sheets often hold a
-/// whole theme, so these rules need a higher priority than theirs.
+/// warning colour can be too close to its background to notice.
 pub(super) fn install_css() {
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(
-        "entry.grid-editor, entry.grid-editor > text {
-            min-height: 0;
-            margin: 0;
-            padding: 0;
-            border: none;
-            border-radius: 0;
-            outline: none;
-            box-shadow: none;
-            background: none;
-            color: inherit;
-        }
-        entry.grid-editor { padding: 0 8px; }
-        button.save-info:not(:disabled) { background: #1c71d8; color: white; }
-        button.save-info:not(:disabled):hover { background: #1a5fb4; }
-        button.save-info:focus-visible { outline: 2px solid white; outline-offset: -4px; }
-        button.issues:not(:disabled) { background: #f5c211; color: black; }
-        button.issues:not(:disabled):hover { background: #f8e45c; }
-        .tag-field button { min-height: 0; padding: 2px 6px; }
-        button.expander { min-width: 20px; min-height: 0; padding: 0; }
-        treeexpander > indent:nth-last-child(2) { -gtk-icon-size: 16px; }",
-    );
+    provider.load_from_string(include_str!("../../appearance/always.css"));
     gtk::style_context_add_provider_for_display(
         &gdk::Display::default().expect("a widget class needs a display"),
         &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
+        appearance::ALWAYS,
     );
 }
 
 impl Palette {
+    pub(super) fn fill_selected(&self, snapshot: &gtk::Snapshot, bounds: &graphene::Rect) {
+        let Some(top) = self.selection_top else {
+            snapshot.append_color(&self.selection, bounds);
+            return;
+        };
+        let (start, end) = (bounds.top_left(), bounds.bottom_left());
+        let stops = [
+            gsk::ColorStop::new(0.0, top),
+            gsk::ColorStop::new(1.0, self.selection),
+        ];
+        snapshot.append_linear_gradient(bounds, &start, &end, &stops);
+    }
+
     pub(super) fn draw_edit(
         &self,
         snapshot: &gtk::Snapshot,
@@ -95,7 +90,7 @@ impl Palette {
         deprecated,
         reason = "GTK 4.14 exposes named theme colors through StyleContext"
     )]
-    pub(super) fn new(widget: &Widget) -> Self {
+    pub(super) fn new(widget: &Widget, panel: Panel) -> Self {
         let style = widget.style_context();
         // Prefer libadwaita-style names where provided, then GTK's built-in
         // theme names. Use widget colors when neither is available.
@@ -118,13 +113,16 @@ impl Palette {
         let pending = color(&["warning_color"], text);
         let invalid = color(&["error_color", "error_bg_color"], gdk::RGBA::RED);
         let translucent = |color: gdk::RGBA, alpha| color.with_alpha(color.alpha() * alpha);
+        let named = |shade: &str| style.lookup_color(&format!("{}_{shade}", panel.key()));
         Self {
             background,
+            stripe: named("stripe").unwrap_or(header),
             header,
             line: color(&["borders"], text),
             // Some dark themes have an accent barely lighter than the background.
             cursor: mix(accent, text, 0.25),
-            selection: translucent(accent, 0.25),
+            selection: named("selected").unwrap_or(translucent(accent, 0.25)),
+            selection_top: named("selected_top"),
             pending,
             pending_fill: translucent(pending, 0.15),
             invalid,
