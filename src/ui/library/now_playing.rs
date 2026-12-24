@@ -66,8 +66,9 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
     let year = entry
         .year(Field::ReleaseDate, custom)
         .map(|year| year.to_string());
-    // As the groups name them.
+    // The first one is the main one, such as Album. The others say more about it.
     let mut release_type = named("Release Type", Browse::ReleaseType, Field::ReleaseType);
+    release_type.values.truncate(1);
     for kind in &mut release_type.values {
         *kind = release::name(kind);
     }
