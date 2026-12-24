@@ -141,25 +141,27 @@ The navigation pane leads to the files in several ways. From the top:
 - **Unavailable files** lists the files that are missing or not reachable, and is there
   only while there are any. Below it are the folders they are in. A file leaves it when a
   refresh finds the file again.
-- **Artist**, **Album artist**, **Album**, **Title**, **Genre**, **Release year** and
-  **Label** lead to the files of every library by their tags. Expand one and choose a row
-  below it. These rows themselves list nothing, as **Entire collection** has every file.
+- **Artist**, **Album artist**, **Album**, **Title**, **Genre**, **Release year**, **Recording
+  year**, **Release type** and **Label** lead to the files of every library by their tags. Expand
+  one and choose a row below it. These rows themselves list nothing, as **Entire collection** has
+  every file.
 
 [**Settings**](#settings) can hide these groups and put them in another order.
 
 Names are grouped under their first character: **0-9**, **A** to **Z** and **Other**,
 which has names that start with anything else, such as a quotation mark or a letter of
 another script. Accents and letter case make no difference. The groups are always there,
-also without a name in them. Genres are listed without groups, and years are grouped by
-decade. Expand an artist, album artist or label for its albums, a genre for its artists
-and their albums, and a year for the albums of that year.
+also without a name in them. Genres and release types are listed without groups, and years
+are grouped by decade. Expand an artist, album artist or label for its albums, a genre for its
+artists and their albums, and a year for the albums of that year. The albums of a release type
+are grouped under their first character, with only the groups that have one.
 
 An artist, album artist, album or title is placed by its sort order if the files have
 one, so _The Beatles_ is under **B** where **Artist sort** says _Beatles, The_, and
 under **T** where it is empty. The row shows the name itself. When files give a name
 different sort orders, the one that most of them give it counts, so each name has one
 place with all its files. The release year is the year of **Release date**, or of
-**Date** if that gives none.
+**Date** if that gives none. The recording year is the year of **Recording date** alone.
 
 Choose a row to list its files. **Include Subfolders**, in the context menu of a folder, decides
 whether files in a chosen folder's subfolders are listed too. It starts on for library folders
@@ -175,6 +177,10 @@ last row such as **No Artist**. Files that have not been read yet or could not b
 not listed by tag. The rows follow the files as they are read and edited. A file whose
 new tags belong elsewhere stays in the list until you choose another row, so you can go
 on editing it.
+
+Release types start with a capital letter in the navigation pane. The types that the tag editor
+offers are one row in any letter case, so `album` and `Album` are both under **Album**, and `ep` is
+under **EP**. A live album with the types `album` and `live` is under both.
 
 Type in **Search these files**, above the list, to narrow the list to the files that
 have every word you type. Ctrl+F goes there from the list. A word can be anywhere in the

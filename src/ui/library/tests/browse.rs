@@ -78,6 +78,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     letters_and_files(&library);
     genres_and_years(&library);
+    recordings_and_types(&library, &music);
     edited_files(&library);
     files_on_disk(&library, &music);
     search_count(&library, &music);
@@ -203,6 +204,58 @@ fn genres_and_years(library: &Library) {
     wait_for(|| navigation.below(&year) == ["Debut"]);
     navigation.expand_below(&["Release year"], false);
     wait_for(|| library.summary.text() == "Choose a row under Release year to list its files");
+}
+
+/// Years of recording have their albums below them, and so have release types, under the first
+/// characters that are there. A file is under each of its types.
+fn recordings_and_types(library: &Library, music: &Path) {
+    let navigation = &library.navigation;
+    let retag = |name: &str, field: Field, value: &str| {
+        tag(&music.join(name), &[(field, value)]);
+        refresh(library);
+        wait_for(|| library.state.borrow().pending.is_empty());
+    };
+    retag("a.flac", Field::RecordingDate, "1992-11");
+    navigation.expand_below(&["Recording year"], true);
+    wait_for(|| navigation.below(&["Recording year"]) == ["1990s", "No Recording Year"]);
+    let year = ["Recording year", "1990s", "1992"];
+    navigation.expand_below(&year[..2], true);
+    wait_for(|| navigation.below(&year[..2]) == ["1992"]);
+    choose(library, &year, "1992 · 1 file");
+    assert_eq!(names(library), ["a.flac"]);
+    navigation.expand_below(&year, true);
+    wait_for(|| navigation.below(&year) == ["Debut"]);
+    navigation.expand_below(&["Recording year"], false);
+
+    for (name, types) in [
+        ("a.flac", "Album"),
+        ("b.flac", "album; live"),
+        ("c.flac", "ep"),
+    ] {
+        retag(name, Field::ReleaseType, types);
+    }
+    navigation.expand_below(&["Release type"], true);
+    let types = ["Album", "EP", "Live", "No Release Type"];
+    wait_for(|| navigation.below(&["Release type"]) == types);
+    let post = ["Release type", "Live", "P", "Post"];
+    choose(library, &["Release type", "Album"], "Album · 2 files");
+    navigation.expand_below(&["Release type", "Album"], true);
+    wait_for(|| navigation.below(&["Release type", "Album"]) == ["D", "P"]);
+    navigation.expand_below(&post[..2], true);
+    wait_for(|| navigation.below(&post[..2]) == ["P"]);
+    navigation.expand_below(&post[..3], true);
+    wait_for(|| navigation.below(&post[..3]) == ["Post"]);
+    assert!(!navigation.is_expandable(&post));
+    choose(library, &post[..3], "P · 1 file");
+
+    // The chosen letter stays without a file until another row is chosen.
+    retag("b.flac", Field::ReleaseType, "album");
+    assert_eq!(navigation.below(&post[..2]), ["P"]);
+    assert_eq!(navigation.name(), "P");
+    choose(library, &["Release type", "EP"], "EP · 1 file");
+    assert_eq!(names(library), ["c.flac"]);
+    wait_for(|| navigation.below(&["Release type"]) == ["Album", "EP", "No Release Type"]);
+    navigation.expand_below(&["Release type"], false);
 }
 
 /// A file edited so that it leaves the chosen album stays in the list, and the album's row in

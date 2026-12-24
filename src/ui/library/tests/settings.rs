@@ -11,7 +11,7 @@ use super::{
 };
 use crate::ui::{canvas::input, issues, press_key, settings::Settings, testing::button, widgets};
 
-const DEFAULT: [&str; 11] = [
+const DEFAULT: [&str; 13] = [
     "Entire collection",
     "My Library",
     "This device",
@@ -22,6 +22,8 @@ const DEFAULT: [&str; 11] = [
     "Title",
     "Genre",
     "Release year",
+    "Recording year",
+    "Release type",
     "Label",
 ];
 
@@ -327,6 +329,8 @@ fn rearrange(library: &Rc<Library>) {
             "Album",
             "Title",
             "Release year",
+            "Recording year",
+            "Release type",
             "Label"
         ],
         "the dialog can stay open"

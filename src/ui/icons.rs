@@ -40,6 +40,8 @@ pub(super) enum Icon {
     Title,
     Genre,
     ReleaseYear,
+    RecordingYear,
+    ReleaseType,
     Label,
     Previous,
     Play,
@@ -125,6 +127,14 @@ impl Icon {
             Self::ReleaseYear => &[Solid(
                 "M0 1H2V16H18V18H0ZM4 12H7V15H4ZM9 10H12V15H9ZM14 8H17V15H14Z\
                  M3 9L13 2H10V0H17V6H15V3L4.2 10.6Z",
+            )],
+            Self::RecordingYear => &[Solid(
+                "M0 8H2V10H0ZM3 5H5V13H3ZM6 0H8V18H6ZM9 6H11V12H9ZM12 3H14V15H12ZM15 7H17V11H15Z",
+            )],
+            Self::ReleaseType => &[Holed(
+                "M0 5H13V18H0ZM6.5 7A4.5 4.5 0 1 0 6.5 16A4.5 4.5 0 1 0 6.5 7Z\
+                 M6.5 10A1.5 1.5 0 1 0 6.5 13A1.5 1.5 0 1 0 6.5 10Z\
+                 M2 2.5H15.5V16H14V4H2ZM5 0H18V13H16.5V1.5H5Z",
             )],
             Self::Label => &[Holed(
                 "M1 17V1H12V6H17V17H10V13H7V17ZM3 3H5V5H3ZM7 3H9V5H7ZM3 7H5V9H3ZM7 7H9V9H7Z\

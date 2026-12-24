@@ -14,6 +14,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 - The heading of a column has a context menu with **Manage Columns…** and **Reset Columns**.
 
+- The navigation pane has two more groups. **Recording year** leads to files by the year of their
+  **Recording date**, and **Release type** to albums, EPs, live albums and other types. Settings →
+  **Navigation** can hide and move them like the others.
+
 ### Changed
 
 - The window is arranged in panels with a heading and a toolbar each. The commands of the former menu
