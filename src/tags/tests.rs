@@ -193,7 +193,7 @@ fn round_trip(ext: &str) -> Result<()> {
     let (_dir, path) = fixture(ext)?;
     let before = fs::read(&path)?;
     let initial = read(&path)?;
-    assert_eq!(initial.size, before.len() as u64);
+    assert_eq!(initial.version.size, before.len() as u64);
     assert!(initial.properties.duration().as_millis() > 0);
     assert_eq!(initial.properties.channels(), Some(1));
     assert!(initial.properties.sample_rate().is_some());

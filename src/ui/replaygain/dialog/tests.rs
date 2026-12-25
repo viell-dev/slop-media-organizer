@@ -66,25 +66,49 @@ fn the_dialog_says_what_there_is_to_know() {
     let library = "1 file has no place for some of these values. Only the library will have them.";
     let expected = format!("{unread}\n\n{library}\n\nLike any save");
     assert!(remarks(Calculation::Tracks, found).starts_with(&expected));
-    let expected = format!("{unread} An album with such a file gets no new album values.\n\n");
+    let known = "An album gets no new values if the library knows that it has such a file.";
+    let expected = format!("{unread} {known} Otherwise only its other files count.\n\n");
     assert!(remarks(Calculation::Albums, found).contains(&expected));
 }
 
 #[test]
 fn the_dialog_says_how_it_went() {
-    for (result, expected) in [
-        ((3, 4, 0, false), "3 of 4 files have all their new values."),
+    let result = |files, partly, without_album| Calculated {
+        files,
+        partly,
+        without_album,
+        ..Calculated::default()
+    };
+    for (calculation, files, result, stopped, expected) in [
         (
-            (0, 1, 0, true),
+            Calculation::TracksAndAlbums,
+            4,
+            result(3, 1, 2),
+            false,
+            "3 of 4 files have all their new values. 1 file has only some of them.",
+        ),
+        (
+            Calculation::Tracks,
+            1,
+            result(0, 0, 0),
+            true,
             "Stopped. 0 of 1 file has all its new values.",
         ),
         (
-            (2, 2, 1, false),
+            Calculation::Albums,
+            3,
+            result(2, 0, 1),
+            false,
             "2 of 2 files have all their new values. 1 file has no album.",
         ),
-        ((0, 0, 2, false), "2 files have no album."),
+        (
+            Calculation::Albums,
+            2,
+            result(0, 0, 2),
+            false,
+            "2 files have no album.",
+        ),
     ] {
-        let (done, total, left_out, stopped) = result;
-        assert_eq!(outcome(done, total, left_out, stopped), expected);
+        assert_eq!(outcome(calculation, files, result, stopped), expected);
     }
 }

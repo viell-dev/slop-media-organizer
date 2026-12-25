@@ -26,7 +26,7 @@ use crate::{
     issues::Issue,
     tags::{
         self, Custom, DatePart, Field, Fields, Format, Items, Kept, KeptChanges, Location,
-        Metadata, TagKind, Tags,
+        Metadata, TagKind, Tags, Version,
     },
 };
 
@@ -230,8 +230,11 @@ pub(super) fn tagged(tag: TagKind, fields: Fields) -> Metadata {
             Some(2),
             None,
         ),
-        file_id: (0, 0),
-        size: 12_345_678,
+        version: Version {
+            file_id: (0, 0),
+            size: 12_345_678,
+            modified: (0, 0),
+        },
         fields: Fields::new(),
         tags: Tags::default(),
         custom: Custom::default(),

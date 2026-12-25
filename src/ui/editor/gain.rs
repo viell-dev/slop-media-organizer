@@ -40,8 +40,8 @@ impl Editor {
             }
             editor.canvas.with_grid(|grid| measured.apply(grid));
             let result = measured.result();
-            let hidden =
-                result.files > 0 && editor.canvas.read_grid(|grid| hides(grid, calculation));
+            let hidden = result.files + result.partly > 0
+                && editor.canvas.read_grid(|grid| hides(grid, calculation));
             let stopped = stop.load(Ordering::Relaxed);
             editor.end();
             editor
@@ -66,10 +66,14 @@ fn summary(result: Calculated, total: usize, hidden: bool, stopped: bool) -> Str
     let Calculated {
         files,
         library,
+        partly,
         skipped,
         without_album,
     } = result;
     let mut summary = format!("Calculated {files} of {total}");
+    if partly > 0 {
+        let _ = write!(summary, " · {partly} partly");
+    }
     if skipped > 0 {
         let _ = write!(summary, " · {skipped} skipped");
     }

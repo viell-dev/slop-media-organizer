@@ -1,6 +1,12 @@
 //! **Calculate `ReplayGain`** from the list of files, which asks, measures and saves at once.
 
-use std::{cell::Cell, fs, os::unix::fs::symlink, path::Path, rc::Rc};
+use std::{
+    cell::Cell,
+    fs,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gtk::{gdk, prelude::*};
 use rustix::fs::{CWD, Mode, mkfifoat};
@@ -45,15 +51,20 @@ fn files(music: &Path) {
     symlink(music.join("e.wav"), music.join("f.wav")).unwrap();
 }
 
-/// Choose a command for these files, and return its dialog.
-fn choose(library: &Library, files: &[&str], command: &str) -> gtk::Window {
-    let canvas = &library.canvas;
+fn select(library: &Library, files: &[&str]) -> Vec<u32> {
     let rows: Vec<_> = files.iter().map(|name| row(library, name)).collect();
-    canvas.with_grid(|grid| {
+    library.canvas.with_grid(|grid| {
         let records: Vec<_> = rows.iter().filter_map(|&row| grid.record_at(row)).collect();
         grid.select_records(records, None);
     });
     wait_for(|| enabled(library, "calculate-replaygain"));
+    rows
+}
+
+/// Choose a command for these files, and return its dialog.
+fn choose(library: &Library, files: &[&str], command: &str) -> gtk::Window {
+    let canvas = &library.canvas;
+    let rows = select(library, files);
     let menu = input::right_click_row(canvas, rows[0]);
     let rows = menu.menu_model().unwrap().item_link(0, "section").unwrap();
     let groups = rows.item_link(1, "submenu").unwrap();
@@ -100,12 +111,23 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 6, 0));
     saves(&library, &music);
     ends_early(&library);
+    does_not_take_another_file(&library, dir.path());
+    saves_one_after_another(&library, dir.path());
     fails(&library);
     keeps_in_the_library(&library, &music);
     asks_about_what_it_read(&library, &music);
     reads_first(&library, dir.path());
+    // The library closes while the dialog has not opened yet.
+    select(&library, &["c.wav"]);
+    library.calculate(Calculation::Tracks);
+    assert!(!enabled(&library, "edit-tags"));
     window.close();
     wait_for(|| !window.is_visible());
+    let titled = |window: &gtk::Widget| {
+        let window = window.downcast_ref::<gtk::Window>();
+        window.and_then(gtk::Window::title).as_deref() == Some(TITLE)
+    };
+    assert!(!gtk::Window::list_toplevels().iter().any(titled));
 }
 
 /// Nothing happens before the user agrees. Then the values are in the files, and the dialog closes.
@@ -240,11 +262,12 @@ fn asks_about_what_it_read(library: &Library, music: &Path) {
     let dialog = choose(library, &files, "Tracks and Albums");
     let tracks = "This measures 2 files, and saves the gain and the peak of each track in the";
     assert!(says(&dialog, tracks));
-    let lost = "1 file could not be read, and will be left out. An album with such a file gets no";
+    let lost = "1 file could not be read, and will be left out. An album gets no new values if";
     let labels = widgets::<gtk::Label>(&dialog).into_iter();
     assert!(labels.into_iter().any(|label| label.text().contains(lost)));
     press(&dialog, "Calculate and Save");
-    wait_for(|| says(&dialog, "0 of 3 files have all their new values."));
+    let partly = "0 of 3 files have all their new values. 2 files have only some of them.";
+    wait_for(|| says(&dialog, partly));
     press(&dialog, "Close");
     wait_for(|| !dialog.is_visible());
     wait_for(|| settled(library, 6, 1) && enabled(library, "edit-tags"));
@@ -277,4 +300,75 @@ fn reads_first(library: &Library, dir: &Path) {
     press(&dialog, "Cancel");
     wait_for(|| !dialog.is_visible() && ended.get() == Some(0));
     drop(fs::OpenOptions::new().write(true).open(pipe).unwrap());
+}
+
+/// Open the dialog on files that the library does not have.
+fn open(library: &Library, calculation: Calculation, files: &[PathBuf]) -> gtk::Window {
+    let window = library.window.upgrade().unwrap();
+    let files = files.iter().cloned().map(Into::into).collect();
+    let custom_tags = &library.custom_tags;
+    let dialog = dialog::open(
+        window.upcast_ref(),
+        calculation,
+        files,
+        custom_tags,
+        |_| {},
+        |_| {},
+    );
+    wait_for(|| dialog.is_visible());
+    dialog
+}
+
+/// A file that has replaced another one since the dialog asked does not count for its album.
+fn does_not_take_another_file(library: &Library, dir: &Path) {
+    let album = Fields::from([(Field::Album, vec!["Swap".to_owned()])]);
+    let files = ["kept.wav", "swapped.wav"].map(|name| dir.join(name));
+    for file in &files {
+        write_tone(file, 0.25);
+        tags::write(file, &album, &Custom::default()).unwrap();
+    }
+    let dialog = open(library, Calculation::Albums, &files);
+    let one_album = "This measures 2 files, and saves the gain and the peak of 1 album";
+    assert!(says(&dialog, one_album));
+    write_tone(&files[1], 0.875);
+    press(&dialog, "Calculate and Save");
+    wait_for(|| says(&dialog, "0 of 2 files have all their new values."));
+    let buttons = widgets::<gtk::Button>(&dialog).into_iter();
+    let mut buttons = buttons.filter(|button| button.has_css_class("issues"));
+    buttons.next().unwrap().emit_clicked();
+    let list = issues::Opened::editor();
+    let changed = "Not measured, so its album has no new values: The file has changed since";
+    let issues = list.issues();
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0][0], "Skipped: swapped.wav");
+    assert!(
+        issues[0].iter().any(|text| text.starts_with(changed)),
+        "{issues:?}"
+    );
+    list.window.close();
+    press(&dialog, "Close");
+    wait_for(|| !dialog.is_visible());
+    let saved = tags::read(&files[0], &Custom::default()).unwrap();
+    assert!(!saved.fields.contains_key(&Field::ReplayGainAlbumPeak));
+}
+
+/// A stop leaves all files alone that are not saved yet.
+fn saves_one_after_another(library: &Library, dir: &Path) {
+    let files = [0, 1, 2, 3, 4, 5, 6, 7].map(|index| dir.join(format!("{index}.wav")));
+    for file in &files {
+        write_tone(file, 0.5);
+    }
+    let dialog = open(library, Calculation::Tracks, &files);
+    press(&dialog, "Calculate and Save");
+    let labels = || widgets::<gtk::Label>(&dialog).into_iter();
+    wait_for(|| labels().any(|label| label.text().ends_with(" · 2 saved")));
+    press(&dialog, "Stop");
+    wait_for(|| says(&dialog, "Stopped. 2 of 8 files have all their new values."));
+    press(&dialog, "Close");
+    wait_for(|| !dialog.is_visible());
+    let saved = files.iter().filter(|file| {
+        let saved = tags::read(file, &Custom::default()).unwrap();
+        saved.fields.contains_key(&Field::ReplayGainTrackPeak)
+    });
+    assert_eq!(saved.count(), 2);
 }

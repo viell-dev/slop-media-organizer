@@ -1,10 +1,16 @@
+use std::{fs, path::Path};
+
 use gtk::{gio, prelude::*};
 use slop_media_organizer::{
+    folder::Album,
     grid::{CellId, FieldId, Position, RecordId, Select},
     tags::{self, Custom, Field, Fields},
 };
 
-use super::{super::tests::test_editor, *};
+use super::{
+    super::{File, tests::test_editor},
+    *,
+};
 use crate::ui::{
     View,
     canvas::input,
@@ -102,6 +108,30 @@ pub(in crate::ui) fn calculate() {
     window.close();
     respond("Discard Edits");
     wait_for(|| !window.is_visible());
+    partly(dir.path());
+}
+
+/// A file has its values as a track if its album has none, and they are not hidden from the user.
+fn partly(dir: &Path) {
+    let mut files = ["a.wav", "lost.wav"].map(|name| File::from(dir.join(name)));
+    fs::write(&files[1].path, "not audio").unwrap();
+    files[1].album = Album::of(|_| "Album".to_owned(), &files[1].path);
+    let artist = Fields::from([(Field::AlbumArtist, vec!["Album".to_owned()])]);
+    tags::write(&files[0].path, &artist, &Custom::default()).unwrap();
+    let (window, editor, view) = test_editor();
+    editor.open(files.into());
+    wait_for(|| editor.state.borrow().loading.is_none());
+    view.canvas.with_grid(Grid::select_all);
+    let target = "tracks-and-albums".to_variant();
+    let action = "batch.calculate-replaygain";
+    window.activate_action(action, Some(&target)).unwrap();
+    let expected =
+        "Calculated 0 of 2 · 1 partly · 1 skipped · Info lists the edits in hidden columns";
+    wait_for(|| view.status.text() == expected);
+    assert_eq!(view.canvas.pending_edits(), 2);
+    window.close();
+    respond("Discard Edits");
+    wait_for(|| !window.is_visible());
 }
 
 /// The menu of a cell offers the same as **More**.
@@ -169,6 +199,7 @@ fn the_status_sums_a_calculation_up() {
     let result = |files, library, skipped, without_album| Calculated {
         files,
         library,
+        partly: skipped / 2,
         skipped,
         without_album,
     };
@@ -178,7 +209,7 @@ fn the_status_sums_a_calculation_up() {
             result(7, 3, 2, 1),
             true,
             true,
-            "Calculated 7 of 12 · 2 skipped · 1 without an album · 3 only in the library · Info \
+            "Calculated 7 of 12 · 1 partly · 2 skipped · 1 without an album · 3 only in the library · Info \
              lists the edits in hidden columns · Stopped",
         ),
         (

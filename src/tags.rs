@@ -70,8 +70,8 @@ use lofty::{
 };
 use std::{
     collections::BTreeMap,
-    fs::File,
-    io::{BufRead, BufReader, Seek},
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Seek},
     os::unix::fs::MetadataExt,
     path::Path,
 };
@@ -89,16 +89,43 @@ pub struct Metadata {
     pub format: Format,
     /// Duration, bitrate, sample rate and channel count where available.
     pub properties: FileProperties,
-    /// Device and inode of the file.
-    pub file_id: (u64, u64),
-    /// File length in bytes, including metadata.
-    pub size: u64,
+    /// The file as it was then.
+    pub version: Version,
     /// The values of the standard fields and of the custom tags in `custom`.
     pub fields: Fields,
     /// Every text item of the metadata, from which `fields` derive.
     pub tags: Tags,
     /// The definitions that `fields` derive with.
     pub custom: Custom,
+}
+
+/// What tells whether a file is still the one that was read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Version {
+    /// Device and inode of the file.
+    pub file_id: (u64, u64),
+    /// File length in bytes, including metadata.
+    pub size: u64,
+    /// When it was last written, in seconds since the Unix epoch, and the nanoseconds.
+    pub modified: (i64, i64),
+}
+
+impl Version {
+    /// The version that is at `path` now.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be found or reached.
+    pub fn at(path: &Path) -> io::Result<Self> {
+        path.metadata().map(|stat| Self::of(&stat))
+    }
+
+    fn of(stat: &fs::Metadata) -> Self {
+        Self {
+            file_id: (stat.dev(), stat.ino()),
+            size: stat.len(),
+            modified: (stat.mtime(), stat.mtime_nsec()),
+        }
+    }
 }
 
 impl Metadata {
@@ -191,8 +218,7 @@ impl Opened {
         let mut metadata = Metadata {
             format: self.format,
             properties: self.properties.clone(),
-            size: self.stat.len(),
-            file_id: (self.stat.dev(), self.stat.ino()),
+            version: Version::of(&self.stat),
             fields: Fields::new(),
             tags: self.tags(),
             custom: custom.clone(),

@@ -205,9 +205,13 @@ fn build(
         let library = Rc::clone(&library);
         move |_| {
             if let Some(editor) = library.editor() {
-                // The editor asks before discarding edits. Close the library afterwards.
-                editor.close();
-                return glib::Propagation::Stop;
+                if editor.is_visible() {
+                    // The editor asks before discarding edits. Close the library afterwards.
+                    editor.close();
+                    return glib::Propagation::Stop;
+                }
+                // It is still reading files, and has nothing to lose.
+                editor.destroy();
             }
             library.shut_down();
             glib::Propagation::Proceed

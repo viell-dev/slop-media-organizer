@@ -736,7 +736,7 @@ impl Grid {
             })
     }
 
-    /// Drop the pending edits for a successfully saved record.
+    /// Drop the pending edits for a record that was saved, or that is not going to be.
     ///
     /// A dropped edit is part of the source, so undoing or redoing it would no longer change the
     /// cell. Its steps leave the undo history, and commands left empty disappear.

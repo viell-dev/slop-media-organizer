@@ -265,7 +265,7 @@ mod tests {
         let written = tags::read(&path, &custom).unwrap();
         assert!(outcomes.iter().all(|outcome| {
             let tags = outcome.tags.as_ref().unwrap();
-            tags.file_id == written.file_id
+            tags.version.file_id == written.version.file_id
         }));
         restore();
         let outcomes = run(&jobs([Some("New"), None]), false);
@@ -311,7 +311,7 @@ mod tests {
             let file = Edited {
                 file,
                 path: path.clone(),
-                inodes: vec![data.file_id.1],
+                inodes: vec![data.version.file_id.1],
             };
             let edits = Fields::from([(TrackNumber, Vec::new()), (Title, text("New"))]);
             let plan = tags::plan(&data, &edits, Some(&Kept::default())).unwrap();

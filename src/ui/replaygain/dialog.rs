@@ -3,7 +3,6 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashSet,
     fmt::Write,
     path::Path,
     rc::Rc,
@@ -233,7 +232,10 @@ fn remarks(calculation: Calculation, found: Found) -> String {
         let files = count(found.unread, "file", "files");
         let mut unread = format!("{files} could not be read, and will be left out.");
         if calculation.by_album() {
-            unread.push_str(" An album with such a file gets no new album values.");
+            unread.push_str(
+                " An album gets no new values if the library knows that it has such a file. \
+                 Otherwise only its other files count.",
+            );
         }
         remarks.push(unread);
     }
@@ -250,8 +252,13 @@ fn remarks(calculation: Calculation, found: Found) -> String {
     remarks.join("\n\n")
 }
 
-/// How a calculation went. `left_out` files were not among the `total`.
-fn outcome(done: usize, total: usize, left_out: usize, stopped: bool) -> String {
+/// How a calculation of so many files went.
+fn outcome(calculation: Calculation, files: usize, result: Calculated, stopped: bool) -> String {
+    let left_out = match calculation {
+        Calculation::Albums => result.without_album,
+        _ => 0,
+    };
+    let total = files - left_out;
     let mut text = String::new();
     if stopped {
         text.push_str("Stopped. ");
@@ -263,7 +270,11 @@ fn outcome(done: usize, total: usize, left_out: usize, stopped: bool) -> String 
             "have all their"
         };
         let files = count(total, "file", "files");
-        let _ = write!(text, "{done} of {files} {have} new values.");
+        let _ = write!(text, "{} of {files} {have} new values.", result.files);
+    }
+    if result.partly > 0 {
+        let files = count(result.partly, "file has", "files have");
+        let _ = write!(text, " {files} only some of them.");
     }
     if left_out > 0 {
         let files = count(left_out, "file has", "files have");
@@ -353,20 +364,16 @@ impl Run {
         }
         let result = self.calculate(measured).await;
         self.stage.set(Stage::Done);
-        let left_out = match self.calculation {
-            Calculation::Albums => result.without_album,
-            _ => 0,
-        };
-        let total = self.indexed.len() - left_out;
+        let files = self.indexed.len();
         self.text
-            .set_text(&outcome(result.files, total, left_out, self.stopped()));
+            .set_text(&outcome(self.calculation, files, result, self.stopped()));
         self.bar.set_visible(false);
         let issues = self.show_issues();
         self.commit.set_visible(false);
         self.cancel.set_label("Close");
         self.cancel.set_sensitive(true);
         self.cancel.grab_focus();
-        let fine = issues == 0 && total > 0 && !self.stopped();
+        let fine = issues == 0 && result.files > 0 && !self.stopped();
         if let Some(window) = self.window.upgrade()
             && (fine || self.leaving.get())
         {
@@ -390,7 +397,8 @@ impl Run {
         });
         let files = count(total, "file", "files");
         let mut done = 0;
-        while !self.stopped() {
+        // Without the library window, this one is gone too.
+        while let Some(window) = self.window.upgrade().filter(|_| !self.stopped()) {
             let mut batch = Vec::new();
             let ended = loop {
                 match receiver.try_recv() {
@@ -405,12 +413,10 @@ impl Run {
                 return;
             }
             self.progress(done, total, &format!("Reading {done} of {files}"));
-            if start.elapsed() >= PATIENCE
-                && let Some(window) = self.window.upgrade()
-                && !window.is_visible()
-            {
+            if start.elapsed() >= PATIENCE && !window.is_visible() {
                 window.present();
             }
+            drop(window);
             glib::timeout_future(INTERVAL).await;
         }
         loading.cancel();
@@ -432,18 +438,14 @@ impl Run {
         let total = measured.files().len();
         let files = count(total, "file", "files");
         let mut saver = Saver::new(self.custom_tags.database().to_owned());
-        let mut failed = HashSet::new();
         loop {
             let ended = measuring.receive(&mut measured);
             // One album or one file at a time, as nothing more is saved once the user has stopped it.
             if !self.stopped() {
                 measured.apply_next(&mut self.grid.borrow_mut());
-                saver = self.save(saver, &mut failed).await;
+                saver = self.save(saver, &mut measured).await;
             }
-            let mut result = measured.result();
-            // Those that lack a value do not count already.
-            let failed = failed.iter().filter(|file| measured.is_filled(**file));
-            result.files -= failed.count();
+            let result = measured.result();
             let waiting = measured.is_waiting();
             if self.stopped() || ended && !waiting {
                 measured.report(&mut self.grid.borrow_mut());
@@ -459,13 +461,12 @@ impl Run {
         }
     }
 
-    /// Save the edits that the grid has, except for files in which that `failed` before.
-    async fn save(&self, mut saver: Saver, failed: &mut HashSet<RecordId>) -> Saver {
+    /// Save the edits that the grid has.
+    async fn save(&self, mut saver: Saver, measured: &mut Measured) -> Saver {
         let jobs: Vec<_> = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");
             let edits = records.edits(grid.changes()).into_iter();
-            let edits = edits.filter(|(record, _)| !failed.contains(record));
             let jobs = edits.map(|(record, edits)| {
                 Job::new(records, record, &edits, self.indexed[record.0 as usize])
             });
@@ -489,7 +490,9 @@ impl Run {
         for outcome in outcomes {
             let record = outcome.record;
             if !editor::settle(&mut grid, outcome) {
-                failed.insert(record);
+                // Nothing tries again.
+                grid.mark_saved(record);
+                measured.not_saved(record);
             }
         }
         grid.finish_save();

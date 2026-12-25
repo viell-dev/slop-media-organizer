@@ -49,9 +49,11 @@ pub struct Measured {
     applied: usize,
     /// The files that have all their values now.
     filled: HashSet<RecordId>,
+    /// Those of them of which the library alone keeps some values.
+    library: HashSet<RecordId>,
+    /// The files that only have some of their values.
+    partly: HashSet<RecordId>,
     skipped: HashMap<RecordId, Cow<'static, str>>,
-    /// How many files keep some of their values in the library alone.
-    library: usize,
     without_album: usize,
     albums: usize,
 }
@@ -78,6 +80,8 @@ pub struct Calculated {
     pub files: usize,
     /// How many of those have no place for some values, which only the library keeps.
     pub library: usize,
+    /// How many only have some of their values, such as those of the track but not of the album.
+    pub partly: usize,
     /// How many lack a value. The records say why.
     pub skipped: usize,
     /// How many belong to no album, though their albums were asked for.
@@ -101,17 +105,14 @@ impl Calculation {
         matches!(self, Self::TracksAndAlbums | Self::Tracks)
     }
 
-    /// The tags that a file gets a value for.
+    /// The tags that it has values for.
     pub fn filled(self) -> impl Iterator<Item = Field> {
         let kinds = match self {
             Self::TracksAndAlbums => &[Kind::Track, Kind::Album][..],
             Self::Tracks | Self::OneTrack => &[Kind::Track],
             Self::Albums | Self::OneAlbum => &[Kind::Album],
         };
-        kinds.iter().flat_map(|kind| {
-            let [gain, peak, ..] = kind.tags();
-            [gain, peak]
-        })
+        kinds.iter().flat_map(|kind| kind.filled())
     }
 }
 
@@ -137,6 +138,12 @@ impl Kind {
             ],
         };
         [gain, peak, range, ReplayGainReferenceLoudness]
+    }
+
+    /// The tags that every file gets.
+    const fn filled(self) -> [Field; 2] {
+        let [gain, peak, ..] = self.tags();
+        [gain, peak]
     }
 
     /// The new texts of a file's cells, unless they cannot be edited.
@@ -231,8 +238,9 @@ impl Measured {
             complete: VecDeque::new(),
             applied: 0,
             filled: HashSet::new(),
+            library: HashSet::new(),
+            partly: HashSet::new(),
             skipped: HashMap::new(),
-            library: 0,
             without_album: 0,
             albums: 0,
         };
@@ -329,9 +337,14 @@ impl Measured {
         let Some(records) = grid.source::<Records>() else {
             return 0;
         };
-        let files = self.files.iter();
-        let only = |&&file: &&RecordId| only_in_library(records, file, self.calculation.filled());
-        files.filter(only).count()
+        let own = self.calculation.each().then_some(Kind::Track);
+        let files = self.files.iter().filter(|file| {
+            // A file without an album gets no values for one.
+            let shares = self.groups[self.places[file]].shares;
+            let tags = own.into_iter().chain(shares).flat_map(Kind::filled);
+            only_in_library(records, **file, tags)
+        });
+        files.count()
     }
 
     /// Whether some files were measured whose values are not applied yet.
@@ -346,10 +359,11 @@ impl Measured {
         self.applied
     }
 
-    /// Whether a file has all its values now.
-    #[must_use]
-    pub fn is_filled(&self, record: RecordId) -> bool {
-        self.filled.contains(&record)
+    /// Take back that a file has its values, as they could not be saved.
+    pub fn not_saved(&mut self, record: RecordId) {
+        for files in [&mut self.filled, &mut self.library, &mut self.partly] {
+            files.remove(&record);
+        }
     }
 
     /// What became of the files up to now.
@@ -357,7 +371,8 @@ impl Measured {
     pub fn result(&self) -> Calculated {
         Calculated {
             files: self.filled.len(),
-            library: self.library,
+            library: self.library.len(),
+            partly: self.partly.len(),
             skipped: self.skipped.len(),
             without_album: self.without_album,
         }
@@ -368,9 +383,11 @@ impl Measured {
     pub fn apply(&mut self, grid: &mut Grid) {
         let groups = mem::take(&mut self.complete);
         self.apply_groups(grid, groups);
+        self.report(grid);
     }
 
-    /// Like [`apply`](Self::apply), for one album or one file alone.
+    /// Like [`apply`](Self::apply), for one album or one file alone. The records only know why files
+    /// have no values after a [`report`](Self::report).
     pub fn apply_next(&mut self, grid: &mut Grid) {
         let group = self.complete.pop_front();
         self.apply_groups(grid, group);
@@ -400,20 +417,20 @@ impl Measured {
                 let common = common.as_ref();
                 let common = common.map(|(kind, values)| (*kind, values.as_ref()));
                 let values = own.into_iter().chain(common);
-                match fill(grid, *record, values, &mut cells) {
-                    Ok(library) if whole => {
-                        self.filled.insert(*record);
-                        self.library += usize::from(library);
-                    }
-                    Ok(_) => {}
-                    Err(note) => {
-                        self.skipped.insert(*record, note.into());
-                    }
+                let before = cells.len();
+                let result = fill(grid, *record, values, &mut cells);
+                if whole && let Ok(library) = result {
+                    self.filled.insert(*record);
+                    self.library.extend(library.then_some(*record));
+                } else if cells.len() > before {
+                    self.partly.insert(*record);
+                }
+                if let Err(note) = result {
+                    self.skipped.insert(*record, note.into());
                 }
             }
         }
         grid.resplit(cells);
-        self.report(grid);
     }
 
     /// Have the records say again why files have no values, which a save makes them forget.
@@ -443,8 +460,7 @@ fn fill<'a>(
             continue;
         };
         cells.extend(new);
-        let [gain, peak, ..] = kind.tags();
-        library |= only_in_library(records, record, [gain, peak]);
+        library |= only_in_library(records, record, kind.filled());
     }
     missing.map_or(Ok(library), Err)
 }

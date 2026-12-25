@@ -1082,7 +1082,7 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
             let custom = Custom::default();
             assert_eq!(info.in_file(&custom).fields(), metadata.fields);
             assert_eq!((info.format, &info.tags), (metadata.format, &metadata.tags));
-            assert_eq!(info.size, metadata.size);
+            assert_eq!(info.size, metadata.version.size);
             assert_eq!(
                 info.duration_ms,
                 u64::try_from(metadata.properties.duration().as_millis()).unwrap()
