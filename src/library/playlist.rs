@@ -21,7 +21,7 @@ use super::{
 use crate::{
     folder::{Column, Columns, printable},
     grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source},
-    tags::Custom,
+    tags::{Custom, Field, SEPARATOR},
 };
 
 /// The mark of the song that the playlist is at.
@@ -61,6 +61,41 @@ impl Song {
         let contents = (&self.entry.content, &moved.entry.content);
         self.entry.stamp.is_none()
             && matches!(contents, (Content::Readable(own), Content::Readable(other)) if own != other)
+    }
+
+    /// Whether the other song is the one after this one on the same album, by their tags. If one of
+    /// them has no track number, it is taken to be.
+    #[must_use]
+    pub fn leads_into(&self, next: &Self, custom: &Custom) -> bool {
+        let [text, next_text] = [self, next].map(|song| {
+            |field| {
+                let values = song.entry.values(field, custom);
+                values.join(SEPARATOR)
+            }
+        });
+        let same = |field| text(field) == next_text(field);
+        if text(Field::Album).is_empty() || !same(Field::Album) || !same(Field::AlbumArtist) {
+            return false;
+        }
+        let folders = [self, next].map(|song| song.path().parent().map(Path::to_owned));
+        if text(Field::AlbumArtist).is_empty() && folders[0] != folders[1] {
+            // Albums of several artists can have the same name.
+            return false;
+        }
+        let numbers = |field| {
+            let own = text(field).trim().parse::<u32>().ok()?;
+            Some((own, next_text(field).trim().parse::<u32>().ok()?))
+        };
+        let Some((track, next_track)) = numbers(Field::TrackNumber) else {
+            return true;
+        };
+        let goes_on = track.checked_add(1) == Some(next_track);
+        match numbers(Field::DiscNumber) {
+            Some((disc, next_disc)) if disc != next_disc => {
+                disc.checked_add(1) == Some(next_disc) && (goes_on || next_track == 1)
+            }
+            _ => goes_on,
+        }
     }
 }
 
@@ -649,7 +684,7 @@ mod tests {
     use crate::{
         grid::{Position, Select},
         library::{FileId, Info, Presence, RootId},
-        tags::{Format, Kept, Tags},
+        tags::{Format, Kept, KeptValue, Tags},
     };
 
     /// A song with this file name, read as having this length in seconds, or not read yet.
@@ -677,6 +712,60 @@ mod tests {
                 presence: Presence::Found,
             }),
         }
+    }
+
+    /// A song of a folder with these tags.
+    fn tagged(folder: &str, tags: &[(Field, &str)]) -> Song {
+        let mut song = song("song", Some(1));
+        let values = tags.iter().map(|&(field, value)| {
+            let values = Some(value).filter(|value| !value.is_empty());
+            let kept = KeptValue {
+                values: values.map(str::to_owned).into_iter().collect(),
+                in_file: Vec::new(),
+            };
+            (field, kept)
+        });
+        let entry = Rc::get_mut(&mut song.entry).unwrap();
+        entry.kept = values.collect::<Kept>();
+        song.folder = Path::new(folder).into();
+        song
+    }
+
+    #[test]
+    fn a_song_leads_into_the_one_after_it_on_its_album() {
+        use Field::{Album, AlbumArtist, DiscNumber, TrackNumber};
+
+        let custom = Custom::default();
+        let song = |tags: &[(Field, &str)]| tagged("/music", tags);
+        let track = |disc, track| {
+            song(&[
+                (Album, "Paper Lanterns"),
+                (AlbumArtist, "Ada Fern"),
+                (DiscNumber, disc),
+                (TrackNumber, track),
+            ])
+        };
+        let leads = |song: &Song, next: &Song| song.leads_into(next, &custom);
+        assert!(leads(&track("1", "3"), &track("1", "04")));
+        assert!(leads(&track("", "3"), &track("1", "4")));
+        assert!(!leads(&track("1", "3"), &track("1", "5")));
+        assert!(!leads(&track("1", "4"), &track("1", "3")));
+        assert!(!leads(&track("1", "3"), &track("1", "3")));
+        // The next disc starts from 1 or goes on.
+        assert!(leads(&track("1", "9"), &track("2", "1")));
+        assert!(leads(&track("1", "9"), &track("2", "10")));
+        assert!(!leads(&track("1", "9"), &track("2", "2")));
+        assert!(!leads(&track("1", "9"), &track("3", "1")));
+        assert!(!leads(&track("2", "1"), &track("1", "2")));
+        // Without numbers, the album has to do.
+        assert!(leads(&track("1", ""), &track("1", "7")));
+        assert!(leads(&track("1", "A1"), &track("1", "A2")));
+        let other = [(Album, "Paper Lanterns"), (AlbumArtist, "Nora Vale")];
+        assert!(!leads(&track("", ""), &song(&other)));
+        let album = [(Album, "Greatest Hits")];
+        assert!(leads(&song(&album), &song(&album)));
+        assert!(!leads(&song(&album), &tagged("/other", &album)));
+        assert!(!leads(&song(&[]), &song(&[])));
     }
 
     fn playlist(names: &[&str]) -> Grid {

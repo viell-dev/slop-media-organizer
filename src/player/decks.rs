@@ -1,0 +1,475 @@
+//! Two players that take turns, so that a song can start while the one before it still plays.
+//!
+//! libmpv plays one file at a time. The second player only exists once a crossfade is wanted. It
+//! opens the next song some time before it is needed, as that can take long on a network share, and
+//! waits. Everything else is left to the player that has the current song, which also goes on
+//! without a gap where no crossfade is wanted or possible.
+
+use std::{path::PathBuf, sync::mpsc::Sender, thread, time::Duration};
+
+use libmpv2::Error;
+
+use super::{BUFFER, Engine, Event, FADE, MARGIN, Message, Output, ReplayGain, Stage, reason};
+
+/// How long before a crossfade the next song is opened.
+const AHEAD: Duration = Duration::from_secs(10);
+
+/// How long before the end of a song the next one is left to its player, if it is not open yet.
+const PATIENCE: Duration = Duration::from_secs(1);
+
+/// A shorter crossfade is none.
+const SHORTEST: Duration = Duration::from_millis(500);
+
+/// A crossfade is at most this part of either song.
+pub(super) const PART: u32 = 3;
+
+/// How much less than intended can be left of a song for its crossfade. The next song is prepared
+/// for that length.
+const LATE: Duration = Duration::from_millis(50);
+
+/// How often to look whether something is over that says nothing about it, and at most.
+const LOOK: Duration = Duration::from_millis(200);
+const TICK: Duration = Duration::from_millis(10);
+
+/// The song after the current one.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Next {
+    /// The number that news about it have.
+    pub number: u64,
+    pub path: PathBuf,
+    /// For how long both songs are to be heard.
+    pub crossfade: Option<Duration>,
+}
+
+/// What the other player does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Role {
+    Nothing,
+    /// It has the next song.
+    Next,
+    /// It has the song before the current one, which cannot be heard any more from this second on.
+    Leaving(f64),
+}
+
+/// What is to be done for the next song.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Step {
+    /// Nothing for that long, or until there is news.
+    Wait(Option<Duration>),
+    Open,
+    /// Start it, with a crossfade of this length.
+    Cross(Duration),
+    /// Start it, as the current one is over.
+    Start,
+    /// Have the player of the current song go on with it.
+    LeaveIt,
+}
+
+/// How far everything is for a crossfade of a length.
+#[derive(Clone, Copy, Debug)]
+struct Progress {
+    wanted: Duration,
+    /// How much of the current song is left, of how much. Nothing is if it is over.
+    left: Option<Duration>,
+    length: Option<Duration>,
+    /// How long the next song is, once it is open.
+    next: Option<Duration>,
+    /// Whether the other player is still busy with the song before.
+    busy: bool,
+    /// Whether it has been told to open the next song.
+    opening: bool,
+}
+
+impl Progress {
+    fn step(self) -> Step {
+        let Some(left) = self.left else {
+            return if self.next.is_some() {
+                Step::Start
+            } else {
+                Step::LeaveIt
+            };
+        };
+        let longest = |song: Option<Duration>| song.map_or(self.wanted, |song| song / PART);
+        let length = self
+            .wanted
+            .min(longest(self.length))
+            .min(longest(self.next));
+        if length < SHORTEST {
+            return Step::LeaveIt;
+        }
+        // What changes the sound is heard that much later.
+        let start = length + BUFFER;
+        let before = left.saturating_sub(start);
+        if before > AHEAD {
+            return Step::Wait(Some(before.saturating_sub(AHEAD)));
+        }
+        if self.next.is_some() {
+            let rest = left.saturating_sub(BUFFER);
+            return if !before.is_zero() {
+                Step::Wait(Some(before))
+            } else if rest + LATE >= length {
+                Step::Cross(length)
+            } else if rest >= SHORTEST {
+                Step::Cross(rest)
+            } else {
+                // The user went to a place that close to the end, which is heard as it is.
+                Step::Wait(None)
+            };
+        }
+        if left <= PATIENCE {
+            Step::LeaveIt
+        } else if self.busy {
+            Step::Wait(Some(LOOK))
+        } else if self.opening {
+            Step::Wait(Some(left.saturating_sub(PATIENCE)))
+        } else {
+            Step::Open
+        }
+    }
+}
+
+pub(super) struct Decks {
+    output: Output,
+    wake: Sender<Message>,
+    volume: f64,
+    replay_gain: ReplayGain,
+    paused: bool,
+    /// The one with the current song. It starts with the first one.
+    current: Option<Engine>,
+    other: Option<Engine>,
+    role: Role,
+    /// The song to go on with by a crossfade.
+    next: Option<Next>,
+}
+
+impl Decks {
+    pub fn new(output: Output, wake: Sender<Message>) -> Self {
+        Self {
+            output,
+            wake,
+            volume: 100.0,
+            replay_gain: ReplayGain::default(),
+            paused: false,
+            current: None,
+            other: None,
+            role: Role::Nothing,
+            next: None,
+        }
+    }
+
+    /// The number of the current song.
+    pub fn number(&self) -> Option<u64> {
+        self.current.as_ref().map(|engine| engine.number)
+    }
+
+    fn start_engine(&self) -> Result<Engine, Error> {
+        Engine::start(
+            self.output,
+            self.volume,
+            self.replay_gain,
+            self.wake.clone(),
+        )
+    }
+
+    /// The players that can be heard.
+    fn heard(&self) -> impl Iterator<Item = &Engine> {
+        let leaving = matches!(self.role, Role::Leaving(_));
+        let other = self.other.as_ref().filter(|_| leaving);
+        self.current.iter().chain(other)
+    }
+
+    /// Wait until the sound has gone down to silence, if there is any. The next file has its own
+    /// level again.
+    fn fade_out(&self) {
+        let fading = self.heard().filter(|engine| engine.fade_out()).count();
+        if fading > 0 {
+            thread::sleep(BUFFER + FADE + MARGIN);
+        }
+    }
+
+    /// Have the other player give up its song at once.
+    fn free(&mut self) {
+        self.role = Role::Nothing;
+        if let Some(other) = &mut self.other
+            && other.give_up().is_err()
+        {
+            self.other = None;
+        }
+    }
+
+    pub fn play(
+        &mut self,
+        number: u64,
+        path: PathBuf,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        if self.current.is_none() {
+            let started = self.start_engine();
+            if let Err(error) = &started {
+                send(number, Event::Failed(reason(error)));
+            }
+            self.current = Some(started?);
+        }
+        if let Some(current) = &mut self.current {
+            current.number = number;
+        }
+        // No earlier file starts after this, so the next start is this file's.
+        self.stop()?;
+        self.paused = false;
+        self.current
+            .as_mut()
+            .map_or(Ok(()), |current| current.play(number, path))
+    }
+
+    pub fn stop(&mut self) -> Result<(), Error> {
+        self.next = None;
+        if let Some(current) = &self.current {
+            current.end_queue()?;
+        }
+        self.fade_out();
+        self.free();
+        self.current.as_mut().map_or(Ok(()), Engine::give_up)
+    }
+
+    pub fn pause(&mut self, paused: bool, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        self.paused = paused;
+        if !paused {
+            for engine in self.heard() {
+                // This fails if the file has ended, which leaves nothing to fade.
+                let _ = engine.fade(true);
+                engine.set_paused(false)?;
+            }
+            return Ok(());
+        }
+        if let Some(current) = &mut self.current {
+            // The next file would start at its full level while the sound goes down.
+            current.unqueue(send)?;
+        }
+        self.fade_out();
+        for engine in self.heard() {
+            engine.set_paused(true)?;
+        }
+        self.current.as_mut().map_or(Ok(()), |current| {
+            current.take_events(send)?;
+            current.queue(send)
+        })
+    }
+
+    pub fn seek(
+        &mut self,
+        number: u64,
+        seconds: u64,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        let Some(current) = &mut self.current else {
+            return Ok(());
+        };
+        // As in `pause`.
+        current.unqueue(send)?;
+        if number == current.number && current.stage == Stage::Playing {
+            self.fade_out();
+            if matches!(self.role, Role::Leaving(_)) {
+                self.free();
+            }
+            if let Some(current) = &mut self.current {
+                // This fails if the file has ended meanwhile.
+                let _ = current.go_to(seconds, None);
+                current.take_events(send)?;
+            }
+        }
+        self.current
+            .as_mut()
+            .map_or(Ok(()), |current| current.queue(send))
+    }
+
+    pub fn set_volume(&mut self, volume: f64) -> Result<(), Error> {
+        self.volume = volume;
+        let mut engines = self.current.iter().chain(&self.other);
+        engines.try_for_each(|engine| engine.set_volume(volume))
+    }
+
+    pub fn set_replay_gain(&mut self, replay_gain: ReplayGain) -> Result<(), Error> {
+        self.replay_gain = replay_gain;
+        let engines = self.current.iter_mut().chain(&mut self.other);
+        for engine in engines {
+            engine.set_replay_gain(replay_gain)?;
+        }
+        Ok(())
+    }
+
+    /// Take the news of the players.
+    pub fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        if let Some(other) = &mut self.other
+            && other.take_events(&|_, _| {}).is_err()
+        {
+            self.free();
+        }
+        self.current
+            .as_mut()
+            .map_or(Ok(()), |current| current.take_events(send))
+    }
+
+    pub fn set_next(
+        &mut self,
+        after: u64,
+        next: Option<Next>,
+        send: &impl Fn(u64, Event),
+    ) -> Result<(), Error> {
+        let Some(current) = &mut self.current else {
+            return Ok(());
+        };
+        let crosses = |next: &Next| next.crossfade.is_some();
+        let own = next.clone().filter(|next| !crosses(next));
+        let own = own.map(|next| (next.number, next.path));
+        let next = next.filter(crosses);
+        if !current.set_next(after, own, next.is_some(), send)? {
+            return Ok(());
+        }
+        if self.role == Role::Next {
+            let path = |next: &Option<Next>| next.as_ref().map(|next| next.path.clone());
+            if path(&next) != path(&self.next) {
+                self.free();
+            } else if let (Some(other), Some(next)) = (&mut self.other, &next) {
+                other.number = next.number;
+            }
+        }
+        self.next = next;
+        Ok(())
+    }
+
+    /// Do what is due for the next song. Return how long that can wait then, unless there is news.
+    pub fn go_on(&mut self, send: &impl Fn(u64, Event)) -> Option<Duration> {
+        loop {
+            let over = |engine: &Engine| engine.stage == Stage::Over;
+            if self.next.is_some() && self.current.as_ref().is_none_or(over) {
+                self.next = None;
+                if self.role == Role::Next {
+                    self.free();
+                }
+            }
+            if let Role::Leaving(end) = self.role
+                && self.other.as_ref().is_none_or(|other| other.is_past(end))
+            {
+                self.free();
+            }
+            let result = match self.step() {
+                Step::Wait(time) => return time.map(|time| time.max(TICK)),
+                Step::Open => self.open().or_else(|_| self.leave_it(send)),
+                Step::Cross(length) => self.cross(length, send),
+                Step::Start => self.start(send),
+                Step::LeaveIt => self.leave_it(send),
+            };
+            if let (Err(error), Some(number)) = (result, self.number()) {
+                send(number, Event::Failed(reason(&error)));
+            }
+        }
+    }
+
+    fn step(&self) -> Step {
+        let (Some(next), Some(current)) = (&self.next, &self.current) else {
+            return Step::Wait(None);
+        };
+        let left = match current.stage {
+            Stage::Ended => None,
+            Stage::Playing if !self.paused => {
+                let left = current.left();
+                if left.is_none() {
+                    // Nothing tells when it is time.
+                    return Step::LeaveIt;
+                }
+                left
+            }
+            _ => return Step::Wait(None),
+        };
+        let other = self.other.as_ref().filter(|_| self.role == Role::Next);
+        if other.is_some_and(|other| other.stage == Stage::Over) {
+            // Its player says why it cannot be played.
+            return Step::LeaveIt;
+        }
+        let open = other.filter(|other| other.stage == Stage::Playing);
+        let progress = Progress {
+            wanted: next.crossfade.unwrap_or_default(),
+            left,
+            length: current.length(),
+            next: open.map(|other| other.length().unwrap_or(Duration::MAX)),
+            busy: matches!(self.role, Role::Leaving(_)),
+            opening: other.is_some(),
+        };
+        progress.step()
+    }
+
+    /// Have the other player open the next song and wait.
+    fn open(&mut self) -> Result<(), Error> {
+        let Some(next) = &self.next else {
+            return Ok(());
+        };
+        let length = self.current.as_ref().and_then(Engine::length);
+        let wanted = next.crossfade.unwrap_or_default();
+        let fade = length.map_or(wanted, |length| wanted.min(length / PART));
+        let (number, path) = (next.number, next.path.clone());
+        if self.other.is_none() {
+            self.other = Some(self.start_engine()?);
+        }
+        self.role = Role::Next;
+        self.other
+            .as_mut()
+            .map_or(Ok(()), |other| other.open(number, path, fade))
+    }
+
+    /// Have the current song go over into the next one.
+    fn cross(&mut self, length: Duration, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        self.next = None;
+        if let Some(current) = &self.current {
+            let end = current.position() + (BUFFER + length + MARGIN).as_secs_f64();
+            // Without it, the song is heard to its end.
+            let _ = current.fade_away(length);
+            self.role = Role::Leaving(end);
+        }
+        if let Some(other) = &self.other {
+            // Without it, the song starts with the crossfade that it was opened for.
+            let _ = other.fade_in(length);
+        }
+        self.swap(send)
+    }
+
+    /// Start the next song after the current one, which is over.
+    fn start(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        self.next = None;
+        if let Some(other) = &mut self.other {
+            // It was to start with a crossfade.
+            let _ = other.go_to(0, None);
+        }
+        let swapped = self.swap(send);
+        self.free();
+        swapped
+    }
+
+    fn swap(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        std::mem::swap(&mut self.current, &mut self.other);
+        let Some(current) = &self.current else {
+            return Ok(());
+        };
+        send(current.number, Event::Follows);
+        current.set_paused(self.paused)?;
+        // There were news about these before it was the current one.
+        current.tell("duration", send);
+        current.tell("time-pos", send);
+        Ok(())
+    }
+
+    /// Have the player of the current song go on with the next one without a crossfade.
+    fn leave_it(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        if self.role == Role::Next {
+            self.free();
+        }
+        let next = self.next.take().map(|next| (next.number, next.path));
+        let Some(current) = &mut self.current else {
+            return Ok(());
+        };
+        current.set_next(current.number, next, false, send)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -684,7 +684,7 @@ fn start_with_a_damaged_playlist(app: &gtk::Application, paths: &Paths) {
 }
 
 /// Add files of the list to the end of the playlist.
-fn add(library: &Library, names: &[&str]) {
+pub(super) fn add(library: &Library, names: &[&str]) {
     for name in names {
         select(library, name);
         press(library, "add-to-playlist");

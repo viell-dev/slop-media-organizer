@@ -1,6 +1,6 @@
 //! The page about how files sound.
 
-use std::rc::Rc;
+use std::{ops::RangeInclusive, rc::Rc};
 
 use gtk::{accessible::Relation, glib, prelude::*};
 use slop_media_organizer::player::ReplayGain;
@@ -8,10 +8,53 @@ use slop_media_organizer::player::ReplayGain;
 use super::{
     Settings,
     dialog::{Draft, Page, heading, note},
+    flag,
 };
 
-/// Where the settings file has which stored gain is used.
+/// Where the settings file has which stored gain is used, and the crossfade.
 const REPLAY_GAIN: (&str, &str) = ("Playback", "replay-gain");
+const LENGTH: (&str, &str) = ("Playback", "crossfade-seconds");
+const ALBUMS: (&str, &str) = ("Playback", "crossfade-albums");
+
+/// The seconds that a crossfade can take.
+const SECONDS: RangeInclusive<u8> = 1..=15;
+
+/// How songs go over into each other while the player has that turned on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::ui) struct Crossfade {
+    /// For how many seconds both are heard.
+    pub(in crate::ui) seconds: u8,
+    /// Whether it is also between songs that follow each other on an album.
+    pub(in crate::ui) albums: bool,
+}
+
+impl Default for Crossfade {
+    fn default() -> Self {
+        Self {
+            seconds: 5,
+            albums: false,
+        }
+    }
+}
+
+impl Crossfade {
+    pub(super) fn load(file: &glib::KeyFile) -> Self {
+        let default = Self::default();
+        let seconds = file.integer(LENGTH.0, LENGTH.1).ok();
+        let seconds = seconds.and_then(|seconds| u8::try_from(seconds).ok());
+        Self {
+            seconds: seconds
+                .filter(|seconds| SECONDS.contains(seconds))
+                .unwrap_or(default.seconds),
+            albums: flag(file, ALBUMS).unwrap_or(default.albums),
+        }
+    }
+
+    pub(super) fn store(self, file: &glib::KeyFile) {
+        file.set_integer(LENGTH.0, LENGTH.1, self.seconds.into());
+        file.set_boolean(ALBUMS.0, ALBUMS.1, self.albums);
+    }
+}
 
 /// The choices, with their names in the settings file and on the page.
 const CHOICES: [(ReplayGain, &str, &str); 3] = [
@@ -46,7 +89,27 @@ pub(super) fn store(gain: ReplayGain, file: &glib::KeyFile) {
 }
 
 pub(super) fn page(draft: &Rc<Draft>) -> Page {
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 24);
+    let shows = [replay_gain, crossfade].map(|part| {
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        content.append(&section);
+        part(&section, draft)
+    });
+    Page {
+        category: "Playback",
+        name: "Audio",
+        content,
+        show: Box::new(move || shows.iter().for_each(|show| show())),
+        reset: Box::new(|settings| {
+            let default = Settings::default();
+            settings.replay_gain = default.replay_gain;
+            settings.crossfade = default.crossfade;
+        }),
+    }
+}
+
+/// Add the choice of the stored gain, and return what shows it.
+fn replay_gain(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
     let title = heading("ReplayGain");
     content.append(&title);
     let about = note(
@@ -81,7 +144,7 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     for (_, button) in &buttons[1..] {
         button.set_group(Some(&buttons[0].1));
     }
-    let show = glib::clone!(
+    Box::new(glib::clone!(
         #[weak]
         draft,
         move || {
@@ -90,12 +153,62 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
                 button.set_active(*gain == chosen);
             }
         }
+    ))
+}
+
+/// Add the choices about the crossfade, and return what shows them.
+fn crossfade(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
+    let title = heading("Crossfade");
+    content.append(&title);
+    let about = note(
+        "Starts the next song before the end of the current one, which goes down in volume \
+         meanwhile. The crossfade button in the player bar turns it on and off.",
     );
-    Page {
-        category: "Playback",
-        name: "Audio",
-        content,
-        show: Box::new(show),
-        reset: Box::new(|settings| settings.replay_gain = Settings::default().replay_gain),
-    }
+    content.append(&about);
+    let group = gtk::Box::builder()
+        .accessible_role(gtk::AccessibleRole::Group)
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .build();
+    group.update_relation(&[
+        Relation::LabelledBy(&[title.upcast_ref()]),
+        Relation::DescribedBy(&[about.upcast_ref()]),
+    ]);
+    content.append(&group);
+    let (least, most) = SECONDS.into_inner();
+    let length = gtk::SpinButton::with_range(least.into(), most.into(), 1.0);
+    length.connect_value_changed(glib::clone!(
+        #[strong]
+        draft,
+        move |length| {
+            let seconds = u8::try_from(length.value_as_int()).expect("it is in the range");
+            draft.change(|settings| settings.crossfade.seconds = seconds);
+        }
+    ));
+    let label = gtk::Label::with_mnemonic("_Length in seconds");
+    label.set_mnemonic_widget(Some(&length));
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.append(&label);
+    row.append(&length);
+    group.append(&row);
+    let albums =
+        gtk::CheckButton::with_mnemonic("Also between songs that follow each other on an _album");
+    albums.connect_toggled(glib::clone!(
+        #[strong]
+        draft,
+        move |albums| {
+            let albums = albums.is_active();
+            draft.change(|settings| settings.crossfade.albums = albums);
+        }
+    ));
+    group.append(&albums);
+    Box::new(glib::clone!(
+        #[weak]
+        draft,
+        move || {
+            let crossfade = draft.read(|settings| settings.crossfade);
+            length.set_value(crossfade.seconds.into());
+            albums.set_active(crossfade.albums);
+        }
+    ))
 }

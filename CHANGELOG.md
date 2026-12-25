@@ -11,7 +11,9 @@ uses [Semantic Versioning](https://semver.org/).
   It is in the menu of the selected files, and under **More** in the tag editor. It measures each
   track on its own, or the selection as one track or one album. One track is for songs that run into
   each other, so that the volume does not change between them.
-- The player bar has a dim button for crossfade, which is still to come and will start turned off.
+- **Crossfade** in the player bar starts the next song while the current one ends. It is off until you
+  turn it on. **Settings** has its length, and whether it is also between songs that follow each
+  other on an album, which play without a gap otherwise.
 
 ### Changed
 
