@@ -284,7 +284,7 @@ impl Controls {
             }
             "Volume" => {
                 let volume = value.get::<f64>().filter(|volume| volume.is_finite())?;
-                self.player.volume.set_value(volume * FULL);
+                self.player.set_volume(volume * FULL);
             }
             _ => return None,
         }

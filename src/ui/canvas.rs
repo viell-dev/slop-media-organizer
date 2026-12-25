@@ -94,6 +94,11 @@ impl Canvas {
         self.imp().flush_column_settings();
     }
 
+    /// Close the open context menu, whose commands would act on something else now.
+    pub(super) fn close_menu(&self) {
+        self.imp().close_menu();
+    }
+
     /// Commit the text of an open cell editor and close it. Returns `false` if it was refused. The
     /// status line has the reason then.
     pub(super) fn commit_edit(&self) -> bool {

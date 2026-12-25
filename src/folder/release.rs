@@ -7,7 +7,7 @@ use crate::{
     grid::{CellId, FieldId, Grid, Position},
     tags::{
         Field,
-        release::{FURTHER, MAIN, MEDIA, STATUS},
+        release::{FURTHER, MAIN, MEDIA, STATUS, rank},
     },
 };
 
@@ -88,12 +88,7 @@ impl Choice {
             words.retain(|value| !same(value, word));
         }
         // Stable sort leaves unrecognized words in their original order.
-        words.sort_by_key(|value| {
-            MAIN.iter()
-                .chain(FURTHER)
-                .position(|known| same(value, known))
-                .unwrap_or(usize::MAX)
-        });
+        words.sort_by_key(|value| rank(value));
         Some(words.join(SEPARATOR))
     }
 

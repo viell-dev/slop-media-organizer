@@ -295,12 +295,12 @@ impl<'a> Facts<'a> {
     fn names(&mut self, field: Field) -> &[GroupedName<'a>] {
         let known = self.names.iter().position(|(known, _)| *known == field);
         let index = known.unwrap_or_else(|| {
-            let names = self.entry.names(field, &self.order.custom).into_iter();
-            let names = names.map(|name| {
-                let name = match field {
-                    Field::ReleaseType => Cow::Owned(release::name(&name)),
-                    _ => name,
-                };
+            let mut names = self.entry.names(field, &self.order.custom);
+            if field == Field::ReleaseType {
+                let types = release::names(&names).into_iter();
+                names = types.map(Cow::Owned).collect();
+            }
+            let names = names.into_iter().map(|name| {
                 let initial = self.order.initial(field, &name);
                 (name, initial)
             });

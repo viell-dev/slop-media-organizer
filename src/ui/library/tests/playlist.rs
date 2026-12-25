@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path};
 
-use gtk::{glib, prelude::*};
+use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::{
     grid::{FieldId, Grid, Position, RecordId},
     library::{Files, Playlist},
@@ -443,6 +443,22 @@ fn show_in_the_middle(library: &Library) {
     let selected = || canvas.read_grid(|grid| (grid.selected_records(), grid.cursor_record()));
     let only = |record| (vec![RecordId(record)], Some(RecordId(record)));
     assert_eq!(selected(), only(5));
+
+    // An open context menu was for the selection before it.
+    input::click_row(canvas, 9);
+    assert!(crate::ui::press_key(
+        canvas,
+        gdk::Key::Menu,
+        gdk::ModifierType::empty()
+    ));
+    let menus = crate::ui::widgets::<gtk::PopoverMenu>(canvas);
+    let open = || menus.iter().any(WidgetExt::is_visible);
+    assert!(open());
+    press(library, "previous");
+    assert!(!open());
+    assert_eq!(selected(), only(4));
+    press(library, "next");
+    wait_for(|| is_at(5.5));
 
     // Elsewhere, it stays there until the next song, whatever happens to the list.
     scroll.set_value(0.0);

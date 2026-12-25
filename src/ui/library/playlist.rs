@@ -406,9 +406,10 @@ impl PlaylistPanel {
 
     /// Have the playlist go to one of its songs, if there is one to go to, and return that one to
     /// be played. It is selected and brought to the middle, once, so that the list then stays where
-    /// the user puts it until the next song starts.
+    /// the user puts it until the next song starts. A context menu for the selection before closes.
     pub(super) fn go(&self, to: impl FnOnce(&mut Playlist) -> Option<RecordId>) -> Option<Song> {
         let record = self.change(to)?;
+        self.canvas.close_menu();
         self.canvas
             .with_grid(|grid| grid.select_records([record], Some(record)));
         self.center();

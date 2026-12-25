@@ -10,7 +10,8 @@ use gtk::{
 use slop_media_organizer::tags::{Custom, Field, Location, NativeKey};
 
 use super::{
-    super::super::APP_ID, Library, build, input, paths, play::offers, play::tag, row, wait_for,
+    super::super::APP_ID, Library, activate, build, input, paths, play::offers, play::tag, row,
+    wait_for,
 };
 
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -246,6 +247,14 @@ fn change_how(desktop: &Desktop, library: &Library) {
         desktop.set("Volume", &volume).unwrap();
         assert_eq!(library.player.level.text(), level);
     }
+    activate(library, "mute");
+    wait_for(|| desktop.knows("Volume", &0.0));
+    desktop.set("Volume", &1.0).unwrap();
+    assert!(
+        !library.player.mute.is_active(),
+        "the slider was there already"
+    );
+    wait_for(|| desktop.knows("Volume", &1.0));
     assert!(desktop.set("Volume", &f64::NAN).is_err());
     library.player.volume.set_value(40.0);
     wait_for(|| desktop.knows("Volume", &0.4));

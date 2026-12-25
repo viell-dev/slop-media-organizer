@@ -85,8 +85,9 @@ pub(super) struct PlayerBar {
     muted: Cell<bool>,
     /// The second that the pointer or a key has moved the seek track to, until the player is there.
     sought: Cell<Option<u64>>,
-    /// Whether a pointer button is down on the seek track, which goes there when it is let go.
-    held: Cell<bool>,
+    /// The number of the file that a pointer button was pressed on the seek track for. It goes to
+    /// the place when the button is let go, unless another file has started meanwhile.
+    held: Cell<Option<u64>>,
     /// The file that keeps the volume and what is repeated.
     settings: PathBuf,
     /// Plays the files until the window closes.
@@ -225,9 +226,11 @@ impl PlayerBar {
                     clippy::cast_sign_loss,
                     reason = "it is a number of seconds"
                 )]
-                bar.seek_to(to.round() as u64);
+                if bar.seek_to(to.round() as u64) {
+                    return glib::Propagation::Proceed;
+                }
             }
-            glib::Propagation::Proceed
+            glib::Propagation::Stop
         });
         // The track itself takes the clicks, and does not say when one is over.
         let pointer = gtk::EventControllerLegacy::new();
@@ -239,7 +242,7 @@ impl PlayerBar {
             };
             if let Some(bar) = weak.upgrade() {
                 match event.event_type() {
-                    ButtonPress | TouchBegin => bar.held.set(true),
+                    ButtonPress | TouchBegin => bar.hold(),
                     ButtonRelease | TouchEnd | TouchCancel => bar.let_go(),
                     _ => {}
                 }
@@ -249,21 +252,31 @@ impl PlayerBar {
         self.seek.add_controller(pointer);
     }
 
-    /// Go to this second of the file that plays, once the pointer lets go of the track.
-    fn seek_to(&self, second: u64) {
-        if self.is(&State::Playing) || self.is(&State::Paused) {
-            self.sought.set(Some(second));
-            if !self.held.get() {
-                self.go_to_sought();
-            }
-            if let Some(played) = &*self.played.borrow() {
-                self.show_time(played);
-            }
+    /// Go to this second of the file that plays, once the pointer lets go of the track. Return
+    /// whether that is possible.
+    fn seek_to(&self, second: u64) -> bool {
+        let held = self.held.get();
+        let other = held.is_some_and(|number| number != self.number());
+        if other || !(self.is(&State::Playing) || self.is(&State::Paused)) {
+            return false;
         }
+        self.sought.set(Some(second));
+        if held.is_none() {
+            self.go_to_sought();
+        }
+        if let Some(played) = &*self.played.borrow() {
+            self.show_time(played);
+        }
+        true
     }
 
-    fn let_go(&self) {
-        if self.held.replace(false) {
+    /// A pointer button was pressed on the track.
+    pub(super) fn hold(&self) {
+        self.held.set(Some(self.number()));
+    }
+
+    pub(super) fn let_go(&self) {
+        if self.held.take() == Some(self.number()) {
             self.go_to_sought();
         }
     }
@@ -282,6 +295,15 @@ impl PlayerBar {
     pub(super) fn change_mute(&self) {
         self.muted.set(!self.muted.get());
         self.volume_changed();
+    }
+
+    /// Set the volume in percent, and have it heard unless it is silence.
+    pub(super) fn set_volume(&self, volume: f64) {
+        self.volume.set_value(volume);
+        // The slider says nothing if it was there already.
+        if self.muted.get() && self.volume.value() > 0.0 {
+            self.change_mute();
+        }
     }
 
     /// What is heard of the files' own level, in percent.
@@ -553,7 +575,6 @@ impl PlayerBar {
     }
 
     /// The number of the file that was played last, which grows each time one is started.
-    #[cfg(test)]
     pub(super) fn number(&self) -> u64 {
         let played = self.played.borrow();
         played.as_ref().map_or(0, |played| played.number)
@@ -661,7 +682,7 @@ impl PlayerBar {
             }
             Event::Sought => {
                 // The pointer may have moved on.
-                if self.sought.get() == Some(played.position) && !self.held.get() {
+                if self.sought.get() == Some(played.position) && self.held.get().is_none() {
                     self.sought.set(None);
                 }
                 return;
@@ -669,7 +690,8 @@ impl PlayerBar {
             Event::Ended if paused => {
                 // It was still heard while the sound faded out.
                 played.state = State::PausedAtEnd;
-                return;
+                self.sought.set(None);
+                return self.show_time(played);
             }
             Event::Follows => return,
             Event::Ended => {
@@ -833,8 +855,13 @@ impl PlayerBar {
             time = format!("{time} / {}", clock(played.length));
         }
         self.time.set_text(&time);
-        let active = matches!(played.state, State::Playing | State::Paused);
-        self.seek.set_sensitive(active && played.length > 0);
+        let going = matches!(played.state, State::Playing | State::Paused);
+        let active = going && played.length > 0;
+        self.seek.set_sensitive(active);
+        if !active {
+            // This ends a drag, and the track is not told when the button is let go.
+            self.held.set(None);
+        }
         #[expect(clippy::cast_precision_loss, reason = "files are not that long")]
         let [length, position] = [played.length.max(1), position].map(|seconds| seconds as f64);
         self.seek.set_range(0.0, length);

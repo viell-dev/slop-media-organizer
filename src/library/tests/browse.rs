@@ -393,13 +393,17 @@ fn release_types_lead_to_the_albums_of_each() {
         file(2, ROOT, &[(ReleaseType, &["Album"]), (Album, &["Relay"])]),
         file(3, ROOT, &[(ReleaseType, &["ep"])]),
         file(4, ROOT, &[(Album, &["Paper"])]),
+        // Several of them can be in one value.
+        file(9, ROOT, &[(ReleaseType, &["demo; EP"])]),
     ];
     entries.extend(unknown());
     let types = names(&entries, &[], Level::Value(ReleaseType));
-    assert_eq!(types, ["Album", "EP", "Live", "-"]);
+    assert_eq!(types, ["Album", "Demo", "EP", "Live", "-"]);
     let kind = |name| [value(ReleaseType, name)];
     assert_eq!(files(&entries, &kind("Album")), [1, 2]);
     assert_eq!(files(&entries, &kind("Live")), [1]);
+    assert_eq!(files(&entries, &kind("EP")), [3, 9]);
+    assert_eq!(files(&entries, &kind("Demo")), [9]);
     assert_eq!(files(&entries, &[Condition::Value(ReleaseType, None)]), [4]);
 
     let mut order = SortOrder::default();

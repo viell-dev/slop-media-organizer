@@ -5,6 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- An open context menu of the playlist closes when the next song starts. **Remove from Playlist**
+  could remove that song instead of the one the menu was opened for.
+- A drag of the player's track that lasts into the next song no longer moves that song too.
+- The player's track can no longer be moved after a paused song has come to its end, where that had
+  no effect.
+- **Now Playing** links to the main release type of a song, such as **EP**, in whatever order the file
+  has its types. The group **Release type** of the navigation pane also tells types apart that a file
+  has in one value, such as `EP; live`.
+- A desktop that sets the volume the player had before it was muted has it heard again.
+
 ## [0.1.0-alpha.17] - 2026-12-24
 
 The app has a design of its own: panels with their own colors, light and dark, a player with the
