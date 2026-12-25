@@ -344,7 +344,8 @@ This works through the
 long as the window is open. GNOME, KDE Plasma and other desktops pass the keys to players
 that have it. If several players are open, the desktop chooses which one gets them. The player
 shows an embedded cover when it can read one. Otherwise, it looks in the song's folder for
-`cover.jpg`, `cover.jpeg`, `cover.png`, `folder.jpg`, `folder.jpeg` or `folder.png`.
+`cover.jpg`, `cover.jpeg`, `cover.png`, `folder.jpg`, `folder.jpeg` or `folder.png`, with or
+without capital letters.
 
 ### The playlist
 

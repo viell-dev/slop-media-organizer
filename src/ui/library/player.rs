@@ -14,7 +14,7 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     rc::Rc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use futures_channel::mpsc;
@@ -119,7 +119,9 @@ pub(super) struct Played {
     listed: bool,
     pub(super) song: Song,
     pub(super) state: State,
-    pub(super) position: Duration,
+    /// The last known position, and since when the file has been going on from there.
+    position: Duration,
+    since: Option<Instant>,
     pub(super) length: Duration,
     seekable: bool,
     /// The clock stays at the confirmed destination of a paused seek until playback resumes.
@@ -133,6 +135,17 @@ impl Played {
 
     fn in_progress(&self) -> bool {
         matches!(self.state, State::Playing | State::Paused)
+    }
+
+    /// Where it is by now. The player only tells it once a second.
+    pub(super) fn position(&self) -> Duration {
+        let since = self.since.filter(|_| self.state == State::Playing);
+        self.position + since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    fn set_position(&mut self, position: Duration) {
+        self.position = position;
+        self.since = Some(Instant::now());
     }
 }
 
@@ -413,6 +426,9 @@ impl PlayerBar {
             player.pause(pause);
         }
         if let Some(played) = self.played.borrow_mut().as_mut() {
+            if played.since.is_some() {
+                played.set_position(played.position());
+            }
             played.state = if pause { State::Paused } else { State::Playing };
             played.paused_seek = false;
         }
@@ -697,6 +713,7 @@ impl PlayerBar {
             song: song.clone(),
             state: State::Playing,
             position: Duration::ZERO,
+            since: None,
             length: length(&song.entry),
             seekable: false,
             paused_seek: false,
@@ -714,6 +731,7 @@ impl PlayerBar {
                 number: next.map_or_else(|| player.play(path), |next| next.number),
                 state: State::Playing,
                 position: Duration::ZERO,
+                since: None,
                 seekable: false,
                 paused_seek: false,
                 ..played
@@ -752,13 +770,13 @@ impl PlayerBar {
             Event::Position(position) => {
                 // Buffering after a seek can still give mpv a clock behind the destination.
                 if !played.paused_seek {
-                    played.position = played.position.max(position);
+                    played.set_position(played.position.max(position));
                     self.show_time(played);
                 }
                 return;
             }
             Event::Sought(position) => {
-                played.position = position;
+                played.set_position(position);
                 played.paused_seek = paused;
                 self.show_time(played);
                 drop(current);

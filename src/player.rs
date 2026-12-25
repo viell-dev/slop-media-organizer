@@ -442,7 +442,8 @@ impl Engine {
             Ok(())
         })?;
         opened::wait(&mpv)?;
-        mpv.observe_property("time-pos", Property::Double, 0)?;
+        // As a whole number, this only comes when another second begins.
+        mpv.observe_property("time-pos", Property::Int64, 0)?;
         mpv.observe_property("duration", Property::Double, 0)?;
         mpv.set_wakeup_callback(move || {
             let _ = wake.send(Message::Wake);

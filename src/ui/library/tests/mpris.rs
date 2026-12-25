@@ -370,7 +370,7 @@ fn artwork(desktop: &Desktop, library: &Library, music: &Path) {
     assert_eq!(cover(desktop, 5), embedded);
     assert_eq!(desktop.art(), uri, "rereading the same cover keeps the URI");
 
-    let folder_cover = music.join("cover.png");
+    let folder_cover = music.join("Cover.PNG");
     fs::write(&folder_cover, picture_png(7, 2)).unwrap();
     input::double_click_row(&library.canvas, row(library, "bare.flac"));
     let folder = cover(desktop, 7);
