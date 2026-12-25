@@ -144,6 +144,22 @@ impl Swatch {
     }
 }
 
+/// What the [`region`](Panel::region) of each panel ends with.
+const REGION: &str = "-region";
+
+/// Whether a style class is the [`region`](Panel::region) of a panel.
+pub(super) fn is_region(class: &str) -> bool {
+    class.ends_with(REGION)
+}
+
+/// The rules for all regions, and for what is in none.
+fn regions() -> String {
+    let rules = include_str!("appearance/region.css");
+    let make = |class: &str, name| rules.replace("REGION", class).replace("PANEL", name);
+    let panels = Panel::ALL.map(|panel| make(&format!(".{}", panel.region()), panel.key()));
+    make("", "accent") + &panels.concat()
+}
+
 /// The parts of the window with a color of their own.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum Panel {
@@ -179,6 +195,16 @@ impl Panel {
             Self::Playlist => "playlist",
             Self::NowPlaying => "now_playing",
         }
+    }
+
+    /// The style classes of the panel itself.
+    pub(super) fn classes(self) -> [String; 2] {
+        [format!("{}-panel", self.key()), self.region()]
+    }
+
+    /// The style class of what has the colors of the panel, such as a dialog that was opened from it.
+    pub(super) fn region(self) -> String {
+        format!("{}{REGION}", self.key())
     }
 
     const fn default(self) -> Swatch {
@@ -282,6 +308,11 @@ impl Appearance {
              @define-color navigation_bg_color #ffffff; @define-color favorite_color #dc202d;"
         };
         let mut css = shared.to_owned();
+        // What is in no panel.
+        css +=
+            "@define-color accent_control @accent_color; @define-color accent_active @accent_color;
+                @define-color accent_selected @files_selected;
+                @define-color accent_selected_top @files_selected_top;";
         for panel in Panel::ALL {
             let name = panel.key();
             let swatch = self.swatch(panel);
@@ -408,6 +439,7 @@ impl Style {
         let own = appearance.theme == Theme::Own && !preference.contrast;
         let mut colors = if own {
             let mut colors = appearance.colors(preference.dark);
+            colors += &regions();
             colors += include_str!("appearance/own.css");
             if appearance.swatch(Panel::Files) == appearance.swatch(Panel::Playlist) {
                 // Tinted like the playlist, the song that plays would seem to be selected.
@@ -485,6 +517,13 @@ mod tests {
                 for background in [shades.stripe, shades.selected] {
                     assert!(contrast(background, text) >= 4.5, "{name} {background}");
                 }
+                let control = if dark {
+                    shades.active
+                } else {
+                    swatch.heading()
+                };
+                let on_it = if dark { "#12141a" } else { "#ffffff" };
+                assert!(contrast(control, on_it) >= 4.5, "{name} {dark}");
                 // The least that marks and controls need.
                 assert!(contrast(shades.active, view) >= 3.0, "{name} {dark}");
             }

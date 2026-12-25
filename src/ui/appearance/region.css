@@ -1,0 +1,51 @@
+/* What has the color of the part of the window it is in: a panel, the player, or a dialog that was
+   opened from one of them, down to its menus. The app has these rules once for each panel, with the
+   class that such a part has in place of REGION and the name of the panel in place of PANEL. Without
+   a class, they are for the rest of the app. The rules in own.css come after these. */
+
+REGION label > selection, REGION text > selection {
+    background: alpha(@PANEL_control, 0.35);
+    color: inherit;
+}
+REGION :focus-visible { outline-color: alpha(@PANEL_control, 0.65); }
+
+REGION button:hover {
+    background: mix(@button_bg_color, @PANEL_active, 0.1);
+    border-color: mix(@view_bg_color, @PANEL_active, 0.3);
+}
+REGION button:active, REGION button:checked {
+    background: mix(@button_bg_color, @PANEL_active, 0.26);
+    border-color: mix(@view_bg_color, @PANEL_active, 0.52);
+}
+REGION button.suggested-action {
+    background: @PANEL_control;
+    color: @accent_fg_color;
+    border-color: transparent;
+}
+REGION button.suggested-action:hover { background: mix(@PANEL_control, @theme_fg_color, 0.15); }
+REGION button.suggested-action:active { background: mix(@PANEL_control, @theme_fg_color, 0.3); }
+REGION button.suggested-action:disabled { background: alpha(@PANEL_control, 0.4); }
+
+REGION entry:focus-within, REGION spinbutton:focus-within {
+    border-color: @PANEL_control;
+    outline: 1px solid @PANEL_control;
+    outline-offset: -2px;
+}
+REGION check:checked, REGION check:indeterminate, REGION radio:checked {
+    background: @PANEL_control;
+    color: @accent_fg_color;
+    border-color: transparent;
+}
+REGION scale > trough > highlight, REGION scale > trough > slider { background: @PANEL_control; }
+
+REGION row:hover { background: alpha(@PANEL_control, 0.1); }
+REGION .navigation-sidebar > row:hover { background: alpha(@PANEL_selected, 0.4); }
+REGION row:selected, REGION .navigation-sidebar > row:selected {
+    background: linear-gradient(to bottom, @PANEL_selected_top, @PANEL_selected);
+    color: @theme_fg_color;
+}
+REGION popover.menu modelbutton:hover, REGION popover.menu modelbutton:selected {
+    background: alpha(@PANEL_control, 0.18);
+    color: @theme_fg_color;
+}
+

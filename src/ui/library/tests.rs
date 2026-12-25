@@ -834,6 +834,7 @@ fn issue_list(library: &Library, music: &Path) {
     button.emit_clicked();
     let opened = issues::Opened::library();
     assert!(opened.window.is_modal());
+    crate::ui::testing::assert_colored(&opened.window, crate::ui::appearance::Panel::Files);
     assert_label(&opened.list, "Library issues");
     let folder = music.parent().unwrap().file_name().unwrap();
     let above = format!("…/{}/Music/", folder.display());

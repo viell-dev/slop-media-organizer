@@ -26,6 +26,7 @@ use slop_media_organizer::{
 
 use super::{
     View,
+    appearance::Panel,
     canvas::Canvas,
     column_settings::Table,
     custom_tags::CustomTags,
@@ -119,6 +120,7 @@ pub(super) fn open_dialog(
     };
     let (width, height) = size_over(parent);
     let window = dialog::headed(parent, Icon::EditTags, &title, width);
+    dialog::set_panel(&window, Panel::Files);
     window.set_default_height(height);
     window.set_child(Some(&view.layout));
     // Application shortcuts such as Ctrl+S reach only windows the application knows.

@@ -14,7 +14,7 @@ use super::{
     Library, Paths, View, activate, build, editor_dialog, enabled, field, input, names, paths,
     respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
-use crate::ui::{press_key, widgets};
+use crate::ui::{appearance::Panel, press_key, testing::assert_colored, widgets};
 
 const NUMBER: Column = Column::Tag(Field::Isrc);
 
@@ -743,6 +743,7 @@ pub(super) fn open_editor(library: &Library, files: u32) -> (gtk::Window, View) 
     activate(library, "edit-tags");
     let noun = if files == 1 { "File" } else { "Files" };
     let (window, view) = editor_dialog(&format!("Edit Tags of {files} {noun}"));
+    assert_colored(&window, Panel::Files);
     wait_for(|| view.status.text().is_empty());
     (window, view)
 }

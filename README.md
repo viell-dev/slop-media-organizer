@@ -426,8 +426,9 @@ is kept as `settings.ini.damaged` the next time that the program writes it.
 - **Show window controls** is about the buttons at the end of the title bar, such as Close. They
   are off on Hyprland and on elsewhere until you choose.
 - **Panel colors** gives each panel one of five colors for the **Media Organizer** theme. A color
-  comes with the shades for stripes, selected rows and controls, in light and dark. Several
-  panels can have the same one. **Example** shows them together.
+  comes with the shades for stripes, selected rows and controls, in light and dark. The dialogs of
+  a panel have them too, such as the tag editor those of the files. Several panels can have the same
+  one. **Example** shows them together.
 
 If the desktop asks for high contrast, the **Media Organizer** theme uses the high contrast colors
 of GTK instead.

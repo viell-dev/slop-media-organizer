@@ -6,7 +6,11 @@ use gtk::{
     prelude::*,
 };
 
-use super::{appearance::Panel, close_on_escape, icons::Icon};
+use super::{
+    appearance::{self, Panel},
+    close_on_escape,
+    icons::Icon,
+};
 
 /// A modal window without a heading.
 pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Window {
@@ -25,7 +29,7 @@ pub(super) fn headed(parent: &gtk::Window, icon: Icon, title: &str, width: i32) 
     let window = modal(parent, title, width);
     window.set_titlebar(Some(&heading(&window, Some(icon), title).0));
     for class in parent.css_classes() {
-        if class.ends_with(COLORED) {
+        if appearance::is_region(&class) {
             window.add_css_class(&class);
         }
     }
@@ -46,12 +50,9 @@ pub(super) fn titled(
     (window, content)
 }
 
-/// What the style classes of dialogs with the colors of a panel end with.
-const COLORED: &str = "-dialog";
-
 /// Give a dialog and those that open from it the colors of a panel.
 pub(super) fn set_panel(window: &gtk::Window, panel: Panel) {
-    window.add_css_class(&format!("{}{COLORED}", panel.key()));
+    window.add_css_class(&panel.region());
 }
 
 /// The title, also by itself, with its icon and the button that closes the window. The window can be

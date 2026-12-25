@@ -9,7 +9,7 @@ use std::{
 use gtk::{accessible::Relation, glib, pango, prelude::*};
 use slop_media_organizer::library::{Library, Refresh, Root, RootId, folders};
 
-use crate::ui::{dialog, icons::Icon};
+use crate::ui::{appearance::Panel, dialog, icons::Icon};
 
 /// The folders a refresh can cover.
 pub(super) enum Folders<'a> {
@@ -35,6 +35,7 @@ pub(super) fn open(parent: &gtk::Window, folders: &Folders<'_>, start: impl Fn(R
         ),
     };
     let (dialog, content) = dialog::titled(parent, Icon::Refresh, title, 480);
+    dialog::set_panel(&dialog, Panel::Navigation);
     content.append(&text(what));
     match (folders, &choice) {
         (Folders::Within(root, folder), _) => content.append(&path(&root.folder(folder))),
@@ -268,7 +269,7 @@ pub(super) mod tests {
     use slop_media_organizer::library::LibraryId;
 
     use super::*;
-    use crate::ui::{wait_for, widgets};
+    use crate::ui::{testing::assert_colored, wait_for, widgets};
 
     /// Each library has a check box above those of its folders. It switches them all, and
     /// follows when they are switched one by one.
@@ -345,6 +346,7 @@ pub(super) mod tests {
     /// Wait for the refresh dialog with this title.
     pub(in super::super) fn opened(title: &str) -> Opened {
         let dialog = crate::ui::opened(title);
+        assert_colored(&dialog, Panel::Navigation);
         let content = dialog.child().unwrap();
         let checks = widgets(&content);
         let labels = widgets::<gtk::Label>(&content).into_iter();

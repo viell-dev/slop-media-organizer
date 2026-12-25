@@ -1,5 +1,5 @@
 /* The app's own theme, over the light or dark theme that is part of GTK. The names of the colors
-   are defined in front of it. */
+   are defined in front of it, and what has the color of a panel is in region.css. */
 
 * { border-radius: 0; }
 radio, spinner, scale > trough > slider { border-radius: 100%; }
@@ -12,9 +12,7 @@ window, .background, dialog {
 .dim-label { color: @dim_fg_color; opacity: 1; }
 row:selected .dim-label { color: inherit; opacity: 0.85; }
 label.error { color: @error_color; }
-label > selection, text > selection { background: alpha(@accent_color, 0.35); color: inherit; }
 link, button.link { color: @link_color; }
-:focus-visible { outline-color: alpha(@accent_color, 0.65); }
 
 headerbar, .titlebar {
     min-height: 32px;
@@ -44,14 +42,6 @@ button {
     text-shadow: none;
     -gtk-icon-shadow: none;
 }
-button:hover {
-    background: mix(@button_bg_color, @accent_color, 0.1);
-    border-color: mix(@view_bg_color, @accent_color, 0.3);
-}
-button:active, button:checked {
-    background: mix(@button_bg_color, @accent_color, 0.24);
-    border-color: mix(@view_bg_color, @accent_color, 0.5);
-}
 button:disabled {
     background: alpha(@button_bg_color, 0.5);
     color: alpha(@theme_fg_color, 0.45);
@@ -63,14 +53,6 @@ button.flat, button.image-button.flat {
 }
 button.flat:hover { background: alpha(@theme_fg_color, 0.08); }
 button.flat:active, button.flat:checked { background: alpha(@theme_fg_color, 0.15); }
-button.suggested-action {
-    background: @accent_color;
-    color: @accent_fg_color;
-    border-color: transparent;
-}
-button.suggested-action:hover { background: mix(@accent_color, @theme_fg_color, 0.15); }
-button.suggested-action:active { background: mix(@accent_color, @theme_fg_color, 0.3); }
-button.suggested-action:disabled { background: alpha(@accent_color, 0.4); }
 button.destructive-action { background: #b62a32; color: white; border-color: transparent; }
 button.destructive-action:hover { background: #9c202a; }
 
@@ -80,13 +62,8 @@ entry, spinbutton, dropdown > button {
     border: 1px solid @borders;
     box-shadow: none;
 }
-entry:focus-within, spinbutton:focus-within {
-    border-color: @accent_color;
-    outline: 1px solid @accent_color;
-    outline-offset: -2px;
-}
 entry:disabled, spinbutton:disabled { background: @window_bg_color; }
-entry.error { border-color: @error_color; color: @error_color; }
+entry.error, entry.error:focus-within { border-color: @error_color; color: @error_color; }
 spinbutton > button { background: none; border-width: 0 0 0 1px; }
 
 check, radio {
@@ -94,11 +71,6 @@ check, radio {
     color: @theme_fg_color;
     border: 1px solid mix(@borders, @theme_fg_color, 0.35);
     box-shadow: none;
-}
-check:checked, check:indeterminate, radio:checked {
-    background: @accent_color;
-    color: @accent_fg_color;
-    border-color: transparent;
 }
 check:disabled, radio:disabled { opacity: 0.5; }
 
@@ -112,14 +84,12 @@ scale > trough > highlight {
     min-width: 4px;
     min-height: 4px;
     margin: 0;
-    background: @accent_color;
     border: none;
 }
 scale > trough > slider {
     min-width: 12px;
     min-height: 12px;
     margin: -4px;
-    background: @accent_color;
     border: none;
     box-shadow: none;
     transition: none;
@@ -129,17 +99,7 @@ scale > trough > slider {
     background: @view_bg_color;
     color: @theme_fg_color;
 }
-row:hover { background: alpha(@accent_color, 0.1); }
-row:selected {
-    background: linear-gradient(to bottom, @files_selected_top, @files_selected);
-    color: @theme_fg_color;
-}
 .navigation-sidebar, stacksidebar { background: @navigation_bg_color; color: @theme_fg_color; }
-.navigation-sidebar > row:hover { background: alpha(@navigation_selected, 0.4); }
-.navigation-sidebar > row:selected {
-    background: linear-gradient(to bottom, @navigation_selected_top, @navigation_selected);
-    color: @theme_fg_color;
-}
 columnview > header > button {
     background: @window_bg_color;
     color: @theme_fg_color;
@@ -162,10 +122,6 @@ popover > contents {
     border: 1px solid @borders;
 }
 popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
-popover.menu modelbutton:hover, popover.menu modelbutton:selected {
-    background: alpha(@accent_color, 0.18);
-    color: @theme_fg_color;
-}
 
 /* The panels. */
 .panel-heading { color: white; border: none; }
@@ -174,7 +130,12 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 .playlist-panel .panel-heading { background: @playlist_heading; }
 .now_playing-panel .panel-heading { background: @now_playing_heading; }
 .panel-heading .app-icon { color: white; }
-.panel-heading button { background: none; border: none; color: white; outline-color: white; }
+.panel-heading button, .panel-heading button:focus-visible {
+    background: none;
+    border: none;
+    color: white;
+    outline-color: white;
+}
 .panel-heading button:hover { background: alpha(white, 0.18); }
 .panel-heading button:active { background: alpha(white, 0.3); }
 .navigation-panel { background: @navigation_bg_color; }
@@ -183,22 +144,6 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 .now_playing-toggle:checked .app-icon { color: @now_playing_active; }
 .panel-toolbar { background: @window_bg_color; border-bottom: 1px solid @borders; }
 
-.navigation-panel .panel-toolbar button:hover {
-    background: mix(@button_bg_color, @navigation_active, 0.1);
-    border-color: mix(@view_bg_color, @navigation_active, 0.3);
-}
-.navigation-panel .panel-toolbar button:active {
-    background: mix(@button_bg_color, @navigation_active, 0.26);
-    border-color: mix(@view_bg_color, @navigation_active, 0.52);
-}
-.files-panel .panel-toolbar button:hover {
-    background: mix(@button_bg_color, @files_active, 0.1);
-    border-color: mix(@view_bg_color, @files_active, 0.3);
-}
-.files-panel .panel-toolbar button:active {
-    background: mix(@button_bg_color, @files_active, 0.26);
-    border-color: mix(@view_bg_color, @files_active, 0.52);
-}
 .panel-toggle, .panel-toggle:hover, .panel-toggle:active, .panel-toggle:checked,
 .files-panel .panel-toolbar button.panel-toggle {
     background: none;
@@ -207,19 +152,12 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 .panel-toggle:hover { opacity: 0.62; }
 .navigation-toggle:checked .app-icon { color: @navigation_active; }
 .playlist-toggle:checked .app-icon { color: @playlist_active; }
-.files-panel .panel-toolbar entry:focus-within {
-    border-color: @files_control;
-    outline-color: @files_control;
-}
 
 .player { background: @window_bg_color; }
 .player .icon-only, .player .icon-only:hover, .player .icon-only:active,
 .player .icon-only:checked, .player .icon-only:disabled { background: none; border-color: transparent; }
 .player .icon-only:hover { opacity: 0.62; }
 .player .icon-only:checked .app-icon { color: @playlist_active; }
-.player scale > trough > highlight, .player scale > trough > slider {
-    background: @playlist_control;
-}
 .player .transport:hover {
     background: mix(@button_bg_color, @icon_color, 0.09);
     border-color: @borders;
@@ -238,25 +176,5 @@ popover.menu modelbutton:hover, popover.menu modelbutton:selected {
 }
 .example .files-stripe { background: @files_stripe; }
 .example .playlist-selected, .example .files-playing {
-    background: linear-gradient(to bottom, @playlist_selected_top, @playlist_selected);
-}
-
-/* Dialogs about a panel. */
-.files-dialog check:checked, .files-dialog radio:checked,
-.files-dialog button.suggested-action { background: @files_control; }
-.playlist-dialog check:checked, .playlist-dialog radio:checked,
-.playlist-dialog button.suggested-action { background: @playlist_control; }
-.files-dialog button.suggested-action:hover { background: mix(@files_control, black, 0.15); }
-.playlist-dialog button.suggested-action:hover { background: mix(@playlist_control, black, 0.15); }
-.files-dialog button.suggested-action:active { background: mix(@files_control, black, 0.3); }
-.playlist-dialog button.suggested-action:active { background: mix(@playlist_control, black, 0.3); }
-.files-dialog button.suggested-action:disabled { background: alpha(@files_control, 0.4); }
-.playlist-dialog button.suggested-action:disabled { background: alpha(@playlist_control, 0.4); }
-.files-dialog entry:focus-within { border-color: @files_control; outline-color: @files_control; }
-.playlist-dialog entry:focus-within {
-    border-color: @playlist_control;
-    outline-color: @playlist_control;
-}
-.playlist-dialog row:selected {
     background: linear-gradient(to bottom, @playlist_selected_top, @playlist_selected);
 }

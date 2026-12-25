@@ -9,7 +9,7 @@ use super::{
     Library,
     panels::{Panels, Side, WIDTH, close_button, heading, toggle},
 };
-use crate::ui::{editor::APP_NAME, icons::Icon, toolbar::Toolbar};
+use crate::ui::{appearance::Panel, editor::APP_NAME, icons::Icon, toolbar::Toolbar};
 
 /// A button of a toolbar with an icon and a name.
 fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button {
@@ -38,10 +38,10 @@ fn divider() -> gtk::Separator {
         .build()
 }
 
-fn column(class: &str) -> gtk::Box {
+fn column(panel: Panel) -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .css_classes([class])
+        .css_classes(panel.classes())
         .build()
 }
 
@@ -95,7 +95,7 @@ impl Library {
     }
 
     fn navigation_panel(&self) -> gtk::Box {
-        let panel = column("navigation-panel");
+        let panel = column(Panel::Navigation);
         let close = close_button("Navigation", &panel);
         let title = gtk::Label::new(Some("Navigation"));
         panel.append(&heading(&title, &[&close]));
@@ -119,7 +119,7 @@ impl Library {
 
     fn files_panel(&self, toggles: &[gtk::ToggleButton]) -> gtk::Box {
         self.canvas.set_edit_status(&self.report);
-        let panel = column("files-panel");
+        let panel = column(Panel::Files);
         panel.append(&heading(&self.summary, &[]));
         let toolbar = Toolbar::new("Files");
         for (icon, label, action, tooltip) in [

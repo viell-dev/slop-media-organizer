@@ -4,7 +4,7 @@ use gtk::{AccessibleRelation, AccessibleState, gdk, prelude::*};
 use slop_media_organizer::tags::{Format, Location, Use};
 
 use super::{button, opened, wait_for};
-use crate::ui::{press_key, widgets};
+use crate::ui::{appearance::Panel, press_key, testing::assert_colored, widgets};
 
 pub(super) struct TagDialog {
     pub(super) window: gtk::Window,
@@ -46,6 +46,8 @@ impl TagDialog {
     #[track_caller]
     pub(super) fn opened(title: &str) -> Self {
         let window = opened(title);
+        // Those of the settings that it was opened from.
+        assert_colored(&window, Panel::Files);
         let mut entries = widgets::<gtk::Entry>(&window);
         let key = entries.pop().unwrap();
         let mut lists = widgets::<gtk::ListBox>(&window).into_iter();

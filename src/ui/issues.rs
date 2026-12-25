@@ -9,7 +9,7 @@ use slop_media_organizer::{
     tags::{Preview, SaveChange, Split, TagKind},
 };
 
-use super::{dialog, editor::count, icons::Icon, key_file};
+use super::{appearance::Panel, dialog, editor::count, icons::Icon, key_file};
 
 pub(super) const TITLE: &str = "Issues";
 pub(super) const LIBRARY_TITLE: &str = "Library issues";
@@ -344,6 +344,7 @@ fn list_window<T: Copy + PartialEq + 'static>(
     controls.append(note);
     controls.append(&close);
     let (window, layout) = dialog::titled(parent, icon, title, 640);
+    dialog::set_panel(&window, Panel::Files);
     window.set_default_height(480);
     if let Some(empty) = empty {
         layout.append(empty);

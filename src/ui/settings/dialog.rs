@@ -12,7 +12,7 @@ use super::{
     tags,
 };
 use crate::ui::{
-    appearance::{self, Appearance},
+    appearance::{self, Appearance, Panel},
     close_on_escape,
     custom_tags::CustomTags,
     dialog,
@@ -82,6 +82,7 @@ pub(in crate::ui) fn open(
     let stack = stack(&pages, &lock);
     let list = chooser(&pages, &stack);
     let dialog = dialog::modal(parent, "Settings", 860);
+    dialog::set_panel(&dialog, Panel::Files);
     dialog.set_default_height(720);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.append(&page_heading(&dialog, &stack));
