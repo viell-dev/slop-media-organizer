@@ -4,6 +4,7 @@ use super::{
     Error, Frame, Result, Tag, UNSYNCHRONIZED, Version, leading_text, synchronize, synchsafe,
     to_synchsafe,
 };
+use crate::tags::iso_date;
 use lofty::{id3::v2::upgrade_v2, tag::items::Timestamp};
 use std::fmt::Write;
 
@@ -261,7 +262,7 @@ impl Frame {
 pub(super) fn date_parts(mut frame: Frame, value: &str) -> Vec<Frame> {
     let original = frame.id == *b"TDOR";
     frame.id = if original { *b"TORY" } else { *b"TYER" };
-    let value = value.trim().replace(' ', "T");
+    let value = iso_date(value.trim()).replace(' ', "T");
     let Some(date) = value
         .parse::<Timestamp>()
         .ok()
@@ -318,10 +319,11 @@ impl Tag {
             return;
         };
         let Some(date) = four(b"TDAT") else { return };
-        let Ok(timestamp) = year.parse::<Timestamp>() else {
+        let year = year.trim_start().get(..4);
+        let Some(year) = year.filter(|year| year.parse::<Timestamp>().is_ok()) else {
             return;
         };
-        let mut value = format!("{:04}-{}-{}", timestamp.year, &date[2..], &date[..2]);
+        let mut value = format!("{year}-{}-{}", &date[2..], &date[..2]);
         let time = four(b"TIME");
         if let Some(time) = &time {
             let _ = write!(value, "T{}:{}", &time[..2], &time[2..]);

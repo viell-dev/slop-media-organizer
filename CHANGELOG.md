@@ -42,7 +42,8 @@ uses [Semantic Versioning](https://semver.org/).
 - **Release date** also has the field `RELEASE DATE`, with a space, in Vorbis comments, APE and M4A.
   CUETools and CUERipper write it.
 - Dates with other separators, such as `2017/10/18`, show as `2017-10-18`, and a save writes them like
-  that. **Info** lists it. This goes for **Release date**, **Original date** and **Recording date**.
+  that, with a `T` before a time. **Info** lists it. This goes for **Release date**, **Original date**
+  and **Recording date**.
 - Lists in dialogs, such as **Tag Mapping**, **Manage Columns** and **Issues**, have free space for
   their scrollbars, which no longer cover the ends of values.
 - **Fill with Value**, **Auto-number**, **Find and Replace**, **Tags from File Name**, **Split
@@ -73,6 +74,9 @@ uses [Semantic Versioning](https://semver.org/).
 - The example in **Appearance** shows the stripe under the outline of the playing song, as the list
   of files does, when **Files** and **Playlist** have the same color.
 - **Save** in **Save preset** is gray until there is a name that can be used.
+- Dates in ID3 tags that are not written as ID3 has them, such as `2017/10/18` or `2004-6-5`, are read
+  in full. The app left them out or only had the year, and refused WAV and AIFF files with one, with
+  an empty date, or with a whole date in `TYER`. The next refresh reads files with ID3 tags again.
 - **Release year** in the bar, the playlist and the list of files is no longer empty for files that
   only have a year of the release, such as `RELEASEYEAR`.
 

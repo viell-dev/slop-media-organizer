@@ -241,6 +241,10 @@ fn imperfect_dates_do_not_block_other_edits() -> Result<()> {
         convert(&path, V4)?;
         assert_eq!(items(&path)?.get("TIT2"), ["ok"]);
     }
+    let date = frame(*b"TDRC", 0, b"\x032001/05/04");
+    seed_frames(&path, 4, &[date])?;
+    convert(&path, V3)?;
+    assert_eq!(items(&path)?.get("TDRC"), ["2001-05-04"]);
     seed_frames(
         &path,
         3,

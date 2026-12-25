@@ -25,6 +25,9 @@ Local changes to Lofty include the following.
   an item list with a QuickTime `keys` table because the reader skips numeric item IDs.
 - The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
   count from a count of zero.
+- The ID3 reader keeps the text of a date frame if a timestamp would lose a part of its date or time,
+  such as `2017/10/18` or `2004-6-5`. Upstream drops such a frame or the end of the date, or refuses
+  the file in strict mode, as it does with an empty date or a whole date in `TYER`.
 - The ID3v2.3 encoder keeps frames introduced in ID3v2.4, including common sort fields. The ID3
   encoder clears flags for transformations it does not apply to plain data. The editor separately
   preserves unedited frames directly in MP3, WAV and AIFF because parsed tags can omit duplicate

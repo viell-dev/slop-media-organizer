@@ -14,6 +14,47 @@ use crate::util::text::TextEncoding;
 
 use std::io::Read;
 
+/// Read a timestamp, or the text as it is if a timestamp would not have all of its date and time,
+/// such as `2017/10/18`.
+fn parse_timestamp<R: Read>(
+	reader: &mut R,
+	parse_mode: ParsingMode,
+	id: FrameId<'static>,
+	flags: FrameFlags,
+	version: Id3v2Version,
+) -> Result<Option<Frame<'static>>, FrameParseError> {
+	let mut content = Vec::new();
+	if let Err(e) = reader.read_to_end(&mut content) {
+		return Err(FrameParseError::new(Some(id), Box::new(e)));
+	}
+
+	let timestamp = TimestampFrame::parse(&mut &content[..], parse_mode, id.clone(), flags);
+	let text = TextInformationFrame::parse(&mut &content[..], parse_mode, id, flags, version);
+	let Ok(Some(text)) = text else {
+		return timestamp.map(|frame| frame.map(Frame::Timestamp));
+	};
+
+	match timestamp {
+		Ok(Some(frame))
+			if date_digits(&text.value) == date_digits(&frame.timestamp.to_string()) =>
+		{
+			Ok(Some(Frame::Timestamp(frame)))
+		},
+		_ if text.value.trim().is_empty() => Ok(None),
+		_ => Ok(Some(Frame::Text(text))),
+	}
+}
+
+/// The digits from the year to the second, also if one of the parts has no zero or no separator.
+fn date_digits(text: &str) -> String {
+	text.split(|c: char| !c.is_ascii_digit())
+		.filter(|digits| !digits.is_empty())
+		.flat_map(|digits| [if digits.len() == 1 { "0" } else { "" }, digits])
+		.flat_map(str::chars)
+		.take("YYYYMMDDhhmmss".len())
+		.collect()
+}
+
 pub(super) fn parse_content<R: Read>(
 	reader: &mut R,
 	id: FrameId<'static>,
@@ -134,9 +175,10 @@ pub(super) fn parse_content<R: Read>(
 			.map(Frame::Private),
 		"TDEN" | "TDOR" | "TDRC" | "TDRL" | "TDTG" => {
 			verify_size::<TimestampFrame<'_>>(id, size, version, parse_options.parsing_mode)?
-				.and_then(|id| TimestampFrame::parse(reader, parse_options.parsing_mode, id, flags))
+				.and_then(|id| {
+					parse_timestamp(reader, parse_options.parsing_mode, id, flags, version)
+				})
 				.transpose()?
-				.map(Frame::Timestamp)
 		},
 		i if i.starts_with('T') => {
 			verify_size::<TextInformationFrame<'_>>(id, size, version, parse_options.parsing_mode)?

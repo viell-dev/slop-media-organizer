@@ -656,7 +656,7 @@ fn native_frames_survive_edit() -> Result<()> {
             frame(*b"TXXX", 0, b"\0Same\0Second"),
             frame(*b"TCOM", if version == 4 { 3 } else { 0 }, unsynchronized),
             frame(*b"bad ", 0, b"\xff"),
-            frame(*b"TDRC", 0, b"\x002004-6-5"),
+            frame(*b"TDRC", 0, b"\x002004-06-05T12:30:45Z"),
             frame(*b"APIC", 0, b"\0image/jpeg\0\x03\0\xff\xd8\xff\xd9"),
         ];
         seed_frames(&path, version, &frames)?;

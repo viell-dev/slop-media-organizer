@@ -594,15 +594,16 @@ pub(super) fn converted(items: &Items, from: TagKind, to: TagKind) -> Cow<'_, It
                 continue;
             }
             values = genre::separate(values);
-        } else if v3 && id3_timestamp(&key) {
-            let date = values[0];
-            let holds = |date: &&str| id3_date(&key, date, true).is_ok();
-            values = [date]
+        } else if v3 && year_frame(&key).is_some() {
+            let date = date::iso(values[0]);
+            let held = [&*date].into_iter().chain(date::shorter(&date));
+            let held = held
                 .into_iter()
-                .chain(date::shorter(date))
-                .find(holds)
-                .into_iter()
-                .collect();
+                .find(|date| id3_date(&key, date, true).is_ok());
+            // A text without a year stays as it is.
+            let text = held.map_or_else(|| values.join(SEPARATOR), str::to_owned);
+            converted.push((key, text.into()));
+            continue;
         } else if v3 && let Some(date) = date_frame(&key) {
             if items.contains(date) {
                 continue;
