@@ -1,4 +1,4 @@
-use super::*;
+use super::{super::field::TagGroup, *};
 
 fn tag(id: u32, name: &str) -> CustomTag {
     CustomTag::named(CustomId(id), name)
@@ -793,13 +793,13 @@ fn mapping_applies_to_the_whole_credit() {
         assert!(custom.keys(field).all(|key| key.usage == Use::Remove));
     }
 }
+
 #[test]
-fn mapping_hides_groups_by_default() {
-    assert!(
-        !Custom::default()
-            .columns()
-            .any(|tag| tag == Field::ReplayGainTrackGain)
-    );
+fn mapping_hides_groups_but_replay_gain_by_default() {
+    let custom = Custom::default();
+    let groups: BTreeSet<_> = custom.columns().filter_map(Field::group).collect();
+    assert_eq!(groups, BTreeSet::from([TagGroup::ReplayGain]));
+    assert!(custom.columns().any(|tag| tag == Field::Rating));
 }
 
 #[test]

@@ -655,11 +655,13 @@ mod tests {
         assert_eq!(tags.order()[0], Field::Title);
         assert_eq!(tags.order()[1], gain);
         assert_eq!(tags.order()[2], peak);
-        assert!(
-            !rows(&tags, false, &open)
-                .iter()
-                .any(|(i, _)| *i == Item::Tag(gain))
-        );
+        // The page **Tags** leaves out what is hidden.
+        tags.set_hidden(gain, true);
+        let listed = |tag| {
+            let rows = rows(&tags, false, &open);
+            rows.iter().any(|(item, _)| *item == Item::Tag(tag))
+        };
+        assert!(!listed(gain) && listed(peak));
     }
 
     #[test]

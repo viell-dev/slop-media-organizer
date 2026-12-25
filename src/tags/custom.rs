@@ -452,7 +452,7 @@ impl Definitions {
             order: Field::ALL.into(),
             hidden: Field::ALL
                 .into_iter()
-                .filter(|f| f.group().is_some() && f.has_column())
+                .filter(|f| f.starts_hidden() && f.has_column())
                 .collect(),
             rules: Rules::default(),
             slots: BTreeMap::new(),

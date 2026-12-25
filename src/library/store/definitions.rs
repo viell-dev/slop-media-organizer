@@ -17,6 +17,11 @@ const FOREIGN: &str = "metadata/foreign";
 const UNMAPPED: &str = "metadata/unmapped";
 const REMOVE: &str = "remove";
 
+/// What comes before the key of a tag that is hidden although others of its group are not. The key
+/// alone means a hidden tag without a group, or one that is shown although its group starts hidden,
+/// as `ReplayGain` did in earlier builds.
+const HIDDEN: char = '-';
+
 fn option_for(format: Format, location: Location) -> String {
     format!("metadata/{}/{}", format.code(), location.code())
 }
@@ -84,9 +89,15 @@ fn query_options(conn: &Connection, custom: &mut Custom) -> rusqlite::Result<()>
     let options = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let options: HashMap<String, String> = options.collect::<rusqlite::Result<_>>()?;
     if let Some(changes) = options.get("tag-visibility") {
-        for field in changes.split(',').filter_map(Field::from_key) {
-            if custom.order().contains(&field) {
-                custom.set_hidden(field, field.group().is_none());
+        for change in changes.split(',') {
+            let (key, hidden) = match change.strip_prefix(HIDDEN) {
+                Some(key) => (key, true),
+                None => (change, false),
+            };
+            if let Some(field) = Field::from_key(key)
+                && custom.order().contains(&field)
+            {
+                custom.set_hidden(field, hidden || field.group().is_none());
             }
         }
     }
@@ -122,8 +133,13 @@ pub(super) fn store(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> 
 pub(super) fn store_visibility(conn: &Connection, custom: &Custom) -> rusqlite::Result<()> {
     let changes = custom
         .fields()
-        .filter(|field| field.has_column() && custom.hidden(*field) != field.group().is_some());
-    let keys: Vec<_> = changes.map(Field::key).collect();
+        .filter(|field| field.has_column() && custom.hidden(*field) != field.starts_hidden());
+    let keys: Vec<_> = changes
+        .map(|field| match (field.group(), custom.hidden(field)) {
+            (Some(_), true) => format!("{HIDDEN}{}", field.key()).into(),
+            _ => field.key(),
+        })
+        .collect();
     if keys.is_empty() {
         conn.execute("DELETE FROM options WHERE name = 'tag-visibility'", [])?;
         return Ok(());

@@ -510,10 +510,11 @@ fn visibility_migrates_once_and_follows_the_tag() {
          INSERT INTO tag_order(tag) VALUES ('replay-gain-track-gain'),('title'),('replay-gain-album-gain');"
     ).unwrap();
     let gain = Field::ReplayGainTrackGain;
-    let mut store = Store::open_with_tags(&db, || vec![gain]).unwrap();
+    let work = Field::MbWorkId;
+    let mut store = Store::open_with_tags(&db, || vec![work]).unwrap();
     let custom = store.custom_tags().unwrap();
-    assert!(!custom.hidden(gain));
-    assert!(custom.hidden(Field::ReplayGainTrackPeak));
+    assert!(!custom.hidden(gain) && !custom.hidden(work));
+    assert!(custom.hidden(Field::MbArtistId));
     let extra = Field::Custom(define(&mut store, "Shelf").id);
     let custom = redefine(&mut store, |custom| {
         custom.set_hidden(gain, true);
@@ -530,6 +531,16 @@ fn visibility_migrates_once_and_follows_the_tag() {
     for tag in [gain, extra, Field::Pictures, Field::Date] {
         assert!(custom.hidden(tag));
     }
+    assert!(!custom.hidden(work));
+
+    // Builds in which ReplayGain started hidden stored the tags of it that were shown.
+    let conn = Connection::open(&db).unwrap();
+    let old =
+        "UPDATE options SET value = 'replay-gain-track-gain,date' WHERE name = 'tag-visibility'";
+    assert_eq!(conn.execute(old, []).unwrap(), 1);
+    let custom = store.custom_tags().unwrap();
+    assert!(!custom.hidden(gain) && !custom.hidden(Field::ReplayGainTrackPeak));
+    assert!(custom.hidden(Field::Date) && custom.hidden(work));
 }
 
 #[test]

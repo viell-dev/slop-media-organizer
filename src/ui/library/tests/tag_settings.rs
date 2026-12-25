@@ -292,7 +292,7 @@ fn group_selection(tags: &Tags) {
     tags.list.emit_by_name::<()>("row-activated", &[&group]);
     assert_eq!(
         group.index(),
-        69,
+        71,
         "activation keeps the row alive until idle"
     );
     wait_for(|| tags.rows().contains(&"Track gain".to_owned()));
@@ -307,8 +307,8 @@ fn group_selection(tags: &Tags) {
     ));
     assert!(moves.iter().all(WidgetExt::is_sensitive));
     let check = widgets::<gtk::CheckButton>(&row).remove(0);
-    assert!(check.is_active());
-    check.set_active(false);
+    assert!(!check.is_active(), "no group but this one starts hidden");
+    check.set_active(true);
     let group = tags.select("ReplayGain");
     wait_for(|| widgets::<gtk::CheckButton>(&group)[0].is_inconsistent());
     widgets::<gtk::CheckButton>(&group)[0].set_active(true);
@@ -332,6 +332,8 @@ fn group_selection(tags: &Tags) {
         gdk::ModifierType::empty()
     ));
     wait_for(|| widgets::<gtk::CheckButton>(&group)[0].is_active());
+    widgets::<gtk::CheckButton>(&group)[0].set_active(false);
+    wait_for(|| !widgets::<gtk::CheckButton>(&first)[0].is_active());
 }
 
 fn bulk_fields(library: &Library) {
@@ -615,10 +617,15 @@ fn put_in_order(tags: &Tags) {
     tags.dialog.choose("Tags");
     let list = tags.dialog.page::<gtk::ListBox>().remove(0);
     let first = |list, count| rows(list).into_iter().take(count).collect::<Vec<_>>();
+    let usual = Custom::default();
     assert_eq!(
         rows(&list).len(),
-        Custom::default().columns().count() + 2,
-        "it has the new tag and the group already in use"
+        usual
+            .columns()
+            .filter(|field| field.group().is_none())
+            .count()
+            + 3,
+        "it has the new tag, ReplayGain and the group already in use"
     );
     let group = select(&list, "MusicBrainz");
     list.emit_by_name::<()>("row-activated", &[&group]);
