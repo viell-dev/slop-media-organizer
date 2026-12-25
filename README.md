@@ -305,7 +305,8 @@ has read them. While the tag editor is open, the bar cannot be reached, but
 [media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
 ends playing.
 
-The heart, the stars, the equalizer and the visualizer in the bar are not available yet.
+The heart, the stars, the crossfade, the equalizer and the visualizer in the bar are not available
+yet.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you

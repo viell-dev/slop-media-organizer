@@ -5,6 +5,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The player bar has a dim button for crossfade, which is still to come and will start turned off.
+
 ## [0.1.0-alpha.18] - 2026-12-25
 
 This build has what came out of the first look at the new design: dialogs in the color of their

@@ -70,6 +70,7 @@ impl Controls {
         below.append(&shuffle);
         below.append(&repeat);
         let more = row(4);
+        more.append(&planned(Icon::Crossfade, "crossfade"));
         more.append(&planned(Icon::Equalizer, "equalizer"));
         more.append(&planned(Icon::Visualizer, "visualizer"));
         below.append(&Flexible::optional(&more));
