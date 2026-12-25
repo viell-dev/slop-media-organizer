@@ -85,17 +85,6 @@ pub fn split_of<'a>(values: &[impl AsRef<str>], stored: &'a [impl AsRef<str>]) -
     split.is_some().then_some(stored)
 }
 
-/// The names in the values of a tag, given what the tag for its split has. There are none if that
-/// is not a split of them.
-#[must_use]
-pub fn names<'a>(values: &[impl AsRef<str>], stored: &[&'a str]) -> Option<Vec<&'a str>> {
-    let &[stored] = stored else {
-        return None;
-    };
-    split_of(values, &[stored])?;
-    Some(Split::new(stored)?.names().collect())
-}
-
 /// Read names between bars only if every non-space character agrees. Keep spaces inside a
 /// name and give the rest to the surrounding text, exactly as they are in the artist.
 pub(super) fn barred(text: &str, bars: &str) -> Option<String> {

@@ -3,7 +3,7 @@
 use super::{
     super::{
         Field::{self, ArtistNames, ArtistSplit},
-        Items, Kept, KeptValue, NativeKey, Split, locate, names,
+        Items, Kept, KeptValue, NativeKey, Split, locate, split_of,
     },
     fields::{FORMATS, seed_comments},
     *,
@@ -55,12 +55,13 @@ fn a_split_has_names_with_text_around_them() {
     for stored in ["", "A", "␟", "A␟B", "␟␟", "␟A␟ & ␟␟", "␟A␟ & ␟B"] {
         assert_eq!(Split::new(stored), None, "{stored}");
     }
-    let found = names(&[TEXT], &[STORED]);
-    assert_eq!(found, Some(vec!["Nora Vale", "Tom Reed"]));
-    assert_eq!(names(&[TEXT, "Another"], &[STORED]), None);
-    assert_eq!(names(&["Nora Vale & Tom Reed"], &[STORED]), None);
-    assert_eq!(names(&[TEXT], &["Nora Vale"]), None);
-    assert_eq!(names(&[TEXT], &[]), None);
+    let names = Split::new(STORED).unwrap().names();
+    assert_eq!(names.collect::<Vec<_>>(), ["Nora Vale", "Tom Reed"]);
+    assert_eq!(split_of(&[TEXT], &[STORED]), Some(STORED));
+    assert_eq!(split_of(&[TEXT, "Another"], &[STORED]), None);
+    assert_eq!(split_of(&["Nora Vale & Tom Reed"], &[STORED]), None);
+    assert_eq!(split_of(&[TEXT], &["Nora Vale"]), None);
+    assert_eq!(split_of(&[TEXT], &[""; 0]), None);
 }
 
 #[test]

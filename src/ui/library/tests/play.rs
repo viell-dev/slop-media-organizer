@@ -136,6 +136,8 @@ pub(super) fn bar(app: &gtk::Application) {
         (Field::Title, "Long"),
         (Field::Artist, "Björk"),
         (Field::Album, "Homogenic"),
+        (Field::AlbumArtist, "Björk feat. Kim & Lou"),
+        (Field::AlbumArtistSplit, "␟Björk␟ feat. ␟Kim & Lou␟"),
         (Field::ReleaseDate, "1997-09-22"),
         (Field::Genre, "Electronic"),
     ];
@@ -203,7 +205,12 @@ pub(super) fn bar(app: &gtk::Application) {
     assert_eq!(player.text.text(), "2/2 · plain.flac");
     wait_for(|| size().is_none());
     let panel = &player.now_playing;
-    assert_eq!(panel.fields(), [("Duration", vec!["1:00".to_owned()])]);
+    let fields = panel.fields().into_iter();
+    let filled: Vec<_> = fields.filter(|(_, values)| !values.is_empty()).collect();
+    assert_eq!(filled, [("Duration", vec!["1:00".to_owned()])]);
+    let labels = widgets::<gtk::Label>(&panel.widget).into_iter();
+    let empty = labels.filter(|label| label.text() == "(empty)");
+    assert_eq!(empty.count(), 7, "the other fields keep their labels");
     assert!(!panel.cover.is_visible() && panel.lyrics().is_none());
     input::click_row(songs, 0);
     wait_for(|| command(&library, "remove"));
@@ -283,6 +290,7 @@ fn now_playing(library: &Library) {
         ("Artist", "Björk"),
         ("Title", "Long"),
         ("Album", "Homogenic"),
+        ("Album Artist", "Björk feat. Kim & Lou"),
         ("Release Year", "1997"),
         ("Duration", "1:00"),
         ("Genre", "Electronic"),
@@ -293,22 +301,37 @@ fn now_playing(library: &Library) {
     assert_eq!(panel.lyrics().unwrap(), "La la");
     assert!(panel.cover.is_visible());
     let labels = widgets::<gtk::Label>(&panel.widget);
-    let link = |value: &str| {
+    let is_link = |label: &gtk::Label| label.label().contains("<a ");
+    // The text of a value, and which of its links to follow.
+    let link = |value: &str, number: usize| {
         // The name of a field can be the value of another.
-        let mut links = labels.iter().filter(|label| label.uses_markup());
+        let mut links = labels.iter().filter(|label| is_link(label));
         let label = links.find(|label| label.text() == value).unwrap();
-        label.emit_by_name::<bool>("activate-link", &[&"navigation:"]);
+        label.emit_by_name::<bool>("activate-link", &[&format!("navigation:{number}")]);
     };
+    let split = labels.iter().find(|label| label.text().contains("feat."));
+    let split = split.unwrap().label();
+    let names =
+        "<a href=\"navigation:0\">Björk</a> feat. <a href=\"navigation:1\">Kim &amp; Lou</a>";
+    assert_eq!(split, names, "each name is a link of its own");
     hidden_tags(library);
     library.search.set_text("nothing has this");
-    for value in ["Björk", "Long", "Homogenic", "1997", "Electronic", "Album"] {
-        link(value);
+    for (text, number, value) in [
+        ("Björk", 0, "Björk"),
+        ("Long", 0, "Long"),
+        ("Homogenic", 0, "Homogenic"),
+        ("Björk feat. Kim & Lou", 1, "Kim & Lou"),
+        ("1997", 0, "1997"),
+        ("Electronic", 0, "Electronic"),
+        ("Album", 0, "Album"),
+    ] {
+        link(text, number);
         wait_for(|| library.summary.text() == format!("{value} · 1 of 1 file selected"));
         assert_eq!(library.navigation.name(), value);
     }
     assert_eq!(library.search.text(), "", "all files are listed");
     let clock = labels.iter().find(|label| label.text() == "1:00").unwrap();
-    assert!(!clock.uses_markup(), "a length leads nowhere");
+    assert!(!is_link(clock), "a length leads nowhere");
     library.navigation.choose_below(&["My Library", "Music"]);
     wait_for(|| library.summary.text() == "Music · 1 of 2 files selected");
 }
@@ -327,9 +350,19 @@ fn hidden_tags(library: &Library) {
     }
     panel.show(&song, &custom, 60);
     let fields = panel.fields().into_iter().map(|(label, _)| label);
-    let left = ["Artist", "Title", "Album", "Duration", "Release Type"];
+    let left = [
+        "Artist",
+        "Title",
+        "Album",
+        "Album Artist",
+        "Duration",
+        "Release Type",
+    ];
     assert_eq!(fields.collect::<Vec<_>>(), left);
     assert_eq!(panel.lyrics(), None);
+    panel.show(&song, &shown, 0);
+    let duration = ("Duration", vec!["0:00".to_owned()]);
+    assert!(panel.fields().contains(&duration), "it is very short");
     panel.show(&song, &shown, 60);
 }
 

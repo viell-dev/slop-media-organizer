@@ -11,7 +11,7 @@ use gtk::{glib, pango, prelude::*};
 use slop_media_organizer::{
     folder::{clock, printable_string},
     library::{Entry, Song},
-    tags::{Custom, Field, release},
+    tags::{Custom, Field, Split, release},
 };
 
 use super::{
@@ -41,59 +41,93 @@ pub(super) struct NowPlaying {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Detail {
     label: &'static str,
-    /// The group of the navigation pane that has the values.
+    /// The group of the navigation pane that has the names.
     by: Option<Browse>,
-    values: Vec<String>,
+    values: Vec<Vec<Part>>,
 }
 
-/// The fields in two columns.
+/// A part of a value. Most have a single one, and an artist that is split has several.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Part {
+    Name(String),
+    /// What is around the names, such as `feat.`.
+    Between(String),
+}
+
+/// The values of a field in their parts, without those that say nothing.
+fn parts(entry: &Entry, field: Field, custom: &Custom) -> Vec<Vec<Part>> {
+    let split = entry.split(field, custom);
+    let Some(split) = split.as_deref().and_then(Split::new) else {
+        let values = entry.values(field, custom).into_iter();
+        return whole(values.map(Cow::into_owned));
+    };
+    let mut name = true;
+    let parts = split.parts().map(|part| {
+        name = !name;
+        let part = part.to_owned();
+        if name {
+            Part::Name(part)
+        } else {
+            Part::Between(part)
+        }
+    });
+    vec![parts.collect()]
+}
+
+fn whole(values: impl IntoIterator<Item = String>) -> Vec<Vec<Part>> {
+    let values = values.into_iter().filter(|value| !value.trim().is_empty());
+    values.map(|value| vec![Part::Name(value)]).collect()
+}
+
+/// The fields in two columns, without the tags that are hidden everywhere.
 fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
     // A song from a folder outside the library is not among the files that the groups have.
     let indexed = entry.is_indexed();
-    let named = |label, by, field| Detail {
-        label,
-        by: indexed.then_some(by),
-        values: if custom.hidden(field) {
-            Vec::new()
-        } else {
-            let names = entry.names(field, custom).into_iter();
-            names.map(Cow::into_owned).collect()
-        },
+    let made = |label, by, field, values| {
+        (!custom.hidden(field)).then(|| Detail {
+            label,
+            by: indexed.then_some(by),
+            values,
+        })
     };
-    let plain = |label, value: Option<String>| Detail {
-        label,
-        by: None,
-        values: value.into_iter().collect(),
-    };
-    let year = Some(Field::ReleaseDate)
-        .filter(|&field| !custom.hidden(field))
-        .and_then(|field| entry.year(field, custom))
-        .map(|year| year.to_string());
+    let tag = |label, by, field| made(label, by, field, parts(entry, field, custom));
+    let year = entry.year(Field::ReleaseDate, custom);
+    let year = whole(year.map(|year| year.to_string()));
     // The main one, such as Album. The others say more about it.
-    let mut release_type = named("Release Type", Browse::ReleaseType, Field::ReleaseType);
-    release_type.values = release::names(&release_type.values);
-    release_type.values.truncate(1);
-    let mut columns = [
-        vec![
-            named("Artist", Browse::Artist, Field::Artist),
-            named("Title", Browse::Title, Field::Title),
-            named("Album", Browse::Album, Field::Album),
-            named("Album Artist", Browse::AlbumArtist, Field::AlbumArtist),
+    let types = entry.values(Field::ReleaseType, custom);
+    let types: Vec<_> = types.into_iter().map(Cow::into_owned).collect();
+    let release_type = whole(release::names(&types).into_iter().take(1));
+    let known = length > 0 || entry.content.info().is_some();
+    let duration = Detail {
+        label: "Duration",
+        by: None,
+        values: whole(known.then(|| clock(length))),
+    };
+    let columns = [
+        [
+            tag("Artist", Browse::Artist, Field::Artist),
+            tag("Title", Browse::Title, Field::Title),
+            tag("Album", Browse::Album, Field::Album),
+            tag("Album Artist", Browse::AlbumArtist, Field::AlbumArtist),
         ],
-        vec![
-            Detail {
-                by: indexed.then_some(Browse::ReleaseYear),
-                ..plain("Release Year", year)
-            },
-            plain("Duration", (length > 0).then(|| clock(length))),
-            named("Genre", Browse::Genre, Field::Genre),
-            release_type,
+        [
+            made(
+                "Release Year",
+                Browse::ReleaseYear,
+                Field::ReleaseDate,
+                year,
+            ),
+            Some(duration),
+            tag("Genre", Browse::Genre, Field::Genre),
+            made(
+                "Release Type",
+                Browse::ReleaseType,
+                Field::ReleaseType,
+                release_type,
+            ),
         ],
     ];
-    for column in &mut columns {
-        column.retain(|detail| !detail.values.is_empty());
-    }
-    columns
+    columns.map(|column| column.into_iter().flatten().collect())
 }
 
 impl NowPlaying {
@@ -175,7 +209,7 @@ impl NowPlaying {
         let entry = &song.entry;
         let columns = details(entry, custom, length);
         let now = columns.concat();
-        self.details.set_visible(!now.is_empty());
+        self.details.set_visible(true);
         if self.shown.replace(now.clone()) != now {
             while let Some(column) = self.details.first_child() {
                 self.details.remove(&column);
@@ -210,46 +244,72 @@ impl NowPlaying {
             for value in &detail.values {
                 field.append(&self.value(detail.by, value));
             }
+            if detail.values.is_empty() {
+                let empty = value_label();
+                empty.set_text("(empty)");
+                empty.add_css_class("dim-label");
+                field.append(&empty);
+            }
             column.append(&field);
         }
         column
     }
 
-    fn value(&self, by: Option<Browse>, value: &str) -> gtk::Label {
-        let label = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(pango::WrapMode::WordChar)
-            .css_classes(["field-value"])
-            .build();
-        let text = printable_string(value);
+    fn value(&self, by: Option<Browse>, parts: &[Part]) -> gtk::Label {
+        let label = value_label();
+        let mut names = Vec::new();
+        let markup = parts.iter().map(|part| {
+            let (Part::Name(text) | Part::Between(text)) = part;
+            let shown = glib::markup_escape_text(&printable_string(text));
+            if by.is_none() || matches!(part, Part::Between(_)) {
+                return shown.into();
+            }
+            names.push(text.clone());
+            // The address only says which name it is. It leads nowhere outside the app.
+            let number = names.len() - 1;
+            format!("<a href=\"navigation:{number}\">{shown}</a>")
+        });
+        let markup: String = markup.collect();
+        label.set_markup(&markup);
         if let Some(by) = by {
-            let text = glib::markup_escape_text(&text);
-            // The address only makes it a link. It leads nowhere outside the app.
-            label.set_markup(&format!("<a href=\"navigation:\">{text}</a>"));
             let follow = Rc::clone(&self.follow);
-            let value = value.to_owned();
-            label.connect_activate_link(move |_, _| {
-                if let Some(follow) = follow.get() {
-                    follow(by, &value);
+            label.connect_activate_link(move |_, address| {
+                let number = address.strip_prefix("navigation:");
+                let number = number.and_then(|number| number.parse::<usize>().ok());
+                let name = number.and_then(|number| names.get(number));
+                if let (Some(name), Some(follow)) = (name, follow.get()) {
+                    follow(by, name);
                 }
                 glib::Propagation::Stop
             });
-        } else {
-            label.set_text(&text);
         }
         label
     }
+}
+
+fn value_label() -> gtk::Label {
+    gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(pango::WrapMode::WordChar)
+        .css_classes(["field-value"])
+        .build()
 }
 
 #[cfg(test)]
 impl NowPlaying {
     /// Each field in view with its values.
     pub(super) fn fields(&self) -> Vec<(&'static str, Vec<String>)> {
+        let text = |parts: &Vec<Part>| {
+            let parts = parts.iter();
+            parts
+                .map(|(Part::Name(text) | Part::Between(text))| text.as_str())
+                .collect()
+        };
         let shown = self.shown.borrow();
         let fields = shown.iter();
         fields
-            .map(|detail| (detail.label, detail.values.clone()))
+            .map(|detail| (detail.label, detail.values.iter().map(text).collect()))
             .collect()
     }
 
