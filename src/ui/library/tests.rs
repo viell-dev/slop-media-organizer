@@ -28,6 +28,7 @@ mod locations;
 mod long_list;
 mod metadata;
 mod mpris;
+mod new_files;
 mod only_in_library;
 mod play;
 mod playlist;
@@ -150,6 +151,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     custom::chosen_keys(app);
     search::round_trip(app);
     browse::round_trip(app);
+    new_files::round_trip(app);
 }
 
 /// Browse This device, arrange the navigation pane in Settings and define tags there.

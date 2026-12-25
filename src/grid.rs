@@ -1311,6 +1311,15 @@ impl Grid {
         true
     }
 
+    /// Give the rows another order without a sort, which names each record once. The rows show it at
+    /// once unless they are sorted.
+    pub fn rearrange(&mut self, records: Vec<RecordId>) {
+        self.unsorted = Order::from_records(records);
+        if self.active_sort().next().is_none() {
+            self.arrange();
+        }
+    }
+
     /// Put rows back in sort order after their values changed.
     pub fn resort(&mut self) {
         if self.stale {

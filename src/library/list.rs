@@ -3,10 +3,21 @@
 //! The list shows the files of a scope that a search finds. Files that leave either with new tags
 //! stay in it until it is made again, so that a file does not vanish under the user's hands.
 
-use std::rc::Rc;
+use std::{borrow::Borrow, collections::HashMap, rc::Rc};
 
-use super::{Entry, FileId, Files};
-use crate::grid::Source;
+use super::{Entry, FileId, Files, Root};
+use crate::{folder::file_key, grid::Source};
+
+/// Put files in the order that a list has without a sort: by their library folder, the folder that
+/// they are in, and their name. A file of a folder that is not among the `roots` comes last.
+pub fn sort_files<E: Borrow<Entry>>(files: &mut [E], roots: &[Root]) {
+    let ranks: HashMap<_, _> = roots.iter().map(|root| root.id).zip(0..).collect();
+    files.sort_by_cached_key(|file| {
+        let file = file.borrow();
+        let rank = ranks.get(&file.root).copied().unwrap_or(usize::MAX);
+        (rank, file_key(&file.path), file.id)
+    });
+}
 
 /// The states of an indexed file before and after a change.
 #[derive(Clone, Debug)]
