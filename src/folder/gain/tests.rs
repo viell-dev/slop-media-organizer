@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{
     super::tests::{broken, metadata},
@@ -34,7 +34,8 @@ fn apply(calculation: Calculation, grid: &mut Grid, files: &[(u32, Option<f32>)]
         let result = level.map(Loudness::of_tone).ok_or("not found".to_owned());
         measured.add(RecordId(record), result);
     }
-    measured.apply(grid, usize::MAX)
+    measured.apply(grid);
+    measured.result()
 }
 
 fn reasons(grid: &Grid) -> Vec<(RecordId, String)> {
@@ -270,15 +271,18 @@ fn values_are_there_as_soon_as_they_are_known() {
     let sound = |level| Ok(Loudness::of_tone(level));
     measured.add(RecordId(0), sound(0.5));
     measured.add(RecordId(2), sound(0.5));
-    assert_eq!(measured.apply(&mut grid, 9), Calculated::default());
+    measured.apply(&mut grid);
+    assert_eq!(measured.result(), Calculated::default());
     assert_eq!(grid.pending_edits(), 0);
     measured.add(RecordId(1), sound(0.25));
-    assert_eq!(measured.apply(&mut grid, 9).files, 2);
+    measured.apply(&mut grid);
+    assert_eq!(measured.result().files, 2);
     assert_eq!(grid.pending_edits(), 8);
 
     // The album of a file that cannot be measured has no values, but its other files have theirs.
     measured.add(RecordId(3), Err("not found".into()));
-    let result = measured.apply(&mut grid, 9);
+    measured.apply(&mut grid);
+    let result = measured.result();
     assert_eq!((result.files, result.skipped), (2, 1));
     assert_eq!(measured.applied(), 4);
     assert_eq!(texts(&grid, Kind::Track, 2)[1], "0.500000");
@@ -287,29 +291,68 @@ fn values_are_there_as_soon_as_they_are_known() {
     assert_eq!(reasons(&grid), [(RecordId(3), reason.to_owned())]);
 }
 
-/// Many files are done in parts, but an album at once.
+/// Files are saved one after another, but an album at once.
 #[test]
 fn values_are_applied_in_parts() {
-    let tags = ["Low", "Low", "", ""].map(|name| {
-        let fields = Fields::from([(Field::Album, vec![name.to_owned()])]);
-        if name.is_empty() {
-            Fields::new()
-        } else {
-            fields
-        }
-    });
-    let mut grid = grid(&tags);
+    let low = Fields::from([(Field::Album, vec!["Low".to_owned()])]);
+    let mut grid = grid(&[low.clone(), low, Fields::new(), Fields::new()]);
     let records = [0, 1, 2, 3].map(RecordId);
     let mut measured = Measured::new(Calculation::TracksAndAlbums, &grid, &records);
     for record in records {
         measured.add(record, Ok(Loudness::of_tone(0.5)));
     }
-    for (enough, files, waiting) in [(0, 0, true), (1, 2, true), (1, 3, true), (9, 4, false)] {
-        assert_eq!(measured.apply(&mut grid, enough).files, files);
-        assert_eq!(measured.applied(), files);
-        assert_eq!(measured.is_waiting(), waiting);
+    for files in [2, 3, 4] {
+        assert!(measured.is_waiting());
+        measured.apply_next(&mut grid);
+        assert_eq!(
+            (measured.result().files, measured.applied()),
+            (files, files)
+        );
     }
+    assert!(!measured.is_waiting());
     assert_eq!(texts(&grid, Kind::Track, 3)[1], "0.500000");
+}
+
+/// Without one of its files, the album would get other values. The library knows that the file is of
+/// it. The others still have values as tracks.
+#[test]
+fn an_album_with_a_file_that_cannot_be_read_keeps_its_values() {
+    let tags = ["Low", "Low", "High"].map(|name| (Field::Album, vec![name.to_owned()]));
+    let files = ["0.flac", "1.flac", "2.flac", "3.flac"].map(PathBuf::from);
+    let low = Album::of(|_| "Low".to_owned(), Path::new("/music/3.flac"));
+    for (calculation, measures, files_done) in [
+        (Calculation::TracksAndAlbums, 3, 1),
+        (Calculation::Albums, 1, 1),
+        (Calculation::Tracks, 3, 3),
+    ] {
+        let records = Records::new("/music".into(), files.to_vec(), Custom::default());
+        let mut records = records.with_albums(vec![None, None, None, low.clone()]);
+        for (record, tag) in (0..).map(RecordId).zip(&tags) {
+            // Only the name of the album counts here, as the library has an album artist too.
+            let artist = (Field::AlbumArtist, vec!["Low".to_owned()]);
+            records.set(record, Ok(metadata(Fields::from([tag.clone(), artist]))));
+        }
+        records.set(RecordId(3), Err(broken()));
+        let mut grid = Grid::new(Box::new(records));
+        let all = [0, 1, 2, 3].map(RecordId);
+        let mut measured = Measured::new(calculation, &grid, &all);
+        assert_eq!(measured.files().len(), measures);
+        assert_eq!(measured.albums(), usize::from(calculation.by_album()));
+        for &file in &measured.files().to_vec() {
+            measured.add(file, Ok(Loudness::of_tone(0.5)));
+        }
+        measured.apply(&mut grid);
+        assert_eq!(measured.result().files, files_done, "{calculation:?}");
+        assert_eq!(texts(&grid, Kind::Album, 0)[1], "");
+        let track = if calculation == Calculation::Albums {
+            ""
+        } else {
+            "0.500000"
+        };
+        assert_eq!(texts(&grid, Kind::Track, 0)[1], track);
+        let reasons = reasons(&grid);
+        assert_eq!(reasons.is_empty(), !calculation.by_album(), "{reasons:?}");
+    }
 }
 
 /// A silent track still gets the values of its album.

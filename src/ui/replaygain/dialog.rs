@@ -1,5 +1,5 @@
-//! The dialog that measures files and saves what it finds in them, without the tag editor. It asks
-//! first, as nothing else shows what is replaced.
+//! The dialog that measures files and saves what it finds in them, without the tag editor. It reads
+//! the files and then asks, as nothing else shows what is replaced.
 
 use std::{
     cell::{Cell, RefCell},
@@ -12,14 +12,14 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, TryRecvError},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{self, Album, Calculated, Calculation, Loaded, Measured, Records},
+    folder::{self, Calculated, Calculation, Loaded, Measured, Records},
     grid::{Grid, RecordId},
-    library::{Content, Entry, FileId, Job, Saver},
+    library::{FileId, Job, Saver},
     tags,
 };
 
@@ -36,56 +36,41 @@ use crate::ui::{
 /// How often the dialog looks at what the threads have done.
 const INTERVAL: Duration = Duration::from_millis(50);
 
-/// About how many files are saved before the dialog looks again, so that the user does not wait long
-/// for a stop. An album is saved whole.
-const BATCH: usize = 8;
-
-/// How many albums files are of, as far as the library knows.
-#[derive(Default)]
-pub(in crate::ui) struct Albums {
-    known: HashSet<Album>,
-    /// How many files are of none.
-    without: usize,
-    /// Whether some files have not been read yet.
-    unread: bool,
-}
-
-impl Albums {
-    pub(in crate::ui) fn add(&mut self, entry: &Entry, path: &Path, custom: &tags::Custom) {
-        self.unread |= entry.content == Content::Unread;
-        let text = |tag| entry.values(tag, custom).join(folder::SEPARATOR);
-        match Album::of(text, path) {
-            Some(album) => {
-                self.known.insert(album);
-            }
-            None => self.without += 1,
-        }
-    }
-}
-
-/// What to calculate, and for which files.
-pub(in crate::ui) struct Task {
-    pub(in crate::ui) calculation: Calculation,
-    pub(in crate::ui) files: Vec<File>,
-    pub(in crate::ui) albums: Albums,
-}
+/// How long the files can take to be read before the dialog shows it. Most take less, and the dialog
+/// opens with its question.
+const PATIENCE: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Stage {
+    Reading,
     Asking,
     Running,
     Done,
 }
 
+/// What the files have, by which the user decides.
+#[derive(Clone, Copy, Default)]
+struct Found {
+    /// How many files there are to measure.
+    files: usize,
+    albums: usize,
+    /// How many files are of no album, if that matters.
+    without_album: usize,
+    /// How many files could not be read.
+    unread: usize,
+    /// Of how many files the library alone is going to keep some values.
+    library: usize,
+}
+
 struct Run {
     window: glib::WeakRef<gtk::Window>,
     calculation: Calculation,
-    /// What the calculation does, and then how it went.
+    /// How far the reading is, what the calculation does, and then how it went.
     text: gtk::Label,
     note: gtk::Label,
     bar: gtk::ProgressBar,
     issues: ListButton,
-    /// Closes the dialog, or stops the calculation.
+    /// Closes the dialog, or stops the calculation first.
     cancel: gtk::Button,
     commit: gtk::Button,
     stop: Arc<AtomicBool>,
@@ -93,17 +78,21 @@ struct Run {
     /// Whether the dialog closes as soon as the calculation has ended.
     leaving: Cell<bool>,
     grid: RefCell<Grid>,
+    /// What the user is asked about, which is then what gets measured.
+    measured: RefCell<Option<Measured>>,
     /// The files in the library, by record.
     indexed: Vec<Option<FileId>>,
     custom_tags: Rc<CustomTags>,
 }
 
-/// Ask whether to do `task`, in a modal window over `parent`, and then do it. `show` gets the files
-/// that the user wants to see in the list, by their place in the task. `closed` runs after the window
-/// has closed, with the inode numbers that the files had.
+/// Ask whether to calculate this for `files`, in a modal window over `parent`, and then do it. The
+/// window shows once the files are read. `show` gets those that the user wants to see in the list, by
+/// their place in `files`. `closed` runs after the window has closed, with the inode numbers that the
+/// files had.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
-    task: Task,
+    calculation: Calculation,
+    files: Vec<File>,
     custom_tags: &Rc<CustomTags>,
     show: impl Fn(Vec<RecordId>) + 'static,
     closed: impl FnOnce(Inodes) + 'static,
@@ -112,10 +101,9 @@ pub(in crate::ui) fn open(
     dialog::set_panel(&window, Panel::Files);
     let label = || gtk::Label::builder().wrap(true).xalign(0.0).build();
     let (text, note) = (label(), label());
-    text.set_text(&question(task.calculation, task.files.len(), &task.albums));
-    note.set_text(&remarks(task.calculation, &task.albums));
     note.add_css_class("dim-label");
-    let bar = gtk::ProgressBar::builder().visible(false).build();
+    note.set_visible(false);
+    let bar = gtk::ProgressBar::new();
     let issues = ListButton::issues();
     issues.widget.set_visible(false);
     issues.widget.set_halign(gtk::Align::Start);
@@ -131,12 +119,12 @@ pub(in crate::ui) fn open(
     body.append(&issues.widget);
     content.append(&body);
     let commit = gtk::Button::with_label("Calculate and Save");
-    commit.set_sensitive(task.calculation != Calculation::Albums || task.albums.any());
+    commit.set_sensitive(false);
     let cancel = dialog::button_row(&window, &content, &commit);
-    let (records, indexed) = editor::records(task.files, custom_tags.current());
+    let (records, indexed) = editor::records(files, custom_tags.current());
     let run = Rc::new(Run {
         window: window.downgrade(),
-        calculation: task.calculation,
+        calculation,
         text,
         note,
         bar,
@@ -144,9 +132,10 @@ pub(in crate::ui) fn open(
         cancel,
         commit: commit.clone(),
         stop: Arc::default(),
-        stage: Cell::new(Stage::Asking),
+        stage: Cell::new(Stage::Reading),
         leaving: Cell::new(false),
         grid: RefCell::new(Grid::new(Box::new(records))),
+        measured: RefCell::default(),
         indexed,
         custom_tags: Rc::clone(custom_tags),
     });
@@ -173,63 +162,49 @@ pub(in crate::ui) fn open(
             run.list_issues(Rc::clone(&show));
         }
     });
+    glib::spawn_future_local(Rc::clone(&run).ask());
     let closed = Cell::new(Some(closed));
     window.connect_close_request(move |_| {
-        if run.stage.get() == Stage::Running {
-            run.leaving.set(true);
+        let stage = run.stage.get();
+        if stage != Stage::Done {
             run.stop();
+        }
+        if stage == Stage::Running {
+            run.leaving.set(true);
             return glib::Propagation::Stop;
         }
         if let Some(closed) = closed.take() {
-            // Files that were not even read have no changes.
-            let inodes = match run.stage.get() {
-                Stage::Asking => Inodes::new(),
+            // Files that were only read have no changes.
+            let inodes = match stage {
+                Stage::Reading | Stage::Asking => Inodes::new(),
                 _ => editor::inodes(&run.grid.borrow()),
             };
             glib::idle_add_local_once(move || closed(inodes));
         }
         glib::Propagation::Proceed
     });
-    if commit.is_sensitive() {
-        commit.grab_focus();
-    }
-    window.present();
     window
 }
 
-impl Albums {
-    fn any(&self) -> bool {
-        self.unread || !self.known.is_empty()
-    }
-
-    /// How they are called in a sentence.
-    fn describe(&self) -> String {
-        if self.unread {
-            "their albums".to_owned()
-        } else {
-            count(self.known.len(), "album", "albums")
-        }
-    }
-}
-
 /// What the calculation is going to do.
-fn question(calculation: Calculation, files: usize, albums: &Albums) -> String {
+fn question(calculation: Calculation, found: Found) -> String {
+    if found.files == 0 {
+        let without = calculation == Calculation::Albums && found.unread == 0;
+        return if without {
+            "None of the selected files has an album.".to_owned()
+        } else {
+            "None of the selected files can be measured.".to_owned()
+        };
+    }
+    let albums = || count(found.albums, "album", "albums");
     let of = match calculation {
-        Calculation::TracksAndAlbums if albums.any() => {
-            format!("each track and of {}", albums.describe())
+        Calculation::TracksAndAlbums if found.albums > 0 => {
+            format!("each track and of {}", albums())
         }
-        Calculation::Albums if !albums.any() => {
-            return "None of the selected files has an album.".to_owned();
-        }
-        Calculation::Albums => albums.describe(),
+        Calculation::Albums => albums(),
         _ => "each track".to_owned(),
     };
-    let files = if calculation == Calculation::Albums && !albums.unread {
-        files - albums.without
-    } else {
-        files
-    };
-    let files = count(files, "file", "files");
+    let files = count(found.files, "file", "files");
     format!(
         "This measures {files}, and saves the gain and the peak of {of} in the files. Values that \
          they already have for these are replaced."
@@ -237,25 +212,42 @@ fn question(calculation: Calculation, files: usize, albums: &Albums) -> String {
 }
 
 /// What the user may have to know about it.
-fn remarks(calculation: Calculation, albums: &Albums) -> String {
-    let mut remarks = String::new();
+fn remarks(calculation: Calculation, found: Found) -> String {
+    let mut remarks = Vec::new();
     if calculation.by_album() {
-        remarks.push_str(
-            "Files with the same album and album artist are one album. Without an album artist, \
-             they also have to be in the same folder. Only the selected files of an album count.",
-        );
-        if albums.without > 0 && !albums.unread {
-            let files = count(albums.without, "file has", "files have");
+        let mut albums = "Files with the same album and album artist are one album. Without an \
+                          album artist, they also have to be in the same folder. Only the selected \
+                          files of an album count."
+            .to_owned();
+        if found.without_album > 0 && found.files > 0 {
+            let files = count(found.without_album, "file has", "files have");
             let left = match calculation {
                 Calculation::Albums => "and will be left out",
                 _ => "and will only get track values",
             };
-            let _ = write!(remarks, " {files} no album, {left}.");
+            let _ = write!(albums, " {files} no album, {left}.");
         }
-        remarks.push_str("\n\n");
+        remarks.push(albums);
     }
-    remarks.push_str("Like any save, this also applies your choices under Metadata in Files.");
-    remarks
+    if found.unread > 0 {
+        let files = count(found.unread, "file", "files");
+        let mut unread = format!("{files} could not be read, and will be left out.");
+        if calculation.by_album() {
+            unread.push_str(" An album with such a file gets no new album values.");
+        }
+        remarks.push(unread);
+    }
+    if found.library > 0 {
+        let files = count(found.library, "file has", "files have");
+        remarks.push(format!(
+            "{files} no place for some of these values. Only the library will have them."
+        ));
+    }
+    if found.files > 0 {
+        let metadata = "Like any save, this also applies your choices under Metadata in Files.";
+        remarks.push(metadata.to_owned());
+    }
+    remarks.join("\n\n")
 }
 
 /// How a calculation went. `left_out` files were not among the `total`.
@@ -265,7 +257,11 @@ fn outcome(done: usize, total: usize, left_out: usize, stopped: bool) -> String 
         text.push_str("Stopped. ");
     }
     if total > 0 {
-        let have = if total == 1 { "has its" } else { "have their" };
+        let have = if total == 1 {
+            "has all its"
+        } else {
+            "have all their"
+        };
         let files = count(total, "file", "files");
         let _ = write!(text, "{done} of {files} {have} new values.");
     }
@@ -293,9 +289,60 @@ impl Run {
         self.bar.set_fraction(f64::from(done) / f64::from(total));
     }
 
+    /// Read the files, and then ask what to do with them.
+    async fn ask(self: Rc<Self>) {
+        self.read().await;
+        let Some(window) = self.window.upgrade().filter(|_| !self.stopped()) else {
+            return;
+        };
+        let found = self.find();
+        self.stage.set(Stage::Asking);
+        self.bar.set_visible(false);
+        self.text.set_text(&question(self.calculation, found));
+        self.note.set_text(&remarks(self.calculation, found));
+        self.note.set_visible(true);
+        self.show_issues();
+        if found.files > 0 {
+            self.commit.set_sensitive(true);
+            self.commit.grab_focus();
+        }
+        window.present();
+    }
+
+    /// Find out what there is to measure.
+    fn find(&self) -> Found {
+        let mut grid = self.grid.borrow_mut();
+        let files: Vec<_> = (0..grid.rows()).map(RecordId).collect();
+        let measured = Measured::new(self.calculation, &grid, &files);
+        measured.report(&mut grid);
+        let records = grid.source::<Records>();
+        let found = Found {
+            files: measured.files().len(),
+            albums: measured.albums(),
+            without_album: measured.result().without_album,
+            unread: records.map_or(0, |records| records.progress().failed as usize),
+            library: measured.only_in_library(&grid),
+        };
+        self.measured.replace(Some(measured));
+        found
+    }
+
+    /// Offer the list of issues if there are any, and return how many.
+    fn show_issues(&self) -> usize {
+        let grid = self.grid.borrow();
+        let issues = grid.source::<Records>().map_or(0, Records::issue_count);
+        self.issues.set_count(issues);
+        self.issues.widget.set_visible(issues > 0);
+        issues
+    }
+
     async fn start(self: Rc<Self>) {
+        let Some(measured) = self.measured.take() else {
+            return;
+        };
         self.stage.set(Stage::Running);
         self.note.set_visible(false);
+        self.issues.widget.set_visible(false);
         self.bar.set_visible(true);
         self.cancel.set_label("Stop");
         // It stays where it is, and nothing gets the focus. A second click or Enter would stop the
@@ -304,13 +351,8 @@ impl Run {
         if let Some(window) = self.window.upgrade() {
             gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
         }
-        self.read().await;
-        let result = self.calculate().await;
+        let result = self.calculate(measured).await;
         self.stage.set(Stage::Done);
-        let issues = {
-            let grid = self.grid.borrow();
-            grid.source::<Records>().map_or(0, Records::issue_count)
-        };
         let left_out = match self.calculation {
             Calculation::Albums => result.without_album,
             _ => 0,
@@ -319,8 +361,7 @@ impl Run {
         self.text
             .set_text(&outcome(result.files, total, left_out, self.stopped()));
         self.bar.set_visible(false);
-        self.issues.set_count(issues);
-        self.issues.widget.set_visible(issues > 0);
+        let issues = self.show_issues();
         self.commit.set_visible(false);
         self.cancel.set_label("Close");
         self.cancel.set_sensitive(true);
@@ -333,8 +374,9 @@ impl Run {
         }
     }
 
-    /// Read the tags of the files.
+    /// Read the tags of the files. If that takes long, the window shows how far it is.
     async fn read(&self) {
+        let start = Instant::now();
         let (paths, custom) = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");
@@ -363,6 +405,12 @@ impl Run {
                 return;
             }
             self.progress(done, total, &format!("Reading {done} of {files}"));
+            if start.elapsed() >= PATIENCE
+                && let Some(window) = self.window.upgrade()
+                && !window.is_visible()
+            {
+                window.present();
+            }
             glib::timeout_future(INTERVAL).await;
         }
         loading.cancel();
@@ -379,29 +427,23 @@ impl Run {
 
     /// Measure the files and save what is found. The files of an album are saved once all of them
     /// are measured.
-    async fn calculate(&self) -> Calculated {
-        if self.stopped() {
-            return Calculated::default();
-        }
-        let (mut measured, mut measuring) = {
-            let grid = self.grid.borrow();
-            let files: Vec<_> = (0..grid.rows()).map(RecordId).collect();
-            let measured = Measured::new(self.calculation, &grid, &files);
-            let measuring = Measuring::start(&grid, &measured, &self.stop);
-            (measured, measuring)
-        };
+    async fn calculate(&self, mut measured: Measured) -> Calculated {
+        let mut measuring = Measuring::start(&self.grid.borrow(), &measured, &self.stop);
         let total = measured.files().len();
         let files = count(total, "file", "files");
         let mut saver = Saver::new(self.custom_tags.database().to_owned());
         let mut failed = HashSet::new();
         loop {
             let ended = measuring.receive(&mut measured);
-            // Once the user has stopped it, nothing more is saved.
-            let enough = if self.stopped() { 0 } else { BATCH };
-            let mut result = measured.apply(&mut self.grid.borrow_mut(), enough);
-            saver = self.save(saver, &mut failed).await;
+            // One album or one file at a time, as nothing more is saved once the user has stopped it.
+            if !self.stopped() {
+                measured.apply_next(&mut self.grid.borrow_mut());
+                saver = self.save(saver, &mut failed).await;
+            }
+            let mut result = measured.result();
             // Those that lack a value do not count already.
-            result.files -= failed.iter().filter(|file| !measured.lacks(**file)).count();
+            let failed = failed.iter().filter(|file| measured.is_filled(**file));
+            result.files -= failed.count();
             let waiting = measured.is_waiting();
             if self.stopped() || ended && !waiting {
                 measured.report(&mut self.grid.borrow_mut());
@@ -411,9 +453,9 @@ impl Run {
             let text = format!("Measured {done} of {files} · {} saved", result.files);
             // Both take their time.
             self.progress(done + measured.applied(), 2 * total, &text);
-            if !waiting {
-                glib::timeout_future(INTERVAL).await;
-            }
+            // The window has to respond meanwhile, also if there is nothing to save.
+            let pause = if waiting { Duration::ZERO } else { INTERVAL };
+            glib::timeout_future_with_priority(glib::Priority::DEFAULT_IDLE, pause).await;
         }
     }
 

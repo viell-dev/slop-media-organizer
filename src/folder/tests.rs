@@ -885,6 +885,8 @@ fn previews_have_the_edits_that_no_column_shows() {
     assert!(grid.edit(first(Column::Tag(Field::Title)), "New"));
     assert!(grid.edit(first(date), "2005-05"));
     assert_eq!(edits(&grid), [""; 0]);
+    assert!(grid.edit(first(date), "2005-05T07:00"));
+    assert_eq!(edits(&grid), ["0 Date: 2004-05 → 2005-05T07:00"]);
     assert!(grid.edit(first(date), "2005-06"));
     assert_eq!(edits(&grid), ["0 Date: 2004-05 → 2005-06"]);
     let artist = CellId {

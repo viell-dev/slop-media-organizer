@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     mem,
 };
 
@@ -47,8 +47,13 @@ pub struct Measured {
     complete: VecDeque<Group>,
     /// How many files are in the groups that have them.
     applied: usize,
+    /// The files that have all their values now.
+    filled: HashSet<RecordId>,
     skipped: HashMap<RecordId, Cow<'static, str>>,
-    result: Calculated,
+    /// How many files keep some of their values in the library alone.
+    library: usize,
+    without_album: usize,
+    albums: usize,
 }
 
 /// Files that get their values together.
@@ -58,6 +63,8 @@ struct Group {
     left: usize,
     /// What the files have in common, if they have anything.
     shares: Option<Kind>,
+    /// Whether the files lack the values of their album, as another file of it could not be read.
+    lacks_album: bool,
     /// The sound of the files, for what they have in common.
     sound: Vec<Loudness>,
     /// The files with their values as tracks, if they get any, or why they were not measured.
@@ -69,7 +76,7 @@ struct Group {
 pub struct Calculated {
     /// How many of them have all their values now.
     pub files: usize,
-    /// How many of those keep them in the library alone, as they have no place for them.
+    /// How many of those have no place for some values, which only the library keeps.
     pub library: usize,
     /// How many lack a value. The records say why.
     pub skipped: usize,
@@ -165,6 +172,16 @@ fn cell(grid: &Grid, record: RecordId, tag: Field) -> Option<CellId> {
     Some(CellId { record, field })
 }
 
+/// Whether the library alone has to keep one of these values of a file, as that has no place for it.
+fn only_in_library(
+    records: &Records,
+    record: RecordId,
+    tags: impl IntoIterator<Item = Field>,
+) -> bool {
+    let mut tags = tags.into_iter();
+    records.kept(record).is_some() && tags.any(|tag| !records.has_place(record, tag))
+}
+
 /// The album that a file is of by what its cells have now.
 fn album(grid: &Grid, records: &Records, record: RecordId) -> Option<Album> {
     let text = |tag| {
@@ -213,44 +230,64 @@ impl Measured {
             groups: Vec::new(),
             complete: VecDeque::new(),
             applied: 0,
+            filled: HashSet::new(),
             skipped: HashMap::new(),
-            result: Calculated::default(),
+            library: 0,
+            without_album: 0,
+            albums: 0,
         };
+        if let Some(source) = grid.source::<Records>() {
+            measured.group(grid, source, records);
+        }
+        measured
+    }
+
+    /// Find out which files have values in common.
+    fn group(&mut self, grid: &Grid, source: &Records, records: &[RecordId]) {
+        // Albums of which a file could not be read. Their values would be wrong without it.
+        let mut lost = HashSet::new();
+        if self.calculation.by_album() {
+            for &record in records {
+                if let Some(album) = source.lost_album(record) {
+                    let reason = "Not read, so its album has no new values";
+                    self.skipped.insert(record, reason.into());
+                    lost.insert(album);
+                }
+            }
+        }
         let mut albums = HashMap::new();
-        let source = grid.source::<Records>();
         for &record in records {
-            let Some(source) = source else { break };
-            let next = measured.groups.len();
-            let (group, shares) = match calculation {
+            let next = self.groups.len();
+            let mut lacks_album = false;
+            let (group, shares) = match self.calculation {
                 Calculation::OneTrack => (0, Some(Kind::Track)),
                 Calculation::OneAlbum => (0, Some(Kind::Album)),
                 // The file has an issue of its own.
                 _ if source.known(record).is_err() => continue,
                 Calculation::Tracks => (next, None),
                 Calculation::TracksAndAlbums | Calculation::Albums => {
-                    if let Some(album) = album(grid, source, record) {
-                        let group = albums.entry(album).or_insert(next);
-                        (*group, Some(Kind::Album))
-                    } else {
-                        measured.result.without_album += 1;
-                        if calculation == Calculation::Albums {
-                            continue;
-                        }
-                        (next, None)
+                    let album = album(grid, source, record);
+                    self.without_album += usize::from(album.is_none());
+                    lacks_album = album.as_ref().is_some_and(|album| lost.contains(album));
+                    match album.filter(|_| !lacks_album) {
+                        Some(album) => (*albums.entry(album).or_insert(next), Some(Kind::Album)),
+                        None if self.calculation == Calculation::Albums => continue,
+                        None => (next, None),
                     }
                 }
             };
             if group == next {
-                measured.groups.push(Group {
+                self.albums += usize::from(shares == Some(Kind::Album));
+                self.groups.push(Group {
                     shares,
+                    lacks_album,
                     ..Group::default()
                 });
             }
-            measured.groups[group].left += 1;
-            measured.places.insert(record, group);
-            measured.files.push(record);
+            self.groups[group].left += 1;
+            self.places.insert(record, group);
+            self.files.push(record);
         }
-        measured
     }
 
     /// The files to measure.
@@ -279,13 +316,25 @@ impl Measured {
         }
     }
 
-    /// Whether a file was measured, or should have been, without getting all its values.
+    /// How many albums get values if all goes well.
     #[must_use]
-    pub fn lacks(&self, record: RecordId) -> bool {
-        self.skipped.contains_key(&record)
+    pub fn albums(&self) -> usize {
+        self.albums
     }
 
-    /// Whether there is something to [`apply`](Self::apply).
+    /// Of how many files the library alone is going to keep some values, as they have no place for
+    /// them.
+    #[must_use]
+    pub fn only_in_library(&self, grid: &Grid) -> usize {
+        let Some(records) = grid.source::<Records>() else {
+            return 0;
+        };
+        let files = self.files.iter();
+        let only = |&&file: &&RecordId| only_in_library(records, file, self.calculation.filled());
+        files.filter(only).count()
+    }
+
+    /// Whether some files were measured whose values are not applied yet.
     #[must_use]
     pub fn is_waiting(&self) -> bool {
         !self.complete.is_empty()
@@ -297,20 +346,42 @@ impl Measured {
         self.applied
     }
 
-    /// Set the tags of the files for which everything was measured that their values depend on, as
-    /// one step that can be undone. This ends with the album with which it gets to `enough` files.
-    /// Return what became of all files up to now.
-    pub fn apply(&mut self, grid: &mut Grid, enough: usize) -> Calculated {
-        if self.complete.is_empty() {
-            return self.result;
+    /// Whether a file has all its values now.
+    #[must_use]
+    pub fn is_filled(&self, record: RecordId) -> bool {
+        self.filled.contains(&record)
+    }
+
+    /// What became of the files up to now.
+    #[must_use]
+    pub fn result(&self) -> Calculated {
+        Calculated {
+            files: self.filled.len(),
+            library: self.library,
+            skipped: self.skipped.len(),
+            without_album: self.without_album,
         }
+    }
+
+    /// Set the tags of the files for which everything was measured that their values depend on, as
+    /// one step that can be undone.
+    pub fn apply(&mut self, grid: &mut Grid) {
+        let groups = mem::take(&mut self.complete);
+        self.apply_groups(grid, groups);
+    }
+
+    /// Like [`apply`](Self::apply), for one album or one file alone.
+    pub fn apply_next(&mut self, grid: &mut Grid) {
+        let group = self.complete.pop_front();
+        self.apply_groups(grid, group);
+    }
+
+    fn apply_groups(&mut self, grid: &mut Grid, groups: impl IntoIterator<Item = Group>) {
         let mut cells = Vec::new();
-        let enough = self.applied.saturating_add(enough);
-        while self.applied < enough
-            && let Some(group) = self.complete.pop_front()
-        {
+        for group in groups {
             self.applied += group.files.len();
             let common = group.common();
+            let whole = !group.lacks_album && (group.shares.is_none() || common.is_some());
             for (record, own) in &group.files {
                 let own = match own {
                     Ok(own) => own.as_ref(),
@@ -320,22 +391,29 @@ impl Measured {
                         continue;
                     }
                 };
+                // The file has an issue of its own.
+                let records = grid.source::<Records>();
+                if records.is_none_or(|records| records.known(*record).is_err()) {
+                    continue;
+                }
                 let own = self.calculation.each().then_some((Kind::Track, own));
                 let common = common.as_ref();
                 let common = common.map(|(kind, values)| (*kind, values.as_ref()));
-                let whole = group.shares.is_none() || common.is_some();
                 let values = own.into_iter().chain(common);
-                let filled = self.fill(grid, *record, values, &mut cells);
-                if let Some(library) = filled.filter(|_| whole) {
-                    self.result.files += 1;
-                    self.result.library += usize::from(library);
+                match fill(grid, *record, values, &mut cells) {
+                    Ok(library) if whole => {
+                        self.filled.insert(*record);
+                        self.library += usize::from(library);
+                    }
+                    Ok(_) => {}
+                    Err(note) => {
+                        self.skipped.insert(*record, note.into());
+                    }
                 }
             }
         }
-        self.result.skipped = self.skipped.len();
         grid.resplit(cells);
         self.report(grid);
-        self.result
     }
 
     /// Have the records say again why files have no values, which a save makes them forget.
@@ -343,40 +421,35 @@ impl Measured {
         let skipped = self.skipped.clone();
         grid.update_source(|records: &mut Records| records.report_skipped(skipped));
     }
-
-    /// Add the new texts for a file to `cells`, or note why it lacks some. Return whether only the
-    /// library has a place for them, unless some are missing.
-    fn fill<'a>(
-        &mut self,
-        grid: &Grid,
-        record: RecordId,
-        values: impl Iterator<Item = (Kind, Option<&'a Values>)>,
-        cells: &mut Vec<(CellId, String)>,
-    ) -> Option<bool> {
-        let records = grid.source::<Records>()?;
-        // The file has an issue of its own.
-        records.known(record).ok()?;
-        let (mut some, mut library, mut note) = (false, false, None);
-        for (kind, values) in values {
-            let Some(values) = values else {
-                note = Some(SILENT);
-                continue;
-            };
-            let Some(new) = kind.cells(grid, record, values) else {
-                note = Some("The file has no place for these tags");
-                continue;
-            };
-            cells.extend(new);
-            some = true;
-            library |= !records.has_place(record, kind.tags()[0]);
-        }
-        if let Some(note) = note {
-            self.skipped.insert(record, note.into());
-            return None;
-        }
-        some.then_some(library)
-    }
 }
+
+/// Add the new texts for a file to `cells`. Return whether the library alone keeps some of them, or
+/// why some are missing.
+fn fill<'a>(
+    grid: &Grid,
+    record: RecordId,
+    values: impl Iterator<Item = (Kind, Option<&'a Values>)>,
+    cells: &mut Vec<(CellId, String)>,
+) -> Result<bool, &'static str> {
+    let records = grid.source::<Records>().ok_or(NO_PLACE)?;
+    let (mut library, mut missing) = (false, None);
+    for (kind, values) in values {
+        let Some(values) = values else {
+            missing = Some(SILENT);
+            continue;
+        };
+        let Some(new) = kind.cells(grid, record, values) else {
+            missing = Some(NO_PLACE);
+            continue;
+        };
+        cells.extend(new);
+        let [gain, peak, ..] = kind.tags();
+        library |= only_in_library(records, record, [gain, peak]);
+    }
+    missing.map_or(Ok(library), Err)
+}
+
+const NO_PLACE: &str = "The file has no place for these tags";
 
 /// Why a file has no gain.
 const SILENT: &str = "It is silent or shorter than 0.4 seconds, so there is no loudness to \

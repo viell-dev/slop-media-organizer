@@ -66,7 +66,8 @@ The library keeps an index of its files, their tags and file properties in
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, tries again to read those it could not, and
 marks files that are no longer there. Building the index never writes to audio files.
-Only **Save** in the tag editor does. The index holds every text value of a file's metadata,
+Only **Save** in the tag editor and **Calculate and Save** for
+[ReplayGain](#calculate-replaygain) do. The index holds every text value of a file's metadata,
 so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
 The index gets smaller by itself, in the background, when a large part of it is no longer
 needed, such as after you remove a library folder. A line below the files shows progress
@@ -266,8 +267,8 @@ Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ File
 [**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, **Select All** and the commands for
 [columns](#columns-and-presets).
-Right-clicking a file outside the selection selects it first. No library command clears
-tags, deletes, moves or renames files. The editor reads the files again and has its own
+Right-clicking a file outside the selection selects it first. No library command deletes, moves
+or renames files, and only **Calculate ReplayGain** writes to them. The editor reads the files again and has its own
 column layout. Close it to return to the library with the same selection. The library
 then reads the edited files again: saved values appear and sort into place, and
 discarded edits never reach the index.
@@ -1065,12 +1066,16 @@ Files with the same **Album** and **Album artist** are one album. If they have n
 also have to be in the same folder. Only the selected files of an album count, so select all of it.
 A file without an album only gets values as a track.
 
-A dialog says how many files and albums there are. **Calculate and Save** measures them and saves
-the values in the files, without the tag editor. Values that the files had for the same purpose are
-replaced. Like any save, this also applies [your choices](#the-metadata-of-a-file) for the metadata
-in files. **Stop** ends it after the album or the file that is being saved, and what was saved until
-then stays. The dialog closes once all files have their values. If some do not, it says how many,
-and its warning button lists the reasons.
+The app reads the files, and a dialog says how many files and albums there are. It also says if some
+could not be read. An album with such a file gets no new values, as they would be wrong without it.
+**Calculate and Save** measures the files and saves the values in them, without the tag editor.
+Values that the files had for the same purpose are replaced. Like any save, this also applies [your
+choices](#the-metadata-of-a-file) for the metadata in files. If a file has no place for the values,
+the dialog says so, and [only the library has them](#values-that-only-the-library-has).
+
+**Stop** ends it after the album or the file that is being saved, and what was saved until then
+stays. The dialog closes once all files have their values. If some do not, it says how many, and its
+warning button lists the reasons.
 
 To see the values before they are saved, use the same commands in the tag editor. They are in the
 context menu of the cells and under **More**, and measure the files with a selected cell. The values
@@ -1095,7 +1100,8 @@ While files are measured, the status line counts them and nothing else can be do
 A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets values together
 with others. A file that ends too early, as damaged ones do, is not measured. This is noticed in
 formats that store the length at the start, such as FLAC, but not in MP3, Ogg and WAV files. If one
-of the files that count as one cannot be measured, they get no values for what they have in common.
+of the files that count as one cannot be read or measured, they get no values for what they have in
+common.
 **Issues** says which files were skipped, and why.
 
 [**Settings**](#settings) has which gain the player uses.

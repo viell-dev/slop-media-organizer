@@ -38,9 +38,8 @@ impl Editor {
                     .set_text(&format!("Measuring {done} of {total}"));
                 glib::timeout_future(DELIVERY_INTERVAL).await;
             }
-            let result = editor
-                .canvas
-                .with_grid(|grid| measured.apply(grid, usize::MAX));
+            editor.canvas.with_grid(|grid| measured.apply(grid));
+            let result = measured.result();
             let hidden =
                 result.files > 0 && editor.canvas.read_grid(|grid| hides(grid, calculation));
             let stopped = stop.load(Ordering::Relaxed);
