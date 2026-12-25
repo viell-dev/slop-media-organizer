@@ -1,6 +1,6 @@
 [package]
 name = "slop-media-organizer"
-version = "0.1.0-alpha.20"
+version = "0.1.0-alpha.21"
 edition = "2024"
 rust-version = "1.100.1"
 description = "Music library manager and tag editor in early development"

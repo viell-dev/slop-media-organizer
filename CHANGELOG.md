@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.21] - 2026-12-25
+
+This build adds favorites and ratings, which a click in the player saves in the file. **Date** and
+**Release date** are one tag, and many small parts of the window are closer to the agreed design.
+
+It needs the same as `0.1.0-alpha.20`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the columns stay. The first start converts the library index, which older
+builds cannot open then. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - **Favorite** is a new tag, with a heart in the player and in the lists. A click on the heart in the
@@ -53,7 +64,6 @@ uses [Semantic Versioning](https://semver.org/).
 - The example in **Appearance** shows the column headings of the lists, with lines between its parts.
 - The pointer turns into a hand over buttons above the lists, the × of windows and panels, and the
   grips in **Manage Columns**. The path and the buttons below the tag editor take less room.
-- This version converts the library index, which older builds cannot open then.
 
 ### Fixed
 
