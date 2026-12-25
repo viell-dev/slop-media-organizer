@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving tags could break playback in fragmented M4A files or erase unrelated QuickTime fields. The
+  app now refuses these unsafe edits and leaves the file unchanged.
+
 ## [0.1.0-alpha.19] - 2026-12-25
 
 This build can calculate ReplayGain, so that you no longer need another program to even out the

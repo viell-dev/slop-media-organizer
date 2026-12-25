@@ -1158,6 +1158,11 @@ the whole date.
 An MP3 with a readable ID3v2 tag can still open when a trailing APE item has an invalid size.
 Saving leaves the APE tag alone.
 
+Some fragmented M4A files have an index that players use to seek within a song. An edit that fits in
+the existing space for tags can still be saved. If the app cannot move the audio safely, it leaves
+the file unchanged. It also refuses to rewrite QuickTime keyed metadata because it cannot read all
+the fields. **Issues** lists the reason under **Failed to save**.
+
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with
 little such text can still be guessed wrong. Saving writes edited values in UTF-8

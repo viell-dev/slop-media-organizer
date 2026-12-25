@@ -180,7 +180,7 @@ fn find_existing_ilst(
 	meta: &AtomInfo,
 	remove_tag: bool,
 	write_options: WriteOptions,
-) -> Result<Option<Range<u64>>, FileParseError> {
+) -> Result<Option<Range<u64>>, FileEncodingError> {
 	let (ilst_idx, tree) = atom_tree(
 		writer,
 		meta.data_len(),
@@ -188,6 +188,18 @@ fn find_existing_ilst(
 		write_options.parse_options.parsing_mode,
 	)
 	.map_err(Into::<FileParseError>::into)?;
+
+	// Numeric item IDs refer to entries in this table. The iTunes reader can
+	// return an empty list even when the file contains many keyed values.
+	if tree
+		.iter()
+		.any(|atom| atom.ident == AtomIdent::Fourcc(*b"keys"))
+	{
+		return Err(FileEncodingError::new(
+			FileType::Mp4,
+			"Saving could remove QuickTime metadata that the app cannot read".into(),
+		));
+	}
 
 	let Some(ilst_idx) = ilst_idx else {
 		// No existing `ilst`, we'll just append it at the end of `meta`
