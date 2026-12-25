@@ -1067,7 +1067,8 @@ also have to be in the same folder. Only the selected files of an album count, s
 A file without an album only gets values as a track.
 
 The app reads the files, and a dialog says how many files and albums there are. It also says if some
-could not be read. An album with such a file gets no new values, as they would be wrong without it.
+could not be read. An album gets no new values if the library knows that it has such a file, as they
+would be wrong without it. Otherwise only its other files count.
 **Calculate and Save** measures the files and saves the values in them, without the tag editor.
 Values that the files had for the same purpose are replaced. Like any save, this also applies [your
 choices](#the-metadata-of-a-file) for the metadata in files. If a file has no place for the values,

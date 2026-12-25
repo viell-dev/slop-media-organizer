@@ -4,6 +4,7 @@
 pub(super) mod dialog;
 
 use std::{
+    collections::HashMap,
     num::NonZeroUsize,
     path::PathBuf,
     sync::{
@@ -19,6 +20,7 @@ use slop_media_organizer::{
     folder::{self, Calculation, Loaded, Measured, Records},
     grid::{Grid, RecordId},
     loudness::Loudness,
+    tags::Version,
 };
 
 /// The name of the commands in the menus.
@@ -27,6 +29,8 @@ const TITLE: &str = "Calculate ReplayGain";
 /// Decoding takes the processor more than the storage, but over a network share, many files at
 /// once are more than it can deliver.
 const MOST_THREADS: usize = 8;
+
+const CHANGED: &str = "The file has changed since it was read";
 
 /// How a calculation is called in a menu, and as the target of an action.
 const fn names(calculation: Calculation) -> (&'static str, &'static str) {
@@ -89,6 +93,11 @@ impl Measuring {
             let paths = files.iter().map(|&record| records.path(record));
             paths.collect::<Vec<PathBuf>>()
         });
+        let versions = records.into_iter().flat_map(|records| {
+            let files = files.iter();
+            files.filter_map(|&file| Some((records.path(file), records.metadata(file)?.version)))
+        });
+        let versions: HashMap<_, _> = versions.collect();
         let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
         let threads = NonZeroUsize::new(threads.min(MOST_THREADS)).expect("it is not zero");
         let (sender, receiver) = mpsc::channel();
@@ -97,7 +106,13 @@ impl Measuring {
         let _ = folder::load(
             paths,
             threads,
-            move |path| Ok(Loudness::measure(path, &measuring)),
+            move |path| {
+                let loudness = Loudness::measure(path, &measuring);
+                // Another file with its name would count for the album of the one that was read.
+                let read = versions.get(path);
+                let same = read.is_none_or(|read| Version::at(path).is_ok_and(|now| now == *read));
+                Ok(loudness.and_then(|loudness| same.then_some(loudness).ok_or(CHANGED.into())))
+            },
             // A file that was being measured when the user stopped it is not done.
             move |loaded| !delivering.load(Ordering::Relaxed) && sender.send(loaded).is_ok(),
         );

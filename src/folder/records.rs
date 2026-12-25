@@ -322,7 +322,7 @@ impl Records {
         let entry = &mut self.entries[record.0 as usize];
         if let Some(mut data) = tags {
             data.set_custom(self.columns.custom());
-            entry.inodes.push(data.file_id.1);
+            entry.inodes.push(data.version.file_id.1);
             entry.state = State::Loaded(Box::new(data));
         }
         match result {
@@ -563,7 +563,7 @@ impl Records {
             Ok(mut metadata) => {
                 // The custom tags may have changed since the read started.
                 metadata.set_custom(self.columns.custom());
-                entry.inodes.push(metadata.file_id.1);
+                entry.inodes.push(metadata.version.file_id.1);
                 self.progress.loaded += 1;
                 self.outlook.get_mut().stale.insert(record);
                 State::Loaded(Box::new(metadata))
@@ -754,7 +754,7 @@ fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
         Column::Channels => properties
             .channels()
             .map_or(Cow::Borrowed(""), |channels| channels.to_string().into()),
-        Column::Size => megabytes(metadata.size).into(),
+        Column::Size => megabytes(metadata.version.size).into(),
         Column::FileName
         | Column::Folder
         | Column::Tag(_)

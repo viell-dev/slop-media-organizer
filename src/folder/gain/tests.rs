@@ -198,6 +198,29 @@ fn files_without_a_place_for_the_tags_are_told_apart() {
     }
 }
 
+/// Only the values that a file gets count, and one without an album gets none for it.
+#[test]
+fn values_without_a_place_are_counted_before() {
+    let mut custom = Custom::default();
+    custom.choose(Field::ReplayGainAlbumPeak, Some(Vec::new()));
+    let files = ["0.flac", "1.flac"].map(PathBuf::from).to_vec();
+    let records = Records::new("/music".into(), files, custom);
+    let mut records = records.with_library(vec![Some(Kept::default()); 2]);
+    let low = Fields::from([(Field::Album, vec!["Low".to_owned()])]);
+    records.set(RecordId(0), Ok(metadata(low)));
+    records.set(RecordId(1), Ok(metadata(Fields::new())));
+    let grid = Grid::new(Box::new(records));
+    for (calculation, count) in [
+        (Calculation::TracksAndAlbums, 1),
+        (Calculation::Tracks, 0),
+        (Calculation::Albums, 1),
+        (Calculation::OneAlbum, 2),
+    ] {
+        let measured = Measured::new(calculation, &grid, &[0, 1].map(RecordId));
+        assert_eq!(measured.only_in_library(&grid), count, "{calculation:?}");
+    }
+}
+
 /// Files of two albums, of which one has no album artist and is in two folders, and one file that is
 /// of no album.
 #[test]
@@ -283,7 +306,7 @@ fn values_are_there_as_soon_as_they_are_known() {
     measured.add(RecordId(3), Err("not found".into()));
     measured.apply(&mut grid);
     let result = measured.result();
-    assert_eq!((result.files, result.skipped), (2, 1));
+    assert_eq!((result.files, result.partly, result.skipped), (2, 1, 1));
     assert_eq!(measured.applied(), 4);
     assert_eq!(texts(&grid, Kind::Track, 2)[1], "0.500000");
     assert_eq!(texts(&grid, Kind::Album, 2)[1], "");
@@ -311,6 +334,10 @@ fn values_are_applied_in_parts() {
     }
     assert!(!measured.is_waiting());
     assert_eq!(texts(&grid, Kind::Track, 3)[1], "0.500000");
+    // One that could not be saved, also of those from before.
+    measured.not_saved(RecordId(0));
+    measured.not_saved(RecordId(3));
+    assert_eq!(measured.result().files, 2);
 }
 
 /// Without one of its files, the album would get other values. The library knows that the file is of
@@ -342,7 +369,10 @@ fn an_album_with_a_file_that_cannot_be_read_keeps_its_values() {
             measured.add(file, Ok(Loudness::of_tone(0.5)));
         }
         measured.apply(&mut grid);
-        assert_eq!(measured.result().files, files_done, "{calculation:?}");
+        let result = measured.result();
+        assert_eq!(result.files, files_done, "{calculation:?}");
+        let partly = calculation == Calculation::TracksAndAlbums;
+        assert_eq!(result.partly, if partly { 2 } else { 0 });
         assert_eq!(texts(&grid, Kind::Album, 0)[1], "");
         let track = if calculation == Calculation::Albums {
             ""
@@ -362,7 +392,7 @@ fn a_silent_track_is_part_of_its_album() {
     let mut grid = grid(&tags);
     let files = [(0, Some(0.5)), (1, Some(0.0))];
     let result = apply(Calculation::TracksAndAlbums, &mut grid, &files);
-    assert_eq!((result.files, result.skipped), (1, 1));
+    assert_eq!((result.files, result.partly, result.skipped), (1, 1, 1));
     assert_eq!(texts(&grid, Kind::Track, 1), [""; 4]);
     assert_eq!(texts(&grid, Kind::Album, 1), texts(&grid, Kind::Album, 0));
     assert_eq!(reasons(&grid), [(RecordId(1), SILENT.to_owned())]);

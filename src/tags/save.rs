@@ -140,7 +140,7 @@ impl Change {
             steps: plan.steps,
             after: plan.after,
             custom: data.custom.clone(),
-            file_id: data.file_id,
+            file_id: data.version.file_id,
         }
     }
 
@@ -226,7 +226,7 @@ mod tests {
     type Failure = Box<dyn std::error::Error>;
     use crate::tags::{
         Field::{Artist, Title},
-        Fields, Location, NativeKey, Use, plan,
+        Fields, Location, NativeKey, Use, Version, plan,
         tests::{assert_extra, fixture, payload, seed},
     };
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -270,6 +270,7 @@ mod tests {
             let change = title(&initial);
             let saved = change.save(&link)?;
             assert_eq!(saved.fields, read(&path)?.fields);
+            assert_eq!(saved.version, Version::at(&path)?);
             assert_eq!(saved.fields[&Title], ["Changed"]);
             assert_eq!(saved.fields[&Artist], ["Original"]);
             assert_extra(&path)?;
