@@ -849,19 +849,20 @@ impl PlayerBar {
     }
 
     fn show_time(&self, played: &Played) {
-        let position = self.sought.get().unwrap_or(played.position);
-        let mut time = clock(position);
-        if played.length > 0 {
-            time = format!("{time} / {}", clock(played.length));
-        }
-        self.time.set_text(&time);
         let going = matches!(played.state, State::Playing | State::Paused);
         let active = going && played.length > 0;
         self.seek.set_sensitive(active);
         if !active {
             // This ends a drag, and the track is not told when the button is let go.
             self.held.set(None);
+            self.sought.set(None);
         }
+        let position = self.sought.get().unwrap_or(played.position);
+        let mut time = clock(position);
+        if played.length > 0 {
+            time = format!("{time} / {}", clock(played.length));
+        }
+        self.time.set_text(&time);
         #[expect(clippy::cast_precision_loss, reason = "files are not that long")]
         let [length, position] = [played.length.max(1), position].map(|seconds| seconds as f64);
         self.seek.set_range(0.0, length);

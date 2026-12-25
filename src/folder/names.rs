@@ -128,7 +128,11 @@ pub fn placeholders(custom: &Custom) -> impl Iterator<Item = (&str, String)> {
 /// Built-ins added after custom tags became available give way to existing placeholders.
 /// The order in the settings has no bearing on which name gets a number.
 fn yields_to_custom_tag(field: Field) -> bool {
-    !matches!(field, Field::Custom(_)) && field >= Field::ReplayGainTrackGain
+    match field {
+        Field::Custom(_) => false,
+        Field::AlbumSubtitle | Field::AlbumVersion => true,
+        _ => field >= Field::ReplayGainTrackGain,
+    }
 }
 
 /// The texts between the percent signs that stand for a tag, all different. That is its name, with

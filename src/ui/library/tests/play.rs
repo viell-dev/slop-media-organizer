@@ -249,6 +249,14 @@ fn drag_the_track(library: &Library) {
     assert!(!player.seek.is_sensitive() && (player.seek.value() - place).abs() < 0.1);
     input::double_click_row(&library.canvas, row(library, "long.flac"));
     assert!(player.seek.is_sensitive());
+    // It goes back to the start if it is stopped in the middle of a drag.
+    player.hold();
+    seek(24.0);
+    assert!(time("0:24 / 1:00"));
+    activate(library, "stop");
+    assert!(time("0:00 / 1:00") && player.seek.value() < 1.0);
+    player.let_go();
+    input::double_click_row(&library.canvas, row(library, "long.flac"));
 }
 
 /// The mark of the file that is played in the list of files, whose selection is the user's.

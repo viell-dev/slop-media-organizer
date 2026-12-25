@@ -198,8 +198,13 @@ impl Layout {
             .map_err(|error| error.to_string())?;
         let mut presets = table.presets();
         load_presets(path, &mut presets);
+        // A file of `0.1.0-alpha.17` has presets in it that are not offered any more. The name of
+        // the chosen one can be that of another by now.
+        let outdated = preset_groups(&file).next().is_some();
         if let Ok(name) = file.string(LAYOUT, "own") {
-            presets.choose_named(&name);
+            if !outdated {
+                presets.choose_named(&name);
+            }
         } else if let Ok(key) = file.string(LAYOUT, "built-in")
             && let Some(index) = tables::position(&key)
         {

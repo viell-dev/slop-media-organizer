@@ -290,7 +290,9 @@ impl Canvas {
         if let Some(path) = controls.path.get()
             && let Err(error) = column_settings::save_presets(path, &controls.presets.borrow())
         {
+            // Saving the columns now would take the message away.
             self.report_column_settings(&format!("Could not save column presets ({error})"));
+            return;
         }
         self.schedule_column_save();
     }

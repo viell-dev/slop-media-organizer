@@ -1335,7 +1335,8 @@ frames still apply to the individual owners included in those choices. Back up t
 above before updating if you may want to go back. Older builds cannot open the converted index.
 
 From `0.1.0-alpha.17` on, the first start shows the default columns, as it does not read
-the column layouts of earlier builds.
+the column layouts of earlier builds. From `0.1.0-alpha.18` on, the column presets that you saved in
+`0.1.0-alpha.17` are not offered.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

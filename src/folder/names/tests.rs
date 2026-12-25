@@ -389,10 +389,17 @@ fn files_that_cannot_take_values_say_why() {
 }
 
 #[test]
-fn old_custom_rating_keeps_its_placeholder() {
-    let custom = custom(&["Rating"]);
-    assert_eq!(find("rating", &custom), Some(Field::Custom(CustomId(0))));
-    assert_eq!(find("rating2", &custom), Some(Field::Rating));
+fn old_custom_tags_keep_their_placeholders() {
+    for (name, field) in [
+        ("Rating", Field::Rating),
+        ("Track gain", Field::ReplayGainTrackGain),
+        ("Album subtitle", Field::AlbumSubtitle),
+        ("Album version", Field::AlbumVersion),
+    ] {
+        let custom = custom(&[name]);
+        assert_eq!(find(name, &custom), Some(Field::Custom(CustomId(0))));
+        assert_eq!(find(&format!("{name}2"), &custom), Some(field));
+    }
 }
 
 #[test]
