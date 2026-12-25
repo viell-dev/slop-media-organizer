@@ -12,7 +12,7 @@ use slop_media_organizer::{
     grid::FieldId,
 };
 
-use super::appearance::Panel;
+use super::{TRAILING, appearance::Panel};
 
 /// Run the main loop until `condition` holds, failing after five seconds.
 #[track_caller]
@@ -62,6 +62,30 @@ pub(super) fn widgets<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<
         found.extend(widget.downcast::<T>());
     }
     found
+}
+
+/// Scroll to the end of a list. The scrollbars, which lie over the edges, do not cover its last row
+/// then.
+#[track_caller]
+pub(super) fn assert_clear_of_bars(list: &gtk::ListBox) {
+    let scrolled = list
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast::<gtk::ScrolledWindow>()
+        .unwrap();
+    let rows = (0..).map_while(|index| list.row_at_index(index));
+    let end_row = rows.last().unwrap();
+    let down = scrolled.vadjustment();
+    wait_for(|| {
+        down.set_value(down.upper());
+        let end = scrolled.width() - TRAILING;
+        let bottom = scrolled.height() - TRAILING;
+        #[expect(clippy::cast_possible_truncation, reason = "widgets are small")]
+        let clear = |at: gtk::graphene::Point| at.x() as i32 <= end && at.y() as i32 <= bottom;
+        down.upper() > down.page_size()
+            && end_row
+                .compute_bounds(&scrolled)
+                .is_some_and(|row| clear(row.bottom_right()))
+    });
 }
 
 /// Press a key on `widget`, as its own key controllers see it, until one of them uses the key.

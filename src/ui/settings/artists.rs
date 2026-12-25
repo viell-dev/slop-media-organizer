@@ -17,7 +17,7 @@ use super::{
     dialog::{Draft, Page, heading, note},
     flag, lists,
 };
-use crate::ui::{key_file, remove_rows, spaces};
+use crate::ui::{TRAILING, key_file, remove_rows, spaces};
 
 /// The part of the settings file with these rules.
 const GROUP: &str = "Multiple Artists";
@@ -231,6 +231,7 @@ impl Joiners {
         self.last_column.add_widget(&last);
         titles.row.append(&last);
         titles.row.add_css_class("heading");
+        titles.row.set_margin_end(TRAILING);
         let table = gtk::Box::new(gtk::Orientation::Vertical, 3);
         table.append(&titles.row);
         table.append(&lists::frame(&self.list, JOINERS_HEIGHT));

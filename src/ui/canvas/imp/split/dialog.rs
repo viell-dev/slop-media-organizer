@@ -25,7 +25,7 @@ use super::{
     super::{Canvas, Widget, bulk::changed},
     joiners,
 };
-use crate::ui::{close_on_escape, dialog, editor::count, icons::Icon, spaces};
+use crate::ui::{TRAILING, close_on_escape, dialog, editor::count, icons::Icon, spaces};
 
 /// The most that the list of names takes before it scrolls.
 const LIST_HEIGHT: i32 = 320;
@@ -208,13 +208,12 @@ impl Dialog {
         let content = dialog::content(SPACE);
         let list = &widgets.list;
         list.update_property(&[Property::Label("Names")]);
-        let scrolled = gtk::ScrolledWindow::builder()
+        let scrolled = dialog::scrolled(list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .max_content_height(LIST_HEIGHT)
             .vexpand(true)
             .has_frame(true)
-            .child(list)
             .build();
         let table = gtk::Box::new(gtk::Orientation::Vertical, 3);
         table.append(&self.titles());
@@ -252,6 +251,7 @@ impl Dialog {
         name.set_hexpand(true);
         let titles = columns();
         titles.add_css_class("heading");
+        titles.set_margin_end(TRAILING);
         titles.append(&before);
         titles.append(&name);
         if let Some(of) = self.sort_order_of() {

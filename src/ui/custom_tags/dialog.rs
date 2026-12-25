@@ -278,7 +278,7 @@ impl Form {
         let window = dialog::content(6);
         window.append(&self.choices());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        content.set_margin_end(10);
+        dialog::clear_of_bars(&content);
         window.append(
             &gtk::ScrolledWindow::builder()
                 .child(&content)

@@ -9,7 +9,7 @@ use std::{
 use gtk::{accessible::Relation, glib, pango, prelude::*};
 use slop_media_organizer::library::{Library, Refresh, Root, RootId, folders};
 
-use crate::ui::{appearance::Panel, dialog, icons::Icon};
+use crate::ui::{TRAILING, appearance::Panel, dialog, icons::Icon};
 
 /// The folders a refresh can cover.
 pub(super) enum Folders<'a> {
@@ -207,7 +207,7 @@ fn tree(branches: &[Branch]) -> gtk::ScrolledWindow {
         .margin_top(8)
         .margin_bottom(8)
         .margin_start(8)
-        .margin_end(8)
+        .margin_end(TRAILING)
         .build();
     let mut rows = 0;
     for Branch { library, folders } in branches {

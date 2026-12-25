@@ -4,7 +4,12 @@ use gtk::{AccessibleRelation, AccessibleState, gdk, prelude::*};
 use slop_media_organizer::tags::{Format, Location, Use};
 
 use super::{button, opened, wait_for};
-use crate::ui::{appearance::Panel, press_key, testing::assert_colored, widgets};
+use crate::ui::{
+    appearance::Panel,
+    press_key,
+    testing::{assert_clear_of_bars, assert_colored},
+    widgets,
+};
 
 pub(super) struct TagDialog {
     pub(super) window: gtk::Window,
@@ -162,6 +167,11 @@ impl TagDialog {
     pub(super) fn keys(&self, location: Location) -> Vec<String> {
         let fields = self.fields(location).into_iter();
         fields.map(|(_, key)| key).collect()
+    }
+
+    /// Scroll to the end and see that the scrollbar covers nothing there.
+    pub(super) fn scroll_to_end(&self) {
+        assert_clear_of_bars(&self.others);
     }
 
     pub(super) fn select(&self, index: i32) {

@@ -57,11 +57,10 @@ impl Canvas {
             .set_visible(self.grid().borrow().has_field_keys());
         content.append(&presets.widget);
         content.append(
-            &gtk::ScrolledWindow::builder()
+            &dialog::scrolled(&list)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .vexpand(true)
                 .has_frame(true)
-                .child(&list)
                 .build(),
         );
         content.append(

@@ -10,7 +10,10 @@ use gtk::{
 use slop_media_organizer::tags::{Custom, Field, TagGroup, Use};
 
 use super::dialog::{Draft, Page, note};
-use crate::ui::reorder::{Motion, Reorder};
+use crate::ui::{
+    TRAILING, dialog,
+    reorder::{Motion, Reorder},
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Item {
@@ -200,11 +203,10 @@ impl Table {
             body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
         body.append(
-            &gtk::ScrolledWindow::builder()
+            &dialog::scrolled(&list)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .height_request(300)
                 .vexpand(true)
-                .child(&list)
                 .build(),
         );
         content.append(&gtk::Frame::builder().child(&body).vexpand(true).build());
@@ -427,7 +429,7 @@ impl Table {
     fn header(&self) -> gtk::Box {
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         header.set_margin_start(6);
-        header.set_margin_end(14);
+        header.set_margin_end(14 + TRAILING);
         header.set_margin_top(6);
         header.set_margin_bottom(6);
         for (title, column) in [

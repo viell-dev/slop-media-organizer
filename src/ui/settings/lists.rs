@@ -4,12 +4,13 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 
+use crate::ui::dialog;
+
 pub(super) fn frame(list: &impl IsA<gtk::Widget>, height: i32) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder()
+    dialog::scrolled(list)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .height_request(height)
         .has_frame(true)
-        .child(list)
         .build()
 }
 

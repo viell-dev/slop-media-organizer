@@ -44,6 +44,7 @@ use slop_media_organizer::{
 
 use super::{Canvas as Widget, DEFAULT_WIDTH};
 use crate::ui::{
+    TRAILING,
     appearance::Panel,
     column_settings::{MAX_WIDTH, MIN_WIDTH},
     icons::{Icon, SIZE},
@@ -54,9 +55,6 @@ const GUTTER: i32 = 64;
 
 /// The width of the mark beside a row number, such as that of the song that plays.
 const MARK: i32 = 12;
-
-/// Free space after the last column and the last row, which belongs to no cell.
-const TRAILING: i32 = 16;
 
 /// How much higher a row is than its text or the icon in it.
 const ROW_PADDING: i32 = 6;
