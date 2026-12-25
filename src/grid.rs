@@ -703,8 +703,8 @@ impl Grid {
         self.edits.iter()
     }
 
-    /// The [`changes`](Self::changes) that no column shows. A change of a whole value is seen if all
-    /// parts that it changes have a column.
+    /// The [`changes`](Self::changes) that no column shows. A change of a whole value is seen if the
+    /// columns of its parts show all of it.
     pub fn unseen_changes(&self) -> impl Iterator<Item = (CellId, &str)> {
         let shown: HashSet<_> = (0..self.columns())
             .map(|column| self.field(column))
@@ -716,13 +716,24 @@ impl Grid {
                 parts.entry(whole).or_default().push(field);
             }
         }
-        self.changes().filter(move |(cell, _)| {
-            let parts = parts.get(&cell.field).into_iter().flatten();
-            let parts = parts.filter(|&&field| self.is_pending(CellId { field, ..*cell }));
-            let mut parts = parts.map(|part| shown.contains(part)).peekable();
-            let seen = parts.peek().is_some() && parts.all(|shown| shown);
-            !(seen || shown.contains(&cell.field))
-        })
+        self.changes()
+            .filter(move |&(CellId { record, field }, edit)| {
+                if shown.contains(&field) {
+                    return false;
+                }
+                let parts = parts.get(&field).into_iter().flatten();
+                let parts = parts.filter(|part| shown.contains(part));
+                let mut seen = self.source.text(record, field).into_owned();
+                for part in parts.filter_map(|&part| self.source.part(part)) {
+                    let new = part.text(Cow::Borrowed(edit));
+                    if part.text(Cow::Borrowed(&seen)) != new
+                        && let Ok(whole) = (part.write)(&seen, &new)
+                    {
+                        seen = whole;
+                    }
+                }
+                seen != edit
+            })
     }
 
     /// Drop the pending edits for a successfully saved record.

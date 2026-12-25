@@ -19,7 +19,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{self, Loaded, Loading, Progress, Records},
+    folder::{self, Album, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
     library::{FileId, Outcome},
     tags::{self, Custom, Kept, Metadata},
@@ -54,12 +54,17 @@ pub(super) struct File {
     /// The file in the library, with what that keeps for it. There is none for a file that was
     /// not opened from there.
     pub(super) indexed: Option<(FileId, Kept)>,
+    /// The album that the library has it in.
+    pub(super) album: Option<Album>,
 }
 
 impl From<PathBuf> for File {
     fn from(path: PathBuf) -> Self {
-        let indexed = None;
-        Self { path, indexed }
+        Self {
+            path,
+            indexed: None,
+            album: None,
+        }
     }
 }
 
@@ -460,6 +465,7 @@ fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded<Metadata>>) -> glib
 /// The records of `files`, which are still to be read, and what the files are in the library. Their
 /// folders are relative to the deepest one that has them all.
 pub(super) fn records(files: Vec<File>, custom: Custom) -> (Records, Vec<Option<FileId>>) {
+    let albums = files.iter().map(|file| file.album.clone()).collect();
     let (files, indexed): (Vec<_>, Vec<_>) = files
         .into_iter()
         .map(|file| (file.path, file.indexed))
@@ -470,8 +476,8 @@ pub(super) fn records(files: Vec<File>, custom: Custom) -> (Records, Vec<Option<
         .iter()
         .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
         .collect();
-    let records = Records::new(root, relative, custom).with_library(kept);
-    (records, indexed)
+    let records = Records::new(root, relative, custom);
+    (records.with_library(kept).with_albums(albums), indexed)
 }
 
 /// The inode numbers that the files of a grid had while it was open.

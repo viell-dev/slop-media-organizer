@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use super::{Column, Columns, names::Skip};
+use super::{Album, Column, Columns, names::Skip};
 use crate::{
     grid::{CellId, FieldId, Part, RecordId, Source},
     issues::Issue,
@@ -58,6 +58,8 @@ struct Entry {
     state: State,
     /// The values that only the library has, or `None` if it cannot keep any for the file.
     kept: Option<Kept>,
+    /// The album that the library has the file in.
+    album: Option<Album>,
     /// The inode numbers that the file has had, as each save replaces it.
     inodes: Vec<u64>,
 }
@@ -185,6 +187,7 @@ impl Records {
                     path,
                     state: State::Loading,
                     kept: None,
+                    album: None,
                     inodes: Vec::new(),
                 })
                 .collect(),
@@ -211,6 +214,27 @@ impl Records {
             entry.kept = kept;
         }
         self
+    }
+
+    /// Set the albums that the library has the files in, for those that cannot be read.
+    ///
+    /// # Panics
+    ///
+    /// Panics if that is not the number of records.
+    #[must_use]
+    pub fn with_albums(mut self, albums: Vec<Option<Album>>) -> Self {
+        assert_eq!(albums.len(), self.entries.len(), "one for each record");
+        for (entry, album) in self.entries.iter_mut().zip(albums) {
+            entry.album = album;
+        }
+        self
+    }
+
+    /// The album that the library has the file of a valid record in, if it could not be read.
+    pub(super) fn lost_album(&self, record: RecordId) -> Option<&Album> {
+        let entry = &self.entries[record.0 as usize];
+        let failed = matches!(entry.state, State::Failed(_));
+        entry.album.as_ref().filter(|_| failed)
     }
 
     /// What the library has for a valid record, or `None` if it cannot keep anything for it.

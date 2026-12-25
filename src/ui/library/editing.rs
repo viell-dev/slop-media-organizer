@@ -5,15 +5,16 @@ use std::{collections::HashSet, path::PathBuf, rc::Rc};
 
 use gtk::{glib::object::ObjectExt as _, prelude::*};
 use slop_media_organizer::{
-    folder::{Calculation, SEPARATOR},
+    folder::{Album, Calculation, SEPARATOR},
     grid::RecordId,
     library::{Edited, Entry, FileId, Files},
+    tags::Custom,
 };
 
 use super::{Library, worker::Job};
 use crate::ui::{
     editor::{self, Inodes},
-    replaygain::dialog::{self, Albums},
+    replaygain::dialog,
 };
 
 /// The files that a window was opened on.
@@ -24,10 +25,14 @@ struct Selection {
 }
 
 impl Selection {
-    fn for_editor(&self) -> Vec<editor::File> {
-        let files = self.files.iter().map(|(entry, path)| editor::File {
-            path: path.clone(),
-            indexed: self.live.is_none().then(|| (entry.id, entry.kept.clone())),
+    fn for_editor(&self, custom: &Custom) -> Vec<editor::File> {
+        let files = self.files.iter().map(|(entry, path)| {
+            let text = |tag| entry.values(tag, custom).join(SEPARATOR);
+            editor::File {
+                path: path.clone(),
+                indexed: self.live.is_none().then(|| (entry.id, entry.kept.clone())),
+                album: Album::of(text, path),
+            }
         });
         files.collect()
     }
@@ -64,7 +69,7 @@ impl Library {
         let Some((window, selection)) = self.window.upgrade().zip(self.selection()) else {
             return;
         };
-        let files = selection.for_editor();
+        let files = selection.for_editor(&self.custom_tags.current());
         let open: HashSet<_> = match selection.live {
             Some(_) => HashSet::new(),
             None => selection.ids().collect(),
@@ -106,16 +111,7 @@ impl Library {
         let Some((window, selection)) = self.window.upgrade().zip(self.selection()) else {
             return;
         };
-        let custom = self.custom_tags.current();
-        let mut albums = Albums::default();
-        for (entry, path) in &selection.files {
-            albums.add(entry, path, &custom);
-        }
-        let task = dialog::Task {
-            calculation,
-            files: selection.for_editor(),
-            albums,
-        };
+        let files = selection.for_editor(&self.custom_tags.current());
         let ids: Vec<_> = selection.ids().collect();
         let library = self.this.clone();
         let show = move |files: Vec<RecordId>| {
@@ -125,7 +121,8 @@ impl Library {
             }
         };
         let closed = self.when_closed(selection);
-        let dialog = dialog::open(window.upcast_ref(), task, &self.custom_tags, show, closed);
+        let parent = window.upcast_ref();
+        let dialog = dialog::open(parent, calculation, files, &self.custom_tags, show, closed);
         self.opened(&dialog);
     }
 

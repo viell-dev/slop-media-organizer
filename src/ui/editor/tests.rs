@@ -109,6 +109,7 @@ fn save_information(root: &Path) {
             .map(|(path, id)| File {
                 path,
                 indexed: Some((FileId(id), Kept::default())),
+                album: None,
             })
             .collect(),
     );
