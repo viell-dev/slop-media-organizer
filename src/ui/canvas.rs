@@ -15,7 +15,7 @@ use slop_media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
     reorder::To,
-    tags::{Custom, Field},
+    tags::Custom,
 };
 
 use super::{appearance::Panel, column_settings::Table};
@@ -147,9 +147,10 @@ impl Canvas {
         self.imp().editor()
     }
 
-    /// Build the context menu of a row selection with `menu` each time it opens.
-    pub(super) fn set_row_menu(&self, menu: impl Fn() -> gtk::gio::MenuModel + 'static) {
-        self.imp().row_menu.replace(Some(Box::new(menu)));
+    /// Have the context menu of the rows or the cells offer what `menu` has each time it opens. Cells
+    /// also have commands of their own.
+    pub(super) fn set_context_menu(&self, menu: impl Fn() -> gtk::gio::MenuModel + 'static) {
+        self.imp().own_menu.replace(Some(Box::new(menu)));
     }
 
     /// Call `activated` with the record of a row that is double-clicked, or focused when Enter
@@ -184,12 +185,6 @@ impl Canvas {
     pub(super) fn reveal_cursor(&self) {
         self.imp().reveal.set(true);
         self.queue_allocate();
-    }
-
-    /// Show the columns of these tags and scroll to them, which leaves the selection alone. Return
-    /// whether all of them are shown, as the user can hide tags everywhere.
-    pub(super) fn show_tags(&self, tags: &[Field]) -> bool {
-        self.imp().show_tags(tags)
     }
 
     /// The height of a row and of the headings with the current font.

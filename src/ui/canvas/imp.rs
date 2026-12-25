@@ -141,8 +141,8 @@ pub struct Canvas {
     pub(in crate::ui) library_words: OnceCell<choose::LibraryWords>,
     /// The context menu, created on first use.
     context_menu: OnceCell<gtk::PopoverMenu>,
-    /// Builds the menu for selected rows, whose commands belong to the canvas's owner.
-    pub(in crate::ui) row_menu: RefCell<Option<Box<dyn Fn() -> gio::MenuModel>>>,
+    /// Builds what the context menu has for the commands of the canvas's owner.
+    pub(in crate::ui) own_menu: RefCell<Option<Box<dyn Fn() -> gio::MenuModel>>>,
     /// What opening a row does, which is up to the canvas's owner.
     pub(in crate::ui) row_activated: RefCell<Option<RowActivated>>,
     /// What dropping whole rows does, if the user can move them.

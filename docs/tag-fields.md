@@ -148,7 +148,7 @@ other programs read and write the same values. Some need a remark:
 - **Work** is in `TIT1` in files from Apple Music that use movements. The app shows that frame
   as **Grouping**.
 - **Track gain**, **Track peak**, **Album gain** and **Album peak** are the values of ReplayGain,
-  which [the tag editor can calculate](../README.md#calculate-replaygain).
+  which [the app can calculate](../README.md#calculate-replaygain).
 
 ## Fields of other programs
 

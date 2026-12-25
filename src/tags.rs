@@ -49,7 +49,7 @@ pub(crate) use keys::{barred, release_key};
 use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
-pub use preview::{LibraryValue, Preview, SaveChange};
+pub use preview::{LibraryValue, Preview, SaveChange, ValueChange};
 pub use split::{Split, locate, split_of};
 pub(crate) use text::{decibels, r128_gain};
 pub use values::{InFile, Stored};

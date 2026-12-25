@@ -12,9 +12,18 @@ uses [Semantic Versioning](https://semver.org/).
   **Move Rows Up** and **Move Rows Down** under **More**. This puts files in order before
   **Auto-number**, for example.
 - Dragging over cells in the tag editor selects them, as Shift+click does.
+- **Calculate ReplayGain** has **Tracks and Albums** and **Albums**. They find the albums among the
+  selected files by their tags, and measure each of them.
+- **Calculate ReplayGain** is also in the context menu of the cells in the tag editor.
+- **Info** in the tag editor lists the edits in hidden columns, with the old and the new values.
 
 ### Changed
 
+- **Calculate ReplayGain** in the menu of the selected files no longer opens the tag editor. It asks
+  first, then measures the files and saves the values. **Each Track** is called **Tracks** now.
+  **Selection as One Track** and **Selection as One Album** are only in the tag editor.
+- In the tag editor, **Calculate ReplayGain** no longer shows the columns that it fills in. Hidden
+  ones stay hidden.
 - Shift+click on a heading in the tag editor selects the column. Ctrl+click still adds it to the
   sort.
 - F4 opens the choices or the names of a cell in the tag editor. That was Alt+Down, which moves rows

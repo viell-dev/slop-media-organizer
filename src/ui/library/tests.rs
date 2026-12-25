@@ -31,6 +31,7 @@ mod mpris;
 mod only_in_library;
 mod play;
 mod playlist;
+mod replaygain;
 mod search;
 mod settings;
 mod tag_dialog;
@@ -104,10 +105,6 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
     context_menu(&library);
-    let selected = library.canvas.read_grid(Grid::selected_records);
-    calculate_replaygain(&library);
-    let select = |grid: &mut Grid| grid.select_records(selected.iter().copied(), None);
-    library.canvas.with_grid(select);
     navigation(&library);
     library_rows(&library);
     row_limit(&library);
@@ -166,6 +163,7 @@ pub(in crate::ui) fn arrange(app: &gtk::Application) {
 pub(in crate::ui) fn write_tags(app: &gtk::Application) {
     metadata::round_trip(app);
     date_parts::round_trip(app);
+    replaygain::round_trip(app);
     only_in_library::round_trip(app);
     file_names::round_trip(app);
     artists::round_trip(app);
@@ -420,35 +418,6 @@ fn context_menu(library: &Library) {
     ));
     assert!(menu.is_visible(), "the Menu key opens the menu");
     menu.popdown();
-}
-
-/// The tag editor opens on the selected files and measures them. Nothing is saved by that.
-fn calculate_replaygain(library: &Library) {
-    let canvas = &library.canvas;
-    input::click_row(canvas, row(library, "b.flac"));
-    let menu = input::right_click_row(canvas, row(library, "b.flac"));
-    let rows = menu.menu_model().unwrap().item_link(0, "section").unwrap();
-    let items = menu_items(&rows.item_link(1, "submenu").unwrap());
-    let labels = [
-        "Each Track",
-        "Selection as One Track",
-        "Selection as One Album",
-    ];
-    assert!(
-        items.iter().map(|(label, ..)| label).eq(labels),
-        "{items:?}"
-    );
-    let (_, action, target) = &items[2];
-    menu.activate_action(action, Some(target)).unwrap();
-    menu.popdown();
-    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
-    // The file is too short.
-    let status = "Calculated 0 of 1 · 1 skipped";
-    wait_for(|| view.status.text() == status);
-    dialog.close();
-    wait_for(|| !dialog.is_visible());
-    wait_for(|| enabled(library, "calculate-replaygain"));
-    input::click_row(canvas, row(library, "b.flac"));
 }
 
 /// Changing folders keeps the selected files that remain listed and drops the others, so no

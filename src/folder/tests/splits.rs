@@ -12,7 +12,7 @@ use crate::tags::{Format, Id3Version, Items, Location, NativeKey, Split, Use};
 
 const NO_FIELD: &str = "The settings give this tag no field that a save writes in such files";
 
-const SPLIT: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
+pub(super) const SPLIT: &str = "␟Nora Vale␟ feat. ␟Tom Reed␟";
 
 /// A grid with one FLAC file for each list of tags.
 fn songs<const N: usize>(songs: [&[(Field, &[&str])]; N]) -> Grid {
@@ -141,8 +141,9 @@ fn a_split_that_the_file_cannot_have_is_remarked() {
     assert_eq!(grid.invalid_reason(artist), None);
     let records = grid.source::<Records>().unwrap();
     records.review(grid.changes());
-    assert_eq!(records.preview_count(), 1);
-    assert_eq!(records.previews()[0].2.library[0].values, [SPLIT]);
+    assert_eq!(records.preview_count(iter::empty()), 1);
+    let previews = records.previews(iter::empty());
+    assert_eq!(previews[0].2.library[0].values, [SPLIT]);
     let remark = grid.remark(artist).unwrap();
     assert!(
         remark.starts_with("The split is only in the library: "),

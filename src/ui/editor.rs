@@ -1,7 +1,7 @@
 //! The tag editor reads a fixed list of files in the background. The library opens it as a
 //! modal window on the selected files.
 
-pub(super) mod gain;
+mod gain;
 mod saving;
 
 use std::{
@@ -19,9 +19,9 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{self, Calculation, Loaded, Loading, Progress, Records},
+    folder::{self, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
-    library::FileId,
+    library::{FileId, Outcome},
     tags::{self, Custom, Kept, Metadata},
 };
 
@@ -89,8 +89,6 @@ struct State {
     indexed: Vec<Option<FileId>>,
     work: Option<Work>,
     loading: Option<Loading>,
-    /// What to calculate for all files once they are loaded.
-    calculation: Option<Calculation>,
     delivery: Option<glib::SourceId>,
     /// Runs once when the window has agreed to close.
     closed: Option<Box<dyn FnOnce(Inodes)>>,
@@ -103,19 +101,11 @@ struct Work {
     stop: Arc<AtomicBool>,
 }
 
-/// What the editor is opened for.
-pub(super) struct Task {
-    /// The files to edit, in display order.
-    pub(super) files: Vec<File>,
-    /// What to calculate for all of them once they are loaded.
-    pub(super) calculation: Option<Calculation>,
-}
-
 /// The inode numbers that each file had while it was open, in the order in which they were given.
 /// The last one is that of the file as it was saved.
-type Inodes = Vec<Vec<u64>>;
+pub(super) type Inodes = Vec<Vec<u64>>;
 
-/// Open the editor for `task` in a modal window over `parent`. `paths` keeps the editor's column
+/// Open the editor on `files`, in that order, in a modal window over `parent`. `paths` keeps the editor's column
 /// layout, and `custom_tags` are the custom tags it has columns for. `settings`
 /// say how it works. `connect` gives the canvas access to the library’s words and split rules.
 ///
@@ -123,14 +113,13 @@ type Inodes = Vec<Vec<u64>>;
 /// agreed to discard any unsaved edits.
 pub(super) fn open_dialog(
     parent: &gtk::Window,
-    task: Task,
+    files: Vec<File>,
     paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
     connect: impl FnOnce(&Canvas),
     closed: impl FnOnce(Inodes) + 'static,
 ) -> gtk::Window {
-    let Task { files, calculation } = task;
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
     let title = match files.len() {
         1 => "Edit Tags of 1 File".to_owned(),
@@ -156,10 +145,7 @@ pub(super) fn open_dialog(
         .configure_column_settings(Table::EditTags, paths.editor_columns.clone());
     view.path_row.set_visible(true);
     editor.install_actions(&window, &view);
-    let mut state = editor.state.borrow_mut();
-    state.closed = Some(Box::new(closed));
-    state.calculation = calculation;
-    drop(state);
+    editor.state.borrow_mut().closed = Some(Box::new(closed));
     editor.open(files);
     window.present();
     window
@@ -252,7 +238,7 @@ impl Editor {
                 let others = records.other_count();
                 (
                     records.issue_count(),
-                    records.preview_count(),
+                    records.preview_count(grid.unseen_changes()),
                     records.edited_files(),
                     others,
                 )
@@ -297,8 +283,8 @@ impl Editor {
         // The usual review runs at idle, after the click that committed an open cell.
         self.review();
         let previews = self.canvas.read_grid(|grid| {
-            grid.source::<Records>()
-                .map_or_else(Vec::new, Records::previews)
+            let records = grid.source::<Records>();
+            records.map_or_else(Vec::new, |records| records.previews(grid.unseen_changes()))
         });
         if previews.is_empty() {
             return;
@@ -347,18 +333,9 @@ impl Editor {
             return;
         }
         self.stop();
-        let (files, indexed): (Vec<_>, Vec<_>) = files
-            .into_iter()
-            .map(|file| (file.path, file.indexed))
-            .unzip();
-        let (indexed, kept) = indexed.into_iter().map(Option::unzip).unzip();
-        let root = common_folder(&files);
-        let relative = files
-            .iter()
-            .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
-            .collect();
         let custom = self.custom_tags.current();
-        let records = Records::new(root, relative, custom.clone()).with_library(kept);
+        let (records, indexed) = records(files, custom.clone());
+        let files = records.paths();
         let progress = records.progress();
         self.canvas.set_grid(Grid::new(Box::new(records)));
         self.status.set_text(&status(progress));
@@ -415,11 +392,7 @@ impl Editor {
         self.stop();
         self.canvas.flush_column_settings();
         if let Some(closed) = self.state.borrow_mut().closed.take() {
-            let inodes = self.canvas.read_grid(|grid| {
-                let records = grid.source::<Records>().expect("the grid has the files");
-                let files = (0..records.progress().total).map(RecordId);
-                files.map(|file| records.inodes(file).to_vec()).collect()
-            });
+            let inodes = self.canvas.read_grid(inodes);
             glib::idle_add_local_once(move || closed(inodes));
         }
     }
@@ -481,17 +454,46 @@ fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded<Metadata>>) -> glib
     let Some(editor) = editor.upgrade() else {
         return glib::ControlFlow::Break;
     };
-    let flow = editor.receive(receiver);
-    let mut state = editor.state.borrow_mut();
-    let calculation = state.calculation.take_if(|_| flow.is_break());
-    drop(state);
-    if let Some(calculation) = calculation {
-        let files = editor
-            .canvas
-            .read_grid(|grid| (0..grid.rows()).map(RecordId).collect::<Vec<_>>());
-        editor.calculate(calculation, &files);
+    editor.receive(receiver)
+}
+
+/// The records of `files`, which are still to be read, and what the files are in the library. Their
+/// folders are relative to the deepest one that has them all.
+pub(super) fn records(files: Vec<File>, custom: Custom) -> (Records, Vec<Option<FileId>>) {
+    let (files, indexed): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .map(|file| (file.path, file.indexed))
+        .unzip();
+    let (indexed, kept) = indexed.into_iter().map(Option::unzip).unzip();
+    let root = common_folder(&files);
+    let relative = files
+        .iter()
+        .map(|file| file.strip_prefix(&root).unwrap_or(file).to_owned())
+        .collect();
+    let records = Records::new(root, relative, custom).with_library(kept);
+    (records, indexed)
+}
+
+/// The inode numbers that the files of a grid had while it was open.
+pub(super) fn inodes(grid: &Grid) -> Inodes {
+    let records = grid.source::<Records>().expect("the grid has the files");
+    let files = (0..records.progress().total).map(RecordId);
+    files.map(|file| records.inodes(file).to_vec()).collect()
+}
+
+/// Take what became of the edits of a file, and return whether they were saved.
+pub(super) fn settle(grid: &mut Grid, outcome: Outcome) -> bool {
+    let Outcome {
+        record,
+        tags,
+        result,
+    } = outcome;
+    let saved = result.is_ok();
+    grid.update_source(|records: &mut Records| records.saved(record, tags, result));
+    if saved {
+        grid.mark_saved(record);
     }
-    flow
+    saved
 }
 
 /// The deepest folder containing every file, or the root of the file system.

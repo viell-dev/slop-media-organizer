@@ -115,7 +115,8 @@ fn save_information(root: &Path) {
     wait_for(|| view.status.text().is_empty() && view.info.count() == 1);
     file_path(&view, &mp3, &root.join("Album/tone.m4a"));
     let info = &view.info.widget;
-    let label = "Only in the library and other changes on save · 1 file";
+    let label = "Edits in hidden columns, values only in the library and other changes on save · 1 \
+                 file";
     assert_eq!(info.tooltip_text().as_deref(), Some(label));
     assert_label(info, label);
     let open = || {
@@ -130,7 +131,7 @@ fn save_information(root: &Path) {
     assert!(!list.show.is_sensitive());
     assert_eq!(list.note.text(), "(1 file)");
     assert!(widgets::<gtk::Label>(&list.window).iter().any(
-        |label| label.is_visible() && label.text() == "No values are only in the library."
+        |label| label.is_visible() && label.text().starts_with("There are no edits in hidden")
     ));
     toggle.set_active(true);
     assert!(list.issues()[0][2].contains("Convert ID3v2.3 to ID3v2.4"));
@@ -153,6 +154,20 @@ fn save_information(root: &Path) {
     assert_eq!(rows[0][0], "Only in the library: tone.m4a");
     assert!(rows[0][2].contains("Track: “02” · File: “2”"));
     assert!(!rows[0][2].contains("trkn"));
+    list.window.close();
+
+    // Hidden, the column no longer shows the edit.
+    let show = |shown| {
+        view.canvas
+            .with_grid(|grid| assert!(grid.set_column_visible(track.field, shown)));
+    };
+    show(false);
+    let (list, _) = open();
+    let rows = list.issues();
+    assert_eq!(rows[0][0], "Edits in hidden columns: tone.m4a");
+    let first = "Track: (empty) → “02”\n\nOnly in the library\nTrack: “02” · File: “2”";
+    assert!(rows[0][2].starts_with(first), "{}", rows[0][2]);
+    show(true);
     list.select(0);
     list.show.emit_clicked();
     wait_for(|| !list.window.is_visible());

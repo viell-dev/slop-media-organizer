@@ -119,10 +119,20 @@ pub(super) fn buttons(
     content: &gtk::Box,
     action: &gtk::Button,
 ) -> gtk::Button {
+    let cancel = button_row(dialog, content, action);
+    close_on_click(&cancel, dialog);
+    cancel
+}
+
+/// Like [`buttons`], for a Cancel button that does more than to close the dialog.
+pub(super) fn button_row(
+    dialog: &gtk::Window,
+    content: &gtk::Box,
+    action: &gtk::Button,
+) -> gtk::Button {
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     buttons.set_halign(gtk::Align::End);
     let cancel = gtk::Button::with_label("Cancel");
-    close_on_click(&cancel, dialog);
     buttons.append(&cancel);
     buttons.append(action);
     content.append(&buttons);

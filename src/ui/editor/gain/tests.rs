@@ -1,11 +1,13 @@
+use gtk::{gio, prelude::*};
 use slop_media_organizer::{
-    folder::Column,
-    grid::{CellId, FieldId, Position, Select},
+    grid::{CellId, FieldId, Position, RecordId, Select},
+    tags::{self, Custom, Field, Fields},
 };
 
 use super::{super::tests::test_editor, *};
 use crate::ui::{
     View,
+    canvas::input,
     testing::{button, field, respond, write_tone},
     wait_for,
 };
@@ -17,6 +19,10 @@ pub(in crate::ui) fn calculate() {
     write_tone(&path("a.wav"), 0.5);
     write_tone(&path("b.wav"), 0.125);
     write_tone(&path("c.wav"), 0.0);
+    let album = Fields::from([(Field::Album, vec!["Album".to_owned()])]);
+    for name in ["a.wav", "b.wav"] {
+        tags::write(&path(name), &album, &Custom::default()).unwrap();
+    }
     let (window, editor, view) = test_editor();
     editor.open(
         ["a.wav", "b.wav", "c.wav"]
@@ -30,50 +36,58 @@ pub(in crate::ui) fn calculate() {
             .activate_action("batch.calculate-replaygain", target.as_ref())
             .unwrap();
     };
-    run("each-track");
+    run("tracks");
     assert_eq!(view.status.text(), "Wait for the files to finish loading");
     wait_for(|| view.status.text().is_empty());
+    commands(&view);
 
+    let hidden = " · Info lists the edits in hidden columns";
+    let calculated =
+        |summary: &str| wait_for(|| view.status.text() == format!("{summary}{hidden}"));
+    let shown = || {
+        view.canvas.read_grid(|grid| {
+            let columns = 0..grid.columns();
+            columns.map(|at| grid.field(at)).collect::<Vec<_>>()
+        })
+    };
+    let columns = shown();
     let texts = |calculation: Calculation, row| texts(&view, calculation, row);
     // The cursor is in the first row, and nothing else is selected.
-    run("each-track");
-    let calculated = "Calculated 1 of 1";
-    wait_for(|| view.status.text() == calculated);
-    let [gain, peak] = texts(Calculation::EachTrack, 0);
+    run("tracks");
+    calculated("Calculated 1 of 1");
+    let [gain, peak] = texts(Calculation::Tracks, 0);
     assert!(gain.ends_with(" dB"), "{gain}");
     assert_eq!(peak, "0.500000");
     assert_eq!(view.canvas.pending_edits(), 2);
-    assert_eq!(texts(Calculation::EachTrack, 1), ["", ""]);
+    assert_eq!(texts(Calculation::Tracks, 1), ["", ""]);
+    assert_eq!(shown(), columns, "no column is added");
+    wait_for(|| view.info.count() == 1);
 
     let select = |row, how| {
         let first = Position { row, column: 0 };
         view.canvas.with_grid(|grid| grid.select(first, how));
     };
     select(2, Select::Extend);
+    run("albums");
+    calculated("Calculated 2 of 3 · 1 without an album");
+    let album = [0, 1, 2].map(|row| texts(Calculation::Albums, row));
+    assert_eq!(album[0][1], "0.500000");
+    assert_eq!(album[0], album[1]);
+    assert_eq!(album[2], ["", ""]);
+
     run("one-album");
     wait_for(|| view.status.text().starts_with("Measuring "));
     busy(&window, &view);
-    let calculated = "Calculated 3 of 3";
-    wait_for(|| view.status.text() == calculated);
+    calculated("Calculated 3 of 3");
     let album = [0, 1, 2].map(|row| texts(Calculation::OneAlbum, row));
     assert_eq!(album[0][1], "0.500000");
     assert!(album.iter().all(|texts| *texts == album[0]), "{album:?}");
     assert!(button(window.upcast_ref(), "Cancel").is_some_and(|button| button.is_sensitive()));
-    // The selection stays, and the columns that got the values are in view.
     assert_eq!(view.canvas.read_grid(Grid::touched_records).len(), 3);
-    view.canvas.read_grid(|grid| {
-        let shown = |column| (0..grid.columns()).any(|at| grid.field(at) == column);
-        for tag in Calculation::OneAlbum.filled() {
-            assert!(shown(field(Column::Tag(tag))));
-        }
-    });
-    let scrolled = view.canvas.parent().and_downcast::<gtk::ScrolledWindow>();
-    assert!(scrolled.unwrap().hadjustment().value() > 0.0);
 
-    run("each-track");
-    let calculated = "Calculated 2 of 3 · 1 skipped";
-    wait_for(|| view.status.text() == calculated);
-    assert_eq!(texts(Calculation::EachTrack, 1)[1], "0.125000");
+    run("tracks");
+    calculated("Calculated 2 of 3 · 1 skipped");
+    assert_eq!(texts(Calculation::Tracks, 1)[1], "0.125000");
     wait_for(|| view.issues.count() == 1);
 
     // Nothing is known of files that count as one until all are measured.
@@ -88,6 +102,41 @@ pub(in crate::ui) fn calculate() {
     window.close();
     respond("Discard Edits");
     wait_for(|| !window.is_visible());
+}
+
+/// The menu of a cell offers the same as **More**.
+fn commands(view: &View) {
+    let names = |menu: &gio::MenuModel| {
+        let sections = (0..menu.n_items()).filter_map(|item| menu.item_link(item, "section"));
+        let mut submenus = sections.flat_map(|section| {
+            let items = (0..section.n_items()).collect::<Vec<_>>().into_iter();
+            items.filter_map(move |item| section.item_link(item, "submenu"))
+        });
+        let groups = submenus.next().expect("a submenu with the calculations");
+        let mut names = Vec::new();
+        for group in (0..groups.n_items()).filter_map(|item| groups.item_link(item, "section")) {
+            names.extend((0..group.n_items()).map(|item| {
+                let label = group.item_attribute_value(item, "label", None);
+                label.unwrap().get::<String>().unwrap()
+            }));
+            names.push(String::new());
+        }
+        names
+    };
+    let more = names(view.more.upcast_ref());
+    let expected = [
+        "Tracks and Albums",
+        "Tracks",
+        "Albums",
+        "",
+        "Selection as One Track",
+        "Selection as One Album",
+        "",
+    ];
+    assert_eq!(more, expected);
+    let menu = input::right_click_row(&view.canvas, 0);
+    assert_eq!(names(&menu.menu_model().unwrap()), expected);
+    menu.popdown();
 }
 
 /// Only the button that stops it can be used meanwhile.
@@ -109,35 +158,36 @@ fn texts(view: &View, calculation: Calculation, row: u32) -> [String; 2] {
         let cell = CellId { record, field };
         view.canvas.read_grid(|grid| grid.value(cell).into_owned())
     };
-    calculation
+    let mut filled = calculation
         .filled()
-        .map(|tag| text(field(Column::Tag(tag))))
+        .map(|tag| text(field(Column::Tag(tag))));
+    [filled.next().unwrap(), filled.next().unwrap()]
 }
 
 #[test]
 fn the_status_sums_a_calculation_up() {
-    let result = |files, library, skipped| Calculated {
+    let result = |files, library, skipped, without_album| Calculated {
         files,
         library,
         skipped,
+        without_album,
     };
-    for (result, shown, stopped, expected) in [
-        (result(12, 0, 0), true, false, "Calculated 12 of 12"),
+    for (result, hidden, stopped, expected) in [
+        (result(12, 0, 0, 0), false, false, "Calculated 12 of 12"),
         (
-            result(7, 3, 2),
-            false,
+            result(7, 3, 2, 1),
             true,
-            "Calculated 7 of 12 · 2 skipped · 3 only in the library · Hidden under Tag Mapping · \
-             Stopped",
+            true,
+            "Calculated 7 of 12 · 2 skipped · 1 without an album · 3 only in the library · Info \
+             lists the edits in hidden columns · Stopped",
         ),
         (
-            result(0, 0, 1),
-            true,
+            result(0, 0, 0, 0),
             false,
-            "Calculated 0 of 12 · 1 skipped",
+            true,
+            "Calculated 0 of 12 · Stopped",
         ),
-        (result(0, 0, 0), true, true, "Calculated 0 of 12 · Stopped"),
     ] {
-        assert_eq!(summary(result, 12, shown, stopped), expected);
+        assert_eq!(summary(result, 12, hidden, stopped), expected);
     }
 }

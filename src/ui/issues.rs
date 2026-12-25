@@ -67,7 +67,9 @@ impl ListButton {
         let n = count(files, "file", "files");
         self.update(
             files,
-            &format!("Only in the library and other changes on save · {n}"),
+            &format!(
+                "Edits in hidden columns, values only in the library and other changes on save · {n}"
+            ),
         );
     }
 
@@ -168,7 +170,7 @@ pub(super) fn preview(
     options.append(&note);
     let files = previews.iter().map(|(id, _, _)| Some(*id)).collect();
     let empty = gtk::Label::builder()
-        .label("No values are only in the library.")
+        .label("There are no edits in hidden columns and no values only in the library.")
         .vexpand(true)
         .css_classes(["dim-label"])
         .build();
@@ -207,30 +209,27 @@ struct Row {
 
 impl Row {
     fn preview(index: usize, path: &std::path::Path, preview: &Preview, all: bool) -> Option<Self> {
-        let other = all && !preview.other.is_empty();
-        let title = match (preview.library.is_empty(), other) {
-            (true, false) => return None,
-            (true, true) => "Other changes",
-            (false, _) => "Only in the library",
-        };
-        let mut lines: Vec<_> = preview
-            .library
-            .iter()
-            .map(|entry| {
-                format!(
-                    "{}: {} · File: {}\n{}.",
-                    entry.tag,
-                    display(&entry.values, entry.field.is_split()),
-                    display(&entry.in_file, entry.field.is_split()),
-                    entry.reason
-                )
-            })
-            .collect();
-        if other {
-            if !lines.is_empty() {
-                lines.push("\nOther changes".to_owned());
-            }
-            lines.extend(preview.other.iter().map(change));
+        let hidden = preview.hidden.iter().map(|edit| {
+            let split = edit.field.is_split();
+            let [before, after] = [&edit.before, &edit.after].map(|values| display(values, split));
+            format!("{}: {before} → {after}", edit.tag)
+        });
+        let library = preview.library.iter().map(|entry| {
+            let split = entry.field.is_split();
+            let [values, file] = [&entry.values, &entry.in_file].map(|v| display(v, split));
+            format!("{}: {values} · File: {file}\n{}.", entry.tag, entry.reason)
+        });
+        let other = preview.other.iter().filter(|_| all).map(change);
+        let sections = [
+            ("Edits in hidden columns", hidden.collect::<Vec<_>>()),
+            ("Only in the library", library.collect()),
+            ("Other changes", other.collect()),
+        ];
+        let mut sections = sections.into_iter().filter(|(_, lines)| !lines.is_empty());
+        let (title, mut lines) = sections.next()?;
+        for (title, more) in sections {
+            lines.push(format!("\n{title}"));
+            lines.extend(more);
         }
         Some(Self {
             index,
@@ -772,7 +771,7 @@ fn preview_shows_words_gains_and_split_names() {
         let mut records = Records::new(dir.path().into(), vec!["song.flac".into()], custom.clone());
         records.set(RecordId(0), tags::read(&path, &custom));
         records.review(std::iter::empty());
-        let row = Row::preview(0, &path, &records.previews()[0].2, true).unwrap();
+        let row = Row::preview(0, &path, &records.previews(std::iter::empty())[0].2, true).unwrap();
         let mut expected = vec![
             "Artist names (Vorbis comment · ARTISTS): (empty) → “Nora Vale”, “Tom Reed”",
             "Medium (Vorbis comment · MEDIA): (empty) → “Digital Media”",

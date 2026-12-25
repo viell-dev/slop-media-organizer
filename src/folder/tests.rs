@@ -1,7 +1,7 @@
 mod splits;
 
 use std::{
-    fs,
+    fs, iter,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{
@@ -701,7 +701,7 @@ fn a_total_without_a_number_is_marked() {
         let records = grid.source::<Records>().unwrap();
         records.review(grid.changes());
         records
-            .previews()
+            .previews(iter::empty())
             .into_iter()
             .filter_map(|(id, _, preview)| (!preview.library.is_empty()).then_some(id.0))
             .collect::<Vec<_>>()
@@ -819,15 +819,13 @@ fn a_save_includes_files_without_an_edit() {
             .iter()
             .map(|record| record.0)
             .collect::<Vec<_>>();
-        assert_eq!(records.preview_count(), records.previews().len());
-        assert!(records.previews().iter().all(|(_, _, preview)| matches!(
+        let previews = records.previews(iter::empty());
+        assert_eq!(records.preview_count(iter::empty()), previews.len());
+        assert!(previews.iter().all(|(_, _, preview)| matches!(
             preview.other.first(),
             Some(crate::tags::SaveChange::Convert(..))
         )));
-        assert_eq!(
-            records.preview_count(),
-            others.len() + records.edited_files()
-        );
+        assert_eq!(previews.len(), others.len() + records.edited_files());
         (records.edited_files(), others)
     };
     assert_eq!(review(&grid), (0, vec![0, 2]));
@@ -850,6 +848,60 @@ fn a_save_includes_files_without_an_edit() {
     assert_eq!(review(&grid), (2, vec![3]));
     grid.undo();
     assert_eq!(review(&grid), (1, vec![2, 3]));
+}
+
+/// A part of a date shows an edit of the whole date if nothing else of it changes.
+#[test]
+fn previews_have_the_edits_that_no_column_shows() {
+    let mut records = Records::new("/music".into(), paths(&["a.flac", "b.flac"]), as_they_are());
+    let tags = Fields::from([
+        (Field::Date, vec!["2004-05".to_owned()]),
+        (Field::Artist, vec!["Nora Vale feat. Tom Reed".to_owned()]),
+    ]);
+    for record in [0, 1].map(RecordId) {
+        records.set(record, Ok(metadata(tags.clone())));
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let year = Column::DatePart(Field::Date, DatePart::Year);
+    let shown = [Column::Tag(Field::Title), year].map(field);
+    grid.set_column_layout(
+        (0..grid.fields()).map(|id| (FieldId(id), shown.contains(&FieldId(id)))),
+    );
+    let edits = |grid: &Grid| {
+        let records = grid.source::<Records>().unwrap();
+        records.review(grid.changes());
+        let previews = records.previews(grid.unseen_changes());
+        assert_eq!(records.preview_count(grid.unseen_changes()), previews.len());
+        let edits = previews.into_iter().flat_map(|(record, _, preview)| {
+            let edits = preview.hidden.into_iter();
+            edits.map(move |edit| {
+                let [before, after] = [edit.before, edit.after].map(|values| values.join("; "));
+                format!("{} {}: {before} → {after}", record.0, edit.tag)
+            })
+        });
+        edits.collect::<Vec<_>>()
+    };
+    let date = Column::Tag(Field::Date);
+    assert!(grid.edit(first(Column::Tag(Field::Title)), "New"));
+    assert!(grid.edit(first(date), "2005-05"));
+    assert_eq!(edits(&grid), [""; 0]);
+    assert!(grid.edit(first(date), "2005-06"));
+    assert_eq!(edits(&grid), ["0 Date: 2004-05 → 2005-06"]);
+    let artist = CellId {
+        record: RecordId(1),
+        field: field(Column::Tag(Field::Artist)),
+    };
+    // Only how the text is split changes.
+    grid.resplit([(artist, splits::SPLIT.to_owned())]);
+    assert_eq!(
+        edits(&grid),
+        [
+            "0 Date: 2004-05 → 2005-06",
+            &format!("1 Artist split:  → {}", splits::SPLIT),
+        ]
+    );
+    grid.set_column_visible(field(date), true);
+    assert_eq!(edits(&grid).len(), 1);
 }
 
 #[test]

@@ -189,7 +189,7 @@ impl PlaylistPanel {
         self.widget
             .insert_action_group("playlist", Some(&self.actions));
         self.canvas.add_controller(keys);
-        self.canvas.set_row_menu(move || menu.clone().upcast());
+        self.canvas.set_context_menu(move || menu.clone().upcast());
     }
 
     /// Do what one of the [`COMMANDS`] does.

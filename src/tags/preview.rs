@@ -11,13 +11,30 @@ use super::{
     values::{get, owned},
 };
 
-/// Values only the library has and other changes in one file.
+/// What a save does to one file that the grid does not show, and the values only the library has.
 #[derive(Clone, Debug, Default)]
 pub struct Preview {
+    /// What the user changed in columns that are not shown. The [records] add it.
+    ///
+    /// [records]: crate::folder::Records::previews
+    pub hidden: Vec<ValueChange>,
     /// Each value that only the library has, and why.
     pub library: Vec<LibraryValue>,
     /// Changes to the file beyond what the user typed.
     pub other: Vec<SaveChange>,
+}
+
+/// A tag with other values than before.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ValueChange {
+    /// The tag that changes.
+    pub field: Field,
+    /// Its name.
+    pub tag: String,
+    /// The values it had.
+    pub before: Vec<String>,
+    /// The values it gets.
+    pub after: Vec<String>,
 }
 
 /// A marked tag, including one in a hidden column.
