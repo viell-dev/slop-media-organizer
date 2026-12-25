@@ -37,7 +37,7 @@ mod text;
 mod values;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
-pub(crate) use date::{replace as replace_date, shown as shown_date};
+pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
 pub use error::Error;
 pub use field::{Field, TagGroup};
 pub use format::{Format, Id3Version, Location, TagKind, Use};

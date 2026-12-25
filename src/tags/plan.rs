@@ -425,7 +425,8 @@ fn write(
     let same = now == values
         // A total behind its number can be written like that.
         || usage == Use::Update && slot.form == Form::Total && same_numbers(&now, values);
-    if same || usage == Use::Update && now.is_empty() {
+    let as_written = text::as_written(slot, &stored);
+    if same && as_written || usage == Use::Update && now.is_empty() {
         return None;
     }
     let data = work.items.descriptions(slot.key.location, key);
@@ -436,7 +437,7 @@ fn write(
     let fit = fit(work.kind, field, slot, values, track);
     let unchanged = match slot.form {
         Form::R128 => stored == fit.values,
-        _ => now == fit.values,
+        _ => now == fit.values && as_written,
     };
     if unchanged {
         return fit.reason;
@@ -653,9 +654,11 @@ pub fn replaces(file: InFile<'_>, field: Field) -> bool {
             return false;
         };
         let name = &slot.key.name;
-        let before = read(work.kind, slot, &texts(work.kind, &work.items, name));
+        let stored = texts(work.kind, &work.items, name);
+        let before = read(work.kind, slot, &stored);
         let after = read(work.kind, slot, &work.texts(name));
-        !before.is_empty() && !after.is_empty() && before != after
+        let written = !before.is_empty() && !after.is_empty();
+        written && (before != after || !text::as_written(slot, &stored))
     })
 }
 

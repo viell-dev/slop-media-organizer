@@ -6,7 +6,7 @@ use rusqlite::{Connection, Row, params};
 
 use crate::{
     library::{Entry, FileId, RootId},
-    tags::{Custom, Field, Kept, KeptChanges, KeptValue},
+    tags::{Custom, Field, Kept, KeptChanges, KeptValue, iso_date},
 };
 
 /// The values of a field that its file cannot hold, and those that the file had in place of them.
@@ -160,6 +160,26 @@ pub(super) fn set(
         for (position, value) in (0_i64..).zip(values) {
             insert.execute(params![file.0, key, in_file, position, value])?;
         }
+    }
+    Ok(())
+}
+
+/// Write the dates that files had with hyphens, as the app reads them since version 7. Otherwise they
+/// would look like a change by another program.
+pub(super) fn hyphenate_dates(conn: &Connection) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT file, field, position, value FROM kept WHERE in_file = 1
+         AND field IN ('date', 'release-date', 'original-date', 'recording-date')",
+    )?;
+    let dates = stmt.query_map([], |row| {
+        let (file, field, position) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        Ok((file, field, position, row.get(3)?))
+    })?;
+    let dates: Vec<(i64, String, i64, String)> = dates.collect::<Result<_, _>>()?;
+    let update = "UPDATE kept SET value = ?4
+                  WHERE in_file = 1 AND file = ?1 AND field = ?2 AND position = ?3";
+    for (file, field, position, date) in dates {
+        conn.execute(update, params![file, field, position, iso_date(&date)])?;
     }
     Ok(())
 }

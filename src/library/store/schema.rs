@@ -252,6 +252,7 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             tx.execute_batch(SCHEMA_5)?;
         }
         if version < 7 {
+            kept::hyphenate_dates(&tx)?;
             // Before anything stores the order and the hidden tags without the former tag.
             upgrade::date_settings(&tx)?;
         }

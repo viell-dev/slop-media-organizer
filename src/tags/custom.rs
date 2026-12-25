@@ -415,6 +415,8 @@ impl Rules {
 pub(super) enum Form {
     /// All of it.
     Text,
+    /// A date, which can have other separators than the app writes.
+    Date,
     /// The rating before the optional play count.
     Rating,
     /// Gain in units of 1/256 dB relative to -23 LUFS.
@@ -555,6 +557,7 @@ impl Definitions {
                 None if RELEASE.contains(&field) && release_key(key.location, &key.name) => {
                     Form::Release(field)
                 }
+                None if field.is_date() => Form::Date,
                 None => Form::Text,
             };
             let slots = keys.iter().map(|key| Slot {

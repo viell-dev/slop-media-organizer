@@ -17,6 +17,10 @@ uses [Semantic Versioning](https://semver.org/).
   of the date, and **Info** lists it. The README explains [how to use the plain date for something
   else](https://github.com/viell-dev/slop-media-organizer#release-date-and-recording-date), such as
   the date of a recording.
+- **Release date** also has the field `RELEASE DATE`, with a space, in Vorbis comments, APE and M4A.
+  CUETools and CUERipper write it.
+- Dates with other separators, such as `2017/10/18`, show as `2017-10-18`, and a save writes them like
+  that. **Info** lists it. This goes for **Release date**, **Original date** and **Recording date**.
 - This version converts the library index, which older builds cannot open then.
 
 ### Fixed

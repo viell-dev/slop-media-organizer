@@ -1221,7 +1221,7 @@ fn rule(
     }
     if replaces {
         rule.push(
-            "A save gives another field of the sample file the value that is shown.".to_owned(),
+            "A save changes a field of the sample file to the value that is shown.".to_owned(),
         );
     }
     let Some(format) = format else {

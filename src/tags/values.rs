@@ -124,7 +124,7 @@ impl<'a> InFile<'a> {
         let stored = slots.map(|slot| {
             let key = &slot.key;
             let mut values = owned(&self.stored(slot));
-            if let Some((_, items)) = self.tags.get(key.location) {
+            if let Some((kind, items)) = self.tags.get(key.location) {
                 if key.catch_all() {
                     let count = self.custom.covered(items, key).count();
                     if count > 0 {
@@ -136,6 +136,10 @@ impl<'a> InFile<'a> {
                 } else if slot.form == Form::Rating {
                     // Show the play count alongside the rating.
                     values = owned(&items.get(&key.name));
+                } else if slot.form == Form::Date {
+                    // Show the separators that the file has.
+                    let texts = texts(kind, items, &key.name).into_iter();
+                    values = texts.take(values.len()).map(str::to_owned).collect();
                 } else {
                     values.extend(
                         items
