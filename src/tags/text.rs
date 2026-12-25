@@ -179,6 +179,7 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
                 Form::Total => text.split_once('/')?.1,
                 Form::Release(field) => release(text).filter(|(tag, _)| *tag == field)?.1,
                 Form::R128 => return r128_gain(text).map(Cow::Owned),
+                Form::Date => return (!text.is_empty()).then(|| date::iso(text)),
             };
             (!value.is_empty()).then_some(Cow::Borrowed(value))
         })
@@ -238,6 +239,13 @@ fn r128_number(value: &str) -> Option<String> {
     #[expect(clippy::cast_possible_truncation, reason = "rounded and checked above")]
     let number = number as i16;
     Some(number.to_string())
+}
+
+/// Whether a save leaves the texts of an item that has the wanted values already. It writes a date
+/// with other separators anew.
+pub(super) fn as_written(slot: &Slot, texts: &[&str]) -> bool {
+    let mut texts = texts.iter();
+    slot.form != Form::Date || texts.all(|text| *date::iso(text) == **text)
 }
 
 /// Whether an item can have several values.

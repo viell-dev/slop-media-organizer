@@ -34,6 +34,7 @@ fn the_release_date_counts_before_the_plain_date_unless_that_says_more() -> Resu
         ),
         (&[("DATE", "1998")], "1998"),
         (&[("RELEASEYEAR", "1997")], "1997"),
+        (&[("DATE", "1998"), ("RELEASE DATE", "1997")], "1997"),
         (&[("DATE", "1998"), ("YEAR", "1999")], "1998"),
         // The same date with more of it.
         (
@@ -119,8 +120,11 @@ fn a_save_brings_every_date_in_line() -> Result<()> {
         ("mp3", Location::Id3, "TDRC", "TDRL".to_owned()),
         ("wav", Location::Id3, "TDRC", "TXXX:RELEASEDATE".to_owned()),
         ("flac", Location::Vorbis, "DATE", "RELEASEDATE".to_owned()),
+        ("flac", Location::Vorbis, "DATE", "RELEASE DATE".to_owned()),
         ("wv", Location::Ape, "Year", "Releasedate".to_owned()),
+        ("wv", Location::Ape, "Year", "Release Date".to_owned()),
         ("m4a", Location::Mp4, "©day", apple("RELEASEDATE")),
+        ("m4a", Location::Mp4, "©day", apple("RELEASE DATE")),
     ] {
         let (_dir, path) = fixture(ext)?;
         seed(&path, at, &[(plain, "1998"), (&release, "1997")])?;
@@ -159,6 +163,54 @@ fn a_save_brings_every_date_in_line() -> Result<()> {
         let saved = change(&read(&path)?, &edited)?.save(&path)?;
         assert_eq!(items(&saved, at).get(plain), ["2005-03-04"], "{ext}");
         assert!(!items(&saved, at).contains(&release), "{ext}");
+    }
+    Ok(())
+}
+
+/// `CUERipper` writes `2017/10/18` in some files. Every save writes such a date with hyphens, and
+/// **Info** says so. A date that does not say which number is the month stays as it is.
+#[test]
+fn a_save_writes_other_separators_as_hyphens() -> Result<()> {
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    for (ext, at, key, field) in [
+        ("mp3", Location::Id3, "TXXX:RELEASEDATE", Field::ReleaseDate),
+        (
+            "mp3",
+            Location::Id3,
+            "TXXX:RECORDINGDATE",
+            Field::RecordingDate,
+        ),
+        ("flac", Location::Vorbis, "RELEASE DATE", Field::ReleaseDate),
+        (
+            "flac",
+            Location::Vorbis,
+            "ORIGINALDATE",
+            Field::OriginalDate,
+        ),
+        ("wv", Location::Ape, "Year", Field::ReleaseDate),
+        ("m4a", Location::Mp4, "©day", Field::ReleaseDate),
+        ("wav", Location::Riff, "ICRD", Field::ReleaseDate),
+    ] {
+        for (stored, saved) in [
+            ("2017/10/18", "2017-10-18"),
+            ("2017.6.5", "2017-06-05"),
+            ("10/11/2017", "10/11/2017"),
+        ] {
+            let (_dir, path) = fixture(ext)?;
+            seed(&path, at, &[(key, stored)])?;
+            let data = read(&path)?;
+            assert_eq!(data.fields[&field], [saved], "{ext} {key}");
+            assert_eq!(tags::replaces(data.in_file(), field), stored != saved);
+            let plan = tags::plan(&data, &title, None)?;
+            let preview = Preview::new(&data, &title, None, Some(&plan));
+            let listed = preview.other.iter().any(|change| {
+                matches!(change, SaveChange::Field { key: listed, before, after, .. }
+                    if listed == key && *before == [stored] && *after == [saved])
+            });
+            assert_eq!(listed, stored != saved, "{ext} {key} {stored}");
+            let data = change(&data, &title)?.save(&path)?;
+            assert_eq!(items(&data, at).get(key), [saved], "{ext} {key}");
+        }
     }
     Ok(())
 }

@@ -1021,6 +1021,10 @@ treat them as one.
 - A date is a year, a year and month, or a whole date: `2004`, `2004-06` or `2004-06-05`.
   A time can follow a whole date. Other text that a file already has, such as `May 2004`, is
   shown until you change it, and the parts of such a date are read-only.
+- Some programs write `2017/10/18` or `2017.10.18`. The app shows and takes such a date as
+  `2017-10-18`, and a save writes it like that, also without an edit of the date. **Info** lists the
+  change. The year has to come first: `10/11/2017` stays as it is, as it does not say which number is
+  the month.
 - A part can be missing while a later one is known, such as when you know the month of a song
   but not its year. Enter the parts in any order. The column of the whole date shows what is known
   from the year on: nothing without the year, and only the year without the month.

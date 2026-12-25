@@ -307,7 +307,7 @@ fn decoded<'a>(
     slot: &Slot,
     texts: &[&'a str],
 ) -> Vec<Cow<'a, str>> {
-    if matches!(slot.form, Form::Text | Form::Rating) {
+    if matches!(slot.form, Form::Text | Form::Date | Form::Rating) {
         return raw(texts);
     }
     let decoded = text::decode(kind, slot, texts, |field| file.values(field));

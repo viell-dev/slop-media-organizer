@@ -153,7 +153,8 @@ pub(super) fn release_dates(conn: &Connection) -> Result<()> {
         .keys(Field::ReleaseDate)
         .filter(|key| {
             let owner = custom.other_owner(Field::ReleaseDate, key.location, &key.name);
-            owner.is_none()
+            // The tag did not have this field yet.
+            owner.is_none() && !key.name.to_uppercase().ends_with("RELEASE DATE")
         })
         .cloned()
         .partition(|key| key.name == "TDRL" || key.name.to_uppercase().contains("RELEASE"));

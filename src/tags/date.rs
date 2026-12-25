@@ -2,6 +2,8 @@
 //! after it. A part that is not known while a later one is has an `X` for each digit, as in
 //! ISO 8601-2: `XXXX-05` is May of an unknown year. Users only see such a date by its parts.
 
+use std::borrow::Cow;
+
 /// A part of a date.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DatePart {
@@ -170,10 +172,37 @@ pub(crate) fn shown(date: &str) -> &str {
     date
 }
 
+/// What some programs write between the parts of a date.
+const SEPARATORS: [char; 6] = ['-', '/', '.', ':', '_', ' '];
+
+/// A date as ISO 8601 has it, if it has its year first with other separators, or a month or a day
+/// without its zero: `2004/6/5` is `2004-06-05`. Any other text stays the same, such as
+/// `05/06/2004`, which does not say which of the numbers is the month.
+pub(crate) fn iso(text: &str) -> Cow<'_, str> {
+    let written = with_hyphens(text.trim()).filter(|date| date != text && error(date).is_none());
+    written.map_or(Cow::Borrowed(text), Cow::Owned)
+}
+
+fn with_hyphens(text: &str) -> Option<String> {
+    let (year, mut rest) = text.split_at_checked(DatePart::Year.length(text)?)?;
+    let separator = rest.chars().next().filter(|c| SEPARATORS.contains(c))?;
+    let mut date = year.to_owned();
+    for part in [DatePart::Month, DatePart::Day] {
+        if rest.is_empty() {
+            break;
+        }
+        let text = rest.strip_prefix(separator)?;
+        let (number, after) = text.split_at_checked(part.length(text)?)?;
+        date = format!("{date}-{number:0>2}");
+        rest = after;
+    }
+    Some(date + rest)
+}
+
 /// Put another date in the place of what is [`shown`] of one. What was not shown stays, as far as the
 /// new date does not have it. It returns why this is no date to enter as an error, as a sentence.
 pub(crate) fn replace(date: &str, text: &str) -> Result<String, &'static str> {
-    let text = text.trim();
+    let text = &*iso(text.trim());
     if has_unknown(text) {
         return Err("Enter a month or a day without its year in its own column.");
     }
@@ -445,6 +474,39 @@ mod tests {
             ("XXXX-05", "2004-06 (reissue)"),
         ] {
             assert!(replace(date, text).is_err(), "{date}: {text}");
+        }
+    }
+
+    #[test]
+    fn writes_other_separators_as_hyphens() {
+        for (text, expected) in [
+            ("2004/06/05", "2004-06-05"),
+            ("2004.06.05", "2004-06-05"),
+            ("2004:06:05 07:00:00", "2004-06-05 07:00:00"),
+            ("2004_06", "2004-06"),
+            ("2004 6 5", "2004-06-05"),
+            ("2004-6-5", "2004-06-05"),
+            (" 2004/6 ", "2004-06"),
+        ] {
+            assert_eq!(iso(text), expected);
+            assert_eq!(replace("1999", text).as_deref(), Ok(expected), "{text}");
+        }
+        for text in [
+            "",
+            "2004",
+            "2004-06-05",
+            // Either number can be the month.
+            "05/06/2004",
+            "2004/13/05",
+            "2004/06-05",
+            "2004/06/05 reissue",
+            "2004/2005",
+            "2004/06/051",
+            "2004; 2005",
+            "2004 songs",
+            "20040605",
+        ] {
+            assert_eq!(iso(text), text);
         }
     }
 
