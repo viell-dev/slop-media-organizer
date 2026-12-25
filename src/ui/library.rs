@@ -575,6 +575,7 @@ impl Library {
                 self.custom_tags.set(&custom);
                 self.canvas
                     .configure_column_settings(Table::Files, self.paths.columns.clone());
+                editor::show_new_tags(&self.custom_tags, self.paths.editor_columns.clone());
                 {
                     let mut state = self.state.borrow_mut();
                     state.ready = true;

@@ -28,7 +28,7 @@ use super::{
     View,
     appearance::Panel,
     canvas::Canvas,
-    column_settings::Table,
+    column_settings::{self, Table},
     custom_tags::CustomTags,
     dialog,
     icons::Icon,
@@ -142,6 +142,25 @@ pub(super) fn open_dialog(
     editor.open(files);
     window.present();
     window
+}
+
+/// Show the columns of custom tags that are new from now on, as the tables do that are always open.
+/// The editor has its settings at `columns`.
+pub(super) fn show_new_tags(custom_tags: &CustomTags, columns: PathBuf) {
+    let known = RefCell::new(custom_tags.current());
+    custom_tags.connect(move |custom| {
+        let known = known.replace(custom.clone());
+        if custom.iter().any(|tag| known.get(tag.id).is_none()) {
+            let grid = Editor::empty_grid(&known);
+            let shown = column_settings::show_new_tags(&columns, Table::EditTags, grid, |grid| {
+                grid.reshape_source(|records: &mut Records| records.set_custom(custom))
+            });
+            if let Err(error) = shown {
+                eprintln!("Could not change the columns of the tag editor: {error}");
+            }
+        }
+        true
+    });
 }
 
 /// The size to open at: most of the window that it is over.

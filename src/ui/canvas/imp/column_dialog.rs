@@ -38,6 +38,7 @@ impl Canvas {
         let Some(parent) = canvas.root().and_downcast::<gtk::Window>() else {
             return;
         };
+        self.update_presets();
         let title = format!("Manage Columns · {}", self.table().name());
         let (window, content) = dialog::titled(&parent, Icon::Columns, &title, 546);
         window.set_default_height(716);
@@ -265,7 +266,7 @@ impl Presettable for Manager {
     }
 
     fn store(&self) {
-        self.canvas.imp().schedule_column_save();
+        self.canvas.imp().store_presets();
     }
 }
 

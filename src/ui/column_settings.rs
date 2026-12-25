@@ -1,10 +1,14 @@
-//! Which columns a table shows, in which order and how wide, and the file that keeps that.
+//! Which columns a table shows, in which order and how wide, and the files that keep that and the
+//! user's own presets.
 
 mod tables;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use gtk::glib;
 use slop_media_organizer::{
@@ -12,7 +16,7 @@ use slop_media_organizer::{
     tags::Field,
 };
 
-use self::tables::KEYS;
+use self::tables::BUILT_IN;
 pub(super) use self::tables::Table;
 use super::{key_file, presets::Presets};
 
@@ -118,8 +122,48 @@ fn fields(grid: &Grid) -> HashMap<String, FieldId> {
 /// What the groups of the user's own presets start with, before a number.
 const PRESET: &str = "Preset ";
 
-fn group(number: usize) -> String {
-    format!("{PRESET}{number}")
+/// The file with the user's own presets, which is beside those of the tables, as all of them offer
+/// the same ones.
+fn presets_file(path: &Path) -> PathBuf {
+    path.with_file_name("column-presets.ini")
+}
+
+/// The groups of the user's own presets, in their order.
+fn preset_groups(file: &glib::KeyFile) -> impl Iterator<Item = String> {
+    let groups = file.groups();
+    let numbers = groups
+        .iter()
+        .filter_map(|group| group.strip_prefix(PRESET)?.parse().ok());
+    let mut numbers: Vec<usize> = numbers.collect();
+    numbers.sort_unstable();
+    numbers
+        .into_iter()
+        .map(|number| format!("{PRESET}{number}"))
+}
+
+/// Offer the user's own presets as they are now, for the table that has its file at `path`.
+pub(super) fn load_presets(path: &Path, presets: &mut Presets<Arrangement>) {
+    let file = key_file::read(&presets_file(path));
+    let own = preset_groups(&file).filter_map(|group| {
+        let name = file.string(&group, "name").ok()?;
+        Some((name.into(), Arrangement::load(&file, &group)?))
+    });
+    presets.set_own(own.collect());
+}
+
+/// Write the user's own presets, which `path` says the place of as for [`load_presets`].
+pub(super) fn save_presets(path: &Path, presets: &Presets<Arrangement>) -> Result<(), String> {
+    key_file::change(&presets_file(path), |file| {
+        for group in preset_groups(file) {
+            // It is there, as the file has just listed it.
+            let _ = file.remove_group(&group);
+        }
+        for (number, (name, arrangement)) in (1..).zip(presets.own()) {
+            let group = format!("{PRESET}{number}");
+            file.set_string(&group, "name", name);
+            arrangement.store(file, &group);
+        }
+    })
 }
 
 /// What the file of a table has.
@@ -131,9 +175,10 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    /// The default preset of `table`.
-    pub(super) fn first(table: Table, grid: &Grid) -> Self {
-        let presets = table.presets();
+    /// The default preset of `table`, which keeps nothing else at `path`.
+    pub(super) fn first(path: &Path, table: Table, grid: &Grid) -> Self {
+        let mut presets = table.presets();
+        load_presets(path, &mut presets);
         Self {
             order: presets.chosen().layout(grid),
             presets,
@@ -142,30 +187,21 @@ impl Layout {
     }
 
     /// Read the layout of `table`, which `grid` shows. What the file lacks or does not make sense
-    /// has its default, as has everything in a file of an earlier build.
+    /// has its default, as has everything in a file of an earlier build. There is no file until the
+    /// layout is first changed.
     pub(super) fn load(path: &Path, table: Table, grid: &Grid) -> Result<Self, String> {
+        if path.try_exists().is_ok_and(|exists| !exists) {
+            return Ok(Self::first(path, table, grid));
+        }
         let file = glib::KeyFile::new();
         file.load_from_file(path, glib::KeyFileFlags::NONE)
             .map_err(|error| error.to_string())?;
         let mut presets = table.presets();
-        let mut numbers: Vec<usize> = file
-            .groups()
-            .iter()
-            .filter_map(|group| group.strip_prefix(PRESET)?.parse().ok())
-            .collect();
-        numbers.sort_unstable();
-        for group in numbers.into_iter().map(group) {
-            if let Some(arrangement) = Arrangement::load(&file, &group)
-                && let Ok(name) = file.string(&group, "name")
-            {
-                presets.save(&name, arrangement);
-            }
-        }
-        presets.reset();
+        load_presets(path, &mut presets);
         if let Ok(name) = file.string(LAYOUT, "own") {
             presets.choose_named(&name);
-        } else if let Ok(name) = file.string(LAYOUT, "built-in")
-            && let Some(index) = KEYS.iter().position(|key| *key == name)
+        } else if let Ok(key) = file.string(LAYOUT, "built-in")
+            && let Some(index) = tables::position(&key)
         {
             presets.choose(index);
         }
@@ -185,8 +221,9 @@ impl Layout {
         })
     }
 
-    /// Write the layout of `grid`. Only what differs from the chosen preset and
-    /// the first widths is written, so the rest follows them if a later build changes them.
+    /// Write the layout of `grid`. Only what differs from a built-in preset and the first widths is
+    /// written, so the rest follows them if a later build changes them. The user's own preset can
+    /// change through another table, which leaves the columns of this one alone.
     pub(super) fn save(
         path: &Path,
         grid: &Grid,
@@ -196,9 +233,9 @@ impl Layout {
         let file = glib::KeyFile::new();
         match presets.own_name() {
             Some(name) => file.set_string(LAYOUT, "own", name),
-            None => file.set_string(LAYOUT, "built-in", KEYS[presets.index()]),
+            None => file.set_string(LAYOUT, "built-in", BUILT_IN[presets.index()].key),
         }
-        if differs(grid, presets) {
+        if presets.own_name().is_some() || differs(grid, presets) {
             Arrangement::of(grid).store(&file, LAYOUT);
         }
         for (field, width) in widths {
@@ -206,13 +243,26 @@ impl Layout {
                 file.set_integer(WIDTHS, &key, *width);
             }
         }
-        for (number, (name, arrangement)) in (1..).zip(presets.own()) {
-            let group = group(number);
-            file.set_string(&group, "name", name);
-            arrangement.store(&file, &group);
-        }
         key_file::save(path, &file)
     }
+}
+
+/// Show the columns of new custom tags in a table that has its layout at `path` and is not open.
+/// `grid` is an empty one of it with the tags from before, and `reshape` gives it the new ones.
+pub(super) fn show_new_tags(
+    path: &Path,
+    table: Table,
+    mut grid: Grid,
+    reshape: impl FnOnce(&mut Grid) -> Option<Vec<Option<FieldId>>>,
+) -> Result<(), String> {
+    let layout = Layout::load(path, table, &grid)?;
+    grid.start_with_layout(layout.order);
+    let Some(mapping) = reshape(&mut grid) else {
+        return Ok(());
+    };
+    let widths = layout.widths.into_iter();
+    let widths = widths.filter_map(|(field, width)| Some((mapping[field.0]?, width)));
+    Layout::save(path, &grid, &layout.presets, &widths.collect())
 }
 
 /// Whether `grid` shows other columns than the chosen preset, or in another order.

@@ -86,6 +86,20 @@ impl<T> Presets<T> {
         self.chosen = self.default;
     }
 
+    /// Have other presets of the user's own. The chosen one stays chosen if they still have it.
+    pub(super) fn set_own(&mut self, own: Vec<(String, T)>) {
+        let chosen = self.own_name().map(ToOwned::to_owned);
+        let built_in = chosen.is_none().then_some(self.chosen);
+        self.own.clear();
+        for (name, value) in own {
+            self.save(&name, value);
+        }
+        self.chosen = built_in.unwrap_or(self.default);
+        if let Some(name) = chosen {
+            self.choose_named(&name);
+        }
+    }
+
     fn position(&self, name: &str) -> Option<usize> {
         self.own.iter().position(|(own, _)| own == name)
     }
@@ -162,5 +176,27 @@ mod tests {
         presets.choose_named("Other");
         presets.reset();
         assert_eq!(*presets.chosen(), 9);
+    }
+
+    #[test]
+    fn a_choice_outlasts_other_presets_of_the_users_own() {
+        let own = |names: &[(&str, i32)]| {
+            let own = names
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), *value));
+            own.collect::<Vec<_>>()
+        };
+        let mut presets = presets();
+        presets.choose(0);
+        presets.set_own(own(&[("Mine", 5), ("Other", 6)]));
+        assert_eq!(presets.label(false), "Low");
+        presets.choose_named("Other");
+        presets.set_own(own(&[("New", 1), ("Mine", 5), ("Other", 7)]));
+        assert_eq!((presets.own_name(), *presets.chosen()), (Some("Other"), 7));
+        presets.set_own(own(&[("Mine", 5)]));
+        assert_eq!(
+            (presets.label(false), *presets.chosen()),
+            ("High".into(), 9)
+        );
     }
 }
