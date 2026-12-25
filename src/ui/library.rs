@@ -257,6 +257,10 @@ struct Library {
 }
 
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each can be true without the others"
+)]
 struct State {
     jobs: Option<Sender<(Job, Arc<AtomicBool>)>>,
     /// Jobs sent and not yet ended, the running one first, each with its cancel flag.
@@ -265,9 +269,12 @@ struct State {
     ready: bool,
     libraries: Vec<index::Library>,
     roots: Vec<Root>,
-    /// Every indexed file, in index order followed by files found since.
+    /// Every indexed file, in the order of a list without a sort. Those that a refresh finds are
+    /// at the end until it is over.
     entries: Vec<Rc<Entry>>,
     positions: HashMap<FileId, usize>,
+    /// Whether files were added or moved since they were put in order.
+    unordered: bool,
     /// A folder to show once a refresh has found it, until the user navigates or opens the
     /// editor.
     requested: Option<PathBuf>,
@@ -656,6 +663,7 @@ impl Library {
                     (finished, state.pending.is_empty())
                 };
                 self.refresh_values(true);
+                self.order_files();
                 if finished == Some(Pending::Reread) {
                     // The edited rows move to where their new values sort, even after a failure
                     // part of the way.
@@ -778,6 +786,7 @@ impl Library {
                 state.positions.insert(entry.id, position);
                 state.entries.push(Rc::clone(entry));
             }
+            state.unordered |= !added.is_empty();
             (changed, added)
         };
         let grew = !added.is_empty();
@@ -791,6 +800,7 @@ impl Library {
     fn apply_moves(&self, moved: Vec<Moved>) {
         let changed = {
             let mut state = self.state.borrow_mut();
+            state.unordered |= !moved.is_empty();
             let moved = moved.into_iter();
             moved
                 .filter_map(|moved| {
@@ -804,6 +814,32 @@ impl Library {
         };
         self.update_rows(changed, Vec::new());
         self.show_requested();
+    }
+
+    /// Put files that a refresh has added or moved where they belong, also in the list in view.
+    fn order_files(&self) {
+        let mut state = self.state.borrow_mut();
+        let state = &mut *state;
+        if !std::mem::take(&mut state.unordered) {
+            return;
+        }
+        index::sort_files(&mut state.entries, &state.roots);
+        state.index_positions();
+        // A list of This device has its own files.
+        if state.live.is_some() {
+            return;
+        }
+        let place = |entry: &Entry| state.positions.get(&entry.id);
+        self.canvas.with_grid(|grid| {
+            let order = grid.source::<Files>().map(|files| {
+                let mut records: Vec<_> = (0..grid.rows()).map(RecordId).collect();
+                records.sort_by_key(|&record| place(files.entry(record)));
+                records
+            });
+            if let Some(order) = order {
+                grid.rearrange(order);
+            }
+        });
     }
 
     /// Show new states of files in the list, and add new files that belong to its scope. Bring

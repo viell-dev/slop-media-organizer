@@ -6,7 +6,6 @@ mod schema;
 mod upgrade;
 
 use std::{
-    collections::HashMap,
     ffi::OsString,
     fmt, io,
     os::unix::ffi::{OsStrExt, OsStringExt},
@@ -20,10 +19,10 @@ use rusqlite::{
 
 use super::{
     Content, Edited, Entry, FileId, Info, Library, LibraryId, Moved, Presence, Result, Root,
-    RootId, Stamp, Update,
+    RootId, Stamp, Update, sort_files,
 };
 use crate::{
-    folder::{file_key, path_key},
+    folder::path_key,
     tags::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
         TagKind, Tags,
@@ -362,14 +361,10 @@ impl Store {
     pub fn entries(&self) -> Result<Vec<Entry>> {
         // Read roots, files and tags from one snapshot even if a refresh commits meanwhile.
         let tx = self.conn.unchecked_transaction()?;
-        let ranks: HashMap<_, _> = query_roots(&tx)?
-            .into_iter()
-            .enumerate()
-            .map(|(rank, root)| (root.id, rank))
-            .collect();
+        let roots = query_roots(&tx)?;
         let mut entries = query_files(&tx, false)?;
         tx.commit()?;
-        entries.sort_by_cached_key(|entry| (ranks[&entry.root], file_key(&entry.path), entry.id));
+        sort_files(&mut entries, &roots);
         Ok(entries)
     }
 
