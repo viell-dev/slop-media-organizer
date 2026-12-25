@@ -711,27 +711,27 @@ names the table that it changes.
 - If a tag is missing from the list, clear **Hidden** on [**Tag Mapping**](#advanced-settings) and
   apply the change first.
 
-A preset is a choice of columns and their order. Each table comes with two:
+A preset is a choice of columns and their order. You can choose any of them for the files, the
+playlist and the tag editor, which each start with their own simple one:
 
-- **Files Simple** shows the artist, title, duration, album artist, album, year, track and disc
-  numbers with their totals, genre, folder and file name. **Files Advanced** has the whole date
-  instead of the year, more tags, and the format, bitrate and size of each file, among others. The
-  files start with **Files Simple**.
-- **Playlist Simple** shows the artist, title, duration, album artist, album and year. **Playlist
-  Advanced** has the whole date instead of the year, a few more tags, and the format, bitrate and
-  size. The playlist starts with **Playlist Simple**.
-- **Edit Tags Simple** shows the file name and the most common tags. **Edit Tags Advanced** also
-  shows the less common ones and the properties of the file. The tag editor starts with **Edit Tags
-  Advanced**.
+- **Files Simple** shows the artist, title, duration, track, disc, album, year, album artist, genre,
+  rating, folder and file name.
+- **Files Advanced** has the whole date instead of the year, more tags such as the release type and
+  the composer, and the format, bitrate and size of each file, among others.
+- **Playlist Simple** shows the artist, title, duration, album, year, genre and rating.
+- **Tag Editor Simple** shows the track, disc, artist, title, album artist, album, date and genre.
+- **Tag Editor Advanced** adds the total tracks and discs, the subtitles and versions of the track
+  and the album, the sort orders, release type, catalog number, label, BPM, gains and lyrics. It has
+  the year, month and day in place of the date.
 
 The advanced presets show your custom tags too. The simple ones hide those that exist when you
 choose the preset.
 
-**Save** keeps your columns as a preset of your own. The list shows your presets below the ones that
-come with the app. After you change the columns, it shows **Custom**, or the name of your own preset
-with **(changed)**. Choose a preset again to undo the changes, or **Save** to overwrite your own
-preset or save a copy under another name. **Delete** removes a preset of your own after asking, and
-leaves the columns as they are.
+**Save** keeps your columns as a preset of your own, which you can choose for all three as well. The
+list shows your presets below the ones that come with the app. After you change the columns, it
+shows **Custom**, or the name of your own preset with **(changed)**. Choose a preset again to undo
+the changes, or **Save** to overwrite your own preset or save a copy under another name. **Delete**
+removes a preset of your own after asking. Neither changes the columns that you see anywhere.
 
 Presets do not change how wide the columns are. A new column is 250 pixels wide. Durations, dates
 and the numbers and totals of tracks and discs get the room that their values need.

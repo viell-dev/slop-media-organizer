@@ -42,67 +42,73 @@ fn round_trip(
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings/columns.ini");
     Layout::save(&path, grid, presets, widths).unwrap();
+    save_presets(&path, presets).unwrap();
     let layout = Layout::load(&path, Table::Files, next).unwrap();
     next.set_column_layout(layout.order.iter().copied());
     layout
 }
 
-#[test]
-fn each_table_starts_with_its_default_preset() {
-    let song = [
-        "Artist",
-        "Title",
-        "Duration",
-        "Album artist",
-        "Album",
-        "Year",
-    ];
-    let start = |table| {
-        let mut grid = grid(&custom(&[3]));
-        let layout = Layout::first(table, &grid);
-        grid.set_column_layout(layout.order);
-        assert!(!differs(&grid, &layout.presets));
-        (shown(&grid), layout.presets.default_name().to_owned())
-    };
-    let (playlist, name) = start(Table::Playlist);
-    assert_eq!(
-        (playlist.as_slice(), &*name),
-        (&song.map(String::from)[..], "Playlist Simple")
-    );
-    let (files, name) = start(Table::Files);
-    assert_eq!(
-        (&files[..6], &*name),
-        (&song.map(String::from)[..], "Files Simple")
-    );
-    let more = [
-        "Track",
-        "Total tracks",
-        "Disc",
-        "Total discs",
-        "Genre",
-        "Folder",
-        "File name",
-    ];
-    assert_eq!(files[6..], more);
-    let (editor, name) = start(Table::EditTags);
-    assert_eq!(
-        (editor, &*name),
-        (shown(&grid(&custom(&[3]))), "Edit Tags Advanced")
-    );
+/// What `grid` shows with the built-in preset of a name.
+fn shown_with(mut grid: Grid, name: &str) -> Vec<String> {
+    let mut presets = Table::default().presets();
+    let index = BUILT_IN.iter().position(|preset| preset.name == name);
+    presets.choose(index.unwrap());
+    grid.set_column_layout(presets.chosen().layout(&grid));
+    assert!(!differs(&grid, &presets), "{name}");
+    shown(&grid)
 }
 
 #[test]
-fn every_preset_has_known_columns_and_only_advanced_ones_show_custom_tags() {
-    for table in [Table::Files, Table::Playlist, Table::EditTags] {
-        for (index, custom_tags) in [(0, false), (1, true)] {
-            let mut grid = grid(&custom(&[3]));
+fn each_table_starts_with_its_simple_preset_and_offers_all() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("columns.ini");
+    for (table, name, columns) in [
+        (
+            Table::Files,
+            "Files Simple",
+            "Artist, Title, Duration, Track, Disc, Album, Year, Album artist, Genre, Rating, \
+             Folder, File name",
+        ),
+        (
+            Table::Playlist,
+            "Playlist Simple",
+            "Artist, Title, Duration, Album, Year, Genre, Rating",
+        ),
+        (
+            Table::EditTags,
+            "Tag Editor Simple",
+            "Track, Disc, Artist, Title, Album artist, Album, Date, Genre",
+        ),
+    ] {
+        let mut grid = grid(&custom(&[3]));
+        let layout = Layout::first(&path, table, &grid);
+        grid.set_column_layout(layout.order);
+        assert!(!differs(&grid, &layout.presets));
+        assert_eq!(layout.presets.default_name(), name);
+        assert_eq!(shown(&grid).join(", "), columns, "{table:?}");
+        for (index, preset) in BUILT_IN.iter().enumerate() {
             let mut presets = table.presets();
             presets.choose(index);
-            grid.set_column_layout(presets.chosen().layout(&grid));
-            assert!(!differs(&grid, &presets), "{table:?} {index}");
-            assert_eq!(shown(&grid).contains(&"Tag 3".to_owned()), custom_tags);
+            assert_eq!(*presets.chosen(), preset.arrangement(), "{table:?}");
         }
     }
+}
+
+#[test]
+fn advanced_presets_show_custom_tags_after_their_columns() {
+    let columns = shown_with(grid(&custom(&[3])), "Tag Editor Advanced");
+    assert_eq!(
+        columns.join(", "),
+        "Track, Total tracks, Disc, Total discs, Artist, Title, Subtitle, Version, Album artist, \
+         Album, Album subtitle, Album version, Year, Month, Day, Genre, Artist sort, Title sort, \
+         Album artist sort, Album sort, Release type, Catalog number, Label, BPM, Track gain, \
+         Album gain, Lyrics, Tag 3"
+    );
+    let columns = shown_with(grid(&custom(&[3])), "Files Advanced");
+    assert_eq!(columns.len(), 24);
+    assert_eq!(columns.last().unwrap(), "Tag 3");
+    let columns = shown_with(grid(&custom(&[3])), "Files Simple");
+    assert!(!columns.contains(&"Tag 3".to_owned()));
 }
 
 #[test]
@@ -150,15 +156,55 @@ fn presets_are_read_past_a_gap() {
         |number, name| format!("[Preset {number}]\nname={name}\norder=title,artist\nshown=title\n");
     let broken = "[Preset 3]\nname=Broken\n";
     let text = [&preset(10, "Last"), broken, &preset(2, "First")].concat();
-    fs::write(&path, text).unwrap();
-    let layout = Layout::load(&path, Table::Files, &grid(&Custom::default())).unwrap();
-    let names: Vec<_> = layout
-        .presets
-        .own()
-        .iter()
-        .map(|(name, _)| &**name)
-        .collect();
-    assert_eq!(names, ["First", "Last"]);
+    fs::write(presets_file(&path), text).unwrap();
+    let names = || {
+        let mut presets = Table::Files.presets();
+        load_presets(&path, &mut presets);
+        let names = presets.own().iter().map(|(name, _)| name.clone());
+        (names.collect::<Vec<_>>(), presets)
+    };
+    let (before, mut presets) = names();
+    assert_eq!(before, ["First", "Last"]);
+    presets.save("New", Arrangement::of(&grid(&Custom::default())));
+    save_presets(&path, &presets).unwrap();
+    assert_eq!(names().0, ["First", "Last", "New"]);
+}
+
+/// All tables offer the user's own presets, and what one does to them leaves the columns of the
+/// others alone.
+#[test]
+fn a_preset_of_the_users_own_is_there_for_all_tables() {
+    let directory = tempfile::tempdir().unwrap();
+    let [files, playlist] = ["files.ini", "playlist.ini"].map(|name| directory.path().join(name));
+    let mut grid = grid(&Custom::default());
+    let mut presets = Table::Files.presets();
+    grid.set_column_layout([
+        (field(&grid, "title"), true),
+        (field(&grid, "artist"), true),
+    ]);
+    presets.save("Mine", Arrangement::of(&grid));
+    save_presets(&files, &presets).unwrap();
+
+    let mut others = Layout::first(&playlist, Table::Playlist, &grid).presets;
+    assert_eq!(others.own(), presets.own());
+    others.choose_named("Mine");
+    Layout::save(&playlist, &grid, &others, &HashMap::new()).unwrap();
+
+    let before: Vec<_> = grid.column_layout().collect();
+    grid.move_column(0, 1);
+    presets.save("Mine", Arrangement::of(&grid));
+    save_presets(&files, &presets).unwrap();
+    let mut load = || {
+        let layout = Layout::load(&playlist, Table::Playlist, &grid).unwrap();
+        assert_eq!(layout.order, before);
+        grid.set_column_layout(layout.order);
+        assert!(differs(&grid, &layout.presets));
+        layout.presets.own_name().map(ToOwned::to_owned)
+    };
+    assert_eq!(load().as_deref(), Some("Mine"), "it shows as changed");
+    presets.set_own(Vec::new());
+    save_presets(&files, &presets).unwrap();
+    assert_eq!(load(), None);
 }
 
 #[test]
@@ -203,13 +249,23 @@ fn files_of_earlier_builds_start_over_but_tell_which_tags_were_in_use() {
     .unwrap();
     let grid = grid(&Custom::default());
     let layout = Layout::load(&path, Table::Files, &grid).unwrap();
-    assert_eq!(layout.order, Layout::first(Table::Files, &grid).order);
+    assert_eq!(
+        layout.order,
+        Layout::first(&path, Table::Files, &grid).order
+    );
     assert!(layout.widths.is_empty());
     assert_eq!(
         visible_tags(&path),
         [Field::ReplayGainTrackGain, Field::Composer]
     );
     assert_eq!(visible_tags(directory.path()), []);
+
+    // One in which each table had two presets of its own.
+    fs::write(&path, "[Layout]\nbuilt-in=advanced\n[Widths]\ntitle=90\n").unwrap();
+    let layout = Layout::load(&path, Table::EditTags, &grid).unwrap();
+    let first = Layout::first(&path, Table::EditTags, &grid);
+    assert_eq!(layout.order, first.order);
+    assert_eq!(layout.widths.len(), 1);
 }
 
 #[test]
@@ -218,7 +274,8 @@ fn what_makes_no_sense_has_its_default() {
     let path = directory.path().join("columns.ini");
     let grid = grid(&Custom::default());
     let load = || Layout::load(&path, Table::Files, &grid);
-    assert!(load().is_err());
+    let first = Layout::first(&path, Table::Files, &grid).order;
+    assert_eq!(load().unwrap().order, first, "there is no file at first");
     fs::write(&path, "invalid INI").unwrap();
     assert!(load().is_err());
     fs::write(

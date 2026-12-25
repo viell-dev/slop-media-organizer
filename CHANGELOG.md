@@ -13,6 +13,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- All column presets are offered for the files, the playlist and the tag editor, also those that you
+  save yourself. The built-in ones have other columns, and **Playlist Advanced** is gone. The tag
+  editor starts with **Tag Editor Simple** now. Columns that you changed stay as they are, and other
+  lists start with their simple preset. Presets that you saved in `0.1.0-alpha.17` are not taken
+  over, so save them again.
 - The ReplayGain tags are named **Track gain**, **Album gain** and so on, without **ReplayGain** in
   front, and can be chosen as columns without showing them on **Tag Mapping** first.
 - A dialog has the color of the panel it belongs to in all its parts: hovered and pressed buttons,

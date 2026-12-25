@@ -12,7 +12,7 @@ use slop_media_organizer::{
 };
 
 use crate::ui::{
-    column_settings::{Arrangement, Layout, Table, differs},
+    column_settings::{self, Arrangement, Layout, Table, differs},
     custom_tags::CustomTags,
     presets::Presets,
 };
@@ -216,18 +216,12 @@ impl Canvas {
             return;
         };
         let table = controls.table.get();
-        // No file is the normal state until the layout is first changed. Only report other failures.
-        let layout = match path.try_exists() {
-            Ok(false) => None,
-            _ => Layout::load(path, table, grid)
-                .inspect_err(|error| {
-                    self.report_column_settings(&format!(
-                        "Using default columns. Could not load column settings ({error})"
-                    ));
-                })
-                .ok(),
-        };
-        let layout = layout.unwrap_or_else(|| Layout::first(table, grid));
+        let layout = Layout::load(path, table, grid).unwrap_or_else(|error| {
+            self.report_column_settings(&format!(
+                "Using default columns. Could not load column settings ({error})"
+            ));
+            Layout::first(path, table, grid)
+        });
         grid.start_with_layout(layout.order);
         self.widths.replace(layout.widths);
         controls.presets.replace(layout.presets);
@@ -280,6 +274,25 @@ impl Canvas {
             return true;
         }
         shown
+    }
+
+    /// Offer the user's own presets as another table may have left them.
+    pub(super) fn update_presets(&self) {
+        let controls = &self.column_controls;
+        if let Some(path) = controls.path.get() {
+            column_settings::load_presets(path, &mut controls.presets.borrow_mut());
+        }
+    }
+
+    /// Keep the user's own presets, for all tables.
+    pub(super) fn store_presets(&self) {
+        let controls = &self.column_controls;
+        if let Some(path) = controls.path.get()
+            && let Err(error) = column_settings::save_presets(path, &controls.presets.borrow())
+        {
+            self.report_column_settings(&format!("Could not save column presets ({error})"));
+        }
+        self.schedule_column_save();
     }
 
     /// Whether the columns are not as the chosen preset has them.

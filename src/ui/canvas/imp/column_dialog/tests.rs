@@ -74,13 +74,10 @@ fn choose(dialog: &gtk::Window, name: &str) {
 /// The pointer moves a bit further after `check`.
 fn drag(list: &gtk::ListBox, title: &str, distance: f64, check: impl Fn()) {
     let row = row(list, title);
-    let bounds = || row.compute_bounds(list).unwrap();
-    // A row that was just moved gets its place with the next frame.
-    wait_for(|| {
-        let index = f64::from(row.index());
-        (f64::from(bounds().y()) - index * f64::from(bounds().height())).abs() < 0.5
-    });
-    let start = f64::from(bounds().center().y());
+    // Rows that were just moved get their places with the next frame.
+    let top = |row: &gtk::ListBoxRow| row.compute_bounds(list).unwrap().y();
+    wait_for(|| widgets(list).is_sorted_by(|row, next| top(row) < top(next)));
+    let start = f64::from(row.compute_bounds(list).unwrap().center().y());
     let controllers = list.observe_controllers().snapshot().into_iter();
     let mut drags = controllers.filter_map(|item| item.downcast::<gtk::GestureDrag>().ok());
     let drag = drags.next().unwrap();
@@ -143,7 +140,7 @@ fn first_widths(canvas: &Canvas) {
     assert_eq!(width("Folder"), DEFAULT_WIDTH);
     for (title, sample) in [
         ("Duration", "999:99"),
-        ("Total tracks", "999"),
+        ("Track", "999"),
         ("Disc", "99"),
         ("Year", "0000"),
     ] {
@@ -156,10 +153,11 @@ fn show_and_hide(canvas: &Canvas, path: &Path) {
     assert_eq!(dialog.title().as_deref(), Some("Manage Columns · Files"));
     let list = column_list(&dialog);
     assert_eq!(preset(&dialog), ("Files Simple".into(), false));
-    assert_eq!(titles(&list, true).len(), 13);
+    assert_eq!(titles(&list, true).len(), 12);
     assert_eq!(selected(&list), ["Artist"]);
     // The columns that are not shown follow in their usual order.
-    assert_eq!(titles(&list, false)[13..16], ["Date", "Month", "Day"]);
+    let hidden = ["Total tracks", "Total discs", "Date", "Month", "Day"];
+    assert_eq!(titles(&list, false)[12..17], hidden);
 
     let toggle = |title: &str| {
         let row = row(&list, title);
@@ -190,7 +188,14 @@ fn show_and_hide(canvas: &Canvas, path: &Path) {
     choose(&dialog, "Files Simple");
     assert_eq!(preset(&dialog).0, "Files Simple");
     assert_eq!(titles(&list, true), columns(canvas));
-    assert_eq!(columns(canvas).len(), 13);
+    assert_eq!(columns(canvas).len(), 12);
+
+    // The presets of the other tables are there too.
+    choose(&dialog, "Tag Editor Simple");
+    assert_eq!(preset(&dialog), ("Tag Editor Simple".into(), false));
+    assert_eq!(columns(canvas)[..3], ["Track", "Disc", "Artist"]);
+    assert_eq!(titles(&list, true), columns(canvas));
+    choose(&dialog, "Files Simple");
     dialog.close();
 }
 
@@ -247,22 +252,15 @@ fn move_together(canvas: &Canvas) {
     list.select_row(Some(&row(&list, "Duration")));
     view.set_value(5.0);
     drag(&list, "Duration", 3.3 * height, || {
-        assert!(row(&list, "Track").has_css_class("insert-before"));
+        assert!(row(&list, "Year").has_css_class("insert-before"));
     });
     assert_eq!(
         columns(canvas)[..6],
-        [
-            "Title",
-            "Album artist",
-            "Album",
-            "Year",
-            "Artist",
-            "Duration"
-        ]
+        ["Title", "Track", "Disc", "Album", "Artist", "Duration"]
     );
     assert_eq!(selected(&list), ["Artist", "Duration"]);
     assert!((view.value() - 5.0).abs() < f64::EPSILON);
-    assert!(!row(&list, "Track").has_css_class("insert-before"));
+    assert!(!row(&list, "Year").has_css_class("insert-before"));
 
     // A row that is not selected is dragged alone, and Escape leaves it where it was.
     let before = columns(canvas);
