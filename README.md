@@ -905,8 +905,10 @@ plain dates in your files are those of the recording, give them to that tag:
    in APE and ID3v1 tags. Then set the fields for the release that you want in your files, such as
    `TDRL` and `RELEASEDATE`, to **Read and write**. At first a save only updates those that a file
    has.
-2. Do the same with **Recording date** and add the fields that you have removed, as **Read and
-   write**.
+2. Choose **Edit Tag…** for **Recording date** too, and add the fields that you have removed, as
+   **Read and write**. If a file has different dates in two fields, the one higher in the list
+   counts, and a save stores it in both. So move the plain dates above `RECORDINGDATE` if they are to
+   come first.
 
 To keep the plain date apart from both, make a [custom tag](#more-tags-and-custom-tags) with these
 fields instead. To leave a field as it is, set it to **Read only**, or to **Ignore** if it is not to
