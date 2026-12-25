@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Favorite** is a new tag, with a heart in the player and in the lists. A click on the heart in the
+  player saves it in the file at once. **Favorite** in the navigation pane lists the favorites.
+- Songs can be rated from 0.5 to 5 stars in the player, which saves that in the file at once too. The
+  lists show the stars, and **Rating** in the navigation pane has a row for each half star. The tag
+  editor takes any number from 0 to 5, such as `3.7`.
 - The desktop's media controls can move within a song and show the same cover as the player.
   The player also looks for a cover in the song's folder when it has no readable embedded cover.
 - **Edit Tag…** can look for a sample file for one field. **Find Sample with This Field** in the
@@ -15,6 +20,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Rating** shows stars from 0 to 5 and is stored in `FMPS_RATING`, as a number from 0 to 1. Fields
+  that other programs use, such as `RATING`, `rate` and `POPM`, are ignored at first, as they do not
+  agree on a scale. The app [can read them as
+  stars](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#favorites-and-ratings)
+  if you turn them on under **Tag Mapping**.
+- The presets **Files Simple**, **Files Advanced** and **Playlist Simple** have **Favorite** before
+  **Rating**.
+- The icons of the player have a bit more room between them, and its second line is left out if there
+  is nothing in it.
 - **Date** and **Release date** are one tag now, called **Release date**. It shows the date that a
   file has for its release, such as `RELEASEDATE` or `TDRL`, or else its plain date, such as `DATE`
   or `TDRC`. If one of them is a more exact form of the same date, it shows that one. **Year**,

@@ -152,7 +152,10 @@ impl Fields {
     fn replace(&self, fields: Vec<Field>) {
         if *self.imp().fields.borrow() != fields {
             self.imp().fields.replace(fields);
-            self.update_property(&[Property::Label(&self.text())]);
+            let text = self.text();
+            self.update_property(&[Property::Label(&text)]);
+            // The other line is in the middle without it.
+            self.set_visible(!text.is_empty());
             self.queue_draw();
         }
     }

@@ -29,11 +29,21 @@ fn value(field: Field) -> &'static str {
         Bpm => "128",
         MovementNumber => "2",
         MovementTotal => "4",
-        Compilation => "1",
+        Compilation | Favorite => "1",
+        Rating => "3.5",
         Isrc => "USRC17607839",
         Website => "https://example.org/band",
         _ if field.is_split() => "␟Dvořák␟ & ␟Co␟",
         _ => "Dvořák & Co",
+    }
+}
+
+/// What the app's own field has for a value.
+fn stored(field: Field, value: &str) -> &str {
+    match (field, value) {
+        (Rating, "3.5") => "0.7",
+        (Rating, "4.5") => "0.9",
+        _ => value,
     }
 }
 
@@ -142,7 +152,7 @@ fn round_trip(ext: &str) -> Result<()> {
     for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
         edits.insert(field, vec![value(field).to_owned()]);
     }
-    assert_eq!(edits.len(), 67);
+    assert_eq!(edits.len(), 69);
     let after = super::change(&before, &edits)?.save(&path)?;
     for field in added() {
         let expected = if field.is_names() {
@@ -156,7 +166,8 @@ fn round_trip(ext: &str) -> Result<()> {
                 let item = if key == "MVIN" {
                     vec!["2/4"]
                 } else {
-                    expected.clone()
+                    let texts = expected.iter().map(|value| stored(field, value));
+                    texts.collect()
                 };
                 assert_eq!(items.get(key), item, "{ext} {field:?} {key}");
             }
@@ -287,19 +298,23 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                         _ => unreachable!(),
                     }
                 } else {
-                    (value(field), value(field))
+                    (value(field), stored(field, value(field)))
                 };
-                let stored = if shared {
+                let text = if shared {
                     format!("1/{old}")
                 } else {
                     raw.to_owned()
                 };
-                data.tags = [(kind, [(name, stored)].into_iter().collect())]
+                data.tags = [(kind, [(name, text)].into_iter().collect())]
                     .into_iter()
                     .collect();
                 data.fields = data.in_file().fields();
                 assert_eq!(data.fields[&field], [old], "{name}");
-                let new = if field.is_date() { "2009" } else { "9" };
+                let new = match field {
+                    Rating => "4.5",
+                    field if field.is_date() => "2009",
+                    _ => "9",
+                };
                 let edits = if field.is_names() {
                     let tag = field.companion_of().unwrap();
                     let mut edits = super::edit(tag, new);
@@ -322,11 +337,11 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                 } else if name.starts_with("R128_") {
                     "1024"
                 } else {
-                    new
+                    stored(field, new)
                 };
                 assert_eq!(after.get(name), [expected], "{name}");
                 if let Some(own) = own {
-                    assert_eq!(after.get(own), [new], "{name} -> {own}");
+                    assert_eq!(after.get(own), [stored(field, new)], "{name} -> {own}");
                 }
             }
         }

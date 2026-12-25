@@ -712,7 +712,8 @@ fn binary_fields_are_not_text_destinations() -> Result<()> {
         if usage == Use::Remove {
             assert_eq!(plan.lost.len(), binary.len(), "{:?}", plan.lost);
         }
-        assert_eq!(read(&path)?.fields[&Field::Rating], ["Five"]);
+        let after = read(&path)?;
+        assert_eq!(items(&after, Location::Id3).get("TXXX:RATING"), ["Five"]);
     }
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 4, &[frame(*b"TXXX", 0, b"\x03RATING\0Five")])?;
@@ -901,7 +902,6 @@ fn older_picture_frames_are_listed_by_tag() -> Result<()> {
 fn cleanup_distinguishes_common_spellings_from_unlisted_descriptions() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     let fields = [
-        ("FMPS_Rating", Field::Rating),
         ("FMPS_Playcount", Field::PlayCount),
         ("Acoustid Id", Field::AcoustId),
         ("Acoustid Fingerprint", Field::AcoustFingerprint),
@@ -910,6 +910,7 @@ fn cleanup_distinguishes_common_spellings_from_unlisted_descriptions() -> Result
         ("UNSYNCEDLYRICS", Field::Lyrics),
     ];
     let mut frames = vec![
+        frame(*b"TXXX", 0, b"\x03FMPS_RATING\x000.8"),
         frame(*b"USLT", 0, b"\x03engTranslation\0More"),
         frame(*b"TXXX", 0, b"\x03REPLAYGAIN_ALGORITHM\0Other"),
     ];
@@ -922,6 +923,7 @@ fn cleanup_distinguishes_common_spellings_from_unlisted_descriptions() -> Result
     let names: Vec<_> = loss.iter().map(|item| item.name.as_str()).collect();
     assert_eq!(names, ["TXXX:REPLAYGAIN_ALGORITHM", "USLT:Translation"]);
     let after = read(&path)?;
+    assert_eq!(after.fields[&Field::Rating], ["4"]);
     for (name, field) in fields {
         assert_eq!(after.fields[&field], ["Value"]);
         assert!(items(&after, Location::Id3).contains(&format!("TXXX:{name}")));
@@ -932,26 +934,27 @@ fn cleanup_distinguishes_common_spellings_from_unlisted_descriptions() -> Result
 #[test]
 fn a_different_fallback_does_not_replace_the_removed_value() -> Result<()> {
     let (_dir, path) = fixture("flac")?;
-    fields::seed_comments(&path, &[("RATING", "80"), ("FMPS_RATING", "0.8")])?;
+    fields::seed_comments(&path, &[("RATING", "80"), ("FMPS_RATING", "0.6")])?;
     let mut custom = Custom::default();
-    let keys = custom
+    let mut keys: Vec<_> = custom
         .keys(Field::Rating)
         .cloned()
         .map(|key| {
             if key.name == "RATING" {
                 key.with(Use::Take)
             } else {
-                key
+                key.with(Use::Read)
             }
         })
         .collect();
+    keys.sort_by_key(|key| key.name != "RATING");
     custom.choose(Field::Rating, Some(keys));
     let before = tags::read(&path, &custom)?;
     let inside = plan(&before, &Fields::new(), Some(&tags::Kept::default()))?;
     assert_eq!(inside.lost.len(), 1);
     assert_eq!(inside.lost[0].values, ["80"]);
     let after = Change::new(&before, inside).save(&path)?;
-    assert_eq!(after.fields[&Field::Rating], ["0.8"]);
+    assert_eq!(after.fields[&Field::Rating], ["3"]);
     Ok(())
 }
 
@@ -1265,7 +1268,7 @@ fn removing_one_owner_keeps_the_others_and_lists_every_removed_frame() -> Result
         ]),
     );
     let before = tags::read(&path, &custom)?;
-    assert_eq!(before.fields[&Field::Rating], ["129"]);
+    assert_eq!(before.fields[&Field::Rating], ["3"]);
     let planned = save(&path, &custom)?;
     let preview = tags::Preview::new(&before, &Fields::new(), None, Some(&planned));
     let removed: Vec<_> = preview
@@ -1330,7 +1333,7 @@ fn empty_owner_is_distinct_from_the_rest_and_channels_have_plain_names() -> Resu
     let empty = NativeKey::new(Location::Id3, "POPM:");
     custom.add_key(Field::Rating, &empty).unwrap();
     let data = tags::read(&path, &custom)?;
-    assert_eq!(data.fields[&Field::Rating], ["100"]);
+    assert_eq!(data.fields[&Field::Rating], ["3"]);
     custom.choose(
         Field::Rating,
         Some(vec![

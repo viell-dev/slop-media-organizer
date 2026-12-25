@@ -1,5 +1,6 @@
 //! Browse files by tags, one level of rows below the other: names under their first letter, or
-//! years under their decade, and what the files with a name or year have in other fields.
+//! years under their decade, and what the files with a name or year have in other fields. Ratings
+//! are in groups of half stars.
 
 use std::{
     borrow::Cow,
@@ -11,7 +12,7 @@ use std::{
 use super::{Entry, search::fold};
 use crate::{
     natural::{self, Natural},
-    tags::{Custom, Field, release},
+    tags::{Custom, Field, half_stars, release},
 };
 
 /// The group that a name is listed under, after its first character. Letter case and accents
@@ -77,6 +78,8 @@ pub enum Level {
     Decade(Field),
     /// The years in this date.
     Year(Field),
+    /// The half stars of this rating.
+    HalfStars(Field),
 }
 
 impl Level {
@@ -88,6 +91,7 @@ impl Level {
             Self::Value(field) => Condition::Value(field, Some(value.to_owned())),
             Self::Decade(field) => Condition::Decade(field, decade_of(value.parse().ok()?)),
             Self::Year(field) => Condition::Year(field, Some(value.parse().ok()?)),
+            Self::HalfStars(field) => Condition::HalfStars(field, half_stars(value)?),
         })
     }
 }
@@ -106,6 +110,8 @@ pub enum Condition<Text = String> {
     Decade(Field, i32),
     /// The date has this year, or none.
     Year(Field, Option<i32>),
+    /// The rating has this many half stars, rounded down.
+    HalfStars(Field, u8),
 }
 
 impl Condition {
@@ -117,6 +123,7 @@ impl Condition {
             Self::Value(field, _) => Level::Value(*field),
             Self::Decade(field, _) => Level::Decade(*field),
             Self::Year(field, _) => Level::Year(*field),
+            Self::HalfStars(field, _) => Level::HalfStars(*field),
         }
     }
 
@@ -134,6 +141,7 @@ impl Condition {
             Self::Value(field, None) => file.names(*field).is_empty(),
             Self::Decade(field, decade) => file.year(*field).map(decade_of) == Some(*decade),
             Self::Year(field, year) => file.year(*field) == *year,
+            Self::HalfStars(field, halves) => file.half_stars(*field) == Some(*halves),
         }
     }
 
@@ -148,7 +156,7 @@ impl Condition {
                 (false, 0, Natural(folded), text(value))
             }
             Self::Decade(_, year) | Self::Year(_, Some(year)) => (false, *year, text(""), text("")),
-            Self::Initial(..) => (false, 0, text(""), text("")),
+            Self::Initial(..) | Self::HalfStars(..) => (false, 0, text(""), text("")),
             Self::Value(_, None) | Self::Year(_, None) => (true, 0, text(""), text("")),
         }
     }
@@ -163,6 +171,7 @@ impl Condition<Cow<'_, str>> {
             }
             Self::Decade(field, decade) => Condition::Decade(field, decade),
             Self::Year(field, year) => Condition::Year(field, year),
+            Self::HalfStars(field, halves) => Condition::HalfStars(field, halves),
         }
     }
 }
@@ -311,6 +320,10 @@ impl<'a> Facts<'a> {
         self.years.push((field, year));
         year
     }
+
+    fn half_stars(&self, field: Field) -> Option<u8> {
+        half_stars(self.entry.values(field, &self.order.custom).first()?)
+    }
 }
 
 impl Entry {
@@ -347,8 +360,9 @@ pub struct Choice {
 
 /// The choices for each of the requests, in order.
 ///
-/// At the top level, every group of names is a choice, also without files. Otherwise only what files
-/// have is one, and the chosen one if there is any. Files without a value give the last choice.
+/// At the top level, every group of names is a choice, also without files, and so is every rating from
+/// 5 stars to half a star. Otherwise only what files have is one, and the chosen one if there is any.
+/// Files without a value give the last choice, unless it is a rating.
 #[must_use]
 pub fn choices(
     entries: &[Rc<Entry>],
@@ -428,32 +442,52 @@ impl<'a> List<'a> {
             Level::Year(field) => {
                 self.found.insert(Condition::Year(field, file.year(field)));
             }
+            Level::HalfStars(field) => {
+                let halves = file.half_stars(field);
+                self.found
+                    .extend(halves.map(|halves| Condition::HalfStars(field, halves)));
+            }
         }
     }
 
     /// The choices among what was found, in order.
     fn choices(self, order: &SortOrder) -> Vec<Choice> {
-        let mut groups = Vec::new();
-        if let Level::Initial(field) = self.request.level {
-            let choices = Initial::all().map(|initial| Choice {
-                condition: Condition::Initial(field, initial),
-                empty: !self.found.contains(&Condition::Initial(field, initial)),
-            });
-            let top = self.request.above.is_empty();
-            groups.extend(choices.filter(|choice| {
-                top || !choice.empty || self.request.chosen == Some(&choice.condition)
-            }));
-        }
-        let found = self.found.iter().map(Condition::<Cow<'_, str>>::to_owned);
+        let groups: Vec<_> = match self.request.level {
+            Level::Initial(field) => Initial::all()
+                .map(|initial| Condition::Initial(field, initial))
+                .collect(),
+            Level::HalfStars(field) => (1..=10)
+                .rev()
+                .map(|halves| Condition::HalfStars(field, halves))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let top = self.request.above.is_empty();
+        let found: HashSet<_> = self
+            .found
+            .iter()
+            .map(Condition::<Cow<'_, str>>::to_owned)
+            .collect();
+        let groups = groups.into_iter().map(|condition| Choice {
+            empty: !found.contains(&condition),
+            condition,
+        });
+        let mut groups: Vec<_> = groups
+            .filter(|choice| top || !choice.empty || self.request.chosen == Some(&choice.condition))
+            .collect();
+        let grouped = |condition: &Condition| {
+            matches!(condition, Condition::Initial(..) | Condition::HalfStars(..))
+        };
         let mut choices: Vec<_> = found
-            .filter(|condition| !matches!(condition, Condition::Initial(..)))
+            .into_iter()
+            .filter(|condition| !grouped(condition))
             .map(|condition| Choice {
                 condition,
                 empty: false,
             })
             .collect();
         if let Some(chosen) = self.request.chosen
-            && !matches!(chosen, Condition::Initial(..))
+            && !grouped(chosen)
             && !choices.iter().any(|choice| choice.condition == *chosen)
         {
             choices.push(Choice {

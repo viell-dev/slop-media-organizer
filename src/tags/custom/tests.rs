@@ -698,7 +698,8 @@ fn the_new_mappings_accept_each_use() {
                     key.usage.writes() == replay_gain
                 }
             };
-            if field != Field::ReleaseType {
+            // Those have fields of the app besides those of other programs.
+            if ![Field::ReleaseType, Field::Favorite, Field::Rating].contains(&field) {
                 assert!(before.keys(field).all(expected_use), "{field:?}");
             }
             assert!(!field.shown_by_default());

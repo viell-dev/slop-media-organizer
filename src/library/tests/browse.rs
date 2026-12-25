@@ -77,6 +77,7 @@ fn names(entries: &[Rc<Entry>], above: &[Condition], level: Level) -> Vec<String
             Condition::Value(_, value) => value.unwrap_or("-".into()),
             Condition::Decade(_, decade) => format!("{decade}s"),
             Condition::Year(_, year) => year.map_or("-".into(), |year| year.to_string()),
+            Condition::HalfStars(_, halves) => format!("{halves} halves"),
         })
         .collect()
 }
@@ -583,4 +584,40 @@ fn a_barred_artist_is_listed_by_each_name_before_the_first_save() {
     let entries = [with_content(1, content)];
     assert_eq!(names(&entries, &[], Level::Value(artist)), ["A", "B"]);
     assert_eq!(files(&entries, &[value(artist, "B")]), [1]);
+}
+
+/// Only full marks are in the highest group, and a song that has less than half a star or is not
+/// rated is in none.
+#[test]
+fn ratings_are_in_groups_of_half_stars() {
+    use Field::Rating;
+
+    let rated = |(id, rating): (i64, &str)| {
+        let values = [rating];
+        let fields = [(Rating, &values[..])];
+        file(id, ROOT, if rating.is_empty() { &[] } else { &fields })
+    };
+    // As they are in the files, from 0 to 1.
+    let ratings = [
+        "1", "0.998", "0.9", "0.746", "0.1", "0.098", "0", "", "Five",
+    ];
+    let mut entries: Vec<_> = (1..).zip(ratings).map(rated).collect();
+    entries.extend(unknown());
+    let level = Level::HalfStars(Rating);
+    assert_eq!(
+        names(&entries, &[], level),
+        ["10 halves", "9 halves", "7 halves", "1 halves"]
+    );
+    let all = choices(&[], &[], level, None, &mut SortOrder::default());
+    let all: Vec<_> = all.into_iter().map(|choice| choice.condition).collect();
+    let expected = (1..=10)
+        .rev()
+        .map(|halves| Condition::HalfStars(Rating, halves));
+    assert_eq!(all, expected.collect::<Vec<_>>(), "every group shows");
+    for (halves, listed) in [(10, &[1][..]), (9, &[2, 3]), (8, &[]), (7, &[4]), (1, &[5])] {
+        assert_eq!(
+            files(&entries, &[Condition::HalfStars(Rating, halves)]),
+            listed
+        );
+    }
 }

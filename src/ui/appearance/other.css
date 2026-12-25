@@ -1,5 +1,7 @@
 /* What the app's own parts look like in themes that others made, and in high contrast. */
 
+@define-color favorite_color #e01b24;
+
 .panel-heading {
     background: @theme_bg_color;
     color: @theme_fg_color;

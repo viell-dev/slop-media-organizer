@@ -10,8 +10,10 @@ use std::{
 use super::{
     Field, Format, Id3Version, Items, Location, TagKind, Use,
     keys::{
-        R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, release_key, same_key,
+        R128_ALBUM_GAIN, R128_TRACK_GAIN, RELEASE, binary, built_in, pair, rating_scale,
+        release_key, same_key,
     },
+    rating::Scale,
     text,
 };
 use crate::order;
@@ -417,8 +419,8 @@ pub(super) enum Form {
     Text,
     /// A date, which can have other separators than the app writes.
     Date,
-    /// The rating before the optional play count.
-    Rating,
+    /// A rating on this scale.
+    Rating(Scale),
     /// Gain in units of 1/256 dB relative to -23 LUFS.
     R128,
     /// A split with bars around the names.
@@ -533,7 +535,8 @@ impl Definitions {
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
             let form = |key: &NativeKey| match pair(field) {
-                _ if key.family() == Some(super::binary::RATING) => Form::Rating,
+                _ if field == Field::Rating => Form::Rating(rating_scale(key.location, &key.name)),
+                _ if key.family() == Some(super::binary::RATING) => Form::Rating(Scale::Number),
                 Some((number, total)) if total == field => {
                     // The number is in such a key even if its tag no longer has that.
                     let mut numbers = lists[&number].iter().chain(built_in(number));
@@ -813,6 +816,43 @@ impl Custom {
                 Form::R128 | Form::Bars | Form::Release(_) => false,
                 _ => true,
             });
+        }
+        old
+    }
+
+    /// The ratings that version 6 saw, for the same purpose: the texts of all fields but `POPM`, in
+    /// another order.
+    pub(crate) fn before_stars(&self) -> Self {
+        const ORDER: [&str; 6] = [
+            "rate",
+            "RATING",
+            "Rating",
+            "FMPS_RATING",
+            "FMPS_Rating",
+            "rating",
+        ];
+        let mut old = self.clone();
+        let definitions = Arc::make_mut(&mut old.0);
+        let chosen = definitions.chosen.contains_key(&Field::Rating);
+        let Some(slots) = definitions.slots.get_mut(&Field::Rating) else {
+            return old;
+        };
+        for slot in slots.iter_mut() {
+            slot.form = match slot.form {
+                Form::Rating(Scale::Byte) => Form::Rating(Scale::Number),
+                _ => Form::Text,
+            };
+        }
+        if !chosen {
+            let place = |slot: &Slot| {
+                let name = slot.key.name.rsplit(':').next();
+                ORDER.iter().position(|other| Some(*other) == name)
+            };
+            slots.retain(|slot| place(slot).is_some());
+            slots.sort_by_key(|slot| (slot.key.location, place(slot)));
+            for slot in slots {
+                slot.key.usage = Use::Read;
+            }
         }
         old
     }

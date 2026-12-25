@@ -21,7 +21,11 @@ use std::{
     rc::Rc,
 };
 
-use crate::{natural::Natural, reorder::To, tags::Split};
+use crate::{
+    natural::{Natural, padded},
+    reorder::To,
+    tags::Split,
+};
 
 pub use self::bulk::LetterCase;
 pub use self::selection::{Move, Range, Select};
@@ -152,6 +156,16 @@ pub trait Source: Any {
         true
     }
 
+    /// What the texts of a valid field are drawn as, if a list does not show the texts themselves.
+    fn symbols(&self, _field: FieldId) -> Option<Symbols> {
+        None
+    }
+
+    /// Whether the texts of a valid field are decimal numbers with up to three decimals.
+    fn decimal(&self, _field: FieldId) -> bool {
+        false
+    }
+
     /// The longest usual text of a valid field, if a column needs no more room than that at first.
     fn width_sample(&self, _field: FieldId) -> Option<&'static str> {
         None
@@ -161,6 +175,15 @@ pub trait Source: Any {
     fn shown_by_default(&self, _field: FieldId) -> bool {
         true
     }
+}
+
+/// What a text is drawn as.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Symbols {
+    /// A heart for any text.
+    Heart,
+    /// The five stars of a [rating](crate::tags::half_stars).
+    Stars,
 }
 
 /// How a field shows a part of a value, such as the month of a date.
@@ -1023,6 +1046,16 @@ impl Grid {
         self.source.available(field)
     }
 
+    /// What the texts of a field are drawn as, if they are not shown themselves.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the source does not have the field.
+    #[must_use]
+    pub fn symbols(&self, field: FieldId) -> Option<Symbols> {
+        self.source.symbols(field)
+    }
+
     /// All fields in layout order with their requested visibility.
     pub fn column_layout(&self) -> impl Iterator<Item = (FieldId, bool)> + '_ {
         self.column_order
@@ -1345,7 +1378,11 @@ impl Grid {
         let mut records: Vec<_> = rows.map(|row| self.unsorted.record(row)).collect();
         // Every sort is stable, so later ones keep earlier ones' order for equal values.
         for &SortKey { field, descending } in self.active_sort().rev() {
-            let text = |&record: &RecordId| Natural(self.value(CellId { record, field }));
+            let decimal = self.source.decimal(field);
+            let text = |&record: &RecordId| {
+                let value = self.value(CellId { record, field });
+                Natural(if decimal { padded(value) } else { value })
+            };
             if descending {
                 records.sort_by_cached_key(|record| std::cmp::Reverse(text(record)));
             } else {

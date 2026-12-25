@@ -198,6 +198,13 @@ impl Live {
         (position < self.entries.len()).then_some(position)
     }
 
+    /// The file at a path, if it is listed.
+    pub(super) fn file(&self, path: &Path) -> Option<FileId> {
+        let path = path.strip_prefix(&self.folder).ok()?;
+        let entry = self.entries.iter().find(|entry| entry.path == path)?;
+        Some(entry.id)
+    }
+
     fn reading(&self) -> bool {
         self.runs.iter().any(|run| run.number == LISTING)
     }

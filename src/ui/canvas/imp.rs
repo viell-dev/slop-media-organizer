@@ -15,6 +15,7 @@ mod row_drag;
 mod scroll;
 mod split;
 mod style;
+mod symbols;
 
 pub(in crate::ui) use self::bulk::{BUTTONS, MORE_MENU, MenuCommand};
 use self::{
@@ -556,6 +557,9 @@ impl Canvas {
     /// How wide a column is until the user chooses otherwise: enough for its longest usual text if
     /// all are short.
     fn first_width(&self, grid: &Grid, field: FieldId) -> i32 {
+        if let Some(symbols) = grid.symbols(field) {
+            return symbols::width(symbols).max(MIN_WIDTH);
+        }
         let Some(sample) = grid.width_sample(field) else {
             return DEFAULT_WIDTH;
         };
@@ -831,17 +835,19 @@ impl Canvas {
         } else {
             width
         };
-        let split = grid.split(cell);
-        let joiners = split.as_deref().and_then(Split::new).map(split::joiners);
-        layout.set_attributes(joiners.as_ref());
-        label(
-            snapshot,
-            layout,
-            &self.obj().color(),
-            &grid.text(position),
-            (x, y, room, height),
-        );
-        layout.set_attributes(None);
+        let (text, foreground) = (grid.text(position), self.obj().color());
+        let bounds = (x, y, room, height);
+        let drawn = grid.symbols(cell.field).is_some_and(|symbols| {
+            let colors = (&foreground, &palette.favorite);
+            symbols::draw(snapshot, symbols, &text, colors, bounds)
+        });
+        if !drawn {
+            let split = grid.split(cell);
+            let joiners = split.as_deref().and_then(Split::new).map(split::joiners);
+            layout.set_attributes(joiners.as_ref());
+            label(snapshot, layout, &foreground, &text, bounds);
+            layout.set_attributes(None);
+        }
         if grid.remark(cell).is_some() {
             palette.draw_remark(snapshot, x + width, y);
         }

@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use rusqlite::{Connection, OptionalExtension, Result};
 
 use super::{Custom, Field, FileId, Info, Stamp, attach_items, definitions, kept, query_entries};
-use crate::tags::{NativeKey, Use, barred, r128_gain, release_key};
+use crate::tags::{NativeKey, Use, barred, r128_gain, release_key, stars};
 
 const GAINS: [(&str, Field); 2] = [
     ("r128-track-gain", Field::ReplayGainTrackGain),
@@ -201,6 +201,37 @@ pub(super) fn release_dates(conn: &Connection) -> Result<()> {
         }
     }
     conn.execute("DELETE FROM kept WHERE field = ?1", [DATE])?;
+    Ok(())
+}
+
+/// Ratings are stars since version 7, whatever scale a file has. Before, the library had them as the
+/// text of a field. What the files have in place of them is read again.
+pub(super) fn ratings(conn: &Connection) -> Result<()> {
+    if kept::count(conn, Field::Rating)? == 0 {
+        return Ok(());
+    }
+    let custom = definitions::query(conn)?;
+    let previous = custom.before_stars();
+    for entry in super::query_files(conn, true)? {
+        let Some(mut value) = entry.kept.get(Field::Rating).cloned() else {
+            continue;
+        };
+        if let Some(info) = entry.content.info() {
+            // It goes if another program has changed the file since, as it does not count any more.
+            if value.in_file != info.in_file(&previous).values(Field::Rating) {
+                kept::set(conn, entry.id, Field::Rating, None)?;
+                continue;
+            }
+            let in_file = info.in_file(&custom).values(Field::Rating);
+            value.in_file = in_file.into_iter().map(Cow::into_owned).collect();
+        }
+        for text in &mut value.values {
+            if let Some(stars) = stars(text) {
+                *text = stars;
+            }
+        }
+        kept::set(conn, entry.id, Field::Rating, Some(&value))?;
+    }
     Ok(())
 }
 

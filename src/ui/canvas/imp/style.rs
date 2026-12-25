@@ -25,6 +25,8 @@ pub(super) struct Palette {
     pub pending_fill: gdk::RGBA,
     pub invalid: gdk::RGBA,
     pub invalid_fill: gdk::RGBA,
+    /// The hearts.
+    pub favorite: gdk::RGBA,
 }
 
 /// A background. In the app's own theme it starts with another colour at the top.
@@ -161,6 +163,7 @@ impl Palette {
             pending_fill: translucent(pending, 0.15),
             invalid,
             invalid_fill: translucent(invalid, 0.2),
+            favorite: color(&["favorite_color"], invalid),
         }
     }
 }

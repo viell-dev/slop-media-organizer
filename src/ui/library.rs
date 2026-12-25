@@ -10,6 +10,7 @@ mod actions;
 mod artwork;
 mod editing;
 mod live;
+mod marks;
 mod mpris;
 mod navigation;
 mod now_playing;
@@ -475,11 +476,18 @@ impl Library {
             }
         });
         let weak = self.this.clone();
+        self.player.stars.connect_rated(move |halves| {
+            if let Some(library) = weak.upgrade() {
+                library.rate(halves);
+            }
+        });
+        let weak = self.this.clone();
         self.player.connect_changed(move || {
             // The player and the list that a file was opened in can be in the middle of a change.
             let weak = weak.clone();
             glib::idle_add_local_once(move || {
                 if let Some(library) = weak.upgrade() {
+                    library.update_actions();
                     library.mark_playing();
                 }
             });

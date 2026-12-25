@@ -16,14 +16,16 @@
 
 use std::{
     borrow::Cow,
-    fs, io,
-    os::unix::fs::MetadataExt,
+    io,
     path::{Path, PathBuf},
 };
 
 use crate::{
     folder::SEPARATOR,
-    tags::{self, Custom, DatePart, Field, Format, InFile, Kept, Split, Summary, Tags},
+    tags::{
+        self, Custom, DatePart, Field, Format, InFile, Kept, Metadata, Split, Summary, Tags,
+        Version,
+    },
 };
 
 mod absence;
@@ -43,7 +45,7 @@ pub use list::{Change, ListState, Rules, Step, Test, sort_files};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Moved, Refresh, refresh, reread};
-pub use saving::{Job, Outcome, Saver};
+pub use saving::{Job, Outcome, Saver, save_in_file};
 pub use search::{Query, Targets, Texts};
 pub use store::{Error, Staged, Store};
 pub use view::{Files, Folder, Playing, Scope, folders, unavailable_folders};
@@ -115,13 +117,17 @@ impl Stamp {
     /// # Errors
     /// Returns an error if metadata cannot be read or the timestamp does not fit in an i64.
     pub fn of(path: &Path) -> io::Result<Self> {
-        let stat = fs::metadata(path)?;
-        let modified_ns = i128::from(stat.mtime()) * 1_000_000_000 + i128::from(stat.mtime_nsec());
+        Self::of_version(&Version::at(path)?)
+    }
+
+    fn of_version(version: &Version) -> io::Result<Self> {
+        let ((seconds, nanoseconds), (device, inode)) = (version.modified, version.file_id);
+        let modified_ns = i128::from(seconds) * 1_000_000_000 + i128::from(nanoseconds);
         Ok(Self {
-            size: stat.len(),
+            size: version.size,
             modified_ns: i64::try_from(modified_ns).map_err(io::Error::other)?,
-            device: stat.dev(),
-            inode: stat.ino(),
+            device,
+            inode,
         })
     }
 
@@ -183,6 +189,29 @@ impl Info {
             tags: &self.tags,
             custom,
         }
+    }
+}
+
+impl Info {
+    /// Whether both files have the same sound, as far as these numbers tell.
+    fn sounds_like(&self, other: &Self) -> bool {
+        let sound = |info: &Self| {
+            let (duration, rate) = (info.duration_ms, info.sample_rate);
+            (info.format, duration, rate, info.channels)
+        };
+        sound(self) == sound(other)
+    }
+}
+
+impl From<&Metadata> for Info {
+    fn from(data: &Metadata) -> Self {
+        Summary {
+            format: data.format,
+            properties: data.properties.clone(),
+            size: data.version.size,
+            tags: data.tags.clone(),
+        }
+        .into()
     }
 }
 

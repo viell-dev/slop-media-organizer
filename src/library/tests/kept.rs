@@ -631,3 +631,68 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
         assert_eq!(conn.query_row(left, [], |row| row.get(0)), Ok(0_i64));
     }
 }
+
+/// The library had ratings as their text on any scale. They are stars now, and what the file has
+/// does not look like a change. One that another program has replaced meanwhile does not come back.
+#[test]
+fn library_ratings_become_stars_on_upgrade() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let names = ["a", "b", "c", "d", "e", "f"].map(|name| format!("{name}.mp3").into());
+    let files = store.insert_files(root.id, &names).unwrap();
+    let in_files = [
+        (None, None),
+        (Some("0.4"), None),
+        (Some("0.4"), None),
+        (None, None),
+        (Some("0.8"), None),
+        (Some("0.4"), Some("80")),
+    ];
+    for (&id, (id3, ape)) in files.iter().zip(in_files) {
+        let mut content = readable(Fields::new());
+        if let Content::Readable(info) = &mut content {
+            info.format = Format::Mp3;
+            let id3 = id3.map(|rating| ("TXXX:FMPS_Rating", rating));
+            let ape = ape.map(|rating| ("Rating", rating));
+            info.tags = Tags::from_iter([
+                (TagKind::Id3v23, id3.into_iter().collect()),
+                (TagKind::Ape, ape.into_iter().collect()),
+            ]);
+        }
+        let read = Update::Read {
+            id,
+            stamp: STAMP,
+            content: &content,
+        };
+        store.apply(&[read]).unwrap();
+    }
+    drop(store);
+    let conn = Connection::open(&db).unwrap();
+    let [none, percent, cleared, text, replaced, both] =
+        [0, 1, 2, 3, 4, 5].map(|index| files[index].0);
+    conn.execute_batch(&format!(
+        "PRAGMA user_version = 6;
+         INSERT INTO kept VALUES
+         ({none},'rating',0,0,'4'),
+         ({percent},'rating',0,0,'70'), ({percent},'rating',1,0,'0.4'),
+         ({cleared},'rating',1,0,'0.4'),
+         ({text},'rating',0,0,'good'),
+         ({replaced},'rating',0,0,'3'), ({replaced},'rating',1,0,'0.4'),
+         ({both},'rating',0,0,'70'), ({both},'rating',1,0,'0.4');"
+    ))
+    .unwrap();
+    for _ in 0..2 {
+        let store = Store::open(&db).unwrap();
+        let custom = store.custom_tags().unwrap();
+        let entries = store.entries().unwrap();
+        let ratings = entries
+            .iter()
+            .map(|entry| entry.values(Field::Rating, &custom).concat());
+        assert_eq!(
+            ratings.collect::<Vec<_>>(),
+            ["4", "3.5", "", "good", "4", "3.5"]
+        );
+    }
+}

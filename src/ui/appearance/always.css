@@ -54,6 +54,9 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
 .player scale { padding: 0; min-height: 14px; }
 .player scale > trough { margin: 5px 0; }
 .player .song { font-weight: bold; }
+.player .icon-only.favorite:checked .app-icon { color: @favorite_color; }
+stars:disabled { opacity: 0.45; }
+stars:focus-visible { outline: 1px solid; outline-offset: 0; }
 
 .cards { padding: 12px; }
 .card { padding: 12px; }

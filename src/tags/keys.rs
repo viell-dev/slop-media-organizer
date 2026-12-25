@@ -20,6 +20,7 @@ use super::{
         TrackTotal, Version, Website, Work, Writer,
     },
     Location, NativeKey, Use, id3v1,
+    rating::Scale,
 };
 
 pub(super) const R128_TRACK_GAIN: &str = "R128_TRACK_GAIN";
@@ -163,6 +164,8 @@ const KEYS: &[Keys] = &[
     row(ReplayGainTrackPeak, "TXXX:REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_TRACK_PEAK", freeform!("replaygain_track_peak"), ""),
     row(ReplayGainAlbumGain, "TXXX:REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_GAIN", freeform!("replaygain_album_gain"), ""),
     row(ReplayGainAlbumPeak, "TXXX:REPLAYGAIN_ALBUM_PEAK", "REPLAYGAIN_ALBUM_PEAK", "REPLAYGAIN_ALBUM_PEAK", freeform!("replaygain_album_peak"), ""),
+    row(Field::Favorite,     "TXXX:MO_FAVORITE", "MO_FAVORITE",        "MO_FAVORITE",     freeform!("MO_FAVORITE"), ""),
+    row(Field::Rating,       "TXXX:FMPS_Rating", "FMPS_RATING",        "FMPS_RATING",     freeform!("FMPS_Rating"), ""),
     row(ArtistSplit,         "TXXX:MO_ARTIST",   "MO_ARTIST",          "MO_ARTIST",       freeform!("MO_ARTIST"), ""),
     row(AlbumArtistSplit,    "TXXX:MO_ALBUMARTIST", "MO_ALBUMARTIST",     "MO_ALBUMARTIST",  freeform!("MO_ALBUMARTIST"), ""),
     row(ArtistSortSplit,     "TXXX:MO_ARTISTSORT", "MO_ARTISTSORT",      "MO_ARTISTSORT",   freeform!("MO_ARTISTSORT"), ""),
@@ -222,6 +225,7 @@ const fn other_keys(location: Location, field: Field) -> &'static [&'static str]
             AlbumArtist => &["IAAR"],
             TrackNumber => &["IPRT"],
             ArtistSplit => &["MART"],
+            Field::Rating => &["IRTD"],
             _ => &[],
         },
     }
@@ -268,7 +272,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Field::Pictures => &["APIC"],
         Field::PrivateFrames => &["PRIV"],
         Field::PlayCount => &["PCNT", "TXXX:FMPS_Playcount", "TXXX:FMPS_PlayCount", "TXXX:FMPS_PLAYCOUNT"],
-        Field::Rating => &["POPM", "TXXX:RATING", "TXXX:Rating", "TXXX:FMPS_RATING", "TXXX:FMPS_Rating", "TXXX:rating"],
+        Field::Rating => &["TXXX:FMPS_RATING", "TXXX:RATING", "TXXX:Rating", "TXXX:rating", "POPM"],
         Field::Lyrics => &["USLT", "USLT:Unsynchronized Lyrics", "SYLT", "TXXX:LYRICS", "TXXX:UNSYNCEDLYRICS"],
         Field::UniqueFileIds => &["UFID"],
         Field::CdIdentifier => &["MCDI"],
@@ -356,7 +360,7 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         ReplayGainAlbumGain => &[R128_ALBUM_GAIN],
         Field::Pictures => &["METADATA_BLOCK_PICTURE", "COVERARTMIME"],
         Field::PlayCount => &["PLAYCOUNT", "FMPS_PLAYCOUNT"],
-        Field::Rating => &["RATING", "FMPS_RATING"],
+        Field::Rating => &["RATING"],
         Field::Lyrics => &["LYRICS", "UNSYNCEDLYRICS"],
         Field::DiscId => &["DISCID", "CDDB DISC ID"],
         Field::ItunesCddb => &["ITUNES_CDDB_IDS"],
@@ -391,7 +395,7 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         ArtistSplit => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
         Field::Pictures => &lofty::picture::APE_PICTURE_TYPES,
         Field::PlayCount => &["PlayCount", "FMPS_PLAYCOUNT"],
-        Field::Rating => &["Rating", "FMPS_RATING"],
+        Field::Rating => &["Rating"],
         Field::Lyrics => &["Lyrics", "UnsyncedLyrics"],
         Field::DiscId => &["DiscID"],
         Field::AcoustId => &["Acoustid_Id"],
@@ -430,7 +434,7 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Field::Gapless => &[freeform!("iTunSMPB")],
         Field::GaplessAlbum => &["pgap"],
         Field::Pictures => &["covr"],
-        Field::Rating => &["rate", freeform!("RATING"), freeform!("Rating"), freeform!("FMPS_RATING"), freeform!("FMPS_Rating")],
+        Field::Rating => &[freeform!("FMPS_RATING"), "rate", freeform!("RATING"), freeform!("Rating")],
         Field::Lyrics => &["©lyr"],
         Field::CdToc => &[freeform!("CDTOC")],
         Field::DiscId => &[freeform!("DISCID"), freeform!("DiscID")],
@@ -555,6 +559,20 @@ pub(crate) fn release_key(location: Location, name: &str) -> bool {
         .any(|key| same_key(location, key, name))
 }
 
+/// The scale that a field has the rating on.
+pub(super) fn rating_scale(location: Location, key: &str) -> Scale {
+    let upper = key.to_ascii_uppercase();
+    match location {
+        Location::Id3 if super::binary::family(key) == Some(super::binary::RATING) => Scale::Byte,
+        _ if upper.ends_with("FMPS_RATING") => Scale::Fraction,
+        // Quod Libet and Picard have one for each person.
+        Location::Vorbis if upper.starts_with("RATING:") => Scale::Fraction,
+        Location::Riff => Scale::Percent,
+        Location::Mp4 if key == "rate" => Scale::Percent,
+        _ => Scale::Any,
+    }
+}
+
 /// The fields without a key of their own that a save changes where a file has them. They would not
 /// be about the gain any more otherwise once that is calculated anew.
 const FOLLOWING: [Field; 3] = [
@@ -566,7 +584,9 @@ const FOLLOWING: [Field; 3] = [
 /// What the app does with one of the [`other_keys`] until the user chooses otherwise.
 fn other_use(location: Location, key: &str, field: Field) -> Use {
     let written = KEYS.iter().any(|row| row.field == field) || FOLLOWING.contains(&field);
-    if binary(location, key) {
+    // Programs do not agree on the scale of the other ratings.
+    let unclear = field == Field::Rating && rating_scale(location, key) != Scale::Fraction;
+    if binary(location, key) || unclear {
         Use::Ignore
     } else if !written || FOREIGN.contains(&key) || SIMILAR.contains(&key) {
         Use::Read

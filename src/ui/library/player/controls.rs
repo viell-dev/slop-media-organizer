@@ -2,12 +2,19 @@
 
 use gtk::{accessible::Property, pango, prelude::*};
 
-use super::{super::artwork::Cover, FULL, fields::Fields, flexible::Flexible};
+use super::{
+    super::artwork::Cover,
+    FULL,
+    fields::Fields,
+    flexible::Flexible,
+    stars::{self, Stars},
+};
 use crate::ui::{appearance::Panel, icons::Icon};
 
 /// The widths of the seek track and of what is at the right end.
 const SEEK: (i32, i32) = (150, 384);
-const LEVEL: i32 = 130;
+/// The space between the buttons that are only an icon.
+const ACTIONS: i32 = 12;
 /// The size of the cover.
 const COVER: i32 = 56;
 /// The seconds that the seek track moves by with the arrow keys and with Page Up and Page Down.
@@ -24,6 +31,8 @@ pub(in crate::ui::library) struct Controls {
     pub(in crate::ui::library) cover: Cover,
     pub(in crate::ui::library) text: Fields,
     pub(in crate::ui::library) about: Fields,
+    pub(in crate::ui::library) favorite: gtk::ToggleButton,
+    pub(in crate::ui::library) stars: Stars,
     pub(in crate::ui::library) mute: gtk::ToggleButton,
     pub(in crate::ui::library) volume: gtk::Scale,
     pub(in crate::ui::library) level: gtk::Label,
@@ -66,13 +75,15 @@ impl Controls {
         let volume = track("Volume", FULL);
         volume.set_increments(5.0, 20.0);
         volume.set_round_digits(0);
-        volume.set_width_request(LEVEL);
+        let favorite = icon("win.favorite", "Favorite", Icon::Favorite);
+        favorite.add_css_class("favorite");
+        let stars = Stars::new();
 
-        let below = row(4);
+        let below = row(ACTIONS);
         below.append(&shuffle);
         below.append(&repeat);
         below.append(&crossfade);
-        let more = row(4);
+        let more = row(ACTIONS);
         more.append(&planned(Icon::Equalizer, "equalizer"));
         more.append(&planned(Icon::Visualizer, "visualizer"));
         below.append(&Flexible::optional(&more));
@@ -104,7 +115,9 @@ impl Controls {
         widget.append(&cover);
         widget.append(&lines);
         widget.append(&divider());
-        widget.append(&right(&mute, &volume, &level));
+        widget.append(&marks_above_volume(
+            &favorite, &stars, &mute, &volume, &level,
+        ));
         Self {
             widget,
             button,
@@ -116,6 +129,8 @@ impl Controls {
             cover,
             text,
             about,
+            favorite,
+            stars,
             mute,
             volume,
             level,
@@ -123,33 +138,40 @@ impl Controls {
     }
 }
 
-/// The rating above the volume, with the stars as wide as the track.
-fn right(mute: &gtk::ToggleButton, volume: &gtk::Scale, level: &gtk::Label) -> gtk::Grid {
-    let stars = row(10);
-    for _ in 0..5 {
-        stars.append(&Icon::Star.image());
-    }
-    stars.set_sensitive(false);
-    stars.set_tooltip_text(Some("Not available yet: rate the song"));
-    let grid = gtk::Grid::builder()
-        .column_spacing(12)
-        .row_spacing(6)
-        .valign(gtk::Align::Center)
-        .build();
-    grid.attach(&planned(Icon::Favorite, "favorite"), 0, 0, 1, 1);
-    grid.attach(&stars, 1, 0, 1, 1);
-    grid.attach(mute, 0, 1, 1, 1);
-    grid.attach(volume, 1, 1, 1, 1);
-    grid.attach(level, 2, 1, 1, 1);
-    grid
-}
-
 fn row(spacing: i32) -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Horizontal, spacing)
 }
 
 fn divider() -> gtk::Separator {
-    gtk::Separator::new(gtk::Orientation::Vertical)
+    let divider = gtk::Separator::new(gtk::Orientation::Vertical);
+    divider.set_margin_top(4);
+    divider.set_margin_bottom(4);
+    divider
+}
+
+/// The heart and the stars, in line with the volume below them.
+fn marks_above_volume(
+    favorite: &gtk::ToggleButton,
+    stars: &Stars,
+    mute: &gtk::ToggleButton,
+    volume: &gtk::Scale,
+    level: &gtk::Label,
+) -> gtk::Grid {
+    volume.set_width_request(stars::WIDTH);
+    // The stars have this space before them already.
+    volume.set_margin_start(stars::BEFORE);
+    level.set_margin_start(stars::BEFORE);
+    let grid = gtk::Grid::builder()
+        .column_spacing(ACTIONS - stars::BEFORE)
+        .row_spacing(4)
+        .valign(gtk::Align::Center)
+        .build();
+    grid.attach(favorite, 0, 0, 1, 1);
+    grid.attach(stars, 1, 0, 1, 1);
+    grid.attach(mute, 0, 1, 1, 1);
+    grid.attach(volume, 1, 1, 1, 1);
+    grid.attach(level, 2, 1, 1, 1);
+    grid
 }
 
 fn track(label: &str, end: f64) -> gtk::Scale {

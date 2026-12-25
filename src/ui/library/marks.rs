@@ -1,0 +1,224 @@
+//! The heart and the stars of the player. A click on them is saved in the file at once, without the
+//! tag editor.
+
+use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
+
+use gtk::{gio, glib, prelude::*};
+use slop_media_organizer::{
+    library::{Edited, FileId, Song, save_in_file},
+    tags::{self, FAVORITE, Field, Fields, SEPARATOR},
+};
+
+use super::{
+    Library,
+    player::{PlayerBar, State},
+};
+
+#[derive(Default)]
+pub(super) struct Marks {
+    /// What is on its way into the files, the one that is being saved first.
+    waiting: RefCell<Vec<(Song, Fields)>>,
+    /// The inode numbers that the files have had, as each save replaces them. The library only
+    /// learns of the last one once it has read the file again.
+    inodes: RefCell<HashMap<PathBuf, Vec<u64>>>,
+}
+
+impl Marks {
+    /// Add the value of a tag, or have it removed with none. Returns whether nothing else is being
+    /// saved.
+    fn add(&self, song: &Song, field: Field, value: String) -> bool {
+        let mut songs = self.waiting.borrow_mut();
+        let idle = songs.is_empty();
+        let path = song.path();
+        let known = songs.iter().position(|(other, _)| other.path() == path);
+        let place = known.unwrap_or_else(|| {
+            songs.push((song.clone(), Fields::new()));
+            songs.len() - 1
+        });
+        let values = Some(value).filter(|value| !value.is_empty());
+        songs[place].1.insert(field, values.into_iter().collect());
+        idle
+    }
+
+    fn first(&self) -> Option<(Song, Fields)> {
+        self.waiting.borrow().first().cloned()
+    }
+
+    /// Forget `fields` of the first song after an attempt to save them. A value that the user has
+    /// changed meanwhile stays, for the song as it is now.
+    fn done(&self, fields: &Fields, song: Song) {
+        let mut songs = self.waiting.borrow_mut();
+        let (first, left) = &mut songs[0];
+        *first = song;
+        left.retain(|field, value| fields.get(field) != Some(value));
+        if left.is_empty() {
+            songs.remove(0);
+        }
+    }
+
+    fn get(&self, song: &Song, field: Field) -> Option<String> {
+        let (songs, path) = (self.waiting.borrow(), song.path());
+        let (_, fields) = songs.iter().find(|(other, _)| other.path() == path)?;
+        fields.get(&field).map(|value| value.concat())
+    }
+
+    /// The file of a song before a save. The inode numbers from earlier ones count if none but
+    /// these have replaced it.
+    fn file(&self, song: &Song) -> Edited {
+        let (path, inodes) = (song.path(), self.inodes.borrow());
+        let now = song.entry.stamp.map(|stamp| stamp.inode);
+        let known = inodes
+            .get(&path)
+            .filter(|known| known.last().copied() == now);
+        Edited {
+            file: song.entry.id,
+            inodes: known.cloned().unwrap_or_else(|| now.into_iter().collect()),
+            path,
+        }
+    }
+
+    fn saved(&self, file: &Edited) {
+        let mut inodes = self.inodes.borrow_mut();
+        inodes.insert(file.path.clone(), file.inodes.clone());
+    }
+}
+
+impl PlayerBar {
+    /// The current song, unless it could not be played.
+    fn marked(&self) -> Option<Song> {
+        let played = self.played.borrow();
+        let played = played.as_ref()?;
+        (!matches!(played.state, State::Failed(_))).then(|| played.song.clone())
+    }
+
+    /// Whether there is a song that can be a favorite.
+    pub(super) fn has_song(&self) -> bool {
+        self.marked().is_some()
+    }
+
+    /// What the current song has for a tag, or is about to have.
+    fn mark(&self, field: Field) -> String {
+        let Some(song) = self.marked() else {
+            return String::new();
+        };
+        let custom = self.playlist.custom();
+        let stored = || song.entry.values(field, &custom).join(SEPARATOR);
+        self.marks.get(&song, field).unwrap_or_else(stored)
+    }
+
+    pub(super) fn show_marks(&self) {
+        let custom = self.playlist.custom();
+        self.favorite.set_visible(!custom.hidden(Field::Favorite));
+        self.favorite
+            .set_active(self.mark(Field::Favorite) == FAVORITE);
+        self.stars.set_visible(!custom.hidden(Field::Rating));
+        self.stars.show(&self.mark(Field::Rating));
+    }
+}
+
+impl Library {
+    /// Make the current song a favorite, or not any more.
+    pub(super) fn change_favorite(self: &Rc<Self>) {
+        let favorite = self.player.mark(Field::Favorite) == FAVORITE;
+        let value = if favorite { "" } else { FAVORITE };
+        self.mark(Field::Favorite, value.to_owned());
+    }
+
+    /// Give the current song this many half stars, or no rating with 0.
+    pub(super) fn rate(self: &Rc<Self>, halves: u8) {
+        let rating = match halves {
+            0 => String::new(),
+            halves => tags::of_half_stars(halves),
+        };
+        self.mark(Field::Rating, rating);
+    }
+
+    fn mark(self: &Rc<Self>, field: Field, value: String) {
+        let song = self.player.marked();
+        if let Some(song) = song.filter(|_| self.editor().is_none())
+            && self.player.mark(field) != value
+            && self.player.marks.add(&song, field, value)
+        {
+            glib::spawn_future_local(Rc::clone(self).save_marks());
+        }
+        self.player.show_marks();
+    }
+
+    /// Save them in one file after the other, until there are no more.
+    async fn save_marks(self: Rc<Self>) {
+        // The last one is saved too if the user closes the window.
+        let app = self
+            .window
+            .upgrade()
+            .and_then(|window| window.application());
+        let _running = app.map(|app| app.hold());
+        let mut files = Vec::new();
+        while let Some((song, fields)) = self.player.marks.first() {
+            match self.save_mark(&song, &fields).await {
+                Ok((file, song)) => {
+                    files.push(file);
+                    self.player.follow(&song);
+                    self.player.marks.done(&fields, song);
+                }
+                Err(reason) => {
+                    self.not_marked(&song, &fields, &reason);
+                    self.player.marks.done(&fields, song);
+                }
+            }
+            self.player.show_marks();
+        }
+        self.reread_marked(files);
+    }
+
+    /// Save the values of a song. Returns its file and how the song is now.
+    async fn save_mark(&self, song: &Song, fields: &Fields) -> Result<(Edited, Song), String> {
+        let (file, fields) = (self.player.marks.file(song), fields.clone());
+        let entry = song.entry.as_ref().clone();
+        let custom = self.custom_tags.current();
+        let database = self.custom_tags.database().to_owned();
+        let saving =
+            gio::spawn_blocking(move || save_in_file(database, &entry, file, &fields, &custom));
+        let (entry, file) = saving.await.expect("saving a file does not panic")?;
+        self.player.marks.saved(&file);
+        let song = Song {
+            folder: Rc::clone(&song.folder),
+            entry: Rc::new(entry),
+        };
+        Ok((file, song))
+    }
+
+    fn not_marked(&self, song: &Song, fields: &Fields, reason: &str) {
+        let what = if fields.contains_key(&Field::Rating) {
+            "rating"
+        } else {
+            "favorite"
+        };
+        let path = song.path();
+        let name = path.file_name().unwrap_or_default().display();
+        gtk::AlertDialog::builder()
+            .modal(true)
+            .message(format!("Could not save the {what}"))
+            .detail(format!("{name}: {reason}"))
+            .build()
+            .show(self.window.upgrade().as_ref());
+    }
+
+    /// Have the lists read these files again.
+    fn reread_marked(self: &Rc<Self>, mut files: Vec<Edited>) {
+        if files.is_empty() {
+            return;
+        }
+        let serial = {
+            let state = self.state.borrow();
+            let live = state.live.as_ref();
+            for edited in &mut files {
+                // The song can be from another list, which had other files by these numbers.
+                let listed = live.and_then(|live| live.file(&edited.path));
+                edited.file = listed.unwrap_or(FileId(0));
+            }
+            live.map_or(0, |live| live.serial)
+        };
+        // This finds those that a library has by their paths.
+        self.reread_live(serial, files);
+    }
+}

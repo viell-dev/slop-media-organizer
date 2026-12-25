@@ -612,8 +612,10 @@ fn only_values_without_another_copy_are_lost() -> Result<()> {
         (Album, texts(&["Other album"])),
         (TrackNumber, texts(&["4"])),
     ]);
-    let cover = found(TagKind::Ape, "Pictures", "Picture");
-    assert_eq!(plan(&data, &edits, None)?.lost, [cover]);
+    // The rating is in a field that the app ignores.
+    let lost = [("Pictures", "Picture"), ("Rating", "4")];
+    let lost = lost.map(|(name, value)| found(TagKind::Ape, name, value));
+    assert_eq!(plan(&data, &edits, None)?.lost, lost);
     let pending = change(&data, &edits)?;
     // A change of the tag that is to be removed makes the list outdated.
     let bytes = fs::read(&path)?;

@@ -162,6 +162,9 @@ popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
 .player .icon-only:checked, .player .icon-only:disabled { background: none; border-color: transparent; }
 .player .icon-only:hover { opacity: 0.62; }
 .player .icon-only:checked .app-icon { color: @playlist_active; }
+.player .icon-only.favorite:checked:hover { opacity: 1; }
+.player .icon-only.favorite:checked:hover .app-icon { color: mix(@favorite_color, @icon_color, 0.37); }
+stars { color: @icon_color; }
 .player .transport:hover {
     background: mix(@button_bg_color, @icon_color, 0.09);
     border-color: @borders;
