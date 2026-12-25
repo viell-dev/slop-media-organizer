@@ -7,7 +7,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::{Rc, Weak},
 };
 
@@ -25,17 +25,23 @@ use slop_media_organizer::{
 
 use super::{
     super::{
-        close_on_escape, dialog, icons::Icon, library::printable, remove_rows, reorder::Reorder,
+        close_on_escape, context_menu, dialog, icons::Icon, library::printable, remove_rows,
+        reorder::Reorder,
     },
-    CustomTags, Refused,
+    CustomTags, Next, Refused,
     sample::{Other, Sample},
 };
+
+/// The command in the context menu of a field.
+const FIND: &str = "find-sample";
 
 /// One ordered list, with its own first value, in a tag's definition.
 struct Panel {
     title: &'static str,
     description: &'static str,
     field: Field,
+    /// Around the list.
+    frame: gtk::Frame,
     list: gtk::ListBox,
     rows: RefCell<Vec<Row>>,
 }
@@ -49,11 +55,13 @@ impl Panel {
         } else {
             ("Text", "The whole credit")
         };
+        let list = gtk::ListBox::new();
         Self {
             title,
             description,
             field,
-            list: gtk::ListBox::new(),
+            frame: gtk::Frame::builder().child(&list).build(),
+            list,
             rows: RefCell::default(),
         }
     }
@@ -118,6 +126,8 @@ struct Widgets {
     rule: gtk::Label,
     /// The name of the sample.
     sample: gtk::Label,
+    /// Which one it is of the files with a field that was looked for.
+    place: gtk::Label,
     choose: gtk::Button,
     others: gtk::ListBox,
     /// The kinds of metadata in both lists are as wide as each other, and so are the keys.
@@ -234,9 +244,14 @@ impl Widgets {
             message,
             rule,
             sample: gtk::Label::builder()
-                .hexpand(true)
                 .xalign(0.0)
                 .ellipsize(pango::EllipsizeMode::Middle)
+                .build(),
+            place: gtk::Label::builder()
+                .hexpand(true)
+                .xalign(0.0)
+                .ellipsize(pango::EllipsizeMode::End)
+                .css_classes(["dim-label"])
                 .build(),
             choose,
             others: gtk::ListBox::builder()
@@ -365,7 +380,7 @@ impl Form {
             .build();
         panel.list.set_placeholder(Some(&empty));
         content.append(&self.header(false));
-        content.append(&gtk::Frame::builder().child(&panel.list).build());
+        content.append(&panel.frame);
     }
 
     fn header(&self, others: bool) -> gtk::Box {
@@ -427,8 +442,9 @@ impl Form {
         let formats = &self.widgets.formats;
         let label = row(1, "File f_ormat", formats.upcast_ref());
         formats.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
-        let sample = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let sample = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         sample.append(&self.widgets.sample);
+        sample.append(&self.widgets.place);
         sample.append(&self.widgets.choose);
         row(2, "Sample file", sample.upcast_ref());
         grid
@@ -508,6 +524,7 @@ impl Form {
             glib::Propagation::Proceed
         });
         panel.list.add_controller(keys);
+        self.add_menu(index, panel);
         let weak = self.this.clone();
         panel.list.connect_row_selected(move |list, row| {
             if row.is_some()
@@ -524,6 +541,69 @@ impl Form {
             }
         });
         reorder
+    }
+
+    /// Give the fields of a panel a context menu, which acts on the selected one.
+    fn add_menu(&self, index: usize, panel: &Panel) {
+        let Panel { frame, list, .. } = panel;
+        let find = gio::SimpleAction::new(FIND, None);
+        let weak = self.this.clone();
+        find.connect_activate(move |_, _| {
+            let weak = weak.clone();
+            // The menu gives the focus back to the row first, which is replaced then.
+            glib::idle_add_local_once(move || {
+                if let Some(form) = weak.upgrade() {
+                    form.show_next(&form.panels[index]);
+                }
+            });
+        });
+        let actions = gio::SimpleActionGroup::new();
+        actions.add_action(&find);
+        frame.insert_action_group("field", Some(&actions));
+        let action = format!("field.{FIND}");
+        let menu = context_menu::new(frame, "Find Sample with This Field", &action);
+        let clicks = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        clicks.connect_pressed(glib::clone!(
+            #[weak]
+            list,
+            #[weak]
+            menu,
+            move |clicks, _, x, y| {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "widget positions are small"
+                )]
+                if let Some(row) = list.row_at_y(y as i32) {
+                    clicks.set_state(gtk::EventSequenceState::Claimed);
+                    list.select_row(Some(&row));
+                    row.grab_focus();
+                    context_menu::open(&menu, &list, x, y);
+                }
+            }
+        ));
+        list.add_controller(clicks);
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak]
+            list,
+            #[weak]
+            menu,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| {
+                if context_menu::opens(key, modifiers)
+                    && let Some(row) = list.focus_child().and_downcast::<gtk::ListBoxRow>()
+                {
+                    list.select_row(Some(&row));
+                    context_menu::open_for(&menu, &row);
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        list.add_controller(keys);
     }
 
     fn destination(&self) -> &Panel {
@@ -548,6 +628,7 @@ impl Form {
             .set(format.and_then(|index| Format::ALL.get(index).copied()));
         self.list_kinds();
         self.clear_message();
+        self.widgets.place.set_text("");
         self.fill_selected(&self.panels[0], Some(0));
     }
 
@@ -996,14 +1077,17 @@ impl Form {
         let known = self.samples.borrow().get(&format).cloned();
         known.unwrap_or_else(|| {
             let sample = self.find_sample(format).map(Rc::new);
-            self.samples.borrow_mut().insert(format, sample.clone());
-            if let Some(file) = &sample
-                && file.has_pictures()
-            {
-                self.picture_details(format, file.clone());
-            }
+            self.set_sample(format, sample.clone());
             sample
         })
+    }
+
+    /// Take a file of the library as the one to show for a choice of a format.
+    fn set_sample(&self, format: Option<Format>, sample: Option<Rc<Sample>>) {
+        self.samples.borrow_mut().insert(format, sample.clone());
+        if let Some(file) = sample.filter(|file| file.has_pictures()) {
+            self.picture_details(format, file);
+        }
     }
 
     /// Show the indexed fields immediately. Fetch artwork only for this sample,
@@ -1031,13 +1115,70 @@ impl Form {
 
     fn find_sample(&self, format: Option<Format>) -> Option<Sample> {
         let custom = self.custom.borrow();
-        self.tags.sample(format, &|format, tags| {
+        self.tags.samples()?.sample(format, &|format, tags| {
             let file = InFile {
                 format,
                 tags,
                 custom: &custom,
             };
             self.field.panels().any(|field| file.has_item(field))
+        })
+    }
+
+    /// Show the next file of the library with something in the selected field.
+    fn show_next(&self, panel: &Panel) {
+        let row = panel.list.selected_row();
+        let row = row.and_then(|row| usize::try_from(row.index()).ok());
+        let key = row.and_then(|row| {
+            let custom = self.custom.borrow();
+            Some(self.listed(&custom, panel).nth(row)?.1.clone())
+        });
+        let Some(key) = key else {
+            return;
+        };
+        let format = self.format.get();
+        let after = self.sample().map(|sample| sample.path.clone());
+        let next = self.find_next(format, &after.unwrap_or_default(), panel.field, &key);
+        let name = field_name(&key);
+        let place = if let Some(next) = next {
+            self.set_sample(format, Some(Rc::new(next.sample)));
+            // The new sample can have other kinds of metadata.
+            self.list_kinds();
+            self.fill_selected(panel, self.row_of(panel, &key));
+            if let Some(row) = panel.list.selected_row() {
+                row.grab_focus();
+            }
+            format!("{} of {} with {name}", next.place, next.count)
+        } else {
+            let files = format.map_or("file", |_| "file of this format");
+            let kind = key.location.title();
+            format!("No {files} in the library has {name} ({kind})")
+        };
+        let widget = &self.widgets.place;
+        widget.set_text(&place);
+        widget.announce(&place, AccessibleAnnouncementPriority::Medium);
+    }
+
+    fn find_next(
+        &self,
+        format: Option<Format>,
+        after: &Path,
+        field: Field,
+        key: &NativeKey,
+    ) -> Option<Next> {
+        let mut custom = self.custom.borrow().clone();
+        if !key.catch_all() {
+            // This is faster with only this field, but one for any other owner depends on the rest.
+            custom.choose(field, Some(vec![key.clone()]));
+        }
+        self.tags.samples()?.next(format, after, &|format, tags| {
+            let file = InFile {
+                format,
+                tags,
+                custom: &custom,
+            };
+            let mut stored = file.by_key(field).into_iter();
+            stored.any(|stored| stored.key.same(key) && !stored.values.is_empty())
         })
     }
 

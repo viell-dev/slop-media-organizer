@@ -976,6 +976,12 @@ lists to fields that files of one format have. The library skips the picture dat
 files. **Edit Tag…** reads it for the sample file to show the type, format and size of each
 picture. If that fails, the dialog still shows the other fields.
 
+To see what your files have in one field, such as `TXXX:LABEL`, right-click it in the list or press
+the Menu key or Shift+F10 and choose **Find Sample with This Field**. The dialog then shows the next
+file of the library with something in that field, and which one it is, such as "3 of 128". Use the
+command again for the next file. After the last comes the first. **File format** limits the search
+too. If no file has the field, the dialog says so and keeps the sample.
+
 - An empty cell under **In the sample file** means there is no value there. A check mark
   under **Used** shows which field supplies the value in each panel. Fields set to **Read
   only** come last.

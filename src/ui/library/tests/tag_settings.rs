@@ -134,6 +134,7 @@ impl Tags {
 
 pub(super) fn round_trip(app: &gtk::Application) {
     owner_fields(app);
+    samples_of_a_field(app);
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
@@ -514,6 +515,10 @@ fn pictures(tags: &Tags) {
         dialog.rows()[0],
         "Vorbis comment | METADATA_BLOCK_PICTURE | Cover Art (Front), image/jpeg, 4 bytes"
     );
+    // The library only has that there is a picture, which is enough to find it.
+    let found = dialog.find_sample(0);
+    assert_eq!(found, ["a.flac", "1 of 1 with METADATA_BLOCK_PICTURE"]);
+    wait_for(|| dialog.rows()[0].contains("image/jpeg"));
     assert_eq!(dialog.uses()[0], Use::Ignore);
     dialog.set_use(0, Use::Remove);
     assert_eq!(dialog.uses()[0], Use::Remove);
@@ -866,11 +871,73 @@ fn read_only_fields(library: &Library, music: &Path) {
     library.custom_tags.replace(&none).unwrap();
 }
 
+/// The context menu of a field goes through the files with a value in it.
+fn samples_of_a_field(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    write(&music.join("a.flac"), &[("LABEL", "One")]);
+    write(&music.join("b.flac"), &[("PUBLISHER", "Two")]);
+    write(&music.join("c.flac"), &[("LABEL", "Three")]);
+    let ogg = music.join("d.ogg");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.ogg");
+    fs::copy(fixture, &ogg).unwrap();
+    let edit = Fields::from([(Field::Label, vec!["Four".to_owned()])]);
+    tags::write(&ogg, &edit, &Custom::default()).unwrap();
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    wait_for(|| settled(&library, 4, 0));
+
+    let tags = Tags::open(&library);
+    let dialog = tags.edit("Label", "Edit Tag");
+    let row = |place: &str| {
+        let rows = dialog.rows();
+        let row = rows.iter().position(|row| row.starts_with(place));
+        i32::try_from(row.unwrap()).unwrap()
+    };
+    let label = row("Vorbis comment | LABEL");
+    assert_eq!(dialog.sample(), ["a.flac", ""]);
+    // The next one, and after the last the first again.
+    for (name, place, value) in [
+        ("c.flac", "2 of 3", "Three"),
+        ("d.ogg", "3 of 3", "Four"),
+        ("a.flac", "1 of 3", "One"),
+    ] {
+        let place = format!("{place} with LABEL");
+        assert_eq!(dialog.find_sample(label), [name, &place]);
+        assert_eq!(
+            dialog.rows()[usize::try_from(label).unwrap()],
+            format!("Vorbis comment | LABEL | {value} | ✓")
+        );
+        assert_eq!(dialog.selected(), Some(label));
+        assert!(dialog.is_in_list(), "the menu can open again from there");
+    }
+    // Only this field counts, not the others of the tag.
+    let found = dialog.find_sample(row("Vorbis comment | PUBLISHER"));
+    assert_eq!(found, ["b.flac", "1 of 1 with PUBLISHER"]);
+    let found = dialog.find_sample(row("ID3v2 | TPUB"));
+    assert_eq!(found, ["b.flac", "No file in the library has TPUB (ID3v2)"]);
+
+    // A file format limits the search.
+    dialog.choose_format(Some(Format::Flac));
+    assert_eq!(dialog.sample(), ["a.flac", ""]);
+    let found = dialog.find_sample(row("Vorbis comment | LABEL"));
+    assert_eq!(found, ["c.flac", "2 of 2 with LABEL"]);
+    dialog.choose_format(Some(Format::Opus));
+    let found = dialog.find_sample(row("Vorbis comment | LABEL"));
+    let none = "No file of this format in the library has LABEL (Vorbis comment)";
+    assert_eq!(found, ["No such file in the library", none]);
+    dialog.escape();
+    tags.dialog.finish();
+    window.close();
+    wait_for(|| !window.is_visible());
+}
+
 /// The other fields of the sample are individual owners even when a tag has the rest.
 fn owner_fields(app: &gtk::Application) {
     use lofty::{
         config::WriteOptions,
-        id3::v2::{Id3v2Tag, PrivateFrame},
+        id3::v2::{Frame, Id3v2Tag, PrivateFrame},
         tag::TagExt,
     };
     let dir = tempfile::tempdir().unwrap();
@@ -892,9 +959,13 @@ fn owner_fields(app: &gtk::Application) {
         tag.insert(PrivateFrame::new(owner, bytes).into());
     }
     tag.save_to_path(&path, WriteOptions::new()).unwrap();
+    let other = music.join("Other.mp3");
+    fs::copy(&path, &other).unwrap();
+    tag.retain(|frame| matches!(frame, Frame::Private(frame) if frame.owner == "PeakValue"));
+    tag.save_to_path(&other, WriteOptions::new()).unwrap();
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| settled(&library, 1, 0));
+    wait_for(|| settled(&library, 2, 0));
     let tags = Tags::open(&library);
     let dialog = tags.edit("Private frames", "Edit Tag");
     assert_eq!(dialog.rows(), ["ID3v2 | PRIV (any other) | 4 others"]);
@@ -904,6 +975,13 @@ fn owner_fields(app: &gtk::Application) {
     wait_for(|| dialog.rows().len() == 2);
     assert_eq!(dialog.uses(), [Use::Ignore; 2]);
     assert_eq!(dialog.rows()[1], "ID3v2 | PRIV (any other) | 3 others");
+    let found = dialog.find_sample(1);
+    assert_eq!(found, ["Example.mp3", "1 of 1 with PRIV (any other)"]);
+    let found = dialog.find_sample(0);
+    assert_eq!(found, ["Other.mp3", "2 of 2 with PRIV:PeakValue"]);
+    assert_eq!(dialog.rows()[1], "ID3v2 | PRIV (any other)");
+    let found = dialog.find_sample(0);
+    assert_eq!(found, ["Example.mp3", "1 of 2 with PRIV:PeakValue"]);
     dialog.select(1);
     dialog.button("Move Up").emit_clicked();
     assert_eq!(dialog.selected(), Some(1));

@@ -24,6 +24,8 @@ pub(super) struct TagDialog {
     kinds: gtk::DropDown,
     list: gtk::ListBox,
     others: gtk::ListBox,
+    /// Its name and place.
+    sample: (gtk::Label, gtk::Label),
 }
 
 /// What can be chosen.
@@ -69,7 +71,11 @@ impl TagDialog {
                 "it has a label"
             );
         }
+        let choose = button(window.upcast_ref(), "Choose _File…").unwrap();
+        let place = choose.prev_sibling().and_downcast::<gtk::Label>().unwrap();
+        let sample = place.prev_sibling().and_downcast().unwrap();
         Self {
+            sample: (sample, place),
             name: entries.pop(),
             key,
             built_in: widgets(&window).pop(),
@@ -145,6 +151,31 @@ impl TagDialog {
         ));
         choose(choice, usage.title());
         wait_for(|| choice.root().is_none());
+    }
+
+    /// Find the next file with a field: open the context menu of its row with the Menu key and use
+    /// the command there. Return the name of the sample and what the dialog says about it.
+    pub(super) fn find_sample(&self, index: i32) -> [String; 2] {
+        self.list.row_at_index(index).unwrap().grab_focus();
+        self.press(gdk::Key::Menu, gdk::ModifierType::empty());
+        assert_eq!(self.selected(), Some(index));
+        let menu = widgets::<gtk::PopoverMenu>(&self.list.parent().unwrap()).remove(0);
+        assert!(menu.is_visible());
+        let command = menu.menu_model().unwrap();
+        let text = |name| command.item_attribute_value(0, name, None).unwrap();
+        assert_eq!(text("label").str(), Some("Find Sample with This Field"));
+        self.sample.1.set_text("");
+        menu.popdown();
+        menu.activate_action(text("action").str().unwrap(), None)
+            .unwrap();
+        wait_for(|| !self.sample.1.text().is_empty());
+        self.sample()
+    }
+
+    /// The name of the sample, and which one it is of those that were looked for.
+    pub(super) fn sample(&self) -> [String; 2] {
+        let (name, place) = &self.sample;
+        [name, place].map(|label| label.text().into())
     }
 
     /// The other fields of the sample.
