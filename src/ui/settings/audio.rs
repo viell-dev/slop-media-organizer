@@ -50,9 +50,8 @@ pub(super) fn page(draft: &Rc<Draft>) -> Page {
     let title = heading("ReplayGain");
     content.append(&title);
     let about = note(
-        "Evens out how loud songs are, by the values that a scanner has stored in their tags. \
-         Files without such values play at their own level. This program does not scan files for \
-         them.",
+        "Evens out how loud songs are, by values in their tags. Files without them play at their \
+         own level. To add them, right-click files in the library and choose Calculate ReplayGain.",
     );
     content.append(&about);
     let group = gtk::Box::builder()

@@ -37,7 +37,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::SEPARATOR,
+    folder::{Calculation, SEPARATOR},
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
@@ -438,6 +438,7 @@ impl Library {
                 Some(&format!("Edit Tags of {files}…")),
                 Some("win.edit-tags"),
             );
+            editor::gain::append_menu(&menu, "win.calculate-replaygain");
             menu.append(
                 Some(&format!("Add {files} to Playlist")),
                 Some("win.add-to-playlist"),
@@ -1343,7 +1344,8 @@ impl Library {
         }
     }
 
-    fn edit_selection(self: &Rc<Self>) {
+    /// Open the tag editor on the selected files, for a calculation if there is one.
+    fn edit_selection(self: &Rc<Self>, calculation: Option<Calculation>) {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let Some(files) = grid.source::<Files>() else {
                 return Vec::new();
@@ -1367,7 +1369,10 @@ impl Library {
             path: path.clone(),
             indexed: live.is_none().then(|| (entry.id, entry.kept.clone())),
         });
-        let edited = edited.collect();
+        let task = editor::Task {
+            files: edited.collect(),
+            calculation,
+        };
         let files: Vec<_> = files
             .into_iter()
             .map(|(entry, path)| (entry.id, path))
@@ -1381,7 +1386,7 @@ impl Library {
             .collect();
         let editor = editor::open_dialog(
             window.upcast_ref(),
-            edited,
+            task,
             &self.paths,
             &self.custom_tags,
             &self.settings.borrow(),

@@ -45,9 +45,11 @@ pub(in crate::ui) fn open_files() {
     let (window, _, _) = test_editor();
     window.activate_action("batch.save", None).unwrap();
     wait_for(|| !window.is_visible());
+
+    super::gain::tests::calculate();
 }
 
-fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {
+pub(super) fn test_editor() -> (gtk::Window, Rc<Editor>, crate::ui::View) {
     test_editor_with_settings(PathBuf::new())
 }
 
@@ -61,7 +63,7 @@ fn test_editor_with_settings(settings: PathBuf) -> (gtk::Window, Rc<Editor>, cra
         .child(&view.layout)
         .build();
     let editor = Editor::new(&window, &view, &custom_tags, &Settings::default(), settings);
-    editor.install_save_actions(&window, &view.footer);
+    editor.install_actions(&window, &view);
     window.present();
     (window, editor, view)
 }

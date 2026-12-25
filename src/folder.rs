@@ -5,6 +5,7 @@
 //! worker threads so the caller can fill in the rows as results arrive.
 
 mod columns;
+mod gain;
 mod load;
 pub mod names;
 mod records;
@@ -14,6 +15,7 @@ pub mod splitting;
 
 pub use self::{
     columns::{COLUMNS, Column, Columns},
+    gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
     records::{Progress, Records, SEPARATOR, clock, printable_string},
     scan::{EXTENSIONS, Scan, scan, scan_until},

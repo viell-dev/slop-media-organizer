@@ -1109,7 +1109,8 @@ impl Grid {
     }
 
     /// Show or hide a field, keeping its position in the full order.
-    /// Return whether visibility changed. The last visible field cannot be hidden.
+    /// Return whether visibility changed. The last visible field cannot be hidden. A cell selection
+    /// stays as it is when a column is added, and starts afresh when one is gone.
     pub fn set_column_visible(&mut self, field: FieldId, visible: bool) -> bool {
         if field.0 >= self.source.fields()
             || !self.available(field)
@@ -1131,7 +1132,15 @@ impl Grid {
                 )
             })
             .collect();
+        let before = (self.columns.clone(), self.selection.clone());
         self.set_column_layout(layout);
+        let (columns, mut selection) = before;
+        let place = |field: &FieldId| self.columns.iter().position(|other| other == field);
+        let places: Option<Vec<_>> = columns.iter().map(place).collect();
+        if let Some(places) = places {
+            selection.move_columns(&places);
+            self.selection = selection;
+        }
         true
     }
 

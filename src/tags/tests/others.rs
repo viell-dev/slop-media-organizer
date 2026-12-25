@@ -1717,7 +1717,7 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
         &path,
         &[
             ("Title", "Title"),
-            ("REPLAYGAIN_TRACK_GAIN", "-6 dB"),
+            ("MP3GAIN_UNDO", "+004,+004,N"),
             ("Lyrics", "Line"),
         ],
     )?;
@@ -1731,10 +1731,10 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
         [
             found(TagKind::Ape, "Pictures", "Picture"),
             found(TagKind::Ape, "Lyrics", "Line"),
-            found(TagKind::Ape, "Track gain", "-6 dB"),
+            found(TagKind::Ape, "MP3Gain undo", "+004,+004,N"),
         ]
     );
-    for field in [Field::ReplayGainTrackGain, Field::Lyrics] {
+    for field in [Field::Mp3GainUndo, Field::Lyrics] {
         assert!(inside.library[&field].is_some());
     }
     let saved = Change::new(&data, inside).save(&path)?;

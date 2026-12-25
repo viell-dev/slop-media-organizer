@@ -4,6 +4,7 @@ pub mod folder;
 pub mod grid;
 pub mod issues;
 pub mod library;
+pub mod loudness;
 pub mod mounts;
 pub mod natural;
 pub mod order;

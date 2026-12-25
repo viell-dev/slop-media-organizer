@@ -1,6 +1,7 @@
 //! The tag editor reads a fixed list of files in the background. The library opens it as a
 //! modal window on the selected files.
 
+pub(super) mod gain;
 mod saving;
 
 use std::{
@@ -18,7 +19,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{self, Loaded, Loading, Progress, Records},
+    folder::{self, Calculation, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
     library::FileId,
     tags::{self, Custom, Kept, Metadata},
@@ -68,14 +69,14 @@ struct Editor {
     canvas: Canvas,
     /// The path of the file that the cursor is on.
     path: gtk::Entry,
-    /// What cannot be used during a save.
+    /// What cannot be used during a save or a calculation.
     parts: Vec<gtk::Widget>,
     status: gtk::Label,
     /// How many files a save changes.
     changes: gtk::Label,
     info: ListButton,
     issues: ListButton,
-    /// Closes the window, or stops a save.
+    /// Closes the window, or stops what is going on.
     cancel: gtk::Button,
     save: gio::SimpleAction,
     custom_tags: Rc<CustomTags>,
@@ -86,33 +87,50 @@ struct Editor {
 struct State {
     /// The files in the library, by record.
     indexed: Vec<Option<FileId>>,
-    /// Tells a running save to stop once it is set.
-    saving: Option<Arc<AtomicBool>>,
+    work: Option<Work>,
     loading: Option<Loading>,
+    /// What to calculate for all files once they are loaded.
+    calculation: Option<Calculation>,
     delivery: Option<glib::SourceId>,
     /// Runs once when the window has agreed to close.
     closed: Option<Box<dyn FnOnce(Inodes)>>,
+}
+
+/// A save or a calculation, during which nothing else can be done.
+struct Work {
+    name: &'static str,
+    /// Tells it to stop once it is set.
+    stop: Arc<AtomicBool>,
+}
+
+/// What the editor is opened for.
+pub(super) struct Task {
+    /// The files to edit, in display order.
+    pub(super) files: Vec<File>,
+    /// What to calculate for all of them once they are loaded.
+    pub(super) calculation: Option<Calculation>,
 }
 
 /// The inode numbers that each file had while it was open, in the order in which they were given.
 /// The last one is that of the file as it was saved.
 type Inodes = Vec<Vec<u64>>;
 
-/// Open the editor on `files`, in display order, in a modal window over `parent`. `paths` keeps
-/// the editor's column layout, and `custom_tags` are the custom tags it has columns for. `settings`
+/// Open the editor for `task` in a modal window over `parent`. `paths` keeps the editor's column
+/// layout, and `custom_tags` are the custom tags it has columns for. `settings`
 /// say how it works. `connect` gives the canvas access to the library’s words and split rules.
 ///
 /// `closed` runs after the window has closed: once a running save has finished and the user has
 /// agreed to discard any unsaved edits.
 pub(super) fn open_dialog(
     parent: &gtk::Window,
-    files: Vec<File>,
+    task: Task,
     paths: &super::library::Paths,
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
     connect: impl FnOnce(&Canvas),
     closed: impl FnOnce(Inodes) + 'static,
 ) -> gtk::Window {
+    let Task { files, calculation } = task;
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
     let title = match files.len() {
         1 => "Edit Tags of 1 File".to_owned(),
@@ -137,8 +155,11 @@ pub(super) fn open_dialog(
     view.canvas
         .configure_column_settings(Table::EditTags, paths.editor_columns.clone());
     view.path_row.set_visible(true);
-    editor.install_save_actions(&window, &view.footer);
-    editor.state.borrow_mut().closed = Some(Box::new(closed));
+    editor.install_actions(&window, &view);
+    let mut state = editor.state.borrow_mut();
+    state.closed = Some(Box::new(closed));
+    state.calculation = calculation;
+    drop(state);
     editor.open(files);
     window.present();
     window
@@ -242,7 +263,7 @@ impl Editor {
         self.info.set_files(files);
         let state = self.state.borrow();
         // The numbers change with every file that is read or written.
-        let busy = state.loading.is_some() || state.saving.is_some();
+        let busy = state.loading.is_some() || state.work.is_some();
         let changes = if busy {
             String::new()
         } else {
@@ -322,7 +343,7 @@ impl Editor {
     ///
     /// The Folder column is relative to the deepest folder containing them all.
     fn open(self: &Rc<Self>, files: Vec<File>) {
-        if self.state.borrow().saving.is_some() {
+        if self.state.borrow().work.is_some() {
             return;
         }
         self.stop();
@@ -363,7 +384,7 @@ impl Editor {
     }
 
     async fn confirm_discard(&self) -> bool {
-        if self.state.borrow().saving.is_some() {
+        if self.state.borrow().work.is_some() {
             return false;
         }
         // Text typed into an open editor counts as an edit, as it would on clicking elsewhere.
@@ -457,10 +478,20 @@ impl Drop for Editor {
 }
 
 fn deliver(editor: &Weak<Editor>, receiver: &Receiver<Loaded<Metadata>>) -> glib::ControlFlow {
-    match editor.upgrade() {
-        Some(editor) => editor.receive(receiver),
-        None => glib::ControlFlow::Break,
+    let Some(editor) = editor.upgrade() else {
+        return glib::ControlFlow::Break;
+    };
+    let flow = editor.receive(receiver);
+    let mut state = editor.state.borrow_mut();
+    let calculation = state.calculation.take_if(|_| flow.is_break());
+    drop(state);
+    if let Some(calculation) = calculation {
+        let files = editor
+            .canvas
+            .read_grid(|grid| (0..grid.rows()).map(RecordId).collect::<Vec<_>>());
+        editor.calculate(calculation, &files);
     }
+    flow
 }
 
 /// The deepest folder containing every file, or the root of the file system.

@@ -14,7 +14,9 @@ use super::{
         Lyricist, Medium, Mixer, Mood, MovementName, MovementNumber, MovementTotal, OriginalAlbum,
         OriginalArtist, OriginalDate, OriginalFileName, OriginalLyricist, Performer, Producer,
         RadioStation, RecordingCopyright, RecordingDate, RecordingLocation, ReleaseCountry,
-        ReleaseDate, ReleaseStatus, ReleaseType, Remixer, Subtitle, Title, TitleSort, TrackNumber,
+        ReleaseDate, ReleaseStatus, ReleaseType, Remixer, ReplayGainAlbumGain, ReplayGainAlbumPeak,
+        ReplayGainAlbumRange, ReplayGainReferenceLoudness, ReplayGainTrackGain,
+        ReplayGainTrackPeak, ReplayGainTrackRange, Subtitle, Title, TitleSort, TrackNumber,
         TrackTotal, Version, Website, Work, Writer,
     },
     Location, NativeKey, Use, id3v1,
@@ -155,6 +157,10 @@ const KEYS: &[Keys] = &[
     row(OriginalFileName,    "TOFN",             "ORIGINALFILENAME",   "Originalfilename", freeform!("ORIGINAL FILENAME"), ""),
     row(FileOwner,           "TOWN",             "OWNER",              "Owner",           "ownr", ""),
     row(RadioStation,        "TRSN",             "RADIO_STATION",      "Radio Station",   freeform!("RADIO_STATION"), ""),
+    row(ReplayGainTrackGain, "TXXX:REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_GAIN", freeform!("replaygain_track_gain"), ""),
+    row(ReplayGainTrackPeak, "TXXX:REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_TRACK_PEAK", freeform!("replaygain_track_peak"), ""),
+    row(ReplayGainAlbumGain, "TXXX:REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_GAIN", freeform!("replaygain_album_gain"), ""),
+    row(ReplayGainAlbumPeak, "TXXX:REPLAYGAIN_ALBUM_PEAK", "REPLAYGAIN_ALBUM_PEAK", "REPLAYGAIN_ALBUM_PEAK", freeform!("replaygain_album_peak"), ""),
     row(ArtistSplit,         "TXXX:MO_ARTIST",   "MO_ARTIST",          "MO_ARTIST",       freeform!("MO_ARTIST"), ""),
     row(AlbumArtistSplit,    "TXXX:MO_ALBUMARTIST", "MO_ALBUMARTIST",     "MO_ALBUMARTIST",  freeform!("MO_ALBUMARTIST"), ""),
     row(ArtistSortSplit,     "TXXX:MO_ARTISTSORT", "MO_ARTISTSORT",      "MO_ARTISTSORT",   freeform!("MO_ARTISTSORT"), ""),
@@ -243,13 +249,13 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         ArtistNames => &["TXXX:Artists"],
         ArtistSplit => &["TXXX:#Helium Multiple Artists", "TXXX:H2_MULTIPLE_ARTISTS"],
         AlbumArtistNames => &["TXXX:ALBUM_ARTISTS", "TXXX:ALBUM ARTISTS"],
-        Field::ReplayGainTrackGain => &["TXXX:REPLAYGAIN_TRACK_GAIN", "TXXX:replaygain_track_gain", "TXXX:ReplayGain_Track_Gain"],
-        Field::ReplayGainTrackPeak => &["TXXX:REPLAYGAIN_TRACK_PEAK", "TXXX:replaygain_track_peak", "TXXX:ReplayGain_Track_Peak"],
-        Field::ReplayGainTrackRange => &["TXXX:REPLAYGAIN_TRACK_RANGE", "TXXX:replaygain_track_range", "TXXX:ReplayGain_Track_Range"],
-        Field::ReplayGainAlbumGain => &["TXXX:REPLAYGAIN_ALBUM_GAIN", "TXXX:replaygain_album_gain", "TXXX:ReplayGain_Album_Gain"],
-        Field::ReplayGainAlbumPeak => &["TXXX:REPLAYGAIN_ALBUM_PEAK", "TXXX:replaygain_album_peak", "TXXX:ReplayGain_Album_Peak"],
-        Field::ReplayGainAlbumRange => &["TXXX:REPLAYGAIN_ALBUM_RANGE", "TXXX:replaygain_album_range", "TXXX:ReplayGain_Album_Range"],
-        Field::ReplayGainReferenceLoudness => &["TXXX:REPLAYGAIN_REFERENCE_LOUDNESS", "TXXX:replaygain_reference_loudness", "TXXX:ReplayGain_Reference_Loudness"],
+        ReplayGainTrackGain => &["TXXX:replaygain_track_gain", "TXXX:ReplayGain_Track_Gain"],
+        ReplayGainTrackPeak => &["TXXX:replaygain_track_peak", "TXXX:ReplayGain_Track_Peak"],
+        ReplayGainTrackRange => &["TXXX:REPLAYGAIN_TRACK_RANGE", "TXXX:replaygain_track_range", "TXXX:ReplayGain_Track_Range"],
+        ReplayGainAlbumGain => &["TXXX:replaygain_album_gain", "TXXX:ReplayGain_Album_Gain"],
+        ReplayGainAlbumPeak => &["TXXX:replaygain_album_peak", "TXXX:ReplayGain_Album_Peak"],
+        ReplayGainAlbumRange => &["TXXX:REPLAYGAIN_ALBUM_RANGE", "TXXX:replaygain_album_range", "TXXX:ReplayGain_Album_Range"],
+        ReplayGainReferenceLoudness => &["TXXX:REPLAYGAIN_REFERENCE_LOUDNESS", "TXXX:replaygain_reference_loudness", "TXXX:ReplayGain_Reference_Loudness"],
         Field::Mp3GainUndo => &["TXXX:MP3GAIN_UNDO"],
         Field::Mp3GainMinMax => &["TXXX:MP3GAIN_MINMAX"],
         Field::Mp3GainAlbumMinMax => &["TXXX:MP3GAIN_ALBUM_MINMAX"],
@@ -291,11 +297,9 @@ const fn common_vorbis_ape_keys(field: Field) -> &'static [&'static str] {
     match field {
         AlbumVersion => &["MUSICBRAINZ_ALBUMCOMMENT"],
         AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
-        Field::ReplayGainTrackPeak => &["REPLAYGAIN_TRACK_PEAK"],
-        Field::ReplayGainTrackRange => &["REPLAYGAIN_TRACK_RANGE"],
-        Field::ReplayGainAlbumPeak => &["REPLAYGAIN_ALBUM_PEAK"],
-        Field::ReplayGainAlbumRange => &["REPLAYGAIN_ALBUM_RANGE"],
-        Field::ReplayGainReferenceLoudness => &["REPLAYGAIN_REFERENCE_LOUDNESS"],
+        ReplayGainTrackRange => &["REPLAYGAIN_TRACK_RANGE"],
+        ReplayGainAlbumRange => &["REPLAYGAIN_ALBUM_RANGE"],
+        ReplayGainReferenceLoudness => &["REPLAYGAIN_REFERENCE_LOUDNESS"],
         Field::Mp3GainUndo => &["MP3GAIN_UNDO"],
         Field::Mp3GainMinMax => &["MP3GAIN_MINMAX"],
         Field::Mp3GainAlbumMinMax => &["MP3GAIN_ALBUM_MINMAX"],
@@ -347,8 +351,8 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         Encoder => &["ENCODER"],
         OriginalFileName => &["ORIGINAL FILENAME"],
         ArtistSplit => &["H2_MULTIPLE_ARTISTS"],
-        Field::ReplayGainTrackGain => &["REPLAYGAIN_TRACK_GAIN", R128_TRACK_GAIN],
-        Field::ReplayGainAlbumGain => &["REPLAYGAIN_ALBUM_GAIN", R128_ALBUM_GAIN],
+        ReplayGainTrackGain => &[R128_TRACK_GAIN],
+        ReplayGainAlbumGain => &[R128_ALBUM_GAIN],
         Field::Pictures => &["METADATA_BLOCK_PICTURE", "COVERARTMIME"],
         Field::PlayCount => &["PLAYCOUNT", "FMPS_PLAYCOUNT"],
         Field::Rating => &["RATING", "FMPS_RATING"],
@@ -384,8 +388,6 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         RecordingLocation => &["RecordingLocation"],
         OriginalFileName => &["Original Filename"],
         ArtistSplit => &["H2_MULTIPLE_ARTISTS", "H2_MultipleArtists"],
-        Field::ReplayGainTrackGain => &["REPLAYGAIN_TRACK_GAIN"],
-        Field::ReplayGainAlbumGain => &["REPLAYGAIN_ALBUM_GAIN"],
         Field::Pictures => &lofty::picture::APE_PICTURE_TYPES,
         Field::PlayCount => &["PlayCount", "FMPS_PLAYCOUNT"],
         Field::Rating => &["Rating", "FMPS_RATING"],
@@ -415,13 +417,13 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Website => &[freeform!("WEBSITE")],
         ArtistSplit => &["muar"],
         AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],
-        Field::ReplayGainTrackGain => &[freeform!("replaygain_track_gain"), freeform!("REPLAYGAIN_TRACK_GAIN")],
-        Field::ReplayGainTrackPeak => &[freeform!("replaygain_track_peak"), freeform!("REPLAYGAIN_TRACK_PEAK")],
-        Field::ReplayGainTrackRange => &[freeform!("replaygain_track_range"), freeform!("REPLAYGAIN_TRACK_RANGE")],
-        Field::ReplayGainAlbumGain => &[freeform!("replaygain_album_gain"), freeform!("REPLAYGAIN_ALBUM_GAIN")],
-        Field::ReplayGainAlbumPeak => &[freeform!("replaygain_album_peak"), freeform!("REPLAYGAIN_ALBUM_PEAK")],
-        Field::ReplayGainAlbumRange => &[freeform!("replaygain_album_range"), freeform!("REPLAYGAIN_ALBUM_RANGE")],
-        Field::ReplayGainReferenceLoudness => &[freeform!("replaygain_reference_loudness"), freeform!("REPLAYGAIN_REFERENCE_LOUDNESS")],
+        ReplayGainTrackGain => &[freeform!("REPLAYGAIN_TRACK_GAIN")],
+        ReplayGainTrackPeak => &[freeform!("REPLAYGAIN_TRACK_PEAK")],
+        ReplayGainTrackRange => &[freeform!("replaygain_track_range"), freeform!("REPLAYGAIN_TRACK_RANGE")],
+        ReplayGainAlbumGain => &[freeform!("REPLAYGAIN_ALBUM_GAIN")],
+        ReplayGainAlbumPeak => &[freeform!("REPLAYGAIN_ALBUM_PEAK")],
+        ReplayGainAlbumRange => &[freeform!("replaygain_album_range"), freeform!("REPLAYGAIN_ALBUM_RANGE")],
+        ReplayGainReferenceLoudness => &[freeform!("replaygain_reference_loudness"), freeform!("REPLAYGAIN_REFERENCE_LOUDNESS")],
         Field::SoundCheck => &[freeform!("iTunNORM")],
         Field::Gapless => &[freeform!("iTunSMPB")],
         Field::GaplessAlbum => &["pgap"],
@@ -551,11 +553,20 @@ pub(crate) fn release_key(location: Location, name: &str) -> bool {
         .any(|key| same_key(location, key, name))
 }
 
+/// The fields without a key of their own that a save changes where a file has them. They would not
+/// be about the gain any more otherwise once that is calculated anew.
+const FOLLOWING: [Field; 3] = [
+    ReplayGainTrackRange,
+    ReplayGainAlbumRange,
+    ReplayGainReferenceLoudness,
+];
+
 /// What the app does with one of the [`other_keys`] until the user chooses otherwise.
-fn other_use(location: Location, key: &str, has_own: bool) -> Use {
+fn other_use(location: Location, key: &str, field: Field) -> Use {
+    let written = KEYS.iter().any(|row| row.field == field) || FOLLOWING.contains(&field);
     if binary(location, key) {
         Use::Ignore
-    } else if !has_own || FOREIGN.contains(&key) || SIMILAR.contains(&key) {
+    } else if !written || FOREIGN.contains(&key) || SIMILAR.contains(&key) {
         Use::Read
     } else {
         Use::Update
@@ -571,8 +582,7 @@ fn listed(field: Field, location: Location) -> Vec<(&'static str, Use)> {
         Use::Write
     };
     let others = other_keys(location, field).iter();
-    let has_own = KEYS.iter().any(|row| row.field == field);
-    let others = others.map(|key| (*key, other_use(location, key, has_own)));
+    let others = others.map(|key| (*key, other_use(location, key, field)));
     own.map(|own| (own, own_use))
         .into_iter()
         .chain(others)

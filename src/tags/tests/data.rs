@@ -745,7 +745,7 @@ fn new_fields_survive_cleanup_and_can_be_removed() -> Result<()> {
         let mut names = Vec::new();
         for field in Field::ALL {
             let keys = crate::tags::keys::built_in(field);
-            if keys.iter().any(|key| key.usage == Use::Write) {
+            if keys.iter().any(|key| key.usage.writes()) {
                 continue;
             }
             let keys: Vec<_> = keys
@@ -969,31 +969,18 @@ fn r128_gains_are_shown_in_db_and_written_as_numbers() -> Result<()> {
     let data = read(&path)?;
     assert_eq!(data.fields[&track], ["-0.01 dB"]);
     assert_eq!(data.fields[&album], ["5.00 dB"]);
-    assert!(!plan(&data, &Fields::new(), None)?.writes());
-    let mut custom = Custom::default();
-    for field in [track, album] {
-        let keys = custom
-            .keys(field)
-            .cloned()
-            .map(|key| {
-                if key.name.starts_with("R128_") {
-                    key.with(Use::Write)
-                } else {
-                    key
-                }
-            })
-            .collect();
-        custom.choose(field, Some(keys));
-    }
-    assert!(!plan(&tags::read(&path, &custom)?, &Fields::new(), None)?.writes());
+    let custom = Custom::default();
     save_edits(&path, &custom, &edit(Title, "New"))?;
-    assert_eq!(vorbis(&read(&path)?).get("R128_TRACK_GAIN"), ["-1283"]);
+    let data = read(&path)?;
+    assert_eq!(vorbis(&data).get("R128_TRACK_GAIN"), ["-1283"]);
+    assert_eq!(vorbis(&data).get("REPLAYGAIN_TRACK_GAIN"), ["-0.01 dB"]);
+    assert!(!plan(&data, &Fields::new(), None)?.writes());
     save_edits(&path, &custom, &edit(track, "-1.50 dB"))?;
-    let data = tags::read(&path, &custom)?;
+    let data = read(&path)?;
     assert_eq!(vorbis(&data).get("R128_TRACK_GAIN"), ["-1664"]);
     assert_eq!(vorbis(&data).get("R128_ALBUM_GAIN"), ["1"]);
     assert_eq!(data.fields[&track], ["-1.50 dB"]);
-    assert!(!plan(&tags::read(&path, &custom)?, &Fields::new(), None)?.writes());
+    assert!(!plan(&data, &Fields::new(), None)?.writes());
     Ok(())
 }
 

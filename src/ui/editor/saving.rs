@@ -23,7 +23,7 @@ use slop_media_organizer::{
     },
 };
 
-use super::{DELIVERY_INTERVAL, Editor};
+use super::{super::View, DELIVERY_INTERVAL, Editor, Work, gain};
 
 const BATCH_SIZE: usize = 128;
 
@@ -75,11 +75,8 @@ impl Job {
 }
 
 impl Editor {
-    pub(in crate::ui) fn install_save_actions(
-        self: &Rc<Self>,
-        window: &gtk::Window,
-        footer: &gtk::Box,
-    ) {
+    /// Add what the editor has beside the commands of its grid.
+    pub(super) fn install_actions(self: &Rc<Self>, window: &gtk::Window, view: &View) {
         let actions = gio::SimpleActionGroup::new();
         let editor = Rc::downgrade(self);
         self.save.connect_activate(move |_, _| {
@@ -88,7 +85,18 @@ impl Editor {
             }
         });
         actions.add_action(&self.save);
+        let editor = Rc::downgrade(self);
+        actions.add_action(&gain::action(move |calculation| {
+            if let Some(editor) = editor.upgrade() {
+                editor.calculate_selected(calculation);
+            }
+        }));
+        let calculations = gio::Menu::new();
+        gain::append_menu(&calculations, "batch.calculate-replaygain");
+        // After the other commands that fill in tags.
+        view.more.insert_section(2, None, &calculations);
         window.insert_action_group("batch", Some(&actions));
+        let footer = &view.footer;
         footer.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         footer.append(&self.cancel);
         footer.append(
@@ -103,21 +111,23 @@ impl Editor {
             window,
             move |cancel| {
                 let editor = editor.upgrade();
-                let saving = editor.and_then(|editor| editor.state.borrow().saving.clone());
-                let Some(stop) = saving else {
-                    window.close();
+                let editor = editor.as_ref().map(|editor| editor.state.borrow());
+                if let Some(work) = editor.as_ref().and_then(|state| state.work.as_ref()) {
+                    work.stop.store(true, Ordering::Relaxed);
+                    cancel.set_sensitive(false);
                     return;
-                };
-                stop.store(true, Ordering::Relaxed);
-                cancel.set_sensitive(false);
+                }
+                drop(editor);
+                window.close();
             }
         ));
         let editor = Rc::clone(self);
         window.connect_close_request(move |window| {
-            if editor.state.borrow().saving.is_some() {
-                editor
-                    .status
-                    .set_text("Wait for the save to finish, or stop it, before closing");
+            if let Some(work) = &editor.state.borrow().work {
+                let name = work.name;
+                editor.status.set_text(&format!(
+                    "Wait for the {name} to finish, or stop it, before closing"
+                ));
                 return glib::Propagation::Stop;
             }
             editor.canvas.commit_edit();
@@ -157,17 +167,10 @@ impl Editor {
     }
 
     fn start_save(self: &Rc<Self>) {
-        if self.state.borrow().saving.is_some() {
-            return;
-        }
         let Some(window) = self.window() else {
             return;
         };
-        if self.state.borrow().loading.is_some() {
-            self.status.set_text("Wait for the files to finish loading");
-            return;
-        }
-        if !self.canvas.commit_edit() {
+        if !self.ready() {
             return;
         }
         self.canvas
@@ -178,33 +181,63 @@ impl Editor {
             window.close();
             return;
         }
-        let stop = Arc::new(AtomicBool::new(false));
-        self.state.borrow_mut().saving = Some(Arc::clone(&stop));
-        self.cancel.set_label("Stop");
-        self.review();
-        self.lock(true);
+        let stop = self.begin("save");
         let editor = Rc::clone(self);
         glib::spawn_future_local(async move {
             let saved = editor.run_batch(jobs, stop).await;
-            editor.state.borrow_mut().saving = None;
             if saved {
+                editor.state.borrow_mut().work = None;
                 window.close();
             } else {
-                editor.cancel.set_label("Cancel");
-                editor.cancel.set_sensitive(true);
-                editor.review();
-                editor.lock(false);
-                editor.canvas.grab_focus();
+                editor.end();
             }
         });
     }
 
-    /// Leave only the button that stops the save, or give everything back.
-    fn lock(&self, saving: bool) {
-        for part in &self.parts {
-            part.set_sensitive(!saving);
+    /// Whether a save or a calculation can start, for which an open cell is committed.
+    pub(super) fn ready(&self) -> bool {
+        let state = self.state.borrow();
+        if state.work.is_some() {
+            return false;
         }
-        self.save.set_enabled(!saving);
+        if state.loading.is_some() {
+            self.status.set_text("Wait for the files to finish loading");
+            return false;
+        }
+        drop(state);
+        self.canvas.commit_edit()
+    }
+
+    /// Start a save or a calculation, and leave only the button that stops it. What is returned
+    /// is set once it has to.
+    pub(super) fn begin(&self, name: &'static str) -> Arc<AtomicBool> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let work = Work {
+            name,
+            stop: Arc::clone(&stop),
+        };
+        self.state.borrow_mut().work = Some(work);
+        self.cancel.set_label("Stop");
+        self.review();
+        self.lock(true);
+        stop
+    }
+
+    /// Give everything back after a save or a calculation.
+    pub(super) fn end(&self) {
+        self.state.borrow_mut().work = None;
+        self.cancel.set_label("Cancel");
+        self.cancel.set_sensitive(true);
+        self.review();
+        self.lock(false);
+        self.canvas.grab_focus();
+    }
+
+    fn lock(&self, locked: bool) {
+        for part in &self.parts {
+            part.set_sensitive(!locked);
+        }
+        self.save.set_enabled(!locked);
     }
 
     /// Write files until all are done or `stop` is set. Return whether all were saved.

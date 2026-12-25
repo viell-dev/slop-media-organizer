@@ -7,7 +7,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Calculate ReplayGain** measures how loud files are and fills in the tags that even out the volume.
+  It is in the menu of the selected files, and under **More** in the tag editor. It measures each
+  track on its own, or the selection as one track or one album. One track is for songs that run into
+  each other, so that the volume does not change between them.
 - The player bar has a dim button for crossfade, which is still to come and will start turned off.
+
+### Changed
+
+- **Track gain**, **Track peak**, **Album gain** and **Album peak** can be edited without a change in
+  the settings. A save also adds them to a file that has the same values only in other fields, such
+  as the R128 gains of Opus files. Fields for which you chose something on **Tag Mapping** stay as
+  you have them.
+- The columns of the ReplayGain tags start as wide as their values.
+- Showing another column keeps the selected cells in the tag editor.
 
 ### Fixed
 

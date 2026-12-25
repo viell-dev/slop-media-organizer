@@ -672,7 +672,7 @@ mod tests {
         tags.choose_for_all(&[Field::Artist], Use::Ignore).unwrap();
         assert_eq!(summary(&tags, &[Field::Artist]), "Ignore");
         assert_eq!(
-            summary(&tags, &[Field::Artist, Field::ReplayGainTrackPeak]),
+            summary(&tags, &[Field::Artist, Field::Mp3GainUndo]),
             "Mixed"
         );
     }

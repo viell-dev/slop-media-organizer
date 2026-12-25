@@ -291,8 +291,8 @@ JPEG and TIFF pictures are shown.
 
 To play several files after each other, add them to [the playlist](#the-playlist).
 
-**ReplayGain** evens out how loud songs are, by values that a scanner has stored in their
-tags. It is off until you choose it in [**Settings**](#settings).
+**ReplayGain** evens out how loud songs are, by values in their tags, which [the tag editor can
+calculate](#calculate-replaygain). It is off until you choose it in [**Settings**](#settings).
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
 speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
@@ -498,9 +498,9 @@ editor](#songs-with-several-artists).
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
 and goes by the song where a file has no value for its album. It starts **Off**, where every
 file plays at its own level, as do files without such values. With mpv older than 0.40,
-which Ubuntu 24.04 has, a file also needs the peak values that scanners store with them. A
+which Ubuntu 24.04 has, a file also needs the peak values that are stored with them. A
 song that would be distorted gets less gain. The playlist does not switch between the two
-by itself, and the program does not scan files for the values or write them.
+by itself. [**Calculate ReplayGain**](#calculate-replaygain) adds the values to your files.
 
 #### Advanced settings
 
@@ -762,7 +762,7 @@ for
   station**.
 
 There are also columns for [gain and peak values, identifiers, ratings, lyrics and
-more](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-lyrics). The
+more](./docs/tag-fields.md#fields-for-pictures-identifiers-ratings-and-lyrics). The
 groups **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**,
 **MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
 tags you already show as columns or search stay available. The app gathers each group at its
@@ -773,9 +773,10 @@ files, choose the fields to write under **Tag Mapping**. Ratings use the numbers
 file, with no conversion to stars. Lyrics are plain text where the file stores them that
 way.
 
-**Track gain** and **Album gain** are the ReplayGain values, and also show R128 values in dB. To
-write those numbers in Opus files, choose **Read and write** for `R128_TRACK_GAIN` and
-`R128_ALBUM_GAIN` in the lists of those tags.
+The gains and peaks of **ReplayGain** are stored without a change of the settings, as the app [can
+calculate them](#calculate-replaygain). **Track gain** and **Album gain** also show the R128 values
+of Opus files in dB, and a save changes those where a file has them. To add them to more Opus files,
+choose **Read and write** for `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` in the lists of those tags.
 
 [Where files store each tag](./docs/tag-fields.md) lists the field of every tag in each format.
 Most are those that [MusicBrainz
@@ -1014,6 +1015,40 @@ files.
 writes to files. The **Issues** window has the reason for each skipped file until you edit
 that row, undo or redo a change to it, or run another conversion.
 
+### Calculate ReplayGain
+
+The app can measure how loud your files are and fill in the tags that **ReplayGain** needs to play
+them equally loud. Select files in the library, right-click them and choose a command under
+**Calculate ReplayGain**. The tag editor opens and starts to measure. If it is open already, the
+same commands are under **More** there, and measure the files with a selected cell.
+
+- **Each Track** measures every file on its own, for **Track gain** and **Track peak**.
+- **Selection as One Track** measures the files together, and gives all of them the same **Track
+  gain** and **Track peak**. Use it for songs that run into each other, such as an opening and the
+  song that it leads into. Measured one by one, they would change the volume at the join.
+- **Selection as One Album** also measures the files together, but for **Album gain** and **Album
+  peak**. Select one album at a time.
+
+The values are edits like any other. The editor shows their columns, **Undo** takes a calculation
+back in one step, and nothing is in your files until you choose **Save**. Each command leaves the
+tags of the others alone. [**Settings**](#settings) has which gain the player uses.
+
+Select all the songs that run into each other at once. If you measure the first two as one track,
+and then the second and the third, the second one gets the values that it has together with the
+third, and the first one keeps the old ones.
+
+While files are measured, the status line counts them and nothing else can be done in the editor.
+**Stop** ends it: **Each Track** keeps the values of the files that are done, and the other two
+change nothing. A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets
+values together with others. If one of the files that count as one cannot be played, none of them
+gets values. **Issues** says which files were skipped, and why.
+
+The values are those of ReplayGain 2.0: the loudness is measured by EBU R128, the gain brings it to
+-18 LUFS, and the peak is the highest sample. **Track range**, **Album range** and **Reference
+loudness** are replaced in files that have them, and not added to others. The values of **MP3Gain**
+and **iTunes playback** do not change. The player does not use them, but other programs can, so
+clear them if they should not count any more.
+
 ### Saving edits
 
 Once the files have loaded, choose **Save** (Ctrl+S) to commit the open cell and write
@@ -1110,7 +1145,7 @@ and keeps the original bytes of every untouched item. An item's ID matches a tag
 upper or lower case. If a file has several items with the same ID, the tag shows every
 different value, and an edit replaces them all.
 
-The app reads [some binary fields](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-lyrics)
+The app reads [some binary fields](./docs/tag-fields.md#fields-for-pictures-identifiers-ratings-and-lyrics)
 as numbers or text. It never writes them. Where a file stores raw data under a text field's key,
 such as a binary MP4 freeform atom or a binary APE item, the editor refuses to replace it with text.
 A description such as “Binary data, 1,308 bytes” is only for display. It never becomes a tag value.

@@ -51,7 +51,7 @@ use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
 pub use preview::{LibraryValue, Preview, SaveChange};
 pub use split::{Split, locate, split_of};
-pub(crate) use text::r128_gain;
+pub(crate) use text::{decibels, r128_gain};
 pub use values::{InFile, Stored};
 
 use lofty::{

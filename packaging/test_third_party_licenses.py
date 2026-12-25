@@ -55,6 +55,14 @@ class ThirdPartyLicensesTest(unittest.TestCase):
         )
         self.assertEqual(licenses.notices(package), ["Crate", "Data"])
 
+    def test_a_text_that_a_crate_leaves_out_comes_from_here(self):
+        package = self.package("dasp_frame", {"README.md": "Read me"})
+        [text] = licenses.notices(package)
+        self.assertIn("Copyright (c) 2016 RustAudio Developers", text)
+        # Its own one counts as soon as there is one.
+        package = self.package("dasp_frame", {"LICENSE": "Own"})
+        self.assertEqual(licenses.notices(package), ["Own"])
+
     def test_a_crate_without_a_text_is_an_error(self):
         package = self.package("bare", {"README.md": "Read me"})
         with self.assertRaisesRegex(ValueError, "bare 1.0.0 ships no license text"):

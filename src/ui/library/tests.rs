@@ -104,6 +104,10 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
     context_menu(&library);
+    let selected = library.canvas.read_grid(Grid::selected_records);
+    calculate_replaygain(&library);
+    let select = |grid: &mut Grid| grid.select_records(selected.iter().copied(), None);
+    library.canvas.with_grid(select);
     navigation(&library);
     library_rows(&library);
     row_limit(&library);
@@ -386,13 +390,14 @@ fn context_menu(library: &Library) {
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
-    assert_eq!(label(&menu, 1), "Add 1 File to Playlist");
-    assert_eq!(attribute(&menu, 1, "action"), "win.add-to-playlist");
-    assert_eq!(label(&menu, 2), "Play 1 File Next");
-    assert_eq!(attribute(&menu, 2, "action"), "win.play-next");
-    assert_eq!(label(&menu, 3), "Select All");
+    assert_eq!(label(&menu, 1), "Calculate ReplayGain");
+    assert_eq!(label(&menu, 2), "Add 1 File to Playlist");
+    assert_eq!(attribute(&menu, 2, "action"), "win.add-to-playlist");
+    assert_eq!(label(&menu, 3), "Play 1 File Next");
+    assert_eq!(attribute(&menu, 3, "action"), "win.play-next");
+    assert_eq!(label(&menu, 4), "Select All");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 3, "action"), None)
+    menu.activate_action(&attribute(&menu, 4, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);
@@ -414,6 +419,35 @@ fn context_menu(library: &Library) {
     ));
     assert!(menu.is_visible(), "the Menu key opens the menu");
     menu.popdown();
+}
+
+/// The tag editor opens on the selected files and measures them. Nothing is saved by that.
+fn calculate_replaygain(library: &Library) {
+    let canvas = &library.canvas;
+    input::click_row(canvas, row(library, "b.flac"));
+    let menu = input::right_click_row(canvas, row(library, "b.flac"));
+    let rows = menu.menu_model().unwrap().item_link(0, "section").unwrap();
+    let items = menu_items(&rows.item_link(1, "submenu").unwrap());
+    let labels = [
+        "Each Track",
+        "Selection as One Track",
+        "Selection as One Album",
+    ];
+    assert!(
+        items.iter().map(|(label, ..)| label).eq(labels),
+        "{items:?}"
+    );
+    let (_, action, target) = &items[2];
+    menu.activate_action(action, Some(target)).unwrap();
+    menu.popdown();
+    let (dialog, view) = editor_dialog("Edit Tags of 1 File");
+    // The file is too short.
+    let status = "Calculated 0 of 1 · 1 skipped";
+    wait_for(|| view.status.text() == status);
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
+    wait_for(|| enabled(library, "calculate-replaygain"));
+    input::click_row(canvas, row(library, "b.flac"));
 }
 
 /// Changing folders keeps the selected files that remain listed and drops the others, so no
@@ -993,6 +1027,7 @@ fn editor_dialog(title: &str) -> (gtk::Window, View) {
             canvas,
             path_row,
             path,
+            more: gio::Menu::new(),
             footer,
             parts: Vec::new(),
             status,

@@ -71,7 +71,7 @@ fn the_documentation_has_the_keys_of_every_field() {
     let mut own = rows(own);
     let mut other = rows(other);
     other.extend(rows(
-        text.split_once("## Fields for gain, pictures, identifiers, ratings and lyrics")
+        text.split_once("## Fields for pictures, identifiers, ratings and lyrics")
             .unwrap()
             .1,
     ));
@@ -143,7 +143,7 @@ fn round_trip(ext: &str) -> Result<()> {
     for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
         edits.insert(field, vec![value(field).to_owned()]);
     }
-    assert_eq!(edits.len(), 64);
+    assert_eq!(edits.len(), 68);
     let after = super::change(&before, &edits)?.save(&path)?;
     for field in added() {
         let expected = if field.is_names() {
@@ -320,6 +320,8 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     "1/9"
                 } else if key.usage == Use::Read {
                     raw
+                } else if name.starts_with("R128_") {
+                    "1024"
                 } else {
                     new
                 };

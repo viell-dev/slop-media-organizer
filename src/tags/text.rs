@@ -217,7 +217,7 @@ pub(crate) fn r128_gain(text: &str) -> Option<String> {
     Some(decibels(f64::from(number) / 256.0 + 5.0))
 }
 
-pub(super) fn decibels(db: f64) -> String {
+pub(crate) fn decibels(db: f64) -> String {
     let db = if db.abs() < 0.005 { 0.0 } else { db };
     format!("{db:.2} dB")
 }

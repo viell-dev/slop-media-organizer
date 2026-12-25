@@ -48,9 +48,11 @@ struct View {
     /// The row with the path of the file that the cursor is on. It is hidden without files.
     path_row: gtk::Box,
     path: gtk::Entry,
+    /// What the button **More** offers.
+    more: gio::Menu,
     /// The row at the bottom, with space for more at its end.
     footer: gtk::Box,
-    /// What a save makes insensitive.
+    /// What a save or a calculation makes insensitive.
     parts: Vec<gtk::Widget>,
     status: gtk::Label,
     /// How many files a save changes.
@@ -193,7 +195,7 @@ fn close_on_escape(dialog: &gtk::Window) {
 /// Build the grid with the file path, the commands and the status line below it.
 fn build(grid: Grid) -> View {
     let canvas = Canvas::new(grid);
-    let commands = command_buttons(&canvas);
+    let (commands, more) = command_buttons(&canvas);
     let edit_status = gtk::Label::builder()
         .hexpand(true)
         .xalign(0.0)
@@ -240,6 +242,7 @@ fn build(grid: Grid) -> View {
         canvas,
         path_row,
         path,
+        more,
         footer,
         parts: vec![work.upcast(), commands.upcast(), lists.upcast()],
         status,
@@ -250,7 +253,7 @@ fn build(grid: Grid) -> View {
 }
 
 /// The buttons for the commands of the grid, and the menu with those that are used less.
-fn command_buttons(canvas: &Canvas) -> gtk::Box {
+fn command_buttons(canvas: &Canvas) -> (gtk::Box, gio::Menu) {
     let commands = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let actions = gio::SimpleActionGroup::new();
     // The buttons are not in the canvas, so forward their actions to it.
@@ -273,7 +276,7 @@ fn command_buttons(canvas: &Canvas) -> gtk::Box {
         .build();
     commands.append(&more);
     commands.insert_action_group("grid", Some(&actions));
-    commands
+    (commands, menu)
 }
 
 /// A field with a path that can be selected and copied, but not changed.

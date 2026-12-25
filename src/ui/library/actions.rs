@@ -5,7 +5,7 @@ use std::{path::PathBuf, rc::Rc};
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::grid::Grid;
 
-use super::{Library, Pending, Target};
+use super::{super::editor::gain, Library, Pending, Target};
 
 impl Library {
     pub(super) fn install_actions(
@@ -39,7 +39,15 @@ impl Library {
                 library.ask_to_refresh_all();
             }
         });
-        add("edit-tags", &["<Control>e"], Self::edit_selection);
+        add("edit-tags", &["<Control>e"], |library| {
+            library.edit_selection(None);
+        });
+        let library = Rc::downgrade(self);
+        window.add_action(&gain::action(move |calculation| {
+            if let Some(library) = library.upgrade() {
+                library.edit_selection(Some(calculation));
+            }
+        }));
         add("find", &["<Control>f"], |library| {
             library.search.grab_focus();
         });
@@ -120,6 +128,7 @@ impl Library {
         let target = self.navigation.target();
         // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
+        let editable = (idle || place && free) && selected;
         let remove_queued = state
             .pending
             .iter()
@@ -132,7 +141,8 @@ impl Library {
             ("add-folder", idle),
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
-            ("edit-tags", (idle || place && free) && selected),
+            ("edit-tags", editable),
+            ("calculate-replaygain", editable),
             ("add-to-library", idle),
             ("remove-from-library", idle && !remove_queued),
             ("add-to-playlist", addable),
