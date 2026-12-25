@@ -86,6 +86,7 @@ impl Library {
         add("crossfade", &[], |library| {
             library.player.change_crossfade();
         });
+        add("favorite", &[], Self::change_favorite);
         add("mute", &["<Control>m"], |library| {
             library.player.change_mute();
         });
@@ -145,6 +146,9 @@ impl Library {
         // Before the stored playlist is there, songs would end up in front of it.
         let addable = selected && (state.ready || state.unavailable);
         let [playable, stoppable, previous, next] = self.player.offers();
+        // The tag editor can have the file open, with other edits.
+        let markable = free && self.player.has_song();
+        self.player.stars.set_sensitive(markable);
         for (name, enabled) in [
             ("add-folder", idle),
             ("refresh", if place { free } else { refreshable }),
@@ -159,6 +163,7 @@ impl Library {
             ("stop", stoppable),
             ("previous", previous),
             ("next", next),
+            ("favorite", markable),
             // The libraries are among what there is to choose about, so they have to be known.
             ("settings", idle),
         ] {

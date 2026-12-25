@@ -215,7 +215,7 @@ mod tests {
     }
 
     const TAGS: &str = "Artist, Album artist, Album, Title, Genre, Release year, Recording year, \
-                        Release type, Label";
+                        Release type, Label, Favorite, Rating";
 
     #[test]
     fn without_settings_every_group_is_shown_in_the_default_order() {
@@ -277,8 +277,8 @@ mod tests {
         let layout = Layout::load(&file).complete(&[]);
         assert_eq!(
             names(&layout, &[]),
-            "(Genre), Release year, Recording year, Release type, Label, Entire collection, \
-             This device, Unavailable files, Artist, Album artist, Album, Title",
+            "(Genre), Release year, Recording year, Release type, Label, Favorite, Rating, \
+             Entire collection, This device, Unavailable files, Artist, Album artist, Album, Title",
         );
     }
 
@@ -292,8 +292,8 @@ mod tests {
         file.set_string(HIDDEN.0, HIDDEN.1, "release-year,title");
         assert_eq!(
             names(&Layout::load(&file).complete(&[]), &[]),
-            "(Release year), Recording year, Release type, Label, Artist, Entire collection, \
-             This device, Unavailable files, Album artist, Album, (Title), Genre",
+            "(Release year), Recording year, Release type, Label, Favorite, Rating, Artist, \
+             Entire collection, This device, Unavailable files, Album artist, Album, (Title), Genre",
         );
     }
 

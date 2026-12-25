@@ -17,12 +17,13 @@ use slop_media_organizer::{
     library::{
         Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, SortOrder,
     },
-    tags::{Custom, Field},
+    tags::{Custom, Field, of_half_stars},
 };
 
 use super::{Icon, Node, Target, layout::Group, printable};
 
-/// A way to browse files by their tags. Each is a row of its own, which lists no files itself.
+/// A way to browse files by their tags. Each is a row of its own, which lists no files itself, apart
+/// from the favorites.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(in crate::ui) enum Browse {
     Artist,
@@ -34,10 +35,12 @@ pub(in crate::ui) enum Browse {
     RecordingYear,
     ReleaseType,
     Label,
+    Favorite,
+    Rating,
 }
 
 impl Browse {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Artist,
         Self::AlbumArtist,
         Self::Album,
@@ -47,6 +50,8 @@ impl Browse {
         Self::RecordingYear,
         Self::ReleaseType,
         Self::Label,
+        Self::Favorite,
+        Self::Rating,
     ];
 
     pub(super) fn name(self) -> &'static str {
@@ -60,6 +65,8 @@ impl Browse {
             Self::RecordingYear => "Recording year",
             Self::ReleaseType => "Release type",
             Self::Label => "Label",
+            Self::Favorite => "Favorite",
+            Self::Rating => "Rating",
         }
     }
 
@@ -74,6 +81,8 @@ impl Browse {
             Self::RecordingYear => Icon::RecordingYear,
             Self::ReleaseType => Icon::ReleaseType,
             Self::Label => Icon::Label,
+            Self::Favorite => Icon::Favorite,
+            Self::Rating => Icon::Star(2),
         }
     }
 
@@ -89,12 +98,14 @@ impl Browse {
             Self::RecordingYear => "recording-year",
             Self::ReleaseType => "release-type",
             Self::Label => "label",
+            Self::Favorite => "favorite",
+            Self::Rating => "rating",
         }
     }
 
     /// What each level of rows below tells files apart by, from the top.
     fn levels(self) -> &'static [Level] {
-        use Level::{Decade, Initial, Value, Year};
+        use Level::{Decade, HalfStars, Initial, Value, Year};
         const ALBUM: Level = Value(Field::Album);
         match self {
             Self::Artist => &[Initial(Field::Artist), Value(Field::Artist), ALBUM],
@@ -114,7 +125,14 @@ impl Browse {
             ],
             Self::ReleaseType => &[Value(Field::ReleaseType), Initial(Field::Album), ALBUM],
             Self::Label => &[Initial(Field::Label), Value(Field::Label), ALBUM],
+            Self::Favorite => &[Value(Field::Favorite)],
+            Self::Rating => &[HalfStars(Field::Rating)],
         }
+    }
+
+    /// What the files have that its own row lists, if it lists any. There are no rows below it then.
+    pub(super) fn own(self) -> Option<Condition> {
+        (self == Self::Favorite).then(|| Condition::Value(Field::Favorite, Some("1".to_owned())))
     }
 
     /// The row for the files with this name or year.
@@ -155,9 +173,11 @@ impl Browse {
 
 fn available(level: Level, tags: &Custom) -> bool {
     match level {
-        Level::Initial(field) | Level::Value(field) | Level::Decade(field) | Level::Year(field) => {
-            !tags.hidden(field)
-        }
+        Level::Initial(field)
+        | Level::Value(field)
+        | Level::Decade(field)
+        | Level::Year(field)
+        | Level::HalfStars(field) => !tags.hidden(field),
     }
 }
 
@@ -183,6 +203,7 @@ fn name(condition: &Condition) -> String {
         Condition::Year(_, Some(year)) => year.to_string(),
         Condition::Year(Field::RecordingDate, None) => "No Recording Year".to_owned(),
         Condition::Year(_, None) => "No Release Year".to_owned(),
+        Condition::HalfStars(_, halves) => of_half_stars(*halves),
     }
 }
 
@@ -342,13 +363,14 @@ impl Indexed {
                 "Files that are missing or whose folder cannot be read now".to_owned()
             }
             Group::Tags(by) if !by.available(&self.tags.borrow()) => return None,
+            Group::Tags(Browse::Favorite) => "The favorites of every library".to_owned(),
             Group::Tags(_) => format!("The files of every library by {}", name.to_lowercase()),
         };
         Some(Node {
             target: group.target(),
             name: name.to_owned(),
             tooltip,
-            leaf: group == Group::AllFiles,
+            leaf: matches!(group, Group::AllFiles | Group::Tags(Browse::Favorite)),
             link: false,
         })
     }
@@ -481,13 +503,18 @@ impl Indexed {
         chosen: &[Condition],
     ) -> Node {
         let Choice { condition, empty } = choice;
-        let group = matches!(condition, Condition::Initial(..));
+        let group = matches!(condition, Condition::Initial(..) | Condition::HalfStars(..));
         // Every group is there at the top, but further down only those with a name are.
         if empty && !(group && above.is_empty()) {
             self.outdated.set(true);
         }
         let leads_to_chosen = chosen.len() > 1 && chosen[0] == condition;
         let name = name(&condition);
+        let tooltip = match condition {
+            Condition::HalfStars(_, 1..=2) => format!("{name} star"),
+            Condition::HalfStars(..) => format!("{name} stars"),
+            _ => name.clone(),
+        };
         let mut within = above.to_vec();
         within.push(condition);
         Node {
@@ -496,7 +523,7 @@ impl Indexed {
                 || group && empty && !leads_to_chosen,
             link: false,
             target: Target::Tagged { by, within },
-            tooltip: name.clone(),
+            tooltip,
             name,
         }
     }

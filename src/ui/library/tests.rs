@@ -26,6 +26,7 @@ mod date_parts;
 mod file_names;
 mod locations;
 mod long_list;
+mod marks;
 mod metadata;
 mod mpris;
 mod new_files;
@@ -182,6 +183,11 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
     play::bar(app);
     play::crossfade(app);
     mpris::round_trip(app);
+}
+
+/// Make songs favorites and rate them.
+pub(in crate::ui) fn rate_songs(app: &gtk::Application) {
+    marks::round_trip(app);
 }
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {
@@ -475,6 +481,8 @@ fn tree(folders: &[(u32, &str)], unavailable: &[(u32, &str)]) -> Vec<(u32, Strin
         "Recording year",
         "Release type",
         "Label",
+        "Favorite",
+        "Rating",
     ];
     let rows = [(0, "Entire collection"), (0, "My Library")].into_iter();
     let rows = rows.chain(folders.iter().copied());

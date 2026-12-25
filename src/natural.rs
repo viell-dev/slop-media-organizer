@@ -1,6 +1,6 @@
 //! Natural text order for sorting values and paths.
 
-use std::cmp::Ordering;
+use std::{borrow::Cow, cmp::Ordering};
 
 /// Text that sorts in natural order: digit runs compare by numeric value and other text compares
 /// case-insensitively, so `Track 9` sorts before `Track 10` and `abc` next to `ABC`.
@@ -30,6 +30,15 @@ impl<T: AsRef<str>> PartialEq for Natural<T> {
 }
 
 impl<T: AsRef<str>> Eq for Natural<T> {}
+
+/// A number with all of its three decimals, for the natural order. That would have 3.25 after 3.5
+/// otherwise, as 25 is more than 5.
+pub(crate) fn padded(number: Cow<'_, str>) -> Cow<'_, str> {
+    match number.split_once('.') {
+        Some((whole, decimals)) => format!("{whole}.{decimals:0<3}").into(),
+        None => number,
+    }
+}
 
 /// Compare text in the natural order described on [`Natural`].
 #[must_use]

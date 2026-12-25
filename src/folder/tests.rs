@@ -946,3 +946,27 @@ fn new_parts_follow_their_date_in_a_saved_layout() {
     let expected = [first, hidden(year), hidden(day), last, month];
     assert_eq!(order(&[first, last, month]), expected);
 }
+
+#[test]
+fn ratings_sort_by_their_number() {
+    let stored = ["0.7", "0.65", "", "0.78", "1", "0.625", "0.6"];
+    let mut records = Records::new(PathBuf::new(), paths(&stored), Custom::default());
+    for (record, rating) in (0..).zip(stored) {
+        let rating = Fields::from([(Field::Rating, vec![rating.to_owned()])]);
+        records.set(RecordId(record), Ok(tagged(TagKind::Vorbis, rating)));
+    }
+    let mut grid = Grid::new(Box::new(records));
+    let rating = field(Column::Tag(Field::Rating));
+    grid.set_column_visible(rating, true);
+    let column = (0..grid.columns()).find(|&column| grid.field(column) == rating);
+    let column = column.unwrap();
+    grid.sort_by_column(column, false);
+    let shown = (0..grid.rows()).map(|row| {
+        let cell = grid.cell(Position { row, column });
+        grid.value(cell).into_owned()
+    });
+    assert_eq!(
+        shown.collect::<Vec<_>>(),
+        ["", "3", "3.125", "3.25", "3.5", "3.9", "5"]
+    );
+}

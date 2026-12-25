@@ -5,10 +5,11 @@ use std::{borrow::Cow, collections::BTreeSet};
 use lofty::tag::items::Timestamp;
 
 use super::{
-    Field, InFile, Items, Location, SEPARATOR, TagKind,
+    FAVORITE, Field, InFile, Items, Location, SEPARATOR, TagKind,
     custom::{Form, Slot},
     date, genre, id3, id3v1,
     keys::{own_key, same_key},
+    rating::{self, Scale},
     split::Split,
 };
 
@@ -173,12 +174,12 @@ pub(super) fn read<'a>(kind: TagKind, slot: &Slot, texts: &[&'a str]) -> Vec<Cow
         .into_iter()
         .filter_map(|text| {
             let value = match slot.form {
-                Form::Rating => text.split_once(',').map_or(text, |(rating, _)| rating),
                 Form::Text | Form::Bars => text,
                 Form::Number => text.split_once('/').map_or(text, |(number, _)| number),
                 Form::Total => text.split_once('/')?.1,
                 Form::Release(field) => release(text).filter(|(tag, _)| *tag == field)?.1,
                 Form::R128 => return r128_gain(text).map(Cow::Owned),
+                Form::Rating(scale) => return scale.read(text).map(Cow::Owned),
                 Form::Date => return (!text.is_empty()).then(|| date::iso(text)),
             };
             (!value.is_empty()).then_some(Cow::Borrowed(value))
@@ -251,7 +252,7 @@ pub(super) fn as_written(slot: &Slot, texts: &[&str]) -> bool {
 /// Whether an item can have several values.
 pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
     let key = &*slot.key.name;
-    if slot.form == Form::R128 {
+    if matches!(slot.form, Form::R128 | Form::Rating(_)) {
         return false;
     }
     if matches!(slot.form, Form::Number | Form::Total) {
@@ -293,6 +294,12 @@ pub(super) fn mistake(file: InFile<'_>, field: Field, value: &str) -> Option<&'s
     }
     if field.is_split() && Split::new(value).is_none() {
         return Some("This is not a split of a text");
+    }
+    if field == Field::Rating {
+        return rating::error(value);
+    }
+    if field == Field::Favorite && value != FAVORITE {
+        return Some("Enter 1 for a favorite, or nothing");
     }
     if field == Field::Compilation && !["0", "1"].contains(&value) {
         return Some("Enter 1 for a compilation, or 0");
@@ -479,8 +486,10 @@ fn id3_date(key: &str, value: &str, v3: bool) -> Result<(), &'static str> {
 
 /// Combine fitted values with any other part of the same item, such as a total.
 pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -> Fit {
-    if matches!(slot.form, Form::Number | Form::Total) {
-        fit.values = combine(kind, slot, texts, fit.values);
+    match slot.form {
+        Form::Number | Form::Total => fit.values = combine(kind, slot, texts, fit.values),
+        Form::Rating(scale) => return encode_rating(scale, texts, fit),
+        _ => {}
     }
     // Outside MP4 a total cannot stand alone. Clearing the number also clears its total.
     if kind != TagKind::Mp4 && slot.form != Form::Text {
@@ -492,6 +501,19 @@ pub(super) fn encode(kind: TagKind, slot: &Slot, texts: &[&str], mut fit: Fit) -
         }
     }
     fit
+}
+
+fn encode_rating(scale: Scale, texts: &[&str], fit: Fit) -> Fit {
+    let stored = texts.first().copied();
+    let stars = fit.values.into_iter().next();
+    let text = stars.as_ref().and_then(|stars| scale.write(stars, stored));
+    let same = text.as_ref().and_then(|text| scale.read(text)) == stars;
+    Fit {
+        values: text.into_iter().collect(),
+        reason: fit
+            .reason
+            .or((!same).then_some("This field has ratings in steps of 1%")),
+    }
 }
 
 fn combine(kind: TagKind, slot: &Slot, texts: &[&str], values: Vec<String>) -> Vec<String> {

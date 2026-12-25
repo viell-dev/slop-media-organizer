@@ -66,8 +66,9 @@ The library keeps an index of its files, their tags and file properties in
 index at once when it opens, then refreshes in the background. A refresh lists new files
 immediately, reads new and changed files, tries again to read those it could not, and
 marks files that are no longer there. Building the index never writes to audio files.
-Only **Save** in the tag editor and **Calculate and Save** for
-[ReplayGain](#calculate-replaygain) do. The index holds every text value of a file's metadata,
+Only **Save** in the tag editor, **Calculate and Save** for
+[ReplayGain](#calculate-replaygain) and the [heart and the stars](#favorites-and-ratings) of the
+player do. The index holds every text value of a file's metadata,
 so a [custom tag](#more-tags-and-custom-tags) shows its values as soon as you define it.
 The index gets smaller by itself, in the background, when a large part of it is no longer
 needed, such as after you remove a library folder. A line below the files shows progress
@@ -147,6 +148,9 @@ The navigation pane leads to the files in several ways. From the top:
   year**, **Release type** and **Label** lead to the files of every library by their tags. Expand
   one and choose a row below it. These rows themselves list nothing, as **Entire collection** has
   every file.
+- **Favorite** lists your [favorites](#favorites-and-ratings) of every library.
+- **Rating** has a row for each half star, from 5 down to 0.5. A rating between two of them is in
+  the lower one, so 3.7 is under **3.5**, and only full marks are under **5**.
 
 [**Settings**](#settings) can hide these groups and put them in another order.
 
@@ -312,12 +316,37 @@ has read them. While the tag editor is open, the bar cannot be reached, but
 [media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
 ends playing.
 
-The heart, the stars, the equalizer and the visualizer in the bar are not available yet.
+The equalizer and the visualizer in the bar are not available yet.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you
 may have for mpv. A playlist that has the name of an audio file is not played, so that
 playing a file never opens another file or an address.
+
+### Favorites and ratings
+
+The heart in the player makes the current song a favorite, or not any more. The stars rate it from
+0.5 to 5: click on the left half of a star for half of it and on the right half for all of it. The
+stars show what a click would do while the pointer is over them. Click just before the first star to
+take the rating away. With the keyboard, focus the stars and use the arrow keys for half a star, End
+for five and Home or Delete for none.
+
+Both are saved in the file at once, also while it plays. This is a save like one in the tag editor,
+which goes by [**Metadata in Files** and **Tag Mapping**](#advanced-settings) for all tags of the
+file. If it fails, a message says why and the bar shows the old value again. This happens too if
+another file has taken the place of the song since the last [refresh](#the-library). While the
+tag editor is open, the heart and the stars cannot be used, as it may have other edits of the same
+file.
+
+The columns **Favorite** and **Rating** show a heart and stars in the files and the playlist. In the
+[tag editor](#the-tag-editor), enter `1` for a favorite, and any number of stars from 0 to 5 with up
+to three decimals for a rating, such as `3.7`. The stars and the navigation pane round it down to
+half a star, while the file and the list of values keep it as it is. An empty cell means that a song
+is not rated, which is not the same as `0`.
+
+Other programs do not agree on where a rating is and how it counts, so what they have stored starts
+out as ignored and stays as it is. [Ratings of other
+programs](./docs/tag-fields.md#favorites-and-ratings) says how to use it.
 
 ### Now Playing
 
@@ -433,8 +462,7 @@ for **Apply**, which uses them at once and keeps them for the next start in
 `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini` (`~/.config/slop-media-organizer/settings.ini`
 by default). **Cancel** or Escape closes the window without them. **Reset Page** puts the settings
 of the page in view back to their defaults, which then wait for **Apply** too. Applying settings
-never changes your files. Only **Save** in the tag editor and **Calculate and Save** for
-[ReplayGain](#calculate-replaygain) write to them. If the settings file has a line that the program
+never changes your files. If the settings file has a line that the program
 cannot read, the settings below it have their defaults, and a copy of the file is kept as
 `settings.ini.damaged` the next time that the program writes it.
 
@@ -755,11 +783,12 @@ A preset is a choice of columns and their order. You can choose any of them for 
 playlist and the tag editor, which each start with their own simple one:
 
 - **Files Simple** shows the artist, title, duration, track, disc, album, release year, album artist,
-  genre, rating, folder and file name.
+  genre, favorite, rating, folder and file name.
 - **Files Advanced** adds the total tracks and discs, the subtitles and versions of the track and the
   album, release type, catalog number, label and BPM. It has the whole release date in place of the
   year, and no duration.
-- **Playlist Simple** shows the artist, title, duration, album, release year, genre and rating.
+- **Playlist Simple** shows the artist, title, duration, album, release year, genre, favorite and
+  rating.
 - **Tag Editor Simple** shows the track, disc, artist, title, album artist, album, release date and
   genre.
 - **Tag Editor Advanced** adds the total tracks and discs, the subtitles and versions of the track
@@ -802,7 +831,8 @@ for
 - the file: **Encoded by**, **Encoder**, **Original file name**, **File owner** and **Radio
   station**.
 
-There are also columns for [gain and peak values, identifiers, ratings, lyrics and
+There are also columns for [favorites and ratings](#favorites-and-ratings), and for [gain and peak
+values, identifiers, lyrics and
 more](./docs/tag-fields.md#fields-for-pictures-identifiers-ratings-and-lyrics). The
 groups **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**,
 **MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
@@ -810,9 +840,8 @@ tags you already show as columns or search stay available. The app gathers each 
 first tag and keeps the order within it.
 
 Text and numbers in these additional tags start as **Read only**. To store edits in your
-files, choose the fields to write under **Tag Mapping**. Ratings use the numbers in the
-file, with no conversion to stars. Lyrics are plain text where the file stores them that
-way.
+files, choose the fields to write under **Tag Mapping**. **Favorite** and **Rating** need no such
+choice. Lyrics are plain text where the file stores them that way.
 
 The gains and peaks of **ReplayGain** are stored without a change of the settings, as the app [can
 calculate them](#calculate-replaygain). **Track gain** and **Album gain** also show the R128 values
@@ -1233,8 +1262,8 @@ same way, so that each has its value in all its fields.
 
 In the ID3v2 tag of an MP3, WAV or AIFF file, a save replaces only the frames that get another
 value, including the `TXXX` frame of a custom tag.
-The built-in fields for pictures, ratings and lyrics stay as stored until you choose
-otherwise. ID3v2.3 dates are a year or a full date, and sort fields use the ID3v2.4 frames
+The built-in fields for pictures, lyrics and the ratings of other programs stay as stored until
+you choose otherwise. ID3v2.3 dates are a year or a full date, and sort fields use the ID3v2.4 frames
 that other taggers also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
 keep in part. Only a conversion to ID3v2.3 shortens a read-only date, such as an original

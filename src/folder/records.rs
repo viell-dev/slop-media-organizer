@@ -12,7 +12,7 @@ use std::{
 
 use super::{Album, Column, Columns, names::Skip};
 use crate::{
-    grid::{CellId, FieldId, Part, RecordId, Source},
+    grid::{CellId, FieldId, Part, RecordId, Source, Symbols},
     issues::Issue,
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
@@ -216,6 +216,20 @@ impl Records {
         self
     }
 
+    /// Set the inode numbers that the files had before they are read.
+    ///
+    /// # Panics
+    ///
+    /// Panics if that is not the number of records.
+    #[must_use]
+    pub(crate) fn with_inodes(mut self, inodes: Vec<Vec<u64>>) -> Self {
+        assert_eq!(inodes.len(), self.entries.len(), "one for each record");
+        for (entry, inodes) in self.entries.iter_mut().zip(inodes) {
+            entry.inodes = inodes;
+        }
+        self
+    }
+
     /// Set the albums that the library has the files in, for those that cannot be read.
     ///
     /// # Panics
@@ -243,7 +257,7 @@ impl Records {
         self.entries[record.0 as usize].kept.as_ref()
     }
 
-    /// The inode numbers that the file of a valid record has had since it was read.
+    /// The inode numbers that the file of a valid record has had, the one of now last.
     #[must_use]
     pub fn inodes(&self, record: RecordId) -> &[u64] {
         &self.entries[record.0 as usize].inodes
@@ -610,6 +624,16 @@ impl Source for Records {
 
     fn available(&self, field: FieldId) -> bool {
         self.columns.available(field)
+    }
+
+    fn symbols(&self, field: FieldId) -> Option<Symbols> {
+        // The number of stars can be edited, and be any between those of half stars.
+        let symbols = self.columns.symbols(field);
+        symbols.filter(|symbols| *symbols != Symbols::Stars)
+    }
+
+    fn decimal(&self, field: FieldId) -> bool {
+        self.columns.decimal(field)
     }
 
     fn width_sample(&self, field: FieldId) -> Option<&'static str> {

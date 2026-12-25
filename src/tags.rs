@@ -30,6 +30,7 @@ mod lyrics3;
 mod native;
 mod plan;
 mod preview;
+mod rating;
 pub mod release;
 pub mod save;
 mod split;
@@ -50,6 +51,8 @@ use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
 pub use preview::{LibraryValue, Preview, SaveChange, ValueChange};
+pub(crate) use rating::{enter as enter_rating, stars};
+pub use rating::{half_stars, of_half_stars};
 pub use split::{Split, locate, split_of};
 pub(crate) use text::{decibels, r128_gain};
 pub use values::{InFile, Stored};
@@ -75,6 +78,9 @@ use std::{
     os::unix::fs::MetadataExt,
     path::Path,
 };
+
+/// The value of [`Field::Favorite`] for a favorite. Other songs have none.
+pub const FAVORITE: &str = "1";
 
 /// Separates several values where they are shown as one text.
 pub const SEPARATOR: &str = "; ";

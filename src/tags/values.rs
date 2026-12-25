@@ -133,9 +133,9 @@ impl<'a> InFile<'a> {
                             if count == 1 { "other" } else { "others" }
                         ));
                     }
-                } else if slot.form == Form::Rating {
-                    // Show the play count alongside the rating.
-                    values = owned(&items.get(&key.name));
+                } else if matches!(slot.form, Form::Rating(_)) {
+                    // Show it on its own scale, with the play count that can be beside it.
+                    values = owned(&texts(kind, items, &key.name));
                 } else if slot.form == Form::Date {
                     // Show the separators that the file has.
                     let texts = texts(kind, items, &key.name).into_iter();
@@ -166,6 +166,7 @@ impl<'a> InFile<'a> {
         !items
             .descriptions(slot.key.location, &slot.key.name)
             .is_empty()
+            || matches!(slot.form, Form::Rating(_)) && items.contains(&slot.key.name)
             || slot.key.catch_all() && self.custom.covered(items, &slot.key).next().is_some()
     }
 

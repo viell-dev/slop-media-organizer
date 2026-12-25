@@ -271,6 +271,7 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         }
         if version < 7 {
             upgrade::release_dates(&tx)?;
+            upgrade::ratings(&tx)?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;

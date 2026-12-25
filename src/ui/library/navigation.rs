@@ -47,7 +47,8 @@ pub(super) enum Target {
     UnavailableIn { root: RootId, path: PathBuf },
     /// The files of every library that meet these conditions, one for each level of rows from
     /// the top, such as a letter, an artist and one of the artist's albums. Without conditions it
-    /// is the row above them, such as **Artist**, which lists nothing.
+    /// is the row above them, such as **Artist**, which lists nothing, or the **Favorite** one,
+    /// which lists the favorites.
     Tagged { by: Browse, within: Vec<Condition> },
     /// **This device** itself, which lists nothing.
     Locations,
@@ -322,7 +323,9 @@ impl Navigation {
             Target::All => Scope::All,
             Target::Library(library) => Scope::Library(library),
             Target::Unavailable => Scope::Unavailable,
-            Target::Tagged { within, .. } if !within.is_empty() => Scope::Tagged(within),
+            // A row such as Artist would list what Entire collection does.
+            Target::Tagged { by, within } if within.is_empty() => Scope::Tagged(vec![by.own()?]),
+            Target::Tagged { within, .. } => Scope::Tagged(within),
             Target::Folder { root, path } => Scope::Folder {
                 root,
                 path,
@@ -335,11 +338,8 @@ impl Navigation {
                 subfolders: self.subfolders.is_active(),
                 unavailable: true,
             },
-            // A row such as Artist would list what Entire collection does, and folders under This device are
-            // not in the index.
-            Target::Tagged { .. } | Target::Locations | Target::Place(_) | Target::Drive(_) => {
-                return None;
-            }
+            // Folders under This device are not in the index.
+            Target::Locations | Target::Place(_) | Target::Drive(_) => return None,
         })
     }
 

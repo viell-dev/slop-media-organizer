@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use crate::{
-    grid::{FieldId, Part},
+    grid::{FieldId, Part, Symbols},
     tags::{self, Custom, DatePart, Field},
 };
 
@@ -173,6 +173,21 @@ impl Columns {
         }
     }
 
+    /// What a list draws the texts of a valid field as, if it has symbols for them.
+    #[must_use]
+    pub(crate) fn symbols(&self, field: FieldId) -> Option<Symbols> {
+        match self.get(field) {
+            Column::Tag(Field::Favorite) => Some(Symbols::Heart),
+            Column::Tag(Field::Rating) => Some(Symbols::Stars),
+            _ => None,
+        }
+    }
+
+    /// Whether a valid field has decimal numbers.
+    pub(crate) fn decimal(&self, field: FieldId) -> bool {
+        matches!(self.get(field), Column::Tag(Field::Rating))
+    }
+
     /// The longest usual text of a valid field whose texts are all short.
     #[must_use]
     pub fn width_sample(&self, field: FieldId) -> Option<&'static str> {
@@ -189,6 +204,7 @@ impl Columns {
             Column::Tag(Field::ReplayGainTrackPeak | Field::ReplayGainAlbumPeak) => {
                 Some("0.000000")
             }
+            Column::Tag(Field::Rating) => Some("0.000"),
             Column::Tag(date) if date.is_date() => Some("0000-00-00"),
             Column::DatePart(_, DatePart::Year) => Some("0000"),
             Column::DatePart(..) => Some("00"),
@@ -197,7 +213,7 @@ impl Columns {
     }
 
     /// What a valid field shows a part of, if it does. That of a date leaves out the parts after
-    /// one that is not known.
+    /// one that is not known. A rating is whole, but is entered in other ways than it is kept.
     ///
     /// # Panics
     ///
@@ -214,6 +230,11 @@ impl Columns {
                 whole: field,
                 read: |date| Some(tags::shown_date(date)),
                 write: tags::replace_date,
+            }),
+            Column::Tag(Field::Rating) => Some(Part {
+                whole: field,
+                read: |rating| Some(rating),
+                write: tags::enter_rating,
             }),
             _ => None,
         }

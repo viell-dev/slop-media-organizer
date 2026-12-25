@@ -77,7 +77,8 @@ pub(super) enum Icon {
     Equalizer,
     Visualizer,
     Favorite,
-    Star,
+    /// A star with this many of its halves filled, from 0 to 2.
+    Star(u8),
     Columns,
     Save,
     Delete,
@@ -259,11 +260,19 @@ impl Icon {
                 "M0 10H2V18H0ZM4 4H6V18H4ZM8 7H10V18H8ZM12 1H14V18H12ZM16 8H18V18H16Z",
             )],
             Self::Favorite => &[Solid(
-                "M9 17L1.5 9.5A4.6 4.6 0 0 1 8 3L9 4L10 3A4.6 4.6 0 0 1 16.5 9.5Z",
+                "M9 17L1.6 9.5C-3 4.6 3.5 -2.6 9 3.6C14.5 -2.6 21 4.6 16.4 9.5Z",
             )],
-            Self::Star => &[Line(
-                1.5,
-                "M9 1.8L11.2 6.6L16.4 7.2L12.6 10.8L13.6 16L9 13.4L4.4 16L5.4 10.8L1.6 7.2L6.8 6.6Z",
+            Self::Star(0) => &[Holed(
+                "M9 0L11.7 5.8L18 6.6L13.3 11L14.6 17.4L9 14.2L3.4 17.4L4.7 11L0 6.6L6.3 5.8Z\
+                 M9 4.1L10.5 7.3L14.4 7.8L11.5 10.5L12.3 14.2L9 12.3L5.7 14.2L6.5 10.5L3.6 7.8\
+                 L7.5 7.3Z",
+            )],
+            Self::Star(1) => &[Holed(
+                "M9 0L11.7 5.8L18 6.6L13.3 11L14.6 17.4L9 14.2L3.4 17.4L4.7 11L0 6.6L6.3 5.8Z\
+                 M9 4.1L10.5 7.3L14.4 7.8L11.5 10.5L12.3 14.2L9 12.3Z",
+            )],
+            Self::Star(_) => &[Solid(
+                "M9 0L11.7 5.8L18 6.6L13.3 11L14.6 17.4L9 14.2L3.4 17.4L4.7 11L0 6.6L6.3 5.8Z",
             )],
             Self::Columns => &[Holed(
                 "M0 3H18V16H0ZM2 6V14H5V6ZM7 6V14H11V6ZM13 6V14H16V6Z",
@@ -278,6 +287,11 @@ impl Icon {
                 "M6 3H8V5H6ZM10 3H12V5H10ZM6 8H8V10H6ZM10 8H12V10H10ZM6 13H8V15H6ZM10 13H12V15H10Z",
             )],
         }
+    }
+
+    /// Five stars with this many of their halves filled.
+    pub(super) fn stars(halves: u8) -> [Self; 5] {
+        [0, 2, 4, 6, 8].map(|before| Self::Star(halves.saturating_sub(before).min(2)))
     }
 
     /// Draw the icon at the origin.

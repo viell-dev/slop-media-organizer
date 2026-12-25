@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     folder::{Album, Column, Columns, printable},
-    grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source},
+    grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source, Symbols},
     reorder::To,
     tags::{Custom, Field, SEPARATOR},
 };
@@ -598,6 +598,14 @@ impl Source for Playlist {
 
     fn available(&self, field: FieldId) -> bool {
         self.columns.available(field)
+    }
+
+    fn symbols(&self, field: FieldId) -> Option<Symbols> {
+        self.columns.symbols(field)
+    }
+
+    fn decimal(&self, field: FieldId) -> bool {
+        self.columns.decimal(field)
     }
 
     fn width_sample(&self, field: FieldId) -> Option<&'static str> {

@@ -8,6 +8,7 @@
 mod controls;
 mod fields;
 mod flexible;
+mod stars;
 
 use std::{
     cell::{Cell, RefCell},
@@ -33,6 +34,7 @@ use fields::Field;
 use super::{
     super::{custom_tags::CustomTags, icons::Icon, key_file, settings::Crossfade},
     artwork::Artwork,
+    marks::Marks,
     now_playing::NowPlaying,
     playlist::PlaylistPanel,
 };
@@ -96,6 +98,8 @@ pub(super) struct PlayerBar {
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
     pub(super) played: RefCell<Option<Played>>,
+    /// The hearts and stars that are being saved.
+    pub(super) marks: Marks,
     repeats: Cell<Repeat>,
     /// Whether a song goes over into the next one, and how it does then.
     crossfades: Cell<bool>,
@@ -209,6 +213,7 @@ impl PlayerBar {
             settings,
             player: RefCell::new(Some(player)),
             played: RefCell::default(),
+            marks: Marks::default(),
             next: RefCell::default(),
             failures: Cell::default(),
             changed: RefCell::default(),
@@ -830,6 +835,8 @@ impl PlayerBar {
             _ => Icon::Speaker(3),
         };
         icon.show_in(&self.mute);
+        let tip = if self.muted.get() { "Unmute" } else { "Mute" };
+        self.mute.set_tooltip_text(Some(&format!("{tip} (Ctrl+M)")));
         self.mute.set_active(self.muted.get());
         self.level.set_text(&format!("{volume:.0}%"));
         self.changed();
@@ -884,6 +891,7 @@ impl PlayerBar {
         self.button
             .set_tooltip_text(Some(&format!("{label} (Ctrl+P)")));
         self.button.update_property(&[Property::Label(label)]);
+        self.show_marks();
         let Some(played) = &*played else {
             return;
         };
@@ -923,7 +931,7 @@ impl PlayerBar {
                 return String::new();
             }
             let text = entry.values(field, &custom).join(SEPARATOR);
-            printable_string(&text)
+            printable_string(text.trim())
         };
         let mut line = Vec::new();
         let place = self.playlist.read(|playlist| {
@@ -932,7 +940,7 @@ impl PlayerBar {
         });
         line.extend(place.map(|place| Field::new(2, place)));
         line.push(Field::new(1, text(TagField::Artist)));
-        line.push(Field::new(0, printable_string(&entry.title(&custom))));
+        line.push(Field::new(0, printable_string(entry.title(&custom).trim())));
         let album = text(TagField::Album);
         if !album.is_empty() {
             line.push(Field::new(3, album));

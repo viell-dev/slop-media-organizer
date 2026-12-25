@@ -67,12 +67,12 @@ fn each_table_starts_with_its_simple_preset_and_offers_all() {
             Table::Files,
             "Files Simple",
             "Artist, Title, Duration, Track, Disc, Album, Release year, Album artist, Genre, \
-             Rating, Folder, File name",
+             Favorite, Rating, Folder, File name",
         ),
         (
             Table::Playlist,
             "Playlist Simple",
-            "Artist, Title, Duration, Album, Release year, Genre, Rating",
+            "Artist, Title, Duration, Album, Release year, Genre, Favorite, Rating",
         ),
         (
             Table::EditTags,
@@ -108,7 +108,7 @@ fn advanced_presets_show_custom_tags_after_their_columns() {
     assert_eq!(
         columns.join(", "),
         "Artist, Title, Subtitle, Version, Album artist, Album, Album subtitle, Album version, \
-         Release date, Track, Total tracks, Disc, Total discs, Genre, Rating, Release type, \
+         Release date, Track, Total tracks, Disc, Total discs, Genre, Favorite, Rating, Release type, \
          Catalog number, Label, BPM, Folder, File name, Tag 3"
     );
     let columns = shown_with(grid(&custom(&[3])), "Files Simple");

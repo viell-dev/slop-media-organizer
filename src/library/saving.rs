@@ -9,7 +9,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use super::{Edited, FileId, Staged, Store};
+use super::{Content, Edited, Entry, FileId, Presence, Staged, Stamp, Store};
 use crate::{
     folder::Records,
     grid::RecordId,
@@ -196,6 +196,69 @@ impl Saver {
     }
 }
 
+/// Save values in a file without an editor, by the same rules. `entry` is what is known of the
+/// file, and `edited` where it is and which inode numbers it has had so far. Returns both as they
+/// are afterwards.
+///
+/// # Errors
+///
+/// Returns a sentence that says why nothing was saved.
+///
+/// # Panics
+///
+/// Panics if the file is read and there is no record of it, which cannot be.
+pub fn save_in_file(
+    database: PathBuf,
+    entry: &Entry,
+    edited: Edited,
+    edits: &Fields,
+    custom: &Custom,
+) -> Result<(Entry, Edited), String> {
+    let record = RecordId(0);
+    let Edited { file, path, inodes } = edited;
+    let read = tags::read(&path, custom).map_err(|error| error.describe(custom))?;
+    if !is_still(entry, &read) {
+        return Err("Another file is in its place now. Refresh, and try again".into());
+    }
+    let indexed = entry.is_indexed();
+    let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone())
+        .with_library(vec![indexed.then(|| entry.kept.clone())])
+        .with_inodes(vec![inodes]);
+    records.set(record, Ok(read));
+    let job = Job::new(&records, record, edits, indexed.then_some(file));
+    let mut outcome = None;
+    Saver::new(database).write(&[job], custom, &AtomicBool::new(false), |saved| {
+        outcome = Some(saved);
+        true
+    });
+    let Outcome { tags, result, .. } = outcome.expect("nothing stops the only job");
+    let changes = result.clone()?;
+    records.saved(record, tags, result);
+    let data = records.metadata(record).expect("the file was read");
+    let mut entry = Entry {
+        content: Content::Readable(Box::new(data.into())),
+        stamp: entry.stamp.and_then(|_| Stamp::of(&path).ok()),
+        presence: Presence::Found,
+        ..entry.clone()
+    };
+    entry.kept.apply(changes);
+    let inodes = records.inodes(record).to_vec();
+    Ok((entry, Edited { file, path, inodes }))
+}
+
+/// Whether the file that was read is the known one, rather than another one in its place. Many
+/// programs replace a file to change its tags, and others write to it, so one with the same sound is.
+fn is_still(entry: &Entry, read: &Metadata) -> bool {
+    let now = Stamp::of_version(&read.version);
+    match (&entry.content, entry.stamp) {
+        (_, Some(known)) if now.as_ref().is_ok_and(|now| now.continues(&known)) => true,
+        (Content::Readable(info), _) => info.sounds_like(&read.into()),
+        // There is no sound to compare.
+        (_, Some(known)) => now.is_ok_and(|now| now.inode == known.inode),
+        (content, None) => *content == Content::Unread,
+    }
+}
+
 fn not_kept(error: &super::Error) -> String {
     format!("The library cannot keep what does not fit into the file: {error}")
 }
@@ -205,14 +268,175 @@ mod tests {
     use std::{fs, num::NonZeroUsize, path::Path};
 
     use crate::{
-        library::{Refresh, refresh},
+        library::{Refresh, RootId, refresh},
         tags::{
-            Field::{Title, TrackNumber, TrackTotal},
-            Kept,
+            Field::{Favorite, Rating, Title, TrackNumber, TrackTotal},
+            Kept, Use,
         },
     };
 
     use super::*;
+
+    /// The song at a path, as a list of files outside the library has it, and its file.
+    fn listed(path: &Path, custom: &Custom) -> (Entry, Edited) {
+        let entry = Entry {
+            id: FileId(0),
+            root: RootId(-1),
+            path: path.into(),
+            stamp: None,
+            content: Content::Readable(Box::new((&tags::read(path, custom).unwrap()).into())),
+            kept: Kept::default(),
+            presence: Presence::Found,
+        };
+        let file = Edited {
+            file: entry.id,
+            path: path.into(),
+            inodes: Vec::new(),
+        };
+        (entry, file)
+    }
+
+    fn in_file(entry: &Entry, field: tags::Field, custom: &Custom) -> String {
+        let info = entry.content.info().unwrap();
+        info.in_file(custom).values(field).concat()
+    }
+
+    /// Without an editor, a file gets its edits in the same way.
+    #[test]
+    fn a_file_is_saved_without_an_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let path = dir.path().join("a.flac");
+        fs::copy(fixtures.join("tone.flac"), &path).unwrap();
+        let custom = Custom::default();
+        let save = |(entry, file): &(Entry, Edited), edits: &[(tags::Field, &str)]| {
+            let edits = edits.iter().map(|(field, value)| {
+                let values = Some(*value).filter(|value| !value.is_empty());
+                (*field, values.map(str::to_owned).into_iter().collect())
+            });
+            save_in_file(
+                PathBuf::new(),
+                entry,
+                file.clone(),
+                &edits.collect(),
+                &custom,
+            )
+        };
+        let song = listed(&path, &custom);
+        let song = save(&song, &[(Rating, "3.5"), (Favorite, "1")]).unwrap();
+        assert_eq!(in_file(&song.0, Rating, &custom), "3.5");
+        assert_eq!(in_file(&song.0, Favorite, &custom), "1");
+        let song = save(&song, &[(Favorite, "")]).unwrap();
+        assert_eq!(in_file(&song.0, Rating, &custom), "3.5");
+        assert_eq!(in_file(&song.0, Favorite, &custom), "");
+        assert!(save(&song, &[(Rating, "6")]).is_err());
+        fs::write(&path, b"not audio").unwrap();
+        assert!(save(&song, &[(Rating, "2")]).is_err());
+    }
+
+    /// A song that is still played can have left its place to another one, which is not to get its
+    /// rating. The same song from another program is no other one.
+    #[test]
+    fn another_song_in_the_place_of_a_file_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let [path, other] = ["a.wav", "b.wav"].map(|name| dir.path().join(name));
+        fs::copy(fixtures.join("tone.wav"), &path).unwrap();
+        let custom = Custom::default();
+        let edits = Fields::from([(Rating, vec!["4".to_owned()])]);
+        let save = |(entry, file): &(Entry, Edited)| {
+            save_in_file(PathBuf::new(), entry, file.clone(), &edits, &custom)
+        };
+        let unlisted = listed(&path, &custom);
+        let mut indexed = unlisted.clone();
+        indexed.0.stamp = Stamp::of(&path).ok();
+
+        // Another program writes a new file with other tags in place of this one.
+        fs::copy(&path, &other).unwrap();
+        let title = Fields::from([(Title, vec!["New".to_owned()])]);
+        tags::write(&other, &title, &custom).unwrap();
+        fs::rename(&other, &path).unwrap();
+        for song in [&unlisted, &indexed] {
+            let (saved, _) = save(song).unwrap();
+            assert_eq!(in_file(&saved, Title, &custom), "New");
+            assert_eq!(in_file(&saved, Rating, &custom), "4");
+        }
+
+        // The same sound twice makes another song.
+        let mut bytes = fs::read(fixtures.join("tone.wav")).unwrap();
+        let data = bytes.windows(4).position(|part| part == b"data").unwrap();
+        let size = u32::from_le_bytes(bytes[data + 4..data + 8].try_into().unwrap());
+        let sound = bytes[data + 8..][..size as usize].to_vec();
+        bytes.truncate(data + 8);
+        bytes.extend(sound.repeat(2));
+        bytes[data + 4..data + 8].copy_from_slice(&(size * 2).to_le_bytes());
+        let riff = u32::try_from(bytes.len() - 8).unwrap();
+        bytes[4..8].copy_from_slice(&riff.to_le_bytes());
+        // It can take the place of the file, or be written into it as `cp` does.
+        let before = fs::read(&path).unwrap();
+        for replace in [
+            |from, to| fs::rename(from, to),
+            |from, to| fs::write(to, fs::read(from)?),
+        ] as [fn(&Path, &Path) -> std::io::Result<()>; 2]
+        {
+            fs::write(&path, &before).unwrap();
+            fs::write(&other, &bytes).unwrap();
+            indexed.0.stamp = Stamp::of(&path).ok();
+            replace(&other, &path).unwrap();
+            for song in [&unlisted, &indexed] {
+                assert!(save(song).unwrap_err().contains("Another file"));
+            }
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    /// The library keeps what no field takes, also in several saves before it has read the file
+    /// again.
+    #[test]
+    fn the_library_keeps_a_value_after_another_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let music = dir.path().join("Music");
+        fs::create_dir(&music).unwrap();
+        let path = music.join("a.flac");
+        fs::copy(fixtures.join("tone.flac"), &path).unwrap();
+        let database = dir.path().join("library.db");
+        let mut store = Store::open(&database).unwrap();
+        store
+            .add_root(crate::library::LibraryId(1), &music)
+            .unwrap();
+        let (threads, stop) = (NonZeroUsize::MIN, AtomicBool::new(false));
+        refresh(&mut store, &Refresh::default(), threads, &stop, |_| true).unwrap();
+        let entry = store.entries().unwrap().remove(0);
+        let file = Edited {
+            file: entry.id,
+            path,
+            inodes: vec![entry.stamp.unwrap().inode],
+        };
+        let mut custom = Custom::default();
+        let keys = custom.keys(Rating).cloned();
+        let keys = keys.map(|key| key.with(Use::Read)).collect();
+        custom.choose(Rating, Some(keys));
+
+        let mut song = (entry, file);
+        let mut save = |field, value: &[&str]| {
+            let values = value.iter().map(|&value| value.to_owned()).collect();
+            let edits = Fields::from([(field, values)]);
+            let saved = save_in_file(database.clone(), &song.0, song.1.clone(), &edits, &custom);
+            song = saved.unwrap();
+            assert_eq!(
+                store.kept(&[song.0.id]).unwrap(),
+                [(song.0.id, song.0.kept.clone())]
+            );
+            song.0.values(field, &custom).concat()
+        };
+        assert_eq!(save(Favorite, &["1"]), "1");
+        assert_eq!(save(Rating, &["4"]), "4");
+        assert_eq!(save(Favorite, &[]), "");
+        assert_eq!(save(Rating, &["2.5"]), "2.5");
+        assert_eq!(save(Rating, &[]), "");
+        assert_ne!(song.0.stamp.unwrap().inode, song.1.inodes[0]);
+    }
 
     /// The other row of a file that is written has its new tags. Nothing is written once the user
     /// has stopped the save.

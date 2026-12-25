@@ -18,7 +18,7 @@ use crate::ui::{
     widgets,
 };
 
-const DEFAULT: [&str; 13] = [
+const DEFAULT: [&str; 15] = [
     "Entire collection",
     "My Library",
     "This device",
@@ -32,6 +32,8 @@ const DEFAULT: [&str; 13] = [
     "Recording year",
     "Release type",
     "Label",
+    "Favorite",
+    "Rating",
 ];
 
 /// The open dialog.
@@ -339,7 +341,9 @@ fn rearrange(library: &Rc<Library>) {
             "Release year",
             "Recording year",
             "Release type",
-            "Label"
+            "Label",
+            "Favorite",
+            "Rating"
         ],
         "the dialog can stay open"
     );

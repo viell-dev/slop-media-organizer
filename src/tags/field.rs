@@ -271,7 +271,9 @@ standard_fields! {
     PrivateFrames, "private-frames", "Private frames";
     /// Play count.
     PlayCount, "play-count", "Play count";
-    /// Rating.
+    /// Whether the user likes the song best, as 1.
+    Favorite, "favorite", "Favorite";
+    /// Stars from 0 to 5.
     Rating, "rating", "Rating";
     /// Lyrics.
     Lyrics, "lyrics", "Lyrics";

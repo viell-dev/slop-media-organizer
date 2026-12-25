@@ -159,7 +159,7 @@ fn show_and_hide(canvas: &Canvas, path: &Path) {
     assert_eq!(dialog.title().as_deref(), Some("Manage Columns · Files"));
     let list = column_list(&dialog);
     assert_eq!(preset(&dialog), ("Files Simple".into(), false));
-    assert_eq!(titles(&list, true).len(), 12);
+    assert_eq!(titles(&list, true).len(), 13);
     assert_eq!(selected(&list), ["Artist"]);
     // The columns that are not shown follow in their usual order.
     let hidden = [
@@ -169,7 +169,7 @@ fn show_and_hide(canvas: &Canvas, path: &Path) {
         "Release month",
         "Release day",
     ];
-    assert_eq!(titles(&list, false)[12..17], hidden);
+    assert_eq!(titles(&list, false)[13..18], hidden);
 
     let toggle = |title: &str| {
         let row = row(&list, title);
@@ -200,7 +200,7 @@ fn show_and_hide(canvas: &Canvas, path: &Path) {
     choose(&dialog, "Files Simple");
     assert_eq!(preset(&dialog).0, "Files Simple");
     assert_eq!(titles(&list, true), columns(canvas));
-    assert_eq!(columns(canvas).len(), 12);
+    assert_eq!(columns(canvas).len(), 13);
 
     // The presets of the other tables are there too.
     choose(&dialog, "Tag Editor Simple");

@@ -437,13 +437,16 @@ fn write(
     let fit = fit(work.kind, field, slot, values, track);
     let unchanged = match slot.form {
         Form::R128 => stored == fit.values,
+        // The encoded text decides.
+        Form::Rating(_) => false,
         _ => now == fit.values && as_written,
     };
     if unchanged {
         return fit.reason;
     }
     let encoded = encode(work.kind, slot, &stored, fit);
-    if !(encoded.values.is_empty() && stored.is_empty()) {
+    let same = matches!(slot.form, Form::Rating(_)) && stored == encoded.values;
+    if !(same || encoded.values.is_empty() && stored.is_empty()) {
         work.set(key, encoded.values);
     }
     encoded.reason
@@ -877,6 +880,12 @@ impl Planner<'_> {
                     if !stays.is_empty()
                         || before.is_none_or(|before| same_text(&remaining, before))
                     {
+                        // Such a tag has its value from the first of several texts.
+                        if matches!(slot.form, Form::R128 | Form::Rating(_)) {
+                            let first = items.values(key).first().copied();
+                            texts.retain(|text| Some(*text) != first);
+                            add(self.file.custom.name(field), &texts);
+                        }
                         continue;
                     }
                 }

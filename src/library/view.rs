@@ -18,7 +18,7 @@ use crate::{
         Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
         root_name,
     },
-    grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source},
+    grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
     tags::Custom,
 };
 
@@ -268,6 +268,14 @@ impl Source for Files {
 
     fn available(&self, field: FieldId) -> bool {
         self.columns.available(field)
+    }
+
+    fn symbols(&self, field: FieldId) -> Option<Symbols> {
+        self.columns.symbols(field)
+    }
+
+    fn decimal(&self, field: FieldId) -> bool {
+        self.columns.decimal(field)
     }
 
     fn width_sample(&self, field: FieldId) -> Option<&'static str> {

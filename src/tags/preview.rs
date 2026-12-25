@@ -283,11 +283,12 @@ fn fields(
         push(None, &raw(before), &raw(after));
     }
     for (field, slot) in owners {
+        let stars = matches!(slot.form, Form::Rating(_)).then(|| text::read(kind, slot, after));
         let before = decoded(file, kind, slot, before);
         let after = decoded(saved, kind, slot, after);
         let exact = edits
             .get(&field)
-            .is_some_and(|values| same_text(&after, values));
+            .is_some_and(|values| same_text(stars.as_ref().unwrap_or(&after), values));
         if before == after || exact || added && file.values(field) == after {
             continue;
         }
@@ -307,7 +308,7 @@ fn decoded<'a>(
     slot: &Slot,
     texts: &[&'a str],
 ) -> Vec<Cow<'a, str>> {
-    if matches!(slot.form, Form::Text | Form::Date | Form::Rating) {
+    if matches!(slot.form, Form::Text | Form::Date | Form::Rating(_)) {
         return raw(texts);
     }
     let decoded = text::decode(kind, slot, texts, |field| file.values(field));
