@@ -270,6 +270,16 @@ fn files_of_earlier_builds_start_over_but_tell_which_tags_were_in_use() {
     let first = Layout::first(&path, Table::EditTags, &grid);
     assert_eq!(layout.order, first.order);
     assert_eq!(layout.widths.len(), 1);
+
+    // The user has saved another preset since, with the name of the one that was chosen then.
+    let mut presets = Table::Files.presets();
+    presets.save("Short", Arrangement::of(&grid));
+    save_presets(&path, &presets).unwrap();
+    let old = "[Preset 1]\nname=Short\norder=title\nshown=title\n[Layout]\nown=Short\n";
+    fs::write(&path, old).unwrap();
+    let layout = Layout::load(&path, Table::EditTags, &grid).unwrap();
+    assert_eq!(layout.presets.own_name(), None);
+    assert_eq!(layout.order, first.order);
 }
 
 #[test]

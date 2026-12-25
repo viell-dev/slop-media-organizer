@@ -1,6 +1,6 @@
 //! Arrange columns in the dialogs, and see the grid and the settings file follow.
 
-use std::path::Path;
+use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::FieldId;
@@ -383,6 +383,20 @@ fn save_and_delete(canvas: &Canvas, path: &Path) {
     wait_for(|| !window.is_visible());
     assert_eq!(preset(&dialog), ("Custom".into(), false));
     assert_eq!(columns(canvas), shown, "the columns stay");
+
+    // It says so if a preset cannot be saved.
+    canvas.flush_column_settings();
+    let presets = path.with_file_name("column-presets.ini");
+    fs::remove_file(&presets).unwrap();
+    fs::create_dir(&presets).unwrap();
+    let (window, name, action) = name_it();
+    name.set_text("Lost");
+    action.emit_clicked();
+    wait_for(|| !window.is_visible());
+    canvas.flush_column_settings();
+    let status = canvas.imp().column_controls.status.upgrade().unwrap();
+    assert!(status.is_visible() && status.text().starts_with("Could not save column presets"));
+    fs::remove_dir(&presets).unwrap();
     dialog.close();
     assert_eq!(columns(canvas), shown);
 }

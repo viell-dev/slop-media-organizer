@@ -48,4 +48,3 @@ REGION popover.menu modelbutton:hover, REGION popover.menu modelbutton:selected 
     background: alpha(@PANEL_control, 0.18);
     color: @theme_fg_color;
 }
-

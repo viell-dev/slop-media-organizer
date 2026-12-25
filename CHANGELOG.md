@@ -38,6 +38,7 @@ uses [Semantic Versioning](https://semver.org/).
   has its types. The group **Release type** of the navigation pane also tells types apart that a file
   has in one value, such as `EP; live`.
 - A desktop that sets the volume the player had before it was muted has it heard again.
+- A song that is stopped in the middle of a drag of the track shows its start again.
 
 ## [0.1.0-alpha.17] - 2026-12-24
 
