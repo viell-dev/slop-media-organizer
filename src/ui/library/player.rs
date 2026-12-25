@@ -884,9 +884,7 @@ impl PlayerBar {
         let album = text(TagField::Album);
         if !album.is_empty() {
             line.push(Field::new(3, album));
-            let year = Some(TagField::ReleaseDate)
-                .filter(|&field| !custom.hidden(field))
-                .and_then(|field| entry.year(field, &custom));
+            let year = entry.year(TagField::ReleaseDate, &custom);
             line.extend(year.map(|year| Field::attached(4, format!("({year})"))));
         }
         line.retain(|field| !field.is_empty());

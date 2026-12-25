@@ -292,7 +292,7 @@ fn group_selection(tags: &Tags) {
     tags.list.emit_by_name::<()>("row-activated", &[&group]);
     assert_eq!(
         group.index(),
-        71,
+        70,
         "activation keeps the row alive until idle"
     );
     wait_for(|| tags.rows().contains(&"Track gain".to_owned()));

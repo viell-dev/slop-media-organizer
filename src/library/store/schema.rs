@@ -251,6 +251,10 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         if version < 5 {
             tx.execute_batch(SCHEMA_5)?;
         }
+        if version < 7 {
+            // Before anything stores the order and the hidden tags without the former tag.
+            upgrade::date_settings(&tx)?;
+        }
         if version < 6 {
             // Earlier readers only recorded the presence of binary data. Refresh every
             // file once, keeping its identity and treating placeholders as descriptions.
@@ -263,6 +267,9 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
                 upgrade::stored_values(&tx)?;
             }
             upgrade::tag_settings(&tx, in_use())?;
+        }
+        if version < 7 {
+            upgrade::release_dates(&tx)?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;

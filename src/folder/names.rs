@@ -103,9 +103,10 @@ struct Pattern {
 
 /// The built-in placeholders that are not called what the column is. The name of the column works
 /// as well.
-const SHORT: [(&str, Field); 2] = [
+const SHORT: [(&str, Field); 3] = [
     ("tracktotal", Field::TrackTotal),
     ("disctotal", Field::DiscTotal),
+    ("date", Field::ReleaseDate),
 ];
 
 /// A name of a tag as it is written in a placeholder.

@@ -94,11 +94,7 @@ impl Library {
                     return true;
                 }
             }
-            let browsed = rules
-                || rekeyed.iter().any(standard)
-                || [Field::Date, Field::ReleaseDate]
-                    .into_iter()
-                    .any(|f| old.hidden(f) != custom.hidden(f));
+            let browsed = rules || rekeyed.iter().any(standard);
             if browsed && library.follow_definitions() {
                 return true;
             }

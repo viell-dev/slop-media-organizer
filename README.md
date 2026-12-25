@@ -162,8 +162,8 @@ An artist, album artist, album or title is placed by its sort order if the files
 one, so _The Beatles_ is under **B** where **Artist sort** says _Beatles, The_, and
 under **T** where it is empty. The row shows the name itself. When files give a name
 different sort orders, the one that most of them give it counts, so each name has one
-place with all its files. The release year is the year of **Release date**, or of
-**Date** if that gives none. The recording year is the year of **Recording date** alone.
+place with all its files. The release year is the year of **Release date**, and the recording
+year that of **Recording date**.
 
 Choose a row to list its files. **Include Subfolders**, in the context menu of a folder, decides
 whether files in a chosen folder's subfolders are listed too. It starts on for library folders
@@ -751,16 +751,17 @@ names the table that it changes.
 A preset is a choice of columns and their order. You can choose any of them for the files, the
 playlist and the tag editor, which each start with their own simple one:
 
-- **Files Simple** shows the artist, title, duration, track, disc, album, year, album artist, genre,
-  rating, folder and file name.
+- **Files Simple** shows the artist, title, duration, track, disc, album, release year, album artist,
+  genre, rating, folder and file name.
 - **Files Advanced** adds the total tracks and discs, the subtitles and versions of the track and the
-  album, release type, catalog number, label and BPM. It has the whole date in place of the year, and
-  no duration.
-- **Playlist Simple** shows the artist, title, duration, album, year, genre and rating.
-- **Tag Editor Simple** shows the track, disc, artist, title, album artist, album, date and genre.
+  album, release type, catalog number, label and BPM. It has the whole release date in place of the
+  year, and no duration.
+- **Playlist Simple** shows the artist, title, duration, album, release year, genre and rating.
+- **Tag Editor Simple** shows the track, disc, artist, title, album artist, album, release date and
+  genre.
 - **Tag Editor Advanced** adds the total tracks and discs, the subtitles and versions of the track
   and the album, the sort orders, release type, catalog number, label, BPM, gains and lyrics. It has
-  the year, month and day in place of the date.
+  the year, month and day of the release in place of the whole date.
 
 The advanced presets show your custom tags too. The simple ones hide those that exist when you
 choose the preset.
@@ -785,9 +786,9 @@ for
 - the people: **Original artist**, **Original lyricist**, **Conductor**, **Performer**,
   **Ensemble**, **Lyricist**, **Writer**, **Arranger**, **Remixer**, **DJ mixer**, **Mixer**,
   **Engineer** and **Producer**;
-- the release: **Original album**, **Original date**, **Release date**, **Label**, **Label
-  code**, **Catalog number**, **Barcode**, **Medium**, **Release type**, **Release status**,
-  **Release country**, **Compilation**, **Album subtitle** and **Album version**;
+- the release: **Original album**, **Original date**, **Label**, **Label code**, **Catalog
+  number**, **Barcode**, **Medium**, **Release type**, **Release status**, **Release country**,
+  **Compilation**, **Album subtitle** and **Album version**;
 - the track: **Recording date**, **Recording location**, **ISRC**, **BPM**, **Key**,
   **Mood**, **Language**, **Grouping**, **Subtitle**, **Version**, **Disc subtitle**,
   **Description** and **Keywords**;
@@ -818,10 +819,11 @@ choose **Read and write** for `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` in the lis
 Most are those that [MusicBrainz
 Picard](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html) uses, so
 other programs read and write the same values. When a file has no value there, the column shows
-the one that another program stored in another field that the page lists, such as `YEAR` for
-**Date**. A save stores the value of the tag in its own field, and in most of the others that
-the file has, so that they do not contradict it. You can [choose other
-fields](#where-files-store-a-tag) and what happens to each.
+the one that another program stored in another field that the page lists, such as `TOTALTRACKS` for
+**Total tracks**. A save stores the value of the tag in its own field, and in most of the others that
+the file has, so that they do not contradict it. The choice of fields is opinionated: it follows what
+most programs and files do, so that the app works with them as it is. If your files differ, [choose
+other fields](#where-files-store-a-tag) and what happens to each.
 
 **Release type** says what kind of release it is. A live EP, for example, has `ep` as its main type
 and `live` as a further type. **Release status** says how official it is, such as `official` or
@@ -845,9 +847,6 @@ tracks by different artists together in players, or `0` otherwise. A best-of alb
 have `compilation` as a type and `0` for **Compilation**. What a file cannot store, [only the
 library keeps](#values-that-only-the-library-has).
 
-Programs differ in what they call the date of a song. Use **Recording date** if you need that
-one beside the date of the release, as most take **Date** for one or the other.
-
 A custom tag is a column of your own for a value the list above lacks, such as an
 occasion. Choose **Add Custom Tag…** on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings), and give it a name. The dialog fills in a field for each kind
@@ -864,7 +863,7 @@ the fields for a new tag:
 | MP4 in M4A                        | `----:`, a namespace and a name    | `----:com.apple.iTunes:Occasion` |
 | RIFF INFO in WAV                  | Four letters or digits             | Empty at first                   |
 
-An ID3 field can also be the ID of a frame that holds plain text or a web address, such as
+An ID3 field can also be the ID of a frame that holds plain text, a date or a web address, such as
 `TRSO` for the owner of a radio station, or `TIPL:` and the role of people in the list of
 credits, such as `TIPL:executive producer`.
 
@@ -885,6 +884,33 @@ values stay in the files. A field that belongs to a standard tag again follows t
 choices. Other fields go when a save [removes all unmapped fields](#the-metadata-of-a-file).
 Values that only the library has are lost. The app asks before that, and says for how many files.
 Custom tags are kept with the library index and apply to every library folder.
+
+### Release date and recording date
+
+Most files have a plain date that does not say which date it is, such as `DATE` in a FLAC file or
+`TDRC` in an MP3 file. The app takes it as the release date. That is an opinionated choice, and the
+most common use: most programs write the release date there and show it as the year of the album.
+**Release date** covers it together with the [fields named after the
+release](./docs/tag-fields.md#release-date), such as `RELEASEDATE`.
+
+A save stores the release date that you see in all of these that the file has, also without an edit.
+If the plain date and a field for the release differ, the one for the release replaces the other.
+**Info** in the tag editor [lists that before you save](#saving-edits).
+
+**Recording date** has a field of its own, `RECORDINGDATE`, which few other programs read. If the
+plain dates in your files are those of the recording, give them to that tag:
+
+1. In **Settings**, open **Tag Mapping**, select **Release date** and choose **Edit Tag…**. Remove
+   the plain date of each kind of metadata that you use: `TDRC`, `DATE`, `©day`, `ICRD`, and `Year`
+   in APE and ID3v1 tags. Then set the fields for the release that you want in your files, such as
+   `TDRL` and `RELEASEDATE`, to **Read and write**. At first a save only updates those that a file
+   has.
+2. Do the same with **Recording date** and add the fields that you have removed, as **Read and
+   write**.
+
+To keep the plain date apart from both, make a [custom tag](#more-tags-and-custom-tags) with these
+fields instead. To leave a field as it is, set it to **Read only**, or to **Ignore** if it is not to
+count either.
 
 ### Where files store a tag
 
@@ -983,23 +1009,23 @@ save them.
 
 ### The parts of a date
 
-**Manage Columns** can show the columns **Year**, **Month** and **Day**, which show and edit
-the parts of **Date**. Changing the month of `2004-06-05` to `9` makes the date `2004-09-05`.
-The other dates have such columns too: **Original year**, **Release year** and **Recording
-year**, each with its month and day. The library and the playlist start with **Year**, and the
-others start hidden. The cells of one date show the
-same unsaved value, so undo and **Save** treat them as one.
+**Manage Columns** can show the columns **Release year**, **Release month** and **Release day**,
+which show and edit the parts of **Release date**. Changing the month of `2004-06-05` to `9` makes
+the date `2004-09-05`. The other dates have such columns too: **Original year** and **Recording
+year**, each with its month and day. The library and the playlist start with **Release year**, and
+the others start hidden. The cells of one date show the same unsaved value, so undo and **Save**
+treat them as one.
 
-- **Date** takes a year, a year and month, or a whole date: `2004`, `2004-06` or `2004-06-05`.
+- A date is a year, a year and month, or a whole date: `2004`, `2004-06` or `2004-06-05`.
   A time can follow a whole date. Other text that a file already has, such as `May 2004`, is
   shown until you change it, and the parts of such a date are read-only.
 - A part can be missing while a later one is known, such as when you know the month of a song
-  but not its year. Enter the parts in any order. **Date** shows what is known from the year
-  on: nothing without the year, and only the year without the month.
+  but not its year. Enter the parts in any order. The column of the whole date shows what is known
+  from the year on: nothing without the year, and only the year without the month.
 - Files cannot store a part without those before it, so [only the library keeps
   it](#values-that-only-the-library-has), and the file gets the rest. Once you fill in what is
-  missing, the file gets the whole date. You can do that in **Date** too. If you enter `2004`
-  for a song with the month `05`, the date becomes `2004-05`.
+  missing, the file gets the whole date. You can do that in the column of the whole date too. If you
+  enter `2004` for a song with the month `05`, the date becomes `2004-05`.
 - A time after the date stays as it is. You can remove the day before it only together with
   it, in the whole date.
 - With the whole date among the selected columns, a command such as **Find and Replace**
@@ -1020,7 +1046,7 @@ is the name of a file without its extension, with a placeholder for each tag. Fo
 - **Insert Tag** lists the placeholders of all tags, also of [custom
   tags](#more-tags-and-custom-tags). A placeholder is the name of the tag, in which case and
   spaces do not matter, as in `%albumartist%`. Only the total tracks and total discs are
-  `%tracktotal%` and `%disctotal%`. If a custom tag would have the placeholder of another
+  `%tracktotal%` and `%disctotal%`, and the release date is also `%date%`. If a custom tag would have the placeholder of another
   tag, a number follows, as in `%albumartist2%`. A custom tag that predates a new built-in
   tag keeps its placeholder and the built-in tag gets the number. `%%` is a percent sign.
 - The pattern has to match the whole name. Each placeholder takes the shortest text that
@@ -1282,8 +1308,8 @@ These upgrades apply with **Read and write** or **Read and update**, even withou
 
 An ID3v1 tag has little room. It stores the title, artist, album and comment in up to 30
 characters, or 28 for a comment beside a track number, and only the letters and signs of
-Western European languages. It also has the year of the date, a track number up to 255 and a
-genre from a fixed list. Text that is too long is cut, curly quotes and dashes become plain
+Western European languages. It also has the release year, a track number up to 255 and a genre
+from a fixed list. Text that is too long is cut, curly quotes and dashes become plain
 ones, and a value that does not fit in any form, such as a title in Japanese, is left
 empty. A file gets no new tag if none of its values fit. An APE tag has no place for a total
 without its number.

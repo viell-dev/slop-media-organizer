@@ -49,7 +49,7 @@ pub(super) fn key(field: Field) -> Option<&'static str> {
         Field::Title => TITLE,
         Field::Artist => ARTIST,
         Field::Album => ALBUM,
-        Field::Date => YEAR,
+        Field::ReleaseDate => YEAR,
         Field::Comment => COMMENT,
         Field::TrackNumber => NUMBER,
         Field::Genre => GENRE,

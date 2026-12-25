@@ -101,9 +101,8 @@ standard_fields! {
     DiscNumber, "disc-number", "Disc";
     /// Discs in the release.
     DiscTotal, "disc-total", "Total discs";
-    /// Date of the recording or the release, whichever the tagger meant, retaining the supplied
-    /// precision.
-    Date, "date", "Date";
+    /// Date of this release, retaining the supplied precision.
+    ReleaseDate, "release-date", "Release date";
     /// Musical genre.
     Genre, "genre", "Genre";
     /// Composers.
@@ -128,9 +127,7 @@ standard_fields! {
     OriginalAlbum, "original-album", "Original album";
     /// Date of the original release.
     OriginalDate, "original-date", "Original date";
-    /// Date of this release, where it is kept apart from the date.
-    ReleaseDate, "release-date", "Release date";
-    /// Date of the recording, where it is kept apart from the date.
+    /// Date of the recording.
     RecordingDate, "recording-date", "Recording date";
     /// Conductor.
     Conductor, "conductor", "Conductor";
@@ -448,7 +445,7 @@ impl Field {
     pub const fn is_date(self) -> bool {
         matches!(
             self,
-            Self::Date | Self::OriginalDate | Self::ReleaseDate | Self::RecordingDate
+            Self::ReleaseDate | Self::OriginalDate | Self::RecordingDate
         )
     }
 
@@ -486,7 +483,7 @@ impl Field {
                 | Self::TrackTotal
                 | Self::DiscNumber
                 | Self::DiscTotal
-                | Self::Date
+                | Self::ReleaseDate
                 | Self::Genre
                 | Self::Composer
                 | Self::Comment

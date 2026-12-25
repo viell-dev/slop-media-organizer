@@ -1,12 +1,12 @@
-//! Version 6 moves fields between tags. Change their definitions and the values that the
+//! Versions 6 and 7 move fields between tags. Change their definitions and the values that the
 //! library keeps together, once, before an older build can write the former tags again.
 
-use std::{borrow::Cow, collections::BTreeMap};
+use std::borrow::Cow;
 
-use rusqlite::{Connection, Result};
+use rusqlite::{Connection, OptionalExtension, Result};
 
 use super::{Custom, Field, FileId, Info, Stamp, attach_items, definitions, kept, query_entries};
-use crate::tags::{KeptValue, NativeKey, Use, barred, r128_gain, release_key};
+use crate::tags::{NativeKey, Use, barred, r128_gain, release_key};
 
 const GAINS: [(&str, Field); 2] = [
     ("r128-track-gain", Field::ReplayGainTrackGain),
@@ -116,23 +116,101 @@ fn move_keys(custom: &mut Custom, field: Field, moved: Vec<NativeKey>) {
     custom.choose(field, Some(keys));
 }
 
+/// The tag that the release date takes in with version 7. Files mostly have the release date there.
+const DATE: &str = "date";
+
+/// Put the release date where the date was in the order. It is hidden if both were.
+pub(super) fn date_settings(conn: &Connection) -> Result<()> {
+    let release = Field::ReleaseDate.key();
+    let mut ordered = conn.prepare("SELECT 1 FROM tag_order WHERE tag = ?1")?;
+    if ordered.exists([DATE])? {
+        conn.execute("DELETE FROM tag_order WHERE tag = ?1", [&release])?;
+        let rename = "UPDATE tag_order SET tag = ?1 WHERE tag = ?2";
+        conn.execute(rename, [release.as_ref(), DATE])?;
+    }
+    let changes = "SELECT value FROM options WHERE name = 'tag-visibility'";
+    let changes: Option<String> = conn.query_row(changes, [], |row| row.get(0)).optional()?;
+    if let Some(changes) = changes {
+        let (dates, mut changes): (Vec<_>, Vec<_>) = changes
+            .split(',')
+            .partition(|key| [DATE, release.as_ref()].contains(key));
+        if dates.len() == 2 {
+            changes.push(&release);
+        }
+        let store = "UPDATE options SET value = ?1 WHERE name = 'tag-visibility'";
+        conn.execute(store, [changes.join(",")])?;
+    }
+    Ok(())
+}
+
+/// Give the release date the fields of the date, behind its own, and what the library kept for it.
+pub(super) fn release_dates(conn: &Connection) -> Result<()> {
+    let custom = definitions::query(conn)?;
+    let mut chosen = definitions::query_keys(conn)?;
+    let chosen = [&Field::ReleaseDate.key(), DATE].map(|tag| chosen.remove(tag));
+    let any = chosen.iter().any(Option::is_some);
+    let (release, date): (Vec<_>, Vec<_>) = Custom::default()
+        .keys(Field::ReleaseDate)
+        .filter(|key| {
+            let owner = custom.other_owner(Field::ReleaseDate, key.location, &key.name);
+            owner.is_none()
+        })
+        .cloned()
+        .partition(|key| key.name == "TDRL" || key.name.to_uppercase().contains("RELEASE"));
+    let [own, former] = chosen;
+    let release = own.unwrap_or(release);
+    let date = former.unwrap_or(date);
+    let with = |keys: &[NativeKey]| {
+        let mut custom = custom.clone();
+        custom.choose(Field::ReleaseDate, Some(keys.to_vec()));
+        custom
+    };
+    let (release_alone, date_alone) = (with(&release), with(&date));
+    let mut both = custom.clone();
+    let keys = any.then(|| {
+        let mut keys = release.clone();
+        keys.extend(
+            date.into_iter()
+                .filter(|key| !release.iter().any(|own| own.same(key))),
+        );
+        keys
+    });
+    both.choose(Field::ReleaseDate, keys);
+    let mut dates = kept::of_tag(conn, DATE)?;
+    conn.execute("DELETE FROM tag_fields WHERE tag = ?1", [DATE])?;
+    definitions::store_keys(conn, &both)?;
+
+    if kept::count(conn, Field::ReleaseDate)? == 0 && dates.is_empty() {
+        return Ok(());
+    }
+    let entries = kept::remap(conn, &release_alone, &both)?;
+    for entry in entries {
+        let Some(value) = dates.remove(&entry.id) else {
+            continue;
+        };
+        // It goes if another value counts now, as it does if another program changes the file.
+        let counts = entry.content.info().is_none_or(|info| {
+            let before = info.in_file(&date_alone).values(Field::ReleaseDate);
+            let after = info.in_file(&both).values(Field::ReleaseDate);
+            before == after && value.in_file == before
+        });
+        if counts && entry.kept.get(Field::ReleaseDate).is_none() {
+            kept::set(conn, entry.id, Field::ReleaseDate, Some(&value))?;
+        }
+    }
+    conn.execute("DELETE FROM kept WHERE field = ?1", [DATE])?;
+    Ok(())
+}
+
 fn migrate_values(conn: &Connection, previous: &Custom, custom: &Custom) -> Result<()> {
     let entries = kept::remap(conn, previous, custom)?;
     for (old, field) in GAINS {
-        let mut stmt = conn.prepare(
-            "SELECT file, in_file, value FROM kept WHERE field = ?1 ORDER BY file, in_file, position"
-        )?;
-        let mut rows = stmt.query([old])?;
-        let mut values = BTreeMap::<_, KeptValue>::new();
-        while let Some(row) = rows.next()? {
-            let file = FileId(row.get(0)?);
-            let kept = values.entry(file).or_default();
-            let text: String = row.get(2)?;
-            let text = r128_gain(&text).unwrap_or(text);
-            if row.get(1)? {
-                kept.in_file.push(text);
-            } else {
-                kept.values.push(text);
+        let mut values = kept::of_tag(conn, old)?;
+        for value in values.values_mut() {
+            for text in value.values.iter_mut().chain(&mut value.in_file) {
+                if let Some(gain) = r128_gain(text) {
+                    *text = gain;
+                }
             }
         }
         for entry in &entries {

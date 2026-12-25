@@ -1,0 +1,255 @@
+//! Which of the dates in a file is the release date, and what a save does with the others.
+
+use super::{Result, change, fixture, items, read};
+use crate::tags::{
+    self, Custom, CustomId, CustomTag, Field, Fields, Location, NativeKey, Preview, SaveChange, Use,
+};
+
+/// Store different texts under the keys of the release date, as other programs may.
+fn seed(path: &std::path::Path, location: Location, stored: &[(&str, &str)]) -> Result<()> {
+    let tags = (1..).zip(stored).map(|(id, (key, _))| CustomTag {
+        id: CustomId(id),
+        name: format!("Tag {id}"),
+        keys: vec![NativeKey::new(location, *key)],
+    });
+    let edits = (1..).zip(stored).map(|(id, (_, text))| {
+        let field = Field::Custom(CustomId(id));
+        (field, vec![(*text).to_owned()])
+    });
+    Ok(tags::write(path, &edits.collect(), &tags.collect())?)
+}
+
+fn date(value: &str) -> Fields {
+    Fields::from([(Field::ReleaseDate, vec![value.to_owned()])])
+}
+
+#[test]
+fn the_release_date_counts_before_the_plain_date_unless_that_says_more() -> Result<()> {
+    for (stored, shown) in [
+        (&[("DATE", "1998"), ("RELEASEDATE", "1997")][..], "1997"),
+        (&[("DATE", "1998"), ("RELEASEYEAR", "1997")], "1997"),
+        (
+            &[("DATE", "2004-06-05"), ("RELEASEDATE", "2004-07")],
+            "2004-07",
+        ),
+        (&[("DATE", "1998")], "1998"),
+        (&[("RELEASEYEAR", "1997")], "1997"),
+        (&[("DATE", "1998"), ("YEAR", "1999")], "1998"),
+        // The same date with more of it.
+        (
+            &[("DATE", "2004-06-05"), ("RELEASEYEAR", "2004")],
+            "2004-06-05",
+        ),
+        (&[("DATE", "2004"), ("RELEASEDATE", "2004-06")], "2004-06"),
+        (
+            &[
+                ("DATE", "2004-06"),
+                ("RELEASEDATE", "2004"),
+                ("YEAR", "2004-06-05"),
+            ],
+            "2004-06-05",
+        ),
+        // A time is no part that counts.
+        (
+            &[("DATE", "2004-06-05T07:00"), ("RELEASEDATE", "2004-06-05")],
+            "2004-06-05",
+        ),
+        // Other text comes after a date.
+        (&[("DATE", "2004"), ("RELEASEYEAR", "0")], "2004"),
+        (&[("DATE", "May 2004"), ("RELEASEYEAR", "0")], "0"),
+    ] {
+        let (_dir, path) = fixture("flac")?;
+        seed(&path, Location::Vorbis, stored)?;
+        assert_eq!(
+            read(&path)?.fields[&Field::ReleaseDate],
+            [shown],
+            "{stored:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Several dates of one field are not a date that says more, and do not mix with others.
+#[test]
+fn several_dates_stay_together() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    super::fields::seed_comments(
+        &path,
+        &[
+            ("RELEASEDATE", "2004"),
+            ("RELEASEDATE", "2005"),
+            ("DATE", "2004-06"),
+        ],
+    )?;
+    assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004", "2005"]);
+    Ok(())
+}
+
+/// A field that is only read stays as it is, so it would come back after an edit.
+#[test]
+fn a_date_that_is_only_read_does_not_add_to_the_others() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    seed(
+        &path,
+        Location::Vorbis,
+        &[("RELEASEDATE", "2004-06-05"), ("DATE", "2004")],
+    )?;
+    let mut custom = Custom::default();
+    let keys = custom
+        .keys(Field::ReleaseDate)
+        .map(|key| match key.name.as_str() {
+            "RELEASEDATE" => key.clone().with(Use::Read),
+            _ => key.clone(),
+        });
+    let keys = keys.collect();
+    custom.choose(Field::ReleaseDate, Some(keys));
+    let data = tags::read(&path, &custom)?;
+    assert_eq!(data.fields[&Field::ReleaseDate], ["2004"]);
+    Ok(())
+}
+
+/// Any save stores the release date in the field that all programs read, and wherever else the file
+/// has a date, also over another one. **Info** lists that.
+#[test]
+fn a_save_brings_every_date_in_line() -> Result<()> {
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    let edited = date("2005-03-04");
+    let apple = |name: &str| format!("----:com.apple.iTunes:{name}");
+    for (ext, at, plain, release) in [
+        ("mp3", Location::Id3, "TDRC", "TDRL".to_owned()),
+        ("wav", Location::Id3, "TDRC", "TXXX:RELEASEDATE".to_owned()),
+        ("flac", Location::Vorbis, "DATE", "RELEASEDATE".to_owned()),
+        ("wv", Location::Ape, "Year", "Releasedate".to_owned()),
+        ("m4a", Location::Mp4, "©day", apple("RELEASEDATE")),
+    ] {
+        let (_dir, path) = fixture(ext)?;
+        seed(&path, at, &[(plain, "1998"), (&release, "1997")])?;
+        let data = read(&path)?;
+        assert_eq!(data.fields[&Field::ReleaseDate], ["1997"], "{ext}");
+        let plan = tags::plan(&data, &title, None)?;
+        let preview = Preview::new(&data, &title, None, Some(&plan));
+        let listed: Vec<_> = preview
+            .other
+            .iter()
+            .filter_map(|change| match change {
+                SaveChange::Field {
+                    tag: Some((Field::ReleaseDate, _)),
+                    key,
+                    before,
+                    after,
+                    ..
+                } if !before.is_empty() => Some((key.as_str(), before.concat(), after.concat())),
+                _ => None,
+            })
+            .collect();
+        let expected = (plain, "1998".to_owned(), "1997".to_owned());
+        assert_eq!(listed, [expected], "{ext}");
+        let saved = change(&data, &title)?.save(&path)?;
+        for key in [plain, &release] {
+            assert_eq!(items(&saved, at).get(key), ["1997"], "{ext} {key}");
+        }
+
+        let saved = change(&saved, &edited)?.save(&path)?;
+        for key in [plain, &release] {
+            assert_eq!(items(&saved, at).get(key), ["2005-03-04"], "{ext} {key}");
+        }
+
+        // A file that has no field for the release alone gets none.
+        let (_dir, path) = fixture(ext)?;
+        let saved = change(&read(&path)?, &edited)?.save(&path)?;
+        assert_eq!(items(&saved, at).get(plain), ["2005-03-04"], "{ext}");
+        assert!(!items(&saved, at).contains(&release), "{ext}");
+    }
+    Ok(())
+}
+
+/// Files of Helium only have the year of the release. Other programs find it after a save.
+#[test]
+fn a_release_year_alone_reaches_the_field_that_all_programs_read() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    seed(&path, Location::Vorbis, &[("RELEASEYEAR", "1992")])?;
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    let saved = change(&read(&path)?, &title)?.save(&path)?;
+    assert_eq!(items(&saved, Location::Vorbis).get("DATE"), ["1992"]);
+    let saved = change(&saved, &date("1992-05-17"))?.save(&path)?;
+    let comments = items(&saved, Location::Vorbis);
+    assert_eq!(comments.get("DATE"), ["1992-05-17"]);
+    assert_eq!(comments.get("RELEASEYEAR"), ["1992"], "it is for the year");
+    assert_eq!(saved.fields[&Field::ReleaseDate], ["1992-05-17"]);
+    Ok(())
+}
+
+/// The README tells how to give the plain date to the recording date, or to a tag of one's own, and
+/// keep the release date in the fields that are named after it.
+#[test]
+fn the_plain_date_can_be_that_of_another_tag() -> Result<()> {
+    const PLAIN: [&str; 5] = ["TDRC", "DATE", "Year", "©day", "ICRD"];
+    let own = CustomTag {
+        id: CustomId(1),
+        name: "Plain date".to_owned(),
+        keys: Vec::new(),
+    };
+    let own: Custom = std::iter::once(own).collect();
+    for (other, before) in [
+        (Field::RecordingDate, Custom::default()),
+        (Field::Custom(CustomId(1)), own),
+    ] {
+        let mut custom = before.clone();
+        let (plain, release): (Vec<_>, Vec<_>) = custom
+            .keys(Field::ReleaseDate)
+            .cloned()
+            .partition(|key| PLAIN.contains(&&*key.name));
+        assert_eq!(plain.len(), 6, "ID3v1 and APE both have the key Year");
+        let release = release.into_iter().map(|key| key.with(Use::Write));
+        custom.choose(Field::ReleaseDate, Some(release.collect()));
+        let known = custom.keys(other).cloned();
+        let keys = plain.into_iter().chain(known).collect();
+        custom.choose(other, Some(keys));
+        let custom = custom.checked(&before).unwrap();
+        for (ext, at, plain) in [
+            ("mp3", Location::Id3, "TDRC"),
+            ("wav", Location::Id3, "TDRC"),
+            ("flac", Location::Vorbis, "DATE"),
+            ("wv", Location::Ape, "Year"),
+            ("m4a", Location::Mp4, "©day"),
+        ] {
+            let (_dir, path) = fixture(ext)?;
+            seed(&path, at, &[(plain, "1968-10-27")])?;
+            let data = tags::read(&path, &custom)?;
+            assert_eq!(data.fields[&other], ["1968-10-27"], "{ext}");
+            assert!(!data.fields.contains_key(&Field::ReleaseDate), "{ext}");
+            let saved = change(&data, &date("2020-09-18"))?.save(&path)?;
+            assert_eq!(saved.fields[&other], ["1968-10-27"], "{ext}");
+            assert_eq!(saved.fields[&Field::ReleaseDate], ["2020-09-18"], "{ext}");
+            assert_eq!(items(&saved, at).get(plain), ["1968-10-27"], "{ext}");
+        }
+    }
+    Ok(())
+}
+
+/// The frame for a date only takes dates, whichever tag it is given to.
+#[test]
+fn a_date_frame_of_a_custom_tag_only_gets_dates() -> Result<()> {
+    let tag = CustomTag {
+        id: CustomId(1),
+        name: "Bought".to_owned(),
+        keys: vec![NativeKey::new(Location::Id3, "TDRL")],
+    };
+    let mut custom: Custom = std::iter::once(tag).collect();
+    let keys = custom.keys(Field::ReleaseDate).cloned();
+    let keys = keys.filter(|key| key.name != "TDRL").collect();
+    custom.choose(Field::ReleaseDate, Some(keys));
+    let bought = Field::Custom(CustomId(1));
+    let (_dir, path) = fixture("mp3")?;
+    let data = tags::read(&path, &custom)?;
+    let edit = |values: &[&str]| {
+        let values = values.iter().map(|&value| value.to_owned()).collect();
+        Fields::from([(bought, values)])
+    };
+    assert!(change(&data, &edit(&["Spring"])).is_err());
+    assert!(change(&data, &edit(&["2004", "2005"])).is_err());
+    let saved = change(&data, &edit(&["2004-06"]))?.save(&path)?;
+    assert_eq!(items(&saved, Location::Id3).get("TDRL"), ["2004-06"]);
+    assert_eq!(saved.fields[&bought], ["2004-06"]);
+    Ok(())
+}

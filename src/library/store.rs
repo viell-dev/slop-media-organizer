@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-const VERSION: i64 = 6;
+const VERSION: i64 = 7;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;

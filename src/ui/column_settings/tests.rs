@@ -66,18 +66,18 @@ fn each_table_starts_with_its_simple_preset_and_offers_all() {
         (
             Table::Files,
             "Files Simple",
-            "Artist, Title, Duration, Track, Disc, Album, Year, Album artist, Genre, Rating, \
-             Folder, File name",
+            "Artist, Title, Duration, Track, Disc, Album, Release year, Album artist, Genre, \
+             Rating, Folder, File name",
         ),
         (
             Table::Playlist,
             "Playlist Simple",
-            "Artist, Title, Duration, Album, Year, Genre, Rating",
+            "Artist, Title, Duration, Album, Release year, Genre, Rating",
         ),
         (
             Table::EditTags,
             "Tag Editor Simple",
-            "Track, Disc, Artist, Title, Album artist, Album, Date, Genre",
+            "Track, Disc, Artist, Title, Album artist, Album, Release date, Genre",
         ),
     ] {
         let mut grid = grid(&custom(&[3]));
@@ -100,15 +100,15 @@ fn advanced_presets_show_custom_tags_after_their_columns() {
     assert_eq!(
         columns.join(", "),
         "Track, Total tracks, Disc, Total discs, Artist, Title, Subtitle, Version, Album artist, \
-         Album, Album subtitle, Album version, Year, Month, Day, Genre, Artist sort, Title sort, \
-         Album artist sort, Album sort, Release type, Catalog number, Label, BPM, Track gain, \
-         Album gain, Lyrics, Tag 3"
+         Album, Album subtitle, Album version, Release year, Release month, Release day, Genre, \
+         Artist sort, Title sort, Album artist sort, Album sort, Release type, Catalog number, \
+         Label, BPM, Track gain, Album gain, Lyrics, Tag 3"
     );
     let columns = shown_with(grid(&custom(&[3])), "Files Advanced");
     assert_eq!(
         columns.join(", "),
         "Artist, Title, Subtitle, Version, Album artist, Album, Album subtitle, Album version, \
-         Date, Track, Total tracks, Disc, Total discs, Genre, Rating, Release type, \
+         Release date, Track, Total tracks, Disc, Total discs, Genre, Rating, Release type, \
          Catalog number, Label, BPM, Folder, File name, Tag 3"
     );
     let columns = shown_with(grid(&custom(&[3])), "Files Simple");
@@ -306,13 +306,43 @@ fn what_makes_no_sense_has_its_default() {
     assert_eq!(layout.widths, HashMap::from([(field(&grid, "album"), 90)]));
 }
 
+/// The release date has taken in the date of earlier builds, with its columns.
+#[test]
+fn columns_of_the_former_date_are_those_of_the_release_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("columns.ini");
+    let grid = grid(&Custom::default());
+    let load = |layout: &str| {
+        std::fs::write(&path, layout).unwrap();
+        Layout::load(&path, Table::Files, &grid).unwrap()
+    };
+    let [date, year, month, title] = [
+        "release-date",
+        "release-date-year",
+        "release-date-month",
+        "title",
+    ]
+    .map(|key| field(&grid, key));
+    let layout = load(
+        "[Layout]\nbuilt-in=files-simple\norder=month,title,year,release-date-month,date\n\
+         shown=title,year,release-date-month\n[Widths]\nyear=90\ndate=80\nrelease-date=70\n",
+    );
+    let expected = [(month, true), (title, true), (year, true), (date, false)];
+    assert_eq!(layout.order[..4], expected);
+    assert_eq!(layout.widths, HashMap::from([(year, 90), (date, 70)]));
+    assert_eq!(saved_tag("date"), Some(Field::ReleaseDate));
+}
+
 #[test]
 fn hiding_a_tag_keeps_its_column_and_date_parts_in_the_saved_layout() {
     let mut tags = Custom::default();
     let mut grid = grid(&tags);
-    let (date, year) = (field(&grid, "date"), field(&grid, "year"));
+    let (date, year) = (
+        field(&grid, "release-date"),
+        field(&grid, "release-date-year"),
+    );
     grid.set_column_layout([(year, true), (date, true)]);
-    tags.set_hidden(Field::Date, true);
+    tags.set_hidden(Field::ReleaseDate, true);
     grid.reshape_source(|files: &mut Records| files.set_custom(&tags));
     assert!(!grid.available(date) && !grid.available(year));
     assert_ne!(grid.field(0), year);
@@ -324,7 +354,7 @@ fn hiding_a_tag_keeps_its_column_and_date_parts_in_the_saved_layout() {
     let widths = HashMap::from([(year, 124)]);
     let layout = round_trip(&grid, &Table::Files.presets(), &widths, &mut next);
     assert_eq!(layout.widths, widths);
-    tags.set_hidden(Field::Date, false);
+    tags.set_hidden(Field::ReleaseDate, false);
     next.reshape_source(|files: &mut Records| files.set_custom(&tags));
     assert_eq!([next.field(0), next.field(1)], [year, date]);
 }
@@ -338,8 +368,8 @@ fn only_columns_with_short_texts_start_narrow() {
         ("track-total", "999"),
         ("disc-number", "99"),
         ("recording-date", "0000-00-00"),
-        ("year", "0000"),
-        ("day", "00"),
+        ("release-date-year", "0000"),
+        ("release-date-day", "00"),
         ("replay-gain-track-gain", "-99.99 dB"),
         ("replay-gain-album-peak", "0.000000"),
     ] {

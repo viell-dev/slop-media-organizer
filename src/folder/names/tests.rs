@@ -72,7 +72,7 @@ fn match_literals_and_non_greedy_fields() {
         ),
         Some(vec![
             found(Field::Album, "A"),
-            found(Field::Date, "2004"),
+            found(Field::ReleaseDate, "2004"),
             found(Field::DiscNumber, "2"),
             found(Field::TrackNumber, "1"),
             found(Field::Title, "C"),
@@ -230,7 +230,7 @@ fn names_are_cleaned_up_and_read_from_the_end_of_the_path() {
 /// A date does not show a month without its year, but has a value.
 #[test]
 fn a_month_that_is_known_is_not_replaced_unasked() {
-    let month = Fields::from([(Field::Date, vec!["XXXX-05".to_owned()])]);
+    let month = Fields::from([(Field::ReleaseDate, vec!["XXXX-05".to_owned()])]);
     let files = paths(&["2004-06.flac", "2004.flac", "204.flac"]);
     let mut grid = grid(files, &[(); 3].map(|()| month.clone()), Custom::default());
     for (overwrite, expected) in [

@@ -79,13 +79,6 @@ pub enum Level {
     Year(Field),
 }
 
-/// The tags that say which year a file has for a date, the first one that has a year. The year of
-/// release can also be in **Date**.
-pub fn dates(field: Field) -> impl Iterator<Item = Field> {
-    let other = (field == Field::ReleaseDate).then_some(Field::Date);
-    [field].into_iter().chain(other)
-}
-
 impl Level {
     /// The choice of this level that a file with this name or year is in.
     #[must_use]
@@ -101,8 +94,8 @@ impl Level {
 
 /// What files have in common. Files that have not been read or could not be read meet none.
 ///
-/// The year for a date comes from its [`dates`]. Only those that start with a year of four digits
-/// count. A release type is given by its [name](release::name).
+/// Only dates that start with a year of four digits count. A release type is given by its
+/// [name](release::name).
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Condition<Text = String> {
     /// A name of this field is in this group.
@@ -321,13 +314,13 @@ impl<'a> Facts<'a> {
 }
 
 impl Entry {
-    /// The year in a date `field`, or in the one that stands in for it, of the tags that are not
-    /// hidden.
+    /// The year in a date, unless its tag is hidden.
     #[must_use]
-    pub fn year(&self, field: Field, custom: &Custom) -> Option<i32> {
-        let mut dates = dates(field)
-            .filter(|&field| !custom.hidden(field))
-            .flat_map(|field| self.values(field, custom));
+    pub fn year(&self, date: Field, custom: &Custom) -> Option<i32> {
+        if custom.hidden(date) {
+            return None;
+        }
+        let mut dates = self.values(date, custom).into_iter();
         dates.find_map(|date| year(&date))
     }
 }

@@ -8,7 +8,7 @@ use super::{
         self, Album, AlbumArtist, AlbumArtistNames, AlbumArtistSort, AlbumArtistSortSplit,
         AlbumArtistSplit, AlbumSort, AlbumSubtitle, AlbumVersion, Arranger, Artist, ArtistNames,
         ArtistSort, ArtistSortSplit, ArtistSplit, Barcode, Bpm, CatalogNumber, Comment,
-        Compilation, Composer, ComposerSort, Conductor, Contact, Copyright, Date, Description,
+        Compilation, Composer, ComposerSort, Conductor, Contact, Copyright, Description,
         DiscNumber, DiscSubtitle, DiscTotal, DjMixer, EncodedBy, Encoder, Engineer, Ensemble,
         FileOwner, Genre, Grouping, Isrc, Key, Keywords, Label, LabelCode, Language, License,
         Lyricist, Medium, Mixer, Mood, MovementName, MovementNumber, MovementTotal, OriginalAlbum,
@@ -70,8 +70,11 @@ macro_rules! freeform {
 //
 // Where that table has no entry, the key is the one Picard's format code still writes: the
 // upper-case internal name in Vorbis comments (ORIGINALARTIST, ORIGINALALBUM) and the
-// title-case one in APE (Originalalbum, Originaldate). The release date and the recording date
-// have the keys under which Picard keeps them when a script sets them.
+// title-case one in APE (Originalalbum, Originaldate). The recording date has the keys under which
+// Picard keeps it when a script sets it.
+//
+// The release date has the keys of Picard's plain date, which is where nearly every program has it.
+// Those of Picard's separate release date, which it leaves empty, are among the other ones.
 //
 // What Picard has no place for is where Yate or Mp3tag keeps it, such as the original artist in
 // MP4, or else under the field's own name:
@@ -94,7 +97,7 @@ const KEYS: &[Keys] = &[
     row(TrackTotal,          "TRCK",             "TRACKTOTAL",         "Track",           "trkn", ""),
     row(DiscNumber,          "TPOS",             "DISCNUMBER",         "Disc",            "disk", ""),
     row(DiscTotal,           "TPOS",             "DISCTOTAL",          "Disc",            "disk", ""),
-    row(Date,                "TDRC",             "DATE",               "Year",            "©day", "ICRD"),
+    row(ReleaseDate,         "TDRC",             "DATE",               "Year",            "©day", "ICRD"),
     row(Genre,               "TCON",             "GENRE",              "Genre",           "©gen", "IGNR"),
     row(Composer,            "TCOM",             "COMPOSER",           "Composer",        "©wrt", "IMUS"),
     row(Comment,             "COMM",             "COMMENT",            "Comment",         "©cmt", "ICMT"),
@@ -107,7 +110,6 @@ const KEYS: &[Keys] = &[
     row(OriginalLyricist,    "TOLY",             "ORIGINAL LYRICIST",  "Original Lyricist", freeform!("ORIGINAL LYRICIST"), ""),
     row(OriginalAlbum,       "TOAL",             "ORIGINALALBUM",      "Originalalbum",   freeform!("ORIGINAL ALBUM"), ""),
     row(OriginalDate,        "TDOR",             "ORIGINALDATE",       "Originaldate",    freeform!("ORIGINALDATE"), ""),
-    row(ReleaseDate,         "TDRL",             "RELEASEDATE",        "Releasedate",     freeform!("RELEASEDATE"), ""),
     row(RecordingDate,       "TXXX:RECORDINGDATE", "RECORDINGDATE",      "Recordingdate",   freeform!("RECORDINGDATE"), ""),
     row(Conductor,           "TPE3",             "CONDUCTOR",          "Conductor",       freeform!("CONDUCTOR"), ""),
     row(Performer,           "TXXX:PERFORMER",   "PERFORMER",          "Performer",       freeform!("PERFORMER"), ""),
@@ -231,7 +233,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         AlbumArtist => &["TXXX:ALBUM ARTIST", "TXXX:ALBUMARTIST", "TXXX:AlbumArtist"],
         AlbumArtistSort => &["TXXX:ALBUMARTISTSORT", "TXXX:#Helium Album Artist Sort Order"],
         ComposerSort => &["TXXX:COMPOSERSORT"],
-        ReleaseDate => &["TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"],
+        ReleaseDate => &["TDRL", "TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"],
         Performer => &["TXXX:Performer"],
         Writer => &["TXXX:WRITER"],
         Arranger => &["TXXX:ARRANGER"],
@@ -326,7 +328,6 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         AlbumArtist => &["ALBUM ARTIST", "ALBUM_ARTIST"],
         TrackTotal => &["TOTALTRACKS"],
         DiscTotal => &["TOTALDISCS"],
-        Date => &["YEAR"],
         TitleSort => &["TITLESORTORDER"],
         ArtistSort => &["ARTISTSORTORDER"],
         AlbumSort => &["ALBUMSORTORDER"],
@@ -336,7 +337,7 @@ const fn other_vorbis_keys(field: Field) -> &'static [&'static str] {
         OriginalLyricist => &["ORIGINALLYRICIST"],
         OriginalAlbum => &["ORIGINAL ALBUM"],
         OriginalDate => &["ORIGINALYEAR"],
-        ReleaseDate => &["RELEASEYEAR"],
+        ReleaseDate => &["RELEASEDATE", "RELEASEYEAR", "YEAR"],
         Remixer => &["MIXARTIST"],
         Label => &["PUBLISHER", "ORGANIZATION"],
         LabelCode => &["LABEL_CODE"],
@@ -374,7 +375,7 @@ const fn other_ape_keys(field: Field) -> &'static [&'static str] {
         OriginalLyricist => &["OriginalLyricist"],
         OriginalAlbum => &["Original Album"],
         OriginalDate => &["OriginalYear"],
-        ReleaseDate => &["ReleaseYear"],
+        ReleaseDate => &["Releasedate", "ReleaseYear"],
         RecordingDate => &["Record Date"],
         Remixer => &["Remixer"],
         DjMixer => &["DJ Mixer"],
@@ -406,6 +407,7 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         OriginalLyricist => &[freeform!("ORIGINALLYRICIST")],
         OriginalAlbum => &[freeform!("ORIGINALALBUM")],
         OriginalDate => &[freeform!("ORIGINAL YEAR"), freeform!("ORIGINALYEAR")],
+        ReleaseDate => &[freeform!("RELEASEDATE")],
         Conductor => &["©con"],
         Performer => &["©prf"],
         Arranger => &["©arg"],
@@ -573,6 +575,13 @@ fn other_use(location: Location, key: &str, field: Field) -> Use {
     }
 }
 
+/// Whether another key of a field is tried before its own. Most programs only know the own key of
+/// the release date, and some mean the date of the recording by it, as the ID3 and Vorbis
+/// specifications do. The keys that are named after the release say for sure.
+fn before_own(field: Field, key: &str) -> bool {
+    field == ReleaseDate && key != "YEAR"
+}
+
 /// The keys of a standard field in one kind of metadata.
 fn listed(field: Field, location: Location) -> Vec<(&'static str, Use)> {
     let own = own_key(field, location);
@@ -582,11 +591,11 @@ fn listed(field: Field, location: Location) -> Vec<(&'static str, Use)> {
         Use::Write
     };
     let others = other_keys(location, field).iter();
-    let others = others.map(|key| (*key, other_use(location, key, field)));
-    own.map(|own| (own, own_use))
-        .into_iter()
-        .chain(others)
-        .collect()
+    let (before, after): (Vec<_>, Vec<_>) = others
+        .map(|key| (*key, other_use(location, key, field)))
+        .partition(|(key, _)| before_own(field, key));
+    let own = own.map(|own| (own, own_use));
+    before.into_iter().chain(own).chain(after).collect()
 }
 
 fn list(field: Field) -> Vec<NativeKey> {

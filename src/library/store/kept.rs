@@ -71,6 +71,28 @@ pub(super) fn all(conn: &Connection) -> rusqlite::Result<Vec<(FileId, Kept)>> {
     Ok(files.map(|(file, values)| (file, kept(values))).collect())
 }
 
+/// What the library has for a tag by its stored name, which can be one of an earlier build.
+pub(super) fn of_tag(
+    conn: &Connection,
+    tag: &str,
+) -> rusqlite::Result<BTreeMap<FileId, KeptValue>> {
+    let mut stmt = conn.prepare(
+        "SELECT file, in_file, value FROM kept WHERE field = ?1 ORDER BY file, in_file, position",
+    )?;
+    let mut rows = stmt.query([tag])?;
+    let mut files = BTreeMap::<_, KeptValue>::new();
+    while let Some(row) = rows.next()? {
+        let kept = files.entry(FileId(row.get(0)?)).or_default();
+        let values = if row.get(1)? {
+            &mut kept.in_file
+        } else {
+            &mut kept.values
+        };
+        values.push(row.get(2)?);
+    }
+    Ok(files)
+}
+
 /// The files for which the library has values.
 pub(super) fn files(conn: &Connection) -> rusqlite::Result<HashSet<FileId>> {
     let mut stmt = conn.prepare("SELECT DISTINCT file FROM kept")?;

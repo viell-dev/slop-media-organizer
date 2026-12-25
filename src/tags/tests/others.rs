@@ -426,13 +426,16 @@ fn a_new_tag_has_the_chosen_version() -> Result<()> {
             let kind = if v3 { TagKind::Id3v23 } else { TagKind::Id3v24 };
             if v3 {
                 assert!(matches!(
-                    plan(&data, &edit(Date, "2004-06"), None),
-                    Err(Error::InvalidValue { field: Date, .. })
+                    plan(&data, &edit(ReleaseDate, "2004-06"), None),
+                    Err(Error::InvalidValue {
+                        field: ReleaseDate,
+                        ..
+                    })
                 ));
             }
             let edits = [
                 (Artist, "Bj\u{f6}rk"),
-                (Date, "2004-06-05"),
+                (ReleaseDate, "2004-06-05"),
                 (Mood, "Calm"),
                 (TitleSort, "Sort"),
                 (Field::ReleaseDate, "2004-06-06"),
@@ -487,7 +490,7 @@ fn other_tags_are_removed() -> Result<()> {
         found(TagKind::Id3v1, "Album", "Old album"),
         found(TagKind::Id3v1, "Comment", "Comment"),
         found(TagKind::Id3v1, "Genre", "Rock"),
-        found(TagKind::Id3v1, "Date", "1999"),
+        found(TagKind::Id3v1, "Release date", "1999"),
     ];
     let edits = edit(Title, "New");
     let planned = plan(&data, &edits, None)?;
@@ -503,7 +506,7 @@ fn other_tags_are_removed() -> Result<()> {
         .iter()
         .map(|found| found.name.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(names, ["Pictures", "Extra", "Comment", "Date"]);
+    assert_eq!(names, ["Pictures", "Extra", "Comment", "Release date"]);
     let after = change(&data, &edit(Title, "New"))?.save(&path)?;
     assert_eq!(after.tags.iter().len(), 1);
     assert_eq!(after.fields[&TrackTotal], ["12"]);
@@ -708,7 +711,7 @@ fn lyrics_go_with_the_old_tag() -> Result<()> {
                 ("Album", "Old album"),
                 ("Artist", "Artist"),
                 ("Genre", "Rock"),
-                ("Date", "1999"),
+                ("Release date", "1999"),
             ]
             .map(|(key, value)| found(TagKind::Id3v1, key, value)),
         );
@@ -1284,7 +1287,7 @@ fn the_library_keeps_the_whole_value_when_only_part_fits() -> Result<()> {
             "123456789012345678901234567890!",
             "123456789012345678901234567890",
         ),
-        ("mp3", Date, "2004-06-05", "2004"),
+        ("mp3", ReleaseDate, "2004-06-05", "2004"),
         ("m4a", Bpm, "120.6", "121"),
     ] {
         let (_dir, path) = fixture(ext)?;
@@ -1631,26 +1634,34 @@ fn a_comment_that_is_to_stay_keeps_a_new_track_out() -> Result<()> {
 fn a_value_that_another_version_shortens_is_lost() -> Result<()> {
     for usage in [Use::Write, Use::Take] {
         let (_dir, path) = fixture("mp3")?;
-        write(&path, &edit(Date, "2004-06"))?;
+        write(&path, &edit(ReleaseDate, "2004-06"))?;
         let mut custom = settings(|rules| rules.id3 = Id3Version::V3);
-        with_use(&mut custom, Date, Location::Id3, usage);
+        if usage == Use::Take {
+            with_use(&mut custom, ReleaseDate, Location::Id3, usage);
+        }
         let data = tags::read(&path, &custom)?;
         let inside = plan(&data, &Fields::new(), Some(&Kept::default()))?;
         assert_eq!(inside.lost.is_empty(), usage == Use::Write);
-        assert_eq!(inside.library[&Date].as_ref().unwrap().values, ["2004-06"]);
+        assert_eq!(
+            inside.library[&ReleaseDate].as_ref().unwrap().values,
+            ["2004-06"]
+        );
         let outside = plan(&data, &Fields::new(), None)?;
-        assert_eq!(outside.lost, [found(TagKind::Id3v24, "Date", "2004-06")]);
+        assert_eq!(
+            outside.lost,
+            [found(TagKind::Id3v24, "Release date", "2004-06")]
+        );
         assert_eq!(outside.stays, []);
         let preview = tags::Preview::new(&data, &Fields::new(), None, Some(&outside));
         assert!(preview.other.contains(&field_change(
             TagKind::Id3v23,
-            Some(Field::Date),
+            Some(Field::ReleaseDate),
             "TDRC",
             &["2004-06"],
             &["2004"]
         )));
         let saved = verify(&path, &data, outside)?;
-        assert_eq!(saved.fields[&Date], ["2004"]);
+        assert_eq!(saved.fields[&ReleaseDate], ["2004"]);
     }
     Ok(())
 }
@@ -1698,13 +1709,13 @@ fn a_year_that_stays_in_the_file_is_not_lost_with_a_library_only_date() -> Resul
         values: texts(&["2004-06"]),
         in_file: texts(&["2004"]),
     };
-    kept.apply([(Date, Some(precise))].into_iter().collect());
+    kept.apply([(ReleaseDate, Some(precise))].into_iter().collect());
     let planned = plan(&data, &Fields::new(), Some(&kept))?;
     assert_eq!(planned.lost, []);
     assert!(planned.library.is_empty());
     let saved = verify(&path, &data, planned)?;
     assert!(saved.tags.get(Location::Id3v1).is_none());
-    assert_eq!(saved.fields[&Date], ["2004"]);
+    assert_eq!(saved.fields[&ReleaseDate], ["2004"]);
     Ok(())
 }
 
@@ -1800,10 +1811,12 @@ fn preview_skips_a_mistake_but_keeps_other_marks() -> Result<()> {
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 3, &[frame(*b"TYER", 0, b"\x002004")])?;
     let data = tags::read(&path, &settings(|rules| rules.id3 = Id3Version::Same))?;
-    let edits = edit(Date, "abc");
+    let edits = edit(ReleaseDate, "abc");
     let kept = Kept::default();
     assert!(plan(&data, &edits, Some(&kept)).is_err());
-    assert!(tags::remark_on_edit((Date, None), |_| texts(&["abc"]), data.in_file()).is_none());
+    assert!(
+        tags::remark_on_edit((ReleaseDate, None), |_| texts(&["abc"]), data.in_file()).is_none()
+    );
     let preview = tags::Preview::new(&data, &edits, Some(&kept), None);
     assert!(preview.library.is_empty(), "{preview:?}");
     let kept: Kept = [(

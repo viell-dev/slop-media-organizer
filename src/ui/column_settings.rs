@@ -28,14 +28,25 @@ const LAYOUT: &str = "Layout";
 /// The group with the widths that differ from the first ones.
 const WIDTHS: &str = "Widths";
 
-const GAINS: [(&str, Field); 2] = [
+/// Tags of earlier builds that others have taken in.
+const MERGED: [(&str, Field); 3] = [
     ("r128-track-gain", Field::ReplayGainTrackGain),
     ("r128-album-gain", Field::ReplayGainAlbumGain),
+    ("date", Field::ReleaseDate),
+];
+
+/// The columns of the date in earlier builds, each with the one of the release date that has taken
+/// it in.
+const DATES: [(&str, &str); 4] = [
+    ("date", "release-date"),
+    ("year", "release-date-year"),
+    ("month", "release-date-month"),
+    ("day", "release-date-day"),
 ];
 
 /// The tag that now holds a value chosen for search or a column in an earlier build.
 pub(super) fn saved_tag(key: &str) -> Option<Field> {
-    GAINS
+    MERGED
         .into_iter()
         .find_map(|(old, field)| (old == key).then_some(field))
         .or_else(|| Field::from_key(key))
@@ -91,8 +102,15 @@ impl Arrangement {
     fn load(file: &glib::KeyFile, group: &str) -> Option<Self> {
         let order = file.string(group, "order").ok()?;
         let shown = file.string(group, "shown").ok()?;
-        let shown: Vec<_> = shown.split(',').collect();
-        let columns = order.split(',').filter(|key| !key.is_empty());
+        // If both columns are there that are one by now, it is where the first was, and shown if
+        // either was.
+        let now = |key| {
+            let mut dates = DATES.into_iter();
+            dates.find_map(|(old, new)| (old == key).then_some(new))
+        };
+        let now = |key| now(key).unwrap_or(key);
+        let shown: Vec<_> = shown.split(',').map(now).collect();
+        let columns = order.split(',').filter(|key| !key.is_empty()).map(now);
         Some(Self {
             columns: columns
                 .map(|key| (key.to_owned(), shown.contains(&key)))
@@ -215,7 +233,9 @@ impl Layout {
             None => presets.chosen().layout(grid),
         };
         let widths = fields(grid).into_iter().filter_map(|(key, field)| {
-            let width = file.integer(WIDTHS, &key).ok()?;
+            let old = DATES.into_iter().find(|(_, new)| *new == key);
+            let width = file.integer(WIDTHS, &key).ok();
+            let width = width.or_else(|| file.integer(WIDTHS, old?.0).ok())?;
             let width = (MIN_WIDTH..=MAX_WIDTH).contains(&width).then_some(width)?;
             Some((field, width))
         });

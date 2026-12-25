@@ -25,7 +25,6 @@ fn added() -> impl Iterator<Item = Field> {
 fn value(field: Field) -> &'static str {
     match field {
         OriginalDate => "1999",
-        ReleaseDate => "2004-05-27",
         RecordingDate => "1998-11",
         Bpm => "128",
         MovementNumber => "2",
@@ -143,7 +142,7 @@ fn round_trip(ext: &str) -> Result<()> {
     for field in [Artist, AlbumArtist, ArtistSort, AlbumArtistSort] {
         edits.insert(field, vec![value(field).to_owned()]);
     }
-    assert_eq!(edits.len(), 68);
+    assert_eq!(edits.len(), 67);
     let after = super::change(&before, &edits)?.save(&path)?;
     for field in added() {
         let expected = if field.is_names() {
@@ -218,11 +217,11 @@ fn added_fields_check_their_values() -> Result<()> {
         ("mp3", OriginalDate),
         ("mp3", ReleaseDate),
         ("flac", OriginalDate),
-        ("wav", Date),
+        ("wav", ReleaseDate),
     ] {
         assert!(invalid(ext, field, "May 1999")?, "{ext} {field:?}");
     }
-    assert!(!invalid("flac", Date, "1999-05-17T20:15")?);
+    assert!(!invalid("flac", ReleaseDate, "1999-05-17T20:15")?);
     // So is what marks a compilation, which MP4 stores as a flag.
     for ext in ["mp3", "flac", "m4a"] {
         assert!(invalid(ext, Compilation, "yes")?, "{ext}");
