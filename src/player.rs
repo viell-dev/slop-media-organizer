@@ -22,6 +22,10 @@ use libmpv2::{Error, Format, Mpv, events::Event as MpvEvent, mpv_end_file_reason
 
 use crate::issues::access_reason;
 
+mod opened;
+
+use opened::News;
+
 /// How long dropping a [`Player`] waits for the sound device to be closed.
 const CLOSE_TIME: Duration = Duration::from_secs(1);
 
@@ -40,11 +44,23 @@ const FADE: Duration = Duration::from_millis(30);
 /// Time for the sound system to take up the silence after a fade.
 const MARGIN: Duration = Duration::from_millis(40);
 
-/// The filter that fades. libmpv's own volume is the same for a whole block of sound, about 20 ms,
-/// so that a fade with it consists of a few audible steps. This one takes 16 samples at a time,
-/// which `fade` relies on.
-const FADE_FILTER: &str =
-    "@fade:lavfi=[asetnsamples=n=16:p=0,volume=volume=1:eval=frame:precision=float]";
+/// What libmpv does to the sound of a file that is to be this much louder or softer.
+///
+/// Its own use of the stored gain is for all sound that it still has ready, so that the end of a
+/// file would already have the gain of the next one.
+///
+/// The second filter fades. libmpv's own volume is the same for a whole block of sound, about
+/// 20 ms, so that a fade with it consists of a few audible steps. This one takes 16 samples at a
+/// time, which `fade` relies on.
+fn filters(gain: f64) -> String {
+    format!(
+        "@gain:lavfi=[volume=volume={gain}:precision=float],\
+         @fade:lavfi=[asetnsamples=n=16:p=0,volume=volume=1:eval=frame:precision=float]"
+    )
+}
+
+/// The track that is played, among libmpv's properties.
+const CURRENT: &str = "current-tracks/audio";
 
 /// Where the sound goes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,12 +86,29 @@ pub enum ReplayGain {
 }
 
 impl ReplayGain {
-    /// The value of libmpv's option.
-    const fn option(self) -> &'static str {
+    /// How many times as loud a file is to be, by the values that libmpv has for this track of it.
+    /// libmpv has converted those of Opus files, and has the song's as the album's where a file
+    /// has none for that.
+    fn factor(self, mpv: &Mpv, track: &str) -> f64 {
+        let value = |name| {
+            let name = format!("{track}/replaygain-{}-{name}", self.key()?);
+            mpv.get_property::<f64>(&name).ok()
+        };
+        let Some(gain) = value("gain") else {
+            return 1.0;
+        };
+        let factor = 10_f64.powf(gain / 20.0);
+        // Louder than this would distort the loudest sample.
+        let most = value("peak").filter(|&peak| peak > 0.0).map(f64::recip);
+        most.map_or(factor, |most| factor.min(most))
+    }
+
+    /// What libmpv calls the values.
+    const fn key(self) -> Option<&'static str> {
         match self {
-            Self::Off => "no",
-            Self::Track => "track",
-            Self::Album => "album",
+            Self::Off => None,
+            Self::Track => Some("track"),
+            Self::Album => Some("album"),
         }
     }
 }
@@ -312,6 +345,9 @@ struct Engine {
     next: Option<(u64, PathBuf)>,
     /// Whether libmpv goes on with it by itself.
     queued: bool,
+    replay_gain: ReplayGain,
+    /// How many times as loud as it is libmpv plays the file that it opened last.
+    gain: Cell<f64>,
 }
 
 /// How far the current file has come, as far as events have told.
@@ -347,15 +383,14 @@ impl Engine {
     fn start(
         output: Output,
         volume: f64,
-        gain: ReplayGain,
+        replay_gain: ReplayGain,
         wake: Sender<Message>,
     ) -> Result<Self, Error> {
         let mut mpv = Mpv::with_initializer(|options| {
             options.set_option("audio-client-name", "Media Organizer")?;
             options.set_option("volume", volume)?;
-            options.set_option("replaygain", gain.option())?;
             options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
-            options.set_option("af", FADE_FILTER)?;
+            options.set_option("af", filters(1.0).as_str())?;
             // The sound device stays open from one file to the next of the same format, and the
             // next one is opened while the current one still plays.
             options.set_option("gapless-audio", "weak")?;
@@ -373,6 +408,7 @@ impl Engine {
             }
             Ok(())
         })?;
+        opened::wait(&mpv)?;
         mpv.observe_property("time-pos", Format::Int64, 0)?;
         mpv.observe_property("duration", Format::Int64, 0)?;
         mpv.set_wakeup_callback(move || {
@@ -385,6 +421,8 @@ impl Engine {
             stage: Stage::Over,
             next: None,
             queued: false,
+            replay_gain,
+            gain: Cell::new(1.0),
         })
     }
 
@@ -453,7 +491,7 @@ impl Engine {
     /// Stop at once, and forget about the file and the next one.
     fn give_up(&mut self) -> Result<(), Error> {
         self.mpv.command("stop", &[])?;
-        while self.mpv.wait_event(0.0).is_some() {}
+        while self.event().is_some() {}
         self.stage = Stage::Over;
         self.next = None;
         self.queued = false;
@@ -526,16 +564,59 @@ impl Engine {
         self.mpv.set_property("volume", volume)
     }
 
-    fn set_replay_gain(&self, gain: ReplayGain) -> Result<(), Error> {
-        self.mpv.set_property("replaygain", gain.option())
+    fn set_replay_gain(&mut self, replay_gain: ReplayGain) -> Result<(), Error> {
+        self.replay_gain = replay_gain;
+        if self.stage != Stage::Playing {
+            // The file gets it when it is opened, or once it plays.
+            return Ok(());
+        }
+        self.set_gain(CURRENT)
+    }
+
+    /// Have the file with this track played with its own gain.
+    fn set_gain(&self, track: &str) -> Result<(), Error> {
+        let gain = self.replay_gain.factor(&self.mpv, track);
+        if gain.to_bits() == self.gain.get().to_bits() {
+            return Ok(());
+        }
+        self.gain.set(gain);
+        self.mpv.set_property("af", filters(gain).as_str())
+    }
+
+    /// The next event, if there is one. Before that, a file that was opened gets its gain.
+    fn event(&self) -> Option<Result<MpvEvent<'_>, Error>> {
+        loop {
+            match opened::next(&self.mpv)? {
+                News::Event(event) => return Some(event),
+                News::Opened(opened) => {
+                    // Without it, the file plays with that of the file before.
+                    let _ = self.set_gain(&self.opened_track());
+                    opened.go_on(&self.mpv);
+                }
+            }
+        }
+    }
+
+    /// The track that libmpv is going to choose of a file that it has opened: the first one with
+    /// sound. Others can be pictures.
+    fn opened_track(&self) -> String {
+        let mut tracks = (0..self.mpv.get_property("track-list/count").unwrap_or(0_i64))
+            .map(|index| format!("track-list/{index}"));
+        let sound = |track: &String| {
+            let kind = self.mpv.get_property::<String>(&format!("{track}/type"));
+            kind.is_ok_and(|kind| kind == "audio")
+        };
+        tracks.find(sound).unwrap_or_default()
     }
 
     fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
-        while let Some(event) = self.mpv.wait_event(0.0) {
+        while let Some(event) = self.event() {
             match event {
                 Ok(MpvEvent::StartFile) => self.started(send),
                 Ok(MpvEvent::FileLoaded) if self.stage == Stage::Opening => {
                     self.stage = Stage::Playing;
+                    // The setting can have changed since the file was opened.
+                    self.set_gain(CURRENT)?;
                     self.queue(send)?;
                 }
                 Ok(MpvEvent::PropertyChange { name, .. }) if self.stage == Stage::Playing => {

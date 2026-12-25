@@ -1081,6 +1081,7 @@ dependencies = [
  "gtk4",
  "libc",
  "libmpv2",
+ "libmpv2-sys",
  "lofty",
  "regex",
  "rusqlite",

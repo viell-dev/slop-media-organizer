@@ -9,6 +9,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 - The player bar has a dim button for crossfade, which is still to come and will start turned off.
 
+### Fixed
+
+- With **ReplayGain**, the last tenth of a second of a song no longer has the volume of the next one.
+
 ## [0.1.0-alpha.18] - 2026-12-25
 
 This build has what came out of the first look at the new design: dialogs in the color of their
