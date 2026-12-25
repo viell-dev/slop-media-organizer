@@ -772,6 +772,32 @@ fn hiding_columns_preserves_edits_and_restricts_grid_commands() {
 }
 
 #[test]
+fn a_column_that_is_added_leaves_the_same_cells_selected() {
+    let mut grid = table(&[&["a", "b", "c"][..]; 4]);
+    assert!(grid.set_column_visible(FieldId(1), false));
+    grid.select(at(3, 1), Select::Replace);
+    grid.select_row_at(at(1, 1), Select::Add);
+    grid.select(at(0, 0), Select::Add);
+    grid.select(at(1, 0), Select::Extend);
+    assert!(grid.set_column_visible(FieldId(1), true));
+    let selected = |row, column| grid.is_selected(at(row, column));
+    let cells = [0, 1, 2, 3].map(|row| [0, 1, 2].map(|column| selected(row, column)));
+    let expected = [
+        [true, false, false],
+        [true; 3],
+        [false; 3],
+        [false, false, true],
+    ];
+    assert_eq!(cells, expected);
+    assert_eq!(grid.cursor(), Some(at(1, 0)));
+    grid.select(at(2, 0), Select::Extend);
+    assert!(grid.is_selected(at(0, 0)) && grid.is_selected(at(2, 0)));
+    // One that is gone cannot be selected.
+    assert!(grid.set_column_visible(FieldId(2), false));
+    assert!(!grid.is_selected(at(0, 0)) && !grid.is_selected(at(3, 1)));
+}
+
+#[test]
 fn hiding_sorted_column_keeps_the_sort_and_last_visible_column() {
     let mut grid = table(&[&["first", "z", "a"], &["second", "a", "z"]]);
     grid.sort_by_column(1, false);

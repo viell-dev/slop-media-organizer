@@ -276,6 +276,27 @@ impl Canvas {
         shown
     }
 
+    /// Show the columns of these tags and scroll to them. Return whether all of them are shown.
+    pub(in crate::ui) fn show_tags(&self, tags: &[Field]) -> bool {
+        let fields: Vec<_> = {
+            let grid = self.grid().borrow();
+            tags.iter().map(|&tag| tag_field(&grid, tag)).collect()
+        };
+        for &field in fields.iter().flatten() {
+            self.set_column_visible(field, true);
+        }
+        let columns: Vec<_> = {
+            let grid = self.grid().borrow();
+            let shown = |&field: &_| (0..grid.columns()).find(|&at| Some(grid.field(at)) == field);
+            fields.iter().filter_map(shown).collect()
+        };
+        // The first one is in view if there is no space for all.
+        for &column in columns.iter().rev() {
+            self.reveal_column(column);
+        }
+        columns.len() == tags.len()
+    }
+
     /// Offer the user's own presets as another table may have left them.
     pub(super) fn update_presets(&self) {
         let controls = &self.column_controls;

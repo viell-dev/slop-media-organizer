@@ -219,6 +219,18 @@ impl Selection {
         focus.active = Range::between(focus.anchor, cursor, extent);
     }
 
+    /// Follow the columns to where others have come between them. `places` has the new index of
+    /// each column, in the same order as before.
+    pub fn move_columns(&mut self, places: &[usize]) {
+        let Some(focus) = &mut self.focus else { return };
+        let ranges = std::iter::once(&mut focus.active).chain(&mut focus.extra);
+        let ranges = ranges.filter(|range| range.extent != Extent::Rows);
+        let edges = ranges.flat_map(|range| [&mut range.first, &mut range.last]);
+        for position in edges.chain([&mut focus.anchor, &mut focus.cursor]) {
+            position.column = places[position.column];
+        }
+    }
+
     /// Select every cell as one range from the first cell, leaving the cursor in place.
     pub fn select_all(&mut self, size: Size) {
         if let Some(focus) = &mut self.focus {

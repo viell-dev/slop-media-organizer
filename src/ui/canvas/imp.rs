@@ -905,22 +905,22 @@ impl Canvas {
         let Some(cursor) = grid.cursor() else {
             return;
         };
-        // The last column and row come with the free space after them.
-        let after = |last| if last { TRAILING } else { 0 };
-        let right = after(cursor.column + 1 == grid.columns());
-        let below = after(cursor.row + 1 == grid.rows());
+        let last = cursor.row + 1 == grid.rows();
         drop(grid);
-        let (x, y, width) = self.cell_bounds(cursor);
-        let (left, top) = self.offsets();
-        let show = |axis: &Axis, start: i32, length: i32, after: i32| {
-            let adjustment = axis.get();
-            let start = f64::from(start);
-            let length = f64::from(length + after).min(adjustment.page_size());
-            adjustment.clamp_page(start, start + length);
-        };
-        show(&self.horizontal, x - self.gutter() + left, width, right);
+        self.reveal_column(cursor.column);
         let height = self.row_height();
-        show(&self.vertical, y - height + top, height, below);
+        let top = f64::from(cursor.row) * f64::from(height);
+        reveal(&self.vertical.get(), top, height, last);
+    }
+
+    /// Scroll a valid column into view.
+    fn reveal_column(&self, column: usize) {
+        let grid = self.grid().borrow();
+        let (x, width) = self.columns(&grid).bounds(column, 0);
+        let last = column + 1 == grid.columns();
+        drop(grid);
+        let left = f64::from(x - self.gutter());
+        reveal(&self.horizontal.get(), left, width, last);
     }
 
     /// Scroll a record's row to the middle, or as far as the rows reach.
@@ -1067,6 +1067,13 @@ fn configure(adjustment: &gtk::Adjustment, extent: i32, viewport: i32, step: i32
         (page - step).max(step),
         page,
     );
+}
+
+/// Scroll to a column or a row. The last one comes with the free space after it.
+fn reveal(adjustment: &gtk::Adjustment, start: f64, length: i32, last: bool) {
+    let after = if last { TRAILING } else { 0 };
+    let length = f64::from(length + after).min(adjustment.page_size());
+    adjustment.clamp_page(start, start + length);
 }
 
 fn visible_rows(row_height: i32, top: i32, height: i32, total: u32) -> std::ops::Range<u32> {

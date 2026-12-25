@@ -1,6 +1,9 @@
 //! What the GTK tests use to look at windows and to wait for them.
 
-use std::time::{Duration, Instant};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use gtk::{gdk, glib, prelude::*};
 
@@ -71,6 +74,26 @@ pub(super) fn press_key(
     let controllers = widget.observe_controllers().snapshot().into_iter();
     let mut keys = controllers.filter_map(|item| item.downcast::<gtk::EventControllerKey>().ok());
     keys.any(|keys| keys.emit_by_name("key-pressed", &[&key, &0u32, &modifiers]))
+}
+
+/// Write a WAV file with half a second of a tone, with samples up to `level`.
+pub(super) fn write_tone(path: &Path, level: f32) {
+    let rate: u32 = 8000;
+    let samples = rate / 2;
+    let mut file = Vec::new();
+    let mut parts = |parts: &[&[u8]]| file.extend(parts.concat());
+    let long = |number: u32| number.to_le_bytes();
+    parts(&[b"RIFF", &long(36 + samples * 2), b"WAVEfmt ", &long(16)]);
+    // One channel with samples of 16 bits.
+    parts(&[&[1, 0, 1, 0], &long(rate), &long(rate * 2), &[2, 0, 16, 0]]);
+    parts(&[b"data", &long(samples * 2)]);
+    #[expect(clippy::cast_possible_truncation, reason = "the level is up to 1")]
+    let high = (level * 32767.0).round() as i16;
+    for index in 0..samples {
+        let sample = if index / 8 % 2 == 0 { high } else { -high };
+        file.extend(sample.to_le_bytes());
+    }
+    std::fs::write(path, file).unwrap();
 }
 
 pub(super) fn field(column: Column) -> FieldId {

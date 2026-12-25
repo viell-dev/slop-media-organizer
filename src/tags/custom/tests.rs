@@ -690,16 +690,16 @@ fn the_new_mappings_accept_each_use() {
             if field != Field::ReleaseType && field < Field::ReplayGainTrackGain {
                 continue;
             }
+            let replay_gain = field.group() == Some(TagGroup::ReplayGain);
+            let expected_use = |key: &NativeKey| {
+                if key.is_binary() {
+                    key.usage == Use::Ignore
+                } else {
+                    key.usage.writes() == replay_gain
+                }
+            };
             if field != Field::ReleaseType {
-                assert!(
-                    before.keys(field).all(|key| key.usage
-                        == if key.is_binary() {
-                            Use::Ignore
-                        } else {
-                            Use::Read
-                        }),
-                    "{field:?}"
-                );
+                assert!(before.keys(field).all(expected_use), "{field:?}");
             }
             assert!(!field.shown_by_default());
             let keys = before.keys(field).cloned().map(|key| {

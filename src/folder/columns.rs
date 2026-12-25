@@ -183,6 +183,15 @@ impl Columns {
             Column::Duration => Some("999:99"),
             Column::Tag(Field::TrackNumber | Field::TrackTotal) => Some("999"),
             Column::Tag(Field::DiscNumber | Field::DiscTotal) => Some("99"),
+            Column::Tag(
+                Field::ReplayGainTrackGain
+                | Field::ReplayGainAlbumGain
+                | Field::ReplayGainTrackRange
+                | Field::ReplayGainAlbumRange,
+            ) => Some("-99.99 dB"),
+            Column::Tag(Field::ReplayGainTrackPeak | Field::ReplayGainAlbumPeak) => {
+                Some("0.000000")
+            }
             Column::Tag(date) if date.is_date() => Some("0000-00-00"),
             Column::DatePart(_, DatePart::Year) => Some("0000"),
             Column::DatePart(..) => Some("00"),

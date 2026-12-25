@@ -9,6 +9,7 @@ repository = "https://github.com/viell-dev/slop-media-organizer"
 publish = false
 
 [dependencies]
+ebur128 = "0.1.11"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 fastrand = "2"
 futures-channel = "0.3"

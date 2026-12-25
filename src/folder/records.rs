@@ -33,7 +33,7 @@ pub struct Records {
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
     /// Why the last bulk edit skipped a file, until the file is edited.
-    skipped: HashMap<RecordId, &'static str>,
+    skipped: HashMap<RecordId, Cow<'static, str>>,
     outlook: RefCell<Outlook>,
 }
 
@@ -270,12 +270,19 @@ impl Records {
         }
     }
 
-    pub(super) fn same_notes(&self, notes: &HashMap<RecordId, &'static str>) -> bool {
+    pub(super) fn same_notes(&self, notes: &HashMap<RecordId, Cow<'static, str>>) -> bool {
         self.skipped == *notes
     }
 
-    pub(super) fn report_conversion(&mut self, skipped: HashMap<RecordId, &'static str>) {
+    /// Say for the last bulk edit why it skipped these files.
+    pub(super) fn report_skipped(&mut self, skipped: HashMap<RecordId, Cow<'static, str>>) {
         self.skipped = skipped;
+    }
+
+    /// Whether a save can store a value of a tag in the file of a valid record, once that is read.
+    pub(super) fn has_place(&self, record: RecordId, field: Field) -> bool {
+        let metadata = self.entries[record.0 as usize].metadata();
+        metadata.is_some_and(|metadata| metadata.in_file().has_place(field))
     }
 
     /// Take the result of saving the edits of a file: its new tags if they were written, and what
@@ -469,7 +476,7 @@ impl Records {
             let unsaved = self.unsaved.get(&record);
             let unsaved = unsaved.map(|error| Issue::new("Failed to save", path(), error, error));
             let skipped = self.skipped.get(&record);
-            let skipped = skipped.map(|&reason| Issue::new("Skipped", path(), reason, reason));
+            let skipped = skipped.map(|reason| Issue::new("Skipped", path(), &**reason, &**reason));
             let issues = [failed, unsaved, skipped].into_iter().flatten();
             let losses = outlook.issues.get(&record).into_iter().flatten().cloned();
             issues.chain(losses).map(move |issue| (issue, record))

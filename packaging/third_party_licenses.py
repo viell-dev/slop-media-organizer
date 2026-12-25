@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = "x86_64-unknown-linux-gnu"
 NOTICE = re.compile(r"licen[cs]e|copying|copyright|notice|unlicense", re.IGNORECASE)
 RULE = "=" * 80
+# The packages of these crates leave out the license text, which their repository has:
+# https://github.com/RustAudio/dasp
+LEFT_OUT = {
+    "dasp_frame": "dasp-LICENSE-MIT",
+    "dasp_sample": "dasp-LICENSE-MIT",
+}
 INTRODUCTION = """\
 Third-party licenses
 
@@ -57,6 +63,8 @@ def notices(package):
         for file in files
         if file.is_file() and NOTICE.match(file.name) and file.suffix != ".rs"
     ]
+    if not files and package["name"] in LEFT_OUT:
+        files = [ROOT / "packaging/licenses" / LEFT_OUT[package["name"]]]
     if not files:
         raise ValueError(f"{package['name']} {package['version']} ships no license text")
     return [tidy(file.read_text(encoding="utf-8")) for file in sorted(files)]

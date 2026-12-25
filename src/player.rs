@@ -18,12 +18,17 @@ use std::{
     time::Duration,
 };
 
-use libmpv2::{Error, Format, Mpv, events::Event as MpvEvent, mpv_end_file_reason, mpv_error};
+use libmpv2::{
+    Error, Format as Property, Mpv, MpvInitializer, events::Event as MpvEvent, mpv_end_file_reason,
+    mpv_error,
+};
 
 use crate::issues::access_reason;
 
+mod decode;
 mod opened;
 
+pub(crate) use decode::{Format, decode};
 use opened::News;
 
 /// How long dropping a [`Player`] waits for the sound device to be closed.
@@ -395,22 +400,15 @@ impl Engine {
             // next one is opened while the current one still plays.
             options.set_option("gapless-audio", "weak")?;
             options.set_option("prefetch-playlist", true)?;
-            // Pictures in the files, and files beside them, are not to be opened.
-            options.set_option("video", "no")?;
-            options.set_option("autoload-files", "no")?;
-            // What is a playlist or script is not followed to other files and servers.
-            options.set_option("demuxer", "lavf")?;
-            options.set_option("demuxer-lavf-o", CONTAINERS)?;
-            options.set_option("load-scripts", false)?;
-            options.set_option("ytdl", false)?;
+            only_sound(&options)?;
             if output == Output::Silent {
                 options.set_option("ao", "null")?;
             }
             Ok(())
         })?;
         opened::wait(&mpv)?;
-        mpv.observe_property("time-pos", Format::Int64, 0)?;
-        mpv.observe_property("duration", Format::Int64, 0)?;
+        mpv.observe_property("time-pos", Property::Int64, 0)?;
+        mpv.observe_property("duration", Property::Int64, 0)?;
         mpv.set_wakeup_callback(move || {
             let _ = wake.send(Message::Wake);
         });
@@ -680,6 +678,18 @@ impl Engine {
             (Ok(_), error) => Event::Unplayable(reason(error)),
         }
     }
+}
+
+/// Have libmpv open nothing but the sound of the files that it is given.
+fn only_sound(options: &MpvInitializer) -> Result<(), Error> {
+    // Pictures in the files, and files beside them, are not to be opened.
+    options.set_option("video", "no")?;
+    options.set_option("autoload-files", "no")?;
+    // What is a playlist or script is not followed to other files and servers.
+    options.set_option("demuxer", "lavf")?;
+    options.set_option("demuxer-lavf-o", CONTAINERS)?;
+    options.set_option("load-scripts", false)?;
+    options.set_option("ytdl", false)
 }
 
 /// What an error of libmpv means for playing an audio file.

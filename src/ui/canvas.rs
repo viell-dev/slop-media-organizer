@@ -14,7 +14,7 @@ use gtk::{
 use slop_media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
-    tags::Custom,
+    tags::{Custom, Field},
 };
 
 use super::{appearance::Panel, column_settings::Table};
@@ -182,6 +182,12 @@ impl Canvas {
     pub(super) fn reveal_cursor(&self) {
         self.imp().reveal.set(true);
         self.queue_allocate();
+    }
+
+    /// Show the columns of these tags and scroll to them, which leaves the selection alone. Return
+    /// whether all of them are shown, as the user can hide tags everywhere.
+    pub(super) fn show_tags(&self, tags: &[Field]) -> bool {
+        self.imp().show_tags(tags)
     }
 
     /// The height of a row and of the headings with the current font.

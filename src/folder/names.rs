@@ -483,7 +483,7 @@ impl Reader {
                 }
                 Err(Skip::Unreadable) => {}
                 Err(skip) => {
-                    skipped.insert(record, skip.reason());
+                    skipped.insert(record, Cow::Borrowed(skip.reason()));
                 }
             }
         });
@@ -492,7 +492,7 @@ impl Reader {
             .source::<Records>()
             .is_some_and(|records| !records.same_notes(&skipped))
         {
-            grid.update_source(|records: &mut Records| records.report_conversion(skipped));
+            grid.update_source(|records: &mut Records| records.report_skipped(skipped));
         }
         result
     }

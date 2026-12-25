@@ -404,8 +404,8 @@ fn upgrade_extends_chosen_lists_with_new_fields() {
     );
     for (field, name, usage) in [
         (ReplayGainTrackGain, "REPLAYGAIN_TRACK_GAIN", Use::Ignore),
-        (ReplayGainTrackGain, "R128_TRACK_GAIN", Use::Read),
-        (ReplayGainAlbumGain, "R128_ALBUM_GAIN", Use::Read),
+        (ReplayGainTrackGain, "R128_TRACK_GAIN", Use::Update),
+        (ReplayGainAlbumGain, "R128_ALBUM_GAIN", Use::Update),
         (ArtistSplit, "MO_ARTIST", Use::Update),
         (ArtistSplit, "H2_MULTIPLE_ARTISTS", Use::Read),
         (Medium, "RELEASE_TYPE", Use::Take),

@@ -340,6 +340,8 @@ fn only_columns_with_short_texts_start_narrow() {
         ("recording-date", "0000-00-00"),
         ("year", "0000"),
         ("day", "00"),
+        ("replay-gain-track-gain", "-99.99 dB"),
+        ("replay-gain-album-peak", "0.000000"),
     ] {
         assert_eq!(sample(key), Some(expected), "{key}");
     }
