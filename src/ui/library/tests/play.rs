@@ -6,6 +6,7 @@ use gtk::prelude::*;
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
 use slop_media_organizer::{
     grid::MarkKind,
+    player::Event,
     tags::{self, Custom, Field, Fields},
 };
 
@@ -139,7 +140,7 @@ pub(super) fn bar(app: &gtk::Application) {
         (Field::Genre, "Electronic"),
     ];
     let mut fields = Fields::from(values.map(|(field, value)| (field, vec![value.to_owned()])));
-    fields.insert(Field::ReleaseType, vec!["album".into(), "live".into()]);
+    fields.insert(Field::ReleaseType, vec!["live".into(), "album".into()]);
     tags::write(&long, &fields, &Custom::default()).unwrap();
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
@@ -189,6 +190,7 @@ pub(super) fn bar(app: &gtk::Application) {
     assert!(!player.mute.is_active(), "moving the slider is heard");
     assert!((player.heard() - 45.0).abs() < 0.1);
 
+    drag_the_track(&library);
     listed(&library);
 
     // A file without a picture takes the one of the file before it away.
@@ -210,6 +212,36 @@ pub(super) fn bar(app: &gtk::Application) {
     wait_for(|| player.text.text() == "plain.flac");
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// What a drag of the track that began before does after another song, or at the end.
+fn drag_the_track(library: &Library) {
+    let player = &library.player;
+    let seek = |to: f64| {
+        let step = gtk::ScrollType::Jump;
+        player
+            .seek
+            .emit_by_name::<bool>("change-value", &[&step, &to]);
+    };
+    let time = |text: &str| player.time.text() == text;
+    // Another file takes the track from a drag that began before it. Here it is the same one again.
+    player.hold();
+    seek(50.0);
+    assert!(time("0:50 / 1:00"));
+    input::double_click_row(&library.canvas, row(library, "long.flac"));
+    seek(40.0);
+    player.let_go();
+    assert!(time("0:00 / 1:00") && player.seek.value() < 1.0);
+    seek(30.0);
+    assert!(time("0:30 / 1:00"));
+    // At its end there is no way back while it is paused.
+    activate(library, "play-pause");
+    player.receive(player.number(), Event::Ended);
+    let place = player.seek.value();
+    seek(10.0);
+    assert!(!player.seek.is_sensitive() && (player.seek.value() - place).abs() < 0.1);
+    input::double_click_row(&library.canvas, row(library, "long.flac"));
+    assert!(player.seek.is_sensitive());
 }
 
 /// The mark of the file that is played in the list of files, whose selection is the user's.

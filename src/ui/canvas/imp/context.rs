@@ -85,6 +85,12 @@ impl Canvas {
         self.popup(&model, x, y);
     }
 
+    pub(in crate::ui) fn close_menu(&self) {
+        if let Some(menu) = self.context_menu.get() {
+            menu.popdown();
+        }
+    }
+
     fn popup(&self, model: &gio::MenuModel, x: i32, y: i32) {
         let menu = self.context_menu.get_or_init(|| {
             let menu = gtk::PopoverMenu::builder()

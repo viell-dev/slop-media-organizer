@@ -68,12 +68,10 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
         .filter(|&field| !custom.hidden(field))
         .and_then(|field| entry.year(field, custom))
         .map(|year| year.to_string());
-    // The first one is the main one, such as Album. The others say more about it.
+    // The main one, such as Album. The others say more about it.
     let mut release_type = named("Release Type", Browse::ReleaseType, Field::ReleaseType);
+    release_type.values = release::names(&release_type.values);
     release_type.values.truncate(1);
-    for kind in &mut release_type.values {
-        *kind = release::name(kind);
-    }
     let mut columns = [
         vec![
             named("Artist", Browse::Artist, Field::Artist),
