@@ -26,6 +26,8 @@ uses [Semantic Versioning](https://semver.org/).
   CUETools and CUERipper write it.
 - Dates with other separators, such as `2017/10/18`, show as `2017-10-18`, and a save writes them like
   that. **Info** lists it. This goes for **Release date**, **Original date** and **Recording date**.
+- Lists in dialogs, such as **Tag Mapping**, **Manage Columns** and **Issues**, have free space for
+  their scrollbars, which no longer cover the ends of values.
 - This version converts the library index, which older builds cannot open then.
 
 ### Fixed

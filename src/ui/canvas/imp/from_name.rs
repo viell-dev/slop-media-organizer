@@ -24,7 +24,7 @@ use slop_media_organizer::{
 };
 
 use super::{super::Canvas as Widget, Canvas, bulk::changed};
-use crate::ui::editor::count;
+use crate::ui::{TRAILING, dialog, editor::count};
 
 /// How long to count what would change before letting other work run.
 const SLICE: Duration = Duration::from_millis(4);
@@ -394,12 +394,13 @@ impl Preview {
                 counting: Cell::default(),
             }
         });
+        // Unlike the lists that scroll by themselves, this one can have a bar at the bottom.
+        list.set_margin_bottom(TRAILING);
         content.append(
-            &gtk::ScrolledWindow::builder()
+            &dialog::scrolled(&list)
                 .vexpand(true)
                 .has_frame(true)
                 .min_content_height(160)
-                .child(&list)
                 .build(),
         );
         content.append(&preview.summary);

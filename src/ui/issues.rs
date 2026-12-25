@@ -321,12 +321,11 @@ fn list_window<T: Copy + PartialEq + 'static>(
         .build();
     list.set_factory(Some(&blocks(&list)));
     list.update_property(&[Property::Label(title)]);
-    let body = gtk::ScrolledWindow::builder()
+    let body = dialog::scrolled(&list)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .hexpand(true)
         .vexpand(true)
         .has_frame(true)
-        .child(&list)
         .build();
     let close = gtk::Button::builder()
         .label("_Close")

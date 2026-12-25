@@ -14,7 +14,12 @@ use super::{
     Library, Paths, View, activate, build, editor_dialog, enabled, field, input, names, paths,
     respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
-use crate::ui::{appearance::Panel, press_key, testing::assert_colored, widgets};
+use crate::ui::{
+    appearance::Panel,
+    press_key,
+    testing::{assert_clear_of_bars, assert_colored},
+    widgets,
+};
 
 const NUMBER: Column = Column::Tag(Field::Isrc);
 
@@ -263,6 +268,8 @@ fn credit_panels(library: &Library) {
     dialog.built_in.as_ref().unwrap().set_active(true);
     assert!(!keys(1).contains(&"CREDITS".to_owned()));
     assert!(!keys(2).contains(&"CREDIT_SPLIT".to_owned()));
+    dialog.choose_format(None);
+    dialog.scroll_to_end();
     dialog.save();
     assert_eq!(tags.changed(), [""; 0]);
     let sort = tags.edit("Artist sort", "Edit Tag");
@@ -913,6 +920,7 @@ fn owner_fields(app: &gtk::Application) {
     assert_eq!(options(1), options(0));
     assert_eq!(options(2), options(0));
     dialog.save();
+    assert_clear_of_bars(&tags.list);
     tags.add("Level");
     let dialog = tags.edit("Level", "Edit Custom Tag");
     dialog.choose_format(Some(Format::Mp3));

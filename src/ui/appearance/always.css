@@ -90,8 +90,7 @@ list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
 
 .preset-choice > button { font-weight: normal; }
 .column-list > row { padding: 2px 8px; }
-/* Beside the scrollbar, which lies over the list. */
-.drag-handle { margin-right: 6px; opacity: 0.6; }
+.drag-handle { opacity: 0.6; }
 /* The line of the theme above a pressed row looks like the mark. */
 .column-list > row:active { box-shadow: none; }
 /* Where rows that are dragged go. */

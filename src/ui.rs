@@ -31,6 +31,10 @@ use slop_media_organizer::{grid::Grid, player, synthetic::Synthetic};
 use self::testing::{opened, press_key, wait_for, widgets};
 use self::{canvas::Canvas, editor::APP_NAME, issues::ListButton};
 
+/// Free space after the end of what scrolls, as wide as a scrollbar that the pointer is near. The
+/// bars lie over the edges, so this lets everything be scrolled clear of them.
+const TRAILING: i32 = 16;
+
 /// What the window shows when it opens.
 #[derive(Clone, Debug)]
 pub(crate) enum Start {

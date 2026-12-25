@@ -7,6 +7,7 @@ use gtk::{
 };
 
 use super::{
+    TRAILING,
     appearance::{self, Panel},
     close_on_escape,
     icons::Icon,
@@ -103,6 +104,24 @@ pub(super) fn content(spacing: i32) -> gtk::Box {
         .spacing(spacing)
         .css_classes(["dialog-content"])
         .build()
+}
+
+/// A scrolled list or table, with free space for the scrollbars.
+pub(super) fn scrolled(list: &impl IsA<gtk::Widget>) -> gtk::builders::ScrolledWindowBuilder {
+    clear_of_bars(list);
+    gtk::ScrolledWindow::builder()
+        .css_classes(["view"])
+        .child(list)
+}
+
+/// Add free space for the scrollbars at the right of what is scrolled and below it.
+pub(super) fn clear_of_bars(content: &impl IsA<gtk::Widget>) {
+    content.set_margin_end(TRAILING);
+    // A view that scrolls by itself keeps this space in place, which only makes sense with a bar at
+    // the bottom.
+    if !content.is::<gtk::Scrollable>() {
+        content.set_margin_bottom(TRAILING);
+    }
 }
 
 pub(super) fn close_on_click(button: &gtk::Button, dialog: &gtk::Window) {
