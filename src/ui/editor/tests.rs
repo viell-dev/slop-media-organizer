@@ -175,8 +175,8 @@ fn save_information(root: &Path) {
     fs::write(mp3, original).unwrap();
 }
 
-/// A folder with the fixtures in a subfolder, an unreadable file, an unrelated file, and a
-/// FLAC file whose title contains a NUL character.
+/// A folder with the fixtures in one subfolder, and in another one an unreadable file and a FLAC file
+/// whose title contains a NUL character. An unrelated file is beside them.
 fn fixture_folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let album = dir.path().join("Album");
@@ -188,7 +188,9 @@ fn fixture_folder() -> tempfile::TempDir {
             fs::copy(&path, album.join(path.file_name().unwrap())).unwrap();
         }
     }
-    fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
+    let odd = dir.path().join("Odd");
+    fs::create_dir(&odd).unwrap();
+    fs::write(odd.join("broken.mp3"), b"not audio").unwrap();
     // A v2.2 title exercises the upgrade question and both responses.
     let wav = album.join("tone.wav");
     let mut bytes = fs::read(&wav).unwrap();
@@ -198,7 +200,7 @@ fn fixture_folder() -> tempfile::TempDir {
     fs::write(wav, bytes).unwrap();
     fs::write(dir.path().join("notes.txt"), b"not listed").unwrap();
     // Vorbis comments may contain NUL characters, which GTK text cannot hold.
-    let nul = dir.path().join("nul.flac");
+    let nul = odd.join("nul.flac");
     fs::copy(fixtures.join("tone.flac"), &nul).unwrap();
     let mut comments = VorbisComments::default();
     comments.insert("TITLE".into(), "foo\0bar".into());

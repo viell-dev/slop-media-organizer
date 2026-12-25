@@ -16,9 +16,13 @@ const SCROLL_ZONE: i32 = 24;
 /// What a press on a heading does as the pointer moves.
 #[derive(Clone, Copy)]
 pub(super) enum Drag {
-    /// Resizes a field's column from its width at the press.
-    Resize { field: FieldId, width: i32 },
-    /// Sorts on release, unless the pointer moves enough to move the column.
+    /// Resizes a field's column from its width at the press, once the pointer has moved enough.
+    Resize {
+        field: FieldId,
+        width: i32,
+        started: bool,
+    },
+    /// Sorts or selects the column on release, unless the pointer moves enough to move it.
     Press { column: usize, x: i32 },
     /// Moves a column. The pointer started at `from` and is at `x`.
     Move { column: usize, from: i32, x: i32 },
@@ -54,10 +58,7 @@ impl Canvas {
             #[weak(rename_to = canvas)]
             obj,
             move |gesture, _, _| {
-                let add = gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::CONTROL_MASK;
-                canvas
-                    .imp()
-                    .release_heading(gesture.current_event_state().intersects(add));
+                canvas.imp().release_heading(gesture.current_event_state());
             }
         ));
         obj.add_controller(drag);
@@ -69,6 +70,7 @@ impl Canvas {
             move |_, x, y| {
                 let imp = canvas.imp();
                 canvas.set_cursor_from_name(match imp.heading_drag.get() {
+                    _ if imp.is_moving_rows() => Some("grabbing"),
                     Some(Drag::Move { .. }) => Some("grabbing"),
                     Some(Drag::Resize { .. }) => Some("col-resize"),
                     _ => imp.resize_handle(pixel(x), pixel(y)).map(|_| "col-resize"),
@@ -98,6 +100,7 @@ impl Canvas {
             Some(Drag::Resize {
                 field: grid.field(column),
                 width,
+                started: false,
             })
         } else {
             self.hit_column(x)
@@ -112,7 +115,20 @@ impl Canvas {
         let offset = pixel(dx);
         match self.heading_drag.get() {
             None => return false,
-            Some(Drag::Resize { field, width }) => {
+            Some(Drag::Resize {
+                field,
+                width,
+                started,
+            }) => {
+                // A double-click fits the column, also if the pointer moves a little.
+                if !started && !obj.drag_check_threshold(0, 0, offset, pixel(dy)) {
+                    return false;
+                }
+                self.heading_drag.set(Some(Drag::Resize {
+                    field,
+                    width,
+                    started: true,
+                }));
                 self.set_column_width(field, width.saturating_add(offset));
             }
             Some(Drag::Press { column, x: from }) => {
@@ -153,9 +169,18 @@ impl Canvas {
         self.heading_drag.take().is_some()
     }
 
-    fn release_heading(&self, add: bool) {
+    /// Ctrl adds the column to the sort. Shift selects it, or does the same where only rows can be
+    /// selected.
+    pub(super) fn release_heading(&self, modifiers: gdk::ModifierType) {
+        let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
+        let ctrl = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
         match self.heading_drag.take() {
-            Some(Drag::Press { column, .. }) => self.grid_mut().sort_by_column(column, add),
+            Some(Drag::Press { column, .. }) if shift && !self.selects_rows() => {
+                self.grid_mut().select_columns_to(column);
+            }
+            Some(Drag::Press { column, .. }) => {
+                self.grid_mut().sort_by_column(column, shift || ctrl);
+            }
             Some(Drag::Move { column, x, .. }) => {
                 let target = {
                     let grid = self.grid().borrow();

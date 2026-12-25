@@ -9,5 +9,6 @@ pub mod mounts;
 pub mod natural;
 pub mod order;
 pub mod player;
+pub mod reorder;
 pub mod synthetic;
 pub mod tags;

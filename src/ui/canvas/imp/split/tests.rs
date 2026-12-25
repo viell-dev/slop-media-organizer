@@ -205,7 +205,7 @@ fn button(window: &Window) {
     canvas.point_at(Some((right, middle)));
     assert_eq!(canvas.pointed_button(), Some(at(0, ARTIST)));
     let tip = |x| canvas.tip_at(x, middle, false).map(|(text, _)| text);
-    assert_eq!(tip(right).as_deref(), Some("Split into names (Alt+Down)"));
+    assert_eq!(tip(right).as_deref(), Some("Split into names (F4)"));
     assert_eq!(tip(x + 5), None);
     let (x, _, width) = canvas.cell_bounds(at(0, 2));
     canvas.point_at(Some((x + width - 5, middle)));

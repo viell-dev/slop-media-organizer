@@ -353,7 +353,6 @@ impl Library {
             Vec::new(),
             custom_tags.current(),
         ))));
-        canvas.select_by_dragging();
         canvas.follow_custom_tags(&custom_tags, |grid, custom| {
             grid.reshape_source(|files: &mut Files| files.set_custom(custom))
         });

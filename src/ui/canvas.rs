@@ -14,6 +14,7 @@ use gtk::{
 use slop_media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
+    reorder::To,
     tags::{Custom, Field},
 };
 
@@ -94,9 +95,10 @@ impl Canvas {
         self.imp().flush_column_settings();
     }
 
-    /// Close the open context menu, whose commands would act on something else now.
-    pub(super) fn close_menu(&self) {
+    /// Close the open context menu and give up a drag, which would act on something else now.
+    pub(super) fn let_go(&self) {
         self.imp().close_menu();
+        self.imp().stop_row_drag();
     }
 
     /// Commit the text of an open cell editor and close it. Returns `false` if it was refused. The
@@ -195,9 +197,10 @@ impl Canvas {
         self.imp().measure_row()
     }
 
-    /// Let dragging over whole rows select them.
-    pub(super) fn select_by_dragging(&self) {
-        self.imp().select_by_dragging();
+    /// Let the user drag whole rows to another place, which `dropped` moves the selected ones to.
+    /// In other lists, dragging selects rows.
+    pub(super) fn connect_rows_dropped(&self, dropped: impl Fn(To) + 'static) {
+        self.imp().rows_dropped.replace(Some(Box::new(dropped)));
     }
 
     /// Scroll a record's row to the middle once the grid has its size, so that those before and

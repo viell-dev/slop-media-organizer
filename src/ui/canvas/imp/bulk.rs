@@ -1,7 +1,10 @@
 use gtk::{gio, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{Grid, LetterCase};
+use slop_media_organizer::{
+    grid::{Grid, LetterCase},
+    reorder::To,
+};
 
-use super::{Canvas, column_menu::COLUMN_MENU, from_name};
+use super::{Canvas, column_menu::COLUMN_MENU, entry_limit, from_name};
 use crate::ui::{dialog, editor::count, icons::Icon};
 
 /// A command of a button or a menu, installed on the canvas as the action `grid.<name>`.
@@ -18,7 +21,7 @@ impl MenuCommand {
     pub(in crate::ui) fn item(&self, action: &str) -> gio::MenuItem {
         let item = gio::MenuItem::new(Some(self.label), Some(action));
         let key = match self.name {
-            "choose" | "split" => Some("<Alt>Down"),
+            "choose" | "split" => Some("F4"),
             _ => self.keys.first().copied(),
         };
         if let Some(key) = key {
@@ -66,7 +69,7 @@ pub(super) static CELL_MENU: [&[MenuCommand]; 1] = [&[
 ]];
 
 /// The menu **More** below the grid, with a separator between the groups.
-pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 5] = [
+pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
     &[
         command("Fill Down", "fill-down", &["<Control>d"], |imp| {
             imp.run_bulk(Grid::fill_down);
@@ -120,6 +123,20 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 5] = [
         command("Sentence Case", "sentence", &[], |imp| {
             imp.run_bulk(|grid| grid.convert_case(LetterCase::Sentence));
         }),
+    ],
+    &[
+        command(
+            "Move Rows Up",
+            "move-rows-up",
+            &["<Alt>Up", "<Alt>KP_Up"],
+            |imp| imp.step_rows(To::Earlier),
+        ),
+        command(
+            "Move Rows Down",
+            "move-rows-down",
+            &["<Alt>Down", "<Alt>KP_Down"],
+            |imp| imp.step_rows(To::Later),
+        ),
     ],
     &[
         command("Clear Cells", "clear", &["Delete", "KP_Delete"], |imp| {
@@ -208,6 +225,12 @@ impl Canvas {
         result.map(with_refusal)
     }
 
+    /// Move the rows with a selected cell by one.
+    fn step_rows(&self, to: To) {
+        self.grid_mut().move_rows(to);
+        self.reveal_cursor();
+    }
+
     fn undo(&self) {
         self.report_bulk(|grid| {
             Ok(match grid.undo() {
@@ -282,12 +305,12 @@ pub(super) fn changed(cells: usize) -> String {
 }
 
 fn fill_fields(content: &gtk::Box) -> Apply {
-    let value = entry(
+    let value = whole_text(
         content,
         "Value for selected cells only (leave blank to clear)",
     );
     Box::new(move |grid| {
-        let value = value.text();
+        let value = value()?;
         Ok(changed(if value.is_empty() {
             grid.clear_selected()
         } else {
@@ -321,15 +344,15 @@ fn number_fields(content: &gtk::Box, scope: &str) -> Apply {
 }
 
 fn replace_fields(content: &gtk::Box) -> Apply {
-    let pattern = entry(content, "Find");
-    let replacement = entry(content, "Replace with");
+    let pattern = whole_text(content, "Find");
+    let replacement = whole_text(content, "Replace with");
     let regex = check(content, "Regular expression");
     let sensitive = check(content, "Match case");
     let all = check(content, "Entire grid");
     Box::new(move |grid| {
         grid.replace(
-            &pattern.text(),
-            &replacement.text(),
+            &pattern()?,
+            &replacement()?,
             regex.is_active(),
             sensitive.is_active(),
             all.is_active(),
@@ -337,6 +360,21 @@ fn replace_fields(content: &gtk::Box) -> Apply {
         .map(changed)
         .map_err(|error| error.to_string())
     })
+}
+
+/// Add an entry whose text is only used if it has all of it.
+fn whole_text(
+    content: &gtk::Box,
+    label: &str,
+) -> impl Fn() -> Result<glib::GString, String> + use<> {
+    let entry = entry(content, label);
+    let cut = entry_limit::watch(&entry);
+    move || {
+        if cut.get() {
+            return Err("This text is too long, so its end may be missing.".into());
+        }
+        Ok(entry.text())
+    }
 }
 
 fn entry(content: &gtk::Box, label: &str) -> gtk::Entry {

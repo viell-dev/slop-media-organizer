@@ -24,15 +24,16 @@ pub struct Scan {
 }
 
 impl Scan {
-    /// Put the files and the errors in natural path order.
+    /// Put the files in natural order of their folders and then of their names, and the errors in
+    /// that of their paths.
     pub fn sort(&mut self) {
-        self.files.sort_by_cached_key(|path| path_key(path));
+        self.files.sort_by_cached_key(|path| file_key(path));
         self.errors.sort_by_cached_key(|(path, _)| path_key(path));
     }
 }
 
-/// List the audio files in a folder, and in its subfolders when `subfolders` is true, in natural
-/// path order.
+/// List the audio files in a folder, and in its subfolders when `subfolders` is true, by their
+/// folder and then by their name.
 ///
 /// Files are recognized by their extension, in any case. `AppleDouble` files and trash
 /// folders are skipped. Symbolic links to files are listed, but links to folders are not
@@ -150,7 +151,16 @@ fn is_audio(name: &OsStr) -> bool {
 
 /// Return a key that sorts paths folder by folder in natural order.
 pub(crate) fn path_key(path: &Path) -> Vec<Natural<String>> {
-    path.iter()
-        .map(|name| Natural(name.to_string_lossy().into_owned()))
-        .collect()
+    path.iter().map(name_key).collect()
+}
+
+/// Return a key that sorts files by their folder and then by their name, in natural order. The files
+/// of a folder stay together, before those of its subfolders.
+pub(crate) fn file_key(path: &Path) -> (Vec<Natural<String>>, Option<Natural<String>>) {
+    let folder = path.parent().map_or_else(Vec::new, path_key);
+    (folder, path.file_name().map(name_key))
+}
+
+fn name_key(name: &OsStr) -> Natural<String> {
+    Natural(name.to_string_lossy().into_owned())
 }

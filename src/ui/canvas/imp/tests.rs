@@ -62,6 +62,8 @@ fn edit_a_grid() {
     bulk_actions();
     super::split::tests::split_cells();
     super::choose::tests::release_cells();
+    super::row_drag::tests::drag_cells_and_rows();
+    long_texts();
     crate::ui::editor::tests::open_files();
     let view = crate::ui::build(synthetic(50_000));
     let layout = view.layout;
@@ -150,8 +152,16 @@ fn headings(canvas: &Widget) {
     let sort = |column| canvas.imp().grid().borrow().sort(column);
     let before = canvas.imp().grid().borrow().cursor();
 
+    let width = || {
+        let widths = canvas.imp().widths.borrow();
+        widths.get(&FieldId(0)).copied().unwrap_or(DEFAULT_WIDTH)
+    };
+    // The pointer often moves a little during a double-click. That is no drag yet.
+    for distance in [0, 1] {
+        drag_heading(canvas, edge(1) - 2, distance);
+        assert_eq!(width(), DEFAULT_WIDTH);
+    }
     drag_heading(canvas, edge(1) - 2, 50);
-    let width = || canvas.imp().widths.borrow()[&FieldId(0)];
     assert_eq!(width(), DEFAULT_WIDTH + 50);
     assert!(sort(0).is_none(), "resizing does not sort");
     click(canvas, 2, edge(1) + 50, 10);
@@ -165,6 +175,23 @@ fn headings(canvas: &Widget) {
         assert_eq!(sort(1).map(|sort| sort.descending), descending);
     }
     assert_eq!(canvas.imp().grid().borrow().cursor(), before);
+
+    // Ctrl adds a column to the sort. Shift selects all from the first one.
+    let release = |column, modifiers| {
+        emit_drag(canvas, "drag-begin", edge(column) + 20, 10);
+        canvas.imp().release_heading(modifiers);
+    };
+    release(1, gdk::ModifierType::empty());
+    release(2, gdk::ModifierType::CONTROL_MASK);
+    assert!(sort(1).is_some() && sort(2).is_some());
+    canvas.with_grid(|grid| grid.set_sorting([]));
+    let rows = canvas.with_grid(|grid| grid.rows());
+    for (column, first, last) in [(1, 1, 1), (3, 1, 3), (0, 0, 1)] {
+        release(column, gdk::ModifierType::SHIFT_MASK);
+        let selected = canvas.with_grid(|grid| grid.selected_ranges().collect::<Vec<_>>());
+        assert_eq!(selected, [(cell(0, first), cell(rows - 1, last))]);
+    }
+    assert!((0..4).all(|column| sort(column).is_none()));
 
     // Past the middle of the last column.
     drag_heading(canvas, edge(1) + 20, 11 * DEFAULT_WIDTH / 4);
@@ -194,7 +221,7 @@ fn drag_heading(canvas: &Widget, x: i32, distance: i32) {
 }
 
 /// Tell everything that follows a drag of the canvas about it, as a pointer does.
-fn emit_drag(canvas: &Widget, name: &str, x: i32, y: i32) {
+pub(super) fn emit_drag(canvas: &Widget, name: &str, x: i32, y: i32) {
     let controllers = canvas.observe_controllers();
     let drags = (0..controllers.n_items())
         .filter_map(|index| controllers.item(index).and_downcast::<gtk::GestureDrag>());
@@ -679,6 +706,72 @@ fn bulk_actions() {
     window.close();
 }
 
+/// Texts that are too long for a text field are not cut off without a word.
+fn long_texts() {
+    let view = crate::ui::build(synthetic(1));
+    let canvas = view.canvas;
+    let window = gtk::Window::builder().child(&view.layout).build();
+    window.present();
+    wait_for(|| window.is_active() && canvas.is_drawable());
+    let status = || canvas.imp().edit_status.upgrade().unwrap().text();
+    let value = || canvas.with_grid(|grid| grid.text(cell(0, 1)).into_owned());
+    let set = |text: &str| {
+        canvas.with_grid(|grid| {
+            grid.select(cell(0, 1), Select::Replace);
+            grid.fill(text);
+        });
+    };
+    let edit = || {
+        canvas.activate_action("grid.edit", None).unwrap();
+        canvas.editor()
+    };
+    let refused = "The cell was not changed, as the text is too long";
+
+    // The longest one that can be edited, with a character of three bytes at its end.
+    let fits = format!("{}愛", "a".repeat(65_527));
+    set(&fits);
+    let entry = edit().unwrap();
+    entry.delete_text(0, 1);
+    assert!(canvas.imp().finish_edit(true));
+    assert_eq!(value(), fits[1..]);
+
+    let long = format!("{}!", "愛".repeat(23_000));
+    set(&long);
+    assert!(edit().is_none());
+    assert!(status().starts_with("This text is too long to edit in its cell."));
+
+    // A long text that is pasted, also if some of it is deleted then.
+    set("short");
+    let entry = edit().unwrap();
+    entry.set_text(&long);
+    entry.delete_text(0, 10_000);
+    assert!(!canvas.imp().finish_edit(true));
+    assert!(status().starts_with(refused), "{}", status());
+    assert_eq!(value(), "short");
+    let entry = edit().unwrap();
+    entry.set_text(&long);
+    entry.set_text("");
+    entry.set_text("other");
+    assert!(canvas.imp().finish_edit(true));
+    assert_eq!(value(), "other");
+
+    canvas.activate_action("grid.fill", None).unwrap();
+    let dialog = opened("Fill with Value");
+    crate::ui::widgets::<gtk::Entry>(&dialog)[0].set_text(&long);
+    crate::ui::testing::button(dialog.upcast_ref(), "Apply")
+        .unwrap()
+        .emit_clicked();
+    let error = "This text is too long, so its end may be missing.";
+    assert!(
+        crate::ui::widgets::<gtk::Label>(&dialog)
+            .iter()
+            .any(|label| label.text() == error)
+    );
+    assert_eq!(value(), "other");
+    dialog.close();
+    window.close();
+}
+
 /// A right-click outside the selection selects the cell. Cut copies the active range and clears
 /// exactly those cells.
 fn cell_menu(canvas: &Widget) {
@@ -781,7 +874,7 @@ fn empty_grid() {
     window.close();
 }
 
-fn synthetic(rows: u32) -> Grid {
+pub(super) fn synthetic(rows: u32) -> Grid {
     Grid::new(Box::new(Synthetic::new(rows)))
 }
 

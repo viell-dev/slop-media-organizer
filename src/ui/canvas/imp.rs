@@ -7,6 +7,7 @@ mod column_dialog;
 mod column_menu;
 mod columns;
 mod context;
+mod entry_limit;
 mod from_name;
 mod heading;
 mod input;
@@ -37,6 +38,7 @@ use gtk::{
 use slop_media_organizer::{
     folder::names::Options,
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select, Source},
+    reorder::To,
     tags::Split,
 };
 
@@ -75,12 +77,17 @@ struct Editor {
     /// Whether the text was touched. Closing an untouched editor leaves the cell alone, even
     /// when typing opened it empty.
     changed: Rc<Value<bool>>,
+    /// Whether the end of the text may be missing.
+    cut: Rc<Value<bool>>,
     entry: gtk::Entry,
     clip: gtk::Box,
 }
 
 /// Takes the record of a row that is opened.
 type RowActivated = Box<dyn Fn(RecordId)>;
+
+/// Moves the selected rows to where they were dropped.
+type RowsDropped = Box<dyn Fn(To)>;
 
 #[derive(Default)]
 pub struct Canvas {
@@ -112,8 +119,10 @@ pub struct Canvas {
     /// The open editor and the cell it commits to, which keeps its identity if rows move.
     editor: RefCell<Option<Editor>>,
     heading_drag: Value<Option<heading::Drag>>,
-    /// The rows being selected by dragging.
+    /// The rows or cells being selected, or the rows being moved, by dragging.
     row_drag: Value<Option<row_drag::Drag>>,
+    /// Where a selected row was pressed that is to be the only one unless it is dragged.
+    kept_press: Value<Option<(i32, i32)>>,
     paint_sample: OnceCell<PaintSample>,
     /// Shared by clipboard reads that are still allowed to apply their text.
     paste_reads: RefCell<Rc<gio::Cancellable>>,
@@ -136,6 +145,8 @@ pub struct Canvas {
     pub(in crate::ui) row_menu: RefCell<Option<Box<dyn Fn() -> gio::MenuModel>>>,
     /// What opening a row does, which is up to the canvas's owner.
     pub(in crate::ui) row_activated: RefCell<Option<RowActivated>>,
+    /// What dropping whole rows does, if the user can move them.
+    pub(in crate::ui) rows_dropped: RefCell<Option<RowsDropped>>,
 }
 
 #[glib::object_subclass]
@@ -412,7 +423,8 @@ impl Canvas {
         if let Some(current) = self.grid.get() {
             self.finish_edit(false);
             self.heading_drag.set(None);
-            self.row_drag.set(None);
+            self.kept_press.set(None);
+            self.stop_row_drag();
             self.prepare_column_layout(&mut grid, &current.borrow());
             *current.borrow_mut() = grid;
             self.horizontal.get().set_value(0.0);
@@ -452,7 +464,8 @@ impl Canvas {
              without selecting and Ctrl+Space to add or remove a row."
         } else {
             "Use arrow keys to move and Shift with arrows to extend the selection. Type or press \
-             F2 to edit, and Alt+Down to split names or choose a release type, status or medium."
+             F2 to edit, F4 to split names or choose a release type, status or medium, and Alt+Up \
+             and Alt+Down to move rows."
         };
         self.obj().update_property(&[Property::Description(&format!(
             "{} rows, {} columns. {help}",
@@ -715,6 +728,7 @@ impl Canvas {
 
         self.draw_cursor(snapshot, &grid, &palette, &area);
         self.draw_moved_column(snapshot, &palette, &area, &column_layout);
+        self.draw_gap(snapshot, &palette, &area);
         if let Some(sample) = self.paint_sample.get() {
             sample.set((rows.start, rows.len() * columns.len()));
         }

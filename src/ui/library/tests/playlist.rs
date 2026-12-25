@@ -212,16 +212,13 @@ fn interrupt(library: &Library) {
 fn rearrange(library: &Library) {
     let panel = &library.player.playlist;
     let canvas = &panel.canvas;
-    // Sorting only changes how it is shown. The songs keep their places, which are not changed by
-    // moving rows then.
+    // Sorting only changes how it is shown. The songs keep their places.
     input::click_row(canvas, 2);
     input::click_heading(canvas, 0);
     assert_eq!(listed(library), ["long1", "long2", "short1"]);
     assert_eq!(mark(library, 1), "current song");
     let places = || canvas.read_grid(|grid| [0, 1, 2].map(|row| grid.place(row)));
     assert_eq!(places(), [0, 2, 1]);
-    wait_for(|| !panel.actions.is_action_enabled("move-up"));
-    assert_eq!(available(library), [true, true, true, false]);
     input::click_heading(canvas, 0);
     input::click_heading(canvas, 0);
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
@@ -236,6 +233,19 @@ fn rearrange(library: &Library) {
         assert!(command(library, name));
         assert_eq!(listed(library), songs);
     }
+    // Moving a song of a sorted list gives the playlist the order that was shown.
+    input::click_heading(canvas, 0);
+    input::click_heading(canvas, 0);
+    assert_eq!(listed(library), ["short1", "long2", "long1"]);
+    let top = canvas.row_height() + 2;
+    input::drag_rows(canvas, 1, top, || {
+        assert_eq!(listed(library), ["short1", "long2", "long1"]);
+    });
+    assert_eq!(listed(library), ["long2", "short1", "long1"]);
+    assert_eq!(places(), [0, 1, 2]);
+    assert_eq!(mark(library, 0), "current song");
+    input::drag_rows(canvas, 2, top, || {});
+    assert_eq!(listed(library), ["long1", "long2", "short1"]);
 
     // What plays is heard to its end after it was removed, and the song after it follows.
     add(library, &["short2.mp3"]);

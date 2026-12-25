@@ -255,8 +255,11 @@ selects all files and Ctrl+Shift+A none. Clicking below the last row also clears
 and Right scroll sideways. Sorting, moving, hiding and showing columns and refreshes keep the same
 files selected. Choosing another folder or searching keeps the selected files that are listed and
 drops the rest, so the selection never includes files you cannot see. Typing does not edit anything
-in the library, and Enter and a double-click [play a file](#playing-files). Headings work as in the
-editor. [Columns and presets](#columns-and-presets) describes how to choose which columns show.
+in the library, and Enter and a double-click [play a file](#playing-files). Without a sort, files
+are listed by their folder and then by their name, so the files of a folder are together before
+those of its subfolders. Headings work as in the editor, except that
+Shift+click adds a column to the sort like Ctrl+click. [Columns and presets](#columns-and-presets)
+describes how to choose which columns show.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
@@ -365,12 +368,13 @@ song that was interrupted. If it has no song left, playing stops. While the file
 button for the previous song returns to the interrupted one, and the one for the next song
 goes on with the playlist at once.
 
-- **Order:** songs play in the order you added them. Alt+Up and Alt+Down move the selected
-  ones by a row, and **Randomize Order** in the context menu puts all of them in a new
-  order.
-- **Sorting:** click a column heading to sort the songs, as in the library. This only
-  changes how they are shown: the numbers still say in which order they play, and they
-  cannot be moved meanwhile. The third click on the heading ends the sorting.
+- **Order:** songs play in the order you added them. Drag the selected ones to another place, or
+  press Alt+Up and Alt+Down to move them by a row. A line shows where they will go, and Escape
+  leaves them where they were. **Randomize Order** in the context menu puts all songs in a new order.
+- **Sorting:** click a column heading to sort the songs, as in the library. This only changes how
+  they are shown: the numbers still say in which order they play. The third click on the heading
+  ends the sorting. If you move songs while they are sorted, the order that you see becomes the one
+  in which they play.
 - **Remove:** Delete takes the selected songs off the playlist. The files stay, and a song
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
   all of them.
@@ -586,11 +590,11 @@ with 15 columns instead of a folder.
 Use the arrows, Tab, Shift+Tab, Home, End, Page Up and Page Down to move between
 cells. Ctrl+arrow jumps to the data edge in that direction. Ctrl+Home and
 Ctrl+End jump to the first and last cell. Hold Shift with arrows, Home, End,
-Page Up, Page Down, or a click to extend the active range. Ctrl+click keeps
-that range and starts another at the clicked cell or row number. Click a row
-number to select its row. Shift+Space expands the active range to whole rows and
-Ctrl+Space expands it to whole columns. Ctrl+Tab and
-Ctrl+Shift+Tab move focus out of the grid.
+Page Up, Page Down, or a click to extend the active range, or drag over the cells. Ctrl+click keeps
+that range and starts another at the clicked cell or row number. Click a row number to select its
+row, and Shift+click a heading to select its column. Another Shift+click selects all columns up to
+that one. Shift+Space expands the active range to whole rows and Ctrl+Space expands it to whole
+columns. Ctrl+Tab and Ctrl+Shift+Tab move focus out of the grid.
 
 Press F2 or Enter, or double-click a cell, to edit it. Typing on a cell replaces its
 text. A cell with [several artists](#songs-with-several-artists) has a dialog for that.
@@ -608,12 +612,23 @@ skips read-only cells and any column whose top cell is read-only. Delete clears 
 selected cells and Ctrl+A selects every cell. Scroll with the mouse wheel, touchpad,
 touchscreen, or scrollbars. The headings and row numbers stay fixed.
 
-Click a column heading to sort by its displayed text, again for descending order, and a
-third time to return to the original order. Shift+click or Ctrl+click adds another sort
-column for rows with equal values, and numbers show which column comes first. Sorting
-compares numbers by value and ignores case, so `9` sorts before `10`. Rows stay in place
-when an edit changes a sorted column. Its heading then shows a hollow arrow, and the
-next click on it sorts again in the same direction if any row is out of order.
+A cell can be edited with up to 65,530 bytes of text, which is far more than most tags have. The
+status line says so if a text is longer, and the cell keeps what it had. You can still paste such a
+text without opening the cell, and change parts of it with **Find and Replace**.
+
+Click a column heading to sort by its displayed text, again for descending order, and a third time
+to return to the order from before. Ctrl+click adds another sort column for rows with equal values,
+and numbers show which column comes first. Sorting compares numbers by value and ignores case, so
+`9` sorts before `10`. Rows stay in place when an edit changes a sorted column. Its heading then
+shows a hollow arrow, and the next click on it sorts again in the same direction if any row is out
+of order.
+
+Drag rows by their number to put them in another order, for example before you number their tracks
+with **Auto-number**. All rows that are selected as a whole move together, and a line shows where
+they will go. Escape leaves them where they were. **Move Rows Up** and **Move Rows Down** under
+**More**, or Alt+Up and Alt+Down, move the rows of all selected cells by one. If you move rows while
+they are sorted, the order that you see stays and the sort ends. A later sort returns to that order.
+The order only lasts as long as the editor is open, and does not change the files.
 
 Drag a heading to move its column, or press Escape to leave it where it was. Drag
 the right edge of a heading to resize the column, or double-click the edge to fit
@@ -673,7 +688,7 @@ apart from whitespace. A single name or a list of names alone, such as `ARTISTS`
 A save also writes the split and names to the app's fields where the file can hold them.
 
 The cell at the cursor and the one below the pointer have a button at their right that opens the
-dialog for this. Alt+Down and **Split Cell…** under **More** do the same. In the dialog:
+dialog for this. F4 and **Split Cell…** under **More** do the same. In the dialog:
 
 - The list has a row for each artist, with the **Text before** that name. Spaces in that text
   are shown as `␣`. All rows together are the text of the tag, and what you change there changes
@@ -808,7 +823,7 @@ fields](#where-files-store-a-tag) and what happens to each.
 and `live` as a further type. **Release status** says how official it is, such as `official` or
 `bootleg`. **Medium** says what it came out on, such as `CD` or `Digital Media`.
 
-In any of these three columns, click the button at the right of a cell, or press Alt+Down. To set a
+In any of these three columns, click the button at the right of a cell, or press F4. To set a
 whole album at once, select the cells first. The list then says how many cells a choice changes, and
 a dash means that only some of them have the value.
 

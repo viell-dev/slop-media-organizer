@@ -21,6 +21,7 @@ use slop_media_organizer::{
     folder::clock,
     grid::{Grid, RecordId, Source},
     library::{Playlist, Progress, Song},
+    reorder::To,
     tags::Custom,
 };
 
@@ -144,6 +145,12 @@ impl PlaylistPanel {
                 panel.save_soon();
             }
         });
+        let weak = Rc::downgrade(&panel);
+        panel.canvas.connect_rows_dropped(move |to| {
+            if let Some(panel) = weak.upgrade() {
+                panel.drop_selected(to);
+            }
+        });
         panel.canvas.connect_map(move |canvas| {
             list.set_min_content_height(LEAST_ROWS * canvas.row_height());
         });
@@ -188,8 +195,8 @@ impl PlaylistPanel {
     /// Do what one of the [`COMMANDS`] does.
     fn run(&self, name: &str) {
         let next = self.canvas.read_grid(|playlist| match name {
-            "move-up" => Playlist::with_selected_moved(playlist, true),
-            "move-down" => Playlist::with_selected_moved(playlist, false),
+            "move-up" => Playlist::with_selected_moved(playlist, To::Earlier),
+            "move-down" => Playlist::with_selected_moved(playlist, To::Later),
             "randomize" => Playlist::randomized(playlist),
             "remove" => Playlist::without_selected(playlist),
             _ => Playlist::cleared(playlist),
@@ -197,12 +204,25 @@ impl PlaylistPanel {
         let Some(next) = next else {
             return;
         };
-        if name == "randomize" {
-            // Sorted, the new order could not be seen.
-            self.canvas.with_grid(|grid| grid.set_sorting([]));
+        if !matches!(name, "remove" | "clear") {
+            self.unsort();
         }
         self.show(next);
         self.canvas.reveal_cursor();
+    }
+
+    /// Move the selected songs to where they were dropped.
+    fn drop_selected(&self, to: To) {
+        let moved = |playlist: &Grid| Playlist::with_selected_moved(playlist, to);
+        if let Some(next) = self.canvas.read_grid(moved) {
+            self.unsort();
+            self.show(next);
+        }
+    }
+
+    /// End a sort, with which a new order of the songs could not be seen.
+    fn unsort(&self) {
+        self.canvas.with_grid(|grid| grid.set_sorting([]));
     }
 
     /// Show a changed playlist in the place of the current one, scrolled to the same place and
@@ -232,9 +252,9 @@ impl PlaylistPanel {
     fn changed(&self) {
         // A new grid names itself after the file list.
         self.canvas.update_property(&[Property::Label("Playlist")]);
-        let (songs, selected, sorting) = self
+        let (songs, selected) = self
             .canvas
-            .read_grid(|grid| (grid.rows(), grid.selected_count() > 0, grid.sorting()));
+            .read_grid(|grid| (grid.rows(), grid.selected_count() > 0));
         let seconds = self.read(Playlist::duration_ms) / 1000;
         self.summary.set_text(&if songs == 0 {
             "The playlist is empty. Select files and press Ctrl+Enter to add them.".to_owned()
@@ -248,9 +268,7 @@ impl PlaylistPanel {
                 action.set_enabled(match name {
                     "clear" => songs > 0,
                     "randomize" => songs > 1,
-                    "remove" => selected,
-                    // Sorted, the rows are not the places of the songs.
-                    _ => selected && sorting.is_empty(),
+                    _ => selected,
                 });
             }
         }
@@ -406,10 +424,11 @@ impl PlaylistPanel {
 
     /// Have the playlist go to one of its songs, if there is one to go to, and return that one to
     /// be played. It is selected and brought to the middle, once, so that the list then stays where
-    /// the user puts it until the next song starts. A context menu for the selection before closes.
+    /// the user puts it until the next song starts. A context menu for the selection before closes,
+    /// and a drag of it ends.
     pub(super) fn go(&self, to: impl FnOnce(&mut Playlist) -> Option<RecordId>) -> Option<Song> {
         let record = self.change(to)?;
-        self.canvas.close_menu();
+        self.canvas.let_go();
         self.canvas
             .with_grid(|grid| grid.select_records([record], Some(record)));
         self.center();

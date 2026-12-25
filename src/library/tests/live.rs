@@ -93,9 +93,9 @@ fn a_folder_is_listed_and_read_without_a_store() {
     assert_eq!(
         names(&files),
         [
-            Path::new("Album/b.flac"),
             Path::new("broken.mp3"),
-            Path::new(raw)
+            Path::new(raw),
+            Path::new("Album/b.flac")
         ]
     );
     // An empty folder ends at once.
@@ -163,14 +163,14 @@ fn only_a_scan_from_the_top_passes_by_the_system_folders() {
     let paths = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
     assert_eq!(
         files(&top, true, &top),
-        paths(&["home/proc/x.mp3", "home/x.mp3", "top.mp3"])
+        paths(&["top.mp3", "home/x.mp3", "home/proc/x.mp3"])
     );
     assert_eq!(files(&top, false, &top), paths(&["top.mp3"]));
     // Chosen itself, a system folder is listed, as is one of that name elsewhere.
     assert_eq!(files(&top.join("proc"), true, &top), paths(&["x.mp3"]));
     assert_eq!(
         files(&top.join("home"), true, &top),
-        paths(&["proc/x.mp3", "x.mp3"])
+        paths(&["x.mp3", "proc/x.mp3"])
     );
     // The same folder is listed whole when it is not the top.
     assert_eq!(files(&top, true, dir.path()).len(), 6);

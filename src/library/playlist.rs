@@ -21,6 +21,7 @@ use super::{
 use crate::{
     folder::{Column, Columns, printable},
     grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source},
+    reorder::To,
     tags::{Custom, Field, SEPARATOR},
 };
 
@@ -498,37 +499,20 @@ impl Playlist {
         Self::arranged(grid, &order, next.as_slice(), next)
     }
 
-    /// Make the grid of the playlist with each selected song one row further up, or down. Those
-    /// that are already at that end stay. Returns `None` if no song moves, and for a sorted grid,
-    /// where the rows are not the places of the songs.
+    /// Make the grid of the playlist with its selected songs moved. The order that is shown becomes
+    /// that of the playlist, also if the grid is sorted. Returns `None` if no song moves.
     #[must_use]
-    pub fn with_selected_moved(grid: &Grid, up: bool) -> Option<Grid> {
-        if !grid.sorting().is_empty() {
-            return None;
-        }
+    pub fn with_selected_moved(grid: &Grid, to: To) -> Option<Grid> {
+        let shown: Vec<_> = (0..grid.rows())
+            .filter_map(|row| grid.record_at(row))
+            .collect();
         let selected = grid.selected_records();
-        let mut is_selected = vec![false; grid.rows() as usize];
-        for record in &selected {
-            is_selected[record.0 as usize] = true;
+        let mut moves = vec![false; shown.len()];
+        for &record in &selected {
+            moves[grid.row_of(record) as usize] = true;
         }
-        let mut order: Vec<_> = (0..grid.rows()).map(RecordId).collect();
-        let mut moved = false;
-        for step in 1..order.len() {
-            // From the end that they move to, so that a song makes room for the one behind it.
-            let (to, from) = if up {
-                (step - 1, step)
-            } else {
-                (order.len() - step, order.len() - step - 1)
-            };
-            if is_selected[from] && !is_selected[to] {
-                is_selected.swap(from, to);
-                order.swap(from, to);
-                moved = true;
-            }
-        }
-        if !moved {
-            return None;
-        }
+        let order = to.order(&moves)?.into_iter().map(|row| shown[row]);
+        let order: Vec<_> = order.collect();
         Self::arranged(grid, &order, &selected, grid.cursor_record())
     }
 
@@ -971,7 +955,7 @@ mod tests {
         let mut grid = playlist(&["a", "b", "c", "d"]);
         start(&mut grid, "b");
         select(&mut grid, "bd");
-        let mut grid = Playlist::with_selected_moved(&grid, true).unwrap();
+        let mut grid = Playlist::with_selected_moved(&grid, To::Earlier).unwrap();
         assert_eq!(
             (names(&grid), selected(&grid)),
             ("badc".into(), "bd".into())
@@ -979,28 +963,32 @@ mod tests {
         assert_eq!(name(&grid, grid.cursor_record().unwrap()), "b");
         assert_eq!(around(&grid), "-a");
         // One at the end stays there while others still move.
-        grid = Playlist::with_selected_moved(&grid, true).unwrap();
+        grid = Playlist::with_selected_moved(&grid, To::Earlier).unwrap();
         assert_eq!(names(&grid), "bdac");
-        assert!(Playlist::with_selected_moved(&grid, true).is_none());
+        assert!(Playlist::with_selected_moved(&grid, To::Earlier).is_none());
         for expected in ["abdc", "acbd"] {
-            grid = Playlist::with_selected_moved(&grid, false).unwrap();
+            grid = Playlist::with_selected_moved(&grid, To::Later).unwrap();
             assert_eq!(names(&grid), expected);
         }
-        assert!(Playlist::with_selected_moved(&grid, false).is_none());
+        assert!(Playlist::with_selected_moved(&grid, To::Later).is_none());
         assert_eq!(around(&grid), "cd");
 
         // What is next moves too.
         select(&mut grid, "b");
         grid = Playlist::without_selected(&grid).unwrap();
         assert_eq!((names(&grid), selected(&grid)), ("acd".into(), "d".into()));
-        grid = Playlist::with_selected_moved(&grid, true).unwrap();
+        grid = Playlist::with_selected_moved(&grid, To::Earlier).unwrap();
         assert_eq!((names(&grid), around(&grid)), ("adc".into(), "ad".into()));
+
+        // All selected ones go to one place. From a sorted list, it is the order that is shown.
+        select(&mut grid, "ac");
+        grid = Playlist::with_selected_moved(&grid, To::Gap(2)).unwrap();
+        assert_eq!((names(&grid), selected(&grid)), ("dac".into(), "ac".into()));
+        assert!(Playlist::with_selected_moved(&grid, To::Gap(3)).is_none());
         grid.sort_by_column(0, false);
         select(&mut grid, "d");
-        assert!(
-            Playlist::with_selected_moved(&grid, true).is_none(),
-            "it is sorted"
-        );
+        grid = Playlist::with_selected_moved(&grid, To::Earlier).unwrap();
+        assert_eq!(names(&grid), "adc");
     }
 
     #[test]

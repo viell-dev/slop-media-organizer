@@ -23,7 +23,7 @@ use super::{
     RootId, Stamp, Update,
 };
 use crate::{
-    folder::path_key,
+    folder::{file_key, path_key},
     tags::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
         TagKind, Tags,
@@ -369,7 +369,7 @@ impl Store {
             .collect();
         let mut entries = query_files(&tx, false)?;
         tx.commit()?;
-        entries.sort_by_cached_key(|entry| (ranks[&entry.root], path_key(&entry.path), entry.id));
+        entries.sort_by_cached_key(|entry| (ranks[&entry.root], file_key(&entry.path), entry.id));
         Ok(entries)
     }
 

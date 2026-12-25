@@ -86,10 +86,7 @@ pub(in crate::ui::canvas::imp) fn release_cells() {
     let (x, y) = (x + w - 6, y + 5);
     imp.point_at(Some((x, y)));
     assert_eq!(imp.pointed_button(), Some(at(0, 1)));
-    assert_eq!(
-        imp.tip_at(x, y, false).unwrap().0,
-        "Choose a value (Alt+Down)"
-    );
+    assert_eq!(imp.tip_at(x, y, false).unwrap().0, "Choose a value (F4)");
     click(canvas, 1, x, y);
     let popup = imp.chooser.get().unwrap();
     wait_for(|| popup.is_visible());
@@ -133,9 +130,9 @@ pub(in crate::ui::canvas::imp) fn release_cells() {
     assert_eq!(text(0, 1), "Album; live");
     assert_eq!(text(1, 1), "album; live");
     select(0, 2);
-    let alt = gdk::ModifierType::ALT_MASK;
+    let none = gdk::ModifierType::empty();
     let open = || {
-        assert!(press_key(canvas, gdk::Key::Down, alt));
+        assert!(press_key(canvas, gdk::Key::F4, none));
     };
     open();
     assert!(choice(popup, "official").is_active());
