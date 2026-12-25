@@ -78,6 +78,9 @@ impl Library {
             library.player.change_repeat();
             library.update_actions();
         });
+        add("crossfade", &[], |library| {
+            library.player.change_crossfade();
+        });
         add("mute", &["<Control>m"], |library| {
             library.player.change_mute();
         });

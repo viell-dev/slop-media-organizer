@@ -281,6 +281,8 @@ another file replaces the current one.
 - **Stop** (Ctrl+Shift+P): ends playing. The playlist then starts over the next time.
 - **Repeat** (Ctrl+L): goes from off to the playlist, then to this song, and back. A song
   repeats until you turn that off or play another one, also if it is not in the playlist.
+- **Crossfade**: the next song starts while the current one ends. It is off until you turn it
+  on. [The playlist](#the-playlist) describes it.
 
 Click or drag on the track in the bar to go to another place in the file. The player goes
 there when you let go. With the keyboard, focus the track and use the arrow keys for 5
@@ -296,7 +298,7 @@ calculate](#calculate-replaygain). It is off until you choose it in [**Settings*
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
 speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
-ends that. The volume belongs to the app, beside the volume of your desktop. The volume and what is repeated
+ends that. The volume belongs to the app, beside the volume of your desktop. The volume, what is repeated and whether **Crossfade** is on
 are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`.
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
@@ -305,8 +307,7 @@ has read them. While the tag editor is open, the bar cannot be reached, but
 [media keys](#media-keys-and-the-desktops-player-controls) still work. Closing the window
 ends playing.
 
-The heart, the stars, the crossfade, the equalizer and the visualizer in the bar are not available
-yet.
+The heart, the stars, the equalizer and the visualizer in the bar are not available yet.
 
 If a file cannot be played, the bar says why, such as that it was not found or that
 there is no sound device. Files are played with mpv's library, without the settings you
@@ -400,8 +401,21 @@ can open too. If that file cannot be read, it is left as it is, and the panel sa
 changes to the playlist are not saved.
 
 One song follows the other without a gap, as live recordings and mixes need it. Nothing is
-faded or mixed between them. Only when the next song has another sample rate or number of
-channels, the sound device starts anew, which leaves about 20 milliseconds of silence.
+faded or mixed between them while **Crossfade** is off. Only when the next song has another
+sample rate or number of channels, the sound device starts anew, which leaves about 20
+milliseconds of silence.
+
+With **Crossfade** in the bar turned on, the next song starts 5 seconds before the end of the
+current one, which goes down in volume while the other one comes up. [**Settings**](#settings)
+has the length. Songs that follow each other on an album still do so without a crossfade, unless
+you choose it for them too. Which ones those are is told by the album, album artist, disc and
+track number in their tags. Without a track number, two songs of the same album count as such.
+
+What you start yourself, such as with **Next** or a double-click, starts at once. A song that
+repeats has no crossfade. For short songs it takes at most a third of either one, and it falls
+away if the next song cannot be opened in time. It goes by the length of the file. The length of
+an MP3 file with a varying bitrate that does not store it is an estimate, so such a song can end
+too early.
 
 ### Settings
 
@@ -501,6 +515,9 @@ file plays at its own level, as do files without such values. With mpv older tha
 which Ubuntu 24.04 has, a file also needs the peak values that are stored with them. A
 song that would be distorted gets less gain. The playlist does not switch between the two
 by itself. [**Calculate ReplayGain**](#calculate-replaygain) adds the values to your files.
+**Crossfade** has its length, from 1 to 15 seconds, and whether songs that follow each other on
+an album also go over into each other. The button in the player bar turns the crossfade on and
+off.
 
 #### Advanced settings
 

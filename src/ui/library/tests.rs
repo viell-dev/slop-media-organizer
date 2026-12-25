@@ -180,6 +180,7 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
     play::round_trip(app);
     play::bar(app);
+    play::crossfade(app);
     mpris::round_trip(app);
 }
 

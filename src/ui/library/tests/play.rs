@@ -1,6 +1,6 @@
 //! Playing files from the list, with the sound going nowhere.
 
-use std::{fs, path::Path};
+use std::{cell::RefCell, fs, path::Path, time::Duration};
 
 use gtk::prelude::*;
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
@@ -13,8 +13,11 @@ use slop_media_organizer::{
 use crate::ui::testing::widgets;
 
 use super::{
-    Files, Library, activate, build, enabled, input, paths, playlist::command, refresh, row,
-    selected, settings::Dialog, wait_for,
+    Files, Library, activate, build, enabled, input, paths,
+    playlist::{add, command},
+    refresh, row, selected,
+    settings::Dialog,
+    wait_for,
 };
 
 /// Play files with the pointer and the keyboard, pause and repeat them, follow an edit of the
@@ -110,6 +113,85 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let dialog = Dialog::open(&library);
     assert!(dialog.check(by_album).is_active());
     dialog.window.close();
+    window.close();
+}
+
+/// Turn the crossfade on, which it is not at first, and choose for how long it is and whether it is
+/// also between the songs of an album. Then hear one song go over into the next.
+pub(super) fn crossfade(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let silence = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/playback/silence.flac");
+    for name in ["one", "two"] {
+        let path = music.join(name).with_extension("flac");
+        fs::copy(&silence, &path).unwrap();
+        tag(&path, name);
+    }
+    let paths = paths(dir.path());
+    let (window, library) = build(app, &paths, Some(music.clone()));
+    window.present();
+    wait_for(|| library.summary.text() == "Music · 2 files");
+    wait_for(|| library.state.borrow().pending.is_empty());
+    let bar = &library.player;
+    let tip = || bar.crossfade.tooltip_text().unwrap();
+    assert!(!bar.crossfade.is_active());
+    assert_eq!(tip(), "Crossfade: 5 seconds");
+    add(&library, &["one.flac", "two.flac"]);
+    input::double_click_row(&bar.playlist.canvas, 0);
+    assert_eq!(bar.crosses(), None);
+    bar.crossfade.emit_clicked();
+    assert!(bar.crossfade.is_active());
+    assert_eq!(bar.crosses(), None, "they are on the same album");
+    let two = music.join("two.flac");
+    let album = Fields::from([(Field::Album, vec!["Post".to_owned()])]);
+    tags::write(&two, &album, &Custom::default()).unwrap();
+    refresh(&library);
+    let seconds = |seconds| Some(Duration::from_secs(seconds));
+    wait_for(|| bar.crosses() == seconds(5));
+    tag(&two, "two");
+    refresh(&library);
+    wait_for(|| bar.crosses().is_none());
+
+    let dialog = Dialog::open(&library);
+    dialog.choose("Audio");
+    let length = dialog.page::<gtk::SpinButton>().remove(0);
+    assert_eq!((length.value_as_int(), length.range()), (5, (1.0, 15.0)));
+    length.set_value(2.0);
+    let albums = "Also between songs that follow each other on an album";
+    dialog.check(albums).set_active(true);
+    dialog.finish();
+    assert_eq!(bar.crosses(), seconds(2));
+    assert_eq!(tip(), "Crossfade: 2 seconds");
+    // A song that repeats starts over without one.
+    activate(&library, "repeat");
+    activate(&library, "repeat");
+    assert_eq!(bar.crosses(), None);
+    activate(&library, "repeat");
+    assert_eq!(bar.crosses(), seconds(2));
+    activate(&library, "crossfade");
+    assert_eq!(bar.crosses(), None);
+    activate(&library, "crossfade");
+
+    bar.seek
+        .emit_by_name::<bool>("change-value", &[&gtk::ScrollType::Jump, &56.0]);
+    let shown = RefCell::new(Vec::new());
+    wait_for(|| {
+        let time = bar.time.text();
+        if shown.borrow().last() != Some(&time) {
+            shown.borrow_mut().push(time);
+        }
+        bar.text.text() == "2/2 · Björk · two · Homogenic"
+    });
+    let shown = shown.into_inner();
+    assert!(shown.contains(&"0:57 / 1:00".into()), "{shown:?}");
+    assert!(!shown.contains(&"0:59 / 1:00".into()), "{shown:?}");
+    wait_for(|| bar.time.text() == "0:01 / 1:00");
+    window.close();
+    wait_for(|| !window.is_visible());
+    let (window, library) = build(app, &paths, None);
+    window.present();
+    assert!(library.player.crossfade.is_active());
     window.close();
 }
 

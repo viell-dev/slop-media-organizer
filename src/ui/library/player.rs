@@ -3,7 +3,7 @@
 //! It has one file at a time, which it keeps after the end so that it can be played again. After
 //! each file comes the next song of the playlist, whether that file was one of its songs or not,
 //! unless the file repeats. The player learns early what comes next, so that it can go on without
-//! a gap.
+//! a gap or with a crossfade.
 
 mod controls;
 mod fields;
@@ -14,6 +14,7 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     rc::Rc,
+    time::Duration,
 };
 
 use futures_channel::mpsc;
@@ -30,15 +31,17 @@ use controls::Controls;
 use fields::Field;
 
 use super::{
-    super::{custom_tags::CustomTags, icons::Icon, key_file},
+    super::{custom_tags::CustomTags, icons::Icon, key_file, settings::Crossfade},
     artwork::Artwork,
     now_playing::NowPlaying,
     playlist::PlaylistPanel,
 };
 
-/// Where the settings file has the volume and what is repeated.
+/// Where the settings file has the volume, what is repeated and whether songs go over into each
+/// other.
 const VOLUME: (&str, &str) = ("Player", "volume");
 const REPEAT: (&str, &str) = ("Player", "repeat");
+const CROSSFADE: (&str, &str) = ("Player", "crossfade");
 
 /// The files' own level, and the loudest.
 pub(super) const FULL: f64 = 100.0;
@@ -88,12 +91,15 @@ pub(super) struct PlayerBar {
     /// The number of the file that a pointer button was pressed on the seek track for. It goes to
     /// the place when the button is let go, unless another file has started meanwhile.
     held: Cell<Option<u64>>,
-    /// The file that keeps the volume and what is repeated.
+    /// The file that keeps the volume, what is repeated and whether songs go over into each other.
     settings: PathBuf,
     /// Plays the files until the window closes.
     player: RefCell<Option<Player>>,
     pub(super) played: RefCell<Option<Played>>,
     repeats: Cell<Repeat>,
+    /// Whether a song goes over into the next one, and how it does then.
+    crossfades: Cell<bool>,
+    overlap: Cell<Crossfade>,
     /// What the player was last told to go on with.
     next: RefCell<Option<Next>>,
     /// How many songs in a row could not be played.
@@ -122,6 +128,8 @@ struct Next {
     /// The file to go on with, if there is one, and the number of its news.
     path: Option<PathBuf>,
     number: u64,
+    /// For how long both are to be heard, if they are.
+    crossfade: Option<Duration>,
     /// Whether the player has gone on with it.
     playing: bool,
 }
@@ -168,6 +176,8 @@ impl PlayerBar {
             sought: Cell::default(),
             held: Cell::default(),
             repeats: Cell::new(stored_repeat(&settings)),
+            crossfades: Cell::new(stored_crossfade(&settings)),
+            overlap: Cell::default(),
             settings,
             player: RefCell::new(Some(player)),
             played: RefCell::default(),
@@ -426,34 +436,50 @@ impl PlayerBar {
             Some(played) if matches!(played.state, State::Playing | State::Paused) => played.number,
             _ => return,
         };
-        let path = self.following();
+        let song = self.following();
+        let crossfade = song.as_ref().and_then(|song| self.crossfade_into(song));
+        let path = song.map(|song| song.path());
         let mut next = self.next.borrow_mut();
         let known = next.as_ref().filter(|next| next.after == after);
-        if known.and_then(|next| next.path.as_ref()) == path.as_ref() {
+        let known = known.map(|next| (&next.path, next.crossfade));
+        if known.unwrap_or((&None, None)) == (&path, crossfade) {
             return;
         }
         if let Some(player) = &*self.player.borrow() {
             *next = Some(Next {
                 after,
-                number: player.set_next(after, path.clone()),
+                number: player.set_next(after, path.clone(), crossfade),
                 path,
+                crossfade,
                 playing: false,
             });
         }
     }
 
-    /// The path of what [`finish`](Self::finish) goes on with.
-    fn following(&self) -> Option<PathBuf> {
+    /// What [`finish`](Self::finish) goes on with.
+    fn following(&self) -> Option<Song> {
         if self.repeats.get() == Repeat::Song {
-            return self
-                .played
-                .borrow()
-                .as_ref()
-                .map(|played| played.song.path());
+            let played = self.played.borrow();
+            return played.as_ref().map(|played| played.song.clone());
         }
         let repeats = self.repeats_playlist();
         self.playlist
-            .read(|playlist| Some(playlist.song(playlist.next(repeats)?).path()))
+            .read(|playlist| Some(playlist.song(playlist.next(repeats)?).clone()))
+    }
+
+    /// For how long the current song is to be heard together with the next one, if it is. A song
+    /// does not go over into itself, and only goes over into the next one of its album if the user
+    /// wants that.
+    fn crossfade_into(&self, next: &Song) -> Option<Duration> {
+        if !self.crossfades.get() {
+            return None;
+        }
+        let crossfade = self.overlap.get();
+        let played = self.played.borrow();
+        let song = &played.as_ref()?.song;
+        let joined = || song.leads_into(next, &self.playlist.custom());
+        let wanted = song.path() != next.path() && (crossfade.albums || !joined());
+        wanted.then(|| Duration::from_secs(crossfade.seconds.into()))
     }
 
     /// The player has gone on by itself, with the file that has this number.
@@ -557,6 +583,20 @@ impl PlayerBar {
         self.show_order();
     }
 
+    /// Have songs go over into each other, or not any more.
+    pub(super) fn change_crossfade(&self) {
+        self.crossfades.set(!self.crossfades.get());
+        self.prepare_next();
+        self.show_order();
+    }
+
+    /// Use these settings from the current song on.
+    pub(super) fn set_crossfade(&self, crossfade: Crossfade) {
+        self.overlap.set(crossfade);
+        self.prepare_next();
+        self.show_order();
+    }
+
     /// Whether there is something to play or pause, something to stop, and a song to play before
     /// and after it.
     pub(super) fn offers(&self) -> [bool; 4] {
@@ -589,6 +629,15 @@ impl PlayerBar {
         Some((next.number, name.display().to_string()))
     }
 
+    /// The crossfade that it was told to go on with.
+    #[cfg(test)]
+    pub(super) fn crosses(&self) -> Option<Duration> {
+        let next = self.next.borrow();
+        next.as_ref()
+            .filter(|next| next.after == self.number())?
+            .crossfade
+    }
+
     /// Take the new tags of a file, if it is the current one or in the playlist.
     pub(super) fn follow(&self, song: &Song) {
         self.follow_all(&[(song.path(), song.clone())]);
@@ -614,10 +663,12 @@ impl PlayerBar {
         self.player.take();
         self.playlist.close();
         let (volume, repeat) = (self.volume.value(), self.repeats.get());
+        let crossfade = self.crossfades.get();
         let path = &self.settings;
-        if (volume.to_bits(), repeat) != (stored_volume(path).to_bits(), stored_repeat(path))
-            && let Err(error) = store(path, volume, repeat)
-        {
+        let same = volume.to_bits() == stored_volume(path).to_bits()
+            && repeat == stored_repeat(path)
+            && crossfade == stored_crossfade(path);
+        if !same && let Err(error) = store(path, volume, repeat, crossfade) {
             eprintln!("Could not save the settings of the player: {error}");
         }
     }
@@ -743,7 +794,8 @@ impl PlayerBar {
         }
     }
 
-    /// Show whether the playlist is shuffled, and what is repeated.
+    /// Show whether the playlist is shuffled, what is repeated and whether songs go over into each
+    /// other.
     pub(super) fn show_order(&self) {
         let shuffled = self.playlist.read(Playlist::is_shuffled);
         self.shuffle.set_active(shuffled);
@@ -759,6 +811,13 @@ impl PlayerBar {
         self.repeat
             .set_tooltip_text(Some(&format!("{label} (Ctrl+L)")));
         self.repeat.update_property(&[Property::Label(&label)]);
+        self.crossfade.set_active(self.crossfades.get());
+        let seconds = match self.overlap.get().seconds {
+            1 => "1 second".to_owned(),
+            seconds => format!("{seconds} seconds"),
+        };
+        let tip = format!("Crossfade: {seconds}");
+        self.crossfade.set_tooltip_text(Some(&tip));
         self.changed();
     }
 
@@ -912,10 +971,17 @@ fn stored_repeat(path: &Path) -> Repeat {
     repeat.unwrap_or_default()
 }
 
-fn store(path: &Path, volume: f64, repeat: Repeat) -> Result<(), String> {
+/// Whether songs go over into each other. That starts turned off.
+fn stored_crossfade(path: &Path) -> bool {
+    let file = key_file::read(path);
+    file.boolean(CROSSFADE.0, CROSSFADE.1).unwrap_or(false)
+}
+
+fn store(path: &Path, volume: f64, repeat: Repeat, crossfade: bool) -> Result<(), String> {
     key_file::change(path, |file| {
         file.set_double(VOLUME.0, VOLUME.1, volume);
         file.set_string(REPEAT.0, REPEAT.1, repeat.key());
+        file.set_boolean(CROSSFADE.0, CROSSFADE.1, crossfade);
     })
 }
 
@@ -931,8 +997,10 @@ mod tests {
         let path = dir.path().join("config/player.ini");
         let stored = || format!("{:.1}", stored_volume(&path));
         assert_eq!(stored(), "100.0", "without a file");
-        store(&path, 35.0, Repeat::Song).unwrap();
+        assert!(!stored_crossfade(&path));
+        store(&path, 35.0, Repeat::Song, true).unwrap();
         assert_eq!(stored(), "35.0");
+        assert!(stored_crossfade(&path));
         assert_eq!(stored_repeat(&path), Repeat::Song);
         for (text, volume) in [
             ("[Player]\nvolume=250\n", "100.0"),

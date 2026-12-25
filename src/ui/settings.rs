@@ -22,8 +22,8 @@ use slop_media_organizer::{
     tags::Custom,
 };
 
-pub(super) use self::dialog::open;
 use self::search::Search;
+pub(super) use self::{audio::Crossfade, dialog::open};
 use super::{appearance::Appearance, key_file, library::Layout};
 
 /// Where the settings file has the default of **Include Subfolders**.
@@ -48,6 +48,8 @@ pub(super) struct Settings {
     pub(super) search: Search,
     /// Which stored gain evens out how loud files are.
     pub(super) replay_gain: ReplayGain,
+    /// How songs go over into each other while that is turned on.
+    pub(super) crossfade: Crossfade,
     /// How the tag editor starts to read tags from file names.
     pub(super) names: Options,
     /// How the tag editor splits texts with several artists.
@@ -65,6 +67,7 @@ impl Default for Settings {
             subfolders: true,
             search: Search::default(),
             replay_gain: ReplayGain::Off,
+            crossfade: Crossfade::default(),
             names: Options::default(),
             splitting: Rules::default(),
             tags: Custom::default(),
@@ -83,6 +86,7 @@ impl Settings {
             subfolders: flag(&file, SUBFOLDERS).unwrap_or(default.subfolders),
             search: Search::load(&file),
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
+            crossfade: Crossfade::load(&file),
             names: names::load(&file),
             splitting: artists::load(&file),
             tags: default.tags,
@@ -114,6 +118,7 @@ impl Settings {
         file.set_boolean(SUBFOLDERS.0, SUBFOLDERS.1, self.subfolders);
         self.search.store(&file);
         audio::store(self.replay_gain, &file);
+        self.crossfade.store(&file);
         names::store(&self.names, &file);
         artists::store(&self.splitting, &file);
         file
@@ -127,6 +132,7 @@ impl Settings {
             subfolders: self.subfolders,
             search: self.search.complete(&known.custom),
             replay_gain: self.replay_gain,
+            crossfade: self.crossfade,
             names: self.names.clone(),
             splitting: artists::tidy(&self.splitting),
             tags: known.custom.clone(),
@@ -162,6 +168,10 @@ mod tests {
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
         settings.replay_gain = ReplayGain::Album;
+        settings.crossfade = Crossfade {
+            seconds: 12,
+            albums: true,
+        };
         let rule = |enabled, action, text: &str, replacement: &str| Rule {
             enabled,
             action,
@@ -205,7 +215,8 @@ mod tests {
         assert_eq!(untidy.complete(&known).splitting, settings.splitting);
 
         // What a later version keeps in the file stays there, also in a setting that is the same.
-        let later = "[Navigation]\norder=new-group\ninclude-subfolders=maybe\n[Later]\nnew=1\n";
+        let later = "[Navigation]\norder=new-group\ninclude-subfolders=maybe\n[Later]\nnew=1\n\
+                     [Playback]\ncrossfade-seconds=300\ncrossfade-albums=perhaps\n";
         fs::write(&path, later).unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
         settings.navigation = default.navigation.clone();

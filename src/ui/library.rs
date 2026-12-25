@@ -372,6 +372,7 @@ impl Library {
         );
 
         player.set_replay_gain(settings.replay_gain);
+        player.set_crossfade(settings.crossfade);
         let state = State {
             jobs: Some(jobs),
             pending: VecDeque::from([(Pending::Open, Arc::default())]),
@@ -1180,6 +1181,7 @@ impl Library {
             listed |= self.navigation.set_layout(settings.navigation.clone());
         }
         self.player.set_replay_gain(settings.replay_gain);
+        self.player.set_crossfade(settings.crossfade);
         let custom = self.custom_tags.current();
         let searched = settings.search.targets(&custom) != old.search.targets(&custom);
         if searched {

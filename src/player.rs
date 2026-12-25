@@ -12,7 +12,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
     time::Duration,
@@ -25,9 +25,11 @@ use libmpv2::{
 
 use crate::issues::access_reason;
 
+mod decks;
 mod decode;
 mod opened;
 
+use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
 use opened::News;
 
@@ -49,19 +51,40 @@ const FADE: Duration = Duration::from_millis(30);
 /// Time for the sound system to take up the silence after a fade.
 const MARGIN: Duration = Duration::from_millis(40);
 
-/// What libmpv does to the sound of a file that is to be this much louder or softer.
+/// What libmpv does to the sound of a file that is to be this much louder or softer, and is to
+/// start with a crossfade of this length if it has one.
 ///
 /// Its own use of the stored gain is for all sound that it still has ready, so that the end of a
 /// file would already have the gain of the next one.
 ///
-/// The second filter fades. libmpv's own volume is the same for a whole block of sound, about
-/// 20 ms, so that a fade with it consists of a few audible steps. This one takes 16 samples at a
-/// time, which `fade` relies on.
-fn filters(gain: f64) -> String {
+/// The other two filters fade. libmpv's own volume is the same for a whole block of sound, about
+/// 20 ms, so that a fade with it consists of a few audible steps. These take 16 samples at a time,
+/// which `done` relies on.
+fn filters(gain: f64, crossfade: Option<Duration>) -> String {
+    let start = crossfade.map_or_else(|| "1".to_owned(), rising);
     format!(
-        "@gain:lavfi=[volume=volume={gain}:precision=float],\
-         @fade:lavfi=[asetnsamples=n=16:p=0,volume=volume=1:eval=frame:precision=float]"
+        "@level:lavfi=[volume@gain=volume={gain}:precision=float,\
+         asetnsamples=n=16:p=0,\
+         volume@crossfade=volume='{start}':eval=frame:precision=float,\
+         volume@fade=volume=1:eval=frame:precision=float]"
     )
+}
+
+/// How much of a fade of this length is done, for the volume of a filter that starts now.
+fn done(length: Duration) -> String {
+    // The first variable of an expression keeps its value from one time to the next.
+    format!("min(1,st(0,ld(0)+16/sample_rate/{}))", length.as_secs_f64())
+}
+
+/// The level of a song that a crossfade starts with. Together with [`falling`], the sound of both
+/// is about as loud as each of them at any time.
+fn rising(length: Duration) -> String {
+    format!("sin(PI/2*{})", done(length))
+}
+
+/// The level of a song that a crossfade ends with.
+fn falling(length: Duration) -> String {
+    format!("cos(PI/2*{})", done(length))
 }
 
 /// The track that is played, among libmpv's properties.
@@ -121,8 +144,8 @@ impl ReplayGain {
 /// News about a file that is played.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
-    /// The file before it was played to its end, and this one, the one to play
-    /// [next](Player::set_next), follows it.
+    /// This file, the one to play [next](Player::set_next), has started. The one before it was
+    /// played to its end, or is still heard for the rest of a crossfade.
     Follows,
     /// The length in whole seconds, which can be an estimate that gets better.
     Length(u64),
@@ -165,7 +188,7 @@ pub fn set_locale() {
 enum Message {
     Play(u64, PathBuf),
     /// What is to follow the file with this number.
-    Next(u64, Option<(u64, PathBuf)>),
+    Next(u64, Option<Next>),
     Pause(bool),
     /// Go to this second of the file with this number.
     Seek(u64, u64),
@@ -215,14 +238,23 @@ impl Player {
         number
     }
 
-    /// Have the file at `path` follow the one with the number `after` without a gap, or nothing
-    /// without a path. This replaces what was to follow before. Return the number that news about
-    /// the next file have, of which [`Event::Follows`] is the first.
+    /// Have the file at `path` follow the one with the number `after`, or nothing without a path.
+    /// This replaces what was to follow before. Return the number that news about the next file
+    /// have, of which [`Event::Follows`] is the first.
+    ///
+    /// It follows without a gap or, with a `crossfade`, starts that long before the end of the
+    /// other one, which goes down in volume while this one comes up. The crossfade is shorter for
+    /// short files, and falls away if the next one cannot be opened in time.
     ///
     /// It does nothing if the file with the number `after` is over by then or was replaced.
-    pub fn set_next(&self, after: u64, path: Option<PathBuf>) -> u64 {
+    pub fn set_next(&self, after: u64, path: Option<PathBuf>, crossfade: Option<Duration>) -> u64 {
         let number = self.next_number();
-        self.send(Message::Next(after, path.map(|path| (number, path))));
+        let next = path.map(|path| Next {
+            number,
+            path,
+            crossfade,
+        });
+        self.send(Message::Next(after, next));
         number
     }
 
@@ -280,66 +312,43 @@ fn run(
     wake: &Sender<Message>,
     send: &impl Fn(u64, Event),
 ) {
-    let mut volume = 100.0;
-    let mut gain = ReplayGain::default();
-    let mut engine: Option<Engine> = None;
-    while let Ok(message) = inbox.recv() {
-        let result = match (message, &mut engine) {
-            (Message::Quit, engine) => {
-                if let Some(engine) = engine {
-                    let _ = engine.stop();
-                }
+    let mut decks = Decks::new(output, wake.clone());
+    loop {
+        let message = match decks.go_on(send) {
+            Some(time) => match inbox.recv_timeout(time) {
+                Err(RecvTimeoutError::Timeout) => continue,
+                message => message.ok(),
+            },
+            None => inbox.recv().ok(),
+        };
+        let result = match message {
+            Some(Message::Quit) | None => {
+                let _ = decks.stop();
                 return;
             }
-            (Message::Volume(new), engine) => {
-                volume = new;
-                engine
-                    .as_mut()
-                    .map_or(Ok(()), |engine| engine.set_volume(volume))
-            }
-            (Message::ReplayGain(new), engine) => {
-                gain = new;
-                engine
-                    .as_mut()
-                    .map_or(Ok(()), |engine| engine.set_replay_gain(gain))
-            }
+            Some(Message::Volume(volume)) => decks.set_volume(volume),
+            Some(Message::ReplayGain(gain)) => decks.set_replay_gain(gain),
             // Each file that is heard takes the time of a fade. Of several that wait, only the
             // last one is to be heard.
-            (Message::Play(number, _), _) if number < newest.load(Ordering::Relaxed) => Ok(()),
-            (Message::Play(number, path), engine) => {
-                let started = match engine.take() {
-                    Some(engine) => Ok(engine),
-                    None => Engine::start(output, volume, gain, wake.clone()),
-                };
-                if let Err(error) = &started {
-                    send(number, Event::Failed(reason(error)));
-                }
-                started.and_then(|started| engine.insert(started).play(number, path))
-            }
-            (Message::Next(after, next), Some(engine)) => engine.set_next(after, next, send),
-            (Message::Pause(paused), Some(engine)) => engine.pause(paused, send),
-            (Message::Seek(number, seconds), Some(engine)) => {
-                let sought = engine.seek(number, seconds, send);
+            Some(Message::Play(number, _)) if number < newest.load(Ordering::Relaxed) => Ok(()),
+            Some(Message::Play(number, path)) => decks.play(number, path, send),
+            Some(Message::Next(after, next)) => decks.set_next(after, next, send),
+            Some(Message::Pause(paused)) => decks.pause(paused, send),
+            Some(Message::Seek(number, seconds)) => {
+                let sought = decks.seek(number, seconds, send);
                 send(number, Event::Sought);
                 sought
             }
-            (Message::Wake, Some(engine)) => engine.take_events(send),
-            (Message::Stop, Some(engine)) => engine.stop(),
-            (
-                Message::Next(..)
-                | Message::Pause(_)
-                | Message::Seek(..)
-                | Message::Stop
-                | Message::Wake,
-                None,
-            ) => Ok(()),
+            Some(Message::Wake) => decks.take_events(send),
+            Some(Message::Stop) => decks.stop(),
         };
-        if let (Err(error), Some(engine)) = (result, &engine) {
-            send(engine.number, Event::Failed(reason(&error)));
+        if let (Err(error), Some(number)) = (result, decks.number()) {
+            send(number, Event::Failed(reason(&error)));
         }
     }
 }
 
+/// Plays a file, and the one after it.
 struct Engine {
     mpv: Mpv,
     /// The current file, and the number that news about it have.
@@ -350,9 +359,17 @@ struct Engine {
     next: Option<(u64, PathBuf)>,
     /// Whether libmpv goes on with it by itself.
     queued: bool,
+    /// Whether another player has what follows the current file. The end of that is not reported
+    /// then, and the file waits as [`Stage::Ended`].
+    followed: bool,
     replay_gain: ReplayGain,
     /// How many times as loud as it is libmpv plays the file that it opened last.
     gain: Cell<f64>,
+    /// The crossfade that the file to open is to start with.
+    crossfade: Cell<Option<Duration>>,
+    /// What the [`filters`] are made of that a file starts with, and goes on with from each place
+    /// that the player goes to.
+    filters: Cell<(f64, Option<Duration>)>,
 }
 
 /// How far the current file has come, as far as events have told.
@@ -364,7 +381,8 @@ enum Stage {
     Waiting,
     Opening,
     Playing,
-    /// It came to its end just after libmpv was told not to go on with the next one.
+    /// It came to its end just after libmpv was told not to go on with the next one, or while
+    /// another player has that.
     Ended,
 }
 
@@ -395,7 +413,7 @@ impl Engine {
             options.set_option("audio-client-name", "Media Organizer")?;
             options.set_option("volume", volume)?;
             options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
-            options.set_option("af", filters(1.0).as_str())?;
+            options.set_option("af", filters(1.0, None).as_str())?;
             // The sound device stays open from one file to the next of the same format, and the
             // next one is opened while the current one still plays.
             options.set_option("gapless-audio", "weak")?;
@@ -419,71 +437,90 @@ impl Engine {
             stage: Stage::Over,
             next: None,
             queued: false,
+            followed: false,
             replay_gain,
             gain: Cell::new(1.0),
+            crossfade: Cell::default(),
+            filters: Cell::new((1.0, None)),
         })
+    }
+
+    /// Have one of the [`filters`] use this volume from what is added to the buffer next. It is a
+    /// number or an expression.
+    fn change_filter(&self, name: &str, volume: &str) -> Result<(), Error> {
+        let filter = format!("volume@{name}");
+        self.mpv
+            .command("af-command", &["level", "volume", volume, &filter])
     }
 
     /// Have the sound go from silence to its level or the other way round, from what is added to
     /// the buffer next.
     fn fade(&self, up: bool) -> Result<(), Error> {
-        // The first variable of an expression keeps its value from one time to the next.
-        let done = format!("st(0,ld(0)+16/sample_rate/{})", FADE.as_secs_f64());
-        let level = if up {
-            format!("min(1,{done})")
-        } else {
-            format!("max(0,1-{done})")
-        };
-        self.mpv
-            .command("af-command", &["fade", "volume", &level, "volume"])
+        let done = done(FADE);
+        let level = if up { done } else { format!("1-{done}") };
+        self.change_filter("fade", &level)
     }
 
-    /// Wait until the sound has gone down to silence, if there is any. The next file has its own
-    /// level again.
-    fn fade_out(&self) {
+    /// Have the sound go down to silence, if there is any, and return whether it does. Without
+    /// that, it can still be cut off.
+    fn fade_out(&self) -> bool {
         let heard = !self.mpv.get_property("core-idle").unwrap_or(true);
-        // Without the fade, it can still be cut off.
-        if heard && self.fade(false).is_ok() {
-            thread::sleep(BUFFER + FADE + MARGIN);
-        }
+        heard && self.fade(false).is_ok()
     }
 
-    fn pause(&mut self, paused: bool, send: &impl Fn(u64, Event)) -> Result<(), Error> {
-        if paused {
-            // As in `stop`.
-            self.unqueue(send)?;
-            self.fade_out();
-            self.mpv.set_property("pause", true)?;
-            self.take_events(send)?;
-            self.queue(send)
-        } else {
-            // This fails if the file has ended, which leaves nothing to fade.
-            let _ = self.fade(true);
-            self.mpv.set_property("pause", false)
-        }
+    /// Have the sound go down to silence over a crossfade.
+    fn fade_away(&self, length: Duration) -> Result<(), Error> {
+        self.change_filter("crossfade", &falling(length))
     }
 
-    fn seek(&mut self, number: u64, seconds: u64, send: &impl Fn(u64, Event)) -> Result<(), Error> {
-        // As in `stop`.
-        self.unqueue(send)?;
-        if number == self.number && self.stage == Stage::Playing {
-            self.fade_out();
-            // This fails if the file has ended meanwhile. The sound has its own level afterwards.
-            let _ = self
-                .mpv
-                .command("seek", &[&seconds.to_string(), "absolute+exact"]);
-            self.take_events(send)?;
+    /// Have the file that waits at its start begin with a crossfade of this length.
+    fn fade_in(&self, length: Duration) -> Result<(), Error> {
+        if self.filters.get().1 == Some(length) {
+            return Ok(());
         }
-        self.queue(send)
+        // The sound that is ready has the start of another one.
+        self.go_to(0, Some(length))
     }
 
-    fn stop(&mut self) -> Result<(), Error> {
+    fn set_paused(&self, paused: bool) -> Result<(), Error> {
+        self.mpv.set_property("pause", paused)
+    }
+
+    /// Where the player is in the file, in seconds.
+    fn position(&self) -> f64 {
+        self.mpv.get_property("time-pos").unwrap_or(0.0)
+    }
+
+    fn length(&self) -> Option<Duration> {
+        let length = self.mpv.get_property("duration").ok()?;
+        Duration::try_from_secs_f64(length).ok()
+    }
+
+    /// How much of the file is left to be heard, if that is known.
+    fn left(&self) -> Option<Duration> {
+        let length = self.length()?.as_secs_f64();
+        Some(Duration::try_from_secs_f64(length - self.position()).unwrap_or_default())
+    }
+
+    /// Whether the file is over or has come to this second.
+    fn is_past(&self, second: f64) -> bool {
+        self.stage != Stage::Playing || self.position() >= second
+    }
+
+    /// Go to this second of the file, which has its own level from there or starts with a crossfade.
+    fn go_to(&self, second: u64, crossfade: Option<Duration>) -> Result<(), Error> {
+        self.set_filters(self.gain.get(), crossfade)?;
+        self.mpv
+            .command("seek", &[&second.to_string(), "absolute+exact"])
+    }
+
+    /// Have libmpv not go on with the next file, as a file stops. That would start at its full
+    /// level while the sound goes down.
+    fn end_queue(&self) -> Result<(), Error> {
         if self.queued {
-            // It would start at its full level while the sound goes down.
             self.mpv.command("playlist-clear", &[])?;
         }
-        self.fade_out();
-        self.give_up()
+        Ok(())
     }
 
     /// Stop at once, and forget about the file and the next one.
@@ -493,32 +530,49 @@ impl Engine {
         self.stage = Stage::Over;
         self.next = None;
         self.queued = false;
+        self.followed = false;
         Ok(())
     }
 
+    /// Play a file. The player must have none, or have given it up.
     fn play(&mut self, number: u64, file: PathBuf) -> Result<(), Error> {
+        self.crossfade.set(None);
+        self.load(number, file, false)
+    }
+
+    /// Open a file and wait at its start, which is to be that of a crossfade. For a short file, it
+    /// is shorter.
+    fn open(&mut self, number: u64, file: PathBuf, crossfade: Duration) -> Result<(), Error> {
+        self.crossfade.set(Some(crossfade));
+        self.load(number, file, true)
+    }
+
+    fn load(&mut self, number: u64, file: PathBuf, paused: bool) -> Result<(), Error> {
         self.number = number;
-        // No earlier file starts after this, so the next start is this file's.
-        self.stop()?;
         let address = address(&file);
         self.file = file;
         self.stage = Stage::Waiting;
-        self.mpv.set_property("pause", false)?;
+        self.set_paused(paused)?;
         self.mpv.command("loadfile", &[&address])
     }
 
+    /// Go on with this file, or leave that to another player if the current one is `followed`.
+    /// Return whether that still concerned the current file.
     fn set_next(
         &mut self,
         after: u64,
         next: Option<(u64, PathBuf)>,
+        followed: bool,
         send: &impl Fn(u64, Event),
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         self.unqueue(send)?;
-        if after != self.number || self.stage == Stage::Over {
-            return self.queue(send);
+        let concerned = after == self.number && self.stage != Stage::Over;
+        if concerned {
+            self.next = next;
+            self.followed = followed;
         }
-        self.next = next;
-        self.queue(send)
+        self.queue(send)?;
+        Ok(concerned)
     }
 
     /// Have libmpv go on with the next file by itself, once the current one can be played. If
@@ -536,7 +590,7 @@ impl Engine {
             if ended {
                 self.stage = Stage::Waiting;
             }
-        } else if ended {
+        } else if ended && !self.followed {
             self.stage = Stage::Over;
             send(self.number, Event::Ended);
         }
@@ -568,17 +622,39 @@ impl Engine {
             // The file gets it when it is opened, or once it plays.
             return Ok(());
         }
-        self.set_gain(CURRENT)
+        self.change_gain()
     }
 
-    /// Have the file with this track played with its own gain.
-    fn set_gain(&self, track: &str) -> Result<(), Error> {
+    /// Have the file with this track start with its own gain.
+    fn start_level(&self, track: &str) -> Result<(), Error> {
         let gain = self.replay_gain.factor(&self.mpv, track);
-        if gain.to_bits() == self.gain.get().to_bits() {
+        self.gain.set(gain);
+        let crossfade = self.crossfade.take().map(|crossfade| {
+            let most = self.length().map(|length| length / decks::PART);
+            most.map_or(crossfade, |most| crossfade.min(most))
+        });
+        self.set_filters(gain, crossfade)
+    }
+
+    /// Give the file that plays its gain, if the setting has changed. A fade goes on meanwhile.
+    fn change_gain(&self) -> Result<(), Error> {
+        let gain = self.replay_gain.factor(&self.mpv, CURRENT);
+        if gain.to_bits() == self.gain.replace(gain).to_bits() {
             return Ok(());
         }
-        self.gain.set(gain);
-        self.mpv.set_property("af", filters(gain).as_str())
+        // The filters take no command before they had some sound.
+        self.change_filter("gain", &gain.to_string())
+            .or_else(|_| self.set_filters(gain, self.filters.get().1))
+    }
+
+    /// Have the file that plays or is opened start again with these [`filters`].
+    fn set_filters(&self, gain: f64, crossfade: Option<Duration>) -> Result<(), Error> {
+        if self.filters.get() != (gain, crossfade) {
+            self.mpv
+                .set_property("af", filters(gain, crossfade).as_str())?;
+            self.filters.set((gain, crossfade));
+        }
+        Ok(())
     }
 
     /// The next event, if there is one. Before that, a file that was opened gets its gain.
@@ -588,7 +664,7 @@ impl Engine {
                 News::Event(event) => return Some(event),
                 News::Opened(opened) => {
                     // Without it, the file plays with that of the file before.
-                    let _ = self.set_gain(&self.opened_track());
+                    let _ = self.start_level(&self.opened_track());
                     opened.go_on(&self.mpv);
                 }
             }
@@ -614,26 +690,18 @@ impl Engine {
                 Ok(MpvEvent::FileLoaded) if self.stage == Stage::Opening => {
                     self.stage = Stage::Playing;
                     // The setting can have changed since the file was opened.
-                    self.set_gain(CURRENT)?;
+                    self.change_gain()?;
                     self.queue(send)?;
                 }
                 Ok(MpvEvent::PropertyChange { name, .. }) if self.stage == Stage::Playing => {
-                    let length = name == "duration";
                     // The event can still have what the file before had.
-                    let Ok(seconds) = self.mpv.get_property::<i64>(name) else {
-                        continue;
-                    };
-                    let seconds = u64::try_from(seconds).unwrap_or(0);
-                    let news = if length {
-                        Event::Length(seconds)
-                    } else {
-                        Event::Position(seconds)
-                    };
-                    send(self.number, news);
+                    self.tell(name, send);
                 }
                 Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) if self.stage.current() => {
                     if self.queued {
                         self.stage = Stage::Waiting;
+                    } else if self.followed {
+                        self.stage = Stage::Ended;
                     } else {
                         self.stage = Stage::Over;
                         self.next = None;
@@ -651,6 +719,20 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// Report the length of the file or the position in it, by the name of the property.
+    fn tell(&self, name: &str, send: &impl Fn(u64, Event)) {
+        let Ok(seconds) = self.mpv.get_property::<i64>(name) else {
+            return;
+        };
+        let seconds = u64::try_from(seconds).unwrap_or(0);
+        let news = if name == "duration" {
+            Event::Length(seconds)
+        } else {
+            Event::Position(seconds)
+        };
+        send(self.number, news);
     }
 
     /// A file was started: the current one, or the next one after it.

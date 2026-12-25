@@ -5,9 +5,9 @@ use rustix::fs::{CWD, Mode};
 use super::*;
 use crate::tags::{self, Custom, CustomId, CustomTag, Field};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
 
-fn player() -> (Player, Receiver<(u64, Event)>) {
+pub(super) fn player() -> (Player, Receiver<(u64, Event)>) {
     let (send, events) = mpsc::channel();
     let player = Player::new(Output::Silent, move |number, event| {
         let _ = send.send((number, event));
@@ -17,7 +17,7 @@ fn player() -> (Player, Receiver<(u64, Event)>) {
 
 /// Wait for an event that `found` accepts, and return it with those before it. All have to be
 /// about the file with this number.
-fn wait(
+pub(super) fn wait(
     events: &Receiver<(u64, Event)>,
     number: u64,
     found: impl Fn(&Event) -> bool,
@@ -35,11 +35,11 @@ fn wait(
     seen
 }
 
-fn over(event: &Event) -> bool {
+pub(super) fn over(event: &Event) -> bool {
     !matches!(event, Event::Length(_) | Event::Position(_))
 }
 
-fn fixture(name: &str) -> PathBuf {
+pub(super) fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name)
@@ -97,7 +97,7 @@ fn a_file_is_paused_continued_and_replaced() {
 fn a_file_goes_on_from_another_place() {
     let (player, events) = player();
     let number = player.play(fixture("../playback/silence.flac"));
-    let next = player.set_next(number, Some(fixture("tone.flac")));
+    let next = player.set_next(number, Some(fixture("tone.flac")), None);
     wait(&events, number, |event| *event == Event::Position(1));
     player.seek(number, 40);
     wait(&events, number, |event| *event == Event::Sought);
@@ -199,7 +199,7 @@ fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
     let mut expected = Vec::new();
     for (number, next) in (2..).zip(&files[1..]) {
         engine
-            .set_next(number - 1, Some((number, (*next).to_owned())), &news)
+            .set_next(number - 1, Some((number, (*next).to_owned())), false, &news)
             .unwrap();
         expected.push((number, Event::Follows));
         while *events.borrow() != expected {
@@ -295,33 +295,117 @@ fn each_file_has_its_own_gain_up_to_its_last_sample() {
     }
 }
 
+/// Wait until the player has some of the sound of a file ready that it was told to open.
+fn wait_until_ready(engine: &mut Engine, inbox: &Receiver<Message>) {
+    let start = Instant::now();
+    let ready = |mpv: &Mpv| mpv.get_property::<i64>("audio-out-params/samplerate");
+    while engine.stage != Stage::Playing || ready(&engine.mpv).is_err() {
+        assert!(start.elapsed() < TIMEOUT);
+        let _ = inbox.recv_timeout(Duration::from_millis(20));
+        engine.take_events(&|_, _| {}).unwrap();
+    }
+}
+
+/// Add an ID3 tag with these gains to a WAV file, for the track and for the album.
+fn add_gains(path: &Path, gains: [&str; 2]) {
+    let mut frames = Vec::new();
+    for (name, gain) in ["TRACK", "ALBUM"].iter().zip(gains) {
+        let text = format!("\x03REPLAYGAIN_{name}_GAIN\0{gain}");
+        frames.extend(b"TXXX\0\0\0");
+        frames.push(u8::try_from(text.len()).unwrap());
+        frames.extend([0, 0]);
+        frames.extend(text.bytes());
+    }
+    let mut chunk = b"id3 ".to_vec();
+    let size = u8::try_from(frames.len()).unwrap();
+    chunk.extend(u32::from(size + 10).to_le_bytes());
+    chunk.extend(b"ID3\x04\0\0\0\0\0");
+    chunk.push(size);
+    chunk.extend(frames);
+    let mut file = fs::read(path).unwrap();
+    file.extend(chunk);
+    fs::write(path, file).unwrap();
+}
+
 #[test]
 fn the_gain_changes_while_a_file_plays() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("silence.flac");
-    fs::copy(fixture("../playback/silence.flac"), &path).unwrap();
-    store(&path, &["-12.00 dB", "0.5", "-6.00 dB", "0.5"]);
+    let path = dir.path().join("level.wav");
+    // Much longer than what goes to the sound system before it is to be heard.
+    write_samples(&path, &vec![16_384; 132_300]);
+    add_gains(&path, ["-12.00 dB", "-6.00 dB"]);
+    let samples = dir.path().join("samples");
     let (wake, inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
-    engine.play(1, path).unwrap();
-    // Before the file has come so far that it has a track, and when it plays.
-    engine.set_replay_gain(ReplayGain::Track).unwrap();
-    while engine.stage != Stage::Playing {
+    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Track, wake).unwrap();
+    engine.record(&samples);
+    engine.load(1, path, true).unwrap();
+    wait_until_ready(&mut engine, &inbox);
+    engine.set_replay_gain(ReplayGain::Album).unwrap();
+    engine.set_paused(false).unwrap();
+    while engine.stage != Stage::Over {
         inbox.recv_timeout(TIMEOUT).unwrap();
         engine.take_events(&|_, _| {}).unwrap();
     }
-    for (gain, volume) in [
-        (ReplayGain::Track, "volume=0.2511"),
-        (ReplayGain::Album, "volume=0.5011"),
-        (ReplayGain::Off, "volume=1:"),
-    ] {
-        engine.set_replay_gain(gain).unwrap();
-        let filters: String = engine.mpv.get_property("af").unwrap();
-        assert!(filters.contains(volume), "{gain:?}: {filters}");
-        // libmpv would have it early for the next file.
-        let own: String = engine.mpv.get_property("replaygain").unwrap();
-        assert_eq!(own, "no");
+    // libmpv would have it early for the next file.
+    let gain: String = engine.mpv.get_property("replaygain").unwrap();
+    assert_eq!(gain, "no");
+    drop(engine);
+    let samples = read_samples(&samples);
+    assert_eq!(samples.len(), 132_300);
+    let [before, after] = [-12.0, -6.0].map(|gain: f32| 0.5 * 10f32.powf(gain / 20.0));
+    let is = |level: f32| move |sample: &&f32| (**sample - level).abs() < 1e-4;
+    let old = samples.iter().take_while(is(before)).count();
+    let new = samples[old..].iter().take_while(is(after)).count();
+    assert!(old > 0 && new > 0, "{old} {new}");
+    assert_eq!(old + new, samples.len());
+}
+
+/// Open a file of three seconds with a crossfade of a length, start it with one of another length, and
+/// check that it has that one from its first sample. Return how much was given to the sound device
+/// until it was over.
+fn check_start(path: &Path, opened: Duration, started: Duration) -> usize {
+    let dir = tempfile::tempdir().unwrap();
+    let samples = dir.path().join("samples");
+    let (wake, inbox) = mpsc::channel();
+    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+    engine.record(&samples);
+    engine.open(1, path.to_owned(), opened).unwrap();
+    wait_until_ready(&mut engine, &inbox);
+    engine.fade_in(started).unwrap();
+    engine.set_paused(false).unwrap();
+    while engine.stage != Stage::Over {
+        inbox.recv_timeout(TIMEOUT).unwrap();
+        engine.take_events(&|_, _| {}).unwrap();
     }
+    drop(engine);
+    let samples = read_samples(&samples);
+    let fade = started.as_secs_f32() * 44_100.0;
+    let last = &samples[samples.len() - 132_300..];
+    for (index, sample) in (0..u16::MAX).zip(last) {
+        let done = (f32::from(index) / fade).min(1.0);
+        let expected = 0.5 * (done * std::f32::consts::FRAC_PI_2).sin();
+        // It goes in steps.
+        assert!(
+            (sample - expected).abs() < 5e-3,
+            "{opened:?} {started:?} {index}: {sample}, not {expected}"
+        );
+    }
+    samples.len()
+}
+
+#[test]
+fn a_crossfade_starts_with_silence_and_comes_to_the_level_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("level.wav");
+    // Longer than what is ready of it before it is to be heard.
+    write_samples(&path, &vec![16_384; 132_300]);
+    let short = Duration::from_millis(150);
+    let third = Duration::from_secs(3) / decks::PART;
+    assert_eq!(check_start(&path, short, short), 132_300);
+    // The player finds out that the file is short before it has any sound of it.
+    assert_eq!(check_start(&path, Duration::from_secs(5), third), 132_300);
+    // A sound device drops what it has ready of another crossfade, but this one writes it down.
+    assert!(check_start(&path, third, short) >= 132_300);
 }
 
 #[test]
@@ -345,7 +429,7 @@ fn a_failure_is_noticed_however_late_the_events_are_taken() {
 }
 
 /// Write a WAV file with these samples.
-fn write_samples(path: &Path, samples: &[i16]) {
+pub(super) fn write_samples(path: &Path, samples: &[i16]) {
     let size = u32::try_from(samples.len() * 2).unwrap();
     let mut file = Vec::new();
     for (name, number) in [(b"RIFF", 36 + size), (b"WAVE", 0), (b"fmt ", 16)] {
@@ -390,7 +474,7 @@ fn two_halves_of_a_tone_are_played_as_one() {
         }
     };
     engine
-        .set_next(1, Some((2, path("second.wav"))), &news)
+        .set_next(1, Some((2, path("second.wav"))), false, &news)
         .unwrap();
     while events.borrow().last() != Some(&(2, Event::Ended)) {
         inbox.recv_timeout(TIMEOUT).unwrap();
@@ -422,10 +506,10 @@ fn what_follows_can_change_until_the_file_is_over() {
     // The file takes 200 ms, and starts a little after it was asked for.
     for (round, wait) in (150..290).step_by(10).enumerate() {
         let file = player.play(path.clone());
-        let before = player.set_next(file, Some(path.clone()));
+        let before = player.set_next(file, Some(path.clone()), None);
         thread::sleep(Duration::from_millis(wait));
         let more = round % 3 > 0;
-        let next = player.set_next(file, more.then(|| path.clone()));
+        let next = player.set_next(file, more.then(|| path.clone()), None);
         let mut news = first_news(file);
         if news == (before, Event::Follows) {
             // It was too late for the change.
@@ -453,18 +537,20 @@ fn a_file_can_end_while_what_follows_is_taken_out() {
         (
             |engine, path, send| {
                 let next = Some((3, path.to_owned()));
-                engine.set_next(1, next, &send).unwrap();
+                engine.set_next(1, next, false, &send).unwrap();
             },
             &[(3, Event::Follows), (3, Event::Ended)],
         ),
         (
-            |engine, _, send| engine.set_next(1, None, &send).unwrap(),
+            |engine, _, send| {
+                engine.set_next(1, None, false, &send).unwrap();
+            },
             &[(1, Event::Ended)],
         ),
         (
             |engine, _, send| {
-                engine.pause(true, &send).unwrap();
-                engine.pause(false, &send).unwrap();
+                engine.unqueue(&send).unwrap();
+                engine.queue(&send).unwrap();
             },
             &[(2, Event::Follows), (2, Event::Ended)],
         ),
@@ -481,7 +567,9 @@ fn a_file_can_end_while_what_follows_is_taken_out() {
         engine.play(1, path.clone()).unwrap();
         // Otherwise the file could end before the next one is out.
         engine.mpv.set_property("pause", true).unwrap();
-        engine.set_next(1, Some((2, path.clone())), &news).unwrap();
+        engine
+            .set_next(1, Some((2, path.clone())), false, &news)
+            .unwrap();
         while !engine.queued {
             inbox.recv_timeout(TIMEOUT).unwrap();
             engine.take_events(&news).unwrap();
@@ -509,7 +597,7 @@ fn a_file_that_was_paused_is_followed_too() {
     write_samples(&path, &tone(44_100));
     let (player, events) = player();
     let file = player.play(path.clone());
-    let next = player.set_next(file, Some(path));
+    let next = player.set_next(file, Some(path), None);
     wait(&events, file, |event| *event == Event::Position(0));
     for paused in [true, false] {
         player.pause(paused);
@@ -519,17 +607,17 @@ fn a_file_that_was_paused_is_followed_too() {
 
     // What cannot be played tells so after it has followed.
     let file = player.play(fixture("tone.wav"));
-    let gone = player.set_next(file, Some("/gone.mp3".into()));
+    let gone = player.set_next(file, Some("/gone.mp3".into()), None);
     assert_eq!(wait_for_number(&events, gone), Event::Follows);
     let reason = Event::Unplayable("not found".to_owned());
     assert_eq!(wait_for_number(&events, gone), reason);
 
     // Nothing follows a file that cannot be played, or one that was stopped.
     let file = player.play("/gone.mp3".into());
-    let _ = player.set_next(file, Some(fixture("tone.wav")));
+    let _ = player.set_next(file, Some(fixture("tone.wav")), None);
     assert_eq!(wait(&events, file, over), [reason]);
     let file = player.play(fixture("../playback/silence.flac"));
-    let _ = player.set_next(file, Some(fixture("tone.wav")));
+    let _ = player.set_next(file, Some(fixture("tone.wav")), None);
     wait(&events, file, |event| *event == Event::Position(0));
     player.stop();
     while let Ok((_, event)) = events.recv_timeout(Duration::from_millis(500)) {
