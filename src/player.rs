@@ -167,13 +167,12 @@ pub enum Event {
     /// This file, the one to play [next](Player::set_next), has started. The one before it was
     /// played to its end, or is still heard for the rest of a crossfade.
     Follows,
-    /// The length in whole seconds, which can be an estimate that gets better.
-    Length(u64),
-    /// The seconds played.
-    Position(u64),
-    /// The player has gone to the place that [`seek`](Player::seek) was called with, or could not.
-    /// Positions before this are about the place that it left.
-    Sought,
+    /// The length, which can be an estimate that gets better, and whether the file is seekable.
+    Length(Duration, bool),
+    /// The position in the file.
+    Position(Duration),
+    /// The new position after a jump requested with [`seek`](Player::seek).
+    Sought(Duration),
     /// The file was played to its end, and nothing follows it.
     Ended,
     /// The file could not be played, or not to its end, for this reason.
@@ -210,8 +209,8 @@ enum Message {
     /// What is to follow the file with this number.
     Next(u64, Option<Next>),
     Pause(bool),
-    /// Go to this second of the file with this number.
-    Seek(u64, u64),
+    /// Go to this position of the file with this number.
+    Seek(u64, Duration),
     Stop,
     Volume(f64),
     ReplayGain(ReplayGain),
@@ -288,9 +287,9 @@ impl Player {
         self.send(Message::Pause(paused));
     }
 
-    /// Go to this second of the file with this number, unless it is over by then.
-    pub fn seek(&self, number: u64, seconds: u64) {
-        self.send(Message::Seek(number, seconds));
+    /// Go to this position of the file with this number, unless it is over by then.
+    pub fn seek(&self, number: u64, position: Duration) {
+        self.send(Message::Seek(number, position));
     }
 
     /// Stop playing the file. Further news about it can only be earlier ones that were on their
@@ -354,11 +353,7 @@ fn run(
             Some(Message::Play(number, path)) => decks.play(number, path, send),
             Some(Message::Next(after, next)) => decks.set_next(after, next, send),
             Some(Message::Pause(paused)) => decks.pause(paused, send),
-            Some(Message::Seek(number, seconds)) => {
-                let sought = decks.seek(number, seconds, send);
-                send(number, Event::Sought);
-                sought
-            }
+            Some(Message::Seek(number, position)) => decks.seek(number, position, send),
             Some(Message::Wake) => decks.take_events(send),
             Some(Message::Stop) => decks.stop(),
         };
@@ -382,6 +377,8 @@ struct Engine {
     /// Whether another player has what follows the current file. The end of that is not reported
     /// then, and the file waits as [`Stage::Ended`].
     followed: bool,
+    /// The destination of a jump requested by the player bar or desktop, until mpv confirms it.
+    seeking: Option<Duration>,
     replay_gain: ReplayGain,
     /// How many times as loud as it is libmpv plays the file that it opened last.
     gain: Cell<f64>,
@@ -445,8 +442,8 @@ impl Engine {
             Ok(())
         })?;
         opened::wait(&mpv)?;
-        mpv.observe_property("time-pos", Property::Int64, 0)?;
-        mpv.observe_property("duration", Property::Int64, 0)?;
+        mpv.observe_property("time-pos", Property::Double, 0)?;
+        mpv.observe_property("duration", Property::Double, 0)?;
         mpv.set_wakeup_callback(move || {
             let _ = wake.send(Message::Wake);
         });
@@ -458,6 +455,7 @@ impl Engine {
             next: None,
             queued: false,
             followed: false,
+            seeking: None,
             replay_gain,
             gain: Cell::new(1.0),
             crossfade: Cell::default(),
@@ -499,7 +497,7 @@ impl Engine {
             return Ok(());
         }
         // The sound that is ready has the start of another one.
-        self.go_to(0, Some(length))
+        self.go_to(Duration::ZERO, Some(length))
     }
 
     fn set_paused(&self, paused: bool) -> Result<(), Error> {
@@ -527,11 +525,11 @@ impl Engine {
         self.stage != Stage::Playing || self.position() >= second
     }
 
-    /// Go to this second of the file, which has its own level from there or starts with a crossfade.
-    fn go_to(&self, second: u64, crossfade: Option<Duration>) -> Result<(), Error> {
+    /// Go to this position, with the file's own level or with a crossfade from there.
+    fn go_to(&self, position: Duration, crossfade: Option<Duration>) -> Result<(), Error> {
         self.set_filters(self.gain.get(), crossfade)?;
-        self.mpv
-            .command("seek", &[&second.to_string(), "absolute+exact"])
+        let seconds = position.as_secs_f64().to_string();
+        self.mpv.command("seek", &[&seconds, "absolute+exact"])
     }
 
     /// Have libmpv not go on with the next file, as a file stops. That would start at its full
@@ -548,6 +546,7 @@ impl Engine {
         self.mpv.command("stop", &[])?;
         while self.event().is_some() {}
         self.stage = Stage::Over;
+        self.seeking = None;
         self.next = None;
         self.queued = false;
         self.followed = false;
@@ -711,7 +710,18 @@ impl Engine {
                     self.stage = Stage::Playing;
                     // The setting can have changed since the file was opened.
                     self.change_gain()?;
+                    self.tell("duration", send);
                     self.queue(send)?;
+                }
+                Ok(MpvEvent::Seek) if self.stage == Stage::Playing => {
+                    if let Some(position) = self.seeking.take() {
+                        // This event means the absolute, exact seek has happened. The sampled
+                        // clock can still include the audio output delay while it starts up again.
+                        let position = self
+                            .length()
+                            .map_or(position, |length| position.min(length));
+                        send(self.number, Event::Sought(position));
+                    }
                 }
                 Ok(MpvEvent::PropertyChange { name, .. }) if self.stage == Stage::Playing => {
                     // The event can still have what the file before had.
@@ -743,16 +753,22 @@ impl Engine {
 
     /// Report the length of the file or the position in it, by the name of the property.
     fn tell(&self, name: &str, send: &impl Fn(u64, Event)) {
-        let Ok(seconds) = self.mpv.get_property::<i64>(name) else {
-            return;
-        };
-        let seconds = u64::try_from(seconds).unwrap_or(0);
         let news = if name == "duration" {
-            Event::Length(seconds)
+            let length = self.length().unwrap_or_default();
+            let seekable = self.mpv.get_property("seekable").unwrap_or(false);
+            Event::Length(length, seekable)
         } else {
-            Event::Position(seconds)
+            let Some(position) = self.played_position() else {
+                return;
+            };
+            Event::Position(position)
         };
         send(self.number, news);
+    }
+
+    fn played_position(&self) -> Option<Duration> {
+        let seconds = self.mpv.get_property("time-pos").ok()?;
+        Duration::try_from_secs_f64(seconds).ok()
     }
 
     /// A file was started: the current one, or the next one after it.
@@ -761,6 +777,7 @@ impl Engine {
             return;
         }
         self.stage = Stage::Opening;
+        self.seeking = None;
         if std::mem::take(&mut self.queued)
             && let Some((number, file)) = self.next.take()
         {

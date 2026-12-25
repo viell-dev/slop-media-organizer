@@ -1,12 +1,13 @@
 //! What the desktop sees and controls of the player, such as with media keys and in its panel:
 //! the [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface.
 //!
-//! Its commands go through the actions of the window, so that they do only what the window offers.
+//! Transport buttons use the same actions as the window.
 
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     rc::Rc,
+    time::Duration,
 };
 
 use gtk::{
@@ -80,7 +81,7 @@ const INTERFACES: &str = r#"
 </node>"#;
 
 /// The properties that the desktop is told about when they change.
-const ANNOUNCED: [&str; 9] = [
+const ANNOUNCED: [&str; 10] = [
     "PlaybackStatus",
     "LoopStatus",
     "Shuffle",
@@ -90,6 +91,7 @@ const ANNOUNCED: [&str; 9] = [
     "CanGoPrevious",
     "CanPlay",
     "CanPause",
+    "CanSeek",
 ];
 
 /// The player on the session bus, until this is dropped.
@@ -98,6 +100,7 @@ pub(super) struct Mpris {
     objects: Vec<gio::RegistrationId>,
     name: Option<gio::OwnerId>,
     player: Rc<PlayerBar>,
+    session: Rc<str>,
     /// The values of [`ANNOUNCED`] that the desktop knows.
     known: RefCell<[glib::Variant; ANNOUNCED.len()]>,
     scheduled: Cell<bool>,
@@ -122,7 +125,14 @@ impl Mpris {
         };
         // Whether there is a previous and a next song depends on the playlist.
         player.playlist.canvas.connect_grid_changed(changed.clone());
-        player.connect_changed(changed);
+        player.connect_changed(changed.clone());
+        player.artwork.connect_changed(changed);
+        let weak = Rc::downgrade(&mpris);
+        player.connect_jumped(move |position| {
+            if let Some(mpris) = weak.upgrade() {
+                mpris.seeked(position);
+            }
+        });
         Some(mpris)
     }
 
@@ -131,12 +141,14 @@ impl Mpris {
         window: &gtk::ApplicationWindow,
         player: &Rc<PlayerBar>,
     ) -> Result<Self, glib::Error> {
+        let session: Rc<str> = glib::uuid_string_random().replace('-', "_").into();
         let mut mpris = Self {
             connection,
             objects: Vec::new(),
             name: None,
             player: Rc::clone(player),
-            known: RefCell::new(ANNOUNCED.map(|name| property(player, name))),
+            known: RefCell::new(ANNOUNCED.map(|name| property(player, &session, name))),
+            session,
             scheduled: Cell::default(),
         };
         let interfaces = gio::DBusNodeInfo::for_xml(INTERFACES)?;
@@ -164,17 +176,18 @@ impl Mpris {
         let controls = Controls {
             window: window.downgrade(),
             player: Rc::clone(player),
+            session: Rc::clone(&mpris.session),
         };
         let called = controls.clone();
-        let read = Rc::clone(player);
+        let read = controls.clone();
         let player = mpris
             .connection
             .register_object(OBJECT, &interface(PLAYER))
-            .method_call(move |_, _, _, _, method, _, invocation| {
-                called.call(method);
+            .method_call(move |_, _, _, _, method, parameters, invocation| {
+                called.call(method, &parameters);
                 invocation.return_value(None);
             })
-            .property(move |_, _, _, _, name| property(&read, name))
+            .property(move |_, _, _, _, name| property(&read.player, &read.session, name))
             .set_property(move |_, _, _, _, name, value| controls.set(name, &value).is_some())
             .build()?;
         mpris.objects.push(player);
@@ -204,7 +217,7 @@ impl Mpris {
     }
 
     fn announce(&self) {
-        let now = ANNOUNCED.map(|name| property(&self.player, name));
+        let now = ANNOUNCED.map(|name| property(&self.player, &self.session, name));
         let before = self.known.replace(now.clone());
         let values = ANNOUNCED.into_iter().zip(now).zip(before);
         let changed: BTreeMap<_, _> = values
@@ -221,6 +234,22 @@ impl Mpris {
             "org.freedesktop.DBus.Properties",
             "PropertiesChanged",
             Some(&(PLAYER, changed, Vec::<String>::new()).to_variant()),
+        );
+    }
+
+    fn seeked(&self, position: Duration) {
+        // Clients need the track metadata before a position for that track.
+        self.announce();
+        let current = self.player.played.borrow();
+        let position = current
+            .as_ref()
+            .map_or(0, |played| position_in_track(position, played));
+        let _ = self.connection.emit_signal(
+            None,
+            OBJECT,
+            PLAYER,
+            "Seeked",
+            Some(&(position,).to_variant()),
         );
     }
 }
@@ -241,10 +270,11 @@ impl Drop for Mpris {
 struct Controls {
     window: glib::WeakRef<gtk::ApplicationWindow>,
     player: Rc<PlayerBar>,
+    session: Rc<str>,
 }
 
 impl Controls {
-    fn call(&self, method: &str) {
+    fn call(&self, method: &str, parameters: &glib::Variant) {
         let status = status(self.player.played.borrow().as_ref());
         let (playing, stopped) = (status == "Playing", status == "Stopped");
         match method {
@@ -258,8 +288,50 @@ impl Controls {
             "PlayPause" => self.activate("win.play-pause"),
             "Play" if !playing => self.activate("win.play-pause"),
             "Pause" if playing => self.activate("win.play-pause"),
-            // The others are for moving within a file and opening an address, which is not offered.
+            "Seek" => {
+                if let Some((offset,)) = parameters.get::<(i64,)>() {
+                    self.seek(offset);
+                }
+            }
+            "SetPosition" => {
+                if let Some((track, position)) = parameters.get::<(ObjectPath, i64)>() {
+                    self.set_position(&track, position);
+                }
+            }
             _ => {}
+        }
+    }
+
+    fn seek(&self, offset: i64) {
+        let current = self.player.played.borrow();
+        let Some(played) = current.as_ref().filter(|played| played.can_seek()) else {
+            return;
+        };
+        let position = position_in_track(played.position, played);
+        let target = position.saturating_add(offset).max(0);
+        if target > microseconds(played.length) {
+            drop(current);
+            self.activate("win.next");
+        } else {
+            self.jump(played.number, target);
+        }
+    }
+
+    fn set_position(&self, track: &ObjectPath, position: i64) {
+        let current = self.player.played.borrow();
+        let Some(played) = current.as_ref().filter(|played| played.can_seek()) else {
+            return;
+        };
+        if (0..=microseconds(played.length)).contains(&position)
+            && *track == track_id(&self.session, played.number)
+        {
+            self.jump(played.number, position);
+        }
+    }
+
+    fn jump(&self, number: u64, position: i64) {
+        if let Ok(position) = u64::try_from(position) {
+            self.player.jump(number, Duration::from_micros(position));
         }
     }
 
@@ -310,7 +382,7 @@ fn app_property(name: &str) -> glib::Variant {
     }
 }
 
-fn property(player: &PlayerBar, name: &str) -> glib::Variant {
+fn property(player: &PlayerBar, session: &str, name: &str) -> glib::Variant {
     let [playable, _, previous, next] = player.offers();
     let current = player.played.borrow();
     let current = current.as_ref();
@@ -321,17 +393,19 @@ fn property(player: &PlayerBar, name: &str) -> glib::Variant {
         "Metadata" => {
             let custom = player.playlist.custom();
             current
-                .map_or_default(|played| metadata(played, &custom))
+                .map_or_default(|played| metadata(played, session, &custom, player.artwork.uri()))
                 .to_variant()
         }
         "Volume" => (player.heard() / FULL).to_variant(),
-        "Position" => microseconds(current.map_or(0, |played| played.position)).to_variant(),
+        "Position" => current
+            .map_or(0, |played| position_in_track(played.position, played))
+            .to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0.to_variant(),
         "CanGoNext" => next.to_variant(),
         "CanGoPrevious" => previous.to_variant(),
         // Desktops may use one button for both, which can also start the playlist.
         "CanPlay" | "CanPause" => playable.to_variant(),
-        "CanSeek" => false.to_variant(),
+        "CanSeek" => current.is_some_and(Played::can_seek).to_variant(),
         "CanControl" => true.to_variant(),
         _ => unreachable!("the interface has no property {name}"),
     }
@@ -353,20 +427,27 @@ const fn loop_status(repeat: Repeat) -> &'static str {
     }
 }
 
-fn metadata(played: &Played, custom: &Custom) -> BTreeMap<&'static str, glib::Variant> {
-    // The number tells a file apart from the same one played again.
-    let id = format!(
-        "/io/github/viell_dev/SlopMediaOrganizer/played/{}",
-        played.number
-    );
-    let id = ObjectPath::try_from(id).expect("the path of an object");
+fn track_id(session: &str, number: u64) -> ObjectPath {
+    let path = format!("/io/github/viell_dev/SlopMediaOrganizer/played/{session}/{number}");
+    ObjectPath::try_from(path).expect("the path of an object")
+}
+
+fn metadata(
+    played: &Played,
+    session: &str,
+    custom: &Custom,
+    art: Option<glib::GString>,
+) -> BTreeMap<&'static str, glib::Variant> {
     let song = &played.song;
     let values = |field| {
         let values = song.entry.values(field, custom).into_iter();
         values.map(|value| printable(&value)).collect::<Vec<_>>()
     };
     let mut metadata = BTreeMap::from([
-        ("mpris:trackid", id.to_variant()),
+        (
+            "mpris:trackid",
+            track_id(session, played.number).to_variant(),
+        ),
         (
             "xesam:title",
             printable(&song.entry.title(custom)).to_variant(),
@@ -376,8 +457,11 @@ fn metadata(played: &Played, custom: &Custom) -> BTreeMap<&'static str, glib::Va
             gio::File::for_path(song.path()).uri().to_variant(),
         ),
     ]);
-    if played.length > 0 {
+    if !played.length.is_zero() {
         metadata.insert("mpris:length", microseconds(played.length).to_variant());
+    }
+    if let Some(art) = art {
+        metadata.insert("mpris:artUrl", art.to_variant());
     }
     let artists = values(Field::Artist);
     if !artists.is_empty() {
@@ -390,6 +474,15 @@ fn metadata(played: &Played, custom: &Custom) -> BTreeMap<&'static str, glib::Va
     metadata
 }
 
-fn microseconds(seconds: u64) -> i64 {
-    i64::try_from(seconds.saturating_mul(1_000_000)).unwrap_or(i64::MAX)
+fn position_in_track(position: Duration, played: &Played) -> i64 {
+    let length = played.length;
+    microseconds(if length.is_zero() {
+        position
+    } else {
+        position.min(length)
+    })
+}
+
+fn microseconds(time: Duration) -> i64 {
+    i64::try_from(time.as_micros()).unwrap_or(i64::MAX)
 }

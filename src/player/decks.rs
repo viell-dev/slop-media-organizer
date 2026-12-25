@@ -258,13 +258,17 @@ impl Decks {
     pub fn seek(
         &mut self,
         number: u64,
-        seconds: u64,
+        position: Duration,
         send: &impl Fn(u64, Event),
     ) -> Result<(), Error> {
         let Some(current) = &mut self.current else {
             return Ok(());
         };
-        // As in `pause`.
+        if number != current.number {
+            return Ok(());
+        }
+        // As in `pause`. Also handle any earlier seek before asking for another one.
+        current.take_events(send)?;
         current.unqueue(send)?;
         if number == current.number && current.stage == Stage::Playing {
             self.fade_out();
@@ -272,8 +276,13 @@ impl Decks {
                 self.free();
             }
             if let Some(current) = &mut self.current {
-                // This fails if the file has ended meanwhile.
-                let _ = current.go_to(seconds, None);
+                current.take_events(send)?;
+                if number == current.number
+                    && current.stage == Stage::Playing
+                    && current.go_to(position, None).is_ok()
+                {
+                    current.seeking = Some(position);
+                }
                 current.take_events(send)?;
             }
         }
@@ -437,7 +446,7 @@ impl Decks {
         self.next = None;
         if let Some(other) = &mut self.other {
             // It was to start with a crossfade.
-            let _ = other.go_to(0, None);
+            let _ = other.go_to(Duration::ZERO, None);
         }
         let swapped = self.swap(send);
         self.free();

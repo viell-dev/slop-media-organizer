@@ -457,13 +457,8 @@ fn hidden_tags(library: &Library) {
 }
 
 /// A block of a FLAC file with a front cover of this size.
-fn picture_block(width: i32, height: i32) -> Vec<u8> {
-    let pixels =
-        gtk::glib::Bytes::from_owned(vec![200; usize::try_from(width * height * 4).unwrap()]);
-    let format = gtk::gdk::MemoryFormat::R8g8b8a8;
-    let stride = usize::try_from(width * 4).unwrap();
-    let picture = gtk::gdk::MemoryTexture::new(width, height, format, &pixels, stride);
-    let png = picture.save_to_png_bytes();
+pub(super) fn picture_block(width: i32, height: i32) -> Vec<u8> {
+    let png = picture_png(width, height);
     let number = |number: usize| u32::try_from(number).unwrap().to_be_bytes();
     let mut body = number(3).to_vec();
     body.extend(number(9));
@@ -476,6 +471,15 @@ fn picture_block(width: i32, height: i32) -> Vec<u8> {
     block[0] = 6;
     block.extend(body);
     block
+}
+
+pub(super) fn picture_png(width: i32, height: i32) -> gtk::glib::Bytes {
+    let pixels =
+        gtk::glib::Bytes::from_owned(vec![200; usize::try_from(width * height * 4).unwrap()]);
+    let format = gtk::gdk::MemoryFormat::R8g8b8a8;
+    let stride = usize::try_from(width * 4).unwrap();
+    let picture = gtk::gdk::MemoryTexture::new(width, height, format, &pixels, stride);
+    picture.save_to_png_bytes()
 }
 
 /// Give a file a title, and the same artist and album as the others.

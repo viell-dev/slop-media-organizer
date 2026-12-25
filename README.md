@@ -333,8 +333,8 @@ if it has some.
 
 The play, pause, stop, previous and next keys of keyboards and headsets control the app, as
 do the player controls that desktops show in their panel or on the lock screen. They see
-the title, artists, album and length, and can change the volume, shuffle and repeat. Use
-them as well while the tag editor is open, or with a tool such as
+the title, artists, album, length and cover, and can move within a song or change the volume,
+shuffle and repeat. Use them as well while the tag editor is open, or with a tool such as
 [`playerctl`](https://github.com/altdesktop/playerctl).
 
 The previous and next keys start a song even if the player was paused, as its buttons do.
@@ -342,8 +342,9 @@ The previous and next keys start a song even if the player was paused, as its bu
 This works through the
 [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface, for as
 long as the window is open. GNOME, KDE Plasma and other desktops pass the keys to players
-that have it. If several players are open, the desktop chooses which one gets them. Moving
-to another place in a file and cover pictures are not part of it yet.
+that have it. If several players are open, the desktop chooses which one gets them. The player
+shows an embedded cover when it can read one. Otherwise, it looks in the song's folder for
+`cover.jpg`, `cover.jpeg`, `cover.png`, `folder.jpg`, `folder.jpeg` or `folder.png`.
 
 ### The playlist
 

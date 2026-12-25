@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The desktop's media controls can move within a song and show the same cover as the player.
+  The player also looks for a cover in the song's folder when it has no readable embedded cover.
+
 ### Changed
 
 - **Date** and **Release date** are one tag now, called **Release date**. It shows the date that a

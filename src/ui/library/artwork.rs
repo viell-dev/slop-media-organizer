@@ -1,9 +1,14 @@
 //! The picture of the song that is played.
 
+mod cache;
+
 use std::{
     cell::{Cell, RefCell},
-    path::Path,
+    fs,
+    path::{Path, PathBuf},
     rc::Rc,
+    sync::mpsc,
+    thread,
 };
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
@@ -11,45 +16,110 @@ use slop_media_organizer::{
     library::{Entry, Song},
     tags,
 };
+use tempfile::NamedTempFile;
+
+use cache::Cache;
 
 /// Reads the picture of one song at a time, and shows it in every place for it.
-#[derive(Default)]
 pub(super) struct Artwork {
     covers: RefCell<Vec<Cover>>,
-    /// The file that was asked for last.
-    asked: RefCell<Option<Rc<Entry>>>,
-    /// How often a file was asked for.
+    asked: RefCell<Option<(u64, Rc<Entry>)>>,
     number: Cell<u64>,
+    load: mpsc::Sender<(u64, Option<PathBuf>)>,
+    uri: RefCell<Option<glib::GString>>,
+    changed: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 impl Artwork {
+    pub(super) fn new() -> Rc<Self> {
+        let (load, work) = mpsc::channel();
+        let (done, mut results) = futures_channel::mpsc::unbounded();
+        let artwork = Rc::new(Self {
+            covers: RefCell::default(),
+            asked: RefCell::default(),
+            number: Cell::default(),
+            load,
+            uri: RefCell::default(),
+            changed: RefCell::default(),
+        });
+        let _ = thread::Builder::new()
+            .name("artwork".into())
+            .spawn(move || {
+                let cache = Cache::new(&glib::user_runtime_dir()).ok();
+                let mut picture = None;
+                while let Ok(request) = work.recv() {
+                    let (number, path) = work.try_iter().last().unwrap_or(request);
+                    let next = path.as_deref().and_then(read);
+                    let (texture, uri) = update(&mut picture, next, cache.as_ref());
+                    if done.unbounded_send((number, texture, uri)).is_err() {
+                        break;
+                    }
+                }
+            });
+        let weak = Rc::downgrade(&artwork);
+        glib::spawn_future_local(async move {
+            while let Ok((number, texture, uri)) = results.recv().await
+                && let Some(artwork) = weak.upgrade()
+            {
+                if artwork.number.get() == number && artwork.asked.borrow().is_some() {
+                    for cover in &*artwork.covers.borrow() {
+                        cover.set(texture.clone());
+                    }
+                    artwork.publish(uri);
+                }
+            }
+        });
+        artwork
+    }
+
     /// Have `cover` show the picture as well.
     pub(super) fn show_in(&self, cover: &Cover) {
         self.covers.borrow_mut().push(cover.clone());
     }
 
-    /// Show the picture of a song. The one before stays until this one has been read, as songs of
-    /// an album have the same one.
-    pub(super) fn show(self: &Rc<Self>, song: &Song) {
+    /// Show the song's picture when ready. The widget keeps the one before while this one loads.
+    pub(super) fn show(&self, playback: u64, song: &Song) {
         let entry = &song.entry;
-        let before = self.asked.replace(Some(Rc::clone(entry)));
-        if before.is_some_and(|before| same_picture(&before, entry)) {
-            return;
-        }
-        let path = song.path();
-        self.number.update(|number| number + 1);
-        let number = self.number.get();
-        let artwork = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let picture = gio::spawn_blocking(move || read(&path)).await;
-            let artwork = artwork.upgrade();
-            if let Some(artwork) = artwork.filter(|artwork| artwork.number.get() == number) {
-                let picture = picture.ok().flatten();
-                for cover in &*artwork.covers.borrow() {
-                    cover.set(picture.clone());
-                }
+        let before = self.asked.replace(Some((playback, Rc::clone(entry))));
+        if let Some((number, before)) = before {
+            if number == playback && same_picture(&before, entry) {
+                return;
             }
-        });
+            if before.path != entry.path || before.root != entry.root {
+                self.publish(None);
+            }
+        }
+        self.request(Some(song.path()));
+    }
+
+    /// Stop publishing the cover and discard any result that is still on its way.
+    pub(super) fn clear(&self) {
+        if self.asked.take().is_some() {
+            self.publish(None);
+            self.request(None);
+        }
+    }
+
+    fn request(&self, path: Option<PathBuf>) {
+        self.number.update(|number| number + 1);
+        let _ = self.load.send((self.number.get(), path));
+    }
+
+    pub(super) fn uri(&self) -> Option<glib::GString> {
+        self.uri.borrow().clone()
+    }
+
+    pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
+        self.changed.replace(Some(Box::new(changed)));
+    }
+
+    fn publish(&self, uri: Option<glib::GString>) {
+        if *self.uri.borrow() != uri {
+            self.uri.replace(uri);
+            if let Some(changed) = &*self.changed.borrow() {
+                changed();
+            }
+        }
     }
 }
 
@@ -60,10 +130,59 @@ fn same_picture(a: &Rc<Entry>, b: &Rc<Entry>) -> bool {
     Rc::ptr_eq(a, b) || unchanged
 }
 
-/// The picture of a file, if it has one that can be shown.
-fn read(path: &Path) -> Option<gdk::Texture> {
-    let picture = tags::picture(path).ok()??;
-    gdk::Texture::from_bytes(&glib::Bytes::from_owned(picture)).ok()
+struct Picture {
+    bytes: glib::Bytes,
+    texture: gdk::Texture,
+}
+
+struct Published {
+    picture: Picture,
+    file: Option<NamedTempFile>,
+}
+
+/// Prefer the embedded picture. Otherwise look for common cover names next to the song.
+fn read(path: &Path) -> Option<Picture> {
+    let decode = |bytes| {
+        let bytes = glib::Bytes::from_owned(bytes);
+        let texture = gdk::Texture::from_bytes(&bytes).ok()?;
+        Some(Picture { bytes, texture })
+    };
+    if let Some(embedded) = tags::picture(path).ok().flatten().and_then(decode) {
+        return Some(embedded);
+    }
+    let folder = path.parent()?;
+    [
+        "cover.jpg",
+        "cover.jpeg",
+        "cover.png",
+        "folder.jpg",
+        "folder.jpeg",
+        "folder.png",
+    ]
+    .into_iter()
+    .find_map(|name| fs::read(folder.join(name)).ok().and_then(decode))
+}
+
+/// Own the export on the same thread that writes it, so replacing it never unlinks on GTK's thread.
+fn update(
+    published: &mut Option<Published>,
+    next: Option<Picture>,
+    cache: Option<&Cache>,
+) -> (Option<gdk::Texture>, Option<glib::GString>) {
+    let before = published.as_ref().map(|old| &old.picture.bytes);
+    if before != next.as_ref().map(|picture| &picture.bytes) {
+        *published = next.map(|picture| {
+            let file = cache.and_then(|cache| cache.write(&picture.texture).ok());
+            Published { picture, file }
+        });
+    }
+    published.as_ref().map_or((None, None), |published| {
+        let uri = published
+            .file
+            .as_ref()
+            .map(|file| gio::File::for_path(file.path()).uri());
+        (Some(published.picture.texture.clone()), uri)
+    })
 }
 
 mod imp {
