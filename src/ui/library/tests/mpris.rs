@@ -1,17 +1,26 @@
 //! The player as the desktop sees and controls it. Needs a session bus, but nothing on it.
 
-use std::{cell::RefCell, collections::HashMap, fs, path::Path, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gtk::{
-    gio,
+    gdk, gio,
     glib::{self, variant::ObjectPath},
     prelude::*,
 };
 use slop_media_organizer::tags::{Custom, Field, Location, NativeKey};
 
 use super::{
-    super::super::APP_ID, Library, activate, build, input, paths, play::offers, play::tag, row,
-    wait_for,
+    super::super::APP_ID,
+    Library, activate, build, input, paths,
+    play::{offers, picture_block, picture_png, tag},
+    refresh, row, wait_for,
 };
 
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -98,12 +107,29 @@ impl Desktop {
         self.call(method, Some(&property)).map(drop)
     }
 
-    /// The seconds the player says it has played.
+    /// The position read from the player, in microseconds.
     fn position(&self) -> i64 {
         let property = (PLAYER, "Position").to_variant();
         let method = "org.freedesktop.DBus.Properties.Get";
         let (position,) = self.call(method, Some(&property)).unwrap().get().unwrap();
-        glib::Variant::get::<i64>(&position).unwrap() / 1_000_000
+        glib::Variant::get::<i64>(&position).unwrap()
+    }
+
+    fn seek(&self, offset: i64) {
+        self.call("Seek", Some(&(offset,).to_variant())).unwrap();
+    }
+
+    fn set_position(&self, track: &ObjectPath, position: i64) {
+        self.call("SetPosition", Some(&(track, position).to_variant()))
+            .unwrap();
+    }
+
+    fn track(&self) -> ObjectPath {
+        self.metadata()["mpris:trackid"].get().unwrap()
+    }
+
+    fn art(&self) -> Option<String> {
+        self.metadata().get("mpris:artUrl")?.get()
     }
 }
 
@@ -118,6 +144,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
         let path = music.join(name).with_extension("flac");
         fs::copy(fixtures.join("../playback/silence.flac"), &path).unwrap();
         tag(&path, name);
+        if name != "b" {
+            let width = if name == "a" { 3 } else { 5 };
+            let mut bytes = fs::read(&path).unwrap();
+            bytes.splice(42..42, picture_block(width, 2));
+            fs::write(&path, bytes).unwrap();
+        }
     }
     let bare = music.join("bare.flac");
     fs::copy(fixtures.join("../playback/silence.flac"), bare).unwrap();
@@ -132,18 +164,15 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(desktop.status("Stopped"));
     assert!(desktop.offers([false; 4]));
     assert!(desktop.metadata().is_empty());
+    assert!(desktop.knows("CanSeek", &false));
     desktop.press("PlayPause");
     desktop.press("Next");
     assert!(desktop.status("Stopped"), "there is nothing to play");
 
-    play(&desktop, &library, &music);
-    swap_keys(&desktop, &library);
+    let first = play(&desktop, &library, &music);
+    seek(&desktop, &library, &first);
     change_how(&desktop, &library);
-
-    // A file without tags has its name.
-    input::double_click_row(&library.canvas, row(&library, "bare.flac"));
-    wait_for(|| desktop.title().as_deref() == Some("bare.flac"));
-    assert!(!desktop.metadata().contains_key("xesam:artist"));
+    artwork(&desktop, &library, &music);
 
     assert!(desktop.0.name_owner().is_some());
     desktop.press("Next");
@@ -162,7 +191,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
 }
 
-fn play(desktop: &Desktop, library: &Library, music: &Path) {
+fn play(desktop: &Desktop, library: &Library, music: &Path) -> ObjectPath {
     input::click_row(&library.canvas, row(library, "a.flac"));
     library.add_to_playlist(false);
     input::click_row(&library.canvas, row(library, "ü c.flac"));
@@ -172,7 +201,8 @@ fn play(desktop: &Desktop, library: &Library, music: &Path) {
     wait_for(|| desktop.status("Playing") && desktop.title().as_deref() == Some("a"));
     desktop.press("Play");
     assert!(offers(library, "Pause"), "it plays already");
-    wait_for(|| desktop.position() == 1);
+    wait_for(|| desktop.position() / 1_000_000 == 1);
+    let art = cover(desktop, 3);
     desktop.press("Pause");
     wait_for(|| desktop.status("Paused"));
     desktop.press("Pause");
@@ -182,6 +212,9 @@ fn play(desktop: &Desktop, library: &Library, music: &Path) {
 
     desktop.press("Next");
     wait_for(|| desktop.offers([true, false, true, true]));
+    let next = cover(desktop, 5);
+    assert_ne!(next, art);
+    wait_for(|| !art.exists());
     let shown = desktop.metadata();
     let text = |name: &str| shown[name].get::<String>().unwrap();
     assert_eq!(text("xesam:title"), "ü c");
@@ -193,22 +226,181 @@ fn play(desktop: &Desktop, library: &Library, music: &Path) {
     let path = gio::File::for_uri(&url).path().unwrap();
     assert_eq!(path, music.join("ü c.flac"));
     assert_eq!(shown["mpris:length"].get::<i64>(), Some(60_000_000));
-    let first = shown["mpris:trackid"].get::<ObjectPath>().unwrap();
+    let first = desktop.track();
     desktop.press("Previous");
     wait_for(|| desktop.title().as_deref() == Some("a"));
     desktop.press("Next");
     wait_for(|| desktop.title().as_deref() == Some("ü c"));
-    let second = desktop.metadata()["mpris:trackid"].get::<ObjectPath>();
-    assert_ne!(second, Some(first), "it was started again");
+    assert_ne!(desktop.track(), first, "it was started again");
+    first
+}
 
-    // Moving within a file is not offered, and does nothing.
-    assert!(desktop.knows("CanSeek", &false));
-    desktop
-        .call("Seek", Some(&(30_000_000_i64,).to_variant()))
-        .unwrap();
+fn seek(desktop: &Desktop, library: &Library, old: &ObjectPath) {
+    let signals = Rc::new(RefCell::new(Vec::new()));
+    let recorded = Rc::clone(&signals);
+    let bus = desktop.0.connection();
+    let owner = desktop.0.name_owner().unwrap();
+    let object = desktop.0.object_path();
+    let _seeked = bus.subscribe_to_signal(
+        Some(&owner),
+        Some(PLAYER),
+        Some("Seeked"),
+        Some(&object),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            if let Some((position,)) = signal.parameters.get::<(i64,)>() {
+                recorded.borrow_mut().push(position);
+            }
+        },
+    );
+    let signaled_position = Rc::new(std::cell::Cell::new(false));
+    let signaled = Rc::clone(&signaled_position);
+    let _properties = bus.subscribe_to_signal(
+        Some(&owner),
+        Some("org.freedesktop.DBus.Properties"),
+        Some("PropertiesChanged"),
+        Some(&object),
+        Some(PLAYER),
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            if let Some((_, changed, invalidated)) =
+                signal.parameters.get::<(String, Metadata, Vec<String>)>()
+                && (changed.contains_key("Position")
+                    || invalidated.iter().any(|key| key == "Position"))
+            {
+                signaled.set(true);
+            }
+        },
+    );
+    wait_for(|| desktop.knows("CanSeek", &true));
+    wait_for(|| desktop.position() >= 1_000_000);
+    assert!(signals.borrow().is_empty(), "ordinary playback sent Seeked");
+    desktop.press("Pause");
+    wait_for(|| desktop.status("Paused"));
+
+    let jump = |position| {
+        wait_for(|| !signals.borrow().is_empty());
+        assert_eq!(*signals.borrow(), [position]);
+        assert_eq!(desktop.position(), position);
+        signals.borrow_mut().clear();
+    };
+    let track = desktop.track();
+    desktop.set_position(&track, 12_500_000);
+    jump(12_500_000);
+    desktop.seek(2_250_000);
+    jump(14_750_000);
+    desktop.seek(i64::MIN);
+    jump(0);
+
+    let scale = &library.player.seek;
+    library.player.hold();
+    scale.emit_by_name::<bool>("change-value", &[&gtk::ScrollType::Jump, &30.0_f64]);
+    assert_eq!(desktop.position(), 0, "a drag previews the position");
+    library.player.let_go();
+    jump(30_000_000);
+    // This is the scale action that its arrow key bindings invoke.
+    scale.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::StepForward]);
+    jump(35_000_000);
+
+    desktop.set_position(old, 3_000_000);
+    desktop.set_position(&track, -1);
+    desktop.set_position(&track, 60_000_001);
+    desktop.set_position(
+        &ObjectPath::try_from("/org/mpris/MediaPlayer2/TrackList/NoTrack").unwrap(),
+        0,
+    );
+    // A valid request also serves as a barrier behind all the ignored calls.
+    desktop.seek(1_000_000);
+    jump(36_000_000);
+    desktop.press("Previous");
+    wait_for(|| desktop.title().as_deref() == Some("a") && desktop.knows("CanSeek", &true));
+    desktop.seek(i64::MAX);
+    wait_for(|| desktop.title().as_deref() == Some("ü c"));
+    assert!(
+        signals.borrow().is_empty(),
+        "Next does not signal a jump within a file"
+    );
+    desktop.press("Pause");
+    wait_for(|| desktop.status("Paused") && desktop.knows("CanSeek", &true));
+    desktop.set_position(&desktop.track(), 60_000_000);
+    jump(60_000_000);
     desktop.press("Stop");
-    wait_for(|| desktop.status("Stopped"));
+    wait_for(|| desktop.status("Stopped") && desktop.knows("CanSeek", &false));
+    desktop.seek(20_000_000);
+    desktop.set_position(&desktop.track(), 12_000_000);
+    assert_eq!(desktop.position(), 0);
+    assert!(signals.borrow().is_empty());
     assert!(offers(library, "Play"));
+    assert!(
+        !signaled_position.get(),
+        "Position was announced as a property change"
+    );
+}
+
+fn cover(desktop: &Desktop, width: i32) -> PathBuf {
+    let find = || {
+        let path = gio::File::for_uri(&desktop.art()?).path()?;
+        let image = gdk::Texture::from_filename(&path).ok()?;
+        (image.width() == width).then_some(path)
+    };
+    wait_for(|| find().is_some());
+    let path = find().unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+    assert_eq!(
+        fs::metadata(path.parent().unwrap())
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o077,
+        0
+    );
+    path
+}
+
+fn artwork(desktop: &Desktop, library: &Library, music: &Path) {
+    input::double_click_row(&library.canvas, row(library, "ü c.flac"));
+    let embedded = cover(desktop, 5);
+    let uri = desktop.art();
+    swap_keys(desktop, library);
+    assert_eq!(desktop.art(), uri, "unrelated metadata keeps the URI");
+    tag(&music.join("ü c.flac"), "New title");
+    refresh(library);
+    wait_for(|| desktop.title().as_deref() == Some("New title"));
+    assert_eq!(cover(desktop, 5), embedded);
+    assert_eq!(desktop.art(), uri, "rereading the same cover keeps the URI");
+
+    let folder_cover = music.join("cover.png");
+    fs::write(&folder_cover, picture_png(7, 2)).unwrap();
+    input::double_click_row(&library.canvas, row(library, "bare.flac"));
+    let folder = cover(desktop, 7);
+    assert_ne!(folder, embedded);
+    wait_for(|| !embedded.exists());
+    assert!(!desktop.metadata().contains_key("xesam:artist"));
+    assert_eq!(desktop.title().as_deref(), Some("bare.flac"));
+
+    // A sidecar can change while retaining its name.
+    fs::write(&folder_cover, picture_png(9, 2)).unwrap();
+    input::double_click_row(&library.canvas, row(library, "bare.flac"));
+    let replaced = cover(desktop, 9);
+    assert_ne!(replaced, folder);
+    wait_for(|| !folder.exists());
+    fs::remove_file(folder_cover).unwrap();
+
+    // Start the covered song and then call Next before GTK can consume either artwork result.
+    input::double_click_row(&library.canvas, row(library, "a.flac"));
+    input::click_row(&library.canvas, row(library, "b.flac"));
+    library.add_to_playlist(false);
+    library.player.next();
+    library.player.next();
+    library.player.next();
+    wait_for(|| desktop.title().as_deref() == Some("b") && desktop.art().is_none());
+    wait_for(|| library.player.cover.picture().is_none() && !replaced.exists());
+    input::double_click_row(&library.canvas, row(library, "a.flac"));
+    library.player.stop();
+    wait_for(|| desktop.status("Stopped"));
+    assert!(desktop.art().is_none());
+    assert_eq!(desktop.title().as_deref(), Some("a"));
 }
 
 /// The desktop shows a song with the keys chosen for its tags.
@@ -226,6 +418,9 @@ fn swap_keys(desktop: &Desktop, library: &Library) {
 }
 
 fn change_how(desktop: &Desktop, library: &Library) {
+    for name in ["Rate", "MinimumRate", "MaximumRate"] {
+        assert!(desktop.knows(name, &1.0));
+    }
     for (status, label) in [
         ("Track", "Repeat: this song (Ctrl+L)"),
         ("Playlist", "Repeat: the playlist (Ctrl+L)"),

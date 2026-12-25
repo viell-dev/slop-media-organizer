@@ -3,7 +3,7 @@ use std::{path::Path, sync::mpsc::Receiver, time::Instant};
 use super::{
     super::{
         Player,
-        tests::{TIMEOUT, fixture, over, player, wait, write_samples},
+        tests::{TIMEOUT, at, fixture, over, player, wait, write_samples},
     },
     *,
 };
@@ -98,7 +98,7 @@ fn told(events: &Receiver<(u64, Event)>, last: u64) -> Vec<(u64, Event)> {
     let mut told = Vec::new();
     while !told.contains(&(last, Event::Ended)) {
         let news = events.recv_timeout(TIMEOUT).unwrap();
-        if !matches!(news.1, Event::Length(_)) {
+        if !matches!(news.1, Event::Length(..)) {
             told.push(news);
         }
     }
@@ -108,7 +108,7 @@ fn told(events: &Receiver<(u64, Event)>, last: u64) -> Vec<(u64, Event)> {
 /// The last second that a song is told to have come to.
 fn last_second(told: &[(u64, Event)], number: u64) -> Option<u64> {
     let seconds = told.iter().filter_map(|(about, event)| match event {
-        Event::Position(second) if *about == number => Some(*second),
+        Event::Position(second) if *about == number => Some(second.as_secs()),
         _ => None,
     });
     seconds.max()
@@ -128,9 +128,13 @@ fn songs_go_over_into_each_other() {
     }
     // It is told its length and place at once, as they were known before.
     let news = events.recv_timeout(TIMEOUT).unwrap();
-    assert_eq!(news, (second, Event::Length(2)));
+    assert_eq!(
+        news,
+        (second, Event::Length(Duration::from_millis(2500), true))
+    );
     let news = events.recv_timeout(TIMEOUT).unwrap();
-    assert_eq!(news, (second, Event::Position(0)));
+    assert_eq!(news.0, second);
+    assert!(at(&news.1, 0), "{news:?}");
     // Its player takes its turn again.
     let third = player.set_next(second, Some(songs[2].clone()), CROSSFADE);
     seen.extend(told(&events, third));
@@ -173,18 +177,18 @@ fn a_crossfade_can_be_paused() {
     player.pause(true);
     is_quiet(&events);
     player.pause(false);
-    wait(&events, second, |event| *event == Event::Position(1));
+    wait(&events, second, |event| at(event, 1));
     wait(&events, second, |event| *event == Event::Ended);
 }
 
 #[test]
 fn going_to_another_place_in_a_crossfade_is_about_the_song_that_comes_up() {
     let (player, events, second) = crossing();
-    player.seek(second, 1);
-    wait(&events, second, |event| *event == Event::Sought);
+    player.seek(second, Duration::from_secs(1));
+    wait(&events, second, |event| matches!(event, Event::Sought(_)));
     let seen = wait(&events, second, |event| *event == Event::Ended);
-    assert!(!seen.contains(&Event::Position(0)), "{seen:?}");
-    assert!(seen.contains(&Event::Position(2)), "{seen:?}");
+    assert!(!seen.iter().any(|event| at(event, 0)), "{seen:?}");
+    assert!(seen.iter().any(|event| at(event, 2)), "{seen:?}");
 }
 
 #[test]

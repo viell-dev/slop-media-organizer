@@ -36,7 +36,11 @@ pub(super) fn wait(
 }
 
 pub(super) fn over(event: &Event) -> bool {
-    !matches!(event, Event::Length(_) | Event::Position(_))
+    !matches!(event, Event::Length(..) | Event::Position(_))
+}
+
+pub(super) fn at(event: &Event, second: u64) -> bool {
+    matches!(event, Event::Position(position) if position.as_secs() == second)
 }
 
 pub(super) fn fixture(name: &str) -> PathBuf {
@@ -66,19 +70,24 @@ fn a_file_is_paused_continued_and_replaced() {
     let (player, events) = player();
     player.set_volume(30.0);
     let long = player.play(path);
-    let seen = wait(&events, long, |event| *event == Event::Position(1));
-    assert!(seen.contains(&Event::Length(60)), "{seen:?}");
+    let seen = wait(&events, long, |event| at(event, 1));
+    assert!(
+        seen.contains(&Event::Length(Duration::from_secs(60), true)),
+        "{seen:?}"
+    );
 
     player.pause(true);
-    // It may have come to the next second by now, but not to another one.
-    let more = events.recv_timeout(Duration::from_millis(1500));
-    assert!(events.recv_timeout(Duration::from_millis(1500)).is_err());
-    let last = match more {
-        Ok((_, Event::Position(position))) => position,
-        _ => 1,
-    };
+    // The fade and output buffer can advance the position before it settles.
+    let mut last = 1;
+    while let Ok((about, event)) = events.recv_timeout(Duration::from_millis(1500)) {
+        assert_eq!(about, long);
+        if let Event::Position(position) = event {
+            last = position.as_secs();
+            assert!(last <= 2, "{position:?}");
+        }
+    }
     player.pause(false);
-    wait(&events, long, |event| *event == Event::Position(last + 1));
+    wait(&events, long, |event| at(event, last + 1));
 
     // The end of a file that is replaced is not reported, and its pause goes with it.
     player.pause(true);
@@ -98,21 +107,33 @@ fn a_file_goes_on_from_another_place() {
     let (player, events) = player();
     let number = player.play(fixture("../playback/silence.flac"));
     let next = player.set_next(number, Some(fixture("tone.flac")), None);
-    wait(&events, number, |event| *event == Event::Position(1));
-    player.seek(number, 40);
-    wait(&events, number, |event| *event == Event::Sought);
-    wait(&events, number, |event| *event == Event::Position(41));
+    wait(&events, number, |event| at(event, 1));
+    player.seek(number, Duration::from_secs(40));
+    wait(
+        &events,
+        number,
+        |event| matches!(event, Event::Sought(position) if position.as_secs() == 40),
+    );
+    wait(&events, number, |event| at(event, 41));
     player.pause(true);
-    player.seek(number, 10);
-    wait(&events, number, |event| *event == Event::Sought);
+    player.seek(number, Duration::from_secs(10));
+    wait(
+        &events,
+        number,
+        |event| matches!(event, Event::Sought(position) if position.as_secs() == 10),
+    );
     // The first one can still be the place itself.
     player.pause(false);
-    wait(&events, number, |event| *event == Event::Position(11));
+    wait(&events, number, |event| at(event, 11));
     // What follows still does, and a late wish for the file before it changes nothing.
-    player.seek(number, 59);
-    wait(&events, number, |event| *event == Event::Sought);
+    player.seek(number, Duration::from_secs(59));
+    wait(
+        &events,
+        number,
+        |event| matches!(event, Event::Sought(position) if position.as_secs() == 59),
+    );
     while wait_for_number(&events, next) != Event::Follows {}
-    player.seek(number, 0);
+    player.seek(number, Duration::from_secs(0));
     while wait_for_number(&events, next) != Event::Ended {}
 }
 
@@ -120,7 +141,7 @@ fn a_file_goes_on_from_another_place() {
 fn a_stopped_file_is_not_heard_of_again() {
     let (player, events) = player();
     let number = player.play(fixture("../playback/silence.flac"));
-    wait(&events, number, |event| *event == Event::Position(1));
+    wait(&events, number, |event| at(event, 1));
     player.stop();
     while events.recv_timeout(Duration::from_millis(500)).is_ok() {}
     assert!(events.recv_timeout(Duration::from_millis(1200)).is_err());
@@ -644,7 +665,7 @@ fn a_file_that_was_paused_is_followed_too() {
     let (player, events) = player();
     let file = player.play(path.clone());
     let next = player.set_next(file, Some(path), None);
-    wait(&events, file, |event| *event == Event::Position(0));
+    wait(&events, file, |event| at(event, 0));
     for paused in [true, false] {
         player.pause(paused);
         thread::sleep(Duration::from_millis(100));
@@ -664,7 +685,7 @@ fn a_file_that_was_paused_is_followed_too() {
     assert_eq!(wait(&events, file, over), [reason]);
     let file = player.play(fixture("../playback/silence.flac"));
     let _ = player.set_next(file, Some(fixture("tone.wav")), None);
-    wait(&events, file, |event| *event == Event::Position(0));
+    wait(&events, file, |event| at(event, 0));
     player.stop();
     while let Ok((_, event)) = events.recv_timeout(Duration::from_millis(500)) {
         assert!(!over(&event), "{event:?}");

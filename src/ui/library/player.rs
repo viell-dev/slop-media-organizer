@@ -86,8 +86,8 @@ pub(super) struct PlayerBar {
     pub(super) now_playing: NowPlaying,
     /// Whether nothing is heard, whatever the volume is.
     muted: Cell<bool>,
-    /// The second that the pointer or a key has moved the seek track to, until the player is there.
-    sought: Cell<Option<u64>>,
+    /// The position previewed on the seek track while the pointer holds it.
+    sought: Cell<Option<Duration>>,
     /// The number of the file that a pointer button was pressed on the seek track for. It goes to
     /// the place when the button is let go, unless another file has started meanwhile.
     held: Cell<Option<u64>>,
@@ -106,7 +106,10 @@ pub(super) struct PlayerBar {
     failures: Cell<u32>,
     /// Told after each change of what is played and how.
     changed: RefCell<Vec<Box<dyn Fn()>>>,
+    jumped: RefCell<Vec<Jumped>>,
 }
+
+type Jumped = Box<dyn Fn(Duration)>;
 
 /// The file played last.
 pub(super) struct Played {
@@ -116,9 +119,21 @@ pub(super) struct Played {
     listed: bool,
     pub(super) song: Song,
     pub(super) state: State,
-    /// In seconds.
-    pub(super) position: u64,
-    pub(super) length: u64,
+    pub(super) position: Duration,
+    pub(super) length: Duration,
+    seekable: bool,
+    /// The clock stays at the confirmed destination of a paused seek until playback resumes.
+    paused_seek: bool,
+}
+
+impl Played {
+    pub(super) fn can_seek(&self) -> bool {
+        self.seekable && !self.length.is_zero() && self.in_progress()
+    }
+
+    fn in_progress(&self) -> bool {
+        matches!(self.state, State::Playing | State::Paused)
+    }
 }
 
 /// What the player goes on with by itself after a file.
@@ -158,7 +173,7 @@ impl PlayerBar {
         let controls = Controls::new();
         controls.volume.set_value(stored_volume(&settings));
         controls.text.say("Double-click a file to play it");
-        let artwork = Rc::new(Artwork::default());
+        let artwork = Artwork::new();
         artwork.show_in(&controls.cover);
         let now_playing = NowPlaying::new();
         artwork.show_in(&now_playing.cover);
@@ -184,6 +199,7 @@ impl PlayerBar {
             next: RefCell::default(),
             failures: Cell::default(),
             changed: RefCell::default(),
+            jumped: RefCell::default(),
         });
         bar.volume_changed();
         bar.show();
@@ -231,12 +247,10 @@ impl PlayerBar {
         self.seek.connect_change_value(move |seek, _, to| {
             if let Some(bar) = weak.upgrade() {
                 let to = to.clamp(0.0, seek.adjustment().upper());
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "it is a number of seconds"
-                )]
-                if bar.seek_to(to.round() as u64) {
+                let to = to.round().min(seek.adjustment().upper());
+                if let Ok(position) = Duration::try_from_secs_f64(to)
+                    && bar.seek_to(position)
+                {
                     return glib::Propagation::Proceed;
                 }
             }
@@ -264,19 +278,17 @@ impl PlayerBar {
 
     /// Go to this second of the file that plays, once the pointer lets go of the track. Return
     /// whether that is possible.
-    fn seek_to(&self, second: u64) -> bool {
-        let held = self.held.get();
-        let other = held.is_some_and(|number| number != self.number());
-        if other || !(self.is(&State::Playing) || self.is(&State::Paused)) {
+    fn seek_to(&self, position: Duration) -> bool {
+        let current = self.played.borrow();
+        let Some(played) = current.as_ref().filter(|played| played.in_progress()) else {
             return false;
+        };
+        match self.held.get() {
+            Some(number) if number != played.number => return false,
+            Some(_) => self.sought.set(Some(position)),
+            None => self.jump(played.number, position),
         }
-        self.sought.set(Some(second));
-        if held.is_none() {
-            self.go_to_sought();
-        }
-        if let Some(played) = &*self.played.borrow() {
-            self.show_time(played);
-        }
+        self.show_position(played.length, position);
         true
     }
 
@@ -286,19 +298,22 @@ impl PlayerBar {
     }
 
     pub(super) fn let_go(&self) {
-        if self.held.take() == Some(self.number()) {
-            self.go_to_sought();
+        let position = self.sought.take();
+        if self.held.take() == Some(self.number())
+            && let Some(position) = position
+        {
+            self.jump(self.number(), position);
         }
     }
 
-    fn go_to_sought(&self) {
-        let mut played = self.played.borrow_mut();
-        if let (Some(second), Some(played)) = (self.sought.get(), played.as_mut()) {
-            played.position = second;
-            if let Some(player) = &*self.player.borrow() {
-                player.seek(played.number, second);
-            }
+    pub(super) fn jump(&self, number: u64, position: Duration) {
+        if let Some(player) = &*self.player.borrow() {
+            player.seek(number, position);
         }
+    }
+
+    pub(super) fn connect_jumped(&self, jumped: impl Fn(Duration) + 'static) {
+        self.jumped.borrow_mut().push(Box::new(jumped));
     }
 
     /// Have nothing heard, or the volume that is set.
@@ -399,6 +414,7 @@ impl PlayerBar {
         }
         if let Some(played) = self.played.borrow_mut().as_mut() {
             played.state = if pause { State::Paused } else { State::Playing };
+            played.paused_seek = false;
         }
         self.show();
     }
@@ -417,7 +433,7 @@ impl PlayerBar {
         self.failures.set(0);
         if let Some(played) = self.played.borrow_mut().as_mut() {
             played.state = State::Ended;
-            played.position = 0;
+            played.position = Duration::ZERO;
         }
         if self.repeats.get() == Repeat::Song {
             self.play_again();
@@ -555,7 +571,7 @@ impl PlayerBar {
         }
         if let Some(played) = self.played.borrow_mut().as_mut() {
             played.state = State::Stopped;
-            played.position = 0;
+            played.position = Duration::ZERO;
         }
         self.playlist.stop();
         self.show();
@@ -660,6 +676,7 @@ impl PlayerBar {
 
     /// Stop playing and keep the playlist and the settings, as the window closes.
     pub(super) fn close(&self) {
+        self.artwork.clear();
         self.player.take();
         self.playlist.close();
         let (volume, repeat) = (self.volume.value(), self.repeats.get());
@@ -679,8 +696,10 @@ impl PlayerBar {
             listed,
             song: song.clone(),
             state: State::Playing,
-            position: 0,
-            length: seconds(&song.entry),
+            position: Duration::ZERO,
+            length: length(&song.entry),
+            seekable: false,
+            paused_seek: false,
         });
     }
 
@@ -694,7 +713,9 @@ impl PlayerBar {
             self.played.replace(Some(Played {
                 number: next.map_or_else(|| player.play(path), |next| next.number),
                 state: State::Playing,
-                position: 0,
+                position: Duration::ZERO,
+                seekable: false,
+                paused_seek: false,
                 ..played
             }));
         }
@@ -718,31 +739,40 @@ impl PlayerBar {
         };
         let mut goes_on = false;
         played.state = match event {
-            Event::Length(length) => {
-                played.length = length;
-                self.show_details(played);
-                self.changed();
-                return self.show_time(played);
+            Event::Length(length, seekable) => {
+                if (played.length, played.seekable) != (length, seekable) {
+                    played.length = length;
+                    played.seekable = seekable;
+                    self.show_details(played);
+                    self.show_time(played);
+                    self.changed();
+                }
+                return;
             }
             Event::Position(position) => {
-                if self.sought.get().is_none() {
-                    played.position = position;
+                // Buffering after a seek can still give mpv a clock behind the destination.
+                if !played.paused_seek {
+                    played.position = played.position.max(position);
                     self.show_time(played);
                 }
                 return;
             }
-            Event::Sought => {
-                // The pointer may have moved on.
-                if self.sought.get() == Some(played.position) && self.held.get().is_none() {
-                    self.sought.set(None);
+            Event::Sought(position) => {
+                played.position = position;
+                played.paused_seek = paused;
+                self.show_time(played);
+                drop(current);
+                for jumped in &*self.jumped.borrow() {
+                    jumped(position);
                 }
                 return;
             }
             Event::Ended if paused => {
                 // It was still heard while the sound faded out.
                 played.state = State::PausedAtEnd;
-                self.sought.set(None);
-                return self.show_time(played);
+                self.show_time(played);
+                self.changed();
+                return;
             }
             Event::Follows => return,
             Event::Ended => {
@@ -762,7 +792,7 @@ impl PlayerBar {
             }
             Event::Failed(reason) => State::Failed(reason),
         };
-        played.position = 0;
+        played.position = Duration::ZERO;
         drop(current);
         if !(goes_on && self.go_on()) {
             self.show();
@@ -839,7 +869,11 @@ impl PlayerBar {
         let Some(played) = &*played else {
             return;
         };
-        self.artwork.show(&played.song);
+        if played.in_progress() || played.state == State::PausedAtEnd {
+            self.artwork.show(played.number, &played.song);
+        } else {
+            self.artwork.clear();
+        }
         self.show_details(played);
         if let State::Failed(reason) = &played.state {
             let path = played.song.path();
@@ -902,28 +936,37 @@ impl PlayerBar {
 
     fn show_details(&self, played: &Played) {
         let custom = self.playlist.custom();
-        self.now_playing.show(&played.song, &custom, played.length);
+        self.now_playing
+            .show(&played.song, &custom, played.length.as_secs());
     }
 
     fn show_time(&self, played: &Played) {
-        let going = matches!(played.state, State::Playing | State::Paused);
-        let active = going && played.length > 0;
-        self.seek.set_sensitive(active);
+        let active = played.in_progress() && played.length.as_secs() > 0;
+        if self.seek.is_sensitive() != active {
+            self.seek.set_sensitive(active);
+        }
         if !active {
             // This ends a drag, and the track is not told when the button is let go.
             self.held.set(None);
             self.sought.set(None);
         }
         let position = self.sought.get().unwrap_or(played.position);
-        let mut time = clock(position);
-        if played.length > 0 {
-            time = format!("{time} / {}", clock(played.length));
+        self.show_position(played.length, position);
+    }
+
+    fn show_position(&self, length: Duration, position: Duration) {
+        let mut time = clock(position.as_secs());
+        if length.as_secs() > 0 {
+            time = format!("{time} / {}", clock(length.as_secs()));
         }
-        self.time.set_text(&time);
-        #[expect(clippy::cast_precision_loss, reason = "files are not that long")]
-        let [length, position] = [played.length.max(1), position].map(|seconds| seconds as f64);
-        self.seek.set_range(0.0, length);
-        self.seek.set_value(position);
+        if self.time.text() != time {
+            self.time.set_text(&time);
+        }
+        let length = length.max(Duration::from_secs(1)).as_secs_f64();
+        if self.seek.adjustment().upper().to_bits() != length.to_bits() {
+            self.seek.set_range(0.0, length);
+        }
+        self.seek.set_value(position.as_secs_f64());
     }
 }
 
@@ -943,11 +986,11 @@ const fn short(format: Format) -> &'static str {
     }
 }
 
-/// The length of a file in seconds, from its last read.
-fn seconds(entry: &Entry) -> u64 {
+/// The length of a file from its last read.
+fn length(entry: &Entry) -> Duration {
     match &entry.content {
-        Content::Readable(info) => info.duration_ms / 1000,
-        Content::Unread | Content::Unreadable { .. } => 0,
+        Content::Readable(info) => Duration::from_millis(info.duration_ms),
+        Content::Unread | Content::Unreadable { .. } => Duration::ZERO,
     }
 }
 
