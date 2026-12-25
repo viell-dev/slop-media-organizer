@@ -18,24 +18,23 @@ fn grid(tags: &[Fields]) -> Grid {
 }
 
 /// The texts of a record for the gain, the peak, the range and the reference loudness.
-fn texts(grid: &Grid, calculation: Calculation, record: u32) -> [String; 4] {
-    let record = RecordId(record);
-    let columns = grid.source::<Records>().unwrap().columns();
-    calculation.tags().map(|tag| {
-        let field = columns.field(Column::Tag(tag)).unwrap();
-        grid.value(CellId { record, field }).into_owned()
+fn texts(grid: &Grid, kind: Kind, record: u32) -> [String; 4] {
+    kind.tags().map(|tag| {
+        let cell = cell(grid, RecordId(record), tag).unwrap();
+        grid.value(cell).into_owned()
     })
 }
 
 /// Apply what is measured of tones with these levels in the files of these records. One without a
 /// level cannot be measured.
 fn apply(calculation: Calculation, grid: &mut Grid, files: &[(u32, Option<f32>)]) -> Calculated {
-    let mut measured = Measured::new(calculation);
+    let records: Vec<_> = files.iter().map(|&(record, _)| RecordId(record)).collect();
+    let mut measured = Measured::new(calculation, grid, &records);
     for &(record, level) in files {
         let result = level.map(Loudness::of_tone).ok_or("not found".to_owned());
         measured.add(RecordId(record), result);
     }
-    measured.apply(grid)
+    measured.apply(grid, usize::MAX)
 }
 
 fn reasons(grid: &Grid) -> Vec<(RecordId, String)> {
@@ -55,31 +54,31 @@ fn each_kind_of_calculation_has_its_own_tags() {
         files: 2,
         ..Calculated::default()
     };
-    assert_eq!(apply(Calculation::EachTrack, &mut grid, &levels), done);
+    assert_eq!(apply(Calculation::Tracks, &mut grid, &levels), done);
     // Each one is 12 dB apart from the other.
     assert_eq!(
-        texts(&grid, Calculation::EachTrack, 0),
+        texts(&grid, Kind::Track, 0),
         ["-11.99 dB", "0.500000", "", ""]
     );
     assert_eq!(
-        texts(&grid, Calculation::EachTrack, 1),
+        texts(&grid, Kind::Track, 1),
         ["0.06 dB", "0.125000", "", ""]
     );
-    assert_eq!(texts(&grid, Calculation::OneAlbum, 0), [""; 4]);
+    assert_eq!(texts(&grid, Kind::Album, 0), [""; 4]);
 
     assert_eq!(apply(Calculation::OneAlbum, &mut grid, &levels), done);
-    let album = texts(&grid, Calculation::OneAlbum, 0);
+    let album = texts(&grid, Kind::Album, 0);
     assert_eq!(album[1], "0.500000");
-    assert_eq!(texts(&grid, Calculation::OneAlbum, 1), album);
-    assert_eq!(texts(&grid, Calculation::EachTrack, 1)[0], "0.06 dB");
+    assert_eq!(texts(&grid, Kind::Album, 1), album);
+    assert_eq!(texts(&grid, Kind::Track, 1)[0], "0.06 dB");
 
     assert_eq!(apply(Calculation::OneTrack, &mut grid, &levels), done);
-    assert_eq!(texts(&grid, Calculation::OneTrack, 0), album);
-    assert_eq!(texts(&grid, Calculation::OneTrack, 1), album);
+    assert_eq!(texts(&grid, Kind::Track, 0), album);
+    assert_eq!(texts(&grid, Kind::Track, 1), album);
     // Every command is one step.
     assert_eq!(grid.undo(), 3);
-    assert_eq!(texts(&grid, Calculation::EachTrack, 1)[0], "0.06 dB");
-    assert_eq!(texts(&grid, Calculation::OneAlbum, 1), album);
+    assert_eq!(texts(&grid, Kind::Track, 1)[0], "0.06 dB");
+    assert_eq!(texts(&grid, Kind::Album, 1), album);
     assert_eq!(grid.undo(), 4);
     assert_eq!(grid.undo(), 4);
     assert_eq!(grid.pending_edits(), 0);
@@ -91,10 +90,10 @@ fn a_file_that_is_measured_with_others_leaves_those_from_before() {
     let mut grid = grid(&vec![Fields::new(); 3]);
     let files = [(0, Some(0.5)), (1, Some(0.25)), (2, Some(0.125))];
     apply(Calculation::OneTrack, &mut grid, &files[..2]);
-    let [first, second] = [0, 1].map(|record| texts(&grid, Calculation::OneTrack, record));
+    let [first, second] = [0, 1].map(|record| texts(&grid, Kind::Track, record));
     assert_eq!(first, second);
     apply(Calculation::OneTrack, &mut grid, &files[1..]);
-    let [one, two, three] = [0, 1, 2].map(|record| texts(&grid, Calculation::OneTrack, record));
+    let [one, two, three] = [0, 1, 2].map(|record| texts(&grid, Kind::Track, record));
     assert_eq!(one, first);
     assert_ne!(two, second);
     assert_eq!(two, three);
@@ -118,16 +117,16 @@ fn a_range_and_a_reference_only_change_where_they_are() {
         loudness("-23.00 LUFS"),
     ]);
     apply(
-        Calculation::EachTrack,
+        Calculation::Tracks,
         &mut grid,
         &[(0, Some(0.5)), (1, Some(0.5)), (2, Some(0.5))],
     );
-    let [_, _, range, reference] = texts(&grid, Calculation::EachTrack, 0);
+    let [_, _, range, reference] = texts(&grid, Kind::Track, 0);
     assert_eq!([&*range, &*reference], ["0.00 dB", "89.0 dB"]);
-    assert_eq!(texts(&grid, Calculation::OneAlbum, 0)[2], "83.0 dB");
-    let [_, _, range, reference] = texts(&grid, Calculation::EachTrack, 2);
+    assert_eq!(texts(&grid, Kind::Album, 0)[2], "83.0 dB");
+    let [_, _, range, reference] = texts(&grid, Kind::Track, 2);
     assert_eq!([&*range, &*reference], ["", "-18.00 LUFS"]);
-    let [_, _, range, reference] = texts(&grid, Calculation::EachTrack, 1);
+    let [_, _, range, reference] = texts(&grid, Kind::Track, 1);
     assert_eq!([&*range, &*reference], ["", ""]);
 }
 
@@ -136,11 +135,11 @@ fn files_without_a_value_have_a_reason() {
     let mut grid = grid(&vec![Fields::new(); 3]);
     // The last one can be played, but its tags cannot be read.
     let files = [(0, Some(0.5)), (1, Some(0.0)), (2, None), (3, Some(0.5))];
-    let each = apply(Calculation::EachTrack, &mut grid, &files);
+    let each = apply(Calculation::Tracks, &mut grid, &files);
     let expected = Calculated {
         files: 1,
-        library: 0,
         skipped: 2,
+        ..Calculated::default()
     };
     assert_eq!(each, expected);
     let missing = (RecordId(2), "Not measured: not found".to_owned());
@@ -159,8 +158,8 @@ fn files_without_a_value_have_a_reason() {
     // A silent file has the values of the others that it belongs to.
     let one = apply(Calculation::OneTrack, &mut grid, &files[..2]);
     assert_eq!((one.files, one.skipped), (2, 0));
-    let own = texts(&grid, Calculation::OneTrack, 1);
-    assert_eq!(own, texts(&grid, Calculation::OneTrack, 0));
+    let own = texts(&grid, Kind::Track, 1);
+    assert_eq!(own, texts(&grid, Kind::Track, 0));
     let silent = apply(Calculation::OneTrack, &mut grid, &files[1..2]);
     assert_eq!((silent.files, silent.skipped), (0, 1));
 }
@@ -168,7 +167,7 @@ fn files_without_a_value_have_a_reason() {
 #[test]
 fn files_without_a_place_for_the_tags_are_told_apart() {
     let mut custom = Custom::default();
-    for tag in Calculation::EachTrack.filled() {
+    for tag in Calculation::Tracks.filled() {
         custom.choose(tag, Some(Vec::new()));
     }
     for (kept, expected) in [
@@ -184,7 +183,7 @@ fn files_without_a_place_for_the_tags_are_told_apart() {
             Calculated {
                 files: 1,
                 library: 1,
-                skipped: 0,
+                ..Calculated::default()
             },
         ),
     ] {
@@ -193,7 +192,135 @@ fn files_without_a_place_for_the_tags_are_told_apart() {
         let mut records = records.with_library(vec![kept]);
         records.set(RecordId(0), Ok(metadata(Fields::new())));
         let mut grid = Grid::new(Box::new(records));
-        let result = apply(Calculation::EachTrack, &mut grid, &[(0, Some(0.5))]);
+        let result = apply(Calculation::Tracks, &mut grid, &[(0, Some(0.5))]);
         assert_eq!(result, expected);
     }
+}
+
+/// Files of two albums, of which one has no album artist and is in two folders, and one file that is
+/// of no album.
+#[test]
+fn files_are_measured_with_the_others_of_their_album() {
+    let tags = |album: &str, artist: &str| {
+        let texts = [(Field::Album, album), (Field::AlbumArtist, artist)];
+        let texts = texts.into_iter().filter(|(_, text)| !text.is_empty());
+        texts
+            .map(|(field, text)| (field, vec![text.to_owned()]))
+            .collect::<Fields>()
+    };
+    let songs = [
+        ("a/1.flac", tags("Low", "Ada")),
+        ("a/2.flac", tags("Hits", "")),
+        ("b/1.flac", tags("Low", "Ada")),
+        ("b/2.flac", tags("Hits", "")),
+        ("b/3.flac", tags("", "Ada")),
+    ];
+    let new = || {
+        let files = songs.iter().map(|(path, _)| PathBuf::from(path));
+        let mut records = Records::new("/music".into(), files.collect(), Custom::default());
+        for (record, (_, fields)) in (0..).map(RecordId).zip(&songs) {
+            records.set(record, Ok(metadata(fields.clone())));
+        }
+        Grid::new(Box::new(records))
+    };
+    let peaks = |grid: &Grid, kind| [0, 1, 2, 3, 4].map(|row| texts(grid, kind, row)[1].clone());
+    let levels = [0.5, 0.25, 0.125, 0.75, 1.0];
+    let files: Vec<_> = (0..).zip(levels.map(Some)).collect();
+    let own = levels.map(|level| format!("{level:.6}"));
+    let common = ["0.500000", "0.250000", "0.500000", "0.750000", ""];
+
+    let mut grid = new();
+    let result = apply(Calculation::TracksAndAlbums, &mut grid, &files);
+    let all = Calculated {
+        files: 5,
+        without_album: 1,
+        ..Calculated::default()
+    };
+    assert_eq!(result, all);
+    assert_eq!(peaks(&grid, Kind::Track), own);
+    assert_eq!(peaks(&grid, Kind::Album), common);
+    assert_eq!(grid.undo(), 18, "both are one step");
+
+    let result = apply(Calculation::Albums, &mut grid, &files);
+    assert_eq!(result, Calculated { files: 4, ..all });
+    assert_eq!(peaks(&grid, Kind::Track), [""; 5]);
+    assert_eq!(peaks(&grid, Kind::Album), common);
+
+    // What the user has typed counts, whether it is saved or not.
+    let mut grid = new();
+    let album = cell(&grid, RecordId(4), Field::Album).unwrap();
+    grid.edit(album, "Low");
+    apply(Calculation::Albums, &mut grid, &files);
+    assert_eq!(texts(&grid, Kind::Album, 4)[1], "1.000000");
+    assert_eq!(texts(&grid, Kind::Album, 0)[1], "1.000000");
+}
+
+/// An album has its values once all of its files are measured, and the others do not wait for it.
+#[test]
+fn values_are_there_as_soon_as_they_are_known() {
+    let album = |name: &str| {
+        let fields = [(Field::Album, name), (Field::AlbumArtist, "Ada")];
+        fields.map(|(field, text)| (field, vec![text.to_owned()]))
+    };
+    let tags = ["Low", "Low", "High", "High"].map(|name| Fields::from(album(name)));
+    let mut grid = grid(&tags);
+    let records = [0, 1, 2, 3].map(RecordId);
+    let mut measured = Measured::new(Calculation::TracksAndAlbums, &grid, &records);
+    assert_eq!(measured.files(), records);
+    let sound = |level| Ok(Loudness::of_tone(level));
+    measured.add(RecordId(0), sound(0.5));
+    measured.add(RecordId(2), sound(0.5));
+    assert_eq!(measured.apply(&mut grid, 9), Calculated::default());
+    assert_eq!(grid.pending_edits(), 0);
+    measured.add(RecordId(1), sound(0.25));
+    assert_eq!(measured.apply(&mut grid, 9).files, 2);
+    assert_eq!(grid.pending_edits(), 8);
+
+    // The album of a file that cannot be measured has no values, but its other files have theirs.
+    measured.add(RecordId(3), Err("not found".into()));
+    let result = measured.apply(&mut grid, 9);
+    assert_eq!((result.files, result.skipped), (2, 1));
+    assert_eq!(measured.applied(), 4);
+    assert_eq!(texts(&grid, Kind::Track, 2)[1], "0.500000");
+    assert_eq!(texts(&grid, Kind::Album, 2)[1], "");
+    let reason = "Not measured, so its album has no new values: not found";
+    assert_eq!(reasons(&grid), [(RecordId(3), reason.to_owned())]);
+}
+
+/// Many files are done in parts, but an album at once.
+#[test]
+fn values_are_applied_in_parts() {
+    let tags = ["Low", "Low", "", ""].map(|name| {
+        let fields = Fields::from([(Field::Album, vec![name.to_owned()])]);
+        if name.is_empty() {
+            Fields::new()
+        } else {
+            fields
+        }
+    });
+    let mut grid = grid(&tags);
+    let records = [0, 1, 2, 3].map(RecordId);
+    let mut measured = Measured::new(Calculation::TracksAndAlbums, &grid, &records);
+    for record in records {
+        measured.add(record, Ok(Loudness::of_tone(0.5)));
+    }
+    for (enough, files, waiting) in [(0, 0, true), (1, 2, true), (1, 3, true), (9, 4, false)] {
+        assert_eq!(measured.apply(&mut grid, enough).files, files);
+        assert_eq!(measured.applied(), files);
+        assert_eq!(measured.is_waiting(), waiting);
+    }
+    assert_eq!(texts(&grid, Kind::Track, 3)[1], "0.500000");
+}
+
+/// A silent track still gets the values of its album.
+#[test]
+fn a_silent_track_is_part_of_its_album() {
+    let tags = vec![Fields::from([(Field::Album, vec!["Low".to_owned()])]); 2];
+    let mut grid = grid(&tags);
+    let files = [(0, Some(0.5)), (1, Some(0.0))];
+    let result = apply(Calculation::TracksAndAlbums, &mut grid, &files);
+    assert_eq!((result.files, result.skipped), (1, 1));
+    assert_eq!(texts(&grid, Kind::Track, 1), [""; 4]);
+    assert_eq!(texts(&grid, Kind::Album, 1), texts(&grid, Kind::Album, 0));
+    assert_eq!(reasons(&grid), [(RecordId(1), SILENT.to_owned())]);
 }

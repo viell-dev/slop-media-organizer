@@ -74,15 +74,19 @@ impl Canvas {
     }
 
     fn popup_menu(&self, x: i32, y: i32) {
-        let model: gio::MenuModel = if self.selects_rows() {
-            match &*self.row_menu.borrow() {
-                Some(build) => row_menu(&build()).upcast(),
-                None => return,
-            }
-        } else {
-            cell_menu().upcast()
-        };
-        self.popup(&model, x, y);
+        let own = self.own_menu.borrow().as_ref().map(|build| build());
+        let menu = gio::Menu::new();
+        if !self.selects_rows() {
+            append_commands(&menu, CELL_MENU, forward);
+        } else if own.is_none() {
+            return;
+        }
+        if let Some(own) = &own {
+            menu.append_section(None, own);
+        }
+        // For those who use the keyboard, what concerns the columns is here as well.
+        append_commands(&menu, COLUMN_MENU, forward);
+        self.popup(&menu.upcast(), x, y);
     }
 
     pub(in crate::ui) fn close_menu(&self) {
@@ -114,21 +118,8 @@ fn heading_menu() -> gio::Menu {
     menu
 }
 
-/// The commands of a list for its rows, and those for its columns.
-fn row_menu(rows: &gio::MenuModel) -> gio::Menu {
-    let menu = gio::Menu::new();
-    menu.append_section(None, rows);
-    append_commands(&menu, COLUMN_MENU, |name| format!("grid.{name}"));
-    menu
-}
-
-/// Commands for the cells of the editor and, for those who use the keyboard, its columns.
-///
-/// The canvas handles these keys itself, so the menu names them rather than relying on
-/// application accelerators.
-fn cell_menu() -> gio::Menu {
-    let menu = gio::Menu::new();
-    let groups = CELL_MENU.into_iter().chain(COLUMN_MENU);
-    append_commands(&menu, groups, |name| format!("grid.{name}"));
-    menu
+/// The action of a command. The canvas handles the keys itself, so a menu names them rather than
+/// relying on application accelerators.
+fn forward(command: &str) -> String {
+    format!("grid.{command}")
 }

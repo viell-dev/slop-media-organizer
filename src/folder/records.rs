@@ -16,7 +16,7 @@ use crate::{
     issues::Issue,
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
-        Preview, Split, TagKind, Tags,
+        Preview, Split, TagKind, Tags, ValueChange,
     },
 };
 
@@ -429,21 +429,38 @@ impl Records {
         self.outlook.borrow().others.len()
     }
 
-    /// How many files have library-only values or other changes, counting each file once.
+    /// How many files the info button lists, given the changes that no column shows.
     #[must_use]
-    pub fn preview_count(&self) -> usize {
-        self.outlook.borrow().previews.len()
+    pub fn preview_count<'a>(&self, unseen: impl Iterator<Item = (CellId, &'a str)>) -> usize {
+        let previews = &self.outlook.borrow().previews;
+        let others = unseen.map(|(cell, _)| cell.record);
+        let others: HashSet<_> = others.filter(|file| !previews.contains_key(file)).collect();
+        previews.len() + others.len()
     }
 
-    /// The files the info button lists, as of the last [`review`](Self::review).
+    /// The files the info button lists, as of the last [`review`](Self::review), given the changes
+    /// that no column shows.
     #[must_use]
-    pub fn previews(&self) -> Vec<(RecordId, PathBuf, Preview)> {
-        self.outlook
-            .borrow()
-            .previews
-            .iter()
-            .map(|(&record, preview)| (record, self.path(record), preview.clone()))
-            .collect()
+    pub fn previews<'a>(
+        &self,
+        unseen: impl Iterator<Item = (CellId, &'a str)>,
+    ) -> Vec<(RecordId, PathBuf, Preview)> {
+        let mut previews = self.outlook.borrow().previews.clone();
+        for (record, edits) in self.edits(unseen) {
+            let entry = &self.entries[record.0 as usize];
+            let changes = edits.into_iter().map(|(field, after)| ValueChange {
+                field,
+                tag: self.columns.custom().name(field).to_owned(),
+                before: entry.values(field).to_vec(),
+                after,
+            });
+            // Of a text and how it is split, one can stay as it was.
+            let changes = changes.filter(|change| change.before != change.after);
+            previews.entry(record).or_default().hidden = changes.collect();
+        }
+        let previews = previews.into_iter();
+        let previews = previews.map(|(record, preview)| (record, self.path(record), preview));
+        previews.collect()
     }
 
     /// The number of [`issues`](Self::issues).

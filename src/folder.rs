@@ -4,6 +4,7 @@
 //! [`scan`] lists the files, [`Records`] shows one row per file, and [`load`] reads their tags on
 //! worker threads so the caller can fill in the rows as results arrive.
 
+mod album;
 mod columns;
 mod gain;
 mod load;
@@ -14,6 +15,7 @@ mod scan;
 pub mod splitting;
 
 pub use self::{
+    album::Album,
     columns::{COLUMNS, Column, Columns},
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},

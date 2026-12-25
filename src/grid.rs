@@ -14,7 +14,12 @@ mod order;
 mod rows;
 mod selection;
 
-use std::{any::Any, borrow::Cow, collections::HashSet, rc::Rc};
+use std::{
+    any::Any,
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use crate::{natural::Natural, reorder::To, tags::Split};
 
@@ -696,6 +701,28 @@ impl Grid {
     /// Pending changes by stable identity, independent of display order.
     pub fn changes(&self) -> impl Iterator<Item = (CellId, &str)> {
         self.edits.iter()
+    }
+
+    /// The [`changes`](Self::changes) that no column shows. A change of a whole value is seen if all
+    /// parts that it changes have a column.
+    pub fn unseen_changes(&self) -> impl Iterator<Item = (CellId, &str)> {
+        let shown: HashSet<_> = (0..self.columns())
+            .map(|column| self.field(column))
+            .collect();
+        let mut parts = HashMap::<_, Vec<_>>::new();
+        for field in (0..self.source.fields()).map(FieldId) {
+            let whole = self.source.part(field).map(|part| part.whole);
+            if let Some(whole) = whole.filter(|&whole| whole != field) {
+                parts.entry(whole).or_default().push(field);
+            }
+        }
+        self.changes().filter(move |(cell, _)| {
+            let parts = parts.get(&cell.field).into_iter().flatten();
+            let parts = parts.filter(|&&field| self.is_pending(CellId { field, ..*cell }));
+            let mut parts = parts.map(|part| shown.contains(part)).peekable();
+            let seen = parts.peek().is_some() && parts.all(|shown| shown);
+            !(seen || shown.contains(&cell.field))
+        })
     }
 
     /// Drop the pending edits for a successfully saved record.

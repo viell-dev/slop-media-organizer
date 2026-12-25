@@ -8,6 +8,7 @@
 
 mod actions;
 mod artwork;
+mod editing;
 mod live;
 mod mpris;
 mod navigation;
@@ -37,13 +38,12 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{Calculation, SEPARATOR},
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
-        self as index, Change, Edited, Entry, Event, FileId, Files, ListState, Listing, Moved,
-        Playing, Presence, Query, Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts,
-        choices, folders, unavailable_folders,
+        self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Moved, Playing,
+        Presence, Query, Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts, choices,
+        folders, unavailable_folders,
     },
     player::Output,
 };
@@ -66,6 +66,7 @@ use super::{
     custom_tags::CustomTags,
     editor::{self, APP_NAME, count},
     issues::{self, ListButton},
+    replaygain,
     settings::{self, Known, Settings},
 };
 pub(super) use slop_media_organizer::folder::printable_string as printable;
@@ -428,7 +429,7 @@ impl Library {
             }
         });
         let weak = self.this.clone();
-        self.canvas.set_row_menu(move || {
+        self.canvas.set_context_menu(move || {
             let selected = weak
                 .upgrade()
                 .map_or(0, |library| library.canvas.read_grid(Grid::selected_count));
@@ -438,7 +439,7 @@ impl Library {
                 Some(&format!("Edit Tags of {files}…")),
                 Some("win.edit-tags"),
             );
-            editor::gain::append_menu(&menu, "win.calculate-replaygain");
+            replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
             menu.append(
                 Some(&format!("Add {files} to Playlist")),
                 Some("win.add-to-playlist"),
@@ -1342,102 +1343,6 @@ impl Library {
                 .detail(format!("It can have {MAX_ROWS} songs. Nothing was added."))
                 .build()
                 .show(Some(&window));
-        }
-    }
-
-    /// Open the tag editor on the selected files, for a calculation if there is one.
-    fn edit_selection(self: &Rc<Self>, calculation: Option<Calculation>) {
-        let files: Vec<_> = self.canvas.read_grid(|grid| {
-            let Some(files) = grid.source::<Files>() else {
-                return Vec::new();
-            };
-            grid.selected_records()
-                .into_iter()
-                .map(|record| (files.entry(record).clone(), files.path(record)))
-                .collect()
-        });
-        let Some(window) = self.window.upgrade() else {
-            return;
-        };
-        if files.is_empty() || self.editor().is_some() {
-            return;
-        }
-        // A folder still waiting to be shown would change the list under the editor.
-        self.state.borrow_mut().requested = None;
-        let live = self.state.borrow().live.as_ref().map(|live| live.serial);
-        let library = Rc::downgrade(self);
-        let edited = files.iter().map(|(entry, path)| editor::File {
-            path: path.clone(),
-            indexed: live.is_none().then(|| (entry.id, entry.kept.clone())),
-        });
-        let task = editor::Task {
-            files: edited.collect(),
-            calculation,
-        };
-        let files: Vec<_> = files
-            .into_iter()
-            .map(|(entry, path)| (entry.id, path))
-            .collect();
-        let settings = self.this.clone();
-        let source = self.this.clone();
-        let open: HashSet<_> = files
-            .iter()
-            .filter(|_| live.is_none())
-            .map(|(id, _)| *id)
-            .collect();
-        let editor = editor::open_dialog(
-            window.upcast_ref(),
-            task,
-            &self.paths,
-            &self.custom_tags,
-            &self.settings.borrow(),
-            move |canvas| {
-                canvas.connect_never_split(move |name| match settings.upgrade() {
-                    Some(library) => library.never_split(name),
-                    None => Ok(()),
-                });
-                canvas.connect_library_words(move |words| {
-                    let Some(library) = source.upgrade() else {
-                        return;
-                    };
-                    let custom = library.custom_tags.current();
-                    for entry in &library.state.borrow().entries {
-                        // Open files already count, with their current edits.
-                        if !open.contains(&entry.id) {
-                            let values = entry.values(words.field, &custom);
-                            words.count(&values.join(SEPARATOR));
-                        }
-                    }
-                });
-            },
-            move |inodes| {
-                if let Some(library) = library.upgrade() {
-                    let files = files.into_iter().zip(inodes);
-                    let files = files.map(|((file, path), inodes)| Edited { file, path, inodes });
-                    library.editor_closed(files.collect(), live);
-                }
-            },
-        );
-        self.state.borrow_mut().editor = Some(editor.downgrade());
-        self.update_actions();
-    }
-
-    /// Take the values now on disk for the files the editor had open. Saved values reach the
-    /// index; discarded edits were never written. `live` is the live list the files were opened
-    /// from, if they were not indexed files.
-    fn editor_closed(self: &Rc<Self>, files: Vec<Edited>, live: Option<u64>) {
-        self.state.borrow_mut().editor = None;
-        if let Some(serial) = live {
-            self.reread_live(serial, files);
-        } else if !files.is_empty() {
-            self.send(Job::Reread(files));
-        }
-        self.update_actions();
-        self.canvas.grab_focus();
-        // A folder asked for while the editor was open, such as from the command line.
-        let deferred = self.state.borrow_mut().deferred.take();
-        if let Some(folder) = deferred {
-            self.show_folder(folder);
         }
     }
 

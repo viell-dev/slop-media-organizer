@@ -3,9 +3,14 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::grid::Grid;
+use slop_media_organizer::{folder::Calculation, grid::Grid};
 
-use super::{super::editor::gain, Library, Pending, Target};
+use super::{Library, Pending, Target};
+use crate::ui::replaygain;
+
+/// The calculations for the list. For those that take all files as one, the tag editor shows which
+/// files these are.
+pub(super) static CALCULATIONS: [&[Calculation]; 1] = [&Calculation::BY_TAGS];
 
 impl Library {
     pub(super) fn install_actions(
@@ -40,12 +45,12 @@ impl Library {
             }
         });
         add("edit-tags", &["<Control>e"], |library| {
-            library.edit_selection(None);
+            library.edit_selection();
         });
         let library = Rc::downgrade(self);
-        window.add_action(&gain::action(move |calculation| {
+        window.add_action(&replaygain::action(&CALCULATIONS, move |calculation| {
             if let Some(library) = library.upgrade() {
-                library.edit_selection(Some(calculation));
+                library.calculate(calculation);
             }
         }));
         add("find", &["<Control>f"], |library| {

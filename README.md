@@ -263,6 +263,7 @@ describes how to choose which columns show.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
+[**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, **Select All** and the commands for
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. No library command clears
@@ -296,7 +297,7 @@ JPEG and TIFF pictures are shown.
 
 To play several files after each other, add them to [the playlist](#the-playlist).
 
-**ReplayGain** evens out how loud songs are, by values in their tags, which [the tag editor can
+**ReplayGain** evens out how loud songs are, by values in their tags, which [the app can
 calculate](#calculate-replaygain). It is off until you choose it in [**Settings**](#settings).
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
@@ -429,9 +430,10 @@ for **Apply**, which uses them at once and keeps them for the next start in
 `$XDG_CONFIG_HOME/slop-media-organizer/settings.ini` (`~/.config/slop-media-organizer/settings.ini`
 by default). **Cancel** or Escape closes the window without them. **Reset Page** puts the settings
 of the page in view back to their defaults, which then wait for **Apply** too. Applying settings
-never changes your files; only **Save** in the tag editor writes to them. If the settings file has a
-line that the program cannot read, the settings below it have their defaults, and a copy of the file
-is kept as `settings.ini.damaged` the next time that the program writes it.
+never changes your files. Only **Save** in the tag editor and **Calculate and Save** for
+[ReplayGain](#calculate-replaygain) write to them. If the settings file has a line that the program
+cannot read, the settings below it have their defaults, and a copy of the file is kept as
+`settings.ini.damaged` the next time that the program writes it.
 
 **Appearance** chooses how the app looks. You see a choice at once, in all its windows, and
 **Cancel** takes it back:
@@ -566,10 +568,11 @@ select and copy it. In the bottom row, **Undo**, **Redo** and **More** are at th
 **Cancel** and **Save** at the right. Two buttons beside them light up when there is something to
 show.
 
-- **Info** opens **Save Information**. Its tooltip counts each file once if it has [values that
-  only the library has](#values-that-only-the-library-has) or if a save makes [other
-  changes](#saving-edits). **Only in the library** lists the tags and their values, what the file
-  has or gets instead and why, even for hidden columns.
+- **Info** opens **Save Information**. Its tooltip counts each file once if it has edits in hidden
+  columns or [values that only the library has](#values-that-only-the-library-has), or if a save
+  makes [other changes](#saving-edits). **Edits in hidden columns** lists the old and the new values
+  of these tags. **Only in the library** lists the tags and their values, what the file has or gets
+  instead and why, even for hidden columns.
 - The warning button opens **Issues**. It lists files that could not be read or saved, files that a
   bulk edit skipped and what a save would remove for good.
 
@@ -1051,31 +1054,51 @@ that row, undo or redo a change to it, or run another conversion.
 
 The app can measure how loud your files are and fill in the tags that **ReplayGain** needs to play
 them equally loud. Select files in the library, right-click them and choose a command under
-**Calculate ReplayGain**. The tag editor opens and starts to measure. If it is open already, the
-same commands are under **More** there, and measure the files with a selected cell.
+**Calculate ReplayGain**:
 
-- **Each Track** measures every file on its own, for **Track gain** and **Track peak**.
+- **Tracks and Albums** measures every file on its own, for **Track gain** and **Track peak**, and
+  the files of each album together, for **Album gain** and **Album peak**. With both, the player can
+  go by either of them.
+- **Tracks** and **Albums** do only one of these, and leave the tags of the other alone.
+
+Files with the same **Album** and **Album artist** are one album. If they have no album artist, they
+also have to be in the same folder. Only the selected files of an album count, so select all of it.
+A file without an album only gets values as a track.
+
+A dialog says how many files and albums there are. **Calculate and Save** measures them and saves
+the values in the files, without the tag editor. Values that the files had for the same purpose are
+replaced. Like any save, this also applies [your choices](#the-metadata-of-a-file) for the metadata
+in files. **Stop** ends it after the album or the file that is being saved, and what was saved until
+then stays. The dialog closes once all files have their values. If some do not, it says how many,
+and its warning button lists the reasons.
+
+To see the values before they are saved, use the same commands in the tag editor. They are in the
+context menu of the cells and under **More**, and measure the files with a selected cell. The values
+are edits like any other: **Undo** takes a calculation back in one step, and nothing is in your
+files until you choose **Save**. Hidden columns stay hidden, and **Info** [lists the
+edits](#the-tag-editor) in them. The editor has two more commands, for files that belong together in
+another way:
+
 - **Selection as One Track** measures the files together, and gives all of them the same **Track
   gain** and **Track peak**. Use it for songs that run into each other, such as an opening and the
   song that it leads into. Measured one by one, they would change the volume at the join.
-- **Selection as One Album** also measures the files together, but for **Album gain** and **Album
-  peak**. Select one album at a time.
-
-The values are edits like any other. The editor shows their columns, **Undo** takes a calculation
-back in one step, and nothing is in your files until you choose **Save**. Each command leaves the
-tags of the others alone. [**Settings**](#settings) has which gain the player uses.
+- **Selection as One Album** does the same for **Album gain** and **Album peak**, whatever album the
+  files have in their tags.
 
 Select all the songs that run into each other at once. If you measure the first two as one track,
 and then the second and the third, the second one gets the values that it has together with the
 third, and the first one keeps the old ones.
 
 While files are measured, the status line counts them and nothing else can be done in the editor.
-**Stop** ends it: **Each Track** keeps the values of the files that are done, and the other two
-change nothing. A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets
-values together with others. A file that ends too early, as damaged ones do, is not measured. This
-is noticed in formats that store the length at the start, such as FLAC, but not in MP3, Ogg and WAV
-files. If one of the files that count as one cannot be measured, none of them gets values.
+**Stop** ends it, and keeps the values of the tracks and the albums that are done.
+
+A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets values together
+with others. A file that ends too early, as damaged ones do, is not measured. This is noticed in
+formats that store the length at the start, such as FLAC, but not in MP3, Ogg and WAV files. If one
+of the files that count as one cannot be measured, they get no values for what they have in common.
 **Issues** says which files were skipped, and why.
+
+[**Settings**](#settings) has which gain the player uses.
 
 The values are those of ReplayGain 2.0: the loudness is measured by EBU R128, the gain brings it to
 -18 LUFS, and the peak is the highest sample. **Track range**, **Album range** and **Reference

@@ -13,6 +13,7 @@ mod key_file;
 mod library;
 mod presets;
 mod reorder;
+mod replaygain;
 mod settings;
 mod spaces;
 #[cfg(test)]

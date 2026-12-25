@@ -19,7 +19,7 @@ use super::{
     view::{file_remark, file_text},
 };
 use crate::{
-    folder::{Column, Columns, printable},
+    folder::{Album, Column, Columns, printable},
     grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source},
     reorder::To,
     tags::{Custom, Field, SEPARATOR},
@@ -74,13 +74,8 @@ impl Song {
                 values.join(SEPARATOR)
             }
         });
-        let same = |field| text(field) == next_text(field);
-        if text(Field::Album).is_empty() || !same(Field::Album) || !same(Field::AlbumArtist) {
-            return false;
-        }
-        let folders = [self, next].map(|song| song.path().parent().map(Path::to_owned));
-        if text(Field::AlbumArtist).is_empty() && folders[0] != folders[1] {
-            // Albums of several artists can have the same name.
+        let album = Album::of(text, &self.path());
+        if album.is_none() || album != Album::of(next_text, &next.path()) {
             return false;
         }
         let numbers = |field| {
