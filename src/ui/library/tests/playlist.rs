@@ -246,6 +246,12 @@ fn rearrange(library: &Library) {
     assert_eq!(mark(library, 0), "current song");
     input::drag_rows(canvas, 2, top, || {});
     assert_eq!(listed(library), ["long1", "long2", "short1"]);
+    // Ctrl takes the only selected song out of the selection, so there is nothing to move.
+    let bottom = canvas.row_height() * 4;
+    input::drag_rows_with_ctrl(canvas, 0, bottom);
+    assert_eq!(canvas.read_grid(Grid::selected_count), 0);
+    assert_eq!(listed(library), ["long1", "long2", "short1"]);
+    input::click_row(canvas, 0);
 
     // What plays is heard to its end after it was removed, and the song after it follows.
     add(library, &["short2.mp3"]);
