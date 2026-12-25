@@ -9,7 +9,7 @@ use slop_media_organizer::{
     tags::{Preview, SaveChange, Split, TagKind},
 };
 
-use super::{appearance::Panel, dialog, editor::count, icons::Icon, key_file};
+use super::{appearance::Panel, context_menu, dialog, editor::count, icons::Icon, key_file};
 
 pub(super) const TITLE: &str = "Issues";
 pub(super) const LIBRARY_TITLE: &str = "Library issues";
@@ -417,11 +417,7 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
                 let Some(list) = list.upgrade() else { return };
                 clicks.set_state(gtk::EventSequenceState::Claimed);
                 select_for_menu(&list, item.position());
-                #[expect(clippy::cast_possible_truncation, reason = "graphene uses f32")]
-                let point = gtk::graphene::Point::new(x as f32, y as f32);
-                if let Some(point) = block.compute_point(&list, &point) {
-                    popup(&menu, point);
-                }
+                context_menu::open(&menu, &block, x, y);
             }
         ));
         block.add_controller(clicks);
@@ -463,20 +459,7 @@ fn blocks(list: &gtk::ListView) -> gtk::SignalListItemFactory {
 
 /// The context menu of the list, which also opens with the Menu key and Shift+F10.
 fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
-    let model = gio::Menu::new();
-    model.append(Some("Show in List"), Some(SHOW));
-    let menu = gtk::PopoverMenu::builder()
-        .menu_model(&model)
-        .has_arrow(false)
-        .halign(gtk::Align::Start)
-        .css_classes(["menu", "single-command"])
-        .build();
-    menu.set_parent(list);
-    list.connect_destroy(glib::clone!(
-        #[weak]
-        menu,
-        move |_| menu.unparent()
-    ));
+    let menu = context_menu::new(list, "Show in List", SHOW);
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(glib::clone!(
         #[weak]
@@ -486,14 +469,10 @@ fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |_, key, _, modifiers| {
-            let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
-            if key != gdk::Key::Menu && !(key == gdk::Key::F10 && shift) {
+            if !context_menu::opens(key, modifiers) {
                 return glib::Propagation::Proceed;
             }
             let Some(row) = list.focus_child() else {
-                return glib::Propagation::Proceed;
-            };
-            let Some(bounds) = row.compute_bounds(&list) else {
                 return glib::Propagation::Proceed;
             };
             // As with a right-click, the menu acts on this issue if it is not selected.
@@ -502,23 +481,12 @@ fn menu(list: &gtk::ListView) -> gtk::PopoverMenu {
                 row.activate_action("listitem.select", Some(&alone))
                     .expect("rows of a list can be selected");
             }
-            let middle = bounds.y() + bounds.height() / 2.0;
-            popup(&menu, gtk::graphene::Point::new(bounds.x() + 24.0, middle));
+            context_menu::open_for(&menu, &row);
             glib::Propagation::Stop
         }
     ));
     list.add_controller(keys);
     menu
-}
-
-fn popup(menu: &gtk::PopoverMenu, point: gtk::graphene::Point) {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "widget positions are small"
-    )]
-    let place = gdk::Rectangle::new(point.x() as i32, point.y() as i32, 1, 1);
-    menu.set_pointing_to(Some(&place));
-    menu.popup();
 }
 
 /// The menu acts on what is selected. Unless that includes the issue at `position`, select only

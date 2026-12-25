@@ -25,7 +25,7 @@ use super::{
     Grid, Library, Paths, Target, activate, build, editor_dialog, enabled, field, names, paths,
     refresh, row, selected, settled, title_of, wait_for,
 };
-use crate::ui::{canvas::input, issues};
+use crate::ui::{canvas::input, custom_tags::Samples, issues};
 
 const CHOOSE: &str = "Choose a folder under This device to list its files";
 

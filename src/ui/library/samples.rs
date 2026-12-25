@@ -1,28 +1,31 @@
 //! Files that show what the fields of a tag are, for the dialog that chooses them.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use slop_media_organizer::{
     library::{Entry, Files},
     tags::{Format, Tags},
 };
 
-use super::{super::custom_tags::Sample, Library};
+use super::{
+    super::custom_tags::{Next, Sample, Samples, Wanted},
+    Library, State,
+};
 
 impl Library {
     pub(super) fn connect_samples(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.custom_tags
-            .connect_samples(move |format, wanted| weak.upgrade()?.sample(format, wanted));
+        self.custom_tags.set_samples(weak);
     }
+}
 
+impl Samples for Library {
     /// A file of this format, or of any: a selected one, or else the first one that is wanted, or
     /// else the first one.
-    pub(super) fn sample(
-        &self,
-        format: Option<Format>,
-        wanted: &dyn Fn(Format, &Tags) -> bool,
-    ) -> Option<Sample> {
+    fn sample(&self, format: Option<Format>, wanted: Wanted<'_>) -> Option<Sample> {
         let selected = self.canvas.read_grid(|grid| {
             // These can also be files of a folder that is not in the library.
             let files = grid.source::<Files>()?;
@@ -35,10 +38,7 @@ impl Library {
         });
         selected.or_else(|| {
             let state = self.state.borrow();
-            let sample = |file: Found<'_>| {
-                let folder = state.root(file.entry.root)?;
-                Some(file.sample(folder.path.join(&file.entry.path)))
-            };
+            let sample = |file: Found<'_>| Some(file.sample(file.path(&state)?));
             let mut files = state.entries.iter().filter_map(|entry| read(entry, format));
             let first = files.next()?;
             if wanted(first.format, first.tags) {
@@ -46,6 +46,23 @@ impl Library {
             }
             let found = files.find(|file| wanted(file.format, file.tags));
             sample(found.unwrap_or(first))
+        })
+    }
+
+    fn next(&self, format: Option<Format>, after: &Path, wanted: Wanted<'_>) -> Option<Next> {
+        let state = self.state.borrow();
+        let files = state.entries.iter().filter_map(|entry| read(entry, format));
+        let files: Vec<_> = files
+            .filter(|file| wanted(file.format, file.tags))
+            .collect();
+        let is_shown = |file: &Found<'_>| file.path(&state).is_some_and(|path| path == after);
+        let shown = files.iter().position(is_shown);
+        let next = shown.map_or(0, |shown| (shown + 1) % files.len());
+        let file = files.get(next)?;
+        Some(Next {
+            sample: file.sample(file.path(&state)?),
+            place: next + 1,
+            count: files.len(),
         })
     }
 }
@@ -69,6 +86,11 @@ fn read(entry: &Entry, format: Option<Format>) -> Option<Found<'_>> {
 }
 
 impl Found<'_> {
+    fn path(&self, state: &State) -> Option<PathBuf> {
+        let folder = state.root(self.entry.root)?;
+        Some(folder.path.join(&self.entry.path))
+    }
+
     fn sample(&self, path: PathBuf) -> Sample {
         Sample {
             path,

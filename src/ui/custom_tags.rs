@@ -15,7 +15,7 @@ use std::{
     cell::{Cell, RefCell},
     fmt, fs,
     path::{Path, PathBuf},
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use slop_media_organizer::{
@@ -27,8 +27,26 @@ use super::editor::count;
 
 type Listener = Box<dyn Fn(&Custom) -> bool>;
 type Editor = Box<dyn Fn(Field) -> Option<bool>>;
-type Wanted<'a> = &'a dyn Fn(Format, &Tags) -> bool;
-type Samples = Box<dyn Fn(Option<Format>, Wanted<'_>) -> Option<Sample>>;
+pub(super) type Wanted<'a> = &'a dyn Fn(Format, &Tags) -> bool;
+
+/// What finds files to show the fields of a tag with. The files are of a format, or of any.
+pub(super) trait Samples {
+    /// A file, if possible one that is wanted.
+    fn sample(&self, format: Option<Format>, wanted: Wanted<'_>) -> Option<Sample>;
+
+    /// The wanted file of the library that comes after this one, or the first after the last. It is
+    /// also the first if this one is not wanted itself.
+    fn next(&self, format: Option<Format>, after: &Path, wanted: Wanted<'_>) -> Option<Next>;
+}
+
+/// One of the files that were looked for.
+pub(super) struct Next {
+    pub(super) sample: Sample,
+    /// Its place among them, from 1.
+    pub(super) place: usize,
+    /// How many there are.
+    pub(super) count: usize,
+}
 
 /// Why definitions were not stored.
 #[derive(Debug)]
@@ -70,8 +88,7 @@ pub(super) struct CustomTags {
     /// Asks each grid that can hold edits whether it holds any in a tag.
     editors: RefCell<Vec<Editor>>,
     notifying: Cell<bool>,
-    /// Finds a file of a format or of any, if possible one that is wanted.
-    samples: RefCell<Option<Samples>>,
+    samples: RefCell<Option<Weak<dyn Samples>>>,
 }
 
 impl CustomTags {
@@ -109,17 +126,12 @@ impl CustomTags {
         self.editors.borrow_mut().push(Box::new(pending));
     }
 
-    /// Have `find` supply a file of a format, or of any, to show the fields of a tag with, if
-    /// possible one that is wanted.
-    pub(super) fn connect_samples(
-        &self,
-        find: impl Fn(Option<Format>, Wanted<'_>) -> Option<Sample> + 'static,
-    ) {
-        self.samples.replace(Some(Box::new(find)));
+    pub(super) fn set_samples(&self, samples: Weak<dyn Samples>) {
+        self.samples.replace(Some(samples));
     }
 
-    fn sample(&self, format: Option<Format>, wanted: Wanted<'_>) -> Option<Sample> {
-        self.samples.borrow().as_ref()?(format, wanted)
+    fn samples(&self) -> Option<Rc<dyn Samples>> {
+        self.samples.borrow().as_ref()?.upgrade()
     }
 
     /// Take the definitions read from the database.

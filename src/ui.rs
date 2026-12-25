@@ -4,6 +4,7 @@ mod appearance;
 mod canvas;
 mod check_list;
 mod column_settings;
+mod context_menu;
 mod custom_tags;
 mod dialog;
 mod editor;

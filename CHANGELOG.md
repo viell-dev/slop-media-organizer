@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 - The desktop's media controls can move within a song and show the same cover as the player.
   The player also looks for a cover in the song's folder when it has no readable embedded cover.
+- **Edit Tag…** can look for a sample file for one field. **Find Sample with This Field** in the
+  context menu of a field, such as `TXXX:LABEL`, shows the next file of the library with something
+  in that field, and which one it is, such as "3 of 128".
 
 ### Changed
 
