@@ -6,7 +6,7 @@ main purpose; playback is secondary.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.20`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.21`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. No stable release exists yet. This
@@ -1455,7 +1455,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.20`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.21`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -1469,7 +1469,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.20
+version=0.1.0-alpha.21
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -1511,6 +1511,11 @@ above before updating if you may want to go back. Older builds cannot open the c
 From `0.1.0-alpha.17` on, the first start shows the default columns, as it does not read
 the column layouts of earlier builds. From `0.1.0-alpha.18` on, the column presets that you saved in
 `0.1.0-alpha.17` are not offered.
+
+From `0.1.0-alpha.21` on, the first start converts the index once more. **Date** and **Release date**
+become [one tag](#release-date-and-recording-date), and ratings that only the library has become
+stars. Back up the index as above before updating if you may want to go back, as older builds cannot
+open the converted one.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
