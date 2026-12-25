@@ -117,7 +117,7 @@ impl PlaylistPanel {
         let list = canvas.scrolled();
         let widget = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .css_classes(["playlist-panel"])
+            .css_classes(Panel::Playlist.classes())
             .build();
         let close = close_button("Playlist", &widget);
         widget.append(&heading(&summary, &[&close]));

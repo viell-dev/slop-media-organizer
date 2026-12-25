@@ -131,14 +131,14 @@ impl Palette {
             gdk::RGBA::TRANSPARENT,
         );
         let background = color(&["view_bg_color", "theme_base_color"], header);
-        let accent = color(
-            &["accent_color", "accent_bg_color", "theme_selected_bg_color"],
-            text,
-        );
+        let named = |shade: &str| style.lookup_color(&format!("{}_{shade}", panel.key()));
+        let accent = named("control").unwrap_or_else(|| {
+            let of_theme = ["accent_color", "accent_bg_color", "theme_selected_bg_color"];
+            color(&of_theme, text)
+        });
         let pending = color(&["warning_color"], text);
         let invalid = color(&["error_color", "error_bg_color"], gdk::RGBA::RED);
         let translucent = |color: gdk::RGBA, alpha| color.with_alpha(color.alpha() * alpha);
-        let named = |shade: &str| style.lookup_color(&format!("{}_{shade}", panel.key()));
         let selected = |panel: Panel| {
             let shade = |shade| style.lookup_color(&format!("{}_{shade}", panel.key()));
             Fill {

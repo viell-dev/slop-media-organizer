@@ -9,7 +9,14 @@ use super::{
     Library, Paths, Target, activate, advanced, build, enabled, names, opened, paths, respond,
     selected, settled, wait_for,
 };
-use crate::ui::{canvas::input, issues, press_key, settings::Settings, testing::button, widgets};
+use crate::ui::{
+    appearance::Panel,
+    canvas::input,
+    issues, press_key,
+    settings::Settings,
+    testing::{assert_colored, button},
+    widgets,
+};
 
 const DEFAULT: [&str; 13] = [
     "Entire collection",
@@ -39,6 +46,7 @@ impl Dialog {
     pub(super) fn open(library: &Library) -> Self {
         activate(library, "settings");
         let window = opened("Settings");
+        assert_colored(&window, Panel::Files);
         let mut lists = widgets::<gtk::ListBox>(&window).into_iter();
         let dialog = Self {
             pages: lists.next().unwrap(),

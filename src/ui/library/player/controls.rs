@@ -3,7 +3,7 @@
 use gtk::{accessible::Property, pango, prelude::*};
 
 use super::{super::artwork::Cover, FULL, fields::Fields, flexible::Flexible};
-use crate::ui::icons::Icon;
+use crate::ui::{appearance::Panel, icons::Icon};
 
 /// The widths of the seek track and of what is at the right end.
 const SEEK: (i32, i32) = (150, 384);
@@ -93,6 +93,8 @@ impl Controls {
 
         let widget = row(12);
         widget.add_css_class("player");
+        // It plays the playlist.
+        widget.add_css_class(&Panel::Playlist.region());
         widget.append(&transport);
         widget.append(&Flexible::between(SEEK.0, SEEK.1, &place));
         widget.append(&divider());

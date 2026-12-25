@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A dialog has the color of the panel it belongs to in all its parts: hovered and pressed buttons,
+  check boxes, selected rows, focused fields and menus. **Settings**, **Edit Tags** and **Library
+  issues** go with the files, **Refresh** with the navigation pane, and **Manage Columns** with its
+  list. The player goes with the playlist.
+
 ### Fixed
 
 - An open context menu of the playlist closes when the next song starts. **Remove from Playlist**

@@ -9,6 +9,8 @@ use slop_media_organizer::{
     grid::FieldId,
 };
 
+use super::appearance::Panel;
+
 /// Run the main loop until `condition` holds, failing after five seconds.
 #[track_caller]
 pub(super) fn wait_for(condition: impl Fn() -> bool) {
@@ -35,6 +37,13 @@ pub(super) fn opened(title: &str) -> gtk::Window {
     };
     wait_for(|| find().is_some());
     find().unwrap()
+}
+
+/// Whether a window has the colors of `panel`, and of no other one.
+#[track_caller]
+pub(super) fn assert_colored(window: &gtk::Window, panel: Panel) {
+    let mut colored = Panel::ALL.into_iter();
+    assert!(colored.all(|other| window.has_css_class(&other.region()) == (other == panel)));
 }
 
 /// The widgets of one kind in `root`, in the order they show.

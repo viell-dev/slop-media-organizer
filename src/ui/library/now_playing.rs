@@ -15,6 +15,7 @@ use slop_media_organizer::{
 };
 
 use super::{
+    super::appearance::Panel,
     artwork::Cover,
     navigation::Browse,
     panels::{close_button, heading},
@@ -99,7 +100,7 @@ impl NowPlaying {
     pub(super) fn new() -> Self {
         let widget = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .css_classes(["now_playing-panel"])
+            .css_classes(Panel::NowPlaying.classes())
             .build();
         let close = close_button("Now Playing", &widget);
         widget.append(&heading(&gtk::Label::new(Some("Now Playing")), &[&close]));
