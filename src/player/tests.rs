@@ -150,6 +150,7 @@ fn the_sound_can_fade_while_a_file_is_played() {
     while engine.mpv.get_property("core-idle").unwrap_or(true) {
         assert!(start.elapsed() < TIMEOUT);
         let _ = inbox.recv_timeout(Duration::from_millis(20));
+        engine.take_events(&|_, _| {}).unwrap();
     }
     for up in [false, true] {
         engine.fade(up).unwrap();
@@ -177,9 +178,9 @@ fn read_samples(path: &Path) -> Vec<f32> {
     samples.collect()
 }
 
-/// Play a file into a file of samples and return the loudest one. The engine starts with the
-/// first gain and changes to the second.
-fn loudest(path: &Path, start: ReplayGain, gain: ReplayGain) -> f32 {
+/// Play these files one after the other, and return the samples that were heard. The engine starts
+/// with the first gain and changes to the second.
+fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
     let dir = tempfile::tempdir().unwrap();
     let samples = dir.path().join("samples");
     let (wake, inbox) = mpsc::channel();
@@ -188,36 +189,55 @@ fn loudest(path: &Path, start: ReplayGain, gain: ReplayGain) -> f32 {
         engine.set_replay_gain(gain).unwrap();
     }
     engine.record(&samples);
-    engine.play(1, path.to_owned()).unwrap();
-    let ended = RefCell::new(None);
-    while ended.borrow().is_none() {
+    let events = RefCell::new(Vec::new());
+    let news = |number, event| {
+        if over(&event) {
+            events.borrow_mut().push((number, event));
+        }
+    };
+    engine.play(1, files[0].to_owned()).unwrap();
+    let mut expected = Vec::new();
+    for (number, next) in (2..).zip(&files[1..]) {
+        engine
+            .set_next(number - 1, Some((number, (*next).to_owned())), &news)
+            .unwrap();
+        expected.push((number, Event::Follows));
+        while *events.borrow() != expected {
+            inbox.recv_timeout(TIMEOUT).unwrap();
+            engine.take_events(&news).unwrap();
+        }
+    }
+    expected.push((files.len().try_into().unwrap(), Event::Ended));
+    while events.borrow().len() < expected.len() {
         inbox.recv_timeout(TIMEOUT).unwrap();
-        let news = |_, event| {
-            if over(&event) {
-                ended.replace(Some(event));
-            }
-        };
         engine.take_events(&news).unwrap();
     }
-    assert_eq!(ended.take(), Some(Event::Ended), "{path:?}");
+    assert_eq!(*events.borrow(), expected, "{files:?}");
     drop(engine);
-    let samples = read_samples(&samples).into_iter();
+    read_samples(&samples)
+}
+
+/// The loudest sample of a file, played as by [`heard`].
+fn loudest(path: &Path, start: ReplayGain, gain: ReplayGain) -> f32 {
+    let samples = heard(&[path], start, gain).into_iter();
     samples.map(f32::abs).fold(0.0, f32::max)
 }
 
-#[test]
-fn the_stored_gain_is_used_in_every_kind_of_file() {
-    let dir = tempfile::tempdir().unwrap();
+/// Give a file these gains and peaks: those of the track, and then those of the album.
+fn store(path: &Path, values: &[&str]) {
     let names = ["TRACK_GAIN", "TRACK_PEAK", "ALBUM_GAIN", "ALBUM_PEAK"];
     let tags = (0..).map(CustomId).zip(names);
     let custom: Custom = tags
         .map(|(id, name)| CustomTag::named(id, &format!("REPLAYGAIN_{name}")))
         .collect();
-    let store = |path: &Path, values: &[&str]| {
-        let values = values.iter().map(|value| vec![(*value).to_owned()]);
-        let tags = custom.iter().map(|tag| Field::Custom(tag.id));
-        tags::write(path, &tags.zip(values).collect(), &custom).unwrap();
-    };
+    let values = values.iter().map(|value| vec![(*value).to_owned()]);
+    let tags = custom.iter().map(|tag| Field::Custom(tag.id));
+    tags::write(path, &tags.zip(values).collect(), &custom).unwrap();
+}
+
+#[test]
+fn the_stored_gain_is_used_in_every_kind_of_file() {
+    let dir = tempfile::tempdir().unwrap();
     // AIFF and WAV files need an ID3 tag for it, which the editor does not add.
     let tones = ["flac", "m4a", "mp3", "ogg", "opus", "wv"];
     let mut files: Vec<_> = tones.map(|kind| fixture(&format!("tone.{kind}"))).into();
@@ -243,6 +263,64 @@ fn the_stored_gain_is_used_in_every_kind_of_file() {
         store(&path, &["-12.00 dB", "0.5", "-6.00 dB", "0.5"]);
         check(ReplayGain::Off, ReplayGain::Track, -12.0);
         check(ReplayGain::Track, ReplayGain::Album, -6.0);
+        // It is lowered where the peak would go beyond 1.
+        store(&path, &["+12.00 dB", "0.625"]);
+        check(ReplayGain::Track, ReplayGain::Track, 4.08);
+    }
+}
+
+#[test]
+fn each_file_has_its_own_gain_up_to_its_last_sample() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["-12.00 dB", "-3.00 dB", ""].map(|gain| {
+        let path = dir.path().join(format!("{gain}.flac"));
+        fs::copy(fixture("tone.flac"), &path).unwrap();
+        if !gain.is_empty() {
+            store(&path, &[gain, "0.5"]);
+        }
+        path
+    });
+    let files: Vec<_> = files.iter().map(PathBuf::as_path).collect();
+    let plain = heard(&files, ReplayGain::Off, ReplayGain::Off);
+    let changed = heard(&files, ReplayGain::Track, ReplayGain::Track);
+    assert_eq!(plain.len(), changed.len());
+    let length = plain.len() / files.len();
+    for (index, (plain, changed)) in plain.iter().zip(&changed).enumerate() {
+        let decibels = [-12.0, -3.0, 0.0][index / length];
+        let expected = plain * 10f32.powf(decibels / 20.0);
+        assert!(
+            (changed - expected).abs() < 1e-4,
+            "{index} of {length}: {changed}, not {expected}"
+        );
+    }
+}
+
+#[test]
+fn the_gain_changes_while_a_file_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("silence.flac");
+    fs::copy(fixture("../playback/silence.flac"), &path).unwrap();
+    store(&path, &["-12.00 dB", "0.5", "-6.00 dB", "0.5"]);
+    let (wake, inbox) = mpsc::channel();
+    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+    engine.play(1, path).unwrap();
+    // Before the file has come so far that it has a track, and when it plays.
+    engine.set_replay_gain(ReplayGain::Track).unwrap();
+    while engine.stage != Stage::Playing {
+        inbox.recv_timeout(TIMEOUT).unwrap();
+        engine.take_events(&|_, _| {}).unwrap();
+    }
+    for (gain, volume) in [
+        (ReplayGain::Track, "volume=0.2511"),
+        (ReplayGain::Album, "volume=0.5011"),
+        (ReplayGain::Off, "volume=1:"),
+    ] {
+        engine.set_replay_gain(gain).unwrap();
+        let filters: String = engine.mpv.get_property("af").unwrap();
+        assert!(filters.contains(volume), "{gain:?}: {filters}");
+        // libmpv would have it early for the next file.
+        let own: String = engine.mpv.get_property("replaygain").unwrap();
+        assert_eq!(own, "no");
     }
 }
 

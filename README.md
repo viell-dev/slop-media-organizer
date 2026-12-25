@@ -401,9 +401,7 @@ changes to the playlist are not saved.
 
 One song follows the other without a gap, as live recordings and mixes need it. Nothing is
 faded or mixed between them. Only when the next song has another sample rate or number of
-channels, the sound device starts anew, which leaves about 20 milliseconds of silence. When
-**ReplayGain** gives the next song another volume, the last tenth of a second of the song
-before can already have it.
+channels, the sound device starts anew, which leaves about 20 milliseconds of silence.
 
 ### Settings
 

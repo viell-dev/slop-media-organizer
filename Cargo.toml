@@ -14,6 +14,7 @@ fastrand = "2"
 futures-channel = "0.3"
 libc = "0.2"
 libmpv2 = { version = "7.0.1", default-features = false }
+libmpv2-sys = "4.0.1"
 lofty = { path = "crates/lofty" }
 regex = "1"
 csv = "1"
