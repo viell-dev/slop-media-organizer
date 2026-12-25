@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.19] - 2026-12-25
+
+This build can calculate ReplayGain, so that you no longer need another program to even out the
+volume of your songs, and lets songs go over into each other with a crossfade, if you turn it on.
+
+It needs the same as `0.1.0-alpha.18`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the columns stay. An update from `0.1.0-alpha.15` or earlier converts the
+library index, which older builds cannot open then. The README explains [installing, updating and
+going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
+[A test request](https://github.com/viell-dev/slop-media-organizer/issues/269) shows both and asks how
+they sound and feel.
+
 ### Added
 
 - **Calculate ReplayGain** measures how loud files are and fills in the tags that even out the volume.
