@@ -188,11 +188,12 @@ pub(super) fn release_dates(conn: &Connection) -> Result<()> {
         let Some(value) = dates.remove(&entry.id) else {
             continue;
         };
-        // It goes if another value counts now, as it does if another program changes the file.
+        // It goes if another value counts now, as it does if another program changes the file. One
+        // that has only lost its date does not count.
         let counts = entry.content.info().is_none_or(|info| {
             let before = info.in_file(&date_alone).values(Field::ReleaseDate);
             let after = info.in_file(&both).values(Field::ReleaseDate);
-            before == after && value.in_file == before
+            before == after && (before.is_empty() || value.in_file == before)
         });
         if counts && entry.kept.get(Field::ReleaseDate).is_none() {
             kept::set(conn, entry.id, Field::ReleaseDate, Some(&value))?;

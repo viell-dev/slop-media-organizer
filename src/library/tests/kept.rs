@@ -557,14 +557,15 @@ fn upgrade_rereads_once_and_preserves_choices_for_whole_frames() {
 }
 
 /// What the library kept for the date of a file counts for the release date, unless the file has
-/// another one or the library had one for the release date too.
+/// another one or the library had one for the release date too. It also counts for a file that has
+/// lost its date since.
 #[test]
 fn library_dates_move_to_the_release_date_on_upgrade() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
-    let names = ["a", "b", "c", "d", "e"].map(|name| format!("{name}.mp3").into());
+    let names = ["a", "b", "c", "d", "e", "f"].map(|name| format!("{name}.mp3").into());
     let files = store.insert_files(root.id, &names).unwrap();
     let items = [
         &[("TDRC", "2004")][..],
@@ -572,6 +573,7 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
         &[("TDRC", "2004"), ("TDRL", "2004")],
         &[],
         &[("TDRC", "2005")],
+        &[],
     ];
     for (&id, items) in files.iter().zip(items) {
         let mut content = readable(Fields::new());
@@ -589,7 +591,7 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
     }
     drop(store);
     let conn = Connection::open(&db).unwrap();
-    let [plain, other, both, part, newer] = [0, 1, 2, 3, 4].map(|index| files[index].0);
+    let [plain, other, both, part, newer, removed] = [0, 1, 2, 3, 4, 5].map(|index| files[index].0);
     conn.execute_batch(&format!(
         "PRAGMA user_version = 6;
          INSERT INTO kept VALUES
@@ -598,7 +600,8 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
          ({both},'date',0,0,'2004-06'), ({both},'date',1,0,'2004'),
          ({both},'release-date',0,0,'2004-07'), ({both},'release-date',1,0,'2004'),
          ({part},'date',0,0,'XXXX-05'),
-         ({newer},'date',0,0,'2004-06'), ({newer},'date',1,0,'2004');"
+         ({newer},'date',0,0,'2004-06'), ({newer},'date',1,0,'2004'),
+         ({removed},'date',0,0,'2004-06'), ({removed},'date',1,0,'2004');"
     ))
     .unwrap();
     for _ in 0..2 {
@@ -610,9 +613,9 @@ fn library_dates_move_to_the_release_date_on_upgrade() {
             .map(|entry| entry.values(Field::ReleaseDate, &custom).concat());
         assert_eq!(
             dates.collect::<Vec<_>>(),
-            ["2004-06", "1997", "2004-07", "XXXX-05", "2005"]
+            ["2004-06", "1997", "2004-07", "XXXX-05", "2005", "2004-06"]
         );
-        assert_eq!(store.kept_count(Field::ReleaseDate).unwrap(), 3);
+        assert_eq!(store.kept_count(Field::ReleaseDate).unwrap(), 4);
         let left = "SELECT COUNT(*) FROM kept WHERE field = 'date'";
         assert_eq!(conn.query_row(left, [], |row| row.get(0)), Ok(0_i64));
     }
