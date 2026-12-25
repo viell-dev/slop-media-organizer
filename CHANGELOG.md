@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.20] - 2026-12-25
+
+This build calculates ReplayGain for tracks and whole albums from the list of files, and saves it in
+one step. Rows in the tag editor and songs in the playlist can be dragged to another place.
+
+It needs the same as `0.1.0-alpha.19`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the columns stay. An update from `0.1.0-alpha.15` or earlier converts the
+library index, which older builds cannot open then. The README explains [installing, updating and
+going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Songs in the playlist can be dragged to another place, from anywhere on their row.
@@ -37,6 +48,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - A double-click on the right edge of a heading fits the column at the first try. A tiny movement of
   the pointer, or a scrollbar that appeared, counted as a drag before.
+- Files that a refresh finds are listed where their folder and name put them. They were at the end of
+  the list until the app started again.
 - Editing a text of more than 64 KiB in its cell could cut off its end. The editor now says that the
   text is too long and leaves the cell as it is. **Fill with Value** and **Find and Replace** check
   what you enter as well.
