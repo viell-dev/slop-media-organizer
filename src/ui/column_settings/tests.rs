@@ -105,8 +105,12 @@ fn advanced_presets_show_custom_tags_after_their_columns() {
          Album gain, Lyrics, Tag 3"
     );
     let columns = shown_with(grid(&custom(&[3])), "Files Advanced");
-    assert_eq!(columns.len(), 24);
-    assert_eq!(columns.last().unwrap(), "Tag 3");
+    assert_eq!(
+        columns.join(", "),
+        "Artist, Title, Subtitle, Version, Album artist, Album, Album subtitle, Album version, \
+         Date, Track, Total tracks, Disc, Total discs, Genre, Rating, Release type, \
+         Catalog number, Label, BPM, Folder, File name, Tag 3"
+    );
     let columns = shown_with(grid(&custom(&[3])), "Files Simple");
     assert!(!columns.contains(&"Tag 3".to_owned()));
 }

@@ -718,8 +718,9 @@ playlist and the tag editor, which each start with their own simple one:
 
 - **Files Simple** shows the artist, title, duration, track, disc, album, year, album artist, genre,
   rating, folder and file name.
-- **Files Advanced** has the whole date instead of the year, more tags such as the release type and
-  the composer, and the format, bitrate and size of each file, among others.
+- **Files Advanced** adds the total tracks and discs, the subtitles and versions of the track and the
+  album, release type, catalog number, label and BPM. It has the whole date in place of the year, and
+  no duration.
 - **Playlist Simple** shows the artist, title, duration, album, year, genre and rating.
 - **Tag Editor Simple** shows the track, disc, artist, title, album artist, album, date and genre.
 - **Tag Editor Advanced** adds the total tracks and discs, the subtitles and versions of the track
