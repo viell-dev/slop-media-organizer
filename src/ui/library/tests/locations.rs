@@ -241,7 +241,7 @@ fn listings(library: &Library) {
 
     navigation.subfolders.set_active(true);
     wait_for(|| library.summary.text() == "Music · 4 files");
-    assert_eq!(names(library), ["a.flac", "b.flac", "r.flac", "top.flac"]);
+    assert_eq!(names(library), ["top.flac", "a.flac", "b.flac", "r.flac"]);
     wait_for(|| title_of(library, "b.flac") == "Bravo");
 
     // Leaving the subfolders out keeps the selected files that are still listed, also when the

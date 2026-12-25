@@ -168,10 +168,20 @@ impl Grid {
         merged
     }
 
-    /// The records of all rows with a selected cell, in display order.
+    /// The rows that are selected or have a selected cell, in display order.
+    #[must_use]
+    pub fn touched_rows(&self) -> Vec<u32> {
+        if self.selects_rows() {
+            let records = self.selected_records().into_iter();
+            return records.map(|record| self.order.row(record)).collect();
+        }
+        self.selected_rows().into_iter().flatten().collect()
+    }
+
+    /// The records of the rows that are selected or have a selected cell, in display order.
     #[must_use]
     pub fn touched_records(&self) -> Vec<RecordId> {
-        let rows = self.selected_rows().into_iter().flatten();
+        let rows = self.touched_rows().into_iter();
         rows.map(|row| self.order.record(row)).collect()
     }
 

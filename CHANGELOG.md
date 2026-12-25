@@ -5,8 +5,32 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Songs in the playlist can be dragged to another place, from anywhere on their row.
+- Rows in the tag editor can be moved: drag them by their number, press Alt+Up and Alt+Down, or use
+  **Move Rows Up** and **Move Rows Down** under **More**. This puts files in order before
+  **Auto-number**, for example.
+- Dragging over cells in the tag editor selects them, as Shift+click does.
+
+### Changed
+
+- Shift+click on a heading in the tag editor selects the column. Ctrl+click still adds it to the
+  sort.
+- F4 opens the choices or the names of a cell in the tag editor. That was Alt+Down, which moves rows
+  now.
+- Files are listed by their folder and then by their name. Those of a subfolder no longer come
+  between the files of the folder that it is in.
+- Songs of a sorted playlist can be moved. The order that is shown then becomes the one in which
+  they play.
+
 ### Fixed
 
+- A double-click on the right edge of a heading fits the column at the first try. A tiny movement of
+  the pointer, or a scrollbar that appeared, counted as a drag before.
+- Editing a text of more than 64 KiB in its cell could cut off its end. The editor now says that the
+  text is too long and leaves the cell as it is. **Fill with Value** and **Find and Replace** check
+  what you enter as well.
 - Saving tags could break playback in fragmented M4A files or erase unrelated QuickTime fields. The
   app now refuses these unsafe edits and leaves the file unchanged.
 

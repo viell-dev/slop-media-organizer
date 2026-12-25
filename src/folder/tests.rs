@@ -67,14 +67,15 @@ fn scanning_filters_by_extension_and_sorts_naturally() {
 
     let found = scan(root, true).unwrap();
     assert!(found.errors.is_empty(), "{:?}", found.errors);
+    // The files of a folder come before those of its subfolders.
     assert_eq!(
         found.files,
         paths(&[
-            "Album/CD2/01.opus",
+            "Top.wv",
             "Album/Track 9.FLAC",
             "Album/Track 10.mp3",
+            "Album/CD2/01.opus",
             "album 2/01.Ogg",
-            "Top.wv",
         ])
     );
     assert_eq!(scan(root, false).unwrap().files, paths(&["Top.wv"]));

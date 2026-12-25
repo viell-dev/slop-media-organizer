@@ -3,7 +3,11 @@ use std::{cell::Cell, rc::Rc};
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::grid::{Grid, Move, Position, Select};
 
-use super::{Canvas, Editor, pixel};
+use super::{Canvas, Editor, entry_limit, pixel};
+
+/// Why a cell does not take the text that was put into it.
+const TOO_LONG: &str = "The cell was not changed, as the text is too long to edit there and its \
+                        end may be missing. Paste the text without opening the cell";
 
 impl Canvas {
     pub(super) fn install_controllers(&self) {
@@ -33,6 +37,7 @@ impl Canvas {
         self.obj().add_controller(keys);
         self.install_pointer();
         self.install_headings();
+        self.install_row_drag();
         self.install_cell_button();
         self.install_context_menu();
     }
@@ -50,8 +55,8 @@ impl Canvas {
             return Proceed;
         };
         if self.editor.borrow().is_none()
-            && key == Key::Down
-            && modifiers & gtk::accelerator_get_default_mod_mask() == Mod::ALT_MASK
+            && key == Key::F4
+            && (modifiers & gtk::accelerator_get_default_mod_mask()).is_empty()
         {
             self.reveal_cursor();
             self.open_button(cursor);
@@ -95,7 +100,7 @@ impl Canvas {
                 return Stop;
             }
             (Key::Escape, _) => {
-                if self.cancel_heading_drag() {
+                if self.cancel_drag() {
                     return Stop;
                 }
                 self.grid_mut().select(cursor, Select::Replace);
@@ -171,7 +176,7 @@ impl Canvas {
                 self.grid_mut().select_none();
                 return Stop;
             }
-            Key::Escape if self.cancel_heading_drag() => return Stop,
+            Key::Escape if self.cancel_drag() => return Stop,
             _ => return Proceed,
         };
         if ctrl && !shift {
@@ -278,9 +283,19 @@ impl Canvas {
             .css_classes(["grid-editor"])
             .build();
         if keep_text {
-            entry.set_text(&grid.value(cell));
+            let text = grid.value(cell);
+            if !entry_limit::fits(&text) {
+                obj.error_bell();
+                self.report(
+                    "This text is too long to edit in its cell. Find and Replace can change parts \
+                     of it, and typing replaces it",
+                );
+                return None;
+            }
+            entry.set_text(&text);
         }
         let changed = Rc::new(Cell::new(false));
+        let cut = entry_limit::watch(&entry);
         entry.connect_changed(glib::clone!(
             #[strong]
             changed,
@@ -310,10 +325,33 @@ impl Canvas {
         ));
         entry.add_controller(keys);
 
+        self.commit_on_leave(&entry);
+
+        // GTK picking respects the overflow clip before visiting the entry's children.
+        let clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        clip.set_layout_manager(None::<gtk::LayoutManager>);
+        clip.set_overflow(gtk::Overflow::Hidden);
+        clip.set_parent(&*obj);
+        clip.append(&entry);
+        self.editor.replace(Some(Editor {
+            cell,
+            changed,
+            cut,
+            entry: entry.clone(),
+            clip,
+        }));
+        self.report("");
+        self.obj().queue_allocate();
+        entry.grab_focus();
+        Some(entry)
+    }
+
+    /// Close the editor when its entry loses the focus to something else in the window.
+    fn commit_on_leave(&self, entry: &gtk::Entry) {
         let focus = gtk::EventControllerFocus::new();
         focus.connect_leave(glib::clone!(
             #[weak(rename_to = canvas)]
-            obj,
+            self.obj(),
             #[weak]
             entry,
             move |focus| {
@@ -346,23 +384,6 @@ impl Canvas {
             }
         ));
         entry.add_controller(focus);
-
-        // GTK picking respects the overflow clip before visiting the entry's children.
-        let clip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        clip.set_layout_manager(None::<gtk::LayoutManager>);
-        clip.set_overflow(gtk::Overflow::Hidden);
-        clip.set_parent(&*obj);
-        clip.append(&entry);
-        self.editor.replace(Some(Editor {
-            cell,
-            changed,
-            entry: entry.clone(),
-            clip,
-        }));
-        self.report("");
-        self.obj().queue_allocate();
-        entry.grab_focus();
-        Some(entry)
     }
 
     fn handle_editor_key(&self, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
@@ -417,6 +438,7 @@ impl Canvas {
         let Some(Editor {
             cell,
             changed,
+            cut,
             entry,
             clip,
         }) = self.editor.take()
@@ -426,7 +448,12 @@ impl Canvas {
         let mut refused = false;
         if commit && changed.get() {
             let edit = |grid: &mut Grid| grid.edit(cell, &entry.text());
-            if let (false, Some(reason)) = self.grid_mut().refusals(edit) {
+            let result = if cut.get() {
+                (false, Some(TOO_LONG.into()))
+            } else {
+                self.grid_mut().refusals(edit)
+            };
+            if let (false, Some(reason)) = result {
                 self.report(reason);
                 refused = true;
             }
@@ -483,9 +510,9 @@ impl Canvas {
             let (left, top, width) = self.cell_bounds(position);
             let bounds = gdk::Rectangle::new(left, top, width, height);
             let tip = if grid.has_splits(cell.field) {
-                "Split into names (Alt+Down)"
+                "Split into names (F4)"
             } else {
-                "Choose a value (Alt+Down)"
+                "Choose a value (F4)"
             };
             return Some((tip.to_owned(), bounds));
         }
@@ -537,6 +564,15 @@ impl Canvas {
         (!lines.is_empty()).then(|| (lines.join("\n"), bounds))
     }
 
+    /// Give up moving a column or rows, and return whether that was going on.
+    fn cancel_drag(&self) -> bool {
+        let moving = self.is_moving_rows();
+        if moving {
+            self.stop_row_drag();
+        }
+        self.cancel_heading_drag() || moving
+    }
+
     fn install_pointer(&self) {
         let obj = self.obj();
         let clicks = gtk::GestureClick::new();
@@ -554,21 +590,23 @@ impl Canvas {
         self.obj().add_controller(clicks);
     }
 
+    /// Whether a point is in the text of the cell that is edited.
+    pub(super) fn in_editor(&self, x: i32, y: i32) -> bool {
+        let editor = self.editor.borrow();
+        editor.as_ref().is_some_and(|Editor { entry, .. }| {
+            let picked = self
+                .obj()
+                .pick(f64::from(x), f64::from(y), gtk::PickFlags::DEFAULT);
+            picked.is_some_and(|widget| widget == *entry || widget.is_ancestor(entry))
+        })
+    }
+
     pub(super) fn press(&self, count: i32, x: f64, y: f64, modifiers: gdk::ModifierType) {
-        let inside_editor =
-            self.editor
-                .borrow()
-                .as_ref()
-                .is_some_and(|Editor { entry, .. }| {
-                    self.obj()
-                        .pick(x, y, gtk::PickFlags::DEFAULT)
-                        .is_some_and(|widget| widget == *entry || widget.is_ancestor(entry))
-                });
-        if inside_editor {
+        let (x, y) = (pixel(x), pixel(y));
+        if self.in_editor(x, y) {
             return;
         }
         self.finish_edit(true);
-        let (x, y) = (pixel(x), pixel(y));
         self.obj().grab_focus();
         if let Some(position) = self.cell_button_at(x, y) {
             if count == 1 {
@@ -588,6 +626,10 @@ impl Canvas {
         } else {
             Select::Replace
         };
+        if count == 1 && matches!(how, Select::Replace) && self.keeps_selection(x, y) {
+            self.kept_press.set(Some((x, y)));
+            return;
+        }
         // With Shift or Ctrl the second press of a double-click only changes the selected rows.
         let opens = count == 2 && (!self.selects_rows() || matches!(how, Select::Replace));
         if self.select_hit(x, y, how) && opens {

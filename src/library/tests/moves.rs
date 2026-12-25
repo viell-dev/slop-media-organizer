@@ -103,9 +103,9 @@ fn found<const N: usize>(files: [(i64, &str); N]) -> Vec<(i64, String, bool)> {
 fn moved_and_renamed_files_keep_their_identity() {
     for remove_missing in [false, true] {
         let files = [
+            "A/Song.flac",
             "A/Album/1.flac",
             "A/Album/2.flac",
-            "A/Song.flac",
             "B/4.flac",
         ];
         let mut music = Moving::new(&files);
@@ -123,9 +123,9 @@ fn moved_and_renamed_files_keep_their_identity() {
         fixture("tone.flac", &music.path("B/4.flac"));
         assert_eq!(music.refresh(remove_missing), 1, "only the new one");
         let after = [
-            (1, "B/New/Album/1.flac"),
-            (2, "B/New/Album/2.flac"),
-            (3, "A/Renamed.flac"),
+            (1, "A/Renamed.flac"),
+            (2, "B/New/Album/1.flac"),
+            (3, "B/New/Album/2.flac"),
             (4, "A/Single.flac"),
             (5, "B/4.flac"),
         ];

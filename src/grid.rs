@@ -16,7 +16,7 @@ mod selection;
 
 use std::{any::Any, borrow::Cow, collections::HashSet, rc::Rc};
 
-use crate::{natural::Natural, tags::Split};
+use crate::{natural::Natural, reorder::To, tags::Split};
 
 pub use self::bulk::LetterCase;
 pub use self::selection::{Move, Range, Select};
@@ -227,7 +227,9 @@ pub struct Grid {
     /// Columns the layout requests, including those temporarily unavailable.
     requested: HashSet<FieldId>,
     order: Order,
-    /// Sort fields by priority. Without any, records keep the source's order.
+    /// The order without a sort: that of the source until the user moves rows.
+    unsorted: Order,
+    /// Sort fields by priority.
     sort: Vec<SortKey>,
     stale: bool,
     edits: Edits,
@@ -295,6 +297,7 @@ impl Grid {
             requested,
             columns,
             order: Order::default(),
+            unsorted: Order::default(),
             sort: Vec::new(),
             stale: false,
             edits: Edits::default(),
@@ -391,6 +394,19 @@ impl Grid {
         let mut records: Vec<_> = rows.records().collect();
         records.sort_by_key(|&record| self.order.row(record));
         records
+    }
+
+    /// Return whether a valid row is selected from its first cell to the last.
+    #[must_use]
+    pub fn is_row_selected(&self, row: u32) -> bool {
+        if self.selects_rows() {
+            return self.is_selected(Position { row, column: 0 });
+        }
+        self.selected_ranges().any(|(first, last)| {
+            (first.row..=last.row).contains(&row)
+                && first.column == 0
+                && last.column + 1 == self.columns()
+        })
     }
 
     /// Return the number of selected rows. Cell selections have none.
@@ -667,6 +683,7 @@ impl Grid {
             "a source keeps its records and fields when it grows"
         );
         self.order.extend(records..added);
+        self.unsorted.extend(records..added);
         if let Some(rows) = &mut self.rows {
             rows.grow(added);
         } else if records == 0 && added > 0 {
@@ -744,6 +761,21 @@ impl Grid {
         }
         self.selection.select_columns(position, how, self.size());
         self.selection_revision = self.selection_revision.wrapping_add(1);
+    }
+
+    /// Select a whole display column, or if the active range is one of whole columns, all from where
+    /// that began. A row selection has no columns to select.
+    pub fn select_columns_to(&mut self, column: usize) {
+        let Some(cursor) = self.cursor() else {
+            return;
+        };
+        let columns = self.active_range().is_some_and(Range::has_whole_columns);
+        let how = if columns {
+            Select::Extend
+        } else {
+            Select::Replace
+        };
+        self.select_column_at(Position { column, ..cursor }, how);
     }
 
     /// Select every cell or row, leaving the cursor in place.
@@ -1174,7 +1206,7 @@ impl Grid {
     /// Step a valid column through ascending, descending and no sort.
     ///
     /// The column becomes the only sort column, or with `add` joins the others as the last
-    /// one. Without sort columns, rows return to the source's order.
+    /// one. Without sort columns, rows return to the order that they had before.
     ///
     /// When edits have left rows out of order, a sort column first sorts again as it is.
     pub fn sort_by_column(&mut self, column: usize, add: bool) {
@@ -1223,6 +1255,35 @@ impl Grid {
         self.arrange();
     }
 
+    /// Move the rows with a selected cell. The order that is shown becomes the one that the grid has
+    /// without a sort, and the sort ends. Return whether anything moved.
+    ///
+    /// Whole rows stay, as the order of a list is up to its source.
+    pub fn move_rows(&mut self, to: To) -> bool {
+        if self.selects_rows() {
+            return false;
+        }
+        let mut moves = vec![false; self.rows() as usize];
+        for row in self.touched_rows() {
+            moves[row as usize] = true;
+        }
+        let Some(order) = to.order(&moves) else {
+            return false;
+        };
+        let records: Vec<_> = (0..self.rows()).map(|row| self.order.record(row)).collect();
+        let mut places = vec![0; records.len()];
+        for (place, &row) in (0..).zip(&order) {
+            places[row] = place;
+        }
+        self.order = Order::from_records(order.into_iter().map(|row| records[row]).collect());
+        self.unsorted = self.order.clone();
+        self.sort.clear();
+        self.stale = false;
+        self.selection.move_rows(&places);
+        self.selection_revision = self.selection_revision.wrapping_add(1);
+        true
+    }
+
     /// Put rows back in sort order after their values changed.
     pub fn resort(&mut self) {
         if self.stale {
@@ -1233,7 +1294,8 @@ impl Grid {
     /// Put rows in sort order and return whether any moved. A move keeps the focused cell and
     /// starts a fresh selection.
     fn arrange(&mut self) -> bool {
-        let mut records: Vec<_> = (0..self.rows()).map(RecordId).collect();
+        let rows = 0..self.rows();
+        let mut records: Vec<_> = rows.map(|row| self.unsorted.record(row)).collect();
         // Every sort is stable, so later ones keep earlier ones' order for equal values.
         for &SortKey { field, descending } in self.active_sort().rev() {
             let text = |&record: &RecordId| Natural(self.value(CellId { record, field }));
@@ -1250,7 +1312,7 @@ impl Grid {
         if moved {
             let focused = self.cursor().map(|cursor| self.cell(cursor));
             self.order = if self.active_sort().next().is_none() {
-                Order::default()
+                self.unsorted.clone()
             } else {
                 Order::from_records(records)
             };

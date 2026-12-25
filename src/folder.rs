@@ -23,7 +23,7 @@ pub use self::{
 
 pub(crate) use self::{
     records::{duration, folder_text, megabytes, printable, root_name},
-    scan::path_key,
+    scan::{file_key, path_key},
 };
 
 #[cfg(test)]

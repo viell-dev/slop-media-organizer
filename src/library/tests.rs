@@ -225,7 +225,14 @@ fn entries_follow_natural_root_and_component_order() {
     let mut store = Store::open_in_memory().unwrap();
     let later = store.add_root(MY_LIBRARY, Path::new("/Music 10")).unwrap();
     let earlier = store.add_root(MY_LIBRARY, Path::new("/Music 2")).unwrap();
-    let paths = ["Album 10/1.flac", "Album 2/10.flac", "Album 2/2.flac"].map(PathBuf::from);
+    let paths = [
+        "Album 10/1.flac",
+        "Album 2/10.flac",
+        "Album 2/2.flac",
+        "Album 2/1/1.flac",
+        "Single.flac",
+    ]
+    .map(PathBuf::from);
     let ids = store.insert_files(earlier.id, &paths).unwrap();
     let last = store.insert_files(later.id, &["1.flac".into()]).unwrap()[0];
 
@@ -237,9 +244,12 @@ fn entries_follow_natural_root_and_component_order() {
             .into_iter()
             .map(|entry| (entry.id, entry.path))
             .collect::<Vec<_>>(),
+        // The files of a folder come before those of its subfolders.
         [
+            (ids[4], paths[4].clone()),
             (ids[2], paths[2].clone()),
             (ids[1], paths[1].clone()),
+            (ids[3], paths[3].clone()),
             (ids[0], paths[0].clone()),
             (last, "1.flac".into()),
         ]
@@ -1101,11 +1111,12 @@ fn refresh_persists_reads_then_only_rereads_changed_and_unreadable_files() {
         })
         .flatten()
         .collect();
-    let broken = entries.iter().find(|entry| entry.problem().is_some());
-    assert_eq!(read, HashSet::from([entries[0].id, broken.unwrap().id]));
+    // The broken file is the first one, before those of the subfolder.
+    assert!(entries[0].problem().is_some());
+    assert_eq!(read, HashSet::from([entries[0].id, entries[1].id]));
     let edited = observer.entries().unwrap();
-    assert_eq!(&edited[1..], &entries[1..]);
-    let Content::Readable(info) = &edited[0].content else {
+    assert_eq!((&edited[0], &edited[2]), (&entries[0], &entries[2]));
+    let Content::Readable(info) = &edited[1].content else {
         panic!("edited FLAC was unreadable");
     };
     assert_eq!(info.in_file(&Custom::default()).values(Field::Title), title);
@@ -1127,7 +1138,7 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     let root = store.add_root(MY_LIBRARY, &music).unwrap();
     assert_listing(&run_refresh(&mut store), root.id, 2);
     let entries = store.entries().unwrap();
-    let [id, kept] = [entries[0].id, entries[1].id];
+    let [kept, id] = [entries[0].id, entries[1].id];
     let marked = |presences: [Presence; 2]| {
         let mut entries = entries.clone();
         for (entry, presence) in entries.iter_mut().zip(presences) {
@@ -1145,7 +1156,7 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     let events = run_refresh(&mut store);
     let listing = assert_listing(&events, root.id, 0);
     assert_eq!(listing.changed, [(id, Presence::Missing)]);
-    let missing = marked([Presence::Missing, Presence::Found]);
+    let missing = marked([Presence::Found, Presence::Missing]);
     assert_eq!(store.entries().unwrap(), missing);
 
     // While the folder cannot be read, the file is still known to be missing.
@@ -1181,7 +1192,7 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
         assert_eq!(forgotten(&events), []);
         assert_eq!(
             store.entries().unwrap(),
-            marked([Presence::Unreachable, Presence::Found])
+            marked([Presence::Found, Presence::Unreachable])
         );
     }
 
@@ -1219,13 +1230,13 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     fs::remove_file(&path).unwrap();
     let events = refresh_as(&mut store, &removing);
     let listing = assert_listing(&events, root.id, 0);
-    let changed = [(id, Presence::Missing), (kept, Presence::Found)];
+    let changed = [(kept, Presence::Found), (id, Presence::Missing)];
     assert_eq!(
         listing.changed,
         if unreadable { &changed[..] } else { &changed }
     );
     assert_eq!(forgotten(&events), [id]);
-    assert_eq!(store.entries().unwrap(), &entries[1..]);
+    assert_eq!(store.entries().unwrap(), &entries[..1]);
 }
 
 /// A refresh of some folders leaves the rest of the library alone, and one that is forced reads

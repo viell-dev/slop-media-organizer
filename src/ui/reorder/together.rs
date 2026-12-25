@@ -9,6 +9,7 @@ use std::{
 };
 
 use gtk::{gdk, glib, prelude::*};
+use slop_media_organizer::reorder::To;
 
 /// How close to the end of the visible part of the list a drag scrolls it.
 const SCROLL_ZONE: f64 = 24.0;
@@ -32,8 +33,8 @@ pub(in crate::ui) struct Together {
     pressed: Cell<Option<f64>>,
     drag: Cell<Option<Drag>>,
     moved: RefCell<Option<Box<dyn Fn()>>>,
-    /// The buttons, and whether each moves rows up.
-    buttons: RefCell<Vec<(gtk::Button, bool)>>,
+    /// The buttons, and where each moves rows.
+    buttons: RefCell<Vec<(gtk::Button, To)>>,
 }
 
 impl Together {
@@ -62,26 +63,28 @@ impl Together {
 
     /// Buttons that move the selected rows up and down, while there is room for that.
     pub(in crate::ui) fn buttons(self: &Rc<Self>, up: &str, down: &str) -> [gtk::Button; 2] {
-        [("Move Up", up, true), ("Move Down", down, false)].map(|(label, tooltip, up)| {
-            let button = gtk::Button::builder()
-                .label(label)
-                .tooltip_text(tooltip)
-                .build();
-            button.connect_clicked(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| this.step(up)
-            ));
-            self.buttons.borrow_mut().push((button.clone(), up));
-            self.update_buttons();
-            button
-        })
+        [("Move Up", up, To::Earlier), ("Move Down", down, To::Later)].map(
+            |(label, tooltip, to)| {
+                let button = gtk::Button::builder()
+                    .label(label)
+                    .tooltip_text(tooltip)
+                    .build();
+                button.connect_clicked(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| this.step(to)
+                ));
+                self.buttons.borrow_mut().push((button.clone(), to));
+                self.update_buttons();
+                button
+            },
+        )
     }
 
     fn update_buttons(&self) {
         let selected = self.selected();
-        for (button, up) in &*self.buttons.borrow() {
-            button.set_sensitive(stepped(&selected, *up).is_some());
+        for (button, to) in &*self.buttons.borrow() {
+            button.set_sensitive(to.order(&selected).is_some());
         }
     }
 
@@ -102,8 +105,8 @@ impl Together {
                         // The button is still held.
                         this.pressed.set(None);
                     }
-                    gdk::Key::Up | gdk::Key::KP_Up if alt => this.step(true),
-                    gdk::Key::Down | gdk::Key::KP_Down if alt => this.step(false),
+                    gdk::Key::Up | gdk::Key::KP_Up if alt => this.step(To::Earlier),
+                    gdk::Key::Down | gdk::Key::KP_Down if alt => this.step(To::Later),
                     _ => return glib::Propagation::Proceed,
                 }
                 glib::Propagation::Stop
@@ -118,14 +121,18 @@ impl Together {
     }
 
     /// Move each selected row by one. Those that are already at that end stay.
-    fn step(&self, up: bool) {
-        let Some(order) = stepped(&self.selected(), up) else {
+    fn step(&self, to: To) {
+        let Some(order) = to.order(&self.selected()) else {
             return;
         };
         self.move_rows(&order);
         // Follow the first of them in that direction, as far as it would leave the view.
         let mut selected = self.list.selected_rows().into_iter();
-        let row = if up { selected.next() } else { selected.last() };
+        let row = if to == To::Earlier {
+            selected.next()
+        } else {
+            selected.last()
+        };
         if let (Some(row), Some(view)) = (row, self.list.adjustment())
             && let Some(bounds) = row.compute_bounds(&self.list)
         {
@@ -185,7 +192,7 @@ impl Together {
             move |_, _, _| {
                 if let Some(Drag { gap, .. }) = this.drag.get() {
                     this.stop_drag();
-                    if let Some(order) = inserted(&this.selected(), gap) {
+                    if let Some(order) = To::Gap(gap).order(&this.selected()) {
                         this.move_rows(&order);
                     }
                 }
@@ -277,82 +284,10 @@ fn rows(list: &gtk::ListBox) -> impl Iterator<Item = gtk::ListBoxRow> {
     ))
 }
 
-/// The order after each selected item has moved by one place, or `None` if none can. Those that are
-/// already at that end stay.
-fn stepped(selected: &[bool], up: bool) -> Option<Vec<usize>> {
-    let mut order: Vec<_> = (0..selected.len()).collect();
-    let mut moved = false;
-    for step in 1..order.len() {
-        // From the end that they move to, so that an item makes room for the one behind it.
-        let (to, from) = if up {
-            (step - 1, step)
-        } else {
-            (order.len() - step, order.len() - step - 1)
-        };
-        if selected[order[from]] && !selected[order[to]] {
-            order.swap(from, to);
-            moved = true;
-        }
-    }
-    moved.then_some(order)
-}
-
-/// The order after all selected items were put together where `gap` items are above, or `None` if
-/// that changes nothing.
-fn inserted(selected: &[bool], gap: usize) -> Option<Vec<usize>> {
-    let items = |range: std::ops::Range<usize>, wanted| {
-        range.filter(move |&index| selected[index] == wanted)
-    };
-    let order: Vec<_> = items(0..gap, false)
-        .chain(items(0..selected.len(), true))
-        .chain(items(gap..selected.len(), false))
-        .collect();
-    (!order.is_sorted()).then_some(order)
-}
-
 #[expect(
     clippy::cast_possible_truncation,
     reason = "pointer positions are small"
 )]
 fn pixel(value: f64) -> i32 {
     value.round() as i32
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The letters of a list, where the selected ones are uppercase, in another order.
-    fn after(list: &str, order: Option<Vec<usize>>) -> Option<String> {
-        let letters: Vec<_> = list.chars().collect();
-        Some(order?.into_iter().map(|index| letters[index]).collect())
-    }
-
-    fn selected(list: &str) -> Vec<bool> {
-        list.chars().map(char::is_uppercase).collect()
-    }
-
-    #[test]
-    fn selected_items_move_by_one_and_wait_at_the_end() {
-        let step = |list: &str, up| after(list, stepped(&selected(list), up));
-        assert_eq!(step("aBcDe", true).as_deref(), Some("BaDce"));
-        assert_eq!(step("BaDce", true).as_deref(), Some("BDace"));
-        assert_eq!(step("BDace", true), None);
-        assert_eq!(step("aBCde", false).as_deref(), Some("adBCe"));
-        assert_eq!(step("abC", false), None);
-        assert_eq!(step("abc", false), None);
-        assert_eq!(step("", true), None);
-    }
-
-    #[test]
-    fn dropped_items_come_together_at_the_gap() {
-        let insert = |list: &str, gap| after(list, inserted(&selected(list), gap));
-        assert_eq!(insert("aBcDe", 0).as_deref(), Some("BDace"));
-        // The rows above the gap that move do not count.
-        assert_eq!(insert("aBcDe", 3).as_deref(), Some("acBDe"));
-        assert_eq!(insert("aBcDe", 5).as_deref(), Some("aceBD"));
-        for gap in 1..=3 {
-            assert_eq!(insert("aBCd", gap), None, "they are already there");
-        }
-    }
 }

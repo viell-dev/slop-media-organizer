@@ -68,6 +68,11 @@ impl Range {
                 || (self.first.column..=self.last.column).contains(&position.column))
     }
 
+    /// Whether the range has whole columns.
+    pub(super) fn has_whole_columns(self) -> bool {
+        self.extent == Extent::Columns
+    }
+
     /// The range where its columns are now, by the new index of each, in as many parts as others have
     /// come between them. There is at least one.
     fn parts(self, places: &[usize]) -> Vec<Self> {
@@ -250,6 +255,21 @@ impl Selection {
         focus.active = parts.remove(parts.iter().position(here).unwrap_or(0));
         parts.extend(focus.extra.iter().flat_map(|range| range.parts(places)));
         focus.extra = parts;
+    }
+
+    /// Follow the rows to their new places. Selected rows that were next to each other still are.
+    pub fn move_rows(&mut self, places: &[u32]) {
+        let Some(focus) = &mut self.focus else { return };
+        let place = |position: &mut Position| position.row = places[position.row as usize];
+        place(&mut focus.anchor);
+        place(&mut focus.cursor);
+        for range in std::iter::once(&mut focus.active).chain(&mut focus.extra) {
+            // Whole columns have no rows of their own.
+            if range.extent != Extent::Columns {
+                place(&mut range.first);
+                place(&mut range.last);
+            }
+        }
     }
 
     /// Select every cell as one range from the first cell, leaving the cursor in place.

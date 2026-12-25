@@ -1155,3 +1155,65 @@ fn forgetting_a_field_drops_its_edits_and_history() {
     assert_eq!(grid.redo(), 1);
     assert_eq!(grid.redo(), 0);
 }
+
+/// The values in the first column, from the top.
+fn first_column(grid: &Grid) -> String {
+    (0..grid.rows())
+        .map(|row| grid.text(Position { row, column: 0 }).into_owned())
+        .collect()
+}
+
+#[test]
+fn moved_rows_make_the_order_without_a_sort() {
+    let mut grid = table(&[&["b", "1"], &["d", "1"], &["a", "2"], &["c", "2"]]);
+    assert!(!table(&[&["a"]]).move_rows(To::Later), "there is one");
+
+    // Both rows with a selected cell move, and stay selected.
+    grid.select(at(0, 1), Select::Replace);
+    grid.select(at(2, 0), Select::Add);
+    assert!(grid.move_rows(To::Later));
+    assert_eq!(first_column(&grid), "dbca");
+    let selected: Vec<_> = grid.selected_ranges().collect();
+    assert_eq!(selected, [(at(3, 0), at(3, 0)), (at(1, 1), at(1, 1))]);
+    assert_eq!(grid.cursor(), Some(at(3, 0)));
+
+    // A sort starts from that order and returns to it.
+    grid.sort_by_column(1, false);
+    assert_eq!(first_column(&grid), "dbca");
+    grid.sort_by_column(0, false);
+    assert_eq!(first_column(&grid), "abcd");
+    grid.sort_by_column(0, false);
+    grid.sort_by_column(0, false);
+    assert_eq!(first_column(&grid), "dbca");
+
+    // A move of sorted rows ends the sort and keeps its order.
+    grid.sort_by_column(0, false);
+    grid.select(at(3, 1), Select::Replace);
+    assert!(grid.move_rows(To::Gap(1)));
+    assert_eq!(grid.sorting(), []);
+    assert_eq!(first_column(&grid), "adbc");
+    grid.sort_by_column(1, false);
+    assert_eq!(first_column(&grid), "dbac");
+    grid.set_sorting([]);
+    assert_eq!(first_column(&grid), "adbc");
+
+    // All rows have nowhere to go.
+    grid.select_all();
+    assert!(!grid.move_rows(To::Later));
+}
+
+#[test]
+fn a_heading_selects_columns_from_the_first_one() {
+    let mut grid = table(&[&["a", "b", "c", "d"], &["e", "f", "g", "h"]]);
+    let columns = |first, last| vec![(at(0, first), at(1, last))];
+    let mut select = |column| {
+        grid.select_columns_to(column);
+        grid.selected_ranges().collect::<Vec<_>>()
+    };
+    assert_eq!(select(1), columns(1, 1));
+    assert_eq!(select(3), columns(1, 3));
+    assert_eq!(select(0), columns(0, 1));
+    grid.select(at(1, 2), Select::Replace);
+    grid.select_columns_to(3);
+    assert_eq!(grid.selected_ranges().collect::<Vec<_>>(), columns(3, 3));
+}

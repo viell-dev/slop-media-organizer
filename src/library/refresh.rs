@@ -19,7 +19,7 @@ use super::{
     store::Tracked,
 };
 use crate::{
-    folder::{self, Loaded, Scan, path_key},
+    folder::{self, Loaded, Scan, file_key, path_key},
     tags::{self, Kept},
 };
 
@@ -443,7 +443,7 @@ impl Found<'_> {
         }
         changed.sort_unstable_by_key(|(id, _)| *id);
         self.presences.extend(&changed);
-        new.sort_by_cached_key(|(path, _)| path_key(path));
+        new.sort_by_cached_key(|(path, _)| file_key(path));
         let (paths, stamps) = new.into_iter().unzip();
         let new = New {
             root,

@@ -258,8 +258,8 @@ fn choose_from_library(view: &View) {
     });
     assert!(crate::ui::press_key(
         &view.canvas,
-        gtk::gdk::Key::Down,
-        gtk::gdk::ModifierType::ALT_MASK
+        gtk::gdk::Key::F4,
+        gtk::gdk::ModifierType::empty()
     ));
     let popup = crate::ui::widgets::<gtk::Popover>(&view.canvas)
         .into_iter()
