@@ -103,9 +103,11 @@ fn a_file_that_is_measured_with_others_leaves_those_from_before() {
 #[test]
 fn a_range_and_a_reference_only_change_where_they_are() {
     let old = |tags: &[Field]| {
-        let values = tags.iter().map(|&tag| (tag, vec!["89.0 dB".to_owned()]));
+        let values = tags.iter().map(|&tag| (tag, vec!["83.0 dB".to_owned()]));
         values.collect::<Fields>()
     };
+    let loudness =
+        |value: &str| Fields::from([(Field::ReplayGainReferenceLoudness, vec![value.to_owned()])]);
     let mut grid = grid(&[
         old(&[
             Field::ReplayGainTrackRange,
@@ -113,15 +115,18 @@ fn a_range_and_a_reference_only_change_where_they_are() {
             Field::ReplayGainReferenceLoudness,
         ]),
         Fields::new(),
+        loudness("-23.00 LUFS"),
     ]);
     apply(
         Calculation::EachTrack,
         &mut grid,
-        &[(0, Some(0.5)), (1, Some(0.5))],
+        &[(0, Some(0.5)), (1, Some(0.5)), (2, Some(0.5))],
     );
     let [_, _, range, reference] = texts(&grid, Calculation::EachTrack, 0);
-    assert_eq!([&*range, &*reference], ["0.00 dB", "-18.00 LUFS"]);
-    assert_eq!(texts(&grid, Calculation::OneAlbum, 0)[2], "89.0 dB");
+    assert_eq!([&*range, &*reference], ["0.00 dB", "89.0 dB"]);
+    assert_eq!(texts(&grid, Calculation::OneAlbum, 0)[2], "83.0 dB");
+    let [_, _, range, reference] = texts(&grid, Calculation::EachTrack, 2);
+    assert_eq!([&*range, &*reference], ["", "-18.00 LUFS"]);
     let [_, _, range, reference] = texts(&grid, Calculation::EachTrack, 1);
     assert_eq!([&*range, &*reference], ["", ""]);
 }

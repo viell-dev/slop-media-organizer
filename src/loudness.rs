@@ -15,6 +15,9 @@ use crate::{
 /// How loud a file is with its gain, in LUFS.
 const TARGET: f64 = -18.0;
 
+/// The same as an older tag has it, by the pressure of the sound of a tone.
+const PRESSURE: f64 = 89.0;
+
 /// What was measured of the sound of a file.
 #[derive(Debug)]
 pub struct Loudness {
@@ -32,8 +35,17 @@ pub struct Values {
     pub peak: String,
     /// How much its loudness changes.
     pub range: String,
-    /// How loud it is with the gain.
-    pub reference: String,
+}
+
+/// How loud files are with their gain, in the unit that `old` says it in. Programs that only know
+/// decibels take a value in LUFS for one of them, and make the file much louder.
+#[must_use]
+pub fn reference(old: &str) -> String {
+    if old.to_ascii_uppercase().ends_with("LUFS") {
+        format!("{TARGET:.2} LUFS")
+    } else {
+        format!("{PRESSURE:.1} dB")
+    }
 }
 
 impl Loudness {
@@ -53,10 +65,15 @@ impl Loudness {
     fn start(format: Format) -> Option<Self> {
         let channels = u32::from(format.channels);
         let mut meter = EbuR128::new(channels, format.rate, Mode::I | Mode::LRA).ok()?;
-        if format.speakers.count_ones() == channels {
+        let all = format.speakers;
+        if all.count_ones() == channels {
             let bits = (0..u32::BITS).map(|bit| 1 << bit);
-            let speakers = bits.filter(|bit| format.speakers & bit != 0).map(channel);
-            meter.set_channel_map(&speakers.collect::<Vec<_>>()).ok()?;
+            let speakers = bits.filter(|bit| all & bit != 0);
+            let speakers: Vec<_> = speakers.map(|bit| channel(bit, all)).collect();
+            meter.set_channel_map(&speakers).ok()?;
+        } else if channels > 6 {
+            // The meter knows the usual speakers of up to six.
+            return None;
         }
         Some(Self { meter, peak: 0.0 })
     }
@@ -88,17 +105,19 @@ impl Loudness {
     }
 }
 
-/// What a speaker, by its bit in a WAV file, counts for in the loudness: those beside and behind
-/// the listener count more, and the one for low sounds does not count at all.
-fn channel(bit: u32) -> Channel {
+/// What a speaker, by its bit in a WAV file, counts for in the loudness if the file has `all` of
+/// these. By BS.1770, those at the height of the ears and 60 to 120 degrees to a side count more, and
+/// the one for low sounds does not count at all.
+const fn channel(bit: u32, all: u32) -> Channel {
+    const LOW: u32 = 0x8;
+    const BACK: u32 = 0x30;
+    const SIDE: u32 = 0x600;
     match bit {
-        0x1 => Channel::Left,
-        0x2 => Channel::Right,
-        0x4 => Channel::Center,
-        // To the left at the back, and at the side.
-        0x10 | 0x200 => Channel::LeftSurround,
-        0x20 | 0x400 => Channel::RightSurround,
-        _ => Channel::Unused,
+        LOW => Channel::Unused,
+        // The two behind the listener are further to the front if there are none at the sides.
+        _ if bit & SIDE != 0 || bit & BACK != 0 && all & SIDE == 0 => Channel::LeftSurround,
+        // The meter only makes this difference.
+        _ => Channel::Center,
     }
 }
 
@@ -117,7 +136,6 @@ impl Values {
             gain: decibels(TARGET - loudness),
             peak: format!("{peak:.6}"),
             range: decibels(range),
-            reference: format!("{TARGET:.2} LUFS"),
         })
     }
 }

@@ -5,7 +5,7 @@ use std::{borrow::Cow, collections::HashMap};
 use super::{Column, Records};
 use crate::{
     grid::{CellId, Grid, RecordId},
-    loudness::{Loudness, Values},
+    loudness::{Loudness, Values, reference},
     tags::Field,
 };
 
@@ -87,16 +87,22 @@ impl Calculation {
             let field = columns.field(Column::Tag(tag))?;
             Some(CellId { record, field })
         };
-        let [gain, peak, range, reference] = self.tags().map(cell);
+        let [gain, peak, range, level] = self.tags().map(cell);
         let there = |cell: Option<CellId>| cell.filter(|&cell| !grid.value(cell).is_empty());
+        let level = there(level);
+        let reference = level.map(|cell| reference(&grid.value(cell)));
         let filled = [gain, peak].into_iter().all(|cell| {
             // Both or none, as a gain without its peak can distort.
             cell.is_some_and(|cell| grid.editable(cell))
         });
-        let texts = [values.gain, values.peak, values.range, values.reference];
-        let cells = [gain, peak, there(range), there(reference)];
-        let cells = cells.into_iter().zip(texts);
-        filled.then(|| cells.filter_map(|(cell, text)| Some((cell?, text))))
+        let texts = [
+            Some(values.gain),
+            Some(values.peak),
+            Some(values.range),
+            reference,
+        ];
+        let cells = [gain, peak, there(range), level].into_iter().zip(texts);
+        filled.then(|| cells.filter_map(|(cell, text)| Some((cell?, text?))))
     }
 }
 

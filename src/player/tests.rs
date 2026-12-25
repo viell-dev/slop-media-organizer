@@ -189,6 +189,9 @@ fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
         engine.set_replay_gain(gain).unwrap();
     }
     engine.record(&samples);
+    // The files are so short that one can be over before the next one is known. The sound device
+    // is opened again then.
+    engine.mpv.set_property("ao-pcm-append", true).unwrap();
     let events = RefCell::new(Vec::new());
     let news = |number, event| {
         if over(&event) {
@@ -226,11 +229,21 @@ fn loudest(path: &Path, start: ReplayGain, gain: ReplayGain) -> f32 {
 /// Give a file these gains and peaks: those of the track, and then those of the album.
 fn store(path: &Path, values: &[&str]) {
     let names = ["TRACK_GAIN", "TRACK_PEAK", "ALBUM_GAIN", "ALBUM_PEAK"];
-    let tags = (0..).map(CustomId).zip(names);
+    let names = names.map(|name| format!("REPLAYGAIN_{name}"));
+    let values = names.iter().map(String::as_str).zip(values.iter().copied());
+    store_as(path, &values.collect::<Vec<_>>());
+}
+
+/// Give a file these tags, or take those with an empty value away.
+fn store_as(path: &Path, values: &[(&str, &str)]) {
+    let tags = (0..).map(CustomId).zip(values);
     let custom: Custom = tags
-        .map(|(id, name)| CustomTag::named(id, &format!("REPLAYGAIN_{name}")))
+        .map(|(id, (name, _))| CustomTag::named(id, name))
         .collect();
-    let values = values.iter().map(|value| vec![(*value).to_owned()]);
+    let values = values.iter().map(|&(_, value)| {
+        let value = Some(value).filter(|value| !value.is_empty());
+        value.map(str::to_owned).into_iter().collect()
+    });
     let tags = custom.iter().map(|tag| Field::Custom(tag.id));
     tags::write(path, &tags.zip(values).collect(), &custom).unwrap();
 }
@@ -256,6 +269,16 @@ fn the_stored_gain_is_used_in_every_kind_of_file() {
             );
         };
         check(ReplayGain::Off, ReplayGain::Track, 0.0);
+        check(ReplayGain::Album, ReplayGain::Album, 0.0);
+        // An album can have been measured without its songs.
+        let album = ["REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_PEAK"];
+        store_as(&path, &[(album[0], "-9.00 dB"), (album[1], "0.5")]);
+        check(ReplayGain::Album, ReplayGain::Album, -9.0);
+        check(ReplayGain::Track, ReplayGain::Track, 0.0);
+        check(ReplayGain::Off, ReplayGain::Album, -9.0);
+        store_as(&path, &[(album[0], "+12.00 dB"), (album[1], "0.625")]);
+        check(ReplayGain::Album, ReplayGain::Album, 4.08);
+        store_as(&path, &[(album[0], ""), (album[1], "")]);
         store(&path, &["-12.00 dB", "0.5"]);
         check(ReplayGain::Album, ReplayGain::Off, 0.0);
         check(ReplayGain::Track, ReplayGain::Track, -12.0);
@@ -266,6 +289,29 @@ fn the_stored_gain_is_used_in_every_kind_of_file() {
         // It is lowered where the peak would go beyond 1.
         store(&path, &["+12.00 dB", "0.625"]);
         check(ReplayGain::Track, ReplayGain::Track, 4.08);
+    }
+}
+
+/// Opus files have tags of their own for it, in parts of a decibel and for a level 5 dB lower.
+#[test]
+fn the_gain_of_an_opus_file_can_be_for_its_album_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tone.opus");
+    fs::copy(fixture("tone.opus"), &path).unwrap();
+    let own = loudest(&path, ReplayGain::Off, ReplayGain::Off);
+    for (tags, album, track) in [
+        (&[("R128_ALBUM_GAIN", "-2304")][..], -4.0, 0.0),
+        (&[("R128_TRACK_GAIN", "-3840")], -4.0, -10.0),
+    ] {
+        store_as(&path, tags);
+        for (gain, decibels) in [(ReplayGain::Album, album), (ReplayGain::Track, track)] {
+            let expected = own * 10f32.powf(decibels / 20.0);
+            let level = loudest(&path, gain, gain);
+            assert!(
+                (level / expected - 1.0).abs() < 0.02,
+                "{tags:?} {gain:?}: {level}"
+            );
+        }
     }
 }
 

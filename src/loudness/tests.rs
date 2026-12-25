@@ -159,7 +159,6 @@ fn files_are_measured_on_their_own_and_as_one() {
     // The blocks that span the cut are missing.
     let whole = check(&[both], -10.73, "0.500000");
     assert!((gain(&whole) - gain(&one)).abs() <= 0.05);
-    assert_eq!(one.reference, "-18.00 LUFS");
     assert!(
         one.range.ends_with(" dB") && one.range != "0.00 dB",
         "{one:?}"
@@ -193,6 +192,51 @@ fn files_of_different_forms_are_measured_as_one() {
     let values = Values::of([&measure(&path)]).unwrap();
     assert!((gain(&values) - 5.0).abs() <= 0.1, "{values:?}");
     assert_eq!(values.peak, "0.500000");
+}
+
+/// By BS.1770, a channel counts for 1.5 dB more if its speaker is at a side.
+#[test]
+fn each_channel_counts_by_its_speaker() {
+    let dir = tempfile::tempdir().unwrap();
+    let (left, low, back_left, back, side_left, above) = (0x1, 0x8, 0x10, 0x100, 0x200, 0x1000);
+    thread::scope(|scope| {
+        // The speakers of a file, the one of the channel with the sound, and what that counts for.
+        for (speakers, loud, more) in [
+            (0x3, left, 0.0),
+            // Four, five and six channels, with the ones behind at the back or at the sides.
+            (0x107, back, 0.0),
+            (0x33, back_left, 1.5),
+            (0x37, back_left, 1.5),
+            (0x60F, side_left, 1.5),
+            // Seven and eight.
+            (0x70F, back, 0.0),
+            (0x70F, side_left, 1.5),
+            (0x63F, back_left, 0.0),
+            (0x63F, side_left, 1.5),
+            (0x500F, above, 0.0),
+        ] {
+            let path = dir.path().join(format!("{speakers} {loud}.wav"));
+            scope.spawn(move || {
+                let bits = (0..32)
+                    .map(|bit| 1 << bit)
+                    .filter(|bit| speakers & bit != 0);
+                let levels = bits.map(|bit| match bit {
+                    _ if bit == loud => -20.0,
+                    _ if bit == low => -10.0,
+                    _ => -60.0,
+                });
+                let levels: Vec<_> = levels.collect();
+                write(&path, 48_000, speakers, &tone(48_000, &[(3.0, &levels)]));
+                let gain = gain(&Values::of([&measure(&path)]).unwrap());
+                // One channel is 3 dB softer than two with the same level.
+                let expected = TARGET - (-23.0 + more);
+                assert!(
+                    (gain - expected).abs() <= 0.1,
+                    "{speakers:#x} {loud:#x}: {gain}, not {expected}"
+                );
+            });
+        }
+    });
 }
 
 #[test]
@@ -248,6 +292,22 @@ fn what_cannot_be_measured_has_a_reason() {
     }
 }
 
+/// The rest of it can be missing, or on a drive that is gone.
+#[test]
+fn a_file_that_ends_too_early_is_not_measured() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.flac");
+    let song = fs::read(fixture("../playback/silence.flac")).unwrap();
+    fs::write(&path, &song).unwrap();
+    measure(&path);
+    fs::write(&path, &song[..song.len() - 2000]).unwrap();
+    let error = Loudness::measure(&path, &AtomicBool::new(false)).unwrap_err();
+    assert!(
+        error.starts_with("it ends after 0:") && error.ends_with(" of 1:00"),
+        "{error}"
+    );
+}
+
 #[test]
 fn measuring_can_be_stopped() {
     let dir = tempfile::tempdir().unwrap();
@@ -267,4 +327,12 @@ fn measuring_can_be_stopped() {
     // Nothing of it is left to be waited for either.
     let stopped = Loudness::measure(&path, &AtomicBool::new(true));
     assert!(stopped.is_err() || Values::of([&stopped.unwrap()]).is_none());
+    // What was decoded until then is there, and no more of it is decoded.
+    let stop = AtomicBool::new(false);
+    let take = |samples: &mut usize, more: &[f32]| {
+        *samples += more.len();
+        stop.store(true, Ordering::Relaxed);
+    };
+    let samples = decode(&path, &stop, |_| Some(0), take).unwrap();
+    assert!((1..8_000 * 60).contains(&samples), "{samples}");
 }
