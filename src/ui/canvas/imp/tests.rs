@@ -1229,6 +1229,18 @@ pub(in crate::ui) mod input {
     pub(in crate::ui) fn drag_rows(canvas: &Widget, from: u32, to: i32, held: impl FnOnce()) {
         let (x, y) = point(canvas, from, 0);
         click(canvas, 1, x, y);
+        drag_from((x, y), canvas, to, held);
+    }
+
+    /// Like [`drag_rows`], with Ctrl held, which takes a selected row out of the selection.
+    pub(in crate::ui) fn drag_rows_with_ctrl(canvas: &Widget, from: u32, to: i32) {
+        let (x, y) = point(canvas, from, 0);
+        let modifiers = gdk::ModifierType::CONTROL_MASK;
+        canvas.imp().press(1, f64::from(x), f64::from(y), modifiers);
+        drag_from((x, y), canvas, to, || {});
+    }
+
+    fn drag_from((x, y): (i32, i32), canvas: &Widget, to: i32, held: impl FnOnce()) {
         emit_drag(canvas, "drag-begin", x, y);
         emit_drag(canvas, "drag-update", 1, 1);
         emit_drag(canvas, "drag-update", 0, to - y);

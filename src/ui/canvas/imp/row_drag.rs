@@ -119,7 +119,8 @@ impl Canvas {
                     let grid = self.grid().borrow();
                     let rows = grid.touched_rows();
                     let together = rows.array_windows().all(|[row, next]| row + 1 == *next);
-                    *span = together.then(|| (rows[0], rows[rows.len() - 1] + 1));
+                    let ends = rows.first().zip(rows.last()).filter(|_| together);
+                    *span = ends.map(|(first, last)| (*first, last + 1));
                     let row = self.hit_row(drag.from.1);
                     row.is_some_and(|row| grid.is_row_selected(row))
                 }
