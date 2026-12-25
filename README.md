@@ -317,8 +317,10 @@ playing a file never opens another file or an address.
 The panel on the right has the cover of the song that is played or was played last, its tags and
 its lyrics. The artist, title, album, album artist, release year, genre and release type are links
 that list every file of the library with the same value and choose its row in the navigation pane.
-For a file outside the library they are plain text. The lyrics are shown as they are stored in the file, and
-are only there if it has some.
+An artist that is [split](#songs-with-several-artists) has a link for each name. For a file outside
+the library they are plain text. A tag without a value says **(empty)**, and one that is hidden on
+**Tag Mapping** is left out. The lyrics are shown as they are stored in the file, and are only there
+if it has some.
 
 ### Media keys and the desktop's player controls
 

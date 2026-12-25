@@ -50,7 +50,7 @@ use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
 pub use preview::{LibraryValue, Preview, SaveChange};
-pub use split::{Split, locate, names, split_of};
+pub use split::{Split, locate, split_of};
 pub(crate) use text::r128_gain;
 pub use values::{InFile, Stored};
 

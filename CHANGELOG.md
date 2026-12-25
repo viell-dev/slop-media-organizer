@@ -24,6 +24,8 @@ uses [Semantic Versioning](https://semver.org/).
   check boxes, selected rows, focused fields and menus. **Settings**, **Edit Tags** and **Library
   issues** go with the files, **Refresh** with the navigation pane, and **Manage Columns** with its
   list. The player goes with the playlist.
+- **Now Playing** has a link for each name of an artist that is split, within the text of the artist,
+  such as `Nora Vale feat. Tom Reed`. Tags without a value stay in view and say **(empty)**.
 
 ### Fixed
 

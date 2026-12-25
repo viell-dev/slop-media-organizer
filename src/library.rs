@@ -23,7 +23,7 @@ use std::{
 
 use crate::{
     folder::SEPARATOR,
-    tags::{self, Custom, DatePart, Field, Format, InFile, Kept, Summary, Tags},
+    tags::{self, Custom, DatePart, Field, Format, InFile, Kept, Split, Summary, Tags},
 };
 
 mod absence;
@@ -328,25 +328,34 @@ impl Entry {
         }
     }
 
+    /// The split of the text of a field, as it is stored, if it has one.
+    #[must_use]
+    pub fn split<'a>(&'a self, field: Field, custom: &'a Custom) -> Option<Cow<'a, str>> {
+        self.split_of(field, &self.values(field, custom), custom)
+    }
+
+    fn split_of<'a>(
+        &'a self,
+        field: Field,
+        values: &[Cow<'_, str>],
+        custom: &'a Custom,
+    ) -> Option<Cow<'a, str>> {
+        let mut stored = self.values(field.split()?, custom);
+        tags::split_of(values, &stored)?;
+        stored.pop()
+    }
+
     /// What a field has to be found by: the names in the split of its text, or else its values.
     #[must_use]
     pub fn names<'a>(&'a self, field: Field, custom: &'a Custom) -> Vec<Cow<'a, str>> {
         let values = self.values(field, custom);
-        let split = field.split().map(|split| self.values(split, custom));
-        let names = split.and_then(|split| match split.as_slice() {
-            [Cow::Borrowed(stored)] => Some(
-                tags::names(&values, &[stored])?
-                    .into_iter()
-                    .map(Cow::Borrowed)
-                    .collect(),
-            ),
-            [Cow::Owned(stored)] => Some(
-                tags::names(&values, &[stored])?
-                    .into_iter()
-                    .map(|name| Cow::Owned(name.to_owned()))
-                    .collect(),
-            ),
-            _ => None,
+        let split = self.split_of(field, &values, custom);
+        let names = split.and_then(|split| match split {
+            Cow::Borrowed(stored) => Some(Split::new(stored)?.names().map(Cow::Borrowed).collect()),
+            Cow::Owned(stored) => {
+                let names = Split::new(&stored)?.names();
+                Some(names.map(|name| Cow::Owned(name.to_owned())).collect())
+            }
         });
         names.unwrap_or(values)
     }
