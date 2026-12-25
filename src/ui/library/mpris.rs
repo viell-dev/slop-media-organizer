@@ -307,7 +307,7 @@ impl Controls {
         let Some(played) = current.as_ref().filter(|played| played.can_seek()) else {
             return;
         };
-        let position = position_in_track(played.position, played);
+        let position = position_in_track(played.position(), played);
         let target = position.saturating_add(offset).max(0);
         if target > microseconds(played.length) {
             drop(current);
@@ -398,7 +398,7 @@ fn property(player: &PlayerBar, session: &str, name: &str) -> glib::Variant {
         }
         "Volume" => (player.heard() / FULL).to_variant(),
         "Position" => current
-            .map_or(0, |played| position_in_track(played.position, played))
+            .map_or(0, |played| position_in_track(played.position(), played))
             .to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0.to_variant(),
         "CanGoNext" => next.to_variant(),

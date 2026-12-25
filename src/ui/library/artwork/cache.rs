@@ -8,7 +8,6 @@ use std::{
     path::Path,
 };
 
-use gtk::{gdk, prelude::*};
 use rustix::fs::{FlockOperation, flock};
 use tempfile::{NamedTempFile, TempDir};
 
@@ -61,15 +60,15 @@ impl Cache {
         })
     }
 
-    pub(super) fn write(&self, texture: &gdk::Texture) -> io::Result<NamedTempFile> {
-        // Even a folder cover can be replaced in place. A snapshot gives each picture its own URI.
+    /// Write a picture as it is, under a name that was not there before. Desktops keep what they
+    /// have read from an address, and also a cover in the folder can be replaced in place.
+    pub(super) fn write(&self, picture: &[u8]) -> io::Result<NamedTempFile> {
         let number = self.next.get();
         self.next.set(number + 1);
         let mut file = tempfile::Builder::new()
             .prefix(&format!("cover-{number}-"))
-            .suffix(".png")
             .tempfile_in(self.directory.path())?;
-        file.write_all(&texture.save_to_png_bytes())?;
+        file.write_all(picture)?;
         Ok(file)
     }
 }

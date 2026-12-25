@@ -140,7 +140,18 @@ struct Published {
     file: Option<NamedTempFile>,
 }
 
-/// Prefer the embedded picture. Otherwise look for common cover names next to the song.
+/// The names of the picture that a folder has for its songs, the preferred one first. Programs write
+/// them with or without capital letters.
+const COVERS: [&str; 6] = [
+    "cover.jpg",
+    "cover.jpeg",
+    "cover.png",
+    "folder.jpg",
+    "folder.jpeg",
+    "folder.png",
+];
+
+/// The picture in the file, or else the cover in its folder.
 fn read(path: &Path) -> Option<Picture> {
     let decode = |bytes| {
         let bytes = glib::Bytes::from_owned(bytes);
@@ -150,17 +161,18 @@ fn read(path: &Path) -> Option<Picture> {
     if let Some(embedded) = tags::picture(path).ok().flatten().and_then(decode) {
         return Some(embedded);
     }
-    let folder = path.parent()?;
-    [
-        "cover.jpg",
-        "cover.jpeg",
-        "cover.png",
-        "folder.jpg",
-        "folder.jpeg",
-        "folder.png",
-    ]
-    .into_iter()
-    .find_map(|name| fs::read(folder.join(name)).ok().and_then(decode))
+    let files = fs::read_dir(path.parent()?).ok()?.flatten();
+    let covers = files.filter_map(|file| {
+        let name = file.file_name();
+        let place = COVERS
+            .iter()
+            .position(|cover| name.eq_ignore_ascii_case(cover))?;
+        Some((place, name, file.path()))
+    });
+    let mut covers: Vec<_> = covers.collect();
+    covers.sort();
+    let mut covers = covers.into_iter();
+    covers.find_map(|(.., path)| fs::read(path).ok().and_then(decode))
 }
 
 /// Own the export on the same thread that writes it, so replacing it never unlinks on GTK's thread.
@@ -172,7 +184,7 @@ fn update(
     let before = published.as_ref().map(|old| &old.picture.bytes);
     if before != next.as_ref().map(|picture| &picture.bytes) {
         *published = next.map(|picture| {
-            let file = cache.and_then(|cache| cache.write(&picture.texture).ok());
+            let file = cache.and_then(|cache| cache.write(&picture.bytes).ok());
             Published { picture, file }
         });
     }
