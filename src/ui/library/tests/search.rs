@@ -58,6 +58,20 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| !window.is_visible());
 }
 
+/// A click on the icon before the field leads to the field.
+fn magnifier(library: &Library) {
+    library.canvas.grab_focus();
+    assert!(!in_field(library));
+    let icon = library.search.prev_sibling().unwrap();
+    let controllers = icon.observe_controllers().snapshot().into_iter();
+    let click = controllers.filter_map(|item| item.downcast::<gtk::GestureClick>().ok());
+    for click in click {
+        click.emit_by_name::<()>("pressed", &[&1i32, &0.0f64, &0.0f64]);
+    }
+    assert!(in_field(library));
+    library.canvas.grab_focus();
+}
+
 /// Whether the search field has the window's focus.
 fn in_field(library: &Library) -> bool {
     let focus = gtk::prelude::GtkWindowExt::focus(&library.window.upgrade().unwrap());
@@ -78,6 +92,7 @@ fn press(library: &Library, key: gdk::Key) -> bool {
 /// The list follows the text, the search holds in other folders, and ending it keeps the files
 /// selected under it.
 fn narrow(library: &Library) {
+    magnifier(library);
     let root = library.state.borrow().roots[0].id;
     let folder = |path: &str| Target::Folder {
         root,

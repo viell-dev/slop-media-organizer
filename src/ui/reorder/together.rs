@@ -11,8 +11,13 @@ use std::{
 use gtk::{gdk, glib, prelude::*};
 use slop_media_organizer::reorder::To;
 
+use crate::ui::{check_list::check_of, icons::Icon};
+
 /// How close to the end of the visible part of the list a drag scrolls it.
 const SCROLL_ZONE: f64 = 24.0;
+
+/// How far around a check button a press is still for that.
+const BESIDE_CHECK: f32 = 8.0;
 
 /// The row that a drag would insert the others before, or after for the end of the list.
 const MARKS: [&str; 2] = ["insert-before", "insert-after"];
@@ -33,6 +38,7 @@ pub(in crate::ui) struct Together {
     pressed: Cell<Option<f64>>,
     drag: Cell<Option<Drag>>,
     moved: RefCell<Option<Box<dyn Fn()>>>,
+    grips: RefCell<Vec<gtk::Image>>,
     /// The buttons, and where each moves rows.
     buttons: RefCell<Vec<(gtk::Button, To)>>,
 }
@@ -45,6 +51,7 @@ impl Together {
             pressed: Cell::default(),
             drag: Cell::default(),
             moved: RefCell::default(),
+            grips: RefCell::default(),
             buttons: RefCell::default(),
         });
         list.connect_selected_rows_changed(glib::clone!(
@@ -59,6 +66,24 @@ impl Together {
     /// Call `moved` after rows were moved.
     pub(in crate::ui) fn connect_moved(&self, moved: impl Fn() + 'static) {
         self.moved.replace(Some(Box::new(moved)));
+    }
+
+    /// A mark for the end of a row that shows that the pointer can drag it.
+    pub(in crate::ui) fn grip(&self) -> gtk::Image {
+        let grip = Icon::Handle.image();
+        grip.add_css_class("drag-handle");
+        self.grips.borrow_mut().push(grip.clone());
+        self.show_hand(false);
+        grip
+    }
+
+    /// Have the pointer look like a hand that holds a row, or that could take one by its grip.
+    fn show_hand(&self, holds: bool) {
+        self.list.set_cursor_from_name(holds.then_some("grabbing"));
+        let name = if holds { "grabbing" } else { "grab" };
+        for grip in &*self.grips.borrow() {
+            grip.set_cursor_from_name(Some(name));
+        }
     }
 
     /// Buttons that move the selected rows up and down, while there is room for that.
@@ -167,7 +192,7 @@ impl Together {
         drag.connect_drag_begin(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_, _, y| this.pressed.set(Some(y))
+            move |_, x, y| this.pressed.set((!this.is_on_check(x, y)).then_some(y))
         ));
         drag.connect_drag_update(glib::clone!(
             #[weak(rename_to = this)]
@@ -206,6 +231,21 @@ impl Together {
         self.list.add_controller(drag);
     }
 
+    /// Whether this place is on a check button or right beside it. A press there is for the check
+    /// button, also if the pointer slips.
+    fn is_on_check(&self, x: f64, y: f64) -> bool {
+        let row = self.list.row_at_y(pixel(y));
+        let check = row.and_then(|row| check_of(&row));
+        let bounds = check.and_then(|check| check.compute_bounds(&self.list));
+        bounds.is_some_and(|bounds| {
+            let (start, end) = (
+                bounds.x() - BESIDE_CHECK,
+                bounds.x() + bounds.width() + BESIDE_CHECK,
+            );
+            (f64::from(start)..f64::from(end)).contains(&x)
+        })
+    }
+
     /// Start to drag the selected rows by the one at `y`, or only that one if it is not selected.
     fn start_drag(self: &Rc<Self>, y: f64) -> bool {
         let Some(row) = self.list.row_at_y(pixel(y)) else {
@@ -216,7 +256,7 @@ impl Together {
             self.list.select_row(Some(&row));
         }
         self.drag.set(Some(Drag { y: 0.0, gap: 0 }));
-        self.list.set_cursor_from_name(Some("grabbing"));
+        self.show_hand(true);
         let this = Rc::downgrade(self);
         self.list.add_tick_callback(move |_, _| {
             this.upgrade()
@@ -268,7 +308,7 @@ impl Together {
 
     fn stop_drag(&self) {
         self.drag.set(None);
-        self.list.set_cursor(None);
+        self.show_hand(false);
         for row in rows(&self.list) {
             row.remove_css_class(MARKS[0]);
             row.remove_css_class(MARKS[1]);

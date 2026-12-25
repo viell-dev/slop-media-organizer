@@ -9,6 +9,9 @@ mod row;
 
 pub(super) use self::row::{Presettable, Row};
 
+/// What the choice shows while the settings are not those of a preset.
+const CUSTOM: &str = "Custom";
+
 /// The presets for one thing, of which one is chosen. An index counts the built-in ones first.
 pub(super) struct Presets<T> {
     built_in: Vec<(String, T)>,
@@ -62,7 +65,7 @@ impl<T> Presets<T> {
     fn label(&self, changed: bool) -> String {
         match self.own_name() {
             Some(name) if changed => format!("{name} (changed)"),
-            None if changed => "Custom".to_owned(),
+            None if changed => CUSTOM.to_owned(),
             _ => self.at(self.chosen).0.clone(),
         }
     }
@@ -104,8 +107,11 @@ impl<T> Presets<T> {
         self.own.iter().position(|(own, _)| own == name)
     }
 
-    fn is_built_in(&self, name: &str) -> bool {
-        self.built_in.iter().any(|(known, _)| known == name)
+    /// Whether a name would be taken for that of a built-in preset, or for changes without one.
+    fn is_reserved(&self, name: &str) -> bool {
+        let built_in = self.built_in.iter().map(|(known, _)| known.as_str());
+        let mut reserved = built_in.chain([CUSTOM]);
+        reserved.any(|known| known.eq_ignore_ascii_case(name))
     }
 
     /// Keep a preset of the user's own in place of one with the same name, and choose it.
@@ -176,6 +182,20 @@ mod tests {
         presets.choose_named("Other");
         presets.reset();
         assert_eq!(*presets.chosen(), 9);
+    }
+
+    #[test]
+    fn names_that_mean_something_else_are_reserved() {
+        let mut presets = presets();
+        for name in ["Low", "low", "HIGH", "Custom", "custom"] {
+            assert!(presets.is_reserved(name), "{name}");
+        }
+        // One from an earlier build stays there to be saved under another name.
+        presets.set_own(vec![("custom".to_owned(), 5)]);
+        presets.choose_named("custom");
+        assert_eq!(presets.own_name(), Some("custom"));
+        presets.save("Mine", 5);
+        assert!(!presets.is_reserved("Mine") && !presets.is_reserved("Lower"));
     }
 
     #[test]

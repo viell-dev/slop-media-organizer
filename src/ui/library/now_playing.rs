@@ -29,7 +29,7 @@ pub(super) struct NowPlaying {
     pub(super) cover: Cover,
     /// What there is to say while nothing was played yet.
     nothing: gtk::Label,
-    details: gtk::Box,
+    details: gtk::Grid,
     lyrics: gtk::Box,
     words: gtk::Label,
     /// What the details were made of, to leave them alone until that changes.
@@ -144,9 +144,9 @@ impl NowPlaying {
             .wrap(true)
             .build();
         let cover = Cover::wide();
-        let details = gtk::Box::builder()
-            .spacing(12)
-            .homogeneous(true)
+        let details = gtk::Grid::builder()
+            .column_spacing(12)
+            .row_spacing(10)
             .css_classes(["card"])
             .visible(false)
             .build();
@@ -156,6 +156,7 @@ impl NowPlaying {
             .wrap_mode(pango::WrapMode::WordChar)
             .selectable(true)
             .focus_on_click(false)
+            .css_classes(["lyrics"])
             .build();
         let lyrics = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -211,13 +212,28 @@ impl NowPlaying {
         let now = columns.concat();
         self.details.set_visible(true);
         if self.shown.replace(now.clone()) != now {
-            while let Some(column) = self.details.first_child() {
-                self.details.remove(&column);
+            while let Some(field) = self.details.first_child() {
+                self.details.remove(&field);
             }
-            for column in columns {
-                self.details.append(&self.column(&column));
+            for (column, details) in (0..).zip(&columns) {
+                for (row, detail) in (0..).zip(details) {
+                    let field = self.field(detail);
+                    // The names at the start are the longer ones.
+                    field.set_hexpand(column == 0);
+                    self.details.attach(&field, column, row, 1, 1);
+                }
             }
         }
+        let album = if custom.hidden(Field::Album) {
+            String::new()
+        } else {
+            entry.values(Field::Album, custom).join(", ")
+        };
+        self.cover.name(&if album.trim().is_empty() {
+            "Cover".to_owned()
+        } else {
+            format!("Cover of {}", printable_string(&album))
+        });
         let words = if custom.hidden(Field::Lyrics) {
             String::new()
         } else {
@@ -231,28 +247,24 @@ impl NowPlaying {
         }
     }
 
-    fn column(&self, details: &[Detail]) -> gtk::Box {
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        for detail in details {
-            let field = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let label = gtk::Label::builder()
-                .label(detail.label)
-                .xalign(0.0)
-                .css_classes(["field-name"])
-                .build();
-            field.append(&label);
-            for value in &detail.values {
-                field.append(&self.value(detail.by, value));
-            }
-            if detail.values.is_empty() {
-                let empty = value_label();
-                empty.set_text("(empty)");
-                empty.add_css_class("dim-label");
-                field.append(&empty);
-            }
-            column.append(&field);
+    fn field(&self, detail: &Detail) -> gtk::Box {
+        let field = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let label = gtk::Label::builder()
+            .label(detail.label)
+            .xalign(0.0)
+            .css_classes(["field-name"])
+            .build();
+        field.append(&label);
+        for value in &detail.values {
+            field.append(&self.value(detail.by, value));
         }
-        column
+        if detail.values.is_empty() {
+            let empty = value_label();
+            empty.set_text("(empty)");
+            empty.add_css_class("dim-label");
+            field.append(&empty);
+        }
+        field
     }
 
     fn value(&self, by: Option<Browse>, parts: &[Part]) -> gtk::Label {

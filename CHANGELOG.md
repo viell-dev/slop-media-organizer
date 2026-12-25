@@ -31,10 +31,34 @@ uses [Semantic Versioning](https://semver.org/).
   that. **Info** lists it. This goes for **Release date**, **Original date** and **Recording date**.
 - Lists in dialogs, such as **Tag Mapping**, **Manage Columns** and **Issues**, have free space for
   their scrollbars, which no longer cover the ends of values.
+- **Fill with Value**, **Auto-number**, **Find and Replace**, **Tags from File Name**, **Split
+  Cell**, **Never Split** and **Add Custom Tag** each have an icon of their own in their window.
+- The window with the problems of the tag editor is called **Tag editor issues**, and that of
+  **Calculate ReplayGain** is called **ReplayGain issues**.
+- The example in **Appearance** shows the column headings of the lists, with lines between its parts.
+- The pointer turns into a hand over buttons above the lists, the × of windows and panels, and the
+  grips in **Manage Columns**. The path and the buttons below the tag editor take less room.
 - This version converts the library index, which older builds cannot open then.
 
 ### Fixed
 
+- A click on the magnifier goes to the search field.
+- Following a value in **Now Playing** opens the navigation pane if it was closed.
+- A preset can no longer be called **Custom**, or like one that comes with the app in other letter
+  case.
+- Tall covers in **Now Playing** are no higher than wide, so that the tags below them stay in view.
+  Screen readers name the album of the cover.
+- Values in **Now Playing** that take several lines no longer shift the ones below them out of line
+  with those beside them.
+- The divider in the toolbar above the files is no longer at the start or end of a line when the
+  buttons take several.
+- The buttons that show and hide panels no longer say **Show** for a panel that is there.
+- Long names of presets, tags and columns no longer make windows wider. Names that are cut off show
+  in full in a tooltip.
+- Dragging from a check box in **Manage Columns** no longer moves the column.
+- The example in **Appearance** shows the stripe under the outline of the playing song, as the list
+  of files does, when **Files** and **Playlist** have the same color.
+- **Save** in **Save preset** is gray until there is a name that can be used.
 - **Release year** in the bar, the playlist and the list of files is no longer empty for files that
   only have a year of the release, such as `RELEASEYEAR`.
 

@@ -62,6 +62,11 @@ pub(super) enum Icon {
     AddFolder,
     Refresh,
     EditTags,
+    AddTag,
+    Fill,
+    Number,
+    Split,
+    Link,
     Wizard,
     Rename,
     /// The panels at the left, the bottom and the right of the window.
@@ -214,6 +219,23 @@ impl Icon {
             ],
             Self::EditTags => &[Holed(
                 "M1 3H11L17 9L11 15H1ZM11 7.5A1.5 1.5 0 1 0 11 10.5A1.5 1.5 0 1 0 11 7.5Z",
+            )],
+            Self::AddTag => &[Holed(
+                "M1 6H9L14 11L9 16H1ZM9 9.5A1.5 1.5 0 1 0 9 12.5A1.5 1.5 0 1 0 9 9.5Z\
+                 M13 0H15V3H18V5H15V8H13V5H10V3H13Z",
+            )],
+            Self::Fill => &[Solid(
+                "M1 1H17V4H1ZM8 5H10V11H14L9 16L4 11H8ZM1 16H6V18H1ZM12 16H17V18H12Z",
+            )],
+            Self::Number => &[Holed(
+                "M5 1H7L6 5H12L13 1H15L14 5H18V7H13.5L12.5 11H17V13H12L11 17H9L10 13H4L3 17H1L2 13\
+                 H0V11H2.5L3.5 7H1V5H4ZM5.5 7L4.5 11H10.5L11.5 7Z",
+            )],
+            Self::Split => &[Solid(
+                "M1 8H5L10 3H13V0L18 4L13 8V5H11L7 9L11 13H13V10L18 14L13 18V15H10L5 10H1Z",
+            )],
+            Self::Link => &[Solid(
+                "M1 5H9V7H3V11H9V13H1ZM17 5H10V7H15V11H10V13H17ZM5 8H13V10H5Z",
             )],
             Self::Wizard => &[Holed(
                 "M1 7H8L12.5 11.5L8 16H1ZM8.5 10A1.5 1.5 0 1 0 8.5 13A1.5 1.5 0 1 0 8.5 10Z\

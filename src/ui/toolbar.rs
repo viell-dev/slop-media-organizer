@@ -1,4 +1,5 @@
-//! A row of controls that goes on in further lines where the window is too narrow for it.
+//! A row of controls that goes on in further lines where the window is too narrow for it. A
+//! separator between two controls is only there while they are on the same line.
 
 use gtk::{glib, prelude::*, subclass::prelude::*};
 
@@ -63,7 +64,12 @@ mod imp {
 
         fn size_allocate(&self, width: i32, _height: i32, _baseline: i32) {
             let mut y = 0;
-            for (height, places) in self.lines(width) {
+            let lines = self.lines(width);
+            for child in super::children(self.obj().upcast_ref()) {
+                let mut placed = lines.iter().flat_map(|(_, places)| places);
+                child.set_child_visible(placed.any(|(placed, ..)| *placed == child));
+            }
+            for (height, places) in lines {
                 for (child, x, width) in places {
                     child.size_allocate(&gtk::Allocation::new(x, y, width, height), -1);
                 }
@@ -86,14 +92,26 @@ mod imp {
                 |child: &gtk::Widget, width| child.measure(gtk::Orientation::Vertical, width).1;
             let mut lines: BoxedLines = Vec::new();
             let mut x = 0;
+            // It has a place once the next control has one on the same line.
+            let mut divider = None;
             for child in start {
+                if child.is::<gtk::Separator>() {
+                    divider = Some(child);
+                    continue;
+                }
                 let (child_width, height) = (wide(&child), high(&child, wide(&child)));
-                if lines.is_empty() || x + child_width > width {
+                let divider = divider.take().map(|divider| (wide(&divider), divider));
+                let before = divider.as_ref().map_or(0, |(width, _)| width + GAP);
+                if lines.is_empty() || x + before + child_width > width {
                     lines.push((0, Vec::new()));
                     x = 0;
                 }
                 let line = lines.last_mut().expect("there is a line");
                 line.0 = line.0.max(height);
+                if let Some((width, divider)) = divider.filter(|_| x > 0) {
+                    line.1.push((divider, x, width));
+                    x += width + GAP;
+                }
                 line.1.push((child, x, child_width));
                 x += child_width + GAP;
             }

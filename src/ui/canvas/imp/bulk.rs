@@ -76,7 +76,7 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
             imp.reveal_cursor();
         }),
         command("Fill with Value…", "fill", &[], |imp| {
-            imp.bulk_dialog("Fill with Value", fill_fields);
+            imp.bulk_dialog(Icon::Fill, "Fill with Value", fill_fields);
         }),
         command("Auto-number…", "number", &[], |imp| {
             let grid = imp.grid().borrow();
@@ -90,12 +90,14 @@ pub(in crate::ui) static MORE_MENU: [&[MenuCommand]; 6] = [
                 None => format!("{title} · selected cells only"),
             };
             drop(grid);
-            imp.bulk_dialog("Auto-number", |content| number_fields(content, &scope));
+            imp.bulk_dialog(Icon::Number, "Auto-number", |content| {
+                number_fields(content, &scope)
+            });
         }),
     ],
     &[
         command("Find and Replace…", "replace", &["<Control>h"], |imp| {
-            imp.bulk_dialog("Find and Replace", replace_fields);
+            imp.bulk_dialog(Icon::Search, "Find and Replace", replace_fields);
         }),
         command("Tags from File Name…", "from-name", &[], |imp| {
             from_name::open(imp);
@@ -241,8 +243,8 @@ impl Canvas {
         });
     }
 
-    fn bulk_dialog(&self, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
-        if let Some((dialog, _)) = self.build_dialog(title, fields) {
+    fn bulk_dialog(&self, icon: Icon, title: &str, fields: impl FnOnce(&gtk::Box) -> Apply) {
+        if let Some((dialog, _)) = self.build_dialog(icon, title, fields) {
             dialog.present();
         }
     }
@@ -250,12 +252,13 @@ impl Canvas {
     /// Build a dialog for a command. Returned with it is its **Apply** button.
     pub(super) fn build_dialog(
         &self,
+        icon: Icon,
         title: &str,
         fields: impl FnOnce(&gtk::Box) -> Apply,
     ) -> Option<(gtk::Window, gtk::Button)> {
         let canvas = self.obj();
         let window = canvas.root().and_downcast::<gtk::Window>()?;
-        let (dialog, content) = dialog::titled(&window, Icon::EditTags, title, 420);
+        let (dialog, content) = dialog::titled(&window, icon, title, 420);
         content.set_spacing(6);
         let apply = fields(&content);
         let error = gtk::Label::builder()

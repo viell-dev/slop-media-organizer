@@ -9,10 +9,13 @@ use slop_media_organizer::{
     tags::{Preview, SaveChange, Split, TagKind},
 };
 
-use super::{appearance::Panel, context_menu, dialog, editor::count, icons::Icon, key_file};
+use super::{
+    appearance::Panel, context_menu, dialog, editor::count, icons::Icon, key_file, show_hand,
+};
 
-pub(super) const TITLE: &str = "Issues";
+pub(super) const EDITOR_TITLE: &str = "Tag editor issues";
 pub(super) const LIBRARY_TITLE: &str = "Library issues";
+pub(super) const GAIN_TITLE: &str = "ReplayGain issues";
 const CHANGES: &str = "Save Information";
 const GROUP: &str = "Tag Editor";
 const OTHER: &str = "show-other-changes";
@@ -50,6 +53,7 @@ impl ListButton {
             .css_classes([class])
             .focus_on_click(false)
             .build();
+        show_hand(&widget);
         Self { widget, label }
     }
 
@@ -601,7 +605,12 @@ impl Opened {
 
     /// Wait for the list of the editor to open.
     pub(super) fn editor() -> Self {
-        Self::for_title(TITLE)
+        Self::for_title(EDITOR_TITLE)
+    }
+
+    /// Wait for the list of a calculation to open.
+    pub(super) fn gain() -> Self {
+        Self::for_title(GAIN_TITLE)
     }
 
     pub(super) fn preview() -> Self {

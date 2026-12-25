@@ -13,6 +13,7 @@ use slop_media_organizer::{
 };
 
 use super::{Library, Navigation};
+use crate::ui::{icons::Icon, show_hand};
 
 /// The name of the key controller that leads from the field to the files found.
 pub(super) const KEYS: &str = "search-keys";
@@ -33,6 +34,22 @@ pub(super) fn field() -> gtk::SearchEntry {
     }
     field.update_property(&[gtk::accessible::Property::Label("Search these files")]);
     field
+}
+
+/// The icon before the field, which leads to it with a click.
+pub(super) fn magnifier(field: &gtk::SearchEntry) -> gtk::Image {
+    let icon = Icon::Search.image();
+    show_hand(&icon);
+    let click = gtk::GestureClick::new();
+    click.connect_pressed(glib::clone!(
+        #[weak]
+        field,
+        move |_, _, _, _| {
+            field.grab_focus();
+        }
+    ));
+    icon.add_controller(click);
+    icon
 }
 
 impl Library {

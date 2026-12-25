@@ -17,14 +17,13 @@ REGION button:active, REGION button:checked {
     background: mix(@button_bg_color, @PANEL_active, 0.26);
     border-color: mix(@view_bg_color, @PANEL_active, 0.52);
 }
-REGION button.suggested-action {
+REGION button.suggested-action:not(:disabled) {
     background: @PANEL_control;
     color: @accent_fg_color;
     border-color: transparent;
 }
 REGION button.suggested-action:hover { background: mix(@PANEL_control, @theme_fg_color, 0.15); }
 REGION button.suggested-action:active { background: mix(@PANEL_control, @theme_fg_color, 0.3); }
-REGION button.suggested-action:disabled { background: alpha(@PANEL_control, 0.4); }
 
 REGION entry:focus-within, REGION spinbutton:focus-within {
     border-color: @PANEL_control;
@@ -38,6 +37,9 @@ REGION check:checked, REGION check:indeterminate, REGION radio:checked {
 }
 REGION scale > trough > highlight, REGION scale > trough > slider { background: @PANEL_control; }
 
+/* Where rows that are dragged go. */
+REGION .insert-before { box-shadow: inset 0 2px @PANEL_control; }
+REGION .insert-after { box-shadow: inset 0 -2px @PANEL_control; }
 REGION row:hover { background: alpha(@PANEL_control, 0.1); }
 REGION .navigation-sidebar > row:hover { background: alpha(@PANEL_selected, 0.4); }
 REGION row:selected, REGION .navigation-sidebar > row:selected {

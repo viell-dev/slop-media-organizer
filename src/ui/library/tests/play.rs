@@ -10,9 +10,10 @@ use slop_media_organizer::{
     tags::{self, Custom, Field, Fields},
 };
 
-use crate::ui::testing::widgets;
+use crate::ui::{canvas::assert_label, testing::widgets};
 
 use super::{
+    super::now_playing::NowPlaying,
     Files, Library, activate, build, enabled, input, paths,
     playlist::{add, command},
     refresh, row, selected,
@@ -212,7 +213,7 @@ pub(super) fn bar(app: &gtk::Application) {
     lyrics.save_to_path(&long, WriteOptions::new()).unwrap();
     // The pictures come after the first block, which always has the same size.
     let mut bytes = fs::read(&long).unwrap();
-    bytes.splice(42..42, picture_block(3, 2));
+    bytes.splice(42..42, picture_block(2, 6));
     fs::write(&long, bytes).unwrap();
     let values = [
         (Field::Title, "Long"),
@@ -245,7 +246,7 @@ pub(super) fn bar(app: &gtk::Application) {
             .picture()
             .map(|picture| (picture.width(), picture.height()))
     };
-    wait_for(|| size() == Some((3, 2)));
+    wait_for(|| size() == Some((2, 6)));
 
     now_playing(&library);
     let seek = |to: f64| {
@@ -390,6 +391,9 @@ fn now_playing(library: &Library) {
     assert_eq!(panel.fields(), fields);
     assert_eq!(panel.lyrics().unwrap(), "La la");
     assert!(panel.cover.is_visible());
+    assert_label(&panel.cover, "Cover of Homogenic");
+    let height = panel.cover.measure(gtk::Orientation::Vertical, 300).0;
+    assert_eq!(height, 300, "it is higher than wide, and leaves room below");
     let labels = widgets::<gtk::Label>(&panel.widget);
     let is_link = |label: &gtk::Label| label.label().contains("<a ");
     // The text of a value, and which of its links to follow.
@@ -406,6 +410,9 @@ fn now_playing(library: &Library) {
     assert_eq!(split, names, "each name is a link of its own");
     hidden_tags(library);
     library.search.set_text("nothing has this");
+    let navigation = &library.panels.get().unwrap().sides[0].paned;
+    let navigation = navigation.start_child().unwrap();
+    navigation.set_visible(false);
     for (text, number, value) in [
         ("Björk", 0, "Björk"),
         ("Long", 0, "Long"),
@@ -420,6 +427,7 @@ fn now_playing(library: &Library) {
         assert_eq!(library.navigation.name(), value);
     }
     assert_eq!(library.search.text(), "", "all files are listed");
+    assert!(navigation.is_visible(), "it shows where the value is");
     let clock = labels.iter().find(|label| label.text() == "1:00").unwrap();
     assert!(!is_link(clock), "a length leads nowhere");
     library.navigation.choose_below(&["My Library", "Music"]);
@@ -450,10 +458,32 @@ fn hidden_tags(library: &Library) {
     ];
     assert_eq!(fields.collect::<Vec<_>>(), left);
     assert_eq!(panel.lyrics(), None);
+    same_rows(panel);
+    custom.set_hidden(Field::Album, true);
+    panel.show(&song, &custom, 60);
+    assert_label(&panel.cover, "Cover");
     panel.show(&song, &shown, 0);
     let duration = ("Duration", vec!["0:00".to_owned()]);
     assert!(panel.fields().contains(&duration), "it is very short");
     panel.show(&song, &shown, 60);
+}
+
+/// Fields beside each other stay on the same line below a value that takes several. The main loop
+/// does not run here, as the player would show the song again.
+fn same_rows(panel: &NowPlaying) {
+    let labels = widgets::<gtk::Label>(&panel.widget);
+    let find = |text: &str| labels.iter().find(|label| label.text() == text).unwrap();
+    let details = find("Title").parent().unwrap().parent().unwrap();
+    let tops = || {
+        let height = details.measure(gtk::Orientation::Vertical, 300).0;
+        details.size_allocate(&gtk::Allocation::new(0, 0, 300, height), -1);
+        ["Title", "Release Type"].map(|text| find(text).compute_bounds(&details).unwrap().y())
+    };
+    let before = tops();
+    find("Björk").set_text("Björk\nBjörk");
+    let [title, release_type] = tops();
+    assert!(title > before[0]);
+    assert!((title - release_type).abs() < 1.0);
 }
 
 /// A block of a FLAC file with a front cover of this size.

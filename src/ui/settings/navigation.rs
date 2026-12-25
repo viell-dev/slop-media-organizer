@@ -145,7 +145,6 @@ fn row(
     shown: bool,
 ) -> gtk::ListBoxRow {
     let label = gtk::Label::new(Some(name));
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let (content, check) = check_list::content(&label, shown);
     if group == Group::Unavailable {
         content.append(&note("while there are any"));

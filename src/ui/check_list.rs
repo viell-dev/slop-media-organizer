@@ -2,6 +2,8 @@
 
 use gtk::{accessible::Relation, prelude::*};
 
+use super::dialog::shorten;
+
 /// A click selects the row. Enter and Space toggle its check button.
 pub(super) fn new() -> gtk::ListBox {
     let list = gtk::ListBox::builder()
@@ -23,6 +25,7 @@ pub(super) fn content(label: &gtk::Label, active: bool) -> (gtk::Box, gtk::Check
         .build();
     label.set_hexpand(true);
     label.set_xalign(0.0);
+    shorten(label);
     check.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     content.append(&check);

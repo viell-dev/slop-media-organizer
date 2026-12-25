@@ -11,7 +11,7 @@ use std::{
 
 use gtk::{accessible::Property, glib, prelude::*};
 
-use super::super::{icons::Icon, key_file};
+use super::super::{icons::Icon, key_file, show_hand};
 
 /// The group of the file that keeps the panels.
 const GROUP: &str = "Panels";
@@ -44,6 +44,7 @@ pub(super) fn close_button(name: &str, panel: &gtk::Box) -> gtk::Button {
         .focus_on_click(false)
         .valign(gtk::Align::Center)
         .build();
+    show_hand(&button);
     button.update_property(&[Property::Label(&label)]);
     let panel = panel.downgrade();
     button.connect_clicked(move |_| {
@@ -59,11 +60,12 @@ pub(super) fn close_button(name: &str, panel: &gtk::Box) -> gtk::Button {
 pub(super) fn toggle(name: &str, key: &str, icon: Icon, panel: &gtk::Box) -> gtk::ToggleButton {
     let button = gtk::ToggleButton::builder()
         .child(&icon.image())
-        .tooltip_text(format!("Show {name}"))
+        .tooltip_text(name)
         .css_classes(["panel-toggle", &format!("{key}-toggle")])
         .focus_on_click(false)
         .has_frame(false)
         .build();
+    show_hand(&button);
     button.update_property(&[Property::Label(name)]);
     panel
         .bind_property("visible", &button, "active")
@@ -221,6 +223,13 @@ pub(super) struct Panels {
 }
 
 impl Panels {
+    /// Show the panel that the file has as `key`.
+    pub(super) fn open(&self, key: &str) {
+        for edge in self.sides.iter().filter(|edge| edge.key == key) {
+            edge.panel.set_visible(true);
+        }
+    }
+
     pub(super) fn store(&self) {
         let stored = key_file::change(&self.file, |file| {
             for edge in &self.sides {
