@@ -272,6 +272,9 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         if version < 7 {
             upgrade::release_dates(&tx)?;
             upgrade::ratings(&tx)?;
+            // Earlier readers dropped dates in ID3 tags with other separators.
+            let id3 = "UPDATE files SET outdated = 1 WHERE metadata LIKE '%id3v2%'";
+            tx.execute(id3, [])?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;

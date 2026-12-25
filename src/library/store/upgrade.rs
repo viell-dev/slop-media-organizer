@@ -217,8 +217,9 @@ pub(super) fn ratings(conn: &Connection) -> Result<()> {
             continue;
         };
         if let Some(info) = entry.content.info() {
-            // It goes if another program has changed the file since, as it does not count any more.
-            if value.in_file != info.in_file(&previous).values(Field::Rating) {
+            // It goes if another program has given the file another one, as it does not count then.
+            let before = info.in_file(&previous).values(Field::Rating);
+            if entry.kept.values(Field::Rating, &before).is_none() {
                 kept::set(conn, entry.id, Field::Rating, None)?;
                 continue;
             }

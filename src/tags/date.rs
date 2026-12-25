@@ -175,9 +175,9 @@ pub(crate) fn shown(date: &str) -> &str {
 /// What some programs write between the parts of a date.
 const SEPARATORS: [char; 6] = ['-', '/', '.', ':', '_', ' '];
 
-/// A date as ISO 8601 has it, if it has its year first with other separators, or a month or a day
-/// without its zero: `2004/6/5` is `2004-06-05`. Any other text stays the same, such as
-/// `05/06/2004`, which does not say which of the numbers is the month.
+/// A date as ISO 8601 has it, if it has its year first with other separators, a month or a day
+/// without its zero, or a space before the time: `2004/6/5 07:00` is `2004-06-05T07:00`. Any other
+/// text stays the same, such as `05/06/2004`, which does not say which of the numbers is the month.
 pub(crate) fn iso(text: &str) -> Cow<'_, str> {
     let written = with_hyphens(text.trim()).filter(|date| date != text && error(date).is_none());
     written.map_or(Cow::Borrowed(text), Cow::Owned)
@@ -196,7 +196,8 @@ fn with_hyphens(text: &str) -> Option<String> {
         date = format!("{date}-{number:0>2}");
         rest = after;
     }
-    Some(date + rest)
+    let time = rest.strip_prefix(' ').filter(|_| is_time(rest));
+    Some(time.map_or_else(|| format!("{date}{rest}"), |time| format!("{date}T{time}")))
 }
 
 /// Put another date in the place of what is [`shown`] of one. What was not shown stays, as far as the
@@ -482,7 +483,8 @@ mod tests {
         for (text, expected) in [
             ("2004/06/05", "2004-06-05"),
             ("2004.06.05", "2004-06-05"),
-            ("2004:06:05 07:00:00", "2004-06-05 07:00:00"),
+            ("2004:06:05 07:00:00", "2004-06-05T07:00:00"),
+            ("2004-06-05 07:00", "2004-06-05T07:00"),
             ("2004_06", "2004-06"),
             ("2004 6 5", "2004-06-05"),
             ("2004-6-5", "2004-06-05"),

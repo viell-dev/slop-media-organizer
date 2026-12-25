@@ -640,7 +640,7 @@ fn library_ratings_become_stars_on_upgrade() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
-    let names = ["a", "b", "c", "d", "e", "f"].map(|name| format!("{name}.mp3").into());
+    let names = ["a", "b", "c", "d", "e", "f", "g"].map(|name| format!("{name}.mp3").into());
     let files = store.insert_files(root.id, &names).unwrap();
     let in_files = [
         (None, None),
@@ -649,6 +649,7 @@ fn library_ratings_become_stars_on_upgrade() {
         (None, None),
         (Some("0.8"), None),
         (Some("0.4"), Some("80")),
+        (None, None),
     ];
     for (&id, (id3, ape)) in files.iter().zip(in_files) {
         let mut content = readable(Fields::new());
@@ -670,8 +671,8 @@ fn library_ratings_become_stars_on_upgrade() {
     }
     drop(store);
     let conn = Connection::open(&db).unwrap();
-    let [none, percent, cleared, text, replaced, both] =
-        [0, 1, 2, 3, 4, 5].map(|index| files[index].0);
+    let [none, percent, cleared, text, replaced, both, removed] =
+        [0, 1, 2, 3, 4, 5, 6].map(|index| files[index].0);
     conn.execute_batch(&format!(
         "PRAGMA user_version = 6;
          INSERT INTO kept VALUES
@@ -680,7 +681,8 @@ fn library_ratings_become_stars_on_upgrade() {
          ({cleared},'rating',1,0,'0.4'),
          ({text},'rating',0,0,'good'),
          ({replaced},'rating',0,0,'3'), ({replaced},'rating',1,0,'0.4'),
-         ({both},'rating',0,0,'70'), ({both},'rating',1,0,'0.4');"
+         ({both},'rating',0,0,'70'), ({both},'rating',1,0,'0.4'),
+         ({removed},'rating',0,0,'70'), ({removed},'rating',1,0,'0.4');"
     ))
     .unwrap();
     for _ in 0..2 {
@@ -692,7 +694,10 @@ fn library_ratings_become_stars_on_upgrade() {
             .map(|entry| entry.values(Field::Rating, &custom).concat());
         assert_eq!(
             ratings.collect::<Vec<_>>(),
-            ["4", "3.5", "", "good", "4", "3.5"]
+            ["4", "3.5", "", "good", "4", "3.5", "3.5"]
         );
     }
+    // Earlier builds did not read every date in an ID3 tag.
+    let up_to_date = "SELECT count(*) FROM files WHERE NOT outdated";
+    assert_eq!(conn.query_row(up_to_date, [], |row| row.get(0)), Ok(0));
 }

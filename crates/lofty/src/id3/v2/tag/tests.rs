@@ -1696,7 +1696,7 @@ fn tyer() {
 		})
 	);
 
-	// And strict mode should fail it
+	// Strict mode takes it too
 	let mut tag = Id3v2Tag::new();
 	tag.insert(Frame::Text(TextInformationFrame::new(
 		FrameId::Valid(Cow::Borrowed("TYER")),
@@ -1708,11 +1708,12 @@ fn tyer() {
 	tag.dump_to(&mut tag_bytes, WriteOptions::new().use_id3v23(true))
 		.unwrap();
 
-	maybe_read_tag_with_options(
+	let tag = maybe_read_tag_with_options(
 		&tag_bytes,
 		ParseOptions::new().parsing_mode(ParsingMode::Strict),
 	)
-	.unwrap_err();
+	.unwrap();
+	assert_eq!(tag.date().unwrap().to_string(), "2026-11-22");
 }
 
 macro_rules! popm_tests {

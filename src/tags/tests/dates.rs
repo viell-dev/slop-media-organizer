@@ -1,8 +1,9 @@
 //! Which of the dates in a file is the release date, and what a save does with the others.
 
-use super::{Result, change, fixture, items, read};
+use super::{Result, append_chunk, change, fixture, frame, items, read, seed_tag, settings, tag};
 use crate::tags::{
-    self, Custom, CustomId, CustomTag, Field, Fields, Location, NativeKey, Preview, SaveChange, Use,
+    self, Custom, CustomId, CustomTag, Field, Fields, Id3Version, Location, NativeKey, Preview,
+    SaveChange, Use,
 };
 
 /// Store different texts under the keys of the release date, as other programs may.
@@ -210,6 +211,134 @@ fn a_save_writes_other_separators_as_hyphens() -> Result<()> {
             assert_eq!(listed, stored != saved, "{ext} {key} {stored}");
             let data = change(&data, &title)?.save(&path)?;
             assert_eq!(items(&data, at).get(key), [saved], "{ext} {key}");
+        }
+    }
+    Ok(())
+}
+
+/// Date frames have texts that ID3 does not allow too. None of these gets lost in a save of
+/// something else, also with a less exact date beside it.
+#[test]
+fn date_frames_with_other_texts_count() -> Result<()> {
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    let text = |id: &[u8; 4], text: &str| frame(*id, 0, &[b"\x03", text.as_bytes()].concat());
+    for (ext, version, id) in [
+        ("mp3", 4, b"TDRC"),
+        ("mp3", 3, b"TYER"),
+        ("wav", 4, b"TDRC"),
+        ("wav", 3, b"TYER"),
+    ] {
+        for (stored, saved) in [
+            ("2017-10-18", "2017-10-18"),
+            ("2017/10/18", "2017-10-18"),
+            ("2017 10 18", "2017-10-18"),
+            ("2017:10:18", "2017-10-18"),
+            ("2017-1-8", "2017-01-08"),
+            ("20171018", "2017-10-18"),
+            ("2017-10-18T12:30", "2017-10-18T12:30"),
+            ("18/10/2017", "18/10/2017"),
+            ("May 2017", "May 2017"),
+        ] {
+            for release in [None, Some("2017")] {
+                let mut frames = text(id, stored);
+                if let Some(release) = release {
+                    frames.extend(text(b"TDRL", release));
+                }
+                let (_dir, path) = fixture(ext)?;
+                if ext == "mp3" {
+                    seed_tag(&path, &tag(version, 0, &frames))?;
+                } else {
+                    append_chunk(&path, *b"ID3 ", &tag(version, 0, &frames))?;
+                }
+                let data = read(&path)?;
+                assert_eq!(items(&data, Location::Id3).get("TDRC").len(), 1, "{stored}");
+                let exact = saved.starts_with("2017");
+                let shown = release.filter(|_| !exact).unwrap_or(saved);
+                assert_eq!(data.fields[&Field::ReleaseDate], [shown], "{ext} {stored}");
+                let data = change(&data, &title)?.save(&path)?;
+                assert_eq!(
+                    items(&data, Location::Id3).get("TDRC"),
+                    [shown],
+                    "{ext} {stored}"
+                );
+                assert_eq!(data.fields[&Field::ReleaseDate], [shown], "{ext} {stored}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A save of something else goes through with any text in a date frame, also into the other version
+/// of ID3, and only leaves out what that version has no room for.
+#[test]
+fn empty_date_frames_are_no_dates() -> Result<()> {
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    for (version, id) in [(3, *b"TYER"), (4, *b"TDRC")] {
+        for text in ["", " "] {
+            let (_dir, path) = fixture("wav")?;
+            let frames = frame(id, 0, &[b"\x03", text.as_bytes()].concat());
+            append_chunk(&path, *b"ID3 ", &tag(version, 0, &frames))?;
+            let data = read(&path)?;
+            assert!(!data.fields.contains_key(&Field::ReleaseDate), "{version}");
+            let data = change(&data, &title)?.save(&path)?;
+            assert_eq!(data.fields[&Field::Title], ["New"], "{version}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn date_frames_with_other_texts_go_into_each_version() -> Result<()> {
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    let text = |id: &str, text: &str| {
+        let id = id.as_bytes().try_into().unwrap();
+        frame(id, 0, &[b"\x03", text.as_bytes()].concat())
+    };
+    let day = [text("TDAT", "0506"), text("TIME", "1322")].concat();
+    for (version, id, field) in [
+        (3, "TYER", Field::ReleaseDate),
+        (4, "TDRC", Field::ReleaseDate),
+        (4, "TDRL", Field::ReleaseDate),
+        (3, "TORY", Field::OriginalDate),
+        (4, "TDOR", Field::OriginalDate),
+    ] {
+        for (stored, shown) in [
+            ("2017/10/18", "2017-10-18"),
+            ("2017/10/18 12:30", "2017-10-18T12:30"),
+            ("2017-10-18 12:30", "2017-10-18T12:30"),
+            ("2017-6", "2017-06"),
+            ("2017\x002018", "2017"),
+            ("2017 reissue", "2017 reissue"),
+            ("May 2017", "May 2017"),
+        ] {
+            for id3 in [Id3Version::Same, Id3Version::V3, Id3Version::V4] {
+                let custom = settings(|rules| rules.id3 = id3);
+                let (_dir, path) = fixture("mp3")?;
+                seed_tag(&path, &tag(version, 0, &text(id, stored)))?;
+                let data = tags::read(&path, &custom)?;
+                let case = format!("{id} {stored:?} {id3:?}");
+                assert_eq!(data.fields[&field][0], shown, "{case}");
+                let saved = change(&data, &title)?.save(&path)?;
+                assert_eq!(saved.fields[&Field::Title], ["New"], "{case}");
+                let saved = &saved.fields[&field][0];
+                assert!(shown.starts_with(&**saved), "{case}: {saved}");
+                // The older version has no month without a day, and other text only fits as it is.
+                let v3 = id3 == Id3Version::V3 || id3 == Id3Version::Same && version == 3;
+                let short = v3 || shown.contains(' ');
+                let room = if short { 4 } else { shown.len() };
+                assert!(saved.len() >= room, "{case}: {saved}");
+
+                // The older version has the day and the time in frames of their own.
+                if id == "TYER" && stored.starts_with("2017") {
+                    let (_dir, path) = fixture("mp3")?;
+                    let frames = [text(id, stored), day.clone()].concat();
+                    seed_tag(&path, &tag(version, 0, &frames))?;
+                    let data = tags::read(&path, &custom)?;
+                    assert_eq!(data.fields[&field], ["2017-06-05T13:22"], "{case}");
+                    let saved = change(&data, &title)?.save(&path)?;
+                    assert_eq!(saved.fields[&field], ["2017-06-05T13:22"], "{case}");
+                }
+            }
         }
     }
     Ok(())

@@ -1071,8 +1071,8 @@ treat them as one.
   it](#values-that-only-the-library-has), and the file gets the rest. Once you fill in what is
   missing, the file gets the whole date. You can do that in the column of the whole date too. If you
   enter `2004` for a song with the month `05`, the date becomes `2004-05`.
-- A time after the date stays as it is. You can remove the day before it only together with
-  it, in the whole date.
+- A time after the date stays, with a `T` before it: `2004-06-05 07:00` becomes `2004-06-05T07:00`.
+  You can remove the day before it only together with it, in the whole date.
 - With the whole date among the selected columns, a command such as **Find and Replace**
   changes that, and a part only if the date does not show it. If you paste parts beside the
   date, they go into the pasted one.
@@ -1398,7 +1398,7 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   none, the file loses the old value that you have replaced. No file stores a [custom
   tag](#more-tags-and-custom-tags) without any field, or a tag without a [field that is
   written](#where-files-store-a-tag) in its format.
-- A mistake is still refused, such as `2004-6` as a date.
+- A mistake is still refused, such as `2004-13` as a date.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
   [another field](#where-files-store-a-tag), the next save of an edit in that file writes it.
