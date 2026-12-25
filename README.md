@@ -1057,12 +1057,15 @@ third, and the first one keeps the old ones.
 While files are measured, the status line counts them and nothing else can be done in the editor.
 **Stop** ends it: **Each Track** keeps the values of the files that are done, and the other two
 change nothing. A file that is silent or shorter than 0.4 seconds has no loudness, so it only gets
-values together with others. If one of the files that count as one cannot be played, none of them
-gets values. **Issues** says which files were skipped, and why.
+values together with others. A file that ends too early, as damaged ones do, is not measured. This
+is noticed in formats that store the length at the start, such as FLAC, but not in MP3, Ogg and WAV
+files. If one of the files that count as one cannot be measured, none of them gets values.
+**Issues** says which files were skipped, and why.
 
 The values are those of ReplayGain 2.0: the loudness is measured by EBU R128, the gain brings it to
 -18 LUFS, and the peak is the highest sample. **Track range**, **Album range** and **Reference
-loudness** are replaced in files that have them, and not added to others. The values of **MP3Gain**
+loudness** are replaced in files that have them, and not added to others. The reference loudness
+keeps its unit, as 89.0 dB and -18.00 LUFS say the same. The values of **MP3Gain**
 and **iTunes playback** do not change. The player does not use them, but other programs can, so
 clear them if they should not count any more.
 

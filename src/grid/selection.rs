@@ -68,6 +68,23 @@ impl Range {
                 || (self.first.column..=self.last.column).contains(&position.column))
     }
 
+    /// The range where its columns are now, by the new index of each, in as many parts as others have
+    /// come between them. There is at least one.
+    fn parts(self, places: &[usize]) -> Vec<Self> {
+        if self.extent == Extent::Rows {
+            return vec![self];
+        }
+        let columns = &places[self.first.column..=self.last.column];
+        let parts = columns.chunk_by(|column, next| column + 1 == *next);
+        let part = |columns: &[usize]| {
+            let mut part = self;
+            part.first.column = columns[0];
+            part.last.column = columns[columns.len() - 1];
+            part
+        };
+        parts.map(part).collect()
+    }
+
     /// Return the first and last positions of the range in a non-empty grid.
     pub(super) fn bounds(self, size: Size) -> (Position, Position) {
         let mut last = self.last;
@@ -219,16 +236,20 @@ impl Selection {
         focus.active = Range::between(focus.anchor, cursor, extent);
     }
 
-    /// Follow the columns to where others have come between them. `places` has the new index of
-    /// each column, in the same order as before.
+    /// Follow the columns to where others have come between them, which are not selected in ranges of
+    /// cells and columns. `places` has the new index of each column, in the same order as before.
     pub fn move_columns(&mut self, places: &[usize]) {
         let Some(focus) = &mut self.focus else { return };
-        let ranges = std::iter::once(&mut focus.active).chain(&mut focus.extra);
-        let ranges = ranges.filter(|range| range.extent != Extent::Rows);
-        let edges = ranges.flat_map(|range| [&mut range.first, &mut range.last]);
-        for position in edges.chain([&mut focus.anchor, &mut focus.cursor]) {
+        for position in [&mut focus.anchor, &mut focus.cursor] {
             position.column = places[position.column];
         }
+        let cursor = focus.cursor.column;
+        let mut parts = focus.active.parts(places);
+        // The active range is the part with the cursor.
+        let here = |part: &Range| (part.first.column..=part.last.column).contains(&cursor);
+        focus.active = parts.remove(parts.iter().position(here).unwrap_or(0));
+        parts.extend(focus.extra.iter().flat_map(|range| range.parts(places)));
+        focus.extra = parts;
     }
 
     /// Select every cell as one range from the first cell, leaving the cursor in place.

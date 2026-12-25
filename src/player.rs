@@ -122,13 +122,33 @@ impl ReplayGain {
             let name = format!("{track}/replaygain-{}-{name}", self.key()?);
             mpv.get_property::<f64>(&name).ok()
         };
-        let Some(gain) = value("gain") else {
+        let album = (self == Self::Album).then(|| Self::of_album(mpv)).flatten();
+        let gain = album.or_else(|| Some((value("gain")?, value("peak"))));
+        let Some((gain, peak)) = gain else {
             return 1.0;
         };
         let factor = 10_f64.powf(gain / 20.0);
         // Louder than this would distort the loudest sample.
-        let most = value("peak").filter(|&peak| peak > 0.0).map(f64::recip);
+        let most = peak.filter(|&peak| peak > 0.0).map(f64::recip);
         most.map_or(factor, |most| factor.min(most))
+    }
+
+    /// The gain and the peak of the album in the tags of a file. If a file has none for the song,
+    /// libmpv leaves these out for some formats, and older versions have a gain of 0 for others.
+    fn of_album(mpv: &Mpv) -> Option<(f64, Option<f64>)> {
+        let value = |name| {
+            let text: String = mpv.get_property(&format!("metadata/by-key/{name}")).ok()?;
+            let number = text
+                .trim_ascii_start()
+                .split(|c: char| c == 'd' || c.is_whitespace());
+            let number: f64 = number.take(1).find_map(|number| number.parse().ok())?;
+            number.is_finite().then_some(number)
+        };
+        if let Some(gain) = value("REPLAYGAIN_ALBUM_GAIN") {
+            return Some((gain, value("REPLAYGAIN_ALBUM_PEAK")));
+        }
+        // It is counted in parts of a decibel, and brings a file to -23 LUFS instead of -18.
+        value("R128_ALBUM_GAIN").map(|gain| (gain / 256.0 + 5.0, None))
     }
 
     /// What libmpv calls the values.

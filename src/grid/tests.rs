@@ -792,6 +792,19 @@ fn a_column_that_is_added_leaves_the_same_cells_selected() {
     assert_eq!(grid.cursor(), Some(at(1, 0)));
     grid.select(at(2, 0), Select::Extend);
     assert!(grid.is_selected(at(0, 0)) && grid.is_selected(at(2, 0)));
+    // Neither is it selected between others that are, but in a whole row.
+    assert!(grid.set_column_visible(FieldId(1), false));
+    grid.select(at(0, 1), Select::Replace);
+    grid.select(at(1, 0), Select::Extend);
+    grid.select_row_at(at(3, 0), Select::Add);
+    grid.select(at(2, 0), Select::Add);
+    grid.select(at(2, 1), Select::Extend);
+    assert!(grid.set_column_visible(FieldId(1), true));
+    let selected = |row, column| grid.is_selected(at(row, column));
+    let cells = [0, 1, 2, 3].map(|row| [0, 1, 2].map(|column| selected(row, column)));
+    let part = [true, false, true];
+    assert_eq!(cells, [part, part, part, [true; 3]]);
+    assert_eq!(grid.cursor(), Some(at(2, 2)));
     // One that is gone cannot be selected.
     assert!(grid.set_column_visible(FieldId(2), false));
     assert!(!grid.is_selected(at(0, 0)) && !grid.is_selected(at(3, 1)));

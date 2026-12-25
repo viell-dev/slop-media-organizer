@@ -6,15 +6,19 @@ use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     thread,
+    time::Duration,
 };
 
 use libmpv2::{Mpv, events::Event};
 
 use super::{address, only_sound, reason};
-use crate::issues::access_reason;
+use crate::{folder::clock, issues::access_reason};
 
 /// How long to wait for libmpv before looking whether to stop, in seconds.
 const LOOK: f64 = 0.1;
+
+/// How many seconds can be missing at the end of a file. Some state their length roughly.
+const MISSING: f64 = 2.0;
 
 /// What libmpv writes in front of the samples, as in a WAV file.
 const HEADER: usize = 68;
@@ -50,7 +54,8 @@ impl Format {
 /// that `take` then gives the samples to, those of all channels in turn. It ends early once `stop`
 /// is set.
 ///
-/// The error says why the file cannot be played, or not to its end.
+/// The error says why the file cannot be played, or not to its end. For MP3 files, the end is where
+/// they end, as their length can be an estimate.
 pub(crate) fn decode<T: Send>(
     path: &Path,
     stop: &AtomicBool,
@@ -74,6 +79,7 @@ pub(crate) fn decode<T: Send>(
         let reading = scope.spawn(move || read(reader, stop, start, take));
         mpv.command("loadfile", &[&address(path)])
             .map_err(|error| reason(&error))?;
+        let mut length = None;
         let ended = loop {
             if stop.load(Ordering::Relaxed) {
                 break Ok(());
@@ -81,6 +87,7 @@ pub(crate) fn decode<T: Send>(
             match mpv.wait_event(LOOK) {
                 Some(Ok(Event::EndFile(_))) => break Ok(()),
                 Some(Err(error)) => break Err(reason(&error)),
+                Some(Ok(Event::FileLoaded)) => length = stated_length(&mpv),
                 Some(Ok(_)) | None => {}
             }
         };
@@ -92,16 +99,36 @@ pub(crate) fn decode<T: Send>(
             return Err(access_reason(&error));
         }
         ended?;
-        result.ok_or_else(unusable)
+        let (result, heard) = result.ok_or_else(unusable)?;
+        match length {
+            // libmpv says nothing of damaged sound, or of a drive that is gone.
+            Some(length) if heard + MISSING < length && !stop.load(Ordering::Relaxed) => {
+                let [heard, length] = [heard, length].map(|seconds| clock(whole(seconds)));
+                Err(format!("it ends after {heard} of {length}"))
+            }
+            _ => Ok(result),
+        }
     })
 }
 
+/// How many seconds the file that libmpv has opened has, by what it states.
+fn stated_length(mpv: &Mpv) -> Option<f64> {
+    let format: String = mpv.get_property("file-format").ok()?;
+    let stated = format != "mp3";
+    stated.then(|| mpv.get_property("duration").ok()).flatten()
+}
+
+fn whole(seconds: f64) -> u64 {
+    Duration::try_from_secs_f64(seconds).map_or(0, |time| time.as_secs())
+}
+
+/// Return what came of the samples, and how many seconds they are.
 fn read<T>(
     mut reader: PipeReader,
     stop: &AtomicBool,
     start: impl FnOnce(Format) -> Option<T>,
     take: impl Fn(&mut T, &[f32]),
-) -> Option<T> {
+) -> Option<(T, f64)> {
     let mut header = [0; HEADER];
     reader.read_exact(&mut header).ok()?;
     let format = Format::read(&header)?;
@@ -109,6 +136,7 @@ fn read<T>(
     let frame = usize::from(format.channels) * size_of::<f32>();
     let mut bytes = Vec::new();
     let mut samples = Vec::new();
+    let mut heard = 0.0;
     while !stop.load(Ordering::Relaxed) {
         bytes.clear();
         let mut part = reader.by_ref().take((frame << 14) as u64);
@@ -121,6 +149,8 @@ fn read<T>(
         samples.clear();
         samples.extend(whole.iter().map(|sample| f32::from_le_bytes(*sample)));
         take(&mut target, &samples);
+        let frames = u32::try_from(samples.len() / usize::from(format.channels)).ok()?;
+        heard += f64::from(frames) / f64::from(format.rate);
     }
-    Some(target)
+    Some((target, heard))
 }

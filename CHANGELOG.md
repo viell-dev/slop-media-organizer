@@ -22,11 +22,12 @@ uses [Semantic Versioning](https://semver.org/).
   as the R128 gains of Opus files. Fields for which you chose something on **Tag Mapping** stay as
   you have them.
 - The columns of the ReplayGain tags start as wide as their values.
-- Showing another column keeps the selected cells in the tag editor.
+- Showing another column keeps the selected cells in the tag editor, and does not add its own.
 
 ### Fixed
 
 - With **ReplayGain**, the last tenth of a second of a song no longer has the volume of the next one.
+- **ReplayGain** by album also works for Opus and WavPack files that only have values for the album.
 
 ## [0.1.0-alpha.18] - 2026-12-25
 
