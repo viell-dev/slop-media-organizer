@@ -5,8 +5,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Tags for the **Album version**, such as `Deluxe Edition`, and the **Album subtitle**. The version
+  is in the field `ALBUMVERSION`, which other programs use too, and is also read from
+  `MusicBrainz Album Comment`.
+
 ### Changed
 
+- The ReplayGain tags are named **Track gain**, **Album gain** and so on, without **ReplayGain** in
+  front, and can be chosen as columns without showing them on **Tag Mapping** first.
 - A dialog has the color of the panel it belongs to in all its parts: hovered and pressed buttons,
   check boxes, selected rows, focused fields and menus. **Settings**, **Edit Tags** and **Library
   issues** go with the files, **Refresh** with the navigation pane, and **Manage Columns** with its

@@ -196,6 +196,10 @@ standard_fields! {
     Subtitle, "subtitle", "Subtitle";
     /// Which version of the track it is, such as a remix.
     Version, "version", "Version";
+    /// Subtitle of the release.
+    AlbumSubtitle, "album-subtitle", "Album subtitle";
+    /// Which version of the release it is, such as an anniversary edition.
+    AlbumVersion, "album-version", "Album version";
     /// Title of the disc within the release.
     DiscSubtitle, "disc-subtitle", "Disc subtitle";
     /// Description of the track.
@@ -237,19 +241,19 @@ standard_fields! {
     /// The names in the split of the album artist, for other programs.
     AlbumArtistNames, "album-artist-names", "Album artist names";
     /// `ReplayGain` track gain.
-    ReplayGainTrackGain, "replay-gain-track-gain", "ReplayGain track gain", ReplayGain, "Track gain";
+    ReplayGainTrackGain, "replay-gain-track-gain", "Track gain", ReplayGain, "Track gain";
     /// `ReplayGain` track peak.
-    ReplayGainTrackPeak, "replay-gain-track-peak", "ReplayGain track peak", ReplayGain, "Track peak";
+    ReplayGainTrackPeak, "replay-gain-track-peak", "Track peak", ReplayGain, "Track peak";
     /// `ReplayGain` track loudness range.
-    ReplayGainTrackRange, "replay-gain-track-range", "ReplayGain track range", ReplayGain, "Track range";
+    ReplayGainTrackRange, "replay-gain-track-range", "Track range", ReplayGain, "Track range";
     /// `ReplayGain` album gain.
-    ReplayGainAlbumGain, "replay-gain-album-gain", "ReplayGain album gain", ReplayGain, "Album gain";
+    ReplayGainAlbumGain, "replay-gain-album-gain", "Album gain", ReplayGain, "Album gain";
     /// `ReplayGain` album peak.
-    ReplayGainAlbumPeak, "replay-gain-album-peak", "ReplayGain album peak", ReplayGain, "Album peak";
+    ReplayGainAlbumPeak, "replay-gain-album-peak", "Album peak", ReplayGain, "Album peak";
     /// `ReplayGain` album loudness range.
-    ReplayGainAlbumRange, "replay-gain-album-range", "ReplayGain album range", ReplayGain, "Album range";
+    ReplayGainAlbumRange, "replay-gain-album-range", "Album range", ReplayGain, "Album range";
     /// `ReplayGain` reference loudness.
-    ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "ReplayGain reference loudness", ReplayGain, "Reference loudness";
+    ReplayGainReferenceLoudness, "replay-gain-reference-loudness", "Reference loudness", ReplayGain, "Reference loudness";
     /// `MP3Gain` undo.
     Mp3GainUndo, "mp3-gain-undo", "MP3Gain undo", Mp3Gain, "Undo";
     /// `MP3Gain` track range.
@@ -409,6 +413,13 @@ impl Field {
     #[must_use]
     pub fn group(self) -> Option<TagGroup> {
         self.grouped().map(|(group, _)| group)
+    }
+
+    /// Whether the tag is hidden until the user chooses otherwise, as few people need it.
+    #[must_use]
+    pub fn starts_hidden(self) -> bool {
+        self.group()
+            .is_some_and(|group| group != TagGroup::ReplayGain)
     }
 
     /// Whether the tag has a column. Splits and names accompany another tag, and binary data

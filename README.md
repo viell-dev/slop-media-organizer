@@ -749,7 +749,7 @@ for
   **Engineer** and **Producer**;
 - the release: **Original album**, **Original date**, **Release date**, **Label**, **Label
   code**, **Catalog number**, **Barcode**, **Medium**, **Release type**, **Release status**,
-  **Release country** and **Compilation**;
+  **Release country**, **Compilation**, **Album subtitle** and **Album version**;
 - the track: **Recording date**, **Recording location**, **ISRC**, **BPM**, **Key**,
   **Mood**, **Language**, **Grouping**, **Subtitle**, **Version**, **Disc subtitle**,
   **Description** and **Keywords**;
@@ -761,8 +761,8 @@ for
 
 There are also columns for [gain and peak values, identifiers, ratings, lyrics and
 more](./docs/tag-fields.md#fields-for-gain-pictures-identifiers-ratings-and-lyrics). The
-groups **ReplayGain**, **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store
-IDs**, **MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
+groups **MP3Gain**, **iTunes playback**, **CD identifiers**, **iTunes Store IDs**,
+**MusicBrainz** and **AcoustID** start hidden on **Tag Mapping**. When you update,
 tags you already show as columns or search stay available. The app gathers each group at its
 first tag and keeps the order within it.
 
@@ -771,8 +771,8 @@ files, choose the fields to write under **Tag Mapping**. Ratings use the numbers
 file, with no conversion to stars. Lyrics are plain text where the file stores them that
 way.
 
-**ReplayGain track gain** and **ReplayGain album gain** also show R128 values in dB. To write
-those numbers in Opus files, choose **Read and write** for `R128_TRACK_GAIN` and
+**Track gain** and **Album gain** are the ReplayGain values, and also show R128 values in dB. To
+write those numbers in Opus files, choose **Read and write** for `R128_TRACK_GAIN` and
 `R128_ALBUM_GAIN` in the lists of those tags.
 
 [Where files store each tag](./docs/tag-fields.md) lists the field of every tag in each format.

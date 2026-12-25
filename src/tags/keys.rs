@@ -6,16 +6,16 @@ use std::{collections::BTreeMap, sync::LazyLock};
 use super::{
     Field::{
         self, Album, AlbumArtist, AlbumArtistNames, AlbumArtistSort, AlbumArtistSortSplit,
-        AlbumArtistSplit, AlbumSort, Arranger, Artist, ArtistNames, ArtistSort, ArtistSortSplit,
-        ArtistSplit, Barcode, Bpm, CatalogNumber, Comment, Compilation, Composer, ComposerSort,
-        Conductor, Contact, Copyright, Date, Description, DiscNumber, DiscSubtitle, DiscTotal,
-        DjMixer, EncodedBy, Encoder, Engineer, Ensemble, FileOwner, Genre, Grouping, Isrc, Key,
-        Keywords, Label, LabelCode, Language, License, Lyricist, Medium, Mixer, Mood, MovementName,
-        MovementNumber, MovementTotal, OriginalAlbum, OriginalArtist, OriginalDate,
-        OriginalFileName, OriginalLyricist, Performer, Producer, RadioStation, RecordingCopyright,
-        RecordingDate, RecordingLocation, ReleaseCountry, ReleaseDate, ReleaseStatus, ReleaseType,
-        Remixer, Subtitle, Title, TitleSort, TrackNumber, TrackTotal, Version, Website, Work,
-        Writer,
+        AlbumArtistSplit, AlbumSort, AlbumSubtitle, AlbumVersion, Arranger, Artist, ArtistNames,
+        ArtistSort, ArtistSortSplit, ArtistSplit, Barcode, Bpm, CatalogNumber, Comment,
+        Compilation, Composer, ComposerSort, Conductor, Contact, Copyright, Date, Description,
+        DiscNumber, DiscSubtitle, DiscTotal, DjMixer, EncodedBy, Encoder, Engineer, Ensemble,
+        FileOwner, Genre, Grouping, Isrc, Key, Keywords, Label, LabelCode, Language, License,
+        Lyricist, Medium, Mixer, Mood, MovementName, MovementNumber, MovementTotal, OriginalAlbum,
+        OriginalArtist, OriginalDate, OriginalFileName, OriginalLyricist, Performer, Producer,
+        RadioStation, RecordingCopyright, RecordingDate, RecordingLocation, ReleaseCountry,
+        ReleaseDate, ReleaseStatus, ReleaseType, Remixer, Subtitle, Title, TitleSort, TrackNumber,
+        TrackTotal, Version, Website, Work, Writer,
     },
     Location, NativeKey, Use, id3v1,
 };
@@ -139,6 +139,8 @@ const KEYS: &[Keys] = &[
     row(MovementTotal,       "MVIN",             "MOVEMENTTOTAL",      "MOVEMENTTOTAL",   "©mvc", ""),
     row(Subtitle,            "TIT3",             "SUBTITLE",           "Subtitle",        freeform!("SUBTITLE"), ""),
     row(Version,             "TXXX:VERSION",     "VERSION",            "Version",         freeform!("VERSION"), ""),
+    row(AlbumSubtitle,       "TXXX:ALBUMSUBTITLE", "ALBUMSUBTITLE",      "AlbumSubtitle",   freeform!("ALBUMSUBTITLE"), ""),
+    row(AlbumVersion,        "TXXX:ALBUMVERSION", "ALBUMVERSION",       "AlbumVersion",    freeform!("ALBUMVERSION"), ""),
     row(DiscSubtitle,        "TSST",             "DISCSUBTITLE",       "DiscSubtitle",    freeform!("DISCSUBTITLE"), ""),
     row(Description,         "TXXX:DESCRIPTION", "DESCRIPTION",        "Description",     "desc", ""),
     row(Keywords,            "TXXX:KEYWORDS",    "KEYWORDS",           "Keywords",        freeform!("KEYWORDS"), "IKEY"),
@@ -182,15 +184,23 @@ pub(crate) fn barred(key: &NativeKey) -> bool {
 }
 
 /// The [`other_keys`] that can also have something else than the own key: a publisher that is not the
-/// label.
-const SIMILAR: [&str; 3] = ["PUBLISHER", "ORGANIZATION", "Publisher"];
+/// label, and what tells a release from others of the same name, which is mostly its version.
+const SIMILAR: [&str; 6] = [
+    "PUBLISHER",
+    "ORGANIZATION",
+    "Publisher",
+    "TXXX:MusicBrainz Album Comment",
+    "MUSICBRAINZ_ALBUMCOMMENT",
+    freeform!("MusicBrainz Album Comment"),
+];
 
 /// Keys under which other programs store a field, the preferred ones first. A field without a
 /// value under its own key shows the first of these that has one.
 ///
 /// The Vorbis comment specification names `ORGANIZATION` for the record label. The other ones in
 /// ID3 are user text for which the own key is a frame that the program did not use, such as a
-/// release date in ID3v2.3. Most of the rest are from Mp3tag, Yate, Kid3 and Helium Music Manager.
+/// release date in ID3v2.3. Most of the rest are from Mp3tag, Yate, Kid3, beets and Helium Music
+/// Manager.
 #[rustfmt::skip]
 const fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
     match location {
@@ -229,6 +239,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
         Mood => &["TXXX:MOOD", "TXXX:mood"],
         Grouping => &["GRP1"],
         Work => &["TXXX:Work"],
+        AlbumVersion => &["TXXX:MusicBrainz Album Comment"],
         ArtistNames => &["TXXX:Artists"],
         ArtistSplit => &["TXXX:#Helium Multiple Artists", "TXXX:H2_MULTIPLE_ARTISTS"],
         AlbumArtistNames => &["TXXX:ALBUM_ARTISTS", "TXXX:ALBUM ARTISTS"],
@@ -278,6 +289,7 @@ const fn other_id3_keys(field: Field) -> &'static [&'static str] {
 #[rustfmt::skip]
 const fn common_vorbis_ape_keys(field: Field) -> &'static [&'static str] {
     match field {
+        AlbumVersion => &["MUSICBRAINZ_ALBUMCOMMENT"],
         AlbumArtistNames => &["ALBUM_ARTISTS", "ALBUM ARTISTS"],
         Field::ReplayGainTrackPeak => &["REPLAYGAIN_TRACK_PEAK"],
         Field::ReplayGainTrackRange => &["REPLAYGAIN_TRACK_RANGE"],
@@ -399,6 +411,7 @@ const fn other_mp4_keys(field: Field) -> &'static [&'static str] {
         Producer => &["©prd"],
         Key => &[freeform!("KEY")],
         Work => &[freeform!("WORK")],
+        AlbumVersion => &[freeform!("MusicBrainz Album Comment")],
         Website => &[freeform!("WEBSITE")],
         ArtistSplit => &["muar"],
         AlbumArtistNames => &[freeform!("ALBUM_ARTISTS"), freeform!("ALBUM ARTISTS")],

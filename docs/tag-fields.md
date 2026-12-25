@@ -94,6 +94,8 @@ is missing.
 | Total movements         | `MVIN`                                   | `MOVEMENTTOTAL`      | `MOVEMENTTOTAL`           | `©mvc` atom                         |           |
 | Subtitle                | `TIT3`                                   | `SUBTITLE`           | `Subtitle`                | `SUBTITLE`                          |           |
 | Version                 | `TXXX:VERSION`                           | `VERSION`            | `Version`                 | `VERSION`                           |           |
+| Album subtitle          | `TXXX:ALBUMSUBTITLE`                     | `ALBUMSUBTITLE`      | `AlbumSubtitle`           | `ALBUMSUBTITLE`                     |           |
+| Album version           | `TXXX:ALBUMVERSION`                      | `ALBUMVERSION`       | `AlbumVersion`            | `ALBUMVERSION`                      |           |
 | Disc subtitle           | `TSST`                                   | `DISCSUBTITLE`       | `DiscSubtitle`            | `DISCSUBTITLE`                      |           |
 | Description             | `TXXX:DESCRIPTION`                       | `DESCRIPTION`        | `Description`             | `desc` atom                         |           |
 | Keywords                | `TXXX:KEYWORDS`                          | `KEYWORDS`           | `Keywords`                | `KEYWORDS`                          | `IKEY`    |
@@ -134,6 +136,9 @@ other programs read and write the same values. Some need a remark:
   `©too` atom of M4A files, where most programs have the software.
 - **Original date** is only the year in ID3v2.3, in `TORY`. Unlike Picard, the app writes
   **Mood**, **Disc subtitle** and **Release date** to ID3v2.3 too, like the sort tags.
+- **Album version** is for text such as `Deluxe Edition`. No standard names a field for it, but
+  several players read `ALBUMVERSION`. **Album subtitle** has a field named in the same way, which
+  no other program is known to use.
 - **Work** is in `TIT1` in files from Apple Music that use movements. The app shows that frame
   as **Grouping**.
 
@@ -182,6 +187,7 @@ contradicts the tag, and clearing the tag clears them all.
 | Mood               | `TXXX:MOOD`, `TXXX:mood`                                       |                                           |                                             |                                  |           |
 | Grouping           | `GRP1`                                                         |                                           |                                             |                                  |           |
 | Work               | `TXXX:Work`                                                    |                                           |                                             | `WORK`                           |           |
+| Album version      | `TXXX:MusicBrainz Album Comment`                               | `MUSICBRAINZ_ALBUMCOMMENT`                | `MUSICBRAINZ_ALBUMCOMMENT`                  | `MusicBrainz Album Comment`      |           |
 | Disc subtitle      |                                                                | `SETSUBTITLE`                             |                                             |                                  |           |
 | Recording location |                                                                | `RECORDINGLOCATION`                       | `RecordingLocation`                         |                                  |           |
 | Artist website     |                                                                |                                           |                                             | `WEBSITE`                        |           |
@@ -194,7 +200,8 @@ contradicts the tag, and clearing the tag clears them all.
 
 Some of them are set to **Read only**, so a save leaves them as they are. `PUBLISHER`,
 `ORGANIZATION` and `Publisher` can name another company than the **Label**, as many files have
-both. The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the
+both. `MusicBrainz Album Comment` tells a release from others of the same name. That is mostly its
+version, but can also be a country, for example. The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the
 grouping in iTunes alone.
 
 ### Release numbers
@@ -245,13 +252,13 @@ or **Read and update** if the field must already exist.
 
 | Tag                             | ID3                                                                                                              | Vorbis comment                             | APE                             | MP4                                                              | RIFF INFO |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------- | ---------------------------------------------------------------- | --------- |
-| ReplayGain track gain           | `TXXX:REPLAYGAIN_TRACK_GAIN`, `TXXX:replaygain_track_gain`, `TXXX:ReplayGain_Track_Gain`                         | `REPLAYGAIN_TRACK_GAIN`, `R128_TRACK_GAIN` | `REPLAYGAIN_TRACK_GAIN`         | `replaygain_track_gain`, `REPLAYGAIN_TRACK_GAIN`                 |           |
-| ReplayGain track peak           | `TXXX:REPLAYGAIN_TRACK_PEAK`, `TXXX:replaygain_track_peak`, `TXXX:ReplayGain_Track_Peak`                         | `REPLAYGAIN_TRACK_PEAK`                    | `REPLAYGAIN_TRACK_PEAK`         | `replaygain_track_peak`, `REPLAYGAIN_TRACK_PEAK`                 |           |
-| ReplayGain track range          | `TXXX:REPLAYGAIN_TRACK_RANGE`, `TXXX:replaygain_track_range`, `TXXX:ReplayGain_Track_Range`                      | `REPLAYGAIN_TRACK_RANGE`                   | `REPLAYGAIN_TRACK_RANGE`        | `replaygain_track_range`, `REPLAYGAIN_TRACK_RANGE`               |           |
-| ReplayGain album gain           | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `TXXX:replaygain_album_gain`, `TXXX:ReplayGain_Album_Gain`                         | `REPLAYGAIN_ALBUM_GAIN`, `R128_ALBUM_GAIN` | `REPLAYGAIN_ALBUM_GAIN`         | `replaygain_album_gain`, `REPLAYGAIN_ALBUM_GAIN`                 |           |
-| ReplayGain album peak           | `TXXX:REPLAYGAIN_ALBUM_PEAK`, `TXXX:replaygain_album_peak`, `TXXX:ReplayGain_Album_Peak`                         | `REPLAYGAIN_ALBUM_PEAK`                    | `REPLAYGAIN_ALBUM_PEAK`         | `replaygain_album_peak`, `REPLAYGAIN_ALBUM_PEAK`                 |           |
-| ReplayGain album range          | `TXXX:REPLAYGAIN_ALBUM_RANGE`, `TXXX:replaygain_album_range`, `TXXX:ReplayGain_Album_Range`                      | `REPLAYGAIN_ALBUM_RANGE`                   | `REPLAYGAIN_ALBUM_RANGE`        | `replaygain_album_range`, `REPLAYGAIN_ALBUM_RANGE`               |           |
-| ReplayGain reference loudness   | `TXXX:REPLAYGAIN_REFERENCE_LOUDNESS`, `TXXX:replaygain_reference_loudness`, `TXXX:ReplayGain_Reference_Loudness` | `REPLAYGAIN_REFERENCE_LOUDNESS`            | `REPLAYGAIN_REFERENCE_LOUDNESS` | `replaygain_reference_loudness`, `REPLAYGAIN_REFERENCE_LOUDNESS` |           |
+| Track gain                      | `TXXX:REPLAYGAIN_TRACK_GAIN`, `TXXX:replaygain_track_gain`, `TXXX:ReplayGain_Track_Gain`                         | `REPLAYGAIN_TRACK_GAIN`, `R128_TRACK_GAIN` | `REPLAYGAIN_TRACK_GAIN`         | `replaygain_track_gain`, `REPLAYGAIN_TRACK_GAIN`                 |           |
+| Track peak                      | `TXXX:REPLAYGAIN_TRACK_PEAK`, `TXXX:replaygain_track_peak`, `TXXX:ReplayGain_Track_Peak`                         | `REPLAYGAIN_TRACK_PEAK`                    | `REPLAYGAIN_TRACK_PEAK`         | `replaygain_track_peak`, `REPLAYGAIN_TRACK_PEAK`                 |           |
+| Track range                     | `TXXX:REPLAYGAIN_TRACK_RANGE`, `TXXX:replaygain_track_range`, `TXXX:ReplayGain_Track_Range`                      | `REPLAYGAIN_TRACK_RANGE`                   | `REPLAYGAIN_TRACK_RANGE`        | `replaygain_track_range`, `REPLAYGAIN_TRACK_RANGE`               |           |
+| Album gain                      | `TXXX:REPLAYGAIN_ALBUM_GAIN`, `TXXX:replaygain_album_gain`, `TXXX:ReplayGain_Album_Gain`                         | `REPLAYGAIN_ALBUM_GAIN`, `R128_ALBUM_GAIN` | `REPLAYGAIN_ALBUM_GAIN`         | `replaygain_album_gain`, `REPLAYGAIN_ALBUM_GAIN`                 |           |
+| Album peak                      | `TXXX:REPLAYGAIN_ALBUM_PEAK`, `TXXX:replaygain_album_peak`, `TXXX:ReplayGain_Album_Peak`                         | `REPLAYGAIN_ALBUM_PEAK`                    | `REPLAYGAIN_ALBUM_PEAK`         | `replaygain_album_peak`, `REPLAYGAIN_ALBUM_PEAK`                 |           |
+| Album range                     | `TXXX:REPLAYGAIN_ALBUM_RANGE`, `TXXX:replaygain_album_range`, `TXXX:ReplayGain_Album_Range`                      | `REPLAYGAIN_ALBUM_RANGE`                   | `REPLAYGAIN_ALBUM_RANGE`        | `replaygain_album_range`, `REPLAYGAIN_ALBUM_RANGE`               |           |
+| Reference loudness              | `TXXX:REPLAYGAIN_REFERENCE_LOUDNESS`, `TXXX:replaygain_reference_loudness`, `TXXX:ReplayGain_Reference_Loudness` | `REPLAYGAIN_REFERENCE_LOUDNESS`            | `REPLAYGAIN_REFERENCE_LOUDNESS` | `replaygain_reference_loudness`, `REPLAYGAIN_REFERENCE_LOUDNESS` |           |
 | MP3Gain undo                    | `TXXX:MP3GAIN_UNDO`                                                                                              | `MP3GAIN_UNDO`                             | `MP3GAIN_UNDO`                  |                                                                  |           |
 | MP3Gain track range             | `TXXX:MP3GAIN_MINMAX`                                                                                            | `MP3GAIN_MINMAX`                           | `MP3GAIN_MINMAX`                |                                                                  |           |
 | MP3Gain album range             | `TXXX:MP3GAIN_ALBUM_MINMAX`                                                                                      | `MP3GAIN_ALBUM_MINMAX`                     | `MP3GAIN_ALBUM_MINMAX`          |                                                                  |           |

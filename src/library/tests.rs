@@ -419,6 +419,8 @@ fn field_keys_round_trip_and_match_column_settings() {
         "movement-total",
         "subtitle",
         "version",
+        "album-subtitle",
+        "album-version",
         "disc-subtitle",
         "description",
         "keywords",

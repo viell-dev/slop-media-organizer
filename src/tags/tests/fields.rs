@@ -491,6 +491,11 @@ fn fields_read_the_keys_other_programs_use() -> Result<()> {
             "First",
         ),
         (Field::Label, &[("ORGANIZATION", "Second")], "Second"),
+        (
+            Field::AlbumVersion,
+            &[("MUSICBRAINZ_ALBUMCOMMENT", "deluxe edition")],
+            "deluxe edition",
+        ),
         // The field's own key comes first, unless it is blank.
         (
             Field::Label,
@@ -547,6 +552,13 @@ fn an_edit_leaves_no_contradicting_key() -> Result<()> {
     let saved = save(&path, Field::Label, &["Imprint"])?;
     assert_eq!(vorbis(&saved).get("PUBLISHER"), ["Parent Company"]);
     assert_eq!(saved.fields[&Field::Label], ["Imprint"]);
+    // Nor is what tells releases apart always a version.
+    let (_dir, path) = fixture("flac")?;
+    seed_comments(&path, &[("MUSICBRAINZ_ALBUMCOMMENT", "US promo")])?;
+    let saved = save(&path, Field::AlbumVersion, &["Deluxe Edition"])?;
+    let comment = vorbis(&saved).get("MUSICBRAINZ_ALBUMCOMMENT");
+    assert_eq!(comment, ["US promo"]);
+    assert_eq!(saved.fields[&Field::AlbumVersion], ["Deluxe Edition"]);
     Ok(())
 }
 

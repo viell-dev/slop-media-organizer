@@ -777,13 +777,13 @@ fn preview_shows_words_gains_and_split_names() {
             "Artist names (Vorbis comment · ARTISTS): (empty) → “Nora Vale”, “Tom Reed”",
             "Medium (Vorbis comment · MEDIA): (empty) → “Digital Media”",
             "Artist split (Vorbis comment · MO_ARTIST): (empty) → “Nora Vale” feat. “Tom Reed”",
-            "ReplayGain track gain (Vorbis comment · REPLAYGAIN_TRACK_GAIN): (empty) → “-1.50 dB”",
+            "Track gain (Vorbis comment · REPLAYGAIN_TRACK_GAIN): (empty) → “-1.50 dB”",
         ];
         if usage == Use::Take {
             expected.extend([
                 "Artist split (Vorbis comment · H2_MULTIPLE_ARTISTS): “Nora Vale” feat. “Tom Reed” → (empty)",
                 "Medium (Vorbis comment · RELEASE_TYPE): “Digital Media” → (empty)",
-                "ReplayGain track gain (Vorbis comment · R128_TRACK_GAIN): “-1.50 dB” → (empty)",
+                "Track gain (Vorbis comment · R128_TRACK_GAIN): “-1.50 dB” → (empty)",
             ]);
         }
         let mut listed: Vec<_> = row.text.lines().collect();

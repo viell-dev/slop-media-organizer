@@ -1731,7 +1731,7 @@ fn values_moved_to_the_library_leave_a_loss_in_the_file() -> Result<()> {
         [
             found(TagKind::Ape, "Pictures", "Picture"),
             found(TagKind::Ape, "Lyrics", "Line"),
-            found(TagKind::Ape, "ReplayGain track gain", "-6 dB"),
+            found(TagKind::Ape, "Track gain", "-6 dB"),
         ]
     );
     for field in [Field::ReplayGainTrackGain, Field::Lyrics] {
