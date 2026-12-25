@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.18] - 2026-12-25
+
+This build has what came out of the first look at the new design: dialogs in the color of their
+panel, column presets that every list offers, tags for the version and the subtitle of an album, and
+a link for each artist in **Now Playing**.
+
+It needs the same as `0.1.0-alpha.17`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the columns stay, but **save your own column presets again**, as those of
+`0.1.0-alpha.17` are not taken over. An update from `0.1.0-alpha.15` or earlier converts the library
+index, which older builds cannot open then. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - Tags for the **Album version**, such as `Deluxe Edition`, and the **Album subtitle**. The version
@@ -16,8 +29,7 @@ uses [Semantic Versioning](https://semver.org/).
 - All column presets are offered for the files, the playlist and the tag editor, also those that you
   save yourself. The built-in ones have other columns, and **Playlist Advanced** is gone. The tag
   editor starts with **Tag Editor Simple** now. Columns that you changed stay as they are, and other
-  lists start with their simple preset. Presets that you saved in `0.1.0-alpha.17` are not taken
-  over, so save them again.
+  lists start with their simple preset.
 - The ReplayGain tags are named **Track gain**, **Album gain** and so on, without **ReplayGain** in
   front, and can be chosen as columns without showing them on **Tag Mapping** first.
 - A dialog has the color of the panel it belongs to in all its parts: hovered and pressed buttons,
