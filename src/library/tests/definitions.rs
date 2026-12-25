@@ -520,7 +520,7 @@ fn visibility_migrates_once_and_follows_the_tag() {
         custom.set_hidden(gain, true);
         custom.set_hidden(extra, true);
         custom.set_hidden(Field::Pictures, false);
-        custom.set_hidden(Field::Date, true);
+        custom.set_hidden(Field::ReleaseDate, true);
     })
     .unwrap();
     drop(store);
@@ -528,19 +528,18 @@ fn visibility_migrates_once_and_follows_the_tag() {
     let position = |field| custom.order().iter().position(|f| *f == field).unwrap();
     assert!(position(Field::ReplayGainAlbumGain) < position(Field::Title));
     assert_eq!(store.custom_tags().unwrap(), custom);
-    for tag in [gain, extra, Field::Pictures, Field::Date] {
+    for tag in [gain, extra, Field::Pictures, Field::ReleaseDate] {
         assert!(custom.hidden(tag));
     }
     assert!(!custom.hidden(work));
 
     // Builds in which ReplayGain started hidden stored the tags of it that were shown.
     let conn = Connection::open(&db).unwrap();
-    let old =
-        "UPDATE options SET value = 'replay-gain-track-gain,date' WHERE name = 'tag-visibility'";
+    let old = "UPDATE options SET value = 'replay-gain-track-gain,release-date' WHERE name = 'tag-visibility'";
     assert_eq!(conn.execute(old, []).unwrap(), 1);
     let custom = store.custom_tags().unwrap();
     assert!(!custom.hidden(gain) && !custom.hidden(Field::ReplayGainTrackPeak));
-    assert!(custom.hidden(Field::Date) && custom.hidden(work));
+    assert!(custom.hidden(Field::ReleaseDate) && custom.hidden(work));
 }
 
 #[test]
@@ -559,4 +558,84 @@ fn version_three_picture_markers_are_descriptions_before_refresh() {
         .query_row("SELECT value FROM items", [], |row| row.get(0))
         .unwrap();
     assert_eq!(value, b"Binary data");
+}
+
+/// An index of version 6 after these statements, as this version opens it.
+fn upgraded_from_six(sql: &str) -> Custom {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    drop(Store::open(&db).unwrap());
+    let conn = Connection::open(&db).unwrap();
+    conn.execute_batch(&format!("PRAGMA user_version = 6; {sql}"))
+        .unwrap();
+    drop(conn);
+    Store::open(&db).unwrap().custom_tags().unwrap()
+}
+
+/// The release date has taken in the date. It has the place of that, and is hidden if both were.
+#[test]
+fn the_release_date_takes_the_place_of_the_former_date() {
+    let (release, title) = (Field::ReleaseDate, Field::Title);
+    let order = "INSERT INTO tag_order(tag) VALUES ('date'),('title'),('release-date');";
+    let hide = |tags: &str| format!("INSERT INTO options VALUES ('tag-visibility','{tags}');");
+    for (tags, hidden) in [
+        ("date", false),
+        ("release-date", false),
+        ("title,release-date", false),
+        ("title,date,genre,release-date", true),
+    ] {
+        let custom = upgraded_from_six(&format!("{order}{}", hide(tags)));
+        assert_eq!(custom.order()[0], release);
+        assert_eq!(custom.order().len(), Field::ALL.len());
+        assert_eq!(custom.hidden(release), hidden, "{tags}");
+        assert_eq!(custom.hidden(title), tags.contains("title"), "{tags}");
+    }
+    assert_eq!(upgraded_from_six(""), Custom::default());
+}
+
+#[test]
+fn chosen_fields_of_the_former_date_come_after_those_of_the_release_date() {
+    let keys = |custom: &Custom| -> Vec<(String, Use)> {
+        let keys = custom.keys(Field::ReleaseDate);
+        keys.filter(|key| key.location == Location::Vorbis)
+            .map(|key| (key.name.clone(), key.usage))
+            .collect()
+    };
+    let list = |keys: &[(&str, Use)]| -> Vec<(String, Use)> {
+        keys.iter()
+            .map(|(name, usage)| ((*name).to_owned(), *usage))
+            .collect()
+    };
+    let custom = upgraded_from_six(
+        "INSERT INTO tag_fields VALUES ('date',0,'vorbis','MYDATE','write'),
+                                       ('date',1,'vorbis','DATE','update');",
+    );
+    let expected = [
+        ("RELEASEDATE", Use::Update),
+        ("RELEASEYEAR", Use::Update),
+        ("MYDATE", Use::Write),
+        ("DATE", Use::Update),
+    ];
+    assert_eq!(keys(&custom), list(&expected));
+    let custom = upgraded_from_six(
+        "INSERT INTO tag_fields VALUES ('release-date',0,'vorbis','RELEASEDATE','ignore');",
+    );
+    let expected = [
+        ("RELEASEDATE", Use::Ignore),
+        ("DATE", Use::Write),
+        ("YEAR", Use::Update),
+    ];
+    assert_eq!(keys(&custom), list(&expected));
+    // A custom tag keeps the field that it has.
+    let custom = upgraded_from_six(
+        "INSERT INTO custom_tags (id, name) VALUES (1, 'Plain');
+         INSERT INTO tag_fields VALUES ('custom-1',0,'vorbis','DATE','write'),
+                                       ('date',0,'vorbis','YEAR','write');",
+    );
+    let expected = [
+        ("RELEASEDATE", Use::Update),
+        ("RELEASEYEAR", Use::Update),
+        ("YEAR", Use::Write),
+    ];
+    assert_eq!(keys(&custom), list(&expected));
 }

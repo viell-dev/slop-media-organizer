@@ -65,7 +65,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
                 (Field::ArtistSort, sort),
                 (Field::Album, album),
                 (Field::Genre, genre),
-                (Field::Date, date),
+                (Field::ReleaseDate, date),
             ],
         );
     }

@@ -16,7 +16,6 @@ use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
     library::{
         Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, SortOrder,
-        dates,
     },
     tags::{Custom, Field},
 };
@@ -156,8 +155,9 @@ impl Browse {
 
 fn available(level: Level, tags: &Custom) -> bool {
     match level {
-        Level::Initial(field) | Level::Value(field) => !tags.hidden(field),
-        Level::Decade(field) | Level::Year(field) => dates(field).any(|date| !tags.hidden(date)),
+        Level::Initial(field) | Level::Value(field) | Level::Decade(field) | Level::Year(field) => {
+            !tags.hidden(field)
+        }
     }
 }
 

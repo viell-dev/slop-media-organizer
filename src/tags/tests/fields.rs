@@ -615,8 +615,8 @@ fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
 
         let saved = save(&path, Field::ReleaseDate, &["2005-06"])?;
         assert_eq!(
-            items(&saved, Location::Id3).get("TDRL"),
-            ["2005-06"],
+            items(&saved, Location::Id3).get("TDRC"),
+            [if version == 3 { "2005" } else { "2005-06" }],
             "v2.{version}"
         );
         assert_eq!(
@@ -632,7 +632,7 @@ fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
         assert!(bytes.ends_with(&audio));
 
         let cleared = save(&path, Field::ReleaseDate, &[])?;
-        for key in ["TDRL", "TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"] {
+        for key in ["TDRC", "TXXX:RELEASEDATE", "TXXX:RELEASEYEAR"] {
             assert!(
                 !items(&cleared, Location::Id3).contains(key),
                 "v2.{version} {key}"
@@ -648,7 +648,7 @@ fn id3_release_dates_in_user_text_follow_an_edit() -> Result<()> {
     ape.save_to_path(&path, WriteOptions::new())?;
     assert_eq!(read(&path)?.fields[&Field::ReleaseDate], ["2004"]);
     let saved = save(&path, Field::ReleaseDate, &["2005"])?;
-    assert_eq!(items(&saved, Location::Ape).get("Releasedate"), ["2005"]);
+    assert_eq!(items(&saved, Location::Ape).get("Year"), ["2005"]);
     assert_eq!(items(&saved, Location::Ape).get("ReleaseYear"), ["2005"]);
     Ok(())
 }
@@ -882,13 +882,13 @@ fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
     for version in [3, 4] {
         let (_dir, path) = fixture("mp3")?;
         seed_frames(&path, version, &[frame(*b"TXXX", 0, b"\0YEAR\x001999")])?;
-        let custom = chosen(Field::Date, Location::Id3, &["TDRC", "TXXX:YEAR"]);
+        let custom = chosen(Field::ReleaseDate, Location::Id3, &["TDRC", "TXXX:YEAR"]);
         let data = crate::tags::read(&path, &custom)?;
-        assert_eq!(data.fields[&Field::Date], ["1999"]);
-        assert!(data.in_file().multiple(Field::Date));
-        let refused = save_with(&path, Field::Date, &["May 1999"], &custom);
+        assert_eq!(data.fields[&Field::ReleaseDate], ["1999"]);
+        assert!(data.in_file().multiple(Field::ReleaseDate));
+        let refused = save_with(&path, Field::ReleaseDate, &["May 1999"], &custom);
         assert!(matches!(refused, Err(Error::InvalidValue { .. })));
-        let data = save_with(&path, Field::Date, &["2004-06-05"], &custom)?;
+        let data = save_with(&path, Field::ReleaseDate, &["2004-06-05"], &custom)?;
         assert_eq!(
             items(&data, Location::Id3).get("TDRC"),
             ["2004-06-05"],
@@ -897,9 +897,9 @@ fn chosen_keys_keep_the_form_of_their_frame() -> Result<()> {
         assert_eq!(items(&data, Location::Id3).get("TXXX:YEAR"), ["2004-06-05"]);
 
         // Without the date frame, every date fits.
-        let text = chosen(Field::Date, Location::Id3, &["TXXX:YEAR"]);
-        let data = save_with(&path, Field::Date, &["1999-05-17T20:15"], &text)?;
-        assert_eq!(data.fields[&Field::Date], ["1999-05-17T20:15"]);
+        let text = chosen(Field::ReleaseDate, Location::Id3, &["TXXX:YEAR"]);
+        let data = save_with(&path, Field::ReleaseDate, &["1999-05-17T20:15"], &text)?;
+        assert_eq!(data.fields[&Field::ReleaseDate], ["1999-05-17T20:15"]);
         assert_eq!(items(&data, Location::Id3).get("TDRC"), ["2004-06-05"]);
 
         let custom = chosen(Field::Comment, Location::Id3, &["COMM", "TXXX:Note"]);

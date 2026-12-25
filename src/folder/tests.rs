@@ -585,7 +585,7 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
         records.set(RecordId(row), Ok(tagged(tag, Fields::new())));
     }
     let mut grid = Grid::new(Box::new(records));
-    let date = first(Column::Tag(Field::Date));
+    let date = first(Column::Tag(Field::ReleaseDate));
     assert!(grid.read_only_field(field(Column::FileName)));
     assert!(!grid.read_only_field(date.field));
     assert!(grid.edit(date, "2023-xx-03"));
@@ -626,7 +626,7 @@ fn invalid_edits_follow_the_native_tag_and_clear_on_correction() {
     );
 }
 
-const MONTH: Column = Column::DatePart(Field::Date, DatePart::Month);
+const MONTH: Column = Column::DatePart(Field::ReleaseDate, DatePart::Month);
 
 /// What a month makes of the date has to fit the file, as the date itself does.
 #[test]
@@ -641,7 +641,7 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
         (4, TagKind::Vorbis, "2004-06; 2005"),
         (5, TagKind::Vorbis, "2004-06-05"),
     ] {
-        let date = Fields::from([(Field::Date, vec![date.to_owned()])]);
+        let date = Fields::from([(Field::ReleaseDate, vec![date.to_owned()])]);
         records.set(RecordId(row), Ok(tagged(tag, date)));
     }
     let mut grid = Grid::new(Box::new(records));
@@ -649,7 +649,7 @@ fn a_month_edits_the_date_as_the_native_tag_can_store_it() {
         record: RecordId(row),
         field: field(column),
     };
-    let date = Column::Tag(Field::Date);
+    let date = Column::Tag(Field::ReleaseDate);
     assert!(!grid.read_only_field(field(MONTH)));
     let edit = |grid: &mut Grid, row, month| {
         let accepted = grid.edit(at(row, MONTH), month);
@@ -858,14 +858,14 @@ fn a_save_includes_files_without_an_edit() {
 fn previews_have_the_edits_that_no_column_shows() {
     let mut records = Records::new("/music".into(), paths(&["a.flac", "b.flac"]), as_they_are());
     let tags = Fields::from([
-        (Field::Date, vec!["2004-05".to_owned()]),
+        (Field::ReleaseDate, vec!["2004-05".to_owned()]),
         (Field::Artist, vec!["Nora Vale feat. Tom Reed".to_owned()]),
     ]);
     for record in [0, 1].map(RecordId) {
         records.set(record, Ok(metadata(tags.clone())));
     }
     let mut grid = Grid::new(Box::new(records));
-    let year = Column::DatePart(Field::Date, DatePart::Year);
+    let year = Column::DatePart(Field::ReleaseDate, DatePart::Year);
     let shown = [Column::Tag(Field::Title), year].map(field);
     grid.set_column_layout(
         (0..grid.fields()).map(|id| (FieldId(id), shown.contains(&FieldId(id)))),
@@ -884,14 +884,14 @@ fn previews_have_the_edits_that_no_column_shows() {
         });
         edits.collect::<Vec<_>>()
     };
-    let date = Column::Tag(Field::Date);
+    let date = Column::Tag(Field::ReleaseDate);
     assert!(grid.edit(first(Column::Tag(Field::Title)), "New"));
     assert!(grid.edit(first(date), "2005-05"));
     assert_eq!(edits(&grid), [""; 0]);
     assert!(grid.edit(first(date), "2005-05T07:00"));
-    assert_eq!(edits(&grid), ["0 Date: 2004-05 → 2005-05T07:00"]);
+    assert_eq!(edits(&grid), ["0 Release date: 2004-05 → 2005-05T07:00"]);
     assert!(grid.edit(first(date), "2005-06"));
-    assert_eq!(edits(&grid), ["0 Date: 2004-05 → 2005-06"]);
+    assert_eq!(edits(&grid), ["0 Release date: 2004-05 → 2005-06"]);
     let artist = CellId {
         record: RecordId(1),
         field: field(Column::Tag(Field::Artist)),
@@ -901,7 +901,7 @@ fn previews_have_the_edits_that_no_column_shows() {
     assert_eq!(
         edits(&grid),
         [
-            "0 Date: 2004-05 → 2005-06",
+            "0 Release date: 2004-05 → 2005-06",
             &format!("1 Artist split:  → {}", splits::SPLIT),
         ]
     );
@@ -926,8 +926,9 @@ fn unchanged_conversion_preserves_sort() {
 #[test]
 fn new_parts_follow_their_date_in_a_saved_layout() {
     let mut grid = untagged("a.flac");
-    let [title, date] = [Field::Title, Field::Date].map(|tag| field(Column::Tag(tag)));
-    let [year, month, day] = DatePart::ALL.map(|part| field(Column::DatePart(Field::Date, part)));
+    let [title, date] = [Field::Title, Field::ReleaseDate].map(|tag| field(Column::Tag(tag)));
+    let [year, month, day] =
+        DatePart::ALL.map(|part| field(Column::DatePart(Field::ReleaseDate, part)));
     let mut order = |layout: &[(FieldId, bool)]| {
         grid.set_column_layout(layout.iter().copied());
         grid.column_layout().take(5).collect::<Vec<_>>()

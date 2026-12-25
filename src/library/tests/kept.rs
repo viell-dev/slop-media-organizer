@@ -54,7 +54,7 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
     let db = dir.path().join("library.db");
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
-    let date = |text: &str| Fields::from([(Field::Date, vec![text.to_owned()])]);
+    let date = |text: &str| Fields::from([(Field::ReleaseDate, vec![text.to_owned()])]);
     let custom = Custom::default();
     let path = music.join("a.flac");
     fixture("tone.flac", &path);
@@ -65,7 +65,7 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
     run_refresh(&mut store);
     let [a, b] = [0, 1].map(|index| store.entries().unwrap()[index].id);
 
-    keep(&mut store, a, Field::Date, "2004-06", "2004");
+    keep(&mut store, a, Field::ReleaseDate, "2004-06", "2004");
     keep(&mut store, a, Field::AlbumArtist, "Me", "");
     keep(&mut store, a, Field::AlbumArtist, "You", "");
     // The other values of a field follow in their order.
@@ -85,7 +85,7 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
     let mut store = Store::open(&db).unwrap();
     let shown = |store: &Store| -> Vec<_> {
         let entries = store.entries().unwrap().into_iter();
-        let fields = [Field::Date, Field::AlbumArtist, Field::Genre];
+        let fields = [Field::ReleaseDate, Field::AlbumArtist, Field::Genre];
         entries
             .map(|entry| {
                 let text = |field| entry.values(field, &custom).join("; ");
@@ -98,7 +98,10 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
     assert_eq!(
         shown(&store),
         [
-            (texts(["2004-06", "You", ""]), names("Album artist; Date")),
+            (
+                texts(["2004-06", "You", ""]),
+                names("Album artist; Release date")
+            ),
             (texts(["", "", "B; A"]), names("Genre")),
         ]
     );
@@ -127,10 +130,10 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
 
     // The folder stays if the user does not know of all that is lost with it.
     assert!(!store.remove_root(root, &[b]).unwrap());
-    assert_eq!(store.kept_count(Field::Date).unwrap(), 1);
+    assert_eq!(store.kept_count(Field::ReleaseDate).unwrap(), 1);
     // Nothing is kept for a file that the index no longer has.
     assert!(store.remove_root(root, &[a, b]).unwrap());
-    assert_eq!(store.kept_count(Field::Date).unwrap(), 0);
+    assert_eq!(store.kept_count(Field::ReleaseDate).unwrap(), 0);
     assert!(refuses(&mut store, &other, &several));
     store.stage_kept(&other, &none).unwrap().commit().unwrap();
 }
@@ -551,4 +554,66 @@ fn upgrade_rereads_once_and_preserves_choices_for_whole_frames() {
         ["8"]
     );
     assert_eq!(entries[0].values(Field::PlayCount, &custom), ["47"]);
+}
+
+/// What the library kept for the date of a file counts for the release date, unless the file has
+/// another one or the library had one for the release date too.
+#[test]
+fn library_dates_move_to_the_release_date_on_upgrade() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let names = ["a", "b", "c", "d", "e"].map(|name| format!("{name}.mp3").into());
+    let files = store.insert_files(root.id, &names).unwrap();
+    let items = [
+        &[("TDRC", "2004")][..],
+        &[("TDRC", "2004"), ("TDRL", "1997")],
+        &[("TDRC", "2004"), ("TDRL", "2004")],
+        &[],
+        &[("TDRC", "2005")],
+    ];
+    for (&id, items) in files.iter().zip(items) {
+        let mut content = readable(Fields::new());
+        if let Content::Readable(info) = &mut content {
+            info.format = Format::Mp3;
+            let items = items.iter().copied().collect();
+            info.tags = Tags::from_iter([(TagKind::Id3v23, items)]);
+        }
+        let read = Update::Read {
+            id,
+            stamp: STAMP,
+            content: &content,
+        };
+        store.apply(&[read]).unwrap();
+    }
+    drop(store);
+    let conn = Connection::open(&db).unwrap();
+    let [plain, other, both, part, newer] = [0, 1, 2, 3, 4].map(|index| files[index].0);
+    conn.execute_batch(&format!(
+        "PRAGMA user_version = 6;
+         INSERT INTO kept VALUES
+         ({plain},'date',0,0,'2004-06'), ({plain},'date',1,0,'2004'),
+         ({other},'date',0,0,'2004-06'), ({other},'date',1,0,'2004'),
+         ({both},'date',0,0,'2004-06'), ({both},'date',1,0,'2004'),
+         ({both},'release-date',0,0,'2004-07'), ({both},'release-date',1,0,'2004'),
+         ({part},'date',0,0,'XXXX-05'),
+         ({newer},'date',0,0,'2004-06'), ({newer},'date',1,0,'2004');"
+    ))
+    .unwrap();
+    for _ in 0..2 {
+        let store = Store::open(&db).unwrap();
+        let custom = store.custom_tags().unwrap();
+        let entries = store.entries().unwrap();
+        let dates = entries
+            .iter()
+            .map(|entry| entry.values(Field::ReleaseDate, &custom).concat());
+        assert_eq!(
+            dates.collect::<Vec<_>>(),
+            ["2004-06", "1997", "2004-07", "XXXX-05", "2005"]
+        );
+        assert_eq!(store.kept_count(Field::ReleaseDate).unwrap(), 3);
+        let left = "SELECT COUNT(*) FROM kept WHERE field = 'date'";
+        assert_eq!(conn.query_row(left, [], |row| row.get(0)), Ok(0_i64));
+    }
 }

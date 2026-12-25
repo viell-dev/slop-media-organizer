@@ -326,7 +326,12 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
         // Other programs would take several names for one.
         fit.values.clear();
         fit.reason = Some("This field holds one name");
-    } else if field.is_date() || slot.form != Form::Text || id3_link(key) || key == FLAG {
+    } else if field.is_date()
+        || slot.form != Form::Text
+        || id3_link(key)
+        || id3_timestamp(key)
+        || key == FLAG
+    {
         fit.values.truncate(1);
         fit.reason = Some("This field holds one value");
     } else {
@@ -337,8 +342,8 @@ pub(super) fn fit(kind: TagKind, field: Field, slot: &Slot, values: &[String], t
 
 fn fit_one<'a>(kind: TagKind, field: Field, slot: &Slot, value: &'a str) -> One<'a> {
     let key = &*slot.key.name;
-    if field.is_date() {
-        return fit_date(kind, field, key, value);
+    if field.is_date() || kind.location() == Location::Id3 && id3_timestamp(key) {
+        return fit_date(kind, key, value);
     }
     if slot.form == Form::R128 {
         let Some(number) = r128_number(value) else {
@@ -409,7 +414,7 @@ fn mp4_number<'a, T: TryFrom<u64>>(
 }
 
 /// A date as an item can hold it, or as much of it as there is room for.
-fn fit_date<'a>(kind: TagKind, field: Field, key: &str, value: &'a str) -> One<'a> {
+fn fit_date<'a>(kind: TagKind, key: &str, value: &'a str) -> One<'a> {
     let holds = |date: &str| {
         if date::has_unknown(date) {
             // Other programs would take the placeholder for the year.
@@ -418,7 +423,7 @@ fn fit_date<'a>(kind: TagKind, field: Field, key: &str, value: &'a str) -> One<'
         if kind.location() == Location::Id3 {
             return id3_date(key, date, kind == TagKind::Id3v23);
         }
-        if only_year(field, kind, key) && date.len() > 4 {
+        if only_year(kind, key) && date.len() > 4 {
             return Err("This field is for the year");
         }
         Ok(())
@@ -430,12 +435,14 @@ fn fit_date<'a>(kind: TagKind, field: Field, key: &str, value: &'a str) -> One<'
     (shorter.map(Cow::from), Some(reason))
 }
 
-/// Whether a field of another program is only for the year of a date, as its name says.
-fn only_year(field: Field, kind: TagKind, key: &str) -> bool {
+/// Whether a field of another program is only for the year of a date, as its name says. The plain
+/// date of an APE tag has that name too, but holds a whole one.
+fn only_year(kind: TagKind, key: &str) -> bool {
+    let plain = own_key(Field::ReleaseDate, kind.location());
     let start = key.len().checked_sub("year".len());
     let year = start.and_then(|start| key.get(start..));
     year.is_some_and(|year| year.eq_ignore_ascii_case("year"))
-        && own_key(field, kind.location()) != Some(key)
+        && !plain.is_some_and(|plain| plain.eq_ignore_ascii_case(key))
 }
 
 /// Check whether an ID3 frame can hold a date.

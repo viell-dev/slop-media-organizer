@@ -25,10 +25,13 @@ pub struct CustomId(pub u32);
 
 /// ID3 text and link frames that hold something other than plain text, or that are stored together
 /// with others.
-const SPECIAL_FRAMES: [&str; 17] = [
-    "WXXX", "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TMCL", "TDRC", "TDOR", "TDRL", "TDEN", "TDTG",
-    "TYER", "TDAT", "TIME", "TRDA", "TORY",
+const SPECIAL_FRAMES: [&str; 14] = [
+    "WXXX", "TXXX", "TCON", "TRCK", "TPOS", "TIPL", "TMCL", "TDEN", "TDTG", "TYER", "TDAT", "TIME",
+    "TRDA", "TORY",
 ];
+
+/// The MP4 atom for the date of a song. It is text, which another tag can have.
+const MP4_DATE: &str = "©day";
 
 impl Location {
     /// The key a new tag with this name gets, if one is filled in.
@@ -116,6 +119,9 @@ fn normalize_mp4(typed: &str, text: bool) -> Result<String, &'static str> {
     if (!text || super::binary::readable(Location::Mp4, typed)) && text::mp4_bytes(typed).is_some()
     {
         return Ok(typed.to_owned());
+    }
+    if typed.eq_ignore_ascii_case(MP4_DATE) {
+        return Ok(MP4_DATE.to_owned());
     }
     let (mean, name) = typed
         .strip_prefix("----:")

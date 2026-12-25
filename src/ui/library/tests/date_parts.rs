@@ -18,13 +18,16 @@ use crate::ui::{
     widgets,
 };
 
-const DATE: Column = Column::Tag(Field::Date);
-const YEAR: Column = Column::DatePart(Field::Date, DatePart::Year);
-const MONTH: Column = Column::DatePart(Field::Date, DatePart::Month);
+const DATE: Column = Column::Tag(Field::ReleaseDate);
+const YEAR: Column = Column::DatePart(Field::ReleaseDate, DatePart::Year);
+const MONTH: Column = Column::DatePart(Field::ReleaseDate, DatePart::Month);
 
 fn date(path: &Path) -> String {
     let mut fields = tags::read(path, &Custom::default()).unwrap().fields;
-    fields.remove(&Field::Date).unwrap_or_default().join("; ")
+    fields
+        .remove(&Field::ReleaseDate)
+        .unwrap_or_default()
+        .join("; ")
 }
 
 /// Select a cell and type into it.
@@ -86,7 +89,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let files = [("a.flac", "2004-01-31"), ("b.flac", "1999")].map(|(name, date)| {
         let path = music.join(name);
         fs::copy(&fixture, &path).unwrap();
-        let date = Fields::from([(Field::Date, vec![date.to_owned()])]);
+        let date = Fields::from([(Field::ReleaseDate, vec![date.to_owned()])]);
         tags::write(&path, &date, &Custom::default()).unwrap();
         path
     });
@@ -102,7 +105,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (dialog, view) = editor_dialog("Edit Tags of 2 Files");
     wait_for(|| view.status.text().is_empty());
     let canvas = &view.canvas;
-    show(canvas, ["Year", "Month"]);
+    show(canvas, ["Release year", "Release month"]);
     let cell = |record, column| CellId {
         record: RecordId(record),
         field: field(column),
@@ -164,7 +167,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(files.each_ref().map(|path| date(path)), ["2004-09-30", ""]);
     wait_for(|| months() == ["09", "09"]);
     let shown = [DATE, YEAR, Column::Kept].map(|column| text(&library, "b.flac", column));
-    assert_eq!(shown, ["", "", "Month"]);
+    assert_eq!(shown, ["", "", "Release month"]);
     let marks = |grid: &Grid| [0, 1].map(|record| marked(grid, record));
     assert_eq!(library.canvas.read_grid(marks), only_month);
 

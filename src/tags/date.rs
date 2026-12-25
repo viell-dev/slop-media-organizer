@@ -194,6 +194,18 @@ pub(crate) fn replace(date: &str, text: &str) -> Result<String, &'static str> {
     Ok(join(known) + old.rest)
 }
 
+/// Whether another date that a file has says more than the `known` one: it is the same with a month
+/// or a day that the known one lacks, or it is a date and the known one is other text.
+pub(super) fn says_more(known: &str, other: &str) -> bool {
+    let Some(other) = Parts::of(other).filter(|_| error(other).is_none()) else {
+        return false;
+    };
+    let Some(known) = Parts::of(known).filter(|_| error(known).is_none()) else {
+        return !other.written.is_empty();
+    };
+    other.written.len() > known.written.len() && other.written.starts_with(&known.written)
+}
+
 /// Whether a date has a placeholder for a part that is not known.
 pub(super) fn has_unknown(date: &str) -> bool {
     let parts = Parts::of(date).map(|parts| parts.written);

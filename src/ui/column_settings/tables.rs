@@ -27,9 +27,9 @@ pub(super) struct BuiltIn {
     custom_tags: bool,
 }
 
-const YEAR: Column = Column::DatePart(Field::Date, DatePart::Year);
-const MONTH: Column = Column::DatePart(Field::Date, DatePart::Month);
-const DAY: Column = Column::DatePart(Field::Date, DatePart::Day);
+const YEAR: Column = Column::DatePart(Field::ReleaseDate, DatePart::Year);
+const MONTH: Column = Column::DatePart(Field::ReleaseDate, DatePart::Month);
+const DAY: Column = Column::DatePart(Field::ReleaseDate, DatePart::Day);
 
 /// In the order in which the user reads them.
 pub(super) const BUILT_IN: [BuiltIn; 5] = [
@@ -64,7 +64,7 @@ pub(super) const BUILT_IN: [BuiltIn; 5] = [
             Column::Tag(Field::Album),
             Column::Tag(Field::AlbumSubtitle),
             Column::Tag(Field::AlbumVersion),
-            Column::Tag(Field::Date),
+            Column::Tag(Field::ReleaseDate),
             Column::Tag(Field::TrackNumber),
             Column::Tag(Field::TrackTotal),
             Column::Tag(Field::DiscNumber),
@@ -104,7 +104,7 @@ pub(super) const BUILT_IN: [BuiltIn; 5] = [
             Column::Tag(Field::Title),
             Column::Tag(Field::AlbumArtist),
             Column::Tag(Field::Album),
-            Column::Tag(Field::Date),
+            Column::Tag(Field::ReleaseDate),
             Column::Tag(Field::Genre),
         ],
         custom_tags: false,

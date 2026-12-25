@@ -142,7 +142,7 @@ fn first_widths(canvas: &Canvas) {
         ("Duration", "999:99"),
         ("Track", "999"),
         ("Disc", "99"),
-        ("Year", "0000"),
+        ("Release year", "0000"),
     ] {
         assert_eq!(width(title), text(sample), "{title}");
     }
@@ -156,7 +156,13 @@ fn show_and_hide(canvas: &Canvas, path: &Path) {
     assert_eq!(titles(&list, true).len(), 12);
     assert_eq!(selected(&list), ["Artist"]);
     // The columns that are not shown follow in their usual order.
-    let hidden = ["Total tracks", "Total discs", "Date", "Month", "Day"];
+    let hidden = [
+        "Total tracks",
+        "Total discs",
+        "Release date",
+        "Release month",
+        "Release day",
+    ];
     assert_eq!(titles(&list, false)[12..17], hidden);
 
     let toggle = |title: &str| {
@@ -252,7 +258,7 @@ fn move_together(canvas: &Canvas) {
     list.select_row(Some(&row(&list, "Duration")));
     view.set_value(5.0);
     drag(&list, "Duration", 3.3 * height, || {
-        assert!(row(&list, "Year").has_css_class("insert-before"));
+        assert!(row(&list, "Release year").has_css_class("insert-before"));
     });
     assert_eq!(
         columns(canvas)[..6],
@@ -260,12 +266,12 @@ fn move_together(canvas: &Canvas) {
     );
     assert_eq!(selected(&list), ["Artist", "Duration"]);
     assert!((view.value() - 5.0).abs() < f64::EPSILON);
-    assert!(!row(&list, "Year").has_css_class("insert-before"));
+    assert!(!row(&list, "Release year").has_css_class("insert-before"));
 
     // A row that is not selected is dragged alone, and Escape leaves it where it was.
     let before = columns(canvas);
-    drag(&list, "Year", -2.3 * height, || {
-        assert_eq!(selected(&list), ["Year"]);
+    drag(&list, "Release year", -2.3 * height, || {
+        assert_eq!(selected(&list), ["Release year"]);
         assert!(press_key(
             &dialog,
             gdk::Key::Escape,
@@ -274,8 +280,8 @@ fn move_together(canvas: &Canvas) {
     });
     assert!(dialog.is_visible());
     assert_eq!(columns(canvas), before);
-    drag(&list, "Year", -10.0 * height, || {});
-    assert_eq!(columns(canvas)[..2], ["Year", "Title"]);
+    drag(&list, "Release year", -10.0 * height, || {});
+    assert_eq!(columns(canvas)[..2], ["Release year", "Title"]);
 
     // Near the end of the list, a drag scrolls it.
     drag(&list, "Title", view.page_size() - 2.0 * height, || {

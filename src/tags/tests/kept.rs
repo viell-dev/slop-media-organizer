@@ -122,12 +122,21 @@ fn divides(
 fn a_file_gets_what_it_can_hold_of_an_edit() {
     use TagKind::{Ape, Id3v23, Id3v24, Mp4, Riff, Vorbis};
     let none = &Kept::default();
-    let old = [(Title, "Old"), (Date, "1999"), (OriginalDate, "1980")];
+    let old = [
+        (Title, "Old"),
+        (ReleaseDate, "1999"),
+        (OriginalDate, "1980"),
+    ];
     for (tag, edit, file, library) in [
         // The file has room, or the edit clears it.
         (Riff, (Title, "New"), Some("New"), None),
-        (Id3v23, (Date, "2004-06-05"), Some("2004-06-05"), None),
-        (Id3v24, (Date, "2004-06"), Some("2004-06"), None),
+        (
+            Id3v23,
+            (ReleaseDate, "2004-06-05"),
+            Some("2004-06-05"),
+            None,
+        ),
+        (Id3v24, (ReleaseDate, "2004-06"), Some("2004-06"), None),
         (Vorbis, (TrackNumber, "A1"), Some("A1"), None),
         (Mp4, (Title, ""), Some(""), None),
         // It has no place for the field.
@@ -136,7 +145,7 @@ fn a_file_gets_what_it_can_hold_of_an_edit() {
         // It can hold a part, or nothing of the value.
         (
             Id3v23,
-            (Date, "2004-06"),
+            (ReleaseDate, "2004-06"),
             Some("2004"),
             Some(("2004-06", "2004")),
         ),
@@ -191,8 +200,13 @@ fn a_file_gets_what_it_can_hold_of_an_edit() {
 #[test]
 fn neither_takes_a_mistake() {
     for (tag, field, value, reason) in [
-        (TagKind::Riff, Date, "2004-02-31", "does not have this day"),
-        (TagKind::Id3v23, Date, "May 2004", "Use YYYY"),
+        (
+            TagKind::Riff,
+            ReleaseDate,
+            "2004-02-31",
+            "does not have this day",
+        ),
+        (TagKind::Id3v23, ReleaseDate, "May 2004", "Use YYYY"),
         (TagKind::Vorbis, OriginalDate, "2004-2005", "Use YYYY"),
         (TagKind::Id3v24, Genre, "17", "genre number"),
         (TagKind::Riff, AlbumArtist, "a\0b", "NUL"),
@@ -222,7 +236,7 @@ fn the_library_keeps_the_zeros_that_mp4_numbers_cannot_have() {
 fn kept_values_follow_what_happens_to_the_file() {
     let before = || {
         let values = [
-            (Date, value("2004-06", "2004")),
+            (ReleaseDate, value("2004-06", "2004")),
             (AlbumArtist, value("Me", "")),
             (TrackTotal, value("12", "")),
         ];
@@ -231,28 +245,28 @@ fn kept_values_follow_what_happens_to_the_file() {
     let kept = before();
     let title = [(Title, "New")];
     // Another edit leaves them alone, and an edit of theirs replaces or ends them.
-    let old = file(TagKind::Id3v23, &[(Date, "2004")]);
-    let riff = file(TagKind::Riff, &[(Date, "2004")]);
+    let old = file(TagKind::Id3v23, &[(ReleaseDate, "2004")]);
+    let riff = file(TagKind::Riff, &[(ReleaseDate, "2004")]);
     divides(
         &riff,
         &before(),
         &title,
-        &[(Title, "New"), (Date, "2004-06")],
-        &[(Date, "", "")],
+        &[(Title, "New"), (ReleaseDate, "2004-06")],
+        &[(ReleaseDate, "", "")],
     );
     divides(
         &old,
         &kept,
-        &[(Date, "2004-07")],
+        &[(ReleaseDate, "2004-07")],
         &[(AlbumArtist, "Me")],
-        &[(Date, "2004-07", "2004"), (AlbumArtist, "", "")],
+        &[(ReleaseDate, "2004-07", "2004"), (AlbumArtist, "", "")],
     );
     divides(
         &riff,
         &kept,
         &[(AlbumArtist, "")],
-        &[(Date, "2004-06")],
-        &[(Date, "", ""), (AlbumArtist, "", "")],
+        &[(ReleaseDate, "2004-06")],
+        &[(ReleaseDate, "", ""), (AlbumArtist, "", "")],
     );
     // The number that a total was waiting for brings it into the file.
     let numbered = [(AlbumArtist, "Me"), (TrackNumber, "1"), (TrackTotal, "12")];
@@ -265,10 +279,13 @@ fn kept_values_follow_what_happens_to_the_file() {
     );
 
     // What another program wrote into the file counts, and a later edit leaves it there.
-    let changed = file(TagKind::Id3v23, &[(Date, "2005"), (AlbumArtist, "You")]);
+    let changed = file(
+        TagKind::Id3v23,
+        &[(ReleaseDate, "2005"), (AlbumArtist, "You")],
+    );
     let mut seen = before();
     let in_file = |field: Field| changed.fields.get(&field).cloned().unwrap_or_default();
-    assert_eq!(seen.values(Date, &in_file(Date)), None);
+    assert_eq!(seen.values(ReleaseDate, &in_file(ReleaseDate)), None);
     assert_eq!(
         seen.values(TrackTotal, &in_file(TrackTotal)),
         Some(&["12".to_owned()][..])
@@ -279,23 +296,23 @@ fn kept_values_follow_what_happens_to_the_file() {
         &seen,
         &title,
         &title,
-        &[(AlbumArtist, "", ""), (Date, "", "")],
+        &[(AlbumArtist, "", ""), (ReleaseDate, "", "")],
     );
     divides(
         &changed,
         &seen,
-        &[(Date, "2006")],
-        &[(Date, "2006")],
-        &[(Date, "", ""), (AlbumArtist, "", "")],
+        &[(ReleaseDate, "2006")],
+        &[(ReleaseDate, "2006")],
+        &[(ReleaseDate, "", ""), (AlbumArtist, "", "")],
     );
     // A value that is gone from the file was not replaced.
     assert_eq!(
-        seen.values(Date, &[""; 0]),
+        seen.values(ReleaseDate, &[""; 0]),
         Some(&["2004-06".to_owned()][..])
     );
 
     seen.apply(KeptChanges::from([
-        (Date, None),
+        (ReleaseDate, None),
         (Title, Some(value("A", ""))),
     ]));
     assert_eq!(
@@ -320,7 +337,7 @@ fn it_says_why_only_the_library_has_a_value() {
         ),
         (
             TagKind::Id3v23,
-            Date,
+            ReleaseDate,
             "2004-06",
             "ID3v2.3 stores a date as YYYY or YYYY-MM-DD",
         ),
@@ -366,10 +383,10 @@ fn it_says_why_only_the_library_has_a_value() {
         let total = on_edit(TagKind::Vorbis);
         assert_eq!(total, None, "Vorbis comments can have it alone");
     }
-    let date = kept(Date, "2004-06", "2004");
-    let fits = remark(&date, Date, "2004", TagKind::Id3v24).unwrap();
+    let date = kept(ReleaseDate, "2004-06", "2004");
+    let fits = remark(&date, ReleaseDate, "2004", TagKind::Id3v24).unwrap();
     assert!(fits.contains("The file can hold it by now"), "{fits}");
-    assert_eq!(remark(&date, Date, "2005", TagKind::Id3v23), None);
+    assert_eq!(remark(&date, ReleaseDate, "2005", TagKind::Id3v23), None);
 }
 
 #[test]
@@ -387,53 +404,56 @@ fn it_marks_the_parts_of_a_date_that_the_file_lacks() {
             "XXXX-05",
             "",
             [false, false, true, false],
-            "Month",
+            "Release month",
         ),
         (
             TagKind::Vorbis,
             "XXXX-05-17",
             "",
             [false, false, true, true],
-            "Month; Day",
+            "Release month; Release day",
         ),
         (
             TagKind::Vorbis,
             "2004-XX-05",
             "2004",
             [false, false, false, true],
-            "Day",
+            "Release day",
         ),
         (
             TagKind::Id3v23,
             "2004-06",
             "2004",
             [true, false, true, false],
-            "Date",
+            "Release date",
         ),
         (
             TagKind::Id3v23,
             "2004-06-05T07:00:15",
             "2004-06-05T07:00",
             [true, false, false, false],
-            "Date",
+            "Release date",
         ),
     ] {
         let none = file(tag, &[]);
         let value = value(date, in_file);
         let new = columns.map(|part| {
             let after = |_| value.values.clone();
-            let remark = remark_on_edit((Date, part), after, none.in_file());
+            let remark = remark_on_edit((ReleaseDate, part), after, none.in_file());
             remark.is_some()
         });
         assert_eq!(new, marked, "an edit to {date}");
-        let kept: Kept = [(Date, value)].into_iter().collect();
+        let kept: Kept = [(ReleaseDate, value)].into_iter().collect();
         let old = columns.map(|part| {
-            let remark = kept.remark((Date, part), file(tag, &[(Date, in_file)]).in_file());
+            let remark = kept.remark(
+                (ReleaseDate, part),
+                file(tag, &[(ReleaseDate, in_file)]).in_file(),
+            );
             remark.is_some()
         });
         assert_eq!(old, marked, "{date} from earlier");
         assert_eq!(kept.names(|_| value_of(in_file), &custom), names);
-        let data = file(tag, &[(Date, in_file)]);
+        let data = file(tag, &[(ReleaseDate, in_file)]);
         let edits = Fields::new();
         let planned = plan(&data, &edits, Some(&kept)).unwrap();
         let preview = super::super::Preview::new(&data, &edits, Some(&kept), Some(&planned));

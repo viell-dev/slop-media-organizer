@@ -70,10 +70,7 @@ fn part_key(date: Field, part: DatePart) -> String {
         DatePart::Month => "month",
         DatePart::Day => "day",
     };
-    match date {
-        Field::Date => part.to_owned(),
-        _ => format!("{}-{part}", date.key()),
-    }
+    format!("{}-{part}", date.key())
 }
 
 /// The columns every file list has, indexed by field ID. The parts of a date follow it. The

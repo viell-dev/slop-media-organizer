@@ -20,15 +20,16 @@ Three more kinds of metadata have a field for only a few tags:
 
 - The text chunks of AIFF files have **Title** in `NAME`, **Artist** in `AUTH`, **Comment** in
   `ANNO` and **Copyright** in `(c)`.
-- ID3v1 tags have **Title**, **Artist**, **Album**, **Date**, **Comment**, **Track** and
+- ID3v1 tags have **Title**, **Artist**, **Album**, **Release date**, **Comment**, **Track** and
   **Genre**.
 - Lyrics3 tags have **Title** in `ETT`, **Artist** in `EAR`, **Album** in `EAL`, **Lyricist**
   in `AUT` and **Lyrics** in `LYR`. The app never writes them.
 
 A tag shows the value of the first of its fields that has one. ID3v2 comes first, then Vorbis
 comments, MP4, APE, RIFF INFO, AIFF text and ID3v1, and within each kind the field of the app
-before those of other programs. Fields that are only read come last. What a file cannot store,
-[only the library keeps](../README.md#values-that-only-the-library-has).
+before those of other programs. Fields that are only read come last. [Dates](#release-date) differ in
+this. What a file cannot store, [only the library
+keeps](../README.md#values-that-only-the-library-has).
 
 In the tag editor, [**Save Information**](../README.md#saving-edits) names the tag, kind of metadata
 and field for changes beyond the edits you see. For example, **Artist (ID3v2.4 · TPE1)** and
@@ -49,7 +50,7 @@ is missing.
 | Total tracks            | `TRCK`                                   | `TRACKTOTAL`            | `Track`                   | `trkn` atom                         |           |
 | Disc                    | `TPOS`                                   | `DISCNUMBER`            | `Disc`                    | `disk` atom                         |           |
 | Total discs             | `TPOS`                                   | `DISCTOTAL`             | `Disc`                    | `disk` atom                         |           |
-| Date                    | `TDRC`                                   | `DATE`                  | `Year`                    | `©day` atom                         | `ICRD`    |
+| Release date            | `TDRC`                                   | `DATE`                  | `Year`                    | `©day` atom                         | `ICRD`    |
 | Genre                   | `TCON`                                   | `GENRE`                 | `Genre`                   | `©gen` atom                         | `IGNR`    |
 | Composer                | `TCOM`                                   | `COMPOSER`              | `Composer`                | `©wrt` atom                         | `IMUS`    |
 | Comment                 | `COMM`                                   | `COMMENT`               | `Comment`                 | `©cmt` atom                         | `ICMT`    |
@@ -62,7 +63,6 @@ is missing.
 | Original lyricist       | `TOLY`                                   | `ORIGINAL LYRICIST`     | `Original Lyricist`       | `ORIGINAL LYRICIST`                 |           |
 | Original album          | `TOAL`                                   | `ORIGINALALBUM`         | `Originalalbum`           | `ORIGINAL ALBUM`                    |           |
 | Original date           | `TDOR`                                   | `ORIGINALDATE`          | `Originaldate`            | `ORIGINALDATE`                      |           |
-| Release date            | `TDRL`                                   | `RELEASEDATE`           | `Releasedate`             | `RELEASEDATE`                       |           |
 | Recording date          | `TXXX:RECORDINGDATE`                     | `RECORDINGDATE`         | `Recordingdate`           | `RECORDINGDATE`                     |           |
 | Conductor               | `TPE3`                                   | `CONDUCTOR`             | `Conductor`               | `CONDUCTOR`                         |           |
 | Performer               | `TXXX:PERFORMER`                         | `PERFORMER`             | `Performer`               | `PERFORMER`                         |           |
@@ -141,7 +141,7 @@ other programs read and write the same values. Some need a remark:
 - **Encoder** is the software, and **Encoded by** the person. Picard writes the person to the
   `©too` atom of M4A files, where most programs have the software.
 - **Original date** is only the year in ID3v2.3, in `TORY`. Unlike Picard, the app writes
-  **Mood**, **Disc subtitle** and **Release date** to ID3v2.3 too, like the sort tags.
+  **Mood** and **Disc subtitle** to ID3v2.3 too, like the sort tags.
 - **Album version** is for text such as `Deluxe Edition`. No standard names a field for it, but
   several players read `ALBUMVERSION`. **Album subtitle** has a field named in the same way, which
   no other program is known to use.
@@ -162,7 +162,6 @@ contradicts the tag, and clearing the tag clears them all.
 | Track              |                                                                                                                  |                                           |                                             |                                                                  | `IPRT`    |
 | Total tracks       |                                                                                                                  | `TOTALTRACKS`                             |                                             |                                                                  |           |
 | Total discs        |                                                                                                                  | `TOTALDISCS`                              |                                             |                                                                  |           |
-| Date               |                                                                                                                  | `YEAR`                                    |                                             |                                                                  |           |
 | Title sort         |                                                                                                                  | `TITLESORTORDER`                          |                                             |                                                                  |           |
 | Artist sort        |                                                                                                                  | `ARTISTSORTORDER`                         |                                             |                                                                  |           |
 | Album sort         |                                                                                                                  | `ALBUMSORTORDER`                          |                                             |                                                                  |           |
@@ -172,7 +171,7 @@ contradicts the tag, and clearing the tag clears them all.
 | Original lyricist  |                                                                                                                  | `ORIGINALLYRICIST`                        | `OriginalLyricist`                          | `ORIGINALLYRICIST`                                               |           |
 | Original album     |                                                                                                                  | `ORIGINAL ALBUM`                          | `Original Album`                            | `ORIGINALALBUM`                                                  |           |
 | Original date      |                                                                                                                  | `ORIGINALYEAR`                            | `OriginalYear`                              | `ORIGINAL YEAR`, `ORIGINALYEAR`                                  |           |
-| Release date       | `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`                                                                           | `RELEASEYEAR`                             | `ReleaseYear`                               |                                                                  |           |
+| Release date       | `TDRL`, `TXXX:RELEASEDATE`, `TXXX:RELEASEYEAR`                                                                   | `RELEASEDATE`, `RELEASEYEAR`, `YEAR`      | `Releasedate`, `ReleaseYear`                | `RELEASEDATE`                                                    |           |
 | Recording date     |                                                                                                                  |                                           | `Record Date`                               |                                                                  |           |
 | Conductor          |                                                                                                                  |                                           |                                             | `©con` atom                                                      |           |
 | Performer          | `TXXX:Performer`                                                                                                 |                                           |                                             | `©prf` atom                                                      |           |
@@ -227,6 +226,27 @@ Some of the fields in the table are set to **Read only**, so a save leaves them 
 both. `MusicBrainz Album Comment` tells a release from others of the same name. That is mostly its
 version, but can also be a country, for example. The [split fields with bars](#several-artists) are also read only, and `GRP1` is for the
 grouping in iTunes alone.
+
+### Release date
+
+The formats have a plain date, such as `DATE` or `TDRC`, that does not say which date it is. Most
+programs write the date of the release there, and most players show it as the year of the album. So
+the app uses it for **Release date**, together with the fields that are named after the release.
+
+- Within each kind of metadata, the fields that are named after the release come before the plain
+  date, as their meaning is clear. These are all those of **Release date** in the table above except
+  `YEAR`, which comes last.
+- A more exact form of the same date counts instead, in whichever field it is. With `2004` in
+  `RELEASEYEAR` and `2004-06-05` in `DATE`, the tag shows `2004-06-05`. The same goes for **Original
+  date** and **Recording date**. A field that is only read has no part in this.
+- A real date comes before other text, such as `0` or `unknown`.
+
+A save stores the date that you see in the plain date and in each of the other fields that the file
+has, also without an edit of the date. If they had different dates, only that one is left. [**Info**
+lists the change](../README.md#saving-edits) before you save.
+
+If you use the plain date for something else, such as the date of a recording, [move it to another
+tag](../README.md#release-date-and-recording-date).
 
 ### Release numbers
 

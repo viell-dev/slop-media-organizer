@@ -5,6 +5,25 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Date** and **Release date** are one tag now, called **Release date**. It shows the date that a
+  file has for its release, such as `RELEASEDATE` or `TDRL`, or else its plain date, such as `DATE`
+  or `TDRC`. If one of them is a more exact form of the same date, it shows that one. **Year**,
+  **Month** and **Day** are called **Release year**, **Release month** and **Release day**. Columns,
+  file name patterns, chosen fields and dates that only the library has carry over.
+- A save stores the release date in the plain date too, which most programs read, and in each field
+  for the release that the file has. This replaces a plain date that differs, also without an edit
+  of the date, and **Info** lists it. The README explains [how to use the plain date for something
+  else](https://github.com/viell-dev/slop-media-organizer#release-date-and-recording-date), such as
+  the date of a recording.
+- This version converts the library index, which older builds cannot open then.
+
+### Fixed
+
+- **Release year** in the bar, the playlist and the list of files is no longer empty for files that
+  only have a year of the release, such as `RELEASEYEAR`.
+
 ## [0.1.0-alpha.20] - 2026-12-25
 
 This build calculates ReplayGain for tracks and whole albums from the list of files, and saves it in

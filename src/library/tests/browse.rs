@@ -305,28 +305,24 @@ fn albums_go_by_their_own_sort_order_under_an_artist() {
     assert_eq!(albums, ["Aaa", "The First", "Second"]);
 }
 
-/// The release date says what year a file is of, or else the date, if they start with one.
+/// The release date says what year a file is of, if it starts with one.
 #[test]
 fn years_are_grouped_by_decade() {
-    use Field::{Album, Date, ReleaseDate};
+    use Field::{Album, ReleaseDate};
 
-    let dated = |id, release: &[&str], date: &[&str]| {
+    let dated = |id, dates: &[&str]| {
         let album: &[&str] = &["Album"];
-        file(
-            id,
-            ROOT,
-            &[(ReleaseDate, release), (Date, date), (Album, album)],
-        )
+        file(id, ROOT, &[(ReleaseDate, dates), (Album, album)])
     };
     let mut entries = vec![
-        dated(1, &["2009-09-09"], &["1969"]),
-        dated(2, &[], &["1969-09-26"]),
-        dated(3, &[], &["19700101"]),
-        dated(4, &["unknown"], &["1960"]),
-        dated(5, &[], &["26.09.1969", "1971"]),
-        dated(6, &[], &["12345"]),
-        dated(7, &["0000"], &["69"]),
-        dated(8, &[], &[]),
+        dated(1, &["2009-09-09"]),
+        dated(2, &["1969-09-26"]),
+        dated(3, &["19700101"]),
+        dated(4, &["1960"]),
+        dated(5, &["26.09.1969", "1971"]),
+        dated(6, &["12345"]),
+        dated(7, &["0000"]),
+        dated(8, &[]),
     ];
     entries.extend(unknown());
     let decades = names(&entries, &[], Level::Decade(Field::ReleaseDate));
@@ -352,7 +348,7 @@ fn years_are_grouped_by_decade() {
 /// The recording date alone says when a file was recorded, whatever its other dates are.
 #[test]
 fn years_of_recording_are_apart_from_those_of_release() {
-    use Field::{Date, RecordingDate, ReleaseDate};
+    use Field::{RecordingDate, ReleaseDate};
 
     let mut entries = vec![
         file(
@@ -360,8 +356,12 @@ fn years_of_recording_are_apart_from_those_of_release() {
             ROOT,
             &[(RecordingDate, &["1969-02-22"]), (ReleaseDate, &["1970"])],
         ),
-        file(2, ROOT, &[(RecordingDate, &["1971"]), (Date, &["1969"])]),
-        file(3, ROOT, &[(Date, &["1969"])]),
+        file(
+            2,
+            ROOT,
+            &[(RecordingDate, &["1971"]), (ReleaseDate, &["1969"])],
+        ),
+        file(3, ROOT, &[(ReleaseDate, &["1969"])]),
     ];
     entries.extend(unknown());
     let decades = names(&entries, &[], Level::Decade(RecordingDate));
@@ -434,7 +434,10 @@ fn lists_found_together_are_the_same_as_alone() {
         file(
             1,
             ROOT,
-            &[(Field::Artist, &["Anna", "Bob"]), (Field::Date, &["1999"])],
+            &[
+                (Field::Artist, &["Anna", "Bob"]),
+                (Field::ReleaseDate, &["1999"]),
+            ],
         ),
         file(
             2,
@@ -523,19 +526,22 @@ fn a_chosen_value_stays_without_files() {
 
 #[test]
 fn rows_have_the_values_of_the_chosen_keys() {
-    use Field::{Artist, ArtistSort, Date};
+    use Field::{Artist, ArtistSort, ReleaseDate};
 
     let stored = [
         (Artist, &["Björk"][..]),
         (ArtistSort, &["Xyz"]),
-        (Date, &["1993"]),
+        (ReleaseDate, &["1993"]),
     ];
     let entries = [file(1, ROOT, &stored)];
     let mut custom = Custom::default();
     for (field, key) in [(Artist, "ARTISTSORT"), (ArtistSort, "ARTIST")] {
         custom.choose(field, Some(vec![NativeKey::new(Location::Vorbis, key)]));
     }
-    custom.choose(Date, Some(vec![NativeKey::new(Location::Vorbis, "YEAR")]));
+    custom.choose(
+        ReleaseDate,
+        Some(vec![NativeKey::new(Location::Vorbis, "YEAR")]),
+    );
     let groups = |custom: &Custom| {
         let mut order = SortOrder::new(custom.clone());
         let mut named = |level| {

@@ -2,7 +2,7 @@ use super::{
     Custom, Error,
     Field::{
         Album, AlbumArtist, AlbumArtistSort, AlbumSort, Artist, ArtistSort, Comment, Composer,
-        ComposerSort, Date, DiscNumber, DiscTotal, Genre, Title, TitleSort, TrackNumber,
+        ComposerSort, DiscNumber, DiscTotal, Genre, ReleaseDate, Title, TitleSort, TrackNumber,
         TrackTotal,
     },
     Fields, Format, Id3Version, Location, Metadata, Native, Rules, TagKind, Use, open, plan,
@@ -22,6 +22,7 @@ use std::{
 
 mod added;
 mod data;
+mod dates;
 mod fields;
 mod id3;
 mod kept;
@@ -205,7 +206,7 @@ fn round_trip(ext: &str) -> Result<()> {
             (Album, "Collection"),
             (Composer, "Writer"),
             (Genre, "Tone"),
-            (Date, "2025-03"),
+            (ReleaseDate, "2025-03"),
             (TrackNumber, "3"),
         ] {
             edits.insert(field, vec![value.into()]);
@@ -269,15 +270,21 @@ fn existing_v23() -> Result<()> {
     tag.save_to_path(&path, WriteOptions::new().use_id3v23(true))?;
     let edits = Fields::from([
         (Title, vec!["Second".into()]),
-        (Date, vec!["2024-06-05".into()]),
+        (ReleaseDate, vec!["2024-06-05".into()]),
     ]);
     let custom = same_version();
     let initial = super::read(&path, &custom)?;
     change(&initial, &edits)?.save(&path).unwrap();
     assert_eq!(&fs::read(&path)?[..4], b"ID3\x03");
     assert_eq!(read(&path)?.fields, edits);
-    let error = super::write(&path, &edit(Date, "2024-06"), &custom).unwrap_err();
-    assert!(matches!(error, Error::InvalidValue { field: Date, .. }));
+    let error = super::write(&path, &edit(ReleaseDate, "2024-06"), &custom).unwrap_err();
+    assert!(matches!(
+        error,
+        Error::InvalidValue {
+            field: ReleaseDate,
+            ..
+        }
+    ));
     super::write(
         &path,
         &Fields::from([(Artist, vec!["A".into(), "B".into()])]),
@@ -433,7 +440,7 @@ fn legacy_only_seeds_first_edit() -> Result<()> {
         (Title, vec!["Title".into()]),
         (Artist, vec!["Artist".into()]),
         (Album, vec!["Album".into()]),
-        (Date, vec!["2004".into()]),
+        (ReleaseDate, vec!["2004".into()]),
         (Comment, vec!["Note".into()]),
         (TrackNumber, vec!["3".into()]),
         (Genre, vec!["Rock".into()]),
@@ -695,7 +702,7 @@ fn v23_sort_frames() -> Result<()> {
         let before = fs::read(&path)?;
         let metadata = super::read(&path, &same_version())?;
         assert_eq!(metadata.tags.get(Location::Id3).unwrap().0, TagKind::Id3v23);
-        assert_eq!(metadata.fields[&Date], ["2004"]);
+        assert_eq!(metadata.fields[&ReleaseDate], ["2004"]);
         assert!(metadata.in_file().has_place(ArtistSort));
         let change = change(&metadata, &edit(Title, "Changed"))?;
         assert_eq!(change.save(&path)?.fields[&Title], ["Changed"]);
@@ -888,7 +895,7 @@ fn read_only_frames_block_edit() -> Result<()> {
     for (version, flag) in [(3, 0x2000), (4, 0x1000)] {
         for (id, body, field, value) in [
             (*b"TIT2", &b"\0Old"[..], Title, "New"),
-            (*b"TYER", b"\x002004", Date, "2005"),
+            (*b"TYER", b"\x002004", ReleaseDate, "2005"),
             (*b"COMM", b"\0eng\0Old", Comment, "New"),
         ] {
             let (_dir, path) = fixture("mp3")?;
@@ -944,9 +951,9 @@ fn id3_dates() -> Result<()> {
     // The year frame from v2.3 also turns up in v2.4 tags.
     let (_dir, path) = fixture("mp3")?;
     seed_frames(&path, 4, &[frame(*b"TYER", 0, b"\x002004")])?;
-    assert_eq!(read(&path)?.fields, edit(Date, "2004"));
-    super::write(&path, &edit(Date, "2005-03"), &same_version())?;
-    assert_eq!(read(&path)?.fields, edit(Date, "2005-03"));
+    assert_eq!(read(&path)?.fields, edit(ReleaseDate, "2004"));
+    super::write(&path, &edit(ReleaseDate, "2005-03"), &same_version())?;
+    assert_eq!(read(&path)?.fields, edit(ReleaseDate, "2005-03"));
     assert!(!contains(&fs::read(&path)?, b"TYER"));
 
     let dates = [
@@ -959,21 +966,21 @@ fn id3_dates() -> Result<()> {
     super::write(&path, &edit(Title, "New"), &same_version())?;
     let after = fs::read(&path)?;
     assert!(contains(&after, &dates.concat()));
-    assert_eq!(read(&path)?.fields[&Date], ["2004-06-05T12:30"]);
-    super::write(&path, &edit(Date, "2005-03-04"), &same_version())?;
-    assert_eq!(read(&path)?.fields[&Date], ["2005-03-04"]);
-    super::write(&path, &edit(Date, "2006"), &same_version())?;
+    assert_eq!(read(&path)?.fields[&ReleaseDate], ["2004-06-05T12:30"]);
+    super::write(&path, &edit(ReleaseDate, "2005-03-04"), &same_version())?;
+    assert_eq!(read(&path)?.fields[&ReleaseDate], ["2005-03-04"]);
+    super::write(&path, &edit(ReleaseDate, "2006"), &same_version())?;
     let after = fs::read(&path)?;
     assert!(contains(&after, &frame(*b"TYER", 0, b"\x002006")));
     assert!(!contains(&after, b"TDAT") && !contains(&after, b"TIME"));
-    assert_eq!(read(&path)?.fields[&Date], ["2006"]);
+    assert_eq!(read(&path)?.fields[&ReleaseDate], ["2006"]);
 
     // A nonstandard date stays as it is until it is edited.
     let (_dir, path) = fixture("mp3")?;
     let odd = [frame(*b"TDRC", 0, b"\x002004-06")];
     seed_frames(&path, 3, &odd)?;
     super::write(&path, &edit(Title, "New"), &same_version())?;
-    assert_eq!(read(&path)?.fields[&Date], ["2004-06"]);
+    assert_eq!(read(&path)?.fields[&ReleaseDate], ["2004-06"]);
     assert!(contains(&fs::read(&path)?, &odd[0]));
     Ok(())
 }

@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use super::{
     Custom, Field, Fields, Format, Location, NativeKey, Split, TagKind, Tags, Use,
     custom::{Form, Slot},
+    date,
     text::{self, read, texts},
 };
 
@@ -233,16 +234,25 @@ impl<'a> InFile<'a> {
     }
 }
 
-/// The first key of a field that has values, given what is `stored` under each, with those.
+/// The first key of a field that has values, given what is `stored` under each, with those. Another
+/// date can [say more](date::says_more) than the first one.
 pub(super) fn first<'a, 'b>(
     file: InFile<'a>,
     field: Field,
     stored: impl Fn(&Slot) -> Vec<Cow<'b, str>>,
 ) -> Option<(&'a Slot, Vec<Cow<'b, str>>)> {
+    let mut written: Option<(&Slot, Vec<Cow<'b, str>>)> = None;
     let mut only_read = None;
     for slot in file.custom.slots(field) {
         let usage = file.usage(&slot.key);
-        if !usage.reads() || usage == Use::Read && only_read.is_some() || slot.key.is_binary() {
+        // A save leaves those that are only read as they are, so they do not add to the others.
+        let found = if usage == Use::Read {
+            &mut only_read
+        } else {
+            &mut written
+        };
+        let decided = found.is_some() && !field.is_date();
+        if !usage.reads() || decided || slot.key.is_binary() {
             continue;
         }
         let mut values = stored(slot);
@@ -251,15 +261,24 @@ pub(super) fn first<'a, 'b>(
             values.retain(|text| Split::new(text).is_some());
             values.truncate(1);
         }
-        if values.is_empty() {
+        if values.is_empty()
+            || found
+                .as_ref()
+                .is_some_and(|(_, known)| !adds(known, &values))
+        {
             continue;
         }
-        if usage != Use::Read {
-            return Some((slot, values));
+        *found = Some((slot, values));
+        if usage != Use::Read && !field.is_date() {
+            break;
         }
-        only_read = Some((slot, values));
     }
-    only_read
+    written.or(only_read)
+}
+
+/// Whether a date takes the place of the one that comes before it. Several of them stay together.
+fn adds(known: &[Cow<'_, str>], other: &[Cow<'_, str>]) -> bool {
+    matches!((known, other), ([known], [other]) if date::says_more(known, other))
 }
 
 /// Missing fields read as empty. Save planning still distinguishes a missing edit from a clear.

@@ -109,7 +109,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        6
+        7
     );
     assert_eq!(
         conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
@@ -154,7 +154,7 @@ fn newer_schema_is_refused_without_modifying_database() {
         conn.pragma_update(None, "journal_mode", journal).unwrap();
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
             .unwrap();
-        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 7;")
+        conn.execute_batch("CREATE TABLE future (data TEXT); PRAGMA user_version = 8;")
             .unwrap();
         drop(conn);
         let wal = dir.path().join(format!("{journal}.db-wal"));
@@ -165,8 +165,8 @@ fn newer_schema_is_refused_without_modifying_database() {
         let Err(error) = Store::open(&db) else {
             panic!("newer library schema was accepted");
         };
-        assert!(matches!(error, Error::NewerSchema(7)));
-        assert!(error.to_string().contains("version 7"));
+        assert!(matches!(error, Error::NewerSchema(8)));
+        assert!(error.to_string().contains("version 8"));
         assert!(
             fs::read(&db).unwrap() == original_db,
             "{journal} database bytes changed"
@@ -382,7 +382,7 @@ fn field_keys_round_trip_and_match_column_settings() {
         "track-total",
         "disc-number",
         "disc-total",
-        "date",
+        "release-date",
         "genre",
         "composer",
         "comment",
@@ -395,7 +395,6 @@ fn field_keys_round_trip_and_match_column_settings() {
         "original-lyricist",
         "original-album",
         "original-date",
-        "release-date",
         "recording-date",
         "conductor",
         "performer",
@@ -453,7 +452,7 @@ fn field_keys_round_trip_and_match_column_settings() {
     }
     assert_eq!(Field::from_key("unknown"), None);
     for (date, part, key) in [
-        (Field::Date, DatePart::Month, "month"),
+        (Field::ReleaseDate, DatePart::Month, "release-date-month"),
         (Field::RecordingDate, DatePart::Day, "recording-date-day"),
     ] {
         assert_eq!(Column::DatePart(date, part).key(), key);
@@ -551,7 +550,7 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        6
+        7
     );
     assert!(
         conn.prepare("SELECT * FROM tags").is_err(),
@@ -765,7 +764,7 @@ fn the_upgrade_from_the_second_version_keeps_references_and_used_ids() {
     assert_eq!(
         conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        6
+        7
     );
     let dangling = conn
         .prepare("PRAGMA foreign_key_check")

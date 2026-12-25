@@ -526,7 +526,7 @@ fn years_of_older_frames_that_go_are_listed() -> Result<()> {
         (3, TagKind::Id3v23, Id3Version::V3),
     ] {
         for (id, key, field) in [
-            (*b"TYER", "TDRC", Date),
+            (*b"TYER", "TDRC", ReleaseDate),
             (*b"TORY", "TDOR", Field::OriginalDate),
         ] {
             let (_dir, path) = fixture("mp3")?;
