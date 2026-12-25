@@ -1,5 +1,6 @@
 use crate::config::ParsingMode;
 use crate::error::FileEncodingError;
+use crate::file::FileType;
 use crate::mp4::atom_info::{AtomIdent, AtomInfo, IDENTIFIER_LEN};
 use crate::mp4::error::{AtomParseError, Mp4ParseError};
 use crate::mp4::read::{meta_is_full, skip_atom};
@@ -22,9 +23,10 @@ const META_ATOM_IDENT: AtomIdent<'_> = AtomIdent::Fourcc(*b"meta");
 
 #[rustfmt::skip]
 const IMPORTANT_CONTAINERS: &[[u8; 4]] = &[
+	*b"moof",
+		*b"traf",
 	*b"moov",
 		*b"udta",
-		*b"moof",
 		*b"trak",
 			*b"mdia",
 				*b"minf",
@@ -301,13 +303,77 @@ impl AtomWriterCompanion<'_> {
 		self.update_offsets()
 	}
 
+	// When all media follow moov, the fragments and their data move together.
+	// Relative offsets stay valid. Indexes need separate relocation rules.
+	fn update_fragments(
+		&mut self,
+		movie_end: u64,
+		difference: i64,
+	) -> Result<(), FileEncodingError> {
+		let refuse = || {
+			FileEncodingError::new(
+				FileType::Mp4,
+				"Moving audio in this fragmented file could break playback".into(),
+			)
+		};
+		let atoms = &self.atoms.0;
+		if atoms
+			.last()
+			.is_none_or(|last| last.info.start + last.info.len != self.original_length as u64)
+			|| self.atoms.find_atom(*b"mfra").is_some()
+			|| self.atoms.find_atom(*b"sidx").is_some()
+			|| self
+				.atoms
+				.find_atom(*b"mdat")
+				.is_some_and(|data| data.info.start < movie_end)
+		{
+			return Err(refuse());
+		}
+
+		for fragment in atoms {
+			if fragment.info.ident != AtomIdent::Fourcc(*b"moof") {
+				continue;
+			}
+			if fragment.info.start < movie_end {
+				return Err(refuse());
+			}
+			for header in fragment.find_all_children(*b"tfhd", true) {
+				if header.data_len() < 8 {
+					return Err(refuse());
+				}
+				let start = header
+					.data_start()
+					.checked_add_signed(difference)
+					.ok_or_else(refuse)?;
+				self.seek(SeekFrom::Start(start))?;
+				let version_flags = self.read_u32::<BigEndian>()?;
+				if version_flags & 1 == 0 {
+					continue;
+				}
+				if header.data_len() < 16 {
+					return Err(refuse());
+				}
+				self.seek(SeekFrom::Current(4))?; // Track ID
+				let base = self.read_u64::<BigEndian>()?;
+				if base < movie_end {
+					return Err(refuse());
+				}
+				self.seek(SeekFrom::Current(-8))?;
+				self.write_u64::<BigEndian>(
+					base.checked_add_signed(difference).ok_or_else(refuse)?,
+				)?;
+			}
+		}
+		Ok(())
+	}
+
 	/// Update `moov` offset atoms, if needed
 	///
 	/// This updates:
 	///
 	/// * `moov.stco`
 	/// * `moov.co64`
-	/// * `moov.moof.tfhd`
+	/// * `moof.traf.tfhd`
 	///
 	/// Whenever a write handle is finished.
 	fn update_offsets(&mut self) -> Result<(), FileEncodingError> {
@@ -325,6 +391,12 @@ impl AtomWriterCompanion<'_> {
 		let Some(moov) = self.atoms.find_atom(*b"moov") else {
 			return Ok(());
 		};
+
+		if self.atoms.find_atom(*b"moof").is_some()
+			|| moov.find_all_children(*b"mvex", false).next().is_some()
+		{
+			self.update_fragments(moov.info.start + moov.info.len, difference)?;
+		}
 
 		log::debug!("Checking for offset atoms to update");
 
@@ -374,44 +446,6 @@ impl AtomWriterCompanion<'_> {
 
 			let count = self.read_u32::<BigEndian>()?;
 			for _ in 0..count {
-				let read_offset = self.read_u64::<BigEndian>()?;
-				if read_offset < shift_pos {
-					continue;
-				}
-
-				self.seek(SeekFrom::Current(-8))?;
-				self.write_u64::<BigEndian>((read_offset as i64 + difference) as u64)?;
-
-				log::trace!(
-					"Updated offset from {read_offset} to {}",
-					((read_offset as i64) + difference) as u64
-				);
-			}
-		}
-
-		let Some(moof) = self.atoms.find_atom(*b"moof") else {
-			return Ok(());
-		};
-
-		log::trace!("Found `moof` atom, checking for `tfhd` atoms to update");
-
-		// 64-bit offsets
-		for tfhd in moof.find_all_children(*b"tfhd", true) {
-			log::trace!("Found `tfhd` atom");
-
-			let mut tfhd_start = tfhd.start;
-			if tfhd_start >= shift_pos {
-				tfhd_start = (tfhd_start as i64 + difference) as u64;
-			}
-
-			// Header (4 or 8)
-			// Version (1)
-			self.seek(SeekFrom::Start(tfhd_start + tfhd.header_size() + 1))?;
-
-			let flags = self.read_u24::<BigEndian>()?;
-			let base_data_offset = (flags & 0b1) != 0;
-
-			if base_data_offset {
 				let read_offset = self.read_u64::<BigEndian>()?;
 				if read_offset < shift_pos {
 					continue;

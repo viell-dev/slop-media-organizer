@@ -25,6 +25,7 @@ mod data;
 mod fields;
 mod id3;
 mod kept;
+mod mp4;
 mod others;
 mod split;
 

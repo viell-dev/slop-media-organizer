@@ -1,0 +1,135 @@
+use super::{Artist, Fields, Result, Title, change, edit, fixture, fs, read, write};
+use lofty::{config::WriteOptions, mp4::Ilst, tag::TagExt};
+use std::{path::Path, process::Command};
+
+// Made with ffmpeg -f lavfi -i sine=d=1:r=8000 -c:a aac -b:a 16k -metadata title=LongOriginalTitle
+// followed by one of:
+// -movflags +empty_moov+frag_keyframe -frag_duration 200000 fragmented.m4a
+// -movflags +use_metadata_tags -metadata artist=Artist -metadata album=Album
+//     -metadata session_id=extra keyed.m4a
+const FRAGMENTED: &[u8] = include_bytes!("fragmented.m4a");
+const KEYED: &[u8] = include_bytes!("keyed.m4a");
+
+fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    fs::write(&path, original)?;
+    let edits = edit(Title, title);
+    let error = change(&read(&path)?, &edits)?.prepare(&path).unwrap_err();
+    assert!(error.reason().contains(reason), "{error}");
+    assert_eq!(fs::read(&path)?, original);
+
+    // Even a direct write without the editor's temporary copy must leave the file intact.
+    assert!(write(&path, &edits).is_err());
+    assert_eq!(fs::read(path)?, original);
+    Ok(())
+}
+
+#[test]
+fn refuse_to_move_fragments() -> Result<()> {
+    refused(FRAGMENTED, "A much longer title than before", "fragmented")?;
+    // One byte less leaves too little room for a padding atom.
+    refused(FRAGMENTED, "LongOriginalTitl", "fragmented")
+}
+
+#[test]
+fn refuse_to_replace_quicktime_keys() -> Result<()> {
+    refused(KEYED, "New title", "QuickTime")
+}
+
+fn decode(path: &Path, seek: &[&str]) -> Result<Vec<u8>> {
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-xerror"])
+        .args(seek)
+        .arg("-i")
+        .arg(path)
+        .args(["-map", "0:a", "-f", "f32le", "-"])
+        .output()?;
+    assert!(output.status.success() && !output.stdout.is_empty());
+    Ok(output.stdout)
+}
+
+fn audio(path: &Path) -> Result<Option<[Vec<u8>; 2]>> {
+    if let Err(error) = Command::new("ffmpeg").arg("-version").output() {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return Ok(None);
+        }
+        return Err(error.into());
+    }
+    Ok(Some([decode(path, &[])?, decode(path, &["-ss", "0.8"])?]))
+}
+
+#[test]
+fn relocate_every_fragment_when_growing_and_removing_tags() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    // Omit the final random access index, like FFmpeg's +skip_trailer.
+    let end = FRAGMENTED.windows(4).position(|w| w == b"mfra").unwrap() - 4;
+    fs::write(&path, &FRAGMENTED[..end])?;
+    let before = audio(&path)?;
+    let title = "A much longer title than before";
+    change(&read(&path)?, &edit(Title, title))?.save(&path)?;
+    assert_eq!(read(&path)?.fields[&Title], [title]);
+    let grown = fs::read(&path)?;
+    assert!(grown.len() > end);
+    assert_eq!(audio(&path)?, before);
+
+    // Disable padding to force a negative shift as well.
+    Ilst::default().save_to_path(&path, WriteOptions::new().preferred_padding(0))?;
+    let smaller = fs::read(&path)?;
+    assert!(smaller.len() < end);
+    assert_eq!(audio(&path)?, before);
+
+    for bytes in [&grown, &smaller] {
+        let positions = |name: &[u8]| {
+            bytes
+                .windows(4)
+                .enumerate()
+                .filter_map(|(i, w)| (w == name).then_some(i))
+                .collect::<Vec<_>>()
+        };
+        let fragments = positions(b"moof");
+        let headers = positions(b"tfhd");
+        assert_eq!(fragments.len(), 5);
+        assert_eq!(headers.len(), fragments.len());
+        for (fragment, header) in fragments.into_iter().zip(headers) {
+            assert_eq!(&bytes[header + 8..header + 12], &1_u32.to_be_bytes());
+            assert_eq!(
+                &bytes[header + 12..header + 20],
+                &u64::try_from(fragment - 4)?.to_be_bytes()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn fragmented_edits_that_fit_keep_audio_and_indexes() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    fs::write(&path, FRAGMENTED)?;
+    let start = FRAGMENTED.windows(4).position(|w| w == b"moof").unwrap() - 4;
+    let before = audio(&path)?;
+    for title in [None, Some("A"), Some("LongOriginalTitle")] {
+        let values = title.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        let edits = Fields::from([(Title, values.clone())]);
+        change(&read(&path)?, &edits)?.save(&path)?;
+        assert_eq!(
+            read(&path)?.fields.get(&Title).cloned().unwrap_or_default(),
+            values
+        );
+        assert_eq!(&fs::read(&path)?[start..], &FRAGMENTED[start..]);
+        assert_eq!(audio(&path)?, before);
+    }
+    Ok(())
+}
+
+#[test]
+fn ordinary_itunes_tags_still_save() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    write(&path, &edit(Artist, "Artist"))?;
+    for title in ["A much longer title than before", "A"] {
+        change(&read(&path)?, &edit(Title, title))?.save(&path)?;
+        let data = read(&path)?;
+        assert_eq!(data.fields[&Title], [title]);
+        assert_eq!(data.fields[&Artist], ["Artist"]);
+    }
+    Ok(())
+}

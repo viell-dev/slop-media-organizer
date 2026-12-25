@@ -20,6 +20,9 @@ formatting options accepted by stable rustfmt.
 
 Local changes to Lofty include the following.
 
+- The MP4 writer updates the absolute data offsets of all fragments that move together after `moov`.
+  It refuses to move fragments with indexes or layouts it cannot update. It also refuses to rewrite
+  an item list with a QuickTime `keys` table because the reader skips numeric item IDs.
 - The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
   count from a count of zero.
 - The ID3v2.3 encoder keeps frames introduced in ID3v2.4, including common sort fields. The ID3
