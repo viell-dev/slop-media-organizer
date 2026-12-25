@@ -18,8 +18,9 @@ button.save-info:not(:disabled):hover { background: #1a5fb4; }
 button.save-info:focus-visible { outline: 2px solid white; outline-offset: -4px; }
 button.save-info:not(:disabled) .app-icon { color: white; }
 /* The same in light and dark, so that it always stands out. */
-button.issues:not(:disabled) { background: #e8c35e; color: black; border-color: #b8912f; }
-button.issues:not(:disabled):hover { background: #f0d07a; border-color: #b8912f; }
+button.issues:not(:disabled) { background: #e8c35e; color: black; border-color: #c4a24a; }
+button.issues:not(:disabled):hover { background: #f2d47e; }
+button.issues:not(:disabled):active { background: #d7af41; }
 button.issues:not(:disabled) .app-icon { color: black; }
 
 .tag-field button { min-height: 0; padding: 2px 6px; }
@@ -33,11 +34,18 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
     font-weight: normal;
     text-shadow: none;
 }
-.panel-heading button { min-width: 20px; min-height: 20px; margin: -5px 0; padding: 0; }
+/* Larger than its mark, and close to the edge, without making the heading higher. */
+.panel-heading button {
+    min-width: 26px;
+    min-height: 26px;
+    margin: -3px -5px -3px 0;
+    padding: 0;
+    border: none;
+}
 .panel-toolbar { padding: 4px 8px; }
-.panel-toolbar button { min-width: 20px; min-height: 20px; padding: 2px 9px; }
-.panel-toolbar entry { min-height: 24px; padding: 0 6px; }
-.panel-toolbar entry > text { min-height: 0; padding: 0; margin: 0; }
+.panel-toolbar button, .editor-footer button { min-width: 20px; min-height: 20px; padding: 2px 9px; }
+.panel-toolbar entry, .editor-path entry { min-height: 24px; padding: 0 6px; }
+.panel-toolbar entry > text, .editor-path entry > text { min-height: 0; padding: 0; margin: 0; }
 .panel-toolbar button.panel-toggle { padding: 2px 5px; }
 
 .player { padding: 11px 16px 11px 8px; }
@@ -52,6 +60,7 @@ button.expander { min-width: 20px; min-height: 0; padding: 0; }
 .card-title { font-weight: bold; font-size: 1.1em; }
 .field-name { font-weight: 500; }
 .field-value { margin-left: 10px; }
+.lyrics { line-height: 1.4; }
 
 .status-line { padding: 4px 8px; }
 headerbar.app-title { min-height: 32px; padding: 0 8px; }
@@ -73,6 +82,7 @@ list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
 .example { border-width: 1px; border-style: solid; font-size: 0.9em; }
 .example .line { padding: 2px 8px; }
 .example .panel-heading { min-height: 0; padding: 3px 8px; }
+.example .columns { border-width: 0 0 1px; border-style: solid; }
 .chip { min-width: 16px; min-height: 16px; }
 
 /* Dialogs with a heading of their own. */
@@ -90,17 +100,14 @@ list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
 
 .preset-choice > button { font-weight: normal; }
 .column-list > row { padding: 2px 8px; }
-.drag-handle { opacity: 0.6; }
-/* The line of the theme above a pressed row looks like the mark. */
-.column-list > row:active { box-shadow: none; }
-/* Where rows that are dragged go. */
-.column-list > row.insert-before { box-shadow: inset 0 2px currentColor; }
-.column-list > row.insert-after { box-shadow: inset 0 -2px currentColor; }
+.drag-handle { opacity: 0.38; }
+row:selected .drag-handle { opacity: 0.75; }
+/* The line of the theme above a pressed row looks like the mark for where dragged rows go. */
+.column-list > row:active:not(.insert-before):not(.insert-after) { box-shadow: none; }
 
 /* The rules above and below the table are like those between its rows. */
 .editor-table { border: solid @borders; border-width: 1px 0; }
-.editor-path { padding: 8px 12px 0; }
-.editor-path entry { min-height: 26px; }
+.editor-path { padding: 8px 10px 0; }
 .editor-footer { padding: 8px 12px; }
 .editor-footer separator { margin: 2px 6px; }
 

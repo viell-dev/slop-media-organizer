@@ -8,8 +8,9 @@ use gtk::{accessible::Property, prelude::*};
 use super::{
     Library,
     panels::{Panels, Side, WIDTH, close_button, heading, toggle},
+    search,
 };
-use crate::ui::{appearance::Panel, editor::APP_NAME, icons::Icon, toolbar::Toolbar};
+use crate::ui::{appearance::Panel, editor::APP_NAME, icons::Icon, show_hand, toolbar::Toolbar};
 
 /// A button of a toolbar with an icon and a name.
 fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button {
@@ -21,6 +22,7 @@ fn labelled(icon: Icon, label: &str, action: &str, tooltip: &str) -> gtk::Button
         .tooltip_text(tooltip)
         .focus_on_click(false)
         .build();
+    show_hand(&button);
     button.update_property(&[Property::Label(label)]);
     if action.is_empty() {
         button.set_sensitive(false);
@@ -35,6 +37,8 @@ fn divider() -> gtk::Separator {
         .orientation(gtk::Orientation::Vertical)
         .margin_start(6)
         .margin_end(6)
+        .margin_top(2)
+        .margin_bottom(2)
         .build()
 }
 
@@ -152,13 +156,19 @@ impl Library {
         }
         toolbar.append(&divider());
         toolbar.append(&self.issues.widget);
-        let end = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        end.append(&Icon::Search.image());
-        end.append(&self.search);
-        end.append(&divider());
+        let switches = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         for toggle in toggles {
-            end.append(toggle);
+            switches.append(toggle);
         }
+        // As much space on either side of the line, where the icon of a button starts further in.
+        let divider = divider();
+        divider.set_margin_start(11);
+        divider.set_margin_end(4);
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        end.append(&search::magnifier(&self.search));
+        end.append(&self.search);
+        end.append(&divider);
+        end.append(&switches);
         toolbar.append_end(&end);
         panel.append(&toolbar);
         panel.append(&self.canvas.scrolled());

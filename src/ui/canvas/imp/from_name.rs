@@ -24,7 +24,7 @@ use slop_media_organizer::{
 };
 
 use super::{super::Canvas as Widget, Canvas, bulk::changed};
-use crate::ui::{TRAILING, dialog, editor::count};
+use crate::ui::{TRAILING, dialog, editor::count, icons::Icon};
 
 /// How long to count what would change before letting other work run.
 const SLICE: Duration = Duration::from_millis(4);
@@ -78,7 +78,7 @@ struct Choices {
 pub(super) fn open(imp: &Canvas) {
     let options = imp.name_options.borrow().clone();
     let mut controls = None;
-    let dialog = imp.build_dialog("Tags from File Name", |content| {
+    let dialog = imp.build_dialog(Icon::Rename, "Tags from File Name", |content| {
         let (pattern, status) = pattern_row(content, imp);
         let choices = Choices::new(content, &options);
         let preview = Preview::new(content, imp, choices, options);

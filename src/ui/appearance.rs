@@ -444,7 +444,7 @@ impl Style {
             if appearance.swatch(Panel::Files) == appearance.swatch(Panel::Playlist) {
                 // Tinted like the playlist, the song that plays would seem to be selected.
                 colors += ".example .files-playing {
-                    background: @view_bg_color;
+                    background: @files_stripe;
                     box-shadow: inset 0 0 0 1px @files_edge;
                 }";
             }

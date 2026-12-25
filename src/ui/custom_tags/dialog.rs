@@ -155,13 +155,13 @@ pub(in crate::ui) fn open(
     save: impl Fn(&Custom) -> Result<(), Refused> + 'static,
 ) {
     let mut edited = custom.clone();
-    let title = match field {
+    let (icon, title) = match field {
         Field::Custom(id) if custom.get(id).is_none() => {
             edited.insert(CustomTag::named(id, ""));
-            "Add Custom Tag"
+            (Icon::AddTag, "Add Custom Tag")
         }
-        Field::Custom(_) => "Edit Custom Tag",
-        _ => "Edit Tag",
+        Field::Custom(_) => (Icon::EditTags, "Edit Custom Tag"),
+        _ => (Icon::EditTags, "Edit Tag"),
     };
     let form = Rc::new_cyclic(|this| Form {
         tags: Rc::clone(tags),
@@ -176,7 +176,7 @@ pub(in crate::ui) fn open(
         widgets: Widgets::new(),
         this: this.clone(),
     });
-    let dialog = dialog::headed(parent, Icon::EditTags, title, 920);
+    let dialog = dialog::headed(parent, icon, title, 920);
     dialog.set_default_height(740);
     dialog.set_child(Some(&form.layout()));
     let widgets = &form.widgets;

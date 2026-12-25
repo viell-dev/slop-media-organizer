@@ -196,7 +196,7 @@ also under **This device**, and the heading says how many of the files are found
 or the clear button ends it and keeps the selected files selected. A file that you edit
 under a search stays in the list until you change the search or choose something else,
 even when its new tags no longer match. Adding a folder or showing a file from the
-**Issues** window ends a search that would hide it.
+**Library issues** window ends a search that would hide it.
 
 **This device** in the navigation pane reaches folders outside the library. Expand it for
 **Home**, **File System** and the drives the desktop knows, under the names it gives
@@ -323,11 +323,11 @@ playing a file never opens another file or an address.
 
 The panel on the right has the cover of the song that is played or was played last, its tags and
 its lyrics. The artist, title, album, album artist, release year, genre and release type are links
-that list every file of the library with the same value and choose its row in the navigation pane.
-An artist that is [split](#songs-with-several-artists) has a link for each name. For a file outside
-the library they are plain text. A tag without a value says **(empty)**, and one that is hidden on
-**Tag Mapping** is left out. The lyrics are shown as they are stored in the file, and are only there
-if it has some.
+that list every file of the library with the same value and choose its row in the navigation pane,
+which opens if it was closed. An artist that is [split](#songs-with-several-artists) has a link for
+each name. For a file outside the library they are plain text. A tag without a value says
+**(empty)**, and one that is hidden on **Tag Mapping** is left out. The lyrics are shown as they are
+stored in the file, and are only there if it has some.
 
 ### Media keys and the desktop's player controls
 
@@ -558,8 +558,8 @@ and remove [custom tags](#more-tags-and-custom-tags).
 
 Hiding a tag applies to every window and leaves it out of the sort. Showing it again
 restores its column choices, sort priority and whether searches look at it. Its fields
-still follow the same rules, playback still uses ReplayGain, and **Issues** still names the
-tag when a save affects it.
+still follow the same rules, playback still uses ReplayGain, and **Tag editor issues** still
+names the tag when a save affects it.
 
 ### The tag editor
 
@@ -576,8 +576,8 @@ show.
   makes [other changes](#saving-edits). **Edits in hidden columns** lists the old and the new values
   of these tags. **Only in the library** lists the tags and their values, what the file has or gets
   instead and why, even for hidden columns.
-- The warning button opens **Issues**. It lists files that could not be read or saved, files that a
-  bulk edit skipped and what a save would remove for good.
+- The warning button opens **Tag editor issues**. It lists files that could not be read or saved,
+  files that a bulk edit skipped and what a save would remove for good.
 
 Click a button, or press Ctrl+Tab to leave the grid, Tab to the button and Enter or Space to open
 its list. Select entries and choose **Show in List** or press Enter to select their rows in the
@@ -745,8 +745,9 @@ names the table that it changes.
 
 - Clear a check box to hide a column. At least one column stays visible.
 - Click a row to select it, Shift+click to select a range and Ctrl+click to add or remove one.
-- **Move Up**, **Move Down**, Alt+Up and Alt+Down move all selected columns. You can also drag them.
-  A line shows where they go, and Escape leaves them where they were.
+- **Move Up**, **Move Down**, Alt+Up and Alt+Down move all selected columns. You can also drag them
+  by anything but the check boxes. A line shows where they go, and Escape leaves them where they
+  were.
 - If a tag is missing from the list, clear **Hidden** on [**Tag Mapping**](#advanced-settings) and
   apply the change first.
 
@@ -771,8 +772,9 @@ choose the preset.
 **Save** keeps your columns as a preset of your own, which you can choose for all three as well. The
 list shows your presets below the ones that come with the app. After you change the columns, it
 shows **Custom**, or the name of your own preset with **(changed)**. Choose a preset again to undo
-the changes, or **Save** to overwrite your own preset or save a copy under another name. **Delete**
-removes a preset of your own after asking. Neither changes the columns that you see anywhere.
+the changes, or **Save** to overwrite your own preset or save a copy under another name. The names
+of the presets that come with the app are reserved, and so is **Custom**. **Delete** removes a preset
+of your own after asking. Neither changes the columns that you see anywhere.
 
 Presets do not change how wide the columns are. A new column is 250 pixels wide. Durations, dates
 and the numbers and totals of tracks and discs get the room that their values need.
@@ -1088,8 +1090,8 @@ keep all their tags. The line below it counts the cells that would change in all
 files.
 
 **Apply** changes the cells in the grid, which Ctrl+Z undoes in one step. Only **Save**
-writes to files. The **Issues** window has the reason for each skipped file until you edit
-that row, undo or redo a change to it, or run another conversion.
+writes to files. The **Tag editor issues** window has the reason for each skipped file until
+you edit that row, undo or redo a change to it, or run another conversion.
 
 ### Calculate ReplayGain
 
@@ -1142,8 +1144,7 @@ A file that is silent or shorter than 0.4 seconds has no loudness, so it only ge
 with others. A file that ends too early, as damaged ones do, is not measured. This is noticed in
 formats that store the length at the start, such as FLAC, but not in MP3, Ogg and WAV files. If one
 of the files that count as one cannot be read or measured, they get no values for what they have in
-common.
-**Issues** says which files were skipped, and why.
+common. The warning button opens a list of the files that were skipped, and why.
 
 [**Settings**](#settings) has which gain the player uses.
 
@@ -1184,15 +1185,15 @@ such changes, including files you edited. The list shows what metadata a save ad
 converts, and the old and new values of fields that change. For example, if you edit **Artist**, a
 field that gets exactly what you entered needs no entry, but you see what fits in ID3v1 if the name
 is too long. A field without a tag has just its key. Values that the file loses are also listed in
-**Issues**.
+**Tag editor issues**.
 
 Editing pauses during a save, and any paste still waiting for clipboard text is
 discarded. The files with edits are written first. **Stop** in place of **Cancel** ends the save
 after the file that it is writing. Once all writes succeed, the editor closes and the library
 rereads the files, keeping them selected. If a write fails or you stop, the editor stays open,
-and its **Issues** window has the reason for each file that failed. Correct the failed edits and
-save again. Editing the row clears the issue. A file without an edit that could not be written
-is left alone by the next **Save**, unless you edit it.
+and its **Tag editor issues** window has the reason for each file that failed. Correct the failed
+edits and save again. Editing the row clears the issue. A file without an edit that could not be
+written is left alone by the next **Save**, unless you edit it.
 
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.
@@ -1208,7 +1209,7 @@ numbers. On vfat, exFAT, CIFS mounted with `noserverino` and some FUSE filesyste
 the editor may report “File replaced” even when the file has not changed.
 
 While you edit, the warning button lights up if a file would lose something that you cannot see in
-the grid. The **Issues** window then has these entries:
+the grid. The **Tag editor issues** window then has these entries:
 
 - **Save removes values** lists what is [removed](#the-metadata-of-a-file) and nothing else in
   the file has, such as ReplayGain in an APE tag. It lists each picture and shows the size of
@@ -1246,7 +1247,7 @@ Saving leaves the APE tag alone.
 Some fragmented M4A files have an index that players use to seek within a song. An edit that fits in
 the existing space for tags can still be saved. If the app cannot move the audio safely, it leaves
 the file unchanged. It also refuses to rewrite QuickTime keyed metadata because it cannot read all
-the fields. **Issues** lists the reason under **Failed to save**.
+the fields. **Tag editor issues** lists the reason under **Failed to save**.
 
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with

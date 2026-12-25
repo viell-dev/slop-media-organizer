@@ -178,6 +178,15 @@ fn remove_rows(list: &gtk::ListBox) {
     }
 }
 
+/// Have the pointer look like a hand over `widget`, for as long as a click on it does something.
+fn show_hand(widget: &impl IsA<gtk::Widget>) {
+    let update = |widget: &gtk::Widget| {
+        widget.set_cursor_from_name(widget.get_sensitive().then_some("pointer"));
+    };
+    update(widget.as_ref());
+    widget.as_ref().connect_sensitive_notify(update);
+}
+
 /// Close `dialog` when Escape is pressed and nothing in it uses the key.
 fn close_on_escape(dialog: &gtk::Window) {
     let keys = gtk::EventControllerKey::new();

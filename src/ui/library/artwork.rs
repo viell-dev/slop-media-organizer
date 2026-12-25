@@ -206,7 +206,8 @@ mod imp {
     pub struct Cover {
         pub(super) picture: RefCell<Option<gdk::Texture>>,
         /// The width and height of a slot that stays the same. Without one, the cover is as wide
-        /// as it can be, as high as the picture is then, and not there without a picture.
+        /// as it can be, as high as the picture is then but no higher than wide, and not there
+        /// without a picture.
         pub(super) slot: Cell<Option<i32>>,
     }
 
@@ -238,8 +239,10 @@ mod imp {
                 let picture = self.picture.borrow();
                 match &*picture {
                     Some(picture) if orientation == gtk::Orientation::Vertical => {
-                        let height = i64::from(for_size.max(0)) * i64::from(picture.height());
-                        i32::try_from(height / i64::from(picture.width().max(1))).unwrap_or(0)
+                        let width = for_size.max(0);
+                        let height = i64::from(width) * i64::from(picture.height());
+                        let height = height / i64::from(picture.width().max(1));
+                        i32::try_from(height).map_or(width, |height| height.min(width))
                     }
                     _ => 0,
                 }
@@ -296,22 +299,25 @@ impl Cover {
         cover
     }
 
-    /// A cover as wide as its place, which is not there while there is no picture.
+    /// A cover as wide as its place, which is not there while there is no picture. It needs a
+    /// [name](Self::name).
     pub(super) fn wide() -> Self {
         let cover: Self = glib::Object::new();
         cover.set(None);
         cover
     }
 
+    /// What assistive technologies call the picture.
+    pub(super) fn name(&self, name: &str) {
+        self.update_property(&[gtk::accessible::Property::Label(name)]);
+    }
+
     fn set(&self, picture: Option<gdk::Texture>) {
-        let label = if picture.is_some() {
-            "Cover"
-        } else {
-            "No cover"
-        };
-        self.update_property(&[gtk::accessible::Property::Label(label)]);
+        let any = picture.is_some();
         if self.imp().slot.get().is_none() {
-            self.set_visible(picture.is_some());
+            self.set_visible(any);
+        } else {
+            self.name(if any { "Cover" } else { "No cover" });
         }
         self.imp().picture.replace(picture);
         self.queue_resize();

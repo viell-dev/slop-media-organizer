@@ -511,7 +511,7 @@ impl Run {
         };
         let total = issues.len();
         let dialog = window.downgrade();
-        issues::open(&window, issues::TITLE, issues, total, move |files| {
+        issues::open(&window, issues::GAIN_TITLE, issues, total, move |files| {
             if let Some(dialog) = dialog.upgrade() {
                 dialog.close();
             }

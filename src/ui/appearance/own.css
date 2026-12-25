@@ -13,6 +13,7 @@ window, .background, dialog {
 row:selected .dim-label { color: inherit; opacity: 0.85; }
 label.error { color: @error_color; }
 link, button.link { color: @link_color; }
+link:hover, button.link:hover { color: mix(@link_color, @theme_fg_color, 0.32); }
 
 headerbar, .titlebar {
     min-height: 32px;
@@ -132,7 +133,6 @@ popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
 .panel-heading .app-icon { color: white; }
 .panel-heading button, .panel-heading button:focus-visible {
     background: none;
-    border: none;
     color: white;
     outline-color: white;
 }
@@ -141,7 +141,6 @@ popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
 .navigation-panel { background: @navigation_bg_color; }
 .now_playing-panel { background: @window_bg_color; }
 .card { background: @view_bg_color; border: 1px solid @borders; }
-.now_playing-toggle:checked .app-icon { color: @now_playing_active; }
 .panel-toolbar { background: @window_bg_color; border-bottom: 1px solid @borders; }
 
 .panel-toggle, .panel-toggle:hover, .panel-toggle:active, .panel-toggle:checked,
@@ -149,9 +148,14 @@ popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
     background: none;
     border-color: transparent;
 }
-.panel-toggle:hover { opacity: 0.62; }
+/* One that is on keeps enough of its color to be seen as such. */
+.panel-toggle:hover:not(:checked) { opacity: 0.62; }
 .navigation-toggle:checked .app-icon { color: @navigation_active; }
 .playlist-toggle:checked .app-icon { color: @playlist_active; }
+.now_playing-toggle:checked .app-icon { color: @now_playing_active; }
+.navigation-toggle:checked:hover .app-icon { color: mix(@navigation_active, @icon_color, 0.37); }
+.playlist-toggle:checked:hover .app-icon { color: mix(@playlist_active, @icon_color, 0.37); }
+.now_playing-toggle:checked:hover .app-icon { color: mix(@now_playing_active, @icon_color, 0.37); }
 
 .player { background: @window_bg_color; }
 .player .icon-only, .player .icon-only:hover, .player .icon-only:active,
@@ -165,7 +169,10 @@ popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
 .player .transport:active { background: mix(@button_bg_color, @icon_color, 0.18); }
 
 /* The example in the settings. The other themes show it with their own colors. */
-.example { border-color: @borders; }
+/* The space between its parts is a line. */
+.example, .example .lists { background: @borders; }
+.example, .example .columns { border-color: @borders; }
+.example .columns { background: @window_bg_color; }
 .example .plain { background: @view_bg_color; }
 .example .navigation-panel .plain { background: none; }
 .example .navigation-selected {

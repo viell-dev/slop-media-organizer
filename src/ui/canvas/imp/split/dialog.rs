@@ -95,7 +95,7 @@ pub(super) fn open(canvas: &Canvas, cell: CellId) {
     let grid = canvas.grid().borrow();
     let title = grid.title(cell.field).into_owned();
     let heading = format!("Split {title} of “{}”", song(&grid, cell));
-    let window = dialog::headed(&parent, Icon::Artist, &heading, 620);
+    let window = dialog::headed(&parent, Icon::Split, &heading, 620);
     let dialog = Rc::new(Dialog {
         canvas: obj.downgrade(),
         generation: canvas.grid_generation.get(),
@@ -789,7 +789,7 @@ fn never_split(
     name: &str,
     keep: impl Fn(&str) -> Result<(), String> + 'static,
 ) {
-    let (window, content) = dialog::titled(parent, Icon::Artist, "Never Split", 420);
+    let (window, content) = dialog::titled(parent, Icon::Link, "Never Split", 420);
     content.set_spacing(SPACE);
     let about = wrapping(
         "This name stays whole from now on, also within a longer text. The Multiple Artists page \

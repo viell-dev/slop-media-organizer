@@ -949,8 +949,12 @@ impl Library {
             by.with(value, &order)
         };
         self.end_search();
-        if let Some(target) = target {
-            self.navigation.select(&target);
+        if let Some(target) = target
+            && self.navigation.select(&target)
+            && let Some(panels) = self.panels.get()
+        {
+            // Without it, nothing would say which files these are.
+            panels.open("navigation");
         }
     }
 

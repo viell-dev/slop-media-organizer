@@ -125,12 +125,15 @@ impl Canvas {
             "_Both preset and sizes",
         ]
         .map(gtk::CheckButton::with_mnemonic);
+        content.set_spacing(14);
+        let choices = gtk::Box::new(gtk::Orientation::Vertical, 7);
         for choice in [&preset, &sizes, &both] {
             if choice != &preset {
                 choice.set_group(Some(&preset));
             }
-            content.append(choice);
+            choices.append(choice);
         }
+        content.append(&choices);
         preset.set_active(true);
         let default = {
             let presets = self.column_controls.presets.borrow();
@@ -177,9 +180,7 @@ impl Manager {
             }
             let label = gtk::Label::new(Some(&title));
             let (content, _) = check_list::content(&label, is_shown(canvas, field));
-            let handle = Icon::Handle.image();
-            handle.add_css_class("drag-handle");
-            content.append(&handle);
+            content.append(&together.grip());
             let row = gtk::ListBoxRow::builder().child(&content).build();
             list.append(&row);
             rows.push((field, row));

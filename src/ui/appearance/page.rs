@@ -11,11 +11,11 @@ use super::{
 use crate::ui::icons::Icon;
 
 /// The lists of the example, with the song that plays and the row that is selected in each.
-const SONGS: [(&str, &str); 4] = [
-    ("Glass Harbor", "Ada Fern"),
-    ("Slow Tide", "Ada Fern"),
-    ("Paper Lanterns", "Ada Fern"),
-    ("Harbor Line", "Brass Atlas"),
+const SONGS: [[&str; 2]; 4] = [
+    ["Glass Harbor", "Ada Fern"],
+    ["Slow Tide", "Ada Fern"],
+    ["Paper Lanterns", "Ada Fern"],
+    ["Harbor Line", "Brass Atlas"],
 ];
 
 pub(in crate::ui) fn page(draft: &Rc<Draft>) -> Page {
@@ -157,6 +157,7 @@ fn labelled(name: &str, list: &gtk::DropDown) -> gtk::Box {
 /// A small window with made-up songs. It has the colors of the real one, which follow the choices.
 fn example() -> gtk::Box {
     let example = gtk::Box::builder()
+        .spacing(1)
         .css_classes(["example"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .overflow(gtk::Overflow::Hidden)
@@ -180,6 +181,8 @@ fn example() -> gtk::Box {
     }
     let lists = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
+        .spacing(1)
+        .css_classes(["lists"])
         .hexpand(true)
         .build();
     let files = panel(Panel::Files, "Files");
@@ -189,24 +192,12 @@ fn example() -> gtk::Box {
             &files,
             ["plain", "files-playing", "files-selected", "files-stripe"].as_slice(),
         ),
-        (&playlist, &["plain", "playlist-selected", "plain"]),
+        (&playlist, &["plain", "playlist-selected"]),
     ] {
-        for (index, (class, (title, artist))) in rows.iter().zip(SONGS).enumerate() {
-            let line = line(class);
-            let number = text(&(index + 1).to_string());
-            number.set_width_chars(2);
-            line.append(&number);
-            let mark = if index == 1 { "▶" } else { "" };
-            let mark = text(mark);
-            mark.set_width_chars(2);
-            line.append(&mark);
-            for value in [title, artist] {
-                let value = text(value);
-                value.set_hexpand(true);
-                value.set_width_chars(14);
-                line.append(&value);
-            }
-            list.append(&line);
+        list.append(&cells("columns", "", "", ["Title", "Artist"]));
+        for ((class, song), number) in rows.iter().zip(SONGS).zip(1..) {
+            let mark = if number == 2 { "▶" } else { "" };
+            list.append(&cells(class, &number.to_string(), mark, song));
         }
         lists.append(list);
     }
@@ -235,6 +226,18 @@ fn panel(panel: Panel, title: &str) -> gtk::Box {
         .build();
     widget.append(&heading);
     widget
+}
+
+/// A row of a list, or the headings above it.
+fn cells(class: &str, number: &str, mark: &str, values: [&str; 2]) -> gtk::Box {
+    let line = line(class);
+    for (value, width) in [(number, 2), (mark, 2), (values[0], 14), (values[1], 14)] {
+        let value = text(value);
+        value.set_width_chars(width);
+        value.set_hexpand(width > 2);
+        line.append(&value);
+    }
+    line
 }
 
 fn line(class: &str) -> gtk::Box {

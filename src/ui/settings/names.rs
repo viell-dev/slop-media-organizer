@@ -276,7 +276,6 @@ impl Rules {
 
     fn row(self: &Rc<Self>, rule: &Rule) -> gtk::ListBoxRow {
         let label = gtk::Label::new(None);
-        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let (content, check) = check_list::content(&label, rule.enabled);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         describe(&row, rule);

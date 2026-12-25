@@ -314,7 +314,7 @@ impl Editor {
         });
         let total = issues.len();
         let canvas = self.canvas.downgrade();
-        issues::open(&window, issues::TITLE, issues, total, move |files| {
+        issues::open(&window, issues::EDITOR_TITLE, issues, total, move |files| {
             if let Some(canvas) = canvas.upgrade() {
                 select_files(&canvas, &files);
             }

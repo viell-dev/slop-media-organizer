@@ -208,7 +208,7 @@ fn fails(library: &Library) {
     let buttons = widgets::<gtk::Button>(&dialog).into_iter();
     let mut buttons = buttons.filter(|button| button.has_css_class("issues"));
     buttons.next().unwrap().emit_clicked();
-    let list = issues::Opened::editor();
+    let list = issues::Opened::gain();
     let issues = list.issues();
     assert_eq!(issues.len(), 2);
     assert_eq!(issues[1][0], "Failed to save: f.wav");
@@ -336,7 +336,7 @@ fn does_not_take_another_file(library: &Library, dir: &Path) {
     let buttons = widgets::<gtk::Button>(&dialog).into_iter();
     let mut buttons = buttons.filter(|button| button.has_css_class("issues"));
     buttons.next().unwrap().emit_clicked();
-    let list = issues::Opened::editor();
+    let list = issues::Opened::gain();
     let changed = "Not measured, so its album has no new values: The file has changed since";
     let issues = list.issues();
     assert_eq!(issues.len(), 1, "{issues:?}");

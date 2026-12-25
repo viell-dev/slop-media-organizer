@@ -73,15 +73,21 @@ fn choose(dialog: &gtk::Window, name: &str) {
 ///
 /// The pointer moves a bit further after `check`.
 fn drag(list: &gtk::ListBox, title: &str, distance: f64, check: impl Fn()) {
-    let row = row(list, title);
+    let label = check_list::label_of(&row(list, title)).unwrap();
+    drag_from(list, &label, distance, check);
+}
+
+/// Drag a row by the middle of a widget in it.
+fn drag_from(list: &gtk::ListBox, part: &impl IsA<gtk::Widget>, distance: f64, check: impl Fn()) {
     // Rows that were just moved get their places with the next frame.
     let top = |row: &gtk::ListBoxRow| row.compute_bounds(list).unwrap().y();
     wait_for(|| widgets(list).is_sorted_by(|row, next| top(row) < top(next)));
-    let start = f64::from(row.compute_bounds(list).unwrap().center().y());
+    let center = part.compute_bounds(list).unwrap().center();
+    let (x, y) = (f64::from(center.x()), f64::from(center.y()));
     let controllers = list.observe_controllers().snapshot().into_iter();
     let mut drags = controllers.filter_map(|item| item.downcast::<gtk::GestureDrag>().ok());
     let drag = drags.next().unwrap();
-    drag.emit_by_name::<()>("drag-begin", &[&20.0f64, &start]);
+    drag.emit_by_name::<()>("drag-begin", &[&x, &y]);
     drag.emit_by_name::<()>("drag-update", &[&0.0f64, &distance]);
     check();
     drag.emit_by_name::<()>("drag-update", &[&1.0f64, &distance]);
@@ -280,6 +286,9 @@ fn move_together(canvas: &Canvas) {
     });
     assert!(dialog.is_visible());
     assert_eq!(columns(canvas), before);
+    let check = check_list::check_of(&row(&list, "Release year")).unwrap();
+    drag_from(&list, &check, -10.0 * height, || {});
+    assert_eq!(columns(canvas), before, "that was a click that slipped");
     drag(&list, "Release year", -10.0 * height, || {});
     assert_eq!(columns(canvas)[..2], ["Release year", "Title"]);
 
@@ -324,8 +333,10 @@ fn save_and_delete(canvas: &Canvas, path: &Path) {
     assert!(!action.is_sensitive() && !warning(&window));
     name.set_text(" ");
     assert!(!action.is_sensitive(), "a name is needed");
-    name.set_text("Files Simple");
-    assert!(!action.is_sensitive(), "built-in presets stay as they are");
+    for reserved in ["Files Simple", "files simple", "custom"] {
+        name.set_text(reserved);
+        assert!(!action.is_sensitive(), "{reserved} means something else");
+    }
     name.set_text(" Mine_1 ");
     assert_eq!(action.label().as_deref(), Some("Save"));
     // What Enter does in the entry.

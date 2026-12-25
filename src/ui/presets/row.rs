@@ -167,7 +167,7 @@ impl<P: Presettable> Row<P> {
         let (Some(host), Some(parent)) = (self.host.upgrade(), self.window()) else {
             return;
         };
-        let (window, content) = dialog::titled(&parent, Icon::Save, "Save preset", 380);
+        let (window, content) = dialog::titled(&parent, Icon::Save, "Save preset", 402);
         let name = gtk::Entry::builder()
             .placeholder_text("Enter a preset name")
             .activates_default(true)
@@ -179,8 +179,10 @@ impl<P: Presettable> Row<P> {
         let note = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         note.append(&Icon::Warning.image());
         note.append(&warning);
-        content.append(&title);
-        content.append(&name);
+        let field = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        field.append(&title);
+        field.append(&name);
+        content.append(&field);
         content.append(&note);
         let save = gtk::Button::with_label("Save");
         save.add_css_class("suggested-action");
@@ -195,15 +197,15 @@ impl<P: Presettable> Row<P> {
                 let presets = host.presets().borrow();
                 let text = name.text();
                 let text = text.trim();
-                let built_in = presets.is_built_in(text);
+                let reserved = presets.is_reserved(text);
                 let known = presets.position(text).is_some();
-                note.set_visible(built_in || known);
-                warning.set_text(if built_in {
-                    "A built-in preset has this name.\nEnter another one."
+                note.set_visible(reserved || known);
+                warning.set_text(if reserved {
+                    "This name is reserved.\nEnter another one."
                 } else {
                     "Saving will overwrite this preset.\nChange the name to save a copy."
                 });
-                save.set_sensitive(!text.is_empty() && !built_in);
+                save.set_sensitive(!text.is_empty() && !reserved);
                 save.set_label(if known { "Overwrite" } else { "Save" });
             }
         );
@@ -243,11 +245,14 @@ impl<P: Presettable> Row<P> {
         let Some(name) = presets.own_name() else {
             return;
         };
-        let (window, content) = dialog::titled(&parent, Icon::Delete, "Delete preset", 360);
+        let (window, content) = dialog::titled(&parent, Icon::Delete, "Delete preset", 389);
+        content.set_spacing(16);
         content.append(
             &gtk::Label::builder()
                 .label(format!("Are you sure you want to delete “{name}”?"))
                 .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .max_width_chars(40)
                 .xalign(0.0)
                 .build(),
         );

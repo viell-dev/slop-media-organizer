@@ -11,6 +11,7 @@ use super::{
     appearance::{self, Panel},
     close_on_escape,
     icons::Icon,
+    show_hand,
 };
 
 /// A modal window without a heading.
@@ -71,15 +72,10 @@ pub(super) fn heading(
         .label(title)
         .xalign(0.0)
         .hexpand(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
         .accessible_role(gtk::AccessibleRole::Heading)
         .css_classes(["dialog-title"])
-        .has_tooltip(true)
         .build();
-    title.connect_query_tooltip(|title, _, _, _, tooltip| {
-        tooltip.set_text(Some(&title.text()));
-        title.layout().is_ellipsized()
-    });
+    shorten(&title);
     row.append(&title);
     let close = gtk::Button::builder()
         .child(&Icon::Close.image())
@@ -87,6 +83,7 @@ pub(super) fn heading(
         .valign(gtk::Align::Center)
         .has_frame(false)
         .build();
+    show_hand(&close);
     close.update_property(&[Property::Label("Close")]);
     close_on_click(&close, window);
     row.append(&close);
@@ -95,6 +92,16 @@ pub(super) fn heading(
         .css_classes(["dialog-heading"])
         .build();
     (handle, title)
+}
+
+/// Cut the text of a label off where there is no room for it. A tooltip has all of it then.
+pub(super) fn shorten(label: &gtk::Label) {
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_has_tooltip(true);
+    label.connect_query_tooltip(|label, _, _, _, tooltip| {
+        tooltip.set_text(Some(&label.text()));
+        label.layout().is_ellipsized()
+    });
 }
 
 /// The box for what is below the heading.
@@ -149,7 +156,7 @@ pub(super) fn button_row(
     content: &gtk::Box,
     action: &gtk::Button,
 ) -> gtk::Button {
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     buttons.set_halign(gtk::Align::End);
     let cancel = gtk::Button::with_label("Cancel");
     buttons.append(&cancel);
