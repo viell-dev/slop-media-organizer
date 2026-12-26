@@ -453,7 +453,7 @@ fn any_name_and_value_can_be_noted() {
                 ("release-date".into(), kept.clone()),
                 ("title".into(), cleared.clone()),
             ],
-            mark: Mark::default(),
+            ..Moved::default()
         }],
         ..Record::default()
     };
@@ -480,17 +480,22 @@ fn copies_leave_the_files_and_are_deleted_to_undo_them() {
         assert_eq!(tree(place.here.path()), both);
         assert!(renames.last().unwrap().copies);
 
-        // A copy that has other tags by now is not only a copy any more.
+        // A copy that has other tags by now is not only a copy any more. Tags can have room for
+        // others, and some programs give a file back the time that it had.
+        std::thread::sleep(Duration::from_millis(30));
         fs::write(place.here("New/1.flac"), "changed").unwrap();
+        fs::write(place.here("New/3.FLAC"), "third").unwrap();
+        set_time(&place.here("New/3.FLAC"));
         fs::remove_file(place.here("New/2.flac")).unwrap();
         let (work, notes) = renames.undo().unwrap();
-        assert_eq!(notes.len(), 2);
+        assert_eq!(notes.len(), 3);
         let done = renames.run(&work, control).unwrap();
         let deleted: HashSet<_> = done.renames().deleted.into_iter().collect();
-        assert_eq!(deleted.len(), 3);
-        assert!(deleted.contains(&place.here("New/3.FLAC")));
+        assert_eq!(deleted.len(), 2);
+        assert!(deleted.contains(&place.here("New/Album.cue")));
         renames.close(done).unwrap();
-        let rest = [&FILES[..], &[("New/1.flac", "changed")]].concat();
+        let changed = [("New/1.flac", "changed"), ("New/3.FLAC", "third")];
+        let rest = [&FILES[..], &changed].concat();
         assert_eq!(tree(place.here.path()), files(&rest));
         assert!(renames.last().is_none());
     });
@@ -520,6 +525,27 @@ fn a_copy_stays_once_it_is_the_only_one() {
         let left = [&left[..], &[("Old/3.flac", "other")]].concat();
         assert_eq!(tree(place.here.path()), files(&left));
     });
+}
+
+#[test]
+fn a_copy_stays_if_its_original_is_gone_after_a_crash() {
+    let scene = Scene::new(Kind::UndoCopy);
+    let place = &scene.place;
+    let renames = place.renames();
+    let mut journal = almost(&renames, &scene.work);
+    journal.commit().unwrap();
+    drop(journal);
+    fs::remove_file(place.here("Old/1.flac")).unwrap();
+    fs::write(place.here("Old/2.flac"), "changed").unwrap();
+    let Recovered::Finished(done) = renames.recover().unwrap() else {
+        panic!("It was committed");
+    };
+    let deleted = done.renames().deleted;
+    assert_eq!(deleted.len(), 3);
+    assert!(!deleted.contains(&place.here("New/1.flac")));
+    renames.close(*done).unwrap();
+    let left = [&[("Old/2.flac", "changed")], &FILES[2..], &RENAMED[..2]].concat();
+    assert_eq!(tree(place.here.path()), files(&left));
 }
 
 #[test]
@@ -622,6 +648,7 @@ fn nothing_is_deleted_if_an_original_or_its_copy_changes_meanwhile() {
     // the time of a file that they change, and tags can have room for others of the same size.
     for (when, original, text, why) in [
         (1, true, "changed", CHANGED),
+        (1, true, "new", CHANGED),
         (3, true, "changed", CHANGED),
         (3, true, "new", CHANGED),
         (
@@ -749,19 +776,21 @@ fn an_original_that_changes_at_the_end_goes_back() {
 }
 
 #[test]
-fn an_original_stays_if_its_new_file_is_gone() {
+fn an_original_stays_if_its_new_file_is_gone_or_another_one() {
     let place = Place::new();
     let renames = place.renames();
     let mut journal = almost(&renames, &place.work(&place.there("New")));
     journal.commit().unwrap();
     drop(journal);
     fs::remove_file(place.there("New/2.flac")).unwrap();
+    fs::write(place.there("New/1.flac"), "changed").unwrap();
     let Recovered::Finished(done) = renames.recover().unwrap() else {
         panic!("It was committed");
     };
     assert_eq!(done.left, None);
-    assert_eq!(tree(place.there.path()), files(&RENAMED[1..]));
-    assert_eq!(tree(place.here.path()), files(&FILES[..1]));
+    let there = [&[("New/1.flac", "changed")], &RENAMED[2..]].concat();
+    assert_eq!(tree(place.there.path()), files(&there));
+    assert_eq!(tree(place.here.path()), files(&FILES[..2]));
 }
 
 #[test]
@@ -779,6 +808,25 @@ fn notes_go_on_after_a_line_that_was_cut_off() {
     };
     renames.close(*done).unwrap();
     assert_eq!(renames.last().unwrap().songs, 3);
+}
+
+#[test]
+fn notes_do_not_count_until_they_are_complete() {
+    for points in 0.. {
+        let scene = Scene::new(Kind::Trade);
+        let renames = scene.place.renames();
+        drop(almost(&renames, &scene.work));
+        // The app crashes while it notes that all files have their names, and again after that.
+        let mut notes = fs::read(&renames.pending).unwrap();
+        notes.extend(b"result\t0\t3\t1440000000000000000\t0\n");
+        fs::write(&renames.pending, notes).unwrap();
+        let ended = crash_after(points, || scene.recover()).is_some();
+        scene.recover();
+        assert_eq!(tree(scene.place.here.path()), scene.before[0], "{points}");
+        if ended {
+            break;
+        }
+    }
 }
 
 #[test]

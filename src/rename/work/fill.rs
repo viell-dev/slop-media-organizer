@@ -16,7 +16,10 @@ use rustix::{
     io::Errno,
 };
 
-use super::{Control, Progress, Trouble, point, steps::Mark};
+use super::{
+    Control, Progress, Trouble, point,
+    steps::{Mark, touched},
+};
 use crate::{
     rename::{existing, parent},
     tags::save::user_attributes,
@@ -73,12 +76,7 @@ pub(super) struct Written {
     /// What it is like, once it is known to be the same as its original.
     pub mark: Mark,
     /// When its original was changed in any way for the last time, if it has one.
-    touched: Option<(i64, i64)>,
-}
-
-/// When anything of a file has changed, also its attributes.
-fn touched(file: &fs::Metadata) -> (i64, i64) {
-    (file.ctime(), file.ctime_nsec())
+    touched: Option<i64>,
 }
 
 /// A drive as it is mounted. A file can only be renamed within one.
@@ -174,6 +172,7 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>
         };
         let at_original = |error| Trouble::at(original, &error);
         let mut source = File::open(original).map_err(at_original)?;
+        let before = touched(&source.metadata().map_err(at_original)?);
         let mut options = OpenOptions::new();
         let copy = options.read(true).write(true).open(&fill.temp);
         let mut copy = copy.map_err(trouble)?;
@@ -212,7 +211,7 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>
         let written = copy.metadata().map_err(trouble)?;
         done.push(Written {
             mark: Mark::from(&written),
-            touched: Some(touched(&data)),
+            touched: Some(before),
         });
     }
     Ok(done)
