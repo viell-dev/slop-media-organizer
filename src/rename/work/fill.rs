@@ -144,8 +144,8 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<(), Trouble>
             None => Trouble::Stopped,
         })?;
         if read != written {
-            let reason = "what was written differs from the original".to_owned();
-            return Err(Trouble::file(&fill.temp, reason));
+            let reason = "its copy on the other drive differs from it".to_owned();
+            return Err(Trouble::file(original, reason));
         }
         let data = source.metadata().map_err(at_original)?;
         if text.is_none() && Mark::from(&data) != fill.mark {

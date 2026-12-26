@@ -16,7 +16,7 @@ use std::{
 use self::{
     fill::{Drive, Fill, Source, check_space, fill},
     journal::{Act, Journal, Moved, Record, Stage},
-    steps::{Mark, Rename, look},
+    steps::{Mark, Rename, look, own_name},
 };
 use super::{existing, key, parent, sheet};
 use crate::{
@@ -505,7 +505,7 @@ impl Names {
     /// A new name in a folder. It is hidden, and not that of an audio file.
     fn next(&mut self, folder: &Path) -> PathBuf {
         self.count += 1;
-        folder.join(format!(".rename-{:016x}-{}", self.random, self.count))
+        folder.join(own_name(self.random, self.count))
     }
 }
 
@@ -769,8 +769,13 @@ fn finish(mut journal: Journal) -> Done {
     for (path, mark) in &journal.record.deletes {
         let deleted = match look(path) {
             Ok(Some(found)) if mark.fits(Mark::from(&found)) => fs::remove_file(path),
-            // It is not the old file any more.
-            Ok(_) => Ok(()),
+            // It has changed since it was copied, so it goes back to where it was.
+            Ok(Some(_)) => {
+                let mut renames = journal.record.renames.iter();
+                let parked = renames.find(|rename| rename.to == *path);
+                parked.map_or(Ok(()), |rename| rename.put_back().map(drop))
+            }
+            Ok(None) => Ok(()),
             Err(error) => Err(error),
         };
         if let Err(error) = deleted {
