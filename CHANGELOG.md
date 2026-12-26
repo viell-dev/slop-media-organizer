@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.24] - 2026-12-26
+
+This build can name files after their tags, and sort them into folders.
+
+It needs the same as `0.1.0-alpha.23`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the columns stay. An update from `0.1.0-alpha.22` or earlier converts the
+library index, which older builds cannot open then. The README explains [installing, updating and
+going back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
+[A test request](https://github.com/viell-dev/slop-media-organizer/issues/328) shows the new windows
+and asks how they look and feel.
+
 ### Added
 
 - **Rename Files** (F2) names the selected files after their tags, and can move or copy them into
