@@ -155,10 +155,14 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     new_files::round_trip(app);
 }
 
-/// Browse This device, arrange the navigation pane in Settings and define tags there.
+/// Browse This device, and arrange the navigation pane in Settings.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);
+}
+
+/// Define tags in Settings.
+pub(in crate::ui) fn define_tags(app: &gtk::Application) {
     tag_settings::round_trip(app);
 }
 
