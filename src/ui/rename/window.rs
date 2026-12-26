@@ -236,11 +236,12 @@ pub(in crate::ui) fn open(
         templates: RefCell::new(Templates::load(opening.templates)),
         replacements: opening.replacements,
         custom: opening.custom.clone(),
-        folders: opening.folders,
+        folders: opening.folders.clone(),
         selection: RefCell::new(Some(Selection::new(
             opening.songs,
             opening.custom,
             opening.shared,
+            opening.folders,
         ))),
         plan: RefCell::default(),
         stale: Cell::new(false),
@@ -558,7 +559,10 @@ impl RenameFiles {
         if message.halfway {
             let abandon = gtk::Button::builder()
                 .label("Leave the Files as They Are")
-                .tooltip_text("Forget the earlier rename. Its files stay where they are now.")
+                .tooltip_text(
+                    "Forget the earlier rename. Its files stay where they are now, and some can \
+                     have hidden names that start with .rename-",
+                )
                 .halign(gtk::Align::Start)
                 .margin_top(4)
                 .build();
@@ -613,6 +617,11 @@ impl RenameFiles {
         let about = "Copying and comparing the files";
         widgets.bar.set_tooltip_text(Some(about));
         widgets.bar.update_property(&[Property::Label(about)]);
+    }
+
+    /// The files have their new names, and it is too late to stop.
+    pub(in crate::ui) fn committed(&self) {
+        self.widgets.cancel.set_sensitive(false);
     }
 
     /// Take what came of a job. The window closes once the files have their new names.

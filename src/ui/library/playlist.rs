@@ -13,7 +13,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     rc::Rc,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
@@ -303,8 +303,9 @@ impl PlaylistPanel {
         true
     }
 
-    /// Take up the stored playlist: `find` makes songs of its files. Nothing is played.
-    pub(super) fn restore(&self, find: impl FnOnce(Vec<PathBuf>) -> Vec<Song>) {
+    /// Take up the stored playlist: `find` makes songs of its files, given when they were stored.
+    /// Nothing is played.
+    pub(super) fn restore(&self, find: impl FnOnce(&[PathBuf], Option<SystemTime>) -> Vec<Song>) {
         let (files, order) = match read(&self.file) {
             Ok(stored) => stored,
             Err(error) => {
@@ -316,7 +317,10 @@ impl PlaylistPanel {
                 ));
             }
         };
-        self.insert(find(files), false);
+        let when = fs::metadata(&self.file).and_then(|file| file.modified());
+        let songs = find(&files, when.ok());
+        let same = songs.iter().map(Song::path).eq(files);
+        self.insert(songs, false);
         let (group, [place, current, played, asked]) = PLACE;
         let settings = key_file::read(&self.settings);
         let number = |key| settings.uint64(group, key).unwrap_or_default();
@@ -327,7 +331,13 @@ impl PlaylistPanel {
             asked: usize::try_from(number(asked)).unwrap_or_default(),
         };
         self.change(|playlist| playlist.resume(progress, order));
-        self.stored.replace(Some(self.read(Stored::of)));
+        let mut stored = self.read(Stored::of);
+        if !same {
+            // Some have other paths now.
+            stored.revision = stored.revision.wrapping_sub(1);
+        }
+        self.stored.replace(Some(stored));
+        self.save();
         self.center();
     }
 
@@ -351,7 +361,7 @@ impl PlaylistPanel {
     }
 
     /// Store what has changed since the last time.
-    fn save(&self) {
+    pub(super) fn save(&self) {
         let mut stored = self.stored.borrow_mut();
         let Some(stored) = &mut *stored else {
             return;

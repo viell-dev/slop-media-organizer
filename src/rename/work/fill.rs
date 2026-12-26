@@ -15,8 +15,11 @@ use rustix::{
     io::Errno,
 };
 
-use super::{Control, Progress, Trouble, steps::Mark};
-use crate::{rename::existing, tags::save::user_attributes};
+use super::{Control, Progress, Trouble, point, steps::Mark};
+use crate::{
+    rename::{existing, parent},
+    tags::save::user_attributes,
+};
 
 /// How much is read at once.
 const BLOCK: usize = 1 << 20;
@@ -41,6 +44,40 @@ pub(super) struct Fill {
     pub size: u64,
     /// What the original was like when this was planned.
     pub mark: Mark,
+}
+
+impl Fill {
+    /// Where it is written. Its name there says nothing to the user.
+    fn folder(&self) -> &Path {
+        parent(&self.temp)
+    }
+
+    /// Check that nothing has happened to the original since it was `written`. That includes what
+    /// keeps the time of the file as it was, as some tag editors do.
+    pub(super) fn check_original(&self, written: &Written) -> Result<(), Trouble> {
+        let (Source::Contents(original) | Source::Text(original, _)) = &self.source else {
+            return Ok(());
+        };
+        let found = fs::metadata(original).map_err(|error| Trouble::at(original, &error))?;
+        if self.mark.fits(Mark::from(&found)) && written.touched == Some(touched(&found)) {
+            Ok(())
+        } else {
+            Err(Trouble::changed(original))
+        }
+    }
+}
+
+/// A file that was written.
+pub(super) struct Written {
+    /// What it is like, once it is known to be the same as its original.
+    pub mark: Mark,
+    /// When its original was changed in any way for the last time, if it has one.
+    touched: Option<(i64, i64)>,
+}
+
+/// When anything of a file has changed, also its attributes.
+fn touched(file: &fs::Metadata) -> (i64, i64) {
+    (file.ctime(), file.ctime_nsec())
 }
 
 /// A drive as it is mounted. A file can only be renamed within one.
@@ -68,7 +105,7 @@ fn left(folder: &Path) -> Option<u64> {
 pub(super) fn check_space(fills: &[Fill]) -> Result<(), Trouble> {
     let mut drives = HashMap::<Drive, (u64, &Path)>::new();
     for fill in fills {
-        let folder = existing(fill.temp.parent().unwrap_or(&fill.temp));
+        let folder = existing(fill.folder());
         let drive = Drive::of(folder).map_err(|error| Trouble::at(folder, &error))?;
         let (needed, _) = drives.entry(drive).or_insert((0, folder));
         *needed = needed.saturating_add(fill.size);
@@ -89,7 +126,8 @@ pub(super) fn check_space(fills: &[Fill]) -> Result<(), Trouble> {
 /// Create all files, and have the drives keep the space for them as far as they can.
 fn reserve(fills: &[Fill]) -> Result<(), Trouble> {
     for fill in fills {
-        let trouble = |error| Trouble::at(&fill.temp, &error);
+        let trouble = |error| Trouble::at(fill.folder(), &error);
+        point("write");
         if let Source::Link(link) = &fill.source {
             let target = fs::read_link(link).map_err(|error| Trouble::at(link, &error))?;
             std::os::unix::fs::symlink(target, &fill.temp).map_err(trouble)?;
@@ -111,7 +149,7 @@ fn reserve(fills: &[Fill]) -> Result<(), Trouble> {
 }
 
 /// Write all files, and compare them.
-pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<(), Trouble> {
+pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>, Trouble> {
     reserve(fills)?;
     // Each byte is written, and then read again.
     let total = fills.iter().map(|fill| fill.size.saturating_mul(2)).sum();
@@ -119,10 +157,17 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<(), Trouble>
         control,
         progress: Progress { done: 0, total },
     };
+    let mut done = Vec::with_capacity(fills.len());
     for fill in fills {
-        let trouble = |error| Trouble::at(&fill.temp, &error);
+        let trouble = |error| Trouble::at(fill.folder(), &error);
         let (original, text) = match &fill.source {
-            Source::Link(_) => continue,
+            Source::Link(_) => {
+                done.push(Written {
+                    mark: Mark::of(&fill.temp).map_err(trouble)?,
+                    touched: None,
+                });
+                continue;
+            }
             Source::Contents(original) => (original, None),
             Source::Text(original, text) => (original, Some(text)),
         };
@@ -148,9 +193,8 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<(), Trouble>
             return Err(Trouble::file(original, reason));
         }
         let data = source.metadata().map_err(at_original)?;
-        if text.is_none() && Mark::from(&data) != fill.mark {
-            let reason = "it has changed while it was copied".to_owned();
-            return Err(Trouble::file(original, reason));
+        if !fill.mark.fits(Mark::from(&data)) {
+            return Err(Trouble::changed(original));
         }
         // Not every drive can have these, and the file is as good without them.
         let _ = user_attributes(&source, &copy);
@@ -158,8 +202,13 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<(), Trouble>
         if let (None, Ok(modified)) = (text, data.modified()) {
             let _ = copy.set_times(FileTimes::new().set_modified(modified));
         }
+        drop(copy);
+        done.push(Written {
+            mark: Mark::of(&fill.temp).map_err(trouble)?,
+            touched: Some(touched(&data)),
+        });
     }
-    Ok(())
+    Ok(done)
 }
 
 struct Meter<'a> {

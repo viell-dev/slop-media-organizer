@@ -106,10 +106,10 @@ impl Replacements {
     }
 
     /// What is written for something that these find, or `None` if they leave it alone.
-    fn with(&self, found: &Found) -> Option<&str> {
+    fn with(&self, found: &Found) -> Option<String> {
         let mut all = self.0.iter();
         let one = all.find(|one| (one.on || one.is_needed()) && one.found == *found)?;
-        Some(&one.with)
+        Some(allowed(&one.with))
     }
 
     /// Make a text one that a folder can be named, or a file if an extension follows. It is empty if
@@ -125,7 +125,7 @@ impl Replacements {
             changed = if with.is_empty() {
                 rest.trim_start_matches(['.', ' ']).to_owned()
             } else {
-                with.to_owned() + rest
+                with + rest
             };
             name = &changed;
         }
@@ -137,7 +137,7 @@ impl Replacements {
             ended = if with.is_empty() {
                 rest.trim_end_matches(['.', ' ']).to_owned()
             } else {
-                rest.to_owned() + with
+                rest.to_owned() + &with
             };
             name = &ended;
         }
@@ -157,24 +157,24 @@ impl Replacements {
         let texts = self.0.iter().filter(|one| one.on || one.is_needed());
         let mut texts: Vec<_> = texts
             .filter_map(|one| match &one.found {
-                Found::Text(text) if !text.is_empty() => Some((text.as_str(), one.with.as_str())),
+                Found::Text(text) if !text.is_empty() => Some((text.as_str(), allowed(&one.with))),
                 _ => None,
             })
             .collect();
         texts.sort_by_key(|(text, _)| std::cmp::Reverse(text.len()));
         let control = self.with(&Found::Control);
+        let control = control.as_ref();
         let mut name = String::with_capacity(text.len());
         let mut rest = text;
         while let Some(character) = rest.chars().next() {
             let known = texts.iter().find(|(text, _)| rest.starts_with(text));
             let (length, with) = match (known, control) {
-                (Some((text, with)), _) => (text.len(), Some(*with)),
+                (Some((text, with)), _) => (text.len(), Some(with)),
                 (None, Some(with)) if character.is_control() => (character.len_utf8(), Some(with)),
                 _ => (character.len_utf8(), None),
             };
             match with {
-                // A slash cannot come back by another way.
-                Some(with) => name.extend(with.chars().filter(|c| !matches!(c, '/' | '\0'))),
+                Some(with) => name.push_str(with),
                 None if character == '\0' => {}
                 None => name.push(character),
             }
@@ -182,6 +182,12 @@ impl Replacements {
         }
         name
     }
+}
+
+/// What takes the place of something, without what no name can have. A slash cannot come back by
+/// another way.
+fn allowed(with: &str) -> String {
+    with.replace(['/', '\0'], "")
 }
 
 /// Where the name of a device ends that a name starts with. Windows takes it for the device with
@@ -267,6 +273,13 @@ mod tests {
         assert_eq!(all.clean(".a: \"b\"?", true), ".a: ''b''？");
         // Neither of these is a name of its own.
         assert_eq!(all.clean(".", true), "_");
+        // Nothing gets a slash by a replacement.
+        for found in [&Found::FirstStop, &Found::LastStop, &Found::Device] {
+            let mut all = all.clone();
+            set(&mut all, found, true, "../");
+            assert_eq!(all.clean("CON.", true).find('/'), None);
+            assert_eq!(all.clean(".a", true).find('/'), None);
+        }
         set(&mut all, &Found::LastStop, false, "_");
         assert_eq!(all.clean("..", true), "__");
         // A slash is always replaced, whatever takes its place.

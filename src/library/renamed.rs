@@ -5,6 +5,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
+    time::SystemTime,
 };
 
 use super::{
@@ -34,6 +35,8 @@ pub struct RenamedFiles {
     pub copies: bool,
     /// Files that it has deleted.
     pub deleted: Vec<PathBuf>,
+    /// When the files had their new paths.
+    pub when: Option<SystemTime>,
 }
 
 /// The library folder that has a path, with the rest of the path.
@@ -128,7 +131,7 @@ pub fn follow(
         return Ok(());
     }
     let kept = give_kept(store, &roots, renames)?;
-    if (kept.is_empty() || emit(Event::Kept(store.kept(&kept)?))) && finished {
+    if kept.is_empty() || emit(Event::Kept(store.kept(&kept)?)) {
         emit(Event::Finished);
     }
     Ok(())
@@ -149,9 +152,13 @@ fn make_room(places: &HashMap<(RootId, &Path), &Tracked>, moved: &mut Vec<Moved>
     moved.extend(old);
 }
 
-/// Keep for the files that are new to the index what it had for the originals. Returns them.
+/// Keep for the files that are new to the index what it had for the originals. Those that were in a
+/// library folder before are not new, and have what the user has left them by now. Returns the new
+/// ones.
 fn give_kept(store: &mut Store, roots: &[Root], renames: &RenamedFiles) -> Result<Vec<FileId>> {
-    let files = renames.files.iter().filter(|file| !file.kept.is_empty());
+    let is_new = |file: &&Renamed| renames.copies || place(roots, &file.from).is_none();
+    let files = renames.files.iter().filter(is_new);
+    let files = files.filter(|file| !file.kept.is_empty());
     let files: Vec<_> = files
         .filter_map(|file| Some((place(roots, &file.to)?, &file.kept)))
         .collect();
@@ -164,9 +171,13 @@ fn give_kept(store: &mut Store, roots: &[Root], renames: &RenamedFiles) -> Resul
         .map(|file| ((file.root, file.path.as_path()), file.id));
     let known: HashMap<_, _> = known.collect();
     let files = files.into_iter();
-    let files: Vec<_> = files
-        .filter_map(|(place, kept)| Some((*known.get(&place)?, kept)))
-        .collect();
+    let files = files.filter_map(|(place, kept)| Some((*known.get(&place)?, kept)));
+    let mut files: Vec<_> = files.collect();
+    let ids: Vec<_> = files.iter().map(|(file, _)| *file).collect();
+    let having = store.kept(&ids)?;
+    let having = having.iter().filter(|(_, kept)| !kept.is_empty());
+    let having: HashSet<_> = having.map(|(file, _)| *file).collect();
+    files.retain(|(file, _)| !having.contains(file));
     store.keep(&files)?;
     Ok(files.into_iter().map(|(file, _)| file).collect())
 }

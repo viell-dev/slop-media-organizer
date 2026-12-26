@@ -2,9 +2,10 @@
 //! after a crash, and undone later.
 //!
 //! Each line has a word and its values with tabs between them. The lines up to `ready` say what is
-//! going to be created, those up to `moving` which files get other names, and those up to
-//! `committed` what the files are like then. What comes after the last of these three words did not
-//! happen.
+//! going to be created, those up to `parking` which files get other names, and those up to
+//! `committed` what the files are like then. Between the last two, `placing` says that all files are
+//! out of the way of others, and `parking` again that they are about to go back. Such a word is only
+//! written once everything before it is sure to survive a power cut.
 
 use std::{
     ffi::OsStr,
@@ -12,9 +13,13 @@ use std::{
     io::{self, Write},
     os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use super::steps::{Mark, Rename};
+use super::{
+    point,
+    steps::{Mark, Rename, is_own_name},
+};
 use crate::tags::{Field, Kept, KeptValue};
 
 const VERSION: &str = "1";
@@ -27,8 +32,11 @@ pub(super) enum Stage {
     Noted,
     /// Folders are created and copies are written, under names that nothing else has.
     Copying,
+    /// Files that are in the way of others, or are going to be deleted, get names that nothing else
+    /// has.
+    Parking,
     /// The files get their new names.
-    Moving,
+    Placing,
     /// All files are in their new places. What is left is to remove the old ones.
     Committed,
     /// Nothing is left to do.
@@ -52,6 +60,8 @@ pub(super) struct Moved {
     /// The folder at the top of the new path, which stays as it is.
     pub base: PathBuf,
     pub song: bool,
+    /// What it was like in its old place.
+    pub was: Mark,
     /// What the file had before, if it is a sheet that got other names in it.
     pub sheet: Option<Vec<u8>>,
     /// What only the library has for it, by the names under which fields are stored.
@@ -74,9 +84,12 @@ pub(super) struct Record {
     pub temps: Vec<PathBuf>,
     /// Folders to be removed if they are empty at the end, each before the one it is in.
     pub emptied: Vec<PathBuf>,
+    /// The files that get out of the way first, and then all others.
     pub renames: Vec<Rename>,
     /// Files to be deleted at the end.
     pub deletes: Vec<(PathBuf, Mark)>,
+    /// When all files had their new names, once they do.
+    pub committed: Option<SystemTime>,
     /// Folders that were removed.
     pub removed: Vec<PathBuf>,
 }
@@ -147,6 +160,13 @@ fn add_marked(text: &mut Vec<u8>, word: &str, paths: &[&Path], mark: Option<Mark
 }
 
 impl Record {
+    /// The files that get out of the way, and the other renames, which come after those.
+    pub(super) fn steps(&self) -> (&[Rename], &[Rename]) {
+        let is_place = |rename: &Rename| !is_own_name(&rename.to);
+        let places = self.renames.iter().position(is_place);
+        self.renames.split_at(places.unwrap_or(self.renames.len()))
+    }
+
     /// The first lines, up to `ready`.
     fn start(&self) -> Vec<u8> {
         let mut text = Vec::new();
@@ -169,7 +189,10 @@ impl Record {
         for file in &self.files {
             let song = flag(file.song);
             let paths = [&file.from, &file.to, &file.base].map(|path| path.as_os_str());
-            add(&mut text, "file", &[song, paths[0], paths[1], paths[2]]);
+            let mark = [file.was.size.to_string(), file.was.time.to_string()];
+            let mark = mark.each_ref().map(OsStr::new);
+            let [from, to, base] = paths;
+            add(&mut text, "file", &[song, from, to, base, mark[0], mark[1]]);
             if let Some(sheet) = &file.sheet {
                 add(&mut text, "sheet", &[OsStr::from_bytes(sheet)]);
             }
@@ -210,6 +233,7 @@ impl Record {
                 from: values.path()?,
                 to: values.path()?,
                 base: values.path()?,
+                was: values.mark()?,
                 ..Moved::default()
             }),
             b"sheet" => self.files.last_mut()?.sheet = Some(values.0.next()?),
@@ -239,8 +263,13 @@ impl Record {
             }
             b"removed" => self.removed.push(values.path()?),
             b"ready" => self.stage = Stage::Copying,
-            b"moving" => self.stage = Stage::Moving,
-            b"committed" => self.stage = Stage::Committed,
+            b"parking" => self.stage = Stage::Parking,
+            b"placing" => self.stage = Stage::Placing,
+            b"committed" => {
+                let time = Duration::from_nanos(values.text()?.parse().ok()?);
+                self.committed = Some(UNIX_EPOCH + time);
+                self.stage = Stage::Committed;
+            }
             b"done" => self.stage = Stage::Done,
             _ => return None,
         }
@@ -249,16 +278,21 @@ impl Record {
 
     /// Read the notes of a rename.
     pub(super) fn load(path: &Path) -> io::Result<Self> {
-        let text = fs::read(path)?;
+        Ok(Self::parse(&fs::read(path)?)?.0)
+    }
+
+    /// Read notes up to the first line that is none. Returns their length too.
+    fn parse(text: &[u8]) -> io::Result<(Self, usize)> {
         let mut record = Self::default();
+        let mut length = 0;
         let mut lines = text.split_inclusive(|&byte| byte == b'\n');
         let mut first = Vec::new();
         add(&mut first, "renames", &[VERSION.as_ref()]);
         match lines.next() {
-            Some(line) if line == first => {}
+            Some(line) if line == first => length += line.len(),
             // A crash has kept the first line from being written, so nothing has happened either.
-            Some(line) if !line.ends_with(b"\n") || line.contains(&0) => return Ok(record),
-            None => return Ok(record),
+            Some(line) if !line.ends_with(b"\n") || line.contains(&0) => return Ok((record, 0)),
+            None => return Ok((record, 0)),
             Some(_) => {
                 let reason = "its notes are by another version of the app";
                 return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
@@ -266,12 +300,13 @@ impl Record {
         }
         for line in lines {
             // The last line can have been cut off by a crash.
-            let line = line.strip_suffix(b"\n");
-            if line.and_then(|line| record.read(line)).is_none() {
+            let text = line.strip_suffix(b"\n");
+            if text.and_then(|text| record.read(text)).is_none() {
                 break;
             }
+            length += line.len();
         }
-        Ok(record)
+        Ok((record, length))
     }
 }
 
@@ -286,6 +321,7 @@ pub(super) struct Journal {
 impl Journal {
     /// Write down what is going to happen.
     pub(super) fn create(path: &Path, mut record: Record) -> io::Result<Self> {
+        point("note");
         let mut file = OpenOptions::new()
             .append(true)
             .create_new(true)
@@ -301,22 +337,23 @@ impl Journal {
     }
 
     /// Go on with notes of an earlier start.
-    pub(super) fn open(path: &Path, record: Record) -> io::Result<Self> {
+    pub(super) fn open(path: &Path) -> io::Result<Self> {
+        let (record, length) = Record::parse(&fs::read(path)?)?;
         let file = OpenOptions::new().append(true).open(path)?;
+        // Nothing can follow a line that was cut off.
+        file.set_len(length as u64)?;
         let path = path.to_owned();
         Ok(Self { record, path, file })
     }
 
-    fn write(&mut self, mut text: Vec<u8>, word: &str, stage: Stage) -> io::Result<()> {
-        add(&mut text, word, &[]);
-        self.file.write_all(&text)?;
-        self.file.sync_all()?;
-        self.record.stage = stage;
-        Ok(())
+    fn write(&mut self, text: &[u8]) -> io::Result<()> {
+        point("note");
+        self.file.write_all(text)?;
+        self.file.sync_all()
     }
 
     /// Write down which files get other names, and which of them are deleted at the end.
-    pub(super) fn moving(
+    pub(super) fn parking(
         &mut self,
         renames: Vec<Rename>,
         deletes: Vec<(PathBuf, Mark)>,
@@ -335,7 +372,25 @@ impl Journal {
         }
         self.record.renames = renames;
         self.record.deletes = deletes;
-        self.write(text, "moving", Stage::Moving)
+        add(&mut text, "parking", &[]);
+        self.write(&text)?;
+        self.record.stage = Stage::Parking;
+        Ok(())
+    }
+
+    /// Write down that every file is out of the way that was in one.
+    pub(super) fn placing(&mut self) -> io::Result<()> {
+        self.write(b"placing\n")?;
+        self.record.stage = Stage::Placing;
+        Ok(())
+    }
+
+    /// Write down that no file has its new name any more, so that those that were in the way can go
+    /// back.
+    pub(super) fn park_again(&mut self) -> io::Result<()> {
+        self.write(b"parking\n")?;
+        self.record.stage = Stage::Parking;
+        Ok(())
     }
 
     /// Write down that all files are in their new places. From here on, nothing is put back.
@@ -348,7 +403,17 @@ impl Journal {
             let values = values.each_ref().map(OsStr::new);
             add(&mut text, "result", &values);
         }
-        self.write(text, "committed", Stage::Committed)
+        let now = SystemTime::now();
+        let time = now.duration_since(UNIX_EPOCH).unwrap_or_default();
+        add(
+            &mut text,
+            "committed",
+            &[time.as_nanos().to_string().as_ref()],
+        );
+        self.write(&text)?;
+        self.record.committed = Some(now);
+        self.record.stage = Stage::Committed;
+        Ok(())
     }
 
     /// Write down that nothing is left to do.
@@ -357,7 +422,10 @@ impl Journal {
         for path in &self.record.removed {
             add(&mut text, "removed", &[path.as_os_str()]);
         }
-        self.write(text, "done", Stage::Done)
+        add(&mut text, "done", &[]);
+        self.write(&text)?;
+        self.record.stage = Stage::Done;
+        Ok(())
     }
 }
 

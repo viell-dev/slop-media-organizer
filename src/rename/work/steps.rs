@@ -12,9 +12,11 @@ use rustix::{
     io::Errno,
 };
 
-/// How much the times of a file can differ, in nanoseconds. Some drives only keep every other
-/// second.
-const TOLERANCE: u64 = 2_000_000_000;
+use super::point;
+
+/// How much the times of a file that stays the same can differ, in nanoseconds. Network drives can
+/// round them once a file is written.
+const TOLERANCE: u64 = 10_000_000;
 
 /// What tells a file from another one that has its name by now.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -48,10 +50,12 @@ impl From<&fs::Metadata> for Mark {
 
 /// What has a path, if anything does.
 pub(super) fn look(path: &Path) -> io::Result<Option<fs::Metadata>> {
-    use io::ErrorKind::{NotADirectory, NotFound};
+    use io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
     match fs::symlink_metadata(path) {
         Ok(found) => Ok(Some(found)),
-        Err(error) if matches!(error.kind(), NotFound | NotADirectory) => Ok(None),
+        Err(error) if matches!(error.kind(), NotFound | NotADirectory | InvalidFilename) => {
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }
@@ -70,10 +74,19 @@ impl Rename {
         rename(&self.from, &self.to)
     }
 
+    /// The path of it that says something to the user.
+    pub(super) fn known(&self) -> &Path {
+        if is_own_name(&self.to) {
+            &self.from
+        } else {
+            &self.to
+        }
+    }
+
     /// Put it back, if it was made. Returns `false` if it is in neither place.
     ///
-    /// None of the other steps can have put something at the old path: each is put back before the
-    /// ones it came after, and none replaces anything.
+    /// What has the old path shows whether it was made. Within one [stage](super::journal::Stage),
+    /// no other step puts anything there.
     pub(super) fn put_back(&self) -> io::Result<bool> {
         let ours = is_own_name(&self.to);
         let found = look(&self.to)?;
@@ -107,7 +120,7 @@ pub(super) fn own_name(random: u64, count: usize) -> String {
     format!("{OWN}{random:016x}-{count}")
 }
 
-fn is_own_name(path: &Path) -> bool {
+pub(super) fn is_own_name(path: &Path) -> bool {
     let name = path.file_name().map(OsStr::as_encoded_bytes);
     name.is_some_and(|name| name.starts_with(OWN.as_bytes()))
 }
@@ -131,8 +144,10 @@ fn put_beside(file: &Path, other: &Path) -> io::Result<()> {
 
 /// Give something another path on its drive, where nothing is yet.
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    point("rename");
     match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-        // Some network drives cannot look and rename in one go.
+        // Some network drives cannot look and rename in one go. Only another program that takes the
+        // same name in between would lose its file.
         Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {
             if look(to)?.is_some() {
                 return Err(io::ErrorKind::AlreadyExists.into());

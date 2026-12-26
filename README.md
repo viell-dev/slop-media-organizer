@@ -289,7 +289,8 @@ Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ File
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, **Select All** and the commands for
 [columns](#columns-and-presets).
 Right-clicking a file outside the selection selects it first. Of the library commands, only
-**Rename Files** moves, copies and renames files, and only **Calculate ReplayGain** writes to them.
+**Calculate ReplayGain** writes to audio files. Only **Rename Files** moves, copies and renames
+files, and it updates [their names in CUE sheets](#other-files).
 The editor reads the files again and has its own column layout. Close it to return to the library
 with the same selection. The library
 then reads the edited files again: saved values appear and sort into place, and
@@ -1188,8 +1189,8 @@ a missing album artist. The window starts with the template that you used last.
 - A **red** file has an error, and then no file can be renamed: its new name is empty, another file
   has it or would get it, or the file or its folder cannot be changed. Names that only differ in
   capitals count as the same, as they do on Windows and macOS. Files can take each other's names.
-- A **yellow** file can be renamed, but something stays behind that belongs to its folder, such as a
-  cover.
+- A **yellow** file can be renamed, but something that belongs to it stays behind, such as a cover,
+  or a CUE sheet keeps its old name.
 
 Folders have the color of what is in them. Select a file with a color to see what is wrong with it
 in the panel below the tree. The numbers at the bottom lead from one such file to the next.
@@ -1254,13 +1255,14 @@ Only `/` is always replaced.
 
 On the same drive, a file only gets another path. To another drive, the app first copies all files
 and compares the copies with the originals, and only then deletes the originals. It checks the free
-space before it starts, and shows how far it is. **Stop** ends it without a change.
+space before it starts, and shows how far it is. **Stop** ends it without a change, until all files
+have their new names.
 
 Either all files get their new names or none. If something goes wrong halfway, the app puts
 everything back. After a crash or a power cut, it does so when it starts again. If it cannot, for
 example because a drive is not connected, this is in the list of [issues](#issues), and the app
 tries again at the next start and when you rename files. Then the window also offers **Leave the
-Files as They Are**.
+Files as They Are**. After that, some of them can have hidden names that start with `.rename-`.
 
 The files stay the same ones for the library, with the [values that only the library
 has](#values-that-only-the-library-has), and their songs stay in the playlist. Copies get those
@@ -1268,9 +1270,9 @@ values too. Files that you move or copy into a library folder are in that librar
 files that you move out of all library folders leave it. The line below the template says so before.
 
 **Undo Last Rename**, in the same window, gives the files their old names and folders back, also
-after you have closed the app. After copying, it deletes the copies, except for those that have
-changed since or whose original is gone. Only the last rename can be undone, and only while nothing
-else has one of the old names.
+after you have closed the app. After copying, it deletes the copies. A copy stays if it or its
+original has changed since, or if the original is gone. Only the last rename can be undone, and only
+while nothing else has one of the old names.
 
 ### Calculate ReplayGain
 

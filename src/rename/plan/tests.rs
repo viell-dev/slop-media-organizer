@@ -112,7 +112,8 @@ impl Scene {
     fn plan(&self, template: &Template) -> Plan {
         let shared = ["", "Music", "Downloads"].map(|folder| self.at(folder));
         let shared = shared.into_iter().collect();
-        let mut selection = Selection::new(self.songs.clone(), Custom::default(), shared);
+        let library = vec![self.at("Music")];
+        let mut selection = Selection::new(self.songs.clone(), Custom::default(), shared, library);
         selection.plan(template, &Replacements::default())
     }
 
@@ -585,6 +586,56 @@ fn sheets_name_the_files_as_they_are_called_now() {
     assert_eq!(plan.songs[0].warnings, [warning]);
     run(plan);
     assert_eq!(fs::read(scene.at("Music/x/雨.cue")).unwrap(), latin);
+
+    // The song shows that too if the sheet is in the folder around it.
+    let latin = b"TITLE \"\xe9t\xe9\"\nFILE \"CD/01.flac\" WAVE\n";
+    let scene = Scene::new()
+        .song("Music/x/CD/01.flac", &[], ["", "", "雨"])
+        .song("Music/x/CD/02.flac", &[], ["", "", "Rain"]);
+    fs::write(scene.at("Music/x/all.cue"), latin).unwrap();
+    let plan = scene.plan(&loose());
+    let warning = "all.cue keeps an old name in it, as its encoding does not have all characters \
+                   of CD/雨.flac.";
+    assert_eq!(plan.songs[0].warnings, [warning]);
+    assert_eq!(plan.songs[1].warnings, [""; 0]);
+}
+
+#[test]
+fn lyrics_stay_if_their_name_would_be_too_long() {
+    let scene = Scene::new()
+        .song("Music/x/1.flac", &[], ["", "", &"a".repeat(280)])
+        .file("Music/x/1.lrc", "")
+        .file("Music/x/1.en.lrc", "");
+    let plan = scene.plan(&loose());
+    let warning = "1.en.lrc stays in x, as its new name would be too long.";
+    assert_eq!(plan.songs[0].warnings, [warning]);
+    run(plan);
+    let name = "a".repeat(250);
+    let [song, lyrics] = ["flac", "lrc"].map(|end| format!("Music/x/{name}.{end}"));
+    let all = ["Downloads/", "Music/x/1.en.lrc", &song, &lyrics];
+    assert_eq!(scene.all(), all);
+}
+
+#[test]
+fn songs_do_not_leave_the_library_through_a_link() {
+    let scene = Scene::new().song("Music/x/1.flac", SEASON, ["", "1", "Rain"]);
+    let link = scene.at("Music/The Quiet Hours");
+    symlink(scene.at("Downloads"), &link).unwrap();
+    let error = format!(
+        "The folder {} is a link, and the library does not follow links.",
+        link.display()
+    );
+    assert_eq!(scene.plan(&albums()).songs[0].errors, [error]);
+    // Files that stay in their folders only get other names.
+    assert!(scene.plan(&loose()).is_ready());
+    // Elsewhere, a link leads to where the user wants the files.
+    let link = scene.at("Downloads/The Quiet Hours");
+    symlink(scene.at("Music"), &link).unwrap();
+    let elsewhere = Template {
+        place: Place::Folder(scene.at("Downloads")),
+        ..albums()
+    };
+    assert!(scene.plan(&elsewhere).is_ready());
 }
 
 #[test]
