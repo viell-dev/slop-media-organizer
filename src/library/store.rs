@@ -6,15 +6,14 @@ mod schema;
 mod upgrade;
 
 use std::{
-    ffi::OsString,
     fmt, io,
-    os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, config::DbConfig, params,
+    types::Type,
 };
 
 use super::{
@@ -23,6 +22,7 @@ use super::{
 };
 use crate::{
     folder::path_key,
+    paths::{self, to_bytes},
     tags::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
         TagKind, Tags,
@@ -218,10 +218,7 @@ impl Store {
     /// Returns an error if the path overlaps an existing root of any library, the library does
     /// not exist, or the path cannot be made absolute or written to the index.
     pub fn add_root(&mut self, library: LibraryId, path: &Path) -> Result<Root> {
-        let path: PathBuf = std::path::absolute(path)
-            .map_err(Error::Path)?
-            .components()
-            .collect();
+        let path = paths::absolute(path).map_err(Error::Path)?;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -234,13 +231,13 @@ impl Store {
             return Err(Error::UnknownLibrary);
         }
         for root in query_roots(&tx)? {
-            if path.starts_with(&root.path) || root.path.starts_with(&path) {
+            if paths::is_in(&path, &root.path) || paths::is_in(&root.path, &path) {
                 return Err(Error::OverlappingRoot(root.path));
             }
         }
         let id = RootId(tx.query_row(
             "INSERT INTO roots (library, path) VALUES (?1, ?2) RETURNING id",
-            params![library.0, path.as_os_str().as_bytes()],
+            params![library.0, to_bytes(&path)],
             |row| row.get(0),
         )?);
         tx.commit()?;
@@ -457,7 +454,7 @@ impl Store {
         };
         let file = "SELECT id FROM files WHERE root = ?1 AND path = ?2";
         let mut file = self.conn.prepare_cached(file)?;
-        let at = params![root.0, path.as_os_str().as_bytes()];
+        let at = params![root.0, to_bytes(path)];
         let file = file.query_row(at, |row| Ok(FileId(row.get(0)?)));
         let file = file.optional()?;
         Ok(file.map(|file| kept::of(&self.conn, file)).transpose()?)
@@ -539,7 +536,7 @@ impl Store {
                 .execute(params![
                     moved.file.0,
                     moved.root.0,
-                    moved.path.as_os_str().as_bytes(),
+                    to_bytes(&moved.path),
                     presence_code(moved.presence)
                 ])?;
         }
@@ -712,7 +709,11 @@ fn tracked_file(conn: &Connection, file: FileId) -> rusqlite::Result<Option<Trac
 }
 
 fn read_path(row: &Row<'_>, column: usize) -> rusqlite::Result<PathBuf> {
-    Ok(OsString::from_vec(row.get(column)?).into())
+    let unusable = || {
+        let reason = "the index has a path from another system";
+        rusqlite::Error::FromSqlConversionFailure(column, Type::Blob, reason.into())
+    };
+    paths::from_bytes(row.get(column)?).ok_or_else(unusable)
 }
 
 fn read_stamp(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Stamp>> {
@@ -766,7 +767,7 @@ fn insert_files(conn: &Connection, root: RootId, paths: &[PathBuf]) -> Result<Ve
     paths
         .iter()
         .map(|path| {
-            let path = path.as_os_str().as_bytes();
+            let path = to_bytes(path);
             let inserted = insert
                 .query_row(params![root.0, path], |row| row.get(0))
                 .optional()?;

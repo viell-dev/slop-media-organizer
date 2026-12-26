@@ -5,10 +5,8 @@
 
 use std::{
     cell::Cell,
-    fmt::Write,
     fs::File,
-    os::unix::ffi::OsStrExt,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -23,7 +21,7 @@ use libmpv2::{
     mpv_error,
 };
 
-use crate::{issues::access_reason, tags::Container};
+use crate::{issues::access_reason, paths::for_player, tags::Container};
 
 mod contents;
 mod decks;
@@ -565,7 +563,7 @@ impl Engine {
 
     fn load(&mut self, number: u64, file: Playable, paused: bool) -> Result<(), Error> {
         self.number = number;
-        let address = address(&file.path);
+        let address = for_player(&file.path);
         self.file = file;
         self.stage = Stage::Waiting;
         self.set_paused(paused)?;
@@ -607,7 +605,7 @@ impl Engine {
         if let Some((_, file)) = &self.next {
             // If the current file has just come to its end, this starts the next one.
             self.mpv
-                .command("loadfile", &[&address(&file.path), "append-play"])?;
+                .command("loadfile", &[&for_player(&file.path), "append-play"])?;
             self.queued = true;
             if ended {
                 self.stage = Stage::Waiting;
@@ -902,19 +900,6 @@ fn reason(error: &Error) -> String {
         }
         _ => format!("the player reported an error ({error})"),
     }
-}
-
-/// A file's address for libmpv, which takes only Unicode text and file names need not be that.
-fn address(path: &Path) -> String {
-    let mut address = "file://".to_owned();
-    for &byte in path.as_os_str().as_bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-            address.push(char::from(byte));
-        } else {
-            write!(address, "%{byte:02X}").expect("writing to a string works");
-        }
-    }
-    address
 }
 
 #[cfg(test)]

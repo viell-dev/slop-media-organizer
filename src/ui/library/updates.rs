@@ -11,7 +11,10 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::update::{AppImage, Control, Failure, RELEASES_PAGE, Update, VERSION};
+use slop_media_organizer::{
+    VERSION,
+    update::{AppImage, Control, Failure, RELEASES_PAGE, Update},
+};
 
 use super::Library;
 use crate::ui::{appearance::Panel, dialog, icons::Icon, markdown, show_hand};

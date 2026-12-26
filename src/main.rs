@@ -4,7 +4,7 @@ mod ui;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
-use slop_media_organizer::update::{PROGRAM, VERSION};
+use slop_media_organizer::{PROGRAM, VERSION};
 use ui::{MAX_ROWS, Start};
 
 const USAGE: &str = "Usage: slop-media-organizer [FOLDER]

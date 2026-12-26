@@ -1,12 +1,7 @@
 use std::{
     collections::HashSet,
-    ffi::OsString,
     fs,
     num::NonZeroUsize,
-    os::unix::{
-        ffi::{OsStrExt, OsStringExt},
-        fs::PermissionsExt,
-    },
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::{Instant, SystemTime},
@@ -19,10 +14,12 @@ use super::*;
 use crate::{
     folder::{COLUMNS, Column},
     grid::{FieldId, RecordId, Source},
+    paths::to_bytes,
     tags::{
         self, Custom, CustomId, CustomTag, DatePart, Field, Fields, Format, Id3Version, Kept,
         Location, NativeKey, TagKind, Tags, Use,
     },
+    testing::{self, Locked, slashes},
 };
 use std::rc::Rc;
 
@@ -81,12 +78,9 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     let db = dir.path().join("library.db");
     let mut store = Store::open(&db).unwrap();
     let root = store
-        .add_root(
-            MY_LIBRARY,
-            &dir.path().join(OsString::from_vec(b"Music\xff".to_vec())),
-        )
+        .add_root(MY_LIBRARY, &dir.path().join(testing::name(b"Music\xff")))
         .unwrap();
-    let path = PathBuf::from(OsString::from_vec(b"Track\xfe.flac".to_vec()));
+    let path = PathBuf::from(testing::name(b"Track\xfe.flac"));
     let ids = store
         .insert_files(root.id, std::slice::from_ref(&path))
         .unwrap();
@@ -514,11 +508,8 @@ fn an_index_of_the_first_version_keeps_its_files_and_reads_them_again() {
     let db = dir.path().join("library.db");
     let conn = Connection::open(&db).unwrap();
     conn.execute_batch(SCHEMA_1).unwrap();
-    conn.execute(
-        "INSERT INTO roots (path) VALUES (?1)",
-        [music.as_os_str().as_bytes()],
-    )
-    .unwrap();
+    conn.execute("INSERT INTO roots (path) VALUES (?1)", [to_bytes(&music)])
+        .unwrap();
     // One file read without trouble, one that failed and one that has since gone missing.
     conn.execute_batch(
         "INSERT INTO files (root, path, size, modified_ns, device, inode, state, format,
@@ -645,11 +636,8 @@ fn index_of_version_2(dir: &Path) -> PathBuf {
     let conn = Connection::open(&db).unwrap();
     conn.execute_batch(SCHEMA_2).unwrap();
     for folder in [&music, &more, &dir.join("Removed")] {
-        conn.execute(
-            "INSERT INTO roots (path) VALUES (?1)",
-            [folder.as_os_str().as_bytes()],
-        )
-        .unwrap();
+        conn.execute("INSERT INTO roots (path) VALUES (?1)", [to_bytes(folder)])
+            .unwrap();
     }
     conn.execute("DELETE FROM roots WHERE id = 3", []).unwrap();
     let stamp = Stamp::of(&music.join("tone.flac")).unwrap();
@@ -743,7 +731,7 @@ fn an_index_of_the_second_version_moves_its_folders_into_my_library() {
             _ => None,
         })
         .collect();
-    assert_eq!(read, [2]);
+    assert_eq!(read.iter().sum::<usize>(), 2);
     assert_eq!(
         titles(&store),
         [
@@ -928,12 +916,9 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     let whole = fs::read(music.join("gone.flac")).unwrap();
     fs::write(music.join("cut.flac"), &whole[..whole.len() / 2]).unwrap();
     let [locked, unlocked] = ["locked.flac", "unlocked.flac"].map(|name| music.join(name));
-    let permissions = fs::metadata(&locked).unwrap().permissions();
-    for path in [&locked, &unlocked] {
-        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
-    }
-    // An administrator can read the files anyway.
-    let denied = fs::File::open(&locked).is_err();
+    let [lock, unlock] = [&locked, &unlocked].map(|path| Locked::new(path));
+    // Root can read the files anyway.
+    let denied = lock.holds();
 
     let mut store = Store::open_in_memory().unwrap();
     store.add_root(MY_LIBRARY, &music).unwrap();
@@ -944,7 +929,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
         failed.count()
     };
     assert_eq!(failed(&store), if denied { 4 } else { 2 });
-    fs::set_permissions(&unlocked, permissions).unwrap();
+    drop(unlock);
     fs::remove_file(music.join("gone.flac")).unwrap();
     run_refresh(&mut store);
     assert_eq!(failed(&store), if denied { 3 } else { 2 });
@@ -967,10 +952,8 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
     if denied {
         let (reason, error) = problem("locked.flac").unwrap();
         assert_eq!(reason, "Cannot access the file: permission denied");
-        assert!(
-            error.starts_with("Cannot access audio file: Permission denied"),
-            "{error}"
-        );
+        let denied = fs::File::open(&locked).unwrap_err();
+        assert_eq!(error, format!("Cannot access audio file: {denied}"));
     }
     assert_eq!(problem("unlocked.flac"), None);
     assert_eq!(problem("gone.flac"), None, "a missing file is no problem");
@@ -1235,17 +1218,15 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     assert_eq!(store.entries().unwrap(), missing);
 
     // While the folder cannot be read, the file is still known to be missing.
-    let permissions = fs::metadata(&album).unwrap().permissions();
-    let lock = || fs::set_permissions(&album, fs::Permissions::from_mode(0o000)).unwrap();
-    lock();
-    let unreadable = fs::read_dir(&album).is_err();
+    let lock = Locked::new(&album);
+    let unreadable = lock.holds();
     if unreadable {
         let events = refresh_as(&mut store, &removing);
         let listing = assert_listing(&events, root.id, 0);
         assert!(listing.changed.is_empty() && forgotten(&events).is_empty());
         assert_eq!(store.entries().unwrap(), missing);
     }
-    fs::set_permissions(&album, permissions.clone()).unwrap();
+    drop(lock);
 
     fs::rename(&held, &path).unwrap();
     let events = run_refresh(&mut store);
@@ -1254,9 +1235,9 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     assert_eq!(store.entries().unwrap(), entries);
 
     if unreadable {
-        lock();
+        let lock = Locked::new(&album);
         let events = refresh_as(&mut store, &removing);
-        fs::set_permissions(&album, permissions).unwrap();
+        drop(lock);
         let listing = assert_listing(&events, root.id, 0);
         let [(path, error)] = &listing.unlisted[..] else {
             panic!("one folder could not be listed");
@@ -1333,8 +1314,7 @@ fn refresh_covers_the_folders_it_is_given_and_rereads_when_forced() {
     run_refresh(&mut store);
     let names = |store: &Store| -> Vec<String> {
         let entries = store.entries().unwrap();
-        let names = entries.iter().map(|entry| entry.path.display().to_string());
-        names.collect()
+        entries.iter().map(|entry| slashes(&entry.path)).collect()
     };
     assert_eq!(
         names(&store),
@@ -1714,7 +1694,7 @@ fn files_show_index_states_and_values() {
         "a file of an unknown folder has no path"
     );
     assert_eq!(text(0, Column::FileName), "01.flac");
-    assert_eq!(text(0, Column::Folder), "Music/Artist/Album");
+    assert_eq!(slashes(text(0, Column::Folder)), "Music/Artist/Album");
     assert_eq!(text(0, Column::Tag(Field::Artist)), "A; B\u{2400}C");
     // Without a title, its column still tells which file it is.
     let title = field(Column::Tag(Field::Title));

@@ -1,0 +1,343 @@
+//! The parts of a save that know Windows access lists, attributes and streams.
+
+use std::{
+    fs::{self, File, FileTimes, Metadata},
+    io,
+    os::windows::{
+        fs::{FileTimesExt, MetadataExt, OpenOptionsExt},
+        io::AsRawHandle,
+    },
+    path::Path,
+};
+
+use tempfile::{Builder, TempPath};
+use windows::Win32::{
+    Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE},
+    Security::{
+        DACL_SECURITY_INFORMATION, GetKernelObjectSecurity, PSECURITY_DESCRIPTOR,
+        SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERITED, SetKernelObjectSecurity,
+    },
+    Storage::FileSystem::{
+        COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, FILE_ATTRIBUTE_COMPRESSED,
+        FILE_ATTRIBUTE_ENCRYPTED, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA,
+        READ_CONTROL, WRITE_DAC,
+    },
+    System::{IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION},
+};
+
+use super::Error;
+
+/// Open the file that is to be replaced. No other program can write to it until it is closed, and
+/// this fails if one could already. The player can go on reading it.
+pub(super) fn open(target: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0);
+    options.read(true).write(true).open(target)
+}
+
+pub(super) fn check_kind(stat: &Metadata) -> Result<(), Error> {
+    if stat.is_file() {
+        Ok(())
+    } else {
+        Err(Error::FileKind)
+    }
+}
+
+/// Make a file that is to [get the access list](keep_access) of another one. Unlike other temporary
+/// files, it does not get an attribute that says so, as it is to stay.
+pub(crate) fn create_new(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.access_mode((READ_CONTROL | WRITE_DAC | FILE_WRITE_DATA).0);
+    options.create_new(true).write(true).open(path)
+}
+
+/// Give a [new file](create_new) the access list of another one. Before it has any content, no one
+/// can read that then who cannot read the other file.
+pub(crate) fn keep_access(source: &File, copy: &File) -> Result<(), Error> {
+    let access = AccessList::of(source)?;
+    // Most files have what they get from their folder, as the copy does.
+    if AccessList::of(copy)? != access {
+        access.set(copy)?;
+        if AccessList::of(copy)? != access {
+            return Err(Error::Access);
+        }
+    }
+    Ok(())
+}
+
+/// Whether Windows encrypts a file for its user.
+pub(crate) fn is_encrypted(file: &Metadata) -> bool {
+    file.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED.0 != 0
+}
+
+/// Copy a file with its attributes and all its streams to a new one in the same folder.
+pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
+    let folder = target.parent().ok_or(Error::FileKind)?;
+    let (empty, copy) = Builder::new().make_in(folder, create_new)?.into_parts();
+    keep_access(source, &empty)?;
+    drop(empty);
+    let stat = source.metadata()?;
+    if fs::copy(target, &copy)? != stat.len() {
+        return Err(Error::SizeChanged);
+    }
+    if is_encrypted(&copy.metadata()?) != is_encrypted(&stat) {
+        return Err(Error::Access);
+    }
+    Ok(copy)
+}
+
+/// Give the copy the age of the file, and have it written to the drive.
+pub(super) fn finish(source: &File, copy: &Path) -> io::Result<()> {
+    let copy = File::options().read(true).write(true).open(copy)?;
+    let source = source.metadata()?;
+    keep_compression(&source, &copy)?;
+    copy.set_times(FileTimes::new().set_created(source.created()?))?;
+    copy.sync_all()
+}
+
+/// Have Windows compress a copy only if it compresses the file. A new file is as its folder is.
+#[expect(unsafe_code, reason = "the standard library has no call for this")]
+fn keep_compression(source: &Metadata, copy: &File) -> io::Result<()> {
+    let is_compressed = |file: &Metadata| file.file_attributes() & FILE_ATTRIBUTE_COMPRESSED.0 != 0;
+    let wanted = is_compressed(source);
+    if is_compressed(&copy.metadata()?) == wanted {
+        return Ok(());
+    }
+    let format = if wanted {
+        COMPRESSION_FORMAT_DEFAULT
+    } else {
+        COMPRESSION_FORMAT_NONE
+    };
+    let size = u32::try_from(size_of_val(&format)).map_err(io::Error::other)?;
+    let mut returned = 0;
+    // SAFETY: The handle is open while `copy` is borrowed. The call reads a number of the given
+    // size, and only writes to `returned`.
+    unsafe {
+        DeviceIoControl(
+            HANDLE(copy.as_raw_handle()),
+            FSCTL_SET_COMPRESSION,
+            Some((&raw const format).cast()),
+            size,
+            None,
+            0,
+            Some(&raw mut returned),
+            None,
+        )
+    }?;
+    Ok(())
+}
+
+/// Who can do what with a file, and whether that also follows from its folder. It is a security
+/// descriptor without anything else, in numbers because Windows wants it aligned like them.
+#[derive(Debug, Eq, PartialEq)]
+struct AccessList(Vec<u32>);
+
+impl AccessList {
+    #[expect(unsafe_code, reason = "the standard library has no call for this")]
+    fn of(file: &File) -> io::Result<Self> {
+        let handle = HANDLE(file.as_raw_handle());
+        let mut list = Self(Vec::new());
+        loop {
+            let descriptor = PSECURITY_DESCRIPTOR(list.0.as_mut_ptr().cast());
+            let size = u32::try_from(size_of_val(&*list.0)).map_err(io::Error::other)?;
+            let mut needed = 0;
+            // SAFETY: The handle is open while `file` is borrowed. The call writes at most `size`
+            // bytes to the descriptor, which the vector has, and to `needed`.
+            let result = unsafe {
+                GetKernelObjectSecurity(
+                    handle,
+                    DACL_SECURITY_INFORMATION.0,
+                    Some(descriptor),
+                    size,
+                    &raw mut needed,
+                )
+            };
+            match result {
+                Err(error) if error.code() == ERROR_INSUFFICIENT_BUFFER.to_hresult() => {
+                    list.0.resize(needed.div_ceil(4) as usize, 0);
+                }
+                result => return result.map(|()| list).map_err(Into::into),
+            }
+        }
+    }
+
+    /// Give this list to a file as it is, rather than what the file's folder would make of it now.
+    #[expect(unsafe_code, reason = "the standard library has no call for this")]
+    fn set(&self, file: &File) -> io::Result<()> {
+        let mut list = self.0.clone();
+        // Windows only keeps the note that the list has inherited parts if asked to. The flags are
+        // the upper half of the first number.
+        let [inherited, request] =
+            [SE_DACL_AUTO_INHERITED, SE_DACL_AUTO_INHERIT_REQ].map(|flag| u32::from(flag.0) << 16);
+        if let Some(flags) = list.first_mut().filter(|flags| **flags & inherited != 0) {
+            *flags |= request;
+        }
+        let descriptor = PSECURITY_DESCRIPTOR(list.as_mut_ptr().cast());
+        // SAFETY: The handle is open while `file` is borrowed. The descriptor is one that Windows
+        // has filled in, and the call only reads it.
+        unsafe {
+            SetKernelObjectSecurity(
+                HANDLE(file.as_raw_handle()),
+                DACL_SECURITY_INFORMATION,
+                descriptor,
+            )
+        }?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        ffi::OsStr,
+        io::Read,
+        path::PathBuf,
+        process::Command,
+        time::{Duration, UNIX_EPOCH},
+    };
+
+    use tempfile::NamedTempFile;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_TEMPORARY, FILE_SHARE_WRITE,
+    };
+
+    use super::{
+        super::tests::{Failure, read, title},
+        *,
+    };
+    use crate::tags::{Field::Title, tests::fixture};
+
+    fn run(program: &str, file: &Path, arguments: &[&str]) {
+        let output = Command::new(program).arg(file).args(arguments).output();
+        let output = output.unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+
+    fn access(path: &Path) -> io::Result<AccessList> {
+        AccessList::of(&File::open(path)?)
+    }
+
+    fn stream(path: &Path, name: &str) -> PathBuf {
+        let mut path = path.as_os_str().to_owned();
+        path.push(format!(":{name}"));
+        path.into()
+    }
+
+    #[test]
+    fn a_save_keeps_what_windows_stores_with_a_file() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac")?;
+        let stream = stream(&path, "Zone.Identifier");
+        fs::write(&stream, b"[ZoneTransfer]")?;
+        let created = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        let file = File::options().write(true).open(&path)?;
+        file.set_times(FileTimes::new().set_created(created))?;
+        drop(file);
+        run("attrib", &path, &["+H"]);
+
+        title(&read(&path)?).save(&path)?;
+        assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
+        assert_eq!(fs::read(&stream)?, b"[ZoneTransfer]");
+        let stat = fs::metadata(&path)?;
+        assert_eq!(stat.created()?, created);
+        let has = |attribute| stat.file_attributes() & attribute != 0;
+        assert!(has(FILE_ATTRIBUTE_HIDDEN.0) && !has(FILE_ATTRIBUTE_TEMPORARY.0));
+        Ok(())
+    }
+
+    /// Either way, also where the folder would have it otherwise.
+    #[test]
+    fn a_save_keeps_whether_windows_compresses_a_file() -> Result<(), Failure> {
+        for (switch, other) in [("/C", "/U"), ("/U", "/C")] {
+            let (dir, path) = fixture("flac")?;
+            let compact =
+                |switch: &str, what: &Path| Command::new("compact").arg(switch).arg(what).output();
+            compact(switch, &path)?;
+            compact(other, dir.path())?;
+            let state = |path: &Path| -> io::Result<u32> {
+                Ok(fs::metadata(path)?.file_attributes() & FILE_ATTRIBUTE_COMPRESSED.0)
+            };
+            let before = state(&path)?;
+            title(&read(&path)?).save(&path)?;
+            assert_eq!(state(&path)?, before, "{switch}");
+            assert_ne!(state(dir.path())?, before, "{switch}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_keeps_who_can_access_a_file() -> Result<(), Failure> {
+        // Access of the file's own beside what its folder gives, and only access of its own.
+        for arguments in [
+            &["/grant", "*S-1-5-32-546:(R)"][..],
+            &["/inheritance:d", "/remove:g", "*S-1-5-32-545"],
+            &["/inheritance:r", "/grant", "*S-1-3-4:(F)"],
+        ] {
+            let (dir, path) = fixture("flac")?;
+            let folder = access_of_new_file(dir.path())?;
+            run("icacls", &path, arguments);
+            let before = access(&path)?;
+            assert_ne!(before, folder, "{arguments:?}");
+            let change = title(&read(&path)?);
+            let ready = change.prepare(&path)?;
+            assert_eq!(access(&ready.copy)?, before, "{arguments:?}");
+            ready.save()?;
+            assert_eq!(access(&path)?, before, "{arguments:?}");
+            assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
+        }
+        Ok(())
+    }
+
+    fn access_of_new_file(folder: &Path) -> io::Result<AccessList> {
+        access(&NamedTempFile::new_in(folder)?.into_temp_path())
+    }
+
+    #[test]
+    fn a_file_can_be_read_while_it_is_replaced() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        // The player opens files like this.
+        let mut playing = File::open(&path)?;
+        let mut start = [0; 100];
+        playing.read_exact(&mut start)?;
+        let saved = title(&read(&path)?).save(&path)?;
+        assert_eq!(saved.version, read(&path)?.version);
+        assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
+        let mut rest = Vec::new();
+        playing.read_to_end(&mut rest)?;
+        assert_eq!([&start, &rest[..]].concat(), original);
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_leaves_a_file_alone_that_another_program_uses() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        let change = title(&read(&path)?);
+        let read_only = (FILE_SHARE_READ, false);
+        let writing = (FILE_SHARE_READ | FILE_SHARE_DELETE, true);
+        for (share, write) in [read_only, writing] {
+            let mut options = File::options();
+            options.share_mode(share.0).read(true).write(write);
+            let used = options.open(&path)?;
+            assert!(matches!(change.save(&path), Err(Error::Io(_))));
+            drop(used);
+        }
+
+        // Nor can one start to write once the copy is made. One that reads and does not let go of
+        // the file keeps it in its place.
+        let ready = change.prepare(&path)?;
+        assert!(File::options().write(true).open(&path).is_err());
+        let mut options = File::options();
+        options.share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0);
+        let reading = options.read(true).open(&path)?;
+        assert!(matches!(ready.save(), Err(Error::Io(_))));
+        assert_eq!(fs::read(&path)?, original);
+        drop(reading);
+        change.save(&path)?;
+        let names = fs::read_dir(dir.path())?.map(|entry| entry.map(|entry| entry.file_name()));
+        let names = names.collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(names, [path.file_name().unwrap_or(OsStr::new(""))]);
+        assert_ne!(fs::read(&path)?, original);
+        Ok(())
+    }
+}

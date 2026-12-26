@@ -1,22 +1,23 @@
 //! Verified, per-file replacement for background saves.
 
+#[cfg_attr(windows, path = "save/windows.rs")]
+#[cfg_attr(not(windows), path = "save/unix.rs")]
+mod system;
+
 use std::{
     fs::{self, File},
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
-use rustix::{
-    fs::{
-        XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
-        fsetxattr,
-    },
-    io::Errno,
-};
-use tempfile::NamedTempFile;
+use tempfile::TempPath;
 
 use super::{Custom, Error, Format, Metadata, Opened, Plan, Tags, open, plan::Step};
+use crate::stat::Stat;
+#[cfg(not(windows))]
+pub(crate) use system::user_attributes;
+#[cfg(windows)]
+pub(crate) use system::{create_new, is_encrypted, keep_access};
 
 /// What a save changes in one file, and what it expects there.
 #[derive(Debug)]
@@ -32,74 +33,16 @@ pub struct Change {
     file_id: (u64, u64),
 }
 
-// Mode bits alone can grant the wrong access when the source has named ACL entries
-// or the new file inherited a default ACL from its parent.
-const ACL: &str = "system.posix_acl_access";
-
-fn acl(file: &File) -> io::Result<Option<Vec<u8>>> {
-    match fgetxattr_query(file, ACL) {
-        Ok(len) => {
-            let mut bytes = vec![0; len];
-            let read = fgetxattr(file, ACL, bytes.as_mut_slice())?;
-            bytes.truncate(read);
-            Ok(Some(bytes))
-        }
-        Err(Errno::NODATA | Errno::NOTSUP) => Ok(None),
-        Err(error) => Err(error.into()),
-    }
-}
-
-/// Give a copy the attributes that programs have set on a file.
-pub(crate) fn user_attributes(source: &File, copy: &File) -> io::Result<()> {
-    let len = match flistxattr_query(source) {
-        Ok(0) | Err(Errno::NOTSUP) => return Ok(()),
-        result => result?,
-    };
-    let mut names = vec![0; len];
-    let count = flistxattr(source, names.as_mut_slice())?;
-    for name in names[..count]
-        .split(|&b| b == 0)
-        .filter(|n| n.starts_with(b"user."))
-    {
-        let mut bytes = vec![0; fgetxattr_query(source, name)?];
-        let read = fgetxattr(source, name, bytes.as_mut_slice())?;
-        fsetxattr(copy, name, &bytes[..read], XattrFlags::empty())?;
-    }
-    Ok(())
-}
-
-fn check_file_kind(stat: &fs::Metadata) -> Result<(), Error> {
-    if !stat.is_file() || stat.nlink() != 1 || stat.mode() & 0o7000 != 0 {
-        return Err(Error::FileKind);
-    }
-    Ok(())
-}
-
-fn copy_contents(mut source: impl io::Read, copy: &mut File, size: u64) -> Result<(), Error> {
-    if io::copy(&mut source, copy)? != size {
-        return Err(Error::SizeChanged);
-    }
-    Ok(())
-}
-
-fn permissions(source: &File, copy: &File, stat: &fs::Metadata) -> io::Result<()> {
-    if let Some(bytes) = acl(source)? {
-        fsetxattr(copy, ACL, &bytes, XattrFlags::empty())?;
-    } else if acl(copy)?.is_some() {
-        fremovexattr(copy, ACL)?;
-    }
-    user_attributes(source, copy)?;
-    copy.set_permissions(stat.permissions())
-}
-
 /// A verified copy of a file with its new tags, ready to take the file's place.
 #[derive(Debug)]
 pub struct Ready {
     /// The path the file was given by, which can be a link.
     path: PathBuf,
     target: PathBuf,
-    stat: fs::Metadata,
-    copy: NamedTempFile,
+    /// The file, which on Windows no other program can write to while this is open.
+    source: File,
+    stat: Stat,
+    copy: TempPath,
     tags: Metadata,
 }
 
@@ -112,21 +55,24 @@ impl Ready {
         let Self {
             path,
             target,
+            source,
             stat,
-            copy,
-            tags,
+            mut copy,
+            mut tags,
         } = self;
-        // ctime catches in-place changes to content, permissions and attributes.
-        let current = fs::symlink_metadata(&target)?;
-        if path.canonicalize()? != target
-            || current.dev() != stat.dev()
-            || current.ino() != stat.ino()
-            || current.ctime() != stat.ctime()
-            || current.ctime_nsec() != stat.ctime_nsec()
-        {
+        if path.canonicalize()? != target || Stat::at(&target)? != stat {
             return Err(Error::ChangedDuringSave);
         }
-        copy.persist(target).map_err(|error| error.error)?;
+        // SMB servers may refuse replacement while a handle to the target is open.
+        drop(source);
+        fs::rename(&copy, &target)?;
+        copy.disable_cleanup(true);
+        // On some drives the number of a file goes with its place.
+        if let Ok(now) = Stat::at(&target)
+            && (now.size, now.modified) == (tags.version.size, tags.version.modified)
+        {
+            tags.version.file_id = now.id;
+        }
         Ok(tags)
     }
 }
@@ -175,45 +121,36 @@ impl Change {
     ) -> Result<Ready, Error> {
         let target = path.canonicalize()?;
         // Replacement only requires directory access. Require write access to the original too.
-        let source = File::options()
-            .read(true)
-            .write(true)
-            .open(&target)
-            .map_err(|error| match error.kind() {
-                io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
-                    Error::NotWritable
-                }
-                io::ErrorKind::IsADirectory => Error::FileKind,
-                _ => error.into(),
-            })?;
-        let stat = source.metadata()?;
-        if (stat.dev(), stat.ino()) != self.file_id {
+        let source = system::open(&target).map_err(|error| match error.kind() {
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+                Error::NotWritable
+            }
+            io::ErrorKind::IsADirectory => Error::FileKind,
+            _ => error.into(),
+        })?;
+        let stat = Stat::of(&source)?;
+        if stat.id != self.file_id {
             return Err(Error::Replaced);
         }
-        check_file_kind(&stat)?;
-        let mut copy = NamedTempFile::new_in(target.parent().ok_or(Error::FileKind)?)?;
-        let temp = copy.as_file().metadata()?;
-        if stat.uid() != temp.uid() || stat.gid() != temp.gid() {
-            return Err(Error::Ownership);
+        system::check_kind(&source.metadata()?)?;
+        if stat.links != 1 {
+            return Err(Error::FileKind);
         }
-        copy_contents(&source, copy.as_file_mut(), stat.len())?;
-        let opened = open(copy.path(), true)?;
+        let copy = system::copy(&source, &target)?;
+        let opened = open(&copy, true)?;
         if !opened.tags().same(&self.before) {
             return Err(Error::TagsChanged);
         }
-        writer(copy.path(), opened)?;
-        let after = open(copy.path(), true)?.metadata(&self.custom);
+        writer(&copy, opened)?;
+        let after = open(&copy, true)?.metadata(&self.custom);
         if after.format != self.format || !after.tags.same(&self.after) {
             return Err(Error::Verification);
         }
-
-        permissions(&source, copy.as_file(), &stat)?;
-        // SMB servers may refuse replacement while a handle to the target is open.
-        drop(source);
-        copy.as_file().sync_all()?;
+        system::finish(&source, &copy)?;
         Ok(Ready {
             path: path.to_owned(),
             target,
+            source,
             stat,
             copy,
             tags: after,
@@ -224,15 +161,18 @@ impl Change {
 #[cfg(test)]
 mod tests {
     use super::*;
-    type Failure = Box<dyn std::error::Error>;
-    use crate::tags::{
-        Field::{Artist, Title},
-        Fields, Location, NativeKey, Use, Version, plan,
-        tests::{assert_extra, fixture, payload, seed},
+    use crate::{
+        tags::{
+            Field::{Artist, Title},
+            Fields, Location, NativeKey, Use, Version, plan,
+            tests::{assert_extra, fixture, payload, seed},
+        },
+        testing::symlink,
     };
-    use std::os::unix::fs::{PermissionsExt, symlink};
 
-    fn read(path: &Path) -> Result<Metadata, Error> {
+    pub(super) type Failure = Box<dyn std::error::Error>;
+
+    pub(super) fn read(path: &Path) -> Result<Metadata, Error> {
         crate::tags::read(path, &Custom::default())
     }
 
@@ -245,17 +185,23 @@ mod tests {
     }
 
     impl Change {
-        fn replace(
+        pub(super) fn replace(
             &self,
             path: &Path,
-            writer: impl FnOnce(&Path, Opened) -> super::super::Result<()>,
+            writer: impl FnOnce(&Path, Opened) -> crate::tags::Result<()>,
         ) -> Result<Metadata, Error> {
             self.prepare_with(path, writer)?.save()
         }
     }
 
-    fn title(data: &Metadata) -> Change {
+    pub(super) fn title(data: &Metadata) -> Change {
         change(data, &Fields::from([(Title, vec!["Changed".into()])]))
+    }
+
+    fn set_read_only(path: &Path) -> io::Result<()> {
+        let mut permissions = fs::metadata(path)?.permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(path, permissions)
     }
 
     #[test]
@@ -265,10 +211,10 @@ mod tests {
         ] {
             let (dir, path) = fixture(ext).unwrap();
             seed(&path).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o640))?;
             let link = dir.path().join("link");
             symlink(path.file_name().unwrap(), &link)?;
             let original = fs::read(&path)?;
+            let permissions = fs::metadata(&path)?.permissions();
             let initial = read(&path)?;
             let change = title(&initial);
             let saved = change.save(&link)?;
@@ -278,7 +224,7 @@ mod tests {
             assert_eq!(saved.fields[&Artist], ["Original"]);
             assert_extra(&path)?;
             assert_eq!(payload(ext, &original), payload(ext, &fs::read(&path)?));
-            assert_eq!(fs::metadata(&path)?.mode() & 0o777, 0o640);
+            assert_eq!(fs::metadata(&path)?.permissions(), permissions);
             assert!(link.is_symlink());
         }
         Ok(())
@@ -452,122 +398,30 @@ mod tests {
     }
 
     #[test]
-    fn refuse_setuid() -> Result<(), Failure> {
-        let (_dir, path) = fixture("flac")?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o4644))?;
-        assert!(matches!(
-            title(&read(&path)?).save(&path),
-            Err(Error::FileKind)
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn refuse_non_regular() -> Result<(), Failure> {
-        let dir = tempfile::tempdir()?;
-        let fifo = dir.path().join("pipe");
-        rustix::fs::mkfifoat(
-            rustix::fs::CWD,
-            &fifo,
-            rustix::fs::Mode::from_raw_mode(0o600),
-        )?;
-        assert!(matches!(
-            check_file_kind(&fs::metadata(fifo)?),
-            Err(Error::FileKind)
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn refuse_group_change() -> Result<(), Failure> {
-        let (dir, path) = fixture("flac")?;
-        let group = fs::metadata(&path)?.gid();
-        let groups = std::process::Command::new("id").arg("-G").output()?;
-        assert!(groups.status.success());
-        let Some(other) = std::str::from_utf8(&groups.stdout)?
-            .split_whitespace()
-            .map(|s| s.parse::<u32>().unwrap())
-            .find(|&gid| gid != group)
-        else {
-            eprintln!("Skipping group-change check because no second group is available");
-            return Ok(());
-        };
-        std::os::unix::fs::chown(dir.path(), None, Some(other))?;
-        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o2700))?;
-        assert!(matches!(
-            title(&read(&path)?).save(&path),
-            Err(Error::Ownership)
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn reject_short_copy() {
-        let mut file = tempfile::tempfile().unwrap();
-        assert!(matches!(
-            copy_contents(&b"abc"[..], &mut file, 4),
-            Err(Error::SizeChanged)
-        ));
-    }
-
-    #[test]
     fn reject_mid_save_change() -> Result<(), Failure> {
         let (_dir, path) = fixture("flac")?;
         let change = title(&read(&path)?);
         let result = change.replace(&path, |copy, opened| {
             opened.save(copy, &change.steps)?;
             // Change the same inode, leaving the path and file length intact.
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+            set_read_only(&path)?;
             Ok(())
         });
         assert!(matches!(result, Err(Error::ChangedDuringSave)));
-        assert_eq!(fs::metadata(path)?.mode() & 0o777, 0o600);
+        assert!(fs::metadata(path)?.permissions().readonly());
         Ok(())
     }
 
     #[test]
     fn refuse_read_only() -> Result<(), Failure> {
         let (_dir, path) = fixture("flac")?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
+        set_read_only(&path)?;
         if File::options().write(true).open(&path).is_err() {
             assert!(matches!(
                 title(&read(&path)?).save(&path),
                 Err(Error::NotWritable)
             ));
         }
-        Ok(())
-    }
-
-    #[test]
-    fn preserve_user_attributes() -> Result<(), Failure> {
-        let (_dir, path) = fixture("flac")?;
-        let name = "user.baloo.rating";
-        let value = b"8\0\xff";
-        fsetxattr(File::open(&path)?, name, value, XattrFlags::empty())?;
-        let check = || -> Result<(), Failure> {
-            let mut bytes = [0; 3];
-            assert_eq!(fgetxattr(File::open(&path)?, name, &mut bytes[..])?, 3);
-            assert_eq!(&bytes, value);
-            Ok(())
-        };
-        title(&read(&path)?).save(&path)?;
-        check()
-    }
-
-    #[test]
-    fn preserve_acl() -> Result<(), Failure> {
-        let (_dir, path) = fixture("flac").unwrap();
-        assert!(
-            std::process::Command::new("setfacl")
-                .args(["-m", "u:65534:r--"])
-                .arg(&path)
-                .status()?
-                .success()
-        );
-        let initial = acl(&File::open(&path)?)?;
-        assert!(initial.is_some());
-        title(&read(&path)?).save(&path)?;
-        assert_eq!(acl(&File::open(&path)?)?, initial);
         Ok(())
     }
 

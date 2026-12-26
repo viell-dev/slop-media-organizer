@@ -24,13 +24,7 @@ use semver::Version;
 use serde_json::Value;
 use ureq::{Agent, Body, http::Response};
 
-use crate::issues::access_reason;
-
-/// What `--version` prints before the version.
-pub const PROGRAM: &str = env!("CARGO_PKG_NAME");
-
-/// The version of this build.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+use crate::{PROGRAM, VERSION, issues::access_reason};
 
 /// Where the user can download any version.
 pub const RELEASES_PAGE: &str = "https://github.com/viell-dev/slop-media-organizer/releases";

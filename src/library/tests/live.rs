@@ -1,9 +1,7 @@
 //! Listing folders that are not in the index.
 
 use std::{
-    ffi::OsStr,
     fs, io,
-    os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -14,6 +12,7 @@ use super::{fixture, threads};
 use crate::{
     library::{Content, LiveEvent, list_folder, read_listed},
     tags::{Custom, Field, Format},
+    testing::{self, Locked},
 };
 
 const LIMIT: usize = 1000;
@@ -22,10 +21,18 @@ const LIMIT: usize = 1000;
 fn list(folder: &Path, subfolders: bool, top: &Path) -> Vec<LiveEvent> {
     let mut events = Vec::new();
     let stop = AtomicBool::new(false);
-    list_folder(folder, subfolders, top, LIMIT, threads(), &stop, |event| {
-        events.push(event);
-        true
-    });
+    list_folder(
+        folder,
+        subfolders,
+        Some(top),
+        LIMIT,
+        threads(),
+        &stop,
+        |event| {
+            events.push(event);
+            true
+        },
+    );
     events
 }
 
@@ -66,15 +73,16 @@ fn a_folder_is_listed_and_read_without_a_store() {
     let dir = tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir_all(music.join("Album")).unwrap();
-    // A name that is not UTF-8 is listed and read like any other.
-    let raw = OsStr::from_bytes(b"caf\xe9.flac");
+    // A name that is not UTF-8, where there can be one, is listed and read like any other.
+    let raw = testing::name(b"caf\xe9.flac");
+    let raw = Path::new(&raw);
     fixture("tone.flac", &music.join("Album/b.flac"));
     fixture("tone.flac", &music.join(raw));
     fs::write(music.join("broken.mp3"), b"not audio").unwrap();
     fs::write(music.join("notes.txt"), b"text").unwrap();
 
     let (files, unlisted) = listed(list(&music, false, Path::new("/")));
-    assert_eq!(names(&files), [Path::new("broken.mp3"), Path::new(raw)]);
+    assert_eq!(names(&files), [Path::new("broken.mp3"), raw]);
     assert!(unlisted.is_empty());
     assert!(matches!(
         &files[0].1,
@@ -92,11 +100,7 @@ fn a_folder_is_listed_and_read_without_a_store() {
     let (files, _) = listed(list(&music, true, Path::new("/")));
     assert_eq!(
         names(&files),
-        [
-            Path::new("broken.mp3"),
-            Path::new(raw),
-            Path::new("Album/b.flac")
-        ]
+        [Path::new("broken.mp3"), raw, Path::new("Album/b.flac")]
     );
     // An empty folder ends at once.
     let empty = dir.path().join("Empty");
@@ -117,27 +121,26 @@ fn folders_that_cannot_be_read_are_reported() {
     fixture("tone.flac", &music.join("a.flac"));
     fixture("tone.flac", &locked.join("b.flac"));
 
-    let events = list(&dir.path().join("Gone"), true, Path::new("/"));
+    let gone = dir.path().join("Gone");
+    let reason = fs::read_dir(&gone).unwrap_err().to_string();
+    let events = list(&gone, true, Path::new("/"));
     assert!(matches!(
         &events[..],
-        [LiveEvent::Failed(error)] if error.contains("No such file")
+        [LiveEvent::Failed(error)] if error.contains(&reason)
     ));
     let events = list(&music.join("a.flac"), true, Path::new("/"));
     assert!(matches!(&events[..], [LiveEvent::Failed(_)]));
 
-    let permissions = fs::metadata(&locked).unwrap().permissions();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-    // An administrator can read the folder anyway.
-    let denied = fs::read_dir(&locked).is_err();
-    let chosen = list(&locked, false, Path::new("/"));
-    let above = list(&music, true, Path::new("/"));
-    fs::set_permissions(&locked, permissions).unwrap();
-    if denied {
+    // Root can read the folder anyway.
+    let lock = Locked::new(&locked);
+    if lock.holds() {
+        let reason = fs::read_dir(&locked).unwrap_err().to_string();
+        let chosen = list(&locked, false, Path::new("/"));
         assert!(matches!(
             &chosen[..],
-            [LiveEvent::Failed(error)] if error.contains("Permission denied")
+            [LiveEvent::Failed(error)] if error.contains(&reason)
         ));
-        let (files, unlisted) = listed(above);
+        let (files, unlisted) = listed(list(&music, true, Path::new("/")));
         assert_eq!(names(&files), [Path::new("a.flac")]);
         let [(path, _)] = &unlisted[..] else {
             panic!("one subfolder could not be listed");
@@ -185,7 +188,7 @@ fn a_folder_over_the_limit_is_counted_and_not_read() {
     let run = |limit| {
         let mut events = Vec::new();
         let stop = AtomicBool::new(false);
-        let top = Path::new("/");
+        let top = None;
         list_folder(dir.path(), true, top, limit, threads(), &stop, |event| {
             events.push(event);
             true
@@ -205,7 +208,7 @@ fn a_listing_can_be_cancelled_during_the_scan_and_during_the_reads() {
     for index in 0..300 {
         fixture("tone.mp3", &dir.path().join(format!("{index}.mp3")));
     }
-    let top = Path::new("/");
+    let top = None;
     // Stopped before or during the scan, a listing reports nothing. The scan's own tests show
     // that it stops between folders.
     let stop = AtomicBool::new(true);

@@ -9,6 +9,7 @@ use std::{
 
 use crate::{
     natural::Natural,
+    paths,
     tags::{Container, can_be_code, is_stream},
 };
 
@@ -41,10 +42,10 @@ impl Scan {
 /// folder and then by their name.
 ///
 /// Files are recognized by their extension, in any case. `.ts` is also one for source code, so what
-/// such a file has decides. `AppleDouble` files, trash folders and the streams of a Blu-ray disc are
-/// skipped. Symbolic links to files
-/// are listed, but links to folders are not followed, which keeps the scan finite. Unreadable
-/// subfolders and entries are reported in [`Scan::errors`] while the scan continues.
+/// such a file has decides. `AppleDouble` files, trash folders, the folder that Windows keeps for
+/// itself on each drive and the streams of a Blu-ray disc are skipped. Symbolic links to files are
+/// listed, but links to folders are not followed, which keeps the scan finite. Unreadable subfolders
+/// and entries are reported in [`Scan::errors`] while the scan continues.
 ///
 /// # Errors
 ///
@@ -130,19 +131,23 @@ pub(super) fn walk(
                 Ok(_) => Ok(Kind::Other),
                 Err(error) => Err(error),
             };
-            match kind {
-                Ok(Kind::Folder) if subfolders && !left_out && !skip.contains(&path.as_path()) => {
-                    pending.push(path);
-                }
-                Ok(Kind::File) if media && (!can_be_code(&path) || known(&path)) => {
-                    found.files.push(path);
-                }
-                Ok(Kind::File) if media => match is_stream(&root.join(&path)) {
+            let wanted = match kind {
+                Ok(Kind::Folder) => subfolders && !left_out && !skip.contains(&path.as_path()),
+                Ok(Kind::File) => media,
+                Ok(Kind::Other) => false,
+                Err(_) => true,
+            };
+            if !wanted {
+                continue;
+            }
+            match kind.and_then(|kind| paths::check(&path).map(|()| kind)) {
+                Ok(Kind::Folder) => pending.push(path),
+                Ok(_) if !can_be_code(&path) || known(&path) => found.files.push(path),
+                Ok(_) => match is_stream(&root.join(&path)) {
                     Ok(true) => found.files.push(path),
                     Ok(false) => {}
                     Err(error) => found.errors.push((path, error)),
                 },
-                Ok(_) => {}
                 Err(error) => found.errors.push((path, error)),
             }
         }
@@ -169,10 +174,13 @@ pub(crate) fn is_media(path: &Path) -> bool {
         && (!can_be_code(path) || is_stream(path).unwrap_or(true))
 }
 
-/// Whether a folder is one that deleted files go to.
+/// Whether a folder has this name because a system keeps deleted files or its own data there.
 pub(crate) fn is_trash(name: &OsStr) -> bool {
     let bytes = name.as_encoded_bytes();
-    bytes == b".Trash" || bytes.starts_with(b".Trash-")
+    let windows = ["$RECYCLE.BIN", "System Volume Information"];
+    bytes == b".Trash"
+        || bytes.starts_with(b".Trash-")
+        || windows.iter().any(|known| name.eq_ignore_ascii_case(known))
 }
 
 fn has_extension(name: &OsStr, extension: &str) -> bool {

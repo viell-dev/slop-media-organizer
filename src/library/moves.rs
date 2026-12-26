@@ -6,7 +6,6 @@ use std::{
     fs,
     hash::Hash,
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -15,6 +14,7 @@ use super::{
     absence::{Absences, is_gone},
     store::Tracked,
 };
+use crate::{paths, stat::Stat};
 
 /// The times of a file and of its copy on another drive can differ by less than this, as some
 /// drives store only even seconds.
@@ -293,7 +293,10 @@ impl<'a> Places<'a> {
         let root = self.root(known);
         let now = root.and_then(|root| Stamp::of(&root.path.join(&known.path)).ok());
         match (known.stamp, now) {
-            (Some(stamp), Some(now)) => now.inode != stamp.inode,
+            (Some(stamp), Some(now)) if now.inode == stamp.inode => {
+                root.is_some_and(|root| paths::has_other_case(&root.path, &known.path))
+            }
+            (Some(_), Some(_)) => true,
             _ => self.gone(known),
         }
     }
@@ -317,8 +320,8 @@ impl<'a> Places<'a> {
         // The drive is connected if the nearest folder that is left is on it, also where that is
         // an empty library folder or one above it.
         let mut folders = path.ancestors().skip(1);
-        let folder = folders.find_map(|folder| fs::metadata(folder).ok());
-        folder.is_some_and(|folder| folder.dev() == stamp.device)
+        let folder = folders.find_map(|folder| Stat::at(folder).ok());
+        folder.is_some_and(|folder| folder.id.0 == stamp.device)
             || known.presence == Presence::Missing
             || {
                 let absences = self.absences.entry(root.id);

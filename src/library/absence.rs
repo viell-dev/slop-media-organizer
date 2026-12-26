@@ -106,7 +106,7 @@ mod tests {
         fs::write(dir.path().join("Share/.directory"), b"").unwrap();
         // The drives are known by the real path of their folders.
         let root = dir.path().join("link");
-        std::os::unix::fs::symlink(dir.path(), &root).unwrap();
+        crate::testing::symlink(dir.path(), &root).unwrap();
         let real = dir.path().canonicalize().unwrap();
         let unmounted = ["Stick", "Share", "Not there"].map(|folder| real.join(folder));
 

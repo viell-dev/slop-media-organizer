@@ -363,7 +363,15 @@ impl Library {
             let work = folder.clone();
             let mut live = Live::new(serial, folder, subfolders, keep);
             live.runs.push(Run::start(LISTING, move |stop, emit| {
-                index::list_folder(&work, subfolders, &top, limit, LOADER_THREADS, stop, emit);
+                index::list_folder(
+                    &work,
+                    subfolders,
+                    Some(&top),
+                    limit,
+                    LOADER_THREADS,
+                    stop,
+                    emit,
+                );
             }));
             live
         });
