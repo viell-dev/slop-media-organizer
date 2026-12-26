@@ -12,6 +12,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The column **Format** is now **File format** and shows the extension that a file should have by its
+  content: MP3, FLAC, Ogg, Opus, M4A, WV, APE, WAV or AIFF. The player shows the same names.
 - The heart in the player is an outline until the song is a favorite. It was filled in either case,
   so that a white one in dark mode looked like a favorite.
 - Tooltips have a border and the background of the lists, so that they stand out from the window.

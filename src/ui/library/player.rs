@@ -26,7 +26,7 @@ use slop_media_organizer::{
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
     player::{Event, Output, Player, ReplayGain},
-    tags::{Field as TagField, Format, SEPARATOR},
+    tags::{Field as TagField, SEPARATOR},
 };
 
 use controls::Controls;
@@ -957,7 +957,7 @@ impl PlayerBar {
         if let Some(info) = entry.content.info() {
             let bitrate = info.bitrate_kbps;
             about.extend(bitrate.map(|rate| Field::new(1, format!("{rate} kbps"))));
-            about.push(Field::new(2, short(info.format)));
+            about.push(Field::new(2, info.format.extension()));
         }
         about.retain(|field| !field.is_empty());
         self.about.set(about);
@@ -1004,14 +1004,6 @@ impl Deref for PlayerBar {
 
     fn deref(&self) -> &Controls {
         &self.controls
-    }
-}
-
-/// What people call files of a format.
-const fn short(format: Format) -> &'static str {
-    match format {
-        Format::Mp3 => "MP3",
-        format => format.title(),
     }
 }
 

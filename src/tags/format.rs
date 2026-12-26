@@ -55,6 +55,23 @@ impl Format {
         }
     }
 
+    /// The usual extension of such files, with capitals as in the name of the format. The media type
+    /// of Ogg has `.ogg` for files with nothing but Vorbis, and `.opus` for those with Opus.
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Mp3 => "MP3",
+            Self::Flac => "FLAC",
+            Self::OggVorbis => "Ogg",
+            Self::Opus => "Opus",
+            Self::M4a => "M4A",
+            Self::WavPack => "WV",
+            Self::MonkeysAudio => "APE",
+            Self::Wav => "WAV",
+            Self::Aiff => "AIFF",
+        }
+    }
+
     /// A stable name for the library index.
     #[must_use]
     pub const fn code(self) -> &'static str {

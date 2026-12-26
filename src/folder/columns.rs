@@ -16,7 +16,7 @@ pub enum Column {
     Tag(Field),
     /// A part of the date in a field, which edits that date.
     DatePart(Field, DatePart),
-    /// The container format.
+    /// The usual extension for what the file is, whatever it is named.
     Format,
     /// The duration in minutes and seconds.
     Duration,
@@ -257,7 +257,7 @@ const fn column_title(column: Column) -> &'static str {
         Column::FileName => "File name",
         Column::Tag(field) => field.title(),
         Column::DatePart(date, part) => date.part_title(part),
-        Column::Format => "Format",
+        Column::Format => "File format",
         Column::Duration => "Duration",
         Column::Bitrate => "Bitrate",
         Column::SampleRate => "Sample rate",

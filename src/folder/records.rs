@@ -766,7 +766,7 @@ fn losses(path: &Path, data: &Metadata, plan: &Plan) -> Vec<Issue> {
 fn metadata_text(column: Column, metadata: &Metadata) -> Cow<'_, str> {
     let properties = &metadata.properties;
     match column {
-        Column::Format => metadata.format.title().into(),
+        Column::Format => metadata.format.extension().into(),
         Column::Duration => duration(properties.duration()).into(),
         Column::Bitrate => properties
             .audio_bitrate()

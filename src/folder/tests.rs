@@ -460,6 +460,37 @@ fn sizes_and_durations_sort_by_magnitude_as_text() {
     );
 }
 
+/// A file with the extension of another format is read, saved and shown as what it is.
+#[test]
+fn a_file_is_what_it_has_inside() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    for (extension, format) in [
+        ("aiff", "AIFF"),
+        ("flac", "FLAC"),
+        ("m4a", "M4A"),
+        ("mp3", "MP3"),
+        ("ogg", "Ogg"),
+        ("opus", "Opus"),
+        ("wav", "WAV"),
+        ("wv", "WV"),
+    ] {
+        for wrong in ["flac", "mp3", "ogg", "m4a", "ape"] {
+            let path = dir.path().join(extension).with_extension(wrong);
+            fs::copy(fixtures.join("tone").with_extension(extension), &path).unwrap();
+            let found = scan(dir.path(), false).unwrap().files;
+            assert_eq!(found, [path.strip_prefix(dir.path()).unwrap()]);
+            let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+            tags::write(&path, &title, &Custom::default()).unwrap();
+            let mut records = Records::new(dir.path().into(), found, Custom::default());
+            records.set(RecordId(0), tags::read(&path, &Custom::default()));
+            assert_eq!(text(&records, 0, Column::Format), format, "{path:?}");
+            assert_eq!(text(&records, 0, Column::Tag(Field::Title)), "New");
+            fs::remove_file(path).unwrap();
+        }
+    }
+}
+
 #[test]
 fn loading_reads_every_file_and_reports_failures() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
@@ -496,16 +527,7 @@ fn loading_reads_every_file_and_reports_failures() {
         .collect();
     assert_eq!(
         formats,
-        [
-            "AIFF",
-            "FLAC",
-            "MP4",
-            "MPEG audio",
-            "Ogg Vorbis",
-            "Opus",
-            "WAV",
-            "WavPack"
-        ]
+        ["AIFF", "FLAC", "M4A", "MP3", "Ogg", "Opus", "WAV", "WV"]
     );
     let issues = records.issues().into_iter().map(|(_, record)| record);
     assert_eq!(issues.collect::<Vec<_>>(), [RecordId(8)]);
