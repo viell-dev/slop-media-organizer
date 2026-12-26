@@ -419,6 +419,154 @@ fn the_writing_of_files_can_be_stopped() {
 }
 
 #[test]
+fn nothing_is_deleted_if_an_original_or_its_copy_changes_meanwhile() {
+    let old = |place: &Place| place.here("Old/1.flac");
+    let copy = |place: &Place| {
+        let mut files = fs::read_dir(place.there("New")).unwrap().flatten();
+        let written = |path: &PathBuf| fs::read(path).unwrap() == b"one";
+        files.find_map(|file| Some(file.path()).filter(written))
+    };
+    // There is progress once a file is written, and again once it is compared.
+    let cases: [(usize, bool, &str); 3] = [
+        (1, true, "it has changed while it was copied"),
+        (3, true, "it has changed in the meantime"),
+        (1, false, "its copy on the other drive differs from it"),
+    ];
+    for (when, original, why) in cases {
+        let place = Place::new();
+        let count = Cell::new(0);
+        let failure = place.renames().run(
+            &place.work(&place.there("New")),
+            &Control {
+                stop: &AtomicBool::new(false),
+                progress: &|_| {
+                    count.set(count.get() + 1);
+                    if count.get() == when {
+                        let changed = if original {
+                            old(&place)
+                        } else {
+                            copy(&place).unwrap()
+                        };
+                        fs::write(changed, "changed").unwrap();
+                    }
+                },
+            },
+        );
+        let Err(Failure::Failed { path, reason }) = failure else {
+            panic!("{failure:?}");
+        };
+        assert_eq!((path, &*reason), (old(&place), why));
+        let text = if original { "changed" } else { "one" };
+        let left = [&[("Old/1.flac", text)], &FILES[1..]].concat();
+        assert_eq!(tree(place.here.path()), files(&left));
+        assert_eq!(tree(place.there.path()), Tree::new());
+        assert!(matches!(place.renames().recover(), Ok(Recovered::Nothing)));
+    }
+}
+
+#[test]
+fn an_interrupted_rename_waits_for_its_drive() {
+    let place = Place::new();
+    let renames = place.renames();
+    let record = Record {
+        mounts: vec!["/nowhere".into()],
+        ..Record::default()
+    };
+    drop(Journal::create(&renames.pending, record).unwrap());
+    let Err(Failure::Stuck(reason)) = renames.recover() else {
+        panic!("There is no such drive");
+    };
+    assert_eq!(reason, "the drive at /nowhere is not connected");
+    control(|control| {
+        let work = place.work(&place.here("New"));
+        let failure = renames.run(&work, control);
+        assert!(matches!(failure, Err(Failure::Stuck(_))));
+        renames.abandon().unwrap();
+        assert!(matches!(renames.recover(), Ok(Recovered::Nothing)));
+        renames.run(&work, control).unwrap();
+    });
+}
+
+/// Do everything up to the point where the rename is committed.
+fn almost(renames: &Renames, work: &Work) -> Journal {
+    let mut prepared = Prepared::default();
+    prepared.add(work, false).unwrap();
+    let record = std::mem::take(&mut prepared.record);
+    let mut journal = Journal::create(&renames.pending, record).unwrap();
+    control(|control| prepared.write(&journal, control).unwrap());
+    prepared.note(&mut journal).unwrap();
+    for rename in &journal.record.renames {
+        rename.make().unwrap();
+    }
+    journal
+}
+
+#[test]
+fn an_original_that_changes_at_the_end_goes_back() {
+    let place = Place::new();
+    let renames = place.renames();
+    let mut journal = almost(&renames, &place.work(&place.there("New")));
+    journal.commit().unwrap();
+    let old = place.here("Old/1.flac");
+    let mut moved = journal.record.renames.iter();
+    let parked = moved.find(|rename| rename.from == old).unwrap();
+    fs::write(&parked.to, "changed").unwrap();
+    drop(journal);
+    let Recovered::Finished(done) = renames.recover().unwrap() else {
+        panic!("It was committed");
+    };
+    assert_eq!(done.left, None);
+    assert_eq!(tree(place.there.path()), files(&RENAMED));
+    assert_eq!(tree(place.here.path()), files(&[("Old/1.flac", "changed")]));
+}
+
+#[test]
+fn only_the_same_file_is_put_back_after_a_crash() {
+    let place = Place::new();
+    let renames = place.renames();
+    drop(almost(&renames, &place.work(&place.here("New"))));
+    // Someone else has another file with this name by now.
+    fs::write(place.here("New/3.FLAC"), "another one").unwrap();
+    let Recovered::PutBack(lost) = renames.recover().unwrap() else {
+        panic!("Nothing was committed");
+    };
+    assert_eq!(lost, [place.here("Old/3.flac")]);
+    let left = [&FILES[..2], &FILES[3..], &[("New/3.FLAC", "another one")]].concat();
+    assert_eq!(tree(place.here.path()), files(&left));
+}
+
+#[test]
+fn no_file_stays_under_a_hidden_name() {
+    let place = Place::new();
+    let old = place.here("Old/1.flac");
+    // The app has crashed after it moved a file out of the way, and another program saves it then.
+    let [first, second] = [1, 2].map(|count| place.here("Old").join(own_name(7, count)));
+    let step = Rename {
+        from: old.clone(),
+        to: first.clone(),
+        mark: Some(Mark::of(&old).unwrap()),
+    };
+    step.make().unwrap();
+    fs::write(&first, "changed again").unwrap();
+    assert!(step.put_back().unwrap());
+    assert_eq!(fs::read_to_string(&old).unwrap(), "changed again");
+    for (to, name) in [(first, "Old/1 (2).flac"), (second, "Old/1 (3).flac")] {
+        let step = Rename { to, ..step.clone() };
+        step.make().unwrap();
+        fs::write(&old, "saved").unwrap();
+        assert!(step.put_back().unwrap());
+        assert!(place.here(name).exists());
+    }
+    let left = [
+        ("Old/1.flac", "saved"),
+        ("Old/1 (2).flac", "changed again"),
+        ("Old/1 (3).flac", "saved"),
+    ];
+    let left = [&left[..], &FILES[1..]].concat();
+    assert_eq!(tree(place.here.path()), files(&left));
+}
+
+#[test]
 fn too_little_space_is_noticed_before_anything_is_written() {
     let place = Place::new();
     let fill = |size| Fill {

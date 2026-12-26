@@ -1,6 +1,7 @@
 //! The single steps of a rename, each of which can be put back.
 
 use std::{
+    ffi::OsStr,
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -71,16 +72,23 @@ impl Rename {
 
     /// Put it back, if it was made. Returns `false` if it is in neither place.
     ///
-    /// Nothing else can be at the old path: each step is put back before the ones it came after, and
-    /// none of them replaces anything.
+    /// None of the other steps can have put something at the old path: each is put back before the
+    /// ones it came after, and none replaces anything.
     pub(super) fn put_back(&self) -> io::Result<bool> {
+        let ours = is_own_name(&self.to);
+        let found = look(&self.to)?;
         if look(&self.from)?.is_some() {
+            if ours && found.is_some() {
+                // Another program has written this file anew. The old one is not to stay hidden.
+                put_beside(&self.to, &self.from)?;
+            }
             return Ok(true);
         }
-        let Some(found) = look(&self.to)? else {
+        let Some(found) = found else {
             return Ok(false);
         };
-        if !self.mark.is_none_or(|mark| mark.fits(Mark::from(&found))) {
+        let fits = |mark: Mark| mark.fits(Mark::from(&found));
+        if !ours && !self.mark.is_none_or(fits) {
             return Ok(false);
         }
         if let Some(folder) = self.from.parent() {
@@ -88,6 +96,36 @@ impl Rename {
         }
         rename(&self.to, &self.from)?;
         Ok(true)
+    }
+}
+
+/// How the names start that nothing else has. They are hidden.
+const OWN: &str = ".rename-";
+
+/// A name that nothing else has, by a random number and one that counts them.
+pub(super) fn own_name(random: u64, count: usize) -> String {
+    format!("{OWN}{random:016x}-{count}")
+}
+
+fn is_own_name(path: &Path) -> bool {
+    let name = path.file_name().map(OsStr::as_encoded_bytes);
+    name.is_some_and(|name| name.starts_with(OWN.as_bytes()))
+}
+
+/// Give a file the name of another one with a number after it.
+fn put_beside(file: &Path, other: &Path) -> io::Result<()> {
+    let mut count = 2;
+    loop {
+        let mut name = other.file_stem().unwrap_or_default().to_owned();
+        name.push(format!(" ({count})"));
+        if let Some(extension) = other.extension() {
+            name.push(".");
+            name.push(extension);
+        }
+        match rename(file, &other.with_file_name(name)) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => count += 1,
+            result => return result,
+        }
     }
 }
 
