@@ -3,6 +3,7 @@ mod splits;
 use std::{
     fs, iter,
     num::NonZeroUsize,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -460,6 +461,56 @@ fn sizes_and_durations_sort_by_magnitude_as_text() {
     );
 }
 
+/// Audiobooks and old broadcasts are audio by their name. An `.mp4` file is a song or a film.
+#[test]
+fn an_mp4_file_is_listed_if_it_has_only_sound() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let audiobook = include_bytes!("../tags/tests/chapters.m4b");
+    let with = |found: &[u8; 4], other: &[u8; 4]| {
+        let mut bytes = audiobook.to_vec();
+        // The kind of a track is 8 bytes after the name of its atom.
+        let mut at = 0;
+        while let Some(next) = bytes[at..].windows(4).position(|name| name == b"hdlr") {
+            at += next + 4;
+            if bytes[at + 8..at + 12] == *found {
+                bytes[at + 8..at + 12].copy_from_slice(other);
+            }
+        }
+        bytes
+    };
+    let film = with(b"text", b"vide");
+    assert_ne!(film, audiobook);
+    for (name, bytes) in [
+        ("Book.m4b", audiobook.as_slice()),
+        ("Broadcast.MP2", b""),
+        ("Film.mp4", &film),
+        ("Silent film.mp4", &with(b"soun", b"vide")),
+        ("Song.mp4", audiobook),
+        ("Song 2.MP4", audiobook),
+        // As far as a download has come, without the kinds of the tracks.
+        ("Part.mp4", &audiobook[..300]),
+        ("Empty.mp4", b""),
+        ("Text.mp4", b"This is no video at all."),
+        ("Subtitles.mp4", &with(b"soun", b"text")),
+    ] {
+        fs::write(root.join(name), bytes).unwrap();
+    }
+    let found = scan(root, true).unwrap();
+    assert!(found.errors.is_empty(), "{:?}", found.errors);
+    let songs = ["Book.m4b", "Broadcast.MP2", "Song 2.MP4", "Song.mp4"];
+    assert_eq!(found.files, paths(&songs));
+
+    // It is not left out in silence if it cannot be looked at, which root always can.
+    let locked = fs::Permissions::from_mode(0o000);
+    fs::set_permissions(root.join("Song.mp4"), locked).unwrap();
+    if fs::File::open(root.join("Song.mp4")).is_err() {
+        let found = scan(root, true).unwrap();
+        assert_eq!(found.files, paths(&songs[..3]));
+        assert_eq!(found.errors[0].0, Path::new("Song.mp4"));
+    }
+}
+
 /// A file with the extension of another format is read, saved and shown as what it is.
 #[test]
 fn a_file_is_what_it_has_inside() {
@@ -469,6 +520,7 @@ fn a_file_is_what_it_has_inside() {
         ("aiff", "AIFF"),
         ("flac", "FLAC"),
         ("m4a", "M4A"),
+        ("mp2", "MP2"),
         ("mp3", "MP3"),
         ("ogg", "Ogg"),
         ("opus", "Opus"),
@@ -497,9 +549,9 @@ fn loading_reads_every_file_and_reports_failures() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
     let mut files = scan(&fixtures, false).unwrap().files;
-    assert_eq!(files.len(), 8);
+    assert_eq!(files.len(), 9);
     files.push(PathBuf::from("broken.mp3"));
-    let mut full: Vec<_> = files[..8].iter().map(|path| fixtures.join(path)).collect();
+    let mut full: Vec<_> = files[..9].iter().map(|path| fixtures.join(path)).collect();
     full.push(dir.path().join("broken.mp3"));
 
     let (sender, receiver) = mpsc::channel();
@@ -510,27 +562,29 @@ fn loading_reads_every_file_and_reports_failures() {
         move |loaded| sender.send(loaded).is_ok(),
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
-    for loaded in receiver.iter().take(9) {
+    for loaded in receiver.iter().take(10) {
         records.set(loaded.record, loaded.result);
     }
     loading.wait();
     assert_eq!(
         records.progress(),
         Progress {
-            loaded: 8,
+            loaded: 9,
             failed: 1,
-            total: 9,
+            total: 10,
         }
     );
-    let formats: Vec<_> = (0..8)
+    let formats: Vec<_> = (0..9)
         .map(|record| text(&records, record, Column::Format))
         .collect();
     assert_eq!(
         formats,
-        ["AIFF", "FLAC", "M4A", "MP3", "Ogg", "Opus", "WAV", "WV"]
+        [
+            "AIFF", "FLAC", "M4A", "MP2", "MP3", "Ogg", "Opus", "WAV", "WV"
+        ]
     );
     let issues = records.issues().into_iter().map(|(_, record)| record);
-    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(8)]);
+    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(9)]);
     assert!(text(&records, 1, Column::Duration).starts_with("0:00"));
 }
 

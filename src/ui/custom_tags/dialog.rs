@@ -1255,7 +1255,7 @@ impl Form {
         let read = gio::spawn_blocking(move || Sample::read(&path)).await;
         match read.expect("reading a file does not panic") {
             Ok(sample) => {
-                let format = self.format.get().map(|_| sample.format);
+                let format = self.format.get().map(|_| sample.format.settings());
                 let sample = Some(Rc::new(sample));
                 self.samples.borrow_mut().insert(format, sample);
                 self.choose_format(format);

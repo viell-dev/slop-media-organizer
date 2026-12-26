@@ -27,6 +27,7 @@ mod items;
 mod kept;
 mod keys;
 mod lyrics3;
+mod mp4;
 mod native;
 mod plan;
 mod preview;
@@ -47,6 +48,7 @@ pub use items::{Items, Tags};
 pub(crate) use kept::remark_on_edit;
 pub use kept::{Kept, KeptChanges, KeptValue};
 pub(crate) use keys::{barred, release_key};
+pub(crate) use mp4::has_only_sound;
 use native::Native;
 use plan::Step;
 pub use plan::{Found, Plan, plan, refusal, replaces};
@@ -64,7 +66,7 @@ use lofty::{
     flac::FlacFile,
     iff::{aiff::AiffFile, wav::WavFile},
     mp4::Mp4File,
-    mpeg::MpegFile,
+    mpeg::{Layer, MpegFile},
     ogg::{OggPictureStorage, OpusFile, VorbisFile},
     picture::PictureType,
     probe::Probe,
@@ -319,9 +321,9 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let mut reader = BufReader::new(file);
     let file_type = probe(&mut reader)?;
     let unsupported = Error::UnsupportedFormat("This audio format");
-    let format = Format::of(file_type).ok_or(unsupported)?;
+    let mut format = Format::of(file_type).ok_or(unsupported)?;
     let options = options(file_type, read_art);
-    let (properties, mut natives) = natives(&mut reader, format, options)?;
+    let (properties, mut natives) = natives(&mut reader, &mut format, options)?;
     // Programs add the older tags at the end of most files. WAV, AIFF and MP4 files have a size that
     // leaves no place for them.
     if !matches!(format, Format::Wav | Format::Aiff | Format::M4a)
@@ -338,15 +340,18 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     })
 }
 
-/// Read the metadata that Lofty knows in files of this format.
+/// Read the metadata that Lofty knows in files of this format, and which layer MPEG audio has.
 fn natives(
     reader: &mut BufReader<File>,
-    format: Format,
+    format: &mut Format,
     options: ParseOptions,
 ) -> Result<(FileProperties, Vec<Native>)> {
     Ok(match format {
-        Format::Mp3 => {
+        Format::Mp3 | Format::Mp2 => {
             let mut file = MpegFile::read_from(reader, options)?;
+            if matches!(file.properties().layer(), Layer::Layer2) {
+                *format = Format::Mp2;
+            }
             let id3 = file.remove_id3v2().map(Native::Id3);
             let ape = file.remove_ape().map(Native::Ape);
             let natives = id3.into_iter().chain(ape).collect();

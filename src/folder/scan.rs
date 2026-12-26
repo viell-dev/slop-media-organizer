@@ -7,11 +7,13 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use crate::natural::Natural;
+use crate::{natural::Natural, tags};
 
-/// File name extensions, in lower case, of the formats the tag layer reads.
+/// File name extensions, in lower case, of the formats the tag layer reads. An `.mp4` file can also
+/// be a video, which the scan leaves out.
 pub const EXTENSIONS: &[&str] = &[
-    "aif", "aifc", "aiff", "ape", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "wv",
+    "aif", "aifc", "aiff", "ape", "flac", "m4a", "m4b", "mp2", "mp3", "mp4", "oga", "ogg", "opus",
+    "wav", "wv",
 ];
 
 /// The audio files found under a folder.
@@ -35,10 +37,10 @@ impl Scan {
 /// List the audio files in a folder, and in its subfolders when `subfolders` is true, by their
 /// folder and then by their name.
 ///
-/// Files are recognized by their extension, in any case. `AppleDouble` files and trash
-/// folders are skipped. Symbolic links to files are listed, but links to folders are not
-/// followed, which keeps the scan finite. Unreadable subfolders and entries are reported in
-/// [`Scan::errors`] while the scan continues.
+/// Files are recognized by their extension, in any case. An `.mp4` file is only listed if it has
+/// sound and no video. `AppleDouble` files and trash folders are skipped. Symbolic links to files
+/// are listed, but links to folders are not followed, which keeps the scan finite. Unreadable
+/// subfolders and entries are reported in [`Scan::errors`] while the scan continues.
 ///
 /// # Errors
 ///
@@ -123,7 +125,11 @@ pub(super) fn walk(
                 Ok(Kind::Folder) if subfolders && !trash && !skip.contains(&path.as_path()) => {
                     pending.push(path);
                 }
-                Ok(Kind::File) if audio => found.files.push(path),
+                Ok(Kind::File) if audio => match is_song(&root.join(&path)) {
+                    Ok(true) => found.files.push(path),
+                    Ok(false) => {}
+                    Err(error) => found.errors.push((path, error)),
+                },
                 Ok(_) => {}
                 Err(error) => found.errors.push((path, error)),
             }
@@ -139,14 +145,22 @@ enum Kind {
 }
 
 fn is_audio(name: &OsStr) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(OsStr::to_str)
-        .is_some_and(|extension| {
-            EXTENSIONS
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(extension))
-        })
+    let known = EXTENSIONS.iter();
+    known.copied().any(|known| has_extension(name, known))
+}
+
+/// Whether a file that is named like audio is no video.
+fn is_song(path: &Path) -> io::Result<bool> {
+    if has_extension(path.as_os_str(), "mp4") {
+        tags::has_only_sound(path)
+    } else {
+        Ok(true)
+    }
+}
+
+fn has_extension(name: &OsStr, extension: &str) -> bool {
+    let found = Path::new(name).extension();
+    found.is_some_and(|found| found.eq_ignore_ascii_case(extension))
 }
 
 /// Return a key that sorts paths folder by folder in natural order.

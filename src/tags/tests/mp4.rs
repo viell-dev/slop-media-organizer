@@ -7,8 +7,12 @@ use std::{path::Path, process::Command};
 // -movflags +empty_moov+frag_keyframe -frag_duration 200000 fragmented.m4a
 // -movflags +use_metadata_tags -metadata artist=Artist -metadata album=Album
 //     -metadata session_id=extra keyed.m4a
+// The audiobook has a file with two chapters, One and Two, of a second each instead:
+// ffmpeg -f lavfi -i sine=d=2:r=8000 -i chapters.txt -map 0:a -map_chapters 1 -map_metadata 1
+//     -c:a aac -b:a 16k -fflags +bitexact -flags:a +bitexact -movflags +faststart chapters.m4b
 const FRAGMENTED: &[u8] = include_bytes!("fragmented.m4a");
 const KEYED: &[u8] = include_bytes!("keyed.m4a");
+const AUDIOBOOK: &[u8] = include_bytes!("chapters.m4b");
 
 fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
@@ -117,6 +121,56 @@ fn fragmented_edits_that_fit_keep_audio_and_indexes() -> Result<()> {
         );
         assert_eq!(&fs::read(&path)?[start..], &FRAGMENTED[start..]);
         assert_eq!(audio(&path)?, before);
+    }
+    Ok(())
+}
+
+/// An audiobook has its chapters twice: as an atom beside the tag, and as a track of text that is
+/// found by its position in the file, which moves when the tag grows.
+#[test]
+fn an_audiobook_keeps_its_chapters() -> Result<()> {
+    let positions = |bytes: &[u8], name: &[u8]| -> Vec<usize> {
+        let atoms = bytes.windows(4).enumerate();
+        atoms
+            .filter_map(|(at, atom)| (atom == name).then_some(at))
+            .collect()
+    };
+    let word = |bytes: &[u8], at: usize| -> Result<usize> {
+        Ok(u32::from_be_bytes(bytes[at..at + 4].try_into()?).try_into()?)
+    };
+    // The start of the sound, and the names of the chapters with 12 bytes between them.
+    let pieces = |bytes: &[u8]| -> Result<Vec<Vec<u8>>> {
+        let mut pieces = Vec::new();
+        for table in positions(bytes, b"stco") {
+            for entry in 0..word(bytes, table + 8)? {
+                let start = word(bytes, table + 12 + entry * 4)?;
+                pieces.push(bytes[start..start + 22].to_vec());
+            }
+        }
+        Ok(pieces)
+    };
+    let list = |bytes: &[u8]| -> Result<Vec<u8>> {
+        let at = positions(bytes, b"chpl")[0];
+        Ok(bytes[at - 4..at - 4 + word(bytes, at - 4)?].to_vec())
+    };
+    let before = pieces(AUDIOBOOK)?;
+    assert!(before[1].starts_with(b"\0\x03One") && before[1].ends_with(b"\0\x03Two"));
+
+    let (dir, _) = fixture("m4a")?;
+    let path = dir.path().join("book.m4b");
+    fs::write(&path, AUDIOBOOK)?;
+    let sound = audio(&path)?;
+    let long = "A much longer title than before".repeat(100);
+    for title in [long.as_str(), "A"] {
+        change(&read(&path)?, &edit(Title, title))?.save(&path)?;
+        let data = read(&path)?;
+        assert_eq!(data.fields[&Title], [title]);
+        assert_eq!(data.format.extension(), "M4A");
+        let saved = fs::read(&path)?;
+        assert!(saved.len() > AUDIOBOOK.len() + long.len() / 2);
+        assert_eq!(pieces(&saved)?, before);
+        assert_eq!(list(&saved)?, list(AUDIOBOOK)?);
+        assert_eq!(audio(&path)?, sound);
     }
     Ok(())
 }
