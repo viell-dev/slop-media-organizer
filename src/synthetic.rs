@@ -17,7 +17,7 @@ pub const FIELDS: [&str; 15] = [
     "Genre",
     "Composer",
     "Comment",
-    "Format",
+    "File format",
     "Duration",
     "Bitrate",
     "Folder",
