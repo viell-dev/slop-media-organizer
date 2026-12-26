@@ -1,6 +1,8 @@
 //! What the desktop prefers: light or dark, high contrast, and who draws the window buttons.
-//!
-//! The settings portal is asked for that. GTK does so by itself only since 4.20.
+
+#[cfg_attr(windows, path = "desktop/windows.rs")]
+#[cfg_attr(not(windows), path = "desktop/portal.rs")]
+mod source;
 
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -8,17 +10,9 @@ use std::{
     rc::Rc,
 };
 
-use gtk::{gio, glib, prelude::*};
+use gtk::{glib, prelude::*};
 
-const PATH: &str = "/org/freedesktop/portal/desktop";
-const INTERFACE: &str = "org.freedesktop.portal.Settings";
-const NAMESPACE: &str = "org.freedesktop.appearance";
-const DARK: &str = "color-scheme";
-const CONTRAST: &str = "contrast";
-
-/// How long the window waits for the portal, in milliseconds. It then starts light, and follows
-/// the portal once that answers.
-const PATIENCE: i32 = 500;
+use source::Source;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Preference {
@@ -26,101 +20,27 @@ pub(super) struct Preference {
     pub(super) contrast: bool,
 }
 
-/// Follows the preference of the desktop. Without the portal it stays light.
+/// Follows the preference of the desktop. It stays light if nothing tells.
 pub(super) struct Desktop {
-    portal: &'static str,
     preference: Cell<Preference>,
     changed: OnceCell<Box<dyn Fn()>>,
-    subscription: RefCell<Option<gio::SignalSubscription>>,
+    /// What tells the preference, for as long as it is followed.
+    source: RefCell<Option<Source>>,
 }
 
 impl Desktop {
+    /// `portal` is the service that tells, where there is one.
     pub(super) fn new(portal: &'static str) -> Rc<Self> {
         let desktop = Rc::new(Self {
-            portal,
             preference: Cell::default(),
             changed: OnceCell::new(),
-            subscription: RefCell::default(),
+            source: RefCell::default(),
         });
-        let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
-            return desktop;
-        };
-        let weak = Rc::downgrade(&desktop);
-        let subscription = bus.subscribe_to_signal(
-            Some(portal),
-            Some(INTERFACE),
-            Some("SettingChanged"),
-            Some(PATH),
-            Some(NAMESPACE),
-            gio::DBusSignalFlags::NONE,
-            move |signal| {
-                if let Some(desktop) = weak.upgrade()
-                    && let Some(key) = signal.parameters.try_child_value(1)
-                    && let Some(value) = signal.parameters.try_child_value(2)
-                {
-                    desktop.set(key.str().unwrap_or_default(), &value);
-                }
-            },
-        );
-        desktop.subscription.replace(Some(subscription));
-        for key in [DARK, CONTRAST] {
-            let read = bus.call_sync(
-                Some(portal),
-                PATH,
-                INTERFACE,
-                "Read",
-                Some(&(NAMESPACE, key).to_variant()),
-                None,
-                gio::DBusCallFlags::NONE,
-                PATIENCE,
-                gio::Cancellable::NONE,
-            );
-            match read {
-                Ok(value) => desktop.set(key, &value),
-                Err(error) if error.matches(gio::IOErrorEnum::TimedOut) => {
-                    desktop.read_later(&bus, key);
-                }
-                // There is no portal, or it does not know this setting.
-                Err(_) => {}
-            }
-        }
+        desktop.source.replace(Source::new(portal, &desktop));
         desktop
     }
 
-    fn read_later(self: &Rc<Self>, bus: &gio::DBusConnection, key: &'static str) {
-        let read = bus.call_future(
-            Some(self.portal),
-            PATH,
-            INTERFACE,
-            "Read",
-            Some(&(NAMESPACE, key).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-        );
-        let weak = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            if let Ok(value) = read.await
-                && let Some(desktop) = weak.upgrade()
-            {
-                desktop.set(key, &value);
-            }
-        });
-    }
-
-    /// Take the value of a setting, which comes inside of other values.
-    fn set(&self, key: &str, value: &glib::Variant) {
-        let mut value = value.clone();
-        while let Some(inner) = value.try_child_value(0) {
-            value = inner;
-        }
-        let on = value.get::<u32>() == Some(1);
-        let mut preference = self.preference.get();
-        match key {
-            DARK => preference.dark = on,
-            CONTRAST => preference.contrast = on,
-            _ => return,
-        }
+    pub(super) fn set(&self, preference: Preference) {
         if self.preference.replace(preference) != preference
             && let Some(changed) = self.changed.get()
         {

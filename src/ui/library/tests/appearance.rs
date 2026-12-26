@@ -1,51 +1,14 @@
 //! **Appearance**: themes, light and dark from the settings and from the desktop, and where the
 //! names in the navigation pane start.
 
+#[cfg_attr(windows, path = "appearance/windows.rs")]
+#[cfg_attr(not(windows), path = "appearance/portal.rs")]
+mod portal;
+
 use super::{settings::Dialog, *};
 use crate::ui::{appearance::Panel, testing::widgets};
 
-/// Stands in for the service that knows the preferences of the desktop.
-struct Portal {
-    bus: gio::DBusConnection,
-    _name: gio::OwnerId,
-}
-
-impl Portal {
-    fn start(name: &str) -> Self {
-        let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
-        let owned = std::rc::Rc::new(std::cell::Cell::new(false));
-        let acquired = std::rc::Rc::clone(&owned);
-        let flags = gio::BusNameOwnerFlags::NONE;
-        let id = gio::bus_own_name_on_connection(
-            &bus,
-            name,
-            flags,
-            move |_, _| acquired.set(true),
-            |_, _| {},
-        );
-        wait_for(|| owned.get());
-        Self { bus, _name: id }
-    }
-
-    /// Prefer dark, or say that there is no preference, as a schedule of the desktop does.
-    fn prefer_dark(&self, dark: bool) {
-        let value = u32::from(dark).to_variant();
-        let change = (
-            "org.freedesktop.appearance",
-            "color-scheme",
-            glib::Variant::from_variant(&value),
-        );
-        self.bus
-            .emit_signal(
-                None,
-                "/org/freedesktop/portal/desktop",
-                "org.freedesktop.portal.Settings",
-                "SettingChanged",
-                Some(&change.to_variant()),
-            )
-            .unwrap();
-    }
-}
+use portal::Portal;
 
 /// The dialog with its lists of themes, modes and colors.
 fn open(library: &Library) -> (Dialog, Vec<gtk::DropDown>) {
@@ -79,7 +42,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for(|| settled(&library, 1, 0));
 
-    let portal = Portal::start(paths.portal);
+    let portal = Portal::start(&library, &paths);
     follow_the_desktop(&library, &portal);
     try_and_drop(&library, &paths);
     keep(&library, &portal, &paths);

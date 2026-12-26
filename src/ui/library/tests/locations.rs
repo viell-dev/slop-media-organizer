@@ -2,12 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    ffi::OsStr,
     fs,
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{PermissionsExt, symlink},
-    },
     path::Path,
     rc::Rc,
     time::{Duration, Instant},
@@ -25,7 +20,10 @@ use super::{
     Grid, Library, Paths, Target, activate, build, editor_dialog, enabled, field, names, paths,
     refresh, row, selected, settled, title_of, wait_for,
 };
-use crate::ui::{canvas::input, custom_tags::Samples, issues};
+use crate::{
+    testing::{Locked, name, symlink},
+    ui::{canvas::input, custom_tags::Samples, issues},
+};
 
 const CHOOSE: &str = "Choose a folder under This device to list its files";
 
@@ -37,7 +35,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.flac");
-    let raw = OsStr::from_bytes(b"caf\xe9");
+    let raw = &name(b"caf\xe9");
     for folder in [
         Path::new("home/.config"),
         Path::new("home/Music/Album"),
@@ -615,17 +613,16 @@ fn gone(library: &Library, home: &Path) {
     fs::create_dir(home.join("Gone")).unwrap();
     fs::write(home.join("Gone/g.mp3"), b"not audio").unwrap();
     wait_for(|| has_row(library, 2, "Locked") && has_row(library, 2, "Gone"));
-    let permissions = fs::metadata(&locked).unwrap().permissions();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-    // An administrator can read the folder anyway.
-    let denied = fs::read_dir(&locked).is_err();
+    let lock = Locked::new(&locked);
+    // As the system says it.
+    let denied = fs::read_dir(&locked).err().filter(|_| lock.holds());
     navigation.choose(2, "Locked");
     wait_for(|| !library.summary.text().ends_with("Looking for files…"));
-    fs::set_permissions(&locked, permissions).unwrap();
-    if denied {
+    drop(lock);
+    if let Some(error) = denied {
         let text = library.summary.text();
-        let expected = "Locked could not be read: Permission denied";
-        assert!(text.starts_with(expected), "{text}");
+        let expected = format!("Locked could not be read: {error}");
+        assert!(text.starts_with(&expected), "{text}");
     }
 
     navigation.choose(2, "Gone");

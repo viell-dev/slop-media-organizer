@@ -1,26 +1,40 @@
 //! GTK frontend for the media organizer.
 
+// Windows would open a console along with the window.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(test)]
+#[expect(dead_code, reason = "the tests of the library use the rest")]
+mod testing;
 mod ui;
+#[cfg(windows)]
+mod windows;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
-use slop_media_organizer::{PROGRAM, VERSION};
+use slop_media_organizer::{PROGRAM, VERSION, paths};
 use ui::{MAX_ROWS, Start};
 
-const USAGE: &str = "Usage: slop-media-organizer [FOLDER]
-       slop-media-organizer --version
+fn usage() -> String {
+    format!(
+        "Usage: {PROGRAM} [FOLDER]
+       {PROGRAM} --version
 
 Opens the music library. With FOLDER, shows that folder, adding it to the library first if no
 library folder contains it. If the library is open already, its window shows the folder.
 
 Environment:
-  GRID_ROWS=N  Show N synthetic rows instead, from 0 to 1000000, to try out the grid.";
+  GRID_ROWS=N  Show N synthetic rows instead, from 0 to 1000000, to try out the grid."
+    )
+}
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    windows::prepare();
     let start = match start(std::env::args_os().skip(1), std::env::var("GRID_ROWS")) {
         Ok(Request::Window(start)) => start,
         Ok(Request::Help) => {
-            println!("{USAGE}");
+            println!("{}", usage());
             return ExitCode::SUCCESS;
         }
         // An update asks a new version for this before it takes its place.
@@ -29,7 +43,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(message) => {
-            eprintln!("{message}\n\n{USAGE}");
+            eprintln!("{message}\n\n{}", usage());
             return ExitCode::FAILURE;
         }
     };
@@ -84,7 +98,7 @@ fn start(
     match (folder, rows) {
         (Some(_), Some(_)) => Err("GRID_ROWS cannot be combined with a folder".to_owned()),
         (None, Some(rows)) => Ok(Request::Window(Start::Synthetic(rows))),
-        (Some(folder), None) => std::path::absolute(PathBuf::from(folder))
+        (Some(folder), None) => paths::absolute(&PathBuf::from(folder))
             .map(|folder| Request::Window(Start::Folder(folder)))
             .map_err(|error| format!("Could not resolve the folder ({error})")),
         (None, None) => Ok(Request::Window(Start::Empty)),

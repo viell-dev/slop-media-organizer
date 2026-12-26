@@ -93,18 +93,18 @@ pub(super) enum Message {
     Done,
 }
 
-/// Start the index thread on the database at `path`.
+/// Start the index thread on the database at `path`, or with the reason why it is not to be used.
 ///
 /// Each job comes with a flag that cancels it. The thread ends when the job sender is dropped.
 pub(super) fn spawn(
-    path: PathBuf,
+    path: Result<PathBuf, String>,
     in_use: impl FnOnce() -> Vec<Field> + Send + 'static,
 ) -> (Sender<(Job, Arc<AtomicBool>)>, Receiver<Message>) {
     let (jobs, inbox) = mpsc::channel();
     let (outbox, messages) = mpsc::channel();
     thread::Builder::new()
         .name("library index".into())
-        .spawn(move || run(&path, in_use, &inbox, &outbox))
+        .spawn(move || run(path, in_use, &inbox, &outbox))
         .expect("index thread starts");
     (jobs, messages)
 }
@@ -122,14 +122,23 @@ fn next(jobs: &Jobs, store: &Store) -> Option<(Job, Arc<AtomicBool>)> {
     }
 }
 
-fn run(path: &Path, in_use: impl FnOnce() -> Vec<Field>, jobs: &Jobs, out: &Sender<Message>) {
-    let renames = Renames::new(path.parent().unwrap_or(path));
-    let mut store = match open(path, in_use, &renames) {
-        Ok((store, index)) => {
+fn run(
+    path: Result<PathBuf, String>,
+    in_use: impl FnOnce() -> Vec<Field>,
+    jobs: &Jobs,
+    out: &Sender<Message>,
+) {
+    let opened = path.and_then(|path| {
+        let renames = Renames::new(path.parent().unwrap_or(&path));
+        let (store, index) = open(&path, in_use, &renames)?;
+        Ok((store, index, renames))
+    });
+    let (mut store, renames) = match opened {
+        Ok((store, index, renames)) => {
             if out.send(Message::Opened(index)).is_err() {
                 return;
             }
-            store
+            (store, renames)
         }
         Err(error) => {
             let _ = out.send(Message::Unavailable(error));
@@ -316,6 +325,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_index_that_another_copy_may_have_is_not_opened() {
+        let reason = "nobody knows".to_owned();
+        let (jobs, messages) = spawn(Err(reason.clone()), || unreachable!());
+        assert!(matches!(messages.recv(), Ok(Message::Unavailable(error)) if error == reason));
+        assert!(matches!(messages.recv(), Ok(Message::Done)));
+        assert!(messages.recv().is_err());
+        drop(jobs);
+    }
+
+    #[test]
     fn the_index_gets_smaller_after_a_folder_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let (music, index) = (dir.path().join("Music"), dir.path().join("Index"));
@@ -337,7 +356,7 @@ mod tests {
                 .sum()
         };
 
-        let (jobs, messages) = spawn(index.join("library.sqlite3"), Vec::new);
+        let (jobs, messages) = spawn(Ok(index.join("library.sqlite3")), Vec::new);
         let mut library = None;
         let mut root = None;
         let mut finish = |job: Option<Job>| {

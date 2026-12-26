@@ -20,6 +20,8 @@ type Part = fn(&gtk::Application);
 #[test]
 #[ignore = "requires a GTK display"]
 fn gtk_smoke() {
+    #[cfg(windows)]
+    crate::ui::library::tests::smtc::identify();
     crate::ui::set_locale();
     gtk::init().expect("display for GTK smoke test");
     // The tests try read-only cells on purpose. Keep the error bell off the host's speakers.
@@ -33,7 +35,7 @@ fn gtk_smoke() {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(None::<&gio::Cancellable>).unwrap();
-    let parts: [(&str, Part); 13] = [
+    let parts: &[(&str, Part)] = &[
         ("grid", |_| edit_a_grid()),
         ("library", crate::ui::library::tests::round_trip),
         ("finding", crate::ui::library::tests::find_files),
@@ -46,10 +48,11 @@ fn gtk_smoke() {
         ("rating", crate::ui::library::tests::rate_songs),
         ("playlist", crate::ui::library::tests::play_a_playlist),
         ("renaming", crate::ui::library::tests::rename_files),
+        #[cfg(not(windows))]
         ("updating", crate::ui::library::tests::update),
     ];
     let mut ran = false;
-    for (name, part) in parts {
+    for &(name, part) in parts {
         if only.as_ref().is_none_or(|only| only == name) {
             part(&app);
             ran = true;

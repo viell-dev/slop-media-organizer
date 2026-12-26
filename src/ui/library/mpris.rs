@@ -1,14 +1,7 @@
 //! What the desktop sees and controls of the player, such as with media keys and in its panel:
 //! the [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface.
-//!
-//! Transport buttons use the same actions as the window.
 
-use std::{
-    cell::{Cell, RefCell},
-    collections::BTreeMap,
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
 
 use gtk::{
     gio,
@@ -23,8 +16,9 @@ use slop_media_organizer::{
 
 use super::{
     super::{APP_ID, editor::APP_NAME},
-    player::{FULL, Played, PlayerBar, Repeat, State},
+    player::{FULL, Played, PlayerBar, Repeat},
     printable,
+    remote::{self, Button, Remote, Status, position_in_track},
 };
 
 const OBJECT: &str = "/org/mpris/MediaPlayer2";
@@ -107,7 +101,6 @@ pub(super) struct Mpris {
     session: Rc<str>,
     /// The values of [`ANNOUNCED`] that the desktop knows.
     known: RefCell<[glib::Variant; ANNOUNCED.len()]>,
-    scheduled: Cell<bool>,
 }
 
 impl Mpris {
@@ -121,16 +114,7 @@ impl Mpris {
             eprintln!("The desktop cannot control the player: {error}");
         });
         let mpris = Rc::new(mpris.ok()?);
-        let weak = Rc::downgrade(&mpris);
-        let changed = move || {
-            if let Some(mpris) = weak.upgrade() {
-                mpris.changed();
-            }
-        };
-        // Whether there is a previous and a next song depends on the playlist.
-        player.playlist.canvas.connect_grid_changed(changed.clone());
-        player.connect_changed(changed.clone());
-        player.artwork.connect_changed(changed);
+        remote::follow(player, &mpris, |mpris| mpris.announce());
         let weak = Rc::downgrade(&mpris);
         player.connect_jumped(move |position| {
             if let Some(mpris) = weak.upgrade() {
@@ -152,7 +136,6 @@ impl Mpris {
             player: Rc::clone(player),
             known: RefCell::new(ANNOUNCED.map(|name| property(player, &session, name))),
             session,
-            scheduled: Cell::default(),
         };
         let interfaces = gio::DBusNodeInfo::for_xml(INTERFACES)?;
         let interface = |name| {
@@ -177,8 +160,7 @@ impl Mpris {
         mpris.objects.push(app);
 
         let controls = Controls {
-            window: window.downgrade(),
-            player: Rc::clone(player),
+            remote: Remote::new(window, player),
             session: Rc::clone(&mpris.session),
         };
         let called = controls.clone();
@@ -190,7 +172,7 @@ impl Mpris {
                 called.call(method, &parameters);
                 invocation.return_value(None);
             })
-            .property(move |_, _, _, _, name| property(&read.player, &read.session, name))
+            .property(move |_, _, _, _, name| property(&read.remote.player, &read.session, name))
             .set_property(move |_, _, _, _, name, value| controls.set(name, &value).is_some())
             .build()?;
         mpris.objects.push(player);
@@ -215,20 +197,6 @@ impl Mpris {
             gio::Cancellable::NONE,
             |_| (),
         );
-    }
-
-    /// Announce what is different once the player is done with the current change.
-    fn changed(self: &Rc<Self>) {
-        if self.scheduled.replace(true) {
-            return;
-        }
-        let weak = Rc::downgrade(self);
-        glib::idle_add_local_once(move || {
-            if let Some(mpris) = weak.upgrade() {
-                mpris.scheduled.set(false);
-                mpris.announce();
-            }
-        });
     }
 
     fn announce(&self) {
@@ -256,9 +224,9 @@ impl Mpris {
         // Clients need the track metadata before a position for that track.
         self.announce();
         let current = self.player.played.borrow();
-        let position = current
-            .as_ref()
-            .map_or(0, |played| position_in_track(position, played));
+        let position = current.as_ref().map_or(0, |played| {
+            microseconds(position_in_track(position, played))
+        });
         let _ = self.connection.emit_signal(
             None,
             OBJECT,
@@ -281,26 +249,22 @@ impl Drop for Mpris {
 /// What the desktop does with the player.
 #[derive(Clone)]
 struct Controls {
-    window: glib::WeakRef<gtk::ApplicationWindow>,
-    player: Rc<PlayerBar>,
+    remote: Remote,
     session: Rc<str>,
 }
 
 impl Controls {
     fn call(&self, method: &str, parameters: &glib::Variant) {
-        let status = status(self.player.played.borrow().as_ref());
-        let (playing, stopped) = (status == "Playing", status == "Stopped");
         match method {
-            // The specification has a paused player stay paused. This one starts to play, as it
-            // does with its own buttons.
-            "Next" => self.activate("win.next"),
-            "Previous" => self.activate("win.previous"),
-            // It would have the playlist forget its place.
-            "Stop" if stopped => {}
-            "Stop" => self.activate("win.stop"),
-            "PlayPause" => self.activate("win.play-pause"),
-            "Play" if !playing => self.activate("win.play-pause"),
-            "Pause" if playing => self.activate("win.play-pause"),
+            // The specification has a paused player stay paused, but this one starts to play.
+            "Next" => self.remote.press(Button::Next),
+            "Previous" => self.remote.press(Button::Previous),
+            "Stop" => self.remote.press(Button::Stop),
+            "PlayPause" if self.remote.status() == Status::Playing => {
+                self.remote.press(Button::Pause);
+            }
+            "PlayPause" | "Play" => self.remote.press(Button::Play),
+            "Pause" => self.remote.press(Button::Pause),
             "Seek" => {
                 if let Some((offset,)) = parameters.get::<(i64,)>() {
                     self.seek(offset);
@@ -316,35 +280,30 @@ impl Controls {
     }
 
     fn seek(&self, offset: i64) {
-        let current = self.player.played.borrow();
+        let current = self.remote.player.played.borrow();
         let Some(played) = current.as_ref().filter(|played| played.can_seek()) else {
             return;
         };
-        let position = position_in_track(played.position(), played);
+        let position = microseconds(position_in_track(played.position(), played));
         let target = position.saturating_add(offset).max(0);
-        if target > microseconds(played.length) {
-            drop(current);
-            self.activate("win.next");
+        let ended = target > microseconds(played.length);
+        drop(current);
+        if ended {
+            self.remote.press(Button::Next);
         } else {
-            self.jump(played.number, target);
+            self.jump(target);
         }
     }
 
     fn set_position(&self, track: &ObjectPath, position: i64) {
-        let current = self.player.played.borrow();
-        let Some(played) = current.as_ref().filter(|played| played.can_seek()) else {
-            return;
-        };
-        if (0..=microseconds(played.length)).contains(&position)
-            && *track == track_id(&self.session, played.number)
-        {
-            self.jump(played.number, position);
+        if *track == track_id(&self.session, self.remote.player.number()) {
+            self.jump(position);
         }
     }
 
-    fn jump(&self, number: u64, position: i64) {
+    fn jump(&self, position: i64) {
         if let Ok(position) = u64::try_from(position) {
-            self.player.jump(number, Duration::from_micros(position));
+            self.remote.jump(Duration::from_micros(position));
         }
     }
 
@@ -356,31 +315,16 @@ impl Controls {
                 let wanted = Repeat::ALL
                     .into_iter()
                     .find(|r| loop_status(*r) == wanted)?;
-                for _ in Repeat::ALL {
-                    if self.player.repeats() != wanted {
-                        self.activate("win.repeat");
-                    }
-                }
+                self.remote.repeat(wanted);
             }
-            "Shuffle" => {
-                if value.get::<bool>()? != self.player.playlist.read(Playlist::is_shuffled) {
-                    self.activate("win.shuffle");
-                }
-            }
+            "Shuffle" => self.remote.shuffle(value.get()?),
             "Volume" => {
                 let volume = value.get::<f64>().filter(|volume| volume.is_finite())?;
-                self.player.set_volume(volume * FULL);
+                self.remote.player.set_volume(volume * FULL);
             }
             _ => return None,
         }
         Some(())
-    }
-
-    fn activate(&self, action: &str) {
-        if let Some(window) = self.window.upgrade() {
-            WidgetExt::activate_action(&window, action, None)
-                .expect("the window has the actions of the player");
-        }
     }
 }
 
@@ -406,12 +350,16 @@ fn property(player: &PlayerBar, session: &str, name: &str) -> glib::Variant {
         "Metadata" => {
             let custom = player.playlist.custom();
             current
-                .map_or_default(|played| metadata(played, session, &custom, player.artwork.uri()))
+                .map_or_default(|played| {
+                    metadata(played, session, &custom, player.artwork.export())
+                })
                 .to_variant()
         }
         "Volume" => (player.heard() / FULL).to_variant(),
         "Position" => current
-            .map_or(0, |played| position_in_track(played.position(), played))
+            .map_or(0, |played| {
+                microseconds(position_in_track(played.position(), played))
+            })
             .to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0.to_variant(),
         "CanGoNext" => next.to_variant(),
@@ -425,10 +373,10 @@ fn property(player: &PlayerBar, session: &str, name: &str) -> glib::Variant {
 }
 
 fn status(played: Option<&Played>) -> &'static str {
-    match played.map(|played| &played.state) {
-        Some(State::Playing) => "Playing",
-        Some(State::Paused | State::PausedAtEnd) => "Paused",
-        Some(State::Stopped | State::Ended | State::Failed(_)) | None => "Stopped",
+    match Status::of(played) {
+        Status::Playing => "Playing",
+        Status::Paused => "Paused",
+        Status::Stopped => "Stopped",
     }
 }
 
@@ -485,15 +433,6 @@ fn metadata(
         metadata.insert("xesam:album", album.join(SEPARATOR).to_variant());
     }
     metadata
-}
-
-fn position_in_track(position: Duration, played: &Played) -> i64 {
-    let length = played.length;
-    microseconds(if length.is_zero() {
-        position
-    } else {
-        position.min(length)
-    })
 }
 
 fn microseconds(time: Duration) -> i64 {

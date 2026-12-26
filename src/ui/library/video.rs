@@ -4,6 +4,10 @@
 //! It is one widget over the rest of the window, which only gets another size and place. In another
 //! part of the window, it would lose its OpenGL context, and with that the picture.
 
+/// What libepoxy, which GTK uses, has under a name.
+#[cfg_attr(windows, path = "video/exported/windows.rs")]
+#[cfg_attr(not(windows), path = "video/exported/unix.rs")]
+mod exported;
 mod languages;
 mod menu;
 
@@ -135,16 +139,14 @@ impl Place {
 
 /// The address of an OpenGL function. GTK calls them through libepoxy, which has a variable with
 /// each of them.
-#[expect(unsafe_code, reason = "the bindings of GTK have no OpenGL")]
 fn function(name: &CStr) -> *mut c_void {
     let name = [b"epoxy_", name.to_bytes_with_nul()].concat();
-    // SAFETY: The name ends in NUL. What has such a name is a variable with an address, which stays
-    // as long as GTK.
-    unsafe {
-        let variable = libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr().cast());
-        let variable = variable.cast::<*mut c_void>();
-        variable.as_ref().copied().unwrap_or(ptr::null_mut())
-    }
+    let name = CStr::from_bytes_with_nul(&name).expect("only its end is NUL");
+    let variable = exported::address(name).cast::<*mut c_void>();
+    #[expect(unsafe_code, reason = "the bindings of GTK have no OpenGL")]
+    // SAFETY: What has such a name is a variable with an address, which stays as long as GTK.
+    let function = unsafe { variable.as_ref() };
+    function.copied().unwrap_or(ptr::null_mut())
 }
 
 /// The number of the framebuffer that GTK has chosen for the picture.

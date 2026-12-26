@@ -9,8 +9,10 @@
 mod actions;
 mod artwork;
 mod editing;
+mod instance;
 mod live;
 mod marks;
+#[cfg(not(windows))]
 mod mpris;
 mod navigation;
 mod now_playing;
@@ -19,15 +21,19 @@ mod player;
 mod playlist;
 mod refresh;
 mod renaming;
+mod remote;
 mod samples;
 mod search;
+#[cfg(windows)]
+mod smtc;
+#[cfg_attr(windows, path = "library/updates/windows.rs")]
 mod updates;
 mod video;
 mod window;
 mod worker;
 
 use std::{
-    cell::{Cell, OnceCell, RefCell},
+    cell::{OnceCell, RefCell},
     collections::{HashMap, HashSet, VecDeque},
     io,
     path::{Path, PathBuf},
@@ -42,6 +48,7 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::{
+    PROGRAM,
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
@@ -50,19 +57,24 @@ use slop_media_organizer::{
         choices, folders, unavailable_folders,
     },
     player::Output,
-    update::AppImage,
 };
 
-pub(super) use self::navigation::{Group, Layout, Places};
+#[cfg(not(windows))]
+use self::mpris::Mpris as DesktopControls;
+#[cfg(windows)]
+use self::smtc::Smtc as DesktopControls;
+pub(super) use self::{
+    instance::Instance,
+    navigation::{Group, Layout, Places},
+};
 use self::{
     live::Live,
-    mpris::Mpris,
     navigation::{Browse, Navigation, Shown, Target},
     panels::Panels,
     player::PlayerBar,
     playlist::PlaylistPanel,
     renaming::Renames,
-    updates::Updates,
+    updates::{AppImage, Updates},
     worker::{Job, Message},
 };
 use super::{
@@ -92,6 +104,8 @@ const SUBFOLDERS: &str = "Include Subfolders";
 pub(super) struct Paths {
     /// The index database.
     pub(super) database: PathBuf,
+    /// Why nobody knows whether another copy of the app has the index, which is not used then.
+    pub(super) unusable: Option<String>,
     /// Column settings of the file list.
     pub(super) columns: PathBuf,
     /// Column settings of the tag editor.
@@ -120,60 +134,24 @@ pub(super) struct Paths {
 impl Paths {
     /// The user's data and settings folders.
     pub(super) fn user() -> Self {
-        let config = glib::user_config_dir().join("slop-media-organizer");
+        let config = glib::user_config_dir().join(PROGRAM);
+        let data = glib::user_data_dir().join(PROGRAM);
         Self {
-            database: glib::user_data_dir().join("slop-media-organizer/library.sqlite3"),
+            database: data.join("library.sqlite3"),
+            unusable: None,
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
             settings: config.join("settings.ini"),
             templates: config.join("rename.ini"),
             player: config.join("player.ini"),
             panels: config.join("panels.ini"),
-            playlist: glib::user_data_dir().join("slop-media-organizer/playlist.m3u8"),
+            playlist: data.join("playlist.m3u8"),
             playlist_columns: config.join("playlist-columns.ini"),
             output: Output::Default,
             portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
             app_image: AppImage::running(),
         }
-    }
-}
-
-/// The application's library window. There is at most one, as it owns the library index.
-#[derive(Default)]
-pub(super) struct Instance {
-    library: RefCell<std::rc::Weak<Library>>,
-    next: Next,
-}
-
-/// The version that the app is to start again as once it has ended.
-type Next = Rc<Cell<Option<AppImage>>>;
-
-impl Instance {
-    pub(super) fn next(&self) -> Next {
-        Rc::clone(&self.next)
-    }
-
-    /// Present the library window, building it on first use, and show `folder` in it. The
-    /// folder is added to the library first if no library folder contains it.
-    pub(super) fn present(&self, app: &gtk::Application, paths: &Paths, folder: Option<PathBuf>) {
-        let library = self.library.borrow().upgrade();
-        if let Some(library) = library
-            && let Some(window) = library.window.upgrade()
-        {
-            window.present();
-            if let Some(folder) = folder {
-                library.show_folder(folder);
-            }
-            return;
-        }
-        let (window, library) = build(app, paths, folder);
-        if let Some(updates) = &library.updates {
-            let next = self.next();
-            updates.connect_restart(move |app_image| next.set(Some(app_image)));
-        }
-        *self.library.borrow_mut() = Rc::downgrade(&library);
-        window.present();
     }
 }
 
@@ -272,7 +250,8 @@ struct Library {
     /// The file that the list marks as played.
     playing: RefCell<Option<Playing>>,
     /// The player as the desktop controls it, until the window closes.
-    mpris: RefCell<Option<Rc<Mpris>>>,
+    /// The player as the desktop sees and controls it.
+    desktop: RefCell<Option<Rc<DesktopControls>>>,
     paths: Paths,
     settings: RefCell<Settings>,
     style: Rc<Style>,
@@ -384,7 +363,11 @@ impl Library {
             paths.editor_columns.clone(),
             paths.playlist_columns.clone(),
         ];
-        let (jobs, messages) = worker::spawn(paths.database.clone(), move || {
+        let database = paths
+            .unusable
+            .clone()
+            .map_or(Ok(paths.database.clone()), Err);
+        let (jobs, messages) = worker::spawn(database, move || {
             let mut in_use: Vec<_> = search.searched().collect();
             for path in &columns {
                 in_use.extend(super::column_settings::visible_tags(path));
@@ -440,7 +423,7 @@ impl Library {
                 .build(),
             issues: ListButton::issues(),
             report: gtk::Label::builder().xalign(0.0).build(),
-            mpris: RefCell::new(Mpris::offer(window, &player)),
+            desktop: RefCell::new(DesktopControls::offer(window, &player)),
             player,
             playing: RefCell::default(),
             paths: paths.clone(),
@@ -1621,7 +1604,7 @@ impl Library {
             poll.remove();
         }
         drop(state);
-        self.mpris.take();
+        self.desktop.take();
         self.player.close();
         self.canvas.flush_column_settings();
         if let Some(panels) = self.panels.get() {
@@ -1704,7 +1687,7 @@ impl State {
     /// Return the library folder containing `folder` and the folder's path within it.
     fn locate(&self, folder: &Path) -> Option<(RootId, PathBuf)> {
         self.roots.iter().find_map(|root| {
-            let path = folder.strip_prefix(&root.path).ok()?;
+            let path = crate::paths::within(folder, &root.path)?;
             Some((root.id, path.to_owned()))
         })
     }
