@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.22] - 2026-12-26
+
+This build is about how the window looks and behaves: panels keep the size that you chose, a favorite
+is easier to tell from other songs, tooltips stand out, and the column **File format** shows what is
+inside a file.
+
+It needs the same as `0.1.0-alpha.21`: x86-64 Linux with GTK 4.14 or newer, glibc 2.39 or newer and
+mpv's library. Extract it over an earlier build to update. The library, the custom tags, the
+settings, the playlist and the columns stay. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
+There are two questions about the look of [tooltips](https://github.com/viell-dev/slop-media-organizer/issues/305)
+and of [**Edit Tag**](https://github.com/viell-dev/slop-media-organizer/issues/306), with examples to pick from.
+
 ### Added
 
 - **Title** and **Album** in **Now Playing** show the subtitle and the version too while the pointer
