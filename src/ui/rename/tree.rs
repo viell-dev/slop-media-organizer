@@ -239,24 +239,6 @@ impl Tree {
                 .scroll_to(row.position(), gtk::ListScrollFlags::SELECT, None);
         }
     }
-
-    /// The rows in view: how deep each is, its name and its state.
-    #[cfg(test)]
-    pub(super) fn rows(&self) -> Vec<(u32, String, State)> {
-        let rows = self.selection.snapshot().into_iter();
-        let rows = rows.filter_map(|row| {
-            let row = row.downcast::<gtk::TreeListRow>().ok()?;
-            let node = node_of(&row)?;
-            Some((row.depth(), node.name.clone(), node.state))
-        });
-        rows.collect()
-    }
-
-    /// Select the row at a place.
-    #[cfg(test)]
-    pub(super) fn select(&self, position: u32) {
-        self.selection.set_selected(position);
-    }
 }
 
 /// The song that is selected.

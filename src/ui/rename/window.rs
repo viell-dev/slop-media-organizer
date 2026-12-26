@@ -37,6 +37,8 @@ type Run = Box<dyn Fn(Renaming) -> Arc<AtomicBool>>;
 
 pub(in crate::ui) struct RenameFiles {
     window: glib::WeakRef<gtk::Window>,
+    /// Whether it was shown. It may be closed again by now.
+    shown: Cell<bool>,
     run: Run,
     templates: RefCell<Templates>,
     replacements: Replacements,
@@ -229,6 +231,7 @@ pub(in crate::ui) fn open(
     let in_library = opening.songs.iter().any(|song| song.in_library);
     let this = Rc::new(RenameFiles {
         window: window.downgrade(),
+        shown: Cell::new(false),
         run: Box::new(run),
         templates: RefCell::new(Templates::load(opening.templates)),
         replacements: opening.replacements,
@@ -282,7 +285,9 @@ impl RenameFiles {
     }
 
     fn present(&self) {
-        if let Some(window) = self.window().filter(|window| !window.is_visible()) {
+        if !self.shown.replace(true)
+            && let Some(window) = self.window()
+        {
             window.present();
         }
     }

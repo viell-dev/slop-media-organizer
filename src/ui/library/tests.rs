@@ -33,6 +33,7 @@ mod new_files;
 mod only_in_library;
 mod play;
 mod playlist;
+mod renaming;
 mod replaygain;
 mod search;
 mod settings;
@@ -193,6 +194,12 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
 /// Make songs favorites and rate them.
 pub(in crate::ui) fn rate_songs(app: &gtk::Application) {
     marks::round_trip(app);
+}
+
+/// Give files other names and folders after their tags.
+pub(in crate::ui) fn rename_files(app: &gtk::Application) {
+    renaming::round_trip(app);
+    renaming::outside(app);
 }
 
 pub(in crate::ui) fn play_a_playlist(app: &gtk::Application) {

@@ -142,6 +142,9 @@ impl Templates {
             None => self.free_group(),
         };
         self.change(|file| {
+            if was_last(file, &group) {
+                file.set_string(GENERAL, LAST, &template.name);
+            }
             let _ = file.remove_group(&group);
             write(file, &group, &template);
         })?;
@@ -160,6 +163,9 @@ impl Templates {
         if let Some(own) = self.chosen.checked_sub(self.built_in()) {
             let group = &self.own[own].group;
             self.change(|file| {
+                if was_last(file, group) {
+                    let _ = file.remove_key(GENERAL, LAST);
+                }
                 let _ = file.remove_group(group);
             })?;
             self.own.remove(own);
@@ -186,6 +192,12 @@ impl Templates {
             .max();
         format!("{TEMPLATE}{}", last.unwrap_or(0).saturating_add(1))
     }
+}
+
+/// Whether the template in a part of the file was used last.
+fn was_last(file: &glib::KeyFile, group: &str) -> bool {
+    let last = file.string(GENERAL, LAST).ok();
+    last.is_some_and(|last| file.string(group, NAME).is_ok_and(|name| name == last))
 }
 
 /// The number of a part of the file.
@@ -329,6 +341,14 @@ mod tests {
         templates.choose(1);
         templates.delete().unwrap();
         assert_eq!((templates.index(), templates.all().count()), (1, 4));
+
+        // The one that was used last stays that with another name, but not once it is deleted.
+        templates.choose(3);
+        templates.save(template("Fourth"), true).unwrap();
+        let mut templates = load();
+        assert_eq!(templates.chosen().name, "Fourth");
+        templates.delete().unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("Fourth"));
     }
 
     #[test]
