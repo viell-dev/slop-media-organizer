@@ -11,7 +11,7 @@ over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.22`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.23`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. No stable release exists yet. This
@@ -1313,7 +1313,9 @@ Saving leaves the APE tag alone.
 Some fragmented M4A files have an index that players use to seek within a song. An edit that fits in
 the existing space for tags can still be saved. If the app cannot move the audio safely, it leaves
 the file unchanged. It also refuses to rewrite QuickTime keyed metadata because it cannot read all
-the fields. **Tag editor issues** lists the reason under **Failed to save**.
+the fields. **Tag editor issues** lists the reason under **Failed to save**. The library does not
+show [the duration of fragmented files](https://github.com/viell-dev/slop-media-organizer/issues/324)
+yet.
 
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with
@@ -1493,7 +1495,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.22`. Stable
+Test builds for x86-64 Linux use prerelease versions such as `0.1.0-alpha.23`. Stable
 versions omit the suffix. You need GTK 4.14 or newer and glibc 2.39 or newer (Ubuntu
 24.04's version). Ubuntu 24.04 and Fedora 43 meet those requirements with their GTK
 4 runtime installed.
@@ -1507,7 +1509,7 @@ page](https://github.com/viell-dev/slop-media-organizer/releases). In your downl
 directory, substitute the version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.22
+version=0.1.0-alpha.23
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&

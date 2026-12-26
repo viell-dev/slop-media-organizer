@@ -5,8 +5,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The first start converts the library index, which older builds cannot open then. The README says
-[how to go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+## [0.1.0-alpha.23] - 2026-12-26
+
+A tag that you have changed under **Tag Mapping** now gets the fields that later versions add, and
+each field has a **Default**. The library also lists audiobooks, MP2 files and MP4 files with only
+sound.
+
+**The first start converts the library index, and older builds cannot open it after that.** Back it up
+first if you may want to go back. The README explains [installing, updating and going
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build). Nothing else about
+updating has changed: extract the build over an earlier one, and the library, the custom tags, the
+settings, the playlist and the columns stay. It needs x86-64 Linux with GTK 4.14 or newer, glibc 2.39
+or newer and mpv's library.
 
 ### Added
 
@@ -15,8 +25,9 @@ The first start converts the library index, which older builds cannot open then.
   changes it. A new column says what the default is, so you still see it after you have picked
   something else.
 - **Reset All** in **Edit Tag** puts all fields of the tag on **Default**.
-- The library lists audiobooks (`.m4b`), `.mp4` files with only sound, and `.mp2` files. A refresh
-  finds them. Saving an audiobook keeps its chapters. An `.mp4` file with video is not listed yet.
+- The library lists audiobooks (`.m4b`), `.mp4` files with only sound, and `.mp2` files. It finds
+  them when it opens. Saving an audiobook keeps its chapters. An `.mp4` file with video is not listed
+  yet.
 - **File format** shows **MP2** for such a file, also if it is named `.mp3`. If the library already
   has files like that, use **Force refresh** once to see it.
 
@@ -28,11 +39,11 @@ The first start converts the library index, which older builds cannot open then.
   them as **Default**, and uses them at once.
 - **Default** and **Reset All** take the place of the option **Use the built-in fields**.
 - The fields that come with the app stay in the list of their tag. To give one to another tag,
-  choose **Ignore** for it. **Remove** is for the fields that you have added.
+  choose **Ignore** for it. The button **Remove** is for the fields that you have added.
 - Values in the sample file that do not count are gray in **Edit Tag**, and their tooltip says why.
   This takes the place of the check marks under **Used**.
 - **Tag Mapping** calls a tag that you have not changed **Default** instead of **Built-in**.
-- Tooltips are inverted: dark in light mode, and light in dark mode.
+- Tooltips are inverted in the app's own theme: dark in light mode, and light in dark mode.
 
 ## [0.1.0-alpha.22] - 2026-12-26
 
