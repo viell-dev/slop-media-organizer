@@ -134,7 +134,7 @@ impl Stamp {
     /// Whether a file whose stamp was `known` is unchanged now that it has this one. The device
     /// does not count, as a network share or a removable drive can have another number each time
     /// it is mounted.
-    fn continues(&self, known: &Self) -> bool {
+    pub(crate) fn continues(&self, known: &Self) -> bool {
         let device = known.device;
         Self { device, ..*self } == *known
     }

@@ -49,7 +49,8 @@ fn acl(file: &File) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-fn user_attributes(source: &File, copy: &File) -> io::Result<()> {
+/// Give a copy the attributes that programs have set on a file.
+pub(crate) fn user_attributes(source: &File, copy: &File) -> io::Result<()> {
     let len = match flistxattr_query(source) {
         Ok(0) | Err(Errno::NOTSUP) => return Ok(()),
         result => result?,

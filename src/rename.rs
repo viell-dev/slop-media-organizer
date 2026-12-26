@@ -1,0 +1,37 @@
+//! Naming files after their tags, and moving or copying them into folders named after those.
+
+use std::path::Path;
+
+mod folders;
+mod name;
+mod plan;
+mod replace;
+mod sheet;
+mod template;
+pub mod text;
+mod value;
+mod work;
+
+pub use plan::{Plan, Row, Selection, Song};
+pub use replace::{Found, Replacement, Replacements};
+pub use template::{
+    Action, Case, Condition, Content, Level, Missing, Part, Place, Template, Test, Written,
+};
+pub use value::{Kind, Value, is_lossless};
+pub use work::{Control, Done, Failure, Last, Progress, Recovered, Renamed, Renames, Work};
+
+/// A path in a form in which names that only differ in capitals are the same, as they are on Windows
+/// and macOS.
+fn key(path: &Path) -> String {
+    path.to_string_lossy().to_lowercase()
+}
+
+fn parent(path: &Path) -> &Path {
+    path.parent().unwrap_or(path)
+}
+
+/// The nearest folder that is there, from this one up.
+fn existing(folder: &Path) -> &Path {
+    let mut folders = folder.ancestors();
+    folders.find(|folder| folder.exists()).unwrap_or(folder)
+}

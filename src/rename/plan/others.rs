@@ -1,0 +1,506 @@
+//! The other files of a folder, such as covers and logs, which go along with its songs.
+
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    ffi::{OsStr, OsString},
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
+
+use super::{
+    super::{
+        folders::{Folders, Item, Kind, Within},
+        key, parent,
+        sheet::{self, Followed},
+        template::{Action, Place, Template},
+    },
+    Names, Plan, Row, Selection, listed,
+};
+use crate::{
+    folder::Album,
+    tags::{Kept, SEPARATOR},
+};
+
+const UNSELECTED: &str = "not all songs of the folder are selected";
+const SCATTERED: &str = "the songs of the folder go to different folders";
+const TAKEN: &str = "there is a file with this name already";
+const LINK: &str = "it is a link to another file";
+
+/// Another file that is to go along with songs.
+struct Companion {
+    from: PathBuf,
+    to: PathBuf,
+    /// The folder at the top of the new path.
+    base: PathBuf,
+    /// The songs that it belongs to.
+    songs: Vec<usize>,
+}
+
+/// Something that stays although its songs go.
+struct Left {
+    path: PathBuf,
+    why: &'static str,
+    songs: Vec<usize>,
+}
+
+/// The selected songs of one folder.
+struct Group {
+    folder: PathBuf,
+    songs: Vec<usize>,
+}
+
+#[derive(Default)]
+struct Found {
+    going: Vec<Companion>,
+    left: Vec<Left>,
+    /// Folders with sheets that can name the songs.
+    sheets: Vec<PathBuf>,
+    emptied: Vec<PathBuf>,
+}
+
+impl Selection {
+    /// Find the other files that come along, and say which ones do not.
+    pub(super) fn find_others(&mut self, plan: &mut Plan, template: &Template) {
+        let mut groups = Vec::<Group>::new();
+        let mut places = HashMap::new();
+        for (index, song) in self.songs.iter().enumerate() {
+            let folder = parent(&song.path);
+            let group = *places.entry(folder).or_insert_with(|| {
+                groups.push(Group {
+                    folder: folder.to_owned(),
+                    songs: Vec::new(),
+                });
+                groups.len() - 1
+            });
+            groups[group].songs.push(index);
+        }
+        let mut found = Found::default();
+        for group in &groups {
+            self.follow_songs(plan, group, &mut found);
+            if template.action != Action::Rename
+                && template.others
+                && !self.shared.contains(&group.folder)
+            {
+                self.follow_folder(plan, group, &mut found);
+            }
+            found.sheets.push(group.folder.clone());
+            found.emptied.push(group.folder.clone());
+        }
+        self.follow_discs(plan, template, &groups, &mut found);
+        self.settle(plan, &mut found);
+        self.follow_sheets(plan, &found);
+        warn(plan, found.left);
+        if template.action == Action::Move {
+            plan.emptied = self.emptied(found.emptied, &template.place);
+        }
+    }
+
+    /// The folders to remove if they are empty in the end, each before the one it is in. In a
+    /// library folder that includes those around them.
+    fn emptied(&self, folders: Vec<PathBuf>, place: &Place) -> Vec<PathBuf> {
+        let stays = |folder: &Path| {
+            self.shared.contains(folder)
+                || matches!(place, Place::Folder(place) if place.starts_with(folder))
+        };
+        let songs = self.songs.iter().filter(|song| song.in_library);
+        let roots: HashSet<_> = songs.map(|song| song.base.as_path()).collect();
+        let mut emptied = HashSet::new();
+        for folder in folders {
+            let root = folder.ancestors().find(|folder| roots.contains(folder));
+            let around = folder.ancestors().take_while(|around| match root {
+                Some(root) => *around != root,
+                None => *around == folder,
+            });
+            emptied.extend(around.filter(|folder| !stays(folder)).map(Path::to_owned));
+        }
+        let mut emptied: Vec<_> = emptied.into_iter().collect();
+        emptied.sort_unstable_by_key(|folder| Reverse(folder.components().count()));
+        emptied
+    }
+
+    /// Have files with the name of a song go with it, such as its lyrics.
+    fn follow_songs(&mut self, plan: &Plan, group: &Group, found: &mut Found) {
+        let selected: HashMap<_, _> = group
+            .songs
+            .iter()
+            .filter_map(|&index| Some((self.songs[index].path.file_name()?, index)))
+            .collect();
+        let items = self.folders.items(&group.folder);
+        let songs = songs(items);
+        for item in items.iter().filter(|item| is_other(item)) {
+            let Some((song, rest)) = owner(&songs, &item.name) else {
+                continue;
+            };
+            let Some(&index) = selected.get(song) else {
+                continue;
+            };
+            let row = &plan.songs[index];
+            let Some(to) = &row.to else { continue };
+            let mut name = to.file_stem().unwrap_or_default().to_owned();
+            name.push(rest);
+            let from = group.folder.join(&item.name);
+            let to = to.with_file_name(name);
+            if item.tied && plan.action != Action::Copy && parent(&to) != group.folder {
+                found.left.push(Left {
+                    path: from,
+                    why: LINK,
+                    songs: vec![index],
+                });
+            } else {
+                found.going.push(Companion {
+                    from,
+                    to,
+                    base: row.base.clone(),
+                    songs: vec![index],
+                });
+            }
+        }
+    }
+
+    /// Have the rest of a folder go with its songs, if they all go to the same place.
+    fn follow_folder(&mut self, plan: &Plan, group: &Group, found: &mut Found) {
+        let mut names: HashSet<_> = songs(self.folders.items(&group.folder))
+            .into_iter()
+            .collect();
+        for &index in &group.songs {
+            if let Some(name) = self.songs[index].path.file_name() {
+                names.remove(name);
+            }
+        }
+        let all = names.is_empty();
+        self.follow(plan, &group.folder, &group.songs, all, found);
+    }
+
+    /// Have what is beside the folders for the discs of an album go with those, if all of them go to
+    /// the same folder.
+    fn follow_discs(
+        &mut self,
+        plan: &Plan,
+        template: &Template,
+        groups: &[Group],
+        found: &mut Found,
+    ) {
+        let mut albums = Vec::<(&Path, Vec<&Group>)>::new();
+        for group in groups {
+            let folder = parent(&group.folder);
+            if groups.iter().any(|group| group.folder == folder) {
+                continue;
+            }
+            match albums.iter_mut().find(|(known, _)| *known == folder) {
+                Some((_, discs)) => discs.push(group),
+                None => albums.push((folder, vec![group])),
+            }
+        }
+        for (folder, discs) in albums {
+            found.sheets.push(folder.to_owned());
+            // Nothing else is in the way of removing it once its last folder has gone.
+            if !self.shared.contains(folder) {
+                found.emptied.push(folder.to_owned());
+            }
+            let songs: Vec<_> = discs.iter().flat_map(|disc| &disc.songs).copied().collect();
+            if template.action == Action::Rename
+                || !template.others
+                || discs.len() < 2
+                || self.shared.contains(folder)
+                || !self.are_one_album(&songs)
+            {
+                continue;
+            }
+            let mut all = true;
+            for disc in &discs {
+                let count = self::songs(self.folders.items(&disc.folder)).len();
+                all &= count == disc.songs.len();
+            }
+            let is_disc = |path: &Path| discs.iter().any(|disc| disc.folder == path);
+            let items = self.folders.items(folder).iter();
+            let others = items.filter(|item| matches!(item.kind, Kind::Song | Kind::Folder));
+            let others: Vec<_> = others.map(|item| folder.join(&item.name)).collect();
+            for path in others.iter().filter(|path| !is_disc(path)) {
+                all &= path.is_dir() && !matches!(self.folders.within(path), Within::Songs);
+            }
+            self.follow(plan, folder, &songs, all, found);
+        }
+    }
+
+    /// Whether all of these are of the same album.
+    fn are_one_album(&self, songs: &[usize]) -> bool {
+        let mut albums = songs.iter().map(|&index| {
+            let song = &self.songs[index];
+            let text = |field| song.entry.values(field, &self.custom).join(SEPARATOR);
+            // Without an album artist, the folder with the discs decides.
+            Album::of(text, parent(&song.path))
+        });
+        let first = albums.next().flatten();
+        first.is_some() && albums.all(|album| album == first)
+    }
+
+    /// Have the other files of a folder go where its `songs` go, or say why they stay.
+    fn follow(
+        &mut self,
+        plan: &Plan,
+        folder: &Path,
+        songs: &[usize],
+        all: bool,
+        found: &mut Found,
+    ) {
+        let rows = songs.iter().map(|&index| &plan.songs[index]);
+        let mut targets = rows.filter_map(|row| Some((parent(row.to.as_deref()?), &row.base)));
+        let Some((target, base)) = targets.next() else {
+            return;
+        };
+        let together = targets.all(|(other, _)| key(other) == key(target));
+        if together && target == folder {
+            return;
+        }
+        let why = match (all, together) {
+            (false, _) => Some(UNSELECTED),
+            (true, false) => Some(SCATTERED),
+            (true, true) => None,
+        };
+        let items = self.folders.items(folder);
+        let known = self::songs(items);
+        let others: Vec<_> = items
+            .iter()
+            .filter(|item| {
+                is_other(item) && owner(&known, &item.name).is_none()
+                    || matches!(item.kind, Kind::Folder)
+            })
+            .map(|item| {
+                let inner = matches!(item.kind, Kind::Folder);
+                let tied = item.tied && plan.action != Action::Copy;
+                (item.name.clone(), inner, tied)
+            })
+            .collect();
+        for (name, inner, tied) in others {
+            let path = folder.join(&name);
+            let (files, why) = if inner {
+                match self.folders.within(&path) {
+                    Within::Songs => continue,
+                    Within::Unknown(reason) => (Vec::new(), why.or(Some(reason))),
+                    Within::Files(files, folders) => {
+                        if why.is_none() {
+                            found
+                                .emptied
+                                .extend(folders.iter().map(|inner| path.join(inner)));
+                            found.emptied.push(path.clone());
+                        }
+                        let files = files.iter().map(|file| Path::new(&name).join(file));
+                        (files.collect(), why)
+                    }
+                }
+            } else {
+                (vec![PathBuf::from(&name)], why.or(tied.then_some(LINK)))
+            };
+            match why {
+                Some(why) => found.left.push(Left {
+                    path,
+                    why,
+                    songs: songs.to_vec(),
+                }),
+                None => found.going.extend(files.into_iter().map(|file| Companion {
+                    from: folder.join(&file),
+                    to: target.join(&file),
+                    base: base.clone(),
+                    songs: songs.to_vec(),
+                })),
+            }
+        }
+    }
+
+    /// Leave those that would have the name of another file. That can keep the place of one that
+    /// still another was to have.
+    fn settle(&mut self, plan: &Plan, found: &mut Found) {
+        let mut names = Names::default();
+        let songs: HashSet<_> = plan
+            .songs
+            .iter()
+            .filter_map(|row| row.to.as_deref())
+            .collect();
+        let songs: HashSet<_> = songs.into_iter().map(key).collect();
+        loop {
+            let mut leaving = HashSet::new();
+            if plan.action != Action::Copy {
+                leaving.extend(plan.songs.iter().map(|row| key(&row.from)));
+                leaving.extend(found.going.iter().map(|other| key(&other.from)));
+            }
+            let mut claimed = songs.clone();
+            let folders: &mut Folders = &mut self.folders;
+            let blocked = found.going.extract_if(.., |other| {
+                names.taken(folders, &other.to, &leaving).is_some()
+                    || !claimed.insert(key(&other.to))
+            });
+            let blocked: Vec<_> = blocked.collect();
+            if blocked.is_empty() {
+                return;
+            }
+            found.left.extend(blocked.into_iter().map(|other| Left {
+                path: other.from,
+                why: TAKEN,
+                songs: other.songs,
+            }));
+        }
+    }
+
+    /// Add the other files to the plan, with the sheets that name songs, also those that stay.
+    fn follow_sheets(&mut self, plan: &mut Plan, found: &Found) {
+        let rows = plan
+            .songs
+            .iter()
+            .filter_map(|row| Some((row.from.clone(), row.to.clone()?)));
+        let going = found.going.iter();
+        let mut moved: HashMap<_, _> = rows.collect();
+        moved.extend(going.map(|other| (other.from.clone(), other.to.clone())));
+        let mut sheets = HashMap::new();
+        for folder in &found.sheets {
+            for item in self.folders.items(folder) {
+                if let Kind::Sheet(content) = &item.kind {
+                    sheets.insert(folder.join(&item.name), content.clone());
+                }
+            }
+        }
+        let mut others = Vec::new();
+        for other in &found.going {
+            let to = &other.to;
+            let content = sheets.remove(&other.from);
+            let content = content.or_else(|| self.sheet(&other.from));
+            let sheet = content.and_then(|content| {
+                let followed = self.follow_sheet(&content, (&other.from, to), &moved);
+                complain(plan, &other.from, &other.songs, &followed);
+                followed.sheet
+            });
+            others.push(along(other.from.clone(), to, &other.base, sheet));
+        }
+        if plan.action != Action::Copy {
+            let mut stay: Vec<_> = sheets.into_iter().collect();
+            stay.sort_unstable();
+            for (path, content) in stay {
+                let followed = self.follow_sheet(&content, (&path, &path), &moved);
+                let songs = plan.songs.iter().enumerate();
+                let near = songs.filter(|(_, row)| parent(&row.from) == parent(&path));
+                let near: Vec<_> = near.map(|(index, _)| index).collect();
+                complain(plan, &path, &near, &followed);
+                if followed.sheet.is_some() {
+                    let first = near.first().copied().unwrap_or_default();
+                    let base = plan.songs[first].base.clone();
+                    others.push(along(path.clone(), &path, &base, followed.sheet));
+                }
+            }
+        }
+        plan.others = others;
+    }
+
+    /// What is in a file, if it is a sheet.
+    fn sheet(&mut self, path: &Path) -> Option<Vec<u8>> {
+        let items = self.folders.items(parent(path)).iter();
+        let mut items = items.filter(|item| path.file_name() == Some(&item.name));
+        match &items.next()?.kind {
+            Kind::Sheet(content) => Some(content.clone()),
+            _ => None,
+        }
+    }
+
+    fn follow_sheet(
+        &mut self,
+        content: &[u8],
+        paths: (&Path, &Path),
+        moved: &HashMap<PathBuf, PathBuf>,
+    ) -> Followed {
+        let find = |path: &Path, same| self.folders.find(path, same);
+        let to = |path: &Path| moved.get(path).cloned().unwrap_or_else(|| path.to_owned());
+        sheet::follow(content, paths, find, to)
+    }
+}
+
+fn is_other(item: &Item) -> bool {
+    matches!(item.kind, Kind::Other | Kind::Sheet(_))
+}
+
+/// The names of the songs in a folder.
+fn songs(items: &[Item]) -> Vec<&OsStr> {
+    let songs = items.iter().filter(|item| matches!(item.kind, Kind::Song));
+    songs.map(|item| item.name.as_os_str()).collect()
+}
+
+/// The song whose name another file has, with the rest of that name, such as `.en.lrc`. Where one
+/// name goes on with another, that is the longest one.
+fn owner<'a>(songs: &[&'a OsStr], name: &'a OsStr) -> Option<(&'a OsStr, &'a OsStr)> {
+    let named = songs.iter().filter_map(|song| {
+        let stem = Path::new(song).file_stem()?;
+        let rest = name.as_bytes().strip_prefix(stem.as_bytes())?;
+        rest.starts_with(b".")
+            .then_some((*song, OsStr::from_bytes(rest)))
+    });
+    named.min_by_key(|(_, rest)| rest.len())
+}
+
+fn along(from: PathBuf, to: &Path, base: &Path, sheet: Option<Vec<u8>>) -> Row {
+    let folder = parent(to);
+    Row {
+        from,
+        base: base.to_owned(),
+        folder: folder.strip_prefix(base).unwrap_or(folder).to_owned(),
+        name: name_of(to),
+        to: Some(to.to_owned()),
+        errors: Vec::new(),
+        warnings: Vec::new(),
+        sheet,
+        kept: Kept::default(),
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    let name = path.file_name().map(OsString::from);
+    name.unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// Say what a sheet does not follow.
+fn complain(plan: &mut Plan, sheet: &Path, songs: &[usize], followed: &Followed) {
+    let name = name_of(sheet);
+    let mut warnings = Vec::new();
+    if !followed.unwritable.is_empty() {
+        let files = listed(&followed.unwritable);
+        warnings.push(format!(
+            "{name} keeps an old name in it, as its encoding does not have all characters of {files}."
+        ));
+    }
+    if followed.unsure {
+        warnings.push(format!(
+            "{name} may keep old names in it, as its encoding is not known."
+        ));
+    }
+    for &song in songs {
+        plan.songs[song].warnings.extend(warnings.iter().cloned());
+    }
+}
+
+/// Say at each song what stays in its folder, and why.
+fn warn(plan: &mut Plan, left: Vec<Left>) {
+    let mut warnings = HashMap::<_, Vec<_>>::new();
+    let mut order = Vec::new();
+    for Left { path, why, songs } in left {
+        for song in songs {
+            let about = (song, parent(&path).to_owned(), why);
+            let names = warnings.entry(about.clone()).or_insert_with(|| {
+                order.push(about);
+                Vec::new()
+            });
+            names.push(name_of(&path));
+        }
+    }
+    for about in order {
+        let names = &warnings[&about];
+        let (song, folder, why) = about;
+        let row = &mut plan.songs[song];
+        let place = folder.strip_prefix(&row.base).unwrap_or(&folder);
+        let place = if place.as_os_str().is_empty() {
+            &folder
+        } else {
+            place
+        };
+        let stay = if names.len() == 1 { "stays" } else { "stay" };
+        let (names, place) = (listed(names), place.display());
+        let warning = format!("{names} {stay} in {place}, as {why}.");
+        row.warnings.push(warning);
+    }
+}

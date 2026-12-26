@@ -100,9 +100,8 @@ pub(super) fn walk(
                 }
             };
             let name = entry.file_name();
-            let bytes = name.as_encoded_bytes();
-            let audio = !bytes.starts_with(b"._") && is_audio(&name);
-            let trash = bytes == b".Trash" || bytes.starts_with(b".Trash-");
+            let audio = is_audio(&name);
+            let trash = is_trash(&name);
             let path = folder.join(&name);
             let kind = match entry.file_type() {
                 // Links to folders are never followed, so only links named like audio files
@@ -144,13 +143,21 @@ enum Kind {
     Other,
 }
 
-fn is_audio(name: &OsStr) -> bool {
+/// Whether a file is named like audio.
+pub(crate) fn is_audio(name: &OsStr) -> bool {
     let known = EXTENSIONS.iter();
-    known.copied().any(|known| has_extension(name, known))
+    !name.as_encoded_bytes().starts_with(b"._")
+        && known.copied().any(|known| has_extension(name, known))
 }
 
-/// Whether a file that is named like audio is no video.
-fn is_song(path: &Path) -> io::Result<bool> {
+/// Whether a folder is one that deleted files go to.
+pub(crate) fn is_trash(name: &OsStr) -> bool {
+    let bytes = name.as_encoded_bytes();
+    bytes == b".Trash" || bytes.starts_with(b".Trash-")
+}
+
+/// Whether a file that is [named like audio](is_audio) is no video.
+pub(crate) fn is_song(path: &Path) -> io::Result<bool> {
     if has_extension(path.as_os_str(), "mp4") {
         tags::has_only_sound(path)
     } else {
