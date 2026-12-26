@@ -19,8 +19,9 @@ The first start converts the library index, which older builds cannot open then.
 ### Changed
 
 - If a later version of the app has more fields for a tag that you have changed, they come into its
-  list as **Ignore**, where you can pick **Default** for them. Until now, a changed tag never got
-  them. A tag that you have not changed gets them as **Default**, and uses them at once.
+  list as **Ignore**, where you can pick **Default** for them, or as **Remove** while a save removes
+  all unmapped fields. Until now, a changed tag never got them. A tag that you have not changed gets
+  them as **Default**, and uses them at once.
 - **Default** and **Reset All** take the place of the option **Use the built-in fields**.
 - The fields that come with the app stay in the list of their tag. To give one to another tag,
   choose **Ignore** for it. **Remove** is for the fields that you have added.

@@ -386,6 +386,44 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
     }
 }
 
+/// The number of Helium in `RELEASE_TYPE` is for three tags. The list of one could lack the field.
+#[test]
+fn a_value_of_the_library_stays_where_an_earlier_list_lacked_the_shared_field() {
+    use Field::{Medium, ReleaseType};
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let mut store = Store::open(&db).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let names = ["a live album.flac".into(), "from the web.flac".into()];
+    let files = store.insert_files(root.id, &names).unwrap();
+    for (id, number) in files.into_iter().zip(["7", "13"]) {
+        let mut content = readable(Fields::new());
+        if let Content::Readable(info) = &mut content {
+            info.tags = with(&info.tags, "RELEASE_TYPE", number);
+        }
+        let stamp = STAMP;
+        let content = &content;
+        store.apply(&[Update::Read { id, stamp, content }]).unwrap();
+    }
+    drop(store);
+    let conn = Connection::open(&db).unwrap();
+    let old = "PRAGMA user_version = 7;
+        INSERT INTO tag_fields VALUES ('release-type',0,'id3','TXXX:RELEASETYPE','update');
+        INSERT INTO kept VALUES (1,'release-type',0,0,'studio');";
+    conn.execute_batch(old).unwrap();
+    drop(conn);
+    for _ in 0..2 {
+        let store = Store::open(&db).unwrap();
+        let custom = store.custom_tags().unwrap();
+        let entries = store.entries().unwrap();
+        assert_eq!(entries[0].values(ReleaseType, &custom), ["studio"]);
+        assert_eq!(entries[1].values(ReleaseType, &custom), [""; 0]);
+        assert_eq!(entries[1].values(Medium, &custom), ["Digital Media"]);
+        let info = entries[0].content.info().unwrap();
+        assert_eq!(info.in_file(&custom).values(ReleaseType), [""; 0]);
+    }
+}
+
 fn upgraded_choices(sql: &str) -> Custom {
     let dir = tempdir().unwrap();
     let db = dir.path().join("library.db");
@@ -450,14 +488,14 @@ fn upgrade_replaces_the_old_release_number_default_in_chosen_lists() {
         ('release-type',2,'id3','TXXX:ReleaseType','remove');",
     );
     for field in [Field::ReleaseType, Field::ReleaseStatus, Field::Medium] {
-        let usage = |name| {
-            custom
-                .keys(field)
-                .find(|key| key.name == name)
+        let usage = |location, name| {
+            let mut keys = custom.keys(field);
+            keys.find(|key| key.location == location && key.name == name)
                 .map(|key| key.usage)
         };
-        assert_eq!(usage("RELEASE_TYPE"), Some(Use::Read), "{field:?}");
-        assert_eq!(usage("TXXX:ReleaseType"), Some(Use::Remove));
+        let number = usage(Location::Vorbis, "RELEASE_TYPE");
+        assert_eq!(number, Some(Use::Read), "{field:?}");
+        assert_eq!(usage(Location::Id3, "TXXX:ReleaseType"), Some(Use::Remove));
     }
 }
 

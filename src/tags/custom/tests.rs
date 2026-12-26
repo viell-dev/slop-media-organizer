@@ -896,7 +896,9 @@ fn uses(custom: &Custom, field: Field) -> Vec<(&str, Use, bool)> {
 fn set(custom: &mut Custom, field: Field, name: &str, usage: Use) {
     let mut keys: Vec<_> = custom.keys(field).cloned().collect();
     let mut found = keys.iter_mut();
-    let found = found.find(|key| key.is(Location::Vorbis, name)).unwrap();
+    let id3 = name.starts_with("TXXX:");
+    let location = if id3 { Location::Id3 } else { Location::Vorbis };
+    let found = found.find(|key| key.is(location, name)).unwrap();
     *found = found.clone().with(usage);
     custom.choose(field, Some(keys));
 }
@@ -1030,14 +1032,47 @@ fn a_changed_list_gets_new_fields_without_a_change_to_files() {
         "{shared:?}"
     );
     assert!(shared.contains(&("TOTALTRACKS", Use::Remove, false)));
-    let kind = [key("RELEASETYPE", Use::Write)];
-    let custom = old(&[(Field::ReleaseType, &kind)], true).completed();
-    let shared = uses(&custom, Field::ReleaseType);
-    assert!(
-        shared.contains(&("RELEASE_TYPE", Use::Read, true)),
-        "{shared:?}"
-    );
-    assert_eq!(custom.chosen(Field::Medium), None);
+}
+
+/// The app has one use for a key of the release tags. A list of an earlier version can lack it, so
+/// that its tag had no value from there, although the others did.
+#[test]
+fn a_shared_key_that_a_list_lacked_is_not_read_for_its_tag() {
+    use Field::{Medium, ReleaseStatus, ReleaseType};
+    let shared = |custom: &Custom, field| {
+        let mut keys = uses(custom, field).into_iter();
+        let (_, usage, default) = keys.find(|(name, ..)| *name == "RELEASE_TYPE").unwrap();
+        (usage, default)
+    };
+    let kind = vec![key("RELEASETYPE", Use::Write)];
+    for usage in [None, Some(Use::Take), Some(Use::Remove)] {
+        let mut before = Custom::default();
+        let medium = usage.map(|usage| (Medium, vec![key("RELEASE_TYPE", usage)]));
+        before.choose_many([(ReleaseType, kind.clone())].into_iter().chain(medium));
+        let before = before.with_shared_uses();
+        let mut custom = before.clone().with_defaults_recognized().completed();
+        let others = usage.map_or((Use::Read, true), |usage| (usage, false));
+        assert_eq!(shared(&custom, ReleaseType), (Use::Ignore, false));
+        assert_eq!(shared(&custom, Medium), others);
+        assert_eq!(shared(&custom, ReleaseStatus), others);
+        assert_eq!(custom.completed(), custom);
+        let mut stored = Custom::default();
+        let lists = [ReleaseType, ReleaseStatus, Medium].into_iter();
+        let lists = lists.filter_map(|field| Some((field, custom.chosen(field)?.to_vec())));
+        stored.choose_many(lists);
+        assert_eq!(stored, custom, "it is the same when read again");
+
+        // A change of another field leaves that as it is, and one of this field is for all.
+        set(&mut custom, ReleaseType, "RELEASETYPE", Use::Read);
+        assert_eq!(shared(&custom, Medium), others);
+        set(&mut custom, ReleaseType, "RELEASE_TYPE", Use::Remove);
+        for field in [ReleaseType, ReleaseStatus, Medium] {
+            assert_eq!(shared(&custom, field), (Use::Remove, false));
+        }
+        custom.reset(&[ReleaseType]);
+        assert_eq!(shared(&custom, Medium), (Use::Read, true));
+        assert_eq!(custom.chosen(ReleaseStatus), None);
+    }
 }
 
 /// A field for the data of one owner was part of the rest before.
@@ -1095,9 +1130,63 @@ fn an_ignored_field_is_free_for_another_tag() {
         uses(&later, Field::Label)[1..],
         [ignored("PUBLISHER"), ignored("ORGANIZATION")]
     );
-    // An ambiguous field that the app ignores by itself is not free without a choice.
-    let rating = Custom::default().add_key(Field::Mood, &key("RATING", Use::Write));
-    assert!(rating.is_err());
+}
+
+/// The app ignores ratings of other programs by itself, which is no choice to give them away.
+#[test]
+fn a_choice_for_all_fields_is_one_for_each() {
+    let mut custom = Custom::from_iter([tag(1, "Stars")]);
+    let stars = Field::Custom(CustomId(1));
+    let rating = key("RATING", Use::Write);
+    assert!(custom.clone().add_key(stars, &rating).is_err());
+    custom
+        .choose_for_all(&[Field::Rating], Use::Ignore)
+        .unwrap();
+    assert!(custom.keys(Field::Rating).all(|key| !key.default));
+    custom.add_key(stars, &rating).unwrap();
+}
+
+#[test]
+fn a_refusal_names_the_field_that_is_in_the_way() {
+    let mut custom = Custom::from_iter([tag(1, "Stars")]);
+    let stars = Field::Custom(CustomId(1));
+    let rating = NativeKey::new(Location::Id3, "TXXX:RATING");
+    for (chosen, refusing) in [
+        ("TXXX:RATING", Some("TXXX:Rating")),
+        ("TXXX:Rating", Some("TXXX:rating")),
+        ("TXXX:rating", None),
+    ] {
+        set(&mut custom, Field::Rating, chosen, Use::Ignore);
+        let added = custom.clone().add_key(stars, &rating);
+        let refusal = refusing.map(|name| {
+            format!("{name} already stores Rating. Choose Ignore for it in that tag first.")
+        });
+        assert_eq!(added.err(), refusal);
+    }
+}
+
+/// Every change was fine by itself, and so is what they lead to together.
+#[test]
+fn a_given_field_stays_when_the_page_is_reset_before_it_is_applied() {
+    let before = Custom::default();
+    let own = Field::Custom(CustomId(1));
+    let mut custom = before.clone();
+    set(&mut custom, Field::Label, "PUBLISHER", Use::Ignore);
+    custom.insert(tag(1, "Imprint"));
+    custom.add_key(own, &key("PUBLISHER", Use::Write)).unwrap();
+    let custom = custom.checked(&before).unwrap().with_default_keys();
+    assert_eq!(custom.chosen(Field::Label), None);
+    let applied = custom.checked_together(&before).unwrap();
+    assert_eq!(applied, custom);
+    let owner = applied.other_owner(Field::Mood, Location::Vorbis, "PUBLISHER");
+    assert_eq!(owner, Some(own));
+
+    // Two tags of the user still cannot have the same field.
+    let mut twice = custom.clone();
+    let mut other = tag(2, "Press");
+    other.keys = vec![key("PUBLISHER", Use::Write)];
+    twice.insert(other);
+    assert!(twice.checked_together(&before).is_err());
 }
 
 #[test]

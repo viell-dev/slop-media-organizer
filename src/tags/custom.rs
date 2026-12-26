@@ -520,16 +520,46 @@ impl Definitions {
             }
             return;
         }
-        if RELEASE.contains(&field) {
-            // The one item cannot be removed for one of its tags and left for another.
-            for other in RELEASE.into_iter().filter(|other| *other != field) {
-                let others = self.chosen.entry(other);
-                share_usage(others.or_insert_with(|| built_in(other).to_vec()), &keys);
-                self.gather(other);
-            }
-        }
         self.chosen.insert(field, keys);
         self.gather(field.companion_of().unwrap_or(field));
+    }
+
+    /// The same for a change by the user, which goes for every tag that shares the key.
+    fn change(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
+        let before = self.chosen(field).unwrap_or_else(|| built_in(field));
+        let before = before.to_vec();
+        self.choose(field, keys);
+        let after = self.chosen(field).unwrap_or_else(|| built_in(field));
+        let changed = after.iter().filter(|key| !before.contains(key));
+        self.share(field, &changed.cloned().collect::<Vec<_>>());
+    }
+
+    /// Have the other release tags use these keys of a field as it does, as far as they share them. The
+    /// one item cannot be removed for one of its tags and left for another.
+    fn share(&mut self, field: Field, shared: &[NativeKey]) {
+        if !RELEASE.contains(&field) {
+            return;
+        }
+        for other in RELEASE.into_iter().filter(|other| *other != field) {
+            let mut keys = self
+                .chosen(other)
+                .unwrap_or_else(|| built_in(other))
+                .to_vec();
+            let mut shared = shared.to_vec();
+            shared.retain(|key| release_key(key.location, &key.name));
+            for key in shared {
+                let Some(index) = keys.iter().position(|listed| listed.same(&key)) else {
+                    continue;
+                };
+                if key.default {
+                    keys.remove(index);
+                    defaults::place(&mut keys, other, key);
+                } else {
+                    keys[index] = key;
+                }
+            }
+            self.choose(other, Some(keys));
+        }
     }
 
     /// Have the lists of every part of a tag if any of them is not the default one, or of none.
@@ -611,19 +641,6 @@ impl Definitions {
         });
         self.slots = slots.collect();
     }
-}
-
-/// Apply the same choice to a release key in every list that has it.
-fn share_usage(keys: &mut [NativeKey], source: &[NativeKey]) {
-    for key in keys
-        .iter_mut()
-        .filter(|key| release_key(key.location, &key.name))
-    {
-        if let Some(shared) = source.iter().find(|other| other.same(key)) {
-            key.clone_from(shared);
-        }
-    }
-    keys.sort_by_key(NativeKey::order);
 }
 
 /// Whether two tags may share this key. A number and its total can share any of their
@@ -942,7 +959,7 @@ impl Custom {
     /// they are.
     pub fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
         let keys = keys.map(|keys| self.with_taken(field, keys));
-        self.change(|definitions| definitions.choose(field, keys));
+        self.change(|definitions| definitions.change(field, keys));
     }
 
     /// Check the choice for all fields before changing any of them.
@@ -992,18 +1009,22 @@ impl Custom {
         let mut changes = Vec::new();
         for field in fields.iter().copied().flat_map(Field::panels) {
             let mut keys: Vec<_> = self.keys(field).cloned().collect();
-            if keys.iter().any(|key| key.usage != usage) {
-                for key in &mut keys {
-                    key.usage = usage;
-                }
+            if keys.iter().any(|key| key.default || key.usage != usage) {
+                keys = keys.into_iter().map(|key| key.with(usage)).collect();
                 changes.push((field, self.with_taken(field, keys)));
             }
         }
-        self.choose_many(changes);
+        if !changes.is_empty() {
+            self.change(|definitions| {
+                for (field, keys) in changes {
+                    definitions.change(field, Some(keys));
+                }
+            });
+        }
         Ok(())
     }
 
-    /// Rebuild the slots once for a whole set of choices, including when opening an index.
+    /// Have these lists as they are, such as when opening an index, and rebuild the slots once.
     pub(crate) fn choose_many(
         &mut self,
         changes: impl IntoIterator<Item = (Field, Vec<NativeKey>)>,
@@ -1027,7 +1048,7 @@ impl Custom {
             },
             _ => self.change(|definitions| {
                 for part in field.panels() {
-                    definitions.choose(part, other.chosen(part).map(<[NativeKey]>::to_vec));
+                    definitions.change(part, other.chosen(part).map(<[NativeKey]>::to_vec));
                 }
             }),
         }
@@ -1115,8 +1136,10 @@ impl Custom {
                 "{name} already stores the custom tag {}.",
                 self.name(other)
             )),
+            // It can be one that only differs in case.
             Some((other, taken)) if taken.usual_of(other).is_some() => Err(format!(
-                "{name} already stores {}. Choose Ignore for it in that tag first.",
+                "{} already stores {}. Choose Ignore for it in that tag first.",
+                taken.name,
                 other.title()
             )),
             Some((other, _)) => Err(format!("{name} already stores {}.", other.title())),
@@ -1219,6 +1242,20 @@ impl Custom {
     /// # Errors
     /// Returns the first part that has to change.
     pub fn checked(&self, before: &Self) -> Result<Self, Invalid> {
+        self.check(before, true)
+    }
+
+    /// The same for several changes together, each of which was [checked](Self::checked). A tag can
+    /// have been given a default key of another one that went back to its defaults since. That gives
+    /// way, as it does in a stored index.
+    ///
+    /// # Errors
+    /// Returns the first part that has to change.
+    pub fn checked_together(&self, before: &Self) -> Result<Self, Invalid> {
+        self.check(before, false)
+    }
+
+    fn check(&self, before: &Self, alone: bool) -> Result<Self, Invalid> {
         let mut checked = self.clone();
         for field in self.fields() {
             let invalid = |(part, reason)| Invalid {
@@ -1242,23 +1279,26 @@ impl Custom {
                 .is_some_and(|keys| before.chosen(field) != Some(keys))
             {
                 let keys: Vec<_> = self.keys(field).cloned().collect();
-                let keys = self.check_keys(field, &keys, before.slots(field));
+                let mut others = self.clone();
+                if alone {
+                    // Default keys that this tag has are in the list of their own tag then.
+                    others.choose(field, Some(Vec::new()));
+                }
+                let keys = others.check_keys(field, &keys, before.slots(field));
                 checked.choose(field, Some(keys.map_err(invalid)?));
             }
         }
         Ok(checked.completed())
     }
 
-    /// Check the keys of a field and return them as they are stored. Any of the `old` ones can stay.
-    /// Another one cannot be taken from a standard field, whose default keys it would go before.
+    /// Check the keys of a field against those that the other tags have here, and return them as they
+    /// are stored. Any of the `old` ones can stay.
     fn check_keys(
         &self,
         field: Field,
         keys: &[NativeKey],
         old: &[Slot],
     ) -> Result<Vec<NativeKey>, (Part, String)> {
-        let mut others = self.clone();
-        others.choose(field, Some(Vec::new()));
         let mut checked: Vec<NativeKey> = Vec::new();
         for (index, key) in keys.iter().enumerate() {
             let invalid = |reason| (Part::Key(index), reason);
@@ -1268,7 +1308,7 @@ impl Custom {
             let key = match previous {
                 Some(slot) if slot.key == *key => key.clone(),
                 Some(_) => Self::normalized(field, key).map_err(invalid)?,
-                None => others.check_key(field, key).map_err(invalid)?,
+                None => self.check_key(field, key).map_err(invalid)?,
             };
             if checked.iter().any(|earlier| earlier.same(&key)) {
                 return Err(invalid(format!("{} is listed twice.", key.name)));

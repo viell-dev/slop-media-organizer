@@ -205,7 +205,7 @@ impl CustomTags {
             return Err(Error::TagsChanged.into());
         }
         // Asking about edits can commit one, which is no business of a refused change.
-        let to = &to.checked(&current).map_err(Error::InvalidTag)?;
+        let to = &to.checked_together(&current).map_err(Error::InvalidTag)?;
         for field in current.rekeyed(to) {
             let mut pending = false;
             self.editors

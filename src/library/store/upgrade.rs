@@ -14,9 +14,14 @@ const GAINS: [(&str, Field); 2] = [
     ("r128-album-gain", Field::ReplayGainAlbumGain),
 ];
 
+/// The definitions as the versions before 8 had them.
+fn query(conn: &Connection) -> Result<Custom> {
+    Ok(definitions::query(conn)?.with_shared_uses())
+}
+
 /// Gather groups in the saved order and keep the tags already shown or searched.
 pub(super) fn tag_settings(conn: &Connection, in_use: Vec<Field>) -> Result<()> {
-    let mut custom = definitions::query(conn)?;
+    let mut custom = query(conn)?;
     for field in in_use {
         custom.set_hidden(field, false);
     }
@@ -25,7 +30,7 @@ pub(super) fn tag_settings(conn: &Connection, in_use: Vec<Field>) -> Result<()> 
 }
 
 pub(super) fn stored_values(conn: &Connection) -> Result<()> {
-    let mut custom = definitions::query(conn)?;
+    let mut custom = query(conn)?;
     let previous = custom.before_conversions();
     let mut chosen = definitions::query_keys(conn)?;
     for (old, field) in GAINS {
@@ -146,7 +151,7 @@ pub(super) fn date_settings(conn: &Connection) -> Result<()> {
 
 /// Give the release date the fields of the date, behind its own, and what the library kept for it.
 pub(super) fn release_dates(conn: &Connection) -> Result<()> {
-    let custom = definitions::query(conn)?;
+    let custom = query(conn)?;
     let mut chosen = definitions::query_keys(conn)?;
     let chosen = [&Field::ReleaseDate.key(), DATE].map(|tag| chosen.remove(tag));
     let any = chosen.iter().any(Option::is_some);
@@ -211,7 +216,7 @@ pub(super) fn ratings(conn: &Connection) -> Result<()> {
     if kept::count(conn, Field::Rating)? == 0 {
         return Ok(());
     }
-    let custom = definitions::query(conn)?;
+    let custom = query(conn)?;
     let previous = custom.before_stars();
     for entry in super::query_files(conn, true)? {
         let Some(mut value) = entry.kept.get(Field::Rating).cloned() else {
@@ -240,7 +245,7 @@ pub(super) fn ratings(conn: &Connection) -> Result<()> {
 /// Every use of a list was the choice of the user before version 8. The same as the default follows
 /// the app now.
 pub(super) fn defaults(conn: &Connection) -> Result<()> {
-    let custom = definitions::query(conn)?;
+    let custom = query(conn)?;
     definitions::store_keys(conn, &custom.with_defaults_recognized())
 }
 
