@@ -450,8 +450,8 @@ fn edit_and_rename(library: &Library, music: &Path) {
     });
     canvas.activate_action("grid.edit", None).unwrap();
     canvas.editor().expect("an open editor").set_text("Wedding");
-    let taken = with_keys(tags, Location::Vorbis, &["ARTIST"]);
-    assert!(matches!(tags.replace(&taken), Err(Refused::Library(_))));
+    let invalid = with_keys(tags, Location::Vorbis, &["A=B"]);
+    assert!(matches!(tags.replace(&invalid), Err(Refused::Library(_))));
     assert_eq!(canvas.pending_edits(), 0, "not committed yet");
     // The text counts as an edit of the tag, as new columns would commit it.
     let other = with_keys(tags, Location::Vorbis, &["OTHER"]);

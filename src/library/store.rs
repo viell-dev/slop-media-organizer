@@ -334,7 +334,7 @@ impl Store {
         if definitions::query(&tx)? != *from {
             return Err(Error::TagsChanged);
         }
-        let to = to.checked(from).map_err(Error::InvalidTag)?;
+        let to = to.checked_together(from).map_err(Error::InvalidTag)?;
         for tag in from.iter().filter(|tag| to.get(tag.id).is_none()) {
             tx.execute("DELETE FROM custom_tags WHERE id = ?1", [tag.id.0])?;
             kept::forget(&tx, Field::Custom(tag.id))?;

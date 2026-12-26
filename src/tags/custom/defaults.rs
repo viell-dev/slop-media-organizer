@@ -6,7 +6,7 @@ use crate::tags::keys::release_key;
 /// Put a default key of a field where the app has it: behind the one before it. If the user leaves it
 /// to the app, that is the last one before it which they left to the app too, as the others can be
 /// anywhere.
-fn place(keys: &mut Vec<NativeKey>, field: Field, key: NativeKey) {
+pub(super) fn place(keys: &mut Vec<NativeKey>, field: Field, key: NativeKey) {
     let usual = built_in(field);
     let index = usual.iter().position(|usual| usual.same(&key));
     let mut before = usual[..index.unwrap_or(0)].iter().rev();
@@ -65,7 +65,7 @@ impl Custom {
             let standard = |tag: &&Field| !matches!(tag, Field::Custom(_));
             for tag in tags.iter().filter(standard) {
                 for part in tag.panels() {
-                    definitions.choose(part, None);
+                    definitions.change(part, None);
                 }
             }
         });
@@ -83,9 +83,7 @@ impl Custom {
             let mut keys = chosen.to_vec();
             for usual in built_in(field) {
                 if !keys.iter().any(|key| key.same(usual)) {
-                    let shared = self.shared(field, usual).cloned();
-                    let key = shared.unwrap_or_else(|| usual.clone().with(self.unlisted(usual)));
-                    place(&mut keys, field, key);
+                    place(&mut keys, field, usual.clone().with(self.unlisted(usual)));
                 }
             }
             if keys.len() > chosen.len() {
@@ -121,6 +119,20 @@ impl Custom {
         let others = RELEASE.into_iter().filter(|other| *other != field);
         let mut keys = others.flat_map(|other| self.keys(other));
         keys.find(|other| other.same(key))
+    }
+
+    /// These definitions of an index before version 8 with one use for a key that [several](RELEASE)
+    /// tags share. It was only stored in the lists that the user had changed.
+    #[must_use]
+    pub(crate) fn with_shared_uses(mut self) -> Self {
+        self.change(|definitions| {
+            for field in RELEASE {
+                if let Some(keys) = definitions.chosen.get(&field).cloned() {
+                    definitions.share(field, &keys);
+                }
+            }
+        });
+        self
     }
 
     /// These definitions with every choice of an older index left to the app that is the default.
