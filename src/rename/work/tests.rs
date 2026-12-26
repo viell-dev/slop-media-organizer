@@ -1,9 +1,43 @@
-use std::{cell::Cell, collections::BTreeMap, sync::atomic::Ordering};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
+    rc::Rc,
+    time::{Duration, UNIX_EPOCH},
+};
 
 use tempfile::TempDir;
 
 use super::*;
 use crate::tags::{Field, KeptValue};
+
+/// How many points are left before something happens.
+type Next = (usize, Box<dyn FnOnce()>);
+
+thread_local! {
+    static NEXT: RefCell<Option<Next>> = const { RefCell::new(None) };
+    /// The points that were passed.
+    static PASSED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(super) fn point(what: &'static str) {
+    PASSED.with_borrow_mut(|passed| passed.push(what));
+    match NEXT.take() {
+        Some((0, happen)) => happen(),
+        next => NEXT.set(next.map(|(left, happen)| (left - 1, happen))),
+    }
+}
+
+/// Run something in which the app crashes after passing this many points. Returns `None` if it did.
+fn crash_after<R>(points: usize, run: impl FnOnce() -> R) -> Option<R> {
+    NEXT.set(Some((
+        points,
+        Box::new(|| resume_unwind(Box::new("crash"))),
+    )));
+    let result = catch_unwind(AssertUnwindSafe(run)).ok();
+    NEXT.take();
+    result
+}
 
 /// What is in a folder: each file with its text, and each folder with nothing.
 type Tree = BTreeMap<String, Option<String>>;
@@ -47,6 +81,13 @@ fn control(run: impl FnOnce(&Control<'_>)) {
     });
 }
 
+/// Give a file the time that all of them have.
+fn set_time(path: &Path) {
+    let time = UNIX_EPOCH + Duration::from_hours(400_000);
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
 struct Place {
     /// The folder with the notes.
     notes: TempDir,
@@ -74,7 +115,9 @@ impl Place {
         for (path, text) in FILES {
             let path = place.here(path);
             fs::create_dir_all(parent(&path)).unwrap();
-            fs::write(path, text).unwrap();
+            fs::write(&path, text).unwrap();
+            // Only their names tell some of them apart.
+            set_time(&path);
         }
         place
     }
@@ -117,7 +160,10 @@ impl Place {
         let from = self.here("Old");
         let file = |(old, new)| Self::file(from.join(old), target.join(new));
         let mut files: Vec<_> = names.map(file).into();
-        files[3].sheet = Some(b"2.flac 1.flac".to_vec());
+        files[3].sheet = Some(Rewrite {
+            before: b"1.flac 2.flac".to_vec(),
+            after: b"2.flac 1.flac".to_vec(),
+        });
         Work {
             files,
             emptied: vec![self.here("Old/Scans"), self.here("Old")],
@@ -183,67 +229,176 @@ fn files_are_renamed_on_their_drive_and_on_another_one_and_back() {
     }
 }
 
+/// Files that are about to be renamed, and what is there before and after that.
+struct Scene {
+    place: Place,
+    work: Work,
+    before: [Tree; 2],
+    after: [Tree; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    /// A whole folder gets another name, or goes to another drive.
+    Here,
+    There,
+    /// The same, but the last file cannot get its name.
+    BlockedHere,
+    BlockedThere,
+    Copy,
+    /// Two files take each other's names, and nothing else happens.
+    Trade,
+    Undo,
+    UndoCopy,
+}
+
+impl Scene {
+    fn new(kind: Kind) -> Self {
+        let place = Place::new();
+        let elsewhere = matches!(kind, Kind::There | Kind::BlockedThere);
+        let target = if elsewhere { &place.there } else { &place.here };
+        let mut work = place.work(&target.path().join("New"));
+        work.copies = matches!(kind, Kind::Copy | Kind::UndoCopy);
+        let mut after = files(&RENAMED);
+        match kind {
+            Kind::BlockedHere | Kind::BlockedThere => {
+                fs::create_dir(target.path().join("New")).unwrap();
+                fs::write(target.path().join("New/3.FLAC"), "other").unwrap();
+            }
+            Kind::Trade => {
+                let [first, second] = ["Old/1.flac", "Old/2.flac"].map(|path| place.here(path));
+                work = Work {
+                    files: vec![
+                        Place::file(first.clone(), second.clone()),
+                        Place::file(second, first),
+                    ],
+                    ..Work::default()
+                };
+                let traded = [("Old/2.flac", "one"), ("Old/1.flac", "two")];
+                after = files(&[&FILES[2..], &traded].concat());
+            }
+            Kind::Copy => after = files(&[FILES, RENAMED].concat()),
+            Kind::Undo | Kind::UndoCopy => {
+                let renames = place.renames();
+                control(|control| {
+                    renames.close(renames.run(&work, control).unwrap()).unwrap();
+                });
+                work = renames.undo().unwrap().0;
+                after = files(&FILES);
+            }
+            Kind::Here | Kind::There => {}
+        }
+        let before = [tree(place.here.path()), tree(place.there.path())];
+        let after = match kind {
+            Kind::BlockedHere | Kind::BlockedThere => before.clone(),
+            Kind::There => [Tree::new(), after],
+            _ => [after, Tree::new()],
+        };
+        Self {
+            place,
+            work,
+            before,
+            after,
+        }
+    }
+
+    fn run(&self) {
+        control(|control| {
+            let renames = self.place.renames();
+            match renames.run(&self.work, control) {
+                Ok(done) => renames.close(done).unwrap(),
+                Err(failure) => assert!(matches!(failure, Failure::Failed { .. }), "{failure:?}"),
+            }
+        });
+    }
+
+    fn recover(&self) {
+        let renames = self.place.renames();
+        match renames.recover().unwrap() {
+            Recovered::Nothing => {}
+            Recovered::PutBack(lost) => assert_eq!(lost, [""; 0].map(PathBuf::from)),
+            Recovered::Finished(done) => renames.close(*done).unwrap(),
+        }
+    }
+
+    /// Check that either everything has happened or nothing.
+    fn assert_whole(&self, kind: Kind, at: (usize, usize)) {
+        let folders = [&self.place.here, &self.place.there];
+        let now = folders.map(|folder| tree(folder.path()));
+        let renames = self.place.renames();
+        assert!(!renames.pending.exists());
+        if now != self.before {
+            assert_eq!(now, self.after, "{kind:?} {at:?}");
+            let undone = matches!(kind, Kind::Undo | Kind::UndoCopy);
+            assert_eq!(renames.last().is_some(), !undone, "{kind:?} {at:?}");
+        }
+    }
+}
+
 #[test]
-fn a_crash_at_any_time_leaves_the_old_files_or_the_new_ones() {
-    for elsewhere in [false, true] {
-        for steps in 0.. {
-            let place = Place::new();
-            let target = if elsewhere { &place.there } else { &place.here };
-            let mut prepared = Prepared::default();
-            let work = place.work(&target.path().join("New"));
-            prepared.add(&work, false).unwrap();
-            let record = std::mem::take(&mut prepared.record);
-            let renames = place.renames();
-            let mut journal = Journal::create(&renames.pending, record).unwrap();
-            let mut all = false;
-            control(|control| {
-                if steps == 0 {
+fn a_crash_at_any_point_leaves_the_old_files_or_the_new_ones() {
+    // The app can crash again while it recovers.
+    let crash_twice = |kind| {
+        for first in 0.. {
+            for second in 0.. {
+                let scene = Scene::new(kind);
+                if crash_after(first, || scene.run()).is_some() {
+                    scene.assert_whole(kind, (first, second));
+                    assert!(first > 10, "{kind:?}");
                     return;
                 }
-                prepared.write(&journal, control).unwrap();
-                if steps == 1 {
-                    return;
+                let recovered = crash_after(second, || scene.recover());
+                scene.recover();
+                scene.assert_whole(kind, (first, second));
+                if recovered.is_some() {
+                    break;
                 }
-                prepared.note(&mut journal).unwrap();
-                for rename in journal.record.renames.iter().take(steps - 2) {
-                    rename.make().unwrap();
-                }
-                all = steps - 2 > journal.record.renames.len();
-                if all {
-                    journal.commit().unwrap();
-                }
-            });
-            // The notes are read again as they are on the drive.
-            let mut noted = Record::load(&renames.pending).unwrap();
-            if steps >= 2 {
-                assert_eq!(noted, journal.record);
-            }
-            noted.mounts.clear();
-            drop(journal);
-            match renames.recover().unwrap() {
-                Recovered::PutBack(lost) => {
-                    assert!(!all && lost.is_empty());
-                    assert_eq!(tree(place.here.path()), files(&FILES), "{steps}");
-                    assert!(renames.last().is_none());
-                }
-                Recovered::Finished(done) => {
-                    assert!(all);
-                    renames.close(*done).unwrap();
-                    assert_eq!(tree(target.path()), files(&RENAMED));
-                    assert!(renames.last().is_some());
-                }
-                Recovered::Nothing => panic!("The notes are lost"),
-            }
-            if elsewhere {
-                let empty = if all { &place.here } else { &place.there };
-                assert_eq!(tree(empty.path()), Tree::new());
-            }
-            assert!(matches!(renames.recover(), Ok(Recovered::Nothing)));
-            if all {
-                assert!(steps > 6);
-                break;
             }
         }
+    };
+    std::thread::scope(|scope| {
+        for kind in [
+            Kind::Here,
+            Kind::There,
+            Kind::BlockedHere,
+            Kind::BlockedThere,
+            Kind::Copy,
+            Kind::Trade,
+            Kind::Undo,
+            Kind::UndoCopy,
+        ] {
+            scope.spawn(move || crash_twice(kind));
+        }
+    });
+}
+
+#[test]
+fn the_notes_never_say_more_than_is_on_the_drives() {
+    for kind in [
+        Kind::Here,
+        Kind::There,
+        Kind::BlockedHere,
+        Kind::BlockedThere,
+        Kind::Copy,
+        Kind::Trade,
+        Kind::Undo,
+    ] {
+        let scene = Scene::new(kind);
+        PASSED.take();
+        scene.run();
+        let (mut synced, mut notes) = (true, 0);
+        for point in PASSED.take() {
+            match point {
+                "rename" | "delete" => synced = false,
+                "sync" => synced = true,
+                "note" => {
+                    assert!(synced, "{kind:?}");
+                    notes += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(notes > 3);
     }
 }
 
@@ -292,6 +447,7 @@ fn any_name_and_value_can_be_noted() {
             to: path("Žluťoučký kůň 100%.flac".as_bytes()),
             base: "/music".into(),
             song: true,
+            was: Mark { size: 7, time: -1 },
             sheet: Some(b"FILE \"a\"\r\n\x00\xe9".to_vec()),
             kept: vec![
                 ("release-date".into(), kept.clone()),
@@ -351,14 +507,18 @@ fn a_copy_stays_once_it_is_the_only_one() {
         };
         renames.close(renames.run(&work, control).unwrap()).unwrap();
         fs::remove_file(place.here("Old/1.flac")).unwrap();
+        // This is another song now.
+        fs::write(place.here("Old/3.flac"), "other").unwrap();
         let (work, notes) = renames.undo().unwrap();
-        let [note] = &notes[..] else {
+        let [first, third] = &notes[..] else {
             panic!("{notes:?}");
         };
-        assert!(note.contains("New/2.flac stays"), "{note}");
+        assert!(first.contains("New/2.flac stays"), "{first}");
+        assert!(third.contains("New/3.FLAC stays"), "{third}");
         renames.close(renames.run(&work, control).unwrap()).unwrap();
-        assert!(place.here("New/2.flac").is_file());
-        assert!(!place.here("New/1.flac").exists());
+        let left = [&FILES[1..2], &FILES[3..], &RENAMED[..1], &RENAMED[2..3]].concat();
+        let left = [&left[..], &[("Old/3.flac", "other")]].concat();
+        assert_eq!(tree(place.here.path()), files(&left));
     });
 }
 
@@ -396,7 +556,7 @@ fn a_file_in_the_way_or_a_change_puts_everything_back() {
 }
 
 #[test]
-fn the_writing_of_files_can_be_stopped() {
+fn a_rename_can_be_stopped() {
     let place = Place::new();
     let stop = AtomicBool::new(false);
     let seen = Cell::new(0);
@@ -414,25 +574,64 @@ fn the_writing_of_files_can_be_stopped() {
         .run(&place.work(&place.there("New")), &control);
     assert_eq!(result.unwrap_err(), Failure::Stopped);
     assert!(seen.get() > 0);
-    assert_eq!(tree(place.here.path()), files(&FILES));
-    assert_eq!(tree(place.there.path()), Tree::new());
+    // Nothing is written if they stay on their drive.
+    stop.store(true, Ordering::Relaxed);
+    let result = place
+        .renames()
+        .run(&place.work(&place.here("New")), &control);
+    assert_eq!(result.unwrap_err(), Failure::Stopped);
+    // There, it can still be stopped until the last file has its name.
+    let stop = Rc::new(AtomicBool::new(false));
+    let control = Control {
+        stop: &stop,
+        progress: &|_| {},
+    };
+    let is_rename = |point: &&&str| **point == "rename";
+    for points in 0.. {
+        let now = Rc::clone(&stop);
+        stop.store(false, Ordering::Relaxed);
+        NEXT.set(Some((
+            points,
+            Box::new(move || now.store(true, Ordering::Relaxed)),
+        )));
+        PASSED.take();
+        let work = place.work(&place.here("New"));
+        let result = place.renames().run(&work, &control);
+        if result.is_ok() {
+            let passed = PASSED.take();
+            let renames = passed.iter().filter(is_rename).count();
+            assert!(renames >= RENAMED.len());
+            assert_eq!(passed[..points].iter().filter(is_rename).count(), renames);
+            break;
+        }
+        assert_eq!(result.unwrap_err(), Failure::Stopped, "{points}");
+        assert_eq!(tree(place.here.path()), files(&FILES));
+    }
 }
 
 #[test]
 fn nothing_is_deleted_if_an_original_or_its_copy_changes_meanwhile() {
+    const CHANGED: &str = "it has changed in the meantime";
     let old = |place: &Place| place.here("Old/1.flac");
     let copy = |place: &Place| {
         let mut files = fs::read_dir(place.there("New")).unwrap().flatten();
         let written = |path: &PathBuf| fs::read(path).unwrap() == b"one";
         files.find_map(|file| Some(file.path()).filter(written))
     };
-    // There is progress once a file is written, and again once it is compared.
-    let cases: [(usize, bool, &str); 3] = [
-        (1, true, "it has changed while it was copied"),
-        (3, true, "it has changed in the meantime"),
-        (1, false, "its copy on the other drive differs from it"),
-    ];
-    for (when, original, why) in cases {
+    // There is progress once a file is written, and again once it is compared. Some programs keep
+    // the time of a file that they change, and tags can have room for others of the same size.
+    for (when, original, text, why) in [
+        (1, true, "changed", CHANGED),
+        (3, true, "changed", CHANGED),
+        (3, true, "new", CHANGED),
+        (
+            1,
+            false,
+            "one",
+            "its copy on the other drive differs from it",
+        ),
+        (3, false, "one", CHANGED),
+    ] {
         let place = Place::new();
         let count = Cell::new(0);
         let failure = place.renames().run(
@@ -441,13 +640,11 @@ fn nothing_is_deleted_if_an_original_or_its_copy_changes_meanwhile() {
                 stop: &AtomicBool::new(false),
                 progress: &|_| {
                     count.set(count.get() + 1);
-                    if count.get() == when {
-                        let changed = if original {
-                            old(&place)
-                        } else {
-                            copy(&place).unwrap()
-                        };
-                        fs::write(changed, "changed").unwrap();
+                    if count.get() == when && original {
+                        fs::write(old(&place), text).unwrap();
+                        set_time(&old(&place));
+                    } else if count.get() == when {
+                        fs::write(copy(&place).unwrap(), "changed").unwrap();
                     }
                 },
             },
@@ -455,13 +652,36 @@ fn nothing_is_deleted_if_an_original_or_its_copy_changes_meanwhile() {
         let Err(Failure::Failed { path, reason }) = failure else {
             panic!("{failure:?}");
         };
-        assert_eq!((path, &*reason), (old(&place), why));
-        let text = if original { "changed" } else { "one" };
+        assert_eq!(reason, why);
         let left = [&[("Old/1.flac", text)], &FILES[1..]].concat();
         assert_eq!(tree(place.here.path()), files(&left));
-        assert_eq!(tree(place.there.path()), Tree::new());
+        if (when, original) == (3, false) {
+            // What someone else has written is left alone.
+            assert_eq!(path, place.there("New/2.flac"));
+            let left = files(&[("New/2.flac", "changed")]);
+            assert_eq!(tree(place.there.path()), left);
+        } else {
+            assert_eq!(path, old(&place));
+            assert_eq!(tree(place.there.path()), Tree::new());
+        }
         assert!(matches!(place.renames().recover(), Ok(Recovered::Nothing)));
     }
+}
+
+#[test]
+fn a_sheet_that_has_changed_since_is_not_written() {
+    let place = Place::new();
+    let work = place.work(&place.here("New"));
+    fs::write(place.here("Old/album.cue"), "REM 1.flac 2.flac").unwrap();
+    control(|control| {
+        let failure = place.renames().run(&work, control).unwrap_err();
+        let expected = Failure::Failed {
+            path: place.here("Old/album.cue"),
+            reason: "it has changed in the meantime".to_owned(),
+        };
+        assert_eq!(failure, expected);
+    });
+    assert!(place.here("Old/1.flac").exists() && !place.here("New").exists());
 }
 
 #[test]
@@ -493,11 +713,14 @@ fn almost(renames: &Renames, work: &Work) -> Journal {
     prepared.add(work, false).unwrap();
     let record = std::mem::take(&mut prepared.record);
     let mut journal = Journal::create(&renames.pending, record).unwrap();
-    control(|control| prepared.write(&journal, control).unwrap());
-    prepared.note(&mut journal).unwrap();
+    control(|control| {
+        let written = prepared.write(&journal, control).unwrap();
+        prepared.note(&mut journal, &written).unwrap();
+    });
     for rename in &journal.record.renames {
         rename.make().unwrap();
     }
+    journal.placing().unwrap();
     journal
 }
 
@@ -506,11 +729,16 @@ fn an_original_that_changes_at_the_end_goes_back() {
     let place = Place::new();
     let renames = place.renames();
     let mut journal = almost(&renames, &place.work(&place.there("New")));
-    journal.commit().unwrap();
+    check_copies(&journal.record).unwrap();
     let old = place.here("Old/1.flac");
     let mut moved = journal.record.renames.iter();
     let parked = moved.find(|rename| rename.from == old).unwrap();
     fs::write(&parked.to, "changed").unwrap();
+    let trouble = check_copies(&journal.record).unwrap_err();
+    let expected = Trouble::changed(&old);
+    assert_eq!(format!("{trouble:?}"), format!("{expected:?}"));
+    // As if it had changed right after that was checked.
+    journal.commit().unwrap();
     drop(journal);
     let Recovered::Finished(done) = renames.recover().unwrap() else {
         panic!("It was committed");
@@ -518,6 +746,39 @@ fn an_original_that_changes_at_the_end_goes_back() {
     assert_eq!(done.left, None);
     assert_eq!(tree(place.there.path()), files(&RENAMED));
     assert_eq!(tree(place.here.path()), files(&[("Old/1.flac", "changed")]));
+}
+
+#[test]
+fn an_original_stays_if_its_new_file_is_gone() {
+    let place = Place::new();
+    let renames = place.renames();
+    let mut journal = almost(&renames, &place.work(&place.there("New")));
+    journal.commit().unwrap();
+    drop(journal);
+    fs::remove_file(place.there("New/2.flac")).unwrap();
+    let Recovered::Finished(done) = renames.recover().unwrap() else {
+        panic!("It was committed");
+    };
+    assert_eq!(done.left, None);
+    assert_eq!(tree(place.there.path()), files(&RENAMED[1..]));
+    assert_eq!(tree(place.here.path()), files(&FILES[..1]));
+}
+
+#[test]
+fn notes_go_on_after_a_line_that_was_cut_off() {
+    let place = Place::new();
+    let renames = place.renames();
+    let mut journal = almost(&renames, &place.work(&place.here("New")));
+    journal.commit().unwrap();
+    drop(journal);
+    let mut notes = fs::read(&renames.pending).unwrap();
+    notes.extend(b"remo");
+    fs::write(&renames.pending, notes).unwrap();
+    let Recovered::Finished(done) = renames.recover().unwrap() else {
+        panic!("It was committed");
+    };
+    renames.close(*done).unwrap();
+    assert_eq!(renames.last().unwrap().songs, 3);
 }
 
 #[test]

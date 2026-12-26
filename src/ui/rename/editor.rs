@@ -140,22 +140,25 @@ pub(super) fn open(
     dialog::buttons(&window, &content, &editor.widgets.save);
     editor.show();
     editor.widgets.name.grab_focus();
-    // The button holds what the window edits.
-    let button = editor.widgets.save.clone();
-    button.connect_clicked(glib::clone!(
+    editor.widgets.save.connect_clicked(glib::clone!(
         #[weak]
         window,
+        #[weak]
+        editor,
         move |_| {
             let mut template = editor.draft.borrow().clone();
             let name = template.name.trim().to_owned();
             template.name = name;
             match save(template.tidy()) {
                 Ok(()) => window.close(),
-                Err(error) => editor.widgets.message.set_text(&error),
+                Err(error) => editor.say(&error),
             }
         }
     ));
     window.present();
+    // The window holds what it edits.
+    let held = Cell::new(Some(editor));
+    window.connect_destroy(move |_| drop(held.take()));
 }
 
 impl Widgets {
@@ -569,8 +572,7 @@ impl Editor {
         let taken = (self.taken)(&draft.name);
         let ready = !draft.name.trim().is_empty() && !taken && !draft.file.is_empty();
         widgets.save.set_sensitive(ready);
-        widgets.message.set_visible(taken);
-        widgets.message.set_text(if taken {
+        self.say(if taken {
             "There is another template with this name."
         } else {
             ""
@@ -580,5 +582,11 @@ impl Editor {
         } else {
             widgets.name.remove_css_class("error");
         }
+    }
+
+    /// Say why the template cannot be saved, or nothing.
+    fn say(&self, message: &str) {
+        self.widgets.message.set_visible(!message.is_empty());
+        self.widgets.message.set_text(message);
     }
 }

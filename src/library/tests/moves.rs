@@ -632,3 +632,59 @@ fn copies_that_the_app_makes_are_new_files_with_the_same_values() {
     follow_app(&mut music, &[], |renames| renames.deleted.push(copy));
     assert_eq!(music.files(), found([files[0], files[1], files[3]]));
 }
+
+#[test]
+fn values_that_were_changed_after_a_rename_stay_when_that_is_undone() {
+    let mut music = Moving::new(&["A/1.flac"]);
+    let kept = |text: &str| {
+        let title = KeptValue {
+            values: vec![text.into()],
+            in_file: vec!["Tone".into()],
+        };
+        Kept::from_iter([(Field::Title, title)])
+    };
+    let (old, new) = (kept("Old"), kept("New"));
+    // Values that were removed after the rename do not come back.
+    follow_app(&mut music, &[("A/1.flac", "A/2.flac")], |renames| {
+        renames.files[0].kept = old.clone();
+    });
+    assert_eq!(
+        music.store.kept(&[FileId(1)]).unwrap()[0].1,
+        Kept::default()
+    );
+    follow_app(&mut music, &[("A/2.flac", "A/1.flac")], |_| {});
+
+    music.store.keep(&[(FileId(1), &old)]).unwrap();
+    follow_app(&mut music, &[("A/1.flac", "A/2.flac")], |_| {});
+    music.store.keep(&[(FileId(1), &new)]).unwrap();
+    // The notes of the rename have what it was then.
+    follow_app(&mut music, &[("A/2.flac", "A/1.flac")], |renames| {
+        renames.files[0].kept = old.clone();
+    });
+    assert_eq!(music.store.kept(&[FileId(1)]).unwrap()[0].1, new);
+
+    // A crash can come after a copy was found, and before it has its values.
+    let copy = [("A/1.flac", "B/1.flac")];
+    follow_app(&mut music, &copy, |renames| {
+        renames.copies = true;
+        renames.files[0].kept = Kept::default();
+    });
+    let of_copy = |music: &Moving| music.store.kept(&[FileId(2)]).unwrap()[0].1.clone();
+    assert_eq!(of_copy(&music), Kept::default());
+    let again = RenamedFiles {
+        files: vec![Renamed {
+            from: music.path("A/1.flac"),
+            to: music.path("B/1.flac"),
+            kept: new.clone(),
+        }],
+        copies: true,
+        ..RenamedFiles::default()
+    };
+    let stop = AtomicBool::new(false);
+    super::super::follow(&mut music.store, &again, threads(), &stop, |_| true).unwrap();
+    assert_eq!(of_copy(&music), new);
+    // Or after that, when someone may have changed them.
+    music.store.keep(&[(FileId(2), &old)]).unwrap();
+    super::super::follow(&mut music.store, &again, threads(), &stop, |_| true).unwrap();
+    assert_eq!(of_copy(&music), old);
+}

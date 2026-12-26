@@ -16,6 +16,7 @@ use super::{
     folders::{Folders, Kind, Listing},
     key, name, parent,
     replace::{Replacements, shorten},
+    sheet::Rewrite,
     template::{Action, Content, Place, Template},
     value::{Value, is_lossless},
     work::{self, Work},
@@ -58,6 +59,8 @@ pub struct Selection {
     /// Folders that have more than one album or other things: library folders, the home folder and
     /// those in it for downloads and the like. They stay, and so do the other files in them.
     shared: HashSet<PathBuf>,
+    /// The library folders.
+    libraries: Vec<PathBuf>,
     folders: Folders,
     looked: bool,
 }
@@ -93,8 +96,8 @@ pub struct Row {
     pub errors: Vec<String>,
     /// What else there is to know.
     pub warnings: Vec<String>,
-    /// What the file has afterwards, if it is a sheet that names other files.
-    sheet: Option<Vec<u8>>,
+    /// What changes in the file, if it is a sheet that names other ones.
+    sheet: Option<Rewrite>,
     /// What only the library has for it.
     kept: Kept,
 }
@@ -124,14 +127,20 @@ fn listed(names: &[String]) -> String {
 
 impl Selection {
     /// Take files to be renamed. The `shared` folders are never removed, and other files in them do
-    /// not belong to the songs.
+    /// not belong to the songs. The library folders are `libraries`.
     #[must_use]
-    pub fn new(songs: Vec<Song>, custom: Custom, shared: HashSet<PathBuf>) -> Self {
+    pub fn new(
+        songs: Vec<Song>,
+        custom: Custom,
+        shared: HashSet<PathBuf>,
+        libraries: Vec<PathBuf>,
+    ) -> Self {
         Self {
             lossless: vec![None; songs.len()],
             songs,
             custom,
             shared,
+            libraries,
             folders: Folders::default(),
             looked: false,
         }
@@ -224,6 +233,7 @@ impl Selection {
         let leaving: HashSet<_> = leaving.map(|row| key(&row.from)).collect();
         let mut names = Names::default();
         let mut access = Permissions::default();
+        let mut links = HashMap::new();
         for index in 0..plan.songs.len() {
             let song = &self.songs[index];
             let row = &plan.songs[index];
@@ -266,6 +276,15 @@ impl Selection {
                     errors.push(format!("{} would get the same name.", listed(&same)));
                 }
                 errors.extend(names.problem(&mut self.folders, to, &leaving));
+                let folder = parent(to);
+                let link = links.entry(folder.to_owned());
+                let link = link.or_insert_with(|| linked(folder, &self.libraries));
+                if let Some(link) = link.as_ref().filter(|_| folder != own) {
+                    errors.push(format!(
+                        "The folder {} is a link, and the library does not follow links.",
+                        link.display()
+                    ));
+                }
                 if row.from != *to
                     && let folder = existing(parent(to))
                     && folder != own
@@ -368,6 +387,16 @@ fn extension(song: &Song, template: &Template) -> String {
     }
 }
 
+/// The link that leads out of a library folder on the way to a folder in it, if there is one.
+fn linked(folder: &Path, libraries: &[PathBuf]) -> Option<PathBuf> {
+    let library = libraries
+        .iter()
+        .find(|library| folder.starts_with(library))?;
+    let mut within = folder.ancestors().take_while(|folder| folder != library);
+    let link = within.find(|folder| folder.is_symlink())?;
+    Some(link.to_owned())
+}
+
 /// The longest name that the drive of a folder takes, in bytes.
 fn longest_name(folder: &Path) -> usize {
     let found = statvfs(existing(folder)).ok();
@@ -457,6 +486,12 @@ impl Row {
     fn place(&self) -> String {
         let path = self.from.strip_prefix(&self.base);
         path.unwrap_or(&self.from).display().to_string()
+    }
+
+    /// Whether the file is a sheet that gets the new names of the files that it names.
+    #[must_use]
+    pub fn follows(&self) -> bool {
+        self.sheet.is_some()
     }
 
     /// Whether anything happens to the file, other than that it is copied.

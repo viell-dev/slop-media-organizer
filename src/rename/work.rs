@@ -10,15 +10,19 @@ use std::{
     collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use self::{
-    fill::{Drive, Fill, Source, check_space, fill},
+    fill::{Drive, Fill, Source, Written, check_space, fill},
     journal::{Act, Journal, Moved, Record, Stage},
-    steps::{Mark, Rename, look, own_name},
+    steps::{Mark, Rename, is_own_name, look, own_name},
+    sync::sync,
 };
-use super::{existing, key, parent, sheet};
+use super::{
+    existing, key, parent,
+    sheet::{self, Rewrite},
+};
 use crate::{
     issues::access_reason,
     library::{Renamed, RenamedFiles},
@@ -29,6 +33,15 @@ use crate::{
 mod fill;
 mod journal;
 mod steps;
+mod sync;
+
+/// Something is about to happen, after which a crash finds other files or notes than before. Tests
+/// crash here.
+fn point(what: &'static str) {
+    #[cfg(test)]
+    tests::point(what);
+    let _ = what;
+}
 
 /// Files to be renamed, moved or copied.
 #[derive(Debug, Default)]
@@ -53,8 +66,8 @@ pub(super) struct File {
     /// The folder at the top of the new path.
     pub base: PathBuf,
     pub song: bool,
-    /// What it is to have, if it is a sheet that gets other names in it.
-    pub sheet: Option<Vec<u8>>,
+    /// What changes in it, if it is a sheet.
+    pub sheet: Option<Rewrite>,
     /// What only the library has for it.
     pub kept: Kept,
 }
@@ -70,10 +83,21 @@ pub struct Progress {
 
 /// How to follow a rename, and how to stop it.
 pub struct Control<'a> {
-    /// Stops the writing of files, after which everything is put back.
+    /// Stops it, after which everything is put back. Once all files have their new names, it is
+    /// too late.
     pub stop: &'a AtomicBool,
     /// Called often while files are written.
     pub progress: &'a dyn Fn(Progress),
+}
+
+impl Control<'_> {
+    fn check(&self) -> Result<(), Trouble> {
+        if self.stop.load(Ordering::Relaxed) {
+            Err(Trouble::Stopped)
+        } else {
+            Ok(())
+        }
+    }
 }
 
 impl std::fmt::Debug for Control<'_> {
@@ -146,6 +170,17 @@ impl Trouble {
             reason,
         }
     }
+
+    /// Another program has changed a file since it was looked at.
+    fn changed(path: &Path) -> Self {
+        Self::file(path, "it has changed in the meantime".to_owned())
+    }
+}
+
+impl From<(PathBuf, io::Error)> for Trouble {
+    fn from((path, error): (PathBuf, io::Error)) -> Self {
+        Self::at(&path, &error)
+    }
 }
 
 /// A rename that has happened, for the library to follow before it is [closed](Renames::close).
@@ -174,6 +209,7 @@ impl Done {
             files: songs.collect(),
             copies: record.act == Act::Copy,
             deleted: deleted.map(|rename| rename.from.clone()).collect(),
+            when: record.committed,
         }
     }
 }
@@ -261,7 +297,7 @@ impl Renames {
         let Err(trouble) = prepared.carry_out(&mut journal, control) else {
             return Ok(finish(journal));
         };
-        let lost = self.put_back(&journal.record).map_err(Trouble::Stuck)?;
+        let lost = self.put_back(&mut journal).map_err(Trouble::Stuck)?;
         let reason = || "another program has taken it away".to_owned();
         Err(lost
             .first()
@@ -269,33 +305,49 @@ impl Renames {
     }
 
     /// Put everything back, and forget about it. Returns the files that are in neither place, as
-    /// someone else has taken them away or changed them.
-    fn put_back(&self, record: &Record) -> Result<Vec<PathBuf>, String> {
+    /// someone else has taken them away or changed them. New files are not among those.
+    fn put_back(&self, journal: &mut Journal) -> Result<Vec<PathBuf>, String> {
         let mut lost = Vec::new();
         let failed = |path: &Path, error: &io::Error| {
             format!("{}: {}", path.display(), access_reason(error))
         };
-        if record.stage >= Stage::Moving {
-            for rename in record.renames.iter().rev() {
-                let there = rename
-                    .put_back()
-                    .map_err(|error| failed(&rename.to, &error))?;
-                if !there {
+        let mut undo = |renames: &[Rename]| {
+            for rename in renames.iter().rev() {
+                let there = rename.put_back();
+                let there = there.map_err(|error| failed(rename.known(), &error))?;
+                if !there && !is_own_name(&rename.from) {
                     lost.push(rename.from.clone());
                 }
             }
+            Ok::<_, String>(())
+        };
+        let stage = journal.record.stage;
+        if stage >= Stage::Placing {
+            undo(journal.record.steps().1)?;
+            sync(&journal.record).map_err(|(path, error)| failed(&path, &error))?;
+            // Without this note, another crash before the end could mix up files that were to take
+            // each other's names. That is no reason to leave them under the names they have now.
+            let _ = journal.park_again();
         }
-        if record.stage >= Stage::Copying {
+        let record = &journal.record;
+        if stage >= Stage::Parking {
+            undo(record.steps().0)?;
+        }
+        if stage >= Stage::Copying {
             for temp in &record.temps {
                 if look(temp).map_err(|error| failed(temp, &error))?.is_some() {
+                    point("delete");
                     fs::remove_file(temp).map_err(|error| failed(temp, &error))?;
                 }
             }
             for folder in record.folders.iter().rev() {
+                point("delete");
                 // It stays if someone has put something in it.
                 let _ = fs::remove_dir(folder);
             }
+            sync(record).map_err(|(path, error)| failed(&path, &error))?;
         }
+        point("note");
         fs::remove_file(&self.pending).map_err(|error| failed(&self.pending, &error))?;
         Ok(lost)
     }
@@ -316,11 +368,11 @@ impl Renames {
             let reason = format!("the drive at {missing} is not connected");
             return Err(Failure::Stuck(reason));
         }
-        if record.stage < Stage::Committed {
-            let lost = self.put_back(&record).map_err(Failure::Stuck)?;
+        let mut journal = Journal::open(&self.pending).map_err(at_notes)?;
+        if journal.record.stage < Stage::Committed {
+            let lost = self.put_back(&mut journal).map_err(Failure::Stuck)?;
             return Ok(Recovered::PutBack(lost));
         }
-        let journal = Journal::open(&self.pending, record).map_err(at_notes)?;
         Ok(Recovered::Finished(Box::new(finish(journal))))
     }
 
@@ -341,13 +393,16 @@ impl Renames {
             // The old files are deleted at the next start.
             return Ok(());
         }
+        sync(&done.journal.record).map_err(|(_, error)| error)?;
         done.journal.close()?;
+        point("note");
         if done.journal.record.act != Act::Undo {
             return fs::rename(&self.pending, &self.last);
         }
         if self.last.exists() {
             fs::remove_file(&self.last)?;
         }
+        point("note");
         fs::remove_file(&self.pending)
     }
 
@@ -401,14 +456,22 @@ impl Renames {
                 }
             };
             if record.act == Act::Copy {
-                if found != file.mark {
+                if file.mark.fits(found) {
+                    match fs::metadata(&file.from) {
+                        Ok(original) if file.was.fits(Mark::from(&original)) => {
+                            work.unwanted.push(file.to.clone());
+                        }
+                        Ok(_) => notes.push(format!(
+                            "{to} stays, as {from} is not the same as it was when it was copied."
+                        )),
+                        Err(_) => {
+                            notes.push(format!("{to} stays, as {from} is not there any more."));
+                        }
+                    }
+                } else {
                     notes.push(format!(
                         "{to} has changed since it was copied, so it stays."
                     ));
-                } else if fs::metadata(&file.from).is_ok_and(|original| original.is_file()) {
-                    work.unwanted.push(file.to.clone());
-                } else {
-                    notes.push(format!("{to} stays, as {from} is not there any more."));
                 }
                 continue;
             }
@@ -416,7 +479,14 @@ impl Renames {
             if taken && !matches!(look(&file.from), Ok(None)) {
                 errors.push(format!("There is another file at {from} by now."));
             }
-            work.files.push(reversed(file, &record, found));
+            // A file that another program has put in the place of this one goes back like it. Most
+            // programs that change tags do that.
+            match reversed(file, &record, found) {
+                Ok(file) => work.files.push(file),
+                Err(error) => {
+                    errors.push(format!("{to} cannot be read: {}.", access_reason(&error)));
+                }
+            }
         }
         if errors.is_empty() {
             Ok((work, notes))
@@ -427,10 +497,15 @@ impl Renames {
 }
 
 /// What brings a file back to where it was.
-fn reversed(file: &Moved, record: &Record, found: Mark) -> File {
-    let sheet = file.sheet.as_ref().and_then(|before| {
-        if found == file.mark {
-            return Some(before.clone());
+fn reversed(file: &Moved, record: &Record, found: Mark) -> io::Result<File> {
+    let rewrite = |before: &Vec<u8>| {
+        let now = fs::read(&file.to)?;
+        let sheet = |after| Rewrite {
+            before: now.clone(),
+            after,
+        };
+        if file.mark.fits(found) {
+            return Ok(Some(sheet(before.clone())));
         }
         // Someone has changed the sheet since, so only the names in it are put back.
         let there = |path: &Path, same: bool| {
@@ -452,22 +527,27 @@ fn reversed(file: &Moved, record: &Record, found: Mark) -> File {
             let file = record.files.iter().find(|file| file.to == path);
             file.map_or_else(|| path.to_owned(), |file| file.from.clone())
         };
-        let now = fs::read(&file.to).ok()?;
-        sheet::follow(&now, (&file.to, &file.from), there, back).sheet
-    });
+        let followed = sheet::follow(&now, (&file.to, &file.from), there, back);
+        Ok(followed.sheet.map(sheet))
+    };
+    let sheet = file
+        .sheet
+        .as_ref()
+        .map_or(Ok(None), rewrite)
+        .map_err(|error: io::Error| error)?;
     let base = if file.from.starts_with(&file.base) {
         file.base.clone()
     } else {
         parent(&file.from).to_owned()
     };
-    File {
+    Ok(File {
         from: file.to.clone(),
         to: file.from.clone(),
         base,
         song: file.song,
         sheet,
         kept: file.kept(),
-    }
+    })
 }
 
 /// What a rename does, worked out from the drives of the files.
@@ -517,7 +597,7 @@ impl Prepared {
         let mut drives = HashMap::new();
         let mut drive = |folder: &Path| {
             if let Some(drive) = drives.get(folder) {
-                return Ok(*drive);
+                return Ok::<_, Trouble>(*drive);
             }
             let found = Drive::of(folder).map_err(|error| Trouble::at(folder, &error))?;
             around.insert(mounts.of(existing(folder)).to_owned());
@@ -536,7 +616,18 @@ impl Prepared {
                     self.add_delete(&file.from, mark);
                 }
             }
-            let sheet = file.sheet.as_ref().and_then(|_| fs::read(&file.from).ok());
+            if let Some(sheet) = &file.sheet {
+                let now = fs::read(&file.from).map_err(|error| Trouble::at(&file.from, &error))?;
+                if now != sheet.before {
+                    return Err(Trouble::changed(&file.from));
+                }
+            }
+            let was = if work.copies {
+                // A copy of a link is one of the file that it leads to.
+                fs::metadata(&file.from).map_or(mark, |found| Mark::from(&found))
+            } else {
+                mark
+            };
             let kept = file
                 .kept
                 .iter()
@@ -546,7 +637,8 @@ impl Prepared {
                 to: file.to.clone(),
                 base: file.base.clone(),
                 song: file.song,
-                sheet,
+                was,
+                sheet: file.sheet.as_ref().map(|sheet| sheet.before.clone()),
                 kept: kept.collect(),
                 mark: Mark::default(),
             });
@@ -587,7 +679,10 @@ impl Prepared {
         let from = file.from.clone();
         let is_link = || fs::symlink_metadata(&from).is_ok_and(|found| found.is_symlink());
         let (source, size, mark) = if let Some(sheet) = &file.sheet {
-            (Source::Text(from, sheet.clone()), sheet.len() as u64, mark)
+            let text = sheet.after.clone();
+            let mark = fs::metadata(&from).map_or(mark, |found| Mark::from(&found));
+            let size = text.len() as u64;
+            (Source::Text(from, text), size, mark)
         } else if !is_link() {
             (Source::Contents(from), mark.size, mark)
         } else if let Some(target) = fs::metadata(&from).ok().filter(|_| copies) {
@@ -686,34 +781,35 @@ impl Prepared {
 
     /// Do everything up to the point from which on nothing is put back.
     fn carry_out(self, journal: &mut Journal, control: &Control<'_>) -> Result<(), Trouble> {
-        self.write(journal, control)?;
-        self.note(journal)?;
-        let record = &journal.record;
-        for rename in &record.renames {
-            rename
-                .make()
-                .map_err(|error| Trouble::at(&rename.to, &error))?;
-        }
-        // What is deleted has to be the same as what was copied.
-        for (path, mark) in &record.deletes {
-            if Mark::of(path).map_err(|error| Trouble::at(path, &error))? != *mark {
-                let original = record.renames.iter().find(|rename| rename.to == *path);
-                let path = original.map_or(path, |rename| &rename.from);
-                let reason = "it has changed in the meantime".to_owned();
-                return Err(Trouble::file(path, reason));
+        let written = self.write(journal, control)?;
+        self.note(journal, &written)?;
+        let make = |renames: &[Rename]| {
+            for rename in renames {
+                control.check()?;
+                let made = rename.make();
+                made.map_err(|error| Trouble::at(rename.known(), &error))?;
             }
+            Ok::<_, Trouble>(())
+        };
+        if journal.record.stage == Stage::Parking {
+            make(journal.record.steps().0)?;
+            sync(&journal.record)?;
+            let noted = journal.placing();
+            noted.map_err(|error| Trouble::at(&journal.path, &error))?;
         }
-        if !record.deletes.is_empty() {
-            sync_folders(record)?;
-        }
+        make(journal.record.steps().1)?;
+        control.check()?;
+        check_copies(&journal.record)?;
+        sync(&journal.record)?;
         journal
             .commit()
             .map_err(|error| Trouble::at(&journal.path, &error))
     }
 
     /// Create the folders and write the files.
-    fn write(&self, journal: &Journal, control: &Control<'_>) -> Result<(), Trouble> {
+    fn write(&self, journal: &Journal, control: &Control<'_>) -> Result<Vec<Written>, Trouble> {
         for folder in &journal.record.folders {
+            point("write");
             match fs::create_dir(folder) {
                 // A folder before it can be the same one to its drive.
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && folder.is_dir() => {}
@@ -724,12 +820,17 @@ impl Prepared {
     }
 
     /// Note which files get other names, now that those that were written are known.
-    fn note(mut self, journal: &mut Journal) -> Result<(), Trouble> {
-        let written: HashSet<_> = self.fills.iter().map(|fill| &fill.temp).collect();
+    fn note(mut self, journal: &mut Journal, written: &[Written]) -> Result<(), Trouble> {
+        let mut marks = HashMap::new();
+        for (fill, written) in self.fills.iter().zip(written) {
+            if !self.deletes.is_empty() {
+                fill.check_original(written)?;
+            }
+            marks.insert(&fill.temp, written.mark);
+        }
         for place in &mut self.places {
-            if written.contains(&place.from) {
-                let mark = Mark::of(&place.from);
-                place.mark = Some(mark.map_err(|error| Trouble::at(&place.to, &error))?);
+            if let Some(mark) = marks.get(&place.from) {
+                place.mark = Some(*mark);
             }
         }
         let renames = self
@@ -737,58 +838,79 @@ impl Prepared {
             .into_iter()
             .chain(self.places)
             .chain(self.recased);
-        let noted = journal.moving(renames.collect(), self.deletes);
+        let noted = journal.parking(renames.collect(), self.deletes);
         noted.map_err(|error| Trouble::at(&journal.path, &error))
     }
 }
 
-/// Have the new names of files survive a power cut before the old files are deleted.
-fn sync_folders(record: &Record) -> Result<(), Trouble> {
-    let files = record.files.iter().map(|file| parent(&file.to));
-    let folders = record.folders.iter().map(|folder| parent(folder));
-    let folders: HashSet<_> = files.chain(folders).collect();
-    for folder in folders {
-        let synced = fs::File::open(folder).and_then(|folder| folder.sync_all());
-        match synced {
-            // Not every drive can do this for folders.
-            Err(error)
-                if error.kind() != io::ErrorKind::InvalidInput
-                    && error.kind() != io::ErrorKind::Unsupported =>
-            {
-                return Err(Trouble::at(folder, &error));
-            }
-            _ => {}
+/// Before old files are deleted, check that nobody has changed them since they were copied, nor the
+/// copies.
+fn check_copies(record: &Record) -> Result<(), Trouble> {
+    if record.deletes.is_empty() {
+        return Ok(());
+    }
+    let check = |path: &Path, mark: Mark, known: &Path| {
+        let found = Mark::of(path).map_err(|error| Trouble::at(known, &error))?;
+        if mark.fits(found) {
+            Ok(())
+        } else {
+            Err(Trouble::changed(known))
         }
+    };
+    let (parks, places) = record.steps();
+    let parks: HashMap<_, _> = parks.iter().map(|park| (&park.to, &park.from)).collect();
+    for (path, mark) in &record.deletes {
+        check(path, *mark, parks.get(path).copied().unwrap_or(path))?;
+    }
+    let temps: HashSet<_> = record.temps.iter().collect();
+    for place in places.iter().filter(|place| temps.contains(&place.from)) {
+        check(&place.to, place.mark.unwrap_or_default(), &place.to)?;
     }
     Ok(())
+}
+
+/// Delete an old file, or put it back if that would lose something: it has changed since it was
+/// copied, or its new file is not there.
+fn delete(old: &Rename, mark: Mark, new: Option<&Moved>) -> io::Result<()> {
+    let Some(found) = look(&old.to)? else {
+        return Ok(());
+    };
+    let copied = match new {
+        Some(file) => look(&file.to)?.is_some(),
+        None => true,
+    };
+    if copied && mark.fits(Mark::from(&found)) {
+        point("delete");
+        fs::remove_file(&old.to)
+    } else {
+        old.put_back().map(drop)
+    }
 }
 
 /// Delete old files and empty folders once all files are in their new places.
 fn finish(mut journal: Journal) -> Done {
     let mut left = None;
-    for (path, mark) in &journal.record.deletes {
-        let deleted = match look(path) {
-            Ok(Some(found)) if mark.fits(Mark::from(&found)) => fs::remove_file(path),
-            // It has changed since it was copied, so it goes back to where it was.
-            Ok(Some(_)) => {
-                let mut renames = journal.record.renames.iter();
-                let parked = renames.find(|rename| rename.to == *path);
-                parked.map_or(Ok(()), |rename| rename.put_back().map(drop))
-            }
-            Ok(None) => Ok(()),
-            Err(error) => Err(error),
+    let record = &journal.record;
+    let parked = record.renames.iter().map(|rename| (&rename.to, rename));
+    let parked: HashMap<_, _> = parked.collect();
+    let files = record.files.iter().map(|file| (&file.from, file));
+    let files: HashMap<_, _> = files.collect();
+    for (path, mark) in &record.deletes {
+        let Some(old) = parked.get(path) else {
+            continue;
         };
-        if let Err(error) = deleted {
+        if let Err(error) = delete(old, *mark, files.get(&old.from).copied()) {
             let folder = parent(path).display();
             left = Some(format!("{folder}: {}", access_reason(&error)));
         }
     }
     let record = &mut journal.record;
-    let emptied = record.emptied.iter();
-    record.removed = emptied
-        .filter(|folder| fs::remove_dir(folder).is_ok())
-        .cloned()
-        .collect();
+    let removed = |folder: &&PathBuf| {
+        point("delete");
+        // It can be gone already if this goes on after a crash.
+        fs::remove_dir(folder).is_ok() || matches!(look(folder), Ok(None))
+    };
+    record.removed = record.emptied.iter().filter(removed).cloned().collect();
     Done { journal, left }
 }
 

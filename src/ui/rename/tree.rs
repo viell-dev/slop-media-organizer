@@ -121,11 +121,15 @@ fn nodes(plan: &Plan, libraries: &[PathBuf]) -> Vec<Rc<Node>> {
             tops.push((&row.base, Folder::default()));
             tops.len() - 1
         });
+        let mut tooltip = format!("Now: {}", printable(&row.from.to_string_lossy()));
+        if row.follows() {
+            tooltip.push_str("\nThe files that it names have their new names in it.");
+        }
         let file = Node {
             name: printable(&row.name),
             kind,
             state: State::of(row),
-            tooltip: Some(format!("Now: {}", printable(&row.from.to_string_lossy()))),
+            tooltip: Some(tooltip),
             within: Vec::new(),
         };
         tops[place].1.add(&row.folder, file);

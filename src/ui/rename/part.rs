@@ -241,12 +241,12 @@ pub(super) fn open(
     });
     this.show();
     dialog::buttons(&dialog, &content, &this.commit);
-    // The button holds what the window edits.
     let done = Cell::new(Some(done));
-    let commit = this.commit.clone();
-    commit.connect_clicked(glib::clone!(
+    this.commit.connect_clicked(glib::clone!(
         #[weak]
         dialog,
+        #[weak]
+        this,
         move |_| {
             let part = this.draft.borrow().part();
             dialog.close();
@@ -256,6 +256,9 @@ pub(super) fn open(
         }
     ));
     dialog.present();
+    // The window holds what it edits.
+    let held = Cell::new(Some(this));
+    dialog.connect_destroy(move |_| drop(held.take()));
 }
 
 impl Window {

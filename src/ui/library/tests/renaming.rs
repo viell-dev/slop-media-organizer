@@ -4,21 +4,22 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use gtk::{gdk, gio, prelude::*};
 use slop_media_organizer::{
     grid::RecordId,
-    library::Playlist,
+    library::{Playlist, Renamed, RenamedFiles},
     rename::{Template, text},
-    tags::{self, Custom, Field, Fields},
+    tags::{self, Custom, Field, Fields, Kept},
 };
 
 use super::{
     Library, Paths, activate, build, enabled, input, names, paths, playlist, selected, settled,
     title_of, wait_for,
 };
-use crate::ui::{opened, press_key, testing::button, widgets};
+use crate::ui::{library::renaming::new_paths, opened, press_key, testing::button, widgets};
 
 const MIXED: [&str; 3] = ["Ada Fern - One.flac", "Ada Fern - Two.flac", "three.flac"];
 const RENAMED: [&str; 3] = [
@@ -55,8 +56,40 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = start(app, &paths, &music, 5);
     undo_after_a_start(&library, &music);
     change_and_delete(&library, &paths);
+    let mut songs = songs_of_the_playlist(&library);
     window.close();
     wait_for(|| !window.is_visible());
+
+    // The app crashes once two songs have each other's names, and before anything else has followed.
+    // The playlist does so at the next start, and only once.
+    let [first, second] = &songs[..] else {
+        panic!("{songs:?}");
+    };
+    crash_after_a_trade(dir.path(), &music, first, second);
+    songs.reverse();
+    for _ in 0..2 {
+        let (window, library) = start(app, &paths, &music, 5);
+        assert_eq!(songs_of_the_playlist(&library), songs);
+        window.close();
+        wait_for(|| !window.is_visible());
+    }
+}
+
+/// Leave the notes and the files as a crash does that comes right after this rename.
+fn crash_after_a_trade(dir: &Path, music: &Path, first: &Path, second: &Path) {
+    std::thread::sleep(Duration::from_millis(50));
+    let between = music.join("between");
+    for (from, to) in [(first, &*between), (second, first), (&*between, second)] {
+        fs::rename(from, to).unwrap();
+    }
+    let [music, first, second] = [music, first, second].map(Path::display);
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let notes = format!(
+        "renames\t1\nact\tmove\nfile\t1\t{first}\t{second}\t{music}\t0\t0\n\
+         file\t1\t{second}\t{first}\t{music}\t0\t0\nready\nparking\nplacing\ncommitted\t{}\n",
+        time.as_nanos()
+    );
+    fs::write(dir.join("data/rename-pending.txt"), notes).unwrap();
 }
 
 /// Move files out of the library and back, and rename some that were never in it, in a folder under
@@ -501,8 +534,22 @@ fn change_and_delete(library: &Library, paths: &Paths) {
     // Enter does what OK does.
     widgets::<gtk::Text>(limit)[0].emit_activate();
     wait_for(|| !part.is_visible());
+    let held = |window| widgets::<gtk::Button>(window).into_iter();
+    let held = held(&part).chain(held(&editor));
+    let held: Vec<_> = held.map(|button| button.downgrade()).collect();
+    drop((fields, part));
+    // Nothing is lost if the template cannot be kept.
+    let kept = fs::read(&paths.templates).unwrap();
+    fs::remove_file(&paths.templates).unwrap();
+    fs::create_dir(&paths.templates).unwrap();
+    press(&editor, "Save");
+    wait_for(|| says(&editor, "regular file"));
+    fs::remove_dir(&paths.templates).unwrap();
+    fs::write(&paths.templates, kept).unwrap();
     press(&editor, "Save");
     wait_for(|| !editor.is_visible());
+    drop((name, title, clicks, editor));
+    wait_for(|| held.iter().all(|button| button.upgrade().is_none()));
     wait_for(|| says(&window, "03 ~ Th.flac"));
     let kept = || fs::read_to_string(&paths.templates).unwrap();
     assert!(kept().contains("name=My Albums"));
@@ -593,4 +640,28 @@ fn halfway(library: &Library, pending: &Path) {
     assert!(says(&window, "There is another file at"));
     press(&window, "Cancel");
     wait_for(|| !window.is_visible());
+}
+
+#[test]
+fn a_stored_playlist_follows_a_rename_once() {
+    let when = UNIX_EPOCH + Duration::from_secs(1_000);
+    let renamed = |copies| RenamedFiles {
+        files: vec![Renamed {
+            from: "/old".into(),
+            to: "/new".into(),
+            kept: Kept::default(),
+        }],
+        copies,
+        when: Some(when),
+        ..RenamedFiles::default()
+    };
+    let follows = |copies, stored| !new_paths(renamed(copies), stored).is_empty();
+    let second = Duration::from_secs(1);
+    assert!(follows(false, Some(when - second)));
+    assert!(follows(false, None));
+    // It has the new paths already. The time of a file can be a little behind the clock.
+    assert!(!follows(false, Some(when + second)));
+    assert!(!follows(false, Some(when - Duration::from_millis(4))));
+    // Copies leave the songs where they are.
+    assert!(!follows(true, Some(when - second)));
 }

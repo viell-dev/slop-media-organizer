@@ -33,6 +33,15 @@ pub(super) fn is_sheet(name: &OsStr) -> bool {
     extension.is_some_and(|extension| extension.eq_ignore_ascii_case("cue"))
 }
 
+/// A sheet that gets other names in it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Rewrite {
+    /// What it has now.
+    pub before: Vec<u8>,
+    /// What it is to have.
+    pub after: Vec<u8>,
+}
+
 /// What became of the names in a sheet.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Followed {
@@ -40,8 +49,9 @@ pub(super) struct Followed {
     pub sheet: Option<Vec<u8>>,
     /// Whether it has names of no file that may be read wrongly, as its encoding is a guess.
     pub unsure: bool,
-    /// New names that the sheet cannot have, as its encoding does not have all their characters.
-    pub unwritable: Vec<String>,
+    /// New names that the sheet cannot have, as its encoding does not have all their characters,
+    /// each with the file as it is now.
+    pub unwritable: Vec<(PathBuf, String)>,
 }
 
 /// Have the names in a sheet follow the files. The sheet was at `old` and will be at `new`. `find`
@@ -88,7 +98,8 @@ pub(super) fn follow(
         let relative = relative(to, &target);
         let relative = relative.to_string_lossy();
         if !encoding.has(&relative) || relative.contains(['"', '\n', '\r']) {
-            followed.unwritable.push(relative.into_owned());
+            let name = relative.into_owned();
+            followed.unwritable.push((file, name));
             written.push_str(line);
             continue;
         }
@@ -269,7 +280,7 @@ mod tests {
 
     fn followed(sheet: &str, new: &str) -> Option<String> {
         let followed = follow_to(sheet.as_bytes(), new);
-        assert_eq!(followed.unwritable, [""; 0]);
+        assert_eq!(followed.unwritable, []);
         followed
             .sheet
             .map(|sheet| String::from_utf8(sheet).unwrap())
@@ -340,7 +351,10 @@ mod tests {
         );
         assert_eq!(
             (followed.sheet, &followed.unwritable[..]),
-            (None, &["日本.flac".to_owned()][..])
+            (
+                None,
+                &[(PathBuf::from("/a.flac"), "日本.flac".to_owned())][..]
+            )
         );
     }
 }

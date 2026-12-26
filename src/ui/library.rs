@@ -1381,15 +1381,10 @@ impl Library {
         let canvas = &self.player.playlist.canvas;
         canvas.configure_column_settings(Table::Playlist, columns);
         let mut unknown = Vec::new();
-        let renamed = Some(renamed).filter(|renamed| !renamed.copies);
-        let renamed = renamed.into_iter().flat_map(|renamed| renamed.files);
-        let renamed: HashMap<_, _> = renamed.map(|file| (file.from, file.to)).collect();
-        self.player.playlist.restore(|mut files| {
-            for file in &mut files {
-                if let Some(now) = renamed.get(file).filter(|_| !file.exists()) {
-                    file.clone_from(now);
-                }
-            }
+        self.player.playlist.restore(|files, when| {
+            let now = renaming::new_paths(renamed, when);
+            let files = files.iter().map(|file| now.get(file).unwrap_or(file));
+            let files: Vec<_> = files.cloned().collect();
             let state = self.state.borrow();
             let indexed = state.indexed(&files);
             let songs = files.iter().map(|path| {

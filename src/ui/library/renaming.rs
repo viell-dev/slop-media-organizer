@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, atomic::AtomicBool},
+    time::{Duration, SystemTime},
 };
 
 use gtk::{glib, prelude::*};
@@ -191,6 +192,9 @@ impl Library {
     /// Have the playlist follow files to their new paths, all at once, as some can have the old path
     /// of another one.
     pub(super) fn follow_renamed(&self, renamed: &RenamedFiles) {
+        if let Some(window) = self.renaming() {
+            window.committed();
+        }
         if renamed.copies {
             return;
         }
@@ -209,6 +213,8 @@ impl Library {
             songs.collect()
         };
         self.player.follow_all(&songs);
+        // The notes of the rename are gone soon, after which nothing would find the files again.
+        self.player.playlist.save();
         let paths = renamed.files.iter();
         let paths = paths.map(|file| (file.from.clone(), file.to.clone()));
         self.state.borrow_mut().renames.followed = paths.collect();
@@ -264,6 +270,24 @@ impl Library {
         let state = self.state.borrow();
         Some(state.live.as_ref()?.folder().to_owned())
     }
+}
+
+/// How much earlier than the time of the clock a file can be said to be written.
+const TICK: Duration = Duration::from_millis(20);
+
+/// The new paths of the files in a list that was stored at some time, by those that the list has. It
+/// has the new ones already if they were renamed before that.
+pub(super) fn new_paths(
+    renamed: RenamedFiles,
+    stored: Option<SystemTime>,
+) -> HashMap<PathBuf, PathBuf> {
+    let known = renamed.when.zip(stored);
+    let known = known.is_some_and(|(when, stored)| stored + TICK >= when);
+    if known || renamed.copies {
+        return HashMap::new();
+    }
+    let files = renamed.files.into_iter();
+    files.map(|file| (file.from, file.to)).collect()
 }
 
 /// How many notes the message has room for.

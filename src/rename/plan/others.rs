@@ -12,10 +12,10 @@ use super::{
     super::{
         folders::{Folders, Item, Kind, Within},
         key, parent,
-        sheet::{self, Followed},
+        sheet::{self, Followed, Rewrite},
         template::{Action, Place, Template},
     },
-    Names, Plan, Row, Selection, listed,
+    LONGEST_NAME, Names, Plan, Row, Selection, listed,
 };
 use crate::{
     folder::Album,
@@ -26,6 +26,7 @@ const UNSELECTED: &str = "not all songs of the folder are selected";
 const SCATTERED: &str = "the songs of the folder go to different folders";
 const TAKEN: &str = "there is a file with this name already";
 const LINK: &str = "it is a link to another file";
+const LONG: &str = "its new name would be too long";
 
 /// Another file that is to go along with songs.
 struct Companion {
@@ -139,21 +140,23 @@ impl Selection {
             let Some(to) = &row.to else { continue };
             let mut name = to.file_stem().unwrap_or_default().to_owned();
             name.push(rest);
+            let long = name.len() > LONGEST_NAME;
             let from = group.folder.join(&item.name);
             let to = to.with_file_name(name);
-            if item.tied && plan.action != Action::Copy && parent(&to) != group.folder {
-                found.left.push(Left {
+            let tied = item.tied && plan.action != Action::Copy && parent(&to) != group.folder;
+            let songs = vec![index];
+            match long.then_some(LONG).or(tied.then_some(LINK)) {
+                Some(why) => found.left.push(Left {
                     path: from,
-                    why: LINK,
-                    songs: vec![index],
-                });
-            } else {
-                found.going.push(Companion {
+                    why,
+                    songs,
+                }),
+                None => found.going.push(Companion {
                     from,
                     to,
                     base: row.base.clone(),
-                    songs: vec![index],
-                });
+                    songs,
+                }),
             }
         }
     }
@@ -367,7 +370,7 @@ impl Selection {
             let sheet = content.and_then(|content| {
                 let followed = self.follow_sheet(&content, (&other.from, to), &moved);
                 complain(plan, &other.from, &other.songs, &followed);
-                followed.sheet
+                rewrite(content, followed)
             });
             others.push(along(other.from.clone(), to, &other.base, sheet));
         }
@@ -380,10 +383,10 @@ impl Selection {
                 let near = songs.filter(|(_, row)| parent(&row.from) == parent(&path));
                 let near: Vec<_> = near.map(|(index, _)| index).collect();
                 complain(plan, &path, &near, &followed);
-                if followed.sheet.is_some() {
+                if let Some(sheet) = rewrite(content, followed) {
                     let first = near.first().copied().unwrap_or_default();
                     let base = plan.songs[first].base.clone();
-                    others.push(along(path.clone(), &path, &base, followed.sheet));
+                    others.push(along(path.clone(), &path, &base, Some(sheet)));
                 }
             }
         }
@@ -434,7 +437,13 @@ fn owner<'a>(songs: &[&'a OsStr], name: &'a OsStr) -> Option<(&'a OsStr, &'a OsS
     named.min_by_key(|(_, rest)| rest.len())
 }
 
-fn along(from: PathBuf, to: &Path, base: &Path, sheet: Option<Vec<u8>>) -> Row {
+/// What changes in a sheet with this content, if anything does.
+fn rewrite(before: Vec<u8>, followed: Followed) -> Option<Rewrite> {
+    let after = followed.sheet?;
+    Some(Rewrite { before, after })
+}
+
+fn along(from: PathBuf, to: &Path, base: &Path, sheet: Option<Rewrite>) -> Row {
     let folder = parent(to);
     Row {
         from,
@@ -454,23 +463,26 @@ fn name_of(path: &Path) -> String {
     name.unwrap_or_default().to_string_lossy().into_owned()
 }
 
-/// Say what a sheet does not follow.
+/// Say what a sheet does not follow, at the `songs` that it belongs to and at those that it names.
 fn complain(plan: &mut Plan, sheet: &Path, songs: &[usize], followed: &Followed) {
     let name = name_of(sheet);
-    let mut warnings = Vec::new();
     if !followed.unwritable.is_empty() {
-        let files = listed(&followed.unwritable);
-        warnings.push(format!(
-            "{name} keeps an old name in it, as its encoding does not have all characters of {files}."
-        ));
+        let (about, names): (HashSet<_>, Vec<_>) = followed.unwritable.iter().cloned().unzip();
+        let warning = format!(
+            "{name} keeps an old name in it, as its encoding does not have all characters of {}.",
+            listed(&names)
+        );
+        for (index, row) in plan.songs.iter_mut().enumerate() {
+            if songs.contains(&index) || about.contains(&row.from) {
+                row.warnings.push(warning.clone());
+            }
+        }
     }
     if followed.unsure {
-        warnings.push(format!(
-            "{name} may keep old names in it, as its encoding is not known."
-        ));
-    }
-    for &song in songs {
-        plan.songs[song].warnings.extend(warnings.iter().cloned());
+        let warning = format!("{name} may keep old names in it, as its encoding is not known.");
+        for &song in songs {
+            plan.songs[song].warnings.push(warning.clone());
+        }
     }
 }
 
