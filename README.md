@@ -1,8 +1,13 @@
 # Media Organizer
 
-Media Organizer is planned as a music-first library manager and tag editor for the
-Linux desktop that also plays music and video. Organizing and tagging files is its
-main purpose; playback is secondary.
+Media Organizer is planned as a library manager and tag editor for the Linux desktop that also plays
+what it manages. Organizing and tagging files is its main purpose; playback is secondary.
+
+Music comes first, but the goal is all audio and video that makes sense in a collection. That starts
+with the video around music: a tour on DVD or Blu-ray, a recorded live stream, or the music video
+from the data track of an album. For now, the app lists [some kinds of audio files](#the-library).
+More of them and [video](https://github.com/viell-dev/slop-media-organizer/issues/234) are to follow
+over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
