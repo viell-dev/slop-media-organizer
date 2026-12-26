@@ -57,11 +57,17 @@ named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
 `cargo run --locked -- ~/Music`, to add a music folder to it. Creating further libraries is planned.
 
 The library lists the audio files in the folder and its subfolders: files ending in `.aif`, `.aifc`,
-`.aiff`, `.ape`, `.flac`, `.m4a`, `.mp3`, `.oga`, `.ogg`, `.opus`, `.wav`, or `.wv`. It reads Vorbis
-and Opus audio in `.oga` and `.ogg` files. Others, such as those with FLAC, are listed as files it
-cannot read. The extension only decides whether a file is listed. What it is comes from its content,
-so an Ogg file named `song.flac` plays and is saved as the Ogg file that it is. The column **File
-format** shows the extension that a file should have, such as `Ogg`.
+`.aiff`, `.ape`, `.flac`, `.m4a`, `.m4b`, `.mp2`, `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav`, or
+`.wv`. It reads Vorbis and Opus audio in `.oga` and `.ogg` files. Others, such as those with FLAC,
+are listed as files it cannot read. An `.mp4` file is only listed if it has sound and no video, as
+the library [does not list video yet](https://github.com/viell-dev/slop-media-organizer/issues/320).
+
+The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
+file named `song.flac` plays and is saved as the Ogg file that it is. The column **File format**
+shows the extension that a file should have, such as `Ogg`, or `M4A` for an `.mp4` file with only
+sound. An audiobook ending in `.m4b` is an M4A file too, and a save keeps its chapters. The app does
+not show them yet. MP2 files have the same metadata as MP3 files. What this page says about MP3
+files is also true for them, and they follow the same settings.
 
 The scan skips macOS AppleDouble files (names starting with `._`) and folders named `.Trash` or
 starting with `.Trash-`. Other names starting with a dot are included. The scan follows links to
@@ -1329,8 +1335,9 @@ tag. The app reads them all, and each tag shows the first of [its
 fields](#where-files-store-a-tag) with a value, whichever kind it is in.
 
 The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each
-kind of metadata in each file format what the app reads, and what a save does with it. It has
-the same six choices as [a single field](#where-files-store-a-tag):
+kind of metadata in each file format what the app reads, and what a save does with it. **MPEG
+audio** is for MP3 and MP2 files. Each kind has the same six choices as [a single
+field](#where-files-store-a-tag):
 
 | Choice          | At first for                                                                                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |

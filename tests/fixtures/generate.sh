@@ -5,10 +5,13 @@
 set -euo pipefail
 directory=$(dirname "$(realpath "$0")")
 encode() {
-    ffmpeg -nostdin -loglevel error -y -f lavfi -i 'sine=frequency=440:sample_rate=44100:duration=0.07' \
+    ffmpeg -nostdin -loglevel error -y -f lavfi \
+        -i "sine=frequency=440:sample_rate=44100:duration=${3:-0.07}" \
         -map_metadata -1 -c:a "$2" -fflags +bitexact -flags:a +bitexact "$directory/tone.$1"
 }
 encode mp3 libmp3lame
+# mpv does not recognize such a file by fewer than four frames.
+encode mp2 mp2 0.15
 encode flac flac
 encode ogg libvorbis
 encode opus libopus

@@ -239,7 +239,7 @@ fn loaded_cells(canvas: &Canvas) {
             })
             .into_owned(),
             grid.editable(CellId {
-                record: RecordId(8),
+                record: RecordId(9),
                 field: title,
             }),
         )
@@ -257,7 +257,7 @@ fn loaded_cells(canvas: &Canvas) {
     }));
 
     let nul_title = Position {
-        row: 9,
+        row: 10,
         column: title.0,
     };
     canvas.with_grid(|grid| grid.select(nul_title, Select::Replace));
@@ -437,7 +437,7 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     changes("Save changes 4 files without an edit");
     assert!(titles().eq(["Save converts the tag: tone.wav"]));
     let comment = CellId {
-        record: RecordId(6),
+        record: RecordId(7),
         field: field(Column::Tag(Field::Comment)),
     };
     view.canvas

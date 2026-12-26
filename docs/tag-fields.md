@@ -7,6 +7,8 @@ app does with each by default and changes it for any tag, and the **Metadata in 
 settings [chooses which kinds of metadata](../README.md#the-metadata-of-a-file) the app reads,
 writes and removes.
 
+MP2 files have the same metadata as MP3 files, and `.m4b` and `.mp4` files the same as M4A files.
+
 - **ID3** is the ID3v2 tag of MP3, WAV and AIFF files. `TXXX:` stands for a user text frame with
   that description, and `TIPL:` for the people with that role in the frame that lists them.
 - **Vorbis comment** is for FLAC, Ogg Vorbis and Opus files.

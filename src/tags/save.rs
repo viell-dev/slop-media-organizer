@@ -259,7 +259,9 @@ mod tests {
 
     #[test]
     fn verified_save_through_link() -> Result<(), Failure> {
-        for ext in ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"] {
+        for ext in [
+            "mp3", "mp2", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a",
+        ] {
             let (dir, path) = fixture(ext).unwrap();
             seed(&path).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o640))?;
@@ -283,7 +285,9 @@ mod tests {
 
     #[test]
     fn partial_write_and_wrong_values_never_reach_original() -> Result<(), Failure> {
-        for ext in ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"] {
+        for ext in [
+            "mp3", "mp2", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a",
+        ] {
             let (dir, path) = fixture(ext).unwrap();
             seed(&path).unwrap();
             let original = fs::read(&path)?;
@@ -408,6 +412,30 @@ mod tests {
         let touched = one.replace(&path, |copy, opened| opened.save(copy, &both.steps));
         assert!(matches!(touched, Err(Error::Verification)));
         assert_eq!(fs::read(&path)?, original);
+        Ok(())
+    }
+
+    /// The settings list one MPEG audio, and what is chosen there has to reach both layers.
+    #[test]
+    fn layer_2_files_follow_the_settings_of_mpeg_audio() -> Result<(), Failure> {
+        let (dir, path) = fixture("mp2")?;
+        let mut custom = Custom::default();
+        let mut rules = custom.rules().clone();
+        rules.choose(Format::Mp3, Location::Id3v1, Use::Write);
+        custom.set_rules(rules);
+        // The name says layer III, as that of many such files does.
+        let song = dir.path().join("song.mp3");
+        fs::rename(path, &song)?;
+        let data = crate::tags::read(&song, &custom)?;
+        assert_eq!(data.format, Format::Mp2);
+        let saved = title(&data).save(&song)?;
+        assert_eq!(
+            saved.tags.get(Location::Id3v1).unwrap().1.get("Title"),
+            ["Changed"]
+        );
+        assert_eq!(saved.format, Format::Mp2);
+        assert_eq!(saved.format.extension(), "MP2");
+        assert_eq!(Format::from_code(saved.format.code()), Some(Format::Mp2));
         Ok(())
     }
 

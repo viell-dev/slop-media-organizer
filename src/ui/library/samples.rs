@@ -77,7 +77,7 @@ struct Found<'a> {
 fn read(entry: &Entry, format: Option<Format>) -> Option<Found<'_>> {
     let info = entry.content.info()?;
     format
-        .is_none_or(|format| format == info.format)
+        .is_none_or(|format| format == info.format.settings())
         .then_some(Found {
             entry,
             format: info.format,

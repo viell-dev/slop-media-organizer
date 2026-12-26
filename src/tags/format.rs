@@ -5,8 +5,10 @@ use lofty::file::FileType;
 /// A format of audio files that the app can read and write.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Format {
-    /// MPEG audio.
+    /// MPEG audio, layer III.
     Mp3,
+    /// MPEG audio, layer II. It has the [settings](Self::settings) of the other layer.
+    Mp2,
     /// FLAC.
     Flac,
     /// Vorbis in an Ogg file.
@@ -26,7 +28,7 @@ pub enum Format {
 }
 
 impl Format {
-    /// Every format, in the order that the settings list them.
+    /// Every format with settings of its own, in the order that they list them.
     pub const ALL: [Self; 9] = [
         Self::Mp3,
         Self::Flac,
@@ -43,7 +45,7 @@ impl Format {
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
-            Self::Mp3 => "MPEG audio",
+            Self::Mp3 | Self::Mp2 => "MPEG audio",
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg Vorbis",
             Self::Opus => "Opus",
@@ -61,6 +63,7 @@ impl Format {
     pub const fn extension(self) -> &'static str {
         match self {
             Self::Mp3 => "MP3",
+            Self::Mp2 => "MP2",
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg",
             Self::Opus => "Opus",
@@ -77,6 +80,7 @@ impl Format {
     pub const fn code(self) -> &'static str {
         match self {
             Self::Mp3 => "mp3",
+            Self::Mp2 => "mp2",
             Self::Flac => "flac",
             Self::OggVorbis => "ogg-vorbis",
             Self::Opus => "opus",
@@ -91,7 +95,18 @@ impl Format {
     /// The format with this [`code`](Self::code).
     #[must_use]
     pub fn from_code(code: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|format| format.code() == code)
+        let mut formats = Self::ALL.into_iter().chain([Self::Mp2]);
+        formats.find(|format| format.code() == code)
+    }
+
+    /// The format whose settings files of this one follow. The metadata in both layers of MPEG audio
+    /// is the same.
+    #[must_use]
+    pub const fn settings(self) -> Self {
+        match self {
+            Self::Mp2 => Self::Mp3,
+            _ => self,
+        }
     }
 
     pub(super) const fn of(file: FileType) -> Option<Self> {
@@ -111,7 +126,7 @@ impl Format {
 
     pub(super) const fn file_type(self) -> FileType {
         match self {
-            Self::Mp3 => FileType::Mpeg,
+            Self::Mp3 | Self::Mp2 => FileType::Mpeg,
             Self::Flac => FileType::Flac,
             Self::OggVorbis => FileType::Vorbis,
             Self::Opus => FileType::Opus,
@@ -131,7 +146,7 @@ impl Format {
     #[must_use]
     pub const fn metadata(self) -> &'static [(Location, Use)] {
         match self {
-            Self::Mp3 => &[
+            Self::Mp3 | Self::Mp2 => &[
                 (Location::Id3, Use::Write),
                 (Location::Ape, Use::Update),
                 (Location::Id3v1, Use::Update),
@@ -158,7 +173,7 @@ impl Format {
     pub fn writes(self, location: Location) -> bool {
         match location {
             Location::Lyrics3 => false,
-            Location::Id3v1 => self == Self::Mp3,
+            Location::Id3v1 => self.settings() == Self::Mp3,
             _ => self.has(location),
         }
     }

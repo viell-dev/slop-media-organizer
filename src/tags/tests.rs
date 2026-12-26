@@ -99,7 +99,7 @@ fn freeform() -> AtomIdent<'static> {
 pub(super) fn seed(path: &Path) -> Result<()> {
     let options = WriteOptions::new();
     match path.extension().unwrap().to_str().unwrap() {
-        "mp3" => {
+        "mp3" | "mp2" => {
             let mut tag = Id3v2Tag::new();
             tag.insert_user_text("EXTRA".into(), "keep".into());
             tag.save_to_path(path, options)?;
@@ -129,7 +129,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
 
 pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
-        "mp3" => (Location::Id3, "TXXX:EXTRA"),
+        "mp3" | "mp2" => (Location::Id3, "TXXX:EXTRA"),
         "wv" => (Location::Ape, "Extra"),
         "flac" | "ogg" | "opus" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
@@ -148,7 +148,9 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
     let find = |key: &[u8]| data.windows(key.len()).position(|w| w == key).unwrap();
     let word = |offset| <[u8; 4]>::try_from(&data[offset..offset + 4]).unwrap();
     match ext {
-        "mp3" => {
+        // The sample of this format has no tag before its first save.
+        "mp2" if !data.starts_with(b"ID3") => data,
+        "mp3" | "mp2" => {
             let size = word(6)
                 .iter()
                 .fold(0usize, |size, &b| size * 128 + b as usize);
@@ -257,7 +259,7 @@ fn round_trip(ext: &str) -> Result<()> {
 
 #[test]
 fn round_trip_in_every_format() -> Result<()> {
-    for ext in fields::FORMATS {
+    for ext in fields::FORMATS.into_iter().chain(["mp2"]) {
         round_trip(ext)?;
     }
     Ok(())

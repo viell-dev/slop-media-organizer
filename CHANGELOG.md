@@ -15,6 +15,10 @@ The first start converts the library index, which older builds cannot open then.
   changes it. A new column says what the default is, so you still see it after you have picked
   something else.
 - **Reset All** in **Edit Tag** puts all fields of the tag on **Default**.
+- The library lists audiobooks (`.m4b`), `.mp4` files with only sound, and `.mp2` files. A refresh
+  finds them. Saving an audiobook keeps its chapters. An `.mp4` file with video is not listed yet.
+- **File format** shows **MP2** for such a file, also if it is named `.mp3`. If the library already
+  has files like that, use **Force refresh** once to see it.
 
 ### Changed
 

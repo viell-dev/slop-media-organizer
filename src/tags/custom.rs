@@ -399,7 +399,7 @@ impl Rules {
         let Some((_, usual)) = own.find(|(own, _)| *own == location) else {
             return self.foreign;
         };
-        let chosen = self.chosen.get(&(format, location));
+        let chosen = self.chosen.get(&(format.settings(), location));
         let chosen = chosen.filter(|usage| !usage.writes() || format.writes(location));
         *chosen.unwrap_or(usual)
     }
@@ -407,9 +407,9 @@ impl Rules {
     /// Choose what the app does with a kind of metadata in files of a format.
     pub fn choose(&mut self, format: Format, location: Location, usage: Use) {
         if usage == Self::default().of(format, location) {
-            self.chosen.remove(&(format, location));
+            self.chosen.remove(&(format.settings(), location));
         } else {
-            self.chosen.insert((format, location), usage);
+            self.chosen.insert((format.settings(), location), usage);
         }
     }
 
