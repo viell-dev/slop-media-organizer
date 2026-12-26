@@ -123,11 +123,11 @@ popover > contents {
     border: 1px solid @borders;
 }
 popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
-/* It lies over every part of the window, so its edge is darker than those between them. */
+/* It lies over every part of the window, so it has the colors of text the other way round. */
 tooltip.background {
-    background: @view_bg_color;
-    color: @theme_fg_color;
-    border: 1px solid mix(@borders, @theme_fg_color, 0.45);
+    background: @theme_fg_color;
+    color: @view_bg_color;
+    border: none;
     box-shadow: 0 2px 5px alpha(black, 0.25);
 }
 
