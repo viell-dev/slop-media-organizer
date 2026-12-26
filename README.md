@@ -1035,9 +1035,10 @@ too. If no file has the field, the dialog says so and keeps the sample.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change its order
   within the panel. **Remove** or Delete takes it out of the list, which leaves it alone in
   your files unless a save [removes all unmapped fields](#the-metadata-of-a-file).
-- **Use the built-in fields** is on while a standard tag has the fields that come with the app,
-  in their order and with what the app does with each. A change to the list turns it off. Turn it
-  on to go back to them in all panels. Tags with it on also get the fields that later versions add.
+- **Use the built-in fields** says whose list of fields the tag has. While it is on, that is the list
+  that comes with the app, and later versions can add fields to it. Once you add, remove or move a
+  field or change what the app does with it, the option goes off, and the tag keeps your list from
+  then on. Turn it on to replace your list with the one of the app, in all panels.
 
 A save stores the value of every tag in all its fields to read and write, and in those to read
 and update that the file has, also where they had other values. If you clear a tag whose value

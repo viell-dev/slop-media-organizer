@@ -225,8 +225,9 @@ impl Widgets {
         ));
         let built_in = gtk::CheckButton::with_mnemonic("Use the _built-in fields");
         built_in.set_tooltip_text(Some(
-            "The fields that come with the app, in their order. Any change to the list turns this off. \
-             Turn it on to go back to them.",
+            "On: the tag uses the list of fields that comes with the app, and later versions can add to \
+             it.\nOff: the tag uses your own list.\nChanging the list turns this off. Turning it on \
+             again replaces your list with the one of the app.",
         ));
         let formats = Format::ALL.map(Format::title).into_iter();
         let formats: Vec<_> = ["All file formats"].into_iter().chain(formats).collect();
