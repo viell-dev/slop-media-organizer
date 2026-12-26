@@ -223,6 +223,11 @@ impl Widgets {
         add.set_tooltip_text(Some(
             "Add this field after the others of its kind of metadata (Enter)",
         ));
+        let built_in = gtk::CheckButton::with_mnemonic("Use the _built-in fields");
+        built_in.set_tooltip_text(Some(
+            "The fields that come with the app, in their order. Any change to the list turns this off. \
+             Turn it on to go back to them.",
+        ));
         let formats = Format::ALL.map(Format::title).into_iter();
         let formats: Vec<_> = ["All file formats"].into_iter().chain(formats).collect();
         let choose = button("Choose _File…");
@@ -234,7 +239,7 @@ impl Widgets {
                 .placeholder_text("The column title")
                 .build(),
             formats: gtk::DropDown::from_strings(&formats),
-            built_in: gtk::CheckButton::with_mnemonic("Use the _built-in fields"),
+            built_in,
             panel: gtk::DropDown::from_strings(&[]),
             buttons: gtk::Box::new(gtk::Orientation::Horizontal, 6),
             remove,
@@ -298,6 +303,7 @@ impl Form {
             &gtk::ScrolledWindow::builder()
                 .child(&content)
                 .vexpand(true)
+                .css_classes(["scrolled-part"])
                 .build(),
         );
         if !self.is_custom() {

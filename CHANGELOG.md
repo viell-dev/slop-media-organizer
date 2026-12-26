@@ -5,6 +5,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Title** and **Album** in **Now Playing** show the subtitle and the version too while the pointer
+  is over them, as in `Title - Subtitle (Version)`.
+
+### Changed
+
+- The heart in the player is an outline until the song is a favorite. It was filled in either case,
+  so that a white one in dark mode looked like a favorite.
+- Tooltips have a border and the background of the lists, so that they stand out from the window.
+- The command under the pointer in a menu has the color of a selected row, not a pale gray one.
+- The part of **Edit Tag** that scrolls has a line above and below it. **Use the built-in fields**
+  has a tooltip that says what it does.
+
+### Fixed
+
+- **Now Playing** in the example in **Appearance** has its background down to the end.
+
 ## [0.1.0-alpha.21] - 2026-12-25
 
 This build adds favorites and ratings, which a click in the player saves in the file. **Date** and

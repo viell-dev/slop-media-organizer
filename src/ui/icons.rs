@@ -76,7 +76,8 @@ pub(super) enum Icon {
     Crossfade,
     Equalizer,
     Visualizer,
-    Favorite,
+    /// A heart, filled or as an outline.
+    Heart(bool),
     /// A star with this many of its halves filled, from 0 to 2.
     Star(u8),
     Columns,
@@ -259,7 +260,11 @@ impl Icon {
             Self::Visualizer => &[Solid(
                 "M0 10H2V18H0ZM4 4H6V18H4ZM8 7H10V18H8ZM12 1H14V18H12ZM16 8H18V18H16Z",
             )],
-            Self::Favorite => &[Solid(
+            Self::Heart(false) => &[Line(
+                1.7,
+                "M9 15.8L2.3 9C-1.9 4.6 4.1 -1.4 9 4.4C13.9 -1.4 19.9 4.6 15.7 9Z",
+            )],
+            Self::Heart(true) => &[Solid(
                 "M9 17L1.6 9.5C-3 4.6 3.5 -2.6 9 3.6C14.5 -2.6 21 4.6 16.4 9.5Z",
             )],
             Self::Star(0) => &[Holed(
@@ -343,6 +348,14 @@ impl Icon {
     /// Have an image from [`image`](Self::image) show this icon.
     pub(super) fn show(self, image: &gtk::Image) {
         image.set_paintable(Some(&self.paintable()));
+    }
+
+    /// The icon that a button shows.
+    #[cfg(test)]
+    pub(super) fn of(button: &impl IsA<gtk::Button>) -> Option<Self> {
+        let image = button.child().and_downcast::<gtk::Image>()?;
+        let drawing = image.paintable().and_downcast::<Drawing>()?;
+        Some(drawing.imp().icon.get())
     }
 }
 

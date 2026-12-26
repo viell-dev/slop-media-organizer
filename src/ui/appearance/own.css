@@ -123,6 +123,13 @@ popover > contents {
     border: 1px solid @borders;
 }
 popover > arrow { background: @view_bg_color; border: 1px solid @borders; }
+/* It lies over every part of the window, so its edge is darker than those between them. */
+tooltip.background {
+    background: @view_bg_color;
+    color: @theme_fg_color;
+    border: 1px solid mix(@borders, @theme_fg_color, 0.45);
+    box-shadow: 0 2px 5px alpha(black, 0.25);
+}
 
 /* The panels. */
 .panel-heading { color: white; border: none; }
@@ -176,7 +183,7 @@ stars { color: @icon_color; }
 .example, .example .lists { background: @borders; }
 .example, .example .columns { border-color: @borders; }
 .example .columns { background: @window_bg_color; }
-.example .plain { background: @view_bg_color; }
+.example .plain, .example .now_playing-panel { background: @view_bg_color; }
 .example .navigation-panel .plain { background: none; }
 .example .navigation-selected {
     background: linear-gradient(to bottom, @navigation_selected_top, @navigation_selected);

@@ -101,6 +101,14 @@ list.navigation-sidebar > row { min-height: 24px; padding: 0 8px; }
 }
 .dialog-content { padding: 0 16px 16px; }
 
+/* A part of a dialog that scrolls while the rest stays, between lines from edge to edge. */
+.dialog-content .scrolled-part {
+    border: solid @borders;
+    border-width: 1px 0;
+    margin: 6px -16px 0;
+}
+.dialog-content .scrolled-part > viewport > box { padding: 6px 16px 0; }
+
 .preset-choice > button { font-weight: normal; }
 .column-list > row { padding: 2px 8px; }
 .drag-handle { opacity: 0.38; }

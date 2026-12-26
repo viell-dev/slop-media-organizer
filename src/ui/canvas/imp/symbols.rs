@@ -30,7 +30,7 @@ pub(super) fn draw(
     (x, y, width, height): (i32, i32, i32, i32),
 ) -> bool {
     let (icons, color) = match symbols {
-        Symbols::Heart if text == tags::FAVORITE => (vec![Icon::Favorite], favorite),
+        Symbols::Heart if text == tags::FAVORITE => (vec![Icon::Heart(true)], favorite),
         Symbols::Stars if let Some(halves) = tags::half_stars(text) => {
             (Icon::stars(halves).to_vec(), foreground)
         }

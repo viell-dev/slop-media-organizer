@@ -47,6 +47,6 @@ REGION row:selected, REGION .navigation-sidebar > row:selected {
     color: @theme_fg_color;
 }
 REGION popover.menu modelbutton:hover, REGION popover.menu modelbutton:selected {
-    background: alpha(@PANEL_control, 0.18);
+    background: linear-gradient(to bottom, @PANEL_selected_top, @PANEL_selected);
     color: @theme_fg_color;
 }
