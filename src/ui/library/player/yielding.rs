@@ -60,16 +60,18 @@ mod imp {
             for (control, _) in &*controls {
                 control.set_child_visible(shown.iter().any(|(other, _)| other == control));
             }
+            let mirrored = self.obj().direction() == gtk::TextDirection::Rtl;
             // What is left is for the control that has a use for it.
             let mut spare = (width - whole(shown.iter().map(|(control, _)| control))).max(0);
             let mut x = 0;
             for (control, _) in shown {
-                let mut width = natural(control);
+                let mut own = natural(control);
                 if control.hexpands() {
-                    width += std::mem::take(&mut spare);
+                    own += std::mem::take(&mut spare);
                 }
-                control.size_allocate(&gtk::Allocation::new(x, 0, width, height), -1);
-                x += width + GAP;
+                let start = if mirrored { width - x - own } else { x };
+                control.size_allocate(&gtk::Allocation::new(start, 0, own, height), -1);
+                x += own + GAP;
             }
         }
     }

@@ -28,7 +28,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for(|| settled(&library, 0, 0));
     let sides = &library.panels.get().unwrap().sides;
-    let [navigation, lists, right] = [0, 1, 2].map(|side: usize| sides[side].pair.paned());
+    let [navigation, lists] = [0, 1].map(|side: usize| sides[side].pair.paned());
     let playlist = &library.player.playlist.widget;
     let now_playing = &library.player.now_playing.widget;
     wait_for(|| navigation.position() == panels::WIDTH && now_playing.width() == panels::WIDTH);
@@ -39,8 +39,6 @@ pub(super) fn round_trip(app: &gtk::Application) {
         "ten songs and the headings"
     );
     give_way(&window, &library);
-    right.set_position(right.position() + 30);
-    wait_for(|| now_playing.width() == panels::WIDTH - 30);
 
     let [first, second] = ["Navigation", "Playlist"].map(|name| toggle(&window, name));
     assert!(first.is_active() && second.is_active());
@@ -56,19 +54,25 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| playlist.height() == height);
     wrap(&window);
     leave_out(&window, &library);
+    // The next start has the sizes that were chosen, not those that there is room for.
+    first.set_active(true);
+    second.set_active(false);
+    window.child().unwrap().set_margin_end(window.width() - 780);
+    wait_for(|| now_playing.width() < panels::WIDTH - 30);
     window.close();
     wait_for(|| !window.is_visible());
 
     let (window, library) = build(app, &paths, None);
     window.present();
     wait_for(|| settled(&library, 0, 0));
+    assert!(toggle(&window, "Navigation").is_active());
     let playlist = &library.player.playlist.widget;
+    assert!(!playlist.is_visible());
+    toggle(&window, "Playlist").set_active(true);
     wait_for(|| playlist.height() == height);
-    assert!(!toggle(&window, "Navigation").is_active());
-    toggle(&window, "Navigation").set_active(true);
-    let panels = library.panels.get().unwrap();
-    wait_for(|| panels.sides[0].pair.paned().position() == 270);
+    let navigation = library.panels.get().unwrap().sides[0].pair.paned();
     let now_playing = &library.player.now_playing.widget;
+    assert_eq!(navigation.position(), 270);
     assert_eq!(now_playing.width(), panels::WIDTH - 30);
     window.close();
     wait_for(|| !window.is_visible());
@@ -77,54 +81,80 @@ pub(super) fn round_trip(app: &gtk::Application) {
 /// The files are the first to get less room, and every panel gets its size back.
 fn give_way(window: &gtk::ApplicationWindow, library: &Library) {
     let sides = &library.panels.get().unwrap().sides;
-    let [navigation, lists] = [0, 1].map(|side: usize| sides[side].pair.paned());
+    let [navigation, lists, right] = [0, 1, 2].map(|side: usize| sides[side].pair.paned());
     let files = lists.start_child().unwrap();
     let now_playing = &library.player.now_playing.widget;
-    let least =
-        |widget: &gtk::Widget, height| widget.measure(gtk::Orientation::Horizontal, height).0;
+    let chosen = panels::WIDTH - 30;
+    right.set_position(right.position() + 30);
+    wait_for(|| now_playing.width() == chosen);
+    let least = |height| files.measure(gtk::Orientation::Horizontal, height).0;
     let width = files.width();
     // As far as the pointer could drag it.
     navigation.set_position(navigation.max_position());
-    wait_for(|| files.width() == least(&files, files.height()));
-    assert!(now_playing.width() < panels::WIDTH);
+    wait_for(|| files.width() == least(files.height()));
+    assert!(now_playing.width() < chosen);
+    now_playing.set_visible(false);
+    wait_for(|| files.width() > least(files.height()));
+    now_playing.set_visible(true);
+    wait_for(|| now_playing.width() < chosen && files.width() == least(files.height()));
     navigation.set_position(panels::WIDTH);
-    wait_for(|| files.width() == width && now_playing.width() == panels::WIDTH);
+    wait_for(|| files.width() == width && now_playing.width() == chosen);
 
     // As in a window that is narrower by this. Without a window manager, X11 keeps the window.
     let content = window.child().unwrap();
     content.set_margin_end(100);
     wait_for(|| files.width() == width - 100);
     let shown = || [navigation.position(), now_playing.width()];
-    assert_eq!(shown(), [panels::WIDTH; 2]);
+    assert_eq!(shown(), [panels::WIDTH, chosen]);
     content.set_margin_end(0);
     wait_for(|| files.width() == width);
-    assert_eq!(shown(), [panels::WIDTH; 2]);
+    assert_eq!(shown(), [panels::WIDTH, chosen]);
 }
 
 /// In a narrow window, the player first leaves out what the app only plans to have, and then the
 /// time. The seek track stays, however long the song is.
 fn leave_out(window: &gtk::ApplicationWindow, library: &Library) {
-    let time = &library.player.time;
-    time.set_text("1:23:45");
+    let (seek, time) = (&library.player.seek, &library.player.time);
+    time.set_text("1:23:45 / 2:34:56");
     let row = widgets::<Yielding>(window).pop().unwrap();
+    // It has the seek track above the row.
+    let part = row.parent().and_then(|place| place.parent()).unwrap();
     let buttons = widgets::<gtk::Button>(&row);
+    let names = ["shuffle", "repeat", "crossfade", "equalizer", "visualizer"];
     let shown = |width| {
-        let height = row.measure(gtk::Orientation::Vertical, -1).0;
-        row.size_allocate(&gtk::Allocation::new(0, 0, width, height), -1);
-        let buttons = buttons.iter().filter(|button| button.is_child_visible());
-        (buttons.count(), time.is_child_visible())
+        let height = part.measure(gtk::Orientation::Vertical, -1).0;
+        part.size_allocate(&gtk::Allocation::new(0, 0, width, height), -1);
+        assert!(seek.is_mapped() && seek.width() > width / 2);
+        let buttons = buttons.iter().zip(names);
+        let buttons = buttons.filter(|(button, _)| button.is_child_visible());
+        let mut list = buttons.map(|(_, name)| name).collect::<Vec<_>>();
+        list.extend(time.is_child_visible().then_some("time"));
+        list.join(" ")
     };
-    let (least, all, ..) = row.measure(gtk::Orientation::Horizontal, -1);
-    assert_eq!(shown(all), (5, true));
-    assert_eq!(shown(all - 1), (4, true));
-    let (_, button, ..) = buttons[4].measure(gtk::Orientation::Horizontal, -1);
-    let two = 2 * (button + 12);
-    assert_eq!(shown(all - two), (3, true));
-    assert_eq!(shown(all - two - 1), (3, false));
-    assert_eq!(shown(least), (3, false));
-    assert_eq!(shown(all), (5, true), "they come back");
-    let end = time.compute_bounds(&row).unwrap();
-    assert!((f64::from(end.x() + end.width()) - f64::from(all)).abs() < 1.0);
+    let kept = "shuffle repeat crossfade";
+    let all = row.measure(gtk::Orientation::Horizontal, -1).1;
+    let button = buttons[4].measure(gtk::Orientation::Horizontal, -1).1 + 12;
+    let least = part.measure(gtk::Orientation::Horizontal, -1).0;
+    assert!(least < all - 2 * button, "the time needs more than that");
+    let whole = format!("{kept} equalizer visualizer time");
+    assert_eq!(shown(all), whole);
+    assert_eq!(shown(all - 1), format!("{kept} equalizer time"));
+    assert_eq!(shown(all - button - 1), format!("{kept} time"));
+    assert_eq!(shown(all - 2 * button), format!("{kept} time"));
+    assert_eq!(shown(all - 2 * button - 1), kept);
+    assert_eq!(shown(least), kept);
+    assert_eq!(shown(all), whole, "they come back");
+
+    let ends = || {
+        let bounds = |widget: &gtk::Widget| widget.compute_bounds(&row).unwrap();
+        let (start, end) = (bounds(buttons[0].upcast_ref()), bounds(time.upcast_ref()));
+        (start.x() < 1.0, end.x() < 1.0)
+    };
+    assert_eq!(ends(), (true, false));
+    row.set_direction(gtk::TextDirection::Rtl);
+    shown(all + 40);
+    assert_eq!(ends(), (false, true), "mirrored");
+    row.set_direction(gtk::TextDirection::Ltr);
     time.set_text("");
 }
 
