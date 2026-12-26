@@ -1,0 +1,640 @@
+//! What templates do with files in folders of their own.
+
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    sync::atomic::AtomicBool,
+};
+
+use tempfile::TempDir;
+
+use super::*;
+use crate::{
+    library::{FileId, RootId},
+    rename::{Control, Part, Renames},
+    tags::{Field, Format, Location, TagKind, Tags},
+};
+
+const LANTERNS: &[(Field, &str)] = &[
+    (Field::Artist, "Ada Fern"),
+    (Field::AlbumArtist, "Ada Fern"),
+    (Field::Album, "Paper Lanterns"),
+    (Field::ReleaseDate, "2019-05-03"),
+    (Field::DiscTotal, "2"),
+];
+const SEASON: &[(Field, &str)] = &[
+    (Field::Artist, "The Quiet Hours"),
+    (Field::AlbumArtist, "The Quiet Hours"),
+    (Field::Album, "Low Season"),
+    (Field::ReleaseDate, "2021"),
+    (Field::DiscTotal, "1"),
+];
+
+/// Files in a library folder and in another one.
+struct Scene {
+    dir: TempDir,
+    songs: Vec<Song>,
+}
+
+impl Scene {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["Music", "Downloads"] {
+            fs::create_dir(dir.path().join(folder)).unwrap();
+        }
+        let songs = Vec::new();
+        Self { dir, songs }
+    }
+
+    fn at(&self, path: &str) -> PathBuf {
+        self.dir.path().join(path)
+    }
+
+    /// Add a file that is not selected.
+    fn file(self, path: &str, text: &str) -> Self {
+        let path = self.at(path);
+        fs::create_dir_all(parent(&path)).unwrap();
+        fs::write(path, text).unwrap();
+        self
+    }
+
+    /// Add a selected file, given its disc, track and title.
+    fn song(self, path: &str, tags: &[(Field, &str)], own: [&str; 3]) -> Self {
+        let own = [Field::DiscNumber, Field::TrackNumber, Field::Title]
+            .into_iter()
+            .zip(own)
+            .filter(|(_, value)| !value.is_empty());
+        let tags: Vec<_> = tags.iter().copied().chain(own).collect();
+        self.tagged(path, &tags)
+    }
+
+    fn tagged(self, path: &str, tags: &[(Field, &str)]) -> Self {
+        let mut scene = self.file(path, path);
+        let custom = Custom::default();
+        let items = tags.iter().map(|&(field, value)| {
+            let mut keys = custom.keys(field);
+            let key = keys.find(|key| key.location == Location::Vorbis);
+            (key.unwrap().name.clone(), value.to_owned())
+        });
+        let format = match Path::new(path).extension().and_then(|own| own.to_str()) {
+            Some("mp3") => Format::Mp3,
+            Some("m4b" | "mp4") => Format::M4a,
+            _ => Format::Flac,
+        };
+        let info = Info {
+            format,
+            duration_ms: 0,
+            bitrate_kbps: Some(877),
+            sample_rate: Some(44_100),
+            channels: Some(2),
+            size: 1,
+            tags: Tags::from_iter([(TagKind::Vorbis, items.collect())]),
+        };
+        let base = path.split('/').next().unwrap();
+        let path = scene.at(path);
+        scene.songs.push(Song {
+            entry: Entry {
+                id: FileId(1),
+                root: RootId(1),
+                path: path.clone(),
+                stamp: Some(Stamp::of(&path).unwrap()),
+                content: Known::Readable(Box::new(info)),
+                kept: Kept::default(),
+                presence: Presence::Found,
+            },
+            path,
+            base: scene.at(base),
+            in_library: base == "Music",
+        });
+        scene
+    }
+
+    fn plan(&self, template: &Template) -> Plan {
+        let shared = ["", "Music", "Downloads"].map(|folder| self.at(folder));
+        let shared = shared.into_iter().collect();
+        let mut selection = Selection::new(self.songs.clone(), Custom::default(), shared);
+        selection.plan(template, &Replacements::default())
+    }
+
+    /// The new paths of the selected files, and those of the others.
+    fn paths(&self, plan: &Plan) -> [Vec<String>; 2] {
+        [&plan.songs, &plan.others].map(|rows| {
+            let paths = rows.iter().map(|row| {
+                let to = row.to.as_ref();
+                to.map_or_else(|| "none".to_owned(), |to| self.short(to))
+            });
+            paths.collect()
+        })
+    }
+
+    fn short(&self, path: &Path) -> String {
+        path.strip_prefix(self.dir.path())
+            .unwrap()
+            .display()
+            .to_string()
+    }
+
+    /// Everything that is there: files, and folders without any.
+    fn all(&self) -> Vec<String> {
+        let mut all = Vec::new();
+        let mut pending = vec![self.dir.path().to_owned()];
+        while let Some(folder) = pending.pop() {
+            let items: Vec<_> = fs::read_dir(&folder)
+                .unwrap()
+                .map(|item| item.unwrap().path())
+                .collect();
+            if items.is_empty() {
+                all.push(self.short(&folder) + "/");
+            }
+            for item in items {
+                if item.is_dir() {
+                    pending.push(item);
+                } else {
+                    all.push(self.short(&item));
+                }
+            }
+        }
+        all.sort_unstable();
+        all
+    }
+}
+
+/// Carry out a plan.
+fn run(plan: Plan) {
+    let notes = tempfile::tempdir().unwrap();
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| {},
+    };
+    let work = plan.work().expect("The plan is ready");
+    let renames = Renames::new(notes.path());
+    renames
+        .close(renames.run(&work, &control).unwrap())
+        .unwrap();
+}
+
+fn loose() -> Template {
+    let [loose, _] = Template::built_in();
+    loose
+}
+
+fn albums() -> Template {
+    let [_, albums] = Template::built_in();
+    albums
+}
+
+fn two_albums() -> Scene {
+    let feat: Vec<_> = [
+        &LANTERNS[1..],
+        &[(Field::Artist, "Ada Fern feat. Tom Reed")],
+    ]
+    .concat();
+    Scene::new()
+        .song(
+            "Music/New/paper lanterns/01 Glass Harbor.flac",
+            LANTERNS,
+            ["1", "1", "Glass Harbor"],
+        )
+        .song(
+            "Music/New/paper lanterns/02 Slow Tide.flac",
+            &feat,
+            ["1", "2", "Slow Tide"],
+        )
+        .song(
+            "Music/New/paper lanterns/03 Night Ferry.mp3",
+            LANTERNS,
+            ["2", "1", "Night Ferry"],
+        )
+        .song(
+            "Music/New/quiet/track 1.mp3",
+            SEASON,
+            ["", "1", "Rain/Slate"],
+        )
+        .song(
+            "Music/New/quiet/track 2.mp3",
+            SEASON,
+            ["", "2", "What Now?"],
+        )
+        .file("Music/New/paper lanterns/cover.jpg", "")
+        .file("Music/New/paper lanterns/02 Slow Tide.en.lrc", "")
+        .file("Music/New/quiet/notes.txt", "")
+}
+
+#[test]
+fn whole_albums_take_their_other_files_along() {
+    let scene = two_albums().file("Music/New/quiet/Scans/Back/1.png", "");
+    let plan = scene.plan(&albums());
+    assert_eq!((plan.errors(), plan.warnings(), plan.changed()), (0, 0, 5));
+    let lanterns = "Music/Ada Fern/Paper Lanterns (2019)";
+    let season = "Music/The Quiet Hours/Low Season (2021)";
+    let songs = [
+        format!("{lanterns}/1.01. Ada Fern - Glass Harbor.flac"),
+        format!("{lanterns}/1.02. Ada Fern feat. Tom Reed - Slow Tide.flac"),
+        format!("{lanterns}/2.01. Ada Fern - Night Ferry.mp3"),
+        format!("{season}/01. The Quiet Hours - Rain_Slate.mp3"),
+        format!("{season}/02. The Quiet Hours - What Now_.mp3"),
+    ];
+    let others = [
+        format!("{lanterns}/1.02. Ada Fern feat. Tom Reed - Slow Tide.en.lrc"),
+        format!("{lanterns}/cover.jpg"),
+        format!("{season}/Scans/Back/1.png"),
+        format!("{season}/notes.txt"),
+    ];
+    assert_eq!(scene.paths(&plan), [songs.to_vec(), others.to_vec()]);
+    // Nothing is left of the old folders, but the library folder stays.
+    run(plan);
+    let mut all = [&songs[..], &others[..]].concat();
+    all.push("Downloads/".to_owned());
+    all.sort_unstable();
+    assert_eq!(scene.all(), all);
+
+    // Without the other files, their folders stay as well.
+    let scene = two_albums();
+    let template = Template {
+        others: false,
+        ..albums()
+    };
+    let plan = scene.plan(&template);
+    assert_eq!(
+        scene.paths(&plan)[1].len(),
+        1,
+        "Lyrics are nothing without their song"
+    );
+    assert_eq!(plan.warnings(), 0);
+    run(plan);
+    assert!(scene.at("Music/New/paper lanterns/cover.jpg").exists());
+}
+
+#[test]
+fn renaming_leaves_files_in_their_folders() {
+    let scene = two_albums();
+    let plan = scene.plan(&loose());
+    let [songs, others] = scene.paths(&plan);
+    assert_eq!(
+        songs[1],
+        "Music/New/paper lanterns/Ada Fern feat. Tom Reed - Slow Tide.flac"
+    );
+    assert_eq!(
+        others,
+        ["Music/New/paper lanterns/Ada Fern feat. Tom Reed - Slow Tide.en.lrc"]
+    );
+    assert_eq!((plan.errors(), plan.warnings()), (0, 0));
+    assert_eq!(plan.songs[0].folder, Path::new("New/paper lanterns"));
+    run(plan);
+    assert!(scene.at("Music/New/paper lanterns/cover.jpg").exists());
+
+    // Files that have their names already are not counted.
+    let scene = Scene::new()
+        .song("Music/A - B.flac", &[(Field::Artist, "A")], ["", "", "B"])
+        .song("Music/c.flac", &[(Field::Artist, "A")], ["", "", "C"]);
+    let plan = scene.plan(&loose());
+    assert_eq!((plan.changed(), plan.is_ready()), (1, true));
+    run(plan);
+    let scene = Scene::new().song("Music/A - B.flac", &[(Field::Artist, "A")], ["", "", "B"]);
+    let plan = scene.plan(&loose());
+    assert_eq!((plan.changed(), plan.is_ready()), (0, false));
+}
+
+#[test]
+fn files_that_stay_are_named_with_the_reason() {
+    let scene = Scene::new()
+        .song("Music/quiet/1.mp3", SEASON, ["", "1", "Rain"])
+        .song("Music/quiet/2.mp3", SEASON, ["", "2", "Last Light"])
+        .song("Music/Loose/a1.mp3", LANTERNS, ["1", "4", "Northbound"])
+        .song("Music/Loose/field.mp3", &[], ["", "", "Field Recording"])
+        .file("Music/Loose/cover.jpg", "")
+        .file("Music/quiet/cover.jpg", "")
+        .file("Music/quiet/3.mp3", "");
+    let plan = scene.plan(&albums());
+    assert_eq!((plan.errors(), plan.warnings()), (0, 4));
+    assert!(plan.is_ready());
+    let unselected = "cover.jpg stays in quiet, as not all songs of the folder are selected.";
+    assert_eq!(plan.songs[1].warnings, [unselected]);
+    let scattered = "cover.jpg stays in Loose, as the songs of the folder go to different folders.";
+    assert_eq!(plan.songs[3].warnings, [scattered]);
+
+    // Nothing in the library folder itself belongs to a song there, but for its lyrics.
+    let scene = Scene::new()
+        .song("Music/a.mp3", SEASON, ["", "1", "Rain"])
+        .file("Music/a.lrc", "")
+        .file("Music/list.txt", "");
+    let plan = scene.plan(&albums());
+    assert_eq!((plan.others.len(), plan.warnings()), (1, 0));
+
+    // Neither does another file that is there already get replaced.
+    let folder = "Music/The Quiet Hours/Low Season (2021)";
+    let scene = Scene::new()
+        .song("Music/quiet/1.mp3", SEASON, ["", "1", "Rain"])
+        .file("Music/quiet/Cover.jpg", "")
+        .file(&format!("{folder}/cover.jpg"), "");
+    let plan = scene.plan(&albums());
+    let taken = "Cover.jpg stays in quiet, as there is a file with this name already.";
+    assert_eq!(plan.songs[0].warnings, [taken]);
+    // An album that stays where it is has no reason to say anything.
+    let scene = Scene::new()
+        .song(&format!("{folder}/1.mp3"), SEASON, ["", "1", "Rain"])
+        .file(&format!("{folder}/cover.jpg"), "")
+        .file(&format!("{folder}/2.mp3"), "");
+    assert_eq!(scene.plan(&albums()).warnings(), 0);
+}
+
+#[test]
+fn the_folders_of_discs_are_one_album() {
+    let disc = |scene: Scene, disc: &str| {
+        let path = format!("Music/New/Lanterns/CD{disc}/01.flac");
+        let log = format!("Music/New/Lanterns/CD{disc}/rip.log");
+        scene
+            .song(&path, LANTERNS, [disc, "1", "Song"])
+            .file(&log, "")
+    };
+    let scene = disc(Scene::new(), "1").file("Music/New/Lanterns/cover.jpg", "");
+    let one = scene.plan(&albums());
+    assert_eq!(
+        scene.paths(&one)[1].len(),
+        1,
+        "The cover can be that of another album too"
+    );
+    let scene = disc(scene, "2").file("Music/New/Lanterns/Scans/a.png", "");
+    let plan = scene.plan(&albums());
+    let folder = "Music/Ada Fern/Paper Lanterns (2019)";
+    let mut others = scene.paths(&plan)[1].clone();
+    others.sort_unstable();
+    let expected = ["Scans/a.png", "cover.jpg", "rip.log"].map(|name| format!("{folder}/{name}"));
+    assert_eq!(others, expected);
+    // Both logs have the same name.
+    assert_eq!(plan.warnings(), 1);
+
+    // A disc that is not selected keeps the cover.
+    let scene = scene.file("Music/New/Lanterns/CD3/01.flac", "");
+    let plan = scene.plan(&albums());
+    let warning =
+        "Scans and cover.jpg stay in New/Lanterns, as not all songs of the folder are selected.";
+    assert!(
+        plan.songs[0].warnings.contains(&warning.to_owned()),
+        "{:?}",
+        plan.songs[0].warnings
+    );
+}
+
+#[test]
+fn errors_say_what_is_in_the_way() {
+    let folder = "Music/New/paper lanterns";
+    let scene = Scene::new()
+        .song(
+            &format!("{folder}/01.flac"),
+            LANTERNS,
+            ["1", "1", "Glass Harbor"],
+        )
+        .song(
+            &format!("{folder}/02.flac"),
+            LANTERNS,
+            ["1", "2", "Slow Tide"],
+        )
+        .song(
+            &format!("{folder}/02 (1).flac"),
+            LANTERNS,
+            ["1", "2", "slow tide"],
+        )
+        .song(
+            &format!("{folder}/03.flac"),
+            LANTERNS,
+            ["2", "1", "Night Ferry"],
+        )
+        .song(&format!("{folder}/04.flac"), LANTERNS, ["2", "2", ""])
+        .song("Music/New/unknown.mp3", &[], ["", "", ""])
+        .file(
+            "Music/Ada Fern/Paper Lanterns (2019)/2.01. ada fern - Night Ferry.flac",
+            "",
+        );
+    let plan = scene.plan(&albums());
+    assert_eq!((plan.errors(), plan.is_ready()), (4, false));
+    let errors: Vec<_> = plan.songs.iter().map(|row| row.errors.concat()).collect();
+    let empty = "The new name is empty, as the file has no Disc, Track, Artist or Title.";
+    assert_eq!(
+        errors,
+        [
+            "",
+            "New/paper lanterns/02 (1).flac would get the same name.",
+            "New/paper lanterns/02.flac would get the same name.",
+            "There is a file with this name already.",
+            "",
+            empty,
+        ]
+    );
+    assert_eq!(plan.songs[5].name, "(empty).mp3");
+    assert!(
+        plan.songs[4].name.ends_with("Ada Fern -.flac"),
+        "{}",
+        plan.songs[4].name
+    );
+
+    // The name of a file that gets another one is free.
+    let scene = Scene::new()
+        .song("Music/A - 1.flac", &[(Field::Artist, "A")], ["", "", "2"])
+        .song("Music/A - 2.flac", &[(Field::Artist, "A")], ["", "", "1"])
+        .song("Music/a - x.flac", &[(Field::Artist, "A")], ["", "", "X"]);
+    let plan = scene.plan(&loose());
+    assert_eq!((plan.errors(), plan.changed()), (0, 3));
+    run(plan);
+    let text = |path| fs::read_to_string(scene.at(path)).unwrap();
+    assert_eq!(text("Music/A - 1.flac"), "Music/A - 2.flac");
+    assert_eq!(text("Music/A - X.flac"), "Music/a - x.flac");
+}
+
+#[test]
+fn files_outside_the_library_need_a_place_to_go() {
+    let scene = Scene::new()
+        .song("Downloads/a1.mp3", LANTERNS, ["1", "4", "Northbound"])
+        .song(
+            "Downloads/small.mp3",
+            &[(Field::Artist, "June Hale")],
+            ["", "", "Small Hours"],
+        )
+        .file("Downloads/invoice.pdf", "");
+    let plan = scene.plan(&loose());
+    let names = ["Ada Fern - Northbound.mp3", "June Hale - Small Hours.mp3"];
+    assert_eq!(
+        scene.paths(&plan)[0],
+        names.map(|name| format!("Downloads/{name}"))
+    );
+    assert_eq!(scene.plan(&albums()).errors(), 2);
+    let into = |folder| Template {
+        place: Place::Folder(scene.at(folder)),
+        ..albums()
+    };
+    let plan = scene.plan(&into("Music"));
+    assert_eq!(
+        (plan.errors(), plan.warnings(), plan.others.len()),
+        (0, 0, 0)
+    );
+    run(plan);
+    let there = scene.all();
+    assert!(there.contains(&"Downloads/invoice.pdf".to_owned()));
+    let small = "Music/Unknown Artist/June Hale - Small Hours.mp3";
+    assert!(there.contains(&small.to_owned()), "{there:?}");
+
+    let plan = scene.plan(&into("Player"));
+    let trouble = plan.trouble.as_deref().unwrap();
+    assert!(trouble.ends_with("Player is not there. Its drive may not be connected."));
+    assert!(!plan.is_ready());
+}
+
+#[test]
+fn copies_can_have_the_names_of_the_originals_elsewhere() {
+    let scene = Scene::new()
+        .song("Music/A - B.flac", &[(Field::Artist, "A")], ["", "", "B"])
+        .file("Music/list.txt", "");
+    let copy = |place| Template {
+        action: Action::Copy,
+        place,
+        ..loose()
+    };
+    let plan = scene.plan(&copy(Place::Folder(scene.at("Downloads"))));
+    assert_eq!((plan.errors(), plan.changed()), (0, 1));
+    run(plan);
+    assert_eq!(
+        scene.all(),
+        ["Downloads/A - B.flac", "Music/A - B.flac", "Music/list.txt"]
+    );
+    // They cannot take the place of the originals.
+    let plan = scene.plan(&copy(Place::Own));
+    assert_eq!(
+        plan.songs[0].errors,
+        ["There is a file with this name already."]
+    );
+}
+
+#[test]
+fn extensions_are_corrected_only_if_wanted() {
+    let scene = Scene::new()
+        .song("Music/a.MP3", &[], ["", "", "A"])
+        .song("Music/b.mp3", &[], ["", "", "B"])
+        .song("Music/c.m4b", &[], ["", "", "C"])
+        .song("Music/d.mp4", &[], ["", "", "D"]);
+    let names = |extensions| {
+        let template = Template {
+            extensions,
+            ..loose()
+        };
+        let plan = scene.plan(&template);
+        let names: Vec<_> = plan.songs.into_iter().map(|row| row.name).collect();
+        names.join(" ")
+    };
+    assert_eq!(names(false), "A.MP3 B.mp3 C.m4b D.mp4");
+    // The first one has the content of a FLAC file here.
+    assert_eq!(names(true), "A.flac B.mp3 C.m4b D.m4a");
+}
+
+#[test]
+fn sheets_name_the_files_as_they_are_called_now() {
+    let sheet = "\u{feff}REM Å\r\nFILE \"01.flac\" WAVE\r\n  TRACK 01 AUDIO\r\nFILE \"02.wav\" WAVE\r\n\
+                 FILE \"03.flac\" WAVE\r\n";
+    let scene = Scene::new()
+        .song("Music/New/x/01.flac", SEASON, ["", "1", "Rain"])
+        .song("Music/New/x/02.flac", SEASON, ["", "2", "Last Light"])
+        .file("Music/New/x/album.cue", sheet);
+    let folder = "Music/The Quiet Hours/Low Season (2021)";
+    let read = |scene: &Scene, path: &str| fs::read_to_string(scene.at(path)).unwrap();
+    let expected = |one: &str, two: &str| {
+        let sheet = sheet.replace("01.flac", &format!("{one}01. The Quiet Hours - Rain.flac"));
+        sheet.replace(
+            "02.wav",
+            &format!("{two}02. The Quiet Hours - Last Light.wav"),
+        )
+    };
+    let plan = scene.plan(&albums());
+    assert_eq!(plan.warnings(), 0);
+    run(plan);
+    assert_eq!(
+        read(&scene, &format!("{folder}/album.cue")),
+        expected("", "")
+    );
+
+    // One of the files gets another name, and the sheet stays where it is.
+    let scene = Scene::new()
+        .song("Music/x/01.flac", SEASON, ["", "1", "Rain"])
+        .file("Music/x/02.flac", "")
+        .file("Music/x/album.cue", sheet);
+    let plan = scene.plan(&loose());
+    assert_eq!((plan.changed(), plan.others.len()), (1, 1));
+    run(plan);
+    let named = sheet.replace("01.flac", "The Quiet Hours - Rain.flac");
+    assert_eq!(read(&scene, "Music/x/album.cue"), named);
+
+    // Another sheet has the name in the new folder, so this one stays and finds the files there.
+    let scene = Scene::new()
+        .song("Music/x/01.flac", SEASON, ["", "1", "Rain"])
+        .song("Music/x/02.flac", SEASON, ["", "2", "Last Light"])
+        .file("Music/x/album.cue", sheet)
+        .file(&format!("{folder}/album.cue"), "FILE \"other.flac\" WAVE\n");
+    let plan = scene.plan(&albums());
+    assert_eq!(plan.warnings(), 2);
+    run(plan);
+    let up = "../The Quiet Hours/Low Season (2021)/";
+    assert_eq!(read(&scene, "Music/x/album.cue"), expected(up, up));
+    let other = read(&scene, &format!("{folder}/album.cue"));
+    assert_eq!(other, "FILE \"other.flac\" WAVE\n");
+
+    // The new name has a character that the sheet cannot have.
+    let latin = b"TITLE \"\xe9t\xe9\"\nFILE \"01.flac\" WAVE\n";
+    let scene = Scene::new().song("Music/x/01.flac", &[], ["", "", "雨"]);
+    fs::write(scene.at("Music/x/01.cue"), latin).unwrap();
+    let plan = scene.plan(&loose());
+    let warning = "01.cue keeps an old name in it, as its encoding does not have all characters of \
+                   雨.flac.";
+    assert_eq!(plan.songs[0].warnings, [warning]);
+    run(plan);
+    assert_eq!(fs::read(scene.at("Music/x/雨.cue")).unwrap(), latin);
+}
+
+#[test]
+fn what_cannot_be_moved_is_an_error() {
+    let scene = Scene::new()
+        .song("Music/x/gone.flac", SEASON, ["", "1", "Rain"])
+        .song("Music/x/link.flac", SEASON, ["", "2", "Link"])
+        .file("Music/x/real.flac", "");
+    fs::remove_file(scene.at("Music/x/gone.flac")).unwrap();
+    fs::remove_file(scene.at("Music/x/link.flac")).unwrap();
+    symlink("real.flac", scene.at("Music/x/link.flac")).unwrap();
+    // The library knew another file by this name, so its tags are read again.
+    let tone = "tests/fixtures/tone.flac";
+    fs::copy(tone, scene.at("Music/x/real.flac")).unwrap();
+    let title = |title: &str| Template {
+        file: vec![Part::text(title), Part::value(Value::Format)],
+        ..albums()
+    };
+    let plan = scene.plan(&title("Tone "));
+    assert_eq!(plan.songs[1].name, "Tone FLAC.flac");
+    assert_eq!(plan.songs[0].errors, ["It is not in its folder any more."]);
+    let link = "It is a link to another file, which it would not find from the new folder.";
+    assert_eq!(plan.songs[1].errors, [link]);
+    fs::write(scene.at("Music/x/real.flac"), "no audio").unwrap();
+    let plan = scene.plan(&albums());
+    let unread = "Its tags could not be read: Not a recognized audio file";
+    assert_eq!(plan.songs[1].errors, [unread]);
+
+    let scene = Scene::new()
+        .song("Music/x/1.flac", SEASON, ["", "1", "Rain"])
+        .file("Music/The Quiet Hours/y.txt", "");
+    let allow = |path, mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(scene.at(path), mode).unwrap();
+    };
+    allow("Music/x", 0o555);
+    allow("Music/The Quiet Hours", 0o555);
+    let for_all = fs::write(scene.at("Music/x/2.flac"), "").is_ok();
+    let plan = scene.plan(&albums());
+    allow("Music/x", 0o755);
+    allow("Music/The Quiet Hours", 0o755);
+    if for_all {
+        // The tests run as root.
+        return;
+    }
+    let folder = scene.at("Music/The Quiet Hours");
+    let other = format!(
+        "You are not allowed to change the folder {}.",
+        folder.display()
+    );
+    let own = "You are not allowed to change its folder.".to_owned();
+    assert_eq!(plan.songs[0].errors, [own, other]);
+}

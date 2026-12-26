@@ -65,7 +65,7 @@ use lofty::{
     file::{AudioFile, FileType},
     flac::FlacFile,
     iff::{aiff::AiffFile, wav::WavFile},
-    mp4::Mp4File,
+    mp4::{Mp4Codec, Mp4File},
     mpeg::{Layer, MpegFile},
     ogg::{OggPictureStorage, OpusFile, VorbisFile},
     picture::PictureType,
@@ -188,6 +188,29 @@ pub fn picture(path: &Path) -> Result<Option<Vec<u8>>> {
         .position(|picture| picture.pic_type() == PictureType::CoverFront);
     let picture = (!pictures.is_empty()).then(|| pictures.swap_remove(front.unwrap_or(0)));
     Ok(picture.map(|picture| picture.data().to_vec()))
+}
+
+/// Whether the sound of a file is lossless, where its format alone does not tell: MP4 and `WavPack`
+/// files can be either. `None` if the file does not say.
+///
+/// # Errors
+/// Returns an error if the file cannot be read.
+pub(crate) fn has_lossless_sound(path: &Path, format: Format) -> Result<Option<bool>> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let options = options(format.file_type(), false).read_tags(false);
+    Ok(match format {
+        Format::M4a => {
+            let codec = Mp4File::read_from(&mut reader, options)?
+                .properties()
+                .codec();
+            codec.map(|codec| matches!(codec, Mp4Codec::ALAC | Mp4Codec::FLAC))
+        }
+        Format::WavPack => {
+            let file = WavPackFile::read_from(&mut reader, options)?;
+            Some(file.properties().is_lossless())
+        }
+        _ => None,
+    })
 }
 
 /// What a library keeps of a file.

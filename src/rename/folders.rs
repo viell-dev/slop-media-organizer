@@ -1,0 +1,180 @@
+//! What is in the folders that files leave and in those that they go to.
+
+use std::{
+    collections::HashMap,
+    ffi::OsString,
+    fs, io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
+
+use super::sheet;
+use crate::{
+    folder::{is_audio, is_song, is_trash},
+    issues::access_reason,
+};
+
+/// The most files that a folder without songs can have to go along with the songs beside it. More
+/// than that belong to something else.
+const MANY: usize = 5000;
+
+/// What a folder has.
+#[derive(Debug)]
+pub(super) enum Listing {
+    Found(Vec<Item>),
+    /// There is nothing with this name.
+    Absent,
+    /// It cannot be listed, for this reason.
+    Failed(String),
+}
+
+#[derive(Debug)]
+pub(super) struct Item {
+    pub name: OsString,
+    pub kind: Kind,
+    /// Whether it is a link that starts from its own folder, and is lost in another one.
+    pub tied: bool,
+}
+
+#[derive(Debug)]
+pub(super) enum Kind {
+    /// An audio file.
+    Song,
+    /// A CUE sheet, with what is in it.
+    Sheet(Vec<u8>),
+    /// Any other file.
+    Other,
+    Folder,
+    /// Something that belongs to the drive or the system.
+    Foreign,
+}
+
+/// What a folder beside songs has.
+#[derive(Debug)]
+pub(super) enum Within {
+    /// No songs, but these files, given by their paths in it, in these folders of its own.
+    Files(Vec<PathBuf>, Vec<PathBuf>),
+    /// Songs of its own.
+    Songs,
+    /// Nobody knows, for this reason.
+    Unknown(&'static str),
+}
+
+/// Folders that were looked at, each only once.
+#[derive(Debug, Default)]
+pub(super) struct Folders(HashMap<PathBuf, Listing>);
+
+impl Folders {
+    pub(super) fn get(&mut self, folder: &Path) -> &Listing {
+        let known = self.0.entry(folder.to_owned());
+        known.or_insert_with(|| match list(folder) {
+            Ok(items) => Listing::Found(items),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Listing::Absent,
+            Err(error) => Listing::Failed(access_reason(&error)),
+        })
+    }
+
+    /// The items of a folder, none if it cannot be listed.
+    pub(super) fn items(&mut self, folder: &Path) -> &[Item] {
+        match self.get(folder) {
+            Listing::Found(items) => items,
+            Listing::Absent | Listing::Failed(_) => &[],
+        }
+    }
+
+    /// Where a file that a sheet names is, without regard to capitals. If it is not to be the `same`
+    /// one, that is the only song with this name and another extension.
+    pub(super) fn find(&mut self, path: &Path, same: bool) -> Option<PathBuf> {
+        let wanted = Path::new(path.file_name()?);
+        let folder = path.parent()?;
+        let low = |name: &Path| name.to_string_lossy().to_lowercase();
+        let items = self.items(folder).iter();
+        let found = if same {
+            let files = items.filter(|item| !matches!(item.kind, Kind::Folder | Kind::Foreign));
+            let names = files.map(|item| Path::new(&item.name));
+            let alike = names.filter(|name| low(name) == low(wanted));
+            alike.min_by_key(|name| *name != wanted)
+        } else {
+            let stem = low(&wanted.with_extension(""));
+            let songs = items.filter(|item| matches!(item.kind, Kind::Song));
+            let names = songs.map(|item| Path::new(&item.name));
+            let mut alike = names.filter(|name| low(&name.with_extension("")) == stem);
+            // With several, nobody knows which one it is.
+            alike.next().filter(|_| alike.next().is_none())
+        };
+        Some(folder.join(found?))
+    }
+
+    /// Look through a folder beside songs until there is one in it as well.
+    pub(super) fn within(&mut self, folder: &Path) -> Within {
+        let mut files = Vec::new();
+        let mut folders = Vec::new();
+        let mut pending = vec![PathBuf::new()];
+        while let Some(inner) = pending.pop() {
+            let Listing::Found(items) = self.get(&folder.join(&inner)) else {
+                return Within::Unknown("it has a folder that cannot be read");
+            };
+            for item in items {
+                let path = inner.join(&item.name);
+                match item.kind {
+                    Kind::Song => return Within::Songs,
+                    Kind::Folder => {
+                        folders.push(path.clone());
+                        pending.push(path);
+                    }
+                    Kind::Foreign => return Within::Unknown("a part of it is another drive"),
+                    Kind::Sheet(_) | Kind::Other if item.tied => {
+                        return Within::Unknown("it has a link to another file");
+                    }
+                    Kind::Sheet(_) | Kind::Other => files.push(path),
+                }
+            }
+            if files.len() + pending.len() > MANY {
+                return Within::Unknown("it has very many files");
+            }
+        }
+        files.sort_unstable();
+        Within::Files(files, folders)
+    }
+}
+
+fn list(folder: &Path) -> io::Result<Vec<Item>> {
+    let mut device = None;
+    let mut items = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let (name, path) = (entry.file_name(), entry.path());
+        let kind = entry.file_type()?;
+        let mut tied = false;
+        let mut file = kind.is_file();
+        if kind.is_symlink() {
+            tied = fs::read_link(&path)?.is_relative();
+            file = fs::metadata(&path).is_ok_and(|target| target.is_file());
+        }
+        let kind = if kind.is_dir() {
+            let own = match device {
+                Some(device) => device,
+                None => *device.insert(fs::metadata(folder)?.dev()),
+            };
+            let here = entry.metadata().is_ok_and(|inner| inner.dev() == own);
+            if here && !is_trash(&name) {
+                Kind::Folder
+            } else {
+                Kind::Foreign
+            }
+        } else if file && is_audio(&name) && is_song(&path).unwrap_or(true) {
+            Kind::Song
+        } else if file && sheet::is_sheet(&name) {
+            let small = fs::metadata(&path).is_ok_and(|sheet| sheet.len() <= sheet::LARGEST);
+            let sheet = small.then_some(&path);
+            sheet
+                .and_then(|path| fs::read(path).ok())
+                .map_or(Kind::Other, Kind::Sheet)
+        } else {
+            Kind::Other
+        };
+        items.push(Item { name, kind, tied });
+    }
+    items.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    Ok(items)
+}

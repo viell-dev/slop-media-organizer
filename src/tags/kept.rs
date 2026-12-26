@@ -142,6 +142,11 @@ impl Kept {
         self.0.get(&field)
     }
 
+    /// What is kept for each field, whether it counts or not.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (Field, &KeptValue)> {
+        self.0.iter().map(|(&field, kept)| (field, kept))
+    }
+
     /// Whether nothing is kept.
     #[must_use]
     pub fn is_empty(&self) -> bool {

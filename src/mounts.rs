@@ -42,6 +42,31 @@ pub(crate) fn unmounted() -> Vec<PathBuf> {
         .collect()
 }
 
+/// The drives that are mounted now.
+pub(crate) struct Mounts(Vec<Mount>);
+
+impl Mounts {
+    pub(crate) fn now() -> Self {
+        Self(mounts(
+            &fs::read("/proc/self/mountinfo").unwrap_or_default(),
+        ))
+    }
+
+    /// The folder where the drive of a path is mounted.
+    pub(crate) fn of(&self, path: &Path) -> &Path {
+        let path = real_path(path);
+        let around = self.0.iter().map(|mount| mount.folder.as_path());
+        let around = around.filter(|folder| path.starts_with(folder));
+        let nearest = around.max_by_key(|folder| folder.as_os_str().len());
+        nearest.unwrap_or(Path::new("/"))
+    }
+
+    /// Whether a drive is mounted at this folder.
+    pub(crate) fn has(&self, folder: &Path) -> bool {
+        folder == Path::new("/") || is_mounted(folder, &self.0)
+    }
+}
+
 /// The path of a folder without symbolic links. As much of it as does not exist stays as it is.
 fn real_path(folder: &Path) -> PathBuf {
     let mut known = folder.ancestors();
@@ -254,6 +279,22 @@ mod tests {
         assert!(mounted("/mnt/other"));
         assert!(!mounted("/mnt/My Music"));
         assert!(!mounted("/mnt"));
+    }
+
+    #[test]
+    fn the_nearest_mount_has_the_drive_of_a_path() {
+        let mounts = Mounts(mounts(MOUNTS));
+        for (path, folder) in [
+            ("/", "/"),
+            ("/no-such-folder/a", "/"),
+            ("/mnt/other/a/b", "/mnt/other"),
+            ("/mnt/others", "/"),
+        ] {
+            assert_eq!(mounts.of(Path::new(path)), Path::new(folder));
+        }
+        assert!(mounts.has(Path::new("/")) && mounts.has(Path::new("/mnt/other")));
+        assert!(!mounts.has(Path::new("/mnt/My Music")));
+        assert!(Mounts::now().has(Mounts::now().of(Path::new("/proc"))));
     }
 
     #[test]
