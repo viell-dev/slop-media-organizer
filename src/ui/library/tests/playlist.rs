@@ -437,7 +437,7 @@ fn show_in_the_middle(library: &Library) {
     let scroll = canvas.vadjustment().unwrap();
     let height = f64::from(canvas.row_height());
     // Ten rows would show nearly all of them at once.
-    let lists = &library.panels.get().unwrap().sides[1].paned;
+    let lists = &library.panels.get().unwrap().sides[1].pair.paned();
     lists.set_position(lists.position() + 4 * canvas.row_height());
     add(library, &["long1.flac"; 12]);
     wait_for(|| scroll.upper() >= 12.0 * height);

@@ -39,8 +39,9 @@ and its companion crates under [`crates/`](./crates/README.md).
 The navigation pane is on the left, the files are beside it with the playlist below them, [Now
 Playing](#now-playing) is on the right, and the player is at the bottom. The three buttons at the end
 of the toolbar above the files show and hide the navigation pane, the playlist and Now Playing, as
-does the × of each. Drag the edge between two panels to
-resize them. A toolbar that is too narrow for its buttons goes on in a second line. The app
+does the × of each. Drag the edge between two panels to resize them. In a window with too little room
+for all, the files get smaller first, and each panel has the size that you chose again as soon as
+there is room for it. A toolbar that is too narrow for its buttons goes on in a second line. The app
 remembers which panels are shown and how large they are. **Edit Tags (wizard)** and **Rename
 files** are not available yet.
 

@@ -52,9 +52,6 @@ const LEAST_ROWS: i32 = 3;
 /// How many of them there is room for at first.
 const FIRST_ROWS: i32 = 11;
 
-/// About the height of the heading of the panel.
-const HEADING: i32 = 30;
-
 /// The commands of the panel, as `playlist.<name>`: label, name and keys.
 const COMMANDS: [(&str, &str, &str); 5] = [
     ("Move Up", "move-up", "<Alt>Up|<Alt>KP_Up"),
@@ -157,9 +154,10 @@ impl PlaylistPanel {
         panel
     }
 
-    /// The height of the panel until the user chooses another one.
-    pub(super) fn first_height(&self) -> i32 {
-        HEADING + FIRST_ROWS * self.canvas.row_height()
+    /// The height of the panel until the user chooses another one, if it is this wide.
+    pub(super) fn first_height(&self, width: i32) -> i32 {
+        let (least, ..) = self.widget.measure(gtk::Orientation::Vertical, width);
+        least + (FIRST_ROWS - LEAST_ROWS) * self.canvas.row_height()
     }
 
     fn install_commands(self: &Rc<Self>) {

@@ -9,6 +9,7 @@ mod controls;
 mod fields;
 mod flexible;
 mod stars;
+mod yielding;
 
 use std::{
     cell::{Cell, RefCell},
@@ -30,6 +31,8 @@ use slop_media_organizer::{
 
 use controls::Controls;
 use fields::Field;
+#[cfg(test)]
+pub(super) use yielding::Yielding;
 
 use super::{
     super::{custom_tags::CustomTags, icons::Icon, key_file, settings::Crossfade},

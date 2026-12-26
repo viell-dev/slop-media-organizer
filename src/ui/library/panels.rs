@@ -1,16 +1,15 @@
 //! The panels around the file list: their headings, how large they are, and which are open.
 //!
-//! The file list takes the space that they leave. The sizes and the open panels are kept for the
-//! next start.
+//! The file list takes the space that they leave. Where there is too little, it is the first to get
+//! smaller. The sizes that the user chose and the open panels are kept for the next start.
 
-use std::{
-    cell::Cell,
-    path::{Path, PathBuf},
-    rc::Rc,
-};
+use std::path::{Path, PathBuf};
 
 use gtk::{accessible::Property, glib, prelude::*};
 
+mod pair;
+
+use self::pair::Pair;
 use super::super::{icons::Icon, key_file, show_hand};
 
 /// The group of the file that keeps the panels.
@@ -80,146 +79,60 @@ pub(super) struct Side {
     /// What the file has it as.
     key: &'static str,
     panel: gtk::Box,
-    /// Has the panel at one end and the file list at the other.
-    pub(super) paned: gtk::Paned,
-    /// How wide it is at a side, or how high at the bottom, while it is not in view.
-    size: Cell<i32>,
+    /// Has the panel at one end and the rest of the window at the other.
+    pub(super) pair: Pair,
 }
 
 impl Side {
-    /// Have `panel` at the start of a new pair with `rest`.
-    pub(super) fn start(
+    /// Have `panel` in `split`, with the size and the state that the file has for `key`. Without
+    /// one, it is open and has the size `first`, which gets the room across.
+    pub(super) fn new(
         key: &'static str,
         panel: &gtk::Box,
-        rest: &impl IsA<gtk::Widget>,
+        split: gtk::Paned,
+        first: impl Fn(i32) -> i32 + 'static,
         file: &Path,
-    ) -> Rc<Self> {
-        let edge = Self::new(key, panel, gtk::Orientation::Horizontal, WIDTH, file);
-        edge.paned.set_start_child(Some(panel));
-        edge.paned.set_end_child(Some(rest));
-        edge.paned.set_resize_start_child(false);
-        edge.paned.set_position(edge.size.get());
-        edge
-    }
-
-    /// Have `panel` at the end of a new pair with `rest`. It starts with `size` if the file has
-    /// none.
-    pub(super) fn end(
-        key: &'static str,
-        rest: &impl IsA<gtk::Widget>,
-        panel: &gtk::Box,
-        orientation: gtk::Orientation,
-        size: i32,
-        file: &Path,
-    ) -> Rc<Self> {
-        let edge = Self::new(key, panel, orientation, size, file);
-        edge.paned.set_start_child(Some(rest));
-        edge.paned.set_end_child(Some(panel));
-        edge.paned.set_resize_end_child(false);
-        edge.settle();
-        edge
-    }
-
-    fn new(
-        key: &'static str,
-        panel: &gtk::Box,
-        orientation: gtk::Orientation,
-        size: i32,
-        file: &Path,
-    ) -> Rc<Self> {
+    ) -> Self {
         let stored = key_file::read(file);
-        let kept = stored.integer(GROUP, &format!("{key}-size")).ok();
-        let open = stored.boolean(GROUP, key).unwrap_or(true);
-        panel.set_visible(open);
-        let pair = gtk::Paned::builder()
-            .orientation(orientation)
-            .shrink_start_child(false)
-            .shrink_end_child(false)
-            .hexpand(true)
-            .vexpand(true)
-            .build();
-        let edge = Rc::new(Self {
+        let chosen = stored.integer(GROUP, &size_key(key)).ok();
+        panel.set_visible(stored.boolean(GROUP, key).unwrap_or(true));
+        Self {
             key,
             panel: panel.clone(),
-            paned: pair,
-            size: Cell::new(kept.filter(|size| *size > 0).unwrap_or(size)),
-        });
-        let weak = Rc::downgrade(&edge);
-        panel.connect_visible_notify(move |panel| {
-            if let Some(edge) = weak.upgrade().filter(|_| !panel.is_visible()) {
-                edge.size.set(edge.measured());
-            }
-        });
-        edge
-    }
-
-    /// Give a panel at the end its size as soon as the place of the edge can be told, which it is
-    /// counted from the other end for.
-    fn settle(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        let set = Cell::new(false);
-        self.panel.connect_map(move |panel| {
-            let Some(edge) = weak.upgrade().filter(|_| !set.replace(true)) else {
-                return;
-            };
-            let size = edge.size.get();
-            if edge.paned.orientation() == gtk::Orientation::Horizontal {
-                panel.set_width_request(size);
-            } else {
-                panel.set_height_request(size);
-            }
-            // It has the size from the first frame on, and may be made smaller after that.
-            let frames = Cell::new(0);
-            edge.paned.add_tick_callback(glib::clone!(
-                #[weak]
-                panel,
-                #[upgrade_or]
-                glib::ControlFlow::Break,
-                move |paned, _| {
-                    if frames.replace(frames.get() + 1) == 0 {
-                        return glib::ControlFlow::Continue;
-                    }
-                    paned.set_position(paned.position());
-                    panel.set_size_request(-1, -1);
-                    glib::ControlFlow::Break
-                }
-            ));
-        });
-    }
-
-    fn measured(&self) -> i32 {
-        let at_start = self.paned.start_child().as_ref() == Some(self.panel.upcast_ref());
-        let (whole, handle) = if self.paned.orientation() == gtk::Orientation::Horizontal {
-            (self.paned.width(), 1)
-        } else {
-            (self.paned.height(), 1)
-        };
-        if whole == 0 {
-            // It was never in view.
-            self.size.get()
-        } else if at_start {
-            self.paned.position()
-        } else {
-            whole - self.paned.position() - handle
+            pair: Pair::new(split, panel, chosen.filter(|size| *size > 0), first),
         }
     }
 
     fn store(&self, file: &glib::KeyFile) {
-        let open = self.panel.is_visible();
-        let size = if open {
-            self.measured()
-        } else {
-            self.size.get()
-        };
-        file.set_boolean(GROUP, self.key, open);
-        file.set_integer(GROUP, &format!("{}-size", self.key), size);
+        file.set_boolean(GROUP, self.key, self.panel.is_visible());
+        if let Some(size) = self.pair.chosen() {
+            file.set_integer(GROUP, &size_key(self.key), size);
+        }
     }
+}
+
+/// What the file has the size of a panel as.
+fn size_key(key: &str) -> String {
+    format!("{key}-size")
+}
+
+/// Two parts of the window side by side, or one above the other.
+pub(super) fn split(
+    orientation: gtk::Orientation,
+    start: &impl IsA<gtk::Widget>,
+    end: &impl IsA<gtk::Widget>,
+) -> gtk::Paned {
+    gtk::Paned::builder()
+        .orientation(orientation)
+        .start_child(start)
+        .end_child(end)
+        .build()
 }
 
 /// Every panel, and the file that keeps them.
 pub(super) struct Panels {
     pub(super) file: PathBuf,
-    pub(super) sides: Vec<Rc<Side>>,
+    pub(super) sides: Vec<Side>,
 }
 
 impl Panels {

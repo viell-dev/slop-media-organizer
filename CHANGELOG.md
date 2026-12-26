@@ -16,12 +16,19 @@ uses [Semantic Versioning](https://semver.org/).
   so that a white one in dark mode looked like a favorite.
 - Tooltips have a border and the background of the lists, so that they stand out from the window.
 - The command under the pointer in a menu has the color of a selected row, not a pale gray one.
+- In a narrow window, the player leaves out the visualizer, the equalizer and the time one after the
+  other, and the search field shares the last line of the toolbar where it fits.
 - The part of **Edit Tag** that scrolls has a line above and below it. **Use the built-in fields**
   has a tooltip that says what it does.
 
 ### Fixed
 
 - **Now Playing** in the example in **Appearance** has its background down to the end.
+- A panel that had to get smaller for a while, as in a narrow window, gets its size back. The files
+  are the first to get smaller, and the app only remembers a size that you chose.
+- The seek track, **Shuffle**, **Repeat** and **Crossfade** no longer go away in a narrow window
+  while a song of over an hour plays.
+- The playlist starts with room for ten songs with every font.
 
 ## [0.1.0-alpha.21] - 2026-12-25
 

@@ -36,17 +36,13 @@ mod imp {
             if orientation == gtk::Orientation::Vertical {
                 return (child.0, child.1, -1, -1);
             }
-            let least = self.least.get();
-            (least, self.usual.get().max(child.0).max(least), -1, -1)
+            let least = self.least.get().max(child.0);
+            (least, self.usual.get().max(least), -1, -1)
         }
 
         fn size_allocate(&self, width: i32, height: i32, _: i32) {
             if let Some(child) = self.obj().first_child() {
-                let (least, ..) = child.measure(gtk::Orientation::Horizontal, -1);
-                child.set_child_visible(least <= width);
-                if least <= width {
-                    child.size_allocate(&gtk::Allocation::new(0, 0, width, height), -1);
-                }
+                child.size_allocate(&gtk::Allocation::new(0, 0, width, height), -1);
             }
         }
     }
@@ -59,22 +55,12 @@ glib::wrapper! {
 }
 
 impl Flexible {
-    fn new(child: &impl IsA<gtk::Widget>, least: i32, usual: i32) -> Self {
+    /// `child` with a width of `usual` pixels, or fewer down to `least` or what it needs.
+    pub(super) fn new(least: i32, usual: i32, child: &impl IsA<gtk::Widget>) -> Self {
         let part: Self = glib::Object::new();
         part.imp().least.set(least);
         part.imp().usual.set(usual);
         child.set_parent(&part);
         part
-    }
-
-    /// `child` with a width of `usual` pixels, or fewer down to `least`.
-    pub(super) fn between(least: i32, usual: i32, child: &impl IsA<gtk::Widget>) -> Self {
-        let (needed, ..) = child.measure(gtk::Orientation::Horizontal, -1);
-        Self::new(child, least.max(needed), usual)
-    }
-
-    /// `child` as long as there is room for it.
-    pub(super) fn optional(child: &impl IsA<gtk::Widget>) -> Self {
-        Self::new(child, 0, 0)
     }
 }
