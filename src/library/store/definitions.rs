@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::tags::{
     Custom, CustomId, CustomTag, Field, Format, Id3Version, Location, NativeKey, Rules, Use,
@@ -16,6 +16,9 @@ const FOREIGN: &str = "metadata/foreign";
 /// The option that a save removes what is in the list of no tag, with [`REMOVE`] for its value.
 const UNMAPPED: &str = "metadata/unmapped";
 const REMOVE: &str = "remove";
+
+/// The use of a field that is left to the app.
+const DEFAULT: &str = "default";
 
 /// What comes before the key of a tag that is hidden although others of its group are not. The key
 /// alone means a hidden tag without a group, or one that is shown although its group starts hidden,
@@ -66,21 +69,40 @@ pub(super) fn query_keys(conn: &Connection) -> rusqlite::Result<BTreeMap<String,
         conn.prepare("SELECT tag, metadata, key, usage FROM tag_fields ORDER BY tag, position")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        let keys = chosen.entry(row.get(0)?).or_default();
+        let name: String = row.get(0)?;
+        let tag = Field::from_key(&name);
+        let keys = chosen.entry(name).or_default();
         let location = row.get_ref(1)?.as_str_or_null()?;
-        if let (Some(location), Some(name)) = (location.and_then(Location::from_code), row.get(2)?)
-        {
+        let name: Option<String> = row.get(2)?;
+        if let (Some(location), Some(name)) = (location.and_then(Location::from_code), name) {
+            let usage = row.get_ref(3)?.as_str_or_null()?;
             // A use that only a later build knows is not a reason to write.
-            let usage = row.get_ref(3)?.as_str_or_null()?.and_then(Use::from_code);
-            let usage = usage.unwrap_or(Use::Read);
-            keys.push(NativeKey {
-                location,
-                name,
-                usage,
-            });
+            let chosen = usage.and_then(Use::from_code).unwrap_or(Use::Read);
+            let key = NativeKey::new(location, name).with(chosen);
+            if usage != Some(DEFAULT) {
+                keys.push(key);
+            } else if let Some(usage) = tag.and_then(|tag| key.usual(tag)) {
+                keys.push(NativeKey {
+                    usage,
+                    default: true,
+                    ..key
+                });
+            }
         }
     }
     Ok(chosen)
+}
+
+/// Put the fields that the app has by default in the lists of the user that lack them.
+pub(super) fn complete(conn: &mut Connection) -> rusqlite::Result<()> {
+    // Most lists are complete, which does not need a lock.
+    let custom = query(conn)?;
+    if custom.completed() == custom {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    store_keys(&tx, &query(&tx)?.completed())?;
+    tx.commit()
 }
 
 fn query_options(conn: &Connection, custom: &mut Custom) -> rusqlite::Result<()> {
@@ -207,7 +229,12 @@ pub(super) fn store_keys(conn: &Connection, custom: &Custom) -> rusqlite::Result
         };
         let tag = field.key();
         for (position, key) in (0_i64..).zip(keys) {
-            let (metadata, usage) = (key.location.code(), key.usage.code());
+            let metadata = key.location.code();
+            let usage = if key.default {
+                DEFAULT
+            } else {
+                key.usage.code()
+            };
             insert.execute(params![tag, position, metadata, key.name, usage])?;
         }
         if keys.is_empty() && !matches!(field, Field::Custom(_)) {

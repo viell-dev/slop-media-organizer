@@ -11,7 +11,9 @@ use slop_media_organizer::tags::{Custom, Field, TagGroup, Use};
 
 use super::dialog::{Draft, Page, note};
 use crate::ui::{
-    TRAILING, dialog,
+    TRAILING,
+    custom_tags::dialog::use_title,
+    dialog,
     reorder::{Motion, Reorder},
 };
 
@@ -544,7 +546,7 @@ impl Table {
             } else if changed {
                 "Changed"
             } else {
-                "Built-in"
+                use_title(None)
             };
             let kind = gtk::Label::builder()
                 .label(kind)

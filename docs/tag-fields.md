@@ -1,10 +1,11 @@
 # Where files store each tag
 
-Each kind of metadata has fields of its own for each tag. The tables list the built-in fields,
+Each kind of metadata has fields of its own for each tag. The tables list the default fields,
 including those for [several artists](#several-artists) and tags hidden on **Tag Mapping**. Hiding a
-tag leaves its fields in use. [**Edit Tag…**](../README.md#where-files-store-a-tag) changes them for
-any tag, and the **Metadata in Files** page of the settings [chooses which kinds of
-metadata](../README.md#the-metadata-of-a-file) the app reads, writes and removes.
+tag leaves its fields in use. [**Edit Tag…**](../README.md#where-files-store-a-tag) shows what the
+app does with each by default and changes it for any tag, and the **Metadata in Files** page of the
+settings [chooses which kinds of metadata](../README.md#the-metadata-of-a-file) the app reads,
+writes and removes.
 
 - **ID3** is the ID3v2 tag of MP3, WAV and AIFF files. `TXXX:` stands for a user text frame with
   that description, and `TIPL:` for the people with that role in the frame that lists them.

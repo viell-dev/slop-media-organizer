@@ -1,5 +1,7 @@
 //! The definitions of tags as the index keeps them, and what they show of indexed files.
 
+use std::fmt::Write;
+
 use super::*;
 
 /// Change the stored definitions.
@@ -113,8 +115,15 @@ fn chosen_keys_are_stored_in_order_with_their_uses() {
         custom.choose(shelf, Some(written(&["RACK", "SHELF"])));
     })
     .unwrap();
-    assert_eq!(custom.chosen(Field::CatalogNumber).unwrap(), number);
-    assert_eq!(custom.chosen(Field::Mood).unwrap(), []);
+    // Fields that the app has by default and that are not in a list are ignored.
+    let ignored = |field| {
+        let keys = custom.keys(field);
+        keys.partition::<Vec<_>, _>(|key| key.usual(field).is_some() && key.usage == Use::Ignore)
+    };
+    let (more, listed) = ignored(Field::CatalogNumber);
+    assert!(more.len() > 2 && listed.into_iter().eq(&number));
+    let (more, listed) = ignored(Field::Mood);
+    assert!(!more.is_empty() && listed.is_empty());
     assert_eq!(custom.chosen(Field::Title), None);
     assert_eq!(custom.chosen(shelf).unwrap(), written(&["RACK", "SHELF"]));
     drop(store);
@@ -610,11 +619,14 @@ fn chosen_fields_of_the_former_date_come_after_those_of_the_release_date() {
         "INSERT INTO tag_fields VALUES ('date',0,'vorbis','MYDATE','write'),
                                        ('date',1,'vorbis','DATE','update');",
     );
+    // What a list of the user did not have starts on Ignore.
     let expected = [
         ("RELEASEDATE", Use::Update),
+        ("RELEASE DATE", Use::Ignore),
         ("RELEASEYEAR", Use::Update),
         ("MYDATE", Use::Write),
         ("DATE", Use::Update),
+        ("YEAR", Use::Ignore),
     ];
     assert_eq!(keys(&custom), list(&expected));
     let custom = upgraded_from_six(
@@ -622,6 +634,8 @@ fn chosen_fields_of_the_former_date_come_after_those_of_the_release_date() {
     );
     let expected = [
         ("RELEASEDATE", Use::Ignore),
+        ("RELEASE DATE", Use::Ignore),
+        ("RELEASEYEAR", Use::Ignore),
         ("DATE", Use::Write),
         ("YEAR", Use::Update),
     ];
@@ -634,8 +648,113 @@ fn chosen_fields_of_the_former_date_come_after_those_of_the_release_date() {
     );
     let expected = [
         ("RELEASEDATE", Use::Update),
+        ("RELEASE DATE", Use::Ignore),
         ("RELEASEYEAR", Use::Update),
         ("YEAR", Use::Write),
     ];
     assert_eq!(keys(&custom), list(&expected));
+}
+
+/// The keys of a tag in Vorbis comments with their uses, and whether they follow the app.
+fn uses(custom: &Custom, field: Field) -> Vec<(&str, Use, bool)> {
+    let keys = custom.keys(field);
+    keys.filter(|key| key.location == Location::Vorbis)
+        .map(|key| (key.name.as_str(), key.usage, key.default))
+        .collect()
+}
+
+/// Version 7 had complete lists, in which every use was a choice of the user.
+#[test]
+fn lists_of_an_earlier_version_follow_the_defaults_where_they_are_the_same() {
+    let label = Field::Label;
+    let mut list = String::from("PRAGMA user_version = 7;");
+    let defaults = Custom::default();
+    for (position, key) in defaults.keys(label).enumerate() {
+        let (kind, name, usage) = (key.location.code(), &key.name, key.usage.code());
+        let row = format!("('label',{position},'{kind}','{name}','{usage}')");
+        write!(list, "INSERT INTO tag_fields VALUES {row};").unwrap();
+    }
+    let opened = |change: &str| {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        drop(Store::open(&db).unwrap());
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch(&format!("{list}{change}")).unwrap();
+        drop(conn);
+        let custom = Store::open(&db).unwrap().custom_tags().unwrap();
+        // The next start finds the same.
+        assert_eq!(Store::open(&db).unwrap().custom_tags().unwrap(), custom);
+        custom
+    };
+    assert_eq!(opened(""), defaults, "a list without a change is none");
+    let changed = opened("UPDATE tag_fields SET usage = 'update' WHERE key = 'PUBLISHER';");
+    assert_eq!(
+        uses(&changed, label),
+        [
+            ("LABEL", Use::Write, true),
+            ("PUBLISHER", Use::Update, false),
+            ("ORGANIZATION", Use::Read, true),
+        ]
+    );
+    let chosen = changed.keys(label).filter(|key| !key.default);
+    assert_eq!(chosen.count(), 1);
+    // It could be taken out of the list, which left it alone in files, or took it out of them.
+    let without = "DELETE FROM tag_fields WHERE key = 'PUBLISHER';";
+    let custom = opened(without);
+    assert!(uses(&custom, label).contains(&("PUBLISHER", Use::Ignore, false)));
+    let unmapped = "INSERT INTO options VALUES ('metadata/unmapped','remove');";
+    let custom = opened(&format!("{without}{unmapped}"));
+    assert!(uses(&custom, label).contains(&("PUBLISHER", Use::Remove, false)));
+}
+
+/// A later version can have other fields for a tag by default, and do something else with them.
+#[test]
+fn changed_and_unchanged_tags_follow_the_defaults_of_another_version() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    drop(Store::open(&db).unwrap());
+    let conn = Connection::open(&db).unwrap();
+    // The other version did not have PUBLISHER, but another field.
+    conn.execute_batch(
+        "INSERT INTO tag_fields VALUES
+             ('label',0,'vorbis','LABEL','default'), ('label',1,'vorbis','FORMER','default'),
+             ('label',2,'vorbis','ORGANIZATION','write'), ('label',3,'vorbis','OWN','read');",
+    )
+    .unwrap();
+    let mut store = Store::open(&db).unwrap();
+    let custom = store.custom_tags().unwrap();
+    let expected = [
+        ("LABEL", Use::Write, true),
+        ("PUBLISHER", Use::Ignore, false),
+        ("ORGANIZATION", Use::Write, false),
+        ("OWN", Use::Read, false),
+    ];
+    assert_eq!(uses(&custom, Field::Label), expected);
+    assert_eq!(custom.chosen(Field::Mood), None);
+
+    // That is settled once, and not anew whenever something else changes.
+    redefine(&mut store, |custom| {
+        let mut rules = custom.rules().clone();
+        rules.remove_unmapped = true;
+        custom.set_rules(rules);
+    })
+    .unwrap();
+    drop(store);
+    let mut store = Store::open(&db).unwrap();
+    let custom = store.custom_tags().unwrap();
+    assert_eq!(uses(&custom, Field::Label), expected);
+    let kept: String = conn
+        .query_row(
+            "SELECT usage FROM tag_fields WHERE key = 'LABEL'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, "default");
+
+    redefine(&mut store, |custom| custom.reset(&[Field::Label])).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM tag_fields", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(rows, 0);
 }

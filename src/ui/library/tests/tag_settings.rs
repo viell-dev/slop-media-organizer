@@ -11,8 +11,8 @@ use slop_media_organizer::{
 };
 
 use super::{
-    Library, Paths, View, activate, build, editor_dialog, enabled, field, input, names, paths,
-    respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
+    Library, Paths, View, activate, build, button, editor_dialog, enabled, field, input, names,
+    paths, respond, row, settings::Dialog, settled, tag_dialog::TagDialog, text, wait_for,
 };
 use crate::ui::{
     appearance::Panel,
@@ -165,6 +165,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     credit_panels(&library);
     bulk_fields(&library);
     choose_fields(&library);
+    default_fields(&library);
     custom_tags(&library);
     reset(&library);
     changed_elsewhere(&library, &paths);
@@ -266,7 +267,10 @@ fn credit_panels(library: &Library) {
     };
     assert!(keys(1).contains(&"CREDITS".to_owned()));
     assert!(keys(2).contains(&"CREDIT_SPLIT".to_owned()));
-    dialog.built_in.as_ref().unwrap().set_active(true);
+    let reset = dialog.button("Reset _All");
+    assert!(reset.is_sensitive() && reset.tooltip_text().is_some());
+    reset.emit_clicked();
+    assert!(!reset.is_sensitive() && dialog.is_in_list());
     assert!(!keys(1).contains(&"CREDITS".to_owned()));
     assert!(!keys(2).contains(&"CREDIT_SPLIT".to_owned()));
     dialog.choose_format(None);
@@ -372,7 +376,14 @@ fn bulk_fields(library: &Library) {
         .into_iter()
         .filter_map(|button| button.label())
         .collect();
-    assert_eq!(labels, ["Read only", "Read and remove", "Remove", "Ignore"]);
+    let choices = [
+        "Default",
+        "Read only",
+        "Read and remove",
+        "Remove",
+        "Ignore",
+    ];
+    assert_eq!(labels, choices);
     for name in ["Read only", "Read and remove"] {
         let button = choice(name);
         assert!(!button.is_sensitive());
@@ -389,8 +400,14 @@ fn bulk_fields(library: &Library) {
         assert!(dialog.uses().iter().all(|usage| *usage == Use::Remove));
         dialog.escape();
     }
-    tags.dialog.button("_Reset Page").emit_clicked();
-    assert_eq!(tags.changed(), [""; 0]);
+    // Several tags can go back to the defaults at once.
+    let first = tags.select("Track gain");
+    tags.select("Pictures");
+    tags.list.select_row(Some(&first));
+    menu.popup();
+    wait_for(|| popover.is_mapped());
+    assert!(choice("Default").activate());
+    wait_for(|| tags.changed().is_empty());
 
     let child = tags.select("Track gain");
     let group = tags.select("ReplayGain");
@@ -419,13 +436,13 @@ fn choose_fields(library: &Library) {
     pictures(&tags);
     let dialog = tags.edit("ISRC", "Edit Tag");
     assert!(dialog.name.is_none(), "a standard tag keeps its name");
-    let built_in = dialog.built_in.as_ref().unwrap();
+    let reset = dialog.button("Reset _All");
     assert_eq!(
         dialog.format(),
         None,
         "it has the fields of all kinds of metadata"
     );
-    assert!(built_in.is_active());
+    assert!(!reset.is_sensitive(), "the tag is as the app has it");
     let usual = [
         "ID3v2 | TSRC",
         "Vorbis comment | ISRC",
@@ -452,10 +469,10 @@ fn choose_fields(library: &Library) {
     dialog.button("Add").emit_clicked();
     wait_for(|| dialog.rows().len() == 2);
     dialog.add(Location::Vorbis, "Isrc code");
-    assert!(!built_in.is_active());
+    assert!(reset.is_sensitive());
     let rows = [
         "Vorbis comment | ISRC",
-        "Vorbis comment | ISRCNO | CN-041 | ✓",
+        "Vorbis comment | ISRCNO | CN-041",
         "Vorbis comment | ISRC CODE",
     ];
     assert_eq!(dialog.rows(), rows);
@@ -463,7 +480,7 @@ fn choose_fields(library: &Library) {
     dialog.add(Location::Vorbis, "coverart");
     assert_eq!(
         dialog.error().unwrap(),
-        "METADATA_BLOCK_PICTURE already stores Pictures."
+        "METADATA_BLOCK_PICTURE already stores Pictures. Choose Ignore for it in that tag first."
     );
     dialog.key.set_text("");
     wait_for(|| dialog.others().iter().any(|row| row.contains("image/jpeg")));
@@ -475,20 +492,20 @@ fn choose_fields(library: &Library) {
         ]
     );
 
-    // The order can change, and the built-in fields can come back.
+    // The order can change, and the default fields can come back.
     dialog.press(gdk::Key::Up, gdk::ModifierType::ALT_MASK);
     assert_eq!(dialog.selected(), Some(1));
     assert_eq!(dialog.rows(), [rows[0], rows[2], rows[1]]);
     dialog.button("Move Down").emit_clicked();
     assert_eq!(dialog.rows(), rows);
-    built_in.set_active(true);
+    reset.emit_clicked();
     assert_eq!(dialog.rows(), rows[..1]);
-    built_in.set_active(false);
-    assert_eq!(dialog.rows(), rows[..1], "the same fields, now chosen");
+    assert!(!reset.is_sensitive());
     let add = |key| dialog.add(Location::Vorbis, key);
     add("isrcno");
     add("ARTIST");
-    assert_eq!(dialog.error().unwrap(), "ARTIST already stores Artist.");
+    let taken = "ARTIST already stores Artist. Choose Ignore for it in that tag first.";
+    assert_eq!(dialog.error().unwrap(), taken);
     dialog.key.set_text("");
     add("Other");
     dialog.press(gdk::Key::Delete, gdk::ModifierType::empty());
@@ -504,6 +521,96 @@ fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["CN-041", "7"]);
     assert!(library.state.borrow().pending.is_empty(), "no file is read");
     tags.dialog.finish();
+}
+
+/// Fields follow the app until the user chooses what it does with them. The column **Default** always
+/// says what that is, and is gray where it does not count.
+fn default_fields(library: &Library) {
+    let tags = Tags::open(library);
+    let dialog = tags.edit("Label", "Edit Tag");
+    dialog.choose_format(Some(Format::Flac));
+    let [write, read] = [Use::Write, Use::Read].map(Use::title);
+    let usual = ["LABEL", "PUBLISHER", "ORGANIZATION"];
+    let vorbis = Location::Vorbis;
+    assert_eq!(dialog.keys(vorbis), usual);
+    assert_eq!(dialog.defaults(), [write, read, read]);
+    let chosen = || {
+        let choices = dialog.choices().into_iter();
+        choices
+            .map(|choice| super::tag_dialog::chosen(&choice))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(chosen(), ["Default"; 3]);
+    let options = super::tag_dialog::options(&dialog.choices()[0]);
+    let uses = Use::ALL.map(Use::title);
+    assert_eq!(options[0], "Default");
+    assert_eq!(options[1..], uses);
+
+    // A field that comes with the app stays in the list, and a field of the user has no default.
+    let remove = dialog.button("_Remove");
+    dialog.select(1);
+    assert!(!remove.is_sensitive());
+    let about = remove.tooltip_text().unwrap();
+    dialog.press(gdk::Key::Delete, gdk::ModifierType::empty());
+    assert_eq!(dialog.error().as_deref(), Some(&*about));
+    dialog.add(vorbis, "IMPRINT");
+    assert_eq!(dialog.selected(), Some(1));
+    assert_eq!(dialog.defaults(), [write, "– (gray)", read, read]);
+    assert!(remove.is_sensitive());
+    remove.emit_clicked();
+    assert_eq!(dialog.keys(vorbis), usual);
+
+    // The other fields stay on Default, and so does one that goes back to it, in its old place.
+    dialog.set_use(1, Use::Write);
+    dialog.set_use(0, Use::Read);
+    assert_eq!(dialog.keys(vorbis), ["PUBLISHER", "LABEL", "ORGANIZATION"]);
+    let gray = |usage: &str| format!("{usage} (gray)");
+    assert_eq!(dialog.defaults(), [gray(read), gray(write), read.into()]);
+    assert_eq!(chosen(), [write, read, "Default"]);
+    let reset = dialog.button("Reset _All");
+    assert!(reset.is_sensitive());
+    dialog.set_choice(1, "Default");
+    dialog.set_choice(1, "Default");
+    assert_eq!(dialog.keys(vorbis), usual);
+    assert_eq!(dialog.defaults(), [write, read, read]);
+    assert!(!reset.is_sensitive(), "nothing is changed any more");
+    dialog.save();
+    assert_eq!(tags.changed(), ["ISRC | Changed"]);
+
+    // The user can choose what is the default anyway, which an update does not change then.
+    let dialog = tags.edit("Label", "Edit Tag");
+    dialog.set_use(0, Use::Write);
+    assert_eq!(dialog.defaults()[0], gray(write));
+    dialog.save();
+    assert_eq!(tags.changed(), ["Label | Changed", "ISRC | Changed"]);
+    let label = tags.edit("Label", "Edit Tag");
+    label.button("Reset _All").emit_clicked();
+    label.save();
+    assert_eq!(tags.changed(), ["ISRC | Changed"]);
+    values_that_do_not_count(&tags);
+    tags.dialog.finish();
+}
+
+/// The value of a field that does not count is gray, and its tooltip says why.
+fn values_that_do_not_count(tags: &Tags) {
+    let dialog = tags.edit("ISRC", "Edit Tag");
+    dialog.choose_format(Some(Format::Flac));
+    let place = |key: &str| {
+        let keys = dialog.keys(Location::Vorbis);
+        keys.iter().position(|other| other == key).unwrap()
+    };
+    let number = place("ISRCNO");
+    let unused = |key: &str| dialog.unused(place(key));
+    assert_eq!(dialog.rows()[number], "Vorbis comment | ISRCNO | CN-041");
+    assert_eq!(unused("ISRCNO"), None);
+    dialog.set_use(number, Use::Ignore);
+    let gray = "Vorbis comment | ISRCNO | CN-041 (gray)";
+    assert_eq!(dialog.rows()[number], gray);
+    let reason = "Not used: this field is on Ignore.";
+    assert_eq!(unused("ISRCNO").as_deref(), Some(reason));
+    dialog.set_use(number, Use::Write);
+    assert_eq!(unused("ISRCNO"), None);
+    dialog.escape();
 }
 
 /// Pictures have their own mapping, even though no column can show them.
@@ -563,7 +670,8 @@ fn custom_tags(library: &Library) {
     tags.add("Shelf");
     tags.add("Other");
     let shelf = tags.edit("Shelf", "Edit Custom Tag");
-    assert!(shelf.built_in.is_none());
+    let reset = button(shelf.window.upcast_ref(), "Reset _All");
+    assert!(reset.is_none(), "a custom tag has no defaults");
     shelf.name.as_ref().unwrap().set_text("other");
     assert_eq!(shelf.refused(), "Another tag is already named other.");
     shelf.name.as_ref().unwrap().set_text("Shelf mark");
@@ -838,11 +946,14 @@ fn read_only_fields(library: &Library, music: &Path) {
 
     let tags = Tags::open(library);
     let dialog = tags.edit("ISRC", "Edit Tag");
-    dialog.add(vorbis, "ISRC");
+    dialog.choose_format(Some(Format::Flac));
+    assert_eq!(dialog.keys(vorbis), ["ISRC", "ISRCNO"]);
+    assert_eq!(dialog.uses(), [Use::Ignore, Use::Write]);
+    dialog.set_use(0, Use::Write);
     dialog.add(vorbis, "ISRC CODE");
     assert_eq!(dialog.uses(), [Use::Write; 3]);
-    dialog.select(0);
-    dialog.set_use(0, Use::Read);
+    dialog.select(1);
+    dialog.set_use(1, Use::Read);
     let keys = ["ISRC", "ISRC CODE", "ISRCNO"];
     assert_eq!(dialog.keys(vorbis), keys, "it is tried after the others");
     assert_eq!(dialog.uses(), [Use::Write, Use::Write, Use::Read]);
@@ -907,7 +1018,7 @@ fn samples_of_a_field(app: &gtk::Application) {
         assert_eq!(dialog.find_sample(label), [name, &place]);
         assert_eq!(
             dialog.rows()[usize::try_from(label).unwrap()],
-            format!("Vorbis comment | LABEL | {value} | ✓")
+            format!("Vorbis comment | LABEL | {value}")
         );
         assert_eq!(dialog.selected(), Some(label));
         assert!(dialog.is_in_list(), "the menu can open again from there");
@@ -996,7 +1107,7 @@ fn owner_fields(app: &gtk::Application) {
     let options = |index: usize| super::tag_dialog::options(&choices[index]);
     assert_eq!(options(0), ["Remove", "Ignore"]);
     assert_eq!(options(1), options(0));
-    assert_eq!(options(2), options(0));
+    assert_eq!(options(2), ["Default", "Remove", "Ignore"]);
     dialog.save();
     assert_clear_of_bars(&tags.list);
     tags.add("Level");

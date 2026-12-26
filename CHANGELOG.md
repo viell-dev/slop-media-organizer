@@ -5,10 +5,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The first start converts the library index, which older builds cannot open then. The README says
+[how to go back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
+### Added
+
+- **Default** is a choice for each field in **Edit Tag**, and for whole tags under **Set All
+  Fields** in **Tag Mapping**. A field on **Default** follows the app, also when a later version
+  changes it. A new column says what the default is, so you still see it after you have picked
+  something else.
+- **Reset All** in **Edit Tag** puts all fields of the tag on **Default**.
+
 ### Changed
 
-- Tooltips are inverted: dark in light mode, and light in dark mode. The tooltip of **Use the built-in
-  fields** in **Edit Tag** explains it more clearly.
+- If a later version of the app has more fields for a tag that you have changed, they come into its
+  list as **Ignore**, where you can pick **Default** for them. Until now, a changed tag never got
+  them. A tag that you have not changed gets them as **Default**, and uses them at once.
+- **Default** and **Reset All** take the place of the option **Use the built-in fields**.
+- The fields that come with the app stay in the list of their tag. To give one to another tag,
+  choose **Ignore** for it. **Remove** is for the fields that you have added.
+- Values in the sample file that do not count are gray in **Edit Tag**, and their tooltip says why.
+  This takes the place of the check marks under **Used**.
+- **Tag Mapping** calls a tag that you have not changed **Default** instead of **Built-in**.
+- Tooltips are inverted: dark in light mode, and light in dark mode.
 
 ## [0.1.0-alpha.22] - 2026-12-26
 

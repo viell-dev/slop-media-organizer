@@ -14,8 +14,8 @@ use super::{
     seed, vorbis,
 };
 use crate::tags::{
-    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, NativeKey, plan,
-    values::owned,
+    self, Custom, CustomId, CustomTag, Error, Field, Fields, Location, Metadata, NativeKey, Use,
+    plan, values::owned,
 };
 
 pub(super) const FORMATS: [&str; 8] = ["mp3", "flac", "ogg", "opus", "wv", "wav", "aiff", "m4a"];
@@ -813,6 +813,7 @@ fn the_whole_list_of_the_first_key_with_a_value_is_shown() -> Result<()> {
     let stored = data.in_file().by_key(Field::CatalogNumber);
     let stored: Vec<_> = stored
         .iter()
+        .filter(|stored| stored.key.usage != Use::Ignore)
         .map(|stored| (stored.key.name.as_str(), stored.values.len()))
         .collect();
     assert_eq!(
@@ -1083,8 +1084,11 @@ fn a_number_is_a_genre_only_in_the_genre_frame() -> Result<()> {
     seed_frames(&path, 4, &[frame(*b"TCON", 0, b"\x0017"), style])?;
     let data = crate::tags::read(&path, &custom)?;
     assert_eq!(data.fields[&Field::Genre], ["Rock"]);
-    let stored = data.in_file().by_key(Field::Genre);
-    assert_eq!(stored[1].values, ["17"]);
+    let stored = data.in_file().by_key(Field::Genre).into_iter();
+    let style: Vec<_> = stored
+        .filter(|stored| stored.key.name == "TXXX:Style")
+        .collect();
+    assert_eq!(style[0].values, ["17"]);
     let reason = |field, custom: &Custom| {
         tags::refusal(
             &tags::read(&path, custom).unwrap(),

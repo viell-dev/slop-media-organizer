@@ -35,6 +35,13 @@ use super::{
 /// The command in the context menu of a field.
 const FIND: &str = "find-sample";
 
+/// The choice to leave a field to the app.
+pub(in crate::ui) const DEFAULT: &str = "Default";
+
+/// Why a default field cannot be taken out of the list.
+const STAYS: &str = "This field comes with the app, so it stays in the list. Choose Ignore to leave it \
+                     alone in files, or Remove to take it out of them.";
+
 /// One ordered list, with its own first value, in a tag's definition.
 struct Panel {
     title: &'static str,
@@ -85,7 +92,6 @@ const fn example(location: Location) -> &'static str {
 #[derive(Clone)]
 struct Row {
     value: gtk::Label,
-    shown: gtk::Label,
     usage: gtk::DropDown,
 }
 
@@ -112,7 +118,6 @@ struct Form {
 struct Widgets {
     name: gtk::Entry,
     formats: gtk::DropDown,
-    built_in: gtk::CheckButton,
     panel: gtk::DropDown,
     /// The buttons that move and remove the selected field.
     buttons: gtk::Box,
@@ -133,11 +138,13 @@ struct Widgets {
     /// The kinds of metadata in both lists are as wide as each other, and so are the keys.
     places: gtk::SizeGroup,
     keys: gtk::SizeGroup,
-    /// As are the uses of the fields.
+    /// As are the uses of the fields, and what they are by default.
     uses: gtk::SizeGroup,
-    used: gtk::SizeGroup,
+    defaults: gtk::SizeGroup,
     owners: gtk::SizeGroup,
     heights: gtk::SizeGroup,
+    /// Leaves every field to the app again.
+    reset: gtk::Button,
     cancel: gtk::Button,
     save: gtk::Button,
 }
@@ -176,7 +183,7 @@ pub(in crate::ui) fn open(
         widgets: Widgets::new(),
         this: this.clone(),
     });
-    let dialog = dialog::headed(parent, icon, title, 920);
+    let dialog = dialog::headed(parent, icon, title, 1000);
     dialog.set_default_height(740);
     dialog.set_child(Some(&form.layout()));
     let widgets = &form.widgets;
@@ -217,17 +224,9 @@ impl Widgets {
         message.add_css_class("error");
         let rule = text();
         rule.add_css_class("dim-label");
-        let remove = button("_Remove");
-        remove.set_tooltip_text(Some("Take the selected field out of the list (Delete)"));
         let add = button("A_dd");
         add.set_tooltip_text(Some(
             "Add this field after the others of its kind of metadata (Enter)",
-        ));
-        let built_in = gtk::CheckButton::with_mnemonic("Use the _built-in fields");
-        built_in.set_tooltip_text(Some(
-            "On: the tag uses the list of fields that comes with the app, and later versions can add to \
-             it.\nOff: the tag uses your own list.\nChanging the list turns this off. Turning it on \
-             again replaces your list with the one of the app.",
         ));
         let formats = Format::ALL.map(Format::title).into_iter();
         let formats: Vec<_> = ["All file formats"].into_iter().chain(formats).collect();
@@ -240,10 +239,9 @@ impl Widgets {
                 .placeholder_text("The column title")
                 .build(),
             formats: gtk::DropDown::from_strings(&formats),
-            built_in,
             panel: gtk::DropDown::from_strings(&[]),
             buttons: gtk::Box::new(gtk::Orientation::Horizontal, 6),
-            remove,
+            remove: button("_Remove"),
             kinds: gtk::DropDown::from_strings(&[]),
             key: gtk::Entry::builder().hexpand(true).build(),
             add,
@@ -266,9 +264,10 @@ impl Widgets {
             places: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             keys: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             uses: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
-            used: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+            defaults: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             owners: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
             heights: gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical),
+            reset: button("Reset _All"),
             cancel: button("_Cancel"),
             save: button("_Save"),
         }
@@ -307,9 +306,6 @@ impl Form {
                 .css_classes(["scrolled-part"])
                 .build(),
         );
-        if !self.is_custom() {
-            content.append(&widgets.built_in);
-        }
         for panel in &self.panels {
             self.add_panel(&content, panel);
         }
@@ -347,11 +343,15 @@ impl Form {
         content.append(&gtk::Frame::builder().child(others).build());
 
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        buttons.set_halign(gtk::Align::End);
-        buttons.set_margin_top(6);
         buttons.append(&widgets.cancel);
         buttons.append(&widgets.save);
-        window.append(&buttons);
+        let row = gtk::CenterBox::new();
+        row.set_margin_top(6);
+        if !self.is_custom() {
+            row.set_start_widget(Some(&widgets.reset));
+        }
+        row.set_end_widget(Some(&buttons));
+        window.append(&row);
         window
     }
 
@@ -413,8 +413,10 @@ impl Form {
         if others {
             add("Tag", Some(&widgets.owners));
         } else {
-            add("Used", Some(&widgets.used));
             add("What the app does", Some(&widgets.uses));
+            if !self.is_custom() {
+                add(DEFAULT, Some(&widgets.defaults));
+            }
         }
         header
     }
@@ -495,9 +497,7 @@ impl Form {
             .key
             .connect_changed(self.handler(Self::clear_message));
         widgets.name.connect_changed(self.handler(Self::rename));
-        widgets
-            .built_in
-            .connect_toggled(self.handler(Self::toggle_built_in));
+        widgets.reset.connect_clicked(self.handler(Self::reset_all));
         widgets
             .formats
             .connect_selected_notify(self.handler(Self::follow_format));
@@ -534,9 +534,10 @@ impl Form {
         self.add_menu(index, panel);
         let weak = self.this.clone();
         panel.list.connect_row_selected(move |list, row| {
-            if row.is_some()
-                && let Some(form) = weak.upgrade()
-            {
+            let Some(form) = weak.upgrade() else {
+                return;
+            };
+            if row.is_some() {
                 for other in &form.panels {
                     if other.list != *list {
                         other.list.unselect_all();
@@ -546,6 +547,7 @@ impl Form {
                     .panel
                     .set_selected(u32::try_from(index).expect("at most three panels"));
             }
+            form.follow_selection();
         });
         reorder
     }
@@ -720,22 +722,46 @@ impl Form {
         self.fill_selected(&self.panels[0], Some(0));
     }
 
-    fn built_in(&self) -> bool {
-        self.panels
-            .iter()
-            .all(|panel| self.custom.borrow().chosen(panel.field).is_none())
+    /// Leave every field of the tag to the app again.
+    fn reset_all(&self) {
+        self.custom.borrow_mut().reset(&[self.field]);
+        self.clear_message();
+        let panel = &self.panels[0];
+        self.fill_selected(panel, Some(0));
+        // The button cannot keep the focus.
+        if let Some(row) = panel.list.selected_row() {
+            row.grab_focus();
+        }
     }
 
-    fn toggle_built_in(&self) {
-        let built_in = self.widgets.built_in.is_active();
-        if built_in == self.built_in() {
-            return;
-        }
-        for panel in &self.panels {
-            let keys = (!built_in).then(|| self.keys(panel));
-            self.choose(panel, keys);
-        }
-        self.fill_selected(&self.panels[0], Some(0));
+    /// Whether the user changed any part of a standard tag.
+    fn changed(&self) -> bool {
+        self.custom.borrow().chosen(self.field).is_some()
+    }
+
+    /// The panel with the selected field, the position of that in its complete list, and its row.
+    fn selection(&self) -> Option<(&Panel, usize, usize)> {
+        self.panels.iter().find_map(|panel| {
+            let row = usize::try_from(panel.list.selected_row()?.index()).ok()?;
+            let position = *self.positions(panel).get(row)?;
+            Some((panel, position, row))
+        })
+    }
+
+    /// Offer to take the selected field out if that can be.
+    fn follow_selection(&self) {
+        let stays = self.selection().map(|(panel, position, _)| {
+            let custom = self.custom.borrow();
+            let key = custom.keys(panel.field).nth(position);
+            key.is_some_and(|key| key.usual(panel.field).is_some())
+        });
+        let remove = &self.widgets.remove;
+        remove.set_sensitive(stays == Some(false));
+        remove.set_tooltip_text(Some(if stays == Some(true) {
+            STAYS
+        } else {
+            "Take the selected field out of the list (Delete)"
+        }));
     }
 
     fn keys(&self, panel: &Panel) -> Vec<NativeKey> {
@@ -761,8 +787,8 @@ impl Form {
     }
 
     /// Store the tag under other keys.
-    fn choose(&self, panel: &Panel, keys: Option<Vec<NativeKey>>) {
-        self.custom.borrow_mut().choose(panel.field, keys);
+    fn choose(&self, panel: &Panel, keys: Vec<NativeKey>) {
+        self.custom.borrow_mut().choose(panel.field, Some(keys));
         self.clear_message();
     }
 
@@ -783,7 +809,7 @@ impl Form {
         // destination puts it after that row when moving down, before it when moving up.
         let key = keys.remove(listed[from]);
         keys.insert(listed[to], key);
-        self.choose(panel, Some(keys));
+        self.choose(panel, keys);
         {
             let mut rows = panel.rows.borrow_mut();
             let row = rows.remove(from);
@@ -793,18 +819,23 @@ impl Form {
         to
     }
 
-    /// Give a key the use that its row shows.
-    fn use_key(&self, panel: &Panel, key: &NativeKey, usage: Use) {
+    /// Give a key the use that its row shows, or leave it to the app.
+    fn use_key(&self, panel: &Panel, key: &NativeKey, usage: Option<Use>) {
         let mut keys = self.keys(panel);
         let Some(chosen) = keys.iter_mut().find(|other| other.same(key)) else {
             return;
         };
-        if chosen.usage == usage {
+        if usage == (!chosen.default).then_some(chosen.usage) {
             return;
         }
-        chosen.usage = usage;
-        self.written.borrow_mut().insert(key.location);
-        self.choose(panel, Some(keys));
+        if let Some(usage) = usage {
+            *chosen = chosen.clone().with(usage);
+            self.written.borrow_mut().insert(key.location);
+            self.choose(panel, keys);
+        } else {
+            self.custom.borrow_mut().use_default(panel.field, key);
+            self.clear_message();
+        }
         // The key can have another place now.
         let row = self.row_of(panel, key);
         self.fill_selected(panel, row);
@@ -820,20 +851,19 @@ impl Form {
     }
 
     fn remove_selected(&self) {
-        let Some((panel, row)) = self
-            .panels
-            .iter()
-            .find_map(|p| Some((p, p.list.selected_row()?)))
-        else {
+        let Some((panel, position, row)) = self.selection() else {
             return;
         };
-        let index = usize::try_from(row.index()).expect("the row is in the list");
         let mut keys = self.keys(panel);
-        let listed = self.positions(panel);
-        let removed = keys.remove(listed[index]);
+        let removed = keys.remove(position);
+        if removed.usual(panel.field).is_some() {
+            self.show_message(STAYS, None);
+            return;
+        }
         self.written.borrow_mut().insert(removed.location);
-        self.choose(panel, Some(keys));
-        self.fill_selected(panel, Some(index.min(listed.len().saturating_sub(2))));
+        self.choose(panel, keys);
+        let last = self.positions(panel).len().saturating_sub(1);
+        self.fill_selected(panel, Some(row.min(last)));
         if let Some(row) = panel.list.selected_row() {
             row.grab_focus();
         }
@@ -895,17 +925,15 @@ impl Form {
                 .listed(&self.custom.borrow(), part)
                 .map(|(_, key)| {
                     let (content, value) = self.row(key);
-                    let shown = gtk::Label::new(None);
-                    self.widgets.used.add_widget(&shown);
-                    content.append(&shown);
                     let usage = self.usage(index, key);
                     content.append(&usage);
-                    list.append(&content);
-                    Row {
-                        value,
-                        shown,
-                        usage,
+                    if !self.is_custom() {
+                        let usual = usual(key, part.field);
+                        self.widgets.defaults.add_widget(&usual);
+                        content.append(&usual);
                     }
+                    list.append(&content);
+                    Row { value, usage }
                 })
                 .collect();
             part.rows.replace(rows);
@@ -925,13 +953,19 @@ impl Form {
         } else {
             key.uses(self.panels[index].field)
         };
-        let titles: Vec<_> = uses.iter().map(|usage| usage.title()).collect();
+        let usual = key.usual(self.panels[index].field).map(|_| None);
+        let uses: Vec<_> = usual
+            .into_iter()
+            .chain(uses.iter().copied().map(Some))
+            .collect();
+        let titles: Vec<_> = uses.iter().map(|usage| use_title(*usage)).collect();
         let choice = gtk::DropDown::from_strings(&titles);
         choice.set_valign(gtk::Align::Center);
         self.widgets.uses.add_widget(&choice);
         let label = format!("Use of {} in {}", field_name(key), key.location.title());
         choice.update_property(&[gtk::accessible::Property::Label(&label)]);
-        let chosen = uses.iter().position(|usage| *usage == key.usage);
+        let chosen = (!key.default).then_some(key.usage);
+        let chosen = uses.iter().position(|usage| *usage == chosen);
         let chosen = chosen.and_then(|index| u32::try_from(index).ok());
         choice.set_selected(chosen.unwrap_or(gtk::INVALID_LIST_POSITION));
         let form = self.this.clone();
@@ -998,7 +1032,10 @@ impl Form {
             let keys = self.listed(&custom, panel);
             for (row, (position, key)) in panel.rows.borrow().iter().zip(keys) {
                 listed.push(key);
-                row.show(found.as_ref().map(|fields| &fields[position]));
+                let found = found.as_ref();
+                row.show(
+                    found.map(|found| (&found[position], unused(panel.field, found, position))),
+                );
             }
             replaces |= sample
                 .as_ref()
@@ -1012,10 +1049,16 @@ impl Form {
         );
         widgets.sample.set_text(&name);
         let others = sample.map(|sample| sample.others(self.field, &custom));
-        let built_in = self.built_in();
         drop(custom);
         self.list_others(&others.unwrap_or_default());
-        widgets.built_in.set_active(built_in);
+        self.follow_selection();
+        let changed = self.changed();
+        widgets.reset.set_sensitive(changed);
+        widgets.reset.set_tooltip_text(Some(if changed {
+            "Put every field of this tag on Default and in its usual place, and take out the added ones"
+        } else {
+            "Every field of this tag is on Default already"
+        }));
     }
 
     /// List what the sample has in other fields, with a button for each that can be added.
@@ -1297,21 +1340,70 @@ impl Form {
 }
 
 impl Row {
-    /// Show what the sample has in the field, if there is a sample.
-    fn show(&self, found: Option<&Stored>) {
-        let value = found.map_or_else(String::new, |found| text(&found.values));
-        self.value.set_text(&value);
-        self.value
-            .set_tooltip_text((!value.is_empty()).then_some(&value));
-        let used = found.is_some_and(|found| found.shown);
-        self.shown.set_text(if used { "✓" } else { "" });
-        self.shown
-            .update_property(&[gtk::accessible::Property::Label(if used {
-                "Used"
-            } else {
-                "Unused"
-            })]);
+    /// Show what the sample has in the field, if there is a sample, and why it does not count if it
+    /// does not.
+    fn show(&self, found: Option<(&Stored, Option<String>)>) {
+        let label = &self.value;
+        let (value, unused) = found.map_or_else(Default::default, |(found, unused)| {
+            (text(&found.values), unused)
+        });
+        label.set_text(&value);
+        let about = unused.as_ref().map(|reason| format!("{value}\n{reason}"));
+        let about = about.or((!value.is_empty()).then_some(value));
+        label.set_tooltip_text(about.as_deref());
+        if let Some(reason) = unused {
+            label.add_css_class("dim-label");
+            label.update_property(&[gtk::accessible::Property::Description(&reason)]);
+        } else {
+            label.remove_css_class("dim-label");
+            label.reset_property(gtk::AccessibleProperty::Description);
+        }
     }
+}
+
+/// Why the tag does not have its value from a field in which the sample has one.
+fn unused(field: Field, fields: &[Stored], position: usize) -> Option<String> {
+    let found = &fields[position];
+    // Data such as pictures has no value that could count.
+    let valued = field.has_column() || field.companion_of().is_some();
+    if found.shown || found.values.is_empty() || !valued {
+        return None;
+    }
+    let kind = found.key.location.title();
+    Some(if !found.key.usage.reads() {
+        format!("Not used: this field is on {}.", found.key.usage.title())
+    } else if !found.usage.reads() {
+        let usage = found.usage.title();
+        format!("Not used: Metadata in Files has {usage} for {kind}.")
+    } else if let Some(source) = fields.iter().find(|field| field.shown) {
+        let (name, kind) = (field_name(&source.key), source.key.location.title());
+        format!("Not used: the tag has the value of {name} ({kind}).")
+    } else {
+        "Not used: the tag cannot have this value.".to_owned()
+    })
+}
+
+/// What the app does with a field by default. It is gray if the user chose something else.
+fn usual(key: &NativeKey, field: Field) -> gtk::Label {
+    let usual = key.usual(field).map(Use::title);
+    let label = gtk::Label::builder()
+        .label(usual.unwrap_or("–"))
+        .xalign(0.0)
+        .build();
+    if !key.default {
+        label.add_css_class("dim-label");
+    }
+    let about = usual.map_or_else(
+        || "No default, as you added this field".to_owned(),
+        |usual| format!("Default: {usual}"),
+    );
+    label.update_property(&[gtk::accessible::Property::Label(&about)]);
+    label
+}
+
+/// What the choice of a use is called, or that to leave it to the app.
+pub(in crate::ui) fn use_title(usage: Option<Use>) -> &'static str {
+    usage.map_or(DEFAULT, Use::title)
 }
 
 fn field_name(key: &NativeKey) -> String {
@@ -1360,6 +1452,11 @@ fn rule(
     };
     let used = |usage: &Use| keys.iter().any(|key| key.usage == *usage);
     let mut rule = vec![shown.to_owned()];
+    if keys.iter().any(|key| key.default) {
+        rule.push(format!(
+            "{DEFAULT}: the app does what the last column says, also after an update that changes it."
+        ));
+    }
     rule.extend(Use::ALL.into_iter().filter(used).map(about_use));
     if keys.iter().any(|key| key.catch_all()) {
         rule.push("“Any other” applies only to owners that no tag lists separately.".to_owned());
@@ -1400,6 +1497,51 @@ fn rule(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_that_does_not_count_has_a_reason() {
+        use slop_media_organizer::tags::TagKind;
+
+        let items = [("ISRCNO", "CN-041"), ("ISRC", "41"), ("ISRC CODE", "4")];
+        let sample = Sample {
+            path: "a.flac".into(),
+            format: Format::Flac,
+            tags: [
+                (TagKind::Vorbis, items.into_iter().collect()),
+                (TagKind::Ape, [("ISRC", "APE")].into_iter().collect()),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let mut custom = Custom::default();
+        let field = Field::Isrc;
+        for key in ["ISRCNO", "ISRC CODE"] {
+            let key = NativeKey::new(Location::Vorbis, key);
+            custom.add_key(field, &key).unwrap();
+        }
+        let mut rules = custom.rules().clone();
+        rules.choose_foreign(Use::Ignore);
+        custom.set_rules(rules);
+        let reason = |custom: &Custom, location, name: &str| {
+            let found = sample.found(field, custom);
+            let key = NativeKey::new(location, name);
+            let position = found.iter().position(|found| found.key.same(&key));
+            unused(field, &found, position.unwrap())
+        };
+        let vorbis = Location::Vorbis;
+        assert_eq!(reason(&custom, vorbis, "ISRC"), None);
+        let other = "Not used: the tag has the value of ISRC (Vorbis comment).";
+        assert_eq!(reason(&custom, vorbis, "ISRCNO").as_deref(), Some(other));
+        let kind = "Not used: Metadata in Files has Ignore for APEv2.";
+        let ape = reason(&custom, Location::Ape, "ISRC");
+        assert_eq!(ape.as_deref(), Some(kind));
+        assert_eq!(reason(&custom, Location::Id3, "TSRC"), None, "it is empty");
+        let keys = custom.keys(field).cloned();
+        let keys = keys.map(|key| key.with(Use::Remove)).collect();
+        custom.choose(field, Some(keys));
+        let own = "Not used: this field is on Remove.";
+        assert_eq!(reason(&custom, vorbis, "ISRC").as_deref(), Some(own));
+    }
 
     #[test]
     fn the_rule_says_what_a_save_does_with_the_listed_fields() {

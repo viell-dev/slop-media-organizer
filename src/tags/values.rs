@@ -25,6 +25,8 @@ pub struct InFile<'a> {
 pub struct Stored {
     /// The key, with what the app does with it.
     pub key: NativeKey,
+    /// The same after what the app does with the kind of metadata in files of this format.
+    pub usage: Use,
     /// Its values, without empty ones.
     pub values: Vec<String>,
     /// Whether the field has its value from here.
@@ -151,6 +153,7 @@ impl<'a> InFile<'a> {
             }
             Stored {
                 key: key.clone(),
+                usage: self.usage(key),
                 values,
                 shown: source == Some(key),
             }

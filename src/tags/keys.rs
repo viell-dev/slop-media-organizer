@@ -640,6 +640,7 @@ fn list(field: Field) -> Vec<NativeKey> {
             location,
             name: name.to_owned(),
             usage,
+            default: true,
         }));
     }
     list.sort_by_key(NativeKey::order);

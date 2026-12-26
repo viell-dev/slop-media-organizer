@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-const VERSION: i64 = 7;
+const VERSION: i64 = 8;
 
 /// The free pages, of 4 KiB each, from which on compacting an index can be worth it.
 const MANY_FREE: i64 = 1024;
@@ -165,6 +165,7 @@ impl Store {
         schema::initialize(&mut conn, in_use)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
+        definitions::complete(&mut conn)?;
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
         Ok(Self { conn })
     }
