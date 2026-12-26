@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Tooltips are inverted: dark in light mode, and light in dark mode. The tooltip of **Use the built-in
+  fields** in **Edit Tag** explains it more clearly.
+
 ## [0.1.0-alpha.22] - 2026-12-26
 
 This build is about how the window looks and behaves: panels keep the size that you chose, a favorite
