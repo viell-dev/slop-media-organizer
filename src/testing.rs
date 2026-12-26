@@ -1,6 +1,10 @@
 //! What tests need of the system, in the way that each one has it.
 
-use std::{ffi::OsString, fs, io, path::Path};
+use std::{
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 /// Make a symbolic link to a file or folder. Windows only lets administrators do this, unless its
 /// developer mode is on.
@@ -22,6 +26,11 @@ pub(crate) fn symlink(to: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Resul
 pub(crate) fn slashes(path: impl AsRef<Path>) -> String {
     let text = path.as_ref().to_str().unwrap();
     text.replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+/// A path that was written with slashes, as the system gives it to the app.
+pub(crate) fn native(path: &Path) -> PathBuf {
+    path.components().collect()
 }
 
 /// A file name of these bytes. Where names have to be text, it has a replacement character for
@@ -46,7 +55,7 @@ pub(crate) fn not_text(start: &str, end: &str) -> OsString {
         .collect()
 }
 
-/// A file or folder that nobody may read while this exists, except for root.
+/// A file or folder that nobody may read, or change, while this exists, except for root.
 pub(crate) struct Locked<'a> {
     path: &'a Path,
     #[cfg(not(windows))]
@@ -54,21 +63,38 @@ pub(crate) struct Locked<'a> {
 }
 
 impl<'a> Locked<'a> {
-    #[cfg(windows)]
     pub(crate) fn new(path: &'a Path) -> Self {
-        icacls(path, "/deny", "*S-1-1-0:(RD)");
+        #[cfg(windows)]
+        let denied = "(RD)";
+        #[cfg(not(windows))]
+        let denied = 0;
+        Self::with(path, denied)
+    }
+
+    /// Let nobody change what is in a folder.
+    pub(crate) fn unchanged(path: &'a Path) -> Self {
+        #[cfg(windows)]
+        let denied = "(WD,AD)";
+        #[cfg(not(windows))]
+        let denied = 0o555;
+        Self::with(path, denied)
+    }
+
+    #[cfg(windows)]
+    fn with(path: &'a Path, denied: &str) -> Self {
+        icacls(path, "/deny", &format!("*S-1-1-0:{denied}"));
         Self { path }
     }
 
     #[cfg(not(windows))]
-    pub(crate) fn new(path: &'a Path) -> Self {
+    fn with(path: &'a Path, mode: u32) -> Self {
         let permissions = fs::metadata(path).unwrap().permissions();
-        let none = std::os::unix::fs::PermissionsExt::from_mode(0);
-        fs::set_permissions(path, none).unwrap();
+        let locked = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        fs::set_permissions(path, locked).unwrap();
         Self { path, permissions }
     }
 
-    /// Whether the system really keeps this user out.
+    /// Whether the system really keeps this user from reading it.
     pub(crate) fn holds(&self) -> bool {
         let path = self.path;
         if path.is_dir() {

@@ -15,8 +15,8 @@ use std::{
 
 use self::{
     fill::{Drive, Fill, Source, Written, check_space, fill},
-    journal::{Act, Delete, Journal, Moved, Record, Stage},
-    steps::{Mark, Rename, is_own_name, is_same, look, own_name},
+    journal::{Act, Delete, Journal, Mount, Moved, Record, Stage},
+    steps::{Mark, Rename, is_own_name, is_same, is_spelled, look, own_name},
     sync::sync,
 };
 use super::{
@@ -27,6 +27,8 @@ use crate::{
     issues::access_reason,
     library::{Renamed, RenamedFiles},
     mounts::Mounts,
+    paths,
+    stat::Stat,
     tags::Kept,
 };
 
@@ -198,6 +200,8 @@ pub struct Done {
     journal: Journal,
     /// Why old files are left that should have been deleted.
     pub left: Option<String>,
+    /// Folders that were to get other capitals and did not, as a program uses something in them.
+    pub recased: Vec<PathBuf>,
 }
 
 impl Done {
@@ -375,8 +379,8 @@ impl Renames {
         let at_notes = |error: io::Error| Failure::Stuck(access_reason(&error));
         let record = Record::load(&self.pending).map_err(at_notes)?;
         let mounts = Mounts::now();
-        if let Some(missing) = record.mounts.iter().find(|folder| !mounts.has(folder)) {
-            let missing = missing.display();
+        if let Some(missing) = record.mounts.iter().find(|mount| !mount.is_there(&mounts)) {
+            let missing = missing.folder.display();
             let reason = format!("the drive at {missing} is not connected");
             return Err(Failure::Stuck(reason));
         }
@@ -440,9 +444,14 @@ impl Renames {
         kept: impl Fn(&Path) -> Result<Option<Kept>, String>,
     ) -> Result<(Work, Vec<String>), Vec<String>> {
         let record = Record::load(&self.last).map_err(|error| vec![access_reason(&error)])?;
+        let record = in_real_folders(record);
         let mounts = Mounts::now();
-        let missing = record.mounts.iter().filter(|folder| !mounts.has(folder));
-        let missing = missing.map(|at| format!("The drive at {} is not connected.", at.display()));
+        let missing = record
+            .mounts
+            .iter()
+            .filter(|mount| !mount.is_there(&mounts));
+        let missing = missing.map(|mount| mount.folder.display());
+        let missing = missing.map(|at| format!("The drive at {at} is not connected."));
         let missing: Vec<_> = missing.collect();
         if !missing.is_empty() {
             return Err(missing);
@@ -478,7 +487,7 @@ impl Renames {
                 if is_same(&found, file.mark, file.touched)
                     && kept.is_none_or(|kept| kept == file.kept())
                 {
-                    match fs::metadata(&file.from) {
+                    match Stat::at(&file.from) {
                         Ok(original) if file.was.fits(Mark::from(&original)) => {
                             work.unwanted.push(Unwanted {
                                 copy: file.to.clone(),
@@ -618,15 +627,14 @@ impl Prepared {
     /// Work out what to do. With `apart`, no file is on the drive that it goes to.
     fn add(&mut self, work: &Work, apart: bool) -> Result<(), Trouble> {
         let mounts = Mounts::now();
-        let mut around = HashSet::new();
         let mut drives = HashMap::new();
         let mut drive = |folder: &Path| {
-            if let Some(drive) = drives.get(folder) {
+            if let Some((drive, _)) = drives.get(folder) {
                 return Ok::<_, Trouble>(*drive);
             }
             let found = Drive::of(folder).map_err(|error| Trouble::at(folder, &error))?;
-            around.insert(mounts.of(existing(folder)).to_owned());
-            drives.insert(folder.to_owned(), found);
+            let mount = Mount::of(&mounts, existing(folder));
+            drives.insert(folder.to_owned(), (found, mount));
             Ok(found)
         };
         let targets: HashSet<_> = work.files.iter().map(|file| key(&file.to)).collect();
@@ -650,7 +658,7 @@ impl Prepared {
             }
             let was = if work.copies {
                 // A copy of a link is one of the file that it leads to.
-                fs::metadata(&file.from).map_or(mark, |found| Mark::from(&found))
+                Stat::at(&file.from).map_or(mark, |found| Mark::from(&found))
             } else {
                 mark
             };
@@ -683,8 +691,22 @@ impl Prepared {
         };
         self.record.emptied.clone_from(&work.emptied);
         self.record.temps = self.fills.iter().map(|fill| fill.temp.clone()).collect();
-        self.record.mounts = around.into_iter().collect();
-        Ok(())
+        let mounts: HashSet<_> = drives.values().map(|(_, mount)| mount).collect();
+        if work.copies {
+            let changed = work.files.iter().map(|file| &drives[parent(&file.to)].1);
+            let changed = changed.collect();
+            self.record.unchanged = mounts.difference(&changed).copied().cloned().collect();
+        }
+        self.record.mounts = mounts.into_iter().cloned().collect();
+        self.check_names()
+    }
+
+    /// Check that the notes can have all paths.
+    fn check_names(&self) -> Result<(), Trouble> {
+        let record = &self.record;
+        let files = record.files.iter().flat_map(|file| [&file.from, &file.to]);
+        let mut all = files.chain(&record.folders).chain(&record.emptied);
+        all.try_for_each(|path| paths::check(path).map_err(|error| Trouble::at(path, &error)))
     }
 
     /// Have a file get another path on its drive.
@@ -707,12 +729,12 @@ impl Prepared {
         let is_link = || fs::symlink_metadata(&from).is_ok_and(|found| found.is_symlink());
         let (source, size, mark) = if let Some(sheet) = &file.sheet {
             let text = sheet.after.clone();
-            let mark = fs::metadata(&from).map_or(mark, |found| Mark::from(&found));
+            let mark = Stat::at(&from).map_or(mark, |found| Mark::from(&found));
             let size = text.len() as u64;
             (Source::Text(from, text), size, mark)
         } else if !is_link() {
             (Source::Contents(from), mark.size, mark)
-        } else if let Some(target) = fs::metadata(&from).ok().filter(|_| copies) {
+        } else if let Some(target) = Stat::at(&from).ok().filter(|_| copies) {
             // A copy is to be a file of its own.
             let mark = Mark::from(&target);
             (Source::Contents(from), mark.size, mark)
@@ -816,10 +838,16 @@ impl Prepared {
         let written = self.write(journal, control)?;
         self.note(journal, &written)?;
         let make = |renames: &[Rename]| {
+            let mut stays = None;
             for rename in renames {
                 control.check()?;
-                let made = rename.make();
-                made.map_err(|error| Trouble::at(rename.known(), &error))?;
+                if stays.take() == Some(&rename.from) {
+                    continue;
+                }
+                match rename.make() {
+                    Err(error) if rename.can_stay(&error) => stays = Some(&rename.to),
+                    made => made.map_err(|error| Trouble::at(rename.known(), &error))?,
+                }
             }
             Ok::<_, Trouble>(())
         };
@@ -911,7 +939,7 @@ fn check_copies(record: &Record) -> Result<(), Trouble> {
 
 /// Whether a file has a mark, or the one that it leads to if it is a link.
 fn has_mark(path: &Path, mark: Mark) -> io::Result<bool> {
-    let target = || fs::metadata(path).is_ok_and(|found| mark.fits(Mark::from(&found)));
+    let target = || Stat::at(path).is_ok_and(|found| mark.fits(Mark::from(&found)));
     Ok(mark.fits(Mark::of(path)?) || target())
 }
 
@@ -952,7 +980,25 @@ fn finish(mut journal: Journal) -> Done {
         fs::remove_dir(folder).is_ok() || matches!(look(folder), Ok(None))
     };
     record.removed = record.emptied.iter().filter(removed).cloned().collect();
-    Done { journal, left }
+    let recased = record.renames.iter().filter(|rename| rename.recases());
+    let recased = recased.filter(|rename| !is_spelled(&rename.to).unwrap_or(true));
+    let recased: Vec<_> = recased.map(|rename| rename.to.clone()).collect();
+    if !recased.is_empty() {
+        journal.record = in_real_folders(journal.record);
+    }
+    Done {
+        journal,
+        left,
+        recased,
+    }
+}
+
+/// Give the new files the paths that they really have, where a folder did not get other capitals.
+fn in_real_folders(mut record: Record) -> Record {
+    for file in &mut record.files {
+        file.to = paths::spelled(&file.to);
+    }
+    record
 }
 
 #[cfg(test)]

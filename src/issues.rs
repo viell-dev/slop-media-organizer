@@ -109,7 +109,7 @@ pub fn access_reason(error: &io::Error) -> String {
 
 /// Whether Windows keeps a file from this program because another one has it open or has locked a
 /// part of it. Other systems do not.
-fn is_in_use(error: &io::Error) -> bool {
+pub(crate) fn is_in_use(error: &io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
 }
 

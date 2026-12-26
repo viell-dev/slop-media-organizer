@@ -11,9 +11,10 @@ use std::{
 };
 
 use windows::Win32::{
-    Foundation::{FILETIME, HANDLE},
+    Foundation::HANDLE,
     Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_INFO,
+        BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_INFO,
         FILE_INFO_BY_HANDLE_CLASS, FILE_NAME_NORMALIZED, FileBasicInfo, FileIdInfo,
         GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
     },
@@ -29,11 +30,21 @@ const UNITS: i64 = 10_000_000;
 const EPOCH: i64 = 11_644_473_600;
 
 pub(super) fn at(path: &Path) -> io::Result<Stat> {
+    // Folders cannot be opened otherwise.
+    open(path, FILE_FLAG_BACKUP_SEMANTICS)
+}
+
+pub(super) fn itself(path: &Path) -> io::Result<Stat> {
+    open(
+        path,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    )
+}
+
+fn open(path: &Path, flags: FILE_FLAGS_AND_ATTRIBUTES) -> io::Result<Stat> {
     let mut options = OpenOptions::new();
     // Without access to the content, this also works while another program has the file for itself.
-    options.access_mode(0);
-    // Folders cannot be opened otherwise.
-    options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0);
+    options.access_mode(0).custom_flags(flags.0);
     of(&options.open(path)?)
 }
 
@@ -50,6 +61,7 @@ pub(super) fn of(file: &File) -> io::Result<Stat> {
             join(known.nFileIndexHigh, known.nFileIndexLow),
         ),
     };
+    let written = known.ftLastWriteTime;
     let changed = more::<FILE_BASIC_INFO>(file);
     Ok(Stat {
         id: match id {
@@ -58,8 +70,8 @@ pub(super) fn of(file: &File) -> io::Result<Stat> {
             id => id,
         },
         size: join(known.nFileSizeHigh, known.nFileSizeLow),
-        modified: since_epoch(known.ftLastWriteTime),
-        changed: (changed.map_or(0, |basic| basic.ChangeTime), 0),
+        modified: since_epoch(join(written.dwHighDateTime, written.dwLowDateTime).cast_signed()),
+        changed: changed.map_or((0, 0), |basic| since_epoch(basic.ChangeTime)),
         links: known.nNumberOfLinks.into(),
     })
 }
@@ -87,8 +99,7 @@ fn join(high: u32, low: u32) -> u64 {
     u64::from(high) << 32 | u64::from(low)
 }
 
-fn since_epoch(time: FILETIME) -> (i64, i64) {
-    let units = join(time.dwHighDateTime, time.dwLowDateTime).cast_signed();
+fn since_epoch(units: i64) -> (i64, i64) {
     (
         units.div_euclid(UNITS) - EPOCH,
         units.rem_euclid(UNITS) * (1_000_000_000 / UNITS),

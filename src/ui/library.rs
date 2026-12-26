@@ -20,8 +20,8 @@ mod panels;
 mod player;
 mod playlist;
 mod refresh;
-mod renaming;
 mod remote;
+mod renaming;
 mod samples;
 mod search;
 #[cfg(windows)]

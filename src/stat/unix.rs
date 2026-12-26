@@ -17,6 +17,10 @@ pub(super) fn at(path: &Path) -> io::Result<Stat> {
     path.metadata().map(|stat| read(&stat))
 }
 
+pub(super) fn itself(path: &Path) -> io::Result<Stat> {
+    path.symlink_metadata().map(|stat| read(&stat))
+}
+
 fn read(stat: &Metadata) -> Stat {
     Stat {
         id: (stat.dev(), stat.ino()),

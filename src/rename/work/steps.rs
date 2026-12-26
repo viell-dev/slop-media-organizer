@@ -3,16 +3,11 @@
 use std::{
     ffi::OsStr,
     fs, io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
-use rustix::{
-    fs::{CWD, RenameFlags, renameat_with},
-    io::Errno,
-};
-
-use super::point;
+use super::{super::system, parent, point};
+use crate::{issues::is_in_use, stat::Stat};
 
 /// How much the times of a file that stays the same can differ, in nanoseconds. Network drives can
 /// round them once a file is written.
@@ -29,7 +24,7 @@ pub(super) struct Mark {
 impl Mark {
     /// The mark of a file, or of a link itself.
     pub(super) fn of(path: &Path) -> io::Result<Self> {
-        Ok(Self::from(&fs::symlink_metadata(path)?))
+        Ok(Self::from(&Stat::itself(path)?))
     }
 
     /// Whether a file can be the one with this mark.
@@ -40,13 +35,17 @@ impl Mark {
 
 /// When anything of a file has changed for the last time, also its attributes, in nanoseconds since
 /// 1970. A program can give a file back the time that it had, but not this one.
-pub(super) fn touched(file: &fs::Metadata) -> i64 {
-    let seconds = file.ctime().saturating_mul(1_000_000_000);
-    seconds.saturating_add(file.ctime_nsec())
+pub(super) fn touched(file: &Stat) -> i64 {
+    since_epoch(file.changed)
+}
+
+fn since_epoch((seconds, nanoseconds): (i64, i64)) -> i64 {
+    let seconds = seconds.saturating_mul(1_000_000_000);
+    seconds.saturating_add(nanoseconds)
 }
 
 /// Whether a file is still as it was with this mark, when it was [touched] last.
-pub(super) fn is_same(file: &fs::Metadata, mark: Mark, then: i64) -> bool {
+pub(super) fn is_same(file: &Stat, mark: Mark, then: i64) -> bool {
     let now = Mark::from(file);
     let touched = touched(file);
     let is = |time: i64| touched.abs_diff(time) <= TOLERANCE;
@@ -54,20 +53,19 @@ pub(super) fn is_same(file: &fs::Metadata, mark: Mark, then: i64) -> bool {
     mark.fits(now) && (is(then) || is(now.time))
 }
 
-impl From<&fs::Metadata> for Mark {
-    fn from(data: &fs::Metadata) -> Self {
-        let seconds = data.mtime().saturating_mul(1_000_000_000);
+impl From<&Stat> for Mark {
+    fn from(file: &Stat) -> Self {
         Self {
-            size: data.len(),
-            time: seconds.saturating_add(data.mtime_nsec()),
+            size: file.size,
+            time: since_epoch(file.modified),
         }
     }
 }
 
 /// What has a path, if anything does.
-pub(super) fn look(path: &Path) -> io::Result<Option<fs::Metadata>> {
+pub(super) fn look(path: &Path) -> io::Result<Option<Stat>> {
     use io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
-    match fs::symlink_metadata(path) {
+    match Stat::itself(path) {
         Ok(found) => Ok(Some(found)),
         Err(error) if matches!(error.kind(), NotFound | NotADirectory | InvalidFilename) => {
             Ok(None)
@@ -99,6 +97,20 @@ impl Rename {
         }
     }
 
+    /// Whether this is the second step of giving a folder other capitals, from a name that nothing
+    /// else has.
+    pub(super) fn recases(&self) -> bool {
+        self.mark.is_none() && is_own_name(&self.from)
+    }
+
+    /// Whether a folder keeps its old capitals after this error in the first step. Windows does not
+    /// rename a folder while a program uses something in it, and all files can have their new names
+    /// nevertheless.
+    pub(super) fn can_stay(&self, error: &io::Error) -> bool {
+        let denied = error.kind() == io::ErrorKind::PermissionDenied || is_in_use(error);
+        cfg!(windows) && denied && self.mark.is_none() && is_own_name(&self.to)
+    }
+
     /// Put it back, if it was made. Returns `false` if it is in neither place.
     ///
     /// What has the old path shows whether it was made. Within one [stage](super::journal::Stage),
@@ -116,6 +128,10 @@ impl Rename {
         let Some(found) = found else {
             return Ok(false);
         };
+        if self.recases() && !is_spelled(&self.to)? {
+            // It still has its old capitals.
+            return Ok(false);
+        }
         let fits = |mark: Mark| mark.fits(Mark::from(&found));
         if !ours && !self.mark.is_none_or(fits) {
             return Ok(false);
@@ -128,7 +144,14 @@ impl Rename {
     }
 }
 
-/// How the names start that nothing else has. They are hidden.
+/// Whether something has this name with the same capitals. Some drives find it by others too.
+pub(super) fn is_spelled(path: &Path) -> io::Result<bool> {
+    let mut items = fs::read_dir(parent(path))?;
+    let name = path.file_name();
+    Ok(items.any(|item| item.is_ok_and(|item| Some(&*item.file_name()) == name)))
+}
+
+/// How the names start that nothing else has. They are hidden on Linux.
 const OWN: &str = ".rename-";
 
 /// A name that nothing else has, by a random number and one that counts them.
@@ -161,15 +184,5 @@ fn put_beside(file: &Path, other: &Path) -> io::Result<()> {
 /// Give something another path on its drive, where nothing is yet.
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
     point("rename");
-    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-        // Some network drives cannot look and rename in one go. Only another program that takes the
-        // same name in between would lose its file.
-        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {
-            if look(to)?.is_some() {
-                return Err(io::ErrorKind::AlreadyExists.into());
-            }
-            fs::rename(from, to)
-        }
-        result => Ok(result?),
-    }
+    system::rename(from, to)
 }

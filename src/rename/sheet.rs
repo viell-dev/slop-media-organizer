@@ -6,6 +6,8 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use crate::paths;
+
 /// How the text of a sheet is stored.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Encoding {
@@ -78,6 +80,10 @@ pub(super) fn follow(
         let name = &line[start..end];
         // Some programs write a backslash between folders.
         let path = lexical(&from.join(name.replace('\\', "/")));
+        if paths::leads_away(&path, from) {
+            written.push_str(line);
+            continue;
+        }
         let exact = find(&path, true);
         let same = exact.is_some();
         let Some(file) = exact.or_else(|| find(&path, false)) else {
@@ -97,9 +103,14 @@ pub(super) fn follow(
         }
         let relative = relative(to, &target);
         let relative = relative.to_string_lossy();
+        // Windows programs know a slash between folders as well.
+        let relative = if cfg!(windows) {
+            relative.replace('\\', "/")
+        } else {
+            relative.into_owned()
+        };
         if !encoding.has(&relative) || relative.contains(['"', '\n', '\r']) {
-            let name = relative.into_owned();
-            followed.unwritable.push((file, name));
+            followed.unwritable.push((file, relative));
             written.push_str(line);
             continue;
         }
@@ -108,7 +119,7 @@ pub(super) fn follow(
         // A name without quotation marks ends with the first space.
         let bare = !line[..start].ends_with('"') && relative.contains([' ', '\t']);
         let mark = if bare { "\"" } else { "" };
-        written.extend([mark, &*relative, mark]);
+        written.extend([mark, &relative, mark]);
         written.push_str(&line[end..]);
     }
     followed.sheet = changed.then(|| encoding.encode(&written));
@@ -159,6 +170,10 @@ fn relative<'a>(folder: &Path, file: &'a Path) -> Cow<'a, Path> {
     }
     let shared = folder.iter().zip(file.iter());
     let shared = shared.take_while(|(folder, file)| folder == file).count();
+    if shared == 0 {
+        // On Windows, no path leads to another drive.
+        return file.into();
+    }
     let up = folder.iter().skip(shared).map(|_| OsStr::new(".."));
     up.chain(file.iter().skip(shared))
         .collect::<PathBuf>()
@@ -242,6 +257,7 @@ impl Encoding {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::slashes;
 
     /// The files that are there, with where they go.
     const FILES: [(&str, &str); 3] = [
@@ -258,7 +274,7 @@ mod tests {
                 } else {
                     path.with_extension("")
                 };
-                path.to_string_lossy().to_lowercase()
+                slashes(path).to_lowercase()
             };
             let mut files = FILES.iter().map(|(from, _)| PathBuf::from(from));
             files.find(|file| key(file) == key(path))
@@ -300,6 +316,23 @@ mod tests {
             .replace("../Old/", "");
         assert_eq!(followed(sheet, "/m/Old/b.cue").unwrap(), stays);
         assert_eq!(followed("FILE \"stays.flac\" WAVE", "/m/Old/b.cue"), None);
+    }
+
+    /// To look there would tell the other computer who the user is.
+    #[cfg(windows)]
+    #[test]
+    fn a_sheet_does_not_lead_to_another_computer() {
+        for name in [r"\\server\Old\01.flac", "//server/Old/01.flac"] {
+            let sheet = format!("FILE \"{name}\" WAVE\nFILE \"01.flac\" WAVE");
+            let find = |path: &Path, _: bool| {
+                let folder = path.parent().map(slashes);
+                assert_eq!(folder.as_deref(), Some("/m/Old"));
+                None
+            };
+            let paths = (Path::new("/m/Old/a.cue"), Path::new("/m/New/a.cue"));
+            let followed = follow(sheet.as_bytes(), paths, find, Path::to_owned);
+            assert!(followed.sheet.is_none() && followed.unwritable.is_empty());
+        }
     }
 
     #[test]

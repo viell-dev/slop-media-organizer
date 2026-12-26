@@ -16,8 +16,8 @@ pub(crate) struct Stat {
     pub(crate) size: u64,
     /// When the content was last written, in seconds since the Unix epoch, and the nanoseconds.
     pub(crate) modified: (i64, i64),
-    /// When the content or anything else about the file last changed, in units of the system. Some
-    /// drives do not keep it.
+    /// When the content or anything else about the file last changed, in the same form. Some drives do
+    /// not keep it.
     pub(crate) changed: (i64, i64),
     /// How many names the file has on its drive.
     pub(crate) links: u64,
@@ -33,6 +33,11 @@ impl Stat {
     pub(crate) fn at(path: &Path) -> io::Result<Self> {
         system::at(path)
     }
+
+    /// What there is to know of the file or folder at `path`, which can be a link itself.
+    pub(crate) fn itself(path: &Path) -> io::Result<Self> {
+        system::itself(path)
+    }
 }
 
 #[cfg(test)]
@@ -43,6 +48,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::testing::symlink;
 
     #[test]
     fn a_file_keeps_its_numbers_and_shows_its_changes() {
@@ -83,6 +89,12 @@ mod tests {
         let linked = Stat::at(&path).unwrap();
         assert_eq!((linked.id, linked.links), (first.id, 2));
         assert_ne!(linked.changed, first.changed);
+        let link = dir.path().join("link");
+        symlink(&moved, &link).unwrap();
+        assert_eq!(Stat::at(&link).unwrap(), linked);
+        let itself = Stat::itself(&link).unwrap();
+        assert_ne!(itself.id, linked.id);
+        assert_eq!(Stat::itself(&moved).unwrap(), linked);
         fs::remove_file(&path).unwrap();
         let gone = Stat::at(&path).unwrap_err();
         assert_eq!(gone.kind(), io::ErrorKind::NotFound);

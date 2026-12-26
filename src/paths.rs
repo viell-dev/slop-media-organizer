@@ -30,6 +30,11 @@ pub fn absolute(path: &Path) -> io::Result<PathBuf> {
     Ok(system::spelled(&path))
 }
 
+/// A path with the case that the drive has for it, where that does not make another path.
+pub(crate) fn spelled(path: &Path) -> PathBuf {
+    system::spelled(path)
+}
+
 /// Make sure that the app can use a path, or a name in a folder.
 ///
 /// # Errors
@@ -71,6 +76,13 @@ pub(crate) fn to_bytes(path: &Path) -> &[u8] {
 /// The path that the index keeps as these bytes, unless it is from another system.
 pub(crate) fn from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
     system::from_bytes(bytes)
+}
+
+/// An absolute path in the form that has no limit to its length. The standard library uses it by
+/// itself, but others do not.
+#[cfg(windows)]
+pub(crate) fn unlimited(path: &Path) -> String {
+    system::unlimited(path)
 }
 
 /// What libmpv finds the file at an absolute path by.

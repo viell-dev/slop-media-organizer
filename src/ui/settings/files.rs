@@ -372,7 +372,8 @@ mod tests {
             with: with.to_owned(),
         };
         let mut replacements = Replacements::default();
-        replacements.0[3].on = false;
+        let first_stop = |one: &&mut Replacement| one.found == Found::FirstStop;
+        replacements.0.iter_mut().find(first_stop).unwrap().on = false;
         replacements.0[4].with = "？".to_owned();
         replacements.0.push(one(" ; ", ""));
         let file = glib::KeyFile::new();
@@ -395,7 +396,8 @@ mod tests {
             all.find(|one| one.found == Found::Text(":".to_owned()))
         };
         let expected = Replacement {
-            on: false,
+            // Windows cannot do without it.
+            on: cfg!(windows),
             ..one(":", "-")
         };
         assert_eq!(colon(load(&file)), Some(expected));

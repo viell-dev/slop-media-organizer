@@ -53,7 +53,7 @@ impl Mounts {
     }
 
     /// The folder where the drive of a path is mounted.
-    pub(crate) fn of(&self, path: &Path) -> &Path {
+    pub(crate) fn of<'a>(&'a self, path: &'a Path) -> &'a Path {
         let path = real_path(path);
         let around = self.0.iter().map(|mount| mount.folder.as_path());
         let around = around.filter(|folder| path.starts_with(folder));
@@ -65,6 +65,12 @@ impl Mounts {
     pub(crate) fn has(&self, folder: &Path) -> bool {
         folder == Path::new("/") || is_mounted(folder, &self.0)
     }
+}
+
+/// The number of the drive at a folder, if it is the same each time that the drive is connected.
+/// Linux gives a drive any number. The folder where it is mounted usually has its name instead.
+pub(crate) fn number(_folder: &Path) -> Option<u64> {
+    None
 }
 
 /// The path of a folder without symbolic links. As much of it as does not exist stays as it is.

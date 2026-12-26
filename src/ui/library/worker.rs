@@ -250,6 +250,10 @@ impl Follower<'_> {
                  starts."
             ));
         }
+        notes.extend(done.recased.iter().map(|folder| {
+            let folder = folder.display();
+            format!("The folder {folder} keeps its capitals, as a program uses something in it.")
+        }));
         if let Err(error) = self.follow(done) {
             notes.push(format!(
                 "The library could not take the new names: {error}. It tries again when the app \
