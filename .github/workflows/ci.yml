@@ -14,8 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux is the only target platform for now. Add macos-latest and windows-latest
-        # here, and to the required checks, when cross-OS builds become a goal.
+        # Windows has a job of its own below. macOS is no target platform for now.
         # Ubuntu 24.04 has the oldest GTK and glibc that test builds support.
         os: [ubuntu-24.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
@@ -29,7 +28,6 @@ jobs:
       - name: Install pinned toolchain
         run: rustup show active-toolchain
       - name: Install GTK4, mpv's library, media tools and virtual X11 display
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libmpv-dev pkg-config xvfb xauth dbus-daemon acl ffmpeg opus-tools
@@ -55,6 +53,50 @@ jobs:
           GTK_A11Y: test
           G_DEBUG: fatal-criticals
         run: dbus-run-session -- xvfb-run -a cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+
+  windows:
+    name: Check (windows-latest)
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -Dwarnings
+      RUSTDOCFLAGS: -Dwarnings
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install GTK4, mpv's library, the linker and media tools
+        id: msys2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: CLANG64
+          update: true
+          pacboy: clang:p lld:p pkgconf:p gtk4:p mpv:p ffmpeg:p opus-tools:p
+      # The shell of MSYS2 gives the programs in it the rights of a backup program, which can change
+      # every folder. So the steps below run in PowerShell, as an app that a user starts.
+      - name: Add them to the PATH
+        run: Add-Content $env:GITHUB_PATH "$env:MSYS2\clang64\bin"
+        env:
+          MSYS2: ${{ steps.msys2.outputs.msys2-location }}
+      # The windows in the tests do not fit on the small screen that there is.
+      - name: Make the screen larger
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      # GTK and mpv come from MSYS2, whose programs are linked in the same way as this toolchain's.
+      - name: Install pinned toolchain
+        shell: bash
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          toolchain="$version-x86_64-pc-windows-gnullvm"
+          rustup toolchain install "$toolchain" --profile minimal --component clippy --force-non-host
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --all-targets --all-features --locked
+      - name: Grid smoke test
+        env:
+          G_DEBUG: fatal-criticals
+        run: cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
 
   appimage:
     name: AppImage
