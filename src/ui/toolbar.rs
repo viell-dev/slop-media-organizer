@@ -117,7 +117,7 @@ mod imp {
             }
             if let Some(child) = end.as_ref().filter(|child| child.is_visible()) {
                 let (child_width, height) = (wide(child), high(child, wide(child)));
-                if lines.len() != 1 || x + child_width > width {
+                if lines.is_empty() || x + child_width > width {
                     lines.push((0, Vec::new()));
                 }
                 let line = lines.last_mut().expect("there is a line");

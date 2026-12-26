@@ -8,13 +8,14 @@ use super::{
     fields::Fields,
     flexible::Flexible,
     stars::{self, Stars},
+    yielding::Yielding,
 };
 use crate::ui::{appearance::Panel, icons::Icon};
 
 /// The widths of the seek track and of what is at the right end.
 const SEEK: (i32, i32) = (150, 384);
 /// The space between the buttons that are only an icon.
-const ACTIONS: i32 = 12;
+pub(super) const ACTIONS: i32 = 12;
 /// The size of the cover.
 const COVER: i32 = 56;
 /// The seconds that the seek track moves by with the arrow keys and with Page Up and Page Down.
@@ -79,15 +80,13 @@ impl Controls {
         favorite.add_css_class("favorite");
         let stars = Stars::new();
 
-        let below = row(ACTIONS);
-        below.append(&shuffle);
-        below.append(&repeat);
-        below.append(&crossfade);
-        let more = row(ACTIONS);
-        more.append(&planned(Icon::Equalizer, "equalizer"));
-        more.append(&planned(Icon::Visualizer, "visualizer"));
-        below.append(&Flexible::optional(&more));
-        below.append(&time);
+        let below = Yielding::new();
+        below.keep(&shuffle);
+        below.keep(&repeat);
+        below.keep(&crossfade);
+        below.yielding(1, &planned(Icon::Equalizer, "equalizer"));
+        below.yielding(2, &planned(Icon::Visualizer, "visualizer"));
+        below.yielding(0, &time);
         let place = gtk::Box::new(gtk::Orientation::Vertical, 6);
         place.set_valign(gtk::Align::Center);
         place.append(&seek);
@@ -110,7 +109,7 @@ impl Controls {
         // It plays the playlist.
         widget.add_css_class(&Panel::Playlist.region());
         widget.append(&transport);
-        widget.append(&Flexible::between(SEEK.0, SEEK.1, &place));
+        widget.append(&Flexible::new(SEEK.0, SEEK.1, &place));
         widget.append(&divider());
         widget.append(&cover);
         widget.append(&lines);

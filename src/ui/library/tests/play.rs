@@ -416,7 +416,7 @@ fn now_playing(library: &Library) {
     assert_eq!(split, names, "each name is a link of its own");
     hidden_tags(library);
     library.search.set_text("nothing has this");
-    let navigation = &library.panels.get().unwrap().sides[0].paned;
+    let navigation = &library.panels.get().unwrap().sides[0].pair.paned();
     let navigation = navigation.start_child().unwrap();
     navigation.set_visible(false);
     for (text, number, value) in [
