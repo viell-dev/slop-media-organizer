@@ -67,7 +67,8 @@ fn choose(library: &Library, files: &[&str], command: &str) -> gtk::Window {
     let rows = select(library, files);
     let menu = input::right_click_row(canvas, rows[0]);
     let rows = menu.menu_model().unwrap().item_link(0, "section").unwrap();
-    let groups = rows.item_link(1, "submenu").unwrap();
+    let mut submenus = (0..rows.n_items()).filter_map(|item| rows.item_link(item, "submenu"));
+    let groups = submenus.next().unwrap();
     let items = menu_items(&groups.item_link(0, "section").unwrap());
     let labels = items.iter().map(|(label, ..)| label);
     assert!(

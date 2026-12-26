@@ -459,8 +459,8 @@ impl Library {
                 Some(&format!("Edit Tags of {files}…")),
                 Some("win.edit-tags"),
             );
-            replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
             menu.append(Some(&format!("Rename {files}…")), Some("win.rename-files"));
+            replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
             menu.append(
                 Some(&format!("Add {files} to Playlist")),
                 Some("win.add-to-playlist"),

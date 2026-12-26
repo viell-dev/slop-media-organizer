@@ -96,7 +96,7 @@ fn quote(text: &mut String, content: &str) {
     text.push('"');
 }
 
-/// Read the parts that [`write`] has written. Returns `None` for text that is none of them, such as
+/// Read the parts that [`write()`] has written. Returns `None` for text that is none of them, such as
 /// one with an option of a later version.
 #[must_use]
 pub fn read(text: &str) -> Option<Level> {

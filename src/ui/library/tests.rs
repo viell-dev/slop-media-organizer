@@ -409,14 +409,16 @@ fn context_menu(library: &Library) {
     );
     assert_eq!(label(&menu, 0), "Edit Tags of 1 File…");
     assert_eq!(attribute(&menu, 0, "action"), "win.edit-tags");
-    assert_eq!(label(&menu, 1), "Calculate ReplayGain");
-    assert_eq!(label(&menu, 2), "Add 1 File to Playlist");
-    assert_eq!(attribute(&menu, 2, "action"), "win.add-to-playlist");
-    assert_eq!(label(&menu, 3), "Play 1 File Next");
-    assert_eq!(attribute(&menu, 3, "action"), "win.play-next");
-    assert_eq!(label(&menu, 4), "Select All");
+    assert_eq!(label(&menu, 1), "Rename 1 File…");
+    assert_eq!(attribute(&menu, 1, "action"), "win.rename-files");
+    assert_eq!(label(&menu, 2), "Calculate ReplayGain");
+    assert_eq!(label(&menu, 3), "Add 1 File to Playlist");
+    assert_eq!(attribute(&menu, 3, "action"), "win.add-to-playlist");
+    assert_eq!(label(&menu, 4), "Play 1 File Next");
+    assert_eq!(attribute(&menu, 4, "action"), "win.play-next");
+    assert_eq!(label(&menu, 5), "Select All");
     // The menu's own action names reach the window and the grid from where the menu sits.
-    menu.activate_action(&attribute(&menu, 4, "action"), None)
+    menu.activate_action(&attribute(&menu, 5, "action"), None)
         .unwrap();
     menu.popdown();
     let menu = input::right_click_heading(canvas);
