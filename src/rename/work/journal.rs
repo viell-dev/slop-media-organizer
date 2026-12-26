@@ -4,8 +4,8 @@
 //! Each line has a word and its values with tabs between them. The lines up to `ready` say what is
 //! going to be created, those up to `parking` which files get other names, and those up to
 //! `committed` what the files are like then. Between the last two, `placing` says that all files are
-//! out of the way of others, and `parking` again that they are about to go back. Such a word is only
-//! written once everything before it is sure to survive a power cut.
+//! out of the way of others. It is taken away again before they go back. Such a word is only written
+//! once everything before it is sure to survive a power cut.
 
 use std::{
     ffi::OsStr,
@@ -18,11 +18,14 @@ use std::{
 
 use super::{
     point,
-    steps::{Mark, Rename, is_own_name},
+    steps::{Mark, Rename, is_own_name, touched},
 };
 use crate::tags::{Field, Kept, KeptValue};
 
 const VERSION: &str = "1";
+
+/// The line that says that all files are out of the way.
+const PLACING: &[u8] = b"placing\n";
 
 /// How far a rename has got.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
@@ -68,6 +71,19 @@ pub(super) struct Moved {
     pub kept: Vec<(String, KeptValue)>,
     /// What it is like in its new place, once it is there.
     pub mark: Mark,
+    /// When it was [touched] last by then.
+    pub touched: i64,
+}
+
+/// A file to be deleted at the end.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Delete {
+    /// Where it is then, out of the way.
+    pub path: PathBuf,
+    pub mark: Mark,
+    /// The other file with its contents. Without that, it is not deleted.
+    pub other: PathBuf,
+    pub other_mark: Mark,
 }
 
 /// What a rename does.
@@ -87,7 +103,7 @@ pub(super) struct Record {
     /// The files that get out of the way first, and then all others.
     pub renames: Vec<Rename>,
     /// Files to be deleted at the end.
-    pub deletes: Vec<(PathBuf, Mark)>,
+    pub deletes: Vec<Delete>,
     /// When all files had their new names, once they do.
     pub committed: Option<SystemTime>,
     /// Folders that were removed.
@@ -256,10 +272,17 @@ impl Record {
                 to: values.path()?,
                 mark: values.mark(),
             }),
-            b"delete" => self.deletes.push((values.path()?, values.mark()?)),
+            b"delete" => self.deletes.push(Delete {
+                path: values.path()?,
+                mark: values.mark()?,
+                other: values.path()?,
+                other_mark: values.mark()?,
+            }),
             b"result" => {
                 let index: usize = values.text()?.parse().ok()?;
-                self.files.get_mut(index)?.mark = values.mark()?;
+                let file = self.files.get_mut(index)?;
+                file.mark = values.mark()?;
+                file.touched = values.text()?.parse().ok()?;
             }
             b"removed" => self.removed.push(values.path()?),
             b"ready" => self.stage = Stage::Copying,
@@ -281,7 +304,8 @@ impl Record {
         Ok(Self::parse(&fs::read(path)?)?.0)
     }
 
-    /// Read notes up to the first line that is none. Returns their length too.
+    /// Read notes up to the first line that is none. Also returns the length up to the last word
+    /// that says how far it got, as what was written after that is not complete.
     fn parse(text: &[u8]) -> io::Result<(Self, usize)> {
         let mut record = Self::default();
         let mut length = 0;
@@ -298,13 +322,18 @@ impl Record {
                 return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
             }
         }
+        let mut position = length;
         for line in lines {
             // The last line can have been cut off by a crash.
             let text = line.strip_suffix(b"\n");
+            let before = record.stage;
             if text.and_then(|text| record.read(text)).is_none() {
                 break;
             }
-            length += line.len();
+            position += line.len();
+            if record.stage != before {
+                length = position;
+            }
         }
         Ok((record, length))
     }
@@ -340,7 +369,7 @@ impl Journal {
     pub(super) fn open(path: &Path) -> io::Result<Self> {
         let (record, length) = Record::parse(&fs::read(path)?)?;
         let file = OpenOptions::new().append(true).open(path)?;
-        // Nothing can follow a line that was cut off.
+        // What comes next follows the last word that says how far it got.
         file.set_len(length as u64)?;
         let path = path.to_owned();
         Ok(Self { record, path, file })
@@ -348,16 +377,23 @@ impl Journal {
 
     fn write(&mut self, text: &[u8]) -> io::Result<()> {
         point("note");
-        self.file.write_all(text)?;
+        let length = self.file.metadata()?.len();
+        let written = self.file.write_all(text);
+        let written = written.and_then(|()| self.file.sync_all());
+        if written.is_err() {
+            // What comes next goes by the lines before.
+            let _ = self.cut_off(length);
+        }
+        written
+    }
+
+    fn cut_off(&self, length: u64) -> io::Result<()> {
+        self.file.set_len(length)?;
         self.file.sync_all()
     }
 
     /// Write down which files get other names, and which of them are deleted at the end.
-    pub(super) fn parking(
-        &mut self,
-        renames: Vec<Rename>,
-        deletes: Vec<(PathBuf, Mark)>,
-    ) -> io::Result<()> {
+    pub(super) fn parking(&mut self, renames: Vec<Rename>, deletes: Vec<Delete>) -> io::Result<()> {
         let mut text = Vec::new();
         for rename in &renames {
             add_marked(
@@ -367,8 +403,18 @@ impl Journal {
                 rename.mark,
             );
         }
-        for (path, mark) in &deletes {
-            add_marked(&mut text, "delete", &[path], Some(*mark));
+        for delete in &deletes {
+            let [mark, other] = [delete.mark, delete.other_mark]
+                .map(|mark| [mark.size.to_string(), mark.time.to_string()]);
+            let values = [
+                delete.path.as_os_str(),
+                mark[0].as_ref(),
+                mark[1].as_ref(),
+                delete.other.as_os_str(),
+                other[0].as_ref(),
+                other[1].as_ref(),
+            ];
+            add(&mut text, "delete", &values);
         }
         self.record.renames = renames;
         self.record.deletes = deletes;
@@ -380,15 +426,17 @@ impl Journal {
 
     /// Write down that every file is out of the way that was in one.
     pub(super) fn placing(&mut self) -> io::Result<()> {
-        self.write(b"placing\n")?;
+        self.write(PLACING)?;
         self.record.stage = Stage::Placing;
         Ok(())
     }
 
-    /// Write down that no file has its new name any more, so that those that were in the way can go
-    /// back.
+    /// Take the last note away, as no file has its new name any more. Those that were in the way can
+    /// go back then. This also works on a drive that is full.
     pub(super) fn park_again(&mut self) -> io::Result<()> {
-        self.write(b"parking\n")?;
+        point("note");
+        let length = self.file.metadata()?.len();
+        self.cut_off(length.saturating_sub(PLACING.len() as u64))?;
         self.record.stage = Stage::Parking;
         Ok(())
     }
@@ -397,9 +445,13 @@ impl Journal {
     pub(super) fn commit(&mut self) -> io::Result<()> {
         let mut text = Vec::new();
         for (index, file) in self.record.files.iter_mut().enumerate() {
-            file.mark = Mark::of(&file.to)?;
+            let found = fs::symlink_metadata(&file.to)?;
+            file.mark = Mark::from(&found);
+            file.touched = touched(&found);
             let Mark { size, time } = file.mark;
-            let values = [index.to_string(), size.to_string(), time.to_string()];
+            let values = [index as u64, size].map(|value| value.to_string());
+            let [index, size] = values;
+            let values = [index, size, time.to_string(), file.touched.to_string()];
             let values = values.each_ref().map(OsStr::new);
             add(&mut text, "result", &values);
         }

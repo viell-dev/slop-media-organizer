@@ -38,6 +38,22 @@ impl Mark {
     }
 }
 
+/// When anything of a file has changed for the last time, also its attributes, in nanoseconds since
+/// 1970. A program can give a file back the time that it had, but not this one.
+pub(super) fn touched(file: &fs::Metadata) -> i64 {
+    let seconds = file.ctime().saturating_mul(1_000_000_000);
+    seconds.saturating_add(file.ctime_nsec())
+}
+
+/// Whether a file is still as it was with this mark, when it was [touched] last.
+pub(super) fn is_same(file: &fs::Metadata, mark: Mark, then: i64) -> bool {
+    let now = Mark::from(file);
+    let touched = touched(file);
+    let is = |time: i64| touched.abs_diff(time) <= TOLERANCE;
+    // FAT and exFAT only keep the time of the contents, and give that here too.
+    mark.fits(now) && (is(then) || is(now.time))
+}
+
 impl From<&fs::Metadata> for Mark {
     fn from(data: &fs::Metadata) -> Self {
         let seconds = data.mtime().saturating_mul(1_000_000_000);

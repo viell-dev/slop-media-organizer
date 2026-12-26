@@ -15,8 +15,8 @@ use std::{
 
 use self::{
     fill::{Drive, Fill, Source, Written, check_space, fill},
-    journal::{Act, Journal, Moved, Record, Stage},
-    steps::{Mark, Rename, is_own_name, look, own_name},
+    journal::{Act, Delete, Journal, Moved, Record, Stage},
+    steps::{Mark, Rename, is_own_name, is_same, look, own_name},
     sync::sync,
 };
 use super::{
@@ -51,7 +51,7 @@ pub struct Work {
     pub(super) undoes: bool,
     pub(super) files: Vec<File>,
     /// Copies to be deleted.
-    pub(super) unwanted: Vec<PathBuf>,
+    pub(super) unwanted: Vec<Unwanted>,
     /// Folders that are to be there, also with nothing in them.
     pub(super) folders: Vec<PathBuf>,
     /// Folders to be removed if they are empty at the end, each before the one it is in.
@@ -70,6 +70,15 @@ pub(super) struct File {
     pub sheet: Option<Rewrite>,
     /// What only the library has for it.
     pub kept: Kept,
+}
+
+/// A copy to be deleted.
+#[derive(Debug)]
+pub(super) struct Unwanted {
+    copy: PathBuf,
+    original: PathBuf,
+    /// What the original was like when it was copied.
+    mark: Mark,
 }
 
 /// How far the writing of files has got, in bytes.
@@ -202,9 +211,11 @@ impl Done {
             to: file.to.clone(),
             kept: file.kept(),
         });
-        // Only to undo copies are files deleted that do not have another place.
+        // Only to undo copies are files deleted that do not have another place. Some of them can
+        // have come back.
         let alone = record.act == Act::Undo && record.files.is_empty();
         let deleted = record.renames.iter().filter(|_| alone);
+        let deleted = deleted.filter(|rename| matches!(look(&rename.from), Ok(None)));
         RenamedFiles {
             files: songs.collect(),
             copies: record.act == Act::Copy,
@@ -325,9 +336,10 @@ impl Renames {
         if stage >= Stage::Placing {
             undo(journal.record.steps().1)?;
             sync(&journal.record).map_err(|(path, error)| failed(&path, &error))?;
-            // Without this note, another crash before the end could mix up files that were to take
-            // each other's names. That is no reason to leave them under the names they have now.
-            let _ = journal.park_again();
+            // Otherwise, another crash before the end could mix up files that were to take each
+            // other's names.
+            let parking = journal.park_again();
+            parking.map_err(|error| failed(&self.pending, &error))?;
         }
         let record = &journal.record;
         if stage >= Stage::Parking {
@@ -442,7 +454,7 @@ impl Renames {
         for file in &record.files {
             let (from, to) = (file.from.display(), file.to.display());
             let found = match look(&file.to) {
-                Ok(Some(found)) => Mark::from(&found),
+                Ok(Some(found)) => found,
                 Ok(None) => {
                     notes.push(format!("{to} is not there any more."));
                     continue;
@@ -456,10 +468,14 @@ impl Renames {
                 }
             };
             if record.act == Act::Copy {
-                if file.mark.fits(found) {
+                if is_same(&found, file.mark, file.touched) {
                     match fs::metadata(&file.from) {
                         Ok(original) if file.was.fits(Mark::from(&original)) => {
-                            work.unwanted.push(file.to.clone());
+                            work.unwanted.push(Unwanted {
+                                copy: file.to.clone(),
+                                original: file.from.clone(),
+                                mark: file.was,
+                            });
                         }
                         Ok(_) => notes.push(format!(
                             "{to} stays, as {from} is not the same as it was when it was copied."
@@ -481,7 +497,7 @@ impl Renames {
             }
             // A file that another program has put in the place of this one goes back like it. Most
             // programs that change tags do that.
-            match reversed(file, &record, found) {
+            match reversed(file, &record, Mark::from(&found)) {
                 Ok(file) => work.files.push(file),
                 Err(error) => {
                     errors.push(format!("{to} cannot be read: {}.", access_reason(&error)));
@@ -556,7 +572,7 @@ struct Prepared {
     record: Record,
     fills: Vec<Fill>,
     /// Originals that are deleted at the end, under the names they have until then.
-    deletes: Vec<(PathBuf, Mark)>,
+    deletes: Vec<Delete>,
     /// Files that make room for others, or are to be deleted.
     parks: Vec<Rename>,
     /// Written files that get their real names, with those that only get another path.
@@ -613,7 +629,8 @@ impl Prepared {
             } else {
                 self.add_fill(file, mark, work.copies);
                 if !work.copies {
-                    self.add_delete(&file.from, mark);
+                    // What the new one is like is known once it is written.
+                    self.add_delete(&file.from, mark, &file.to, Mark::default());
                 }
             }
             if let Some(sheet) = &file.sheet {
@@ -640,13 +657,14 @@ impl Prepared {
                 was,
                 sheet: file.sheet.as_ref().map(|sheet| sheet.before.clone()),
                 kept: kept.collect(),
-                mark: Mark::default(),
+                ..Moved::default()
             });
         }
-        for path in &work.unwanted {
-            drive(parent(path))?;
-            let mark = Mark::of(path).map_err(|error| Trouble::at(path, &error))?;
-            self.add_delete(path, mark);
+        for unwanted in &work.unwanted {
+            let copy = &unwanted.copy;
+            drive(parent(copy))?;
+            let mark = Mark::of(copy).map_err(|error| Trouble::at(copy, &error))?;
+            self.add_delete(copy, mark, &unwanted.original, unwanted.mark);
         }
         self.add_folders(work);
         self.record.act = match work {
@@ -719,10 +737,15 @@ impl Prepared {
     }
 
     /// Have a file deleted at the end. It is out of the way from before then, which also shows
-    /// whether it can be deleted.
-    fn add_delete(&mut self, path: &Path, mark: Mark) {
-        let parked = self.park(path, mark);
-        self.deletes.push((parked, mark));
+    /// whether it can be deleted. The other file is the one that has its contents.
+    fn add_delete(&mut self, path: &Path, mark: Mark, other: &Path, other_mark: Mark) {
+        let path = self.park(path, mark);
+        self.deletes.push(Delete {
+            path,
+            mark,
+            other: other.to_owned(),
+            other_mark,
+        });
     }
 
     /// Find the folders to be created, and those that have the same name in other capitals on a
@@ -828,9 +851,16 @@ impl Prepared {
             }
             marks.insert(&fill.temp, written.mark);
         }
+        let mut new = HashMap::new();
         for place in &mut self.places {
             if let Some(mark) = marks.get(&place.from) {
                 place.mark = Some(*mark);
+                new.insert(&place.to, *mark);
+            }
+        }
+        for delete in &mut self.deletes {
+            if let Some(mark) = new.get(&delete.other) {
+                delete.other_mark = *mark;
             }
         }
         let renames = self
@@ -850,36 +880,40 @@ fn check_copies(record: &Record) -> Result<(), Trouble> {
         return Ok(());
     }
     let check = |path: &Path, mark: Mark, known: &Path| {
-        let found = Mark::of(path).map_err(|error| Trouble::at(known, &error))?;
-        if mark.fits(found) {
+        if has_mark(path, mark).map_err(|error| Trouble::at(known, &error))? {
             Ok(())
         } else {
             Err(Trouble::changed(known))
         }
     };
-    let (parks, places) = record.steps();
-    let parks: HashMap<_, _> = parks.iter().map(|park| (&park.to, &park.from)).collect();
-    for (path, mark) in &record.deletes {
+    let parks = record.steps().0.iter();
+    let parks: HashMap<_, _> = parks.map(|park| (&park.to, &park.from)).collect();
+    for Delete { path, mark, .. } in &record.deletes {
         check(path, *mark, parks.get(path).copied().unwrap_or(path))?;
     }
-    let temps: HashSet<_> = record.temps.iter().collect();
-    for place in places.iter().filter(|place| temps.contains(&place.from)) {
-        check(&place.to, place.mark.unwrap_or_default(), &place.to)?;
+    for Delete {
+        other, other_mark, ..
+    } in &record.deletes
+    {
+        check(other, *other_mark, other)?;
     }
     Ok(())
 }
 
+/// Whether a file has a mark, or the one that it leads to if it is a link.
+fn has_mark(path: &Path, mark: Mark) -> io::Result<bool> {
+    let target = || fs::metadata(path).is_ok_and(|found| mark.fits(Mark::from(&found)));
+    Ok(mark.fits(Mark::of(path)?) || target())
+}
+
 /// Delete an old file, or put it back if that would lose something: it has changed since it was
-/// copied, or its new file is not there.
-fn delete(old: &Rename, mark: Mark, new: Option<&Moved>) -> io::Result<()> {
+/// copied, or the other file with its contents has, or that is not there.
+fn delete(old: &Rename, delete: &Delete) -> io::Result<()> {
     let Some(found) = look(&old.to)? else {
         return Ok(());
     };
-    let copied = match new {
-        Some(file) => look(&file.to)?.is_some(),
-        None => true,
-    };
-    if copied && mark.fits(Mark::from(&found)) {
+    let is_kept = has_mark(&delete.other, delete.other_mark).unwrap_or_default();
+    if is_kept && delete.mark.fits(Mark::from(&found)) {
         point("delete");
         fs::remove_file(&old.to)
     } else {
@@ -893,14 +927,12 @@ fn finish(mut journal: Journal) -> Done {
     let record = &journal.record;
     let parked = record.renames.iter().map(|rename| (&rename.to, rename));
     let parked: HashMap<_, _> = parked.collect();
-    let files = record.files.iter().map(|file| (&file.from, file));
-    let files: HashMap<_, _> = files.collect();
-    for (path, mark) in &record.deletes {
-        let Some(old) = parked.get(path) else {
+    for unwanted in &record.deletes {
+        let Some(old) = parked.get(&unwanted.path) else {
             continue;
         };
-        if let Err(error) = delete(old, *mark, files.get(&old.from).copied()) {
-            let folder = parent(path).display();
+        if let Err(error) = delete(old, unwanted) {
+            let folder = parent(&unwanted.path).display();
             left = Some(format!("{folder}: {}", access_reason(&error)));
         }
     }
