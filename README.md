@@ -47,8 +47,8 @@ of the toolbar above the files show and hide the navigation pane, the playlist a
 does the × of each. Drag the edge between two panels to resize them. In a window with too little room
 for all, the files get smaller first, and each panel has the size that you chose again as soon as
 there is room for it. A toolbar that is too narrow for its buttons goes on in a second line. The app
-remembers which panels are shown and how large they are. **Edit Tags (wizard)** and **Rename
-files** are not available yet.
+remembers which panels are shown and how large they are. **Edit Tags (wizard)** is not available
+yet.
 
 ### The library
 
@@ -285,12 +285,13 @@ describes how to choose which columns show.
 
 **Edit Tags…** (Ctrl+E) opens the tag editor on the selected files, in the order shown.
 Right-click a row or press the Menu key or Shift+F10 for **Edit Tags of _n_ Files…**,
-[**Calculate ReplayGain**](#calculate-replaygain),
+[**Rename _n_ Files…**](#renaming-files), [**Calculate ReplayGain**](#calculate-replaygain),
 **Add _n_ Files to Playlist**, **Play _n_ Files Next**, **Select All** and the commands for
 [columns](#columns-and-presets).
-Right-clicking a file outside the selection selects it first. No library command deletes, moves
-or renames files, and only **Calculate ReplayGain** writes to them. The editor reads the files again and has its own
-column layout. Close it to return to the library with the same selection. The library
+Right-clicking a file outside the selection selects it first. Of the library commands, only
+**Rename Files** moves, copies and renames files, and only **Calculate ReplayGain** writes to them.
+The editor reads the files again and has its own column layout. Close it to return to the library
+with the same selection. The library
 then reads the edited files again: saved values appear and sort into place, and
 discarded edits never reach the index.
 
@@ -551,6 +552,11 @@ in this order. The columns of a table have an order of their own.
   or dragging a rule change the order.
 
 The defaults below the rules are what the options of **Tags from File Name…** start with.
+
+**Renaming Files** has the [characters that are replaced](#characters-that-are-replaced) in the
+names of files and folders when you rename files after their tags. The check mark turns a
+replacement on or off. The fields below the list edit the selected one, and **Add** puts one for a
+text of your own at the end.
 
 **Multiple Artists** has the rules for splitting a credit such as _A feat. B_ into its
 artists. Nothing is split before you [ask for it in the tag
@@ -1159,6 +1165,113 @@ files.
 writes to files. The **Tag editor issues** window has the reason for each skipped file until
 you edit that row, undo or redo a change to it, or run another conversion.
 
+### Renaming files
+
+**Rename Files** (F2), above the files, names the selected files after their tags. It can also move
+or copy them into folders that are named after tags. It works in the library and for the files of a
+folder under **This device**.
+
+The window shows the new names as a tree of folders and files, and nothing happens before you choose
+**Rename**, **Move** or **Copy** at the bottom. Point at a file to see where it is now. What
+**Template** says decides about the names:
+
+| Template         | What it does                                       | Example                                                        |
+| ---------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| **Loose Tracks** | Only renames the files                             | `Ada Fern - Slow Tide.flac`                                    |
+| **Albums**       | Moves and renames them inside their library folder | `Ada Fern/Paper Lanterns (2019)/02. Ada Fern - Slow Tide.flac` |
+
+**Albums** writes the disc in front of the track if there is more than one, and `Unknown Artist` for
+a missing album artist. The window starts with the template that you used last.
+
+#### What is in the way
+
+- A **red** file has an error, and then no file can be renamed: its new name is empty, another file
+  has it or would get it, or the file or its folder cannot be changed. Names that only differ in
+  capitals count as the same, as they do on Windows and macOS. Files can take each other's names.
+- A **yellow** file can be renamed, but something stays behind that belongs to its folder, such as a
+  cover.
+
+Folders have the color of what is in them. Select a file with a color to see what is wrong with it
+in the panel below the tree. The numbers at the bottom lead from one such file to the next.
+
+#### Your own templates
+
+**New…** starts a template with only a file name. **Edit…** changes the chosen one, or a copy of it
+if it came with the app. **What it does** is whether files are only renamed, moved or copied, and
+where the folders of the template go: into the library folder that each file is in, or always into
+the same folder.
+
+**Folders and file** has each folder and the file name in a row of its own. **Add Folder** adds a
+folder right above the file. Drag a folder by its handle, or press Alt+Up or Alt+Down, to change the
+order. A folder that is still empty when you save is left out.
+
+Below the list are the parts of the selected row, which are tags and texts. **Add Tag** and **Add
+Text…** add one at the end. Double-click a part to open its window again, or select it and use the
+buttons. A tag has these options:
+
+- **Text before** and **Text after** are only written if the file has the tag. In
+  `{Artist} - {Title}`, the hyphen belongs to the artist, so a file without one is named by its
+  title alone.
+- **Case** writes a text in sentence case, title case, uppercase or lowercase. **Digits** fills up a
+  number with zeros. **Max length** cuts off a long value.
+- **Between parts** and **Unknown digits** are for dates. A day whose month is unknown is written as
+  in `2019.xx.12`. Parts without a known one after them are left out, as in `2019`.
+- **If it is missing** leaves the tag out, or writes a text or another tag in its place.
+- **Use this part** can depend on a tag, for example to write the disc only if **Total discs** is
+  more than 1, or the artist only if it is not the album artist.
+
+A folder in which nothing is written is skipped for that file. A slash in a tag or a text is
+replaced, and never starts a new folder. Besides tags, a name can have the name of the file, its
+format, its bitrate, sample rate and channels, and `Lossless` or `Lossy`.
+
+**Correct file extensions** gives a file the usual extension for what it is, such as `.flac` for a
+FLAC file that is named `.mp3`. An audiobook keeps `.m4b`. It is off until you choose it.
+
+Templates are kept in `$XDG_CONFIG_HOME/slop-media-organizer/rename.ini`
+(`~/.config/slop-media-organizer/rename.ini` by default).
+
+#### Other files
+
+- A file with the name of a song gets the song's new name and goes with it, such as
+  `02 Slow Tide.lrc` or `02 Slow Tide.en.lrc` with `02 Slow Tide.flac`.
+- The other files of a folder, such as covers and logs, go along once all songs of the folder go to
+  the same new folder. That includes its folders without songs, such as `Scans`. If an album has a
+  folder for each disc, the files beside those go along too. Turn **Take the other files of a folder
+  along** off in a template to leave them.
+- A CUE sheet gets the new names of the files that it names, also if it stays where it is.
+- A folder that is empty afterwards is removed. Library folders stay, and so do the folder in view
+  and folders such as **Music** and **Downloads**.
+
+#### Characters that are replaced
+
+A tag can have characters that a file name cannot have. **Renaming Files** in
+[**Settings**](#settings) lists what is replaced when you rename files, at first always with `_`.
+The list covers what Windows, macOS and Linux do not allow, so that you can copy your files
+anywhere. Turn off what your systems allow, change what takes its place, or add texts of your own.
+Only `/` is always replaced.
+
+#### How files are moved
+
+On the same drive, a file only gets another path. To another drive, the app first copies all files
+and compares the copies with the originals, and only then deletes the originals. It checks the free
+space before it starts, and shows how far it is. **Stop** ends it without a change.
+
+Either all files get their new names or none. If something goes wrong halfway, the app puts
+everything back. After a crash or a power cut, it does so when it starts again. If it cannot, for
+example because a drive is not connected, this is in the list of [issues](#issues), and the app
+tries again at the next start and when you rename files. Then the window also offers **Leave the
+Files as They Are**.
+
+The files stay the same ones for the library, with the [values that only the library
+has](#values-that-only-the-library-has), and their songs stay in the playlist. Copies get those
+values too. Files that you move or copy into a library folder are in that library afterwards, and
+files that you move out of all library folders leave it. The line below the template says so before.
+
+**Undo Last Rename**, in the same window, gives the files their old names and folders back, also
+after you have closed the app. After copying, it deletes the copies, except for those that have
+changed since or whose original is gone. Only the last rename can be undone, and only while nothing
+else has one of the old names.
+
 ### Calculate ReplayGain
 
 The app can measure how loud your files are and fill in the tags that **ReplayGain** needs to play
@@ -1450,7 +1563,8 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   another file was there when it last looked. Refresh it then, and open the editor again.
 
 Other programs do not see these values, and they are nowhere else. They stay with a file
-that you [move or rename](#files-that-are-not-found). The app asks before they are lost
+that you move or rename, [in the app](#renaming-files) or [outside of
+it](#files-that-are-not-found). The app asks before they are lost
 because a missing file, a library folder or a custom tag is removed. To back them up, close
 the app and copy `library.sqlite3` with any files beside it whose names start with it, in
 `~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent.
@@ -1482,7 +1596,7 @@ that your media keys and the desktop's player controls do not see it.
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
-`arranging`, `defining`, `tagging`, `looking`, `playing`, `rating` or `playlist`.
+`arranging`, `defining`, `tagging`, `looking`, `playing`, `rating`, `playlist` or `renaming`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest

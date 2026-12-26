@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Rename Files** (F2) names the selected files after their tags, and can move or copy them into
+  folders that are named after tags. The new names show as a tree first, with what is in the way in
+  red. **Loose Tracks** and **Albums** come with the app, and you can put together templates of your
+  own, one step for each folder and one for the file name. Covers, lyrics, CUE sheets and other
+  files go along. Either all files get their new names or none, and **Undo Last Rename** puts them
+  back, also after you have closed the app.
+- **Renaming Files** in **Settings** lists the characters that file names cannot have, and what
+  takes their place.
+
 ## [0.1.0-alpha.23] - 2026-12-26
 
 A tag that you have changed under **Tag Mapping** now gets the fields that later versions add, and
