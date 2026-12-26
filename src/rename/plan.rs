@@ -137,6 +137,13 @@ impl Selection {
         }
     }
 
+    /// Have the next [`plan`](Self::plan) look at the files and folders again, as they may have
+    /// changed.
+    pub fn refresh(&mut self) {
+        self.folders = Folders::default();
+        self.looked = false;
+    }
+
     /// Read the files again that have changed since the library did.
     fn look(&mut self) {
         for song in &mut self.songs {
@@ -487,8 +494,7 @@ impl Plan {
     /// Whether the plan can be carried out, and does something.
     #[must_use]
     pub fn is_ready(&self) -> bool {
-        let does = self.changed() > 0 || self.others.iter().any(Row::changes);
-        self.trouble.is_none() && self.errors() == 0 && does
+        self.trouble.is_none() && self.errors() == 0 && self.changed() > 0
     }
 
     /// What there is to do for this, if it [can be done](Self::is_ready).

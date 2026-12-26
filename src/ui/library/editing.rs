@@ -18,10 +18,10 @@ use crate::ui::{
 };
 
 /// The files that a window was opened on.
-struct Selection {
-    files: Vec<(Rc<Entry>, PathBuf)>,
+pub(super) struct Selection {
+    pub(super) files: Vec<(Rc<Entry>, PathBuf)>,
     /// The live list that they are from, if they are not from a library.
-    live: Option<u64>,
+    pub(super) live: Option<u64>,
 }
 
 impl Selection {
@@ -44,7 +44,7 @@ impl Selection {
 
 impl Library {
     /// The files to open a window on, if one can be opened now.
-    fn selection(&self) -> Option<Selection> {
+    pub(super) fn selection(&self) -> Option<Selection> {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
             let selected = grid.selected_records().into_iter();
@@ -127,7 +127,7 @@ impl Library {
     }
 
     /// Leave the files to a window that has opened on them.
-    fn opened(&self, window: &gtk::Window) {
+    pub(super) fn opened(&self, window: &gtk::Window) {
         self.state.borrow_mut().editor = Some(window.downgrade());
         self.update_actions();
     }
@@ -153,12 +153,17 @@ impl Library {
     /// index; discarded edits were never written. `live` is the live list the files were opened
     /// from, if they were not indexed files.
     fn editor_closed(self: &Rc<Self>, files: Vec<Edited>, live: Option<u64>) {
-        self.state.borrow_mut().editor = None;
         if let Some(serial) = live {
             self.reread_live(serial, files);
         } else if !files.is_empty() {
             self.send(Job::Reread(files));
         }
+        self.window_closed();
+    }
+
+    /// Go on once a window that had files has closed.
+    pub(super) fn window_closed(self: &Rc<Self>) {
+        self.state.borrow_mut().editor = None;
         self.update_actions();
         self.canvas.grab_focus();
         // A folder asked for while the editor was open, such as from the command line.

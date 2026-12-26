@@ -511,7 +511,7 @@ impl Found<'_> {
 
 /// Where to list a file that is gone while another one is in its place, as the index has only one
 /// file for each path. Its identity makes the name one that no other file has.
-fn replaced(file: &Tracked, presence: Presence) -> Moved {
+pub(super) fn replaced(file: &Tracked, presence: Presence) -> Moved {
     let [name, extension] = [file.path.file_stem(), file.path.extension()];
     let mut path = name.unwrap_or_default().to_owned();
     path.push(format!(" (replaced #{})", file.id.0));

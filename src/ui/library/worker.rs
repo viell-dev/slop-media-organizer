@@ -2,6 +2,7 @@
 //! so the window never waits for SQLite or the file system.
 
 use std::{
+    cell::Cell,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -10,20 +11,28 @@ use std::{
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use slop_media_organizer::{
     library::{
-        self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, Root, RootId, Store,
+        self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, RenamedFiles, Root,
+        RootId, Store,
     },
+    rename::{Control, Done, Failure, Last, Progress, Recovered, Renames},
     tags::{Custom, Field},
 };
 
-use super::super::editor::LOADER_THREADS;
+use crate::ui::{
+    editor::LOADER_THREADS,
+    rename::{Renamed, Renaming},
+};
 
 /// How long no job has come before the index is compacted.
 const QUIET: Duration = Duration::from_secs(1);
+
+/// How often news about the writing of files are sent.
+const PACE: Duration = Duration::from_millis(50);
 
 type Jobs = Receiver<(Job, Arc<AtomicBool>)>;
 
@@ -40,18 +49,28 @@ pub(super) enum Job {
     Forget(Vec<FileId>),
     /// Read files again after the editor may have saved them.
     Reread(Vec<Edited>),
+    /// Rename files, or undo the last time that this was done.
+    Rename(Renaming),
+}
+
+/// The stored index.
+pub(super) struct Index {
+    pub(super) libraries: Vec<Library>,
+    pub(super) roots: Vec<Root>,
+    pub(super) entries: Vec<Entry>,
+    /// The custom tags, which decide the columns the entries are shown in.
+    pub(super) custom: Custom,
+    /// The last rename, if it can be undone, and why an interrupted one is still halfway.
+    pub(super) last: Option<Last>,
+    pub(super) halfway: Option<String>,
+    /// The files of one that was interrupted and is finished now.
+    pub(super) renamed: Option<RenamedFiles>,
 }
 
 /// News from the index thread.
 pub(super) enum Message {
     /// The stored index, sent once at the start.
-    Opened {
-        libraries: Vec<Library>,
-        roots: Vec<Root>,
-        entries: Vec<Entry>,
-        /// The custom tags, which decide the columns the entries are shown in.
-        custom: Custom,
-    },
+    Opened(Index),
     /// The index could not be opened. No jobs will run.
     Unavailable(String),
     /// Progress of a refresh or reread.
@@ -62,6 +81,12 @@ pub(super) enum Message {
     Removed(RootId),
     /// A library folder is still there, as more would be lost with it than the user knows.
     NotRemoved(RootId),
+    /// How far the writing of files has got.
+    Writing(Progress),
+    /// Files have other names now, which the index is about to follow.
+    Following(RenamedFiles),
+    /// A rename has ended. The last one that can be undone comes with it.
+    Renamed(Renamed, Option<Last>),
     /// A job could not be completed.
     Failed { adding: bool, error: String },
     /// The current job, or opening the index, has ended.
@@ -98,15 +123,10 @@ fn next(jobs: &Jobs, store: &Store) -> Option<(Job, Arc<AtomicBool>)> {
 }
 
 fn run(path: &Path, in_use: impl FnOnce() -> Vec<Field>, jobs: &Jobs, out: &Sender<Message>) {
-    let mut store = match open(path, in_use) {
-        Ok((store, libraries, roots, entries, custom)) => {
-            let opened = Message::Opened {
-                libraries,
-                roots,
-                entries,
-                custom,
-            };
-            if out.send(opened).is_err() {
+    let renames = Renames::new(path.parent().unwrap_or(path));
+    let mut store = match open(path, in_use, &renames) {
+        Ok((store, index)) => {
+            if out.send(Message::Opened(index)).is_err() {
                 return;
             }
             store
@@ -147,6 +167,17 @@ fn run(path: &Path, in_use: impl FnOnce() -> Vec<Field>, jobs: &Jobs, out: &Send
                 send(Event::Forgotten(files));
             }),
             Job::Reread(files) => library::reread(&mut store, &files, LOADER_THREADS, &stop, send),
+            Job::Rename(what) => {
+                let (store, renames) = (&mut store, &renames);
+                let result = Follower {
+                    store,
+                    renames,
+                    out,
+                }
+                .rename(what, &stop);
+                let _ = out.send(Message::Renamed(result, renames.last()));
+                Ok(())
+            }
         };
         if let Err(error) = result {
             let error = error.to_string();
@@ -160,18 +191,119 @@ fn run(path: &Path, in_use: impl FnOnce() -> Vec<Field>, jobs: &Jobs, out: &Send
     }
 }
 
-type Opened = (Store, Vec<Library>, Vec<Root>, Vec<Entry>, Custom);
+/// Renames files and has the index follow.
+struct Follower<'a> {
+    store: &'a mut Store,
+    renames: &'a Renames,
+    out: &'a Sender<Message>,
+}
 
-fn open(path: &Path, in_use: impl FnOnce() -> Vec<Field>) -> Result<Opened, String> {
+impl Follower<'_> {
+    fn rename(&mut self, what: Renaming, stop: &AtomicBool) -> Renamed {
+        if matches!(what, Renaming::Abandon) {
+            let failed = |error: std::io::Error| Renamed::Failed(Failure::Stuck(error.to_string()));
+            let abandoned = self.renames.abandon();
+            return abandoned.map_or_else(failed, |()| Renamed::Abandoned);
+        }
+        // One that was interrupted comes first.
+        match self.renames.recover() {
+            Ok(Recovered::Nothing | Recovered::PutBack(_)) => {}
+            Ok(Recovered::Finished(done)) => {
+                if let Err(error) = self.follow(*done) {
+                    return Renamed::Failed(Failure::Stuck(error.to_string()));
+                }
+            }
+            Err(failure) => return Renamed::Failed(failure),
+        }
+        let (work, mut notes) = match what {
+            Renaming::Do(work) => (work, Vec::new()),
+            _ => match self.renames.undo() {
+                Ok(undo) => undo,
+                Err(reasons) => return Renamed::NotUndone(reasons),
+            },
+        };
+        let sent = Cell::new(None::<Instant>);
+        let progress = |progress| {
+            if sent.get().is_none_or(|sent| sent.elapsed() >= PACE) {
+                sent.set(Some(Instant::now()));
+                let _ = self.out.send(Message::Writing(progress));
+            }
+        };
+        let progress = &progress;
+        let done = match self.renames.run(&work, &Control { stop, progress }) {
+            Ok(done) => done,
+            Err(failure) => return Renamed::Failed(failure),
+        };
+        if let Some(reason) = &done.left {
+            notes.push(format!(
+                "Some of the old files could not be deleted: {reason}. The app tries again when it \
+                 starts."
+            ));
+        }
+        if let Err(error) = self.follow(done) {
+            notes.push(format!(
+                "The library could not take the new names: {error}. It tries again when the app \
+                 starts."
+            ));
+        }
+        Renamed::Done(notes)
+    }
+
+    /// Have the index follow files that have other names now.
+    fn follow(&mut self, done: Done) -> library::Result<()> {
+        let _ = self.out.send(Message::Following(done.renames()));
+        let send = |event| self.out.send(Message::Event(event)).is_ok();
+        follow(self.store, self.renames, done, send)
+    }
+}
+
+/// Have the index follow files that have other names now, and keep these as the last rename.
+fn follow(
+    store: &mut Store,
+    renames: &Renames,
+    done: Done,
+    send: impl FnMut(Event) -> bool,
+) -> library::Result<()> {
+    // The files have their names already, so nothing stops this.
+    let stop = AtomicBool::new(false);
+    library::follow(store, &done.renames(), LOADER_THREADS, &stop, send)?;
+    // If the notes cannot be written, the index follows again at the next start.
+    let _ = renames.close(done);
+    Ok(())
+}
+
+fn open(
+    path: &Path,
+    in_use: impl FnOnce() -> Vec<Field>,
+    renames: &Renames,
+) -> Result<(Store, Index), String> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
-    let store = Store::open_with_tags(path, in_use).map_err(|error| error.to_string())?;
-    let libraries = store.libraries().map_err(|error| error.to_string())?;
-    let roots = store.roots().map_err(|error| error.to_string())?;
-    let entries = store.entries().map_err(|error| error.to_string())?;
-    let custom = store.custom_tags().map_err(|error| error.to_string())?;
-    Ok((store, libraries, roots, entries, custom))
+    let mut store = Store::open_with_tags(path, in_use).map_err(|error| error.to_string())?;
+    // The files are to be where the index looks for them.
+    let mut finished = None;
+    let halfway = match renames.recover() {
+        Ok(Recovered::Nothing | Recovered::PutBack(_)) => None,
+        Ok(Recovered::Finished(done)) => {
+            finished = Some(done.renames());
+            let followed = follow(&mut store, renames, *done, |_| true);
+            followed.map_err(|error| error.to_string())?;
+            None
+        }
+        Err(Failure::Stuck(reason)) => Some(reason),
+        Err(failure) => Some(format!("{failure:?}")),
+    };
+    let index = Index {
+        libraries: store.libraries().map_err(|error| error.to_string())?,
+        roots: store.roots().map_err(|error| error.to_string())?,
+        entries: store.entries().map_err(|error| error.to_string())?,
+        custom: store.custom_tags().map_err(|error| error.to_string())?,
+        last: renames.last(),
+        halfway,
+        renamed: finished,
+    };
+    Ok((store, index))
 }
 
 #[cfg(test)]
@@ -213,13 +345,13 @@ mod tests {
             }
             loop {
                 match messages.recv().unwrap() {
-                    Message::Opened { libraries, .. } => library = Some(libraries[0].id),
+                    Message::Opened(index) => library = Some(index.libraries[0].id),
                     Message::Added(added) => root = Some(added.id),
                     Message::Failed { error, .. } | Message::Unavailable(error) => {
                         panic!("{error}")
                     }
                     Message::Done => return (library, root),
-                    Message::Event(_) | Message::Removed(_) | Message::NotRemoved(_) => {}
+                    _ => {}
                 }
             }
         };

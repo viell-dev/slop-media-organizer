@@ -147,8 +147,9 @@ fn files_are_renamed_on_their_drive_and_on_another_one_and_back() {
             assert_eq!(renames.last(), None);
             let work = place.work(&target.path().join("New"));
             let done = renames.run(&work, control).unwrap();
-            assert!(!done.copies() && done.left.is_none());
-            assert_eq!(done.songs().count(), 3);
+            assert_eq!(done.left, None);
+            let followed = done.renames();
+            assert_eq!((followed.copies, followed.files.len()), (false, 3));
             assert_eq!(tree(target.path()), files(&RENAMED));
             if elsewhere {
                 assert_eq!(tree(place.here.path()), Tree::new());
@@ -170,7 +171,7 @@ fn files_are_renamed_on_their_drive_and_on_another_one_and_back() {
             let (work, notes) = renames.undo().unwrap();
             assert_eq!(notes, Vec::<String>::new());
             let done = renames.run(&work, control).unwrap();
-            assert_eq!(done.deleted().count(), 0);
+            assert_eq!(done.renames().deleted, Vec::<PathBuf>::new());
             renames.close(done).unwrap();
             assert_eq!(tree(place.here.path()), files(&FILES));
             if elsewhere {
@@ -329,13 +330,35 @@ fn copies_leave_the_files_and_are_deleted_to_undo_them() {
         let (work, notes) = renames.undo().unwrap();
         assert_eq!(notes.len(), 2);
         let done = renames.run(&work, control).unwrap();
-        let deleted: HashSet<_> = done.deleted().map(Path::to_owned).collect();
+        let deleted: HashSet<_> = done.renames().deleted.into_iter().collect();
         assert_eq!(deleted.len(), 3);
         assert!(deleted.contains(&place.here("New/3.FLAC")));
         renames.close(done).unwrap();
         let rest = [&FILES[..], &[("New/1.flac", "changed")]].concat();
         assert_eq!(tree(place.here.path()), files(&rest));
         assert!(renames.last().is_none());
+    });
+}
+
+#[test]
+fn a_copy_stays_once_it_is_the_only_one() {
+    let place = Place::new();
+    control(|control| {
+        let renames = place.renames();
+        let work = Work {
+            copies: true,
+            ..place.work(&place.here("New"))
+        };
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+        fs::remove_file(place.here("Old/1.flac")).unwrap();
+        let (work, notes) = renames.undo().unwrap();
+        let [note] = &notes[..] else {
+            panic!("{notes:?}");
+        };
+        assert!(note.contains("New/2.flac stays"), "{note}");
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+        assert!(place.here("New/2.flac").is_file());
+        assert!(!place.here("New/1.flac").exists());
     });
 }
 

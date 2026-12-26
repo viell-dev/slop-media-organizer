@@ -1,0 +1,172 @@
+//! Have the index follow files that the app has renamed, moved or copied.
+
+use std::{
+    collections::{HashMap, HashSet},
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
+
+use super::{
+    Event, FileId, Moved, Presence, Refresh, Result, Root, RootId, Stamp, Store, Update,
+    refresh::{refresh, replaced},
+    store::Tracked,
+};
+use crate::tags::Kept;
+
+/// A file that the app has given another path, or copied.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Renamed {
+    /// Its full path before, which it still has if this is a copy.
+    pub from: PathBuf,
+    /// Its full path now, or that of the copy.
+    pub to: PathBuf,
+    /// What only the index had for it.
+    pub kept: Kept,
+}
+
+/// What the app has done with files.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RenamedFiles {
+    /// The files with their new paths.
+    pub files: Vec<Renamed>,
+    /// Whether these are copies.
+    pub copies: bool,
+    /// Files that it has deleted.
+    pub deleted: Vec<PathBuf>,
+}
+
+/// The library folder that has a path, with the rest of the path.
+fn place<'a>(roots: &[Root], path: &'a Path) -> Option<(RootId, &'a Path)> {
+    let within = |root: &Root| Some((root.id, path.strip_prefix(&root.path).ok()?));
+    roots.iter().find_map(within)
+}
+
+/// Whether the index has a file where it is now. This can be the second time that it follows, after
+/// a crash, when other files have the old paths already.
+fn is_there(known: &Tracked, path: &Path) -> bool {
+    let stamp = Stamp::of(path).ok().zip(known.stamp);
+    stamp.is_some_and(|(stamp, known)| stamp.continues(&known))
+}
+
+/// Have the index follow renames that have happened, and commit that.
+///
+/// Files keep their identity while they are in a library folder, and the index forgets those that
+/// are in none any more. The folders that files have come to are refreshed, which adds copies and
+/// files from elsewhere. They get what only the index had for the originals. The events are those
+/// of a [`refresh`].
+///
+/// # Errors
+/// Returns an error if SQLite cannot read or update the index.
+pub fn follow(
+    store: &mut Store,
+    renames: &RenamedFiles,
+    threads: NonZeroUsize,
+    stop: &AtomicBool,
+    mut emit: impl FnMut(Event) -> bool,
+) -> Result<()> {
+    let roots = store.roots()?;
+    let known = store.tracked()?;
+    let places = known
+        .iter()
+        .map(|file| ((file.root, file.path.as_path()), file));
+    let places: HashMap<_, _> = places.collect();
+    let find = |path: &Path| places.get(&place(&roots, path)?).copied();
+
+    let mut moved = Vec::new();
+    let mut gone = Vec::new();
+    for Renamed { from, to, .. } in renames.files.iter().filter(|_| !renames.copies) {
+        let Some(file) = find(from).filter(|file| !is_there(file, from)) else {
+            continue;
+        };
+        match place(&roots, to) {
+            Some((root, path)) => moved.push(Moved {
+                file: file.id,
+                root,
+                path: path.to_owned(),
+                presence: Presence::Found,
+            }),
+            None => gone.push(file.id),
+        }
+    }
+    gone.extend(
+        renames
+            .deleted
+            .iter()
+            .filter_map(|path| Some(find(path)?.id)),
+    );
+    make_room(&places, &mut moved, &gone);
+    if !moved.is_empty() {
+        store.record_found(&moved, &[], std::iter::empty())?;
+        if !emit(Event::Moved(moved)) {
+            return Ok(());
+        }
+    }
+    if !gone.is_empty() {
+        let updates: Vec<_> = gone.iter().map(|file| Update::Remove(*file)).collect();
+        store.apply(&updates)?;
+        if !emit(Event::Forgotten(gone)) {
+            return Ok(());
+        }
+    }
+
+    let folders = renames.files.iter().filter_map(|file| {
+        let (root, folder) = place(&roots, file.to.parent()?)?;
+        Some((root, folder.to_owned()))
+    });
+    let folders: HashSet<_> = folders.collect();
+    let what = Refresh {
+        folders: Some(folders.into_iter().collect()),
+        ..Refresh::default()
+    };
+    let mut finished = false;
+    refresh(store, &what, threads, stop, |event| {
+        finished = matches!(event, Event::Finished);
+        finished || emit(event)
+    })?;
+    if !finished {
+        return Ok(());
+    }
+    let kept = give_kept(store, &roots, renames)?;
+    if (kept.is_empty() || emit(Event::Kept(store.kept(&kept)?))) && finished {
+        emit(Event::Finished);
+    }
+    Ok(())
+}
+
+/// Have files that are gone make room for those that have their paths now.
+fn make_room(places: &HashMap<(RootId, &Path), &Tracked>, moved: &mut Vec<Moved>, gone: &[FileId]) {
+    let leaving: HashSet<_> = moved
+        .iter()
+        .map(|moved| moved.file)
+        .chain(gone.iter().copied())
+        .collect();
+    let old = moved
+        .iter()
+        .filter_map(|moved| places.get(&(moved.root, moved.path.as_path())));
+    let old = old.filter(|file| !leaving.contains(&file.id));
+    let old: Vec<_> = old.map(|file| replaced(file, Presence::Missing)).collect();
+    moved.extend(old);
+}
+
+/// Keep for the files that are new to the index what it had for the originals. Returns them.
+fn give_kept(store: &mut Store, roots: &[Root], renames: &RenamedFiles) -> Result<Vec<FileId>> {
+    let files = renames.files.iter().filter(|file| !file.kept.is_empty());
+    let files: Vec<_> = files
+        .filter_map(|file| Some((place(roots, &file.to)?, &file.kept)))
+        .collect();
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let known = store.tracked()?;
+    let known = known
+        .iter()
+        .map(|file| ((file.root, file.path.as_path()), file.id));
+    let known: HashMap<_, _> = known.collect();
+    let files = files.into_iter();
+    let files: Vec<_> = files
+        .filter_map(|(place, kept)| Some((*known.get(&place)?, kept)))
+        .collect();
+    store.keep(&files)?;
+    Ok(files.into_iter().map(|(file, _)| file).collect())
+}

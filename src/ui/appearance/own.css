@@ -12,7 +12,7 @@ window, .background, dialog {
 .dim-label { color: @dim_fg_color; opacity: 1; }
 row:selected .dim-label { color: inherit; opacity: 0.85; }
 label.error { color: @error_color; }
-link, button.link { color: @link_color; }
+link, button.link, .add-step { color: @link_color; }
 link:hover, button.link:hover { color: mix(@link_color, @theme_fg_color, 0.32); }
 
 headerbar, .titlebar {
@@ -195,3 +195,16 @@ stars { color: @icon_color; }
 .example .playlist-selected, .example .files-playing {
     background: linear-gradient(to bottom, @playlist_selected_top, @playlist_selected);
 }
+
+/* Files that cannot get their new name, or that have something to look at. */
+.new-names .error, .new-names .error .app-icon,
+.file-panel .error, button.counter.error { color: @error_color; }
+.new-names .warning, .new-names .warning .app-icon,
+.file-panel .warning, button.counter.warning { color: @warning_color; }
+.new-names row:selected .error, .new-names row:selected .error .app-icon {
+    color: mix(@error_color, @theme_fg_color, 0.5);
+}
+.new-names row:selected .warning, .new-names row:selected .warning .app-icon {
+    color: mix(@warning_color, @theme_fg_color, 0.5);
+}
+.new-names .dim-label .app-icon { color: inherit; }

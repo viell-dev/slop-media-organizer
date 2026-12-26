@@ -25,11 +25,13 @@ pub(super) fn modal(parent: &gtk::Window, title: &str, width: i32) -> gtk::Windo
         .build()
 }
 
-/// A modal window with the app's own heading, which stays in place. It has the colors of the part
-/// of the window that `parent` has, if any.
+/// A modal window with the app's own heading, which stays in place and shows the title of the
+/// window. It has the colors of the part of the window that `parent` has, if any.
 pub(super) fn headed(parent: &gtk::Window, icon: Icon, title: &str, width: i32) -> gtk::Window {
     let window = modal(parent, title, width);
-    window.set_titlebar(Some(&heading(&window, Some(icon), title).0));
+    let (heading, label) = heading(&window, Some(icon), title);
+    window.bind_property("title", &label, "label").build();
+    window.set_titlebar(Some(&heading));
     for class in parent.css_classes() {
         if appearance::is_region(&class) {
             window.add_css_class(&class);
