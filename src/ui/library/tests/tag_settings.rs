@@ -498,8 +498,10 @@ fn choose_fields(library: &Library) {
     assert_eq!(dialog.rows(), [rows[0], rows[2], rows[1]]);
     dialog.button("Move Down").emit_clicked();
     assert_eq!(dialog.rows(), rows);
+    dialog.key.set_text("NOT ADDED YET");
     reset.emit_clicked();
     assert_eq!(dialog.rows(), rows[..1]);
+    assert_eq!(dialog.key.text(), "");
     assert!(!reset.is_sensitive());
     let add = |key| dialog.add(Location::Vorbis, key);
     add("isrcno");

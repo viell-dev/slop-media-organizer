@@ -725,6 +725,8 @@ impl Form {
     /// Leave every field of the tag to the app again.
     fn reset_all(&self) {
         self.custom.borrow_mut().reset(&[self.field]);
+        // A field that was typed but not added yet would come with the next save.
+        self.widgets.key.set_text("");
         self.clear_message();
         let panel = &self.panels[0];
         self.fill_selected(panel, Some(0));
