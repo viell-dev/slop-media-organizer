@@ -399,6 +399,15 @@ impl Style {
         self.update();
     }
 
+    /// Have the desktop prefer dark, or not.
+    #[cfg(all(test, windows))]
+    pub(super) fn prefer_dark(&self, dark: bool) {
+        self.desktop.set(Preference {
+            dark,
+            contrast: false,
+        });
+    }
+
     /// Whether the app is dark now. The desktop's theme may not have such a version.
     pub(super) fn is_dark(&self) -> bool {
         match self.chosen.borrow().mode {
@@ -418,7 +427,10 @@ impl Style {
         if self.loaded.replace(wanted) == wanted {
             return;
         }
-        let follows = appearance.theme == Theme::Desktop && appearance.mode == ColorMode::Desktop;
+        // GTK does not know what Windows prefers.
+        let follows = !cfg!(windows)
+            && appearance.theme == Theme::Desktop
+            && appearance.mode == ColorMode::Desktop;
         desktop::prefer_dark((!follows).then_some(preference.dark));
         if appearance.theme == Theme::Desktop {
             self.reset.load_from_string("");

@@ -394,7 +394,9 @@ impl PlayerBar {
         self.volume_changed();
     }
 
-    /// Set the volume in percent, and have it heard unless it is silence.
+    /// Set the volume in percent, and have it heard unless it is silence. Windows has a volume of
+    /// its own for each app, so it does not ask for this one.
+    #[cfg(not(windows))]
     pub(super) fn set_volume(&self, volume: f64) {
         self.volume.set_value(volume);
         // The slider says nothing if it was there already.
@@ -550,7 +552,7 @@ impl PlayerBar {
         }
     }
 
-    fn playable(&self, song: &Song) -> Playable {
+    pub(super) fn playable(&self, song: &Song) -> Playable {
         self.playlist
             .read(|playlist| song.playable(playlist.custom()))
     }

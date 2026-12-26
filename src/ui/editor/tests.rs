@@ -4,7 +4,7 @@ use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
 use slop_media_organizer::{
     folder::Column,
     grid::{CellId, Position, RecordId, Select},
-    tags::Field,
+    tags::{Field, Version},
 };
 
 use super::*;
@@ -70,7 +70,10 @@ fn test_editor_with_settings(settings: PathBuf) -> (gtk::Window, Rc<Editor>, cra
 
 /// The path follows the cursor, also as the order of the files changes, and cannot be changed.
 fn file_path(view: &crate::ui::View, first: &Path, second: &Path) {
-    let shown = |path: &Path| wait_for(|| view.path.text() == path.to_str().unwrap());
+    let shown = |path: &Path| {
+        let path = crate::testing::native(path);
+        wait_for(|| view.path.text() == path.to_str().unwrap());
+    };
     assert!(!view.path.is_editable());
     shown(first);
     let go = |row| {
@@ -416,13 +419,12 @@ fn set_version(path: &Path, version: u8) {
 /// A save also writes files without an edit in which the settings change something, and no
 /// others. The window says so before that. One that fails is left alone by the next save.
 fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
-    use std::os::unix::fs::MetadataExt;
     let [ogg, opus, converted] =
         ["ogg", "opus", "wav"].map(|ext| root.join(format!("Album/tone.{ext}")));
     let files = || {
         let files = folder::scan(root, true).unwrap().files.into_iter();
         let files = files.map(|file| root.join(file));
-        let files = files.map(|path| (fs::metadata(&path).unwrap().ino(), path));
+        let files = files.map(|path| (Version::at(&path).unwrap().file_id, path));
         files.collect::<Vec<_>>()
     };
     let before = files();
@@ -583,7 +585,7 @@ fn duplicate_targets(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui
     )
     .unwrap();
     fs::copy(&first, &second).unwrap();
-    std::os::unix::fs::symlink(&first, &alias).unwrap();
+    crate::testing::symlink(&first, &alias).unwrap();
     let original = fs::read(&first).unwrap();
     let title = |row| CellId {
         record: RecordId(row),

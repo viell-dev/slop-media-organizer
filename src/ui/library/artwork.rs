@@ -1,6 +1,8 @@
 //! The picture of the song that is played.
 
-mod cache;
+#[cfg_attr(windows, path = "artwork/export/windows.rs")]
+#[cfg_attr(not(windows), path = "artwork/export/unix.rs")]
+mod export;
 
 use std::{
     cell::{Cell, RefCell},
@@ -11,14 +13,14 @@ use std::{
     thread,
 };
 
-use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
+use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
     library::{Entry, Song},
     tags,
 };
-use tempfile::NamedTempFile;
 
-use cache::Cache;
+pub(super) use export::Export;
+use export::{Exporter, Kept};
 
 /// Reads the picture of one song at a time, and shows it in every place for it.
 pub(super) struct Artwork {
@@ -26,7 +28,7 @@ pub(super) struct Artwork {
     asked: RefCell<Option<(u64, Rc<Entry>)>>,
     number: Cell<u64>,
     load: mpsc::Sender<(u64, Option<PathBuf>)>,
-    uri: RefCell<Option<glib::GString>>,
+    export: RefCell<Option<Export>>,
     changed: RefCell<Option<Box<dyn Fn()>>>,
 }
 
@@ -39,33 +41,33 @@ impl Artwork {
             asked: RefCell::default(),
             number: Cell::default(),
             load,
-            uri: RefCell::default(),
+            export: RefCell::default(),
             changed: RefCell::default(),
         });
         let _ = thread::Builder::new()
             .name("artwork".into())
             .spawn(move || {
-                let cache = Cache::new(&glib::user_runtime_dir()).ok();
+                let exporter = Exporter::new();
                 let mut picture = None;
                 while let Ok(request) = work.recv() {
                     let (number, path) = work.try_iter().last().unwrap_or(request);
                     let next = path.as_deref().and_then(read);
-                    let (texture, uri) = update(&mut picture, next, cache.as_ref());
-                    if done.unbounded_send((number, texture, uri)).is_err() {
+                    let (texture, export) = update(&mut picture, next, &exporter);
+                    if done.unbounded_send((number, texture, export)).is_err() {
                         break;
                     }
                 }
             });
         let weak = Rc::downgrade(&artwork);
         glib::spawn_future_local(async move {
-            while let Ok((number, texture, uri)) = results.recv().await
+            while let Ok((number, texture, export)) = results.recv().await
                 && let Some(artwork) = weak.upgrade()
             {
                 if artwork.number.get() == number && artwork.asked.borrow().is_some() {
                     for cover in &*artwork.covers.borrow() {
                         cover.set(texture.clone());
                     }
-                    artwork.publish(uri);
+                    artwork.publish(export);
                 }
             }
         });
@@ -105,17 +107,18 @@ impl Artwork {
         let _ = self.load.send((self.number.get(), path));
     }
 
-    pub(super) fn uri(&self) -> Option<glib::GString> {
-        self.uri.borrow().clone()
+    /// The picture for the desktop.
+    pub(super) fn export(&self) -> Option<Export> {
+        self.export.borrow().clone()
     }
 
     pub(super) fn connect_changed(&self, changed: impl Fn() + 'static) {
         self.changed.replace(Some(Box::new(changed)));
     }
 
-    fn publish(&self, uri: Option<glib::GString>) {
-        if *self.uri.borrow() != uri {
-            self.uri.replace(uri);
+    fn publish(&self, export: Option<Export>) {
+        if *self.export.borrow() != export {
+            self.export.replace(export);
             if let Some(changed) = &*self.changed.borrow() {
                 changed();
             }
@@ -137,7 +140,7 @@ struct Picture {
 
 struct Published {
     picture: Picture,
-    file: Option<NamedTempFile>,
+    kept: Option<Kept>,
 }
 
 /// The names of the picture that a folder has for its songs, the preferred one first. Programs write
@@ -179,21 +182,18 @@ fn read(path: &Path) -> Option<Picture> {
 fn update(
     published: &mut Option<Published>,
     next: Option<Picture>,
-    cache: Option<&Cache>,
-) -> (Option<gdk::Texture>, Option<glib::GString>) {
+    exporter: &Exporter,
+) -> (Option<gdk::Texture>, Option<Export>) {
     let before = published.as_ref().map(|old| &old.picture.bytes);
     if before != next.as_ref().map(|picture| &picture.bytes) {
         *published = next.map(|picture| {
-            let file = cache.and_then(|cache| cache.write(&picture.bytes).ok());
-            Published { picture, file }
+            let kept = exporter.keep(&picture.bytes);
+            Published { picture, kept }
         });
     }
     published.as_ref().map_or((None, None), |published| {
-        let uri = published
-            .file
-            .as_ref()
-            .map(|file| gio::File::for_path(file.path()).uri());
-        (Some(published.picture.texture.clone()), uri)
+        let export = published.kept.as_ref().map(Kept::export);
+        (Some(published.picture.texture.clone()), export)
     })
 }
 

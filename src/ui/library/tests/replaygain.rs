@@ -1,15 +1,11 @@
 //! **Calculate `ReplayGain`** from the list of files, which asks, measures and saves at once.
 
 use std::{
-    cell::Cell,
     fs,
-    os::unix::fs::symlink,
     path::{Path, PathBuf},
-    rc::Rc,
 };
 
 use gtk::{gdk, prelude::*};
-use rustix::fs::{CWD, Mode, mkfifoat};
 use slop_media_organizer::{
     folder::{Calculation, Column},
     tags::{self, Custom, Field, Fields, Format, Location, Use},
@@ -19,6 +15,7 @@ use super::{
     Library, build, button, enabled, input, menu_items, opened, paths, row, selected, settled,
     text, wait_for, widgets,
 };
+use crate::testing::symlink;
 use crate::ui::{
     appearance::Panel,
     issues,
@@ -117,6 +114,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     fails(&library);
     keeps_in_the_library(&library, &music);
     asks_about_what_it_read(&library, &music);
+    #[cfg(not(windows))]
     reads_first(&library, dir.path());
     // The library closes while the dialog has not opened yet.
     select(&library, &["c.wav"]);
@@ -276,8 +274,14 @@ fn asks_about_what_it_read(library: &Library, music: &Path) {
     assert_eq!(peaks(library, "c.wav"), ["0.250000", ""]);
 }
 
-/// While the files take long to be read, the dialog says how far it is, and can be closed.
+/// While the files take long to be read, the dialog says how far it is, and can be closed. Windows
+/// has no files that surely take long.
+#[cfg(not(windows))]
 fn reads_first(library: &Library, dir: &Path) {
+    use std::{cell::Cell, rc::Rc};
+
+    use rustix::fs::{CWD, Mode, mkfifoat};
+
     // Opening a pipe that nothing writes to takes forever.
     let pipe = dir.join("pipe.wav");
     mkfifoat(CWD, &pipe, Mode::RUSR | Mode::WUSR).unwrap();

@@ -70,14 +70,61 @@ pub(super) fn save(path: &Path, file: &glib::KeyFile) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    file.save_to_file(path).map_err(|error| error.to_string())
+    write(path, file.to_data().as_bytes())
+}
+
+/// Replace the content of a file in one step, or make the file.
+#[cfg(not(windows))]
+pub(super) fn write(path: &Path, content: &[u8]) -> Result<(), String> {
+    glib::file_set_contents(path, content).map_err(|error| error.to_string())
+}
+
+/// Replace the content of a file in one step, or make the file. `GLib` can delete the file here
+/// before it puts the new one in its place, which can fail.
+#[cfg(windows)]
+pub(super) fn write(path: &Path, content: &[u8]) -> Result<(), String> {
+    use std::io::{self, Write};
+
+    use tempfile::Builder;
+
+    let replace = || {
+        let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        // Unlike other temporary files, this does not get an attribute that says so, as it is to
+        // stay.
+        let mut file = Builder::new().make_in(folder, |path| fs::File::create_new(path))?;
+        file.write_all(content)?;
+        file.as_file().sync_all()?;
+        let mut copy = file.into_temp_path();
+        fs::rename(&copy, path)?;
+        copy.disable_cleanup(true);
+        Ok(())
+    };
+    replace().map_err(|error: io::Error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::symlink;
-
     use super::*;
+    use crate::testing::symlink;
+
+    /// Some programs that keep folders the same do not copy temporary files.
+    #[cfg(windows)]
+    #[test]
+    fn settings_are_no_temporary_file() {
+        use std::os::windows::fs::MetadataExt;
+
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_TEMPORARY;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("some.ini");
+        for content in ["one", "two"] {
+            write(&path, content.as_bytes()).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), content);
+            let attributes = fs::metadata(&path).unwrap().file_attributes();
+            assert_eq!(attributes & FILE_ATTRIBUTE_TEMPORARY.0, 0);
+        }
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_change_keeps_the_other_settings_or_fails() {

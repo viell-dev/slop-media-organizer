@@ -8,6 +8,7 @@ use std::{
     path::Path,
 };
 
+use gtk::{gio, glib, prelude::*};
 use rustix::fs::{FlockOperation, flock};
 use tempfile::{NamedTempFile, TempDir};
 
@@ -15,7 +16,31 @@ use crate::ui::APP_ID;
 
 const SESSION: &str = "session-";
 
-pub(super) struct Cache {
+/// What the desktop is given: the address of the file.
+pub type Export = glib::GString;
+
+/// Writes the files, if there is a place for them.
+pub(super) struct Exporter(Option<Cache>);
+
+impl Exporter {
+    pub(super) fn new() -> Self {
+        Self(Cache::new(&glib::user_runtime_dir()).ok())
+    }
+
+    pub(super) fn keep(&self, picture: &glib::Bytes) -> Option<Kept> {
+        self.0.as_ref()?.write(picture).ok().map(Kept)
+    }
+}
+
+pub(super) struct Kept(NamedTempFile);
+
+impl Kept {
+    pub(super) fn export(&self) -> Export {
+        gio::File::for_path(self.0.path()).uri()
+    }
+}
+
+struct Cache {
     directory: TempDir,
     next: Cell<u64>,
     // Keep the lock until after the directory is removed.
@@ -23,7 +48,7 @@ pub(super) struct Cache {
 }
 
 impl Cache {
-    pub(super) fn new(runtime: &Path) -> io::Result<Self> {
+    fn new(runtime: &Path) -> io::Result<Self> {
         let root = runtime.join(format!("{APP_ID}-art"));
         DirBuilder::new()
             .mode(0o700)
@@ -62,7 +87,7 @@ impl Cache {
 
     /// Write a picture as it is, under a name that was not there before. Desktops keep what they
     /// have read from an address, and also a cover in the folder can be replaced in place.
-    pub(super) fn write(&self, picture: &[u8]) -> io::Result<NamedTempFile> {
+    fn write(&self, picture: &[u8]) -> io::Result<NamedTempFile> {
         let number = self.next.get();
         self.next.set(number + 1);
         let mut file = tempfile::Builder::new()

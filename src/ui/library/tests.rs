@@ -28,6 +28,7 @@ mod locations;
 mod long_list;
 mod marks;
 mod metadata;
+#[cfg(not(windows))]
 mod mpris;
 mod new_files;
 mod only_in_library;
@@ -37,8 +38,11 @@ mod renaming;
 mod replaygain;
 mod search;
 mod settings;
+#[cfg(windows)]
+pub(in crate::ui) mod smtc;
 mod tag_dialog;
 mod tag_settings;
+#[cfg(not(windows))]
 mod updates;
 mod video;
 mod window;
@@ -48,6 +52,7 @@ mod window;
 fn paths(dir: &Path) -> Paths {
     Paths {
         database: dir.join("data/library.sqlite3"),
+        unusable: None,
         columns: dir.join("config/library-columns.ini"),
         editor_columns: dir.join("config/columns.ini"),
         settings: dir.join("config/settings.ini"),
@@ -60,7 +65,7 @@ fn paths(dir: &Path) -> Paths {
         portal: "io.github.viell_dev.TestPortal",
         places: Places {
             home: dir.join("home"),
-            file_system: dir.join("root"),
+            file_system: Some(dir.join("root")),
             drives: Some(Vec::new()),
         },
         app_image: None,
@@ -188,6 +193,7 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
 }
 
 /// Update the app.
+#[cfg(not(windows))]
 pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
     updates::by_hand(app);
@@ -197,7 +203,10 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
     play::round_trip(app);
     play::bar(app);
     play::crossfade(app);
+    #[cfg(not(windows))]
     mpris::round_trip(app);
+    #[cfg(windows)]
+    smtc::round_trip(app);
 }
 
 pub(in crate::ui) fn play_videos(app: &gtk::Application) {
@@ -858,7 +867,7 @@ const UNKNOWN_FORMAT: &str =
 fn issue_list(library: &Library, music: &Path) {
     // A link to nowhere cannot be listed, whoever runs the test.
     let link = music.join("Album/nowhere.flac");
-    std::os::unix::fs::symlink("/nowhere.flac", &link).unwrap();
+    crate::testing::symlink("nowhere", &link).unwrap();
     refresh(library);
     wait_for(|| settled(library, 5, 2));
     let root = library.state.borrow().roots[0].id;
@@ -879,8 +888,9 @@ fn issue_list(library: &Library, music: &Path) {
     crate::ui::testing::assert_colored(&opened.window, crate::ui::appearance::Panel::Files);
     assert_label(&opened.list, "Library issues");
     let folder = music.parent().unwrap().file_name().unwrap();
-    let above = format!("…/{}/Music/", folder.display());
-    let album = "…/Music/Album/".to_owned();
+    let slash = std::path::MAIN_SEPARATOR;
+    let above = format!("…{slash}{}{slash}Music{slash}", folder.display());
+    let album = format!("…{slash}Music{slash}Album{slash}");
     let unlisted = "Cannot access it: not found".to_owned();
     assert_eq!(
         opened.issues(),
@@ -908,7 +918,7 @@ fn issue_list(library: &Library, music: &Path) {
     );
     assert_eq!(
         lines[1].tooltip_text().unwrap(),
-        format!("{}/", music.display()),
+        format!("{}{slash}", music.display()),
         "the full path shows on hover"
     );
     assert!(!opened.show.is_sensitive(), "no list has the unlisted file");

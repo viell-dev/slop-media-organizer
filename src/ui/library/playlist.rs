@@ -496,7 +496,7 @@ fn read(path: &Path) -> io::Result<(Vec<PathBuf>, Option<Vec<RecordId>>)> {
     Ok((files, order))
 }
 
-fn write(path: &Path, playlist: &Playlist) -> Result<(), glib::Error> {
+fn write(path: &Path, playlist: &Playlist) -> Result<(), String> {
     let mut text = "#EXTM3U\n".to_owned();
     if let Some(order) = playlist.shuffled_order() {
         text.push_str(SHUFFLED);
@@ -508,23 +508,23 @@ fn write(path: &Path, playlist: &Playlist) -> Result<(), glib::Error> {
     }
     for record in (0..playlist.records()).map(RecordId) {
         // An address names any file, also one whose name is not Unicode or has several lines.
-        text.push_str(&glib::filename_to_uri(playlist.song(record).path(), None)?);
+        let address = glib::filename_to_uri(playlist.song(record).path(), None);
+        text.push_str(&address.map_err(|error| error.to_string())?);
         text.push('\n');
     }
     if let Some(folder) = path.parent() {
         // Writing says what is wrong if this fails.
         let _ = fs::create_dir_all(folder);
     }
-    glib::file_set_contents(path, text.as_bytes())
+    key_file::write(path, text.as_bytes())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
-
-    use slop_media_organizer::tags::Custom;
+    use slop_media_organizer::{paths, tags::Custom};
 
     use super::{super::live::unread_song, *};
+    use crate::testing;
 
     #[test]
     fn long_playlists_have_hours() {
@@ -537,17 +537,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("data/playlist.m3u8");
         assert_eq!(read(&file).unwrap(), (Vec::new(), None));
+        let folder = if cfg!(windows) { "C:/music" } else { "/music" };
+        let folder = paths::absolute(Path::new(folder)).unwrap();
         let names: [&[u8]; 4] = [b"a b.flac", b"#1\n50%.mp3", b"\xe9.ogg", "é.ogg".as_bytes()];
-        let songs = names.map(|name| Path::new("/music").join(OsStr::from_bytes(name)));
+        let songs = names.map(|name| folder.join(testing::name(name)));
         let mut playlist = Playlist::new(Custom::default());
         playlist.add(songs.iter().map(|song| unread_song(song)));
         write(&file, &playlist).unwrap();
         assert_eq!(read(&file).unwrap(), (songs.to_vec(), None));
         let text = fs::read_to_string(&file).unwrap();
-        assert!(
-            text.starts_with("#EXTM3U\nfile:///music/a%20b.flac\n"),
-            "{text}"
-        );
+        let first = text.strip_prefix("#EXTM3U\nfile:///").unwrap();
+        let first = first.strip_prefix("C:/").unwrap_or(first);
+        assert!(first.starts_with("music/a%20b.flac\n"), "{text}");
         playlist.set_shuffled(true);
         let order = playlist.shuffled_order().unwrap().to_vec();
         write(&file, &playlist).unwrap();

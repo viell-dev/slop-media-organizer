@@ -1,12 +1,12 @@
 //! The heart and the stars of the player, which are saved in the file at once.
 
-use std::{fs, os::unix::fs::MetadataExt, path::Path};
+use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*};
 use slop_media_organizer::{
     folder::Column,
     grid::CellId,
-    tags::{self, Custom, Field, Fields, Use},
+    tags::{self, Custom, Field, Fields, Use, Version},
 };
 
 use super::{
@@ -133,7 +133,7 @@ fn only_in_library(library: &Library, file: &Path) {
     input::double_click_row(&library.canvas, row(library, "first.flac"));
     let stars = &library.player.stars;
     wait_for(|| stars.tooltip_text().as_deref() == Some("Not rated") && stars.is_sensitive());
-    let state = || (fs::read(file).unwrap(), fs::metadata(file).unwrap().ino());
+    let state = || (fs::read(file).unwrap(), Version::at(file).unwrap().file_id);
     let before = state();
     activate(library, "favorite");
     assert!(press_key(stars, gdk::Key::End, gdk::ModifierType::empty()));

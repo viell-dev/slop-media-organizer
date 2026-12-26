@@ -12,6 +12,7 @@ mod icons;
 mod issues;
 mod key_file;
 mod library;
+#[cfg(not(windows))]
 mod markdown;
 mod presets;
 mod rename;
@@ -28,7 +29,7 @@ pub(crate) use canvas::MAX_ROWS;
 use std::{path::PathBuf, rc::Rc, sync::OnceLock};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use slop_media_organizer::{grid::Grid, player, synthetic::Synthetic};
+use slop_media_organizer::{PROGRAM, grid::Grid, player, synthetic::Synthetic};
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, widgets};
@@ -72,7 +73,7 @@ struct View {
 const APP_ID: &str = "io.github.viell_dev.SlopMediaOrganizer";
 
 /// The arguments are parsed before GTK starts, so it only sees the program name.
-const ARGS: [&str; 1] = ["slop-media-organizer"];
+const ARGS: [&str; 1] = [PROGRAM];
 
 /// Set the locale in place of GTK, which would set one that the player cannot work with. To be
 /// called before anything else starts a thread.

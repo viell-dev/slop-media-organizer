@@ -159,7 +159,10 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| library.summary.text() == "Music · 4 files");
     wait_for(|| library.state.borrow().pending.is_empty());
 
-    assert!(library.mpris.borrow().is_some(), "only one window is open");
+    assert!(
+        library.desktop.borrow().is_some(),
+        "only one window is open"
+    );
     let desktop = Desktop::connect(app);
     assert!(desktop.status("Stopped"));
     assert!(desktop.offers([false; 4]));

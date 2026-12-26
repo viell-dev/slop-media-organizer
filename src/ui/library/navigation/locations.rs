@@ -7,6 +7,9 @@
 //! A drive that is not mounted has a row too. Choosing or expanding the row mounts the drive, and
 //! a row for its folder takes the place of the row once the desktop announces the mount.
 
+#[cfg_attr(windows, path = "locations/drives/windows.rs")]
+#[cfg_attr(not(windows), path = "locations/drives/unix.rs")]
+mod drives;
 mod open;
 
 use std::{
@@ -20,7 +23,10 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use slop_media_organizer::natural;
 
-use self::open::{Opener, Progress};
+use self::{
+    drives::{Monitor, can_follow},
+    open::{Opener, Progress},
+};
 use super::{Node, Target, printable, selection_target};
 
 /// The name of the row.
@@ -29,16 +35,17 @@ pub(super) const NAME: &str = "This device";
 /// How long the fixed places have to appear before the desktop is asked for its drives.
 const DRIVES_DELAY: Duration = Duration::from_millis(50);
 
-/// The file system attribute that tells network drives from local ones.
-const REMOTE: &str = "filesystem::remote";
+/// The attributes of a folder that Windows hides, and of one that is for Windows itself.
+const HIDDEN: &str = "standard::is-hidden";
+const SYSTEM: &str = "dos::is-system";
 
 /// The places **This device** lists.
 #[derive(Clone, Debug)]
 pub(in crate::ui) struct Places {
     /// The home folder.
     pub(in crate::ui) home: PathBuf,
-    /// The top of the file system.
-    pub(in crate::ui) file_system: PathBuf,
+    /// The top of the file system, which all drives are in, if there is such a thing.
+    pub(in crate::ui) file_system: Option<PathBuf>,
     /// The drives, or `None` for those the desktop announces.
     pub(in crate::ui) drives: Option<Vec<Drive>>,
 }
@@ -75,9 +82,17 @@ impl Places {
     pub(in crate::ui) fn system() -> Self {
         Self {
             home: glib::home_dir(),
-            file_system: "/".into(),
+            file_system: cfg!(not(windows)).then(|| "/".into()),
             drives: None,
         }
+    }
+
+    /// The places that are always there, by their names.
+    fn fixed(&self) -> impl Iterator<Item = (&'static str, &PathBuf)> {
+        let file_system = self.file_system.iter();
+        [("Home", &self.home)]
+            .into_iter()
+            .chain(file_system.map(|top| ("File System", top)))
     }
 }
 
@@ -89,8 +104,12 @@ pub(super) struct Locations {
     drives: RefCell<Vec<Drive>>,
     loaded: Cell<bool>,
     /// The desktop's list of drives, kept while it is followed.
-    monitor: RefCell<Option<gio::VolumeMonitor>>,
+    monitor: RefCell<Option<Monitor>>,
     /// The drives the desktop has listed so far. Their numbers are their places here.
+    #[cfg_attr(
+        windows,
+        expect(dead_code, reason = "Windows mounts all of them itself")
+    )]
     volumes: Rc<RefCell<Vec<gio::Volume>>>,
     opener: RefCell<Opener>,
     /// How the drives that were to be opened fare.
@@ -146,7 +165,7 @@ impl Locations {
             return;
         }
         let places = &self.places;
-        for (name, path) in [("Home", &places.home), ("File System", &places.file_system)] {
+        for (name, path) in self.places.fixed() {
             self.rows
                 .append(&glib::BoxedAnyObject::new(place(name, path)));
         }
@@ -166,79 +185,6 @@ impl Locations {
         });
     }
 
-    /// Show the desktop's drives and follow them as they come, go, and are mounted and unmounted.
-    fn follow_drives(self: &Rc<Self>) {
-        let monitor = gio::VolumeMonitor::get();
-        let mount_changed = {
-            let weak = Rc::downgrade(self);
-            move |_: &gio::VolumeMonitor, _: &gio::Mount| {
-                if let Some(this) = weak.upgrade() {
-                    this.update_drives();
-                }
-            }
-        };
-        let volume_changed = {
-            let weak = Rc::downgrade(self);
-            move |_: &gio::VolumeMonitor, _: &gio::Volume| {
-                if let Some(this) = weak.upgrade() {
-                    this.update_drives();
-                }
-            }
-        };
-        monitor.connect_mount_added(mount_changed.clone());
-        monitor.connect_mount_removed(mount_changed.clone());
-        monitor.connect_mount_changed(mount_changed);
-        monitor.connect_volume_added(volume_changed.clone());
-        monitor.connect_volume_removed(volume_changed.clone());
-        monitor.connect_volume_changed(volume_changed);
-        self.monitor.replace(Some(monitor));
-        self.update_drives();
-    }
-
-    /// Show the drives the desktop has now, if it is followed.
-    fn update_drives(&self) {
-        let monitor = self.monitor.borrow().clone();
-        if let Some(monitor) = monitor {
-            self.set_drives(self.listed(&monitor));
-        }
-    }
-
-    /// The desktop's drives by the names it gives them: the mounted ones that have a local path,
-    /// then those that can be mounted.
-    fn listed(&self, monitor: &gio::VolumeMonitor) -> Vec<Drive> {
-        let number = |volume: &gio::Volume| {
-            let mut volumes = self.volumes.borrow_mut();
-            let known = volumes.iter().position(|known| known == volume);
-            let index = known.unwrap_or_else(|| {
-                volumes.push(volume.clone());
-                volumes.len() - 1
-            });
-            u32::try_from(index).expect("fewer drives than that")
-        };
-        let mounts = monitor.mounts().into_iter();
-        let mounted = mounts
-            .filter(|mount| !mount.is_shadowed())
-            .filter_map(|mount| {
-                Some(Drive {
-                    number: mount.volume().as_ref().map(number),
-                    name: mount.name().into(),
-                    folder: Some(mount.root().path()?),
-                })
-            });
-        let volumes = monitor.volumes().into_iter();
-        let others = volumes
-            .filter(|volume| match volume.get_mount() {
-                Some(mount) => mount.root().path().is_none(),
-                None => volume.can_mount(),
-            })
-            .map(|volume| Drive {
-                number: Some(number(&volume)),
-                name: volume.name().into(),
-                folder: None,
-            });
-        mounted.chain(others).collect()
-    }
-
     /// Show these drives after the fixed places. Rows of drives that remain stay as they are, so
     /// that they keep their expanded folders. A drive that was mounted or unmounted keeps its
     /// place in a new row.
@@ -246,7 +192,7 @@ impl Locations {
         if !self.loaded.get() {
             return;
         }
-        let fixed = [&self.places.home, &self.places.file_system];
+        let fixed: Vec<_> = self.places.fixed().map(|(_, folder)| folder).collect();
         let mut wanted: Vec<Drive> = Vec::new();
         for drive in drives {
             let same = |other: &Drive| match &drive.folder {
@@ -354,22 +300,16 @@ fn place(name: &str, path: &Path) -> Node {
     }
 }
 
-/// Whether changes to folders on a drive can be followed, given its [`REMOTE`] attribute.
-/// Following starts on the main thread, which a network drive that has stopped answering would
-/// block. Such a drive would not report what other computers change either.
-fn can_follow(drive: &gio::FileInfo) -> bool {
-    drive.has_attribute(REMOTE) && !drive.boolean(REMOTE)
-}
-
 /// The subfolders of `folder` as rows, in natural order. Links to folders count as folders.
-/// Names starting with a dot are left out when `hide_dots` is set.
+/// Hidden ones are left out when `hide` is set.
 ///
 /// The folder is read off the main thread, and only if the rows are still wanted a moment
 /// later: the tree also asks for them to learn whether a row can be expanded, and drops them at
 /// once. The rows follow changes on disk where [`can_follow`] allows it.
-fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
-    let attributes = "standard::name,standard::type,standard::is-symlink";
-    let list = gtk::DirectoryList::new(Some(attributes), gio::File::NONE);
+fn subfolders(folder: &Path, hide: bool) -> gio::ListModel {
+    let attributes =
+        format!("standard::name,standard::type,standard::is-symlink,{HIDDEN},{SYSTEM}");
+    let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
     let weak = list.downgrade();
     let file = gio::File::for_path(folder);
     glib::idle_add_local_once(move || {
@@ -377,8 +317,9 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
             return;
         }
         glib::spawn_future_local(async move {
-            let drive = file.query_filesystem_info_future(REMOTE, glib::Priority::DEFAULT);
-            let follow = drive.await.is_ok_and(|drive| can_follow(&drive));
+            // Following starts on the main thread, which a network drive that has stopped answering
+            // would block. Such a drive would not report what other computers change either.
+            let follow = can_follow(&file).await;
             if let Some(list) = weak.upgrade() {
                 list.set_monitored(follow);
                 list.set_file(Some(&file));
@@ -391,9 +332,7 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
     };
     let filter = gtk::CustomFilter::new(move |item| {
         let info = info(item);
-        let name = info.name();
-        let hidden = hide_dots && name.as_os_str().as_encoded_bytes().starts_with(b".");
-        info.file_type() == gio::FileType::Directory && !hidden
+        info.file_type() == gio::FileType::Directory && !is_hidden(&info, hide)
     });
     let sorter = gtk::CustomSorter::new(move |a, b| {
         let [a, b] = [a, b].map(|item| info(item).name());
@@ -428,17 +367,10 @@ fn subfolders(folder: &Path, hide_dots: bool) -> gio::ListModel {
     rows.upcast()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_drives_known_to_be_local_are_followed() {
-        let drive = gio::FileInfo::new();
-        assert!(!can_follow(&drive), "not known");
-        drive.set_attribute_boolean(REMOTE, true);
-        assert!(!can_follow(&drive));
-        drive.set_attribute_boolean(REMOTE, false);
-        assert!(can_follow(&drive));
-    }
+/// Whether a folder is left out: one that Windows keeps for itself always, and any other hidden one
+/// if they are to be.
+fn is_hidden(info: &gio::FileInfo, hide: bool) -> bool {
+    let has = |attribute| cfg!(windows) && info.boolean(attribute);
+    let dot = || info.name().as_os_str().as_encoded_bytes().starts_with(b".");
+    has(HIDDEN) && has(SYSTEM) || hide && (has(HIDDEN) || dot())
 }
