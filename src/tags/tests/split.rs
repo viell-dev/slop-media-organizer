@@ -219,6 +219,7 @@ fn using(fields: &[(Field, &[(&str, Use)])]) -> Custom {
             location: Location::Vorbis,
             name: name.to_owned(),
             usage,
+            default: false,
         });
         custom.choose(*field, Some(keys.collect()));
     }

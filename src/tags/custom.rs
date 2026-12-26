@@ -18,6 +18,8 @@ use super::{
 };
 use crate::order;
 
+mod defaults;
+
 /// Stable identity of a custom tag.
 ///
 /// It is never given to another tag, so a column setting that names it survives a rename and
@@ -211,6 +213,9 @@ pub struct NativeKey {
     pub name: String,
     /// What the app does with it.
     pub usage: Use,
+    /// Whether the user leaves the use to the app, so that it follows what a later version does with
+    /// it. Only a [field that a standard tag has by default](Self::usual) can.
+    pub default: bool,
 }
 
 impl NativeKey {
@@ -222,13 +227,29 @@ impl NativeKey {
             location,
             name: name.into(),
             usage: if written { Use::Write } else { Use::Read },
+            default: false,
         }
     }
 
-    /// The same key with another use.
+    /// The same key with a use that the user chose.
     #[must_use]
     pub fn with(self, usage: Use) -> Self {
-        Self { usage, ..self }
+        Self {
+            usage,
+            default: false,
+            ..self
+        }
+    }
+
+    /// What the app does with this key of a tag by default, if the tag has it then. Custom tags have
+    /// no defaults.
+    #[must_use]
+    pub fn usual(&self, field: Field) -> Option<Use> {
+        self.usual_of(field).map(|usual| usual.usage)
+    }
+
+    fn usual_of(&self, field: Field) -> Option<&'static Self> {
+        built_in(field).iter().find(|usual| usual.same(self))
     }
 
     /// The frame ID of an individually named owner.
@@ -444,7 +465,11 @@ pub(super) struct Slot {
 struct Definitions {
     /// In the order of their identities, which is the order they were created in.
     tags: Vec<CustomTag>,
-    /// The keys chosen for standard fields, which can be none. The others have their built-in ones.
+    /// The keys of the standard tags that the user changed, of [every part](Field::panels) of such a
+    /// tag. Those of the others are the default ones.
+    ///
+    /// Such a list also has the default keys that another tag was given, which has them instead. An
+    /// index that another version wrote can lack [some](Custom::completed).
     chosen: BTreeMap<Field, Vec<NativeKey>>,
     /// Every field once, in the order that the user wants to see them.
     order: Vec<Field>,
@@ -471,7 +496,7 @@ impl Definitions {
         definitions
     }
 
-    /// The keys that the user gave to a field, or `None` if it has the built-in ones.
+    /// The keys that the user gave to a field, or `None` if it has the default ones.
     fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
         match field {
             Field::Custom(id) => {
@@ -482,55 +507,70 @@ impl Definitions {
         }
     }
 
+    /// Give a field these keys, or with `None` the default ones.
     fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
+        let mut keys = keys.unwrap_or_else(|| built_in(field).to_vec());
+        for key in &mut keys {
+            key.default &= key.usual(field) == Some(key.usage);
+        }
+        keys.sort_by_key(NativeKey::order);
         if let Field::Custom(id) = field {
             if let Some(tag) = self.tags.iter_mut().find(|tag| tag.id == id) {
-                tag.keys = keys.unwrap_or_default();
+                tag.keys = keys;
             }
-        } else if let Some(keys) = keys {
-            self.chosen.insert(field, keys);
-        } else {
-            self.chosen.remove(&field);
+            return;
         }
         if RELEASE.contains(&field) {
             // The one item cannot be removed for one of its tags and left for another.
-            let shared = self.chosen(field).unwrap_or_else(|| built_in(field));
-            let shared = shared.to_vec();
             for other in RELEASE.into_iter().filter(|other| *other != field) {
-                if let Some(keys) = self.chosen.get_mut(&other) {
-                    share_usage(keys, &shared);
-                }
+                let others = self.chosen.entry(other);
+                share_usage(others.or_insert_with(|| built_in(other).to_vec()), &keys);
+                self.gather(other);
+            }
+        }
+        self.chosen.insert(field, keys);
+        self.gather(field.companion_of().unwrap_or(field));
+    }
+
+    /// Have the lists of every part of a tag if any of them is not the default one, or of none.
+    fn gather(&mut self, tag: Field) {
+        let mut parts = tag.panels();
+        let changed = parts.any(|part| {
+            let keys = self.chosen.get(&part);
+            keys.is_some_and(|keys| keys != built_in(part))
+        });
+        for part in tag.panels() {
+            if changed {
+                let keys = self.chosen.entry(part);
+                keys.or_insert_with(|| built_in(part).to_vec());
+            } else {
+                self.chosen.remove(&part);
             }
         }
     }
 
-    /// Find out the keys of every field. A built-in key goes to a field that was given it.
+    /// Find out the keys of every field. A default key goes to another tag that was given it.
     fn list(&mut self) {
         let custom = self.tags.iter().map(|tag| Field::Custom(tag.id));
         let fields: Vec<_> = Field::ALL.into_iter().chain(custom).collect();
-        let given = fields.iter().copied();
-        let given = given.filter_map(|field| Some((field, self.chosen(field)?)));
+        let given = fields.iter().flat_map(|&field| {
+            let keys = self.chosen(field).unwrap_or_default().iter();
+            let given = keys.filter(move |key| key.usual_of(field).is_none());
+            given.map(move |key| (field, key))
+        });
         let given: Vec<_> = given.collect();
-        let keys = |field| {
+        let keys = |field| -> Vec<_> {
+            let keys = self.chosen(field).unwrap_or_else(|| built_in(field));
             let taken = |key: &NativeKey| {
-                let mut others = given
-                    .iter()
-                    .filter(|(other, _)| !together(*other, field, key.location, &key.name));
-                others.any(|(_, keys)| keys.iter().any(|other| other.same(key)))
+                let mut given = given.iter();
+                given.any(|(other, taken)| {
+                    taken.same(key) && !together(*other, field, key.location, &key.name)
+                })
             };
-            if let Some(keys) = self.chosen(field) {
-                return keys.to_vec();
-            }
-            let keys = built_in(field).iter();
-            let mut keys: Vec<_> = keys.filter(|key| !taken(key)).cloned().collect();
-            if RELEASE.contains(&field) {
-                for other in RELEASE {
-                    if let Some(shared) = self.chosen(other) {
-                        share_usage(&mut keys, shared);
-                    }
-                }
-            }
-            keys
+            let keys = keys.iter();
+            keys.filter(|key| key.usual_of(field).is_none() || !taken(key))
+                .cloned()
+                .collect()
         };
         let lists: BTreeMap<_, _> = fields.iter().map(|&field| (field, keys(field))).collect();
         let slots = lists.iter().map(|(&field, keys)| {
@@ -580,7 +620,7 @@ fn share_usage(keys: &mut [NativeKey], source: &[NativeKey]) {
         .filter(|key| release_key(key.location, &key.name))
     {
         if let Some(shared) = source.iter().find(|other| other.same(key)) {
-            key.usage = shared.usage;
+            key.clone_from(shared);
         }
     }
     keys.sort_by_key(NativeKey::order);
@@ -598,8 +638,8 @@ fn together(one: Field, other: Field, location: Location, name: &str) -> bool {
 /// standard fields, the order in which to list all of them, and the [`Rules`].
 ///
 /// A tag reads the first of its keys that has a value, and a save does with each what its [`Use`]
-/// says. A standard field without chosen keys follows the built-in mapping. If no key of a tag has
-/// room for a value in a file, only the library keeps that.
+/// says. A key of a standard field [follows the app](NativeKey::default) until the user chooses what
+/// to do with it. If no key of a tag has room for a value in a file, only the library keeps that.
 ///
 /// Cloning shares the definitions, so every file's metadata can carry the set it was read with.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -738,8 +778,9 @@ impl Custom {
         Arc::make_mut(&mut self.0).rules = rules;
     }
 
-    /// The keys chosen for a field, or `None` if it has the built-in ones. A custom tag has no
-    /// others.
+    /// The keys of a field if the user changed its tag, or `None` if that has the default ones, which
+    /// a custom tag never has. Unlike its [keys](Self::keys), they include default ones that another
+    /// tag was given.
     #[must_use]
     pub fn chosen(&self, field: Field) -> Option<&[NativeKey]> {
         self.0.chosen(field)
@@ -795,7 +836,8 @@ impl Custom {
             if matches!(slot.form, Form::Bars | Form::R128 | Form::Release(_))
                 && !keys.iter().any(|key| key.same(&slot.key))
             {
-                keys.push(slot.key.clone());
+                let shared = self.shared(field, &slot.key);
+                keys.push(shared.unwrap_or(&slot.key).clone());
             }
         }
         self.choose(field, Some(keys));
@@ -893,10 +935,14 @@ impl Custom {
         });
     }
 
-    /// Store a field under these keys, or with `None` under the built-in ones. A custom tag has no
-    /// built-in ones, so no file stores it then. Those that are only read go behind the others.
+    /// Store a field under these keys, or with `None` under the default ones. A custom tag has no
+    /// default ones, so no file stores it then. Those that are only read go behind the others.
+    ///
+    /// The default keys that another tag was given are not among its [keys](Self::keys), and stay as
+    /// they are.
     pub fn choose(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
-        self.change(|definitions| definitions.choose(field, keys.map(in_order)));
+        let keys = keys.map(|keys| self.with_taken(field, keys));
+        self.change(|definitions| definitions.choose(field, keys));
     }
 
     /// Check the choice for all fields before changing any of them.
@@ -950,7 +996,7 @@ impl Custom {
                 for key in &mut keys {
                     key.usage = usage;
                 }
-                changes.push((field, keys));
+                changes.push((field, self.with_taken(field, keys)));
             }
         }
         self.choose_many(changes);
@@ -966,7 +1012,7 @@ impl Custom {
         if changes.peek().is_some() {
             self.change(|definitions| {
                 for (field, keys) in changes {
-                    definitions.choose(field, Some(in_order(keys)));
+                    definitions.choose(field, Some(keys));
                 }
             });
         }
@@ -987,36 +1033,51 @@ impl Custom {
         }
     }
 
-    /// These definitions with the built-in keys for every standard field, as far as no custom tag
-    /// has them. Custom tags stay as they are.
+    /// These definitions with the default keys for every standard field, as far as no custom tag has
+    /// them. Custom tags stay as they are.
     #[must_use]
-    pub fn with_built_in_keys(&self) -> Self {
+    pub fn with_default_keys(&self) -> Self {
         let mut reset = self.clone();
         reset.change(|definitions| definitions.chosen.clear());
         reset
     }
 
-    /// Custom tags claim keys in creation order before the built-in mappings.
+    /// Custom tags claim keys in creation order before the standard ones.
     fn custom_first(&self) -> impl Iterator<Item = Field> {
         self.iter()
             .map(|tag| Field::Custom(tag.id))
             .chain(Field::ALL)
     }
 
-    /// The other tag that has a key. Owner names are exact, even when only their case differs.
+    /// The other tag that has a key. Owner names are exact, even when only their case differs. A
+    /// default key that the user has a tag ignore is free for any other tag.
     #[must_use]
     pub fn other_owner(&self, field: Field, location: Location, key: &str) -> Option<Field> {
+        self.owned_elsewhere(field, location, key)
+            .map(|(owner, _)| owner)
+    }
+
+    /// The same with the key as that tag has it.
+    fn owned_elsewhere(
+        &self,
+        field: Field,
+        location: Location,
+        key: &str,
+    ) -> Option<(Field, &NativeKey)> {
+        let owned = |taken: &NativeKey, other| {
+            let same = if taken.family().is_some() {
+                taken.is(location, key)
+            } else {
+                taken.location == location && taken.name.eq_ignore_ascii_case(key)
+            };
+            let free = !taken.default && taken.usage == Use::Ignore;
+            same && !(free && taken.usual_of(other).is_some())
+        };
         self.custom_first()
             .filter(|other| !together(*other, field, location, key))
-            .find(|&other| {
+            .find_map(|other| {
                 let mut keys = self.keys(other);
-                keys.any(|taken| {
-                    if taken.family().is_some() {
-                        taken.is(location, key)
-                    } else {
-                        taken.location == location && taken.name.eq_ignore_ascii_case(key)
-                    }
-                })
+                Some((other, keys.find(|taken| owned(taken, other))?))
             })
     }
 
@@ -1049,12 +1110,16 @@ impl Custom {
     fn check_key(&self, field: Field, key: &NativeKey) -> Result<NativeKey, String> {
         let checked = Self::normalized(field, key)?;
         let name = &checked.name;
-        match self.other_owner(field, checked.location, name) {
-            Some(other @ Field::Custom(_)) => Err(format!(
+        match self.owned_elsewhere(field, checked.location, name) {
+            Some((other @ Field::Custom(_), _)) => Err(format!(
                 "{name} already stores the custom tag {}.",
                 self.name(other)
             )),
-            Some(other) => Err(format!("{name} already stores {}.", other.title())),
+            Some((other, taken)) if taken.usual_of(other).is_some() => Err(format!(
+                "{name} already stores {}. Choose Ignore for it in that tag first.",
+                other.title()
+            )),
+            Some((other, _)) => Err(format!("{name} already stores {}.", other.title())),
             None => Ok(checked),
         }
     }
@@ -1130,8 +1195,7 @@ impl Custom {
     }
 
     /// Check a key typed for a field and add it: one that is only read at the end, and another one
-    /// behind those of the same kind of metadata. Built-in keys are chosen ones from then on.
-    /// Returns its position.
+    /// behind those of the same kind of metadata. Returns its position.
     ///
     /// # Errors
     /// Returns why the key cannot be used, as a sentence.
@@ -1149,8 +1213,8 @@ impl Custom {
         Ok(position)
     }
 
-    /// Check what differs from `before` and return the definitions as they are stored. What was
-    /// accepted once does not stand in the way of another change.
+    /// Check what differs from `before` and return the definitions as they are stored, with every
+    /// default key. What was accepted once does not stand in the way of another change.
     ///
     /// # Errors
     /// Returns the first part that has to change.
@@ -1173,19 +1237,20 @@ impl Custom {
                     ..tag.clone()
                 });
             }
-            let old = before.chosen(field);
-            if let Some(keys) = self.chosen(field)
-                && old != Some(keys)
+            if self
+                .chosen(field)
+                .is_some_and(|keys| before.chosen(field) != Some(keys))
             {
-                let keys = self.check_keys(field, keys, before.slots(field));
+                let keys: Vec<_> = self.keys(field).cloned().collect();
+                let keys = self.check_keys(field, &keys, before.slots(field));
                 checked.choose(field, Some(keys.map_err(invalid)?));
             }
         }
-        Ok(checked)
+        Ok(checked.completed())
     }
 
     /// Check the keys of a field and return them as they are stored. Any of the `old` ones can stay.
-    /// Another one cannot be taken from a standard field, whose built-in keys it would go before.
+    /// Another one cannot be taken from a standard field, whose default keys it would go before.
     fn check_keys(
         &self,
         field: Field,
@@ -1197,8 +1262,8 @@ impl Custom {
         let mut checked: Vec<NativeKey> = Vec::new();
         for (index, key) in keys.iter().enumerate() {
             let invalid = |reason| (Part::Key(index), reason);
-            // An earlier build may have let this tag take a key that now has a built-in
-            // mapping. Changing its use does not give the key back to that other tag.
+            // An earlier build may have let this tag take a key that another one has by default
+            // now. Changing its use does not give the key back to that other tag.
             let previous = old.iter().find(|slot| slot.key.same(key));
             let key = match previous {
                 Some(slot) if slot.key == *key => key.clone(),
@@ -1217,35 +1282,15 @@ impl Custom {
     /// which has them too. What was read or edited under a tag's keys here does not belong to its
     /// keys there.
     pub fn rekeyed<'a>(&'a self, later: &'a Self) -> impl Iterator<Item = Field> + 'a {
-        self.0
-            .slots
-            .iter()
-            .filter_map(|(&field, slots)| (later.0.slots.get(&field)? != slots).then_some(field))
-    }
-
-    /// These definitions with every chosen key left to one tag, for an index that another build may
-    /// have changed. The tag that was created first keeps it.
-    #[must_use]
-    pub fn settled(mut self) -> Self {
-        let in_turn: Vec<_> = self.custom_first().collect();
-        let mut taken: Vec<(Field, NativeKey)> = Vec::new();
-        for field in in_turn {
-            let Some(keys) = self.chosen(field).map(<[NativeKey]>::to_vec) else {
-                continue;
-            };
-            let free = |key: &NativeKey| {
-                let mut taken = taken.iter();
-                !taken.any(|(other, taken)| {
-                    taken.same(key) && !together(*other, field, key.location, &key.name)
-                })
-            };
-            let (free, lost): (Vec<_>, Vec<_>) = keys.into_iter().partition(free);
-            taken.extend(free.iter().map(|key| (field, key.clone())));
-            if !lost.is_empty() {
-                self.choose(field, Some(free));
-            }
-        }
-        self
+        // Whether the user chose a use or left it to the app makes no difference to files.
+        let alike = |(one, other): (&Slot, &Slot)| {
+            one.form == other.form && one.key.same(&other.key) && one.key.usage == other.key.usage
+        };
+        self.0.slots.iter().filter_map(move |(&field, slots)| {
+            let later = later.0.slots.get(&field)?;
+            let same = slots.len() == later.len() && slots.iter().zip(later).all(alike);
+            (!same).then_some(field)
+        })
     }
 }
 

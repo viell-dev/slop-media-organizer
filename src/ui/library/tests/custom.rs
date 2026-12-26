@@ -188,7 +188,7 @@ pub(super) fn chosen_keys(app: &gtk::Application) {
     wait_for(|| enabled(&library, "edit-tags"));
     assert_eq!(value_in_editor(&library, artist), "Zoë");
 
-    // A search finds what the built-in keys have once those are back.
+    // A search finds what the default keys have once those are back.
     library.custom_tags.replace(&Custom::default()).unwrap();
     assert_eq!(library.summary.text(), "My Library · 0 of 2 files found");
     library.search.set_text("");
@@ -257,7 +257,7 @@ fn define(library: &Library) {
     // The sample is the selected file, and has no other kind of metadata.
     let usual = [
         "ID3v2 | TXXX:Occasion",
-        "Vorbis comment | OCCASION | Party | ✓",
+        "Vorbis comment | OCCASION | Party",
         "MP4 | ----:com.apple.iTunes:Occasion",
         "APEv2 | Occasion",
     ];
@@ -313,7 +313,10 @@ fn define(library: &Library) {
 /// usual fields of **Occasion**.
 fn refused_keys(dialog: &TagDialog) {
     for (key, reason) in [
-        ("artist", "ARTIST already stores Artist."),
+        (
+            "artist",
+            "ARTIST already stores Artist. Choose Ignore for it in that tag first.",
+        ),
         ("Occasion", "OCCASION is in the list already."),
     ] {
         dialog.add(Location::Vorbis, key);

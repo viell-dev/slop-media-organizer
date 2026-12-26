@@ -14,7 +14,7 @@ use gtk::{
     glib::{self, variant::ObjectPath},
     prelude::*,
 };
-use slop_media_organizer::tags::{Custom, Field, Location, NativeKey};
+use slop_media_organizer::tags::{Custom, Field, Location, NativeKey, Use};
 
 use super::{
     super::super::APP_ID,
@@ -406,8 +406,13 @@ fn artwork(desktop: &Desktop, library: &Library, music: &Path) {
 /// The desktop shows a song with the keys chosen for its tags.
 fn swap_keys(desktop: &Desktop, library: &Library) {
     let mut swapped = Custom::default();
-    for (field, key) in [(Field::Title, "ALBUM"), (Field::Album, "TITLE")] {
-        swapped.choose(field, Some(vec![NativeKey::new(Location::Vorbis, key)]));
+    let [title, album] = ["TITLE", "ALBUM"].map(|key| NativeKey::new(Location::Vorbis, key));
+    for (field, own, other) in [
+        (Field::Title, &title, &album),
+        (Field::Album, &album, &title),
+    ] {
+        let own = own.clone().with(Use::Ignore);
+        swapped.choose(field, Some(vec![other.clone(), own]));
     }
     library.custom_tags.replace(&swapped).unwrap();
     wait_for(|| desktop.title().as_deref() == Some("Homogenic"));

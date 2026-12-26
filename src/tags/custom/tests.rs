@@ -25,6 +25,15 @@ fn keys(custom: &Custom, field: Field, location: Location) -> Vec<&str> {
         .collect()
 }
 
+/// The keys that a tag does not ignore.
+fn used(custom: &Custom, field: Field) -> Vec<&str> {
+    custom
+        .keys(field)
+        .filter(|key| key.usage != Use::Ignore)
+        .map(|key| key.name.as_str())
+        .collect()
+}
+
 /// Keys that every edit writes.
 fn written(location: Location, keys: &[&str]) -> Vec<NativeKey> {
     keys.iter()
@@ -35,6 +44,14 @@ fn written(location: Location, keys: &[&str]) -> Vec<NativeKey> {
 /// A key with its use.
 fn key(name: &str, usage: Use) -> NativeKey {
     NativeKey::new(Location::Vorbis, name).with(usage)
+}
+
+/// The same if it is left to the app.
+fn default(name: &str, usage: Use) -> NativeKey {
+    NativeKey {
+        default: true,
+        ..key(name, usage)
+    }
 }
 
 #[test]
@@ -173,7 +190,7 @@ fn names_and_keys_cannot_be_taken_twice() {
             "SHELF already stores the custom tag Shelf.".into()
         )
     );
-    // A chosen key takes precedence over a built-in one.
+    // A chosen key takes precedence over a default one.
     for (location, text, owner) in [
         (Location::Vorbis, "totaltracks", Field::TrackTotal),
         (Location::Vorbis, "Mood", Field::Mood),
@@ -196,7 +213,7 @@ fn names_and_keys_cannot_be_taken_twice() {
         let reason = custom
             .check_key(free, &NativeKey::new(location, text))
             .unwrap_err();
-        let expected = format!("already stores {owner}.");
+        let expected = format!("already stores {owner}. Choose Ignore for it in that tag first.");
         assert!(reason.ends_with(&expected), "{reason}");
     }
 
@@ -257,9 +274,11 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
     let names = ["CatalogNumber", "catno", "CATALOG NO"];
     let custom = choose(&built_in, number, vorbis, &names).unwrap();
     assert_eq!(
-        keys(&custom, number, vorbis),
+        used(&custom, number),
         ["CATALOGNUMBER", "CATNO", "CATALOG NO"]
     );
+    // The other ones of the tag are only ignored.
+    assert!(keys(&custom, number, vorbis).contains(&"LABELNO"));
     assert_eq!(
         keys(&built_in, number, Location::Ape),
         ["CatalogNumber", "Catalog"]
@@ -296,10 +315,10 @@ fn the_keys_of_a_standard_field_can_be_chosen() {
 
     // Without any, only the library has its values. That is no way back to the built-in ones.
     let empty = choose(&built_in, number, vorbis, &[]).unwrap();
-    assert_eq!(empty.chosen(number), Some(&[][..]));
-    assert_eq!(empty.keys(number).count(), 0);
+    assert!(empty.chosen(number).is_some());
+    assert_eq!(used(&empty, number), [""; 0]);
     assert_eq!(empty.clone().settled(), empty);
-    assert_eq!(empty.with_built_in_keys(), built_in);
+    assert_eq!(empty.with_default_keys(), built_in);
 }
 
 #[test]
@@ -314,8 +333,9 @@ fn keys_that_are_only_read_are_tried_after_the_others() {
     let keys = vec![read.clone(), written.clone(), updated.clone()];
     custom.choose(Field::AlbumArtist, Some(keys));
     let custom = custom.checked(&Custom::default()).unwrap();
-    let expected = [written, updated, read];
-    assert_eq!(custom.chosen(Field::AlbumArtist).unwrap(), expected);
+    let kept = custom.keys(Field::AlbumArtist);
+    let kept = kept.filter(|key| key.usage != Use::Ignore);
+    assert!(kept.eq([&written, &updated, &read]));
     // It belongs to the field as the others do.
     let taken = custom.check_key(Field::Artist, &NativeKey::new(vorbis, "album artist"));
     assert!(taken.is_err());
@@ -342,9 +362,13 @@ fn a_number_and_its_total_can_share_a_key_with_different_uses() {
             );
         }
         let custom = custom.checked(&Custom::default()).unwrap();
-        assert_eq!(custom.slots(Field::TrackNumber)[0].form, Form::Number);
-        assert_eq!(custom.slots(Field::TrackTotal)[0].form, Form::Total);
-        assert_eq!(custom.keys(Field::TrackTotal).next().unwrap().usage, usage);
+        let slot = |field| {
+            let mut slots = custom.slots(field).iter();
+            slots.find(|slot| slot.key.name == "TRCK").unwrap()
+        };
+        assert_eq!(slot(Field::TrackNumber).form, Form::Number);
+        assert_eq!(slot(Field::TrackTotal).form, Form::Total);
+        assert_eq!(slot(Field::TrackTotal).key.usage, usage);
     }
 }
 
@@ -495,7 +519,7 @@ fn added_keys_without_text_are_ignored() {
     assert_eq!(custom.check_new_key(field, &text), Ok(text.clone()));
     // Other reasons still count.
     let artist = NativeKey::new(Location::Vorbis, "ARTIST");
-    let reason = "ARTIST already stores Artist.".to_owned();
+    let reason = "ARTIST already stores Artist. Choose Ignore for it in that tag first.".to_owned();
     assert_eq!(custom.check_new_key(field, &artist), Err(reason));
     custom
         .add_key(field, &NativeKey::new(Location::Id3, "APIC"))
@@ -531,17 +555,17 @@ fn added_keys_without_text_still_follow_the_other_rules() {
 }
 
 #[test]
-fn added_keys_follow_the_built_in_ones_and_become_chosen() {
+fn added_keys_follow_the_default_ones() {
     let mut custom = Custom::default();
     let vorbis = Location::Vorbis;
     custom
         .add_key(Field::Label, &NativeKey::new(vorbis, " imprint "))
         .unwrap();
     let label = [
-        key("LABEL", Use::Write),
+        default("LABEL", Use::Write),
         key("IMPRINT", Use::Write),
-        key("PUBLISHER", Use::Read),
-        key("ORGANIZATION", Use::Read),
+        default("PUBLISHER", Use::Read),
+        default("ORGANIZATION", Use::Read),
     ];
     assert_eq!(
         custom
@@ -555,7 +579,10 @@ fn added_keys_follow_the_built_in_ones_and_become_chosen() {
     );
     for (key, reason) in [
         ("Imprint", "IMPRINT is in the list already."),
-        ("artist", "ARTIST already stores Artist."),
+        (
+            "artist",
+            "ARTIST already stores Artist. Choose Ignore for it in that tag first.",
+        ),
     ] {
         let refused = custom.add_key(Field::Label, &NativeKey::new(vorbis, key));
         assert_eq!(refused, Err(reason.to_owned()));
@@ -603,20 +630,21 @@ fn one_definition_is_taken_from_another_set() {
 }
 
 #[test]
-fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
+fn standard_fields_go_back_to_their_default_keys_where_those_are_free() {
     let vorbis = Location::Vorbis;
     let mut custom = Custom::default();
-    for (field, key) in [
+    for (field, own, other) in [
         // Two fields that swapped keys.
-        (Field::Title, "ALBUM"),
-        (Field::Album, "TITLE"),
+        (Field::Title, "TITLE", "ALBUM"),
+        (Field::Album, "ALBUM", "TITLE"),
         // One whose key a custom tag took, and one that has the key of that one.
-        (Field::Mood, "FEELING"),
-        (Field::Artist, "SINGER"),
-        (Field::Composer, "ARTIST"),
-        (Field::Genre, "STYLE"),
+        (Field::Mood, "MOOD", "FEELING"),
+        (Field::Artist, "ARTIST", "SINGER"),
+        (Field::Composer, "COMPOSER", "ARTIST"),
+        (Field::Genre, "GENRE", "STYLE"),
     ] {
-        custom.choose(field, Some(written(vorbis, &[key])));
+        let keys = vec![key(other, Use::Write), key(own, Use::Ignore)];
+        custom.choose(field, Some(keys));
     }
     custom.choose(Field::Subtitle, Some(written(Location::Id3, &["TXXX:Sub"])));
     let mut shelf = tag(1, "Shelf");
@@ -624,7 +652,7 @@ fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
     custom.insert(shelf.clone());
     let custom = custom.checked(&Custom::default()).unwrap();
 
-    let reset = custom.with_built_in_keys();
+    let reset = custom.with_default_keys();
     assert_eq!(reset.get(CustomId(1)), Some(&shelf));
     assert!(
         Field::ALL
@@ -641,7 +669,7 @@ fn standard_fields_go_back_to_their_built_in_keys_where_those_are_free() {
     assert!(!keys(&reset, Field::Mood, vorbis).contains(&"MOOD"));
     assert!(!keys(&reset, Field::Composer, vorbis).contains(&"COMPOSER"));
     assert_eq!(reset.checked(&custom).unwrap(), reset);
-    assert_eq!(reset.with_built_in_keys(), reset);
+    assert_eq!(reset.with_default_keys(), reset);
 }
 
 #[test]
@@ -853,5 +881,236 @@ fn owner_can_be_empty_but_not_contain_controls() {
                 .unwrap_err()
                 .contains("owner")
         );
+    }
+}
+
+/// The keys of a field in Vorbis comments, each with its use.
+fn uses(custom: &Custom, field: Field) -> Vec<(&str, Use, bool)> {
+    let keys = custom.keys(field);
+    keys.filter(|key| key.location == Location::Vorbis)
+        .map(|key| (key.name.as_str(), key.usage, key.default))
+        .collect()
+}
+
+/// These definitions with another use of one key.
+fn set(custom: &mut Custom, field: Field, name: &str, usage: Use) {
+    let mut keys: Vec<_> = custom.keys(field).cloned().collect();
+    let mut found = keys.iter_mut();
+    let found = found.find(|key| key.is(Location::Vorbis, name)).unwrap();
+    *found = found.clone().with(usage);
+    custom.choose(field, Some(keys));
+}
+
+#[test]
+fn a_field_that_is_not_changed_follows_the_app() {
+    let mut custom = Custom::default();
+    let label = Field::Label;
+    set(&mut custom, label, "PUBLISHER", Use::Update);
+    assert_eq!(
+        uses(&custom, label),
+        [
+            ("LABEL", Use::Write, true),
+            ("PUBLISHER", Use::Update, false),
+            ("ORGANIZATION", Use::Read, true),
+        ]
+    );
+    // The same choice as the default one is still a choice.
+    set(&mut custom, label, "PUBLISHER", Use::Read);
+    assert_eq!(uses(&custom, label)[1], ("PUBLISHER", Use::Read, false));
+    assert!(custom.chosen(label).is_some());
+    let files = custom.rekeyed(&Custom::default()).count();
+    assert_eq!(files, 0, "it does nothing else to files");
+    custom.use_default(label, &key("PUBLISHER", Use::Read));
+    assert_eq!(custom, Custom::default());
+    // Only what the app has by default can follow it.
+    custom.choose(
+        label,
+        Some(vec![
+            default("LABEL", Use::Read),
+            default("IMPRINT", Use::Write),
+        ]),
+    );
+    let chosen = [("IMPRINT", Use::Write, false), ("LABEL", Use::Read, false)];
+    assert_eq!(uses(&custom, label), chosen);
+}
+
+/// Whatever was chosen before in which order, and in which order it is taken back.
+#[test]
+fn fields_go_back_to_their_places() {
+    let field = Field::ReleaseDate;
+    let names: Vec<_> = uses(&Custom::default(), field)
+        .into_iter()
+        .map(|(name, ..)| name.to_owned())
+        .collect();
+    assert!(names.len() >= 5);
+    // A generator of numbers that are the same each time.
+    let mut state = 7_usize;
+    let mut next = |count: usize| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345) % (1 << 31);
+        (state >> 8) % count
+    };
+    for _ in 0..300 {
+        let mut custom = Custom::default();
+        for _ in 0..next(12) {
+            let name = &names[next(names.len())];
+            if next(4) == 0 {
+                custom.use_default(field, &key(name, Use::Read));
+            } else {
+                set(&mut custom, field, name, Use::ALL[next(6)]);
+            }
+        }
+        let mut left = names.clone();
+        while !left.is_empty() {
+            let name = left.remove(next(left.len()));
+            custom.use_default(field, &key(&name, Use::Read));
+        }
+        assert_eq!(custom, Custom::default());
+    }
+}
+
+#[test]
+fn every_part_of_a_tag_is_changed_with_one() {
+    let mut custom = Custom::default();
+    custom
+        .add_key(Field::ArtistNames, &key("CREDITS", Use::Write))
+        .unwrap();
+    for part in Field::Artist.panels() {
+        assert!(custom.chosen(part).is_some(), "{part:?}");
+    }
+    assert_eq!(custom.chosen(Field::AlbumArtist), None);
+    custom.reset(&[Field::Artist, Field::Custom(CustomId(1))]);
+    assert_eq!(custom, Custom::default());
+}
+
+/// An earlier version did not have these fields, or its user could take them out.
+#[test]
+fn a_changed_list_gets_new_fields_without_a_change_to_files() {
+    let label = Field::Label;
+    let old = |lists: &[(Field, &[NativeKey])], remove: bool| {
+        let mut custom = Custom::default();
+        let lists = lists.iter().map(|(field, keys)| (*field, keys.to_vec()));
+        custom.choose_many(lists);
+        let mut rules = custom.rules().clone();
+        rules.remove_unmapped = remove;
+        custom.set_rules(rules);
+        custom
+    };
+    let list = [
+        key("ORGANIZATION", Use::Write),
+        default("LABEL", Use::Write),
+        key("IMPRINT", Use::Read),
+    ];
+    for (remove, usage) in [(false, Use::Ignore), (true, Use::Remove)] {
+        let before = old(&[(label, &list)], remove);
+        let custom = before.completed();
+        assert_eq!(
+            uses(&custom, label),
+            [
+                ("ORGANIZATION", Use::Write, false),
+                ("LABEL", Use::Write, true),
+                ("PUBLISHER", usage, false),
+                ("IMPRINT", Use::Read, false),
+            ]
+        );
+        assert_eq!(
+            custom.keys(label).filter(|key| key.usage == usage).count(),
+            { built_in(label).len() - 2 }
+        );
+        assert_eq!(custom.completed(), custom);
+        assert_eq!(uses(&custom, Field::Mood), uses(&before, Field::Mood));
+    }
+    assert_eq!(Custom::default().completed(), Custom::default());
+
+    // One that another tag has stays with that, which decides what happens to it.
+    let total = [key("TRACKTOTAL", Use::Write)];
+    let custom = old(&[(Field::TrackTotal, &total)], true).completed();
+    let shared = uses(&custom, Field::TrackTotal);
+    assert!(
+        shared.contains(&("TRACKNUMBER", Use::Ignore, false)),
+        "{shared:?}"
+    );
+    assert!(shared.contains(&("TOTALTRACKS", Use::Remove, false)));
+    let kind = [key("RELEASETYPE", Use::Write)];
+    let custom = old(&[(Field::ReleaseType, &kind)], true).completed();
+    let shared = uses(&custom, Field::ReleaseType);
+    assert!(
+        shared.contains(&("RELEASE_TYPE", Use::Read, true)),
+        "{shared:?}"
+    );
+    assert_eq!(custom.chosen(Field::Medium), None);
+}
+
+/// A field for the data of one owner was part of the rest before.
+#[test]
+fn a_new_field_of_an_owner_goes_on_as_the_rest_did() {
+    let field = Field::MbRecordingId;
+    let owner = built_in(field).iter().find(|key| key.family().is_some());
+    let owner = owner.expect("ID3 has it with an owner");
+    let family = owner.family().unwrap();
+    let mut before = Custom::default();
+    before.choose_many([(field, vec![key("MUSICBRAINZ_TRACKID", Use::Write)])]);
+    let rest = Field::ALL.into_iter().find(|&rest| {
+        let mut keys = before.keys(rest);
+        keys.any(|key| key.catch_all() && key.name == family)
+    });
+    let rest = rest.expect("a tag has the rest");
+    let of_owner = |custom: &Custom| {
+        let mut keys = custom.keys(field);
+        keys.find(|key| key.same(owner)).map(|key| key.usage)
+    };
+    assert_eq!(of_owner(&before.completed()), Some(Use::Ignore));
+    before.choose_for_all(&[rest], Use::Remove).unwrap();
+    assert_eq!(of_owner(&before.completed()), Some(Use::Remove));
+}
+
+/// A default field cannot be taken out of its tag, so a tag that ignores it gives it away.
+#[test]
+fn an_ignored_field_is_free_for_another_tag() {
+    let mut custom = Custom::default();
+    custom.insert(tag(1, "Imprint"));
+    let own = Field::Custom(CustomId(1));
+    let publisher = key("PUBLISHER", Use::Write);
+    for usage in [Use::Read, Use::Remove] {
+        set(&mut custom, Field::Label, "PUBLISHER", usage);
+        assert!(custom.clone().add_key(own, &publisher).is_err());
+    }
+    set(&mut custom, Field::Label, "PUBLISHER", Use::Ignore);
+    let before = custom.clone();
+    custom.add_key(own, &publisher).unwrap();
+    let custom = custom.checked(&before).unwrap();
+    let label = |custom: &Custom| -> Vec<String> {
+        let keys = keys(custom, Field::Label, Location::Vorbis);
+        keys.into_iter().map(str::to_owned).collect()
+    };
+    assert_eq!(label(&custom), ["LABEL", "ORGANIZATION"]);
+    assert_eq!(custom.clone().settled(), custom);
+    assert_eq!(custom.completed(), custom);
+
+    // Another change of the tag does not touch it, and it comes back when the other one has gone.
+    let mut later = custom.clone();
+    set(&mut later, Field::Label, "ORGANIZATION", Use::Ignore);
+    later.remove(CustomId(1));
+    let ignored = |name| (name, Use::Ignore, false);
+    assert_eq!(
+        uses(&later, Field::Label)[1..],
+        [ignored("PUBLISHER"), ignored("ORGANIZATION")]
+    );
+    // An ambiguous field that the app ignores by itself is not free without a choice.
+    let rating = Custom::default().add_key(Field::Mood, &key("RATING", Use::Write));
+    assert!(rating.is_err());
+}
+
+#[test]
+fn only_standard_tags_have_defaults() {
+    let custom = Custom::from_iter([tag(1, "Shelf")]);
+    let shelf = Field::Custom(CustomId(1));
+    assert_eq!(custom.check_defaults(&[Field::Title, Field::Mood]), Ok(()));
+    assert_eq!(
+        custom.check_defaults(&[Field::Title, shelf]).unwrap_err(),
+        "Shelf is a custom tag, which has no defaults."
+    );
+    for key in custom.keys(shelf) {
+        assert_eq!(key.usual(shelf), None);
+        assert!(!key.default);
     }
 }

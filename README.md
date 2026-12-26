@@ -597,8 +597,9 @@ and remove [custom tags](#more-tags-and-custom-tags).
 - **What a save does** says **Read and write** if any field can be written or updated.
   Otherwise it shows the choice the fields share, **Mixed** if they differ, or **No
   fields**.
-- **Fields** says **Built-in**, **Changed** or **Custom tag**. **Reset Page** restores the
-  standard tags' built-in fields except those a custom tag uses. It keeps custom tags, the
+- **Fields** says **Default** if the app decides about all fields of the tag, **Changed** if you
+  have changed one, or **Custom tag**. **Reset Page** puts the fields of every tag on [their
+  defaults](#where-files-store-a-tag), except those a custom tag uses. It keeps custom tags, the
   order and which tags are hidden.
 
 Hiding a tag applies to every window and leaves it out of the sort. Showing it again
@@ -950,15 +951,15 @@ If the plain date and a field for the release differ, the one for the release re
 **Recording date** has a field of its own, `RECORDINGDATE`, which few other programs read. If the
 plain dates in your files are those of the recording, give them to that tag:
 
-1. In **Settings**, open **Tag Mapping**, select **Release date** and choose **Edit Tag…**. Remove
-   the plain date of each kind of metadata that you use: `TDRC`, `DATE`, `©day`, `ICRD`, and `Year`
-   in APE and ID3v1 tags. Then set the fields for the release that you want in your files, such as
-   `TDRL` and `RELEASEDATE`, to **Read and write**. At first a save only updates those that a file
-   has.
-2. Choose **Edit Tag…** for **Recording date** too, and add the fields that you have removed, as
-   **Read and write**. If a file has different dates in two fields, the one higher in the list
-   counts, and a save stores it in both. So move the plain dates above `RECORDINGDATE` if they are to
-   come first.
+1. In **Settings**, open **Tag Mapping**, select **Release date** and choose **Edit Tag…**. Set the
+   plain date of each kind of metadata that you use to **Ignore**: `TDRC`, `DATE`, `©day`, `ICRD`,
+   and `Year` in APE and ID3v1 tags. Then set the fields for the release that you want in your
+   files, such as `TDRL` and `RELEASEDATE`, to **Read and write**. At first a save only updates
+   those that a file has.
+2. Choose **Edit Tag…** for **Recording date** too, and add the fields that you have set to
+   **Ignore**, as **Read and write**. If a file has different dates in two fields, the one higher in
+   the list counts, and a save stores it in both. So move the plain dates above `RECORDINGDATE` if
+   they are to come first.
 
 To keep the plain date apart from both, make a [custom tag](#more-tags-and-custom-tags) with these
 fields instead. To leave a field as it is, set it to **Read only**, or to **Ignore** if it is not to
@@ -970,8 +971,8 @@ Programs do not agree on where a tag belongs. The app knows [many of their
 fields](./docs/tag-fields.md), but not all, and you may want your edits in another one.
 **Edit Tag…** chooses which fields a tag is read from and written to, for the standard tags and
 for custom ones. Select the tag on the **Tag Mapping** page of the [advanced
-settings](#advanced-settings) first. Until you change them, the standard tags use their
-[built-in fields](./docs/tag-fields.md).
+settings](#advanced-settings) first. The standard tags come with [default
+fields](./docs/tag-fields.md), and the app decides what to do with each until you do.
 
 The list of fields covers all kinds of metadata, such as ID3v2, APEv2 and Vorbis comments.
 The first field with a value supplies the whole value. **Artist** and **Album artist** have
@@ -979,7 +980,9 @@ three panels, each with its own order of fields. **Text** holds the whole credit
 the artists alone and **Split** the names and the text between them. **Artist sort** and
 **Album artist sort** have **Text** and **Split** only.
 
-**What the app does** gives these choices for each field.
+**What the app does** starts as **Default** for each field that comes with the app. The column
+**Default** says which of these choices that is, also after you have picked another one. While a
+field is on **Default**, it follows the app if a later version changes it.
 
 | Choice          | Its value counts | What a save does with the field                             |
 | --------------- | ---------------- | ----------------------------------------------------------- |
@@ -995,12 +998,12 @@ Choose **Read and remove** to move a tag out of a field that only some programs 
 page has for [a whole kind of metadata](#the-metadata-of-a-file) comes first: a field in an APE
 tag that is only read is not written, whatever it says here.
 
-To change several tags at once in **Tag Mapping**, Shift-click to select a range, Ctrl-click
-to add or drop tags, or press Ctrl+A to select all. Selecting a group includes every tag in
-it, even when closed. **Set All Fields** covers all panels of the selected tags. It offers
-**Read only**, **Read and remove**, **Remove** and **Ignore**. The menu says which field
-prevents a disabled choice. To write or update values, use **Edit Tag…** to choose
-individual fields for each tag. **Apply** keeps the settings.
+To change several tags at once in **Tag Mapping**, Shift-click to select a range, Ctrl-click to add
+or drop tags, or press Ctrl+A to select all. Selecting a group includes every tag in it, even when
+closed. **Set All Fields** covers all panels of the selected tags. It offers **Default**, **Read
+only**, **Read and remove**, **Remove** and **Ignore**. The menu says why a choice is disabled, such
+as **Default** for a custom tag, which has none. To write or update values, use **Edit Tag…** to
+choose individual fields for each tag. **Apply** keeps the settings.
 
 **Pictures**, **Private frames**, **Unique file identifiers** and **CD identifier** have no
 column, so **Hidden** stays checked. You can still use **Edit Tag…**. **Relative volume** and
@@ -1012,7 +1015,7 @@ leaves the frame in the file. **Read and remove** can move the value into a text
 same tag. If the frame has no readable value, that choice leaves it in the file.
 
 `PRIV (any other)` in **Private frames** covers the owners that no tag lists. It stays last.
-Removing a named field from its tag puts that owner back under **any other**. The same rule
+Taking a field that you added out of its tag puts that owner back under **any other**. The same rule
 applies to `UFID`, `POPM` and `RVA2`. A colon with nothing after it, as in `POPM:`, means **no
 owner**. For the remaining owners, raw data and tags without a column, choose **Ignore** to keep
 the frames or **Remove** to delete them. Removing a whole kind of metadata takes out everything
@@ -1030,38 +1033,46 @@ file of the library with something in that field, and which one it is, such as "
 command again for the next file. After the last comes the first. **File format** limits the search
 too. If no file has the field, the dialog says so and keeps the sample.
 
-- An empty cell under **In the sample file** means there is no value there. A check mark
-  under **Used** shows which field supplies the value in each panel. Fields set to **Read
-  only** come last.
+- **In the sample file** has the values of the fields. Of each panel, the first value from the top
+  counts. One that does not count is gray, and its tooltip says why. Fields set to **Read only**
+  come last.
 - Select a field to choose its panel beside **New field**, or choose the panel there. Pick
   the kind of metadata, type a field and press Enter.
 - **Other fields of the sample file** lists the rest of its text. **Tag** names the tag that
   uses a field. For a field without a tag, **Add** puts it in the chosen panel.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change its order
-  within the panel. **Remove** or Delete takes it out of the list, which leaves it alone in
-  your files unless a save [removes all unmapped fields](#the-metadata-of-a-file).
-- **Use the built-in fields** says whose list of fields the tag has. While it is on, that is the list
-  that comes with the app, and later versions can add fields to it. Once you add, remove or move a
-  field or change what the app does with it, the option goes off, and the tag keeps your list from
-  then on. Turn it on to replace your list with the one of the app, in all panels.
+  within the panel.
+- **Remove** or Delete takes a field that you added out of the list, which leaves it alone in your
+  files unless a save [removes all unmapped fields](#the-metadata-of-a-file). A field that comes
+  with the app stays in the list. Choose **Ignore** for it to leave it alone, or **Remove** to take
+  it out of your files.
+- **Reset All** puts all fields of the tag on **Default** and back in their usual places, in every
+  panel, and takes out those that you added. **Cancel** still leaves everything as it was.
+
+If a later version of the app has more fields for a tag, they come in as **Default**. If you have
+changed anything about the tag, they come in as **Ignore** instead, so that the app does nothing in
+your files that you have not chosen. Pick **Default** for those that you want. While **Remove all
+unmapped fields** is on, they come in as **Remove**, as a save removed them before too.
 
 A save stores the value of every tag in all its fields to read and write, and in those to read
 and update that the file has, also where they had other values. If you clear a tag whose value
 is in a field that is only read, the file keeps that value there, and [only the library
 knows](#values-that-only-the-library-has) that the tag is empty.
 
-You cannot remove a standard tag, but you can remove its fields. The app no longer looks at
-them, and only the library keeps the tag's values. Files keep what they have there, unless a save
-[removes all unmapped fields](#the-metadata-of-a-file).
+You cannot remove a standard tag, but you can set all its fields to **Ignore** or **Remove**. The
+app no longer looks at them, and only the library keeps the tag's values. With **Ignore**, files
+keep what they have there. With **Remove**, the next save takes it out.
 
 In FLAC, Ogg Vorbis and Opus files, the field of a track or disc number can hold the total
 too, as in `3/12`. A save puts each in its own field.
 
 **Save** in this dialog refuses a name another tag has, a field that its kind of metadata cannot
 store, and one that already stores another tag. It says what to correct and puts the focus
-there. To give a field to another tag, take it from its own tag first. This includes the other
-fields that the standard tags read, such as `PUBLISHER` for the label. In ID3, APE and MP4, a
-track or disc number and its total are always stored together in the same field.
+there. To give a field to another tag, choose **Ignore** for it in its own tag first, or take it out
+there if you added it. This includes the other fields that the standard tags read, such as
+`PUBLISHER` for the label. The field is then only in the list of the tag that uses it, until you
+take it out there. In ID3, APE and MP4, a track or disc number and its total are always stored
+together in the same field.
 
 With **Apply**, the chosen fields count wherever the tag is shown: in the columns, the
 navigation pane, searches, the playlist, the player and the editor. The library takes the
@@ -1282,7 +1293,7 @@ same way, so that each has its value in all its fields.
 
 In the ID3v2 tag of an MP3, WAV or AIFF file, a save replaces only the frames that get another
 value, including the `TXXX` frame of a custom tag.
-The built-in fields for pictures, lyrics and the ratings of other programs stay as stored until
+The default fields for pictures, lyrics and the ratings of other programs stay as stored until
 you choose otherwise. ID3v2.3 dates are a year or a full date, and sort fields use the ID3v2.4 frames
 that other taggers also put in ID3v2.3 tags. Genres stored as a number, such as `(17)`, show their
 name. The editor refuses to change read-only frames or save a tag it could only
@@ -1346,7 +1357,7 @@ write** for ID3v1 tags if an old player or car radio needs them.
 **Remove all unmapped fields** under **Unmapped fields** is off at first. With it, a save also
 takes every field out of the metadata that it writes, if the field is not in the list of any tag.
 It goes by the lists of all tags under **Tag Mapping**, whether their columns show or not.
-The [built-in mappings](./docs/tag-fields.md) cover the common fields for pictures, lyrics,
+The [default fields](./docs/tag-fields.md) cover the common fields for pictures, lyrics,
 ratings and ReplayGain. Other spellings and descriptions can still be unmapped. To remove the
 mapped fields too, select their tags under **Tag Mapping** and choose **Set All Fields** →
 **Remove**.
@@ -1536,6 +1547,13 @@ From `0.1.0-alpha.22` on, the first start converts the index once more. **Date**
 become [one tag](#release-date-and-recording-date), and ratings that only the library has become
 stars. Back up the index as above before updating if you may want to go back, as older builds cannot
 open the converted one.
+
+From `0.1.0-alpha.23` on, the first start converts the index again, so that each field you have not
+changed is on [**Default**](#where-files-store-a-tag). A tag that you had changed keeps its list.
+The fields in it that are the same as those of the app are on **Default**, and those of the app that
+it did not have come in as **Ignore**, or as **Remove** if a save removes all unmapped fields. Back
+up the index as above before updating if you may want to go back, as older builds cannot open the
+converted one.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

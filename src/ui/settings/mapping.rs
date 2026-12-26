@@ -13,7 +13,7 @@ use super::{
     dialog::{Draft, Page, note},
     tags::{Item, Table},
 };
-use crate::ui::custom_tags::{self, CustomTags};
+use crate::ui::custom_tags::{self, CustomTags, dialog::use_title};
 
 impl Settings {
     /// Define a tag as `custom` does, which can be not at all.
@@ -22,9 +22,9 @@ impl Settings {
         self.search = self.search.complete(&self.tags);
     }
 
-    /// Give the standard tags their built-in fields again. The rest is up to other pages.
+    /// Give the standard tags their default fields again. The rest is up to other pages.
     fn reset_fields(&mut self) {
-        self.tags = self.tags.with_built_in_keys();
+        self.tags = self.tags.with_default_keys();
     }
 }
 
@@ -37,8 +37,8 @@ pub(super) fn page(draft: &Rc<Draft>, tags: &Rc<CustomTags>) -> Page {
          Shift or Ctrl. Set All Fields applies to every tag in a selected group.",
     ));
     content.append(&note(
-        "Reset Page restores built-in fields except those used by custom tags. It keeps visibility, \
-         order and custom tags.",
+        "Reset Page puts the fields of every tag on Default, except those used by custom tags. It \
+         keeps visibility, order and custom tags.",
     ));
     Page {
         category: advanced::CATEGORY,
@@ -154,10 +154,14 @@ fn bulk_menu(draft: &Rc<Draft>, table: &Rc<Table>) -> gtk::MenuButton {
             let content = gtk::Box::new(gtk::Orientation::Vertical, 3);
             content.append(&note(&format!("Selected tags: {}", tags.len())));
             let mut reasons = Vec::new();
-            for usage in Use::BULK {
-                let button = gtk::Button::with_label(usage.title());
+            for usage in [None].into_iter().chain(Use::BULK.map(Some)) {
+                let button = gtk::Button::with_label(use_title(usage));
                 button.add_css_class("flat");
-                if let Err(reason) = custom.check_bulk_use(&tags, usage) {
+                let allowed = usage.map_or_else(
+                    || custom.check_defaults(&tags),
+                    |usage| custom.check_bulk_use(&tags, usage),
+                );
+                if let Err(reason) = allowed {
                     button.set_sensitive(false);
                     if !reasons.contains(&reason) {
                         reasons.push(reason);
@@ -190,12 +194,14 @@ fn bulk_menu(draft: &Rc<Draft>, table: &Rc<Table>) -> gtk::MenuButton {
     menu
 }
 
-/// Change the draft once for the selection. Keep the rows selected so the user can change
-/// the choice again before applying the settings.
-fn apply_use(draft: &Draft, table: &Rc<Table>, tags: &[Field], usage: Use) {
+/// Change the draft once for the selection, which leaves it to the app without a use. Keep the rows
+/// selected so the user can change the choice again before applying the settings.
+fn apply_use(draft: &Draft, table: &Rc<Table>, tags: &[Field], usage: Option<Use>) {
     let mut updated = draft.read(|settings| settings.tags.clone());
-    if updated.choose_for_all(tags, usage).is_err() {
-        return;
+    match usage {
+        Some(usage) if updated.choose_for_all(tags, usage).is_err() => return,
+        Some(_) => {}
+        None => updated.reset(tags),
     }
     draft.change(|settings| settings.tags = updated);
     table.refresh();

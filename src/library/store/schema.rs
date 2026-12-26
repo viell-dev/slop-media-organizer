@@ -276,6 +276,9 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
             let id3 = "UPDATE files SET outdated = 1 WHERE metadata LIKE '%id3v2%'";
             tx.execute(id3, [])?;
         }
+        if version < 8 {
+            upgrade::defaults(&tx)?;
+        }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }

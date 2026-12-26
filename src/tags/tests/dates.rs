@@ -375,18 +375,29 @@ fn the_plain_date_can_be_that_of_another_tag() -> Result<()> {
         (Field::RecordingDate, Custom::default()),
         (Field::Custom(CustomId(1)), own),
     ] {
-        let mut custom = before.clone();
-        let (plain, release): (Vec<_>, Vec<_>) = custom
-            .keys(Field::ReleaseDate)
-            .cloned()
-            .partition(|key| PLAIN.contains(&&*key.name));
+        let mut first = before.clone();
+        let is_plain = |key: &NativeKey| PLAIN.contains(&&*key.name);
+        let release = first.keys(Field::ReleaseDate).cloned();
+        let release = release.map(|key| {
+            let usage = if is_plain(&key) {
+                Use::Ignore
+            } else {
+                Use::Write
+            };
+            key.with(usage)
+        });
+        first.choose(Field::ReleaseDate, Some(release.collect()));
+        let first = first.checked(&before).unwrap();
+
+        let mut custom = first.clone();
+        let plain = first.keys(Field::ReleaseDate).cloned();
+        let plain: Vec<_> = plain.filter(is_plain).collect();
         assert_eq!(plain.len(), 6, "ID3v1 and APE both have the key Year");
-        let release = release.into_iter().map(|key| key.with(Use::Write));
-        custom.choose(Field::ReleaseDate, Some(release.collect()));
-        let known = custom.keys(other).cloned();
-        let keys = plain.into_iter().chain(known).collect();
+        let plain = plain.into_iter().map(|key| key.with(Use::Write));
+        let keys = plain.chain(first.keys(other).cloned()).collect();
         custom.choose(other, Some(keys));
-        let custom = custom.checked(&before).unwrap();
+        let custom = custom.checked(&first).unwrap();
+        assert!(!custom.keys(Field::ReleaseDate).any(is_plain));
         for (ext, at, plain) in [
             ("mp3", Location::Id3, "TDRC"),
             ("wav", Location::Id3, "TDRC"),

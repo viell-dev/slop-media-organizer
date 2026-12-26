@@ -372,7 +372,12 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
                     && key.location == Location::Vorbis
                     && key.usage == Use::Ignore)
         );
-        assert!(custom.keys(Field::ArtistNames).next().is_none());
+        // The list was empty.
+        assert!(
+            custom
+                .keys(Field::ArtistNames)
+                .all(|key| key.usage == Use::Ignore)
+        );
         assert!(
             custom
                 .keys(track)

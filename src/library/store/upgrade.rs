@@ -1,5 +1,6 @@
 //! Versions 6 and 7 move fields between tags. Change their definitions and the values that the
-//! library keeps together, once, before an older build can write the former tags again.
+//! library keeps together, once, before an older build can write the former tags again. Version 8
+//! has which fields the user left to the app.
 
 use std::borrow::Cow;
 
@@ -234,6 +235,13 @@ pub(super) fn ratings(conn: &Connection) -> Result<()> {
         kept::set(conn, entry.id, Field::Rating, Some(&value))?;
     }
     Ok(())
+}
+
+/// Every use of a list was the choice of the user before version 8. The same as the default follows
+/// the app now.
+pub(super) fn defaults(conn: &Connection) -> Result<()> {
+    let custom = definitions::query(conn)?;
+    definitions::store_keys(conn, &custom.with_defaults_recognized())
 }
 
 fn migrate_values(conn: &Connection, previous: &Custom, custom: &Custom) -> Result<()> {

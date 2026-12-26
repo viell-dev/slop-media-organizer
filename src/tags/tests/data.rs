@@ -619,7 +619,6 @@ fn dates_that_a_conversion_shortens_are_listed() -> Result<()> {
         seed_tag(&path, &tag(4, 0, &frames.concat()))?;
         let mut custom = settings(|rules| rules.id3 = Id3Version::V3);
         custom.choose(Field::OriginalDate, Some(keys));
-        let custom = custom.checked(&Custom::default()).unwrap();
         let plan = save(&path, &custom)?;
         let date = Found {
             tag: TagKind::Id3v24,

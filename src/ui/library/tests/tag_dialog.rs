@@ -6,6 +6,7 @@ use slop_media_organizer::tags::{Format, Location, Use};
 use super::{button, opened, wait_for};
 use crate::ui::{
     appearance::Panel,
+    custom_tags::dialog::DEFAULT,
     press_key,
     testing::{assert_clear_of_bars, assert_colored},
     widgets,
@@ -17,8 +18,6 @@ pub(super) struct TagDialog {
     pub(super) name: Option<gtk::Entry>,
     /// The entry for a further field.
     pub(super) key: gtk::Entry,
-    /// Whether a standard tag has its built-in fields.
-    pub(super) built_in: Option<gtk::CheckButton>,
     formats: gtk::DropDown,
     /// The kind of metadata of a further field.
     kinds: gtk::DropDown,
@@ -78,7 +77,6 @@ impl TagDialog {
             sample: (sample, place),
             name: entries.pop(),
             key,
-            built_in: widgets(&window).pop(),
             formats,
             kinds,
             list: lists.next().unwrap(),
@@ -122,9 +120,53 @@ impl TagDialog {
         .collect()
     }
 
-    /// The fields of the tag, each with its kind of metadata and what the sample has there.
+    /// The labels in the row of each field: its kind of metadata, its key, what the sample has there
+    /// and what the app does with it by default. A custom tag does not have the last one.
+    fn labels(&self) -> Vec<Vec<gtk::Label>> {
+        let rows = (0..).map_while(|index| self.list.row_at_index(index));
+        rows.map(|row| {
+            let labels = widgets::<gtk::Label>(&row).into_iter();
+            let choice = gtk::DropDown::static_type();
+            labels
+                .filter(|label| label.ancestor(choice).is_none())
+                .collect()
+        })
+        .collect()
+    }
+
+    /// The fields of the tag, each with its kind of metadata and what the sample has there, which is
+    /// `(gray)` if it does not count.
     pub(super) fn rows(&self) -> Vec<String> {
-        Self::texts(&self.list)
+        let rows = self.labels().into_iter();
+        rows.map(|labels| {
+            let texts = labels[..3].iter().map(|label| label.text().to_string());
+            let texts: Vec<_> = texts.filter(|text| !text.is_empty()).collect();
+            let gray = labels[2].has_css_class("dim-label");
+            format!("{}{}", texts.join(" | "), if gray { " (gray)" } else { "" })
+        })
+        .collect()
+    }
+
+    /// Why the value of a field does not count.
+    pub(super) fn unused(&self, index: usize) -> Option<String> {
+        let value = &self.labels()[index][2];
+        let described =
+            gtk::test_accessible_has_property(value, gtk::AccessibleProperty::Description);
+        assert_eq!(described, value.has_css_class("dim-label"));
+        let about = value.tooltip_text().filter(|_| described)?;
+        Some(about.rsplit('\n').next().unwrap().to_owned())
+    }
+
+    /// What the column **Default** says for each field, which is `(gray)` if the user chose something
+    /// else.
+    pub(super) fn defaults(&self) -> Vec<String> {
+        let labels = self.labels().into_iter();
+        labels
+            .map(|labels| {
+                let gray = labels[3].has_css_class("dim-label");
+                format!("{}{}", labels[3].text(), if gray { " (gray)" } else { "" })
+            })
+            .collect()
     }
 
     /// The choice of each field's use.
@@ -132,24 +174,32 @@ impl TagDialog {
         widgets(&self.list)
     }
 
-    /// The use of each field.
+    /// The use of each field, which can be the default one.
     pub(super) fn uses(&self) -> Vec<Use> {
-        let choices = self.choices().into_iter();
-        let usage = |choice| {
-            let chosen = chosen(&choice);
-            Use::ALL.into_iter().find(|usage| usage.title() == chosen)
+        let choices = self.choices().into_iter().enumerate();
+        let usage = |(index, choice)| {
+            let mut title = chosen(&choice);
+            if title == DEFAULT {
+                title.clone_from(&self.defaults()[index]);
+            }
+            Use::ALL.into_iter().find(|usage| usage.title() == title)
         };
         choices.map(|choice| usage(choice).unwrap()).collect()
     }
 
     /// Choose another use for a field.
     pub(super) fn set_use(&self, index: usize, usage: Use) {
+        self.set_choice(index, usage.title());
+    }
+
+    /// Choose another use for a field by its title, such as [`DEFAULT`].
+    pub(super) fn set_choice(&self, index: usize, title: &str) {
         let choice = &self.choices()[index];
         assert!(gtk::test_accessible_has_property(
             choice,
             gtk::AccessibleProperty::Label
         ));
-        choose(choice, usage.title());
+        choose(choice, title);
         wait_for(|| choice.root().is_none());
     }
 
