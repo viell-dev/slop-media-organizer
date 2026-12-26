@@ -23,3 +23,12 @@
 .example .navigation-selected, .example .files-selected, .example .playlist-selected {
     background: alpha(@theme_selected_bg_color, 0.25);
 }
+
+/* Files that cannot get their new name, or that have something to look at. The colors of GTK are too
+   dark for dark themes and too light for light ones, and do not show on a selection. */
+.new-names .error, .new-names .error .app-icon,
+.file-panel .error, button.counter.error { color: mix(@error_color, @theme_fg_color, 0.35); }
+.new-names .warning, .new-names .warning .app-icon,
+.file-panel .warning, button.counter.warning { color: mix(@warning_color, @theme_fg_color, 0.35); }
+.new-names row:selected .error, .new-names row:selected .error .app-icon,
+.new-names row:selected .warning, .new-names row:selected .warning .app-icon { color: inherit; }

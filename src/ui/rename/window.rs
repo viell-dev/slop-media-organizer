@@ -1,0 +1,708 @@
+//! The **Rename Files** window itself.
+
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+use gtk::{
+    accessible::{Property, Relation},
+    gio, glib,
+    prelude::*,
+};
+use slop_media_organizer::{
+    rename::{Action, Failure, Last, Place, Plan, Progress, Replacements, Selection, Template},
+    tags::Custom,
+};
+
+use super::{
+    Opening, Renamed, Renaming, editor,
+    templates::Templates,
+    tree::{State, Tree},
+};
+use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon};
+
+/// How long the names can take to be worked out before the window shows without them. Most take
+/// less.
+const PATIENCE: Duration = Duration::from_millis(200);
+
+/// Runs a job of the library, and returns what stops it.
+type Run = Box<dyn Fn(Renaming) -> Arc<AtomicBool>>;
+
+pub(in crate::ui) struct RenameFiles {
+    window: glib::WeakRef<gtk::Window>,
+    run: Run,
+    templates: RefCell<Templates>,
+    replacements: Replacements,
+    custom: Custom,
+    /// The library folders.
+    folders: Vec<PathBuf>,
+    /// The files, while their new names are not being worked out.
+    selection: RefCell<Option<Selection>>,
+    /// What the chosen template does with them, once that is known.
+    plan: RefCell<Option<Plan>>,
+    /// Whether another template was chosen while the names for the one before were worked out.
+    stale: Cell<bool>,
+    /// What stops the job that runs now, if one does.
+    running: RefCell<Option<Arc<AtomicBool>>>,
+    /// The last rename, if it can be undone.
+    last: Cell<Option<Last>>,
+    /// What went wrong, until the names are worked out again.
+    message: RefCell<Option<Message>>,
+    /// Whether some of the files are in the library.
+    in_library: bool,
+    tree: Tree,
+    widgets: Widgets,
+}
+
+/// Something that the panel says about an attempt.
+struct Message {
+    title: String,
+    lines: Vec<String>,
+    /// Whether an earlier rename is still halfway, which the user can decide to forget.
+    halfway: bool,
+}
+
+struct Widgets {
+    choice: gtk::DropDown,
+    delete: gtk::Button,
+    /// What the template does, in a line.
+    about: gtk::Label,
+    /// Everything that waits while files are renamed.
+    top: gtk::Box,
+    /// What is wrong with the selected file, or with the last attempt.
+    panel: gtk::Box,
+    /// The number of files with errors and with warnings.
+    errors: gtk::Button,
+    warnings: gtk::Button,
+    /// Why there is nothing to do.
+    note: gtk::Label,
+    bar: gtk::ProgressBar,
+    undo: gtk::Button,
+    cancel: gtk::Button,
+    commit: gtk::Button,
+}
+
+/// A line of the panel, and whether it is an error.
+type Line = (State, String);
+
+impl Widgets {
+    fn new() -> Self {
+        let counter = |class: &str| {
+            let button = gtk::Button::builder()
+                .tooltip_text("Go to the next one")
+                .css_classes(["flat", "counter", class])
+                .visible(false)
+                .build();
+            crate::ui::show_hand(&button);
+            button
+        };
+        let line = || {
+            let label = gtk::Label::builder().xalign(0.0).build();
+            label.add_css_class("dim-label");
+            dialog::shorten(&label);
+            label
+        };
+        Self {
+            choice: gtk::DropDown::builder().hexpand(true).build(),
+            delete: gtk::Button::with_mnemonic("_Delete"),
+            about: line(),
+            top: gtk::Box::new(gtk::Orientation::Vertical, 12),
+            panel: gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(4)
+                .css_classes(["file-panel"])
+                .visible(false)
+                .build(),
+            errors: counter("error"),
+            warnings: counter("warning"),
+            note: line(),
+            bar: gtk::ProgressBar::builder()
+                .valign(gtk::Align::Center)
+                .hexpand(true)
+                .visible(false)
+                .build(),
+            undo: gtk::Button::with_mnemonic("_Undo Last Rename"),
+            cancel: gtk::Button::with_label("Cancel"),
+            commit: gtk::Button::new(),
+        }
+    }
+
+    /// Put them in the window, around the tree.
+    fn arrange(&self, content: &gtk::Box, tree: &Tree) -> [gtk::Button; 2] {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let label = gtk::Label::with_mnemonic("_Template");
+        label.set_mnemonic_widget(Some(&self.choice));
+        self.choice
+            .update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
+        self.choice
+            .update_relation(&[Relation::DescribedBy(&[self.about.upcast_ref()])]);
+        row.append(&label);
+        row.append(&self.choice);
+        let edit = gtk::Button::with_mnemonic("_Edit…");
+        let new = gtk::Button::with_mnemonic("_New…");
+        for button in [&edit, &new, &self.delete] {
+            row.append(button);
+        }
+        let choice = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        choice.append(&row);
+        choice.append(&self.about);
+        self.top.append(&choice);
+
+        let view = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let names = dialog::scrolled(&tree.list)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .build();
+        view.append(&names);
+        view.append(&self.panel);
+        let frame = gtk::Frame::builder().child(&view).vexpand(true).build();
+        self.top.append(&frame);
+        content.append(&self.top);
+
+        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        self.note.set_hexpand(true);
+        self.note.set_xalign(1.0);
+        bottom.append(&self.undo);
+        bottom.append(&self.note);
+        bottom.append(&self.bar);
+        for button in [&self.errors, &self.warnings, &self.cancel, &self.commit] {
+            bottom.append(button);
+        }
+        content.append(&bottom);
+        [edit, new]
+    }
+
+    /// Show the panel with this, or hide it if there is nothing to say.
+    fn say(&self, title: &str, lines: &[Line]) {
+        while let Some(child) = self.panel.first_child() {
+            self.panel.remove(&child);
+        }
+        self.panel.set_visible(!lines.is_empty());
+        let label = |text: &str, class: &str| {
+            let label = gtk::Label::builder()
+                .label(text)
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .selectable(true)
+                .css_classes([class])
+                .build();
+            self.panel.append(&label);
+        };
+        label(title, "field-name");
+        for (state, text) in lines {
+            label(text, state.class().unwrap_or("dim-label"));
+        }
+    }
+
+    /// Show how many files have something wrong.
+    fn count(&self, plan: Option<&Plan>) {
+        let numbers = plan.map_or((0, 0), |plan| (plan.errors(), plan.warnings()));
+        for (button, number, what) in [
+            (&self.errors, numbers.0, "errors"),
+            (&self.warnings, numbers.1, "warnings"),
+        ] {
+            button.set_visible(number > 0);
+            button.set_label(&format!("{} with {what}", count(number, "file", "files")));
+        }
+    }
+}
+
+/// Open the window on files. `run` has the library do something, after which it calls
+/// [`RenameFiles::ended`]. `closed` runs once the window has closed.
+pub(in crate::ui) fn open(
+    parent: &gtk::Window,
+    opening: Opening,
+    run: impl Fn(Renaming) -> Arc<AtomicBool> + 'static,
+    closed: impl FnOnce() + 'static,
+) -> Rc<RenameFiles> {
+    let (window, content) = dialog::titled(parent, Icon::Rename, "Rename Files", 760);
+    window.set_default_height(620);
+    dialog::set_panel(&window, Panel::Files);
+    let in_library = opening.songs.iter().any(|song| song.in_library);
+    let this = Rc::new(RenameFiles {
+        window: window.downgrade(),
+        run: Box::new(run),
+        templates: RefCell::new(Templates::load(opening.templates)),
+        replacements: opening.replacements,
+        custom: opening.custom.clone(),
+        folders: opening.folders,
+        selection: RefCell::new(Some(Selection::new(
+            opening.songs,
+            opening.custom,
+            opening.shared,
+        ))),
+        plan: RefCell::default(),
+        stale: Cell::new(false),
+        running: RefCell::default(),
+        last: Cell::new(opening.last),
+        message: RefCell::default(),
+        in_library,
+        tree: Tree::new(),
+        widgets: Widgets::new(),
+    });
+    let [edit, new] = this.widgets.arrange(&content, &this.tree);
+    window.set_default_widget(Some(&this.widgets.commit));
+    this.connect(&edit, &new);
+    this.list_templates();
+    this.show_last();
+    this.update();
+    glib::timeout_add_local_once(
+        PATIENCE,
+        glib::clone!(
+            #[weak]
+            this,
+            move || this.present()
+        ),
+    );
+    let closed = Cell::new(Some(closed));
+    let held = Rc::clone(&this);
+    window.connect_close_request(move |_| {
+        if held.stop() {
+            return glib::Propagation::Stop;
+        }
+        if let Some(closed) = closed.take() {
+            glib::idle_add_local_once(closed);
+        }
+        glib::Propagation::Proceed
+    });
+    this
+}
+
+impl RenameFiles {
+    pub(in crate::ui) fn window(&self) -> Option<gtk::Window> {
+        self.window.upgrade()
+    }
+
+    fn present(&self) {
+        if let Some(window) = self.window().filter(|window| !window.is_visible()) {
+            window.present();
+        }
+    }
+
+    fn connect(self: &Rc<Self>, edit: &gtk::Button, new: &gtk::Button) {
+        let widgets = &self.widgets;
+        let click = |button: &gtk::Button, run: fn(&Rc<Self>)| {
+            button.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| run(&this)
+            ));
+        };
+        click(edit, |this| this.edit(false));
+        click(new, |this| this.edit(true));
+        click(&widgets.delete, Self::delete);
+        click(&widgets.undo, |this| this.start(Renaming::Undo));
+        click(&widgets.cancel, |this| {
+            if let Some(window) = this.window() {
+                window.close();
+            }
+        });
+        click(&widgets.commit, Self::commit);
+        click(&widgets.errors, |this| this.tree.go_to_next(State::Error));
+        click(&widgets.warnings, |this| {
+            this.tree.go_to_next(State::Warning);
+        });
+        widgets.choice.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |choice| {
+                let before = this.templates.borrow().index();
+                this.templates
+                    .borrow_mut()
+                    .choose(choice.selected() as usize);
+                if this.templates.borrow().index() != before {
+                    this.update();
+                }
+            }
+        ));
+        self.tree.connect_selected(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |song| this.show_song(song)
+        ));
+    }
+
+    /// Offer the templates there are.
+    fn list_templates(&self) {
+        let templates = self.templates.borrow();
+        let names: Vec<_> = templates.all().map(|template| &*template.name).collect();
+        let (built_in, own) = names.split_at(templates.built_in());
+        let groups = gio::ListStore::new::<gtk::StringList>();
+        for group in [built_in, own] {
+            if !group.is_empty() {
+                groups.append(&gtk::StringList::new(group));
+            }
+        }
+        let model = gtk::FlattenListModel::new(Some(groups));
+        let (index, first) = (templates.index(), templates.built_in());
+        drop(templates);
+        let choice = &self.widgets.choice;
+        choice.set_header_factory(Some(&headers(first)));
+        // This selects the first one, which is not what the user has chosen.
+        self.templates.borrow_mut().choose(0);
+        choice.set_model(Some(&model));
+        self.templates.borrow_mut().choose(index);
+        choice.set_selected(u32::try_from(index).unwrap_or(0));
+    }
+
+    /// Work out what the chosen template does with the files, and show that.
+    fn update(self: &Rc<Self>) {
+        let (template, own) = {
+            let templates = self.templates.borrow();
+            (templates.chosen().clone(), templates.is_own())
+        };
+        self.widgets.delete.set_sensitive(own);
+        self.widgets.about.set_text(&self.about(&template));
+        self.plan.take();
+        self.widgets.commit.set_sensitive(false);
+        self.widgets.commit.set_label(verb(template.action));
+        let Some(mut selection) = self.selection.take() else {
+            self.stale.set(true);
+            return;
+        };
+        self.stale.set(false);
+        let replacements = self.replacements.clone();
+        let this = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let work = gio::spawn_blocking(move || {
+                let plan = selection.plan(&template, &replacements);
+                (selection, plan)
+            });
+            let (selection, plan) = work.await.expect("working out names does not panic");
+            let Some(this) = this.upgrade() else { return };
+            this.selection.replace(Some(selection));
+            if this.stale.get() {
+                this.update();
+            } else {
+                this.show(plan);
+            }
+        });
+    }
+
+    fn show(self: &Rc<Self>, plan: Plan) {
+        let widgets = &self.widgets;
+        self.tree.show(&plan, &self.folders);
+        let changed = plan.changed();
+        let names = if changed == 0 {
+            plan.songs.len()
+        } else {
+            changed
+        };
+        let verb = verb(self.templates.borrow().chosen().action);
+        let label = format!("{verb} {}", count(names, "File", "Files"));
+        widgets.commit.set_label(&label);
+        widgets.count(Some(&plan));
+        let same = plan.trouble.is_none() && plan.errors() == 0 && changed == 0;
+        widgets.note.set_text(if same {
+            "All files have these names already."
+        } else {
+            ""
+        });
+        let trouble = plan.trouble.clone().map(|trouble| Message {
+            title: "This template cannot be used now".to_owned(),
+            lines: vec![trouble],
+            halfway: false,
+        });
+        self.tell(self.message.take().or(trouble).as_ref());
+        self.plan.replace(Some(plan));
+        self.update_buttons();
+        self.present();
+    }
+
+    /// Show what is wrong with a song, if anything is.
+    fn show_song(&self, song: Option<usize>) {
+        let plan = self.plan.borrow();
+        let Some(row) = song.and_then(|song| plan.as_ref()?.songs.get(song)) else {
+            self.widgets.say("", &[]);
+            return;
+        };
+        let lines = |state, kind: &'static str, texts: &'_ [String]| {
+            let lines = texts.iter().map(|text| (state, format!("{kind}: {text}")));
+            lines.collect::<Vec<Line>>()
+        };
+        let errors = lines(State::Error, "Error", &row.errors);
+        let warnings = lines(State::Warning, "Warning", &row.warnings);
+        let path = crate::ui::library::printable(&row.from.to_string_lossy());
+        self.widgets.say(&path, &[errors, warnings].concat());
+    }
+
+    /// What a template does, in a line.
+    fn about(&self, template: &Template) -> String {
+        let does = match template.action {
+            Action::Rename => return "Only renames. The files stay in their folders.".to_owned(),
+            Action::Move => "Moves",
+            Action::Copy => "Copies",
+        };
+        let Place::Folder(folder) = &template.place else {
+            return format!("{does} and renames inside the library folder that each file is in.");
+        };
+        let place = editor::place_name(folder, &self.folders);
+        let mut about = format!("{does} and renames {place}.");
+        let outside = !self.folders.iter().any(|root| folder.starts_with(root));
+        if template.action == Action::Move && outside && self.in_library {
+            about.push_str(" The files leave the library.");
+        }
+        about
+    }
+
+    /// Say what **Undo Last Rename** does.
+    fn show_last(&self) {
+        let undo = &self.widgets.undo;
+        undo.set_tooltip_text(Some(&match self.last.get() {
+            None => "There is nothing to undo".to_owned(),
+            Some(Last {
+                copies: true,
+                songs,
+            }) => {
+                let songs = count(songs, "copy", "copies");
+                format!("Delete the {songs} that the last one has made")
+            }
+            Some(Last { songs, .. }) => {
+                let songs = count(songs, "file its", "files their");
+                format!("Give the {songs} old name and folder back")
+            }
+        }));
+        self.update_buttons();
+    }
+
+    fn update_buttons(&self) {
+        let widgets = &self.widgets;
+        let idle = self.running.borrow().is_none();
+        let ready = self.plan.borrow().as_ref().is_some_and(Plan::is_ready);
+        widgets.top.set_sensitive(idle);
+        widgets
+            .undo
+            .set_sensitive(idle && self.last.get().is_some());
+        widgets.commit.set_sensitive(idle && ready);
+        for button in [&widgets.errors, &widgets.warnings] {
+            button.set_sensitive(idle);
+        }
+    }
+
+    /// Edit the chosen template, or make a new one.
+    fn edit(self: &Rc<Self>, new: bool) {
+        let Some(window) = self.window() else { return };
+        let templates = self.templates.borrow();
+        let replaces = !new && templates.is_own();
+        let template = if replaces {
+            templates.chosen().clone()
+        } else if new {
+            templates.copy(&Template::built_in()[0])
+        } else {
+            templates.copy(templates.chosen())
+        };
+        drop(templates);
+        let known = editor::Known {
+            custom: self.custom.clone(),
+            folders: self.folders.clone(),
+        };
+        let taken = glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            false,
+            move |name: &str| this.templates.borrow().is_taken(name, replaces)
+        );
+        let save = glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            #[upgrade_or]
+            Ok(()),
+            move |template| {
+                this.templates.borrow_mut().save(template, replaces)?;
+                this.list_templates();
+                this.update();
+                Ok(())
+            }
+        );
+        editor::open(&window, template, replaces, &known, taken, save);
+    }
+
+    /// Delete the chosen template.
+    fn delete(self: &Rc<Self>) {
+        let deleted = self.templates.borrow_mut().delete();
+        if let Err(error) = deleted {
+            self.tell(Some(&Message {
+                title: "Could not delete the template".to_owned(),
+                lines: vec![error],
+                halfway: false,
+            }));
+            return;
+        }
+        self.list_templates();
+        self.update();
+    }
+
+    /// Say what went wrong, or nothing.
+    fn tell(self: &Rc<Self>, message: Option<&Message>) {
+        let Some(message) = message else {
+            self.widgets.say("", &[]);
+            return;
+        };
+        let lines = message.lines.iter();
+        let lines: Vec<_> = lines.map(|line| (State::Error, line.clone())).collect();
+        self.widgets.say(&message.title, &lines);
+        if message.halfway {
+            let abandon = gtk::Button::builder()
+                .label("Leave the Files as They Are")
+                .tooltip_text("Forget the earlier rename. Its files stay where they are now.")
+                .halign(gtk::Align::Start)
+                .margin_top(4)
+                .build();
+            abandon.connect_clicked(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.start(Renaming::Abandon)
+            ));
+            self.widgets.panel.append(&abandon);
+        }
+    }
+
+    fn commit(self: &Rc<Self>) {
+        let work = self.plan.take().and_then(Plan::work);
+        if let Some(work) = work {
+            self.templates.borrow().remember();
+            self.start(Renaming::Do(work));
+        }
+    }
+
+    fn start(&self, what: Renaming) {
+        self.widgets.say("", &[]);
+        self.running.replace(Some((self.run)(what)));
+        self.widgets.cancel.set_label("Stop");
+        self.update_buttons();
+        // It stays where it is, and nothing gets the focus. A second click or Enter would stop it
+        // otherwise.
+        if let Some(window) = self.window() {
+            gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+        }
+    }
+
+    /// Stop what runs now, if anything does. The window stays until it has ended.
+    fn stop(&self) -> bool {
+        let running = self.running.borrow();
+        if let Some(stop) = &*running {
+            stop.store(true, Ordering::Relaxed);
+            self.widgets.cancel.set_sensitive(false);
+        }
+        running.is_some()
+    }
+
+    /// Show how far the writing of files has got.
+    pub(in crate::ui) fn progress(&self, progress: Progress) {
+        let widgets = &self.widgets;
+        widgets.bar.set_visible(true);
+        widgets.note.set_visible(false);
+        #[expect(clippy::cast_precision_loss, reason = "it is only drawn")]
+        widgets
+            .bar
+            .set_fraction(progress.done as f64 / progress.total.max(1) as f64);
+        let about = "Copying and comparing the files";
+        widgets.bar.set_tooltip_text(Some(about));
+        widgets.bar.update_property(&[Property::Label(about)]);
+    }
+
+    /// Take what came of a job. The window closes once the files have their new names.
+    pub(in crate::ui) fn ended(self: &Rc<Self>, renamed: &Renamed, last: Option<Last>) {
+        self.running.take();
+        self.last.set(last);
+        let widgets = &self.widgets;
+        widgets.bar.set_visible(false);
+        widgets.note.set_visible(true);
+        widgets.cancel.set_label("Cancel");
+        widgets.cancel.set_sensitive(true);
+        self.show_last();
+        let message = match renamed {
+            Renamed::Done(_) => {
+                if let Some(window) = self.window() {
+                    window.close();
+                }
+                return;
+            }
+            Renamed::Abandoned => None,
+            Renamed::NotUndone(reasons) => Some(Message {
+                title: "The last rename cannot be undone".to_owned(),
+                lines: reasons.clone(),
+                halfway: false,
+            }),
+            Renamed::Failed(failure) => Some(self.explain(failure)),
+        };
+        self.message.replace(message);
+        // The files may have changed.
+        if let Some(selection) = &mut *self.selection.borrow_mut() {
+            selection.refresh();
+        }
+        self.update();
+    }
+
+    fn explain(&self, failure: &Failure) -> Message {
+        let verb = verb(self.templates.borrow().chosen().action).to_lowercase();
+        let (title, text) = match failure {
+            Failure::Stopped => ("Stopped".to_owned(), "Nothing was changed.".to_owned()),
+            Failure::Space {
+                needed,
+                left,
+                place,
+            } => {
+                let [needed, left] = [needed, left].map(|size| glib::format_size(*size));
+                let place = place.display();
+                let text = format!(
+                    "The files need {needed}, and {place} has {left} left. Nothing was changed."
+                );
+                ("Not enough space".to_owned(), text)
+            }
+            Failure::Failed { path, reason } => (
+                format!("Could not {verb} the files"),
+                format!("{}: {reason}. Nothing was changed.", path.display()),
+            ),
+            Failure::Stuck(reason) => (
+                "An earlier rename is still halfway".to_owned(),
+                format!(
+                    "The app was interrupted, and cannot finish it or put its files back now: \
+                     {reason}. It tries again when you rename files, and when it starts."
+                ),
+            ),
+        };
+        Message {
+            title,
+            lines: vec![text],
+            halfway: matches!(failure, Failure::Stuck(_)),
+        }
+    }
+}
+
+const fn verb(action: Action) -> &'static str {
+    match action {
+        Action::Rename => "Rename",
+        Action::Move => "Move",
+        Action::Copy => "Copy",
+    }
+}
+
+/// The headings of the choice, for the templates before and from `first` on.
+fn headers(first: usize) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_bind(move |_, header| {
+        let header = header.downcast_ref::<gtk::ListHeader>().expect("header");
+        let name = if (header.start() as usize) < first {
+            "Built-in"
+        } else {
+            "Your own"
+        };
+        let label = gtk::Label::builder()
+            .label(name)
+            .xalign(0.0)
+            .css_classes(["dim-label"])
+            .build();
+        header.set_child(Some(&label));
+    });
+    factory
+}

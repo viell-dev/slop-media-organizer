@@ -132,6 +132,19 @@ impl Live {
         }
     }
 
+    pub(super) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// The file at a full path.
+    pub(super) fn entry(&self, path: &Path) -> Option<Rc<Entry>> {
+        let path = path.strip_prefix(&self.folder).ok()?;
+        self.entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .cloned()
+    }
+
     fn root(&self) -> Root {
         Root {
             id: ROOT,
@@ -323,6 +336,11 @@ impl Library {
     /// List `folder` under **This device**, or nothing for **This device** itself. When it is the
     /// folder already shown, the selected files it still lists stay selected.
     pub(super) fn list_place(&self, folder: Option<PathBuf>) {
+        self.list_place_with(folder, None);
+    }
+
+    /// Do the same, with these files selected if there are any.
+    pub(super) fn list_place_with(&self, folder: Option<PathBuf>, selected: Option<Selected>) {
         let subfolders = self.navigation.subfolders.is_active();
         let (limit, serial, previous) = {
             let mut state = self.state.borrow_mut();
@@ -332,6 +350,7 @@ impl Library {
             (state.max_rows, state.serial, state.live.take())
         };
         let keep = match previous {
+            _ if selected.is_some() => selected.unwrap_or_default(),
             Some(live) if Some(&live.folder) == folder.as_ref() => match live.stage {
                 // Its files are not listed yet, so it still has those it was to select.
                 Stage::Looking => live.keep,

@@ -35,6 +35,7 @@ mod live;
 mod moves;
 mod playlist;
 mod refresh;
+mod renamed;
 mod saving;
 mod search;
 mod store;
@@ -45,12 +46,14 @@ pub use list::{Change, ListState, Rules, Step, Test, sort_files};
 pub use live::{LiveEvent, SYSTEM_FOLDERS, list_folder, read_listed};
 pub use playlist::{Playlist, Progress, Song};
 pub use refresh::{Event, Listing, Moved, Refresh, refresh, reread};
+pub use renamed::{Renamed, RenamedFiles, follow};
 pub use saving::{Job, Outcome, Saver, save_in_file};
 pub use search::{Query, Targets, Texts};
 pub use store::{Error, Staged, Store};
 pub use view::{Files, Folder, Playing, Scope, folders, unavailable_folders};
 
-type Result<T> = std::result::Result<T, Error>;
+/// What asking the index comes to.
+pub type Result<T> = std::result::Result<T, Error>;
 
 /// Stable SQLite rowid of an indexed file, never reused for another path.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

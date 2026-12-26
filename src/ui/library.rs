@@ -18,6 +18,7 @@ mod panels;
 mod player;
 mod playlist;
 mod refresh;
+mod renaming;
 mod samples;
 mod search;
 mod window;
@@ -43,8 +44,8 @@ use slop_media_organizer::{
     issues::{Issue, access_reason},
     library::{
         self as index, Change, Entry, Event, FileId, Files, ListState, Listing, Moved, Playing,
-        Presence, Query, Refresh, Root, RootId, Rules, Song, SortOrder, Step, Texts, choices,
-        folders, unavailable_folders,
+        Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, SortOrder, Step, Texts,
+        choices, folders, unavailable_folders,
     },
     player::Output,
 };
@@ -57,6 +58,7 @@ use self::{
     panels::Panels,
     player::PlayerBar,
     playlist::PlaylistPanel,
+    renaming::Renames,
     worker::{Job, Message},
 };
 use super::{
@@ -92,6 +94,8 @@ pub(super) struct Paths {
     pub(super) editor_columns: PathBuf,
     /// What the user chooses in **Settings**.
     pub(super) settings: PathBuf,
+    /// The templates to rename files with.
+    pub(super) templates: PathBuf,
     /// Settings of the player.
     pub(super) player: PathBuf,
     /// How large the panels are, and which are open.
@@ -116,6 +120,7 @@ impl Paths {
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
             settings: config.join("settings.ini"),
+            templates: config.join("rename.ini"),
             player: config.join("player.ini"),
             panels: config.join("panels.ini"),
             playlist: glib::user_data_dir().join("slop-media-organizer/playlist.m3u8"),
@@ -305,6 +310,7 @@ struct State {
     /// Whether the index could not be opened.
     unavailable: bool,
     editor: Option<glib::WeakRef<gtk::Window>>,
+    renames: Renames,
     /// The files of the chosen folder under **This device**, while one is chosen.
     live: Option<Live>,
     /// The number of live lists shown so far, which tells them apart.
@@ -323,6 +329,7 @@ enum Pending {
     Forget,
     /// Reading the files of a closed editor again.
     Reread,
+    Rename,
 }
 
 impl Pending {
@@ -335,6 +342,7 @@ impl Pending {
             Job::Remove(..) => Self::Remove,
             Job::Forget(_) => Self::Forget,
             Job::Reread(_) => Self::Reread,
+            Job::Rename(_) => Self::Rename,
         }
     }
 
@@ -452,6 +460,7 @@ impl Library {
                 Some("win.edit-tags"),
             );
             replaygain::append_menu(&menu, "win.calculate-replaygain", &actions::CALCULATIONS);
+            menu.append(Some(&format!("Rename {files}…")), Some("win.rename-files"));
             menu.append(
                 Some(&format!("Add {files} to Playlist")),
                 Some("win.add-to-playlist"),
@@ -585,35 +594,7 @@ impl Library {
 
     fn receive(self: &Rc<Self>, message: Message) {
         match message {
-            Message::Opened {
-                libraries,
-                roots,
-                entries,
-                custom,
-            } => {
-                // The column settings name the custom tags' columns, so they load once the
-                // grid has those.
-                self.custom_tags.set(&custom);
-                self.canvas
-                    .configure_column_settings(Table::Files, self.paths.columns.clone());
-                editor::show_new_tags(&self.custom_tags, self.paths.editor_columns.clone());
-                {
-                    let mut state = self.state.borrow_mut();
-                    state.ready = true;
-                    state.libraries = libraries;
-                    state.roots = roots;
-                    state.entries = entries.into_iter().map(Rc::new).collect();
-                    state.index_positions();
-                    state.values_changed = true;
-                }
-                self.restore_playlist();
-                self.show_folders();
-                self.show_scope();
-                let deferred = self.state.borrow_mut().deferred.take();
-                if let Some(folder) = deferred {
-                    self.show_folder(folder);
-                }
-            }
+            Message::Opened(index) => self.opened_index(index),
             Message::Unavailable(error) => {
                 self.canvas
                     .configure_column_settings(Table::Files, self.paths.columns.clone());
@@ -627,7 +608,7 @@ impl Library {
                 layout.show(Group::Locations);
                 self.navigation.set_layout(layout);
                 self.index_failed("Failed to open the library index", &error);
-                self.restore_playlist();
+                self.restore_playlist(RenamedFiles::default());
                 self.update_summary();
             }
             Message::Event(event) => self.apply(event),
@@ -656,6 +637,13 @@ impl Library {
                     glib::spawn_future_local(library.remove_folder(root));
                 }
             }
+            Message::Writing(progress) => {
+                if let Some(window) = self.renaming() {
+                    window.progress(progress);
+                }
+            }
+            Message::Following(files) => self.follow_renamed(&files),
+            Message::Renamed(renamed, last) => self.renamed(&renamed, last),
             Message::Failed { adding, error } => {
                 if !adding {
                     self.index_failed("Failed to update the library index", &error);
@@ -686,6 +674,34 @@ impl Library {
                     self.state.borrow_mut().requested = None;
                 }
             }
+        }
+    }
+
+    /// Show the stored index.
+    fn opened_index(self: &Rc<Self>, index: worker::Index) {
+        // The column settings name the custom tags' columns, so they load once the
+        // grid has those.
+        self.custom_tags.set(&index.custom);
+        self.canvas
+            .configure_column_settings(Table::Files, self.paths.columns.clone());
+        editor::show_new_tags(&self.custom_tags, self.paths.editor_columns.clone());
+        {
+            let mut state = self.state.borrow_mut();
+            state.ready = true;
+            state.libraries = index.libraries;
+            state.roots = index.roots;
+            state.entries = index.entries.into_iter().map(Rc::new).collect();
+            state.index_positions();
+            state.values_changed = true;
+            state.renames.last = index.last;
+            state.renames.halfway = index.halfway;
+        }
+        self.restore_playlist(index.renamed.unwrap_or_default());
+        self.show_folders();
+        self.show_scope();
+        let deferred = self.state.borrow_mut().deferred.take();
+        if let Some(folder) = deferred {
+            self.show_folder(folder);
         }
     }
 
@@ -869,7 +885,12 @@ impl Library {
             };
             let songs = changed.iter();
             let songs = songs.filter_map(|change| Some((song(&change.old)?, song(&change.new)?)));
-            songs.map(|(old, new)| (old.path(), new)).collect()
+            let songs = songs.map(|(old, new)| (old.path(), new));
+            // Where the app has given files other names, the playlist has these already. Another one
+            // can have the old name by now.
+            songs
+                .filter(|(old, new)| !state.renames.has_followed(old, &new.path()))
+                .collect()
         };
         self.player.follow_all(&songs);
         let found = |entry: &Entry| entry.presence == Presence::Found;
@@ -1320,22 +1341,25 @@ impl Library {
         }
         // A refresh may still be writing entries of the folder. Stop it first and start it
         // again once the folder is gone.
-        let interrupted: Vec<_> = {
-            let state = self.state.borrow();
-            let refreshes = state.pending.iter().filter_map(|(kind, stop)| {
-                let Pending::Refresh(what) = kind else {
-                    return None;
-                };
-                stop.store(true, Ordering::Relaxed);
-                Some(what.clone())
-            });
-            refreshes.collect()
-        };
+        let interrupted = self.interrupt_refreshes();
         self.send(Job::Remove(root, lost));
         for what in interrupted {
             self.send(Job::Refresh(what));
         }
         self.update_actions();
+    }
+
+    /// Stop every refresh that is not done yet. Returned is what they were to do.
+    fn interrupt_refreshes(&self) -> Vec<Refresh> {
+        let state = self.state.borrow();
+        let refreshes = state.pending.iter().filter_map(|(kind, stop)| {
+            let Pending::Refresh(what) = kind else {
+                return None;
+            };
+            stop.store(true, Ordering::Relaxed);
+            Some(what.clone())
+        });
+        refreshes.collect()
     }
 
     /// Play the file of a row.
@@ -1349,14 +1373,23 @@ impl Library {
     }
 
     /// Take up the playlist of the last time, with what the index knows of its files. Others, such
-    /// as those from **This device**, are read in the background.
-    fn restore_playlist(&self) {
+    /// as those from **This device**, are read in the background. Files that were `renamed` since are
+    /// looked for under their new paths.
+    fn restore_playlist(&self, renamed: RenamedFiles) {
         // The custom tags have their columns by now, as in the file list.
         let columns = self.paths.playlist_columns.clone();
         let canvas = &self.player.playlist.canvas;
         canvas.configure_column_settings(Table::Playlist, columns);
         let mut unknown = Vec::new();
-        self.player.playlist.restore(|files| {
+        let renamed = Some(renamed).filter(|renamed| !renamed.copies);
+        let renamed = renamed.into_iter().flat_map(|renamed| renamed.files);
+        let renamed: HashMap<_, _> = renamed.map(|file| (file.from, file.to)).collect();
+        self.player.playlist.restore(|mut files| {
+            for file in &mut files {
+                if let Some(now) = renamed.get(file).filter(|_| !file.exists()) {
+                    file.clone_from(now);
+                }
+            }
             let state = self.state.borrow();
             let indexed = state.indexed(&files);
             let songs = files.iter().map(|path| {
@@ -1536,6 +1569,8 @@ impl Library {
                 "Refreshing · Looking for files".to_owned()
             } else if has(|kind| *kind == Pending::Reread) {
                 "Reading the edited files".to_owned()
+            } else if has(|kind| *kind == Pending::Rename) {
+                "Renaming files".to_owned()
             } else {
                 String::new()
             }
@@ -1692,7 +1727,9 @@ impl State {
     /// index and the library folders, then in the folder in view under **This device**, then with
     /// reading indexed files. A path that comes up in several of them is listed once.
     fn issues(&self) -> Vec<(Issue, Option<FileId>)> {
-        let failures = self.failures.iter().map(|(_, issue)| (issue.clone(), None));
+        let failures = self.failures.iter().map(|(_, issue)| issue.clone());
+        let failures = failures.chain(self.halfway_issue());
+        let failures = failures.map(|issue| (issue, None));
         let live = self.live.iter().flat_map(Live::issues);
         let indexed = self.entries.iter().filter_map(|entry| {
             let (reason, error) = entry.problem()?;

@@ -1,0 +1,674 @@
+//! The window for one part of a name: a text, or a tag with the way it is written.
+
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+use gtk::{
+    accessible::{Property, Relation},
+    glib,
+    prelude::*,
+};
+use slop_media_organizer::{
+    rename::{Case, Condition, Content, Kind, Missing, Part, Test, Value, Written},
+    tags::{Custom, Field},
+};
+
+use super::picker::Picker;
+use crate::ui::{dialog, icons::Icon, settings::note, spaces};
+
+const CASES: [(Case, &str); 5] = [
+    (Case::Same, "As in the tag"),
+    (Case::Sentence, "Sentence case"),
+    (Case::Title, "Title Case"),
+    (Case::Upper, "UPPERCASE"),
+    (Case::Lower, "lowercase"),
+];
+
+/// What a part can depend on.
+const TESTS: [&str; 7] = [
+    "is there",
+    "is missing",
+    "is",
+    "is not",
+    "is more than",
+    "is the same as",
+    "is not the same as",
+];
+
+/// Those of them that compare with a text. The ones after them compare with another tag.
+const WITH_TEXT: std::ops::Range<usize> = 2..5;
+
+/// The width of a field for a few characters.
+const SHORT: i32 = 6;
+
+/// The part as the window has it. What is not chosen now is kept until the window closes.
+#[derive(Clone)]
+struct Draft {
+    text: String,
+    written: Written,
+    /// What is written in place of a missing tag, and the tag that is.
+    missing: String,
+    other: Value,
+    /// The value that the part depends on, if it does, and the one to start with otherwise.
+    only: Option<Value>,
+    last_only: Value,
+    test: usize,
+    /// What the test compares with.
+    with: String,
+    with_value: Value,
+    /// Whether this is a text.
+    is_text: bool,
+}
+
+impl Draft {
+    fn new(part: Part) -> Self {
+        let mut draft = Self {
+            text: String::new(),
+            written: Written::new(Value::FileName),
+            missing: String::new(),
+            other: Value::Tag(Field::Artist),
+            only: None,
+            last_only: Value::Tag(Field::DiscTotal),
+            test: 4,
+            with: "1".to_owned(),
+            with_value: Value::Tag(Field::AlbumArtist),
+            is_text: false,
+        };
+        match part.content {
+            Content::Text(text) => {
+                draft.text = text;
+                draft.is_text = true;
+            }
+            Content::Value(written) => {
+                match &written.missing {
+                    Missing::LeaveOut => {}
+                    Missing::Text(text) => draft.missing.clone_from(text),
+                    Missing::Other(other, text) => {
+                        draft.other = *other;
+                        draft.missing.clone_from(text);
+                    }
+                }
+                draft.written = written;
+            }
+        }
+        if let Some(only) = part.only {
+            draft.only = Some(only.value);
+            draft.last_only = only.value;
+            let (test, with, with_value) = match only.test {
+                Test::There => (0, None, None),
+                Test::Missing => (1, None, None),
+                Test::Is(with) => (2, Some(with), None),
+                Test::IsNot(with) => (3, Some(with), None),
+                Test::MoreThan(with) => (4, Some(with), None),
+                Test::SameAs(value) => (5, None, Some(value)),
+                Test::DiffersFrom(value) => (6, None, Some(value)),
+            };
+            draft.test = test;
+            draft.with = with.unwrap_or_default();
+            draft.with_value = with_value.unwrap_or(draft.with_value);
+        }
+        draft
+    }
+
+    /// The part, or `None` for a text without anything in it.
+    fn part(&self) -> Option<Part> {
+        let content = if self.is_text {
+            Content::Text(self.text.clone())
+        } else {
+            let missing = match &self.written.missing {
+                Missing::LeaveOut => Missing::LeaveOut,
+                Missing::Text(_) => Missing::Text(self.missing.clone()),
+                Missing::Other(..) => Missing::Other(self.other, self.missing.clone()),
+            };
+            Content::Value(Written {
+                missing,
+                ..self.written.clone()
+            })
+        };
+        let test = || match self.test {
+            0 => Test::There,
+            1 => Test::Missing,
+            2 => Test::Is(self.with.clone()),
+            3 => Test::IsNot(self.with.clone()),
+            4 => Test::MoreThan(self.with.clone()),
+            5 => Test::SameAs(self.with_value),
+            _ => Test::DiffersFrom(self.with_value),
+        };
+        let only = self.only.map(|value| Condition {
+            value,
+            test: test(),
+        });
+        (content != Content::Text(String::new())).then_some(Part { content, only })
+    }
+}
+
+/// The rows of the window: a name, and what is beside it.
+struct Rows {
+    grid: gtk::Grid,
+    count: i32,
+}
+
+impl Rows {
+    fn new() -> Self {
+        let grid = gtk::Grid::builder()
+            .row_spacing(8)
+            .column_spacing(12)
+            .build();
+        Self { grid, count: 0 }
+    }
+
+    /// Add a row, with an explanation after the field, which is returned.
+    fn add(&mut self, name: &str, field: &impl IsA<gtk::Widget>, hint: &str) -> gtk::Label {
+        let label = gtk::Label::builder()
+            .label(name)
+            .xalign(0.0)
+            .valign(gtk::Align::Start)
+            .margin_top(7)
+            .build();
+        let field = field.upcast_ref::<gtk::Widget>();
+        if !name.is_empty() {
+            field.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
+        }
+        field.set_valign(gtk::Align::Start);
+        let hint = note(hint);
+        // A window that cannot be resized only gets the height of lines that have a fixed width.
+        let characters = i32::try_from(hint.text().chars().count()).unwrap_or(HINT_WIDTH);
+        hint.set_width_chars(characters.min(HINT_WIDTH));
+        hint.set_max_width_chars(HINT_WIDTH);
+        hint.set_hexpand(true);
+        hint.set_visible(!hint.text().is_empty());
+        field.update_relation(&[Relation::DescribedBy(&[hint.upcast_ref()])]);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.append(field);
+        row.append(&hint);
+        self.grid.attach(&label, 0, self.count, 1, 1);
+        self.grid.attach(&row, 1, self.count, 1, 1);
+        self.count += 1;
+        hint
+    }
+
+    fn line(&mut self) {
+        let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+        self.grid.attach(&line, 0, self.count, 2, 1);
+        self.count += 1;
+    }
+}
+
+/// The most characters in a line of an explanation.
+const HINT_WIDTH: i32 = 40;
+
+/// Shows what the draft has in a widget.
+type Follower = Box<dyn Fn(&Draft)>;
+
+struct Window {
+    custom: Custom,
+    draft: RefCell<Draft>,
+    followers: RefCell<Vec<Follower>>,
+    commit: gtk::Button,
+}
+
+/// Edit a part in a window over `parent`. `done` gets it once the user is done, or nothing if there
+/// is nothing in it.
+pub(super) fn open(
+    parent: &gtk::Window,
+    custom: &Custom,
+    part: Part,
+    done: impl FnOnce(Option<Part>) + 'static,
+) {
+    let draft = Draft::new(part);
+    let (icon, title) = if draft.is_text {
+        (Icon::Title, "Text".to_owned())
+    } else {
+        let title = draft.written.value.title(custom).into_owned();
+        (Icon::EditTags, title)
+    };
+    let (dialog, content) = dialog::titled(parent, icon, &title, 560);
+    dialog.set_resizable(false);
+    let this = Rc::new(Window {
+        custom: custom.clone(),
+        draft: RefCell::new(draft),
+        followers: RefCell::default(),
+        commit: gtk::Button::with_label("OK"),
+    });
+    content.append(&this.rows());
+    let custom = custom.clone();
+    this.follow(&dialog, move |dialog, draft| {
+        if !draft.is_text {
+            dialog.set_title(Some(&draft.written.value.title(&custom)));
+        }
+    });
+    this.show();
+    dialog::buttons(&dialog, &content, &this.commit);
+    // The button holds what the window edits.
+    let done = Cell::new(Some(done));
+    let commit = this.commit.clone();
+    commit.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| {
+            let part = this.draft.borrow().part();
+            dialog.close();
+            if let Some(done) = done.take() {
+                done(part);
+            }
+        }
+    ));
+    dialog.present();
+}
+
+impl Window {
+    fn rows(self: &Rc<Self>) -> gtk::Grid {
+        let mut rows = Rows::new();
+        let draft = self.draft.borrow().clone();
+        if draft.is_text {
+            let text = self.field(&draft.text, |draft| &mut draft.text);
+            rows.add("Text", &text, "");
+            let hint = "A slash is replaced here too. It does not start a new folder.";
+            rows.add("", &note(hint), "");
+        } else {
+            self.add_tag(&mut rows, &draft);
+        }
+        rows.line();
+        rows.add("Use this part", &self.condition(&draft), "");
+        rows.grid
+    }
+
+    /// Change the draft, and show it.
+    fn change(&self, change: impl FnOnce(&mut Draft)) {
+        change(&mut self.draft.borrow_mut());
+        self.show();
+    }
+
+    fn show(&self) {
+        // A widget that shows something else says so, and then changes the draft to the same.
+        let draft = self.draft.borrow().clone();
+        for show in &*self.followers.borrow() {
+            show(&draft);
+        }
+    }
+
+    /// Have a widget show what the draft has.
+    fn follow<W: IsA<gtk::Widget>>(&self, widget: &W, show: impl Fn(&W, &Draft) + 'static) {
+        let widget = widget.downgrade();
+        self.followers.borrow_mut().push(Box::new(move |draft| {
+            if let Some(widget) = widget.upgrade() {
+                show(&widget, draft);
+            }
+        }));
+    }
+
+    /// A field for one of the texts of the draft. Enter presses **OK**.
+    fn field(
+        self: &Rc<Self>,
+        text: &str,
+        place: impl Fn(&mut Draft) -> &mut String + 'static,
+    ) -> gtk::Entry {
+        let entry = spaces::entry();
+        entry.set_text(text);
+        entry.set_activates_default(true);
+        entry.connect_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |entry| *place(&mut this.draft.borrow_mut()) = entry.text().into()
+        ));
+        entry
+    }
+
+    /// A field for a few characters.
+    fn short(
+        self: &Rc<Self>,
+        text: &str,
+        place: impl Fn(&mut Draft) -> &mut String + 'static,
+    ) -> gtk::Entry {
+        let entry = self.field(text, place);
+        entry.set_hexpand(false);
+        entry.set_width_chars(SHORT);
+        entry.set_max_width_chars(SHORT);
+        entry
+    }
+
+    /// The choice of a value of the draft.
+    fn picker(
+        self: &Rc<Self>,
+        name: &'static str,
+        value: impl Fn(&Draft) -> Option<Value> + 'static,
+        set: impl Fn(&mut Draft, Value) + 'static,
+    ) -> gtk::MenuButton {
+        let picker = Picker::new(
+            name,
+            &self.custom,
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |value| this.change(|draft| set(draft, value))
+            ),
+        );
+        let button = picker.button.clone();
+        button.set_width_request(190);
+        let (label, custom) = (picker.label, self.custom.clone());
+        self.follow(&button, move |button, draft| {
+            if let Some(value) = value(draft) {
+                Picker::show(button, &label, name, &value.title(&custom));
+            }
+        });
+        button
+    }
+
+    /// Add the rows for a tag.
+    fn add_tag(self: &Rc<Self>, rows: &mut Rows, draft: &Draft) {
+        let written = &draft.written;
+        let tag = self.picker(
+            "Tag",
+            |draft| Some(draft.written.value),
+            |draft, value| {
+                draft.written.digits = value.usual_digits();
+                draft.written.value = value;
+            },
+        );
+        let hint = rows.add("Tag", &tag, "");
+        let custom = self.custom.clone();
+        self.follow(&hint, move |hint, draft| {
+            let name = draft.written.value.stand_in();
+            hint.set_visible(name.is_some());
+            if let Some(name) = name {
+                let name = name.title(&custom);
+                hint.set_text(&format!("A file without it uses {name}."));
+            }
+        });
+        let before = self.short(&written.before, |draft| &mut draft.written.before);
+        rows.add("Text before", &before, "");
+        let after = self.short(&written.after, |draft| &mut draft.written.after);
+        let hint = "Both are only written together with the tag.";
+        rows.add("Text after", &after, hint);
+        rows.line();
+
+        rows.add("Case", &self.case(written.case), "");
+        self.only_for(rows, Kind::Text);
+        let hint = "With 2 digits, 3 becomes 03.";
+        rows.add("Digits", &self.digits(), hint);
+        self.only_for(rows, Kind::Number);
+        let between = self.short(&written.between, |draft| &mut draft.written.between);
+        let example = |between: &str| format!("2019{between}11{between}12");
+        let hint = rows.add("Between parts", &between, &example(&written.between));
+        between.connect_changed(move |between| hint.set_text(&example(&between.text())));
+        self.only_for(rows, Kind::Date);
+        let unknown = self.short(&written.unknown, |draft| &mut draft.written.unknown);
+        unknown.set_max_length(1);
+        let hint = "Only before a part that is known: 2019.xx.12, but 2019.11 without a day.";
+        rows.add("Unknown digits", &unknown, hint);
+        self.only_for(rows, Kind::Date);
+        let hint = "Characters of the tag. The rest is cut off.";
+        rows.add("Max length", &self.length(written.length), hint);
+        rows.line();
+        rows.add("If it is missing", &self.missing(draft), "");
+    }
+
+    /// Only show the last row for tags of one kind.
+    fn only_for(&self, rows: &Rows, kind: Kind) {
+        for column in 0..2 {
+            if let Some(widget) = rows.grid.child_at(column, rows.count - 1) {
+                self.follow(&widget, move |widget, draft| {
+                    widget.set_visible(draft.written.value.kind() == kind);
+                });
+            }
+        }
+    }
+
+    fn case(self: &Rc<Self>, case: Case) -> gtk::DropDown {
+        let choice = gtk::DropDown::from_strings(&CASES.map(|(_, name)| name));
+        let chosen = (0..).zip(CASES).find(|(_, (known, _))| *known == case);
+        choice.set_selected(chosen.map_or(0, |(index, _)| index));
+        choice.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |choice| {
+                if let Some((case, _)) = CASES.get(choice.selected() as usize) {
+                    this.draft.borrow_mut().written.case = *case;
+                }
+            }
+        ));
+        choice
+    }
+
+    fn digits(self: &Rc<Self>) -> gtk::SpinButton {
+        let field = gtk::SpinButton::with_range(1.0, 9.0, 1.0);
+        field.set_activates_default(true);
+        field.connect_value_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |field| {
+                let digits = u8::try_from(field.value_as_int()).unwrap_or(1);
+                this.draft.borrow_mut().written.digits = digits;
+            }
+        ));
+        self.follow(&field, |field, draft| {
+            field.set_value(draft.written.digits.into());
+        });
+        field
+    }
+
+    fn length(self: &Rc<Self>, length: u16) -> gtk::Entry {
+        let field = gtk::Entry::builder()
+            .input_purpose(gtk::InputPurpose::Digits)
+            .max_length(3)
+            .width_chars(8)
+            .max_width_chars(8)
+            .placeholder_text("No limit")
+            .activates_default(true)
+            .build();
+        if length > 0 {
+            field.set_text(&length.to_string());
+        }
+        field.connect_changed(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |field| {
+                let text = field.text();
+                let length = text.trim().parse();
+                // What is no number is no limit either.
+                let wrong = length.is_err() && !text.trim().is_empty();
+                if wrong {
+                    field.add_css_class("error");
+                } else {
+                    field.remove_css_class("error");
+                }
+                this.commit.set_sensitive(!wrong);
+                this.draft.borrow_mut().written.length = length.unwrap_or(0);
+            }
+        ));
+        field
+    }
+
+    /// The choices for a file without the tag.
+    fn missing(self: &Rc<Self>, draft: &Draft) -> gtk::Box {
+        let choices = Choices::new();
+        let leave_out = choices.add("Leave it out, with the text before and after it");
+        let write = choices.add("Write");
+        let field = self.field(&draft.missing, |draft| &mut draft.missing);
+        field.update_property(&[Property::Label("Text for a file without it")]);
+        self.follow(&field, |field, draft| {
+            field.set_sensitive(matches!(draft.written.missing, Missing::Text(_)));
+            follow_text(field, &draft.missing);
+        });
+        write.beside(&field);
+        let use_other = choices.add("Use another tag");
+        let is_other = |draft: &Draft| matches!(draft.written.missing, Missing::Other(..));
+        self.follow(&use_other.check, move |check, draft| {
+            let name = if is_other(draft) {
+                "Use"
+            } else {
+                "Use another tag"
+            };
+            check.set_label(Some(name));
+        });
+        let other = self.picker(
+            "Other tag",
+            |draft| Some(draft.other),
+            |draft, value| draft.other = value,
+        );
+        let last = self.field(&draft.missing, |draft| &mut draft.missing);
+        last.set_placeholder_text(Some("Nothing"));
+        last.set_width_chars(SHORT);
+        last.update_property(&[Property::Label("Text for a file without both")]);
+        self.follow(&last, |field, draft| follow_text(field, &draft.missing));
+        let between = gtk::Label::new(Some("and without that, write"));
+        for widget in [
+            other.upcast_ref::<gtk::Widget>(),
+            between.upcast_ref(),
+            last.upcast_ref(),
+        ] {
+            use_other.beside(widget);
+            self.follow(widget, move |widget, draft| {
+                widget.set_visible(is_other(draft));
+            });
+        }
+        let active = match draft.written.missing {
+            Missing::LeaveOut => &leave_out,
+            Missing::Text(_) => &write,
+            Missing::Other(..) => &use_other,
+        };
+        active.check.set_active(true);
+        self.when_chosen(&leave_out, None, |draft| {
+            draft.written.missing = Missing::LeaveOut;
+        });
+        self.when_chosen(&write, Some(&field), |draft| {
+            draft.written.missing = Missing::Text(String::new());
+        });
+        self.when_chosen(&use_other, None, |draft| {
+            draft.written.missing = Missing::Other(draft.other, String::new());
+        });
+        choices.0
+    }
+
+    /// Change the draft once a choice is taken, and then go to its field.
+    fn when_chosen(
+        self: &Rc<Self>,
+        choice: &Choice,
+        field: Option<&gtk::Entry>,
+        change: impl Fn(&mut Draft) + 'static,
+    ) {
+        let field = field.map(ObjectExt::downgrade);
+        choice.check.connect_toggled(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |check| {
+                if check.is_active() {
+                    this.change(&change);
+                    if let Some(field) = field.as_ref().and_then(glib::WeakRef::upgrade) {
+                        field.grab_focus();
+                    }
+                }
+            }
+        ));
+    }
+
+    /// The choices for when the part is used.
+    fn condition(self: &Rc<Self>, draft: &Draft) -> gtk::Box {
+        let choices = Choices::new();
+        let always = choices.add("Always");
+        let only_if = choices.add("Only if");
+        let active = if draft.only.is_some() {
+            &only_if
+        } else {
+            &always
+        };
+        active.check.set_active(true);
+        self.when_chosen(&always, None, |draft| draft.only = None);
+        self.when_chosen(&only_if, None, |draft| draft.only = Some(draft.last_only));
+
+        let value = self.picker(
+            "Tag to look at",
+            |draft| draft.only,
+            |draft, value| {
+                draft.only = Some(value);
+                draft.last_only = value;
+            },
+        );
+        only_if.beside(&value);
+        let tests = gtk::DropDown::from_strings(&TESTS);
+        tests.set_selected(u32::try_from(draft.test).unwrap_or(0));
+        tests.update_property(&[Property::Label("What it has to be")]);
+        tests.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |tests| this.change(|draft| draft.test = tests.selected() as usize)
+        ));
+        only_if.beside(&tests);
+        for widget in [value.upcast_ref::<gtk::Widget>(), tests.upcast_ref()] {
+            self.follow(widget, |widget, draft| {
+                widget.set_visible(draft.only.is_some());
+            });
+        }
+        let with = self.short(&draft.with, |draft| &mut draft.with);
+        with.update_property(&[Property::Label("Compared with")]);
+        self.follow(&with, |with, draft| {
+            with.set_visible(draft.only.is_some() && WITH_TEXT.contains(&draft.test));
+        });
+        only_if.beside(&with);
+        let other = self.picker(
+            "Compared with",
+            |draft| Some(draft.with_value),
+            |draft, value| draft.with_value = value,
+        );
+        self.follow(&other, |other, draft| {
+            other.set_visible(draft.only.is_some() && draft.test >= WITH_TEXT.end);
+        });
+        only_if.below(&other);
+        choices.0
+    }
+}
+
+/// Have a field show a text that was typed in another one.
+fn follow_text(field: &gtk::Entry, text: &str) {
+    if field.text() != text {
+        field.set_text(text);
+    }
+}
+
+/// Choices of which one is taken.
+struct Choices(gtk::Box);
+
+/// One of them, with what belongs to it at its right and below.
+struct Choice {
+    check: gtk::CheckButton,
+    row: gtk::Box,
+    lines: gtk::Box,
+}
+
+impl Choices {
+    fn new() -> Self {
+        let choices = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .accessible_role(gtk::AccessibleRole::RadioGroup)
+            .build();
+        Self(choices)
+    }
+
+    fn add(&self, name: &str) -> Choice {
+        let check = gtk::CheckButton::with_label(name);
+        let first = self.0.first_child().and_then(|lines| lines.first_child());
+        let first = first.and_then(|row| row.first_child());
+        check.set_group(first.and_downcast::<gtk::CheckButton>().as_ref());
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.append(&check);
+        let lines = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        lines.append(&row);
+        self.0.append(&lines);
+        Choice { check, row, lines }
+    }
+}
+
+impl Choice {
+    fn beside(&self, widget: &impl IsA<gtk::Widget>) {
+        self.row.append(widget);
+    }
+
+    fn below(&self, widget: &impl IsA<gtk::Widget>) {
+        widget.set_margin_start(24);
+        widget.set_halign(gtk::Align::Start);
+        self.lines.append(widget);
+    }
+}

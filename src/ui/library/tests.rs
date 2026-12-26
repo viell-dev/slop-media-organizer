@@ -48,6 +48,7 @@ fn paths(dir: &Path) -> Paths {
         columns: dir.join("config/library-columns.ini"),
         editor_columns: dir.join("config/columns.ini"),
         settings: dir.join("config/settings.ini"),
+        templates: dir.join("config/rename.ini"),
         player: dir.join("config/player.ini"),
         panels: dir.join("config/panels.ini"),
         playlist: dir.join("data/playlist.m3u8"),

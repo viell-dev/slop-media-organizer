@@ -4,6 +4,7 @@ mod advanced;
 mod artists;
 mod audio;
 pub(super) mod dialog;
+mod files;
 mod lists;
 mod mapping;
 mod metadata;
@@ -19,11 +20,15 @@ use slop_media_organizer::{
     folder::{names::Options, splitting::Rules},
     library::Library,
     player::ReplayGain,
+    rename::Replacements,
     tags::Custom,
 };
 
 use self::search::Search;
-pub(super) use self::{audio::Crossfade, dialog::open};
+pub(super) use self::{
+    audio::Crossfade,
+    dialog::{heading, note, open},
+};
 use super::{appearance::Appearance, key_file, library::Layout};
 
 /// Where the settings file has the default of **Include Subfolders**.
@@ -52,6 +57,8 @@ pub(super) struct Settings {
     pub(super) crossfade: Crossfade,
     /// How the tag editor starts to read tags from file names.
     pub(super) names: Options,
+    /// What the names of files do not have when the app writes them.
+    pub(super) replacements: Replacements,
     /// How the tag editor splits texts with several artists.
     pub(super) splitting: Rules,
     /// The definitions of tags, with what a save does to the metadata of files. The library keeps
@@ -69,6 +76,7 @@ impl Default for Settings {
             replay_gain: ReplayGain::Off,
             crossfade: Crossfade::default(),
             names: Options::default(),
+            replacements: Replacements::default(),
             splitting: Rules::default(),
             tags: Custom::default(),
         }
@@ -88,6 +96,7 @@ impl Settings {
             replay_gain: audio::load(&file).unwrap_or(default.replay_gain),
             crossfade: Crossfade::load(&file),
             names: names::load(&file),
+            replacements: files::load(&file),
             splitting: artists::load(&file),
             tags: default.tags,
         }
@@ -120,6 +129,7 @@ impl Settings {
         audio::store(self.replay_gain, &file);
         self.crossfade.store(&file);
         names::store(&self.names, &file);
+        files::store(&self.replacements, &file);
         artists::store(&self.splitting, &file);
         file
     }
@@ -134,6 +144,7 @@ impl Settings {
             replay_gain: self.replay_gain,
             crossfade: self.crossfade,
             names: self.names.clone(),
+            replacements: self.replacements.complete(),
             splitting: artists::tidy(&self.splitting),
             tags: known.custom.clone(),
         }

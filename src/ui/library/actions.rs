@@ -47,6 +47,7 @@ impl Library {
         add("edit-tags", &["<Control>e"], |library| {
             library.edit_selection();
         });
+        add("rename-files", &["F2"], Self::rename_selection);
         let library = Rc::downgrade(self);
         window.add_action(&replaygain::action(&CALCULATIONS, move |calculation| {
             if let Some(library) = library.upgrade() {
@@ -155,6 +156,8 @@ impl Library {
             ("refresh-folder", refreshable),
             ("edit-tags", editable),
             ("calculate-replaygain", editable),
+            // Without the index, nothing would do it.
+            ("rename-files", idle && selected),
             ("add-to-library", idle),
             ("remove-from-library", idle && !remove_queued),
             ("add-to-playlist", addable),

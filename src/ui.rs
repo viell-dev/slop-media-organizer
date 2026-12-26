@@ -13,6 +13,7 @@ mod issues;
 mod key_file;
 mod library;
 mod presets;
+mod rename;
 mod reorder;
 mod replaygain;
 mod settings;

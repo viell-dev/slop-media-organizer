@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 use super::*;
+use crate::tags::{Kept, KeptValue};
 
 /// A library of two folders with files in them, and its database.
 struct Moving {
@@ -487,4 +488,147 @@ fn files_that_swap_names_before_an_upgrade_keep_their_identity() {
     assert_eq!(music.refresh(true), 2);
     assert_eq!(music.files(), found([(1, "A/2.flac"), (2, "A/1.flac")]));
     assert_eq!(music.refresh(true), 0);
+}
+
+/// Rename files as the app does, and have the index follow. Returns the events.
+fn follow_app(
+    music: &mut Moving,
+    files: &[(&str, &str)],
+    change: impl FnOnce(&mut RenamedFiles),
+) -> Vec<Event> {
+    let kept = |path: &str| {
+        let entries = music.store.entries().unwrap();
+        let of = |entry: &&Entry| {
+            let root = music.roots.iter().find(|root| root.id == entry.root);
+            root.unwrap().path.join(&entry.path) == music.path(path)
+        };
+        let entry = entries.iter().find(of);
+        entry.map_or_default(|entry| entry.kept.clone())
+    };
+    let files_to = files.iter().map(|(from, to)| Renamed {
+        from: music.path(from),
+        to: music.path(to),
+        kept: kept(from),
+    });
+    let mut renames = RenamedFiles {
+        files: files_to.collect(),
+        ..RenamedFiles::default()
+    };
+    change(&mut renames);
+    for (index, (from, to)) in files.iter().enumerate() {
+        if renames.copies {
+            music.copy(from, to);
+        } else {
+            music.rename(from, &format!("between {index}"));
+        }
+    }
+    for (index, (_, to)) in files.iter().enumerate().filter(|_| !renames.copies) {
+        // Some go to other drives, which gives them another inode.
+        if index % 2 == 0 {
+            music.rename(&format!("between {index}"), to);
+        } else {
+            music.copy(&format!("between {index}"), to);
+            music.remove(&format!("between {index}"));
+        }
+    }
+    let mut follow = || {
+        let mut events = Vec::new();
+        let threads = NonZeroUsize::MIN;
+        let stop = AtomicBool::new(false);
+        super::super::follow(&mut music.store, &renames, threads, &stop, |event| {
+            events.push(event);
+            true
+        })
+        .unwrap();
+        assert!(matches!(events.last(), Some(Event::Finished)));
+        events
+    };
+    let events = follow();
+    // After a crash, it can follow once more, which changes nothing.
+    let again = follow();
+    let news = |event: &&Event| {
+        matches!(
+            event,
+            Event::Moved(_) | Event::Forgotten(_) | Event::Read(_)
+        )
+    };
+    assert_eq!(again.iter().filter(news).count(), 0, "{again:?}");
+    events
+}
+
+#[test]
+fn files_that_the_app_renames_keep_their_identity() {
+    let files = ["A/1.flac", "A/2.flac", "A/3.flac", "B/4.flac", "B/5.flac"];
+    let mut music = Moving::new(&files);
+    let date = KeptValue {
+        values: vec!["2019-05-03".into()],
+        in_file: Vec::new(),
+    };
+    let kept = Kept::from_iter([(Field::OriginalDate, date)]);
+    let ids = [FileId(1), FileId(3)].map(|id| (id, &kept));
+    music.store.keep(&ids).unwrap();
+    // The index still has a file that is gone at one of the new paths.
+    music.remove("B/5.flac");
+    music.refresh(false);
+    fs::create_dir(music.path("Elsewhere")).unwrap();
+    fixture("tone.flac", &music.path("Elsewhere/new.flac"));
+
+    let moves = [
+        ("A/1.flac", "A/2.flac"),
+        ("A/2.flac", "B/5.flac"),
+        ("A/3.flac", "Elsewhere/3.flac"),
+        ("Elsewhere/new.flac", "A/New/new.flac"),
+    ];
+    let events = follow_app(&mut music, &moves, |_| {});
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::Forgotten(gone) if *gone == [FileId(3)]))
+    );
+    let mut expected = found([
+        (1, "A/2.flac"),
+        (2, "B/5.flac"),
+        (4, "B/4.flac"),
+        (6, "A/New/new.flac"),
+    ]);
+    expected.insert(3, (5, "B/5 (replaced #5).flac".to_owned(), false));
+    assert_eq!(music.files(), expected);
+    assert_eq!(music.store.kept(&[FileId(1)]).unwrap()[0].1, kept);
+
+    // The one that left comes back with what only the index had for it.
+    let back = [("Elsewhere/3.flac", "A/3.flac"), ("A/2.flac", "A/1.flac")];
+    follow_app(&mut music, &back, |renames| {
+        renames.files[0].kept = kept.clone();
+    });
+    let files = music.files();
+    assert_eq!(files.last(), Some(&(7, "A/3.flac".to_owned(), true)));
+    assert_eq!(music.store.kept(&[FileId(7)]).unwrap()[0].1, kept);
+}
+
+#[test]
+fn copies_that_the_app_makes_are_new_files_with_the_same_values() {
+    let mut music = Moving::new(&["A/1.flac", "A/2.flac"]);
+    let title = KeptValue {
+        values: vec!["Kept".into()],
+        in_file: vec!["Tone".into()],
+    };
+    let kept = Kept::from_iter([(Field::Title, title)]);
+    music.store.keep(&[(FileId(1), &kept)]).unwrap();
+    let copies = [("A/1.flac", "B/New/1.flac"), ("A/2.flac", "B/New/2.flac")];
+    follow_app(&mut music, &copies, |renames| renames.copies = true);
+    let files = [
+        (1, "A/1.flac"),
+        (2, "A/2.flac"),
+        (3, "B/New/1.flac"),
+        (4, "B/New/2.flac"),
+    ];
+    assert_eq!(music.files(), found(files));
+    let of = |id| music.store.kept(&[FileId(id)]).unwrap()[0].1.clone();
+    assert_eq!([of(1), of(3), of(4)], [kept.clone(), kept, Kept::default()]);
+
+    // Undoing that forgets them.
+    let copy = music.path("B/New/1.flac");
+    fs::remove_file(&copy).unwrap();
+    follow_app(&mut music, &[], |renames| renames.deleted.push(copy));
+    assert_eq!(music.files(), found([files[0], files[1], files[3]]));
 }

@@ -85,6 +85,26 @@ impl Replacement {
 }
 
 impl Replacements {
+    /// Those that everyone has, with the choices about them from these, followed by the user's own.
+    /// Of several for the same text, only the first one counts, and one without a text does nothing.
+    #[must_use]
+    pub fn complete(&self) -> Self {
+        let Self(mut all) = Self::default();
+        for one in &mut all {
+            if let Some(chosen) = self.0.iter().find(|other| other.found == one.found) {
+                one.on = chosen.on || one.is_needed();
+                one.with.clone_from(&chosen.with);
+            }
+        }
+        for one in &self.0 {
+            let empty = matches!(&one.found, Found::Text(text) if text.is_empty());
+            if !empty && !all.iter().any(|other| other.found == one.found) {
+                all.push(one.clone());
+            }
+        }
+        Self(all)
+    }
+
     /// What is written for something that these find, or `None` if they leave it alone.
     fn with(&self, found: &Found) -> Option<&str> {
         let mut all = self.0.iter();

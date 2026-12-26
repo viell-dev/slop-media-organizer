@@ -149,9 +149,9 @@ impl Library {
             ),
             (
                 Icon::Rename,
-                "Rename files",
-                "",
-                "Not available yet: name the selected files after their tags",
+                "Rename Files",
+                "win.rename-files",
+                "Name the selected files after their tags (F2)",
             ),
         ] {
             toolbar.append(&labelled(icon, label, action, tooltip));

@@ -475,6 +475,19 @@ impl Store {
         Ok(Staged(tx))
     }
 
+    /// Keep values for files that have none yet, or not the same ones.
+    pub(super) fn keep(&mut self, files: &[(FileId, &Kept)]) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for (file, kept) in files {
+            for (field, value) in kept.iter() {
+                kept::set(&tx, *file, field, Some(value))?;
+            }
+        }
+        Ok(tx.commit()?)
+    }
+
     /// The files of all folders.
     pub(super) fn tracked(&self) -> Result<Vec<Tracked>> {
         let mut stmt = self.conn.prepare(TRACKED)?;

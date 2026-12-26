@@ -85,6 +85,9 @@ pub(super) enum Icon {
     Delete,
     /// Dots at which a row can be dragged.
     Handle,
+    Folder,
+    /// A file that is no song.
+    File,
 }
 
 /// The cone of the loudspeakers. It stays in place as the waves change.
@@ -291,6 +294,8 @@ impl Icon {
             Self::Handle => &[Solid(
                 "M6 3H8V5H6ZM10 3H12V5H10ZM6 8H8V10H6ZM10 8H12V10H10ZM6 13H8V15H6ZM10 13H12V15H10Z",
             )],
+            Self::Folder => &[Solid("M1 3H7L9 5H17V15H1Z")],
+            Self::File => &[Holed("M3 1H11L15 5V17H3ZM10 2.5V6H13.5Z")],
         }
     }
 

@@ -19,7 +19,12 @@ use self::{
     steps::{Mark, Rename, look},
 };
 use super::{existing, key, parent, sheet};
-use crate::{issues::access_reason, mounts::Mounts, tags::Kept};
+use crate::{
+    issues::access_reason,
+    library::{Renamed, RenamedFiles},
+    mounts::Mounts,
+    tags::Kept,
+};
 
 mod fill;
 mod journal;
@@ -151,41 +156,25 @@ pub struct Done {
     pub left: Option<String>,
 }
 
-/// A song that has another path now, or a copy.
-#[derive(Debug)]
-pub struct Renamed<'a> {
-    /// Where it was, or still is if this is a copy.
-    pub from: &'a Path,
-    /// Where it is now.
-    pub to: &'a Path,
-    /// What only the library had for it.
-    pub kept: Kept,
-}
-
 impl Done {
-    /// Whether the files are copies, and the others are still there.
+    /// What the library has to know about it.
     #[must_use]
-    pub fn copies(&self) -> bool {
-        self.journal.record.act == Act::Copy
-    }
-
-    /// The songs that were renamed or copied.
-    pub fn songs(&self) -> impl Iterator<Item = Renamed<'_>> {
-        let files = self.journal.record.files.iter().filter(|file| file.song);
-        files.map(|file| Renamed {
-            from: &file.from,
-            to: &file.to,
-            kept: file.kept(),
-        })
-    }
-
-    /// Copies that were deleted to undo a rename.
-    pub fn deleted(&self) -> impl Iterator<Item = &Path> {
+    pub fn renames(&self) -> RenamedFiles {
         let record = &self.journal.record;
-        // Only this deletes files that do not have another place.
+        let songs = record.files.iter().filter(|file| file.song);
+        let songs = songs.map(|file| Renamed {
+            from: file.from.clone(),
+            to: file.to.clone(),
+            kept: file.kept(),
+        });
+        // Only to undo copies are files deleted that do not have another place.
         let alone = record.act == Act::Undo && record.files.is_empty();
-        let renames = record.renames.iter().filter(move |_| alone);
-        renames.map(|rename| rename.from.as_path())
+        let deleted = record.renames.iter().filter(|_| alone);
+        RenamedFiles {
+            files: songs.collect(),
+            copies: record.act == Act::Copy,
+            deleted: deleted.map(|rename| rename.from.clone()).collect(),
+        }
     }
 }
 
@@ -412,12 +401,14 @@ impl Renames {
                 }
             };
             if record.act == Act::Copy {
-                if found == file.mark {
-                    work.unwanted.push(file.to.clone());
-                } else {
+                if found != file.mark {
                     notes.push(format!(
                         "{to} has changed since it was copied, so it stays."
                     ));
+                } else if fs::metadata(&file.from).is_ok_and(|original| original.is_file()) {
+                    work.unwanted.push(file.to.clone());
+                } else {
+                    notes.push(format!("{to} stays, as {from} is not there any more."));
                 }
                 continue;
             }

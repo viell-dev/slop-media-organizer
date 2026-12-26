@@ -18,7 +18,7 @@ pub use template::{
     Action, Case, Condition, Content, Level, Missing, Part, Place, Template, Test, Written,
 };
 pub use value::{Kind, Value, is_lossless};
-pub use work::{Control, Done, Failure, Last, Progress, Recovered, Renamed, Renames, Work};
+pub use work::{Control, Done, Failure, Last, Progress, Recovered, Renames, Work};
 
 /// A path in a form in which names that only differ in capitals are the same, as they are on Windows
 /// and macOS.
