@@ -19,7 +19,10 @@ use super::{
     Library, Paths, activate, build, enabled, input, names, paths, playlist, selected, settled,
     title_of, wait_for,
 };
-use crate::ui::{library::renaming::new_paths, opened, press_key, testing::button, widgets};
+use crate::{
+    testing::{native, slashes},
+    ui::{library::renaming::new_paths, opened, press_key, testing::button, widgets},
+};
 
 const MIXED: [&str; 3] = ["Ada Fern - One.flac", "Ada Fern - Two.flac", "three.flac"];
 const RENAMED: [&str; 3] = [
@@ -255,7 +258,7 @@ fn files(folder: &Path) -> Vec<String> {
             if path.is_dir() {
                 folders.push(path);
             } else {
-                found.push(path.strip_prefix(folder).unwrap().display().to_string());
+                found.push(slashes(path.strip_prefix(folder).unwrap()));
             }
         }
     }
@@ -322,7 +325,8 @@ fn clash(library: &Library, music: &Path) {
         press(&window, "2 files with errors");
         let path = music.join("Clash").join(now);
         wait_for(|| says(&window, path.to_str().unwrap()));
-        let error = format!("Error: Clash/{other} would get the same name.");
+        let other = native(&Path::new("Clash").join(other));
+        let error = format!("Error: {} would get the same name.", other.display());
         assert!(says(&window, &error));
     }
     input::escape(&window);
@@ -543,7 +547,12 @@ fn change_and_delete(library: &Library, paths: &Paths) {
     fs::remove_file(&paths.templates).unwrap();
     fs::create_dir(&paths.templates).unwrap();
     press(&editor, "Save");
-    wait_for(|| says(&editor, "regular file"));
+    let reason = if cfg!(windows) {
+        "Permission denied"
+    } else {
+        "regular file"
+    };
+    wait_for(|| says(&editor, reason));
     fs::remove_dir(&paths.templates).unwrap();
     fs::write(&paths.templates, kept).unwrap();
     press(&editor, "Save");

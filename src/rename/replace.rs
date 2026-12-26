@@ -18,7 +18,7 @@ pub enum Found {
 /// One text or other thing that names do not have, and what they have instead.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Replacement {
-    /// Whether it is replaced. A slash always is.
+    /// Whether it is replaced, if it does not [have to be](Self::is_needed).
     pub on: bool,
     /// What is replaced.
     pub found: Found,
@@ -56,10 +56,15 @@ impl Default for Replacements {
 }
 
 impl Replacement {
-    /// Whether names cannot do without it.
+    /// Whether names cannot do without it. On Windows, these are all that it does not allow.
     #[must_use]
     pub fn is_needed(&self) -> bool {
-        matches!(&self.found, Found::Text(text) if text == SLASH)
+        match &self.found {
+            Found::Text(text) if cfg!(windows) => RESERVED.contains(&text.as_str()),
+            Found::Text(text) => text == SLASH,
+            Found::FirstStop => false,
+            Found::Control | Found::LastStop | Found::Device => cfg!(windows),
+        }
     }
 
     /// The systems that do not allow what it replaces, none if the user has added it.
@@ -134,10 +139,10 @@ impl Replacements {
             && let Some(with) = self.with(&Found::LastStop)
             && let Some(rest) = name.strip_suffix('.')
         {
-            ended = if with.is_empty() {
-                rest.trim_end_matches(['.', ' ']).to_owned()
-            } else {
-                rest.to_owned() + &with
+            // With another one at its end, this would do nothing.
+            ended = match with.trim_end_matches(['.', ' ']) {
+                "" => rest.trim_end_matches(['.', ' ']).to_owned(),
+                with => rest.to_owned() + with,
             };
             name = &ended;
         }
@@ -145,10 +150,15 @@ impl Replacements {
             // These are the folder itself and the one around it.
             return "_".repeat(name.len());
         }
-        match self.with(&Found::Device).zip(device(name)) {
-            Some((with, end)) => format!("{}{with}{}", &name[..end], &name[end..]),
-            None => name.to_owned(),
-        }
+        let Some((with, end)) = self.with(&Found::Device).zip(device(name)) else {
+            return name.to_owned();
+        };
+        let with = match with.trim_end_matches(['.', ' ']) {
+            // Something has to be there on Windows.
+            "" if cfg!(windows) => "_",
+            with => with,
+        };
+        format!("{}{with}{}", &name[..end], &name[end..])
     }
 
     /// The text without anything that is replaced wherever it is. Where several texts fit, that is
@@ -187,7 +197,11 @@ impl Replacements {
 /// What takes the place of something, without what no name can have. A slash cannot come back by
 /// another way.
 fn allowed(with: &str) -> String {
-    with.replace(['/', '\0'], "")
+    let forbidden = |character: char| {
+        let reserved = || RESERVED.iter().any(|text| text.starts_with(character));
+        cfg!(windows) && (character.is_control() || reserved())
+    };
+    with.replace(['/', '\0'], "").replace(forbidden, "")
 }
 
 /// Where the name of a device ends that a name starts with. Windows takes it for the device with
@@ -208,7 +222,8 @@ fn device(name: &str) -> Option<usize> {
     (known || numbered("com") || numbered("lpt")).then_some(stem.len())
 }
 
-/// Cut a name off before it is longer than `limit` bytes together with its `extension`.
+/// Cut a name off before it is longer than `limit` bytes together with its `extension`. A folder,
+/// which has none, does not end with a full stop then.
 #[must_use]
 pub fn shorten(name: &str, extension: &str, limit: usize) -> String {
     let room = limit.saturating_sub(extension.len());
@@ -216,7 +231,9 @@ pub fn shorten(name: &str, extension: &str, limit: usize) -> String {
         return name.to_owned();
     }
     let end = name.floor_char_boundary(room);
-    name[..end].trim_end().to_owned()
+    let ends =
+        |character: char| character.is_whitespace() || extension.is_empty() && character == '.';
+    name[..end].trim_end_matches(ends).to_owned()
 }
 
 #[cfg(test)]
@@ -270,7 +287,8 @@ mod tests {
         set(&mut all, &text("\""), true, "''");
         set(&mut all, &text(":"), false, "_");
         set(&mut all, &Found::FirstStop, false, "_");
-        assert_eq!(all.clean(".a: \"b\"?", true), ".a: ''b''？");
+        let colon = if cfg!(windows) { "_" } else { ":" };
+        assert_eq!(all.clean(".a: \"b\"?", true), format!(".a{colon} ''b''？"));
         // Neither of these is a name of its own.
         assert_eq!(all.clean(".", true), "_");
         // Nothing gets a slash by a replacement.
@@ -281,7 +299,8 @@ mod tests {
             assert_eq!(all.clean(".a", true).find('/'), None);
         }
         set(&mut all, &Found::LastStop, false, "_");
-        assert_eq!(all.clean("..", true), "__");
+        let own = if cfg!(windows) { "._" } else { "__" };
+        assert_eq!(all.clean("..", true), own);
         // A slash is always replaced, whatever takes its place.
         set(&mut all, &text("/"), false, "/-/");
         assert_eq!(all.clean("a/b", true), "a-b");
@@ -292,6 +311,19 @@ mod tests {
         set(&mut all, &Found::LastStop, true, "");
         assert_eq!(all.clean("... a ...", true), "a");
         assert_eq!(all.clean("...", true), "");
+        // Windows does not allow these, whatever the user has chosen.
+        let mut chosen = Replacements::default();
+        set(&mut chosen, &text(":"), true, "?|-\n");
+        set(&mut chosen, &Found::LastStop, false, ".");
+        set(&mut chosen, &Found::Device, false, " ");
+        for (name, allowed, anywhere) in [
+            ("a:b", "a?|-\nb", "a-b"),
+            ("a..", "a..", "a"),
+            ("con", "con", "con_"),
+        ] {
+            let expected = if cfg!(windows) { anywhere } else { allowed };
+            assert_eq!(chosen.clean(name, true), expected);
+        }
         // The longest text counts, and nothing is replaced twice.
         all.0.extend(
             [("...", "…"), ("a", "b"), ("b", "a"), ("", "x")].map(|(found, with)| Replacement {
@@ -310,5 +342,7 @@ mod tests {
         assert_eq!(shorten("abcd", ".flac", 8), "abc");
         assert_eq!(shorten("ab cd", ".mp3", 7), "ab");
         assert_eq!(shorten("aéé", "", 4), "aé");
+        assert_eq!(shorten("ab. cd", "", 4), "ab");
+        assert_eq!(shorten("ab. cd", ".mp3", 8), "ab.");
     }
 }

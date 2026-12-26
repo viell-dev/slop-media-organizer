@@ -6,10 +6,9 @@ mod others;
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    io,
     path::{Path, PathBuf},
 };
-
-use rustix::fs::{Access, access, statvfs};
 
 use super::{
     existing,
@@ -17,6 +16,7 @@ use super::{
     key, name, parent,
     replace::{Replacements, shorten},
     sheet::Rewrite,
+    system::{self, LONGEST_PATH},
     template::{Action, Content, Place, Template},
     value::{Value, is_lossless},
     work::{self, Work},
@@ -26,12 +26,6 @@ use crate::{
     mounts,
     tags::{self, Custom, Kept},
 };
-
-/// The longest path that Linux takes.
-const LONGEST_PATH: usize = 4095;
-
-/// The longest name that most drives take, in bytes.
-const LONGEST_NAME: usize = 255;
 
 /// How many files a message names before it only counts them.
 const NAMED: usize = 3;
@@ -203,7 +197,8 @@ impl Selection {
                 Place::Folder(folder) if template.action != Action::Rename => folder,
                 _ => &song.base,
             };
-            let limit = limits.entry(base).or_insert_with(|| longest_name(base));
+            let limit = limits.entry(base);
+            let limit = limit.or_insert_with(|| system::longest_name(existing(base)));
             naming.row(song, base, *limit, &|value| {
                 value.of(&song.entry, *sound, &self.custom)
             })
@@ -398,13 +393,6 @@ fn linked(folder: &Path, libraries: &[PathBuf]) -> Option<PathBuf> {
     Some(link.to_owned())
 }
 
-/// The longest name that the drive of a folder takes, in bytes.
-fn longest_name(folder: &Path) -> usize {
-    let found = statvfs(existing(folder)).ok();
-    let found = found.and_then(|drive| usize::try_from(drive.f_namemax).ok());
-    found.map_or(LONGEST_NAME, |longest| longest.clamp(32, LONGEST_NAME))
-}
-
 /// Why nothing can go to the place of a template now.
 fn trouble(template: &Template) -> Option<String> {
     let Place::Folder(folder) = &template.place else {
@@ -472,12 +460,10 @@ impl Permissions {
     fn allows(&mut self, folder: &Path) -> bool {
         let known = self.0.entry(folder.to_owned());
         *known.or_insert_with(|| {
-            let denied = access(folder, Access::WRITE_OK | Access::EXEC_OK);
+            use io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+            let denied = system::can_change(folder).map_err(|error| error.kind());
             // Any other failure shows when the folder is read.
-            !matches!(
-                denied,
-                Err(rustix::io::Errno::ACCESS | rustix::io::Errno::ROFS)
-            )
+            !matches!(denied, Err(PermissionDenied | ReadOnlyFilesystem))
         })
     }
 }

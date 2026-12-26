@@ -8,19 +8,24 @@
 //! once everything before it is sure to survive a power cut.
 
 use std::{
-    ffi::OsStr,
+    collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{self, Write},
-    os::unix::ffi::{OsStrExt, OsStringExt},
+    io::{self, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use super::{
+    super::system,
     point,
     steps::{Mark, Rename, is_own_name, touched},
 };
-use crate::tags::{Field, Kept, KeptValue};
+use crate::{
+    mounts::{self, Mounts},
+    paths,
+    stat::Stat,
+    tags::{Field, Kept, KeptValue},
+};
 
 const VERSION: &str = "1";
 
@@ -86,13 +91,38 @@ pub(super) struct Delete {
     pub other_mark: Mark,
 }
 
+/// Where a drive is mounted.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub(super) struct Mount {
+    pub folder: PathBuf,
+    /// The [number](mounts::number) of the drive, if it always has the same one.
+    pub number: Option<u64>,
+}
+
+impl Mount {
+    /// Where the drive of a folder is mounted.
+    pub(super) fn of(mounts: &Mounts, folder: &Path) -> Self {
+        let folder = mounts.of(folder).to_owned();
+        let number = mounts::number(&folder);
+        Self { folder, number }
+    }
+
+    /// Whether the drive is there, and not another one in its place.
+    pub(super) fn is_there(&self, mounts: &Mounts) -> bool {
+        mounts.has(&self.folder) && mounts::number(&self.folder) == self.number
+    }
+}
+
 /// What a rename does.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct Record {
     pub stage: Stage,
     pub act: Act,
-    /// Where the drives of the files are mounted.
-    pub mounts: Vec<PathBuf>,
+    /// The drives of the files.
+    pub mounts: Vec<Mount>,
+    /// Those of them on which nothing changes, as they only have originals of copies. The notes do
+    /// not say which these are.
+    pub unchanged: HashSet<Mount>,
     pub files: Vec<Moved>,
     /// Folders to be created, each after the one it is in.
     pub folders: Vec<PathBuf>,
@@ -110,11 +140,11 @@ pub(super) struct Record {
     pub removed: Vec<PathBuf>,
 }
 
-fn add(text: &mut Vec<u8>, word: &str, values: &[&OsStr]) {
+fn add(text: &mut Vec<u8>, word: &str, values: &[&[u8]]) {
     text.extend(word.as_bytes());
     for value in values {
         text.push(b'\t');
-        for &byte in value.as_bytes() {
+        for &byte in *value {
             if byte < b' ' || byte == b'%' {
                 text.extend(format!("%{byte:02x}").as_bytes());
             } else {
@@ -139,8 +169,8 @@ fn value(text: &[u8]) -> Option<Vec<u8>> {
     Some(value)
 }
 
-fn flag(set: bool) -> &'static OsStr {
-    OsStr::new(if set { "1" } else { "0" })
+fn flag(set: bool) -> &'static [u8] {
+    if set { b"1" } else { b"0" }
 }
 
 /// The values of a line in their order.
@@ -148,7 +178,7 @@ struct Values(std::vec::IntoIter<Vec<u8>>);
 
 impl Values {
     fn path(&mut self) -> Option<PathBuf> {
-        Some(std::ffi::OsString::from_vec(self.0.next()?).into())
+        paths::from_bytes(self.0.next()?)
     }
 
     fn text(&mut self) -> Option<String> {
@@ -170,8 +200,8 @@ impl Values {
 /// Add a line with paths, and with a mark if it has one.
 fn add_marked(text: &mut Vec<u8>, word: &str, paths: &[&Path], mark: Option<Mark>) {
     let mark = mark.map(|mark| [mark.size.to_string(), mark.time.to_string()]);
-    let mut values: Vec<&OsStr> = paths.iter().map(|path| path.as_os_str()).collect();
-    values.extend(mark.iter().flatten().map(OsStr::new));
+    let mut values: Vec<_> = paths.iter().map(|path| paths::to_bytes(path)).collect();
+    values.extend(mark.iter().flatten().map(String::as_bytes));
     add(text, word, &values);
 }
 
@@ -186,37 +216,43 @@ impl Record {
     /// The first lines, up to `ready`.
     fn start(&self) -> Vec<u8> {
         let mut text = Vec::new();
-        add(&mut text, "renames", &[VERSION.as_ref()]);
+        add(&mut text, "renames", &[VERSION.as_bytes()]);
         let act = match self.act {
             Act::Move => "move",
             Act::Copy => "copy",
             Act::Undo => "undo",
         };
-        add(&mut text, "act", &[act.as_ref()]);
-        let mut paths = |word, paths: &[PathBuf]| {
+        add(&mut text, "act", &[act.as_bytes()]);
+        for Mount { folder, number } in &self.mounts {
+            let number = number.map(|number| number.to_string());
+            let mut values = vec![paths::to_bytes(folder)];
+            values.extend(number.as_ref().map(String::as_bytes));
+            add(&mut text, "mount", &values);
+        }
+        for (word, paths) in [
+            ("folder", &self.folders),
+            ("temp", &self.temps),
+            ("empty", &self.emptied),
+        ] {
             for path in paths {
-                add(&mut text, word, &[path.as_os_str()]);
+                add(&mut text, word, &[paths::to_bytes(path)]);
             }
-        };
-        paths("mount", &self.mounts);
-        paths("folder", &self.folders);
-        paths("temp", &self.temps);
-        paths("empty", &self.emptied);
+        }
         for file in &self.files {
             let song = flag(file.song);
-            let paths = [&file.from, &file.to, &file.base].map(|path| path.as_os_str());
+            let paths = [&file.from, &file.to, &file.base].map(|path| paths::to_bytes(path));
             let mark = [file.was.size.to_string(), file.was.time.to_string()];
-            let mark = mark.each_ref().map(OsStr::new);
+            let mark = mark.each_ref().map(String::as_bytes);
             let [from, to, base] = paths;
             add(&mut text, "file", &[song, from, to, base, mark[0], mark[1]]);
             if let Some(sheet) = &file.sheet {
-                add(&mut text, "sheet", &[OsStr::from_bytes(sheet)]);
+                add(&mut text, "sheet", &[sheet]);
             }
             for (field, kept) in &file.kept {
-                add(&mut text, "kept", &[field.as_ref()]);
+                add(&mut text, "kept", &[field.as_bytes()]);
                 for (in_file, values) in [(false, &kept.values), (true, &kept.in_file)] {
                     for value in values {
-                        add(&mut text, "value", &[flag(in_file), value.as_ref()]);
+                        add(&mut text, "value", &[flag(in_file), value.as_bytes()]);
                     }
                 }
             }
@@ -240,7 +276,10 @@ impl Record {
                     _ => return None,
                 }
             }
-            b"mount" => self.mounts.push(values.path()?),
+            b"mount" => self.mounts.push(Mount {
+                folder: values.path()?,
+                number: values.text().and_then(|number| number.parse().ok()),
+            }),
             b"folder" => self.folders.push(values.path()?),
             b"temp" => self.temps.push(values.path()?),
             b"empty" => self.emptied.push(values.path()?),
@@ -311,7 +350,7 @@ impl Record {
         let mut length = 0;
         let mut lines = text.split_inclusive(|&byte| byte == b'\n');
         let mut first = Vec::new();
-        add(&mut first, "renames", &[VERSION.as_ref()]);
+        add(&mut first, "renames", &[VERSION.as_bytes()]);
         match lines.next() {
             Some(line) if line == first => length += line.len(),
             // A crash has kept the first line from being written, so nothing has happened either.
@@ -351,14 +390,11 @@ impl Journal {
     /// Write down what is going to happen.
     pub(super) fn create(path: &Path, mut record: Record) -> io::Result<Self> {
         point("note");
-        let mut file = OpenOptions::new()
-            .append(true)
-            .create_new(true)
-            .open(path)?;
+        let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         file.write_all(&record.start())?;
         file.sync_all()?;
         if let Some(folder) = path.parent() {
-            File::open(folder)?.sync_all()?;
+            system::sync_folder(folder)?;
         }
         record.stage = Stage::Copying;
         let path = path.to_owned();
@@ -368,11 +404,12 @@ impl Journal {
     /// Go on with notes of an earlier start.
     pub(super) fn open(path: &Path) -> io::Result<Self> {
         let (record, length) = Record::parse(&fs::read(path)?)?;
-        let file = OpenOptions::new().append(true).open(path)?;
-        // What comes next follows the last word that says how far it got.
-        file.set_len(length as u64)?;
+        let file = OpenOptions::new().write(true).open(path)?;
         let path = path.to_owned();
-        Ok(Self { record, path, file })
+        let mut journal = Self { record, path, file };
+        // What comes next follows the last word that says how far it got.
+        journal.cut_off(length as u64)?;
+        Ok(journal)
     }
 
     fn write(&mut self, text: &[u8]) -> io::Result<()> {
@@ -387,8 +424,10 @@ impl Journal {
         written
     }
 
-    fn cut_off(&self, length: u64) -> io::Result<()> {
+    fn cut_off(&mut self, length: u64) -> io::Result<()> {
         self.file.set_len(length)?;
+        // Windows does not shorten a file that only takes more at its end.
+        self.file.seek(SeekFrom::End(0))?;
         self.file.sync_all()
     }
 
@@ -407,12 +446,12 @@ impl Journal {
             let [mark, other] = [delete.mark, delete.other_mark]
                 .map(|mark| [mark.size.to_string(), mark.time.to_string()]);
             let values = [
-                delete.path.as_os_str(),
-                mark[0].as_ref(),
-                mark[1].as_ref(),
-                delete.other.as_os_str(),
-                other[0].as_ref(),
-                other[1].as_ref(),
+                paths::to_bytes(&delete.path),
+                mark[0].as_bytes(),
+                mark[1].as_bytes(),
+                paths::to_bytes(&delete.other),
+                other[0].as_bytes(),
+                other[1].as_bytes(),
             ];
             add(&mut text, "delete", &values);
         }
@@ -445,23 +484,20 @@ impl Journal {
     pub(super) fn commit(&mut self) -> io::Result<()> {
         let mut text = Vec::new();
         for (index, file) in self.record.files.iter_mut().enumerate() {
-            let found = fs::symlink_metadata(&file.to)?;
+            let found = Stat::itself(&file.to)?;
             file.mark = Mark::from(&found);
             file.touched = touched(&found);
             let Mark { size, time } = file.mark;
             let values = [index as u64, size].map(|value| value.to_string());
             let [index, size] = values;
             let values = [index, size, time.to_string(), file.touched.to_string()];
-            let values = values.each_ref().map(OsStr::new);
+            let values = values.each_ref().map(String::as_bytes);
             add(&mut text, "result", &values);
         }
         let now = SystemTime::now();
         let time = now.duration_since(UNIX_EPOCH).unwrap_or_default();
-        add(
-            &mut text,
-            "committed",
-            &[time.as_nanos().to_string().as_ref()],
-        );
+        let time = time.as_nanos().to_string();
+        add(&mut text, "committed", &[time.as_bytes()]);
         self.write(&text)?;
         self.record.committed = Some(now);
         self.record.stage = Stage::Committed;
@@ -472,7 +508,7 @@ impl Journal {
     pub(super) fn close(&mut self) -> io::Result<()> {
         let mut text = Vec::new();
         for path in &self.record.removed {
-            add(&mut text, "removed", &[path.as_os_str()]);
+            add(&mut text, "removed", &[paths::to_bytes(path)]);
         }
         add(&mut text, "done", &[]);
         self.write(&text)?;

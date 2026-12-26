@@ -2,18 +2,12 @@
 
 use std::{
     collections::HashMap,
-    fs::{self, File, FileTimes, OpenOptions, Permissions},
+    fs::{File, FileTimes, OpenOptions},
     hash::{DefaultHasher, Hasher},
-    io::{self, Read, Seek, Write},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::atomic::Ordering,
     time::SystemTime,
-};
-
-use rustix::{
-    fs::{Advice, AtFlags, CWD, FallocateFlags, StatxFlags, fadvise, fallocate, statvfs, statx},
-    io::Errno,
 };
 
 use super::{
@@ -21,8 +15,8 @@ use super::{
     steps::{Mark, touched},
 };
 use crate::{
-    rename::{existing, parent},
-    tags::save::user_attributes,
+    rename::{existing, parent, system},
+    stat::Stat,
 };
 
 /// How much is read at once.
@@ -62,7 +56,7 @@ impl Fill {
         let (Source::Contents(original) | Source::Text(original, _)) = &self.source else {
             return Ok(());
         };
-        let found = fs::metadata(original).map_err(|error| Trouble::at(original, &error))?;
+        let found = Stat::at(original).map_err(|error| Trouble::at(original, &error))?;
         if self.mark.fits(Mark::from(&found)) && written.touched == Some(touched(&found)) {
             Ok(())
         } else {
@@ -87,17 +81,17 @@ impl Drive {
     /// The drive of a folder, or the one that it would be on.
     pub(super) fn of(folder: &Path) -> io::Result<Self> {
         let folder = existing(folder);
-        let device = fs::metadata(folder)?.dev();
-        // The same drive can be mounted twice.
-        let mount = statx(CWD, folder, AtFlags::empty(), StatxFlags::MNT_ID);
-        Ok(Self(device, mount.map_or(0, |found| found.stx_mnt_id)))
+        Ok(Self(number(folder)?, system::mount(folder)))
     }
 }
 
-/// How much is left on the drive of a folder, if it says so.
-fn left(folder: &Path) -> Option<u64> {
-    let drive = statvfs(folder).ok().filter(|drive| drive.f_blocks > 0)?;
-    Some(drive.f_bavail.saturating_mul(drive.f_frsize))
+/// The number of the drive that a folder is on.
+fn number(folder: &Path) -> io::Result<u64> {
+    #[cfg(all(test, windows))]
+    if let Some(number) = super::tests::number(folder) {
+        return Ok(number);
+    }
+    Ok(Stat::at(folder)?.id.0)
 }
 
 /// Check that every drive has enough space for its files.
@@ -110,7 +104,7 @@ pub(super) fn check_space(fills: &[Fill]) -> Result<(), Trouble> {
         *needed = needed.saturating_add(fill.size);
     }
     for (needed, folder) in drives.into_values() {
-        if let Some(left) = left(folder).filter(|left| *left < needed) {
+        if let Some(left) = system::left(folder).filter(|left| *left < needed) {
             let place = folder.to_owned();
             return Err(Trouble::Space {
                 needed,
@@ -127,22 +121,21 @@ fn reserve(fills: &[Fill]) -> Result<(), Trouble> {
     for fill in fills {
         let trouble = |error| Trouble::at(fill.folder(), &error);
         point("write");
-        if let Source::Link(link) = &fill.source {
-            let target = fs::read_link(link).map_err(|error| Trouble::at(link, &error))?;
-            std::os::unix::fs::symlink(target, &fill.temp).map_err(trouble)?;
-            continue;
-        }
-        let mut options = OpenOptions::new();
-        let file = options.write(true).create_new(true).open(&fill.temp);
+        let (original, rewritten) = match &fill.source {
+            Source::Link(link) => {
+                system::symlink(link, &fill.temp).map_err(trouble)?;
+                continue;
+            }
+            Source::Contents(original) => (original, false),
+            Source::Text(original, _) => (original, true),
+        };
+        let source = File::open(original).map_err(|error| Trouble::at(original, &error))?;
+        let file = system::create(&fill.temp, (&source, original), rewritten);
         let file = file.map_err(trouble)?;
         if fill.size == 0 {
             continue;
         }
-        match fallocate(&file, FallocateFlags::empty(), 0, fill.size) {
-            // The drive cannot do this. Without enough space, writing fails instead.
-            Ok(()) | Err(Errno::NOTSUP | Errno::NOSYS | Errno::INVAL) => {}
-            Err(error) => return Err(trouble(error.into())),
-        }
+        system::reserve(&file, fill.size).map_err(trouble)?;
     }
     Ok(())
 }
@@ -172,18 +165,16 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>
         };
         let at_original = |error| Trouble::at(original, &error);
         let mut source = File::open(original).map_err(at_original)?;
-        let before = touched(&source.metadata().map_err(at_original)?);
-        let mut options = OpenOptions::new();
-        let copy = options.read(true).write(true).open(&fill.temp);
+        let before = touched(&Stat::of(&source).map_err(at_original)?);
+        let copy = OpenOptions::new().write(true).open(&fill.temp);
         let mut copy = copy.map_err(trouble)?;
         let written = match text {
             Some(text) => transfer(&mut text.as_slice(), &mut copy, original, &mut meter)?,
             None => transfer(&mut source, &mut copy, original, &mut meter)?,
         };
         copy.sync_all().map_err(trouble)?;
-        // Read it from the drive itself.
-        let _ = fadvise(&copy, 0, None, Advice::DontNeed);
-        copy.rewind().map_err(trouble)?;
+        drop(copy);
+        let mut copy = system::reopen(&fill.temp).map_err(trouble)?;
         let read = digest(&mut copy, &mut meter).map_err(|error| match error {
             Some(error) => trouble(error),
             None => Trouble::Stopped,
@@ -192,23 +183,22 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>
             let reason = "its copy on the other drive differs from it".to_owned();
             return Err(Trouble::file(original, reason));
         }
-        let data = source.metadata().map_err(at_original)?;
-        if !fill.mark.fits(Mark::from(&data)) {
+        let found = Stat::of(&source).map_err(at_original)?;
+        if !fill.mark.fits(Mark::from(&found)) {
             return Err(Trouble::changed(original));
         }
-        // Not every drive can have these, and the file is as good without them.
-        let _ = user_attributes(&source, &copy);
-        let _ = copy.set_permissions(Permissions::from_mode(data.mode() & 0o777));
+        let kept = system::keep_attributes((&source, original), (&copy, &fill.temp));
+        kept.map_err(at_original)?;
         // The time that a network drive gives a file by itself can change later.
         let modified = match text {
             Some(_) => Ok(SystemTime::now()),
-            None => data.modified(),
+            None => source.metadata().and_then(|data| data.modified()),
         };
         if let Ok(modified) = modified {
             let _ = copy.set_times(FileTimes::new().set_modified(modified));
         }
         // Once it is closed, a network drive can give it another time for a moment.
-        let written = copy.metadata().map_err(trouble)?;
+        let written = Stat::of(&copy).map_err(trouble)?;
         done.push(Written {
             mark: Mark::from(&written),
             touched: Some(before),

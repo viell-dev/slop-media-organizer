@@ -4,7 +4,6 @@ use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
     ffi::{OsStr, OsString},
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
@@ -13,12 +12,14 @@ use super::{
         folders::{Folders, Item, Kind, Within},
         key, parent,
         sheet::{self, Followed, Rewrite},
+        system::LONGEST_NAME,
         template::{Action, Place, Template},
     },
-    LONGEST_NAME, Names, Plan, Row, Selection, listed,
+    Names, Plan, Row, Selection, listed,
 };
 use crate::{
     folder::Album,
+    paths,
     tags::{Kept, SEPARATOR},
 };
 
@@ -427,14 +428,17 @@ fn songs(items: &[Item]) -> Vec<&OsStr> {
 
 /// The song whose name another file has, with the rest of that name, such as `.en.lrc`. Where one
 /// name goes on with another, that is the longest one.
-fn owner<'a>(songs: &[&'a OsStr], name: &'a OsStr) -> Option<(&'a OsStr, &'a OsStr)> {
+fn owner<'a>(songs: &[&'a OsStr], name: &OsStr) -> Option<(&'a OsStr, PathBuf)> {
+    fn bytes(name: &OsStr) -> &[u8] {
+        paths::to_bytes(Path::new(name))
+    }
     let named = songs.iter().filter_map(|song| {
         let stem = Path::new(song).file_stem()?;
-        let rest = name.as_bytes().strip_prefix(stem.as_bytes())?;
-        rest.starts_with(b".")
-            .then_some((*song, OsStr::from_bytes(rest)))
+        let rest = bytes(name).strip_prefix(bytes(stem))?;
+        rest.starts_with(b".").then_some((*song, rest))
     });
-    named.min_by_key(|(_, rest)| rest.len())
+    let (song, rest) = named.min_by_key(|(_, rest)| rest.len())?;
+    Some((song, paths::from_bytes(rest.to_vec())?))
 }
 
 /// What changes in a sheet with this content, if anything does.

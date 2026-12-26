@@ -1,17 +1,25 @@
 //! Paths of Unicode, in any case.
 
 use std::{
+    ffi::OsStr,
     fs,
     path::{Component, Path, PathBuf, Prefix},
 };
 
 pub(super) fn spelled(path: &Path) -> PathBuf {
     let path = ordinary(path);
-    match fs::canonicalize(&path) {
-        // It is the same path, unless there are links or short names in it.
-        Ok(real) if folded(&ordinary(&real)) == folded(&path) => ordinary(&real),
-        _ => path,
-    }
+    let Ok(real) = fs::canonicalize(&path) else {
+        return path;
+    };
+    let real = ordinary(&real);
+    // Before a link or a short name, the real path is another one.
+    let is_same = |given: &OsStr, real: &OsStr| folded(given.as_ref()) == folded(real.as_ref());
+    let names = path.iter().rev().zip(real.iter().rev());
+    let same = names.take_while(|(given, real)| is_same(given, real));
+    let same = same.count();
+    let given = path.iter().take(path.iter().count() - same);
+    let real = real.iter().skip(real.iter().count() - same);
+    given.chain(real).collect()
 }
 
 /// A path with its drive as `C:` or its share as `\\server\share`. Windows also has longer forms,
@@ -92,8 +100,13 @@ pub(super) fn from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
     String::from_utf8(bytes).ok().map(PathBuf::from)
 }
 
-/// The path in the form that has no limit to its length.
 pub(super) fn for_player(path: &Path) -> String {
+    unlimited(path)
+}
+
+pub(super) fn unlimited(path: &Path) -> String {
+    // This form only has backslashes.
+    let path: PathBuf = path.components().collect();
     let path = path.to_string_lossy();
     if let Some(share) = path.strip_prefix(r"\\") {
         format!(r"\\?\UNC\{share}")
@@ -133,6 +146,8 @@ mod tests {
         let link = dir.join("Link");
         symlink(&real, &link).unwrap();
         assert_eq!(absolute(&link).unwrap(), link);
+        fs::create_dir(real.join("CD 1")).unwrap();
+        assert_eq!(absolute(&link.join("cd 1")).unwrap(), link.join("CD 1"));
 
         let share = Path::new(r"\\?\UNC\server\Music\Album");
         assert_eq!(ordinary(share), Path::new(r"\\server\Music\Album"));
@@ -207,6 +222,7 @@ mod tests {
     fn the_player_gets_paths_of_any_length() {
         for (path, given) in [
             (r"C:\Music\a%20b.flac", r"\\?\C:\Music\a%20b.flac"),
+            (r"C:/Music\a.flac", r"\\?\C:\Music\a.flac"),
             (r"\\server\Music\a.flac", r"\\?\UNC\server\Music\a.flac"),
         ] {
             assert_eq!(for_player(Path::new(path)), given);

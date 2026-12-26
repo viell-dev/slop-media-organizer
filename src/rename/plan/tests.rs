@@ -1,10 +1,6 @@
 //! What templates do with files in folders of their own.
 
-use std::{
-    fs,
-    os::unix::fs::{PermissionsExt, symlink},
-    sync::atomic::AtomicBool,
-};
+use std::{fs, sync::atomic::AtomicBool};
 
 use tempfile::TempDir;
 
@@ -13,6 +9,7 @@ use crate::{
     library::{FileId, RootId},
     rename::{Control, Part, Renames},
     tags::{Field, Format, Location, TagKind, Tags},
+    testing::{Locked, native, slashes, symlink},
 };
 
 const LANTERNS: &[(Field, &str)] = &[
@@ -47,7 +44,7 @@ impl Scene {
     }
 
     fn at(&self, path: &str) -> PathBuf {
-        self.dir.path().join(path)
+        native(&self.dir.path().join(path))
     }
 
     /// Add a file that is not selected.
@@ -130,10 +127,7 @@ impl Scene {
     }
 
     fn short(&self, path: &Path) -> String {
-        path.strip_prefix(self.dir.path())
-            .unwrap()
-            .display()
-            .to_string()
+        slashes(path.strip_prefix(self.dir.path()).unwrap())
     }
 
     /// Everything that is there: files, and folders without any.
@@ -371,11 +365,8 @@ fn the_folders_of_discs_are_one_album() {
     let plan = scene.plan(&albums());
     let warning =
         "Scans and cover.jpg stay in New/Lanterns, as not all songs of the folder are selected.";
-    assert!(
-        plan.songs[0].warnings.contains(&warning.to_owned()),
-        "{:?}",
-        plan.songs[0].warnings
-    );
+    let warnings: Vec<_> = plan.songs[0].warnings.iter().map(slashes).collect();
+    assert!(warnings.contains(&warning.to_owned()), "{warnings:?}");
 }
 
 #[test]
@@ -410,7 +401,8 @@ fn errors_say_what_is_in_the_way() {
         );
     let plan = scene.plan(&albums());
     assert_eq!((plan.errors(), plan.is_ready()), (4, false));
-    let errors: Vec<_> = plan.songs.iter().map(|row| row.errors.concat()).collect();
+    let errors = plan.songs.iter().map(|row| slashes(row.errors.concat()));
+    let errors: Vec<_> = errors.collect();
     let empty = "The new name is empty, as the file has no Disc, Track, Artist or Title.";
     assert_eq!(
         errors,
@@ -577,6 +569,19 @@ fn sheets_name_the_files_as_they_are_called_now() {
     let other = read(&scene, &format!("{folder}/album.cue"));
     assert_eq!(other, "FILE \"other.flac\" WAVE\n");
 
+    // Windows finds the files whatever case the sheet has for them.
+    #[cfg(windows)]
+    {
+        let scene = Scene::new()
+            .song("Music/x/CD/01.flac", SEASON, ["", "1", "Rain"])
+            .file("Music/x/album.cue", "FILE \"cd/01.FLAC\" WAVE\n");
+        let plan = scene.plan(&loose());
+        assert_eq!((plan.warnings(), plan.others.len()), (0, 1));
+        run(plan);
+        let named = "FILE \"CD/The Quiet Hours - Rain.flac\" WAVE\n";
+        assert_eq!(read(&scene, "Music/x/album.cue"), named);
+    }
+
     // The new name has a character that the sheet cannot have.
     let latin = b"TITLE \"\xe9t\xe9\"\nFILE \"01.flac\" WAVE\n";
     let scene = Scene::new().song("Music/x/01.flac", &[], ["", "", "雨"]);
@@ -668,16 +673,11 @@ fn what_cannot_be_moved_is_an_error() {
     let scene = Scene::new()
         .song("Music/x/1.flac", SEASON, ["", "1", "Rain"])
         .file("Music/The Quiet Hours/y.txt", "");
-    let allow = |path, mode| {
-        let mode = fs::Permissions::from_mode(mode);
-        fs::set_permissions(scene.at(path), mode).unwrap();
-    };
-    allow("Music/x", 0o555);
-    allow("Music/The Quiet Hours", 0o555);
+    let folders = ["Music/x", "Music/The Quiet Hours"].map(|folder| scene.at(folder));
+    let locked = folders.each_ref().map(|folder| Locked::unchanged(folder));
     let for_all = fs::write(scene.at("Music/x/2.flac"), "").is_ok();
     let plan = scene.plan(&albums());
-    allow("Music/x", 0o755);
-    allow("Music/The Quiet Hours", 0o755);
+    drop(locked);
     if for_all {
         // The tests run as root.
         return;

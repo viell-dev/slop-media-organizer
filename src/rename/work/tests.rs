@@ -9,7 +9,10 @@ use std::{
 use tempfile::TempDir;
 
 use super::*;
-use crate::tags::{Field, KeptValue};
+use crate::{
+    tags::{Field, KeptValue},
+    testing::{self, native, slashes},
+};
 
 /// How many points are left before something happens.
 type Next = (usize, Box<dyn FnOnce()>);
@@ -48,7 +51,7 @@ fn tree(folder: &Path) -> Tree {
     while let Some(inner) = pending.pop() {
         for entry in fs::read_dir(inner).unwrap() {
             let path = entry.unwrap().path();
-            let name = path.strip_prefix(folder).unwrap().display().to_string();
+            let name = slashes(path.strip_prefix(folder).unwrap());
             if path.is_dir() {
                 tree.insert(name, None);
                 pending.push(path);
@@ -66,7 +69,7 @@ fn files(files: &[(&str, &str)]) -> Tree {
     for (path, text) in files {
         for folder in parent(Path::new(path)).ancestors() {
             if !folder.as_os_str().is_empty() {
-                tree.insert(folder.display().to_string(), None);
+                tree.insert(slashes(folder), None);
             }
         }
         tree.insert((*path).to_owned(), Some((*text).to_owned()));
@@ -94,6 +97,30 @@ fn set_time(path: &Path) {
     file.set_modified(time).unwrap();
 }
 
+/// A folder on another drive.
+#[cfg(not(windows))]
+fn other_drive() -> TempDir {
+    tempfile::tempdir_in("/dev/shm").unwrap()
+}
+
+/// How the folders start that count as another drive, as not every computer with Windows has one.
+#[cfg(windows)]
+const OTHER_DRIVE: &str = "other-drive-";
+
+#[cfg(windows)]
+fn other_drive() -> TempDir {
+    // This can be a real one.
+    let folder = std::env::var_os("OTHER_DRIVE").map_or_else(std::env::temp_dir, PathBuf::from);
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(OTHER_DRIVE).tempdir_in(folder).unwrap()
+}
+
+#[cfg(windows)]
+pub(super) fn number(folder: &Path) -> Option<u64> {
+    let is_other = |name: &std::ffi::OsStr| name.to_string_lossy().starts_with(OTHER_DRIVE);
+    folder.iter().any(is_other).then_some(0)
+}
+
 struct Place {
     /// The folder with the notes.
     notes: TempDir,
@@ -116,7 +143,7 @@ impl Place {
         let place = Self {
             notes: tempfile::tempdir().unwrap(),
             here: tempfile::tempdir().unwrap(),
-            there: tempfile::tempdir_in("/dev/shm").unwrap(),
+            there: other_drive(),
         };
         for (path, text) in FILES {
             let path = place.here(path);
@@ -133,14 +160,15 @@ impl Place {
     }
 
     fn here(&self, path: &str) -> PathBuf {
-        self.here.path().join(path)
+        native(&self.here.path().join(path))
     }
 
     fn there(&self, path: &str) -> PathBuf {
-        self.there.path().join(path)
+        native(&self.there.path().join(path))
     }
 
     fn file(from: PathBuf, to: PathBuf) -> File {
+        let [from, to] = [from, to].map(|path| native(&path));
         File {
             song: from
                 .extension()
@@ -193,7 +221,9 @@ fn files_are_renamed_on_their_drive_and_on_another_one_and_back() {
         let target = if elsewhere { &place.there } else { &place.here };
         let old = place.here("Old/1.flac");
         let time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
-        fs::File::open(&old).unwrap().set_modified(time).unwrap();
+        let old = fs::File::options().write(true).open(&old).unwrap();
+        old.set_modified(time).unwrap();
+        drop(old);
         control(|control| {
             let renames = place.renames();
             assert_eq!(renames.last(), None);
@@ -435,10 +465,7 @@ fn notes_that_were_cut_off_are_of_what_did_not_happen() {
 #[test]
 fn any_name_and_value_can_be_noted() {
     let folder = tempfile::tempdir().unwrap();
-    let path = |name: &[u8]| {
-        let name = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(name);
-        PathBuf::from("/music").join(name)
-    };
+    let path = |name: &[u8]| PathBuf::from("/music").join(testing::name(name));
     let kept = KeptValue {
         values: vec!["2019-05-03\t%09".to_owned(), String::new()],
         in_file: vec!["2019\n".to_owned()],
@@ -447,7 +474,12 @@ fn any_name_and_value_can_be_noted() {
     let record = Record {
         stage: Stage::Copying,
         act: Act::Copy,
-        mounts: vec!["/".into()],
+        mounts: [None, Some(u64::MAX)]
+            .map(|number| Mount {
+                folder: "/".into(),
+                number,
+            })
+            .into(),
         files: vec![Moved {
             from: path(b"a\tb\n%\xff.flac"),
             to: path("Žluťoučký kůň 100%.flac".as_bytes()),
@@ -569,6 +601,7 @@ fn a_copy_stays_once_it_is_the_only_one() {
         let [first, third] = &notes[..] else {
             panic!("{notes:?}");
         };
+        let [first, third] = [first, third].map(slashes);
         assert!(first.contains("New/2.flac stays"), "{first}");
         assert!(third.contains("New/3.FLAC stays"), "{third}");
         renames.close(renames.run(&work, control).unwrap()).unwrap();
@@ -767,7 +800,10 @@ fn an_interrupted_rename_waits_for_its_drive() {
     let place = Place::new();
     let renames = place.renames();
     let record = Record {
-        mounts: vec!["/nowhere".into()],
+        mounts: vec![Mount {
+            folder: "/nowhere".into(),
+            number: None,
+        }],
         ..Record::default()
     };
     drop(Journal::create(&renames.pending, record).unwrap());
@@ -783,6 +819,49 @@ fn an_interrupted_rename_waits_for_its_drive() {
         assert!(matches!(renames.recover(), Ok(Recovered::Nothing)));
         renames.run(&work, control).unwrap();
     });
+}
+
+#[test]
+fn files_get_their_names_back_once_a_drive_that_went_away_is_back() {
+    let place = Place::new();
+    let renames = place.renames();
+    let mut journal = almost(&renames, &place.work(&place.here("New")));
+    let away = place.notes.path().join("away");
+    fs::rename(place.here.path(), &away).unwrap();
+    journal.record.mounts[0].folder = "/nowhere".into();
+    let reason = renames.put_back(&mut journal).unwrap_err();
+    assert_eq!(reason, "/nowhere: the drive is not connected");
+    drop(journal);
+    fs::rename(&away, place.here.path()).unwrap();
+    let recovered = renames.recover().unwrap();
+    assert!(matches!(recovered, Recovered::PutBack(lost) if lost.is_empty()));
+    assert_eq!(tree(place.here.path()), files(&FILES));
+}
+
+#[test]
+fn copies_are_deleted_again_without_the_drive_of_the_originals() {
+    let place = Place::new();
+    let renames = place.renames();
+    let work = Work {
+        copies: true,
+        ..place.work(&place.there("New"))
+    };
+    let mut journal = almost(&renames, &work);
+    let mounts = Mounts::now();
+    let [here, there] = [&place.here, &place.there].map(|at| Mount::of(&mounts, at.path()));
+    let record = &mut journal.record;
+    // Not every computer has two drives.
+    let unchanged = [here].into_iter().filter(|here| *here != there);
+    assert_eq!(record.unchanged, unchanged.collect());
+    let gone = Mount {
+        folder: "/nowhere".into(),
+        number: None,
+    };
+    record.unchanged.insert(gone.clone());
+    record.mounts.push(gone);
+    assert_eq!(renames.put_back(&mut journal), Ok(Vec::new()));
+    assert_eq!(tree(place.here.path()), files(&FILES));
+    assert_eq!(tree(place.there.path()), files(&[]));
 }
 
 /// Do everything up to the point where the rename is committed.
@@ -978,7 +1057,7 @@ fn undo_says_what_is_in_its_way() {
 fn links_stay_links_but_copies_do_not() {
     let place = Place::new();
     let link = place.here("Old/link.flac");
-    std::os::unix::fs::symlink(place.here("Old/1.flac"), &link).unwrap();
+    testing::symlink(place.here("Old/1.flac"), &link).unwrap();
     control(|control| {
         let renames = place.renames();
         for (copies, name) in [(true, "copy.flac"), (false, "moved.flac")] {
@@ -995,4 +1074,83 @@ fn links_stay_links_but_copies_do_not() {
             assert_eq!(link.is_symlink(), copies);
         }
     });
+}
+
+/// Windows does not rename a folder while a program has a file in it open.
+#[cfg(windows)]
+#[test]
+fn a_folder_that_is_in_use_keeps_its_capitals() {
+    let place = Place::new();
+    control(|control| {
+        let renames = place.renames();
+        // The whole folder only gets other capitals.
+        let work = || Work {
+            emptied: Vec::new(),
+            ..place.work(&place.here("OLD"))
+        };
+        let files_in = |folder: &str| {
+            let paths = RENAMED.map(|(path, text)| (path.replacen("New", folder, 1), text));
+            let paths = paths.each_ref().map(|(path, text)| (path.as_str(), *text));
+            files(&paths)
+        };
+        let used = place.here("Old/used.txt");
+        fs::write(&used, "").unwrap();
+        let program = fs::File::open(&used).unwrap();
+        // If something else fails, the folder is no reason not to put everything back.
+        let mut blocked = work();
+        fs::write(place.here("Old/4.flac"), "four").unwrap();
+        blocked.files[2].to = place.here("OLD/4.flac");
+        let failure = renames.run(&blocked, control).unwrap_err();
+        assert!(matches!(failure, Failure::Failed { .. }), "{failure:?}");
+        fs::remove_file(place.here("Old/4.flac")).unwrap();
+        let old = files(&[&FILES[..], &[("Old/used.txt", "")]].concat());
+        assert_eq!(tree(place.here.path()), old);
+
+        let done = renames.run(&work(), control).unwrap();
+        assert_eq!(done.recased, [place.here("OLD")]);
+        // The library gets the paths that there are, also to undo it.
+        let moved = done.renames().files;
+        let names = moved.iter().map(|file| parent(&file.to).file_name());
+        assert_eq!(names.collect::<Vec<_>>(), [Some("Old".as_ref()); 3]);
+        renames.close(done).unwrap();
+        let mut expected = files_in("Old");
+        expected.insert("Old/used.txt".to_owned(), Some(String::new()));
+        assert_eq!(tree(place.here.path()), expected);
+        let (undo, _) = renames.undo(not_listed).unwrap();
+        assert!(
+            undo.files
+                .iter()
+                .all(|file| !file.from.starts_with(place.here("OLD")))
+        );
+        renames.close(renames.run(&undo, control).unwrap()).unwrap();
+        assert_eq!(tree(place.here.path()), old);
+
+        drop(program);
+        fs::remove_file(used).unwrap();
+        let done = renames.run(&work(), control).unwrap();
+        assert_eq!(done.recased, [""; 0].map(PathBuf::from));
+        renames.close(done).unwrap();
+        assert_eq!(tree(place.here.path()), files_in("OLD"));
+        let (undo, _) = renames.undo(not_listed).unwrap();
+        renames.close(renames.run(&undo, control).unwrap()).unwrap();
+        assert_eq!(tree(place.here.path()), files(&FILES));
+    });
+}
+
+/// Windows can give the letter of a drive to another one.
+#[cfg(windows)]
+#[test]
+fn an_interrupted_rename_waits_for_the_same_drive() {
+    let place = Place::new();
+    let renames = place.renames();
+    let journal = almost(&renames, &place.work(&place.here("New")));
+    let mut record = journal.record.clone();
+    drop(journal);
+    record.mounts[0].number = Some(1);
+    renames.abandon().unwrap();
+    drop(Journal::create(&renames.pending, record).unwrap());
+    let Err(Failure::Stuck(reason)) = renames.recover() else {
+        panic!("This is another drive");
+    };
+    assert!(reason.ends_with("is not connected"), "{reason}");
 }

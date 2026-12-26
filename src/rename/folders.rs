@@ -4,7 +4,6 @@ use std::{
     collections::HashMap,
     ffi::OsString,
     fs, io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -12,6 +11,8 @@ use super::sheet;
 use crate::{
     folder::{is_media, is_trash},
     issues::access_reason,
+    paths,
+    stat::Stat,
 };
 
 /// The most files that a folder without songs can have to go along with the songs beside it. More
@@ -102,7 +103,8 @@ impl Folders {
             // With several, nobody knows which one it is.
             alike.next().filter(|_| alike.next().is_none())
         };
-        Some(folder.join(found?))
+        // The sheet can also have other capitals for the folder.
+        Some(paths::spelled(&folder.join(found?)))
     }
 
     /// Look through a folder beside songs until there is one in it as well.
@@ -154,9 +156,9 @@ fn list(folder: &Path) -> io::Result<Vec<Item>> {
         let kind = if kind.is_dir() {
             let own = match device {
                 Some(device) => device,
-                None => *device.insert(fs::metadata(folder)?.dev()),
+                None => *device.insert(Stat::at(folder)?.id.0),
             };
-            let here = entry.metadata().is_ok_and(|inner| inner.dev() == own);
+            let here = Stat::at(&path).is_ok_and(|inner| inner.id.0 == own);
             if here && !is_trash(&name) {
                 Kind::Folder
             } else {
