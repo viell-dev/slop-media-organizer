@@ -5,7 +5,10 @@ use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 use super::*;
-use crate::tags::{Kept, KeptValue};
+use crate::{
+    tags::{Kept, KeptValue},
+    testing::native,
+};
 
 /// A library of two folders with files in them, and its database.
 struct Moving {
@@ -69,7 +72,7 @@ impl Moving {
                 let path = root.unwrap().path.join(&entry.path);
                 let path = path.strip_prefix(self.dir.path()).unwrap();
                 let found = entry.presence == Presence::Found;
-                (entry.id.0, path.display().to_string(), found)
+                (entry.id.0, slashes(path), found)
             })
             .collect();
         files.sort_unstable();
@@ -250,7 +253,7 @@ fn links_and_their_files_are_never_guessed_at() {
     let names = ["A/1.flac", "A/2.flac", "A/Mix/link.flac"];
     let mut music = Moving::new(&names[..2]);
     fs::create_dir(music.path("A/Mix")).unwrap();
-    std::os::unix::fs::symlink(music.path(names[0]), music.path(names[2])).unwrap();
+    crate::testing::symlink(music.path(names[0]), music.path(names[2])).unwrap();
     fs::hard_link(music.path(names[1]), music.path("A/Mix/hard.flac")).unwrap();
     assert_eq!(music.refresh(false), 2);
     let before = [
@@ -626,7 +629,7 @@ fn copies_that_the_app_makes_are_new_files_with_the_same_values() {
     let of = |id| music.store.kept(&[FileId(id)]).unwrap()[0].1.clone();
     let values = [kept.clone(), kept.clone(), Kept::default()];
     assert_eq!([of(1), of(3), of(4)], values);
-    let at = |path: &str| music.store.kept_at(&music.path(path)).unwrap();
+    let at = |path: &str| music.store.kept_at(&native(&music.path(path))).unwrap();
     assert_eq!(at("B/New/1.flac"), Some(kept));
     assert_eq!(at("B/New/2.flac"), Some(Kept::default()));
     assert_eq!(at("B/New/3.flac"), None);

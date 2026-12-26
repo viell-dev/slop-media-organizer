@@ -5,10 +5,11 @@ use std::{path::Path, time::Duration};
 use libmpv2::{Mpv, events::Event};
 
 use super::{
-    address, only_sound,
+    only_sound,
     opened::{self, News},
     reason, tracks, video_tracks,
 };
+use crate::paths::for_player;
 
 /// The length, the picture and the sound of a video, as far as they are known.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -33,7 +34,8 @@ pub(crate) fn probe(path: &Path) -> Result<Video, String> {
     let mpv = mpv.map_err(|error| reason(&error))?;
     let failed = |error| reason(&error);
     opened::wait(&mpv).map_err(failed)?;
-    mpv.command("loadfile", &[&address(path)]).map_err(failed)?;
+    mpv.command("loadfile", &[&for_player(path)])
+        .map_err(failed)?;
     loop {
         match opened::next(&mpv, opened::FOREVER) {
             Some(News::Opened(opened)) => {

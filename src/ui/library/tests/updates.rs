@@ -7,7 +7,10 @@ use std::{
 };
 
 use gtk::prelude::*;
-use slop_media_organizer::update::{AppImage, RELEASES_PAGE, VERSION};
+use slop_media_organizer::{
+    VERSION,
+    update::{AppImage, RELEASES_PAGE},
+};
 
 use self::github::{BUSY, one, program};
 use super::{

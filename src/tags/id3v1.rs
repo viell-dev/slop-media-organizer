@@ -10,13 +10,12 @@ use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom},
     ops::Range,
-    os::unix::fs::FileExt,
     path::Path,
 };
 
 use lofty::id3::v1::GENRES;
 
-use super::{Field, Items, text::Fit};
+use super::{Field, Items, position::Positioned, text::Fit};
 
 const LEN: usize = 128;
 const SIZE: u64 = LEN as u64;

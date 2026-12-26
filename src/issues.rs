@@ -2,9 +2,8 @@
 
 use std::{
     borrow::Cow,
-    ffi::OsStr,
     io,
-    path::{Path, PathBuf},
+    path::{Component, MAIN_SEPARATOR as SLASH, Path, PathBuf},
 };
 
 use crate::folder::{printable, root_name};
@@ -74,12 +73,16 @@ pub fn file_title(heading: &str, path: &Path) -> String {
 /// `…/Artist/Album/`, or nothing for `/`.
 #[must_use]
 pub fn place(path: &Path) -> Option<String> {
-    let parent = path.parent()?;
-    let names: Vec<_> = parent.iter().map(OsStr::to_string_lossy).collect();
-    // The first one is the root folder.
+    // Without the top of the file system and the drive.
+    let names = path.parent()?.components().filter_map(|part| match part {
+        Component::Normal(name) => Some(name.to_string_lossy()),
+        _ => None,
+    });
+    let names: Vec<_> = names.collect();
     Some(match &names[..] {
-        [_, .., above, name] if names.len() > 3 => {
-            printable(format!("…/{above}/{name}/").into()).into_owned()
+        [_, .., above, name] => {
+            let place = format!("…{SLASH}{above}{SLASH}{name}{SLASH}");
+            printable(place.into()).into_owned()
         }
         _ => folder(path)?,
     })
@@ -99,13 +102,21 @@ pub fn access_reason(error: &io::Error) -> String {
     match error.kind() {
         io::ErrorKind::PermissionDenied => "permission denied".to_owned(),
         io::ErrorKind::NotFound => "not found".to_owned(),
+        _ if is_in_use(error) => "another program is using it".to_owned(),
         _ => error.to_string(),
     }
+}
+
+/// Whether Windows keeps a file from this program because another one has it open or has locked a
+/// part of it. Other systems do not.
+fn is_in_use(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::slashes;
 
     #[test]
     fn an_issue_names_what_failed_and_where() {
@@ -129,9 +140,40 @@ mod tests {
         ] {
             let issue = issue(path);
             assert_eq!(issue.title(), title);
-            assert_eq!(super::place(issue.path()).as_deref(), place);
-            assert_eq!(super::folder(issue.path()).as_deref(), folder);
+            let found = super::place(issue.path()).map(slashes);
+            assert_eq!(found.as_deref(), place);
+            let found = super::folder(issue.path()).map(slashes);
+            assert_eq!(found.as_deref(), folder);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn places_on_windows_have_a_drive_or_a_share() {
+        for (path, place, folder) in [
+            (
+                r"C:\Music\Artist\Album\a.flac",
+                r"…\Artist\Album\",
+                r"C:\Music\Artist\Album\",
+            ),
+            (
+                r"C:\Music\Album\a.flac",
+                r"C:\Music\Album\",
+                r"C:\Music\Album\",
+            ),
+            (
+                r"\\server\Music\A\B\C\a.flac",
+                r"…\B\C\",
+                r"\\server\Music\A\B\C\",
+            ),
+        ] {
+            let path = Path::new(path);
+            assert_eq!(super::place(path).as_deref(), Some(place));
+            assert_eq!(super::folder(path).as_deref(), Some(folder));
+        }
+        assert_eq!(super::place(Path::new(r"C:\")), None);
+        let used = io::Error::from_raw_os_error(32);
+        assert_eq!(access_reason(&used), "another program is using it");
     }
 
     #[test]

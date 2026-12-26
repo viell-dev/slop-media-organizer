@@ -698,6 +698,7 @@ mod tests {
         grid::{Position, Select},
         library::{FileId, Info, Presence, RootId},
         tags::{Format, Kept, KeptValue, Tags},
+        testing::slashes,
     };
 
     /// A song with this file name, read as having this length in seconds, or not read yet.
@@ -1169,7 +1170,8 @@ mod tests {
             playlist.song(RecordId(1)).path(),
             Path::new("/music/Album/b")
         );
-        assert_eq!(playlist.text(RecordId(1), folder), "music/Album");
+        let folder = playlist.text(RecordId(1), folder);
+        assert_eq!(slashes(&*folder), "music/Album");
     }
 
     #[test]

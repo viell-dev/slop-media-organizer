@@ -3,7 +3,6 @@ mod splits;
 use std::{
     fs, iter,
     num::NonZeroUsize,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -29,6 +28,7 @@ use crate::{
         self, Custom, DatePart, Field, Fields, Format, Items, Kept, KeptChanges, Location,
         Metadata, TagKind, Tags, Version,
     },
+    testing::{Locked, symlink},
 };
 
 /// The message of [`broken`].
@@ -91,11 +91,14 @@ fn scanning_includes_dot_names_except_appledouble_files_and_trash_folders() {
         ".hidden.flac",
         "._Album/Track 2.mp3",
         ".Trash-song.mp3",
+        "$RECYCLE.BIN.mp3",
     ];
     for path in audio.into_iter().chain([
         "._song.flac",
         ".Trash/Track 1.mp3",
         ".Trash-1000/Track 2.mp3",
+        "$Recycle.Bin/S-1-5-21/$RABC123.mp3",
+        "System Volume Information/song.mp3",
     ]) {
         touch(root, path);
     }
@@ -107,11 +110,8 @@ fn scanning_includes_dot_names_except_appledouble_files_and_trash_folders() {
     assert_eq!(found.files.len(), audio.len());
 }
 
-#[cfg(unix)]
 #[test]
 fn scanning_lists_file_links_but_not_folder_links() {
-    use std::os::unix::fs::symlink;
-
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     touch(root, "Real/song.mp3");
@@ -131,30 +131,48 @@ fn scanning_lists_file_links_but_not_folder_links() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn scanning_reports_unreadable_subfolders_and_continues() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     touch(root, "Locked/hidden.mp3");
     touch(root, "Open/visible.mp3");
     let locked = root.join("Locked");
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let locked = Locked::new(&locked);
     // Privileged users can read the folder anyway, which leaves nothing to test.
-    let readable = fs::read_dir(&locked).is_ok();
-    let found = scan(root, true);
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    if readable {
+    if !locked.holds() {
         return;
     }
-    let found = found.unwrap();
+    let found = scan(root, true).unwrap();
     assert_eq!(found.files, paths(&["Open/visible.mp3"]));
     assert_eq!(found.errors.len(), 1);
     assert_eq!(found.errors[0].0, PathBuf::from("Locked"));
 
     assert!(scan(&root.join("Missing"), true).is_err());
+}
+
+/// GTK cannot use such names on Windows.
+#[cfg(windows)]
+#[test]
+fn scanning_reports_names_that_are_no_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let [song, picture, folder] =
+        [".mp3", ".jpg", ""].map(|end| PathBuf::from(crate::testing::not_text("Name", end)));
+    for name in [&song, &picture, &folder.join("song.mp3")] {
+        fs::create_dir_all(root.join(name).parent().unwrap()).unwrap();
+        fs::write(root.join(name), b"").unwrap();
+    }
+    touch(root, "Song.mp3");
+    let found = scan(root, true).unwrap();
+    assert_eq!(found.files, paths(&["Song.mp3"]));
+    let mut errors: Vec<_> = found.errors.iter().map(|(path, _)| path).collect();
+    errors.sort();
+    assert_eq!(errors, [&folder, &song]);
+    assert_eq!(
+        found.errors[0].1.to_string(),
+        "its name is not valid Unicode"
+    );
 }
 
 #[test]
@@ -501,9 +519,9 @@ fn videos_are_listed_without_the_streams_of_discs_and_source_code() {
     );
 
     // It is not left out in silence if it cannot be looked at, which root always can.
-    let locked = fs::Permissions::from_mode(0o000);
-    fs::set_permissions(root.join("Recording.ts"), locked).unwrap();
-    if fs::File::open(root.join("Recording.ts")).is_err() {
+    let locked = root.join("Recording.ts");
+    let locked = Locked::new(&locked);
+    if locked.holds() {
         let found = scan(root, true).unwrap();
         assert_eq!(found.files, paths(&["Clip.mkv", "Concert/Trailer.M2TS"]));
         assert_eq!(found.errors[0].0, Path::new("Recording.ts"));

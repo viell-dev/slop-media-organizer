@@ -1,9 +1,10 @@
-use std::{cell::RefCell, ffi::OsStr, fs, time::Instant};
-
-use rustix::fs::{CWD, Mode};
+use std::{cell::RefCell, fs, path::Path, time::Instant};
 
 use super::*;
-use crate::tags::{self, Custom, CustomId, CustomTag, Field};
+use crate::{
+    tags::{self, Custom, CustomId, CustomTag, Field},
+    testing,
+};
 
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -72,9 +73,10 @@ fn every_kind_of_file_plays_to_its_end() {
 #[test]
 fn a_file_is_paused_continued_and_replaced() {
     let dir = tempfile::tempdir().unwrap();
-    // Not Unicode, and with characters that mean something in an address.
-    let name = OsStr::from_bytes(b"50% #1? \xe9 \xc3\xa9.flac");
-    let path = dir.path().join(name);
+    // Not Unicode where that can be, and with characters that mean something in an address.
+    let mut name = b"50% #1? \xe9 \xc3\xa9.flac".to_vec();
+    name.retain(|&byte| cfg!(not(windows)) || byte != b'?');
+    let path = dir.path().join(testing::name(&name));
     fs::copy(fixture("../playback/silence.flac"), &path).unwrap();
     let (player, events) = player();
     player.set_volume(30.0);
@@ -710,15 +712,19 @@ fn a_file_that_was_paused_is_followed_too() {
     }
 }
 
+/// Windows has no files like these.
+#[cfg(not(windows))]
 #[test]
 fn files_beside_the_one_that_is_played_are_not_opened() {
+    use rustix::fs::{CWD, Mode, mkfifoat};
+
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("song.flac");
     fs::copy(fixture("tone.flac"), &path).unwrap();
     // Opening a pipe that nothing writes to takes forever.
     for name in ["song.jpg", "cover.jpg", "song.srt", "song.mka"] {
         let mode = Mode::RUSR | Mode::WUSR;
-        rustix::fs::mkfifoat(CWD, dir.path().join(name), mode).unwrap();
+        mkfifoat(CWD, dir.path().join(name), mode).unwrap();
     }
     let (player, events) = player();
     let number = player.play(path);

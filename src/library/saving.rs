@@ -451,7 +451,7 @@ mod tests {
         bytes[3] = 3;
         let restore = || fs::write(&path, &bytes).unwrap();
         restore();
-        std::os::unix::fs::symlink(&path, &alias).unwrap();
+        crate::testing::symlink(&path, &alias).unwrap();
         let custom = Custom::default();
         let jobs = |titles: [Option<&str>; 2]| {
             let rows = [&path, &alias].into_iter().zip(titles).zip(0..);

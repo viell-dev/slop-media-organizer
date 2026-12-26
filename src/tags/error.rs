@@ -37,6 +37,8 @@ pub enum Error {
     NotWritable,
     /// The temporary file has different ownership.
     Ownership,
+    /// The temporary file cannot get the access list or the encryption of the original.
+    Access,
     /// The source length changed while copying.
     SizeChanged,
     /// The tags in the file are no longer those that were loaded.
@@ -114,6 +116,7 @@ impl Error {
             )?,
             Self::NotWritable => write!(f, "File is read-only or not writable")?,
             Self::Ownership => write!(f, "Replacement would change file owner or group")?,
+            Self::Access => write!(f, "Replacement would change who can access the file")?,
             Self::SizeChanged => write!(f, "File size changed during copy")?,
             Self::TagsChanged => {
                 write!(f, "Tags changed on disk. Refused to overwrite newer values")?;

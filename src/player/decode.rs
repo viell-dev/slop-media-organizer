@@ -1,8 +1,11 @@
 //! The sound of a file as samples, as fast as they can be had.
 
+#[cfg_attr(windows, path = "decode/windows.rs")]
+#[cfg_attr(not(windows), path = "decode/unix.rs")]
+mod system;
+
 use std::{
-    io::{self, PipeReader, Read},
-    os::fd::AsRawFd,
+    io::Read,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     thread,
@@ -11,8 +14,8 @@ use std::{
 
 use libmpv2::{Error, Mpv, events::Event, mpv_error};
 
-use super::{address, only_sound, reason};
-use crate::{folder::clock, issues::access_reason};
+use super::{only_sound, reason};
+use crate::{folder::clock, issues::access_reason, paths::for_player};
 
 /// How long to wait for libmpv before looking whether to stop, in seconds.
 const LOOK: f64 = 0.1;
@@ -63,13 +66,12 @@ pub(crate) fn decode<T: Send>(
     take: impl Fn(&mut T, &[f32]) + Send,
 ) -> Result<T, String> {
     let unusable = || "its sound has a form that the app does not know".to_owned();
-    let (reader, writer) = io::pipe().map_err(|error| error.to_string())?;
+    let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
         options.set_option("ao", "pcm")?;
         options.set_option("ao-pcm-waveheader", true)?;
-        let file = format!("/proc/self/fd/{}", writer.as_raw_fd());
-        options.set_option("ao-pcm-file", file.as_str())?;
+        options.set_option("ao-pcm-file", sink.path().as_str())?;
         options.set_option("audio-format", "float")?;
         // Otherwise more than two channels become two.
         options.set_option("audio-channels", "auto")
@@ -77,7 +79,7 @@ pub(crate) fn decode<T: Send>(
     let mpv = mpv.map_err(|error| reason(&error))?;
     thread::scope(|scope| {
         let reading = scope.spawn(move || read(reader, stop, start, take));
-        mpv.command("loadfile", &[&address(path)])
+        mpv.command("loadfile", &[&for_player(path)])
             .map_err(|error| reason(&error))?;
         let mut length = None;
         let ended = loop {
@@ -97,7 +99,7 @@ pub(crate) fn decode<T: Send>(
         };
         // Nothing can write any more after these, so that the reading comes to its end.
         drop(mpv);
-        drop(writer);
+        drop(sink);
         let result = reading.join().expect("reading samples does not panic");
         if let Err(error) = std::fs::File::open(path) {
             return Err(access_reason(&error));
@@ -128,7 +130,7 @@ fn whole(seconds: f64) -> u64 {
 
 /// Return what came of the samples, and how many seconds they are.
 fn read<T>(
-    mut reader: PipeReader,
+    mut reader: impl Read,
     stop: &AtomicBool,
     start: impl FnOnce(Format) -> Option<T>,
     take: impl Fn(&mut T, &[f32]),

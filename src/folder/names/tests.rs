@@ -1,4 +1,4 @@
-use std::{collections::HashSet, ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf};
 
 use super::{
     super::tests::{broken, field, metadata, paths, tagged},
@@ -7,6 +7,7 @@ use super::{
 use crate::{
     grid::{Position, Select},
     tags::{CustomId, CustomTag, Fields, Location, NativeKey, TagKind},
+    testing::not_text,
 };
 
 /// Options without a cleanup.
@@ -343,8 +344,8 @@ fn values_fill_empty_cells_unless_they_may_replace_others() {
 #[test]
 fn files_that_cannot_take_values_say_why() {
     let mut files = paths(&["a.wav", "loading.flac", "unread.flac"]);
-    files.push(OsString::from_vec(b"b\xff.flac".to_vec()).into());
-    files.push(PathBuf::from(OsString::from_vec(b"c\xff/d.flac".to_vec())));
+    files.push(not_text("b", ".flac").into());
+    files.push(PathBuf::from(not_text("c", "")).join("d.flac"));
     let mut records = Records::new("/music".into(), files, custom(&["Occasion"]));
     records.set(RecordId(0), Ok(tagged(TagKind::Riff, Fields::new())));
     records.set(RecordId(2), Err(broken()));

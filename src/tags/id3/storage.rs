@@ -1,12 +1,12 @@
 //! Replace the space occupied by leading tags or by ID3 chunks.
 
 use super::{Edits, Error, Languages, MAX_JUNK, Result, Tag, Version, is_audio};
+use crate::tags::position::Positioned;
 use lofty::file::FileType;
 use std::{
     fs::File,
     io::{self, Read},
     ops::Range,
-    os::unix::fs::FileExt,
     path::Path,
 };
 

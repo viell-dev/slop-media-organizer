@@ -9,7 +9,6 @@ repository = "https://github.com/viell-dev/slop-media-organizer"
 publish = false
 
 [dependencies]
-aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 ebur128 = "0.1.11"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 fastrand = "2"
@@ -21,12 +20,42 @@ lofty = { path = "crates/lofty" }
 regex = "1"
 csv = "1"
 rusqlite = { version = "0.43", features = ["bundled"] }
+tempfile = "3"
+unicode-normalization = "0.1.26"
+
+[target.'cfg(unix)'.dependencies]
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 rustix = { version = "1.1.6", features = ["fs"] }
 semver = "1"
 serde_json = "1"
-tempfile = "3"
-unicode-normalization = "0.1.26"
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+
+[target.'cfg(windows)'.dependencies]
+gdk4-win32 = "0.11"
+windows = { version = "0.101", features = [
+    "Foundation",
+    "Media",
+    "Storage_Streams",
+    "UI_ViewManagement",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_WNet",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Pipes",
+    "Win32_System_SystemServices",
+    "Win32_System_WinRT",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.101", features = ["Media_Control"] }
 
 [lints.rust]
 unsafe_code = "deny"

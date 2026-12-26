@@ -30,6 +30,7 @@ mod lyrics3;
 mod mp4;
 mod native;
 mod plan;
+mod position;
 mod preview;
 mod rating;
 pub mod release;
@@ -77,13 +78,12 @@ use lofty::{
 };
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
+    fs::File,
     io::{self, BufRead, BufReader, Seek},
-    os::unix::fs::MetadataExt,
     path::Path,
 };
 
-use crate::player;
+use crate::{player, stat::Stat};
 
 /// The value of [`Field::Favorite`] for a favorite. Other songs have none.
 pub const FAVORITE: &str = "1";
@@ -116,7 +116,8 @@ pub struct Metadata {
 /// What tells whether a file is still the one that was read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Version {
-    /// Device and inode of the file.
+    /// Device and inode of the file, or on Windows the serial number of its volume and its number
+    /// there.
     pub file_id: (u64, u64),
     /// File length in bytes, including metadata.
     pub size: u64,
@@ -130,14 +131,14 @@ impl Version {
     /// # Errors
     /// Returns an error if the file cannot be found or reached.
     pub fn at(path: &Path) -> io::Result<Self> {
-        path.metadata().map(|stat| Self::of(&stat))
+        Stat::at(path).map(|stat| Self::of(&stat))
     }
 
-    fn of(stat: &fs::Metadata) -> Self {
+    fn of(stat: &Stat) -> Self {
         Self {
-            file_id: (stat.dev(), stat.ino()),
-            size: stat.len(),
-            modified: (stat.mtime(), stat.mtime_nsec()),
+            file_id: stat.id,
+            size: stat.size,
+            modified: stat.modified,
         }
     }
 }
@@ -233,7 +234,7 @@ pub(crate) fn summary(path: &Path) -> Result<Summary> {
     let opened = open(path, false)?;
     Ok(Summary {
         format: opened.format,
-        size: opened.stat.len(),
+        size: opened.stat.size,
         tags: opened.tags(),
         properties: opened.properties,
         resolution: opened.resolution,
@@ -244,7 +245,7 @@ struct Opened {
     format: Format,
     properties: FileProperties,
     resolution: Option<(u32, u32)>,
-    stat: std::fs::Metadata,
+    stat: Stat,
     natives: Vec<Native>,
 }
 
@@ -350,7 +351,7 @@ fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
 
 /// Open a video. The player knows all kinds of them, and MP4 has the same tags as for a song.
 fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opened> {
-    let stat = path.metadata()?;
+    let stat = Stat::at(path)?;
     let absolute = std::path::absolute(path)?;
     let video = player::probe(&absolute).map_err(Error::NotPlayable)?;
     let length = video.length.unwrap_or_default();
@@ -361,7 +362,7 @@ fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opene
         clippy::cast_sign_loss,
         reason = "it is rounded, and never less than zero"
     )]
-    let rate = (bits > 0.0).then(|| (stat.len() as f64 * 8.0 / bits).round() as u32);
+    let rate = (bits > 0.0).then(|| (stat.size as f64 * 8.0 / bits).round() as u32);
     let mut format = Format::Video(container);
     let mut natives = Vec::new();
     if container == Container::Mp4 {
@@ -383,7 +384,7 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         return open_video(path, container, read_art);
     }
     let file = File::open(path)?;
-    let stat = file.metadata()?;
+    let stat = Stat::of(&file)?;
     let mut reader = BufReader::new(file);
     let file_type = probe(&mut reader)?;
     let unsupported = Error::UnsupportedFormat("This audio format");

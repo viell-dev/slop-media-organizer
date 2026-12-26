@@ -40,21 +40,21 @@ pub enum LiveEvent {
 /// List the audio files in `folder`, and in its subfolders when `subfolders` is true, then read
 /// them all, reporting through `emit`. Files are found as [`folder::scan`] finds them.
 ///
-/// `top` is the top of the file system. A scan of it passes by its [`SYSTEM_FOLDERS`]. A folder
-/// with more than `limit` files is reported as [`LiveEvent::TooMany`].
+/// `top` is the top of the file system, if the system has one. A scan of it passes by its
+/// [`SYSTEM_FOLDERS`]. A folder with more than `limit` files is reported as [`LiveEvent::TooMany`].
 ///
 /// To cancel, set the stop flag or return false from `emit`. Both the scan and the reads stop,
 /// after the folder or the files being read. A cancelled run has no [`LiveEvent::Finished`].
 pub fn list_folder(
     folder: &Path,
     subfolders: bool,
-    top: &Path,
+    top: Option<&Path>,
     limit: usize,
     threads: NonZeroUsize,
     stop: &AtomicBool,
     mut emit: impl FnMut(LiveEvent) -> bool,
 ) {
-    let skip: Vec<&Path> = if folder == top {
+    let skip: Vec<&Path> = if top == Some(folder) {
         SYSTEM_FOLDERS.iter().map(Path::new).collect()
     } else {
         Vec::new()

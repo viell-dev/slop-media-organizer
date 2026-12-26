@@ -1,0 +1,202 @@
+//! The parts of a save that know Unix permissions and attributes.
+
+use std::{
+    fs::{self, File},
+    io,
+    os::unix::fs::MetadataExt,
+    path::Path,
+};
+
+use rustix::{
+    fs::{
+        XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query, fremovexattr,
+        fsetxattr,
+    },
+    io::Errno,
+};
+use tempfile::{NamedTempFile, TempPath};
+
+use super::Error;
+
+// Mode bits alone can grant the wrong access when the source has named ACL entries
+// or the new file inherited a default ACL from its parent.
+const ACL: &str = "system.posix_acl_access";
+
+fn acl(file: &File) -> io::Result<Option<Vec<u8>>> {
+    match fgetxattr_query(file, ACL) {
+        Ok(len) => {
+            let mut bytes = vec![0; len];
+            let read = fgetxattr(file, ACL, bytes.as_mut_slice())?;
+            bytes.truncate(read);
+            Ok(Some(bytes))
+        }
+        Err(Errno::NODATA | Errno::NOTSUP) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Give a copy the attributes that programs have set on a file.
+pub(crate) fn user_attributes(source: &File, copy: &File) -> io::Result<()> {
+    let len = match flistxattr_query(source) {
+        Ok(0) | Err(Errno::NOTSUP) => return Ok(()),
+        result => result?,
+    };
+    let mut names = vec![0; len];
+    let count = flistxattr(source, names.as_mut_slice())?;
+    for name in names[..count]
+        .split(|&b| b == 0)
+        .filter(|n| n.starts_with(b"user."))
+    {
+        let mut bytes = vec![0; fgetxattr_query(source, name)?];
+        let read = fgetxattr(source, name, bytes.as_mut_slice())?;
+        fsetxattr(copy, name, &bytes[..read], XattrFlags::empty())?;
+    }
+    Ok(())
+}
+
+/// Open the file that is to be replaced.
+pub(super) fn open(target: &Path) -> io::Result<File> {
+    File::options().read(true).write(true).open(target)
+}
+
+pub(super) fn check_kind(stat: &fs::Metadata) -> Result<(), Error> {
+    if !stat.is_file() || stat.mode() & 0o7000 != 0 {
+        return Err(Error::FileKind);
+    }
+    Ok(())
+}
+
+/// Copy the content of a file to a new one in the same folder, which only the user can access.
+pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
+    let mut copy = NamedTempFile::new_in(target.parent().ok_or(Error::FileKind)?)?;
+    let [stat, temp] = [source, copy.as_file()].map(File::metadata);
+    let (stat, temp) = (stat?, temp?);
+    if stat.uid() != temp.uid() || stat.gid() != temp.gid() {
+        return Err(Error::Ownership);
+    }
+    copy_contents(source, copy.as_file_mut(), stat.len())?;
+    Ok(copy.into_temp_path())
+}
+
+fn copy_contents(mut source: impl io::Read, copy: &mut File, size: u64) -> Result<(), Error> {
+    if io::copy(&mut source, copy)? != size {
+        return Err(Error::SizeChanged);
+    }
+    Ok(())
+}
+
+/// Give the copy everything else that the file has, and have it written to the drive.
+pub(super) fn finish(source: &File, copy: &Path) -> io::Result<()> {
+    let copy = File::options().read(true).write(true).open(copy)?;
+    if let Some(bytes) = acl(source)? {
+        fsetxattr(&copy, ACL, &bytes, XattrFlags::empty())?;
+    } else if acl(&copy)?.is_some() {
+        fremovexattr(&copy, ACL)?;
+    }
+    user_attributes(source, &copy)?;
+    copy.set_permissions(source.metadata()?.permissions())?;
+    copy.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::{
+        super::tests::{Failure, read, title},
+        *,
+    };
+    use crate::tags::tests::fixture;
+
+    #[test]
+    fn refuse_setuid() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac")?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o4644))?;
+        assert!(matches!(
+            title(&read(&path)?).save(&path),
+            Err(Error::FileKind)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn refuse_non_regular() -> Result<(), Failure> {
+        let dir = tempfile::tempdir()?;
+        let fifo = dir.path().join("pipe");
+        rustix::fs::mkfifoat(
+            rustix::fs::CWD,
+            &fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+        )?;
+        assert!(matches!(
+            check_kind(&fs::metadata(fifo)?),
+            Err(Error::FileKind)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn refuse_group_change() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let group = fs::metadata(&path)?.gid();
+        let groups = std::process::Command::new("id").arg("-G").output()?;
+        assert!(groups.status.success());
+        let Some(other) = std::str::from_utf8(&groups.stdout)?
+            .split_whitespace()
+            .map(|s| s.parse::<u32>().unwrap())
+            .find(|&gid| gid != group)
+        else {
+            eprintln!("Skipping group-change check because no second group is available");
+            return Ok(());
+        };
+        std::os::unix::fs::chown(dir.path(), None, Some(other))?;
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o2700))?;
+        assert!(matches!(
+            title(&read(&path)?).save(&path),
+            Err(Error::Ownership)
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn reject_short_copy() {
+        let mut file = tempfile::tempfile().unwrap();
+        assert!(matches!(
+            copy_contents(&b"abc"[..], &mut file, 4),
+            Err(Error::SizeChanged)
+        ));
+    }
+
+    #[test]
+    fn preserve_user_attributes() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac")?;
+        let name = "user.baloo.rating";
+        let value = b"8\0\xff";
+        fsetxattr(File::open(&path)?, name, value, XattrFlags::empty())?;
+        let check = || -> Result<(), Failure> {
+            let mut bytes = [0; 3];
+            assert_eq!(fgetxattr(File::open(&path)?, name, &mut bytes[..])?, 3);
+            assert_eq!(&bytes, value);
+            Ok(())
+        };
+        title(&read(&path)?).save(&path)?;
+        check()
+    }
+
+    #[test]
+    fn preserve_acl() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac").unwrap();
+        assert!(
+            std::process::Command::new("setfacl")
+                .args(["-m", "u:65534:r--"])
+                .arg(&path)
+                .status()?
+                .success()
+        );
+        let initial = acl(&File::open(&path)?)?;
+        assert!(initial.is_some());
+        title(&read(&path)?).save(&path)?;
+        assert_eq!(acl(&File::open(&path)?)?, initial);
+        Ok(())
+    }
+}
