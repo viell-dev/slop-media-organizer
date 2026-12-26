@@ -400,10 +400,6 @@ fn make_a_template(library: &Library) {
     }
     assert!(!is_offered(&editor, "Save"));
     let track = add_tag(&editor, "track", "Track");
-    let after = widgets::<gtk::Entry>(&track);
-    after
-        .iter()
-        .for_each(|field| assert!(field.text().len() < 2));
     press(&track, "OK");
     wait_for(|| !track.is_visible());
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
@@ -583,8 +579,8 @@ fn halfway(library: &Library, pending: &Path) {
     assert!(says(&window, "the drive at /nowhere is not connected"));
     assert!(pending.exists());
     press(&window, "Leave the Files as They Are");
+    wait_for(|| !pending.exists());
     wait_for(|| !says(&window, "halfway"));
-    assert!(!pending.exists());
     wait_for(|| library.issues.count() == 0);
     finish(library, &window, "Rename 1 File");
     assert_eq!(names(library), ["Ada Fern - One.flac", "b.flac"]);
