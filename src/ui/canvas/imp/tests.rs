@@ -32,11 +32,12 @@ fn gtk_smoke() {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(None::<&gio::Cancellable>).unwrap();
-    let parts: [(&str, Part); 9] = [
+    let parts: [(&str, Part); 10] = [
         ("grid", |_| edit_a_grid()),
         ("library", crate::ui::library::tests::round_trip),
         ("finding", crate::ui::library::tests::find_files),
         ("arranging", crate::ui::library::tests::arrange),
+        ("defining", crate::ui::library::tests::define_tags),
         ("tagging", crate::ui::library::tests::write_tags),
         ("looking", crate::ui::library::tests::look),
         ("playing", crate::ui::library::tests::play_files),
