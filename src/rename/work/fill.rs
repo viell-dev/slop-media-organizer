@@ -8,6 +8,7 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::atomic::Ordering,
+    time::SystemTime,
 };
 
 use rustix::{
@@ -199,12 +200,18 @@ pub(super) fn fill(fills: &[Fill], control: &Control<'_>) -> Result<Vec<Written>
         // Not every drive can have these, and the file is as good without them.
         let _ = user_attributes(&source, &copy);
         let _ = copy.set_permissions(Permissions::from_mode(data.mode() & 0o777));
-        if let (None, Ok(modified)) = (text, data.modified()) {
+        // The time that a network drive gives a file by itself can change later.
+        let modified = match text {
+            Some(_) => Ok(SystemTime::now()),
+            None => data.modified(),
+        };
+        if let Ok(modified) = modified {
             let _ = copy.set_times(FileTimes::new().set_modified(modified));
         }
-        drop(copy);
+        // Once it is closed, a network drive can give it another time for a moment.
+        let written = copy.metadata().map_err(trouble)?;
         done.push(Written {
-            mark: Mark::of(&fill.temp).map_err(trouble)?,
+            mark: Mark::from(&written),
             touched: Some(touched(&data)),
         });
     }
