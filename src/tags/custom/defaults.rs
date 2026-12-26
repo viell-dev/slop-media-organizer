@@ -126,10 +126,10 @@ impl Custom {
     #[must_use]
     pub(crate) fn with_shared_uses(mut self) -> Self {
         self.change(|definitions| {
-            for field in RELEASE {
-                if let Some(keys) = definitions.chosen.get(&field).cloned() {
-                    definitions.share(field, &keys);
-                }
+            // Sharing them makes lists of the tags without one, which hold no choice of the user.
+            let stored = RELEASE.map(|field| (field, definitions.chosen.get(&field).cloned()));
+            for (field, keys) in stored {
+                definitions.share(field, &keys.unwrap_or_default());
             }
         });
         self

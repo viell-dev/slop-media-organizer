@@ -1045,10 +1045,24 @@ fn a_shared_key_that_a_list_lacked_is_not_read_for_its_tag() {
         (usage, default)
     };
     let kind = vec![key("RELEASETYPE", Use::Write)];
-    for usage in [None, Some(Use::Take), Some(Use::Remove)] {
+    // A longer list has other fields that it shares, which the tags without a list then follow.
+    let mut longer = built_in(ReleaseType).to_vec();
+    longer.retain(|key| !key.is(Location::Vorbis, "RELEASE_TYPE"));
+    let usages = [None, Some(Use::Take), Some(Use::Remove), Some(Use::Ignore)];
+    let cases = usages.map(|usage| [(&kind, usage), (&longer, usage)]);
+    for (kind, usage) in cases.into_iter().flatten() {
         let mut before = Custom::default();
         let medium = usage.map(|usage| (Medium, vec![key("RELEASE_TYPE", usage)]));
-        before.choose_many([(ReleaseType, kind.clone())].into_iter().chain(medium));
+        let lists = [(ReleaseType, kind.clone())].into_iter().chain(medium);
+        // The index did not say yet which of them are left to the app.
+        let lists = lists.map(|(field, keys)| {
+            let stored = keys.into_iter().map(|key| {
+                let usage = key.usage;
+                key.with(usage)
+            });
+            (field, stored.collect())
+        });
+        before.choose_many(lists);
         let before = before.with_shared_uses();
         let mut custom = before.clone().with_defaults_recognized().completed();
         let others = usage.map_or((Use::Read, true), |usage| (usage, false));
@@ -1073,6 +1087,29 @@ fn a_shared_key_that_a_list_lacked_is_not_read_for_its_tag() {
         assert_eq!(shared(&custom, Medium), (Use::Read, true));
         assert_eq!(custom.chosen(ReleaseStatus), None);
     }
+}
+
+/// The user picks the use for all fields of the tag, also for those that have it there already.
+#[test]
+fn a_choice_for_all_fields_goes_for_the_tags_that_share_them() {
+    use Field::{Medium, ReleaseStatus, ReleaseType};
+    let mut custom = Custom::default();
+    let status = vec![key("RELEASE_TYPE", Use::Remove)];
+    custom.choose_many([(ReleaseType, Vec::new()), (ReleaseStatus, status)]);
+    let custom = custom.with_shared_uses().completed();
+    let shared = |custom: &Custom| {
+        [ReleaseType, ReleaseStatus, Medium].map(|field| {
+            let mut keys = uses(custom, field).into_iter();
+            keys.find(|(name, ..)| *name == "RELEASE_TYPE").unwrap().1
+        })
+    };
+    assert_eq!(shared(&custom), [Use::Ignore, Use::Remove, Use::Remove]);
+    let mut ignored = custom.clone();
+    ignored.choose_for_all(&[ReleaseType], Use::Ignore).unwrap();
+    assert_eq!(shared(&ignored), [Use::Ignore; 3]);
+    let mut reset = custom.clone();
+    reset.reset(&[ReleaseType]);
+    assert_eq!(shared(&reset), [Use::Read; 3]);
 }
 
 /// A field for the data of one owner was part of the rest before.
@@ -1181,10 +1218,21 @@ fn a_given_field_stays_when_the_page_is_reset_before_it_is_applied() {
     let owner = applied.other_owner(Field::Mood, Location::Vorbis, "PUBLISHER");
     assert_eq!(owner, Some(own));
 
+    // ID3 can have another field that only differs in case.
+    let mut custom = before.clone();
+    custom
+        .choose_for_all(&[Field::Rating], Use::Ignore)
+        .unwrap();
+    custom.insert(tag(1, "Stars"));
+    let stars = NativeKey::new(Location::Id3, "TXXX:RATING");
+    custom.add_key(own, &stars).unwrap();
+    let custom = custom.checked(&before).unwrap().with_default_keys();
+    assert_eq!(custom.checked_together(&before), Ok(custom.clone()));
+
     // Two tags of the user still cannot have the same field.
     let mut twice = custom.clone();
     let mut other = tag(2, "Press");
-    other.keys = vec![key("PUBLISHER", Use::Write)];
+    other.keys = vec![stars];
     twice.insert(other);
     assert!(twice.checked_together(&before).is_err());
 }

@@ -526,6 +526,9 @@ impl Definitions {
 
     /// The same for a change by the user, which goes for every tag that shares the key.
     fn change(&mut self, field: Field, keys: Option<Vec<NativeKey>>) {
+        if !RELEASE.contains(&field) {
+            return self.choose(field, keys);
+        }
         let before = self.chosen(field).unwrap_or_else(|| built_in(field));
         let before = before.to_vec();
         self.choose(field, keys);
@@ -540,17 +543,18 @@ impl Definitions {
         if !RELEASE.contains(&field) {
             return;
         }
+        let shared = shared.iter();
+        let shared: Vec<_> = shared
+            .filter(|key| release_key(key.location, &key.name))
+            .collect();
         for other in RELEASE.into_iter().filter(|other| *other != field) {
-            let mut keys = self
-                .chosen(other)
-                .unwrap_or_else(|| built_in(other))
-                .to_vec();
-            let mut shared = shared.to_vec();
-            shared.retain(|key| release_key(key.location, &key.name));
-            for key in shared {
-                let Some(index) = keys.iter().position(|listed| listed.same(&key)) else {
+            let keys = self.chosen(other).unwrap_or_else(|| built_in(other));
+            let mut keys = keys.to_vec();
+            for key in &shared {
+                let Some(index) = keys.iter().position(|listed| listed.same(key)) else {
                     continue;
                 };
+                let key = NativeKey::clone(key);
                 if key.default {
                     keys.remove(index);
                     defaults::place(&mut keys, other, key);
@@ -1006,21 +1010,20 @@ impl Custom {
     /// Returns the reason from [`Self::check_bulk_use`] without changing any definitions.
     pub fn choose_for_all(&mut self, fields: &[Field], usage: Use) -> Result<(), String> {
         self.check_bulk_use(fields, usage)?;
-        let mut changes = Vec::new();
-        for field in fields.iter().copied().flat_map(Field::panels) {
-            let mut keys: Vec<_> = self.keys(field).cloned().collect();
-            if keys.iter().any(|key| key.default || key.usage != usage) {
-                keys = keys.into_iter().map(|key| key.with(usage)).collect();
-                changes.push((field, self.with_taken(field, keys)));
+        let fields = fields.iter().copied().flat_map(Field::panels);
+        let changes = fields.map(|field| {
+            let keys = self.keys(field).map(|key| key.clone().with(usage));
+            let keys: Vec<_> = keys.collect();
+            (field, self.with_taken(field, keys.clone()), keys)
+        });
+        let changes: Vec<_> = changes.collect();
+        self.change(|definitions| {
+            for (field, all, chosen) in changes {
+                definitions.choose(field, Some(all));
+                // Another tag can have a key otherwise that has this use here already.
+                definitions.share(field, &chosen);
             }
-        }
-        if !changes.is_empty() {
-            self.change(|definitions| {
-                for (field, keys) in changes {
-                    definitions.change(field, Some(keys));
-                }
-            });
-        }
+        });
         Ok(())
     }
 
@@ -1257,6 +1260,16 @@ impl Custom {
 
     fn check(&self, before: &Self, alone: bool) -> Result<Self, Invalid> {
         let mut checked = self.clone();
+        let mut listed = self.clone();
+        if !alone {
+            // The default keys give way, also those that only differ in case.
+            let given = Field::ALL.into_iter().map(|field| {
+                let mut keys = self.chosen(field).unwrap_or_default().to_vec();
+                keys.retain(|key| key.usual_of(field).is_none());
+                (field, keys)
+            });
+            listed.choose_many(given);
+        }
         for field in self.fields() {
             let invalid = |(part, reason)| Invalid {
                 tag: self.name(field).to_owned(),
@@ -1279,7 +1292,7 @@ impl Custom {
                 .is_some_and(|keys| before.chosen(field) != Some(keys))
             {
                 let keys: Vec<_> = self.keys(field).cloned().collect();
-                let mut others = self.clone();
+                let mut others = listed.clone();
                 if alone {
                     // Default keys that this tag has are in the list of their own tag then.
                     others.choose(field, Some(Vec::new()));

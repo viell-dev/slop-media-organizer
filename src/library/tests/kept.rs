@@ -373,11 +373,10 @@ fn choices_and_library_values_follow_converted_fields_on_upgrade() {
                     && key.usage == Use::Ignore)
         );
         // The list was empty.
-        assert!(
-            custom
-                .keys(Field::ArtistNames)
-                .all(|key| key.usage == Use::Ignore)
-        );
+        let names = || custom.keys(Field::ArtistNames);
+        let usual = Custom::default().keys(Field::ArtistNames).count();
+        assert_eq!(names().count(), usual);
+        assert!(names().all(|key| key.usage == Use::Ignore));
         assert!(
             custom
                 .keys(track)
