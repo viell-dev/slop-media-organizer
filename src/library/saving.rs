@@ -408,6 +408,8 @@ mod tests {
         let (threads, stop) = (NonZeroUsize::MIN, AtomicBool::new(false));
         refresh(&mut store, &Refresh::default(), threads, &stop, |_| true).unwrap();
         let entry = store.entries().unwrap().remove(0);
+        // Without this, the number of a file that was replaced could go to a later one.
+        let _first = fs::File::open(&path).unwrap();
         let file = Edited {
             file: entry.id,
             path,
