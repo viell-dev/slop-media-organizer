@@ -217,8 +217,11 @@ pub(super) fn bar(app: &gtk::Application) {
     fs::write(&long, bytes).unwrap();
     let values = [
         (Field::Title, "Long"),
+        (Field::Subtitle, "Part One"),
+        (Field::Version, "Demo"),
         (Field::Artist, "Björk"),
         (Field::Album, "Homogenic"),
+        (Field::AlbumVersion, "Deluxe"),
         (Field::AlbumArtist, "Björk feat. Kim & Lou"),
         (Field::AlbumArtistSplit, "␟Björk␟ feat. ␟Kim & Lou␟"),
         (Field::ReleaseDate, "1997-09-22"),
@@ -394,6 +397,9 @@ fn now_playing(library: &Library) {
     assert_label(&panel.cover, "Cover of Homogenic");
     let height = panel.cover.measure(gtk::Orientation::Vertical, 300).0;
     assert_eq!(height, 300, "it is higher than wide, and leaves room below");
+    assert_eq!(tip(panel, "Long").unwrap(), "Long - Part One (Demo)");
+    assert_eq!(tip(panel, "Homogenic").unwrap(), "Homogenic (Deluxe)");
+    assert_eq!(tip(panel, "Electronic"), None);
     let labels = widgets::<gtk::Label>(&panel.widget);
     let is_link = |label: &gtk::Label| label.label().contains("<a ");
     // The text of a value, and which of its links to follow.
@@ -434,6 +440,13 @@ fn now_playing(library: &Library) {
     wait_for(|| library.summary.text() == "Music · 1 of 2 files selected");
 }
 
+/// What a value says while the pointer is over it.
+fn tip(panel: &NowPlaying, value: &str) -> Option<gtk::glib::GString> {
+    let labels = widgets::<gtk::Label>(&panel.widget);
+    let label = labels.iter().find(|label| label.text() == value);
+    label.unwrap().tooltip_text()
+}
+
 /// Tags that are hidden everywhere are hidden here too.
 fn hidden_tags(library: &Library) {
     let panel = &library.player.now_playing;
@@ -443,7 +456,13 @@ fn hidden_tags(library: &Library) {
     });
     let shown = library.custom_tags.current();
     let mut custom = shown.clone();
-    for field in [Field::Genre, Field::ReleaseDate, Field::Lyrics] {
+    let hidden = [
+        Field::Genre,
+        Field::ReleaseDate,
+        Field::Lyrics,
+        Field::Subtitle,
+    ];
+    for field in hidden {
         custom.set_hidden(field, true);
     }
     panel.show(&song, &custom, 60);
@@ -458,6 +477,7 @@ fn hidden_tags(library: &Library) {
     ];
     assert_eq!(fields.collect::<Vec<_>>(), left);
     assert_eq!(panel.lyrics(), None);
+    assert_eq!(tip(panel, "Long").unwrap(), "Long (Demo)");
     same_rows(panel);
     custom.set_hidden(Field::Album, true);
     panel.show(&song, &custom, 60);

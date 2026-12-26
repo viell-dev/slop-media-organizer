@@ -14,9 +14,8 @@
 /* The space between its parts is a line. */
 .example, .example .lists { background: @borders; }
 .example, .example .columns { border-color: @borders; }
-.example .navigation-panel, .example .now_playing-panel, .example .columns {
-    background: @theme_bg_color;
-}
+.example .columns { background: @theme_bg_color; }
+.example .navigation-panel, .example .now_playing-panel,
 .example .plain, .example .files-stripe, .example .files-playing {
     background: @theme_base_color;
 }

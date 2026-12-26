@@ -13,6 +13,7 @@ use super::{
     Library,
     player::{PlayerBar, State},
 };
+use crate::ui::icons::Icon;
 
 #[derive(Default)]
 pub(super) struct Marks {
@@ -109,8 +110,9 @@ impl PlayerBar {
     pub(super) fn show_marks(&self) {
         let custom = self.playlist.custom();
         self.favorite.set_visible(!custom.hidden(Field::Favorite));
-        self.favorite
-            .set_active(self.mark(Field::Favorite) == FAVORITE);
+        let favorite = self.mark(Field::Favorite) == FAVORITE;
+        self.favorite.set_active(favorite);
+        Icon::Heart(favorite).show_in(&self.favorite);
         self.stars.set_visible(!custom.hidden(Field::Rating));
         self.stars.show(&self.mark(Field::Rating));
     }

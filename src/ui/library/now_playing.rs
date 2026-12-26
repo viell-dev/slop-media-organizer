@@ -11,7 +11,7 @@ use gtk::{glib, pango, prelude::*};
 use slop_media_organizer::{
     folder::{clock, printable_string},
     library::{Entry, Song},
-    tags::{Custom, Field, Split, release},
+    tags::{Custom, Field, SEPARATOR, Split, release},
 };
 
 use super::{
@@ -44,6 +44,8 @@ struct Detail {
     /// The group of the navigation pane that has the names.
     by: Option<Browse>,
     values: Vec<Vec<Part>>,
+    /// What there is to say about the values, or nothing.
+    tip: String,
 }
 
 /// A part of a value. Most have a single one, and an artist that is split has several.
@@ -74,6 +76,20 @@ fn parts(entry: &Entry, field: Field, custom: &Custom) -> Vec<Vec<Part>> {
     vec![parts.collect()]
 }
 
+/// The name of a song or an album with what else belongs to it: `Name - Subtitle (Version)`.
+fn full_name(entry: &Entry, custom: &Custom, [name, subtitle, version]: [Field; 3]) -> String {
+    let text = |field| {
+        let values = (!custom.hidden(field)).then(|| entry.values(field, custom));
+        values.unwrap_or_default().join(SEPARATOR).trim().to_owned()
+    };
+    let with = |field, before, after| match text(field) {
+        text if text.is_empty() => text,
+        text => format!("{before}{text}{after}"),
+    };
+    let (subtitle, version) = (with(subtitle, " - ", ""), with(version, " (", ")"));
+    printable_string(&format!("{}{subtitle}{version}", text(name)))
+}
+
 fn whole(values: impl IntoIterator<Item = String>) -> Vec<Vec<Part>> {
     let values = values.into_iter().filter(|value| !value.trim().is_empty());
     values.map(|value| vec![Part::Name(value)]).collect()
@@ -88,9 +104,17 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
             label,
             by: indexed.then_some(by),
             values,
+            tip: String::new(),
         })
     };
     let tag = |label, by, field| made(label, by, field, parts(entry, field, custom));
+    let named = |label, by, fields: [Field; 3]| {
+        let detail = tag(label, by, fields[0])?;
+        let tip = full_name(entry, custom, fields);
+        Some(Detail { tip, ..detail })
+    };
+    let title = [Field::Title, Field::Subtitle, Field::Version];
+    let album = [Field::Album, Field::AlbumSubtitle, Field::AlbumVersion];
     let year = entry.year(Field::ReleaseDate, custom);
     let year = whole(year.map(|year| year.to_string()));
     // The main one, such as Album. The others say more about it.
@@ -102,12 +126,13 @@ fn details(entry: &Entry, custom: &Custom, length: u64) -> [Vec<Detail>; 2] {
         label: "Duration",
         by: None,
         values: whole(known.then(|| clock(length))),
+        tip: String::new(),
     };
     let columns = [
         [
             tag("Artist", Browse::Artist, Field::Artist),
-            tag("Title", Browse::Title, Field::Title),
-            tag("Album", Browse::Album, Field::Album),
+            named("Title", Browse::Title, title),
+            named("Album", Browse::Album, album),
             tag("Album Artist", Browse::AlbumArtist, Field::AlbumArtist),
         ],
         [
@@ -256,7 +281,9 @@ impl NowPlaying {
             .build();
         field.append(&label);
         for value in &detail.values {
-            field.append(&self.value(detail.by, value));
+            let value = self.value(detail.by, value);
+            value.set_tooltip_text(Some(detail.tip.as_str()).filter(|tip| !tip.is_empty()));
+            field.append(&value);
         }
         if detail.values.is_empty() {
             let empty = value_label();

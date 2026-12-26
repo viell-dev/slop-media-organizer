@@ -81,7 +81,7 @@ impl Browse {
             Self::RecordingYear => Icon::RecordingYear,
             Self::ReleaseType => Icon::ReleaseType,
             Self::Label => Icon::Label,
-            Self::Favorite => Icon::Favorite,
+            Self::Favorite => Icon::Heart(true),
             Self::Rating => Icon::Star(2),
         }
     }

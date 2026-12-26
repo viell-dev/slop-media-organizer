@@ -75,7 +75,7 @@ impl Controls {
         let volume = track("Volume", FULL);
         volume.set_increments(5.0, 20.0);
         volume.set_round_digits(0);
-        let favorite = icon("win.favorite", "Favorite", Icon::Favorite);
+        let favorite = icon("win.favorite", "Favorite", Icon::Heart(false));
         favorite.add_css_class("favorite");
         let stars = Stars::new();
 

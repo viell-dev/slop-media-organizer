@@ -1,19 +1,19 @@
 //! The heart and the stars of the player, which are saved in the file at once.
 
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::MetadataExt, path::Path};
 
 use gtk::{gdk, prelude::*};
 use slop_media_organizer::{
     folder::Column,
     grid::CellId,
-    tags::{self, Custom, Field, Fields},
+    tags::{self, Custom, Field, Fields, Use},
 };
 
 use super::{
     Canvas, Library, activate, build, editor_dialog, enabled, field, input, names, paths,
     play::tag, playlist::add, respond, row, wait_for,
 };
-use crate::ui::testing::press_key;
+use crate::ui::{icons::Icon, testing::press_key};
 
 /// Make songs favorites and rate them while they play, also several times in a row and in a file that
 /// cannot be written.
@@ -39,6 +39,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let press = |key| press_key(&player.stars, key, gdk::ModifierType::empty());
     let shows = |favorite, rating: &str| {
         player.favorite.is_active() == favorite
+            && Icon::of(&player.favorite) == Some(Icon::Heart(favorite))
             && player.stars.tooltip_text().as_deref() == Some(rating)
     };
     assert!(!player.favorite.is_sensitive() && !player.stars.is_sensitive());
@@ -95,6 +96,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert!(shows(false, "3.5 stars"));
     assert_eq!(fs::read(&second).unwrap(), b"not audio");
 
+    only_in_library(&library, &first);
     hidden(&library);
     window.close();
     wait_for(|| !window.is_visible());
@@ -120,6 +122,24 @@ fn browse(library: &Library) {
     wait_for(|| names(library).is_empty());
     navigation.choose_below(&["My Library", "Music"]);
     wait_for(|| names(library).len() == 2);
+}
+
+/// With fields that the app ignores, the library keeps the marks and the file stays as it is.
+fn only_in_library(library: &Library, file: &Path) {
+    let mut custom = library.custom_tags.current();
+    let fields = [Field::Favorite, Field::Rating];
+    custom.choose_for_all(&fields, Use::Ignore).unwrap();
+    library.custom_tags.replace(&custom).unwrap();
+    input::double_click_row(&library.canvas, row(library, "first.flac"));
+    let stars = &library.player.stars;
+    wait_for(|| stars.tooltip_text().as_deref() == Some("Not rated") && stars.is_sensitive());
+    let state = || (fs::read(file).unwrap(), fs::metadata(file).unwrap().ino());
+    let before = state();
+    activate(library, "favorite");
+    assert!(press_key(stars, gdk::Key::End, gdk::ModifierType::empty()));
+    wait_for(|| listed(&library.canvas, "first") == ["1", "5"]);
+    assert_eq!(stored(file), ["", ""]);
+    assert!(state() == before, "the file was replaced");
 }
 
 /// The bar has no place for tags that the user has hidden.

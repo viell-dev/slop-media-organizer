@@ -338,6 +338,11 @@ another file has taken the place of the song since the last [refresh](#the-libra
 tag editor is open, the heart and the stars cannot be used, as it may have other edits of the same
 file.
 
+To keep them out of your files, select **Favorite** and **Rating** under [**Tag
+Mapping**](#advanced-settings) and choose **Set All Fields** → **Ignore**. A click on the heart or
+the stars then leaves the file alone, and [only the library has](#values-that-only-the-library-has)
+the favorites and ratings. They cannot be changed for a song outside the library then.
+
 The columns **Favorite** and **Rating** show a heart and stars in the files and the playlist. In the
 [tag editor](#the-tag-editor), enter `1` for a favorite, and any number of stars from 0 to 5 with up
 to three decimals for a rating, such as `3.7`. The stars and the navigation pane round it down to
@@ -354,9 +359,10 @@ The panel on the right has the cover of the song that is played or was played la
 its lyrics. The artist, title, album, album artist, release year, genre and release type are links
 that list every file of the library with the same value and choose its row in the navigation pane,
 which opens if it was closed. An artist that is [split](#songs-with-several-artists) has a link for
-each name. For a file outside the library they are plain text. A tag without a value says
-**(empty)**, and one that is hidden on **Tag Mapping** is left out. The lyrics are shown as they are
-stored in the file, and are only there if it has some.
+each name. For a file outside the library they are plain text. Hold the pointer over the title or
+the album to see its subtitle and version too, as in `Title - Subtitle (Version)`. A tag without a
+value says **(empty)**, and one that is hidden on **Tag Mapping** is left out. The lyrics are shown
+as they are stored in the file, and are only there if it has some.
 
 ### Media keys and the desktop's player controls
 
@@ -1023,7 +1029,9 @@ too. If no file has the field, the dialog says so and keeps the sample.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change its order
   within the panel. **Remove** or Delete takes it out of the list, which leaves it alone in
   your files unless a save [removes all unmapped fields](#the-metadata-of-a-file).
-- **Use the built-in fields** restores all panels of a standard tag together.
+- **Use the built-in fields** is on while a standard tag has the fields that come with the app,
+  in their order and with what the app does with each. A change to the list turns it off. Turn it
+  on to go back to them in all panels. Tags with it on also get the fields that later versions add.
 
 A save stores the value of every tag in all its fields to read and write, and in those to read
 and update that the file has, also where they had other values. If you clear a tag whose value
@@ -1442,7 +1450,7 @@ that your media keys and the desktop's player controls do not see it.
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
 display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
-`arranging`, `tagging`, `looking`, `playing` or `playlist`.
+`arranging`, `defining`, `tagging`, `looking`, `playing`, `rating` or `playlist`.
 
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
