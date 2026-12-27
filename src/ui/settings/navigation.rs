@@ -146,7 +146,7 @@ fn row(
 ) -> gtk::ListBoxRow {
     let label = gtk::Label::new(Some(name));
     let (content, check) = check_list::content(&label, shown);
-    if group == Group::Unavailable {
+    if group.comes_and_goes() {
         content.append(&note("while there are any"));
     }
     let row = gtk::ListBoxRow::builder().child(&content).build();

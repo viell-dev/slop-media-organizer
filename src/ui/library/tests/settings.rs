@@ -18,9 +18,10 @@ use crate::ui::{
     widgets,
 };
 
-const DEFAULT: [&str; 15] = [
+const DEFAULT: [&str; 16] = [
     "Entire collection",
     "My Library",
+    "Videos",
     "This device",
     "Unavailable files",
     "Artist",
@@ -186,10 +187,10 @@ fn choose(library: &Library, names: &[&str], summary: &str) {
     wait_for(|| library.summary.text() == summary);
 }
 
-/// The groups that the pane starts with, while no file is unavailable.
+/// The groups that the pane starts with, while there is no video and no file is unavailable.
 fn default_top() -> Vec<&'static str> {
     let mut groups = DEFAULT.to_vec();
-    groups.remove(3);
+    groups.retain(|name| !["Videos", "Unavailable files"].contains(name));
     groups
 }
 
@@ -272,11 +273,12 @@ fn cancel_and_reset(library: &Library, paths: &Paths) {
     dialog.groups.emit_by_name::<()>("row-activated", &[&row]);
     dialog.subfolders.set_active(false);
     assert_eq!(
-        dialog.groups()[..8],
+        dialog.groups()[..9],
         [
             "Artist",
             "Entire collection",
             "My Library",
+            "Videos",
             "This device",
             "Unavailable files",
             "Album artist",
@@ -323,8 +325,8 @@ fn rearrange(library: &Rc<Library>) {
     let rows = navigation.rows().len();
 
     let dialog = Dialog::open(library);
-    dialog.move_by("This device", -2);
-    dialog.move_by("Artist", -3);
+    dialog.move_by("This device", -3);
+    dialog.move_by("Artist", -4);
     dialog.toggle("Genre");
     dialog.apply();
     assert_eq!(dialog.button("_Close").label().unwrap(), "_Close");

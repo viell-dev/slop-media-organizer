@@ -567,6 +567,7 @@ fn library_rows(library: &Library) {
         libraries: libraries.clone(),
         roots: roots.to_vec(),
         folders,
+        videos: false,
         unavailable: Vec::new(),
     };
     assert!(navigation.show(shown(&roots, folders(&roots, rest))));
