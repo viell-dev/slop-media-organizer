@@ -23,11 +23,12 @@ use libmpv2::{
     mpv_error,
 };
 
-use crate::issues::access_reason;
+use crate::{issues::access_reason, tags::Container};
 
 mod contents;
 mod decks;
 mod decode;
+mod level;
 mod opened;
 mod probe;
 mod screen;
@@ -35,6 +36,7 @@ mod screen;
 pub use contents::{Chapter, Contents, Kind, Track};
 use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
+pub use level::{Level, Levels, ReplayGain};
 use opened::News;
 pub(crate) use probe::probe;
 use screen::Core;
@@ -107,68 +109,6 @@ pub enum Output {
     Silent,
 }
 
-/// Which of the gain values that a scanner has stored in the files evens out how loud they are.
-/// A file without them plays at its own level. Before mpv 0.40, so does one that lacks the peak
-/// value that scanners store with a gain.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum ReplayGain {
-    /// None: each file plays at its own level.
-    #[default]
-    Off,
-    /// The one of the song, so that all songs are about equally loud.
-    Track,
-    /// The one of the album, so that its songs keep their differences, or else the song's.
-    Album,
-}
-
-impl ReplayGain {
-    /// How many times as loud a file is to be, by the values that libmpv has for this track of it.
-    /// libmpv has converted those of Opus files, and has the song's as the album's where a file
-    /// has none for that.
-    fn factor(self, mpv: &Mpv, track: &str) -> f64 {
-        let value = |name| {
-            let name = format!("{track}/replaygain-{}-{name}", self.key()?);
-            mpv.get_property::<f64>(&name).ok()
-        };
-        let album = (self == Self::Album).then(|| Self::of_album(mpv)).flatten();
-        let gain = album.or_else(|| Some((value("gain")?, value("peak"))));
-        let Some((gain, peak)) = gain else {
-            return 1.0;
-        };
-        let factor = 10_f64.powf(gain / 20.0);
-        // Louder than this would distort the loudest sample.
-        let most = peak.filter(|&peak| peak > 0.0).map(f64::recip);
-        most.map_or(factor, |most| factor.min(most))
-    }
-
-    /// The gain and the peak of the album in the tags of a file. If a file has none for the song,
-    /// libmpv leaves these out for some formats, and older versions have a gain of 0 for others.
-    fn of_album(mpv: &Mpv) -> Option<(f64, Option<f64>)> {
-        let value = |name| {
-            let text: String = mpv.get_property(&format!("metadata/by-key/{name}")).ok()?;
-            let number = text
-                .trim_ascii_start()
-                .split(|c: char| c == 'd' || c.is_whitespace());
-            let number: f64 = number.take(1).find_map(|number| number.parse().ok())?;
-            number.is_finite().then_some(number)
-        };
-        if let Some(gain) = value("REPLAYGAIN_ALBUM_GAIN") {
-            return Some((gain, value("REPLAYGAIN_ALBUM_PEAK")));
-        }
-        // It is counted in parts of a decibel, and brings a file to -23 LUFS instead of -18.
-        value("R128_ALBUM_GAIN").map(|gain| (gain / 256.0 + 5.0, None))
-    }
-
-    /// What libmpv calls the values.
-    const fn key(self) -> Option<&'static str> {
-        match self {
-            Self::Off => None,
-            Self::Track => Some("track"),
-            Self::Album => Some("album"),
-        }
-    }
-}
-
 /// News about a file that is played.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
@@ -215,9 +155,31 @@ pub fn set_locale() {
     }
 }
 
+/// A file to play, and what is known of it. Without the latter, it goes by its name and by the
+/// values in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Playable {
+    /// Its absolute path.
+    pub path: PathBuf,
+    /// Whether it can be a video.
+    pub video: bool,
+    /// How loud it is, as stored in the library.
+    pub levels: Levels,
+}
+
+impl From<PathBuf> for Playable {
+    fn from(path: PathBuf) -> Self {
+        Self {
+            video: Container::named(&path).is_some(),
+            path,
+            levels: Levels::default(),
+        }
+    }
+}
+
 enum Message {
     Screen(Core),
-    Play(u64, PathBuf),
+    Play(u64, Playable),
     /// What is to follow the file with this number.
     Next(u64, Option<Next>),
     Pause(bool),
@@ -269,18 +231,18 @@ impl Player {
         }
     }
 
-    /// Play the file at `path`, an absolute path, from its start instead of the current one.
-    /// Return the number that news about it have, which grows with each file.
+    /// Play a file from its start instead of the current one. Return the number that news about it
+    /// have, which grows with each file.
     #[must_use = "news about another file is not to be taken for news about this one"]
-    pub fn play(&self, path: PathBuf) -> u64 {
+    pub fn play(&self, file: impl Into<Playable>) -> u64 {
         let number = self.next_number();
         self.newest.store(number, Ordering::Relaxed);
-        self.send(Message::Play(number, path));
+        self.send(Message::Play(number, file.into()));
         number
     }
 
-    /// Have the file at `path` follow the one with the number `after`, or nothing without a path.
-    /// This replaces what was to follow before. Return the number that news about the next file
+    /// Have a file follow the one with the number `after`, or nothing without a file. This
+    /// replaces what was to follow before. Return the number that news about the next file
     /// have, of which [`Event::Follows`] is the first.
     ///
     /// It follows without a gap or, with a `crossfade`, starts that long before the end of the
@@ -289,11 +251,16 @@ impl Player {
     /// there can be a short gap before and after it.
     ///
     /// It does nothing if the file with the number `after` is over by then or was replaced.
-    pub fn set_next(&self, after: u64, path: Option<PathBuf>, crossfade: Option<Duration>) -> u64 {
+    pub fn set_next(
+        &self,
+        after: u64,
+        file: Option<impl Into<Playable>>,
+        crossfade: Option<Duration>,
+    ) -> u64 {
         let number = self.next_number();
-        let next = path.map(|path| Next {
+        let next = file.map(|file| Next {
             number,
-            path,
+            file: file.into(),
             crossfade,
         });
         self.send(Message::Next(after, next));
@@ -383,7 +350,7 @@ fn run(
             // Each file that is heard takes the time of a fade. Of several that wait, only the
             // last one is to be heard.
             Some(Message::Play(number, _)) if number < newest.load(Ordering::Relaxed) => Ok(()),
-            Some(Message::Play(number, path)) => decks.play(number, path, send),
+            Some(Message::Play(number, file)) => decks.play(number, file, send),
             Some(Message::Next(after, next)) => decks.set_next(after, next, send),
             Some(Message::Pause(paused)) => decks.pause(paused, send),
             Some(Message::Seek(number, position)) => decks.seek(number, position, send),
@@ -402,14 +369,14 @@ struct Engine {
     mpv: Mpv,
     /// Whether it is the one for videos.
     video: bool,
-    /// Closed with it, for the screen.
-    _running: Option<Sender<()>>,
+    /// Closed with it, for the screen, if there is one.
+    running: Option<Sender<()>>,
     /// The current file, and the number that news about it have.
-    file: PathBuf,
+    file: Playable,
     number: u64,
     stage: Stage,
-    /// The number and the path of the file to play after the current one.
-    next: Option<(u64, PathBuf)>,
+    /// The number of the file to play after the current one, and that file.
+    next: Option<(u64, Playable)>,
     /// Whether libmpv goes on with it by itself.
     queued: bool,
     /// Whether another player has what follows the current file. The end of that is not reported
@@ -478,8 +445,8 @@ impl Engine {
         Ok(Self {
             mpv,
             video,
-            _running: running,
-            file: PathBuf::new(),
+            running,
+            file: Playable::default(),
             number: 0,
             stage: Stage::Over,
             next: None,
@@ -584,21 +551,21 @@ impl Engine {
     }
 
     /// Play a file, or wait at its start. The player must have none, or have given it up.
-    fn play(&mut self, number: u64, file: PathBuf, paused: bool) -> Result<(), Error> {
+    fn play(&mut self, number: u64, file: Playable, paused: bool) -> Result<(), Error> {
         self.crossfade.set(None);
         self.load(number, file, paused)
     }
 
     /// Open a file and wait at its start, which is to be that of a crossfade. For a short file, it
     /// is shorter.
-    fn open(&mut self, number: u64, file: PathBuf, crossfade: Duration) -> Result<(), Error> {
+    fn open(&mut self, number: u64, file: Playable, crossfade: Duration) -> Result<(), Error> {
         self.crossfade.set(Some(crossfade));
         self.load(number, file, true)
     }
 
-    fn load(&mut self, number: u64, file: PathBuf, paused: bool) -> Result<(), Error> {
+    fn load(&mut self, number: u64, file: Playable, paused: bool) -> Result<(), Error> {
         self.number = number;
-        let address = address(&file);
+        let address = address(&file.path);
         self.file = file;
         self.stage = Stage::Waiting;
         self.set_paused(paused)?;
@@ -616,7 +583,7 @@ impl Engine {
     fn set_next(
         &mut self,
         after: u64,
-        next: Option<(u64, PathBuf)>,
+        next: Option<(u64, Playable)>,
         followed: bool,
         send: &impl Fn(u64, Event),
     ) -> Result<bool, Error> {
@@ -640,7 +607,7 @@ impl Engine {
         if let Some((_, file)) = &self.next {
             // If the current file has just come to its end, this starts the next one.
             self.mpv
-                .command("loadfile", &[&address(file), "append-play"])?;
+                .command("loadfile", &[&address(&file.path), "append-play"])?;
             self.queued = true;
             if ended {
                 self.stage = Stage::Waiting;
@@ -670,7 +637,9 @@ impl Engine {
     /// Play this track, or none of its kind.
     fn choose(&self, kind: Kind, track: Option<i64>) -> Result<(), Error> {
         let track = track.map_or_else(|| "no".to_owned(), |track| track.to_string());
-        self.mpv.set_property(kind.property(), track.as_str())
+        self.mpv.set_property(kind.property(), track.as_str())?;
+        // Each track can have a gain of its own.
+        self.change_gain()
     }
 
     fn set_volume(&self, volume: f64) -> Result<(), Error> {
@@ -688,7 +657,7 @@ impl Engine {
 
     /// Have the file with this track start with its own gain.
     fn start_level(&self, track: &str) -> Result<(), Error> {
-        let gain = self.replay_gain.factor(&self.mpv, track);
+        let gain = self.factor(track);
         self.gain.set(gain);
         let crossfade = self.crossfade.take().map(|crossfade| {
             let most = self.length().map(|length| length / decks::PART);
@@ -697,9 +666,15 @@ impl Engine {
         self.set_filters(gain, crossfade)
     }
 
-    /// Give the file that plays its gain, if the setting has changed. A fade goes on meanwhile.
+    /// How many times as loud the file is to be with this track.
+    fn factor(&self, track: &str) -> f64 {
+        self.replay_gain.factor(self.file.levels, &self.mpv, track)
+    }
+
+    /// Give the file that plays its gain, if the setting or the track has changed. A fade goes on
+    /// meanwhile.
     fn change_gain(&self) -> Result<(), Error> {
-        let gain = self.replay_gain.factor(&self.mpv, CURRENT);
+        let gain = self.factor(CURRENT);
         if gain.to_bits() == self.gain.replace(gain).to_bits() {
             return Ok(());
         }
@@ -827,8 +802,13 @@ impl Engine {
 
     /// Why the file could not be played. libmpv does not say why it could not open a file.
     fn failure(&self, error: &Error) -> Event {
-        match (File::open(&self.file), error) {
+        match (File::open(&self.file.path), error) {
             (Err(error), _) => Event::Unplayable(access_reason(&error)),
+            (Ok(_), Error::Raw(mpv_error::NothingToPlay))
+                if self.video && self.running.is_none() =>
+            {
+                Event::Unplayable("it has no sound, and its picture cannot be shown".to_owned())
+            }
             (Ok(_), Error::Raw(mpv_error::AoInitFailed)) => {
                 Event::Failed("no sound device could be opened".to_owned())
             }

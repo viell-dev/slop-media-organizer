@@ -1,4 +1,8 @@
-use std::{path::Path, sync::mpsc::Receiver, time::Instant};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc::Receiver,
+    time::Instant,
+};
 
 use super::{
     super::{
@@ -352,11 +356,13 @@ fn a_video_that_was_stopped_or_replaced_is_not_heard_of_again() {
     let number = player.play(video("video"));
     while !opened(&events.recv_timeout(TIMEOUT).unwrap(), number, true) {}
     player.stop();
-    while events
-        .recv_timeout(Duration::from_millis(1500))
-        .is_ok_and(|(about, _)| about == number)
-    {}
-    is_quiet(&events);
+    // News about where it is can still be on their way. It has three seconds, and would be over.
+    let start = Instant::now();
+    let left = || Duration::from_millis(3500).saturating_sub(start.elapsed());
+    while let Ok(news) = events.recv_timeout(left()) {
+        assert!(news.0 == number && !over(&news.1), "{news:?}");
+        assert!(start.elapsed() < Duration::from_millis(500), "{news:?}");
+    }
 }
 
 #[test]

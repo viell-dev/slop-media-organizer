@@ -21,8 +21,9 @@ use super::{
 use crate::{
     folder::{Album, Column, Columns, printable},
     grid::{CellId, FieldId, Grid, Mark, MarkKind, Part, RecordId, Source, Symbols},
+    player::{Level, Levels, Playable},
     reorder::To,
-    tags::{Custom, Field, SEPARATOR},
+    tags::{Container, Custom, Field, Format, SEPARATOR},
 };
 
 /// The mark of the song that the playlist is at.
@@ -53,6 +54,27 @@ impl Song {
     #[must_use]
     pub fn path(&self) -> PathBuf {
         self.folder.join(&self.entry.path)
+    }
+
+    /// The file for the player, with what is known of it. It is a video if it has a picture, or if a
+    /// file that was not read yet is named like one.
+    #[must_use]
+    pub fn playable(&self, custom: &Custom) -> Playable {
+        let path = self.path();
+        let text = |field| self.entry.values(field, custom).into_iter().next();
+        let level = |gain, peak| Level::from_texts(text(gain).as_deref(), text(peak).as_deref());
+        let levels = Levels {
+            track: level(Field::ReplayGainTrackGain, Field::ReplayGainTrackPeak),
+            album: level(Field::ReplayGainAlbumGain, Field::ReplayGainAlbumPeak),
+        };
+        Playable {
+            video: match self.entry.content.info() {
+                Some(info) => matches!(info.format, Format::Video(_)),
+                None => Container::named(&path).is_some(),
+            },
+            path,
+            levels,
+        }
     }
 
     /// Whether this song is another file than one that has moved away from its path. The library can
@@ -758,6 +780,50 @@ mod tests {
         assert!(leads(&song(&album), &song(&album)));
         assert!(!leads(&song(&album), &tagged("/other", &album)));
         assert!(!leads(&song(&[]), &song(&[])));
+    }
+
+    /// The player gets the values that only the library has as well, and does not have to look
+    /// whether a file is a video.
+    #[test]
+    fn the_player_is_told_what_the_library_knows() {
+        use Field::{
+            ReplayGainAlbumGain, ReplayGainAlbumPeak, ReplayGainTrackGain, ReplayGainTrackPeak,
+        };
+
+        let custom = Custom::default();
+        let gains = [
+            (ReplayGainTrackGain, "-6.50 dB"),
+            (ReplayGainTrackPeak, "0.988"),
+            (ReplayGainAlbumGain, "+1.25 dB"),
+        ];
+        let found = tagged("/music", &gains).playable(&custom);
+        let levels = Levels {
+            track: Level::from_texts(Some("-6.5"), Some("0.988")),
+            album: Level::from_texts(Some("1.25"), None),
+        };
+        assert!(levels.track.is_some() && levels.album.is_some());
+        let expected = Playable {
+            path: "/music/Album/song".into(),
+            video: false,
+            levels,
+        };
+        assert_eq!(found, expected);
+        let odd = [(ReplayGainTrackGain, "loud"), (ReplayGainAlbumPeak, "0.5")];
+        let found = tagged("/music", &odd).playable(&custom);
+        assert_eq!(found.levels, Levels::default());
+
+        // What a file is goes before its name, which is all that is known at first.
+        let video = |song: Song| song.playable(&custom).video;
+        assert!(video(song("clip.mkv", None)));
+        assert!(!video(song("clip.m4a", None)));
+        assert!(!video(song("clip.mp4", Some(1))));
+        let mut clip = song("clip.m4a", Some(1));
+        let entry = Rc::get_mut(&mut clip.entry).unwrap();
+        let Content::Readable(info) = &mut entry.content else {
+            unreachable!("it was read");
+        };
+        info.format = Format::Video(Container::Mp4);
+        assert!(video(clip));
     }
 
     fn playlist(names: &[&str]) -> Grid {

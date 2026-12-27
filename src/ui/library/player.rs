@@ -22,10 +22,10 @@ use std::{
 use futures_channel::mpsc;
 use gtk::{accessible::Property, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{can_be_video, clock, printable_string},
+    folder::{clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
-    player::{Chapter, Contents, Event, Output, Player, ReplayGain},
+    player::{Chapter, Contents, Event, Output, Playable, Player, ReplayGain},
     tags::{Field as TagField, SEPARATOR},
 };
 
@@ -167,7 +167,7 @@ struct Next {
     /// The number of that file.
     after: u64,
     /// The file to go on with, if there is one, and the number of its news.
-    path: Option<PathBuf>,
+    file: Option<Playable>,
     number: u64,
     /// For how long both are to be heard, if they are.
     crossfade: Option<Duration>,
@@ -378,8 +378,8 @@ impl PlayerBar {
     }
 
     /// Have a place for the picture, if a file can have one.
-    fn prepare_video(&self, player: &Player, path: &Path) {
-        if can_be_video(path) {
+    fn prepare_video(&self, player: &Player, file: &Playable) {
+        if file.video {
             self.video.prepare(player);
         }
     }
@@ -529,25 +529,30 @@ impl PlayerBar {
         };
         let song = self.following();
         let crossfade = song.as_ref().and_then(|song| self.crossfade_into(song));
-        let path = song.map(|song| song.path());
+        let file = song.map(|song| self.playable(&song));
         let mut next = self.next.borrow_mut();
         let known = next.as_ref().filter(|next| next.after == after);
-        let known = known.map(|next| (&next.path, next.crossfade));
-        if known.unwrap_or((&None, None)) == (&path, crossfade) {
+        let known = known.map(|next| (&next.file, next.crossfade));
+        if known.unwrap_or((&None, None)) == (&file, crossfade) {
             return;
         }
         if let Some(player) = &*self.player.borrow() {
-            if let Some(path) = &path {
-                self.prepare_video(player, path);
+            if let Some(file) = &file {
+                self.prepare_video(player, file);
             }
             *next = Some(Next {
                 after,
-                number: player.set_next(after, path.clone(), crossfade),
-                path,
+                number: player.set_next(after, file.clone(), crossfade),
+                file,
                 crossfade,
                 playing: false,
             });
         }
+    }
+
+    fn playable(&self, song: &Song) -> Playable {
+        self.playlist
+            .read(|playlist| song.playable(playlist.custom()))
     }
 
     /// What [`finish`](Self::finish) goes on with.
@@ -719,7 +724,7 @@ impl PlayerBar {
     pub(super) fn told(&self) -> Option<(u64, String)> {
         let next = self.next.borrow();
         let next = next.as_ref().filter(|next| next.after == self.number())?;
-        let name = next.path.as_ref()?.file_name()?;
+        let name = next.file.as_ref()?.path.file_name()?;
         Some((next.number, name.display().to_string()))
     }
 
@@ -786,13 +791,16 @@ impl PlayerBar {
     /// Play a file from its start, unless the player has already gone on with it.
     fn restart(&self, played: Played) {
         if let Some(player) = &*self.player.borrow() {
-            let path = played.song.path();
-            self.prepare_video(player, &path);
+            let file = self.playable(&played.song);
+            self.prepare_video(player, &file);
             let next = self.next.take();
-            let next = next.filter(|next| next.playing && next.path.as_ref() == Some(&path));
+            let next = next.filter(|next| {
+                let own = next.file.as_ref().filter(|_| next.playing);
+                own.is_some_and(|own| own.path == file.path)
+            });
             self.sought.set(None);
             self.played.replace(Some(Played {
-                number: next.map_or_else(|| player.play(path), |next| next.number),
+                number: next.map_or_else(|| player.play(file), |next| next.number),
                 state: State::Playing,
                 position: Duration::ZERO,
                 since: None,
