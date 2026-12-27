@@ -26,6 +26,10 @@ uses [Semantic Versioning](https://semver.org/).
 - **Save** in the tag editor no longer fails with "File replaced or link retargeted" on a network
   share where Linux gives the files other numbers while they are open. That also happens on drives
   with FAT ([#387](https://github.com/viell-dev/slop-media-organizer/issues/387)).
+- A refresh no longer reads every file on such a share or drive again each time that it was mounted.
+  A file that still has its size and its time counts as unchanged. If another program has changed a
+  file and kept both, use **Force refresh**
+  ([#389](https://github.com/viell-dev/slop-media-organizer/issues/389)).
 
 ## [0.1.0-alpha.28] - 2026-12-27
 

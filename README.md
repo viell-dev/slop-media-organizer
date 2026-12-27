@@ -139,7 +139,8 @@ starts the refresh as it is. There are two options:
 
 - **Remove missing files** (on) makes the library forget files that are
   [missing](#files-that-are-not-found). Switched off, the refresh only marks them.
-- **Force refresh** (off) reads every file again, also those that look unchanged.
+- **Force refresh** (off) reads every file again, also those that look unchanged. Those are the ones
+  that still have the size and the time that they had.
 
 To refresh one library folder or a folder in it, with its subfolders, right-click it in
 the **Navigation** panel, or select it and press the Menu key or Shift+F10, and choose
