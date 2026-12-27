@@ -12,7 +12,7 @@ use crate::error::{
 };
 use crate::file::FileType;
 use crate::id3::v2::util::pairs::{NUMBER_PAIR_KEYS, format_number_pair, set_number};
-use crate::id3::{find_id3v1, find_lyrics3};
+use crate::id3::{find_id3v1, skip_lyrics3};
 use crate::tag::item::ItemValueRef;
 use crate::tag::items::Timestamp;
 use crate::tag::{
@@ -745,8 +745,7 @@ impl TagRefExt for ApeTag {
 
 /// Go to where an APE tag at the end of a file ends, and return that place
 ///
-/// An ID3v1 tag can follow it, with Lyrics3 tags in front. Some programs add such a tag without
-/// taking out the one that is there.
+/// An ID3v1 tag can follow it, with Lyrics3 tags in front.
 fn seek_to_end<R>(
 	reader: &mut R,
 	parse_options: ParseOptions,
@@ -754,16 +753,8 @@ fn seek_to_end<R>(
 where
 	R: Read + Seek,
 {
-	/// The size of the end of a Lyrics3 tag, which is looked for
-	const LYRICS3_END: u64 = 9;
-
 	find_id3v1(reader, false, parse_options.parsing_mode).map_err(TagParseError::from)?;
-	loop {
-		let end = reader.stream_position()?;
-		if end < LYRICS3_END || find_lyrics3(reader, false, parse_options)?.is_none() {
-			return Ok(end);
-		}
-	}
+	Ok(skip_lyrics3(reader, parse_options)?)
 }
 
 pub(crate) struct ApeTagRef<'a, I>

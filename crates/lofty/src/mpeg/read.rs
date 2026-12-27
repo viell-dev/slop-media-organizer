@@ -5,7 +5,7 @@ use crate::config::{ParseOptions, ParsingMode};
 use crate::error::{FakeTagError, SizeMismatchError, TagParseError};
 use crate::id3::v2::header::Id3v2Header;
 use crate::id3::v2::read::parse_id3v2;
-use crate::id3::{ID3FindResults, Lyrics3Tag, find_id3v1, find_lyrics3};
+use crate::id3::{ID3FindResults, Lyrics3Tag, find_id3v1, find_lyrics3, skip_lyrics3};
 use crate::io::SeekStreamLen;
 use crate::mpeg::error::MpegParseError;
 use crate::mpeg::header::HEADER_MASK;
@@ -159,6 +159,7 @@ where
 			Lyrics3Tag::V2(tag) => file.lyrics3v2_tag = Some(tag),
 		}
 	}
+	skip_lyrics3(reader, parse_options)?;
 
 	let footer = reader.seek(SeekFrom::Current(-32))?;
 	let ape = crate::ape::tag::read::read_ape_tag(reader, true, parse_options);

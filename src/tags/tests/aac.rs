@@ -54,14 +54,16 @@ fn every_frame_counts_for_the_length() -> Result<()> {
     let start = sound.len() - last.len();
     damaged[start..start + 9].fill(0);
     let quiet = [&sound[..], &sound, &[0; 5000]].concat();
-    // The part of a frame at the start has bytes that look like MPEG.
+    // The part of a frame at the start has bytes that look like MPEG, or starts with them.
     let mpeg = [&b"\x21\xff\xfb\x90\x64\x05"[..], &sound, &sound].concat();
+    let start = [&b"\xff\xfc\x90\x64\x05"[..], &sound, &sound].concat();
     for (data, count) in [
         (middle, 28),
         (cut, 28),
         (damaged, 27),
         (quiet, 28),
         (mpeg, 28),
+        (start, 28),
     ] {
         fs::write(&path, data)?;
         assert_eq!(read(&path)?.format, Format::Aac);
