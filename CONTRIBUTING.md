@@ -20,6 +20,12 @@ narrowly scoped `#[expect(..., reason = "...")]` over blanket lint suppression.
 Unsafe code is denied by default and any exception needs a specific safety
 justification and review.
 
+What differs between Linux and Windows is in small modules with the same functions, such
+as `src/stat/unix.rs` and `src/stat/windows.rs`, and not in conditions throughout the code.
+Where one way works on both systems, there is only that way. If you can only try a change
+on one system, say so in the pull request. CI runs the tests on both, including those of
+the window. Only the updates of the AppImage are tested on Linux alone.
+
 Every issue and pull request uses one `Type:` label and at most one `Status:`
 label. `Needs: Owner` and `Needs: Human` identify required action and are mutually
 exclusive. The catalog is [.github/labels.json](./.github/labels.json).
