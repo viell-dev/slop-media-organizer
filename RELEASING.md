@@ -26,8 +26,8 @@ CLI with permission to push tags. GitHub Actions publishes the assets for Linux 
    input for gestures and shortcuts. Group the questions at the end and say which
    picture each is about. Let the tester use their own files and setup.
 4. Open a release preparation PR. Run formatting, Clippy, tests, Rustdoc and the GTK
-   smoke test from the README and wait for PR CI, which also makes a Windows package
-   and starts the app from it. On Ubuntu 24.04, run
+   smoke test from the README and wait for PR CI, which also makes the Windows
+   package and the installer and tries both. On Ubuntu 24.04, run
    `packaging/package-linux.sh` with an output directory, check the checksum,
    extract into a temporary directory, and start the packaged binary. Run
    `packaging/package-appimage.sh` with an output directory where Docker is available,
@@ -67,11 +67,12 @@ git tag -a "$version" "$commit" -m "Release $version"
 git push origin "refs/tags/$version"
 ```
 
-Check the **Release** workflow in GitHub Actions. It verifies the tag, notes, main
-ancestry and push CI, then builds the tarball on Ubuntu 24.04, the AppImage in a
-container and the Windows package on Windows, in jobs without write permissions. A
-separate job attests the files and uploads them to a draft before publishing. Versions
-with a prerelease component publish as GitHub prereleases.
+Check the **Release** workflow in GitHub Actions. It verifies the tag, notes, main ancestry and push
+CI, then builds the tarball on Ubuntu 24.04, the AppImage in a container, and the package and the
+installer for Windows on Windows, in jobs without write permissions. Another computer with Windows
+starts the package, and installs, updates and removes the app with the installer. A separate job
+attests the files and uploads them to a draft before publishing. Versions with a prerelease
+component publish as GitHub prereleases.
 
 AppImages that are in use rely on what every release so far has had, so keep these as they are:
 
@@ -93,7 +94,8 @@ These are the assets, each with a `.sha256` file:
 - `slop-media-organizer-VERSION-x86_64-linux.tar.gz`: the app for Linux.
 - `Media_Organizer-x86_64.AppImage`: the app for Linux with [its
   libraries](#what-is-in-the-appimage).
-- `Media_Organizer-VERSION-x86_64-windows.zip`: the app for Windows with [its
+- `Media_Organizer-x86_64-setup.exe`: the installer for Windows.
+- `Media_Organizer-VERSION-x86_64-windows.zip`: the same files for Windows, [with all
   libraries](#the-windows-package).
 - `slop-media-organizer-VERSION-appimage-sources.tar` and
   `Media_Organizer-VERSION-x86_64-windows-sources.zip`: the sources of those libraries. They have to
@@ -169,9 +171,10 @@ A security fix in one of the libraries only reaches users with a new release. Ch
 [security announcements](https://www.debian.org/security/) for FFmpeg, mpv and GTK during
 maintenance, and publish a build when one of them affects playing or reading a file.
 
-The commands for the Windows package are in the
-[README](./README.md#windows). `gh attestation verify` takes its name in the same way. Start the
-app on a computer without development tools, as it is to find all libraries in its own folder.
+The commands for the Windows package are in the [README](./README.md#windows). `gh attestation
+verify` takes the names of the package and the installer in the same way. Install the app on a
+computer without development tools, as it is to find all libraries in its own folder. If the previous
+release has an installer, install that one first, and update it while the app is open.
 
 ## The Windows package
 
@@ -195,6 +198,27 @@ and leaves the sources out.
   that needs no source belongs in `PERMISSIVE`.
 - **libdvdcss** is left out, as it breaks the copy protection of DVDs, which some countries forbid
   to distribute. The script builds libdvdread without it.
+
+### The installer
+
+The script also makes the installer, with [Inno Setup](https://jrsoftware.org/isinfo.php) and
+`packaging/windows_setup.iss`. The compiler, `iscc`, has to be on the `PATH`. The workflow gets it
+as a portable copy, whose version and SHA-256 are in `.github/actions/windows/action.yml`. Look for
+a newer version during maintenance.
+
+Installations rely on what every release so far has had, so keep these as they are:
+
+- `AppId`. A new installer finds the installed version by it.
+- The file `installed-files.txt` in the installed folder. An update deletes the files in this list
+  that the new version no longer has.
+- The name `Media_Organizer-x86_64-setup.exe`, as links to the newest one use it.
+
+The installer closes the app by closing its window, and not through Windows, which GTK obeys by
+ending the app in the middle of a save. So keep `CloseApplications=no`.
+
+`packaging/try_windows_setup.ps1` installs, updates and removes the app without questions, for the
+user who runs it. It refuses to start if the app is installed already. It does not see the pages and
+questions of the installer, so click through them after changing the script.
 
 ## Recover from failure
 

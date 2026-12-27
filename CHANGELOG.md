@@ -8,10 +8,12 @@ uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Windows**: the app also runs on 64-bit Windows 11, and on the last version of Windows 10
-  (22H2). It is a `.zip` to unpack that has all libraries in it. It does not update itself there,
-  and screen readers cannot read it. The README explains [installing
+  (22H2). There is an installer, which adds the app to the Start menu and updates and removes it,
+  and a `.zip` to unpack. Both have all libraries in them. The app does not look for newer versions
+  there, and screen readers cannot read it. The README explains [installing
   it](https://github.com/viell-dev/slop-media-organizer#windows), and says where else Windows
-  differs ([#326](https://github.com/viell-dev/slop-media-organizer/issues/326)).
+  differs ([#326](https://github.com/viell-dev/slop-media-organizer/issues/326),
+  [#336](https://github.com/viell-dev/slop-media-organizer/issues/336)).
 - Videos show subtitles that are in files of their own beside them, such as `Concert.srt` or
   `Concert.sv.srt` for `Concert.mkv`. **Chapters and tracks** lists them with the others
   ([#348](https://github.com/viell-dev/slop-media-organizer/issues/348)).
