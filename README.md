@@ -194,9 +194,10 @@ double-click, or use the context menu: the window closes and the list behind it 
 and scrolls to the first, so that you can inspect them or open them in the tag editor. If the list
 in view does not have them all, **Entire collection** is shown instead. That has no files from
 outside the library, so show issues under **This device** and in the library one after the other.
-**Close** or Escape closes the window and leaves the library as it was. The window shows the issues
-there were when it opened, and at most the first 1,000,000 of them. An issue goes away once a
-refresh finds it settled.
+**Close** or Escape closes the window and leaves the library as it was. **Copy** in the context
+menu, or Ctrl+C, copies the text of the selected issues, for example to report one. The window shows
+the issues there were when it opened, and at most the first 1,000,000 of them. An issue goes away
+once a refresh finds it settled.
 
 The **Navigation** panel leads to the files in several ways. From the top:
 
@@ -824,7 +825,8 @@ show.
 
 Click a button, or press Ctrl+Tab to leave the grid, Tab to the button and Enter or Space to open
 its list. Select entries and choose **Show in List** or press Enter to select their rows in the
-editor. Escape closes the window without changing the selection.
+editor. **Copy** in the context menu, or Ctrl+C, copies the text of the selected entries. Escape
+closes the window without changing the selection.
 
 File names, folders and file properties are read-only, and so are tag values containing
 NUL characters, which are shown as `␀`. A cell with a mark in its top right corner has a

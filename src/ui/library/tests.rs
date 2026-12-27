@@ -924,6 +924,17 @@ fn issue_list(library: &Library, music: &Path) {
         "the full path shows on hover"
     );
     assert!(!opened.show.is_sensitive(), "no list has the unlisted file");
+    let shown = issue_lines(&opened.list).into_iter().map(|lines| {
+        let lines: Vec<_> = lines.iter().map(gtk::Label::text).collect();
+        lines.join("\n")
+    });
+    let shown: Vec<_> = shown.collect();
+    let model = opened.list.model().unwrap();
+    opened.select(1);
+    assert_eq!(opened.copy(), shown[1]);
+    model.select_all();
+    assert_eq!(opened.copy(), shown.join("\n\n"));
+    model.unselect_all();
     assert_eq!(
         opened.window.default_widget().as_ref(),
         Some(opened.show.upcast_ref::<gtk::Widget>())

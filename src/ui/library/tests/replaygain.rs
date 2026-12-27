@@ -212,6 +212,9 @@ fn fails(library: &Library) {
     assert_eq!(issues.len(), 2);
     assert_eq!(issues[1][0], "Failed to save: f.wav");
     list.select(1);
+    let text = list.copy();
+    assert!(text.starts_with("Failed to save: f.wav\nPath: "), "{text}");
+    assert!(text.contains(&issues[1][2]), "{text}");
     list.show.emit_clicked();
     wait_for(|| !list.window.is_visible() && !dialog.is_visible());
     assert_eq!(selected(library), ["f.wav"]);
