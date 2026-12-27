@@ -47,7 +47,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let pending = (Pending::Refresh(Refresh::default()), Arc::default());
     {
         let mut state = library.state.borrow_mut();
-        (state.to_read, state.read) = (0, 0);
+        state.progress.restart();
         state.pending.push_back(pending);
     }
     let status = || {

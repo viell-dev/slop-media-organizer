@@ -16,6 +16,15 @@ uses [Semantic Versioning](https://semver.org/).
 - **Check for Updates** on the page **Updates** of the settings looks for a newer version at once,
   also if the app does not look by itself. The page follows what comes of it
   ([#406](https://github.com/viell-dev/slop-media-organizer/issues/406)).
+- Library folders show in **Navigation** what a refresh does with them: a spinner while it looks
+  for files or reads their tags, and a clock while the folder waits for its turn. The tooltip says
+  how far it is ([#383](https://github.com/viell-dev/slop-media-organizer/issues/383)).
+
+### Changed
+
+- A folder that you add during a refresh is in the library at once, or refused at once. Before,
+  nothing happened until the refresh was over, which can take many minutes
+  ([#383](https://github.com/viell-dev/slop-media-organizer/issues/383)).
 
 ### Fixed
 

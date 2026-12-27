@@ -140,6 +140,12 @@ The index gets smaller by itself, in the background, when a large part of it is 
 needed, such as after you remove a library folder. A line below the files shows progress
 while there is work.
 
+In the **Navigation** panel, a library folder has a spinner at the end of its row while a refresh
+looks through it or reads its files, and a clock while it waits for its turn. Point at one of them
+to see how far it is. The row of a library has them while its folders are not in view. You can add
+folders during a refresh. They are in the library at once, and get their files when it is their
+turn.
+
 **Refresh** (F5) above the **Navigation** panel runs a refresh again. It lists the libraries with
 their folders, all of them checked. The check box of a library switches all its folders. Enter
 starts the refresh as it is. There are two options:

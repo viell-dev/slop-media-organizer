@@ -74,7 +74,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 5 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
 
     letters_and_files(&library);
     genres_and_years(&library);
@@ -97,7 +97,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| navigation.below(&BJORK[..1]).len() == 28);
     navigation.expand_below(&BJORK[..2], true);
     wait_for(|| navigation.below(&BJORK[..2]) == ["Bjork", "Björk"]);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
 
     // Forgetting the files takes their values along, but not the letters.
     let menu = navigation.right_click(1, "Music").expect("a menu opens");
@@ -213,7 +213,7 @@ fn recordings_and_types(library: &Library, music: &Path) {
     let retag = |name: &str, field: Field, value: &str| {
         tag(&music.join(name), &[(field, value)]);
         refresh(library);
-        wait_for(|| library.state.borrow().pending.is_empty());
+        wait_for(|| library.state.borrow().is_idle());
     };
     retag("a.flac", Field::RecordingDate, "1992-11");
     navigation.expand_below(&["Recording year"], true);
@@ -315,7 +315,7 @@ fn edit_artist(library: &std::rc::Rc<Library>, name: &str, artist: &str) {
     wait_for(|| !dialog.is_visible());
     let artists = Column::Tag(Field::Artist);
     wait_for(|| text(library, name, artists) == artist);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     wait_for(|| !library.state.borrow().values_changed);
 }
 
@@ -329,7 +329,7 @@ fn files_on_disk(library: &Library, music: &Path) {
     tag(&music.join("e.flac"), &[(Field::Album, "Vespertine")]);
     tag(&music.join("d.flac"), &[(Field::Artist, "Björk")]);
     refresh(library);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     wait_for(|| library.summary.text() == "Björk · 1 of 4 files selected");
     assert_eq!(selected(library), ["c.flac"]);
     assert_eq!(navigation.below(&["Artist"]), groups(&[]), "all have one");
@@ -345,7 +345,7 @@ fn search_count(library: &Library, music: &Path) {
     assert_eq!(names(library), ["a.flac"]);
     let refresh = || {
         super::refresh(library);
-        wait_for(|| library.state.borrow().pending.is_empty());
+        wait_for(|| library.state.borrow().is_idle());
     };
     tag(&music.join("c.flac"), &[(Field::Artist, "Thom")]);
     refresh();
@@ -371,7 +371,7 @@ fn long_list(library: &Library, music: &Path) {
     let retag = |name: &str, field: Field, value: &str| tag(&music.join(name), &[(field, value)]);
     let refresh = || {
         super::refresh(library);
-        wait_for(|| library.state.borrow().pending.is_empty());
+        wait_for(|| library.state.borrow().is_idle());
         library.summary.text()
     };
     assert_eq!(library.summary.text(), hidden("3 files", row));
@@ -413,7 +413,7 @@ fn sort_orders(library: &Library, music: &Path) {
     let retag = |field: Field, value: &str| {
         tag(&music.join("b.flac"), &[(field, value)]);
         super::refresh(library);
-        wait_for(|| library.state.borrow().pending.is_empty());
+        wait_for(|| library.state.borrow().is_idle());
     };
     let b = ["Artist", "B"];
     retag(Field::Artist, "The Band");

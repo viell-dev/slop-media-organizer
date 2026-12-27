@@ -34,7 +34,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 2 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     let player = &library.player;
     let press = |key| press_key(&player.stars, key, gdk::ModifierType::empty());
     let shows = |favorite, rating: &str| {
