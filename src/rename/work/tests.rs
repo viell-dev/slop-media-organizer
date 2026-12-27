@@ -81,6 +81,12 @@ fn control(run: impl FnOnce(&Control<'_>)) {
     });
 }
 
+/// What a library has for a file that is not in it.
+#[expect(clippy::unnecessary_wraps, reason = "reading the library can fail")]
+fn not_listed(_: &Path) -> Result<Option<Kept>, String> {
+    Ok(None)
+}
+
 /// Give a file the time that all of them have.
 fn set_time(path: &Path) {
     let time = UNIX_EPOCH + Duration::from_hours(400_000);
@@ -214,7 +220,7 @@ fn files_are_renamed_on_their_drive_and_on_another_one_and_back() {
             });
             assert_eq!(renames.last(), last);
 
-            let (work, notes) = renames.undo().unwrap();
+            let (work, notes) = renames.undo(not_listed).unwrap();
             assert_eq!(notes, Vec::<String>::new());
             let done = renames.run(&work, control).unwrap();
             assert_eq!(done.renames().deleted, Vec::<PathBuf>::new());
@@ -283,7 +289,7 @@ impl Scene {
                 control(|control| {
                     renames.close(renames.run(&work, control).unwrap()).unwrap();
                 });
-                work = renames.undo().unwrap().0;
+                work = renames.undo(not_listed).unwrap().0;
                 after = files(&FILES);
             }
             Kind::Here | Kind::There => {}
@@ -487,7 +493,7 @@ fn copies_leave_the_files_and_are_deleted_to_undo_them() {
         fs::write(place.here("New/3.FLAC"), "third").unwrap();
         set_time(&place.here("New/3.FLAC"));
         fs::remove_file(place.here("New/2.flac")).unwrap();
-        let (work, notes) = renames.undo().unwrap();
+        let (work, notes) = renames.undo(not_listed).unwrap();
         assert_eq!(notes.len(), 3);
         let done = renames.run(&work, control).unwrap();
         let deleted: HashSet<_> = done.renames().deleted.into_iter().collect();
@@ -498,6 +504,51 @@ fn copies_leave_the_files_and_are_deleted_to_undo_them() {
         let rest = [&FILES[..], &changed].concat();
         assert_eq!(tree(place.here.path()), files(&rest));
         assert!(renames.last().is_none());
+    });
+}
+
+#[test]
+fn a_copy_stays_if_only_the_library_has_changes_to_it() {
+    let place = Place::new();
+    control(|control| {
+        let renames = place.renames();
+        let title = |text: &str| {
+            let title = KeptValue {
+                values: vec![text.into()],
+                in_file: Vec::new(),
+            };
+            Kept::from_iter([(Field::Title, title)])
+        };
+        let mut work = Work {
+            copies: true,
+            ..place.work(&place.here("New"))
+        };
+        for file in &mut work.files {
+            file.kept = title("Same");
+        }
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+
+        let failed = renames.undo(|_| Err("The library is gone".into()));
+        assert_eq!(failed.unwrap_err(), ["The library is gone"]);
+        // Values that were removed are a change too.
+        let kept = |copy: &Path| {
+            Ok(match copy.file_name().unwrap().to_str().unwrap() {
+                "1.flac" => Some(title("Other")),
+                "2.flac" => Some(Kept::default()),
+                "3.FLAC" => Some(title("Same")),
+                _ => None,
+            })
+        };
+        let (work, notes) = renames.undo(kept).unwrap();
+        let [first, second] = &notes[..] else {
+            panic!("{notes:?}");
+        };
+        assert!(first.contains("2.flac has changed"), "{first}");
+        assert!(second.contains("1.flac has changed"), "{second}");
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+        assert!(place.here("New/1.flac").exists());
+        assert!(place.here("New/2.flac").exists());
+        assert!(!place.here("New/3.FLAC").exists());
     });
 }
 
@@ -514,7 +565,7 @@ fn a_copy_stays_once_it_is_the_only_one() {
         fs::remove_file(place.here("Old/1.flac")).unwrap();
         // This is another song now.
         fs::write(place.here("Old/3.flac"), "other").unwrap();
-        let (work, notes) = renames.undo().unwrap();
+        let (work, notes) = renames.undo(not_listed).unwrap();
         let [first, third] = &notes[..] else {
             panic!("{notes:?}");
         };
@@ -903,7 +954,7 @@ fn undo_says_what_is_in_its_way() {
     let place = Place::new();
     control(|control| {
         let renames = place.renames();
-        assert!(renames.undo().is_err());
+        assert!(renames.undo(not_listed).is_err());
         let work = place.work(&place.here("New"));
         renames.close(renames.run(&work, control).unwrap()).unwrap();
         // A sheet that was changed since keeps that, but names the old files again.
@@ -911,10 +962,10 @@ fn undo_says_what_is_in_its_way() {
         fs::write(place.here("New/Album.cue"), sheet).unwrap();
         fs::create_dir(place.here("Old")).unwrap();
         fs::write(place.here("Old/1.flac"), "another").unwrap();
-        assert_eq!(renames.undo().unwrap_err().len(), 1);
+        assert_eq!(renames.undo(not_listed).unwrap_err().len(), 1);
         fs::remove_file(place.here("Old/1.flac")).unwrap();
         fs::remove_file(place.here("New/3.FLAC")).unwrap();
-        let (work, notes) = renames.undo().unwrap();
+        let (work, notes) = renames.undo(not_listed).unwrap();
         assert_eq!(notes.len(), 1);
         renames.close(renames.run(&work, control).unwrap()).unwrap();
         let sheet = "FILE \"1.flac\" WAVE\nFILE \"2.flac\" WAVE\nREM 1\n";

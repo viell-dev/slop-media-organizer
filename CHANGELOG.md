@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Undo Last Rename** deleted a copy, and with it the changes to its tags that only the library
+  had. Such a copy stays now, like one whose file has changed
+  ([#334](https://github.com/viell-dev/slop-media-organizer/issues/334)).
+
 ## [0.1.0-alpha.24] - 2026-12-26
 
 This build can name files after their tags, and sort them into folders.

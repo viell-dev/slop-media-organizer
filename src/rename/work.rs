@@ -430,9 +430,15 @@ impl Renames {
 
     /// What there is to do to undo the last rename, with remarks on files that this leaves out.
     ///
+    /// `kept` is to tell what only the library has for a file by now, or nothing if the file is not
+    /// in the library.
+    ///
     /// # Errors
-    /// Fails with the reasons if it cannot be undone.
-    pub fn undo(&self) -> Result<(Work, Vec<String>), Vec<String>> {
+    /// Fails with the reasons if it cannot be undone, or if `kept` fails.
+    pub fn undo(
+        &self,
+        kept: impl Fn(&Path) -> Result<Option<Kept>, String>,
+    ) -> Result<(Work, Vec<String>), Vec<String>> {
         let record = Record::load(&self.last).map_err(|error| vec![access_reason(&error)])?;
         let mounts = Mounts::now();
         let missing = record.mounts.iter().filter(|folder| !mounts.has(folder));
@@ -468,7 +474,10 @@ impl Renames {
                 }
             };
             if record.act == Act::Copy {
-                if is_same(&found, file.mark, file.touched) {
+                let kept = kept(&file.to).map_err(|error| vec![error])?;
+                if is_same(&found, file.mark, file.touched)
+                    && kept.is_none_or(|kept| kept == file.kept())
+                {
                     match fs::metadata(&file.from) {
                         Ok(original) if file.was.fits(Mark::from(&original)) => {
                             work.unwanted.push(Unwanted {

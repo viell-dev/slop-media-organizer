@@ -40,7 +40,7 @@ pub struct RenamedFiles {
 }
 
 /// The library folder that has a path, with the rest of the path.
-fn place<'a>(roots: &[Root], path: &'a Path) -> Option<(RootId, &'a Path)> {
+pub(super) fn place<'a>(roots: &[Root], path: &'a Path) -> Option<(RootId, &'a Path)> {
     let within = |root: &Root| Some((root.id, path.strip_prefix(&root.path).ok()?));
     roots.iter().find_map(within)
 }
