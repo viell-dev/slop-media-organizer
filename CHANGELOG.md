@@ -25,11 +25,20 @@ uses [Semantic Versioning](https://semver.org/).
   and music CDs, with the names of the songs if the CD has them. The README explains [what they
   need](https://github.com/viell-dev/slop-media-organizer#discs-in-a-drive)
   ([#353](https://github.com/viell-dev/slop-media-organizer/issues/353)).
+- A save writes the tags of videos into `.mp4` and `.m4v` files, as do **Calculate ReplayGain**, the
+  heart and the stars. Values that only the library has so far go into the file when its tags are
+  saved again. A save makes a copy of the file first, which takes time and space for a video of many
+  gigabytes. **MP4 video** under **Metadata in Files** in the settings can keep the tags in the
+  library only ([#320](https://github.com/viell-dev/slop-media-organizer/issues/320)).
 - The library lists videos ending in `.vob`, and the recordings of cameras that are in a folder
   named `BDMV`.
 
 ### Changed
 
+- A tag that outgrows its space in an M4A file gets some room to spare, so that the next edits do
+  not move the sound again. Tags can also grow in fragmented files that end in an index of their
+  fragments, which the app refused before.
+- **Metadata in Files** calls the MP4 format of songs **MP4 audio**.
 - The first start converts the library index, and older builds cannot open it after that.
 - Only one copy of the app can have the library open. It says so if another one does, also where
   the desktop has no message bus that would bring the open window forward.

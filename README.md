@@ -6,8 +6,9 @@ what it manages. Organizing and tagging files is its main purpose; playback is s
 Music comes first, but the goal is all audio and video that makes sense in a collection. That starts
 with the video around music: a tour on DVD or Blu-ray, a recorded live stream, or the music video
 from the data track of an album. For now, the app lists and plays [many kinds of audio and video
-files](#the-library). [Discs](https://github.com/viell-dev/slop-media-organizer/issues/320), tags
-inside video files, and more kinds of audio files are to follow over time.
+files](#the-library). [Tags inside more kinds of video
+files](https://github.com/viell-dev/slop-media-organizer/issues/320) and more kinds of audio files
+are to follow over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
@@ -88,11 +89,12 @@ The library lists the songs and videos in the folder and its subfolders:
 - **DVDs and Blu-ray discs** that are copied to a folder or an `.iso` file. Each is [listed as one
   file](#dvds-and-blu-ray-discs).
 
-The app does not write into video files yet. What you enter for them in the tag editor, their
-ratings and ReplayGain values stay in the library, as [values that only the library
-has](#values-that-only-the-library-has). Of the tags that are in video files already, it only reads
-those of `.mp4` and `.m4v` files. Many videos have none, and as long as a file has no title, the
-column **Title** shows its file name in a lighter color, or the name of the folder for a disc.
+A save writes the tags of videos into `.mp4` and `.m4v` files, in the same fields as in M4A files.
+The app does not read or write tags in other kinds of video files yet. What you enter for those in
+the tag editor, their ratings and ReplayGain values stay in the library, as [values that only the
+library has](#values-that-only-the-library-has). Many videos have no tags, and as long as a file has
+no title, the column **Title** shows its file name in a lighter color, or the name of the folder for
+a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
@@ -717,16 +719,15 @@ editor](#songs-with-several-artists).
   finds names in the list and adds new ones. Many well-known names come with the program.
   One that you remove does not come back with an update.
 
-**Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
-changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
-and goes by the song where a file has no value for its album. It starts **Off**, where every
-file plays at its own level, as do files without such values. The values are those that the library
-shows, also where [only the library has them](#values-that-only-the-library-has), as for videos. A
-song that would be distorted gets less gain. The playlist does not switch between the two
-by itself. [**Calculate ReplayGain**](#calculate-replaygain) adds the values to your files.
-**Crossfade** has its length, from 1 to 15 seconds, and whether songs that follow each other on
-an album also go over into each other. The button in the player bar turns the crossfade on and
-off.
+**Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album** changes
+all songs of an album by the same amount, so that quiet ones among them stay quiet, and goes by the
+song where a file has no value for its album. It starts **Off**, where every file plays at its own
+level, as do files without such values. The values are those that the library shows, also where
+[only the library has them](#values-that-only-the-library-has), as for most videos. A song that
+would be distorted gets less gain. The playlist does not switch between the two by itself.
+[**Calculate ReplayGain**](#calculate-replaygain) adds the values to your files. **Crossfade** has
+its length, from 1 to 15 seconds, and whether songs that follow each other on an album also go over
+into each other. The button in the player bar turns the crossfade on and off.
 
 #### Advanced settings
 
@@ -1532,8 +1533,14 @@ written is left alone by the next **Save**, unless you edit it.
 
 Writing tags needs space for a temporary copy beside the original. The editor checks the
 selected tag’s fields on the copy, then replaces the target, following symbolic links.
-If several rows lead to one file, edit only one of them. The others get what was written. Tag
-writes refuse read-only files and files with several hard links.
+If several rows lead to one file, edit only one of them. The others get what was written.
+
+For a video of many gigabytes, the copy needs as much space and takes a while, unless the file
+system shares the content of copies, as Btrfs does. To keep the tags and ratings of videos in the
+library only, choose **Read only** for **MP4 video** under [**Metadata in
+Files**](#the-metadata-of-a-file).
+
+Tag writes refuse read-only files and files with several hard links.
 
 - **On Linux**, they also refuse special mode bits and replacements that would change owner or
   group. The editor preserves Unix permission bits, POSIX access control lists and `user.*`
@@ -1585,11 +1592,12 @@ the whole date.
 An MP3 with a readable ID3v2 tag can still open when a trailing APE item has an invalid size.
 Saving leaves the APE tag alone.
 
-Some fragmented M4A files have an index that players use to seek within a song. An edit that fits in
-the existing space for tags can still be saved. If the app cannot move the audio safely, it leaves
-the file unchanged. It also refuses to rewrite QuickTime keyed metadata because it cannot read all
-the fields. **Tag editor issues** lists the reason under **Failed to save**. The library does not
-show [the duration of fragmented files](https://github.com/viell-dev/slop-media-organizer/issues/324)
+In most MP4 files, a tag that outgrows its space moves the sound and the picture, or their
+positions. If the app cannot do that safely, it leaves the file unchanged, such as a fragmented file
+with something in it that the app does not know. An edit that fits in the existing space can still
+be saved. The app also refuses to rewrite QuickTime keyed metadata because it cannot read all the
+fields. **Tag editor issues** lists the reason under **Failed to save**. The library does not show
+[the duration of fragmented files](https://github.com/viell-dev/slop-media-organizer/issues/324)
 yet.
 
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
@@ -1611,14 +1619,14 @@ an APE tag as well. WAV files can have RIFF INFO, and AIFF files text chunks, be
 tag. The app reads them all, and each tag shows the first of [its
 fields](#where-files-store-a-tag) with a value, whichever kind it is in.
 
-The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each
-kind of metadata in each file format what the app reads, and what a save does with it. **MPEG
-audio** is for MP3 and MP2 files. Each kind has the same six choices as [a single
-field](#where-files-store-a-tag):
+The **Metadata in Files** page of the [advanced settings](#advanced-settings) chooses for each kind
+of metadata in each file format what the app reads, and what a save does with it. **MPEG audio** is
+for MP3 and MP2 files. **MP4 audio** and **MP4 video** each have a choice of their own. Each kind
+has the same six choices as [a single field](#where-files-store-a-tag):
 
 | Choice          | At first for                                                                                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and write  | ID3v2 in MP3, AIFF and WAV files, RIFF INFO in WAV files, Vorbis comments, MP4 in M4A files, APEv2 in WavPack and Monkey's Audio files                         |
+| Read and write  | ID3v2 in MP3, AIFF and WAV files, RIFF INFO in WAV files, Vorbis comments, MP4 in songs and videos, APEv2 in WavPack and Monkey's Audio files                  |
 | Read and update | APEv2 and ID3v1 in MP3 files, and the text chunks of AIFF files                                                                                                |
 | Read only       | Lyrics3 in MP3 files, ID3v1 in WavPack and Monkey's Audio files, and all metadata that does not belong in its file format, such as an ID3v2 tag in a FLAC file |
 
@@ -1713,7 +1721,8 @@ file cannot hold, and shows, searches, sorts and groups by it like any other val
   none, the file loses the old value that you have replaced. No file stores a [custom
   tag](#more-tags-and-custom-tags) without any field, or a tag without a [field that is
   written](#where-files-store-a-tag) in its format.
-- For video files, all values stay in the library, as the app does not write into these files yet.
+- For videos other than `.mp4` and `.m4v` files, all values stay in the library, as the app does not
+  write into these files yet.
 - A mistake is still refused, such as `2004-13` as a date.
 - If another program gives the file a value of its own for the tag, that one counts.
 - If the file can hold the value by now, for example because you gave the tag
