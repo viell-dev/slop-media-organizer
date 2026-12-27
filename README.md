@@ -12,11 +12,11 @@ are to follow over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.26`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.27`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. It can also [name files after their
-tags](#renaming-files) and sort them into folders, [play videos](#playing-videos), and
+tags](#renaming-files) and sort them into folders, [play videos and discs](#playing-videos), and
 [update itself](#updates) if you use the AppImage. No stable release exists yet. This
 README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
 comes with its own README: in `~/.local/share/doc/slop-media-organizer` on Linux, and in
@@ -449,7 +449,9 @@ libraries if they are on your system. A copy that was made without the protectio
   gives out the keys of a DVD only if it is set to the region of the DVD, and a new drive is set to
   none. `libdvdcss` then works the keys out by itself. That can take half a minute for a title, and
   can fail for parts of a disc, whose picture is broken then.
-- For Blu-ray discs, `libaacs` with keys for your discs, or a library that takes its place.
+- For Blu-ray discs, `libaacs` with keys for your discs, or a library that takes its place, such as
+  the one of MakeMKV. That one needs a key for MakeMKV itself, and takes about a quarter of a minute
+  to open a disc, or longer while the app still reads how long its videos are.
 
 Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for
 them stays [in the library](#values-that-only-the-library-has). **Rename Files** renames an image
@@ -1793,9 +1795,8 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds use prerelease versions such as `0.1.0-alpha.26`. Stable versions omit the suffix. After
-that version, there are builds for [Windows](#windows) as well. For x86-64 Linux, each one comes in
-two forms:
+Test builds use prerelease versions such as `0.1.0-alpha.27`. Stable versions omit the suffix. There
+are builds for [Windows](#windows), and for x86-64 Linux, where each one comes in two forms:
 
 - The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
   this one unless you have a reason not to.
@@ -1856,7 +1857,7 @@ Download the tarball and matching `.sha256` file. In your download directory, su
 version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.26
+version=0.1.0-alpha.27
 archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
