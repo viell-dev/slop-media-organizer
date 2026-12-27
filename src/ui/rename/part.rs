@@ -11,12 +11,12 @@ use gtk::{
     prelude::*,
 };
 use media_organizer::{
-    rename::{Case, Condition, Content, Kind, Missing, Part, Test, Value, Written},
+    rename::{Case, Condition, Content, Kind, Missing, Part, Test, Value, When, Written},
     tags::{Custom, Field},
 };
 
 use super::picker::Picker;
-use crate::ui::{dialog, icons::Icon, settings::note, spaces};
+use crate::ui::{dialog, icons::Icon, settings::note, show_hand, spaces};
 
 const CASES: [(Case, &str); 5] = [
     (Case::Same, "As in the tag"),
@@ -37,7 +37,10 @@ const TESTS: [&str; 7] = [
     "is not the same as",
 ];
 
-/// Those of them that compare with a text. The ones after them compare with another tag.
+/// How several conditions go together.
+const TOGETHER: [&str; 2] = ["and", "or"];
+
+/// Those of the tests that compare with a text. The ones after them compare with another tag.
 const WITH_TEXT: std::ops::Range<usize> = 2..5;
 
 /// The width of a field for a few characters.
@@ -51,15 +54,59 @@ struct Draft {
     /// What is written in place of a missing tag, and the tag that is.
     missing: String,
     other: Value,
-    /// The value that the part depends on, if it does, and the one to start with otherwise.
-    only: Option<Value>,
-    last_only: Value,
+    /// Whether the part depends on the conditions, of which there is one at least.
+    only: bool,
+    conditions: Vec<Asked>,
+    /// Whether one of the conditions is enough.
+    any: bool,
+    /// Whether this is a text.
+    is_text: bool,
+}
+
+/// A condition as the window has it.
+#[derive(Clone)]
+struct Asked {
+    value: Value,
     test: usize,
     /// What the test compares with.
     with: String,
     with_value: Value,
-    /// Whether this is a text.
-    is_text: bool,
+}
+
+impl Asked {
+    fn new(value: Value, test: Test) -> Self {
+        let (test, with, with_value) = match test {
+            Test::There => (0, None, None),
+            Test::Missing => (1, None, None),
+            Test::Is(with) => (2, Some(with), None),
+            Test::IsNot(with) => (3, Some(with), None),
+            Test::MoreThan(with) => (4, Some(with), None),
+            Test::SameAs(value) => (5, None, Some(value)),
+            Test::DiffersFrom(value) => (6, None, Some(value)),
+        };
+        Self {
+            value,
+            test,
+            with: with.unwrap_or_default(),
+            with_value: with_value.unwrap_or(Value::Tag(Field::AlbumArtist)),
+        }
+    }
+
+    fn condition(&self) -> Condition {
+        let test = match self.test {
+            0 => Test::There,
+            1 => Test::Missing,
+            2 => Test::Is(self.with.clone()),
+            3 => Test::IsNot(self.with.clone()),
+            4 => Test::MoreThan(self.with.clone()),
+            5 => Test::SameAs(self.with_value),
+            _ => Test::DiffersFrom(self.with_value),
+        };
+        Condition {
+            value: self.value,
+            test,
+        }
+    }
 }
 
 impl Draft {
@@ -69,11 +116,9 @@ impl Draft {
             written: Written::new(Value::FileName),
             missing: String::new(),
             other: Value::Tag(Field::Artist),
-            only: None,
-            last_only: Value::Tag(Field::DiscTotal),
-            test: 4,
-            with: "1".to_owned(),
-            with_value: Value::Tag(Field::AlbumArtist),
+            only: !part.when.conditions.is_empty(),
+            conditions: Vec::new(),
+            any: part.when.any,
             is_text: false,
         };
         match part.content {
@@ -93,21 +138,14 @@ impl Draft {
                 draft.written = written;
             }
         }
-        if let Some(only) = part.only {
-            draft.only = Some(only.value);
-            draft.last_only = only.value;
-            let (test, with, with_value) = match only.test {
-                Test::There => (0, None, None),
-                Test::Missing => (1, None, None),
-                Test::Is(with) => (2, Some(with), None),
-                Test::IsNot(with) => (3, Some(with), None),
-                Test::MoreThan(with) => (4, Some(with), None),
-                Test::SameAs(value) => (5, None, Some(value)),
-                Test::DiffersFrom(value) => (6, None, Some(value)),
-            };
-            draft.test = test;
-            draft.with = with.unwrap_or_default();
-            draft.with_value = with_value.unwrap_or(draft.with_value);
+        let conditions = part.when.conditions.into_iter();
+        draft.conditions = conditions
+            .map(|condition| Asked::new(condition.value, condition.test))
+            .collect();
+        if !draft.only {
+            let discs = Value::Tag(Field::DiscTotal);
+            let several = Asked::new(discs, Test::MoreThan("1".to_owned()));
+            draft.conditions.push(several);
         }
         draft
     }
@@ -127,20 +165,12 @@ impl Draft {
                 ..self.written.clone()
             })
         };
-        let test = || match self.test {
-            0 => Test::There,
-            1 => Test::Missing,
-            2 => Test::Is(self.with.clone()),
-            3 => Test::IsNot(self.with.clone()),
-            4 => Test::MoreThan(self.with.clone()),
-            5 => Test::SameAs(self.with_value),
-            _ => Test::DiffersFrom(self.with_value),
-        };
-        let only = self.only.map(|value| Condition {
-            value,
-            test: test(),
-        });
-        (content != Content::Text(String::new())).then_some(Part { content, only })
+        let mut when = When::default();
+        if self.only {
+            when.conditions = self.conditions.iter().map(Asked::condition).collect();
+            when.any = self.any && when.conditions.len() > 1;
+        }
+        (content != Content::Text(String::new())).then_some(Part { content, when })
     }
 }
 
@@ -220,7 +250,17 @@ struct Window {
     custom: Custom,
     draft: RefCell<Draft>,
     followers: RefCell<Vec<Follower>>,
+    conditions: Conditions,
     commit: gtk::Button,
+}
+
+/// Where the conditions are.
+struct Conditions {
+    /// What is beside **Only if**.
+    first: gtk::Box,
+    others: gtk::Box,
+    /// What is at the start of each line, which is equally wide.
+    starts: gtk::SizeGroup,
 }
 
 /// Edit a part in a window over `parent`. `done` gets it once the user is done, or nothing if there
@@ -238,11 +278,16 @@ pub(super) fn open(
         let title = draft.written.value.title(custom).into_owned();
         (Icon::EditTags, title)
     };
-    let (dialog, content) = dialog::titled(parent, icon, &title, 640);
+    let (dialog, content) = dialog::titled(parent, icon, &title, 680);
     let this = Rc::new(Window {
         custom: custom.clone(),
         draft: RefCell::new(draft),
         followers: RefCell::default(),
+        conditions: Conditions {
+            first: gtk::Box::default(),
+            others: gtk::Box::new(gtk::Orientation::Vertical, 6),
+            starts: gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal),
+        },
         commit: gtk::Button::with_label("OK"),
     });
     content.append(&this.rows());
@@ -289,7 +334,7 @@ impl Window {
             self.add_tag(&mut rows, &draft);
         }
         rows.line();
-        rows.add("Use this part", &self.condition(&draft), "");
+        rows.add("Use this part", &self.usage(&draft), "");
         rows.grid
     }
 
@@ -582,60 +627,171 @@ impl Window {
     }
 
     /// The choices for when the part is used.
-    fn condition(self: &Rc<Self>, draft: &Draft) -> gtk::Box {
+    fn usage(self: &Rc<Self>, draft: &Draft) -> gtk::Box {
         let choices = Choices::new();
         let always = choices.add("Always");
         let only_if = choices.add("Only if");
-        let active = if draft.only.is_some() {
-            &only_if
-        } else {
-            &always
-        };
+        let active = if draft.only { &only_if } else { &always };
         active.check.set_active(true);
-        self.when_chosen(&always, None, |draft| draft.only = None);
-        self.when_chosen(&only_if, None, |draft| draft.only = Some(draft.last_only));
+        self.when_chosen(&always, None, |draft| draft.only = false);
+        self.when_chosen(&only_if, None, |draft| draft.only = true);
+        let Conditions {
+            first,
+            others,
+            starts,
+        } = &self.conditions;
+        starts.add_widget(&only_if.check);
+        only_if.beside(first);
+        only_if.lines.append(others);
+        for conditions in [first, others] {
+            self.follow(conditions, |conditions, draft| {
+                conditions.set_visible(draft.only);
+            });
+        }
+        self.list_conditions();
+        choices.0
+    }
 
+    /// Add a condition or remove one, and go to the last one.
+    fn change_conditions(self: &Rc<Self>, change: impl FnOnce(&mut Vec<Asked>)) {
+        change(&mut self.draft.borrow_mut().conditions);
+        let last = self.list_conditions();
+        self.show();
+        if let Some(last) = last {
+            last.child_focus(gtk::DirectionType::TabForward);
+        }
+    }
+
+    /// List the conditions, and return the line of the last one.
+    fn list_conditions(self: &Rc<Self>) -> Option<gtk::Box> {
+        let Conditions { first, others, .. } = &self.conditions;
+        for list in [first, others] {
+            while let Some(line) = list.first_child() {
+                list.remove(&line);
+            }
+        }
+        let conditions = self.draft.borrow().conditions.clone();
+        let mut last = None;
+        for (index, asked) in conditions.iter().enumerate() {
+            let line = self.condition(index, asked);
+            if conditions.len() > 1 {
+                line.append(&self.remove_button(index));
+            }
+            match index {
+                0 => first.append(&line),
+                1 => self.add_line(&self.together(), &line),
+                _ => {
+                    // The choice of the line before counts for this one too.
+                    let word = gtk::Label::builder().xalign(0.0).margin_start(11).build();
+                    self.follow(&word, |word, draft| {
+                        word.set_text(TOGETHER[usize::from(draft.any)]);
+                    });
+                    self.add_line(&word, &line);
+                }
+            }
+            last = Some(line);
+            let other = self.picker(
+                "Compared with",
+                move |draft| Some(draft.conditions.get(index)?.with_value),
+                move |draft, value| draft.conditions[index].with_value = value,
+            );
+            self.add_line(&gtk::Box::default(), &other);
+            if let Some(line) = other.parent() {
+                self.follow(&line, move |line, draft| {
+                    let asked = draft.conditions.get(index);
+                    line.set_visible(asked.is_some_and(|asked| asked.test >= WITH_TEXT.end));
+                });
+            }
+        }
+        let add = gtk::Button::with_label("Add Condition");
+        add.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let album = Asked::new(Value::Tag(Field::Album), Test::There);
+                this.change_conditions(|conditions| conditions.push(album));
+            }
+        ));
+        self.add_line(&gtk::Box::default(), &add);
+        last
+    }
+
+    /// Add a line below the first condition, with what is below **Only if** at its start.
+    fn add_line(&self, start: &impl IsA<gtk::Widget>, line: &impl IsA<gtk::Widget>) {
+        let Conditions { others, starts, .. } = &self.conditions;
+        starts.add_widget(start);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.append(start);
+        row.append(line);
+        others.append(&row);
+    }
+
+    /// The choice of whether a file has to be like all conditions, or like one of them.
+    fn together(self: &Rc<Self>) -> gtk::DropDown {
+        let together = gtk::DropDown::from_strings(&TOGETHER);
+        together.set_selected(self.draft.borrow().any.into());
+        together.update_property(&[Property::Label("How the conditions go together")]);
+        together.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |together| this.change(|draft| draft.any = together.selected() == 1)
+        ));
+        together
+    }
+
+    fn remove_button(self: &Rc<Self>, index: usize) -> gtk::Button {
+        let remove = gtk::Button::builder()
+            .child(&Icon::Close.image())
+            .tooltip_text("Remove this condition")
+            .has_frame(false)
+            .build();
+        remove.update_property(&[Property::Label("Remove this condition")]);
+        show_hand(&remove);
+        remove.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.change_conditions(|conditions| drop(conditions.remove(index)))
+        ));
+        remove
+    }
+
+    /// The fields of a condition, without the other tag that it can compare with.
+    fn condition(self: &Rc<Self>, index: usize, asked: &Asked) -> gtk::Box {
+        let line = gtk::Box::builder()
+            .spacing(8)
+            .hexpand(true)
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        let name = format!("Condition {}", index + 1);
+        line.update_property(&[Property::Label(&name)]);
         let value = self.picker(
             "Tag to look at",
-            |draft| draft.only,
-            |draft, value| {
-                draft.only = Some(value);
-                draft.last_only = value;
-            },
+            move |draft| Some(draft.conditions.get(index)?.value),
+            move |draft, value| draft.conditions[index].value = value,
         );
-        only_if.beside(&value);
+        line.append(&value);
         let tests = gtk::DropDown::from_strings(&TESTS);
-        tests.set_selected(u32::try_from(draft.test).unwrap_or(0));
+        tests.set_selected(u32::try_from(asked.test).unwrap_or(0));
         tests.update_property(&[Property::Label("What it has to be")]);
         tests.connect_selected_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |tests| this.change(|draft| draft.test = tests.selected() as usize)
+            move |tests| this
+                .change(|draft| draft.conditions[index].test = tests.selected() as usize)
         ));
-        only_if.beside(&tests);
-        for widget in [value.upcast_ref::<gtk::Widget>(), tests.upcast_ref()] {
-            self.follow(widget, |widget, draft| {
-                widget.set_visible(draft.only.is_some());
-            });
-        }
-        let with = self.short(&draft.with, |draft| &mut draft.with);
+        line.append(&tests);
+        let with = self.short(&asked.with, move |draft| &mut draft.conditions[index].with);
         with.set_hexpand(true);
         with.update_property(&[Property::Label("Compared with")]);
-        self.follow(&with, |with, draft| {
-            with.set_visible(draft.only.is_some() && WITH_TEXT.contains(&draft.test));
+        self.follow(&with, move |with, draft| {
+            let asked = draft.conditions.get(index);
+            with.set_visible(asked.is_some_and(|asked| WITH_TEXT.contains(&asked.test)));
         });
-        only_if.beside(&with);
-        let other = self.picker(
-            "Compared with",
-            |draft| Some(draft.with_value),
-            |draft, value| draft.with_value = value,
-        );
-        self.follow(&other, |other, draft| {
-            other.set_visible(draft.only.is_some() && draft.test >= WITH_TEXT.end);
-        });
-        other.set_halign(gtk::Align::Start);
-        only_if.below(&other);
-        choices.0
+        // The button at the end stays there without the field.
+        let place = gtk::Box::builder().hexpand(true).build();
+        place.append(&with);
+        line.append(&place);
+        line
     }
 }
 

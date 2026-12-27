@@ -3,7 +3,7 @@
 use unicode_normalization::char::is_combining_mark;
 
 use super::{
-    template::{Case, Condition, Content, Missing, Part, Test, Written},
+    template::{Case, Condition, Content, Missing, Part, Test, When, Written},
     value::{Kind, Value},
 };
 use crate::tags::{DatePart, SEPARATOR};
@@ -20,7 +20,7 @@ pub(super) fn level(parts: &[Part], find: Find<'_>) -> String {
     let mut name = String::new();
     let mut found = texts;
     for part in parts {
-        if part.only.as_ref().is_some_and(|only| !holds(only, find)) {
+        if !is_used(&part.when, find) {
             continue;
         }
         match &part.content {
@@ -125,11 +125,21 @@ fn with_capitals(text: &str, each: bool) -> String {
     written
 }
 
+/// Whether a part is used for a file.
+fn is_used(when: &When, find: Find<'_>) -> bool {
+    let mut conditions = when.conditions.iter();
+    if when.any && !when.conditions.is_empty() {
+        conditions.any(|condition| holds(condition, find))
+    } else {
+        conditions.all(|condition| holds(condition, find))
+    }
+}
+
 /// Whether a file is one that a condition is about.
-fn holds(only: &Condition, find: Find<'_>) -> bool {
-    let value = find(only.value);
+fn holds(condition: &Condition, find: Find<'_>) -> bool {
+    let value = find(condition.value);
     let number = |text: &str| text.trim().parse::<f64>().ok();
-    match &only.test {
+    match &condition.test {
         Test::There => !value.is_empty(),
         Test::Missing => value.is_empty(),
         Test::Is(text) => value == *text,
@@ -295,12 +305,44 @@ pub(super) mod tests {
             (Test::DiffersFrom(ARTIST), "A", false),
         ] {
             let part = Part {
-                only: Some(Condition { value: total, test }),
+                when: Condition { value: total, test }.into(),
                 ..Part::value(TITLE)
             };
             let values = [(total, value), (ARTIST, "A"), (TITLE, "T")];
             let written = name(std::slice::from_ref(&part), &values);
             assert_eq!(written == "T", used, "{part:?} with {value}");
+        }
+    }
+
+    #[test]
+    fn a_part_can_depend_on_several_things() {
+        let (album, total) = (Value::Tag(Field::Album), Value::Tag(Field::DiscTotal));
+        let there = Condition {
+            value: album,
+            test: Test::There,
+        };
+        let more = Condition {
+            value: total,
+            test: Test::MoreThan("1".into()),
+        };
+        for (discs, name_of_album, all, any) in [
+            ("2", "Album", true, true),
+            ("2", "", false, true),
+            ("1", "Album", false, true),
+            ("1", "", false, false),
+        ] {
+            for (one_is_enough, used) in [(false, all), (true, any)] {
+                let part = Part {
+                    when: When {
+                        conditions: vec![there.clone(), more.clone()],
+                        any: one_is_enough,
+                    },
+                    ..Part::value(TITLE)
+                };
+                let values = [(album, name_of_album), (total, discs), (TITLE, "T")];
+                let written = name(std::slice::from_ref(&part), &values);
+                assert_eq!(written == "T", used, "{part:?} with {values:?}");
+            }
         }
     }
 

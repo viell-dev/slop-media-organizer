@@ -1,5 +1,6 @@
 //! The parts of a name as text, for the file that keeps templates: `{album-artist}` is a tag,
-//! `{"Edition "}` a text, and `{disc-number after="." if=disc-total more="1"}` a tag with options.
+//! `{"Edition "}` a text, and `{disc-number after="." if=disc-total more="1"}` a tag with options. A
+//! part with several conditions needs all of them, or one of them if it has the option `any`.
 
 use std::fmt::Write as _;
 
@@ -25,9 +26,12 @@ pub fn write(parts: &[Part]) -> String {
             Content::Text(content) => quote(&mut text, content),
             Content::Value(written) => value(&mut text, written),
         }
-        if let Some(only) = &part.only {
-            let _ = write!(text, " if={}", only.value.key());
-            let (name, with) = match &only.test {
+        if part.when.any {
+            text.push_str(" any");
+        }
+        for condition in &part.when.conditions {
+            let _ = write!(text, " if={}", condition.value.key());
+            let (name, with) = match &condition.test {
                 Test::There => ("there", None),
                 Test::Missing => ("absent", None),
                 Test::Is(with) => ("is", Some(with)),
@@ -120,7 +124,8 @@ impl<'a> Reader<'a> {
         } else {
             Part::value(Value::from_key(self.word())?)
         };
-        let mut only = None;
+        // The value of a condition whose test comes next.
+        let mut tested = None;
         loop {
             self.0 = self.0.trim_start();
             if self.take('}').is_some() {
@@ -133,17 +138,18 @@ impl<'a> Reader<'a> {
                 None => String::new(),
             };
             match (name, &mut part.content) {
-                ("if", _) => only = Some(Value::from_key(&with)?),
-                (name, _) if only.is_some() && part.only.is_none() => {
+                ("if", _) if tested.is_none() => tested = Some(Value::from_key(&with)?),
+                (name, _) if let Some(value) = tested.take() => {
                     let test = test(name, with)?;
-                    part.only = only.map(|value| Condition { value, test });
+                    part.when.conditions.push(Condition { value, test });
                 }
+                ("any", _) => part.when.any = true,
                 (name, Content::Value(written)) => set(written, name, with)?,
                 (_, Content::Text(_)) => return None,
             }
         }
         // Without a test, nobody knows what the condition was.
-        (only.is_some() == part.only.is_some()).then_some(part)
+        tested.is_none().then_some(part)
     }
 
     fn take(&mut self, character: char) -> Option<()> {
@@ -217,7 +223,7 @@ fn test(name: &str, with: String) -> Option<Test> {
 mod tests {
     use super::*;
     use crate::{
-        rename::template::Template,
+        rename::template::{Template, When},
         tags::{CustomId, Field},
     };
 
@@ -252,13 +258,23 @@ mod tests {
             Test::SameAs(artist),
             Test::DiffersFrom(own),
         ];
-        let mut parts: Level = tests
-            .into_iter()
-            .map(|test| Part {
-                only: Some(Condition { value: own, test }),
+        let conditions = tests.map(|test| Condition { value: own, test });
+        let mut parts: Level = conditions
+            .iter()
+            .map(|condition| Part {
+                when: condition.clone().into(),
                 ..Part::text("{x}\n\r")
             })
             .collect();
+        for any in [false, true] {
+            parts.push(Part {
+                when: When {
+                    conditions: conditions.to_vec(),
+                    any,
+                },
+                ..Part::value(artist)
+            });
+        }
         for missing in [
             Missing::LeaveOut,
             Missing::Text(" ".into()),
@@ -298,6 +314,8 @@ mod tests {
             "{artist digits=many}",
             "{artist if=album}",
             "{artist if=album likes=\"x\"}",
+            "{artist if=album if=title there}",
+            "{artist if=album there if=title}",
             "{artist or=nobody}",
             "{\"x}",
             "{\"x\" before=\"y\"}",

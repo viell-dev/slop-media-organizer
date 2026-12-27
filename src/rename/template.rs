@@ -52,8 +52,8 @@ pub type Level = Vec<Part>;
 pub struct Part {
     /// What it writes.
     pub content: Content,
-    /// When it is used, or `None` for always.
-    pub only: Option<Condition>,
+    /// When it is used.
+    pub when: When,
 }
 
 /// What a part writes.
@@ -115,6 +115,24 @@ pub enum Missing {
 }
 
 /// When a part is used.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct When {
+    /// What a file has to be like. Without any of them, the part is used for all files.
+    pub conditions: Vec<Condition>,
+    /// Whether one of several conditions is enough.
+    pub any: bool,
+}
+
+impl From<Condition> for When {
+    fn from(condition: Condition) -> Self {
+        Self {
+            conditions: vec![condition],
+            any: false,
+        }
+    }
+}
+
+/// Something that a part can depend on.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Condition {
     /// The value that it depends on.
@@ -148,7 +166,7 @@ impl Part {
     pub fn text(text: impl Into<String>) -> Self {
         Self {
             content: Content::Text(text.into()),
-            only: None,
+            when: When::default(),
         }
     }
 
@@ -157,7 +175,7 @@ impl Part {
     pub fn value(value: Value) -> Self {
         Self {
             content: Content::Value(Written::new(value)),
-            only: None,
+            when: When::default(),
         }
     }
 }
@@ -166,7 +184,7 @@ impl From<Written> for Part {
     fn from(written: Written) -> Self {
         Self {
             content: Content::Value(written),
-            only: None,
+            when: When::default(),
         }
     }
 }
@@ -218,7 +236,7 @@ impl Template {
             ..Written::followed_by(Value::DatePart(Field::ReleaseDate, DatePart::Year), ")")
         };
         let only = |written: Written, value, test| Part {
-            only: Some(Condition { value, test }),
+            when: Condition { value, test }.into(),
             ..written.into()
         };
         let disc = Written::followed_by(Value::Tag(Field::DiscNumber), ".");
@@ -275,18 +293,15 @@ impl Template {
                 Missing::Other(other, _) => Some(other),
                 Missing::LeaveOut | Missing::Text(_) => None,
             });
-            let only = part.only.as_ref();
-            let compared = only.and_then(|only| match only.test {
-                Test::SameAs(other) | Test::DiffersFrom(other) => Some(other),
-                _ => None,
+            let conditions = part.when.conditions.iter().flat_map(|condition| {
+                let compared = match condition.test {
+                    Test::SameAs(other) | Test::DiffersFrom(other) => Some(other),
+                    _ => None,
+                };
+                [Some(condition.value), compared]
             });
-            let values = [
-                written.map(|written| written.value),
-                other,
-                only.map(|only| only.value),
-                compared,
-            ];
-            values.into_iter().flatten()
+            let values = [written.map(|written| written.value), other];
+            values.into_iter().chain(conditions).flatten()
         })
     }
 }

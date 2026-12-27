@@ -13,6 +13,10 @@ uses [Semantic Versioning](https://semver.org/).
   length where many players do not. The documentation [says what differs from other
   files](https://github.com/viell-dev/slop-media-organizer#aac-musepack-and-speex-files)
   ([#316](https://github.com/viell-dev/slop-media-organizer/issues/316)).
+- A part of a file name can have several conditions in **Use this part**, joined by **and** or
+  **or**, for example to write the disc only if there is an album and more than one disc. Earlier
+  versions cannot read a template with several conditions
+  ([#394](https://github.com/viell-dev/slop-media-organizer/issues/394)).
 
 ### Changed
 

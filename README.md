@@ -1429,7 +1429,9 @@ buttons. A tag has these options:
   in `2019.xx.12`. Parts without a known one after them are left out, as in `2019`.
 - **If it is missing** leaves the tag out, or writes a text or another tag in its place.
 - **Use this part** can depend on a tag, for example to write the disc only if **Total discs** is
-  more than 1, or the artist only if it is not the album artist.
+  more than 1, or the artist only if it is not the album artist. **Add Condition** makes it depend
+  on several: with **and** between them, a file needs all of them, and with **or** one of them is
+  enough. The choice counts for all conditions of the part.
 
 A folder in which nothing is written is skipped for that file. A slash in a tag or a text is
 replaced, and never starts a new folder. Besides tags, a name can have the name of the file, its

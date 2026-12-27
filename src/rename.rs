@@ -16,7 +16,7 @@ mod work;
 pub use plan::{Plan, Row, Selection, Song};
 pub use replace::{Found, Replacement, Replacements};
 pub use template::{
-    Action, Case, Condition, Content, Level, Missing, Part, Place, Template, Test, Written,
+    Action, Case, Condition, Content, Level, Missing, Part, Place, Template, Test, When, Written,
 };
 pub use value::{Kind, Value, is_lossless};
 pub use work::{Control, Done, Failure, Last, Progress, Recovered, Renames, Work};
