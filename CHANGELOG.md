@@ -23,6 +23,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - With GTK 4.18 and older, as in Ubuntu 24.04 and Debian 13, icons were as large as their buttons.
 - The app can play files with an mpv that was built without support for scripts.
+- The app ended with an error if you logged out while it was open and the session bus ended before
+  it.
 - **Undo Last Rename** deleted a copy, and with it the changes to its tags that only the library
   had. Such a copy stays now, like one whose file has changed
   ([#334](https://github.com/viell-dev/slop-media-organizer/issues/334)).
