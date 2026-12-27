@@ -24,7 +24,7 @@ use windows::{
             FindStreamInfoStandard, GetDiskFreeSpaceExW, GetVolumeInformationByHandleW,
             MOVE_FILE_FLAGS, MoveFileExW, WIN32_FIND_STREAM_DATA,
         },
-        System::SystemServices::FILE_NAMED_STREAMS,
+        System::SystemServices::{FILE_NAMED_STREAMS, FILE_READ_ONLY_VOLUME},
     },
     core::HSTRING,
 };
@@ -134,7 +134,7 @@ pub(in crate::rename) fn keep_attributes(
     (copy, path): (&File, &Path),
 ) -> io::Result<()> {
     let streams = streams(original)?;
-    if !streams.is_empty() && has_streams(copy)? {
+    if !streams.is_empty() && drive_has(copy, FILE_NAMED_STREAMS)? {
         for stream in streams {
             let [from, to] = [original, path].map(|path| {
                 let mut name = path.as_os_str().to_owned();
@@ -151,21 +151,32 @@ pub(in crate::rename) fn keep_attributes(
             let _ = copy.set_times(FileTimes::new().set_created(created));
         }
         // This is all that the user can set, such as that a file is hidden.
-        let _ = copy.set_permissions(data.permissions());
+        let mut permissions = data.permissions();
+        // Every file on a disc is read-only. Nobody chose that, and the user can want to change the
+        // tags of a copy.
+        if drive_has(source, FILE_READ_ONLY_VOLUME).unwrap_or_default() {
+            #[expect(
+                clippy::permissions_set_readonly_false,
+                reason = "it is only so on Linux"
+            )]
+            permissions.set_readonly(false);
+        }
+        let _ = copy.set_permissions(permissions);
     }
     Ok(())
 }
 
-/// Whether the drive of a file can store something beside its content.
+/// Whether the drive of a file has a feature, such as that it can store something beside the content
+/// of a file.
 #[expect(unsafe_code, reason = "the standard library has no call for this")]
-fn has_streams(file: &File) -> io::Result<bool> {
+fn drive_has(file: &File, feature: u32) -> io::Result<bool> {
     let mut features = 0;
     let handle = HANDLE(file.as_raw_handle());
     // SAFETY: The handle is open while `file` is borrowed, and the call only writes to `features`.
     unsafe {
         GetVolumeInformationByHandleW(handle, None, None, None, Some(&raw mut features), None)
     }?;
-    Ok(features & FILE_NAMED_STREAMS != 0)
+    Ok(features & feature != 0)
 }
 
 /// The names of what else is stored with a file beside its content, such as where it was downloaded
