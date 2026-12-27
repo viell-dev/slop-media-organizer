@@ -120,13 +120,15 @@ chmod +x "$file" && "./$file" --version
 
 [`packaging/appimage`](./packaging/appimage) has everything for it:
 
-- The `Dockerfile` is a Debian 13 image to build in. Debian maintains GTK and the other
+- The `Dockerfile` has the steps, which run in Debian 13. Debian maintains GTK and the other
   libraries there with security fixes, and they are recent enough for the app and old enough for
   other distributions. The date in the image's digest does not matter for these fixes, as the
   build installs the current packages.
-- `media.sh` builds FFmpeg and mpv's library from Debian's sources with only what the app
+- `build-media.sh` builds FFmpeg and mpv's library from Debian's sources with only what the app
   uses. Debian's own packages need more than 200 libraries, one of which has a license that does
   not fit the app's.
+- `build-gtk.sh` does the same for GTK, with the changes in `patches`. Each of them says why it is
+  there. Remove one when Debian's GTK has it.
 - `libraries.toml` names the libraries that go into the AppImage, and those that have to come
   from the system, such as the graphics drivers and what belongs to them. `bundle.py` stops
   the build if the app needs a library that is in neither list, so decide on each new one: it
