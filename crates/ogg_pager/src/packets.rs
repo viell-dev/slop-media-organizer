@@ -72,26 +72,45 @@ impl Packets {
 	/// let (packets, _remainder) = Packets::read_count(&mut file, 2)?;
 	/// # Ok(()) }
 	/// ```
-	#[allow(clippy::read_zero_byte_vec)]
 	pub fn read_count<R>(data: &mut R, count: isize) -> Result<(Self, Option<Page>)>
 	where
 		R: Read + Seek,
 	{
-		let mut content = Vec::new();
-		let mut packet_sizes = Vec::new();
-
 		if count == 0 || count < -1 {
 			return Ok((
 				Self {
-					content,
-					packet_sizes,
+					content: Vec::new(),
+					packet_sizes: Vec::new(),
 				},
 				None,
 			));
 		}
 
-		let mut packets_read = 0;
+		Self::collect_packets(data, count > 0, |n, _| n == count as usize)
+	}
 
+	/// Read the first stream through the packet where `last` returns true. The callback
+	/// receives the packet count so far and the complete packet. As for [Self::read_count],
+	/// any remaining segments of the page are returned separately.
+	///
+	/// # Errors
+	///
+	/// Returns an error if the stream ends before that packet is complete.
+	pub fn read_until<R: Read + Seek>(
+		data: &mut R,
+		last: impl FnMut(usize, &[u8]) -> bool,
+	) -> Result<(Self, Option<Page>)> {
+		Self::collect_packets(data, true, last)
+	}
+
+	fn collect_packets<R: Read + Seek>(
+		data: &mut R,
+		single_stream: bool,
+		mut last: impl FnMut(usize, &[u8]) -> bool,
+	) -> Result<(Self, Option<Page>)> {
+		let mut content = Vec::new();
+		let mut packet_sizes = Vec::new();
+		let mut finished = false;
 		let mut packet_size = 0_u64;
 		let mut packet_bytes_already_read = None;
 		let mut current_packet_content;
@@ -99,7 +118,8 @@ impl Packets {
 		let mut serial = None;
 		'outer: while let Ok(header) = PageHeader::read(data) {
 			// A short stream must not borrow a missing header packet from the next stream.
-			if count > 0 && *serial.get_or_insert(header.stream_serial) != header.stream_serial {
+			if single_stream && *serial.get_or_insert(header.stream_serial) != header.stream_serial
+			{
 				return Err(PageError::NotEnoughData);
 			}
 			for (segment_idx, i) in header.segments.iter().copied().enumerate() {
@@ -109,10 +129,6 @@ impl Packets {
 					continue;
 				}
 
-				if count != -1 {
-					packets_read += 1;
-				}
-
 				let byte_count_to_read =
 					Self::get_byte_count_to_read(packet_size, &mut packet_bytes_already_read);
 
@@ -120,12 +136,15 @@ impl Packets {
 				data.read_exact(&mut current_packet_content)?;
 
 				packet_sizes.push(packet_size);
+				content.append(&mut current_packet_content);
+				finished = last(
+					packet_sizes.len(),
+					&content[content.len() - packet_size as usize..],
+				);
 				packet_size = 0;
 				packet_bytes_already_read = None;
 
-				content.append(&mut current_packet_content);
-
-				if packets_read != count {
+				if !finished {
 					continue;
 				}
 
@@ -182,7 +201,7 @@ impl Packets {
 			continue;
 		}
 
-		if count != -1 && packet_sizes.len() != count as usize {
+		if single_stream && !finished {
 			return Err(PageError::NotEnoughData);
 		}
 

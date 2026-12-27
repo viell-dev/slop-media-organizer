@@ -146,6 +146,10 @@ fn page(library: &Library) {
     let row = |location| choice(&dialog, Format::Mp3, location);
     let rows = Format::ALL.map(|format| format.metadata().len());
     assert_eq!(usual.len(), rows.iter().sum::<usize>() + 2);
+    assert_eq!(
+        chosen(&choice(&dialog, Format::OggFlac, Location::Vorbis)),
+        "Read and write"
+    );
     let tta = |location| chosen(&choice(&dialog, Format::Tta, location));
     assert_eq!(tta(Location::Id3), "Read and write");
     assert_eq!(tta(Location::Ape), "Read and update");

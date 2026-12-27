@@ -26,10 +26,18 @@ pub(super) fn measure(
 		{
 			return None;
 		}
-		// The identification packet has a page of its own. Skip the comment, Vorbis
-		// setup and any extra Speex headers, even across pages or on a shared page.
+		// The identification packet has a page of its own. Skip the comment and all
+		// other headers, even across pages or on a shared page.
 		let id = first.content();
 		let (rate, skip, mut headers) = match format {
+			FileType::OggFlac => {
+				let (info, count) = super::flac::identification(id).ok()?;
+				if count == 0 {
+					data.seek(SeekFrom::Start(first.header().start)).ok()?;
+					super::flac::headers(data, first.header()).ok()?;
+				}
+				(info.sample_rate(), 0, u32::from(count))
+			},
 			FileType::Opus if id.starts_with(OPUSHEAD) && id.len() >= 19 => {
 				(48000, u16::from_le_bytes([id[10], id[11]]), 1)
 			},

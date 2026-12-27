@@ -81,7 +81,7 @@ use lofty::{
     iff::{aiff::AiffFile, wav::WavFile},
     mp4::{Mp4Codec, Mp4File},
     mpeg::{Layer, MpegFile},
-    ogg::{OggPictureStorage, OpusFile, SpeexFile, VorbisFile},
+    ogg::{OggFlacFile, OggPictureStorage, OpusFile, SpeexFile, VorbisFile},
     picture::PictureType,
     probe::Probe,
     properties::FileProperties,
@@ -382,20 +382,12 @@ fn options(format: FileType, read_art: bool) -> ParseOptions {
         .parsing_mode(mode)
         .implicit_conversions(!matches!(
             format,
-            FileType::Flac | FileType::Vorbis | FileType::Opus | FileType::Speex
+            FileType::Flac
+                | FileType::OggFlac
+                | FileType::Vorbis
+                | FileType::Opus
+                | FileType::Speex
         ))
-}
-
-/// Name the content of an Ogg file with another codec by its first bytes. The probe does not know it
-/// and takes it for MPEG audio when some later bytes look like a frame.
-fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
-    // The first packet follows the page header and its one segment size.
-    let codec = start.starts_with(b"OggS").then_some(start)?.get(28..36)?;
-    Some(if codec.starts_with(b"\x7fFLAC") {
-        "FLAC in an Ogg file"
-    } else {
-        "This kind of Ogg file"
-    })
 }
 
 /// Find the format of a file by its content and go back to its start. Only the old versions of
@@ -423,12 +415,14 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
     }
     let format = Probe::new(&mut *reader).guess_file_type()?.file_type();
     reader.rewind()?;
+    // The probe can take another Ogg codec for MPEG audio when later bytes look like a frame.
     if !matches!(
         format,
-        Some(FileType::Vorbis | FileType::Opus | FileType::Speex)
-    ) && let Some(name) = unsupported_ogg(reader.fill_buf()?)
+        Some(FileType::OggFlac | FileType::Vorbis | FileType::Opus | FileType::Speex)
+    ) && &start == b"OggS"
+        && reader.fill_buf()?.len() >= 36
     {
-        return Err(Error::UnsupportedFormat(name));
+        return Err(Error::UnsupportedFormat("This kind of Ogg file"));
     }
     let format = match format {
         // Behind the part of a frame that a recording starts with, whose bytes can look like MPEG.
@@ -625,6 +619,24 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     })
 }
 
+/// The Vorbis comment writer of a plain FLAC file replaces its separate picture blocks too.
+fn flac(mut file: FlacFile) -> Result<(FileProperties, Vec<Native>)> {
+    let mut comments = file.remove_vorbis_comments();
+    if file.skipped_pictures() > 0 {
+        comments.get_or_insert_default().skipped_pictures += file.skipped_pictures();
+    }
+    for (picture, info) in file.pictures() {
+        let comments = comments.get_or_insert_default();
+        comments
+            .insert_picture(picture.clone(), Some(*info))
+            .map_err(|e| Error::Unreadable(e.into()))?;
+    }
+    let id3 = file.remove_id3v2().map(Native::Id3);
+    let comments = comments.map(Native::Vorbis);
+    let natives = id3.into_iter().chain(comments).collect();
+    Ok(((*file.properties()).into(), natives))
+}
+
 /// Read the metadata that Lofty knows in files of this format, and which layer MPEG audio has.
 fn natives(
     reader: &mut BufReader<File>,
@@ -642,23 +654,11 @@ fn natives(
             let natives = id3.into_iter().chain(ape).collect();
             ((*file.properties()).into(), natives)
         }
-        Format::Flac => {
-            let mut file = FlacFile::read_from(reader, options)?;
-            let mut comments = file.remove_vorbis_comments();
-            if file.skipped_pictures() > 0 {
-                comments.get_or_insert_default().skipped_pictures += file.skipped_pictures();
-            }
-            // The comments writer replaces FLAC picture blocks too.
-            for (picture, info) in file.pictures() {
-                let comments = comments.get_or_insert_default();
-                comments
-                    .insert_picture(picture.clone(), Some(*info))
-                    .map_err(|e| Error::Unreadable(e.into()))?;
-            }
-            let id3 = file.remove_id3v2().map(Native::Id3);
-            let comments = comments.map(Native::Vorbis);
-            let natives = id3.into_iter().chain(comments).collect();
-            ((*file.properties()).into(), natives)
+        Format::Flac => flac(FlacFile::read_from(reader, options)?)?,
+        Format::OggFlac => {
+            let file = OggFlacFile::read_from(reader, options)?;
+            let comments = Native::Vorbis(file.vorbis_comments().clone());
+            (file.properties().clone(), vec![comments])
         }
         Format::OggVorbis => {
             let file = VorbisFile::read_from(reader, options)?;

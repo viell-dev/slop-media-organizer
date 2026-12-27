@@ -124,7 +124,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             let tag = tag(4, 0, &frame(*b"TXXX", 0, b"\x03EXTRA\0keep"));
             fs::write(path, [tag, fs::read(path)?].concat())?;
         }
-        "flac" | "ogg" | "opus" | "spx" => {
+        "flac" | "oga" | "ogg" | "opus" | "spx" => {
             fields::seed_comments(path, &[("EXTRA", "keep"), ("Title", "old")])?;
         }
         "m4a" => {
@@ -149,7 +149,7 @@ pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
         "mp3" | "mp2" | "aac" | "tta" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
         "wv" | "mpc" => (Location::Ape, "Extra"),
-        "flac" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
+        "flac" | "oga" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
         "mka" | "webm" => (Location::MatroskaAudio, "30:EXTRA"),
         "wav" => (Location::Riff, "IXYZ"),
@@ -187,7 +187,7 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
                 }
             }
         }
-        "ogg" | "opus" | "spx" => {
+        "oga" | "ogg" | "opus" | "spx" => {
             let pos = data.windows(4).rposition(|w| w == b"OggS").unwrap();
             &data[pos + 27 + data[pos + 26] as usize..]
         }
@@ -1108,7 +1108,7 @@ fn latin1_comment_accepts_unicode() -> Result<()> {
 
 #[test]
 fn vorbis_preserves_number_items() -> Result<()> {
-    for ext in ["flac", "ogg", "opus", "spx"] {
+    for ext in ["flac", "oga", "ogg", "opus", "spx"] {
         let (_dir, path) = fixture(ext)?;
         let Native::Vorbis(mut tag) = native(&path, true, Location::Vorbis)? else {
             unreachable!()
@@ -1258,19 +1258,14 @@ fn errors_include_causes_and_fields() -> Result<()> {
 fn other_audio_in_ogg_is_named_as_not_supported() -> Result<()> {
     let (_dir, path) = fixture("ogg")?;
     let whole = fs::read(&path)?;
-    for (packet, reason) in [
-        (&b"\x7fFLAC"[..], "FLAC in an Ogg file is not supported"),
-        (b"CELT    ", "This kind of Ogg file is not supported"),
-    ] {
-        let mut bytes = whole.clone();
-        bytes[28..][..packet.len()].copy_from_slice(packet);
-        // A frame header of MPEG audio, as found by chance in compressed audio.
-        bytes.extend([0xff, 0xfb, 0x90, 0x64].repeat(200));
-        fs::write(&path, bytes)?;
-        let error = read(&path).unwrap_err();
-        assert_eq!(error.reason(), reason);
-        assert_eq!(error.to_string(), reason);
-    }
+    let mut bytes = whole.clone();
+    bytes[28..36].copy_from_slice(b"CELT    ");
+    // A frame header of MPEG audio, as found by chance in compressed audio.
+    bytes.extend([0xff, 0xfb, 0x90, 0x64].repeat(200));
+    fs::write(&path, bytes)?;
+    let error = read(&path).unwrap_err();
+    assert_eq!(error.reason(), "This kind of Ogg file is not supported");
+    assert_eq!(error.to_string(), error.reason());
     // Too short to tell what it holds.
     fs::write(&path, &whole[..20])?;
     let error = read(&path).unwrap_err();

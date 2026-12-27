@@ -90,6 +90,7 @@ fn minimal_assets() -> Vec<(FileType, &'static str)> {
 				FileType::Flac => "tests/files/assets/minimal/full_test.flac",
 				FileType::Mpeg => "tests/files/assets/minimal/full_test.mp3",
 				FileType::Mp4 => "tests/files/assets/minimal/m4a_codec_alac.m4a",
+				FileType::OggFlac => "../../tests/fixtures/tone.oga",
 				FileType::Opus => "tests/files/assets/minimal/full_test.opus",
 				FileType::Speex => "tests/files/assets/minimal/full_test.spx",
 				FileType::Vorbis => "tests/files/assets/minimal/full_test.ogg",

@@ -57,6 +57,8 @@ pub enum FileType {
 	Mpeg,
 	/// MPEG-4 Audio (M4A, M4B, etc.)
 	Mp4,
+	/// FLAC in an Ogg stream
+	OggFlac,
 	/// Opus
 	Opus,
 	/// Speex
@@ -81,6 +83,7 @@ impl FileType {
 			| FileType::Flac
 			| FileType::Mpeg
 			| FileType::Mp4
+			| FileType::OggFlac
 			| FileType::Opus
 			| FileType::Speex
 			| FileType::Vorbis
@@ -95,6 +98,7 @@ impl FileType {
 			FileType::Flac,
 			FileType::Mpeg,
 			FileType::Mp4,
+			FileType::OggFlac,
 			FileType::Opus,
 			FileType::Speex,
 			FileType::Vorbis,
@@ -105,12 +109,12 @@ impl FileType {
 
 	/// Returns the file type's "primary" [`TagType`], or the one most likely to be used in the target format
 	///
-	/// | [`FileType`]                      | [`TagType`]      |
-	/// |-----------------------------------|------------------|
-	/// | `Aiff`, `Mpeg`, `Wav`             | `Id3v2`          |
-	/// | `Ape`, `WavPack`                  | `Ape`            |
-	/// | `Flac`, `Opus`, `Speex`, `Vorbis` | `VorbisComments` |
-	/// | `Mp4`                             | `Mp4Ilst`        |
+	/// | [`FileType`]                                  | [`TagType`]      |
+	/// |-----------------------------------------------|------------------|
+	/// | `Aiff`, `Mpeg`, `Wav`                         | `Id3v2`          |
+	/// | `Ape`, `WavPack`                              | `Ape`            |
+	/// | `Flac`, `OggFlac`, `Opus`, `Speex`, `Vorbis`  | `VorbisComments` |
+	/// | `Mp4`                                         | `Mp4Ilst`        |
 	///
 	/// # Panics
 	///
@@ -129,9 +133,11 @@ impl FileType {
 		match self {
 			FileType::Aiff | FileType::Mpeg | FileType::Wav => TagType::Id3v2,
 			FileType::Ape | FileType::WavPack => TagType::Ape,
-			FileType::Flac | FileType::Opus | FileType::Speex | FileType::Vorbis => {
-				TagType::VorbisComments
-			},
+			FileType::Flac
+			| FileType::OggFlac
+			| FileType::Opus
+			| FileType::Speex
+			| FileType::Vorbis => TagType::VorbisComments,
 			FileType::Mp4 => TagType::Mp4Ilst,
 			FileType::Custom(c) => {
 				let resolver = crate::resolve::lookup_resolver(c);
@@ -347,7 +353,9 @@ impl FileType {
 				None
 			},
 			b'O' if buf.len() >= 36 && &buf[..4] == b"OggS" => {
-				if &buf[29..35] == b"vorbis" {
+				if &buf[28..33] == b"\x7fFLAC" {
+					return Some(Self::OggFlac);
+				} else if &buf[29..35] == b"vorbis" {
 					return Some(Self::Vorbis);
 				} else if &buf[28..36] == b"OpusHead" {
 					return Some(Self::Opus);
