@@ -573,6 +573,48 @@ fn copies_from_a_disc_can_be_changed() {
     assert_eq!(fs::read(&paths[1]).unwrap(), b"song");
 }
 
+/// As above, with a real disc for Windows, which says that all files on it are read-only.
+#[cfg(windows)]
+#[test]
+#[ignore = "it mounts an image"]
+fn copies_from_a_mounted_disc_can_be_changed() {
+    use std::{process::Command, time::Instant};
+
+    let image = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/discs/dvd.iso");
+    let powershell = |command: &str| {
+        let mut shell = Command::new("powershell");
+        let output = shell
+            .args(["-NoProfile", "-Command", command])
+            .env("IMAGE", &image);
+        let output = output.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    let drive = powershell(
+        "(Mount-DiskImage $env:IMAGE -StorageType ISO -PassThru | Get-Volume).DriveLetter",
+    );
+    let place = Place::new();
+    let from = PathBuf::from(format!("{drive}:/VIDEO_TS/VIDEO_TS.IFO"));
+    // Windows can need a moment to read a new disc.
+    let start = Instant::now();
+    while !from.exists() && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let to = place.here("New/1.ifo");
+    let on_disc = fs::metadata(&from).unwrap().permissions().readonly();
+    let work = Work {
+        copies: true,
+        files: vec![Place::file(from, to.clone())],
+        ..Work::default()
+    };
+    control(|control| {
+        let renames = place.renames();
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+    });
+    powershell("Dismount-DiskImage $env:IMAGE");
+    assert!(on_disc && !fs::metadata(&to).unwrap().permissions().readonly());
+}
+
 #[test]
 fn a_copy_stays_if_only_the_library_has_changes_to_it() {
     let place = Place::new();
