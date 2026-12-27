@@ -1593,9 +1593,7 @@ In most MP4 files, a tag that outgrows its space moves the sound and the picture
 positions. If the app cannot do that safely, it leaves the file unchanged, such as a fragmented file
 with something in it that the app does not know. An edit that fits in the existing space can still
 be saved. The app also refuses to rewrite QuickTime keyed metadata because it cannot read all the
-fields. **Tag editor issues** lists the reason under **Failed to save**. The library does not show
-[the duration of fragmented files](https://github.com/viell-dev/slop-media-organizer/issues/324)
-yet.
+fields. **Tag editor issues** lists the reason under **Failed to save**.
 
 For WAV files with RIFF INFO tags, the editor reads UTF-8 text as such and guesses
 one legacy encoding, such as Big5, from all of a file's other text. A file with

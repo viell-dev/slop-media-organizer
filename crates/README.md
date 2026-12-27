@@ -31,6 +31,8 @@ Local changes to Lofty include the following.
   in front of the media gets the preferred padding, so that they stay in place the next times, and
   the padding of a removed tag is used again. An atom that goes on to the end of the file has its
   whole size, which upstream takes for 8 bytes less.
+- The MP4 reader gives no duration for a file with fragments. Upstream takes that of the part
+  before them, which is often zero. The app asks the player.
 - The MP4 writer stores `stik`, `rtng`, `akID`, `itnu` and `hdvd` in one byte, and `tmpo`, `©mvi`
   and `©mvc` in two, as iTunes does. Upstream always takes four, of which FFmpeg only reads the
   first one. A value of `hdvd` above 1 stays a number.

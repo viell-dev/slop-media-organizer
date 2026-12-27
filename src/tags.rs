@@ -83,6 +83,7 @@ use std::{
     fs::File,
     io::{self, BufRead, BufReader, Seek},
     path::Path,
+    time::Duration,
 };
 
 use crate::{disc, player, stat::Stat};
@@ -359,22 +360,41 @@ fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
     Ok(format)
 }
 
+/// The average bitrate in kbit/s of a file with so many bytes.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "it is rounded, and never less than zero"
+)]
+fn bitrate(size: u64, length: Duration) -> u32 {
+    (size as f64 * 8.0 / 1000.0 / length.as_secs_f64()).round() as u32
+}
+
+/// The properties of a song in many fragments. The start of the file does not say how long all of
+/// them are together, but the player finds it out.
+fn fragmented(path: &Path, size: u64, known: &FileProperties) -> Result<FileProperties> {
+    let song = player::probe(&std::path::absolute(path)?);
+    let length = song.ok().and_then(|song| song.length).unwrap_or_default();
+    Ok(FileProperties::new(
+        length,
+        (!length.is_zero()).then(|| bitrate(size, length)),
+        None,
+        known.sample_rate(),
+        known.bit_depth(),
+        known.channels(),
+        known.channel_mask(),
+    ))
+}
+
 /// Open a video. The player knows all kinds of them, and MP4 has the same tags as for a song.
 fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opened> {
     let stat = Stat::at(path)?;
     let absolute = std::path::absolute(path)?;
     let video = player::probe(&absolute).map_err(Error::NotPlayable)?;
     let length = video.length.unwrap_or_default();
-    let bits = length.as_secs_f64() * 1000.0;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_precision_loss,
-        clippy::cast_sign_loss,
-        reason = "it is rounded, and never less than zero"
-    )]
-    let rate = || (stat.size as f64 * 8.0 / bits).round() as u32;
     // A disc has more than the video whose length this is.
-    let rate = (bits > 0.0 && !container.is_disc()).then(rate);
+    let rate = (!length.is_zero() && !container.is_disc()).then(|| bitrate(stat.size, length));
     let mut format = Format::Video(container);
     let mut natives = Vec::new();
     if container == Container::Mp4 {
@@ -403,7 +423,10 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     let unsupported = Error::UnsupportedFormat("This audio format");
     let mut format = Format::of(file_type).ok_or(unsupported)?;
     let options = options(file_type, read_art);
-    let (properties, mut natives) = natives(&mut reader, &mut format, options)?;
+    let (mut properties, mut natives) = natives(&mut reader, &mut format, options)?;
+    if format == Format::M4a && properties.duration().is_zero() {
+        properties = fragmented(path, stat.size, &properties)?;
+    }
     // Programs add the older tags at the end of most files. WAV, AIFF and MP4 files have a size that
     // leaves no place for them.
     if !matches!(format, Format::Wav | Format::Aiff | Format::M4a)

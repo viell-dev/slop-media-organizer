@@ -11,6 +11,7 @@ use crate::util::io::SeekStreamLen;
 use crate::util::text::utf8_decode_str;
 
 use std::io::{Read, Seek, SeekFrom};
+use std::time::Duration;
 
 use byteorder::{BigEndian, ReadBytesExt};
 
@@ -78,6 +79,12 @@ where
 		Mp4Properties::default()
 	};
 	properties.ftyp = ftyp;
+	if moov.is_fragmented {
+		// This would only be the length of what is not in fragments
+		properties.duration = Duration::ZERO;
+		properties.overall_bitrate = None;
+		properties.audio_bitrate = None;
+	}
 
 	Ok(Mp4File {
 		ilst_tag: moov.ilst,

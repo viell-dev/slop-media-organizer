@@ -14,6 +14,8 @@ pub(crate) struct Moov {
 	pub(crate) traks: Vec<AtomInfo>,
 	// Represents a parsed moov.udta.meta.ilst
 	pub(crate) ilst: Option<Ilst>,
+	// Whether media can be in fragments as well, whose length the traks do not have
+	pub(crate) is_fragmented: bool,
 }
 
 impl Moov {
@@ -44,8 +46,10 @@ impl Moov {
 	{
 		let mut traks = Vec::new();
 		let mut ilst = None;
+		let mut is_fragmented = false;
 
 		while let Ok(Some(atom)) = reader.next() {
+			is_fragmented |= atom.ident == AtomIdent::Fourcc(*b"mvex");
 			if let AtomIdent::Fourcc(fourcc) = atom.ident {
 				match &fourcc {
 					b"trak" if parse_options.read_properties => {
@@ -86,7 +90,11 @@ impl Moov {
 			skip_atom(reader, atom.extended, atom.len)?
 		}
 
-		Ok(Self { traks, ilst })
+		Ok(Self {
+			traks,
+			ilst,
+			is_fragmented,
+		})
 	}
 }
 

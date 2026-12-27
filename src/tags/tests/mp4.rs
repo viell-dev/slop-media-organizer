@@ -5,12 +5,14 @@ use std::{path::Path, process::Command};
 // Made with ffmpeg -f lavfi -i sine=d=1:r=8000 -c:a aac -b:a 16k -metadata title=LongOriginalTitle
 // followed by one of:
 // -movflags +empty_moov+frag_keyframe -frag_duration 200000 fragmented.m4a
+// -movflags +frag_keyframe -frag_duration 500000 fragments-after-start.m4a, with d=2
 // -movflags +use_metadata_tags -metadata artist=Artist -metadata album=Album
 //     -metadata session_id=extra keyed.m4a
 // The audiobook has a file with two chapters, One and Two, of a second each instead:
 // ffmpeg -f lavfi -i sine=d=2:r=8000 -i chapters.txt -map 0:a -map_chapters 1 -map_metadata 1
 //     -c:a aac -b:a 16k -fflags +bitexact -flags:a +bitexact -movflags +faststart chapters.m4b
 const FRAGMENTED: &[u8] = include_bytes!("fragmented.m4a");
+const PARTLY_FRAGMENTED: &[u8] = include_bytes!("fragments-after-start.m4a");
 const KEYED: &[u8] = include_bytes!("keyed.m4a");
 const AUDIOBOOK: &[u8] = include_bytes!("chapters.m4b");
 
@@ -25,6 +27,20 @@ fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
     // Even a direct write without the editor's temporary copy must leave the file intact.
     assert!(write(&path, &edits).is_err());
     assert_eq!(fs::read(path)?, original);
+    Ok(())
+}
+
+/// The header of such a file says that it has no length, or only has that of the first part.
+#[test]
+fn fragments_have_a_duration() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    for (file, length, rate) in [(FRAGMENTED, 1128, 21), (PARTLY_FRAGMENTED, 2128, 17)] {
+        fs::write(&path, file)?;
+        let properties = read(&path)?.properties;
+        assert_eq!(properties.duration().as_millis(), length);
+        assert_eq!(properties.audio_bitrate(), None);
+        assert_eq!(properties.overall_bitrate(), Some(rate));
+    }
     Ok(())
 }
 
