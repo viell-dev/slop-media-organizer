@@ -616,7 +616,7 @@ impl Default for Names {
 }
 
 impl Names {
-    /// A new name in a folder. It is hidden, and not that of an audio file.
+    /// A new name in a folder, which is not that of an audio file.
     fn next(&mut self, folder: &Path) -> PathBuf {
         self.count += 1;
         folder.join(own_name(self.random, self.count))

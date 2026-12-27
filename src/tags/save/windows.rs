@@ -70,10 +70,15 @@ pub(crate) fn is_encrypted(file: &Metadata) -> bool {
     file.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED.0 != 0
 }
 
+/// How the names of copies start. If they had a dot, a Samba server would hide the files, and they
+/// would stay hidden under the name of the original.
+const PREFIX: &str = "~save-";
+
 /// Copy a file with its attributes and all its streams to a new one in the same folder.
 pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
     let folder = target.parent().ok_or(Error::FileKind)?;
-    let (empty, copy) = Builder::new().make_in(folder, create_new)?.into_parts();
+    let empty = Builder::new().prefix(PREFIX).make_in(folder, create_new)?;
+    let (empty, copy) = empty.into_parts();
     keep_access(source, &empty)?;
     drop(empty);
     let stat = source.metadata()?;
