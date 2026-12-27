@@ -16,7 +16,7 @@ use shuffle::Loop;
 
 use super::{
     Content, Entry,
-    view::{file_remark, file_text},
+    view::{file_remark, file_stand_in, file_text},
 };
 use crate::{
     folder::{Album, Column, Columns, printable},
@@ -623,6 +623,10 @@ impl Source for Playlist {
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let Song { folder, entry } = self.song(record);
         file_text(&self.columns, folder, entry, field)
+    }
+
+    fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        file_stand_in(&self.columns, &self.song(record).entry, field)
     }
 
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {

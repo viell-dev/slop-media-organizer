@@ -19,7 +19,7 @@ use crate::{
         resolution, root_name,
     },
     grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
-    tags::Custom,
+    tags::{Custom, Field},
 };
 
 /// Which indexed files the file list shows.
@@ -298,6 +298,10 @@ impl Source for Files {
         file_text(&self.columns, &self.roots[&entry.root], entry, field)
     }
 
+    fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
+        file_stand_in(&self.columns, self.entry(record), field)
+    }
+
     fn detail(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
         let note = self.entry(record).note()?;
         (self.columns.get(field) == Column::FileName).then(|| printable(note.into()))
@@ -336,10 +340,7 @@ pub(super) fn file_text<'a>(
 ) -> Cow<'a, str> {
     let custom = columns.custom();
     let text: Cow<'_, str> = match columns.get(field) {
-        Column::FileName => entry
-            .path
-            .file_name()
-            .map_or(Cow::Borrowed(""), OsStr::to_string_lossy),
+        Column::FileName => name(entry),
         Column::Folder => folder_text(root, &entry.path),
         Column::Tag(field) => entry.values(field, custom).join(SEPARATOR).into(),
         Column::Kept => entry.kept_names(custom).into(),
@@ -349,6 +350,22 @@ pub(super) fn file_text<'a>(
             .map_or(Cow::Borrowed(""), |info| info_text(column, info)),
     };
     printable(text)
+}
+
+fn name(entry: &Entry) -> Cow<'_, str> {
+    let name = entry.path.file_name();
+    name.map_or(Cow::Borrowed(""), OsStr::to_string_lossy)
+}
+
+/// What a file shows in a column that it has nothing for. Many videos have no tags at all, and are
+/// only told apart by their names.
+pub(super) fn file_stand_in<'a>(
+    columns: &Columns,
+    entry: &'a Entry,
+    field: FieldId,
+) -> Option<Cow<'a, str>> {
+    let title = columns.get(field) == Column::Tag(Field::Title);
+    title.then(|| printable(name(entry)))
 }
 
 /// What to know about the value that a file has in a column.

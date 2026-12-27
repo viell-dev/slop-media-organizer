@@ -2,16 +2,17 @@ use std::{path::Path, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{
+    folder::Column,
     grid::{FieldId, Grid, Position, Select},
     library::{Content, Entry, FileId, Playlist, Presence, RootId, Song},
     synthetic::Synthetic,
-    tags::{Custom, Kept},
+    tags::{Custom, Field, Kept},
 };
 
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
 use super::{DEFAULT_WIDTH, GUTTER, Widget, visible_rows};
-use crate::ui::{opened, wait_for};
+use crate::ui::{opened, testing::field, wait_for};
 
 /// A part of the smoke test, with the application of its windows.
 type Part = fn(&gtk::Application);
@@ -454,6 +455,10 @@ fn accessible_values() {
     assert_eq!(label(&grid), "File name, row 1, b");
     grid.sort_by_column(0, false);
     assert_eq!(label(&grid), "File name, row 1, a, number 2");
+    // A song without a title shows its file name there.
+    let title = field(Column::Tag(Field::Title)).0;
+    let title = cell_data(&grid, cell(0, title)).label;
+    assert_eq!(title, "Title, row 1, empty, a, number 2");
 }
 
 #[test]

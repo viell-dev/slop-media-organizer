@@ -31,6 +31,27 @@ video() {
 }
 video -f lavfi -i anullsrc=r=44100:cl=mono -shortest "$directory/../playback/video.mp4"
 video "$directory/../playback/silent.mp4"
+# One with chapters, and with a choice of sound and subtitles.
+work=$(mktemp -d)
+trap 'rm -r -- "$work"' EXIT
+{
+    echo ";FFMETADATA1"
+    for chapter in "0 1000 First_song" "1000 2500 Second song" "2500 3000 "; do
+        read -r start end title <<<"$chapter"
+        printf '[CHAPTER]\nTIMEBASE=1/1000\nSTART=%s\nEND=%s\ntitle=%s\n' "$start" "$end" "$title"
+    done
+} > "$work/chapters"
+for text in "Words" "Worte"; do
+    printf '1\n00:00:00,000 --> 00:00:03,000\n%s\n' "$text" > "$work/$text.srt"
+done
+ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=128x72:rate=10:duration=3 \
+    -f lavfi -i anullsrc=r=44100:cl=stereo:d=3 -f lavfi -i anullsrc=r=48000:cl=5.1:d=3 \
+    -i "$work/Words.srt" -i "$work/Worte.srt" -i "$work/chapters" \
+    -map 0 -map 1 -map 2 -map 3 -map 4 -map_metadata 5 -map_chapters 5 \
+    -metadata:s:a:0 language=eng -metadata:s:a:1 language=jpn -metadata:s:a:1 title=Hall \
+    -metadata:s:s:0 language=eng -metadata:s:s:1 language=ger -disposition:s 0 \
+    -c:v libx264 -pix_fmt yuv420p -g 10 -c:a:0 flac -c:a:1 ac3 -b:a:1 192k -c:s srt \
+    -fflags +bitexact -flags:v +bitexact -flags:a +bitexact "$directory/../playback/concert.mkv"
 # A video of each kind, as short as possible.
 mkdir -p "$directory/../videos"
 kind() {

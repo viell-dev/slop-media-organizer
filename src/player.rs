@@ -25,12 +25,14 @@ use libmpv2::{
 
 use crate::issues::access_reason;
 
+mod contents;
 mod decks;
 mod decode;
 mod opened;
 mod probe;
 mod screen;
 
+pub use contents::{Chapter, Contents, Kind, Track};
 use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
 use opened::News;
@@ -175,8 +177,9 @@ pub enum Event {
     Follows,
     /// The length, which can be an estimate that gets better, and whether the file is seekable.
     Length(Duration, bool),
-    /// The file has been opened. This is whether it is a video, with a picture to show.
-    Opened(bool),
+    /// The file has been opened, and has this. It comes again once another track was
+    /// [chosen](Player::choose).
+    Opened(Contents),
     /// The position in the file.
     Position(Duration),
     /// The new position after a jump requested with [`seek`](Player::seek).
@@ -220,6 +223,8 @@ enum Message {
     Pause(bool),
     /// Go to this position of the file with this number.
     Seek(u64, Duration),
+    /// Play this track of the file with this number, or none of that kind.
+    Choose(u64, Kind, Option<i64>),
     Stop,
     Volume(f64),
     ReplayGain(ReplayGain),
@@ -310,6 +315,12 @@ impl Player {
         self.send(Message::Seek(number, position));
     }
 
+    /// Play this one of the [tracks](Contents) of the file with this number instead of another, or
+    /// none of its kind.
+    pub fn choose(&self, number: u64, kind: Kind, track: Option<i64>) {
+        self.send(Message::Choose(number, kind, track));
+    }
+
     /// Stop playing the file. Further news about it can only be earlier ones that were on their
     /// way.
     pub fn stop(&self) {
@@ -376,6 +387,7 @@ fn run(
             Some(Message::Next(after, next)) => decks.set_next(after, next, send),
             Some(Message::Pause(paused)) => decks.pause(paused, send),
             Some(Message::Seek(number, position)) => decks.seek(number, position, send),
+            Some(Message::Choose(number, kind, track)) => decks.choose(number, kind, track, send),
             Some(Message::Wake) => decks.take_events(send),
             Some(Message::Stop) => decks.stop(),
         };
@@ -590,6 +602,12 @@ impl Engine {
         self.file = file;
         self.stage = Stage::Waiting;
         self.set_paused(paused)?;
+        if self.video {
+            // libmpv would look for the tracks that were chosen of the file before.
+            for kind in Kind::ALL {
+                self.mpv.set_property(kind.property(), "auto")?;
+            }
+        }
         self.mpv.command("loadfile", &[&address])
     }
 
@@ -647,6 +665,12 @@ impl Engine {
             self.queued = false;
         }
         Ok(())
+    }
+
+    /// Play this track, or none of its kind.
+    fn choose(&self, kind: Kind, track: Option<i64>) -> Result<(), Error> {
+        let track = track.map_or_else(|| "no".to_owned(), |track| track.to_string());
+        self.mpv.set_property(kind.property(), track.as_str())
     }
 
     fn set_volume(&self, volume: f64) -> Result<(), Error> {
@@ -714,11 +738,6 @@ impl Engine {
         tracks(&self.mpv, "audio").next().unwrap_or_default()
     }
 
-    /// Whether the file is a video.
-    fn has_picture(&self) -> bool {
-        video_tracks(&self.mpv).next().is_some()
-    }
-
     fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
         while let Some(event) = self.event() {
             match event {
@@ -727,9 +746,10 @@ impl Engine {
                     self.stage = Stage::Playing;
                     // The setting can have changed since the file was opened.
                     self.change_gain()?;
-                    send(self.number, Event::Opened(self.has_picture()));
-                    self.tell("duration", send);
+                    // A short file can be over soon.
                     self.queue(send)?;
+                    send(self.number, Event::Opened(contents::read(&self.mpv)));
+                    self.tell("duration", send);
                 }
                 Ok(MpvEvent::Seek) if self.stage == Stage::Playing => {
                     if let Some(position) = self.seeking.take() {
@@ -844,7 +864,6 @@ fn with_picture(options: &MpvInitializer) -> Result<(), Error> {
     options.set_option("vo", "libmpv")?;
     // The cover of a song is none.
     options.set_option("audio-display", "no")?;
-    options.set_option("sub", "no")?;
     options.set_option("osd-level", 0)?;
     // The window shows each picture as soon as it is there.
     options.set_option("video-timing-offset", 0.0)?;

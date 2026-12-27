@@ -25,7 +25,7 @@ use slop_media_organizer::{
     folder::{can_be_video, clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
-    player::{Event, Output, Player, ReplayGain},
+    player::{Chapter, Contents, Event, Output, Player, ReplayGain},
     tags::{Field as TagField, SEPARATOR},
 };
 
@@ -40,7 +40,7 @@ use super::{
     marks::Marks,
     now_playing::NowPlaying,
     playlist::PlaylistPanel,
-    video::Video,
+    video::{Video, Wish},
 };
 
 /// Where the settings file has the volume, what is repeated and whether songs go over into each
@@ -91,6 +91,8 @@ pub(super) struct PlayerBar {
     pub(super) playlist: Rc<PlaylistPanel>,
     pub(super) now_playing: NowPlaying,
     pub(super) video: Rc<Video>,
+    /// The chapters that have a mark on the track.
+    chapters: RefCell<Vec<Duration>>,
     /// Whether nothing is heard, whatever the volume is.
     muted: Cell<bool>,
     /// The position previewed on the seek track while the pointer holds it.
@@ -133,8 +135,8 @@ pub(super) struct Played {
     since: Option<Instant>,
     pub(super) length: Duration,
     seekable: bool,
-    /// Whether it is a video, once the player has opened it.
-    picture: Option<bool>,
+    /// What it has, once the player has opened it.
+    contents: Option<Contents>,
     /// The clock stays at the confirmed destination of a paused seek until playback resumes.
     paused_seek: bool,
 }
@@ -212,6 +214,7 @@ impl PlayerBar {
             playlist,
             now_playing,
             video: Video::new(output),
+            chapters: RefCell::default(),
             muted: Cell::default(),
             sought: Cell::default(),
             held: Cell::default(),
@@ -283,9 +286,9 @@ impl PlayerBar {
             glib::Propagation::Stop
         });
         let weak = Rc::downgrade(self);
-        self.video.connect_jump(move |far, forward| {
+        self.video.connect_asked(move |wish| {
             if let Some(bar) = weak.upgrade() {
-                bar.jump_by(far, forward);
+                bar.grant(wish);
             }
         });
         // The track itself takes the clicks, and does not say when one is over.
@@ -356,6 +359,21 @@ impl PlayerBar {
         });
         if let Some(to) = to {
             self.seek_to(to);
+        }
+    }
+
+    /// Do what the user wants of the video that plays.
+    fn grant(&self, wish: Wish) {
+        match wish {
+            Wish::GoBy(far, forward) => self.jump_by(far, forward),
+            Wish::GoTo(position) => {
+                self.seek_to(position);
+            }
+            Wish::Choose(kind, track) => {
+                if let Some(player) = &*self.player.borrow() {
+                    player.choose(self.number(), kind, track);
+                }
+            }
         }
     }
 
@@ -760,7 +778,7 @@ impl PlayerBar {
             since: None,
             length: length(&song.entry),
             seekable: false,
-            picture: None,
+            contents: None,
             paused_seek: false,
         });
     }
@@ -779,7 +797,7 @@ impl PlayerBar {
                 position: Duration::ZERO,
                 since: None,
                 seekable: false,
-                picture: None,
+                contents: None,
                 paused_seek: false,
                 ..played
             }));
@@ -804,8 +822,8 @@ impl PlayerBar {
         };
         let mut goes_on = false;
         played.state = match event {
-            Event::Opened(picture) => {
-                played.picture = Some(picture);
+            Event::Opened(contents) => {
+                played.contents = Some(contents);
                 self.show_video(played);
                 drop(current);
                 self.changed();
@@ -969,9 +987,30 @@ impl PlayerBar {
             played.state,
             State::Stopped | State::Ended | State::Failed(_)
         );
-        if let Some(picture) = played.picture.or(over.then_some(false)) {
+        let contents = played.contents.as_ref().filter(|_| !over);
+        self.show_chapters(contents.map_or(&[], |contents| &contents.chapters));
+        if let Some(contents) = contents {
+            self.video.set_contents(contents);
+        }
+        if over || contents.is_some() {
+            let picture = contents.is_some_and(|contents| contents.picture);
             let paused = played.state != State::Playing;
-            self.video.follow(picture && !over, paused);
+            self.video.follow(picture, paused);
+        }
+    }
+
+    /// Mark where chapters start on the track.
+    fn show_chapters(&self, chapters: &[Chapter]) {
+        let starts = chapters.iter().map(|chapter| chapter.start);
+        // The first one starts with the file.
+        let starts: Vec<_> = starts.filter(|start| !start.is_zero()).collect();
+        if *self.chapters.borrow() != starts {
+            self.seek.clear_marks();
+            for start in &starts {
+                self.seek
+                    .add_mark(start.as_secs_f64(), gtk::PositionType::Top, None);
+            }
+            self.chapters.replace(starts);
         }
     }
 
@@ -1056,6 +1095,7 @@ impl PlayerBar {
             self.seek.set_range(0.0, length);
         }
         self.seek.set_value(position.as_secs_f64());
+        self.video.set_position(position);
     }
 }
 

@@ -250,7 +250,7 @@ impl Canvas {
         let mut letters = HashMap::new();
         let mut estimates: Vec<_> = (0..grid.rows())
             .map(|row| {
-                let text = grid.text(Position { row, column });
+                let text = grid.shown(Position { row, column });
                 let widths = text.chars().map(|letter| {
                     *letters
                         .entry(letter)
@@ -263,7 +263,7 @@ impl Canvas {
         let width = estimates
             .iter()
             .take(16)
-            .map(|&(_, row)| measure(&grid.text(Position { row, column })))
+            .map(|&(_, row)| measure(&grid.shown(Position { row, column })))
             .max()
             .unwrap_or_default();
         let field = grid.field(column);

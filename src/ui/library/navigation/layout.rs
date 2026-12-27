@@ -242,9 +242,9 @@ mod tests {
     fn the_settings_file_keeps_the_order_and_the_places_of_hidden_groups() {
         let libraries = libraries(&[1]);
         let mut layout = Layout::default().complete(&libraries);
-        layout.move_group(4, 0);
+        layout.move_group(5, 0);
         layout.set_shown(0, false);
-        layout.set_shown(3, false);
+        layout.set_shown(4, false);
         let expected = format!(
             "(Artist), Entire collection, Library 1, Videos, (This device), Unavailable files, {}",
             TAGS.strip_prefix("Artist, ").unwrap()

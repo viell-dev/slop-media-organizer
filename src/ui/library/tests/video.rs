@@ -83,6 +83,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     assert_eq!(drawn(4), has_picture);
 
     views(&window, &library);
+    choices(&library);
 
     // It goes away with the video. A song has none.
     activate(&library, "play-pause");
@@ -107,6 +108,54 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
     wait_for(|| !window.is_visible());
     navigation(app);
+}
+
+/// The menu goes to a chapter and changes the sound and the subtitles.
+fn choices(library: &Library) {
+    let video = &library.player.video;
+    play(library, "playback/concert.mkv");
+    wait_for(|| video.panel.is_mapped());
+    activate(library, "play-pause");
+    let position = || {
+        let played = library.player.played.borrow();
+        played.as_ref().unwrap().position().as_millis()
+    };
+    // The labels of what is chosen in the menu, which the first use of each of its pages builds.
+    let chosen = || {
+        let button = widgets::<gtk::MenuButton>(&video.panel).remove(0);
+        let items = widgets::<gtk::Widget>(&button.popover().unwrap()).into_iter();
+        let items = items.filter(|item| item.type_().name() == "GtkModelButton");
+        let items = items.filter(|item| item.property::<bool>("active"));
+        let texts: Vec<_> = items.map(|item| item.property::<String>("text")).collect();
+        texts.join("\n")
+    };
+    let choose = |name: &str, number: i64, expected: &str| {
+        let name = format!("video.{name}");
+        let number = number.to_variant();
+        video.panel.activate_action(&name, Some(&number)).unwrap();
+        wait_for(|| chosen() == expected);
+    };
+    let sound = "English · FLAC stereo";
+    wait_for(|| chosen() == format!("Off\n{sound}\nFirst_song · 0:00"));
+    let second = "Second song · 0:01";
+    choose("chapter", 1, &format!("Off\n{sound}\n{second}"));
+    wait_for(|| position() == 1000);
+    let sound = "Hall · Japanese · AC3 5.1";
+    choose("audio", 2, &format!("Off\n{sound}\n{second}"));
+    choose("subtitles", 2, &format!("German\n{sound}\n{second}"));
+    choose("subtitles", 0, &format!("Off\n{sound}\n{second}"));
+
+    // The keys for a page go through the chapters while the picture is large.
+    let whole = library.window.upgrade().unwrap().child().unwrap();
+    let press = |key| press_key(&whole, key, gdk::ModifierType::empty());
+    video.change_theater();
+    wait_for(|| video.theater.is_mapped());
+    assert!(press(gdk::Key::Page_Down));
+    wait_for(|| position() == 2500);
+    assert!(press(gdk::Key::Page_Up));
+    wait_for(|| position() < 2500);
+    video.change_theater();
+    wait_for(|| video.panel.is_mapped());
 }
 
 /// The navigation has **Videos** while the library has any.
