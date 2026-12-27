@@ -353,14 +353,18 @@ impl Offer {
 
     /// Close the app, which then starts again as the new version.
     fn restart(&self) {
-        if let Some(restart) = self.updates.restart.get() {
-            restart(self.updates.installed.borrow().clone());
-        }
         if let Some(window) = self.window.upgrade() {
             window.close();
         }
-        if let Some(parent) = self.parent.upgrade() {
-            parent.close();
+        let Some(parent) = self.parent.upgrade() else {
+            return;
+        };
+        parent.close();
+        // It stays if the tag editor has opened meanwhile, which only closes then.
+        if !parent.is_visible()
+            && let Some(restart) = self.updates.restart.get()
+        {
+            restart(self.updates.installed.borrow().clone());
         }
     }
 }

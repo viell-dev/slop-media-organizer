@@ -5,7 +5,7 @@
 set -euo pipefail
 
 if [[ $# != 1 ]]; then
-    echo "Usage in a container of the Dockerfile: $0 PREFIX" >&2
+    echo "Usage in the Dockerfile: $0 PREFIX" >&2
     exit 1
 fi
 

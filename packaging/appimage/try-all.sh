@@ -8,13 +8,14 @@ if [[ $# != 1 ]]; then
 fi
 
 file=$(realpath -- "$1")
-script=$(realpath -- "$(dirname -- "${BASH_SOURCE[0]}")/try.sh")
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 logs=$(mktemp -d)
 trap 'rm -rf -- "$logs"' EXIT
 images=(debian:trixie ubuntu:24.04 ubuntu:26.04 fedora:latest archlinux:latest)
 declare -A running
 for image in "${images[@]}"; do
-    docker run --rm -v "$file:/AppImage:ro" -v "$script:/try.sh:ro" "$image" /try.sh /AppImage \
+    docker run --rm -v "$file:/AppImage:ro" -v "$PWD:/source:ro" "$image" \
+        /source/packaging/appimage/try.sh /AppImage /source/tests/fixtures/tone.flac \
         > "$logs/$image" 2>&1 &
     running[$image]=$!
 done

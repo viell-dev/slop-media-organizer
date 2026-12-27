@@ -2,7 +2,7 @@
 //! and toolbars that are too narrow for their controls.
 
 use super::*;
-use crate::ui::{library::player::Yielding, testing::widgets, toolbar::Toolbar};
+use crate::ui::{icons::SIZE, library::player::Yielding, testing::widgets, toolbar::Toolbar};
 
 fn toggle(window: &gtk::ApplicationWindow, name: &str) -> gtk::ToggleButton {
     let mut toggles = widgets::<gtk::ToggleButton>(window).into_iter();
@@ -38,6 +38,12 @@ pub(super) fn round_trip(app: &gtk::Application) {
         11 * songs.row_height(),
         "ten songs and the headings"
     );
+    // The toolbars leave some out, which have no size.
+    let is_shown = |icon: &gtk::Image| icon.has_css_class("app-icon") && icon.width() > 0;
+    let icons = widgets::<gtk::Image>(&window).into_iter().filter(is_shown);
+    let icons: Vec<_> = icons.map(|icon| [icon.width(), icon.height()]).collect();
+    assert_eq!(icons, vec![[SIZE; 2]; icons.len()]);
+    assert!(icons.len() > 20);
     give_way(&window, &library);
 
     let [first, second] = ["Navigation", "Playlist"].map(|name| toggle(&window, name));

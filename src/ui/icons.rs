@@ -336,6 +336,9 @@ impl Icon {
     pub(super) fn image(self) -> gtk::Image {
         let image = gtk::Image::builder()
             .pixel_size(SIZE)
+            // GTK 4.18 and older make it as large as the space for it otherwise.
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         image.add_css_class("app-icon");

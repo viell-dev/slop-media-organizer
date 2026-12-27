@@ -1,23 +1,59 @@
-# What the AppImage is built and tested with: Debian 13, with an FFmpeg and an mpv that have only
-# what the app uses. See RELEASING.md.
-FROM debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+# Builds the AppImage in Debian 13, with a GTK, FFmpeg and mpv that have only what the app uses, and
+# runs the tests with them. package-appimage.sh uses this, and RELEASING.md explains it.
+FROM debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c AS packages
 
 RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         acl build-essential ca-certificates curl dbus-daemon dconf-gsettings-backend \
-        desktop-file-utils dpkg-dev ffmpeg git libasound2-dev libass-dev libbluray-dev \
+        desktop-file-utils dpkg-dev ffmpeg git glslc libasound2-dev libass-dev libbluray-dev \
         libbz2-dev libdav1d-dev libdvdnav-dev libdvdread-dev libgtk-4-dev liblcms2-dev \
-        liblzma-dev libpipewire-0.3-dev libplacebo-dev libpulse-dev libuchardet-dev libzimg-dev \
-        meson nasm ninja-build opus-tools patchelf pkg-config python3 rustup squashfs-tools \
-        webp-pixbuf-loader xauth xvfb zlib1g-dev
+        liblzma-dev libpipewire-0.3-dev libplacebo-dev libpulse-dev libuchardet-dev \
+        libvulkan-dev libxml2-utils libzimg-dev meson nasm ninja-build opus-tools patchelf \
+        pkg-config python3 rustup sassc squashfs-tools wayland-protocols webp-pixbuf-loader \
+        xauth xvfb zlib1g-dev
 
-COPY packaging/appimage/media.sh /usr/local/bin/
-RUN media.sh /opt/media
-ENV PKG_CONFIG_PATH=/opt/media/lib/pkgconfig LD_LIBRARY_PATH=/opt/media/lib
+FROM packages AS gtk
+COPY packaging/appimage/build-gtk.sh packaging/appimage/patches /build/
+RUN /build/build-gtk.sh /build /opt/libraries
 
-ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo
+FROM packages AS media
+COPY packaging/appimage/build-media.sh /build/
+RUN /build/build-media.sh /opt/libraries
+
+FROM packages AS tools
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo CARGO_TARGET_DIR=/target
 COPY rust-toolchain.toml /opt/
 # This installs the toolchain that the file names, without the documentation.
 RUN cd /opt && rustup set profile minimal && cargo --version
+COPY --from=gtk /opt/libraries /opt/libraries
+COPY --from=media /opt/libraries /opt/libraries
+ENV PKG_CONFIG_PATH=/opt/libraries/lib/pkgconfig LIBRARY_PATH=/opt/libraries/lib
+ENV LD_LIBRARY_PATH=/opt/libraries/lib
+
+FROM tools AS source
+COPY . /source
+WORKDIR /source
+
+FROM source AS tests
+ENV GDK_BACKEND=x11 GTK_A11Y=test G_DEBUG=fatal-criticals
+# The tests check files with these programs, which need the whole FFmpeg of Debian.
+RUN for name in ffmpeg ffprobe; do \
+        printf '#!/bin/sh\nunset LD_LIBRARY_PATH\nexec /usr/bin/%s "$@"\n' "$name" \
+            > "/usr/local/bin/$name" && chmod +x "/usr/local/bin/$name"; \
+    done
+RUN --mount=type=cache,sharing=locked,target=/target \
+    --mount=type=cache,sharing=locked,target=/opt/cargo/registry \
+    cargo test --locked --all-targets \
+    && dbus-run-session -- xvfb-run -a \
+        cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+
+FROM source AS build
+RUN --mount=type=cache,sharing=locked,target=/target \
+    --mount=type=cache,sharing=locked,target=/opt/cargo/registry \
+    packaging/appimage/pack.sh /output
+
+# Only the files for a release.
+FROM scratch AS appimage
+COPY --from=build /output /
