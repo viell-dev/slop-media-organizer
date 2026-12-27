@@ -22,6 +22,7 @@ use std::{
 
 use crate::{
     folder::SEPARATOR,
+    mounts,
     tags::{
         self, Custom, DatePart, Field, Format, InFile, Kept, Metadata, Split, Summary, Tags,
         Version,
@@ -101,6 +102,10 @@ impl Root {
     }
 }
 
+/// The times of a file and of its copy on another drive can differ by less than this, as some
+/// drives store only even seconds.
+const ROUNDING_NS: u64 = 2_000_000_000;
+
 /// File properties used to decide whether to read its metadata again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Stamp {
@@ -140,6 +145,18 @@ impl Stamp {
     pub(crate) fn continues(&self, known: &Self) -> bool {
         let device = known.device;
         Self { device, ..*self } == *known
+    }
+
+    /// Whether a file has the size and time of the one whose stamp was `known`.
+    fn is_copy(&self, known: &Self) -> bool {
+        let apart = self.modified_ns.abs_diff(known.modified_ns);
+        self.size == known.size && apart < ROUNDING_NS
+    }
+
+    /// Whether a file is on another drive than the one whose stamp was `known`, and no copy of it
+    /// either.
+    pub(crate) fn is_elsewhere(&self, known: &Self) -> bool {
+        mounts::NUMBERED && self.device != known.device && !self.is_copy(known)
     }
 }
 

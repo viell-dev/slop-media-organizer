@@ -655,7 +655,7 @@ fn index_of_version_2(dir: &Path) -> PathBuf {
     .unwrap();
     conn.execute_batch(
         "INSERT INTO files (root, path, size, modified_ns, device, inode, state, error)
-         VALUES (1, CAST('broken.mp3' AS BLOB), 1, 2, 3, 4, 2, 'Bad');
+         VALUES (1, CAST('broken.mp3' AS BLOB), 1, 2, (SELECT device FROM files), 4, 2, 'Bad');
          INSERT INTO files (root, path, missing, size, modified_ns, device, inode, state, format,
                             duration_ms, info_size, tag)
          VALUES (2, CAST('lost.flac' AS BLOB), 1, 1, 2, 3, 4, 1, 'FLAC', 1000, 1, 'vorbis');

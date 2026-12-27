@@ -20,6 +20,7 @@ use super::{
 };
 use crate::{
     folder::{self, Loaded, Scan, file_key, path_key},
+    paths,
     tags::{self, Kept},
 };
 
@@ -346,14 +347,14 @@ pub fn reread(
             }
             Ok(_) => elsewhere = true,
             Err(error) if is_gone(&error) => {
-                absent.push((known.id, absences.presence(&known.path)));
+                absent.push((known.id, absences.presence(&known.path, known.stamp)));
             }
             Err(_) => {}
         }
         if elsewhere && let Some(folder) = edited.path.parent() {
             let mut within = roots.iter();
             replaced.extend(within.find_map(|root| {
-                let folder = folder.strip_prefix(&root.path).ok()?;
+                let folder = paths::within(folder, &root.path)?;
                 Some((root.id, folder.to_owned()))
             }));
         }
@@ -446,7 +447,7 @@ impl Found<'_> {
                 Fate::Absent if file.path.ancestors().any(|path| failed.contains(path)) => {
                     Presence::Unreachable
                 }
-                Fate::Absent | Fate::Replaced => absences.presence(&file.path),
+                Fate::Absent | Fate::Replaced => absences.presence(&file.path, file.stamp),
             };
             if presence == Presence::Missing && is_in(self.asked, file.root, &file.path) {
                 self.missing.push(file.id);

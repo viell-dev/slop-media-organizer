@@ -38,6 +38,9 @@ impl Mounts {
     }
 }
 
+/// Whether a drive has the same [number] each time that it is connected.
+pub(crate) const NUMBERED: bool = true;
+
 /// The number of the drive at a folder, which is the same each time that the drive is connected.
 /// Windows can give the letter of a drive to another one meanwhile.
 pub(crate) fn number(folder: &Path) -> Option<u64> {

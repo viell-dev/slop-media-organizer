@@ -477,6 +477,64 @@ fn files_of_a_drive_that_is_not_connected_have_not_moved() {
     assert_eq!(music.files(), [lost, found([(2, "B/1.flac")]).remove(0)]);
 }
 
+/// Windows can give the letter of a drive to another one, which can have a file with the same path.
+#[cfg(windows)]
+#[test]
+fn a_file_on_another_drive_with_the_same_letter_is_another_one() {
+    let mut music = Moving::new(&["A/1.flac", "A/2.flac"]);
+    let title = KeptValue {
+        values: vec!["Kept".into()],
+        in_file: vec!["Tone".into()],
+    };
+    let kept = Kept::from_iter([(Field::Title, title)]);
+    music.store.keep(&[(FileId(1), &kept)]).unwrap();
+    let swap = |music: &Moving, change: &str| {
+        let db = Connection::open(music.path("library.db")).unwrap();
+        let swap = format!("UPDATE files SET device = device {change} 1");
+        db.execute(&swap, []).unwrap();
+    };
+    // The files were on another drive. This one has a copy of the second, and its first file even
+    // has the same number.
+    swap(&music, "+");
+    let one = music.path("A/1.flac");
+    let first = fs::read(&one).unwrap();
+    fs::write(&one, [&first[..], b"more"].concat()).unwrap();
+    assert_eq!(music.refresh(true), 1);
+    let away = (1, "A/1 (replaced #1).flac".to_owned(), false);
+    let here = found([(2, "A/2.flac"), (3, "A/1.flac")]);
+    let files: HashSet<_> = music.files().into_iter().collect();
+    assert_eq!(files, here.into_iter().chain([away]).collect());
+    let of = |id| music.store.kept(&[FileId(id)]).unwrap()[0].1.clone();
+    assert_eq!([of(1), of(3)], [kept, Kept::default()]);
+    let entries = music.store.entries().unwrap();
+    let entry = entries.iter().find(|entry| entry.id == FileId(1)).unwrap();
+    assert_eq!(entry.presence, Presence::Unreachable);
+}
+
+/// The app can rename files of a drive that the library does not have yet, such as to undo that.
+#[cfg(windows)]
+#[test]
+fn a_file_is_not_followed_on_another_drive_with_the_same_letter() {
+    let mut music = Moving::new(&["A/1.flac", "A/2.flac"]);
+    let db = Connection::open(music.path("library.db")).unwrap();
+    db.execute("UPDATE files SET device = device + 1", [])
+        .unwrap();
+    // The drive that is there now has a copy of the second file, and another first one.
+    let one = music.path("A/1.flac");
+    let first = fs::read(&one).unwrap();
+    fs::write(&one, [&first[..], b"more"].concat()).unwrap();
+    let moves = [("A/1.flac", "B/1.flac"), ("A/2.flac", "B/2.flac")];
+    follow_app(&mut music, &moves, |_| {});
+    assert_eq!(music.refresh(true), 0);
+    let expected = [
+        (1, "A/1.flac".to_owned(), false),
+        (2, "B/2.flac".to_owned(), true),
+        (3, "B/1.flac".to_owned(), true),
+    ];
+    let files: HashSet<_> = music.files().into_iter().collect();
+    assert_eq!(files, expected.into_iter().collect());
+}
+
 /// Files can be moved between the last start of an earlier version and the first one of this, which
 /// reads all of them again.
 #[test]

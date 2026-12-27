@@ -16,10 +16,6 @@ use super::{
 };
 use crate::{paths, stat::Stat};
 
-/// The times of a file and of its copy on another drive can differ by less than this, as some
-/// drives store only even seconds.
-const ROUNDING_NS: u64 = 2_000_000_000;
-
 /// A folder that was looked through.
 pub(super) struct Scanned<'a> {
     pub root: &'a Root,
@@ -71,6 +67,9 @@ pub(super) enum Fate {
 ///    there is a file in the known one's place, either could be that one.
 /// 5. Any other file in the place of a known one is that one, as many programs replace a file to
 ///    change it.
+///
+/// Where the numbers of drives tell that a file is on another drive than the known one was, 1 and 5
+/// do not count. Nobody has changed that one, but its drive is away.
 pub(super) fn recognize(
     roots: &[Root],
     scans: &mut [Scanned<'_>],
@@ -136,6 +135,9 @@ impl<'a> Recognition<'a> {
             let Some(stamp) = self.files[file].1.stamp else {
                 return true;
             };
+            if self.is_elsewhere(file, known) {
+                return false;
+            }
             let known = &self.known[known];
             known.stamp.is_some_and(|old| match known.presence {
                 Presence::Missing => stamp.continues(&old),
@@ -183,7 +185,7 @@ impl<'a> Recognition<'a> {
         for &(file, known) in others {
             // Nothing tells where a file could be that has not been read.
             let same = self.known[known].stamp.is_none() || self.is_copy(file, known);
-            if (same || !unchanged)
+            if (same || !unchanged && !self.is_elsewhere(file, known))
                 && self.files[file].1.known.is_none()
                 && self.fates[known] == Fate::Replaced
                 && !self.ambiguous.contains(&file)
@@ -240,12 +242,16 @@ impl<'a> Recognition<'a> {
         }
     }
 
+    /// Whether a file is on another drive than a known one was, and no copy of it either.
+    fn is_elsewhere(&self, file: usize, known: usize) -> bool {
+        let stamps = self.files[file].1.stamp.zip(self.known[known].stamp);
+        stamps.is_some_and(|(new, old)| new.is_elsewhere(&old))
+    }
+
     /// Whether a file has the size and time of a known one.
     fn is_copy(&self, file: usize, known: usize) -> bool {
-        let (Some(new), Some(old)) = (self.files[file].1.stamp, self.known[known].stamp) else {
-            return false;
-        };
-        new.size == old.size && new.modified_ns.abs_diff(old.modified_ns) < ROUNDING_NS
+        let stamps = self.files[file].1.stamp.zip(self.known[known].stamp);
+        stamps.is_some_and(|(new, old)| new.is_copy(&old))
     }
 
     /// The files that are none of the known ones so far, and all known files that have the same
@@ -326,7 +332,7 @@ impl<'a> Places<'a> {
             || {
                 let absences = self.absences.entry(root.id);
                 let absences = absences.or_insert_with(|| Absences::new(&root.path));
-                absences.presence(&known.path) == Presence::Missing
+                absences.presence(&known.path, known.stamp) == Presence::Missing
             }
     }
 }

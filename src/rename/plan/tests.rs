@@ -690,3 +690,33 @@ fn what_cannot_be_moved_is_an_error() {
     let own = "You are not allowed to change its folder.".to_owned();
     assert_eq!(plan.songs[0].errors, [own, other]);
 }
+
+/// Windows can give the letter of a drive to another one. The library then forgets the old file, with
+/// what only it has for that, if the new one goes elsewhere.
+#[cfg(windows)]
+#[test]
+fn a_file_on_another_drive_is_not_the_one_of_the_library() {
+    let own = ["1", "1", "Glass Harbor"];
+    let mut scene =
+        Scene::new()
+            .song("Music/1.flac", LANTERNS, own)
+            .song("Downloads/1.flac", LANTERNS, own);
+    let error = "It is on another drive than the file that the library has here. Refresh the library \
+                 first.";
+    let mut refuses = |change: fn(&mut Stamp)| {
+        for song in &mut scene.songs {
+            song.entry.stamp = Some(Stamp::of(&song.path).unwrap());
+            change(song.entry.stamp.as_mut().unwrap());
+        }
+        let plan = scene.plan(&loose());
+        [0, 1].map(|index: usize| plan.songs[index].errors.iter().any(|other| other == error))
+    };
+    assert_eq!(refuses(|known| known.size += 1), [false, false]);
+    // This is a copy of the old one.
+    assert_eq!(refuses(|known| known.device ^= 1), [false, false]);
+    let another = refuses(|known| {
+        known.device ^= 1;
+        known.size += 1;
+    });
+    assert_eq!(another, [true, false]);
+}
