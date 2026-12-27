@@ -73,7 +73,7 @@ use self::{
     player::PlayerBar,
     playlist::PlaylistPanel,
     renaming::Renames,
-    updates::{App, Updates},
+    updates::App,
     worker::{Job, Message},
 };
 use super::{
@@ -88,6 +88,8 @@ use super::{
     settings::{self, Known, Settings},
 };
 pub(super) use media_organizer::folder::printable_string as printable;
+
+pub(super) use self::updates::Updates;
 
 /// How often the window collects news from the index thread while it has work.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -1237,7 +1239,7 @@ impl Library {
         let known = Known {
             libraries: self.state.borrow().libraries.clone(),
             custom: self.custom_tags.current(),
-            version: self.updates.as_ref().map(|updates| updates.about()),
+            updates: self.updates.clone(),
         };
         // This decides nothing new, so what then differs on Apply is what the user changed.
         let settings = self.settings.borrow().complete(&known);

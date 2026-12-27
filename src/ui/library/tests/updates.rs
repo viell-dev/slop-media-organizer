@@ -48,6 +48,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 0, 0) && updates.button.is_visible());
     assert_eq!(updates.button.label().as_deref(), Some("Update"));
     choose_not_to_look(&library);
+    check(&library);
     stop(&library);
     install(&library, &copy);
 
@@ -83,7 +84,7 @@ fn choose_not_to_look(library: &Library) {
         let dialog = Dialog::open(library);
         dialog.choose("Updates");
         let texts = text(&dialog.window);
-        dialog.check("Look for new versions").set_active(wanted);
+        dialog.check("Check automatically").set_active(wanted);
         dialog.finish();
         texts
     };
@@ -97,6 +98,32 @@ fn choose_not_to_look(library: &Library) {
         "{texts}"
     );
     wait_for(|| button.is_visible());
+}
+
+/// The user can look for a new version at any time, also if the app does not look by itself.
+fn check(library: &Library) {
+    let button = &library.updates.as_ref().unwrap().button;
+    let dialog = Dialog::open(library);
+    dialog.choose("Updates");
+    dialog.check("Check automatically").set_active(false);
+    press(&dialog.window, "_Apply");
+    wait_for(|| !button.is_visible());
+    let busy = BUSY.lock().unwrap();
+    press(&dialog.window, "Check for _Updates");
+    let about = |what: &str| {
+        let about = format!("This is version {VERSION}. {what}\n");
+        assert!(text(&dialog.window).contains(&about), "{about}");
+    };
+    about("Looking for a newer one…");
+    // It only asks once at a time.
+    press(&dialog.window, "Check for _Updates");
+    drop(busy);
+    wait_for(|| button.is_visible());
+    about(&format!(
+        "Version {NEW} is available. Choose Update in the title bar to see what is new."
+    ));
+    dialog.check("Check automatically").set_active(true);
+    dialog.finish();
 }
 
 /// A download can be stopped, and started again.

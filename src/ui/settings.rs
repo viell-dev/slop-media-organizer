@@ -14,7 +14,7 @@ mod search;
 mod tags;
 mod updates;
 
-use std::path::Path;
+use std::{path::Path, rc::Rc};
 
 use gtk::glib;
 use media_organizer::{
@@ -30,7 +30,11 @@ pub(super) use self::{
     audio::Crossfade,
     dialog::{heading, note, open},
 };
-use super::{appearance::Appearance, key_file, library::Layout};
+use super::{
+    appearance::Appearance,
+    key_file,
+    library::{Layout, Updates},
+};
 
 /// Where the settings file has the default of **Include Subfolders**.
 const SUBFOLDERS: (&str, &str) = ("Navigation", "include-subfolders");
@@ -39,8 +43,8 @@ const SUBFOLDERS: (&str, &str) = ("Navigation", "include-subfolders");
 pub(super) struct Known {
     pub(super) libraries: Vec<Library>,
     pub(super) custom: Custom,
-    /// What there is to say about this version of the app, if it can update itself.
-    pub(super) version: Option<String>,
+    /// What the app knows about newer versions of itself, if it can hear of any.
+    pub(super) updates: Option<Rc<Updates>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -182,7 +186,7 @@ mod tests {
         let known = Known {
             libraries: Vec::new(),
             custom: Custom::default(),
-            version: None,
+            updates: None,
         };
         let default = Settings::default().complete(&known);
         let mut settings = default.clone();

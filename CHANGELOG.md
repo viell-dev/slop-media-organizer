@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Check for Updates** on the page **Updates** of the settings looks for a newer version at once,
+  also if the app does not look by itself. The page follows what comes of it
+  ([#406](https://github.com/viell-dev/slop-media-organizer/issues/406)).
+
 ## [0.1.0-alpha.29] - 2026-12-27
 
 This build fixes saves that failed on a network share, and keeps your edits if another program has

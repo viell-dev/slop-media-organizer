@@ -180,4 +180,7 @@ fn no_list_is_not_the_same_as_no_newer_version() {
     );
     let stable = Installed::new("0.1.0", &server);
     assert!(stable.app.look().unwrap_err().contains("404"));
+    let refused = Installed::new("0.1.0", &Server::new(|_| HashMap::new()));
+    let reason = refused.app.look().unwrap_err();
+    assert!(reason.contains("Try again later"), "{reason}");
 }
