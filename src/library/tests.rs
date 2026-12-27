@@ -1522,6 +1522,47 @@ fn new_files_are_listed_and_read_before_the_scan_ends() {
     assert_listing(&run_refresh(&mut store), entries[0].root, 0);
 }
 
+/// The app adds a folder and changes tags through connections of their own.
+#[test]
+fn a_refresh_waits_for_what_others_write() {
+    let dir = tempdir().unwrap();
+    let (music, db) = (dir.path().join("Music"), dir.path().join("library.db"));
+    fs::create_dir(&music).unwrap();
+    fixture("tone.flac", &music.join("a.flac"));
+    let mut store = Store::open(&db).unwrap();
+    store.add_root(MY_LIBRARY, &music).unwrap();
+    let mut other = Store::open(&db).unwrap();
+    let (listed, found) = std::sync::mpsc::channel();
+    let (begun, writes) = std::sync::mpsc::channel();
+    let custom = Custom::default();
+    std::thread::scope(|scope| {
+        let refreshing = scope.spawn(move || {
+            let stop = AtomicBool::new(false);
+            let mut read = 0;
+            refresh(&mut store, &Refresh::default(), threads(), &stop, |event| {
+                match event {
+                    // It reads the file next, while the other one has begun to write.
+                    Event::Listed(_) => {
+                        listed.send(()).unwrap();
+                        writes.recv().unwrap();
+                    }
+                    Event::Read(batch) => read += batch.len(),
+                    _ => {}
+                }
+                true
+            })
+            .map(|()| read)
+        });
+        found.recv().unwrap();
+        let writing = other.stage_custom_tags(&custom, &custom).unwrap();
+        begun.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!refreshing.is_finished(), "it waits");
+        writing.commit().unwrap();
+        assert_eq!(refreshing.join().unwrap().unwrap(), 1);
+    });
+}
+
 #[test]
 fn refresh_cancellation_after_a_read_batch_leaves_remaining_files_unread() {
     let dir = tempdir().unwrap();
