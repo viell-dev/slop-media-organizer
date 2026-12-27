@@ -24,6 +24,7 @@ pub use self::{
 };
 
 pub(crate) use self::{
+    load::load_fed,
     records::{duration, folder_text, megabytes, printable, resolution, root_name},
     scan::{Errors, file_key, is_media, is_trash, path_key, walk},
 };

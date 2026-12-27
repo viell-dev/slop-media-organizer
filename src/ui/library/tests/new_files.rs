@@ -1,11 +1,18 @@
 //! Files that a refresh finds go where the list would have them.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use gtk::prelude::*;
-use media_organizer::folder::Column;
+use media_organizer::{
+    folder::Column,
+    library::{Entry, Event, Listing, Presence, Refresh},
+};
 
-use super::{build, column, names, paths, refresh, row, selected, settled, wait_for};
+use super::{Pending, build, column, names, paths, refresh, row, selected, settled, wait_for};
 use crate::ui::canvas::input;
 
 pub(super) fn round_trip(app: &gtk::Application) {
@@ -30,6 +37,41 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let expected = ["b.flac", "c.flac", "d.flac", "a.flac", "x.flac"];
     assert_eq!(names(&library), expected);
     assert_eq!(selected(&library), ["d.flac"]);
+
+    // A refresh that takes long lists new files while it looks for others.
+    let mut new = Entry::clone(&library.state.borrow().entries[0]);
+    let (known, root) = (new.id, new.root);
+    new.id.0 += 100;
+    new.path = "z.flac".into();
+    let id = new.id;
+    let pending = (Pending::Refresh(Refresh::default()), Arc::default());
+    {
+        let mut state = library.state.borrow_mut();
+        (state.to_read, state.read) = (0, 0);
+        state.pending.push_back(pending);
+    }
+    let status = || {
+        library.update_status();
+        library.status.text().replace("Refreshing · ", "")
+    };
+    assert_eq!(status(), "Looking for files");
+    library.apply(Event::Found(vec![new]));
+    assert_eq!(names(&library).last().unwrap(), "z.flac");
+    assert_eq!(status(), "Reading tags: 0 of 1 file found so far");
+    library.apply(Event::Read(Vec::new()));
+    assert_eq!(status(), "Reading tags: 0 of 1 file found so far");
+    library.apply(Event::Listed(Listing {
+        root,
+        folder: PathBuf::new(),
+        added: Vec::new(),
+        changed: vec![(known, Presence::Found)],
+        to_read: 2,
+        unlisted: Vec::new(),
+    }));
+    assert_eq!(status(), "Reading tags: 0 of 3 files");
+    library.state.borrow_mut().pending.clear();
+    library.apply(Event::Forgotten(vec![id]));
+    assert!(status().is_empty() && settled(&library, 5, 0));
 
     // So do those that were renamed.
     fs::rename(music.join("b.flac"), music.join("e.flac")).unwrap();

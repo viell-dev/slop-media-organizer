@@ -28,6 +28,10 @@ uses [Semantic Versioning](https://semver.org/).
   alone, but no longer means that your edits are lost. The editor shows the new values and keeps the
   edits, and the next **Save** writes them
   ([#388](https://github.com/viell-dev/slop-media-organizer/issues/388)).
+- New files show up in the list while a refresh still looks for others, and the first ones get their
+  tags. The status line then says how many it has found so far. In a folder with tens of thousands
+  of files on a network share, nothing changed for up to a minute before
+  ([#382](https://github.com/viell-dev/slop-media-organizer/issues/382)).
 
 ### Fixed
 
