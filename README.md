@@ -443,15 +443,27 @@ needs a newer mpv than 0.37, which Ubuntu 24.04 has. The menus of discs are not 
 **Size** has the size of the whole disc.
 
 Most discs that you can buy are copy-protected. The app has nothing to undo that, and uses these
-libraries if they are on your system. A copy that was made without the protection needs neither.
+libraries if they are on your system. A copy that was made without the protection needs none of
+them.
 
-- For DVDs, `libdvdcss`. If a DVD seems to need it and it is not there, the player says so. A drive
-  gives out the keys of a DVD only if it is set to the region of the DVD, and a new drive is set to
-  none. `libdvdcss` then works the keys out by itself. That can take half a minute for a title, and
-  can fail for parts of a disc, whose picture is broken then.
-- For Blu-ray discs, `libaacs` with keys for your discs, or a library that takes its place, such as
-  the one of MakeMKV. That one needs a key for MakeMKV itself, and takes about a quarter of a minute
-  to open a disc, or longer while the app still reads how long its videos are.
+- **DVDs** need `libdvdcss`. If a DVD seems to need it and it is not there, the player says so. A
+  drive gives out the keys of a DVD only if it is set to the region of the DVD, and a new drive is
+  set to none. `libdvdcss` then works the keys out by itself. That can take half a minute for a
+  title, and can fail for parts of a disc, whose picture is broken then.
+- **Blu-ray discs** need `libaacs` and a file with keys, `KEYDB.cfg`, in the folder
+  `~/.config/aacs`. Both cost nothing, and most Linux distributions have the library. This plays the
+  discs whose keys are in the file. Some discs have a second protection, BD+, and need `libbdplus`
+  with its own data as well.
+- **MakeMKV** is the other way for Blu-ray discs, also for those whose keys are in no file. It is a
+  program that you have to buy, or that needs a free key which expires. If it is there and `libaacs`
+  is not, the app uses it. It takes about a quarter of a minute to open a disc, or longer while the
+  app still reads how long its videos are.
+
+So far, only MakeMKV on Linux has been tried with the app, and no UHD discs (4K), which also need a
+drive that can read them. On Windows, the folder for the keys is `%APPDATA%\aacs`, and
+`libaacs.dll`, `libgcrypt-20.dll` and `libgpg-error-0.dll` have to be in the folder of the app.
+[What Blu-ray discs need](https://github.com/viell-dev/slop-media-organizer/issues/366) has the
+details.
 
 Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for
 them stays [in the library](#values-that-only-the-library-has). **Rename Files** renames an image
