@@ -1,4 +1,4 @@
-//! Audio playback with libmpv.
+//! Playback of songs and videos with libmpv.
 //!
 //! The engine runs on a thread of its own, so that nothing waits for a slow network share or for
 //! the sound system.
@@ -28,10 +28,13 @@ use crate::issues::access_reason;
 mod decks;
 mod decode;
 mod opened;
+mod screen;
 
 use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
 use opened::News;
+use screen::Core;
+pub use screen::{Address, Screen};
 
 /// How long dropping a [`Player`] waits for the sound device to be closed.
 const CLOSE_TIME: Duration = Duration::from_secs(1);
@@ -169,6 +172,8 @@ pub enum Event {
     Follows,
     /// The length, which can be an estimate that gets better, and whether the file is seekable.
     Length(Duration, bool),
+    /// The file has been opened. This is whether it is a video, with a picture to show.
+    Opened(bool),
     /// The position in the file.
     Position(Duration),
     /// The new position after a jump requested with [`seek`](Player::seek).
@@ -181,7 +186,7 @@ pub enum Event {
     Failed(String),
 }
 
-/// Plays one audio file after the other.
+/// Plays one file after the other.
 #[derive(Debug)]
 pub struct Player {
     /// The last number given to a file.
@@ -205,6 +210,7 @@ pub fn set_locale() {
 }
 
 enum Message {
+    Screen(Core),
     Play(u64, PathBuf),
     /// What is to follow the file with this number.
     Next(u64, Option<Next>),
@@ -247,6 +253,14 @@ impl Player {
         }
     }
 
+    /// Show the picture of videos on this screen from the next one on. The first one that it is
+    /// called with gets them, and before that, videos are only heard.
+    pub fn set_screen(&self, screen: &mut Screen) {
+        if let Some(core) = screen.player.take() {
+            self.send(Message::Screen(core));
+        }
+    }
+
     /// Play the file at `path`, an absolute path, from its start instead of the current one.
     /// Return the number that news about it have, which grows with each file.
     #[must_use = "news about another file is not to be taken for news about this one"]
@@ -263,7 +277,8 @@ impl Player {
     ///
     /// It follows without a gap or, with a `crossfade`, starts that long before the end of the
     /// other one, which goes down in volume while this one comes up. The crossfade is shorter for
-    /// short files, and falls away if the next one cannot be opened in time.
+    /// short files, and falls away if the next one cannot be opened in time. A video has none, and
+    /// there can be a short gap before and after it.
     ///
     /// It does nothing if the file with the number `after` is over by then or was replaced.
     pub fn set_next(&self, after: u64, path: Option<PathBuf>, crossfade: Option<Duration>) -> u64 {
@@ -345,6 +360,10 @@ fn run(
                 let _ = decks.stop();
                 return;
             }
+            Some(Message::Screen(core)) => {
+                decks.set_screen(core);
+                Ok(())
+            }
             Some(Message::Volume(volume)) => decks.set_volume(volume),
             Some(Message::ReplayGain(gain)) => decks.set_replay_gain(gain),
             // Each file that is heard takes the time of a fade. Of several that wait, only the
@@ -366,6 +385,10 @@ fn run(
 /// Plays a file, and the one after it.
 struct Engine {
     mpv: Mpv,
+    /// Whether it is the one for videos.
+    video: bool,
+    /// Closed with it, for the screen.
+    _running: Option<Sender<()>>,
     /// The current file, and the number that news about it have.
     file: PathBuf,
     number: u64,
@@ -420,27 +443,16 @@ impl Drop for Engine {
 }
 
 impl Engine {
+    /// Use this libmpv for videos or for songs.
     fn start(
-        output: Output,
+        core: Core,
+        video: bool,
         volume: f64,
         replay_gain: ReplayGain,
         wake: Sender<Message>,
     ) -> Result<Self, Error> {
-        let mut mpv = Mpv::with_initializer(|options| {
-            options.set_option("audio-client-name", "Media Organizer")?;
-            options.set_option("volume", volume)?;
-            options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
-            options.set_option("af", filters(1.0, None).as_str())?;
-            // The sound device stays open from one file to the next of the same format, and the
-            // next one is opened while the current one still plays.
-            options.set_option("gapless-audio", "weak")?;
-            options.set_option("prefetch-playlist", true)?;
-            only_sound(&options)?;
-            if output == Output::Silent {
-                options.set_option("ao", "null")?;
-            }
-            Ok(())
-        })?;
+        let Core { mut mpv, running } = core;
+        mpv.set_property("volume", volume)?;
         opened::wait(&mpv)?;
         // As a whole number, this only comes when another second begins.
         mpv.observe_property("time-pos", Property::Int64, 0)?;
@@ -450,6 +462,8 @@ impl Engine {
         });
         Ok(Self {
             mpv,
+            video,
+            _running: running,
             file: PathBuf::new(),
             number: 0,
             stage: Stage::Over,
@@ -554,10 +568,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Play a file. The player must have none, or have given it up.
-    fn play(&mut self, number: u64, file: PathBuf) -> Result<(), Error> {
+    /// Play a file, or wait at its start. The player must have none, or have given it up.
+    fn play(&mut self, number: u64, file: PathBuf, paused: bool) -> Result<(), Error> {
         self.crossfade.set(None);
-        self.load(number, file, false)
+        self.load(number, file, paused)
     }
 
     /// Open a file and wait at its start, which is to be that of a crossfade. For a short file, it
@@ -692,15 +706,27 @@ impl Engine {
     }
 
     /// The track that libmpv is going to choose of a file that it has opened: the first one with
-    /// sound. Others can be pictures.
+    /// sound.
     fn opened_track(&self) -> String {
-        let mut tracks = (0..self.mpv.get_property("track-list/count").unwrap_or(0_i64))
-            .map(|index| format!("track-list/{index}"));
-        let sound = |track: &String| {
-            let kind = self.mpv.get_property::<String>(&format!("{track}/type"));
-            kind.is_ok_and(|kind| kind == "audio")
-        };
-        tracks.find(sound).unwrap_or_default()
+        self.tracks("audio").next().unwrap_or_default()
+    }
+
+    /// The tracks of this type, among libmpv's properties.
+    fn tracks(&self, kind: &str) -> impl Iterator<Item = String> {
+        let count = self.mpv.get_property("track-list/count").unwrap_or(0_i64);
+        let tracks = (0..count).map(|index| format!("track-list/{index}"));
+        tracks.filter(move |track| {
+            let found = self.mpv.get_property::<String>(&format!("{track}/type"));
+            found.is_ok_and(|found| found == kind)
+        })
+    }
+
+    /// Whether the file is a video. The cover of a song is a track with a picture as well.
+    fn has_picture(&self) -> bool {
+        self.tracks("video").any(|track| {
+            let cover = self.mpv.get_property(&format!("{track}/albumart"));
+            !cover.unwrap_or(false)
+        })
     }
 
     fn take_events(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
@@ -711,6 +737,7 @@ impl Engine {
                     self.stage = Stage::Playing;
                     // The setting can have changed since the file was opened.
                     self.change_gain()?;
+                    send(self.number, Event::Opened(self.has_picture()));
                     self.tell("duration", send);
                     self.queue(send)?;
                 }
@@ -800,6 +827,45 @@ impl Engine {
     }
 }
 
+/// A libmpv that plays files as they are heard, with the picture of videos or without.
+fn core(output: Output, picture: bool) -> Result<Mpv, Error> {
+    Mpv::with_initializer(|options| {
+        options.set_option("audio-client-name", "Media Organizer")?;
+        options.set_option("audio-buffer", BUFFER.as_secs_f64())?;
+        options.set_option("af", filters(1.0, None).as_str())?;
+        // The sound device stays open from one file to the next of the same format, and the next one
+        // is opened while the current one still plays.
+        options.set_option("gapless-audio", "weak")?;
+        options.set_option("prefetch-playlist", true)?;
+        only_sound(&options)?;
+        if picture {
+            with_picture(&options)?;
+        }
+        if output == Output::Silent {
+            options.set_option("ao", "null")?;
+        }
+        Ok(())
+    })
+}
+
+/// Have libmpv draw the picture of videos where the window wants it.
+fn with_picture(options: &MpvInitializer) -> Result<(), Error> {
+    options.set_option("video", "auto")?;
+    options.set_option("vo", "libmpv")?;
+    // The cover of a song is none.
+    options.set_option("audio-display", "no")?;
+    options.set_option("sub", "no")?;
+    options.set_option("osd-level", 0)?;
+    // The window shows each picture as soon as it is there.
+    options.set_option("video-timing-offset", 0.0)?;
+    match options.set_option("deinterlace", "auto") {
+        // Before 0.38, mpv does not find out by itself whether a video needs it, but this filter
+        // leaves alone what does not.
+        Err(_) => options.set_option("vf", "lavfi=[bwdif=deint=interlaced]"),
+        set => set,
+    }
+}
+
 /// Have libmpv open nothing but the sound of the files that it is given.
 fn only_sound(options: &MpvInitializer) -> Result<(), Error> {
     // Pictures in the files, and files beside them, are not to be opened.
@@ -818,13 +884,15 @@ fn only_sound(options: &MpvInitializer) -> Result<(), Error> {
     Ok(())
 }
 
-/// What an error of libmpv means for playing an audio file.
+/// What an error of libmpv means for playing a file.
 fn reason(error: &Error) -> String {
     match *error {
         Error::Raw(mpv_error::UnknownFormat | mpv_error::LoadingFailed) => {
-            "it is not a recognized audio file".to_owned()
+            "it is not a recognized audio or video file".to_owned()
         }
-        Error::Raw(mpv_error::NothingToPlay) => "it has no audio that can be played".to_owned(),
+        Error::Raw(mpv_error::NothingToPlay) => {
+            "it has no audio or video that can be played".to_owned()
+        }
         _ => format!("the player reported an error ({error})"),
     }
 }

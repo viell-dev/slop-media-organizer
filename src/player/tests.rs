@@ -15,6 +15,10 @@ pub(super) fn player() -> (Player, Receiver<(u64, Event)>) {
     (player, events)
 }
 
+fn engine(gain: ReplayGain, wake: Sender<Message>) -> Result<Engine, Error> {
+    Engine::start(Core::sound(Output::Silent)?, false, 100.0, gain, wake)
+}
+
 /// Wait for an event that `found` accepts, and return it with those before it. All have to be
 /// about the file with this number.
 pub(super) fn wait(
@@ -36,7 +40,10 @@ pub(super) fn wait(
 }
 
 pub(super) fn over(event: &Event) -> bool {
-    !matches!(event, Event::Length(..) | Event::Position(_))
+    !matches!(
+        event,
+        Event::Opened(_) | Event::Length(..) | Event::Position(_)
+    )
 }
 
 pub(super) fn at(event: &Event, second: u64) -> bool {
@@ -167,8 +174,10 @@ fn only_the_last_of_several_files_is_played() {
 #[test]
 fn the_sound_can_fade_while_a_file_is_played() {
     let (wake, inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
-    engine.play(1, fixture("../playback/silence.flac")).unwrap();
+    let mut engine = engine(ReplayGain::Off, wake).unwrap();
+    engine
+        .play(1, fixture("../playback/silence.flac"), false)
+        .unwrap();
     let start = Instant::now();
     while engine.mpv.get_property("core-idle").unwrap_or(true) {
         assert!(start.elapsed() < TIMEOUT);
@@ -207,7 +216,7 @@ fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
     let dir = tempfile::tempdir().unwrap();
     let samples = dir.path().join("samples");
     let (wake, inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, start, wake).unwrap();
+    let mut engine = engine(start, wake).unwrap();
     if gain != start {
         engine.set_replay_gain(gain).unwrap();
     }
@@ -221,7 +230,7 @@ fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
             events.borrow_mut().push((number, event));
         }
     };
-    engine.play(1, files[0].to_owned()).unwrap();
+    engine.play(1, files[0].to_owned(), false).unwrap();
     let mut expected = Vec::new();
     for (number, next) in (2..).zip(&files[1..]) {
         engine
@@ -405,7 +414,7 @@ fn the_gain_changes_while_a_file_plays() {
     add_gains(&path, ["-12.00 dB", "-6.00 dB"]);
     let samples = dir.path().join("samples");
     let (wake, inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Track, wake).unwrap();
+    let mut engine = engine(ReplayGain::Track, wake).unwrap();
     engine.record(&samples);
     engine.load(1, path, true).unwrap();
     wait_until_ready(&mut engine, &inbox);
@@ -436,7 +445,7 @@ fn check_start(path: &Path, opened: Duration, started: Duration) -> usize {
     let dir = tempfile::tempdir().unwrap();
     let samples = dir.path().join("samples");
     let (wake, inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+    let mut engine = engine(ReplayGain::Off, wake).unwrap();
     engine.record(&samples);
     engine.open(1, path.to_owned(), opened).unwrap();
     wait_until_ready(&mut engine, &inbox);
@@ -480,9 +489,9 @@ fn a_crossfade_starts_with_silence_and_comes_to_the_level_of_the_file() {
 #[test]
 fn a_failure_is_noticed_however_late_the_events_are_taken() {
     let (wake, _inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+    let mut engine = engine(ReplayGain::Off, wake).unwrap();
     for _ in 0..2 {
-        engine.play(1, "/gone.mp3".into()).unwrap();
+        engine.play(1, "/gone.mp3".into(), false).unwrap();
         let events = RefCell::new(Vec::new());
         let start = Instant::now();
         while events.borrow().is_empty() && start.elapsed() < TIMEOUT {
@@ -532,10 +541,10 @@ fn two_halves_of_a_tone_are_played_as_one() {
     write_samples(&path("first.wav"), first);
     write_samples(&path("second.wav"), second);
     let (wake, inbox) = mpsc::channel();
-    let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+    let mut engine = engine(ReplayGain::Off, wake).unwrap();
     let samples = path("samples");
     engine.record(&samples);
-    engine.play(1, path("first.wav")).unwrap();
+    engine.play(1, path("first.wav"), false).unwrap();
     let events = RefCell::new(Vec::new());
     let news = |number, event| {
         if over(&event) {
@@ -626,14 +635,14 @@ fn a_file_can_end_while_what_follows_is_taken_out() {
     ];
     for (change, expected) in changes {
         let (wake, inbox) = mpsc::channel();
-        let mut engine = Engine::start(Output::Silent, 100.0, ReplayGain::Off, wake).unwrap();
+        let mut engine = engine(ReplayGain::Off, wake).unwrap();
         let events = RefCell::new(Vec::new());
         let news = |number, event| {
             if over(&event) {
                 events.borrow_mut().push((number, event));
             }
         };
-        engine.play(1, path.clone()).unwrap();
+        engine.play(1, path.clone(), false).unwrap();
         // Otherwise the file could end before the next one is out.
         engine.mpv.set_property("pause", true).unwrap();
         engine
@@ -737,7 +746,7 @@ fn a_file_that_cannot_be_played_gives_the_reason() {
                 </Representation></AdaptationSet></Period></MPD>"#,
         ),
     ];
-    let unknown = "it is not a recognized audio file";
+    let unknown = "it is not a recognized audio or video file";
     let playlists = playlists.map(|(name, text)| {
         let path = dir.path().join(name);
         fs::write(&path, text).unwrap();
