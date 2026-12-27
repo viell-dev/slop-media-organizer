@@ -157,7 +157,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 4 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
 
     assert!(
         library.desktop.borrow().is_some(),

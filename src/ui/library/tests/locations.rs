@@ -71,7 +71,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(home.join("Lib")));
     window.present();
     wait_for(|| library.summary.text() == "Lib · 1 file");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert_eq!(library.navigation.below(&["My Library"]), ["Lib"]);
     assert_eq!(
         pc_rows(&library),
@@ -413,12 +413,12 @@ fn edit_indexed_file(library: &std::rc::Rc<Library>, database: &Path) {
     wait_for(|| !dialog.is_visible());
     wait_for(|| title_of(library, "l.flac") == "Edited");
     assert_eq!(selected(library), ["l.flac"]);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert_eq!(indexed_title(database, "l.flac"), "Edited");
     assert_eq!(library.summary.text(), "Lib · 1 of 1 file selected");
 
     refresh(library);
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert!(
         !library.show_folders(),
         "the selection stays on This device"

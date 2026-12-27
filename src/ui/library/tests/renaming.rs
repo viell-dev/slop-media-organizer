@@ -164,7 +164,7 @@ fn write_song(path: &Path, title: &str, track: &str) {
 
 /// Select these files, and open the window on them with the shortcut's action.
 fn open(library: &Library, files: &[&str]) -> gtk::Window {
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     let rows = names(library);
     let mut rows = (0..).zip(rows).filter(|(_, name)| files.contains(&&**name));
     let (first, _) = rows.next().unwrap();
@@ -233,7 +233,7 @@ fn is_offered(window: &gtk::Window, label: &str) -> bool {
 fn finish(library: &Library, window: &gtk::Window, label: &str) {
     press(window, label);
     wait_for(|| !window.is_visible());
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
 }
 
 fn says(window: &gtk::Window, text: &str) -> bool {

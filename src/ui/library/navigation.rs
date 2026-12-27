@@ -2,6 +2,7 @@
 //! folders outside the library, the unavailable files, every file by artist and other tags, and
 //! whether subfolders are included.
 
+mod busy;
 mod indexed;
 mod layout;
 mod locations;
@@ -11,6 +12,7 @@ mod tree;
 
 use std::{
     cell::RefCell,
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -24,12 +26,12 @@ use media_organizer::{
 pub(super) use self::indexed::{Browse, Shown};
 #[cfg(test)]
 use self::locations::Drive;
+use self::{busy::Busy, subfolders::Subfolders, tree::Tree};
 pub(in crate::ui) use self::{
     layout::{Group, Layout},
     locations::Places,
 };
-use self::{subfolders::Subfolders, tree::Tree};
-use super::printable;
+use super::{printable, progress::Work};
 use crate::ui::icons::Icon;
 
 /// What a navigation item shows.
@@ -147,6 +149,7 @@ struct Node {
 pub(super) struct Navigation {
     pub(super) widget: gtk::ScrolledWindow,
     pub(super) subfolders: Subfolders,
+    busy: Rc<Busy>,
     #[cfg(test)]
     list: gtk::ListView,
     tree: Rc<Tree>,
@@ -186,7 +189,8 @@ impl Navigation {
             .model(&tree.selection)
             .css_classes(["navigation-sidebar", "navigation-tree"])
             .build();
-        let factory = row_factory(&tree.menus, &list);
+        let busy = Rc::default();
+        let factory = row_factory(&tree.menus, &list, &busy);
         list.set_factory(Some(&factory));
         list.update_property(&[gtk::accessible::Property::Label(
             "Libraries, folders and tags",
@@ -201,6 +205,7 @@ impl Navigation {
         Self {
             widget,
             subfolders,
+            busy,
             #[cfg(test)]
             list,
             tree,
@@ -302,6 +307,12 @@ impl Navigation {
         let chosen = self.target();
         let tree = &self.tree;
         tree.change(|| tree.indexed.set(shown, chosen.as_ref()))
+    }
+
+    /// Show what a refresh does with library folders and libraries, given for those that it has
+    /// something to do with. The row of a library shows it while it is collapsed.
+    pub(super) fn show_work(&self, work: HashMap<Target, Work>) {
+        self.busy.set(work);
     }
 
     /// The selected item.
@@ -419,6 +430,12 @@ impl Navigation {
         self.row_below(names).unwrap().is_expandable()
     }
 
+    /// What the row with the last of `names`, below rows with the others, shows a refresh to do:
+    /// whether its spinner turns, and the tooltip.
+    pub(super) fn work(&self, names: &[&str]) -> Option<(bool, String)> {
+        self.busy.shown(&self.row_below(names)?)
+    }
+
     /// Expand or collapse the row with the last of `names`, below rows with the others.
     #[track_caller]
     pub(super) fn expand_below(&self, names: &[&str], expanded: bool) {
@@ -530,22 +547,30 @@ impl Navigation {
     }
 }
 
-/// Build the rows: a name with an expander, and a right-click that opens the context menu.
-fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFactory {
+/// Build the rows: a name with an expander, what a refresh does with it, and a right-click that opens
+/// the context menu.
+fn row_factory(
+    menus: &Rc<Menus>,
+    list: &gtk::ListView,
+    busy: &Rc<Busy>,
+) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup({
         let (menus, list) = (Rc::downgrade(menus), list.downgrade());
+        let busy = Rc::clone(busy);
         move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
             // A value can have several lines, which show as one.
             let label = gtk::Label::builder()
                 .xalign(0.0)
+                .hexpand(true)
                 .single_line_mode(true)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .build();
             let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             content.append(&Icon::default().image());
             content.append(&label);
+            busy.add_row(item, &content);
             let expander = gtk::TreeExpander::builder().child(&content).build();
             // A right-click selects the row, so that the menu acts on what is highlighted.
             let clicks = gtk::GestureClick::builder()
@@ -581,7 +606,8 @@ fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFa
             item.set_child(Some(&expander));
         }
     });
-    factory.connect_bind(|_, item| {
+    let binding = Rc::clone(busy);
+    factory.connect_bind(move |_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
         let Some(row) = item.item().and_downcast::<gtk::TreeListRow>() else {
             return;
@@ -592,8 +618,8 @@ fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFa
             .expect("expander");
         expander.set_list_row(Some(&row));
         let content = expander.child().expect("icon and label");
-        let image = content.first_child().and_downcast().expect("icon");
-        let label = content.last_child().and_downcast::<gtk::Label>();
+        let image: gtk::Image = content.first_child().and_downcast().expect("icon");
+        let label = image.next_sibling().and_downcast::<gtk::Label>();
         let label = label.expect("label");
         if let Some(node) = row.item().and_downcast::<glib::BoxedAnyObject>() {
             let node = node.borrow::<Node>();
@@ -603,6 +629,11 @@ fn row_factory(menus: &Rc<Menus>, list: &gtk::ListView) -> gtk::SignalListItemFa
             let dimmed = matches!(node.target, Target::Drive(_));
             label.set_css_classes(if dimmed { &["dim-label"] } else { &[] });
         }
+        binding.bind(item);
+    });
+    let busy = Rc::clone(busy);
+    factory.connect_unbind(move |_, item| {
+        busy.unbind(item.downcast_ref().expect("list item"));
     });
     factory
 }

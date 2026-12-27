@@ -40,7 +40,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music));
     window.present();
     wait_for(|| library.summary.text() == "Music · 3 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     assert!(!enabled(&library, "play-pause"), "nothing was played yet");
     assert_eq!(app.accels_for_action("win.play-pause"), ["<Control>p"]);
     let shows = |text: &str, time: &str| {
@@ -132,7 +132,7 @@ pub(super) fn slow(app: &gtk::Application) {
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
     wait_for(|| library.summary.text() == "Music · 2 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     fs::remove_file(&slow).unwrap();
     let made = std::process::Command::new("mkfifo").arg(&slow).status();
     assert!(made.unwrap().success());
@@ -169,7 +169,7 @@ pub(super) fn crossfade(app: &gtk::Application) {
     let (window, library) = build(app, &paths, Some(music.clone()));
     window.present();
     wait_for(|| library.summary.text() == "Music · 2 files");
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     let bar = &library.player;
     let tip = || bar.crossfade.tooltip_text().unwrap();
     assert!(!bar.crossfade.is_active());
@@ -269,7 +269,7 @@ pub(super) fn bar(app: &gtk::Application) {
     let paths = paths(dir.path());
     let (window, library) = build(app, &paths, Some(music));
     window.present();
-    wait_for(|| library.state.borrow().pending.is_empty());
+    wait_for(|| library.state.borrow().is_idle());
     wait_for(|| library.summary.text() == "Music · 2 files");
     let player = &library.player;
     assert!(!player.seek.is_sensitive() && player.cover.picture().is_none());

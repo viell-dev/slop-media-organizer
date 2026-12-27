@@ -16,8 +16,7 @@ use std::{
 
 use media_organizer::{
     library::{
-        self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, RenamedFiles, Root,
-        RootId, Store,
+        self, Edited, Entry, Event, FileId, Library, Refresh, RenamedFiles, Root, RootId, Store,
     },
     rename::{Control, Done, Failure, Last, Progress, Recovered, Renames},
     tags::{Custom, Field},
@@ -40,8 +39,6 @@ type Jobs = Receiver<(Job, Arc<AtomicBool>)>;
 pub(super) enum Job {
     /// Scan folders of the libraries and read new and changed files.
     Refresh(Refresh),
-    /// Add a folder to a library, then refresh it.
-    Add(LibraryId, PathBuf),
     /// Forget a library folder and its files. The library has values that are nowhere else for
     /// these of them, as the user knows.
     Remove(RootId, Vec<FileId>),
@@ -75,8 +72,6 @@ pub(super) enum Message {
     Unavailable(String),
     /// Progress of a refresh or reread.
     Event(Event),
-    /// A library folder was added. Its refresh follows.
-    Added(Root),
     /// A library folder and its files were forgotten.
     Removed(RootId),
     /// A library folder is still there, as more would be lost with it than the user knows.
@@ -88,7 +83,7 @@ pub(super) enum Message {
     /// A rename has ended. The last one that can be undone comes with it.
     Renamed(Renamed, Option<Last>),
     /// A job could not be completed.
-    Failed { adding: bool, error: String },
+    Failed(String),
     /// The current job, or opening the index, has ended.
     Done,
 }
@@ -151,19 +146,8 @@ fn run(
     }
     let send = |event| out.send(Message::Event(event)).is_ok();
     while let Some((job, stop)) = next(jobs, &store) {
-        let adding = matches!(job, Job::Add(..));
         let result = match job {
             Job::Refresh(what) => library::refresh(&mut store, &what, LOADER_THREADS, &stop, send),
-            Job::Add(library, path) => store.add_root(library, &path).and_then(|root| {
-                let what = Refresh {
-                    folders: Some(vec![(root.id, PathBuf::new())]),
-                    ..Refresh::default()
-                };
-                if out.send(Message::Added(root)).is_err() {
-                    return Ok(());
-                }
-                library::refresh(&mut store, &what, LOADER_THREADS, &stop, send)
-            }),
             Job::Remove(root, lost) => store.remove_root(root, &lost).map(|removed| {
                 let message = if removed {
                     Message::Removed
@@ -188,11 +172,10 @@ fn run(
                 Ok(())
             }
         };
-        if let Err(error) = result {
-            let error = error.to_string();
-            if out.send(Message::Failed { adding, error }).is_err() {
-                return;
-            }
+        if let Err(error) = result
+            && out.send(Message::Failed(error.to_string())).is_err()
+        {
+            return;
         }
         if out.send(Message::Done).is_err() {
             return;
@@ -361,28 +344,26 @@ mod tests {
         };
 
         let (jobs, messages) = spawn(Ok(index.join("library.sqlite3")), Vec::new);
-        let mut library = None;
-        let mut root = None;
-        let mut finish = |job: Option<Job>| {
+        let finish = |job: Option<Job>| {
             if let Some(job) = job {
                 jobs.send((job, Arc::default())).unwrap();
             }
             loop {
                 match messages.recv().unwrap() {
-                    Message::Opened(index) => library = Some(index.libraries[0].id),
-                    Message::Added(added) => root = Some(added.id),
-                    Message::Failed { error, .. } | Message::Unavailable(error) => {
-                        panic!("{error}")
-                    }
-                    Message::Done => return (library, root),
+                    Message::Failed(error) | Message::Unavailable(error) => panic!("{error}"),
+                    Message::Done => return,
                     _ => {}
                 }
             }
         };
-        let (library, _) = finish(None);
-        let (_, root) = finish(Some(Job::Add(library.unwrap(), music.clone())));
+        finish(None);
+        let mut store = Store::open(&index.join("library.sqlite3")).unwrap();
+        let library = store.libraries().unwrap()[0].id;
+        let root = store.add_root(library, &music).unwrap().id;
+        drop(store);
+        finish(Some(Job::Refresh(Refresh::default())));
         assert!(size() > 5 << 20);
-        finish(Some(Job::Remove(root.unwrap(), Vec::new())));
+        finish(Some(Job::Remove(root, Vec::new())));
         let start = Instant::now();
         while size() > 1 << 20 {
             assert!(start.elapsed() < Duration::from_secs(20), "{}", size());

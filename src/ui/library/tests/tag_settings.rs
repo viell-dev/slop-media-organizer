@@ -525,7 +525,7 @@ fn choose_fields(library: &Library) {
     assert_eq!(numbers(library), ["", "7"], "nothing was applied yet");
     tags.dialog.apply();
     assert_eq!(numbers(library), ["CN-041", "7"]);
-    assert!(library.state.borrow().pending.is_empty(), "no file is read");
+    assert!(library.state.borrow().is_idle(), "no file is read");
     tags.dialog.finish();
 }
 

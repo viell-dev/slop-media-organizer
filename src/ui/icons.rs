@@ -91,6 +91,8 @@ pub(super) enum Icon {
     Folder,
     /// A file that is no song.
     File,
+    /// A clock.
+    Waiting,
 }
 
 /// The cone of the loudspeakers. It stays in place as the waves change.
@@ -301,6 +303,13 @@ impl Icon {
             )],
             Self::Folder => &[Solid("M1 3H7L9 5H17V15H1Z")],
             Self::File => &[Holed("M3 1H11L15 5V17H3ZM10 2.5V6H13.5Z")],
+            Self::Waiting => &[
+                Line(
+                    1.7,
+                    "M9 1.85A7.15 7.15 0 1 0 9 16.15A7.15 7.15 0 1 0 9 1.85Z",
+                ),
+                Line(1.7, "M9 4.5V9.5L12.3 11.5"),
+            ],
         }
     }
 

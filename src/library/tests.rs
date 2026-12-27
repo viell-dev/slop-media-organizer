@@ -1010,7 +1010,10 @@ fn run_refresh(store: &mut Store) -> Vec<Event> {
 fn refresh_as(store: &mut Store, what: &Refresh) -> Vec<Event> {
     let mut events = Vec::new();
     refresh(store, what, threads(), &AtomicBool::new(false), |event| {
-        events.push(event);
+        // This one depends on the time that it takes.
+        if !matches!(event, Event::Looking(_)) {
+            events.push(event);
+        }
         true
     })
     .unwrap();
@@ -1473,16 +1476,18 @@ fn new_files_are_listed_and_read_before_the_scan_ends() {
         fixture("tone.flac", &path);
     }
     let mut store = Store::open_in_memory().unwrap();
-    store.add_root(MY_LIBRARY, dir.path()).unwrap();
+    let root = store.add_root(MY_LIBRARY, dir.path()).unwrap().id;
     // The window goes away as soon as it has the first files.
     let run = |store: &mut Store, go_on: bool| {
         let mut events = Vec::new();
         let (what, stop) = (Refresh::default(), AtomicBool::new(false));
         refresh::refresh_at(AT_ONCE, store, &what, threads(), &stop, |event| {
+            let early = matches!(event, Event::Looking(_));
             events.push(event);
-            go_on
+            early || go_on
         })
         .unwrap();
+        assert!(matches!(events.remove(0), Event::Looking(at) if at == root));
         events
     };
     let events = run(&mut store, false);
