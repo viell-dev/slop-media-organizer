@@ -49,15 +49,25 @@ fn symbols(context: &pango::Context, text: &str) -> pango::AttrList {
 }
 
 /// The font that Pango takes for the symbol in a text that has it.
+///
+/// On Linux, Pango looks in every font. On Windows it only looks in the ones it lists for a font,
+/// which are none for most, so the font for symbols that comes with Windows is the second choice.
 fn family_with_symbol(context: &pango::Context) -> Option<glib::GString> {
-    let font = context.font_description()?;
+    let usual = context.font_description()?;
+    let mut windows = usual.clone();
+    windows.set_family("Segoe UI Symbol");
     let language = context.language()?;
-    let font = context
-        .load_fontset(&font, &language)?
-        .font(u32::from(SYMBOL));
-    font.has_char(SYMBOL)
-        .then(|| font.describe().family())
-        .flatten()
+    [usual, windows].iter().find_map(|font| {
+        let mut family = None;
+        // `Fontset::font` panics if no font has the symbol.
+        context.load_fontset(font, &language)?.foreach(|_, font| {
+            if font.has_char(SYMBOL) {
+                family = font.describe().family();
+            }
+            family.is_some()
+        });
+        family
+    })
 }
 
 /// Look at a text with spaces in fonts that do not have the symbol, as well as in the usual one.
