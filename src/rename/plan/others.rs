@@ -66,7 +66,9 @@ impl Selection {
     pub(super) fn find_others(&mut self, plan: &mut Plan, template: &Template) {
         let mut groups = Vec::<Group>::new();
         let mut places = HashMap::new();
-        for (index, song) in self.songs.iter().enumerate() {
+        let songs = self.songs.iter().zip(&self.discs).enumerate();
+        // The other files of a disc stay with it.
+        for (index, (song, _)) in songs.filter(|(_, (_, disc))| disc.is_none()) {
             let folder = parent(&song.path);
             let group = *places.entry(folder).or_insert_with(|| {
                 groups.push(Group {

@@ -7,9 +7,9 @@ use libmpv2::{Mpv, events::Event};
 use super::{
     only_sound,
     opened::{self, News},
-    reason, tracks, video_tracks,
+    reason, source, tracks, video_tracks,
 };
-use crate::paths::for_player;
+use crate::{disc::Disc, issues::access_reason};
 
 /// The length, the picture and the sound of a video, as far as they are known.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -24,6 +24,21 @@ pub(crate) struct Video {
 
 /// Look into the file at `path`, an absolute path. The error says why it cannot be played.
 pub(crate) fn probe(path: &Path) -> Result<Video, String> {
+    let disc = Disc::at(path).map_err(|error| access_reason(&error))?;
+    look(path, disc.as_ref()).map_err(|reason| match disc {
+        Some(disc) => disc
+            .obstacle()
+            .map_or_else(|| disc.failure(), str::to_owned),
+        None => reason,
+    })
+}
+
+/// Whether the player can open this disc.
+pub(crate) fn opens(disc: &Disc) -> bool {
+    look(&disc.place, Some(disc)).is_ok()
+}
+
+fn look(path: &Path, disc: Option<&Disc>) -> Result<Video, String> {
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
         options.set_option("aid", "no")?;
@@ -34,8 +49,8 @@ pub(crate) fn probe(path: &Path) -> Result<Video, String> {
     let mpv = mpv.map_err(|error| reason(&error))?;
     let failed = |error| reason(&error);
     opened::wait(&mpv).map_err(failed)?;
-    mpv.command("loadfile", &[&for_player(path)])
-        .map_err(failed)?;
+    let address = source::set(&mpv, path, disc, None).map_err(failed)?;
+    mpv.command("loadfile", &[&address]).map_err(failed)?;
     loop {
         match opened::next(&mpv, opened::FOREVER) {
             Some(News::Opened(opened)) => {

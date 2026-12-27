@@ -15,7 +15,7 @@ use std::{
 use libmpv2::{Error, Mpv, events::Event, mpv_error};
 
 use super::{only_sound, reason};
-use crate::{folder::clock, issues::access_reason, paths::for_player};
+use crate::{disc, folder::clock, issues::access_reason, paths::for_player};
 
 /// How long to wait for libmpv before looking whether to stop, in seconds.
 const LOOK: f64 = 0.1;
@@ -65,6 +65,9 @@ pub(crate) fn decode<T: Send>(
     start: impl FnOnce(Format) -> Option<T> + Send,
     take: impl Fn(&mut T, &[f32]) + Send,
 ) -> Result<T, String> {
+    if disc::kind(path).is_ok_and(|disc| disc.is_some()) {
+        return Err("the loudness of discs cannot be measured yet".to_owned());
+    }
     let unusable = || "its sound has a form that the app does not know".to_owned();
     let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
     let mpv = Mpv::with_initializer(|options| {

@@ -17,11 +17,12 @@ use std::{
 };
 
 use libmpv2::{
-    Error, Format as Property, Mpv, MpvInitializer, events::Event as MpvEvent, mpv_end_file_reason,
-    mpv_error,
+    Error, Format as Property, Mpv, MpvInitializer,
+    events::{Event as MpvEvent, PropertyData},
+    mpv_end_file_reason, mpv_error,
 };
 
-use crate::{issues::access_reason, paths::for_player, tags::Container};
+use crate::{disc::Disc, issues::access_reason, paths::for_player, tags::Container};
 
 mod contents;
 mod decks;
@@ -30,15 +31,17 @@ mod level;
 mod opened;
 mod probe;
 mod screen;
+mod source;
 
-pub use contents::{Chapter, Contents, Kind, Track};
+pub use contents::{Chapter, Contents, DiscTitle, Kind, Track};
 use decks::{Decks, Next};
 pub(crate) use decode::{Format, decode};
 pub use level::{Level, Levels, ReplayGain};
 use opened::News;
-pub(crate) use probe::probe;
+pub(crate) use probe::{opens, probe};
 use screen::Core;
 pub use screen::{Address, Screen};
+use source::Title;
 
 /// How long dropping a [`Player`] waits for the sound device to be closed.
 const CLOSE_TIME: Duration = Duration::from_secs(1);
@@ -119,12 +122,13 @@ pub enum Event {
     Follows,
     /// The length, which can be an estimate that gets better, and whether the file is seekable.
     Length(Duration, bool),
-    /// The file has been opened, and has this. It comes again once another track was
+    /// The file has been opened, and has this. It comes again once another track or title was
     /// [chosen](Player::choose).
     Opened(Contents),
     /// The position in the file.
     Position(Duration),
-    /// The new position after a jump requested with [`seek`](Player::seek).
+    /// The new position after a jump requested with [`seek`](Player::seek), or in another
+    /// [title](Player::choose_title).
     Sought(Duration),
     /// The file was played to its end, and nothing follows it.
     Ended,
@@ -189,6 +193,8 @@ enum Message {
     Seek(u64, Duration),
     /// Play this track of the file with this number, or none of that kind.
     Choose(u64, Kind, Option<i64>),
+    /// Go to this title of the disc with this number.
+    ChooseTitle(u64, i64),
     Stop,
     Volume(f64),
     ReplayGain(ReplayGain),
@@ -290,6 +296,12 @@ impl Player {
         self.send(Message::Choose(number, kind, track));
     }
 
+    /// Play this one of the [titles](Contents::titles) of the disc with this number from its start.
+    /// What follows the disc stays, and so does a pause.
+    pub fn choose_title(&self, number: u64, title: i64) {
+        self.send(Message::ChooseTitle(number, title));
+    }
+
     /// Stop playing the file. Further news about it can only be earlier ones that were on their
     /// way.
     pub fn stop(&self) {
@@ -357,6 +369,7 @@ fn run(
             Some(Message::Pause(paused)) => decks.pause(paused, send),
             Some(Message::Seek(number, position)) => decks.seek(number, position, send),
             Some(Message::Choose(number, kind, track)) => decks.choose(number, kind, track, send),
+            Some(Message::ChooseTitle(number, title)) => decks.choose_title(number, title, send),
             Some(Message::Wake) => decks.take_events(send),
             Some(Message::Stop) => decks.stop(),
         };
@@ -376,6 +389,9 @@ struct Engine {
     /// The current file, and the number that news about it have.
     file: Playable,
     number: u64,
+    /// The disc that the file to play is or the current one is, and its title once that is open.
+    disc: Option<Disc>,
+    title: Option<Title>,
     stage: Stage,
     /// The number of the file to play after the current one, and that file.
     next: Option<(u64, Playable)>,
@@ -441,6 +457,9 @@ impl Engine {
         // As a whole number, this only comes when another second begins.
         mpv.observe_property("time-pos", Property::Int64, 0)?;
         mpv.observe_property("duration", Property::Double, 0)?;
+        if video {
+            mpv.observe_property("current-edition", Property::Int64, 0)?;
+        }
         mpv.set_wakeup_callback(move || {
             let _ = wake.send(Message::Wake);
         });
@@ -450,6 +469,8 @@ impl Engine {
             running,
             file: Playable::default(),
             number: 0,
+            disc: None,
+            title: None,
             stage: Stage::Over,
             next: None,
             queued: false,
@@ -505,10 +526,15 @@ impl Engine {
 
     /// Where the player is in the file, in seconds.
     fn position(&self) -> f64 {
-        self.mpv.get_property("time-pos").unwrap_or(0.0)
+        let position = self.mpv.get_property("time-pos").unwrap_or(0.0);
+        let title = self.title.as_ref();
+        title.map_or(position, |title| title.position(position))
     }
 
     fn length(&self) -> Option<Duration> {
+        if let Some(title) = &self.title {
+            return Some(title.length);
+        }
         let length = self.mpv.get_property("duration").ok()?;
         Duration::try_from_secs_f64(length).ok()
     }
@@ -542,10 +568,8 @@ impl Engine {
 
     /// Stop at once, and forget about the file and the next one.
     fn give_up(&mut self) -> Result<(), Error> {
-        self.mpv.command("stop", &[])?;
-        while self.event().is_some() {}
+        self.close_file()?;
         self.stage = Stage::Over;
-        self.seeking = None;
         self.next = None;
         self.queued = false;
         self.followed = false;
@@ -567,17 +591,40 @@ impl Engine {
 
     fn load(&mut self, number: u64, file: Playable, paused: bool) -> Result<(), Error> {
         self.number = number;
-        let address = for_player(&file.path);
         self.file = file;
-        self.stage = Stage::Waiting;
         self.set_paused(paused)?;
-        if self.video {
+        self.start_file(None)
+    }
+
+    /// Open the current file, which can be a disc with this one of its titles.
+    fn start_file(&mut self, title: Option<i64>) -> Result<(), Error> {
+        self.stage = Stage::Waiting;
+        self.title = None;
+        let address = if self.video {
             // libmpv would look for the tracks that were chosen of the file before.
             for kind in Kind::ALL {
                 self.mpv.set_property(kind.property(), "auto")?;
             }
-        }
+            source::set(&self.mpv, &self.file.path, self.disc.as_ref(), title)?
+        } else {
+            for_player(&self.file.path)
+        };
         self.mpv.command("loadfile", &[&address])
+    }
+
+    /// Have libmpv close the file, whose further events are about nothing.
+    fn close_file(&mut self) -> Result<(), Error> {
+        self.mpv.command("stop", &[])?;
+        while self.event().is_some() {}
+        self.seeking = None;
+        Ok(())
+    }
+
+    /// Play another title of the disc, or wait at its start if playing is paused.
+    fn choose_title(&mut self, title: i64, send: &impl Fn(u64, Event)) -> Result<(), Error> {
+        self.close_file()?;
+        send(self.number, Event::Sought(Duration::ZERO));
+        self.start_file(Some(title))
     }
 
     /// Go on with this file, or leave that to another player if the current one is `followed`.
@@ -721,6 +768,9 @@ impl Engine {
                 Ok(MpvEvent::StartFile) => self.started(send),
                 Ok(MpvEvent::FileLoaded) if self.stage == Stage::Opening => {
                     self.stage = Stage::Playing;
+                    if let Some(disc) = &self.disc {
+                        self.title = Some(Title::opened(&self.mpv, disc)?);
+                    }
                     // The setting can have changed since the file was opened.
                     self.change_gain()?;
                     // A short file can be over soon.
@@ -732,6 +782,9 @@ impl Engine {
                     self.tell("duration", send);
                 }
                 Ok(MpvEvent::Seek) if self.stage == Stage::Playing => {
+                    if let Some(title) = &mut self.title {
+                        title.jump();
+                    }
                     if let Some(position) = self.seeking.take() {
                         // This event means the absolute, exact seek has happened. The sampled
                         // clock can still include the audio output delay while it starts up again.
@@ -741,20 +794,25 @@ impl Engine {
                         send(self.number, Event::Sought(position));
                     }
                 }
-                Ok(MpvEvent::PropertyChange { name, .. }) if self.stage == Stage::Playing => {
-                    // The event can still have what the file before had.
-                    self.tell(name, send);
+                Ok(MpvEvent::PropertyChange { name, change, .. })
+                    if self.stage == Stage::Playing =>
+                {
+                    let name = name.to_owned();
+                    let value = match change {
+                        PropertyData::Int64(value) => Some(value),
+                        _ => None,
+                    };
+                    let title = self.title.as_mut().zip(value);
+                    if title.is_some_and(|(title, value)| title.is_over(&name, value)) {
+                        self.close_file()?;
+                        self.ended(send);
+                    } else {
+                        // The event can still have what the file before had.
+                        self.tell(&name, send);
+                    }
                 }
                 Ok(MpvEvent::EndFile(mpv_end_file_reason::Eof)) if self.stage.current() => {
-                    if self.queued {
-                        self.stage = Stage::Waiting;
-                    } else if self.followed {
-                        self.stage = Stage::Ended;
-                    } else {
-                        self.stage = Stage::Over;
-                        self.next = None;
-                        send(self.number, Event::Ended);
-                    }
+                    self.ended(send);
                 }
                 // Nothing else that is asked of libmpv answers with an error event.
                 Err(error) if self.stage.current() => {
@@ -769,9 +827,24 @@ impl Engine {
         Ok(())
     }
 
+    /// The file has come to its end.
+    fn ended(&mut self, send: &impl Fn(u64, Event)) {
+        if self.queued {
+            self.stage = Stage::Waiting;
+        } else if self.followed {
+            self.stage = Stage::Ended;
+        } else {
+            self.stage = Stage::Over;
+            self.next = None;
+            send(self.number, Event::Ended);
+        }
+    }
+
     /// Report the length of the file or the position in it, by the name of the property.
     fn tell(&self, name: &str, send: &impl Fn(u64, Event)) {
-        let news = if name == "duration" {
+        let news = if name == "current-edition" {
+            return;
+        } else if name == "duration" {
             let length = self.length().unwrap_or_default();
             let seekable = self.mpv.get_property("seekable").unwrap_or(false);
             Event::Length(length, seekable)
@@ -786,6 +859,8 @@ impl Engine {
 
     fn played_position(&self) -> Option<Duration> {
         let seconds = self.mpv.get_property("time-pos").ok()?;
+        let title = self.title.as_ref();
+        let seconds = title.map_or(seconds, |title| title.position(seconds));
         Duration::try_from_secs_f64(seconds).ok()
     }
 
@@ -809,6 +884,11 @@ impl Engine {
     fn failure(&self, error: &Error) -> Event {
         match (File::open(&self.file.path), error) {
             (Err(error), _) => Event::Unplayable(access_reason(&error)),
+            (Ok(_), Error::Raw(mpv_error::LoadingFailed | mpv_error::UnknownFormat))
+                if let Some(disc) = &self.disc =>
+            {
+                Event::Unplayable(disc.failure())
+            }
             (Ok(_), Error::Raw(mpv_error::NothingToPlay))
                 if self.video && self.running.is_none() =>
             {

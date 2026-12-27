@@ -1,11 +1,12 @@
-//! What there is to choose from in a video: its chapters, sound tracks and subtitles.
+//! What there is to choose from in a video: the titles of a disc, chapters, sound tracks and
+//! subtitles.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gtk::{gio, prelude::*};
 use slop_media_organizer::{
     folder::{clock, printable_string},
-    player::{Chapter, Contents, Kind, Track},
+    player::{Chapter, Contents, DiscTitle, Kind, Track},
 };
 
 use super::{Wish, languages};
@@ -13,12 +14,12 @@ use super::{Wish, languages};
 /// How the commands of the menu begin.
 const GROUP: &str = "video";
 
-/// Each has the number of what is chosen as its state: that of the chapter from 0 on, or that of
-/// the track, or this.
-const CHOICES: [&str; 3] = ["chapter", "audio", "subtitles"];
+/// Each has the number of what is chosen as its state: that of the title or the chapter from 0 on,
+/// or that of the track, or this.
+const CHOICES: [&str; 4] = ["title", "chapter", "audio", "subtitles"];
 const NONE: i64 = 0;
 
-/// Commands that go on with another part or track.
+/// Commands that go on with another title, part or track.
 pub(super) struct Choices {
     pub(super) model: gio::Menu,
     actions: gio::SimpleActionGroup,
@@ -60,6 +61,7 @@ impl Choices {
     fn wish(&self, name: &str, number: i64) -> Option<Wish> {
         let track = Some(number).filter(|number| *number != NONE);
         Some(match name {
+            "title" => Wish::Title(number),
             "chapter" => {
                 let contents = self.contents.borrow();
                 let chapter = contents.chapters.get(usize::try_from(number).ok()?)?;
@@ -72,6 +74,8 @@ impl Choices {
 
     /// Offer what this video has.
     pub(super) fn show(&self, contents: &Contents) {
+        let title = contents.titles.iter().find(|title| title.chosen);
+        self.set("title", title.map_or(NONE, |title| title.number));
         self.set("audio", chosen(&contents.audio));
         self.set("subtitles", chosen(&contents.subtitles));
         let before = self.contents.replace(contents.clone());
@@ -79,7 +83,12 @@ impl Choices {
         let same = |one: &[Track], other: &[Track]| {
             one.len() == other.len() && one.iter().zip(other).all(|(one, other)| one.is(other))
         };
+        let titles = |contents: &Contents| -> Vec<_> {
+            let titles = contents.titles.iter();
+            titles.map(|title| (title.number, title.length)).collect()
+        };
         if self.model.n_items() > 0
+            && titles(&before) == titles(contents)
             && before.chapters == contents.chapters
             && same(&before.audio, &contents.audio)
             && same(&before.subtitles, &contents.subtitles)
@@ -101,19 +110,25 @@ impl Choices {
                 choices.append_submenu(Some(title), &menu);
             }
         };
+        // One of a kind leaves nothing to choose.
+        let add_several = |title: &str, name: &str, items: Vec<_>| {
+            if items.len() > 1 {
+                add(title, name, items);
+            }
+        };
+        let titles = contents.titles.iter();
+        let titles = titles.map(|title| (title.number, describe_title(title)));
+        add_several("Titles", "title", titles.collect());
         let chapters = (0..).zip(&contents.chapters);
         let chapters = chapters.map(|(index, chapter)| (index, describe_chapter(index, chapter)));
-        let chapters = Some(chapters.collect::<Vec<_>>());
-        let chapters = chapters.filter(|chapters| chapters.len() > 1);
-        add("Chapters", "chapter", chapters.unwrap_or_default());
+        add_several("Chapters", "chapter", chapters.collect());
         let tracks = |tracks: &[Track]| -> Vec<_> {
             let tracks = tracks.iter();
             tracks
                 .map(|track| (track.number, describe(track)))
                 .collect()
         };
-        let audio = Some(tracks(&contents.audio)).filter(|tracks| tracks.len() > 1);
-        add("Audio", "audio", audio.unwrap_or_default());
+        add_several("Audio", "audio", tracks(&contents.audio));
         let mut subtitles = tracks(&contents.subtitles);
         if !subtitles.is_empty() {
             subtitles.insert(0, (NONE, "Off".to_owned()));
@@ -164,6 +179,12 @@ fn chosen(tracks: &[Track]) -> i64 {
     let mut tracks = tracks.iter();
     let chosen = tracks.find(|track| track.chosen);
     chosen.map_or(NONE, |track| track.number)
+}
+
+/// Its number, counted as players do, and how long it is, such as `Title 2 · 62:03`.
+fn describe_title(title: &DiscTitle) -> String {
+    let length = clock(title.length.as_secs());
+    format!("Title {} · {length}", title.number + 1)
 }
 
 /// Its name and where it starts, such as `Second song · 4:05`.
@@ -231,6 +252,39 @@ mod tests {
         ] {
             assert_eq!(describe(&track), expected);
         }
+    }
+
+    #[test]
+    fn titles_are_offered_if_there_are_several() {
+        let choices = Choices::new(|_| {});
+        let title = |number, seconds, chosen| DiscTitle {
+            number,
+            length: Duration::from_secs(seconds),
+            chosen,
+        };
+        let submenus = |titles: Vec<DiscTitle>| -> Vec<(String, i32)> {
+            choices.show(&Contents {
+                titles,
+                ..Contents::default()
+            });
+            let Some(section) = choices.model.item_link(0, gio::MENU_LINK_SECTION) else {
+                return Vec::new();
+            };
+            let submenu = |index| {
+                let menu = section.item_link(index, gio::MENU_LINK_SUBMENU)?;
+                let label = section.item_attribute_value(index, gio::MENU_ATTRIBUTE_LABEL, None)?;
+                Some((label.get()?, menu.n_items()))
+            };
+            (0..section.n_items()).filter_map(submenu).collect()
+        };
+        assert_eq!(submenus(vec![title(0, 60, true)]), []);
+        let titles = vec![title(0, 60, false), title(2, 3725, true)];
+        assert_eq!(describe_title(&titles[1]), "Title 3 · 62:05");
+        assert_eq!(submenus(titles), [("Titles".to_owned(), 2)]);
+        let chosen = choices.actions.action_state("title");
+        assert_eq!(chosen.and_then(|chosen| chosen.get()), Some(2_i64));
+        assert_eq!(choices.wish("title", 0), Some(Wish::Title(0)));
+        assert_eq!(submenus(Vec::new()), []);
     }
 
     #[test]

@@ -11,7 +11,10 @@ use super::{tracks, video_tracks};
 pub struct Contents {
     /// Whether it is a video, with a picture to show.
     pub picture: bool,
-    /// The chapters, by where they start.
+    /// The titles of a disc, which are videos of their own, such as a concert and an interview. Older
+    /// versions of libmpv do not tell.
+    pub titles: Vec<DiscTitle>,
+    /// Its chapters, in the order of their starts.
     pub chapters: Vec<Chapter>,
     /// The sound tracks of a video.
     pub audio: Vec<Track>,
@@ -87,6 +90,17 @@ impl Kind {
     }
 }
 
+/// A video on a disc.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DiscTitle {
+    /// Its number, from 0 on.
+    pub number: i64,
+    /// How long it is.
+    pub length: Duration,
+    /// Whether it is played.
+    pub chosen: bool,
+}
+
 /// Ask for what the open file at `path` has.
 pub(super) fn read(mpv: &Mpv, path: &Path) -> Contents {
     let picture = video_tracks(mpv).next().is_some();
@@ -98,10 +112,45 @@ pub(super) fn read(mpv: &Mpv, path: &Path) -> Contents {
     };
     Contents {
         picture,
+        titles: titles(mpv),
         chapters: chapters(mpv),
         audio: of(Kind::Audio),
         subtitles: of(Kind::Subtitles),
     }
+}
+
+/// The titles that have a length. The menu of the disc has none.
+fn titles(mpv: &Mpv) -> Vec<DiscTitle> {
+    if !is_disc(mpv) {
+        return Vec::new();
+    }
+    let count = mpv.get_property("edition-list/count").unwrap_or(0_i64);
+    let chosen: Option<i64> = mpv.get_property("current-edition").ok();
+    let titles = (0..count).filter_map(|number| {
+        let length = title_length(&text(mpv, &format!("edition-list/{number}/title")))?;
+        Some(DiscTitle {
+            number,
+            length,
+            chosen: Some(number) == chosen,
+        })
+    });
+    titles.collect()
+}
+
+fn is_disc(mpv: &Mpv) -> bool {
+    text(mpv, "current-demuxer").starts_with("disc")
+}
+
+/// The length in what libmpv calls a title of a disc, such as `title: 2 (01:02:03.000)`.
+fn title_length(title: &str) -> Option<Duration> {
+    let (_, rest) = title.split_once('(')?;
+    let (length, _) = rest.split_once(')')?;
+    let mut seconds = 0.0;
+    for part in length.split(':') {
+        seconds = seconds * 60.0 + part.parse::<f64>().ok()?;
+    }
+    let length = Duration::try_from_secs_f64(seconds).ok()?;
+    (!length.is_zero()).then_some(length)
 }
 
 fn chapters(mpv: &Mpv) -> Vec<Chapter> {

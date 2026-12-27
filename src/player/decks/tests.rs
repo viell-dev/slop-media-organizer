@@ -6,11 +6,13 @@ use std::{
 
 use super::{
     super::{
-        Contents, Player, Track, core,
+        Contents, DiscTitle, Player, Track, core,
         tests::{TIMEOUT, at, fixture, over, player, wait, write_samples},
     },
     *,
 };
+
+use crate::disc::tests::{blu_ray, disc, unpack_dvd};
 
 const MILLISECOND: Duration = Duration::from_millis(1);
 
@@ -446,4 +448,125 @@ fn a_video_has_the_subtitles_beside_it() {
     found.sort_unstable();
     assert_eq!(found, [(".de.srt", "de"), (".srt", "")]);
     assert!(contents.subtitles.iter().any(|track| track.chosen));
+}
+
+/// Wait until this file is open, and return what it has.
+fn contents(events: &Receiver<(u64, Event)>, number: u64) -> Contents {
+    let opened = |event: &Event| matches!(event, Event::Opened(_));
+    match wait(events, number, opened).pop() {
+        Some(Event::Opened(contents)) => contents,
+        _ => unreachable!("it was waited for"),
+    }
+}
+
+/// Play the rest, and return the furthest position. What comes after a title of a DVD can have been
+/// reported before it was noticed, as the window only takes a later one.
+fn play_out(events: &Receiver<(u64, Event)>, number: u64) -> Duration {
+    let mut last = Duration::ZERO;
+    for event in wait(events, number, |event| *event == Event::Ended) {
+        if let Event::Position(position) | Event::Sought(position) = event {
+            last = last.max(position);
+        }
+    }
+    last
+}
+
+#[test]
+fn a_title_of_a_disc_plays_to_its_end_and_no_further() {
+    let folder = tempfile::tempdir().unwrap();
+    let flat = folder.path().join("Live, 100% ü #1");
+    unpack_dvd(&flat);
+    let play = |path: PathBuf, length: u32, from: u32| {
+        let (player, events) = cinema();
+        let number = player.play(path.clone());
+        assert!(contents(&events, number).picture);
+        let start = Instant::now();
+        if from > 0 {
+            player.seek(number, Duration::from_secs(from.into()));
+        }
+        let last = play_out(&events, number).as_secs_f64();
+        let taken = start.elapsed().as_secs_f64();
+        let (length, left) = (f64::from(length), f64::from(length - from));
+        let about = |time: f64, expected: f64| (expected - 2.0..expected + 2.0).contains(&time);
+        assert!(about(last, length), "{path:?} {last}");
+        assert!(about(taken, left), "{path:?} {taken}");
+    };
+    thread::scope(|scope| {
+        scope.spawn(|| play(disc("dvd.iso"), 6, 0));
+        scope.spawn(|| play(flat.join("VIDEO_TS.IFO"), 6, 3));
+        // Up to 0.40, the clock of mpv starts where it has read ahead to. In such a small Blu-ray
+        // that is far from the start, so a jump would go somewhere else.
+        scope.spawn(|| play(blu_ray(), 8, 0));
+        scope.spawn(|| play(disc("bluray.iso"), 3, 0));
+    });
+}
+
+#[test]
+fn a_disc_has_titles_to_choose_from() {
+    let (player, events) = cinema();
+    let number = player.play(disc("dvd.iso"));
+    let first = contents(&events, number);
+    let languages = first.audio.iter().map(|track| &*track.language);
+    assert!(languages.eq(["en", "ja"]), "{:?}", first.audio);
+    assert_eq!(first.chapters.len(), 3);
+    let title = |number, seconds, chosen| DiscTitle {
+        number,
+        length: Duration::from_secs(seconds),
+        chosen,
+    };
+    let version = libmpv2::Mpv::new()
+        .unwrap()
+        .get_property::<String>("mpv-version");
+    if version.unwrap().contains("0.37.") {
+        assert_eq!(first.titles, []);
+        return;
+    }
+    assert_eq!(first.titles, [title(0, 3, false), title(1, 6, true)]);
+    let next = player.set_next(number, Some(fixture("tone.flac")), None);
+    player.seek(number, Duration::from_secs(4));
+    player.pause(true);
+    player.choose_title(number, 0);
+    wait(&events, number, |event| {
+        *event == Event::Sought(Duration::ZERO)
+    });
+    let second = contents(&events, number);
+    assert_eq!(second.titles, [title(0, 3, true), title(1, 6, false)]);
+    let news = wait(&events, number, |event| matches!(event, Event::Length(..)));
+    assert_eq!(
+        news.last(),
+        Some(&Event::Length(Duration::from_secs(3), true))
+    );
+    // It waits, and then goes on with what was to follow.
+    let until = Instant::now() + Duration::from_millis(300);
+    while let Ok((_, news)) = events.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        assert!(!matches!(news, Event::Follows | Event::Ended), "{news:?}");
+        // libmpv 0.40 has its start a few milliseconds late.
+        let moved = matches!(news, Event::Position(position) if position > MILLISECOND * 50);
+        assert!(!moved, "{news:?}");
+    }
+    player.pause(false);
+    while events.recv_timeout(TIMEOUT).unwrap() != (next, Event::Follows) {}
+}
+
+#[test]
+fn a_file_after_a_disc_is_played_as_usual() {
+    let (player, events) = cinema();
+    let number = player.play(disc("dvd.iso"));
+    contents(&events, number);
+    let next = player.play(video("video"));
+    let what = loop {
+        let (about, event) = events.recv_timeout(TIMEOUT).unwrap();
+        if let (true, Event::Opened(contents)) = (about == next, event) {
+            break contents;
+        }
+    };
+    assert_eq!(what.titles, []);
+    assert!(play_out(&events, next) >= Duration::from_secs(2));
+    // A file without a disc is no reason to stop for long.
+    let gone = player.play(PathBuf::from("/gone/VIDEO_TS/VIDEO_TS.IFO"));
+    let news = wait(&events, gone, |event| matches!(event, Event::Unplayable(_)));
+    assert_eq!(
+        news.last(),
+        Some(&Event::Unplayable("not found".to_owned()))
+    );
 }

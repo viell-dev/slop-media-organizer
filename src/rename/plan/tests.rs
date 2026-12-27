@@ -370,6 +370,83 @@ fn the_folders_of_discs_are_one_album() {
 }
 
 #[test]
+fn the_files_of_a_dvd_stay_together() {
+    let dvd = |scene: Scene, folder: &str| {
+        scene
+            .tagged(&format!("{folder}/VIDEO_TS.IFO"), &[])
+            .file(&format!("{folder}/VTS_01_0.IFO"), "")
+            .file(&format!("{folder}/VTS_01_1.VOB"), "")
+    };
+    let mut scene = Scene::new()
+        .song("Music/New/Lanterns/01.flac", LANTERNS, ["", "1", "Song"])
+        .file("Music/New/Lanterns/cover.jpg", "");
+    for folder in ["Lanterns/VIDEO_TS", "Concert/VIDEO_TS", "Flat"] {
+        scene = dvd(scene, &format!("Music/New/{folder}"));
+    }
+    let before = scene.all();
+    for template in [albums(), loose()] {
+        let mut plan = scene.plan(&template);
+        let [songs, _] = scene.paths(&plan);
+        assert_eq!(songs[1..], ["none", "none", "none"]);
+        assert_eq!((plan.changed(), plan.errors()), (1, 0));
+        let warning = "It is the disc Concert. The files and folders of a disc stay as they are.";
+        assert_eq!(plan.songs[2].warnings, [warning]);
+        plan.action = Action::Copy;
+        assert_eq!(plan.changed(), 1);
+    }
+    run(scene.plan(&albums()));
+    let files = |all: Vec<String>| -> Vec<String> {
+        let dvds = all.into_iter().filter(|path| path.contains('V'));
+        dvds.collect()
+    };
+    assert_eq!(files(scene.all()), files(before));
+}
+
+#[test]
+fn the_parts_of_a_disc_stay_although_songs_beside_it_go() {
+    let beside = [
+        "Music/New/Lanterns/BDMV/index.bdmv",
+        "Music/New/Lanterns/CERTIFICATE/id.bdmv",
+        "Music/New/Flat/VIDEO_TS.IFO",
+        "Music/New/Flat/VTS_01_0.IFO",
+        "Music/New/Flat/VTS_01_1.VOB",
+    ];
+    let mut scene = Scene::new()
+        .song("Music/New/Lanterns/01.flac", LANTERNS, ["", "1", "Song"])
+        .song("Music/New/Flat/1.flac", SEASON, ["", "1", "Rain"])
+        // This is a list of the files in the disc's own folder.
+        .tagged("Music/New/Lanterns/BDMV/STREAM/00001.m2ts", LANTERNS)
+        .tagged("Music/New/Camera/BDMV/STREAM/00001.m2ts", SEASON)
+        .file("Music/New/Lanterns/01.lrc", "")
+        .file("Music/New/Lanterns/cover.jpg", "")
+        .file("Music/New/Flat/cover.jpg", "");
+    for path in beside {
+        scene = scene.file(path, "");
+    }
+    let plan = scene.plan(&albums());
+    let [songs, mut others] = scene.paths(&plan);
+    assert_eq!(songs[2], "none");
+    // The recordings of a camera have no index.
+    assert_ne!(songs[3], "none");
+    let warning = "It is a part of the disc Lanterns. The files and folders of a disc stay as they \
+                   are.";
+    assert_eq!(plan.songs[2].warnings, [warning]);
+    others.sort_unstable();
+    let expected = [
+        "Music/Ada Fern/Paper Lanterns (2019)/01. Ada Fern - Song.lrc",
+        "Music/Ada Fern/Paper Lanterns (2019)/cover.jpg",
+        "Music/The Quiet Hours/Low Season (2021)/cover.jpg",
+    ];
+    assert_eq!(others, expected);
+    assert_eq!((plan.errors(), plan.warnings()), (0, 1));
+    run(plan);
+    let all = scene.all();
+    for path in beside {
+        assert!(all.iter().any(|own| own == path), "{path}: {all:?}");
+    }
+}
+
+#[test]
 fn errors_say_what_is_in_the_way() {
     let folder = "Music/New/paper lanterns";
     let scene = Scene::new()

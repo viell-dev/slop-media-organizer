@@ -3,6 +3,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    ffi::OsString,
     fs,
     hash::Hash,
     io,
@@ -14,7 +15,7 @@ use super::{
     absence::{Absences, is_gone},
     store::Tracked,
 };
-use crate::{paths, stat::Stat};
+use crate::{disc, paths, stat::Stat};
 
 /// A folder that was looked through.
 pub(super) struct Scanned<'a> {
@@ -157,7 +158,7 @@ impl<'a> Recognition<'a> {
     /// file. A file and the links to it have the same stamp, so `named` first takes those that have
     /// kept their names, as in a folder that was moved.
     fn take_moved(&mut self, named: bool) {
-        let alike = self.alike(|path, stamp| {
+        let alike = self.alike(|_, path, stamp| {
             let name = path.file_name().filter(|_| named);
             (stamp.inode, stamp.size, stamp.modified_ns, name)
         });
@@ -215,7 +216,7 @@ impl<'a> Recognition<'a> {
             .iter()
             .filter(|(file, _)| self.files[*file].1.known.is_none());
         let replaced: HashSet<_> = others.map(|&(_, known)| known).collect();
-        for (new, old) in self.alike(|path, stamp| (path.file_name(), stamp.size)) {
+        for (new, old) in self.alike(|root, path, stamp| (self.name(root, path), stamp.size)) {
             for &known in &old {
                 let copies = new.iter().filter(|&&file| self.is_copy(file, known));
                 let copies: Vec<_> = copies.copied().collect();
@@ -242,6 +243,13 @@ impl<'a> Recognition<'a> {
         }
     }
 
+    /// What a file goes by. That can be the name of its library folder, or of the one around that.
+    fn name(&self, root: RootId, path: &Path) -> OsString {
+        let root = self.places.roots.iter().find(|known| known.id == root);
+        let path = root.map_or_else(|| path.to_owned(), |root| root.path.join(path));
+        disc::name(&path).to_owned()
+    }
+
     /// Whether a file is on another drive than a known one was, and no copy of it either.
     fn is_elsewhere(&self, file: usize, known: usize) -> bool {
         let stamps = self.files[file].1.stamp.zip(self.known[known].stamp);
@@ -258,19 +266,19 @@ impl<'a> Recognition<'a> {
     /// `key` as one of them, as indexes.
     fn alike<'s, Key: Eq + Hash>(
         &'s self,
-        key: impl Fn(&'s Path, &Stamp) -> Key,
+        key: impl Fn(RootId, &'s Path, &Stamp) -> Key,
     ) -> Vec<(Vec<usize>, Vec<usize>)> {
         let mut by_key = HashMap::<_, (Vec<_>, Vec<_>)>::new();
-        for (index, (_, file)) in self.files.iter().enumerate() {
+        for (index, (root, file)) in self.files.iter().enumerate() {
             if let (None, Some(stamp)) = (file.known, &file.stamp) {
-                let (files, _) = by_key.entry(key(&file.path, stamp)).or_default();
+                let (files, _) = by_key.entry(key(*root, &file.path, stamp)).or_default();
                 files.push(index);
             }
         }
         if !by_key.is_empty() {
             for (index, file) in self.known.iter().enumerate() {
                 if let Some(stamp) = &file.stamp
-                    && let Some((_, known)) = by_key.get_mut(&key(&file.path, stamp))
+                    && let Some((_, known)) = by_key.get_mut(&key(file.root, &file.path, stamp))
                 {
                     known.push(index);
                 }

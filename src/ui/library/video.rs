@@ -52,6 +52,8 @@ pub(super) enum Wish {
     /// Go this far from the current position, forward or back.
     GoBy(Duration, bool),
     GoTo(Duration),
+    /// Play this title of the disc.
+    Title(i64),
     /// Play this track, or none of its kind.
     Choose(Kind, Option<i64>),
 }

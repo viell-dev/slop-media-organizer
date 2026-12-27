@@ -62,6 +62,16 @@ impl Format {
         }
     }
 
+    /// What tells files of this format from others at a glance: their [extension](Self::extension), or
+    /// what a disc is called.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Video(container) if container.is_disc() => container.title(),
+            _ => self.extension(),
+        }
+    }
+
     /// The usual extension of such files, with capitals as in the name of the format. The media type
     /// of Ogg has `.ogg` for files with nothing but Vorbis, and `.opus` for those with Opus.
     #[must_use]

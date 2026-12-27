@@ -1,7 +1,9 @@
-//! Which files a list shows while they change.
+//! Which files a list shows, also while they change.
+
+use std::slice;
 
 use super::*;
-use crate::library::{Change, Files, ListState, Rules, Step};
+use crate::library::{Change, Files, ListState, Rules, Scope, SortOrder, Step, folders};
 
 const LIMIT: usize = 3;
 
@@ -127,4 +129,63 @@ fn a_scope_is_counted_again_when_its_files_do_not_change() {
     assert_eq!(step, Step::Again, "four do not fit");
     list.hidden = Some(4);
     assert_eq!(list.recount(&entries, rules(), &shown), Step::Again);
+}
+
+#[test]
+fn discs_belong_to_the_folder_that_they_go_by() {
+    let paths = [
+        "VIDEO_TS/VIDEO_TS.IFO",
+        "Live/Tour/BDMV/index.bdmv",
+        "Live/Flat/VIDEO_TS.IFO",
+        "Live/Song.flac",
+        "Live/Camera/BDMV/STREAM/00001.MTS",
+    ];
+    let entries: Vec<_> = (1..).zip(paths).map(|(id, path)| file(id, path)).collect();
+    let root = Root {
+        id: RootId(1),
+        library: MY_LIBRARY,
+        path: "/music/Concert".into(),
+    };
+    let tree = folders(slice::from_ref(&root), entries.iter().map(Rc::as_ref));
+    let mut names = Vec::new();
+    let mut pending = tree;
+    while let Some(folder) = pending.pop() {
+        names.push(slashes(&folder.path));
+        pending.extend(folder.children);
+    }
+    names.sort_unstable();
+    let camera = ["Live/Camera", "Live/Camera/BDMV", "Live/Camera/BDMV/STREAM"];
+    let expected = ["", "Live"].into_iter().chain(camera);
+    assert_eq!(
+        names,
+        expected
+            .chain(["Live/Flat", "Live/Tour"])
+            .collect::<Vec<_>>()
+    );
+
+    let listed = |path: &str| -> Vec<i64> {
+        let scope = Scope::Folder {
+            root: RootId(1),
+            path: path.into(),
+            subfolders: false,
+            unavailable: false,
+        };
+        let mut order = SortOrder::default();
+        let holds = scope.filter(slice::from_ref(&root), &entries, &mut order);
+        let listed = entries.iter().filter(|entry| holds(entry));
+        listed.map(|entry| entry.id.0).collect()
+    };
+    assert_eq!(listed(""), [1]);
+    assert_eq!(listed("Live"), [4]);
+    assert_eq!(listed("Live/Tour"), [2]);
+    assert_eq!(listed("Live/Flat"), [3]);
+
+    let files = Files::new(&[root], entries.iter().cloned(), Custom::default());
+    let title = COLUMNS
+        .iter()
+        .position(|column| *column == Column::Tag(Field::Title));
+    let title = FieldId(title.unwrap());
+    let names = (0..5).map(|row| files.stand_in(RecordId(row), title).unwrap());
+    let expected = ["Concert", "Tour", "Flat", "Song.flac", "00001.MTS"];
+    assert_eq!(names.collect::<Vec<_>>(), expected);
 }

@@ -15,6 +15,7 @@ use std::{
 
 use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use slop_media_organizer::{
+    disc,
     library::{Entry, Song},
     tags,
 };
@@ -164,7 +165,8 @@ fn read(path: &Path) -> Option<Picture> {
     if let Some(embedded) = tags::picture(path).ok().flatten().and_then(decode) {
         return Some(embedded);
     }
-    let files = fs::read_dir(path.parent()?).ok()?.flatten();
+    let folder = disc::folder(path).or(path.parent())?;
+    let files = fs::read_dir(folder).ok()?.flatten();
     let covers = files.filter_map(|file| {
         let name = file.file_name();
         let place = COVERS

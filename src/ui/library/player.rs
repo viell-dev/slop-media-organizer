@@ -22,6 +22,7 @@ use std::{
 use futures_channel::mpsc;
 use gtk::{accessible::Property, glib, prelude::*};
 use slop_media_organizer::{
+    disc,
     folder::{clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
@@ -368,6 +369,13 @@ impl PlayerBar {
             Wish::GoBy(far, forward) => self.jump_by(far, forward),
             Wish::GoTo(position) => {
                 self.seek_to(position);
+            }
+            Wish::Title(title) => {
+                let played = self.played.borrow();
+                let played = played.as_ref().filter(|played| played.in_progress());
+                if let (Some(player), Some(played)) = (&*self.player.borrow(), played) {
+                    player.choose_title(played.number, title);
+                }
             }
             Wish::Choose(kind, track) => {
                 if let Some(player) = &*self.player.borrow() {
@@ -981,7 +989,7 @@ impl PlayerBar {
         self.show_details(played);
         if let State::Failed(reason) = &played.state {
             let path = played.song.path();
-            let name = path.file_name().unwrap_or_default().display();
+            let name = disc::name(&path).display();
             self.text.say(&format!("Could not play {name}: {reason}"));
             self.about.set(Vec::new());
         } else {
@@ -1052,7 +1060,10 @@ impl PlayerBar {
         });
         line.extend(place.map(|place| Field::new(2, place)));
         line.push(Field::new(1, text(TagField::Artist)));
-        line.push(Field::new(0, printable_string(entry.title(&custom).trim())));
+        line.push(Field::new(
+            0,
+            printable_string(played.song.title(&custom).trim()),
+        ));
         let album = text(TagField::Album);
         if !album.is_empty() {
             line.push(Field::new(3, album));
@@ -1066,7 +1077,7 @@ impl PlayerBar {
         if let Some(info) = entry.content.info() {
             let bitrate = info.bitrate_kbps;
             about.extend(bitrate.map(|rate| Field::new(1, format!("{rate} kbps"))));
-            about.push(Field::new(2, info.format.extension()));
+            about.push(Field::new(2, info.format.label()));
         }
         about.retain(|field| !field.is_empty());
         self.about.set(about);

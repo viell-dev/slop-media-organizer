@@ -84,17 +84,15 @@ The library lists the songs and videos in the folder and its subfolders:
   `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav` or `.wv`. It reads Vorbis and Opus audio in `.oga`
   and `.ogg` files. Others, such as those with FLAC, are listed as files it cannot read.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
-  `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.webm` or `.wmv`.
-
-DVDs and Blu-ray discs, as an image or as a folder, are [not listed
-yet](https://github.com/viell-dev/slop-media-organizer/issues/320). The files inside such a folder
-are left out as well.
+  `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
+- **DVDs and Blu-ray discs** that are copied to a folder or an `.iso` file. Each is [listed as one
+  file](#dvds-and-blu-ray-discs).
 
 The app does not write into video files yet. What you enter for them in the tag editor, their
 ratings and ReplayGain values stay in the library, as [values that only the library
 has](#values-that-only-the-library-has). Of the tags that are in video files already, it only reads
 those of `.mp4` and `.m4v` files. Many videos have none, and as long as a file has no title, the
-column **Title** shows its file name in a lighter color.
+column **Title** shows its file name in a lighter color, or the name of the folder for a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
@@ -426,6 +424,37 @@ desktop if there are several. `.ass`, `.smi`, `.srt`, `.ssa`, `.sub`, `.sup` and
 The screen stays on while a video plays and its picture is shown. The picture needs OpenGL. Without
 it, the panel says so, and the sound still plays. Nothing goes over into a video or out of one by
 **Crossfade**.
+
+### DVDs and Blu-ray discs
+
+A copy of a disc is one row in the library, with **DVD** or **Blu-ray** as its file format. It can
+be:
+
+- **A folder** that has the folder `VIDEO_TS` or `BDMV` of the disc in it. The row has the name of
+  that folder, such as `Live in Lisbon` for `Live in Lisbon/VIDEO_TS`. The files of the disc are not
+  listed by themselves. A folder that directly has the files of a `VIDEO_TS` works as well. On
+  Linux, capitals matter: a disc only plays if the folder is called `VIDEO_TS`, `video_ts` or
+  `BDMV`. The recordings of a camera can be in a folder `BDMV` too, and they are listed as videos.
+- **An image** ending in `.iso`. Images with anything else, such as a program, are left out.
+
+A disc can have several videos, which are called titles, such as a concert and an interview. It
+plays the main one, which is the longest, and that is also the one whose duration and resolution the
+columns show. **Titles** in the menu [**Chapters and tracks**](#playing-videos) has the others. It
+needs a newer mpv than 0.37, which Ubuntu 24.04 has. The menus of discs are not shown. The column
+**Size** has the size of the whole disc.
+
+Most discs that you can buy are copy-protected. The app has nothing to undo that, and uses these
+libraries if they are on your system. A copy that was made without the protection needs neither.
+
+- For DVDs, `libdvdcss`. If a DVD seems to need it and it is not there, the player says so.
+- For Blu-ray discs, `libaacs` with keys for your discs, or a library that takes its place.
+
+Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for
+them stays [in the library](#values-that-only-the-library-has). **Rename Files** renames an image
+like any other file, but leaves the folders of discs and the files in them as they are, also if
+there are songs beside them that go to another folder. ReplayGain cannot be calculated for discs
+yet. A refresh reads a folder with a disc again when its file `VIDEO_TS.IFO` or `index.bdmv` has
+changed. Use **Force refresh** if only others have.
 
 ### Favorites and ratings
 
@@ -1852,6 +1881,10 @@ converted one.
 From `0.1.0-alpha.26` on, the first start converts the index for the size of the picture of videos,
 and the refresh after it adds the videos in your library folders. Back up the index as above before
 updating if you may want to go back, as older builds cannot open the converted one.
+
+From `0.1.0-alpha.27` on, the first start marks the index as one that can have DVDs and Blu-ray
+discs, and the refresh after it adds those in your library folders. Back up the index as above
+before updating if you may want to go back, as older builds cannot open it anymore.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

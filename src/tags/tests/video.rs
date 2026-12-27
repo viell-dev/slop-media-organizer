@@ -62,11 +62,11 @@ fn a_video_is_what_it_has_inside() {
     let stream = fs::read(folder().join("video.ts")).unwrap();
     let path = dir.path().join("Recording.ts");
     fs::write(&path, &stream[100..]).unwrap();
-    assert!(is_stream(&path).unwrap());
+    assert!(is_video(&path).unwrap());
     assert_eq!(video::container(&path).unwrap(), Some(Container::MpegTs));
     let path = dir.path().join("code.ts");
     fs::write(&path, "export const Greeting = \"Good day\";\n".repeat(60)).unwrap();
-    assert!(!is_stream(&path).unwrap());
+    assert!(!is_video(&path).unwrap());
 
     let path = dir.path().join("Broken.mkv");
     fs::write(&path, "This is no video.").unwrap();

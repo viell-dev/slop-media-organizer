@@ -22,6 +22,7 @@ use super::{
     work::{self, Work},
 };
 use crate::{
+    disc,
     library::{Content as Known, Entry, Info, Presence, Stamp},
     mounts,
     tags::{self, Custom, Kept},
@@ -51,6 +52,8 @@ pub struct Selection {
     lossless: Vec<Option<bool>>,
     /// Whether each file is not the one that the library has for its path, but on another drive.
     elsewhere: Vec<bool>,
+    /// The folder of the disc that each file is a part of, if it is one.
+    discs: Vec<Option<PathBuf>>,
     custom: Custom,
     /// Folders that have more than one album or other things: library folders, the home folder and
     /// those in it for downloads and the like. They stay, and so do the other files in them.
@@ -134,6 +137,7 @@ impl Selection {
         Self {
             lossless: vec![None; songs.len()],
             elsewhere: vec![false; songs.len()],
+            discs: vec![None; songs.len()],
             songs,
             custom,
             shared,
@@ -152,6 +156,17 @@ impl Selection {
 
     /// Read the files again that have changed since the library did.
     fn look(&mut self) {
+        let mut folders = HashMap::new();
+        let discs = self.songs.iter().map(|song| {
+            let folder = parent(&song.path);
+            let around = folders
+                .entry(folder)
+                .or_insert_with(|| disc::around(folder));
+            let disc = around.or_else(|| disc::folder(&song.path));
+            let disc = disc.or_else(|| disc::directly_around(&song.path));
+            disc.map(Path::to_owned)
+        });
+        self.discs = discs.collect();
         for (song, elsewhere) in self.songs.iter_mut().zip(&mut self.elsewhere) {
             let Ok(stamp) = Stamp::of(&song.path) else {
                 continue;
@@ -200,7 +215,11 @@ impl Selection {
             replacements,
             custom: &self.custom,
         };
-        let songs = self.songs.iter().zip(&self.lossless).map(|(song, sound)| {
+        let songs = self.songs.iter().zip(&self.lossless).zip(&self.discs);
+        let songs = songs.map(|((song, sound), disc)| {
+            if let Some(disc) = disc {
+                return Row::of_disc(song, disc);
+            }
             let base = match &template.place {
                 Place::Folder(folder) if template.action != Action::Rename => folder,
                 _ => &song.base,
@@ -239,6 +258,9 @@ impl Selection {
         let mut links = HashMap::new();
         for index in 0..plan.songs.len() {
             let song = &self.songs[index];
+            if self.discs[index].is_some() {
+                continue;
+            }
             let row = &plan.songs[index];
             let mut errors = Vec::new();
             let (own, name) = (parent(&song.path), song.path.file_name());
@@ -484,6 +506,31 @@ impl Permissions {
 }
 
 impl Row {
+    /// The files of a disc have names that belong to it.
+    fn of_disc(song: &Song, disc: &Path) -> Self {
+        let folder = parent(&song.path);
+        let name = song.path.file_name().unwrap_or_default();
+        let what = if disc::folder(&song.path).is_some() {
+            "is"
+        } else {
+            "is a part of"
+        };
+        Self {
+            from: song.path.clone(),
+            base: song.base.clone(),
+            folder: folder.strip_prefix(&song.base).unwrap_or(folder).to_owned(),
+            name: name.to_string_lossy().into_owned(),
+            to: None,
+            errors: Vec::new(),
+            warnings: vec![format!(
+                "It {what} the disc {}. The files and folders of a disc stay as they are.",
+                disc.file_name().unwrap_or_default().display()
+            )],
+            sheet: None,
+            kept: Kept::default(),
+        }
+    }
+
     /// Where the file is now, as far as it is not clear from the folder at the top.
     fn place(&self) -> String {
         let path = self.from.strip_prefix(&self.base);
@@ -522,10 +569,9 @@ impl Plan {
     /// How many of the songs get another name or a copy.
     #[must_use]
     pub fn changed(&self) -> usize {
-        if self.action == Action::Copy {
-            return self.songs.len();
-        }
-        self.songs.iter().filter(|row| row.changes()).count()
+        let copies = self.action == Action::Copy;
+        let changed = |row: &&Row| copies && row.to.is_some() || row.changes();
+        self.songs.iter().filter(changed).count()
     }
 
     /// Whether the plan can be carried out, and does something.
