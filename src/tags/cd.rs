@@ -1,12 +1,13 @@
 //! What a music CD says about its songs. A CD has no files. The desktop program gvfs has a folder for it
 //! with each song as a `.wav` file, and tells the texts on the CD beside these.
 
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use gtk::{gio, prelude::*};
 use lofty::{
     TextEncoding,
     id3::v2::{Frame, FrameId, Id3v2Tag, TextInformationFrame},
+    properties::FileProperties,
     tag::Accessor,
 };
 
@@ -24,6 +25,25 @@ pub fn is_cd(folder: &Path) -> bool {
     // Without a runtime folder, it is in `.gvfs` in the home folder.
     let is_place = |folder| matches!(name(folder), b"gvfs" | b".gvfs");
     name(folder).starts_with(b"cdda:host=") && folder.parent().is_some_and(is_place)
+}
+
+/// How a song of this size sounds, which is the same on every CD.
+pub(super) fn properties(size: u64) -> FileProperties {
+    const RATE: u32 = 44_100;
+    const BITS: u8 = 16;
+    const CHANNELS: u8 = 2;
+    let bits = RATE * u32::from(BITS) * u32::from(CHANNELS);
+    // The header in front of the sound is not even a thousandth of a second long.
+    let length = Duration::from_millis(size * 8 * 1000 / u64::from(bits));
+    FileProperties::new(
+        length,
+        None,
+        Some(bits / 1000),
+        Some(RATE),
+        Some(BITS),
+        Some(CHANNELS),
+        None,
+    )
 }
 
 /// What a song of a CD has in place of a tag, or `None` for any other file.
@@ -112,12 +132,18 @@ mod tests {
         let folder = dir.path().join("gvfs/cdda:host=sr0");
         let song = folder.join("Track 3.wav");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::copy("tests/fixtures/tone.wav", &song).unwrap();
-        let before = std::fs::read(&song).unwrap();
+        // The sound is not read, as a drive takes long for that.
+        let before = vec![0; 44 + 2 * 176_400];
+        std::fs::write(&song, &before).unwrap();
         let custom = Custom::default();
         let data = read(&song, &custom).unwrap();
         assert_eq!((data.format, data.format.label()), (Format::Cd, "CD"));
         assert_eq!(data.fields[&Field::TrackNumber], ["3"]);
+        let properties = &data.properties;
+        assert_eq!(properties.duration().as_secs(), 2);
+        assert_eq!(properties.audio_bitrate(), Some(1411));
+        assert_eq!(properties.sample_rate(), Some(44_100));
+        assert_eq!(properties.channels(), Some(2));
         let edits = Fields::from([(Field::Title, vec!["Slow Tide".to_owned()])]);
         let reason = "Nothing can be saved on a CD";
         assert_eq!(refusal(&data, &edits, false), Some(reason));

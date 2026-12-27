@@ -69,6 +69,7 @@ use lofty::{
     config::{ParseOptions, ParsingMode},
     file::{AudioFile, FileType},
     flac::FlacFile,
+    id3::v2::Id3v2Tag,
     iff::{aiff::AiffFile, wav::WavFile},
     mp4::{Mp4Codec, Mp4File},
     mpeg::{Layer, MpegFile},
@@ -412,7 +413,24 @@ fn open_video(path: &Path, container: Container, read_art: bool) -> Result<Opene
     })
 }
 
+/// Look up a song of a CD, which has this in place of a tag. A drive takes more than a second to get
+/// to the start of a song, and much longer while it plays another one, so nothing of the sound is read.
+fn open_cd(path: &Path, tag: Id3v2Tag) -> Result<Opened> {
+    let stat = Stat::at(path)?;
+    Ok(Opened {
+        format: Format::Cd,
+        properties: cd::properties(stat.size),
+        resolution: None,
+        size: stat.size,
+        stat,
+        natives: vec![Native::Id3(tag)],
+    })
+}
+
 fn open(path: &Path, read_art: bool) -> Result<Opened> {
+    if let Some(tag) = cd::tag(path) {
+        return open_cd(path, tag);
+    }
     if let Some(container) = video::container(path)? {
         return open_video(path, container, read_art);
     }
@@ -434,10 +452,6 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     {
         natives.extend(lyrics3::read(&mut reader)?.map(Native::Lyrics3));
         natives.push(Native::Id3v1(legacy));
-    }
-    if let Some(tag) = cd::tag(path) {
-        format = Format::Cd;
-        natives = vec![Native::Id3(tag)];
     }
     Ok(Opened {
         format,
