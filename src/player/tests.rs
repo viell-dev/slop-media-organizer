@@ -61,8 +61,8 @@ pub(super) fn fixture(name: &str) -> PathBuf {
 fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
-        "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "spx", "wav",
-        "webm", "wv",
+        "aac", "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "mpc", "ogg", "opus",
+        "spx", "wav", "webm", "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.
@@ -86,6 +86,48 @@ fn a_large_cover_does_not_make_a_dsd_file_longer() {
     });
     let lengths: Vec<_> = lengths.collect();
     assert_eq!(lengths.last(), Some(&Duration::from_secs(2)), "{lengths:?}");
+}
+
+/// The lengths that a player has told of a file until it was over.
+fn lengths(player: &Player, events: &Receiver<(u64, Event)>, file: Playable) -> Vec<Duration> {
+    let number = player.play(file);
+    let seen = wait(events, number, over);
+    assert_eq!(seen.last(), Some(&Event::Ended), "{seen:?}");
+    let lengths = seen.into_iter().filter_map(|event| match event {
+        Event::Length(length, _) => Some(length),
+        _ => None,
+    });
+    lengths.collect()
+}
+
+/// `FFmpeg` only knows whole packets of the first, and nothing of the second one's end.
+#[test]
+fn the_length_of_musepack_and_aac_files_is_the_one_in_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let (player, events) = player();
+    let sound = fs::read(fixture("tone.mpc")).unwrap();
+    // As some programs have left them, with a tag that FFmpeg does not skip.
+    let tag = [&b"ID3\x03\0\0\0\0\x01\0"[..], &[0; 128]].concat();
+    let colon = if cfg!(windows) { "" } else { ":" };
+    let tagged = dir.path().join(format!("50% ,,{colon} \u{e9}.mpc"));
+    fs::write(&tagged, [tag, sound].concat()).unwrap();
+    for path in [fixture("tone.mpc"), tagged] {
+        let known = lengths(&player, &events, path.into());
+        assert_ne!(known, []);
+        assert!(
+            known.iter().all(|length| length.as_millis() == 300),
+            "{known:?}"
+        );
+    }
+    let radio = Playable {
+        length: Some(Duration::from_millis(2182)),
+        ..fixture("../playback/radio.aac").into()
+    };
+    let known = lengths(&player, &events, radio.clone());
+    assert!(
+        known.iter().all(|length| Some(*length) == radio.length),
+        "{known:?}"
+    );
 }
 
 #[test]
@@ -309,7 +351,9 @@ fn store_as(path: &Path, values: &[(&str, &str)]) {
 fn the_stored_gain_is_used_in_every_kind_of_file() {
     let dir = tempfile::tempdir().unwrap();
     // AIFF and WAV files need an ID3 tag for it, which the editor does not add.
-    let tones = ["flac", "m4a", "mp2", "mp3", "ogg", "opus", "spx", "wv"];
+    let tones = [
+        "aac", "flac", "m4a", "mp2", "mp3", "mpc", "ogg", "opus", "spx", "wv",
+    ];
     let mut files: Vec<_> = tones.map(|kind| fixture(&format!("tone.{kind}"))).into();
     files.push(fixture("../../crates/lofty/tests/taglib/data/mac-399.ape"));
     for file in files {

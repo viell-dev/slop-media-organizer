@@ -14,8 +14,13 @@ use std::{
 
 use libmpv2::{Error, Mpv, events::Event, mpv_error};
 
-use super::{only_sound, reason};
-use crate::{disc, folder::clock, issues::access_reason, paths::for_player, tags::dsd_length};
+use super::{only_sound, reason, source};
+use crate::{
+    disc,
+    folder::clock,
+    issues::access_reason,
+    tags::{self, is_dsd},
+};
 
 /// How long to wait for libmpv before looking whether to stop, in seconds.
 const LOOK: f64 = 0.1;
@@ -73,7 +78,7 @@ pub(crate) fn decode<T: Send>(
         return Err("the loudness of discs cannot be measured yet".to_owned());
     }
     let unusable = || "its sound has a form that the app does not know".to_owned();
-    let dsd = dsd_length(path);
+    let dsd = is_dsd(path);
     let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
@@ -81,7 +86,7 @@ pub(crate) fn decode<T: Send>(
         options.set_option("ao-pcm-waveheader", true)?;
         options.set_option("ao-pcm-file", sink.path().as_str())?;
         options.set_option("audio-format", "float")?;
-        if dsd.is_some() {
+        if dsd {
             options.set_option("audio-samplerate", DSD_RATE)?;
         }
         // Otherwise more than two channels become two.
@@ -90,7 +95,7 @@ pub(crate) fn decode<T: Send>(
     let mpv = mpv.map_err(|error| reason(&error))?;
     thread::scope(|scope| {
         let reading = scope.spawn(move || read(reader, stop, start, take));
-        mpv.command("loadfile", &[&for_player(path)])
+        mpv.command("loadfile", &[&source::address(path)])
             .map_err(|error| reason(&error))?;
         let mut length = None;
         let ended = loop {
@@ -105,8 +110,7 @@ pub(crate) fn decode<T: Send>(
                 }
                 Some(Err(error)) => break Err(reason(&error)),
                 Some(Ok(Event::FileLoaded)) => {
-                    let dsd = dsd.map(|length| length.as_secs_f64());
-                    length = dsd.or_else(|| stated_length(&mpv));
+                    length = stated_length(&mpv, path);
                 }
                 Some(Ok(_)) | None => {}
             }
@@ -132,10 +136,13 @@ pub(crate) fn decode<T: Send>(
 }
 
 /// How many seconds the file that libmpv has opened has, by what it states.
-fn stated_length(mpv: &Mpv) -> Option<f64> {
-    let format: String = mpv.get_property("file-format").ok()?;
-    let stated = format != "mp3";
-    stated.then(|| mpv.get_property("duration").ok()).flatten()
+fn stated_length(mpv: &Mpv, path: &Path) -> Option<f64> {
+    let container: String = mpv.get_property("file-format").ok()?;
+    if container == "mp3" {
+        return None;
+    }
+    let length = tags::stated_length(path, &container).map(|length| length.as_secs_f64());
+    length.or_else(|| mpv.get_property("duration").ok())
 }
 
 fn whole(seconds: f64) -> u64 {

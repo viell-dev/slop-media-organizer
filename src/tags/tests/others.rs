@@ -15,7 +15,7 @@ use lofty::{
 };
 
 /// An `ID3v1` tag with odd padding, which an edit of another field has to keep.
-fn legacy(title: &str, artist: &str, comment: &str, track: u8) -> Vec<u8> {
+pub(super) fn legacy(title: &str, artist: &str, comment: &str, track: u8) -> Vec<u8> {
     let mut tag = b"TAG".to_vec();
     for (text, end) in [
         (title, 33),
@@ -1365,8 +1365,8 @@ fn filled(path: &Path, ext: &str, with_lyrics: bool) -> Result<Vec<Location>> {
         }
     });
     tags::write(path, &edit(Title, "First"), &custom)?;
-    if with_lyrics || matches!(ext, "mp3" | "flac" | "wv" | "ape") {
-        if matches!(ext, "mp3" | "ape") {
+    if with_lyrics || matches!(ext, "mp3" | "aac" | "flac" | "wv" | "ape" | "mpc") {
+        if matches!(ext, "mp3" | "aac" | "ape") {
             if ext == "ape" {
                 locations.push(Location::Id3v1);
             }
@@ -1375,7 +1375,7 @@ fn filled(path: &Path, ext: &str, with_lyrics: bool) -> Result<Vec<Location>> {
         } else {
             locations.push(Location::Id3v1);
         }
-        if with_lyrics || matches!(ext, "mp3" | "flac") {
+        if with_lyrics || matches!(ext, "mp3" | "aac" | "flac") {
             add_legacy(path, b"LYRICSBEGINLYR00004Line000023LYRICS200")?;
             locations.push(Location::Lyrics3);
         }
@@ -1384,7 +1384,7 @@ fn filled(path: &Path, ext: &str, with_lyrics: bool) -> Result<Vec<Location>> {
     if ext == "ape" {
         locations.push(Location::Id3);
     }
-    if ext == "flac" {
+    if matches!(ext, "flac" | "mpc") {
         let foreign = tag(4, 0, &frame(*b"TALB", 0, b"\x03Album"));
         fs::write(path, [foreign, fs::read(path)?].concat())?;
         locations.push(Location::Id3);

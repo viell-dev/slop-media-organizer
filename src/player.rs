@@ -25,8 +25,7 @@ use libmpv2::{
 use crate::{
     disc::{self, Disc},
     issues::access_reason,
-    paths::for_player,
-    tags::{Container, dsd_length},
+    tags::{self, Container},
 };
 
 mod contents;
@@ -53,12 +52,13 @@ const CLOSE_TIME: Duration = Duration::from_secs(1);
 
 /// The containers that are played, by `FFmpeg`'s names: those of the files that a scan lists. Others
 /// can name files and addresses to play.
-const CONTAINERS: &str = "format_whitelist=\"aiff,ape,asf,avi,dsf,flac,flv,iff,matroska,mov,mp3,\
-                          mpeg,mpegts,ogg,wav,wv\"";
+const CONTAINERS: &str = "format_whitelist=\"aac,aiff,ape,asf,avi,dsf,flac,flv,iff,matroska,\
+                          mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,wav,wv\"";
 
 /// The same, with the subtitles that can be in files of their own.
-const WITH_SUBTITLES: &str = "format_whitelist=\"aiff,ape,asf,avi,dsf,flac,flv,iff,matroska,mov,mp3,\
-                              mpeg,mpegts,ogg,wav,wv,ass,microdvd,sami,srt,sup,vobsub,webvtt\"";
+const WITH_SUBTITLES: &str = "format_whitelist=\"aac,aiff,ape,asf,avi,dsf,flac,flv,iff,matroska,\
+                              mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,wav,wv,ass,microdvd,sami,srt,sup,\
+                              vobsub,webvtt\"";
 
 /// How much sound libmpv has ready for the sound system, which is heard before any change to it is.
 /// Its own choice is twice that.
@@ -176,6 +176,9 @@ pub struct Playable {
     pub video: bool,
     /// How loud it is, as stored in the library.
     pub levels: Levels,
+    /// How long it is, as stored in the library. Only raw AAC goes by this, as nothing in such a
+    /// file says it.
+    pub length: Option<Duration>,
 }
 
 impl From<PathBuf> for Playable {
@@ -184,6 +187,7 @@ impl From<PathBuf> for Playable {
             video: Container::named(&path).is_some(),
             path,
             levels: Levels::default(),
+            length: None,
         }
     }
 }
@@ -397,9 +401,8 @@ struct Engine {
     /// The disc that the file to play is or the current one is, and its title once that is open.
     disc: Option<Disc>,
     title: Option<Title>,
-    /// The length that a DSD file states. That of libmpv comes from the size of the file, so that a
-    /// cover makes it longer.
-    stated: Option<Duration>,
+    /// The length of the file where that of libmpv is wrong, see [`tags::stated_length`].
+    stated: Cell<Option<Duration>>,
     /// Why the disc cannot be opened, as far as libmpv has said.
     cause: Cell<Option<&'static str>>,
     stage: Stage,
@@ -482,7 +485,7 @@ impl Engine {
             number: 0,
             disc: None,
             title: None,
-            stated: None,
+            stated: Cell::new(None),
             cause: Cell::default(),
             stage: Stage::Over,
             next: None,
@@ -546,7 +549,7 @@ impl Engine {
 
     fn length(&self) -> Option<Duration> {
         let known = self.title.as_ref().map(|title| title.length);
-        if let Some(length) = known.or(self.stated) {
+        if let Some(length) = known.or(self.stated.get()) {
             return Some(length);
         }
         let length = self.mpv.get_property("duration").ok()?;
@@ -622,7 +625,7 @@ impl Engine {
             }
             source::set(&self.mpv, &self.file.path, self.disc.as_ref(), title)?
         } else {
-            for_player(&self.file.path)
+            source::address(&self.file.path)
         };
         self.mpv.command("loadfile", &[&address])
     }
@@ -671,7 +674,7 @@ impl Engine {
         if let Some((_, file)) = &self.next {
             // If the current file has just come to its end, this starts the next one.
             self.mpv
-                .command("loadfile", &[&for_player(&file.path), "append-play"])?;
+                .command("loadfile", &[&source::address(&file.path), "append-play"])?;
             self.queued = true;
             if ended {
                 self.stage = Stage::Waiting;
@@ -757,6 +760,16 @@ impl Engine {
         Ok(())
     }
 
+    /// The length of the file that was opened, if that of libmpv is wrong.
+    fn stated_length(&self) -> Option<Duration> {
+        let container: String = self.mpv.get_property("file-format").ok()?;
+        if container == "aac" {
+            // To find it out takes a look at the whole file, which can be far away.
+            return self.file.length;
+        }
+        tags::stated_length(&self.file.path, &container)
+    }
+
     /// The next event, if there is one. Before that, a file that was opened gets its gain.
     fn event(&self) -> Option<Result<MpvEvent<'_>, Error>> {
         loop {
@@ -767,6 +780,7 @@ impl Engine {
                         .set(self.cause.get().or_else(|| disc::cause(text)));
                 }
                 News::Opened(opened) => {
+                    self.stated.set(self.stated_length());
                     // Without it, the file plays with that of the file before.
                     let _ = self.start_level(&self.opened_track());
                     opened.go_on(&self.mpv);
@@ -790,7 +804,6 @@ impl Engine {
                     if let Some(disc) = &self.disc {
                         self.title = Some(Title::opened(&self.mpv, disc)?);
                     }
-                    self.stated = dsd_length(&self.file.path);
                     // The setting can have changed since the file was opened.
                     self.change_gain()?;
                     // A short file can be over soon.
@@ -889,7 +902,7 @@ impl Engine {
             return;
         }
         self.stage = Stage::Opening;
-        self.stated = None;
+        self.stated.set(None);
         self.seeking = None;
         if std::mem::take(&mut self.queued)
             && let Some((number, file)) = self.next.take()

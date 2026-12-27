@@ -12,7 +12,10 @@ use super::{
     Error, Result, TagKind,
     text::{CREDIT, MUSICIAN, id3_link, role},
 };
-use lofty::id3::v2::invalid_encoding;
+use lofty::{
+    config::ParseOptions,
+    id3::v2::{Id3v2Tag, invalid_encoding},
+};
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -95,6 +98,47 @@ fn header(reader: &mut impl Read) -> io::Result<Option<[u8; HEADER]>> {
     }
 }
 
+/// How long the tag at the start of these bytes is by what it states, if there is one.
+pub(super) fn length(bytes: &[u8]) -> Option<usize> {
+    let (body, footer) = lengths(*bytes.first_chunk()?)?;
+    Some(HEADER + body + footer)
+}
+
+/// Where the tags at the start of a file end, which is zero without one.
+pub(super) fn front(file: &mut (impl Read + Seek)) -> io::Result<u64> {
+    let mut end = 0;
+    loop {
+        file.seek(SeekFrom::Start(end))?;
+        let Some((body, footer)) = header(file)?.and_then(lengths) else {
+            return Ok(end);
+        };
+        end += (HEADER + body + footer) as u64;
+    }
+}
+
+/// Read the tags at the start of a file as one, in which the first counts, and find where they end.
+pub(super) fn read_front(
+    file: &mut (impl Read + Seek),
+    options: ParseOptions,
+) -> Result<(Option<Id3v2Tag>, u64)> {
+    let end = front(file)?;
+    let mut tag: Option<Id3v2Tag> = None;
+    let mut start = 0;
+    while start < end {
+        file.seek(SeekFrom::Start(start))?;
+        let size = header(file)?.and_then(lengths);
+        let size = size.map_or(end, |(body, footer)| (HEADER + body + footer) as u64);
+        file.seek(SeekFrom::Start(start))?;
+        let next = Id3v2Tag::read_from(&mut file.by_ref().take(size), options)?;
+        match &mut tag {
+            Some(tag) => tag.fill_in(next),
+            None => tag = Some(next),
+        }
+        start += size;
+    }
+    Ok((tag, end))
+}
+
 /// Where the tag at this place ends by what it states, if there is one.
 pub(super) fn end(mut file: &File, start: u64) -> io::Result<Option<u64>> {
     file.seek(SeekFrom::Start(start))?;
@@ -118,14 +162,7 @@ pub(super) fn upgraded_id(id: &str) -> Option<String> {
 /// Whether MPEG audio follows the leading tags and any amount of zero padding.
 /// Lofty's probe handles one tag and 1 KiB of padding.
 pub(super) fn precedes_audio(reader: &mut (impl BufRead + Seek)) -> io::Result<bool> {
-    let mut start = 0;
-    loop {
-        reader.seek(SeekFrom::Start(start))?;
-        let Some((body, footer)) = header(reader)?.and_then(lengths) else {
-            break;
-        };
-        start += (HEADER + body + footer) as u64;
-    }
+    let start = front(reader)?;
     if start == 0 {
         return Ok(false);
     }

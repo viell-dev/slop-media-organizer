@@ -2,7 +2,7 @@
 
 use lofty::file::FileType;
 
-use super::{Container, dsd};
+use super::{Container, aac, dsd, musepack};
 
 /// A format of files that the app can read, and write unless they are on a CD or have no
 /// [metadata](Self::metadata).
@@ -12,6 +12,8 @@ pub enum Format {
     Mp3,
     /// MPEG audio, layer II. It has the [settings](Self::settings) of the other layer.
     Mp2,
+    /// Raw AAC, without MP4 around it.
+    Aac,
     /// FLAC.
     Flac,
     /// Vorbis in an Ogg file.
@@ -26,6 +28,8 @@ pub enum Format {
     WavPack,
     /// Monkey's Audio.
     MonkeysAudio,
+    /// Musepack.
+    Musepack,
     /// WAV.
     Wav,
     /// AIFF.
@@ -45,8 +49,9 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Mp3,
+        Self::Aac,
         Self::Flac,
         Self::OggVorbis,
         Self::Opus,
@@ -55,6 +60,7 @@ impl Format {
         Self::Video(Container::Mp4),
         Self::WavPack,
         Self::MonkeysAudio,
+        Self::Musepack,
         Self::Wav,
         Self::Aiff,
         Self::Dsf,
@@ -69,6 +75,7 @@ impl Format {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Mp3 | Self::Mp2 => "MPEG audio",
+            Self::Aac => "Raw AAC",
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg Vorbis",
             Self::Opus => "Opus",
@@ -76,6 +83,7 @@ impl Format {
             Self::M4a => "MP4 audio",
             Self::WavPack => "WavPack",
             Self::MonkeysAudio => "Monkey's Audio",
+            Self::Musepack => "Musepack",
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
@@ -105,6 +113,7 @@ impl Format {
             Self::Video(container) => container.extensions()[0],
             Self::Mp3 => "MP3",
             Self::Mp2 => "MP2",
+            Self::Aac => "AAC",
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg",
             Self::Opus => "Opus",
@@ -112,6 +121,7 @@ impl Format {
             Self::M4a => "M4A",
             Self::WavPack => "WV",
             Self::MonkeysAudio => "APE",
+            Self::Musepack => musepack::EXTENSIONS[0],
             Self::Wav | Self::Cd => "WAV",
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
@@ -126,6 +136,7 @@ impl Format {
         match self {
             Self::Mp3 => "mp3",
             Self::Mp2 => "mp2",
+            Self::Aac => "aac",
             Self::Flac => "flac",
             Self::OggVorbis => "ogg-vorbis",
             Self::Opus => "opus",
@@ -133,6 +144,7 @@ impl Format {
             Self::M4a => "m4a",
             Self::WavPack => "wavpack",
             Self::MonkeysAudio => "monkeys-audio",
+            Self::Musepack => "musepack",
             Self::Wav => "wav",
             Self::Aiff => "aiff",
             Self::Dsf => "dsf",
@@ -149,7 +161,8 @@ impl Format {
     pub fn goes_by(self, extension: &str) -> bool {
         let known = match self {
             // An audiobook.
-            Self::M4a => &["M4A", "M4B"],
+            Self::M4a => &["M4A", "M4B"][..],
+            Self::Musepack => &musepack::EXTENSIONS,
             Self::MatroskaAudio => &["MKA", "WebM"],
             Self::Video(container) => container.extensions(),
             _ => return false,
@@ -199,13 +212,15 @@ impl Format {
     pub(super) const fn file_type(self) -> FileType {
         match self {
             Self::Mp3 | Self::Mp2 => FileType::Mpeg,
+            Self::Aac => aac::AAC,
             Self::Flac => FileType::Flac,
             Self::OggVorbis => FileType::Vorbis,
             Self::Opus => FileType::Opus,
             Self::Speex => FileType::Speex,
             Self::M4a | Self::Video(Container::Mp4) => FileType::Mp4,
             Self::WavPack => FileType::WavPack,
-            Self::MonkeysAudio => FileType::Ape,
+            // Lofty does not know Musepack, but writes the same tag in the same place.
+            Self::MonkeysAudio | Self::Musepack => FileType::Ape,
             Self::Wav | Self::Cd => FileType::Wav,
             Self::Aiff => FileType::Aiff,
             Self::Dsf => dsd::DSF,
@@ -217,12 +232,12 @@ impl Format {
     /// The kinds of metadata that belong in such files, with what the app does with each until the
     /// user chooses otherwise.
     ///
-    /// An `ID3v1` tag can also end a `WavPack` or Monkey's Audio file, but `FFmpeg` then does not
-    /// find the APE tag.
+    /// An `ID3v1` tag can also end a `WavPack`, Monkey's Audio or Musepack file, but `FFmpeg` then
+    /// does not find the APE tag.
     #[must_use]
     pub const fn metadata(self) -> &'static [(Location, Use)] {
         match self {
-            Self::Mp3 | Self::Mp2 => &[
+            Self::Mp3 | Self::Mp2 | Self::Aac => &[
                 (Location::Id3, Use::Write),
                 (Location::Ape, Use::Update),
                 (Location::Id3v1, Use::Update),
@@ -232,7 +247,7 @@ impl Format {
                 &[(Location::Vorbis, Use::Write)]
             }
             Self::M4a | Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Write)],
-            Self::WavPack | Self::MonkeysAudio => {
+            Self::WavPack | Self::MonkeysAudio | Self::Musepack => {
                 &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
             }
             Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
@@ -260,7 +275,7 @@ impl Format {
         match location {
             _ if self == Self::Cd => false,
             Location::Lyrics3 => false,
-            Location::Id3v1 => self.settings() == Self::Mp3,
+            Location::Id3v1 => matches!(self.settings(), Self::Mp3 | Self::Aac),
             _ => self.has(location),
         }
     }

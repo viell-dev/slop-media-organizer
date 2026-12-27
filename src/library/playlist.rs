@@ -10,6 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     rc::Rc,
+    time::Duration,
 };
 
 use shuffle::Loop;
@@ -78,13 +79,15 @@ impl Song {
             track: level(Field::ReplayGainTrackGain, Field::ReplayGainTrackPeak),
             album: level(Field::ReplayGainAlbumGain, Field::ReplayGainAlbumPeak),
         };
+        let info = self.entry.content.info();
         Playable {
-            video: match self.entry.content.info() {
+            video: match info {
                 Some(info) => matches!(info.format, Format::Video(_)),
                 None => Container::named(&path).is_some(),
             },
             path,
             levels,
+            length: info.map(|info| Duration::from_millis(info.duration_ms)),
         }
     }
 
@@ -819,6 +822,7 @@ mod tests {
             path: "/music/Album/song".into(),
             video: false,
             levels,
+            length: found.length,
         };
         assert_eq!(found, expected);
         let odd = [(ReplayGainTrackGain, "loud"), (ReplayGainAlbumPeak, "0.5")];

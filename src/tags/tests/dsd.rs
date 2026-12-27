@@ -6,7 +6,7 @@ use super::{
     Artist, Error, Location, Result, TagKind, Title, Use, append_chunk, change, edit, fixture,
     frame, items, payload, read, settings, tag, write,
 };
-use crate::tags::{self, Field, Fields, Format, dsd_length};
+use crate::tags::{self, Field, Fields, Format, stated_length};
 
 /// A chunk of a DSDIFF file.
 pub(super) fn chunk(id: [u8; 4], content: &[u8]) -> Vec<u8> {
@@ -260,7 +260,7 @@ fn compressed_sound_is_not_moved_away_from_its_index() -> Result<()> {
             } else {
                 append_chunk(&path, *b"ID3 ", &title("Old"))?;
             }
-            assert_eq!(dsd_length(&path).unwrap().as_secs(), 6);
+            assert_eq!(stated_length(&path, "iff").unwrap().as_secs(), 6);
             let before = fs::read(&path)?;
             let saved = write(&path, &edit(Title, "Longer"));
             if index && inside {

@@ -14,6 +14,7 @@
 //! the library has, a [`Plan`] works out what a save changes in a file. [`save::Change`] does that
 //! in a copy, reads it back, and puts it in the place of the file if it is as planned.
 
+mod aac;
 mod binary;
 mod cd;
 mod custom;
@@ -31,6 +32,7 @@ mod keys;
 mod lyrics3;
 mod matroska;
 mod mp4;
+mod musepack;
 mod native;
 mod plan;
 mod position;
@@ -46,7 +48,7 @@ pub use cd::is_cd;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
-pub(crate) use dsd::stated_length as dsd_length;
+pub(crate) use dsd::is_dsd;
 pub use error::Error;
 pub use field::{Field, TagGroup};
 pub use format::{Format, Id3Version, Location, TagKind, Use};
@@ -69,7 +71,7 @@ pub use video::Container;
 pub(crate) use video::{is_unclear, is_video};
 
 use lofty::{
-    ape::ApeFile,
+    ape::{ApeFile, ApeTag},
     config::{ParseOptions, ParsingMode},
     file::{AudioFile, FileType},
     flac::FlacFile,
@@ -86,7 +88,7 @@ use lofty::{
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{self, BufRead, BufReader, Seek},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::Path,
     time::Duration,
 };
@@ -181,6 +183,37 @@ impl Metadata {
             self.fields = self.in_file().fields();
         }
     }
+}
+
+/// How long the sound of a file is, where the player goes by the size of the file instead or leaves
+/// out the end. That is so in a DSD, Musepack or raw AAC file. Of the last one, this reads all.
+///
+/// `container` is `FFmpeg`'s name of it.
+pub(crate) fn stated_length(path: &Path, container: &str) -> Option<Duration> {
+    let file = File::open(path).ok()?;
+    let properties = match container {
+        "dsf" | "iff" => dsd::sound(&file)?,
+        "aac" => aac::properties(file).ok()?,
+        "mpc" | "mpc8" => {
+            let mut reader = BufReader::new(file);
+            let start = id3::front(&mut reader).ok()?;
+            reader.seek(SeekFrom::Start(start)).ok()?;
+            musepack::properties(reader, 0).ok()?
+        }
+        _ => return None,
+    };
+    Some(properties.duration()).filter(|length| !length.is_zero())
+}
+
+/// Where the sound of a file starts, if `FFmpeg` does not find it behind the tags at the start.
+/// That is so in a Musepack file.
+pub(crate) fn hidden_start(path: &Path) -> Option<u64> {
+    if !musepack::is_named(path) {
+        return None;
+    }
+    let mut file = File::open(path).ok()?;
+    let start = id3::front(&mut file).ok()?;
+    (start > 0).then_some(start)
 }
 
 type Result<T> = std::result::Result<T, Error>;
@@ -331,9 +364,9 @@ pub fn write(path: &Path, edits: &Fields, custom: &Custom) -> Result<()> {
 
 /// How to read a file of this format.
 fn options(format: FileType, read_art: bool) -> ParseOptions {
-    // Show what is readable in an imperfect tag of MPEG or DSD files. Saving keeps the other
+    // Show what is readable in an imperfect tag of MPEG, AAC or DSD files. Saving keeps the other
     // frames, and Strict would also reject a blank year in a secondary ID3v1 tag.
-    let mode = if matches!(format, FileType::Mpeg | dsd::DSF | dsd::DSDIFF) {
+    let mode = if matches!(format, FileType::Mpeg | aac::AAC | dsd::DSF | dsd::DSDIFF) {
         ParsingMode::Relaxed
     } else {
         ParsingMode::Strict
@@ -360,8 +393,20 @@ fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
     })
 }
 
-/// Find the format of a file by its content and go back to its start.
-fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
+/// Find the format of a file by its content and go back to its start. Only the old versions of
+/// Musepack also need its name.
+fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
+    let sound = id3::front(reader)?;
+    reader.seek(SeekFrom::Start(sound))?;
+    let mut start = [0; 4];
+    let short = reader.read_exact(&mut start).is_err();
+    reader.rewind()?;
+    if musepack::starts(start) {
+        return Ok(Format::Musepack);
+    }
+    if !short && musepack::is_old(path, start) {
+        return Err(Error::UnsupportedFormat("Musepack from before version 7"));
+    }
     let format = Probe::new(&mut *reader).guess_file_type()?.file_type();
     reader.rewind()?;
     if !matches!(
@@ -372,8 +417,9 @@ fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
         return Err(Error::UnsupportedFormat(name));
     }
     let format = match format {
-        Some(format) => format,
-        None if id3::precedes_audio(reader)? => FileType::Mpeg,
+        Some(format) => Format::of(format).ok_or(Error::UnsupportedFormat("This audio format"))?,
+        None if id3::precedes_audio(reader)? => Format::Mp3,
+        None if aac::is_aac(reader)? => Format::Aac,
         None => return Err(Error::Unreadable(lofty::error::UnknownFormatError.into())),
     };
     reader.rewind()?;
@@ -403,6 +449,21 @@ fn fragmented(path: &Path, size: u64, known: &FileProperties) -> Result<FileProp
         known.sample_rate(),
         known.bit_depth(),
         known.channels(),
+        known.channel_mask(),
+    ))
+}
+
+/// The properties of a song whose frames have only half of the sound that comes out of them, as
+/// they mostly do for radio stations (HE-AAC). The player knows how much that is.
+fn decoded(path: &Path, known: &FileProperties) -> Result<FileProperties> {
+    let song = player::probe(&std::path::absolute(path)?).unwrap_or_default();
+    Ok(FileProperties::new(
+        known.duration(),
+        known.overall_bitrate(),
+        known.audio_bitrate(),
+        song.rate.or(known.sample_rate()),
+        known.bit_depth(),
+        song.channels.or(known.channels()),
         known.channel_mask(),
     ))
 }
@@ -507,13 +568,14 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     if let Some(format) = dsd::format(reader.fill_buf()?) {
         return open_dsd(reader.get_ref(), stat, format, read_art);
     }
-    let file_type = probe(&mut reader)?;
-    let unsupported = Error::UnsupportedFormat("This audio format");
-    let mut format = Format::of(file_type).ok_or(unsupported)?;
-    let options = options(file_type, read_art);
+    let mut format = probe(&mut reader, path)?;
+    let options = options(format.file_type(), read_art);
     let (mut properties, mut natives) = natives(&mut reader, &mut format, options)?;
     if format == Format::M4a && properties.duration().is_zero() {
         properties = fragmented(path, stat.size, &properties)?;
+    }
+    if format == Format::Aac {
+        properties = decoded(path, &properties)?;
     }
     // Programs add the older tags at the end of most files. WAV, AIFF and MP4 files have a size that
     // leaves no place for them.
@@ -602,6 +664,21 @@ fn natives(
             let ape = file.remove_ape().map(Native::Ape);
             let natives = id3.into_iter().chain(ape).collect();
             (file.properties().clone().into(), natives)
+        }
+        Format::Aac | Format::Musepack => {
+            let (id3, start) = id3::read_front(reader, options)?;
+            let (ape, end) = ApeTag::read_at_end(reader, options)?;
+            reader.seek(SeekFrom::Start(start))?;
+            let size = end.saturating_sub(start);
+            let sound = reader.take(size);
+            let properties = if *format == Format::Aac {
+                aac::properties(sound)?
+            } else {
+                musepack::properties(sound, size)?
+            };
+            let id3 = id3.map(Native::Id3);
+            let natives = id3.into_iter().chain(ape.map(Native::Ape)).collect();
+            (properties, natives)
         }
         Format::Wav | Format::Cd => {
             let mut file = WavFile::read_from(reader, options)?;

@@ -2,6 +2,7 @@
 
 use super::{Edits, Error, Languages, MAX_JUNK, Result, Tag, Version, is_audio};
 use crate::tags::{
+    aac,
     dsd::{self, Dsdiff, Dsf},
     position::{Positioned, replace},
 };
@@ -39,6 +40,8 @@ fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     }
     let start = match format {
         FileType::Mpeg => mpeg_start(&file)?,
+        // A tag further on is one that the station sends in between.
+        aac::AAC => 0,
         FileType::Ape | FileType::Flac | FileType::WavPack if change.is_none() => 0,
         _ => return Err(Error::Id3Layout),
     };

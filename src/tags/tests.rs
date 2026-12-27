@@ -20,6 +20,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod aac;
 mod added;
 mod data;
 mod dates;
@@ -28,6 +29,7 @@ mod fields;
 mod id3;
 mod kept;
 mod mp4;
+mod musepack;
 mod others;
 mod ratings;
 mod split;
@@ -106,13 +108,18 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             tag.insert_user_text("EXTRA".into(), "keep".into());
             tag.save_to_path(path, options)?;
         }
-        "wv" => {
+        "wv" | "mpc" => {
             let mut tag = lofty::ape::ApeTag::new();
             tag.insert(ApeItem::new(
                 "Extra".into(),
                 ItemValue::Text("keep".into()),
             )?);
-            tag.save_to_path(path, options)?;
+            let mut file = fs::File::options().read(true).write(true).open(path)?;
+            tag.save_to_format(&mut file, lofty::file::FileType::WavPack, options)?;
+        }
+        "aac" => {
+            let tag = tag(4, 0, &frame(*b"TXXX", 0, b"\x03EXTRA\0keep"));
+            fs::write(path, [tag, fs::read(path)?].concat())?;
         }
         "flac" | "ogg" | "opus" | "spx" => {
             fields::seed_comments(path, &[("EXTRA", "keep"), ("Title", "old")])?;
@@ -137,8 +144,8 @@ pub(super) fn seed(path: &Path) -> Result<()> {
 
 pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
-        "mp3" | "mp2" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
-        "wv" => (Location::Ape, "Extra"),
+        "mp3" | "mp2" | "aac" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
+        "wv" | "mpc" => (Location::Ape, "Extra"),
         "flac" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
         "mka" | "webm" => (Location::MatroskaAudio, "30:EXTRA"),
@@ -160,8 +167,8 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
         |offset, number: fn([u8; 8]) -> u64| number(data[offset..offset + 8].try_into().unwrap());
     match ext {
         // The sample of this format has no tag before its first save.
-        "mp2" if !data.starts_with(b"ID3") => data,
-        "mp3" | "mp2" => {
+        "mp2" | "aac" if !data.starts_with(b"ID3") => data,
+        "mp3" | "mp2" | "aac" => {
             let size = word(6)
                 .iter()
                 .fold(0usize, |size, &b| size * 128 + b as usize);
@@ -210,6 +217,10 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
             }
             &data[..pos]
         }
+        "mpc" => {
+            let tag = data.windows(8).position(|w| w == b"APETAGEX");
+            &data[..tag.unwrap_or(data.len())]
+        }
         _ => unreachable!(),
     }
 }
@@ -220,7 +231,9 @@ fn round_trip(ext: &str) -> Result<()> {
     let initial = read(&path)?;
     assert_eq!(initial.version.size, before.len() as u64);
     assert!(initial.properties.duration().as_millis() > 0);
-    assert_eq!(initial.properties.channels(), Some(1));
+    // Musepack always has two.
+    let channels = if ext == "mpc" { 2 } else { 1 };
+    assert_eq!(initial.properties.channels(), Some(channels));
     assert!(initial.properties.sample_rate().is_some());
     // The player only tells how much space each second of a Matroska file takes.
     let properties = &initial.properties;

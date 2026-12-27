@@ -595,6 +595,7 @@ fn a_file_is_what_it_has_inside() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let dir = tempfile::tempdir().unwrap();
     for (extension, format) in [
+        ("aac", "AAC"),
         ("aiff", "AIFF"),
         ("dff", "DFF"),
         ("dsf", "DSF"),
@@ -603,6 +604,7 @@ fn a_file_is_what_it_has_inside() {
         ("mka", "MKA"),
         ("mp2", "MP2"),
         ("mp3", "MP3"),
+        ("mpc", "MPC"),
         ("ogg", "Ogg"),
         ("opus", "Opus"),
         ("spx", "SPX"),
@@ -610,7 +612,7 @@ fn a_file_is_what_it_has_inside() {
         ("webm", "MKA"),
         ("wv", "WV"),
     ] {
-        for wrong in ["flac", "mp3", "ogg", "m4a", "ape"] {
+        for wrong in ["flac", "mp3", "ogg", "m4a", "ape", "aac", "mpc"] {
             let path = dir.path().join(extension).with_extension(wrong);
             fs::copy(fixtures.join("tone").with_extension(extension), &path).unwrap();
             let found = scan(dir.path(), false).unwrap().files;
@@ -632,9 +634,9 @@ fn loading_reads_every_file_and_reports_failures() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
     let mut files = scan(&fixtures, false).unwrap().files;
-    assert_eq!(files.len(), 14);
+    assert_eq!(files.len(), 16);
     files.push(PathBuf::from("broken.mp3"));
-    let mut full: Vec<_> = files[..14].iter().map(|path| fixtures.join(path)).collect();
+    let mut full: Vec<_> = files[..16].iter().map(|path| fixtures.join(path)).collect();
     full.push(dir.path().join("broken.mp3"));
 
     let (sender, receiver) = mpsc::channel();
@@ -645,30 +647,30 @@ fn loading_reads_every_file_and_reports_failures() {
         move |loaded| sender.send(loaded).is_ok(),
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
-    for loaded in receiver.iter().take(15) {
+    for loaded in receiver.iter().take(17) {
         records.set(loaded.record, loaded.result);
     }
     loading.wait();
     assert_eq!(
         records.progress(),
         Progress {
-            loaded: 14,
+            loaded: 16,
             failed: 1,
-            total: 15,
+            total: 17,
         }
     );
-    let formats: Vec<_> = (0..14)
+    let formats: Vec<_> = (0..16)
         .map(|record| text(&records, record, Column::Format))
         .collect();
     assert_eq!(
         formats,
         [
-            "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "Ogg", "Opus", "SPX", "WAV",
-            "MKA", "WV"
+            "AAC", "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "MPC", "Ogg", "Opus",
+            "SPX", "WAV", "MKA", "WV"
         ]
     );
     let issues = records.issues().into_iter().map(|(_, record)| record);
-    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(14)]);
+    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(16)]);
     assert!(text(&records, 1, Column::Duration).starts_with("0:00"));
 }
 

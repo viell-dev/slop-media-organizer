@@ -76,17 +76,25 @@ fn properties(length: Duration, bytes: u64, rate: u32, channels: u16) -> FilePro
     )
 }
 
-/// How long the sound of a DSD file is, by what the file states. `None` is for all other files.
-pub(crate) fn stated_length(path: &Path) -> Option<Duration> {
-    let file = File::open(path).ok()?;
+/// Which of these formats a file has, if any.
+fn format_of(file: &File) -> Option<Format> {
     let mut start = [0; 16];
     file.read_exact_at(&mut start, 0).ok()?;
-    let properties = if format(&start)? == Format::Dsf {
-        Dsf::read(&file).ok()?.properties()
+    format(&start)
+}
+
+/// Whether the file at `path` has DSD.
+pub(crate) fn is_dsd(path: &Path) -> bool {
+    File::open(path).is_ok_and(|file| format_of(&file).is_some())
+}
+
+/// What a file states about its sound. `None` is for one without DSD.
+pub(super) fn sound(file: &File) -> Option<FileProperties> {
+    if format_of(file)? == Format::Dsf {
+        Some(Dsf::read(file).ok()?.properties())
     } else {
-        Dsdiff::read(&file).ok()?.sound(&file).ok()?
-    };
-    Some(properties.duration())
+        Dsdiff::read(file).ok()?.sound(file).ok()
+    }
 }
 
 /// How long a sound with so many parts lasts, of which there are so many in a second.

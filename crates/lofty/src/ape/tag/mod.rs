@@ -6,10 +6,13 @@ mod write;
 
 use crate::ape::tag::error::ApeTagEncodingError;
 use crate::ape::tag::item::{ApeItem, ApeItemRef};
-use crate::config::{WriteOptions, global_options};
-use crate::error::{FileEncodingError, TagEncodingError};
+use crate::config::{ParseOptions, WriteOptions, global_options};
+use crate::error::{
+	FileEncodingError, FileParseError, SizeMismatchError, TagEncodingError, TagParseError,
+};
 use crate::file::FileType;
 use crate::id3::v2::util::pairs::{NUMBER_PAIR_KEYS, format_number_pair, set_number};
+use crate::id3::{find_id3v1, find_lyrics3};
 use crate::tag::item::ItemValueRef;
 use crate::tag::items::Timestamp;
 use crate::tag::{
@@ -20,7 +23,7 @@ use crate::util::flag_item;
 use crate::util::io::{FileLike, VerifiedFile};
 
 use std::borrow::Cow;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::Deref;
 
 use lofty_attr::tag;
@@ -275,6 +278,41 @@ impl ApeTag {
 	/// ```
 	pub fn remove(&mut self, key: &str) {
 		self.items.retain(|i| !i.key().eq_ignore_ascii_case(key));
+	}
+
+	/// Read the tag at the end of a kind of file that Lofty does not know
+	///
+	/// ID3v1 and Lyrics3 tags can follow it. This also says where the first of all these starts, which
+	/// is where the sound ends. A later save looks for the tag in the same place.
+	///
+	/// # Errors
+	///
+	/// The tag is damaged. The parsing mode decides what counts as that.
+	pub fn read_at_end<R>(
+		reader: &mut R,
+		parse_options: ParseOptions,
+	) -> std::result::Result<(Option<Self>, u64), FileParseError>
+	where
+		R: Read + Seek,
+	{
+		const FOOTER: u64 = 32;
+
+		find_id3v1(reader, false, parse_options.parsing_mode).map_err(TagParseError::from)?;
+		let end = reader.stream_position()?;
+		if end < FOOTER {
+			return Ok((None, end));
+		}
+		find_lyrics3(reader, false, parse_options)?;
+		let end = reader.stream_position()?;
+		let Some(footer) = end.checked_sub(FOOTER) else {
+			return Ok((None, end));
+		};
+		reader.seek(SeekFrom::Start(footer))?;
+		let (tag, header) =
+			read::read_ape_tag(reader, true, parse_options).map_err(TagParseError::from)?;
+		let size = header.map_or(0, |header| u64::from(header.size));
+		let start = end.checked_sub(size).ok_or(SizeMismatchError)?;
+		Ok((tag, start))
 	}
 
 	/// Save the tag to a file whose format is known
