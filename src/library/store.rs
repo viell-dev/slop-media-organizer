@@ -394,7 +394,11 @@ impl Store {
     /// # Errors
     /// Returns an error if SQLite cannot write the updates.
     pub fn apply(&mut self, updates: &[Update<'_>]) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        // It reads first. SQLite does not wait for other connections if a transaction wants to write
+        // only later.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         apply(&tx, updates)?;
         tx.commit()?;
         Ok(())

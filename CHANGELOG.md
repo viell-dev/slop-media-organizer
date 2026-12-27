@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A refresh no longer ends with "database is locked" if you save a tag or change the settings while
+  it reads files.
+
 ## [0.1.0-alpha.29] - 2026-12-27
 
 This build fixes saves that failed on a network share, and keeps your edits if another program has
