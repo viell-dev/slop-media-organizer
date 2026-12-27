@@ -438,6 +438,7 @@ fn make_a_template(library: &Library) {
     assert!(!is_offered(&editor, "Save"));
     let track = add_tag(&editor, "track", "Track");
     resize_a_part(&track);
+    set_two_conditions(&track);
     press(&track, "OK");
     wait_for(|| !track.is_visible());
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
@@ -488,6 +489,31 @@ fn resize_a_part(window: &gtk::Window) {
     choose(shorter);
     wait_for(|| window.height() == height);
     assert_eq!(window.width(), wide);
+}
+
+/// Use a part for more than one disc or if there is an album. Only the second is true here.
+fn set_two_conditions(window: &gtk::Window) {
+    let mut choices = widgets::<gtk::CheckButton>(window).into_iter();
+    let only_if = choices.find(|choice| choice.label().as_deref() == Some("Only if"));
+    only_if.unwrap().set_active(true);
+    // The tests, and how they go together.
+    let lists = || {
+        let mut lists = widgets::<gtk::DropDown>(window);
+        lists.retain(WidgetExt::is_mapped);
+        lists
+    };
+    wait_for(|| lists().len() == 1);
+    press(window, "Add Condition");
+    press(window, "Add Condition");
+    wait_for(|| lists().len() == 4);
+    let mut remove = widgets::<gtk::Button>(window);
+    remove.retain(|button| button.tooltip_text().as_deref() == Some("Remove this condition"));
+    assert_eq!(remove.len(), 3);
+    remove[2].emit_clicked();
+    wait_for(|| lists().len() == 3);
+    let together = &lists()[1];
+    assert_eq!(together.selected(), 0, "and");
+    together.set_selected(1);
 }
 
 const MOVED: [&str; 4] = [
