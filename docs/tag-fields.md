@@ -13,7 +13,9 @@ files.
 - **ID3** is the ID3v2 tag of MP3, AAC, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a user
   text frame with that description, and `TIPL:` for the people with that role in the frame that
   lists them.
-- **Vorbis comment** is for FLAC, Ogg Vorbis, Opus and Speex files.
+- **Vorbis comment** is for FLAC, Ogg Vorbis, Opus and Speex files. If an Ogg file has several
+  streams in a row, these fields belong to the first stream. Even **Remove** leaves the later
+  streams intact.
 - **APE** is for WavPack, Monkey's Audio and Musepack files, and for APE tags in MP3 and AAC files.
 - **MP4** is for M4A files and for videos in MP4 files. Unless it is marked as an atom, the field is
   the name of a freeform atom in the `com.apple.iTunes` namespace. These fields use the iTunes

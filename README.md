@@ -108,6 +108,11 @@ too, and a save keeps its chapters. While it plays, marks above the position bar
 start. MP2 files have the same metadata as MP3 files. What this page says about MP3 files is also
 true for them, and they follow the same settings.
 
+An Ogg recording can have several streams in a row, each with its own tags. The library lists the
+file once. If the streams are all Vorbis, all Opus or all Speex, **Duration** and **Bitrate** cover
+the whole recording. If the format changes from one stream to the next, those columns stay blank.
+The app reads and edits the Vorbis comments of the first stream only.
+
 The scan skips macOS AppleDouble files (names starting with `._`), folders with deleted files (named
 `.Trash` or `$RECYCLE.BIN`, or starting with `.Trash-`), and `System Volume Information`, which
 Windows has on each drive. Other names starting with a dot are included. The scan follows links to
