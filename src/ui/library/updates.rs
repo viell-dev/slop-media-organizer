@@ -385,6 +385,8 @@ impl Offer {
         }
         if let Some(window) = self.window.upgrade() {
             window.close();
+            // GTK 4.14 uses the parent once more when it frees this window, which can be later.
+            window.set_transient_for(None::<&gtk::Window>);
         }
         let Some(parent) = self.parent.upgrade() else {
             return;

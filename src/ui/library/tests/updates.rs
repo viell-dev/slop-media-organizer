@@ -137,6 +137,8 @@ pub(super) fn by_hand(app: &gtk::Application) {
     let update = button(window.upcast_ref(), "Update");
     assert!(update.is_none_or(|button| !button.is_visible()));
     press(&window, "Later");
+    // GTK 4.14 uses the library window once more when it frees this one.
+    drop(window);
     library.window.upgrade().unwrap().close();
 }
 
