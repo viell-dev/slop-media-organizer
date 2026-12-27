@@ -40,6 +40,7 @@ mod settings;
 mod tag_dialog;
 mod tag_settings;
 mod updates;
+mod video;
 mod window;
 
 /// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
@@ -197,6 +198,10 @@ pub(in crate::ui) fn play_files(app: &gtk::Application) {
     play::bar(app);
     play::crossfade(app);
     mpris::round_trip(app);
+}
+
+pub(in crate::ui) fn play_videos(app: &gtk::Application) {
+    video::round_trip(app);
 }
 
 /// Make songs favorites and rate them.

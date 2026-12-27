@@ -526,7 +526,7 @@ fn pass_over(library: &Library, music: &Path) {
             grid.detail(cell).map(std::borrow::Cow::into_owned)
         })
     };
-    let unknown = "Could not be played: it is not a recognized audio file";
+    let unknown = "Could not be played: it is not a recognized audio or video file";
     assert_eq!(reason(0).as_deref(), Some(unknown));
     assert_eq!(reason(1), None);
 
@@ -545,7 +545,7 @@ fn pass_over(library: &Library, music: &Path) {
     );
     // So it does after a file that is not in the playlist.
     input::double_click_row(&library.canvas, row(library, "x1.mp3"));
-    let text = "Could not play x1.mp3: it is not a recognized audio file";
+    let text = "Could not play x1.mp3: it is not a recognized audio or video file";
     wait_for(|| shows(library, text));
     assert!(offers(library, "Play"));
     press(library, "next");

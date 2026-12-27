@@ -78,28 +78,18 @@ pub(super) fn toggle(name: &str, key: &str, icon: Icon, panel: &gtk::Box) -> gtk
 pub(super) struct Side {
     /// What the file has it as.
     key: &'static str,
-    panel: gtk::Box,
+    toggle: gtk::ToggleButton,
     /// Has the panel at one end and the rest of the window at the other.
     pub(super) pair: Pair,
 }
 
 impl Side {
-    /// Have `panel` in `split`, with the size and the state that the file has for `key`. Without
-    /// one, it is open and has the size `first`, which gets the room across.
+    /// Have the panel that `toggle` opens in `split`, with the size and the state that the file has
+    /// for `key`. Without one, it is open and has the size `first`, which gets the room across.
+    /// `part` is what the split has it in, which can be the panel itself.
     pub(super) fn new(
         key: &'static str,
-        panel: &gtk::Box,
-        split: gtk::Paned,
-        first: impl Fn(i32) -> i32 + 'static,
-        file: &Path,
-    ) -> Self {
-        Self::within(key, panel, panel, split, first, file)
-    }
-
-    /// The same for a panel that is in a `part` of the window with others.
-    pub(super) fn within(
-        key: &'static str,
-        panel: &gtk::Box,
+        toggle: &gtk::ToggleButton,
         part: &impl IsA<gtk::Widget>,
         split: gtk::Paned,
         first: impl Fn(i32) -> i32 + 'static,
@@ -107,17 +97,16 @@ impl Side {
     ) -> Self {
         let stored = key_file::read(file);
         let chosen = stored.integer(GROUP, &size_key(key)).ok();
-        panel.set_visible(stored.boolean(GROUP, key).unwrap_or(true));
+        toggle.set_active(stored.boolean(GROUP, key).unwrap_or(true));
         Self {
             key,
-            panel: panel.clone(),
+            toggle: toggle.clone(),
             pair: Pair::new(split, part, chosen.filter(|size| *size > 0), first),
         }
     }
 
     fn store(&self, file: &glib::KeyFile) {
-        // It can be in a part of the window that is not there.
-        file.set_boolean(GROUP, self.key, self.panel.get_visible());
+        file.set_boolean(GROUP, self.key, self.toggle.is_active());
         if let Some(size) = self.pair.chosen() {
             file.set_integer(GROUP, &size_key(self.key), size);
         }
@@ -152,7 +141,7 @@ impl Panels {
     /// Show the panel that the file has as `key`.
     pub(super) fn open(&self, key: &str) {
         for edge in self.sides.iter().filter(|edge| edge.key == key) {
-            edge.panel.set_visible(true);
+            edge.toggle.set_active(true);
         }
     }
 
