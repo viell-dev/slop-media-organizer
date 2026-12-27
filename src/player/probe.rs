@@ -2,14 +2,17 @@
 
 use std::{path::Path, time::Duration};
 
-use libmpv2::{Mpv, events::Event};
+use libmpv2::{Error, Mpv, events::Event};
 
 use super::{
     only_sound,
     opened::{self, News},
     reason, source, tracks, video_tracks,
 };
-use crate::{disc::Disc, issues::access_reason};
+use crate::{
+    disc::{self, Disc},
+    issues::access_reason,
+};
 
 /// The length, the picture and the sound of a video, as far as they are known.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -25,12 +28,8 @@ pub(crate) struct Video {
 /// Look into the file at `path`, an absolute path. The error says why it cannot be played.
 pub(crate) fn probe(path: &Path) -> Result<Video, String> {
     let disc = Disc::at(path).map_err(|error| access_reason(&error))?;
-    look(path, disc.as_ref()).map_err(|reason| match disc {
-        Some(disc) => disc
-            .obstacle()
-            .map_or_else(|| disc.failure(), str::to_owned),
-        None => reason,
-    })
+    let obstacle = || disc.as_ref()?.obstacle();
+    look(path, disc.as_ref()).map_err(|reason| obstacle().map_or(reason, str::to_owned))
 }
 
 /// Whether the player can open this disc.
@@ -46,23 +45,35 @@ fn look(path: &Path, disc: Option<&Disc>) -> Result<Video, String> {
         options.set_option("demuxer-lavf-probe-info", "yes")?;
         options.set_option("ao", "null")
     });
-    let mpv = mpv.map_err(|error| reason(&error))?;
-    let failed = |error| reason(&error);
-    opened::wait(&mpv).map_err(failed)?;
-    let address = source::set(&mpv, path, disc, None).map_err(failed)?;
-    mpv.command("loadfile", &[&address]).map_err(failed)?;
+    let failed =
+        |error: &Error, cause| disc.map_or_else(|| reason(error), |disc| disc.failure(cause));
+    let unknown = |error| failed(&error, None);
+    let mpv = mpv.map_err(unknown)?;
+    opened::wait(&mpv).map_err(unknown)?;
+    opened::listen(&mpv).map_err(unknown)?;
+    let address = source::set(&mpv, path, disc, None).map_err(unknown)?;
+    mpv.command("loadfile", &[&address]).map_err(unknown)?;
+    let (mut failure, mut cause) = (None, None);
     loop {
-        match opened::next(&mpv, opened::FOREVER) {
+        // What it says about a failure can come after that.
+        let wait = failure.as_ref().map_or(opened::FOREVER, |_| 0.0);
+        match opened::next(&mpv, wait) {
+            Some(News::Said(text)) => cause = cause.or_else(|| disc::cause(text)),
             Some(News::Opened(opened)) => {
                 let video = read(&mpv);
                 opened.go_on(&mpv);
                 return Ok(video);
             }
-            Some(News::Event(Err(error))) => return Err(reason(&error)),
+            Some(News::Event(Err(error))) => failure = Some(error),
             Some(News::Event(Ok(Event::EndFile(_)))) => {
                 return Err("it ended while it was opened".to_owned());
             }
-            Some(News::Event(Ok(_))) | None => {}
+            Some(News::Event(Ok(_))) => {}
+            None => {
+                if let Some(error) = &failure {
+                    return Err(failed(error, cause));
+                }
+            }
         }
     }
 }

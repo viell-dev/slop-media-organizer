@@ -260,7 +260,7 @@ fn folders_with_other_capitals_are_named_as_the_reason() {
         fs::write(&path, "").unwrap();
         let disc = Disc::at(&path).unwrap().unwrap();
         assert_eq!(disc.kind, kind);
-        let failure = disc.failure();
+        let failure = disc.failure(None);
         assert!(failure.contains(reason), "{}: {failure}", path.display());
         let names = failure.contains("capital letters");
         assert_eq!(names, reason.contains(' '), "{}", path.display());

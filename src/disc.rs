@@ -3,6 +3,7 @@
 //! A folder with a disc in it goes by the file that says what the disc has, its index. So a disc is
 //! one file for the library as well, which finds it again, and has it in playlists, like any other.
 
+mod aacs;
 mod css;
 mod image;
 
@@ -14,6 +15,7 @@ use std::{
 };
 
 use crate::tags::Container;
+pub(crate) use aacs::cause;
 
 /// The folders in which discs have their videos, and the index in each.
 const DVD: (&str, &str) = ("VIDEO_TS", "VIDEO_TS.IFO");
@@ -54,8 +56,8 @@ impl Disc {
         )
     }
 
-    /// Why the player could not open it.
-    pub(crate) fn failure(&self) -> String {
+    /// Why the player could not open it, with the [`cause`] if that is known.
+    pub(crate) fn failure(&self, cause: Option<&str>) -> String {
         let inside = |path: &str| self.place.join(path);
         // The libraries for discs only look for these names. That for DVDs takes any for the files.
         let (known, names) = if self.kind == Container::BluRay {
@@ -69,6 +71,8 @@ impl Disc {
             return format!("the disc could not be opened, as {NO_TEXT}");
         } else if self.place.is_dir() && !known {
             &format!("It needs the names {names}, with the same capital letters")
+        } else if let Some(cause) = cause {
+            return cause.to_owned();
         } else if self.kind == Container::BluRay {
             "If it is copy-protected, it needs the library libaacs and a key"
         } else {
