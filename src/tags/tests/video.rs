@@ -17,6 +17,7 @@ fn each_kind_of_video_is_read() {
         ("m4v", Container::Mp4),
         ("mkv", Container::Matroska),
         ("mov", Container::QuickTime),
+        ("mp4", Container::Mp4),
         ("mpg", Container::MpegPs),
         ("ogv", Container::Ogg),
         ("ts", Container::MpegTs),

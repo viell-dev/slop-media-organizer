@@ -26,6 +26,8 @@ pub(crate) fn probe(path: &Path) -> Result<Video, String> {
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
         options.set_option("aid", "no")?;
+        // Some MP4 files only have their resolution in the video itself, not in what describes it.
+        options.set_option("demuxer-lavf-probe-info", "yes")?;
         options.set_option("ao", "null")
     });
     let mpv = mpv.map_err(|error| reason(&error))?;
