@@ -176,8 +176,7 @@ pub struct Playable {
     pub video: bool,
     /// How loud it is, as stored in the library.
     pub levels: Levels,
-    /// How long it is, as stored in the library. Only raw AAC goes by this, as nothing in such a
-    /// file says it.
+    /// How long it is, as stored in the library. Used for raw AAC and Ogg recordings.
     pub length: Option<Duration>,
 }
 
@@ -763,9 +762,10 @@ impl Engine {
     /// The length of the file that was opened, if that of libmpv is wrong.
     fn stated_length(&self) -> Option<Duration> {
         let container: String = self.mpv.get_property("file-format").ok()?;
-        if container == "aac" {
-            // To find it out takes a look at the whole file, which can be far away.
-            return self.file.length;
+        if matches!(container.as_str(), "aac" | "ogg") {
+            // libmpv can miss whole streams of a chained Ogg file. Finding the length of
+            // one of these or of raw AAC again can take a look at the whole file.
+            return self.file.length.filter(|length| !length.is_zero());
         }
         tags::stated_length(&self.file.path, &container)
     }

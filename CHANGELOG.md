@@ -19,6 +19,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Library folders show in **Navigation** what a refresh does with them: a spinner while it looks
   for files or reads their tags, and a clock while the folder waits for its turn. The tooltip says
   how far it is ([#383](https://github.com/viell-dev/slop-media-organizer/issues/383)).
+- You can play, tag and calculate ReplayGain for FLAC recordings in `.oga` and `.ogg` files. **Ogg
+  FLAC** has its own choice for Vorbis comments in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 
 ### Changed
 

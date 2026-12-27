@@ -18,9 +18,9 @@ use crate::tags::{
     plan, values::owned,
 };
 
-pub(super) const FORMATS: [&str; 16] = [
-    "mp3", "aac", "flac", "ogg", "opus", "spx", "wv", "mpc", "wav", "aiff", "dsf", "dff", "m4a",
-    "mka", "webm", "tta",
+pub(super) const FORMATS: [&str; 17] = [
+    "mp3", "aac", "flac", "oga", "ogg", "opus", "spx", "wv", "mpc", "wav", "aiff", "dsf", "dff",
+    "m4a", "mka", "webm", "tta",
 ];
 
 fn rating() -> Custom {

@@ -1402,6 +1402,11 @@ fn plans_match_a_fresh_read_of_every_fixture() -> Result<()> {
 }
 
 #[test]
+fn ogg_flac_with_trailers() -> Result<()> {
+    matrix("oga", true)
+}
+
+#[test]
 fn ogg_with_trailers() -> Result<()> {
     matrix("ogg", true)
 }
@@ -1472,7 +1477,7 @@ fn an_ape_tag_in_front_of_several_others_is_read_and_updated() -> Result<()> {
 /// The reader leaves out a comment without a name, and those that are not counted.
 #[test]
 fn damaged_vorbis_comments_are_not_written() -> Result<()> {
-    for ext in ["ogg", "opus", "spx", "flac"] {
+    for ext in ["oga", "ogg", "opus", "spx", "flac"] {
         let (_dir, path) = fixture(ext)?;
         write(&path, &edit(Title, "Old"))?;
         let whole = fs::read(&path)?;
