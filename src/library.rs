@@ -146,6 +146,12 @@ impl Stamp {
         Self { device, ..*self } == *known
     }
 
+    /// Whether a file at the same path seems unchanged, given the stamp that it had. Its number does
+    /// not count, as [`Version::is_same_file`] explains.
+    pub(crate) fn seems_unchanged(&self, known: &Self) -> bool {
+        (self.size, self.modified_ns) == (known.size, known.modified_ns)
+    }
+
     /// Whether a file has the size and time of the one whose stamp was `known`.
     fn is_copy(&self, known: &Self) -> bool {
         let apart = self.modified_ns.abs_diff(known.modified_ns);
@@ -156,8 +162,7 @@ impl Stamp {
     /// [`Version::is_same_file`], but the device does not count, as for
     /// [`continues`](Self::continues).
     fn is_same_file(&self, known: &Self) -> bool {
-        self.inode == known.inode
-            || (self.size, self.modified_ns) == (known.size, known.modified_ns)
+        self.inode == known.inode || self.seems_unchanged(known)
     }
 
     /// Whether a file is on another drive than the one whose stamp was `known`, and no copy of it

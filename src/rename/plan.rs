@@ -176,7 +176,10 @@ impl Selection {
             if *elsewhere {
                 continue;
             }
-            let known = song.entry.stamp.filter(|known| stamp.continues(known));
+            let known = song
+                .entry
+                .stamp
+                .filter(|known| stamp.seems_unchanged(known));
             if known.is_none() || matches!(song.entry.content, Known::Unread) {
                 song.entry.content = match tags::summary(&song.path) {
                     Ok(summary) => Known::Readable(Box::new(Info::from(summary))),

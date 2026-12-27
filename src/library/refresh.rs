@@ -117,6 +117,8 @@ pub enum Event {
 /// or replaced or is about to be forgotten, and then commits what it found there. A library folder
 /// that the index no longer has is passed over.
 ///
+/// The index gets the new inode number of a file that has only another one, without an event.
+///
 /// Files can be read through separate store connections while refreshing. Serialize refreshes that
 /// write to the same library folders. To cancel, set the stop flag or return false from the event
 /// callback. In-flight filesystem operations can finish, and a cancelled run has no
@@ -164,6 +166,7 @@ pub fn refresh(
         stop,
         moved: Vec::new(),
         presences: Vec::new(),
+        renumbered: Vec::new(),
         reads: Vec::new(),
         missing: Vec::new(),
     };
@@ -232,7 +235,7 @@ fn scan_all<'a>(
         let unchanged = |path: &Path| {
             let stamp = stamps.get(&(root.id, path));
             stamp.is_some_and(|known| {
-                Stamp::of(&root.path.join(path)).is_ok_and(|stamp| stamp.continues(known))
+                Stamp::of(&root.path.join(path)).is_ok_and(|stamp| stamp.seems_unchanged(known))
             })
         };
         let take = |path: PathBuf, version: Option<Version>| {
@@ -396,6 +399,8 @@ struct Found<'a> {
     stop: &'a AtomicBool,
     moved: Vec<Moved>,
     presences: Vec<(FileId, Presence)>,
+    /// The files of which only the number has changed.
+    renumbered: Vec<(FileId, Stamp)>,
     /// The files to read. New ones follow when they have an identity.
     reads: Vec<ToRead>,
     /// The missing files of the folders to refresh.
@@ -419,11 +424,16 @@ impl Found<'_> {
                 new.push((path, stamp));
                 continue;
             };
-            if let Some(stamp) = stamp.filter(|stamp| reread || is_news(known, stamp)) {
-                to_read += 1;
-                self.reads.push((root.path.join(&path), (known.id, stamp)));
+            let in_place = (known.root, &known.path) == (root.id, &path);
+            if let Some(stamp) = stamp {
+                if reread || is_news(known, &stamp, in_place) {
+                    to_read += 1;
+                    self.reads.push((root.path.join(&path), (known.id, stamp)));
+                } else if known.stamp.is_some_and(|old| old.inode != stamp.inode) {
+                    self.renumbered.push((known.id, stamp));
+                }
             }
-            if (known.root, &known.path) != (root.id, &path) {
+            if !in_place {
                 self.moved.push(Moved {
                     file: known.id,
                     root: root.id,
@@ -499,7 +509,7 @@ impl Found<'_> {
         emit: &mut impl FnMut(Event) -> bool,
     ) -> Result<bool> {
         let new = folders.iter().map(|(_, new)| (new.root.id, &new.paths[..]));
-        let ids = store.record_found(&self.moved, &self.presences, new)?;
+        let ids = store.record_found(&self.moved, &self.presences, &self.renumbered, new)?;
         let moved = std::mem::take(&mut self.moved);
         if !moved.is_empty() && !emit(Event::Moved(moved)) {
             return Ok(false);
@@ -548,9 +558,12 @@ pub(super) fn replaced(file: &Tracked, presence: Presence) -> Moved {
     }
 }
 
-/// Whether a known file with this stamp can have other tags than when it was last read.
-fn is_news(file: &Tracked, stamp: &Stamp) -> bool {
-    let known = file.stamp.filter(|known| stamp.continues(known));
+/// Whether a known file with this stamp can have other tags than when it was last read. `in_place`
+/// tells whether it is still where it was then.
+fn is_news(file: &Tracked, stamp: &Stamp, in_place: bool) -> bool {
+    let known = file
+        .stamp
+        .filter(|known| stamp.continues(known) || in_place && stamp.seems_unchanged(known));
     // A failed read can succeed without a change the stamp would show, such as once the
     // permissions allow it.
     !file.readable || known.is_none()

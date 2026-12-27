@@ -111,7 +111,7 @@ pub fn follow(
     );
     make_room(&places, &mut moved, &gone);
     if !moved.is_empty() {
-        store.record_found(&moved, &[], std::iter::empty())?;
+        store.record_found(&moved, &[], &[], std::iter::empty())?;
         if !emit(Event::Moved(moved)) {
             return Ok(());
         }
