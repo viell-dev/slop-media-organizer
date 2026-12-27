@@ -14,9 +14,9 @@ Each crate retains its MIT and Apache-2.0 license texts under `LICENSE-MIT` and 
 The library is available under either license. Test fixture notices are kept alongside the fixtures.
 
 The workspace uses local path dependencies and disables publishing these crates. Lofty omits AAC
-ADTS, Musepack, Speex, DSDIFF (DFF), DSF, and the optional Serde feature. MP4 with AAC audio and
-compressed ID3v2 frames remain supported. The app reads DSDIFF and DSF itself. The crates retain the
-upstream lints and use the upstream formatting options accepted by stable rustfmt.
+ADTS, Musepack, DSDIFF (DFF), DSF, and the optional Serde feature. MP4 with AAC audio and compressed
+ID3v2 frames remain supported. The app reads AAC, Musepack, DSDIFF and DSF itself. The crates retain
+the upstream lints and use the upstream formatting options accepted by stable rustfmt.
 
 Local changes to Lofty include the following.
 
@@ -71,6 +71,11 @@ Local changes to Lofty include the following.
   has, and saving an empty tag to a file without one does not write the file.
   `ApeTag::save_to_format` saves to a file whose format the caller knows, as the probe gives up on
   long padding before MPEG audio.
+- `ApeTag::read_at_end` reads the tag at the end of a kind of file that Lofty does not know, in
+  front of an ID3v1 or Lyrics3 tag, and says where it starts. The app uses it for AAC and Musepack
+  files.
+- Speex files with another stream beside the sound are refused. Their comments have no signature, so
+  upstream takes the start of the other stream for them.
 - Saving RIFF INFO or AIFF text chunks refuses a file that has several lists, or several chunks of a
   kind that the reader takes only one of, or more comments in a chunk than it counts.
 - A file that ends in the footer of an APE tag has no ID3v1 tag, also if the text of the APE tag has

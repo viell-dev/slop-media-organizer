@@ -5,6 +5,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The library lists, plays and tags three more kinds of audio files: raw AAC (`.aac`), as recordings
+  of radio stations have, Musepack of versions 7 and 8 (`.mpc`, `.mp+`, `.mpp`) and Speex (`.spx`).
+  They have rows under **Metadata in Files**. For AAC and Musepack files, the app shows the right
+  length where many players do not. The documentation [says what differs from other
+  files](https://github.com/viell-dev/slop-media-organizer#aac-musepack-and-speex-files)
+  ([#316](https://github.com/viell-dev/slop-media-organizer/issues/316)).
+
 ### Changed
 
 - Looking for files on a network share takes much less time, for a new folder and for every refresh.

@@ -10,11 +10,11 @@ writes and removes.
 MP2 files have the same metadata as MP3 files, and `.m4b`, `.mp4` and `.m4v` files the same as M4A
 files.
 
-- **ID3** is the ID3v2 tag of MP3, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a user text
-  frame with that description, and `TIPL:` for the people with that role in the frame that lists
-  them.
-- **Vorbis comment** is for FLAC, Ogg Vorbis and Opus files.
-- **APE** is for WavPack and Monkey's Audio files, and for APE tags in MP3 files.
+- **ID3** is the ID3v2 tag of MP3, AAC, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a user
+  text frame with that description, and `TIPL:` for the people with that role in the frame that
+  lists them.
+- **Vorbis comment** is for FLAC, Ogg Vorbis, Opus and Speex files.
+- **APE** is for WavPack, Monkey's Audio and Musepack files, and for APE tags in MP3 and AAC files.
 - **MP4** is for M4A files and for videos in MP4 files. Unless it is marked as an atom, the field is
   the name of a freeform atom in the `com.apple.iTunes` namespace. These fields use the iTunes
   layout. In QuickTime keyed metadata, numbers in the item list refer to a separate table of keys.
