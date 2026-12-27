@@ -1605,10 +1605,10 @@ display of its own, name it in `GTK_SMOKE_PART`: `grid`, `library`, `finding`,
 CI checks the workspace on Linux, the only target platform for now, with Rust and
 Rustdoc warnings treated as errors. It runs on Ubuntu 24.04, which has the oldest
 supported GTK, and on GitHub's latest Ubuntu image. A third job builds the
-[AppImage](./RELEASING.md#what-is-in-the-appimage), runs the tests with the libraries in it, and starts it on
-several distributions. The application enables Clippy's
-default and pedantic groups and leaves the nursery and restriction groups disabled. The
-imported crates use their upstream lint configuration.
+[AppImage](./RELEASING.md#what-is-in-the-appimage), runs the tests with the libraries in it, and
+starts it on several distributions. The application enables Clippy's default and pedantic groups and
+leaves the nursery and restriction groups disabled. The imported crates use their upstream lint
+configuration.
 
 To update a source checkout, use `git pull --rebase` and rerun the checks.
 Remove the clone to remove a source checkout.

@@ -1214,8 +1214,11 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     };
     assert_eq!((*failed, folder.as_path()), (root.id, Path::new("")));
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-    let lost = [id, kept].map(|id| (id, Presence::Unreachable));
-    assert_eq!(changed, if unreadable { &lost[1..] } else { &lost[..] });
+    // Which file was found first, and so has the lower number, depends on the file system.
+    let mut lost = vec![(kept, Presence::Unreachable)];
+    lost.extend((!unreadable).then_some((id, Presence::Unreachable)));
+    lost.sort_by_key(|(id, _)| *id);
+    assert_eq!(changed, &lost);
     let unreachable = marked([Presence::Unreachable; 2]);
     assert_eq!(store.entries().unwrap(), unreachable);
     fs::create_dir(&music).unwrap();
@@ -1230,10 +1233,7 @@ fn refresh_tells_missing_files_from_unreachable_ones() {
     let events = refresh_as(&mut store, &removing);
     let listing = assert_listing(&events, root.id, 0);
     let changed = [(kept, Presence::Found), (id, Presence::Missing)];
-    assert_eq!(
-        listing.changed,
-        if unreadable { &changed[..] } else { &changed }
-    );
+    assert_eq!(listing.changed, changed);
     assert_eq!(forgotten(&events), [id]);
     assert_eq!(store.entries().unwrap(), &entries[..1]);
 }
