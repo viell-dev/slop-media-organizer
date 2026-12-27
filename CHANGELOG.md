@@ -5,16 +5,33 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.30] - 2026-12-28
+
+The app lists, plays and tags True Audio, TAK, FLAC in Ogg files, and WAV recordings over 4 GB. You
+can look for a newer version at any time, and you can see which library folders a refresh is at.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself, and so does a copy of
+`0.1.0-alpha.29` that was installed on Windows. With an older one there, run the new installer over
+it. If you use the tarball, extract it over an earlier build. All of them need the same as before,
+and the library, the custom tags, the settings, the playlist and the columns stay.
+
+**The first start converts the library index, and older builds cannot open it after that.** The
+README explains [how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
-- You can play, tag and calculate ReplayGain for TAK files (`.tak`). Choose what to do with APEv2
-  and ID3v1 tags under **TAK** in **Metadata in Files**
-  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 - The library lists and plays True Audio (`.tta`) files. You can edit their tags and calculate
   ReplayGain. **True Audio** has its own choices in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
+- You can play, tag and calculate ReplayGain for TAK files (`.tak`). Choose what to do with APEv2
+  and ID3v1 tags under **TAK** in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 - You can play, tag and calculate ReplayGain for long WAV recordings in RF64 and BW64, including
   those over 4 GB. Choose which tags to write under **RF64 and BW64** in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
+- You can play, tag and calculate ReplayGain for FLAC recordings in `.oga` and `.ogg` files. **Ogg
+  FLAC** has its own choice for Vorbis comments in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 - **Check for Updates** on the page **Updates** of the settings looks for a newer version at once,
   also if the app does not look by itself. The page follows what comes of it
@@ -22,9 +39,6 @@ uses [Semantic Versioning](https://semver.org/).
 - Library folders show in **Navigation** what a refresh does with them: a spinner while it looks
   for files or reads their tags, and a clock while the folder waits for its turn. The tooltip says
   how far it is ([#383](https://github.com/viell-dev/slop-media-organizer/issues/383)).
-- You can play, tag and calculate ReplayGain for FLAC recordings in `.oga` and `.ogg` files. **Ogg
-  FLAC** has its own choice for Vorbis comments in **Metadata in Files**
-  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 - Library folders with the same name are told apart by the folder above them, such as `Music (old)`
   and `Music (new)`, in **Navigation**, in **Refresh All** and in the column **Folder**
   ([#384](https://github.com/viell-dev/slop-media-organizer/issues/384)).
