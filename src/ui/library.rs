@@ -132,12 +132,11 @@ pub(super) struct Paths {
 }
 
 impl Paths {
-    /// The user's data and settings folders. No other copy of the app may have them open.
-    pub(super) fn user() -> Self {
-        let config = instance::own_folder(&glib::user_config_dir());
-        let data = instance::own_folder(&glib::user_data_dir());
-        Self {
-            database: data.join("library.sqlite3"),
+    /// The user's data and settings folders, unless an earlier version that is open has them.
+    pub(super) fn user() -> Option<Self> {
+        let [config, data] = instance::folders()?;
+        Some(Self {
+            database: data.join(instance::INDEX),
             unusable: None,
             columns: config.join("library-columns.ini"),
             editor_columns: config.join("columns.ini"),
@@ -151,7 +150,7 @@ impl Paths {
             portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
             app_image: AppImage::running(),
-        }
+        })
     }
 }
 

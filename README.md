@@ -1956,7 +1956,9 @@ rm -r ~/.local/share/doc/media-organizer
 Up to `0.1.0-alpha.26`, the program and its folders on Linux were called `slop-media-organizer`. The
 first start of a newer build renames `~/.local/share/slop-media-organizer` and
 `~/.config/slop-media-organizer`, or their `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents, to
-`media-organizer`. The library, the playlist and the settings in them stay as they are.
+`media-organizer`. The library, the playlist and the settings in them stay as they are. If both cannot
+be renamed, for example because another program has a folder with the new name, neither is, and the
+app goes on with the former ones.
 
 If you use the tarball, the program and the menu entry of the older build are still there after an
 update, and would open that one. Delete them:
@@ -1971,16 +1973,25 @@ rm -rf ~/.local/share/doc/slop-media-organizer
 Desktops know the app as `io.github.viell_dev.MediaOrganizer` now. If you had pinned it, or have a
 shortcut or a rule for its window under the former name, set that up again.
 
-An older build that you start after the update has an empty library in folders with the former name,
-which newer builds leave alone. To go back to it for good, close the app, delete these folders,
-rename `~/.config/media-organizer` to `~/.config/slop-media-organizer`, and put the copy of the
-library index that you made before the update into `~/.local/share/slop-media-organizer`.
+If you start an older build after that, it makes new folders with the former name and an empty
+library, which newer builds leave alone. If the folders were not renamed, it says that it cannot
+open the library. To go back to it for good:
+
+1. Close the app, with all of its versions.
+2. If the library is in `~/.local/share/media-organizer`, give this folder and
+   `~/.config/media-organizer` the former name again. If an older build has made new ones with that
+   name since, move those away first.
+3. Put the copy of the library index that you made before the update in place of the converted one.
+4. Install the older build. Tarballs up to `0.1.0-alpha.26` are called
+   `slop-media-organizer-$version-x86_64-linux.tar.gz`.
 
 ### Forgetting the library
 
-To also forget the library, the playlist, the column layouts and the volume, delete
-`~/.local/share/media-organizer` and `~/.config/media-organizer`, or their
-`$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents. This leaves audio files alone.
+To also forget the library, the playlist, the column layouts and the volume, close
+the app and delete `~/.local/share/media-organizer` and `~/.config/media-organizer`, or their
+`$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents, unless they belong to another program. If there
+are folders with [the former name](#builds-with-the-former-name), delete those as well, as the app
+would use them again. This leaves audio files alone.
 
 ### Windows
 
