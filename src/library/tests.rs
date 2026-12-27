@@ -9,7 +9,7 @@ use std::{
     },
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::Instant,
+    time::{Instant, SystemTime},
 };
 
 use rusqlite::{Connection, config::DbConfig, params};
@@ -1038,6 +1038,39 @@ fn assert_listing(events: &[Event], root: RootId, to_read: usize) -> &Listing {
         to_read
     );
     listing
+}
+
+/// What is in a file tells whether it is a recording or source code, but only once.
+#[test]
+fn a_refresh_does_not_open_recordings_that_have_not_changed() {
+    let dir = tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir_all(music.join("Concerts")).unwrap();
+    let path = music.join("Concerts/recording.ts");
+    fixture("../videos/video.ts", &path);
+    let mut store = Store::open(&dir.path().join("library.db")).unwrap();
+    let root = store.add_root(MY_LIBRARY, &music).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 1);
+
+    // Something else in it goes unnoticed if its size and time are the same.
+    let known = fs::metadata(&path).unwrap();
+    let length = known.len().try_into().unwrap();
+    fs::write(&path, vec![b' '; length]).unwrap();
+    let file = fs::File::options().append(true).open(&path).unwrap();
+    file.set_modified(known.modified().unwrap()).unwrap();
+    let presence = |store: &Store| store.entries().unwrap()[0].presence;
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+    assert_eq!(presence(&store), Presence::Found);
+    let subfolder = Refresh {
+        folders: Some(vec![(root.id, "Concerts".into())]),
+        ..Refresh::default()
+    };
+    assert_listing(&refresh_as(&mut store, &subfolder), root.id, 0);
+    assert_eq!(presence(&store), Presence::Found);
+
+    file.set_modified(SystemTime::now()).unwrap();
+    assert_listing(&run_refresh(&mut store), root.id, 0);
+    assert_eq!(presence(&store), Presence::Missing);
 }
 
 #[test]

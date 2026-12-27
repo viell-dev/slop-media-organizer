@@ -257,8 +257,10 @@ pub(super) fn initialize(conn: &mut Connection, in_use: impl FnOnce() -> Vec<Fie
         if version < 5 {
             tx.execute_batch(SCHEMA_5)?;
         }
-        // The upgrades below read files.
-        tx.execute_batch(SCHEMA_9)?;
+        // The upgrades below read files, for which they need all columns.
+        if version < 9 {
+            tx.execute_batch(SCHEMA_9)?;
+        }
         if version < 7 {
             kept::hyphenate_dates(&tx)?;
             // Before anything stores the order and the hidden tags without the former tag.

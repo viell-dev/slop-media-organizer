@@ -20,12 +20,12 @@ pub use self::{
     gain::{Calculated, Calculation, Measured},
     load::{Loaded, Loading, load},
     records::{Progress, Records, SEPARATOR, clock, printable_string},
-    scan::{EXTENSIONS, Scan, can_be_video, scan, scan_until},
+    scan::{EXTENSIONS, Scan, scan, scan_until},
 };
 
 pub(crate) use self::{
     records::{duration, folder_text, megabytes, printable, resolution, root_name},
-    scan::{file_key, is_media, is_trash, is_video, path_key},
+    scan::{file_key, is_media, is_trash, path_key},
 };
 
 #[cfg(test)]

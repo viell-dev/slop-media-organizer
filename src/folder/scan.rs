@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     natural::Natural,
-    tags::{self, Container},
+    tags::{Container, can_be_code, is_stream},
 };
 
 /// File name extensions, in lower case, of songs. Those of videos are in [`Container`]. An `.mp4`
@@ -51,7 +51,7 @@ impl Scan {
 /// Returns an error if the folder itself cannot be read.
 pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
     // Nothing cancels this scan, so it always has a result.
-    let mut scan = walk(root, subfolders, &[], || false)?.unwrap_or_default();
+    let mut scan = walk(root, subfolders, &[], |_| false, || false)?.unwrap_or_default();
     scan.sort();
     Ok(scan)
 }
@@ -60,7 +60,9 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
 /// scan returns `None`, after the folder it was reading.
 ///
 /// The subfolders in `skip`, given relative to `root`, are not entered. A scan of a whole file
-/// system uses it to pass by places that hold no user files.
+/// system uses it to pass by places that hold no user files. Of a file with a name that tells too
+/// little, `known` is asked whether it was looked at before and has not changed since. That saves
+/// opening it.
 ///
 /// # Errors
 ///
@@ -69,9 +71,12 @@ pub fn scan_until(
     root: &Path,
     subfolders: bool,
     skip: &[&Path],
+    known: impl Fn(&Path) -> bool,
     stop: &AtomicBool,
 ) -> io::Result<Option<Scan>> {
-    walk(root, subfolders, skip, || stop.load(Ordering::Relaxed))
+    walk(root, subfolders, skip, known, || {
+        stop.load(Ordering::Relaxed)
+    })
 }
 
 /// Scan until `stopped`, which is asked before each folder is read, says so.
@@ -79,6 +84,7 @@ pub(super) fn walk(
     root: &Path,
     subfolders: bool,
     skip: &[&Path],
+    known: impl Fn(&Path) -> bool,
     mut stopped: impl FnMut() -> bool,
 ) -> io::Result<Option<Scan>> {
     let mut found = Scan::default();
@@ -128,7 +134,10 @@ pub(super) fn walk(
                 Ok(Kind::Folder) if subfolders && !left_out && !skip.contains(&path.as_path()) => {
                     pending.push(path);
                 }
-                Ok(Kind::File) if media => match tags::is_media(&root.join(&path)) {
+                Ok(Kind::File) if media && (!can_be_code(&path) || known(&path)) => {
+                    found.files.push(path);
+                }
+                Ok(Kind::File) if media => match is_stream(&root.join(&path)) {
                     Ok(true) => found.files.push(path),
                     Ok(false) => {}
                     Err(error) => found.errors.push((path, error)),
@@ -156,24 +165,14 @@ fn is_media_name(name: &OsStr) -> bool {
 
 /// Whether a scan lists a file. One that cannot be looked at counts, as it can be one of the library.
 pub(crate) fn is_media(path: &Path) -> bool {
-    path.file_name().is_some_and(is_media_name) && tags::is_media(path).unwrap_or(true)
+    path.file_name().is_some_and(is_media_name)
+        && (!can_be_code(path) || is_stream(path).unwrap_or(true))
 }
 
 /// Whether a folder is one that deleted files go to.
 pub(crate) fn is_trash(name: &OsStr) -> bool {
     let bytes = name.as_encoded_bytes();
     bytes == b".Trash" || bytes.starts_with(b".Trash-")
-}
-
-/// Whether a file is named like a video. An `.mp4` file can also be a song.
-#[must_use]
-pub fn can_be_video(path: &Path) -> bool {
-    Container::named(path).is_some()
-}
-
-/// Whether a file is to be played as a video.
-pub(crate) fn is_video(path: &Path) -> bool {
-    tags::container(path).is_ok_and(|container| container.is_some())
 }
 
 fn has_extension(name: &OsStr, extension: &str) -> bool {
