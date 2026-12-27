@@ -3,6 +3,7 @@
 mod aiff;
 mod ape;
 mod flac;
+mod in_place;
 mod mp4;
 mod mpeg;
 mod ogg;

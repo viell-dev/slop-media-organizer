@@ -73,6 +73,17 @@ Local changes to Lofty include the following.
 - A WavPack file can have an ID3v2 tag in front, like an APE or FLAC file.
 - Saving an Ogg file keeps what follows its last page, such as an ID3v1 tag. Upstream drops it, and
   the rest of the stream after a damaged page.
+- Saving a FLAC file uses the space of all `PADDING` blocks for tags that grow, and leaves what they
+  do not need in one block at the end, so that the audio stays where it is. Upstream keeps such a
+  block at its size and moves the audio with each change. If the tags outgrow the space, the file
+  gets as much padding as it had, or the preferred one if that is more. If they would leave much more
+  than that (1% of the file, but at least 64 KiB and at most 1 MiB), the file becomes shorter
+  instead. The audio also moves if 1 to 3 bytes are left, as the header of a block takes 4, or more
+  than one block can have (16 MiB). A `PADDING` block with anything but zeros is kept as it is: its
+  size can be wrong, so that it has the start of the audio. Without a preferred padding, the file
+  gets none.
+- Saving an APE tag only writes the tag and what follows it. Upstream reads the whole file, empties
+  it and writes it again.
 - An ID3v1 tag without a year does not keep WavPack and APE files from being read in strict mode.
 - Relaxed MPEG reading can skip a trailing APE tag with an invalid item size when a readable ID3v2
   tag and a valid APE footer establish the metadata and audio boundary.

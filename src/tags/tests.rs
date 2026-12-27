@@ -1126,6 +1126,22 @@ fn vorbis_preserves_number_items() -> Result<()> {
     Ok(())
 }
 
+/// So a save does not have to write the audio again.
+#[test]
+fn flac_tags_leave_space_and_use_it() -> Result<()> {
+    let (_dir, path) = fixture("flac")?;
+    // Fill what the file has.
+    write(&path, &edit(Title, &"x".repeat(50_000)))?;
+    let before = fs::read(&path)?;
+    for title in ["Short".to_owned(), "x".repeat(50_000), "y".repeat(58_000)] {
+        write(&path, &edit(Title, &title))?;
+        let after = fs::read(&path)?;
+        assert_eq!(after.len(), before.len());
+        assert!(payload("flac", &after) == payload("flac", &before));
+    }
+    Ok(())
+}
+
 #[test]
 fn flac_picture_survives_write() -> Result<()> {
     use lofty::{

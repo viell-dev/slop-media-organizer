@@ -53,12 +53,17 @@ where
 		return Ok(());
 	}
 
-	write_tag(original_tags, tag, &mut file)
+	// What is before the tag can stay as it is
+	let position = original_tags.write_position;
+	let range = original_tags.footer.unwrap_or(position..position);
+	file.splice(range, &tag)?;
+
+	Ok(())
 }
 
 struct ApeTags {
 	read_only: Option<ApeTag>,
-	footer: Option<Range<usize>>,
+	footer: Option<Range<u64>>,
 	write_position: u64,
 }
 
@@ -99,7 +104,7 @@ where
 	let mut footer_tag_location = None;
 
 	// Also check this tag for any read only items
-	let start = file.stream_position()? as usize + 32;
+	let start = file.stream_position()? + 32;
 	if let (Some(mut existing_tag), Some(header)) =
 		read::read_ape_tag(file, true, write_options.parse_options).map_err(TagParseError::from)?
 	{
@@ -112,18 +117,18 @@ where
 		}
 
 		// Since the "start" was really at the end of the tag, this sanity check seems necessary
-		let size = header.size;
-		let Some(start) = start.checked_sub(size as usize) else {
+		let size = u64::from(header.size);
+		let Some(start) = start.checked_sub(size) else {
 			return Err(SizeMismatchError.into());
 		};
 
 		// Everything in this range is replaced, so it has to be the tag that was read
-		file.seek(SeekFrom::Start(start as u64))?;
+		file.seek(SeekFrom::Start(start))?;
 		let mut existing_tag = Vec::new();
-		file.take(u64::from(size)).read_to_end(&mut existing_tag)?;
+		file.take(size).read_to_end(&mut existing_tag)?;
 		verify_tag(&existing_tag).map_err(TagParseError::from)?;
 
-		footer_tag_location = Some(start..start + size as usize);
+		footer_tag_location = Some(start..start + size);
 	}
 
 	Ok(ApeTags {
@@ -186,32 +191,6 @@ fn verify_tag(tag: &[u8]) -> Result<(), ApeTagParseError> {
 			"the tag has several items with the same key",
 		));
 	}
-
-	Ok(())
-}
-
-fn write_tag<F>(ape_tags: ApeTags, new_tag: Vec<u8>, file: &mut F) -> Result<(), FileEncodingError>
-where
-	F: FileLike,
-{
-	file.rewind()?;
-
-	let mut file_bytes = Vec::new();
-	file.read_to_end(&mut file_bytes)?;
-
-	// Write the tag in the appropriate place
-	if let Some(range) = ape_tags.footer {
-		file_bytes.splice(range, new_tag);
-	} else {
-		file_bytes.splice(
-			ape_tags.write_position as usize..ape_tags.write_position as usize,
-			new_tag,
-		);
-	}
-
-	file.rewind()?;
-	file.truncate(0)?;
-	file.write_all(&file_bytes)?;
 
 	Ok(())
 }
