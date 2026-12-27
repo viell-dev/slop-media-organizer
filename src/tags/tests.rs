@@ -34,6 +34,7 @@ mod ogg;
 mod others;
 mod ratings;
 mod split;
+mod tta;
 mod video;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -118,7 +119,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             let mut file = fs::File::options().read(true).write(true).open(path)?;
             tag.save_to_format(&mut file, lofty::file::FileType::WavPack, options)?;
         }
-        "aac" => {
+        "aac" | "tta" => {
             let tag = tag(4, 0, &frame(*b"TXXX", 0, b"\x03EXTRA\0keep"));
             fs::write(path, [tag, fs::read(path)?].concat())?;
         }
@@ -145,7 +146,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
 
 pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
-        "mp3" | "mp2" | "aac" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
+        "mp3" | "mp2" | "aac" | "tta" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
         "wv" | "mpc" => (Location::Ape, "Extra"),
         "flac" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
@@ -168,8 +169,8 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
         |offset, number: fn([u8; 8]) -> u64| number(data[offset..offset + 8].try_into().unwrap());
     match ext {
         // The sample of this format has no tag before its first save.
-        "mp2" | "aac" if !data.starts_with(b"ID3") => data,
-        "mp3" | "mp2" | "aac" => {
+        "mp2" | "aac" | "tta" if !data.starts_with(b"ID3") => data,
+        "mp3" | "mp2" | "aac" | "tta" => {
             let size = word(6)
                 .iter()
                 .fold(0usize, |size, &b| size * 128 + b as usize);

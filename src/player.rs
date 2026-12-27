@@ -53,11 +53,11 @@ const CLOSE_TIME: Duration = Duration::from_secs(1);
 /// The containers that are played, by `FFmpeg`'s names: those of the files that a scan lists. Others
 /// can name files and addresses to play.
 const CONTAINERS: &str = "format_whitelist=\"aac,aiff,ape,asf,avi,dsf,flac,flv,iff,matroska,\
-                          mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,wav,wv\"";
+                          mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,tta,wav,wv\"";
 
 /// The same, with the subtitles that can be in files of their own.
 const WITH_SUBTITLES: &str = "format_whitelist=\"aac,aiff,ape,asf,avi,dsf,flac,flv,iff,matroska,\
-                              mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,wav,wv,ass,microdvd,sami,srt,sup,\
+                              mov,mp3,mpc,mpc8,mpeg,mpegts,ogg,tta,wav,wv,ass,microdvd,sami,srt,sup,\
                               vobsub,webvtt\"";
 
 /// How much sound libmpv has ready for the sound system, which is heard before any change to it is.

@@ -20,6 +20,7 @@ encode m4a aac
 encode wav pcm_s16le
 encode aiff pcm_s16be
 encode aac aac 0.3
+encode tta tta
 encode wv wavpack
 encode mka aac
 encode webm libopus

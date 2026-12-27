@@ -2,7 +2,7 @@
 
 use lofty::file::FileType;
 
-use super::{Container, aac, dsd, musepack};
+use super::{Container, aac, dsd, musepack, tta};
 
 /// A format of files that the app can read, and write unless they are on a CD or have no
 /// [metadata](Self::metadata).
@@ -30,6 +30,8 @@ pub enum Format {
     MonkeysAudio,
     /// Musepack.
     Musepack,
+    /// True Audio.
+    Tta,
     /// WAV.
     Wav,
     /// AIFF.
@@ -49,7 +51,7 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Mp3,
         Self::Aac,
         Self::Flac,
@@ -61,6 +63,7 @@ impl Format {
         Self::WavPack,
         Self::MonkeysAudio,
         Self::Musepack,
+        Self::Tta,
         Self::Wav,
         Self::Aiff,
         Self::Dsf,
@@ -84,6 +87,7 @@ impl Format {
             Self::WavPack => "WavPack",
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Musepack => "Musepack",
+            Self::Tta => "True Audio",
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
@@ -122,6 +126,7 @@ impl Format {
             Self::WavPack => "WV",
             Self::MonkeysAudio => "APE",
             Self::Musepack => musepack::EXTENSIONS[0],
+            Self::Tta => "TTA",
             Self::Wav | Self::Cd => "WAV",
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
@@ -145,6 +150,7 @@ impl Format {
             Self::WavPack => "wavpack",
             Self::MonkeysAudio => "monkeys-audio",
             Self::Musepack => "musepack",
+            Self::Tta => "tta",
             Self::Wav => "wav",
             Self::Aiff => "aiff",
             Self::Dsf => "dsf",
@@ -213,6 +219,7 @@ impl Format {
         match self {
             Self::Mp3 | Self::Mp2 => FileType::Mpeg,
             Self::Aac => aac::AAC,
+            Self::Tta => tta::TTA,
             Self::Flac => FileType::Flac,
             Self::OggVorbis => FileType::Vorbis,
             Self::Opus => FileType::Opus,
@@ -237,7 +244,7 @@ impl Format {
     #[must_use]
     pub const fn metadata(self) -> &'static [(Location, Use)] {
         match self {
-            Self::Mp3 | Self::Mp2 | Self::Aac => &[
+            Self::Mp3 | Self::Mp2 | Self::Aac | Self::Tta => &[
                 (Location::Id3, Use::Write),
                 (Location::Ape, Use::Update),
                 (Location::Id3v1, Use::Update),
@@ -275,7 +282,7 @@ impl Format {
         match location {
             _ if self == Self::Cd => false,
             Location::Lyrics3 => false,
-            Location::Id3v1 => matches!(self.settings(), Self::Mp3 | Self::Aac),
+            Location::Id3v1 => matches!(self.settings(), Self::Mp3 | Self::Aac | Self::Tta),
             _ => self.has(location),
         }
     }

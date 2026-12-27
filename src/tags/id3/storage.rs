@@ -5,6 +5,7 @@ use crate::tags::{
     aac,
     dsd::{self, Dsdiff, Dsf},
     position::{Positioned, replace},
+    tta,
 };
 use lofty::file::FileType;
 use std::{fs::File, io::Read, path::Path};
@@ -40,8 +41,8 @@ fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     }
     let start = match format {
         FileType::Mpeg => mpeg_start(&file)?,
-        // A tag further on is one that the station sends in between.
-        aac::AAC => 0,
+        // Only the tags at the start belong to the file.
+        aac::AAC | tta::TTA => 0,
         FileType::Ape | FileType::Flac | FileType::WavPack if change.is_none() => 0,
         _ => return Err(Error::Id3Layout),
     };
