@@ -339,10 +339,10 @@ pub fn reread(
         let path = root.path.join(&known.path);
         let mut elsewhere = path != edited.path;
         match Stamp::of(&path) {
-            // It is the same file with its inode number, or with one it got from the editor.
+            // It is the same file as in the index, or the one that the editor has read or written.
             Ok(stamp)
-                if known.stamp.is_some_and(|known| known.inode == stamp.inode)
-                    || edited.is(&path, known.stamp) && edited.inodes.contains(&stamp.inode) =>
+                if known.stamp.is_some_and(|known| stamp.is_same_file(&known))
+                    || edited.is(&path, known.stamp) && edited.had(stamp) =>
             {
                 reads.push((path, (known.id, stamp)));
             }

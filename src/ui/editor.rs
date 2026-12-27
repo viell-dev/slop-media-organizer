@@ -22,7 +22,7 @@ use media_organizer::{
     folder::{self, Album, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
     library::{FileId, Outcome},
-    tags::{self, Custom, Kept, Metadata},
+    tags::{self, Custom, Kept, Metadata, Version},
 };
 
 use super::{
@@ -96,7 +96,7 @@ struct State {
     loading: Option<Loading>,
     delivery: Option<glib::SourceId>,
     /// Runs once when the window has agreed to close.
-    closed: Option<Box<dyn FnOnce(Inodes)>>,
+    closed: Option<Box<dyn FnOnce(Versions)>>,
 }
 
 /// A save or a calculation, during which nothing else can be done.
@@ -106,9 +106,9 @@ struct Work {
     stop: Arc<AtomicBool>,
 }
 
-/// The inode numbers that each file had while it was open, in the order in which they were given.
-/// The last one is that of the file as it was saved.
-pub(super) type Inodes = Vec<Vec<u64>>;
+/// The versions that each file had while it was open, in the order in which they were given. The
+/// last one is the file as it was saved.
+pub(super) type Versions = Vec<Vec<Version>>;
 
 /// Open the editor on `files`, in that order, in a modal window over `parent`. `paths` keeps the editor's column
 /// layout, and `custom_tags` are the custom tags it has columns for. `settings`
@@ -123,7 +123,7 @@ pub(super) fn open_dialog(
     custom_tags: &Rc<CustomTags>,
     settings: &Settings,
     connect: impl FnOnce(&Canvas),
-    closed: impl FnOnce(Inodes) + 'static,
+    closed: impl FnOnce(Versions) + 'static,
 ) -> gtk::Window {
     let view = super::build(Editor::empty_grid(&custom_tags.current()));
     let title = match files.len() {
@@ -397,8 +397,8 @@ impl Editor {
         self.stop();
         self.canvas.flush_column_settings();
         if let Some(closed) = self.state.borrow_mut().closed.take() {
-            let inodes = self.canvas.read_grid(inodes);
-            glib::idle_add_local_once(move || closed(inodes));
+            let versions = self.canvas.read_grid(versions);
+            glib::idle_add_local_once(move || closed(versions));
         }
     }
 
@@ -480,11 +480,11 @@ pub(super) fn records(files: Vec<File>, custom: Custom) -> (Records, Vec<Option<
     (records.with_library(kept).with_albums(albums), indexed)
 }
 
-/// The inode numbers that the files of a grid had while it was open.
-pub(super) fn inodes(grid: &Grid) -> Inodes {
+/// The versions that the files of a grid had while it was open.
+pub(super) fn versions(grid: &Grid) -> Versions {
     let records = grid.source::<Records>().expect("the grid has the files");
     let files = (0..records.progress().total).map(RecordId);
-    files.map(|file| records.inodes(file).to_vec()).collect()
+    files.map(|file| records.versions(file).to_vec()).collect()
 }
 
 /// Take what became of the edits of a file, and return whether they were saved.

@@ -61,7 +61,7 @@ impl Job {
         let edited = |file| Edited {
             file,
             path: path.clone(),
-            inodes: records.inodes(record).to_vec(),
+            versions: records.versions(record).to_vec(),
         };
         let (change, library) = match records.plan(record, edits) {
             Ok(mut plan) => {
@@ -284,8 +284,8 @@ impl Saver {
 }
 
 /// Save values in a file without an editor, by the same rules. `entry` is what is known of the
-/// file, and `edited` where it is and which inode numbers it has had so far. Returns both as they
-/// are afterwards.
+/// file, and `edited` where it is and which versions it has had so far. Returns both as they are
+/// afterwards.
 ///
 /// # Errors
 ///
@@ -302,7 +302,11 @@ pub fn save_in_file(
     custom: &Custom,
 ) -> Result<(Entry, Edited), String> {
     let record = RecordId(0);
-    let Edited { file, path, inodes } = edited;
+    let Edited {
+        file,
+        path,
+        versions,
+    } = edited;
     let read = tags::read(&path, custom).map_err(|error| error.describe(custom))?;
     if !is_still(entry, &read) {
         return Err("Another file is in its place now. Refresh, and try again".into());
@@ -310,7 +314,7 @@ pub fn save_in_file(
     let indexed = entry.is_indexed();
     let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone())
         .with_library(vec![indexed.then(|| entry.kept.clone())])
-        .with_inodes(vec![inodes]);
+        .with_versions(vec![versions]);
     records.set(record, Ok(read));
     let job = Job::new(&records, record, edits, indexed.then_some(file));
     let mut outcome = None;
@@ -329,8 +333,13 @@ pub fn save_in_file(
         ..entry.clone()
     };
     entry.kept.apply(changes);
-    let inodes = records.inodes(record).to_vec();
-    Ok((entry, Edited { file, path, inodes }))
+    let versions = records.versions(record).to_vec();
+    let edited = Edited {
+        file,
+        path,
+        versions,
+    };
+    Ok((entry, edited))
 }
 
 /// Whether the file that was read is the known one, rather than another one in its place. Many
@@ -341,7 +350,7 @@ fn is_still(entry: &Entry, read: &Metadata) -> bool {
         (_, Some(known)) if now.as_ref().is_ok_and(|now| now.continues(&known)) => true,
         (Content::Readable(info), _) => info.sounds_like(&read.into()),
         // There is no sound to compare.
-        (_, Some(known)) => now.is_ok_and(|now| now.inode == known.inode),
+        (_, Some(known)) => now.is_ok_and(|now| now.is_same_file(&known)),
         (content, None) => *content == Content::Unread,
     }
 }
@@ -378,7 +387,7 @@ mod tests {
         let file = Edited {
             file: entry.id,
             path: path.into(),
-            inodes: Vec::new(),
+            versions: Vec::new(),
         };
         (entry, file)
     }
@@ -500,7 +509,7 @@ mod tests {
         let file = Edited {
             file: entry.id,
             path,
-            inodes: vec![entry.stamp.unwrap().inode],
+            versions: vec![entry.stamp.unwrap().into()],
         };
         let mut custom = Custom::default();
         let keys = custom.keys(Rating).cloned();
@@ -524,7 +533,7 @@ mod tests {
         assert_eq!(save(Favorite, &[]), "");
         assert_eq!(save(Rating, &["2.5"]), "2.5");
         assert_eq!(save(Rating, &[]), "");
-        assert_ne!(song.0.stamp.unwrap().inode, song.1.inodes[0]);
+        assert_ne!(song.0.stamp.unwrap().inode, song.1.versions[0].file_id.1);
     }
 
     /// The other row of a file that is written has its new tags. Nothing is written once the user
@@ -697,7 +706,7 @@ mod tests {
                 let file = Edited {
                     file: entry.id,
                     path: path.clone(),
-                    inodes: vec![data.version.file_id.1],
+                    versions: vec![data.version],
                 };
                 Job {
                     record: RecordId(record),
@@ -789,7 +798,7 @@ mod tests {
             let file = Edited {
                 file,
                 path: path.clone(),
-                inodes: vec![data.version.file_id.1],
+                versions: vec![data.version],
             };
             let edits = Fields::from([(TrackNumber, Vec::new()), (Title, text("New"))]);
             let plan = tags::plan(&data, &edits, Some(&Kept::default())).unwrap();

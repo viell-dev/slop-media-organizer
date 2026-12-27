@@ -27,7 +27,7 @@ use crate::ui::{
     appearance::Panel,
     custom_tags::CustomTags,
     dialog,
-    editor::{self, File, Inodes, LOADER_THREADS, count},
+    editor::{self, File, LOADER_THREADS, Versions, count},
     icons::Icon,
     issues::{self, ListButton},
 };
@@ -86,15 +86,15 @@ struct Run {
 
 /// Ask whether to calculate this for `files`, in a modal window over `parent`, and then do it. The
 /// window shows once the files are read. `show` gets those that the user wants to see in the list, by
-/// their place in `files`. `closed` runs after the window has closed, with the inode numbers that the
-/// files had.
+/// their place in `files`. `closed` runs after the window has closed, with the versions that the files
+/// had.
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     calculation: Calculation,
     files: Vec<File>,
     custom_tags: &Rc<CustomTags>,
     show: impl Fn(Vec<RecordId>) + 'static,
-    closed: impl FnOnce(Inodes) + 'static,
+    closed: impl FnOnce(Versions) + 'static,
 ) -> gtk::Window {
     let (window, content) = dialog::titled(parent, Icon::Equalizer, TITLE, 460);
     dialog::set_panel(&window, Panel::Files);
@@ -174,11 +174,11 @@ pub(in crate::ui) fn open(
         }
         if let Some(closed) = closed.take() {
             // Files that were only read have no changes.
-            let inodes = match stage {
-                Stage::Reading | Stage::Asking => Inodes::new(),
-                _ => editor::inodes(&run.grid.borrow()),
+            let versions = match stage {
+                Stage::Reading | Stage::Asking => Versions::new(),
+                _ => editor::versions(&run.grid.borrow()),
             };
-            glib::idle_add_local_once(move || closed(inodes));
+            glib::idle_add_local_once(move || closed(versions));
         }
         glib::Propagation::Proceed
     });

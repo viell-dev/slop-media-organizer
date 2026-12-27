@@ -298,7 +298,7 @@ fn reads_first(library: &Library, dir: &Path) {
         files.into(),
         &library.custom_tags,
         |_| {},
-        move |inodes| closed.set(Some(inodes.len())),
+        move |versions| closed.set(Some(versions.len())),
     );
     assert!(!dialog.is_visible(), "most files do not take so long");
     wait_for(|| dialog.is_visible());
