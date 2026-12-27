@@ -321,9 +321,9 @@ pub fn write(path: &Path, edits: &Fields, custom: &Custom) -> Result<()> {
 
 /// How to read a file of this format.
 fn options(format: FileType, read_art: bool) -> ParseOptions {
-    // Show what is readable in an imperfect MPEG tag. Saving keeps the other frames, and
-    // Strict would also reject a blank year in a secondary ID3v1 tag.
-    let mode = if format == FileType::Mpeg {
+    // Show what is readable in an imperfect tag of MPEG or DSD files. Saving keeps the other
+    // frames, and Strict would also reject a blank year in a secondary ID3v1 tag.
+    let mode = if matches!(format, FileType::Mpeg | dsd::DSF | dsd::DSDIFF) {
         ParsingMode::Relaxed
     } else {
         ParsingMode::Strict

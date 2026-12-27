@@ -1,10 +1,13 @@
 //! Exercise the writer directly, comparing native items with Lofty's independent reader.
 
 use super::{
-    Result, append_chunk, contains, fixture, frame, payload, read, seed_frames, seed_tag, tag,
+    Result, append_chunk, change, contains, edit, fixture, frame, payload, read, same_version,
+    seed_frames, seed_tag, tag,
 };
 use crate::tags::{
-    Error, Items,
+    Error,
+    Field::{Album, Artist, Genre, Title, TrackNumber},
+    Fields, Items,
     id3::{
         Edits,
         Version::{self, V3, V4},
@@ -582,6 +585,93 @@ fn days_and_months_in_the_other_order() -> Result<()> {
         if expected == "2020" {
             assert_eq!(items.get("TDAT"), [date]);
         }
+    }
+    Ok(())
+}
+
+/// Read the file and save a new title, as the app does.
+fn retitle(path: &Path) -> Result<()> {
+    let metadata = crate::tags::read(path, &same_version())?;
+    let saved = change(&metadata, &edit(Title, "New"))?.save(path)?;
+    assert_eq!(saved.fields[&Title], ["New"]);
+    Ok(())
+}
+
+#[test]
+fn texts_without_a_valid_encoding_are_latin1() -> Result<()> {
+    // A space where the encoding belongs, then no encoding at all.
+    let frames: [(_, _, &[u8], &[u8]); 6] = [
+        (*b"TRK", *b"TRCK", b" 0", b"\x000"),
+        (*b"TYE", *b"TYER", b" 0", b"\x000"),
+        (*b"TCO", *b"TCON", b" (12)Other", b"\0(12)Other"),
+        (*b"COM", *b"COMM", b" engD\0Caf\xe9", b"\0engD\0Caf\xe9"),
+        (*b"TXX", *b"TXXX", b" A\0B", b"\0A\0B"),
+        (*b"TP1", *b"TPE1", b"Nora", b"\0Nora"),
+    ];
+    for version in [2, 3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let body = frames.map(|(old_id, id, body, _)| match version {
+            2 => old(old_id, body),
+            _ => frame(id, 0, body),
+        });
+        seed_tag(&path, &tag(version, 0, &body.concat()))?;
+        let check = || -> Result<()> {
+            let metadata = read(&path)?;
+            assert_eq!(metadata.fields[&Genre], ["Other"]);
+            assert_eq!(metadata.fields[&TrackNumber], ["0"]);
+            let items = items(&path)?;
+            for (key, value) in [("COMM:D", "Café"), ("TXXX:A", "B"), ("TPE1", "Nora")] {
+                assert_eq!(items.get(key), [value], "ID3v2.{version}, {key}");
+            }
+            Ok(())
+        };
+        check()?;
+        retitle(&path)?;
+        check()?;
+        let data = fs::read(&path)?;
+        for (_, id, _, body) in frames {
+            // A tag of ID3v2.2 becomes one of ID3v2.4, which has other years and genres.
+            if version != 2 || !matches!(&id, b"TYER" | b"TCON") {
+                assert!(
+                    contains(&data, &frame(id, 0, body)),
+                    "ID3v2.{version}, {body:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unreadable_frames_do_not_block_others() -> Result<()> {
+    for version in [3, 4] {
+        let (_dir, path) = fixture("mp3")?;
+        let bad = [
+            // UTF-16 without a byte order mark, and cut off
+            frame(*b"TALB", 0, b"\x01A\0b"),
+            // Another encoding than any of these
+            frame(*b"TCOM", 0, b"\xffA"),
+            frame(*b"APIC", 0, b"image/jpeg\0\x03\0\xff\xd8"),
+            frame(*b"TXXX", 0, b"\x01A\0\0\0b"),
+            // Not compressed
+            frame(
+                *b"TENC",
+                if version == 4 { 9 } else { 0x80 },
+                b"\0\0\0\x05None",
+            ),
+        ]
+        .concat();
+        let good = frame(*b"TPE1", 0, b"\0Nora");
+        seed_tag(&path, &tag(version, 0, &[bad.clone(), good].concat()))?;
+        assert_eq!(read(&path)?.fields, edit(Artist, "Nora"));
+        retitle(&path)?;
+        let data = fs::read(&path)?;
+        assert!(contains(&data, &bad));
+        let fields = Fields::from([(Album, vec!["B".into()])]);
+        crate::tags::write(&path, &fields, &same_version())?;
+        let after = read(&path)?;
+        assert_eq!(after.fields[&Album], ["B"]);
+        assert!(!contains(&fs::read(&path)?, b"TALB\0\0\0\x04\0\0\x01A\0b"));
     }
     Ok(())
 }

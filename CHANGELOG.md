@@ -50,6 +50,10 @@ uses [Semantic Versioning](https://semver.org/).
 - An ID3v2.3 tag with the month in front of the day, as `sacd_extract` writes it, showed dates such
   as `2020-25-12`, and a save could store them. Such a date is read in the right order now, and one
   that is not possible in either order stays as it is in the file.
+- A single damaged field in an ID3v2 tag no longer prevents the app from reading an MP3 or DSD file.
+  A text that does not say how it is stored, as some old programs wrote it, shows, and a save
+  repairs it. A field that cannot be read stays in the file as it is
+  ([#378](https://github.com/viell-dev/slop-media-organizer/issues/378)).
 - After a change to another video, the lists in the menu **Chapters and tracks** could still be
   those of the video before, so that a chapter led to a wrong place.
 - The menu on the picture, by a right-click, had room for two items only in a long list of chapters.

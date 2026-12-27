@@ -365,3 +365,20 @@ fn a_file_with_chunks_at_odd_places_is_not_saved() -> Result<()> {
     assert_eq!(outline(&data), "FVER|PROP|DSD ");
     read_only(&path, &data, &["Old"])
 }
+
+#[test]
+fn a_damaged_field_does_not_block_the_others() -> Result<()> {
+    for ext in ["dsf", "dff"] {
+        let (_dir, path) = fixture(ext)?;
+        // UTF-16 that is cut off, and a space where the encoding belongs.
+        let damaged = frame(*b"TALB", 0, b"\x01A\0b");
+        let frames = [damaged.clone(), frame(*b"TIT2", 0, b" Old")].concat();
+        give(&path, &tag(4, 0, &frames))?;
+        assert_eq!(read(&path)?.fields, edit(Title, "Old"));
+        write(&path, &edit(Artist, "New"))?;
+        let data = fs::read(&path)?;
+        let repaired = frame(*b"TIT2", 0, b"\0Old");
+        assert!(super::contains(&data, &[damaged, repaired].concat()));
+    }
+    Ok(())
+}

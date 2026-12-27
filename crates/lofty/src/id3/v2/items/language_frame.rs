@@ -50,7 +50,7 @@ impl LanguageFrame {
 			return Ok(None);
 		};
 
-		let encoding = verify_encoding(encoding_byte, version)?;
+		let encoding = verify_encoding(encoding_byte, version, parse_mode)?;
 
 		let mut language = [0; 3];
 		reader.read_exact(&mut language)?;

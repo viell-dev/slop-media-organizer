@@ -119,7 +119,7 @@ impl<'a> ExtendedTextFrame<'a> {
 				return Ok(None);
 			};
 
-			let encoding = verify_encoding(encoding_byte, version)?;
+			let encoding = verify_encoding(encoding_byte, version, parse_mode)?;
 			let description = decode_text(
 				reader,
 				TextDecodeOptions::new(parse_mode)

@@ -242,11 +242,36 @@ pub(super) fn parse_content<R: Read>(
 	})
 }
 
+/// How much of the content of a frame to replace with the encoding byte of Latin-1 to read it, as
+/// it has text and does not start with a valid encoding
+///
+/// Some programs wrote a space in place of the encoding. A letter is the start of a text without
+/// an encoding, so none of it is replaced.
+///
+/// This is `None` if the frame needs no encoding, has a valid one, or cannot be read either way.
+pub fn invalid_encoding(id: &str, content: &[u8]) -> Option<usize> {
+	let text = id.starts_with('T')
+		|| matches!(
+			id,
+			"APIC" | "COMM" | "GRP1" | "IPLS" | "MVIN" | "MVNM" | "USLT" | "WXXX"
+		);
+	match content.first()? {
+		_ if !text => None,
+		// The last two start the byte order mark of UTF-16
+		0..=3 | 0xFE | 0xFF => None,
+		4..=b' ' => Some(1),
+		// The format of a picture is no text to read
+		_ if id == "APIC" => None,
+		_ => Some(0),
+	}
+}
+
 pub(in crate::id3::v2) fn verify_encoding(
 	encoding: u8,
 	version: Id3v2Version,
+	parse_mode: ParsingMode,
 ) -> Result<TextEncoding, FrameParseError> {
-	if version == Id3v2Version::V2 && (encoding != 0 && encoding != 1) {
+	if version == Id3v2Version::V2 && encoding > 1 && parse_mode != ParsingMode::Relaxed {
 		return Err(FrameParseError::message(
 			None,
 			"ID3v2.2 only supports Latin-1 and UTF-16 encodings",

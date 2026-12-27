@@ -12,6 +12,7 @@ use super::{
     Error, Result, TagKind,
     text::{CREDIT, MUSICIAN, id3_link, role},
 };
+use lofty::id3::v2::invalid_encoding;
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -339,6 +340,19 @@ impl Frame {
         Ok(credits.collect())
     }
 
+    /// Store a text that does not say how it is encoded as Latin-1, which is how it was read.
+    /// Other programs may not read it otherwise.
+    fn repair_encoding(&mut self, v4: bool) {
+        // Compressed, encrypted and grouped frames start with something else.
+        let plain = self.flags[1] & if v4 { !2 } else { !0 } == 0;
+        let Ok(id) = str::from_utf8(&self.id) else {
+            return;
+        };
+        if plain && let Some(replaced) = invalid_encoding(id, &self.body) {
+            self.body.splice(..replaced, [0]);
+        }
+    }
+
     /// Whether programs should not change the frame.
     fn is_read_only(&self, tag: &Tag) -> bool {
         self.flags[0] & if tag.v4 { 0x10 } else { 0x20 } != 0
@@ -384,17 +398,21 @@ impl Tag {
         if !v4 && flags & UNSYNCHRONIZED != 0 {
             body = synchronize(&body);
         }
+        let mut frames = if version == 2 {
+            convert::v2_frames(&body)
+        } else {
+            Self::frames(&body, v4, flags)
+        }
+        .ok_or(Error::Id3Layout)?;
+        for frame in &mut frames {
+            frame.repair_encoding(v4);
+        }
         Ok(Some(Self {
             v4,
             // The extended header can hold a checksum that an edit invalidates, and a footer
             // rules out padding. Both are optional and go.
             flags: flags & (EXPERIMENTAL | if v4 { UNSYNCHRONIZED } else { 0 }),
-            frames: if version == 2 {
-                convert::v2_frames(&body)
-            } else {
-                Self::frames(&body, v4, flags)
-            }
-            .ok_or(Error::Id3Layout)?,
+            frames,
             len: HEADER + size + footer,
         }))
     }

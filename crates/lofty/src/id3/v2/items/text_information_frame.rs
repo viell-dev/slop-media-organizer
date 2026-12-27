@@ -94,7 +94,7 @@ impl<'a> TextInformationFrame<'a> {
 			return Ok(None);
 		};
 
-		let encoding = match verify_encoding(encoding_byte, version) {
+		let encoding = match verify_encoding(encoding_byte, version, parse_mode) {
 			Ok(encoding) => encoding,
 			Err(e) => return Err(FrameParseError::new(Some(id.into_owned()), Box::new(e))),
 		};

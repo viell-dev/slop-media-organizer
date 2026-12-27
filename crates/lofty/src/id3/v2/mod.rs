@@ -26,6 +26,7 @@ pub use tag::Id3v2Tag;
 
 pub use items::*;
 
+pub use frame::content::invalid_encoding;
 pub use frame::header::{FrameHeader, FrameId};
 pub use frame::list::FrameList;
 pub use frame::{Frame, FrameFlags};
