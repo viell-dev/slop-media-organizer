@@ -62,6 +62,7 @@ kind() {
         -fflags +bitexact -flags:v +bitexact -flags:a +bitexact "$directory/../videos/$1"
 }
 kind video.m4v libx264 aac
+kind video.mp4 mpeg4 aac
 kind video.mov libx264 aac
 kind video.mkv libx264 aac
 kind video.webm libvpx libopus -ar 48000
