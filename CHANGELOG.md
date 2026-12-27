@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Dates without separators, such as `20171018`, show as `2017-10-18`, and a save writes them like
+  that. yt-dlp writes such dates into the files that it downloads.
+
 ## [0.1.0-alpha.27] - 2026-12-27
 
 This build plays DVDs, Blu-ray discs and music CDs, from a drive and as images or folders in the

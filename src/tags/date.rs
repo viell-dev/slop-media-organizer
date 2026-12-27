@@ -175,15 +175,19 @@ pub(crate) fn shown(date: &str) -> &str {
 /// What some programs write between the parts of a date.
 const SEPARATORS: [char; 6] = ['-', '/', '.', ':', '_', ' '];
 
-/// A date as ISO 8601 has it, if it has its year first with other separators, a month or a day
-/// without its zero, or a space before the time: `2004/6/5 07:00` is `2004-06-05T07:00`. Any other
-/// text stays the same, such as `05/06/2004`, which does not say which of the numbers is the month.
+/// A date with hyphens, if it has its year first with other separators or none, a month or a day
+/// without its zero, or a space before the time: `2004/6/5 07:00` is `2004-06-05T07:00`, and
+/// `20040605`, as `yt-dlp` writes it, is `2004-06-05`. Any other text stays the same, such as
+/// `05/06/2004`, which does not say which of the numbers is the month.
 pub(crate) fn iso(text: &str) -> Cow<'_, str> {
     let written = with_hyphens(text.trim()).filter(|date| date != text && error(date).is_none());
     written.map_or(Cow::Borrowed(text), Cow::Owned)
 }
 
 fn with_hyphens(text: &str) -> Option<String> {
+    if text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Some([&text[..4], &text[4..6], &text[6..]].join("-"));
+    }
     let (year, mut rest) = text.split_at_checked(DatePart::Year.length(text)?)?;
     let separator = rest.chars().next().filter(|c| SEPARATORS.contains(c))?;
     let mut date = year.to_owned();
@@ -489,6 +493,7 @@ mod tests {
             ("2004 6 5", "2004-06-05"),
             ("2004-6-5", "2004-06-05"),
             (" 2004/6 ", "2004-06"),
+            ("20040605", "2004-06-05"),
         ] {
             assert_eq!(iso(text), expected);
             assert_eq!(replace("1999", text).as_deref(), Ok(expected), "{text}");
@@ -506,7 +511,11 @@ mod tests {
             "2004/06/051",
             "2004; 2005",
             "2004 songs",
-            "20040605",
+            // No month and day, or more than that.
+            "20041305",
+            "20040631",
+            "200406",
+            "20040605070000",
         ] {
             assert_eq!(iso(text), text);
         }
