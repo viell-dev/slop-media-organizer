@@ -84,8 +84,22 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo build --locked
           python -B packaging/package_windows.py "$env:RUNNER_TEMP/dist" target/debug/slop-media-organizer.exe
-          $bin = ./packaging/start_windows_package.ps1 "$env:RUNNER_TEMP/dist/*.zip" "$env:RUNNER_TEMP/Neue Öffnung"
-          Add-Content $env:GITHUB_ENV "PACKAGED=$bin"
+          Expand-Archive "$env:RUNNER_TEMP/dist/*.zip" "$env:RUNNER_TEMP/Neue Öffnung"
+          $package = Get-Item "$env:RUNNER_TEMP/Neue Öffnung/*"
+          ./packaging/start_windows_app.ps1 $package
+          Add-Content $env:GITHUB_ENV "PACKAGE=$package"
+      - name: Install, update and remove it
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # An older version that has one more library.
+          $gone = New-Item "$env:PACKAGE/bin/old.dll"
+          $icon = Get-ChildItem target/debug/build -Recurse -Filter app.ico | Select-Object -First 1
+          iscc --quiet --no-compression "--output-dir=$env:RUNNER_TEMP" --output-filename=older `
+            "-DFiles=$env:PACKAGE" "-DIcon=$icon" "-DVersion=0.0.1" "-DNumber=0.0.1" `
+            packaging/windows_setup.iss
+          Remove-Item $gone
+          $setup = "$env:RUNNER_TEMP/dist/Media_Organizer-x86_64-setup.exe"
+          ./packaging/try_windows_setup.ps1 $setup $env:PACKAGE -Older "$env:RUNNER_TEMP/older.exe"
       - name: Grid smoke test
         env:
           G_DEBUG: fatal-criticals
@@ -93,9 +107,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $test = cargo test --locked --bin slop-media-organizer --no-run --message-format json |
             ConvertFrom-Json | Where-Object executable
-          Copy-Item $test.executable "$env:PACKAGED/test.exe"
+          Copy-Item $test.executable "$env:PACKAGE/bin/test.exe"
           $env:PATH = "$env:SystemRoot\System32"
-          & "$env:PACKAGED/test.exe" gtk_smoke --ignored
+          & "$env:PACKAGE/bin/test.exe" gtk_smoke --ignored
 
   appimage:
     name: AppImage

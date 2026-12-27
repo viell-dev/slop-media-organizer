@@ -28,3 +28,15 @@ runs:
         $toolchain = "$version-x86_64-pc-windows-gnullvm"
         rustup toolchain install $toolchain --profile minimal --component clippy --force-non-host
         Add-Content $env:GITHUB_ENV "RUSTUP_TOOLCHAIN=$toolchain"
+    # As a portable copy, which leaves nothing else on the computer.
+    - name: Install Inno Setup, which makes the installer
+      shell: pwsh
+      run: |
+        $setup = "$env:RUNNER_TEMP/inno.exe"
+        $url = "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe"
+        curl.exe --fail --silent --show-error --location --retry 3 --output $setup $url
+        $hash = "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"
+        if ((Get-FileHash $setup).Hash -ne $hash) { throw "This is not the expected Inno Setup" }
+        $folder = "$env:RUNNER_TEMP\inno"
+        Start-Process $setup /PORTABLE=1, /CURRENTUSER, /VERYSILENT, /SUPPRESSMSGBOXES, /DIR=$folder -Wait
+        Add-Content $env:GITHUB_PATH $folder

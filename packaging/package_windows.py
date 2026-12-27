@@ -1,7 +1,8 @@
 """Package the app for Windows with the libraries that it needs, from an MSYS2 CLANG64 on the PATH.
 
-With EXECUTABLE, package that one to try the package out. Otherwise build a release, and collect
-the sources that have to be published with it as well.
+This makes a .zip and an installer, for which Inno Setup's compiler has to be on the PATH too. With
+EXECUTABLE, package that one to try the package out. Otherwise build a release, and collect the
+sources that have to be published with it as well.
 """
 
 import hashlib
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = "x86_64-pc-windows-gnullvm"
 CRATE = "slop-media-organizer"
 APP = "media-organizer"
+SETUP = "Media_Organizer-x86_64-setup"
 SYSTEM = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32"
 SOURCES = "https://repo.msys2.org/mingw/sources"
 LOADERS = "lib/gdk-pixbuf-2.0/2.10.0"
@@ -283,6 +285,27 @@ def checksum(file):
     write(Path(f"{file}.sha256"), f"{digest}  {file.name}\n")
 
 
+def icon(executable):
+    """Return the icon that build.rs has made for a program."""
+    # Where exactly Cargo keeps it depends on its version.
+    found = list(executable.parent.glob(f"build/{CRATE}*/**/app.ico"))
+    if not found:
+        raise ValueError(f"{executable} is not where Cargo has built it, with its icon")
+    return max(found, key=lambda file: file.stat().st_mtime)
+
+
+def installer(output, package, executable, options):
+    """Make the installer for the files in the package."""
+    version = release_version.current()
+    number = version.partition("-")[0]
+    values = {"Files": package, "Icon": icon(executable), "Version": version, "Number": number}
+    options = [*options, "--quiet", f"--output-dir={output}", f"--output-filename={SETUP}"]
+    options += [f"-D{name}={value}" for name, value in values.items()]
+    # It says on its output what is wrong.
+    subprocess.check_call(["iscc", *options, str(ROOT / "packaging/windows_setup.iss")])
+    return output / f"{SETUP}.exe"
+
+
 def main():
     if len(sys.argv) not in (2, 3):
         raise ValueError("Usage: package_windows.py OUTPUT_DIRECTORY [EXECUTABLE]")
@@ -292,7 +315,8 @@ def main():
     archive = f"{name}-sources.zip"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as stage:
         stage = Path(stage).resolve()
-        if len(sys.argv) == 3:
+        trying = len(sys.argv) == 3
+        if trying:
             executable = Path(sys.argv[2]).resolve()
         else:
             build = ["build", "--release", "--locked", "--target", TARGET]
@@ -300,8 +324,12 @@ def main():
             executable = stage / "target" / TARGET / f"release/{CRATE}.exe"
         package = stage / "package" / name
         used = assemble(package, executable, stage, archive)
+        # Compressing takes minutes.
+        setup = installer(output, package, executable, ["--no-compression"] if trying else [])
+        checksum(setup)
+        print(setup)
         archives = [(output / f"{name}.zip", package.parent, zipfile.ZIP_DEFLATED)]
-        if len(sys.argv) == 2:
+        if not trying:
             wanted = {library.source for library in used if library.asks_for_source()}
             download(stage / "sources", sorted(wanted))
             # They are compressed already.
