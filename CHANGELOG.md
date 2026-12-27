@@ -41,6 +41,9 @@ uses [Semantic Versioning](https://semver.org/).
   not move the sound again. Tags can also grow in fragmented files that end in an index of their
   fragments, which the app refused before.
 - **Metadata in Files** calls the MP4 format of songs **MP4 audio**.
+- The app says **file** instead of **song** where it can also be a video or a podcast, such as in the
+  playlist, and **panel** only for the parts of the main window
+  ([#345](https://github.com/viell-dev/slop-media-organizer/issues/345)).
 - The first start converts the library index, and older builds cannot open it after that.
 - Only one copy of the app can have the library open. It says so if another one does, also where
   the desktop has no message bus that would bring the open window forward.

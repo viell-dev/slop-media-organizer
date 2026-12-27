@@ -1,4 +1,4 @@
-//! The rows of the navigation pane, which of them is chosen, and whether subfolders are included.
+//! The rows of the Navigation panel, which of them is chosen, and whether subfolders are included.
 
 use std::{
     cell::{Cell, RefCell},

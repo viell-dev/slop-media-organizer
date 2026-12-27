@@ -1,4 +1,4 @@
-//! The page about the navigation pane.
+//! The page about the Navigation panel.
 
 use std::rc::Rc;
 
@@ -24,7 +24,7 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     let title = heading("Groups");
     content.append(&title);
     content.append(&note(
-        "The groups with a check mark are in the navigation pane, in this order.",
+        "The groups with a check mark are in the Navigation panel, in this order.",
     ));
     let list = check_list::new();
     list.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
@@ -54,9 +54,9 @@ pub(super) fn page(draft: &Rc<Draft>, libraries: &[Library]) -> Page {
     title.set_margin_top(6);
     content.append(&title);
     let about = note(
-        "Include Subfolders below the navigation pane starts this way for folders in a library. \
-         Folders under This device always start without, so that choosing a drive does not search \
-         all of it.",
+        "Include Subfolders at the bottom of the Navigation panel starts this way for folders in a \
+         library. Folders under This device always start without, so that choosing a drive does not \
+         search all of it.",
     );
     let subfolders = crate::ui::dialog::option(&content, "Include _subfolders by default", &about);
     subfolders.connect_toggled(glib::clone!(

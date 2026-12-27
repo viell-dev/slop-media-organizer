@@ -221,7 +221,8 @@ impl Editor {
         content.append(&does);
 
         let options = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let about = note("Covers, videos and the like go too, once all songs of their folder do.");
+        let about =
+            note("Covers and the like go too, once all audio and video files of their folder do.");
         let draft = self.draft.borrow();
         let label = "Take the _other files of a folder along";
         let others = dialog::option(&widgets.moving, label, &about);

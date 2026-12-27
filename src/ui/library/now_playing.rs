@@ -21,7 +21,7 @@ use super::{
     panels::{close_button, heading},
 };
 
-/// What leads to the files with the same value, by the group of the navigation pane.
+/// What leads to the files with the same value, by the group of the Navigation panel.
 type Follow = Box<dyn Fn(Browse, &str)>;
 
 pub(super) struct NowPlaying {
@@ -41,7 +41,7 @@ pub(super) struct NowPlaying {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Detail {
     label: &'static str,
-    /// The group of the navigation pane that has the names.
+    /// The group of the Navigation panel that has the names.
     by: Option<Browse>,
     values: Vec<Vec<Part>>,
     /// What there is to say about the values, or nothing.

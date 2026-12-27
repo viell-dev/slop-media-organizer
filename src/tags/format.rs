@@ -64,8 +64,6 @@ impl Format {
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
             Self::Cd => "CD",
-            // Songs and videos in MP4 files have settings of their own.
-            Self::Video(Container::Mp4) => "MP4 video",
             Self::Video(container) => container.title(),
         }
     }

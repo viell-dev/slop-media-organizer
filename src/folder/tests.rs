@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// The message of [`broken`].
-const BROKEN: &str = "Cannot access audio file: entity not found";
+const BROKEN: &str = "Cannot access the file: entity not found";
 
 pub(super) fn broken() -> tags::Error {
     std::io::Error::from(std::io::ErrorKind::NotFound).into()

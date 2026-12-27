@@ -47,7 +47,7 @@ pub(super) struct Known {
 pub(super) struct Settings {
     /// The theme and colors.
     pub(super) appearance: Appearance,
-    /// The groups of the navigation pane.
+    /// The groups of the Navigation panel.
     pub(super) navigation: Layout,
     /// Whether library folders start with the files in their subfolders. It does not apply to
     /// **This device**.

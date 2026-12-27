@@ -1,4 +1,4 @@
-//! Which groups the navigation pane has at its top level, and in what order.
+//! Which groups the Navigation panel has at its top level, and in what order.
 
 use std::borrow::Cow;
 
@@ -19,7 +19,7 @@ const HIDDEN: (&str, &str) = ("Navigation", "hidden");
 pub(in crate::ui) enum Group {
     AllFiles,
     Library(LibraryId),
-    /// In the pane only while there are such files.
+    /// In the panel only while there are such files.
     Videos,
     Locations,
     /// As for the videos.
@@ -86,7 +86,7 @@ impl Group {
         }
     }
 
-    /// Whether the pane has it only while there are files for it.
+    /// Whether the panel has it only while there are files for it.
     pub(in crate::ui) fn comes_and_goes(self) -> bool {
         matches!(self, Self::Videos | Self::Unavailable)
     }

@@ -1,4 +1,4 @@
-//! The navigation pane: all files, the libraries with their library folders, **This device** with the
+//! The Navigation panel: all files, the libraries with their library folders, **This device** with
 //! folders outside the library, the unavailable files, every file by artist and other tags, and
 //! whether subfolders are included.
 
@@ -177,7 +177,7 @@ fn selection_target(selection: &gtk::SingleSelection) -> Option<Target> {
 }
 
 impl Navigation {
-    /// Build the pane with its groups arranged by `layout` and **This device** listing `places`.
+    /// Build the panel with its groups arranged by `layout` and **This device** listing `places`.
     /// Library folders start with the files in their subfolders if `subfolders` is true.
     pub(super) fn new(places: Places, layout: Layout, subfolders: bool) -> Self {
         let subfolders = Subfolders::new(subfolders);

@@ -942,7 +942,7 @@ impl PlayerBar {
         let (what, icon) = match self.repeats.get() {
             Repeat::Nothing => ("off", Icon::Repeat),
             Repeat::Playlist => ("the playlist", Icon::Repeat),
-            Repeat::Song => ("this song", Icon::RepeatOne),
+            Repeat::Song => ("this file", Icon::RepeatOne),
         };
         self.repeat
             .set_active(self.repeats.get() != Repeat::Nothing);

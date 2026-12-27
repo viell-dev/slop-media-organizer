@@ -430,7 +430,7 @@ fn change_how(desktop: &Desktop, library: &Library) {
         assert!(desktop.knows(name, &1.0));
     }
     for (status, label) in [
-        ("Track", "Repeat: this song (Ctrl+L)"),
+        ("Track", "Repeat: this file (Ctrl+L)"),
         ("Playlist", "Repeat: the playlist (Ctrl+L)"),
         ("None", "Repeat: off (Ctrl+L)"),
     ] {

@@ -1,4 +1,5 @@
-//! **Settings**: the dialog, the groups of the navigation pane, and whether subfolders are included.
+//! **Settings**: the dialog, the groups of the Navigation panel, and whether subfolders are
+//! included.
 
 use std::{fs, path::Path, rc::Rc};
 
@@ -169,7 +170,7 @@ fn check(window: &gtk::Window, label: &str) -> gtk::CheckButton {
     checks.find(labelled).unwrap()
 }
 
-/// The names of the top rows of the navigation pane.
+/// The names of the top rows of the Navigation panel.
 fn top(library: &Library) -> Vec<String> {
     let rows = library.navigation.rows().into_iter();
     rows.filter_map(|(depth, name)| (depth == 0).then_some(name))
@@ -187,14 +188,14 @@ fn choose(library: &Library, names: &[&str], summary: &str) {
     wait_for(|| library.summary.text() == summary);
 }
 
-/// The groups that the pane starts with, while there is no video and no file is unavailable.
+/// The groups that the panel starts with, while there is no video and no file is unavailable.
 fn default_top() -> Vec<&'static str> {
     let mut groups = DEFAULT.to_vec();
     groups.retain(|name| !["Videos", "Unavailable files"].contains(name));
     groups
 }
 
-/// Arrange the navigation pane of a library with two albums and a broken file, next to the same
+/// Arrange the Navigation panel of a library with two albums and a broken file, next to the same
 /// folder under This device.
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();

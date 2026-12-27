@@ -416,7 +416,7 @@ app reads as such. Any other number counts for whole stars: up to 31 for one, up
 
 **Artist**, **Album artist**, **Artist sort** and **Album artist sort** can have a split, which says
 what the names in their text are. The tag itself always keeps the whole text, so other programs show
-it as before. **Edit Tag…** lists the fields for each part in its own panel. The rows below for
+it as before. **Edit Tag…** has a list of fields for each part. The rows below for
 names and splits belong to the same tag as the text.
 
 - The **Split** fields have all names and the text between them, with the symbol `␟` around every

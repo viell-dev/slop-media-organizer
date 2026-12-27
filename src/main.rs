@@ -20,7 +20,7 @@ fn usage() -> String {
         "Usage: {PROGRAM} [FOLDER]
        {PROGRAM} --version
 
-Opens the music library. With FOLDER, shows that folder, adding it to the library first if no
+Opens the library. With FOLDER, shows that folder, adding it to the library first if no
 library folder contains it. If the library is open already, its window shows the folder.
 
 Environment:

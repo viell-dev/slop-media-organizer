@@ -125,7 +125,7 @@ struct Branch {
 impl Branch {
     /// The libraries that have folders, all of them checked.
     fn all(libraries: &[Library], roots: &[Root]) -> Vec<Self> {
-        // The navigation pane takes the names from there too.
+        // The Navigation panel takes the names from there too.
         let names = folders(roots, []);
         let branches = libraries.iter().filter_map(|library| {
             let roots = roots.iter().zip(&names);

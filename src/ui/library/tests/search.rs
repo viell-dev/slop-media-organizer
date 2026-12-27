@@ -171,7 +171,7 @@ fn changed_tags(library: &std::rc::Rc<Library>, music: &Path, retitle: &impl Fn(
     let tag = library.custom_tags.define("Occasion");
     let dialog = Dialog::open(library);
     dialog.choose("Audio");
-    let by_track = "By track: all songs are about equally loud";
+    let by_track = "By track: all files are about equally loud";
     dialog.check(by_track).set_active(true);
     dialog.choose("Search");
     let later = "Also search custom tags that are added later";

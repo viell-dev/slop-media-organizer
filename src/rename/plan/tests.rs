@@ -304,9 +304,11 @@ fn files_that_stay_are_named_with_the_reason() {
     let plan = scene.plan(&albums());
     assert_eq!((plan.errors(), plan.warnings()), (0, 4));
     assert!(plan.is_ready());
-    let unselected = "cover.jpg stays in quiet, as not all songs of the folder are selected.";
+    let unselected =
+        "cover.jpg stays in quiet, as not all audio and video files of the folder are selected.";
     assert_eq!(plan.songs[1].warnings, [unselected]);
-    let scattered = "cover.jpg stays in Loose, as the songs of the folder go to different folders.";
+    let scattered = "cover.jpg stays in Loose, as the audio and video files of the folder go to \
+                     different folders.";
     assert_eq!(plan.songs[3].warnings, [scattered]);
 
     // Nothing in the library folder itself belongs to a song there, but for its lyrics.
@@ -363,8 +365,8 @@ fn the_folders_of_discs_are_one_album() {
     // A disc that is not selected keeps the cover.
     let scene = scene.file("Music/New/Lanterns/CD3/01.flac", "");
     let plan = scene.plan(&albums());
-    let warning =
-        "Scans and cover.jpg stay in New/Lanterns, as not all songs of the folder are selected.";
+    let warning = "Scans and cover.jpg stay in New/Lanterns, as not all audio and video files of the \
+                   folder are selected.";
     let warnings: Vec<_> = plan.songs[0].warnings.iter().map(slashes).collect();
     assert!(warnings.contains(&warning.to_owned()), "{warnings:?}");
 }

@@ -26,6 +26,19 @@ Where one way works on both systems, there is only that way. If you can only try
 on one system, say so in the pull request. CI runs the tests on both, including those of
 the window. Only the updates of the AppImage are tested on Linux alone.
 
+Texts in the app and its documentation are in American English and use these words:
+
+- **Media Organizer** is the app. `slop-media-organizer` is only the repository, and what still has
+  its name on disk ([#343](https://github.com/viell-dev/slop-media-organizer/issues/343)).
+- **Panel**: a part of the main window. They are **Navigation**, **Files**, **Playlist**, **Now
+  Playing** and **Video**. What a dialog has several of is a list, a page or a section.
+- **Tag**: a value that the library knows, such as the artist. A save writes it into the **fields**
+  of a file, and a **column** shows it.
+- **File**: anything in the library. **Song** is only for music, such as the songs of an album.
+- **Track**: a song on an album, as in **Track gain**. A video has **audio tracks**.
+- **Position bar**: the line in the player that shows how far a file is.
+- **Library index**: the file on disk that holds the library.
+
 Every issue and pull request uses one `Type:` label and at most one `Status:`
 label. `Needs: Owner` and `Needs: Human` identify required action and are mutually
 exclusive. The catalog is [.github/labels.json](./.github/labels.json).

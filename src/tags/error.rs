@@ -126,7 +126,7 @@ impl Error {
                 f,
                 "Verification failed. The saved fields differ from the requested values"
             )?,
-            Self::Io(_) => write!(f, "Cannot access audio file")?,
+            Self::Io(_) => write!(f, "Cannot access the file")?,
             Self::Unreadable(_) => write!(f, "Cannot read audio metadata")?,
             Self::Write(_) => write!(f, "Cannot save audio metadata")?,
             Self::NotPlayable(reason) => write!(f, "The video cannot be played: {reason}")?,

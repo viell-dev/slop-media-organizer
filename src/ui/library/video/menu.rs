@@ -1,4 +1,4 @@
-//! What there is to choose from in a video: the titles of a disc, chapters, sound tracks and
+//! What there is to choose from in a video: the titles of a disc, chapters, audio tracks and
 //! subtitles.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};

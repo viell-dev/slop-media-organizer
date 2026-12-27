@@ -66,7 +66,7 @@ const CHOICES: [(ReplayGain, &str, &str); 3] = [
     (
         ReplayGain::Track,
         "track",
-        "By _track: all songs are about equally loud",
+        "By _track: all files are about equally loud",
     ),
     (
         ReplayGain::Album,
@@ -113,7 +113,7 @@ fn replay_gain(content: &gtk::Box, draft: &Rc<Draft>) -> Box<dyn Fn()> {
     let title = heading("ReplayGain");
     content.append(&title);
     let about = note(
-        "Evens out how loud songs are, by values in their tags. Files without them play at their \
+        "Evens out how loud files are, by values in their tags. Files without them play at their \
          own level. To add them, right-click files in the library and choose Calculate ReplayGain.",
     );
     content.append(&about);
