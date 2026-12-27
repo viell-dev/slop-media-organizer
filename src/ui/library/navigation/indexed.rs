@@ -232,6 +232,8 @@ pub(in crate::ui::library) struct Shown {
     pub(in crate::ui::library) roots: Vec<Root>,
     /// The tree of each of the `roots`.
     pub(in crate::ui::library) folders: Vec<Folder>,
+    /// Whether there are videos.
+    pub(in crate::ui::library) videos: bool,
     /// The trees of the library folders with files that are unavailable.
     pub(in crate::ui::library) unavailable: Vec<Folder>,
 }
@@ -358,6 +360,8 @@ impl Indexed {
             Group::Locations => {
                 "Folders on this computer and its drives, outside the library".to_owned()
             }
+            Group::Videos if !shown.videos => return None,
+            Group::Videos => "The videos of every library".to_owned(),
             Group::Unavailable if shown.unavailable.is_empty() => return None,
             Group::Unavailable => {
                 "Files that are missing or whose folder cannot be read now".to_owned()
@@ -370,7 +374,10 @@ impl Indexed {
             target: group.target(),
             name: name.to_owned(),
             tooltip,
-            leaf: matches!(group, Group::AllFiles | Group::Tags(Browse::Favorite)),
+            leaf: matches!(
+                group,
+                Group::AllFiles | Group::Videos | Group::Tags(Browse::Favorite)
+            ),
             link: false,
         })
     }
@@ -453,6 +460,7 @@ impl Indexed {
                 subfolder_rows(&shown.unavailable, *root, path, unavailable)
             }
             Target::All
+            | Target::Videos
             | Target::Locations
             | Target::Place(_)
             | Target::Drive(_)

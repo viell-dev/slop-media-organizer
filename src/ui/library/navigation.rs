@@ -41,6 +41,8 @@ pub(super) enum Target {
     Library(LibraryId),
     /// A folder of a library folder, given relative to it.
     Folder { root: RootId, path: PathBuf },
+    /// **Videos** of every library.
+    Videos,
     /// **Unavailable files** of every library, which were not found when last looked for.
     Unavailable,
     /// The unavailable files in a folder of a library folder, given relative to it.
@@ -69,6 +71,7 @@ impl Target {
         match self {
             Self::All => Icon::Collection,
             Self::Library(_) | Self::Folder { .. } => Icon::Library,
+            Self::Videos => Icon::Video,
             Self::Unavailable | Self::UnavailableIn { .. } => Icon::Warning,
             Self::Tagged { by, .. } => by.icon(),
             Self::Locations | Self::Place(_) | Self::Drive(_) => Icon::Device,
@@ -81,6 +84,7 @@ impl Target {
             Self::All => Group::AllFiles,
             Self::Library(library) => Group::Library(*library),
             Self::Folder { root, .. } => Group::Library(library_of(*root)?),
+            Self::Videos => Group::Videos,
             Self::Unavailable | Self::UnavailableIn { .. } => Group::Unavailable,
             Self::Tagged { by, .. } => Group::Tags(*by),
             Self::Locations | Self::Place(_) | Self::Drive(_) => Group::Locations,
@@ -99,7 +103,7 @@ impl Target {
             folders
         };
         Some(match self {
-            Self::All | Self::Library(_) | Self::Unavailable => vec![self.clone()],
+            Self::All | Self::Library(_) | Self::Videos | Self::Unavailable => vec![self.clone()],
             Self::Folder { root, path } => {
                 let mut trail = vec![Self::Library(library_of(*root)?)];
                 trail.extend(folders(*root, path, |root, path| Self::Folder {
@@ -322,6 +326,7 @@ impl Navigation {
         Some(match self.target()? {
             Target::All => Scope::All,
             Target::Library(library) => Scope::Library(library),
+            Target::Videos => Scope::Videos,
             Target::Unavailable => Scope::Unavailable,
             // A row such as Artist would list what Entire collection does.
             Target::Tagged { by, within } if within.is_empty() => Scope::Tagged(vec![by.own()?]),

@@ -1759,7 +1759,7 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     let entries = [
         entry(1, music.id, "Artist/Album/01.flac", Content::Unread, false),
         entry(2, music.id, "Artist/03.flac", Content::Unread, true),
-        entry(3, music.id, "04.flac", Content::Unread, false),
+        entry(3, music.id, "04.mkv", readable(Fields::new()), false),
         entry(4, other.id, "Album 10/x.mp3", Content::Unread, false),
         entry(5, other.id, "Album 9/y.mp3", Content::Unread, false),
     ];
@@ -1810,6 +1810,8 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     assert_eq!(shown(&folder("Art", true)), [0; 0]);
 
     assert_eq!(shown(&Scope::All), [1, 2, 3, 4, 5]);
+    // A file that was not read yet can still turn out to be one.
+    assert_eq!(shown(&Scope::Videos), [3]);
     assert_eq!(shown(&Scope::Unavailable), [2]);
     let unavailable = |path: &str, subfolders| Scope::Folder {
         root: roots[0].id,

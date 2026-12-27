@@ -924,7 +924,9 @@ impl Library {
         let mut presences = changed.iter();
         let moved =
             presences.any(|change| found(&change.old) != found(&change.new) || change.moved());
-        if !added.is_empty() || moved {
+        let mut videos = changed.iter();
+        let videos = videos.any(|change| change.old.is_video() != change.new.is_video());
+        if !added.is_empty() || moved || videos {
             let reselected = self.show_folders();
             let unavailable = matches!(
                 self.navigation.target(),
@@ -1082,6 +1084,7 @@ impl Library {
             libraries: state.libraries.clone(),
             roots: state.roots.clone(),
             folders: folders(&state.roots, state.entries.iter().map(AsRef::as_ref)),
+            videos: state.entries.iter().any(|entry| entry.is_video()),
             unavailable: unavailable_folders(&state.roots, &state.entries),
         })
     }

@@ -19,8 +19,10 @@ const HIDDEN: (&str, &str) = ("Navigation", "hidden");
 pub(in crate::ui) enum Group {
     AllFiles,
     Library(LibraryId),
-    Locations,
     /// In the pane only while there are such files.
+    Videos,
+    Locations,
+    /// As for the videos.
     Unavailable,
     Tags(Browse),
 }
@@ -30,7 +32,7 @@ impl Group {
     fn all(libraries: &[Library]) -> Vec<Self> {
         let mut groups = vec![Self::AllFiles];
         groups.extend(libraries.iter().map(|library| Self::Library(library.id)));
-        groups.extend([Self::Locations, Self::Unavailable]);
+        groups.extend([Self::Videos, Self::Locations, Self::Unavailable]);
         groups.extend(Browse::ALL.map(Self::Tags));
         groups
     }
@@ -40,6 +42,7 @@ impl Group {
         match self {
             Self::AllFiles => "all-files".into(),
             Self::Library(LibraryId(id)) => format!("library-{id}").into(),
+            Self::Videos => "videos".into(),
             Self::Locations => "locations".into(),
             Self::Unavailable => "unavailable-files".into(),
             Self::Tags(by) => by.key().into(),
@@ -62,6 +65,7 @@ impl Group {
                 .iter()
                 .find(|library| library.id == id)
                 .map_or("Library", |library| &library.name),
+            Self::Videos => "Videos",
             Self::Locations => locations::NAME,
             Self::Unavailable => "Unavailable files",
             Self::Tags(by) => by.name(),
@@ -72,6 +76,7 @@ impl Group {
         match self {
             Self::AllFiles => Target::All,
             Self::Library(library) => Target::Library(library),
+            Self::Videos => Target::Videos,
             Self::Locations => Target::Locations,
             Self::Unavailable => Target::Unavailable,
             Self::Tags(by) => Target::Tagged {
@@ -79,6 +84,11 @@ impl Group {
                 within: Vec::new(),
             },
         }
+    }
+
+    /// Whether the pane has it only while there are files for it.
+    pub(in crate::ui) fn comes_and_goes(self) -> bool {
+        matches!(self, Self::Videos | Self::Unavailable)
     }
 
     /// Whether it leads to the files of a library on its own. One such group is always shown.
@@ -223,7 +233,7 @@ mod tests {
         assert_eq!(
             names(&Layout::default().complete(&libraries), &libraries),
             format!(
-                "Entire collection, Library 1, Library 4, This device, Unavailable files, {TAGS}"
+                "Entire collection, Library 1, Library 4, Videos, This device, Unavailable files, {TAGS}"
             ),
         );
     }
@@ -236,7 +246,7 @@ mod tests {
         layout.set_shown(0, false);
         layout.set_shown(3, false);
         let expected = format!(
-            "(Artist), Entire collection, Library 1, (This device), Unavailable files, {}",
+            "(Artist), Entire collection, Library 1, Videos, (This device), Unavailable files, {}",
             TAGS.strip_prefix("Artist, ").unwrap()
         );
         assert_eq!(names(&layout, &libraries), expected);
@@ -263,7 +273,7 @@ mod tests {
         assert_eq!(
             names(&layout.complete(&now), &now),
             format!(
-                "Entire collection, This device, Unavailable files, {TAGS}, Library 1, Library 3"
+                "Entire collection, Videos, This device, Unavailable files, {TAGS}, Library 1, Library 3"
             ),
         );
     }
@@ -278,7 +288,7 @@ mod tests {
         assert_eq!(
             names(&layout, &[]),
             "(Genre), Release year, Recording year, Release type, Label, Favorite, Rating, \
-             Entire collection, This device, Unavailable files, Artist, Album artist, Album, Title",
+             Entire collection, Videos, This device, Unavailable files, Artist, Album artist, Album, Title",
         );
     }
 
@@ -293,7 +303,7 @@ mod tests {
         assert_eq!(
             names(&Layout::load(&file).complete(&[]), &[]),
             "(Release year), Recording year, Release type, Label, Favorite, Rating, Artist, \
-             Entire collection, This device, Unavailable files, Album artist, Album, (Title), Genre",
+             Entire collection, Videos, This device, Unavailable files, Album artist, Album, (Title), Genre",
         );
     }
 

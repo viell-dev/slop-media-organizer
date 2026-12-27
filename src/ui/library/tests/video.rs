@@ -1,12 +1,12 @@
 //! Showing videos, in the panel, in the theater and on the whole screen.
 
-use std::{path::Path, rc::Rc};
+use std::{fs, path::Path, rc::Rc};
 
 use gtk::{gdk, prelude::*};
 
 use super::{
     super::{live::unread_song, video::View},
-    Library, activate, build, enabled, paths, settled, wait_for,
+    Library, activate, build, enabled, names, paths, refresh, settled, wait_for,
 };
 use crate::ui::testing::{press_key, widgets};
 
@@ -104,6 +104,42 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 0, 0));
     assert!(!library.player.video.toggle.is_active());
     assert!(library.player.now_playing.widget.is_visible());
+    window.close();
+    wait_for(|| !window.is_visible());
+    navigation(app);
+}
+
+/// The navigation has **Videos** while the library has any.
+fn navigation(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let add = |file: &str| {
+        let name = Path::new(file).file_name().unwrap();
+        fs::copy(tests.join(file), music.join(name)).unwrap();
+    };
+    add("fixtures/tone.flac");
+    let (window, library) = build(app, &paths(dir.path()), Some(music.clone()));
+    window.present();
+    wait_for(|| settled(&library, 1, 0));
+    let navigation = &library.navigation;
+    let shown = || navigation.rows().contains(&(0, "Videos".to_owned()));
+    assert!(!shown());
+
+    add("videos/video.mkv");
+    refresh(&library);
+    wait_for(shown);
+    navigation.choose(0, "Videos");
+    wait_for(|| library.summary.text() == "Videos · 1 file");
+    // What is found while they are shown joins them.
+    for file in ["fixtures/tone.mp3", "videos/video.avi"] {
+        add(file);
+    }
+    refresh(&library);
+    wait_for(|| library.summary.text() == "Videos · 2 files");
+    assert_eq!(names(&library), ["video.avi", "video.mkv"]);
+
     window.close();
     wait_for(|| !window.is_visible());
 }
