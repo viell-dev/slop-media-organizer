@@ -1,15 +1,20 @@
 //! Saving the edits of files, together with what only the library can keep of them.
 //!
-//! Only owned jobs cross to the thread that writes them.
+//! Only owned jobs cross to the threads that write them.
 
 use std::{
     collections::HashMap,
     mem,
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex, PoisonError, RwLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc::{self, SyncSender},
+    },
+    thread,
 };
 
-use super::{Content, Edited, Entry, FileId, Presence, Staged, Stamp, Store};
+use super::{Content, Edited, Entry, FileId, Presence, Stamp, Store};
 use crate::{
     folder::Records,
     grid::RecordId,
@@ -74,21 +79,81 @@ impl Job {
             library,
         }
     }
+
+    /// What it writes into the file, if it does.
+    fn writes(&self) -> Option<&Change> {
+        self.change.as_ref().ok()?.as_ref()
+    }
 }
 
-/// The rows that point to one file.
-#[derive(Default)]
-struct Rows {
-    all: usize,
-    edited: usize,
-    /// The new tags of the file, if there are several rows and one of them has written it.
-    tags: Option<Metadata>,
+/// How many files are written at once. On a network share, most of a save is waiting for the server,
+/// and more files than this hardly make it faster.
+const AT_ONCE: usize = 4;
+
+/// From how many bytes on a file is written alone. There is a copy of it until then, and several of
+/// large videos could fill the drive.
+const LARGE: u64 = 256 << 20;
+
+/// The rows that point to each file, in the order of the first ones.
+fn by_file(jobs: &[Job]) -> Vec<Vec<&Job>> {
+    let mut files = Vec::<Vec<&Job>>::new();
+    let mut known = HashMap::new();
+    for job in jobs {
+        let place = job.writes().map(|change| {
+            let place = known.entry(change.file_id());
+            *place.or_insert(files.len())
+        });
+        match place.and_then(|place| files.get_mut(place)) {
+            Some(rows) => rows.push(job),
+            None => files.push(vec![job]),
+        }
+    }
+    files
+}
+
+/// Pass each file to `work`, up to [`AT_ONCE`] at the same time and a large one alone, until it
+/// returns false. What it sends goes to `deliver` in this thread, until that returns false.
+fn at_once<File: Sync, Done: Send>(
+    files: &[File],
+    is_large: impl Fn(&File) -> bool + Sync,
+    work: impl Fn(&File, &SyncSender<Done>) -> bool + Sync,
+    mut deliver: impl FnMut(Done) -> bool,
+) {
+    let next = AtomicUsize::new(0);
+    let turns = RwLock::new(());
+    // The limit keeps the work from getting far ahead of what the user sees of it.
+    let (sender, receiver) = mpsc::sync_channel(AT_ONCE);
+    let run = |sender: &SyncSender<Done>| {
+        while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let (_shared, _alone);
+            if is_large(file) {
+                _alone = turns.write().unwrap_or_else(PoisonError::into_inner);
+            } else {
+                _shared = turns.read().unwrap_or_else(PoisonError::into_inner);
+            }
+            if !work(file, sender) {
+                break;
+            }
+        }
+    };
+    thread::scope(|scope| {
+        for _ in 0..files.len().min(AT_ONCE) {
+            let sender = sender.clone();
+            scope.spawn(move || run(&sender));
+        }
+        drop(sender);
+        for done in receiver {
+            if !deliver(done) {
+                break;
+            }
+        }
+    });
 }
 
 /// Writes files, and opens the library database once the first file needs it.
 pub struct Saver {
     database: PathBuf,
-    store: Option<Store>,
+    store: Mutex<Option<Store>>,
 }
 
 impl Saver {
@@ -97,57 +162,78 @@ impl Saver {
     pub const fn new(database: PathBuf) -> Self {
         Self {
             database,
-            store: None,
+            store: Mutex::new(None),
         }
     }
 
-    /// Write the files until `stop` is set or `deliver` returns false. Those with edits come first.
+    /// Write the files until `stop` is set or `deliver` returns false, several at once. Those with
+    /// edits come first. Every file that is written until then is delivered, if `deliver` takes it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a thread that writes files does, once the others have ended.
     pub fn write(
-        &mut self,
+        &self,
         jobs: &[Job],
         custom: &Custom,
         stop: &AtomicBool,
-        mut deliver: impl FnMut(Outcome) -> bool,
+        deliver: impl FnMut(Outcome) -> bool,
     ) {
-        let file = |job: &Job| job.change.as_ref().ok()?.as_ref().map(Change::file_id);
-        let mut files = HashMap::<_, Rows>::new();
-        for (job, file) in jobs.iter().filter_map(|job| Some((job, file(job)?))) {
-            let rows = files.entry(file).or_default();
-            rows.all += 1;
-            rows.edited += usize::from(job.edited);
-        }
-        for job in jobs {
-            if stop.load(Ordering::Relaxed) {
-                break;
+        let files = by_file(jobs);
+        let is_large = |rows: &Vec<&Job>| {
+            let size = rows.iter().filter_map(|job| job.writes()).map(Change::size);
+            size.max() >= Some(LARGE)
+        };
+        let write = |rows: &Vec<&Job>, outcomes: &SyncSender<Outcome>| {
+            self.write_file(rows, custom, stop, |outcome| outcomes.send(outcome).is_ok())
+        };
+        at_once(&files, is_large, write, deliver);
+    }
+
+    /// Write the file of these rows. Returns false once no more files are to be written.
+    fn write_file(
+        &self,
+        rows: &[&Job],
+        custom: &Custom,
+        stop: &AtomicBool,
+        deliver: impl Fn(Outcome) -> bool,
+    ) -> bool {
+        let edited = rows.iter().filter(|job| job.edited).count();
+        let mut written = None;
+        for job in rows {
+            // The other rows of a file that is written still have to get its new tags.
+            if written.is_none() && stop.load(Ordering::Relaxed) {
+                return false;
             }
-            let rows = file(job).and_then(|file| files.get_mut(&file));
-            let rows = rows.filter(|rows| rows.all > 1);
-            let outcome = match &rows {
-                Some(rows) if job.edited && rows.edited > 1 => Outcome {
+            let outcome = if job.edited && edited > 1 {
+                Outcome {
                     record: job.record,
                     tags: None,
                     result: Err("Multiple edited rows point to this file. Edit only one".into()),
-                },
+                }
+            } else if !job.edited && (edited > 0 || written.is_some()) {
                 // The file is up to the row with the edit, or another one has written it.
-                Some(rows) if !job.edited && (rows.edited > 0 || rows.tags.is_some()) => Outcome {
+                Outcome {
                     record: job.record,
-                    tags: rows.tags.clone(),
+                    tags: written.clone(),
                     result: Ok(KeptChanges::new()),
-                },
-                _ => self.write_job(job, custom),
+                }
+            } else {
+                self.write_job(job, custom)
             };
-            if let Some(rows) = rows {
-                rows.tags = rows.tags.take().or_else(|| outcome.tags.clone());
+            if rows.len() > 1 && written.is_none() {
+                written.clone_from(&outcome.tags);
             }
             if !deliver(outcome) {
-                break;
+                return false;
             }
         }
+        true
     }
 
     /// Write the file together with what only the library can keep. Neither changes unless both can, so
     /// that the edits can be tried again as they were.
-    fn write_job(&mut self, job: &Job, custom: &Custom) -> Outcome {
+    fn write_job(&self, job: &Job, custom: &Custom) -> Outcome {
         let mut tags = None;
         let result = self.save(job, custom, &mut tags);
         Outcome {
@@ -159,7 +245,7 @@ impl Saver {
 
     /// `tags` gets the new tags of the file once it is written.
     fn save(
-        &mut self,
+        &self,
         job: &Job,
         custom: &Custom,
         tags: &mut Option<Metadata>,
@@ -173,26 +259,27 @@ impl Saver {
         };
         let change = job.change.as_ref().map_err(Clone::clone)?.as_ref();
         let ready = change.map(prepare).transpose()?;
+        let replace = || {
+            let saved = ready.map(Ready::save).transpose();
+            saved.map_err(describe)
+        };
         let kept = job.library.as_ref().filter(|(_, kept)| !kept.is_empty());
-        let staged = kept.map(|(file, kept)| self.stage(file, kept));
-        let staged = staged.transpose()?;
-        let saved = ready.map(Ready::save).transpose();
-        *tags = saved.map_err(describe)?;
-        let committed = staged.map(Staged::commit).transpose();
-        committed.map_err(|error| not_kept(&error))?;
-        Ok(kept.map_or_else(KeptChanges::new, |(_, kept)| kept.clone()))
-    }
-
-    fn stage(&mut self, file: &Edited, kept: &KeptChanges) -> Result<Staged<'_>, String> {
-        let store = match &mut self.store {
+        let Some((file, kept)) = kept else {
+            *tags = replace()?;
+            return Ok(KeptChanges::new());
+        };
+        // The library takes the values of one file at a time. If a thread panics meanwhile, its
+        // transaction is rolled back, so the others can go on.
+        let mut store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        let store = match &mut *store {
             Some(store) => store,
-            slot => {
-                let store = Store::open(&self.database).map_err(|error| not_kept(&error))?;
-                slot.insert(store)
-            }
+            slot => slot.insert(Store::open(&self.database).map_err(|error| not_kept(&error))?),
         };
         let staged = store.stage_kept(file, kept);
-        staged.map_err(|error| not_kept(&error))
+        let staged = staged.map_err(|error| not_kept(&error))?;
+        *tags = replace()?;
+        staged.commit().map_err(|error| not_kept(&error))?;
+        Ok(kept.clone())
     }
 }
 
@@ -265,7 +352,7 @@ fn not_kept(error: &super::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, num::NonZeroUsize, path::Path};
+    use std::{fs, num::NonZeroUsize, path::Path, sync::Condvar, time::Duration};
 
     use crate::{
         library::{Refresh, RootId, refresh},
@@ -503,6 +590,171 @@ mod tests {
         restore();
         let outcomes = run(&jobs([Some("New"), Some("Other")]), false);
         assert!(outcomes.iter().all(|outcome| outcome.result.is_err()));
+
+        // If the user stops the save during the file, both rows still get its new tags.
+        restore();
+        let stop = AtomicBool::new(false);
+        let mut titles = Vec::new();
+        let both = jobs([Some("New"), None]);
+        Saver::new(PathBuf::new()).write(&both, &custom, &stop, |outcome| {
+            stop.store(true, Ordering::Relaxed);
+            titles.push(title(&outcome));
+            true
+        });
+        assert_eq!(titles, [new(), new()]);
+    }
+
+    #[test]
+    fn four_files_are_written_at_once_and_a_large_one_alone() {
+        let mut files = [false; 20];
+        files[7] = true;
+        files[8] = true;
+        let running = Mutex::new(Vec::new());
+        let work = |&large: &bool, done: &SyncSender<bool>| {
+            let mut now = running.lock().unwrap();
+            now.push(large);
+            assert!(now.len() <= AT_ONCE);
+            assert!(now.len() == 1 || !now.contains(&true), "{now:?}");
+            drop(now);
+            // Others get the time to start if they can.
+            thread::sleep(Duration::from_millis(5));
+            let mut now = running.lock().unwrap();
+            let place = now.iter().position(|other| *other == large).unwrap();
+            now.remove(place);
+            done.send(large).is_ok()
+        };
+        let mut delivered = 0;
+        at_once(
+            &files,
+            |large| *large,
+            work,
+            |_| {
+                delivered += 1;
+                true
+            },
+        );
+        assert_eq!(delivered, files.len());
+
+        // All four have to be there before the first one ends.
+        let (started, changed) = (Mutex::new(0), Condvar::new());
+        let work = |_: &bool, done: &SyncSender<bool>| {
+            let mut count = started.lock().unwrap();
+            *count += 1;
+            changed.notify_all();
+            let missing = |count: &mut usize| *count < AT_ONCE;
+            let limit = Duration::from_secs(20);
+            let (count, _) = changed.wait_timeout_while(count, limit, missing).unwrap();
+            done.send(*count == AT_ONCE).is_ok()
+        };
+        at_once(
+            &files[..AT_ONCE],
+            |_| false,
+            work,
+            |together| {
+                assert!(together);
+                true
+            },
+        );
+    }
+
+    /// All of them get their own values, in the file and in the library, and each is delivered once.
+    /// One that fails does not keep the others from it.
+    #[test]
+    fn several_files_are_saved_at_once() {
+        const FILES: u32 = 24;
+        const GONE: u32 = 5;
+        let dir = tempfile::tempdir().unwrap();
+        let music = dir.path().join("Music");
+        fs::create_dir(&music).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let custom = Custom::default();
+        let text = |text: String| vec![text];
+        for file in 0..FILES {
+            let path = music.join(format!("{file:02}.mp3"));
+            fs::copy(fixtures.join("tone.mp3"), &path).unwrap();
+            let total = text((file + 30).to_string());
+            let numbers = Fields::from([(TrackNumber, text("1".into())), (TrackTotal, total)]);
+            tags::write(&path, &numbers, &custom).unwrap();
+        }
+        let database = dir.path().join("library.sqlite3");
+        let mut store = Store::open(&database).unwrap();
+        let library = store.libraries().unwrap()[0].id;
+        store.add_root(library, &music).unwrap();
+        let (threads, stop) = (NonZeroUsize::MIN, AtomicBool::new(false));
+        refresh(&mut store, &Refresh::default(), threads, &stop, |_| true).unwrap();
+        let mut entries = store.entries().unwrap();
+        entries.sort_by(|a, b| a.path.cmp(&b.path));
+
+        // A total without its number is one for the library.
+        let jobs = |title: &str| {
+            let jobs = entries.iter().zip(0..).map(|(entry, record)| {
+                let path = music.join(&entry.path);
+                let data = tags::read(&path, &custom).unwrap();
+                let title = text(format!("{title} {record}"));
+                let edits = Fields::from([(TrackNumber, Vec::new()), (Title, title)]);
+                let kept = store.kept(&[entry.id]).unwrap().remove(0).1;
+                let mut plan = tags::plan(&data, &edits, Some(&kept)).unwrap();
+                let file = Edited {
+                    file: entry.id,
+                    path: path.clone(),
+                    inodes: vec![data.version.file_id.1],
+                };
+                Job {
+                    record: RecordId(record),
+                    path,
+                    edited: true,
+                    library: Some((file, mem::take(&mut plan.library))),
+                    change: Ok(Some(Change::new(&data, plan))),
+                }
+            });
+            jobs.collect::<Vec<_>>()
+        };
+        let title = |file: u32| {
+            let path = music.join(format!("{file:02}.mp3"));
+            let fields = tags::read(&path, &custom).unwrap().fields;
+            fields.get(&Title).map(|title| title.concat())
+        };
+        let saver = Saver::new(database.clone());
+
+        let first = jobs("First");
+        let gone = music.join(format!("{GONE:02}.mp3"));
+        let held = dir.path().join("held.mp3");
+        fs::rename(&gone, &held).unwrap();
+        let mut outcomes = Vec::new();
+        saver.write(&first, &custom, &stop, |outcome| {
+            outcomes.push(outcome);
+            true
+        });
+        fs::rename(&held, &gone).unwrap();
+        outcomes.sort_by_key(|outcome| outcome.record);
+        assert_eq!(outcomes.len(), first.len());
+        for (outcome, file) in outcomes.iter().zip(0..) {
+            assert_eq!(outcome.record, RecordId(file));
+            assert_eq!(outcome.result.is_err(), file == GONE, "{outcome:?}");
+            assert_eq!(outcome.tags.is_none(), file == GONE);
+            let (_, kept) = &store.kept(&[entries[file as usize].id]).unwrap()[0];
+            let total = kept.values(TrackTotal, &[""; 0]).map(<[_]>::concat);
+            if file == GONE {
+                assert_eq!(total, None);
+            } else {
+                assert_eq!(total, Some((file + 30).to_string()));
+                assert_eq!(title(file), Some(format!("First {file}")));
+            }
+        }
+
+        // The user can stop the save. No file is written then without being delivered.
+        let mut delivered = Vec::new();
+        saver.write(&jobs("Second"), &custom, &stop, |outcome| {
+            stop.store(true, Ordering::Relaxed);
+            assert!(outcome.result.is_ok(), "{outcome:?}");
+            delivered.push(outcome.record.0);
+            true
+        });
+        assert!(delivered.len() < FILES as usize, "{delivered:?}");
+        for file in 0..FILES {
+            let new = title(file) == Some(format!("Second {file}"));
+            assert_eq!(new, delivered.contains(&file), "{file}");
+        }
     }
 
     /// An MP3 file cannot hold a total without its number, so the library takes it when the number
