@@ -5,7 +5,7 @@ use crate::tags::{
     aac,
     dsd::{self, Dsdiff, Dsf},
     position::{Positioned, replace},
-    tta,
+    rf64, tta,
 };
 use lofty::file::FileType;
 use std::{fs::File, io::Read, path::Path};
@@ -38,6 +38,9 @@ fn rewrite(path: &Path, format: FileType, change: Change<'_>) -> Result<()> {
     }
     if format == dsd::DSDIFF {
         return dsdiff(&mut file, change);
+    }
+    if format == rf64::RF64 {
+        return long_wav(&mut file, change);
     }
     let start = match format {
         FileType::Mpeg => mpeg_start(&file)?,
@@ -122,6 +125,41 @@ fn dsdiff(file: &mut File, change: Change<'_>) -> Result<()> {
     outline.put_id3(file, &tag)
 }
 
+fn long_wav(file: &mut File, change: Change<'_>) -> Result<()> {
+    let wave = rf64::Wave::read(file)?;
+    let mut tags = Vec::new();
+    let mut name = *b"id3 ";
+    if let Some(chunk) = &wave.id3 {
+        name = chunk.id;
+        let read = read_chunk(file, chunk.start, chunk.len, &mut tags);
+        if change.is_some() {
+            read?;
+        }
+    }
+    let bytes = id3_chunk(name, encode(tags, change)?, true)?;
+    wave.put(file, wave.id3.as_ref(), &bytes)
+}
+
+fn size(len: u64, wav: bool) -> Result<[u8; 4]> {
+    let len = u32::try_from(len).map_err(|_| Error::Id3Layout)?;
+    Ok(if wav {
+        len.to_le_bytes()
+    } else {
+        len.to_be_bytes()
+    })
+}
+
+fn id3_chunk(name: [u8; 4], bytes: Vec<u8>, wav: bool) -> Result<Vec<u8>> {
+    let mut chunk = Vec::new();
+    if !bytes.is_empty() {
+        chunk.extend(name);
+        chunk.extend(size(bytes.len() as u64, wav)?);
+        chunk.extend(bytes);
+        chunk.resize(chunk.len().next_multiple_of(2), 0);
+    }
+    Ok(chunk)
+}
+
 /// RIFF and FORM lengths exclude the eight-byte header, and the alignment byte
 /// belongs to the parent. Check all boundaries before moving any audio.
 fn chunks(file: &mut File, format: FileType, change: Change<'_>) -> Result<()> {
@@ -130,14 +168,6 @@ fn chunks(file: &mut File, format: FileType, change: Change<'_>) -> Result<()> {
         u32::from_le_bytes
     } else {
         u32::from_be_bytes
-    };
-    let size = |len: u64| {
-        let len = u32::try_from(len).map_err(|_| Error::Id3Layout)?;
-        Ok::<_, Error>(if wav {
-            len.to_le_bytes()
-        } else {
-            len.to_be_bytes()
-        })
     };
     let mut header = [0; 12];
     file.read_exact_at(&mut header, 0)?;
@@ -180,16 +210,9 @@ fn chunks(file: &mut File, format: FileType, change: Change<'_>) -> Result<()> {
     if pos != end {
         return Err(Error::Id3Layout);
     }
-    let bytes = encode(tags, change)?;
-    let mut chunk = Vec::new();
-    if !bytes.is_empty() {
-        chunk.extend(name);
-        chunk.extend(size(bytes.len() as u64)?);
-        chunk.extend(bytes);
-        chunk.resize(chunk.len().next_multiple_of(2), 0);
-    }
+    let chunk = id3_chunk(name, encode(tags, change)?, wav)?;
     let removed: u64 = ranges.iter().map(|range| range.end - range.start).sum();
-    let parent = size(end - 8 - removed + chunk.len() as u64)?;
+    let parent = size(end - 8 - removed + chunk.len() as u64, wav)?;
     let mut ranges = ranges.into_iter();
     let first = ranges.next().unwrap_or(end..end);
     for range in ranges.rev() {

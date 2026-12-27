@@ -216,6 +216,8 @@ pub const fn is_lossless(format: Format) -> Option<bool> {
         | Format::Tta
         | Format::MonkeysAudio
         | Format::Wav
+        | Format::Rf64
+        | Format::Bw64
         | Format::Aiff
         | Format::Dsf
         | Format::Dsdiff

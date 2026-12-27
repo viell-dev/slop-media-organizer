@@ -2,7 +2,7 @@
 
 use lofty::file::FileType;
 
-use super::{Container, aac, dsd, musepack, tta};
+use super::{Container, aac, dsd, musepack, rf64, tta};
 
 /// A format of files that the app can read, and write unless they are on a CD or have no
 /// [metadata](Self::metadata).
@@ -34,6 +34,10 @@ pub enum Format {
     Tta,
     /// WAV.
     Wav,
+    /// WAV with 64-bit sizes.
+    Rf64,
+    /// Broadcast WAV with 64-bit sizes. It has the settings of RF64.
+    Bw64,
     /// AIFF.
     Aiff,
     /// DSD in a DSF file.
@@ -51,7 +55,7 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Mp3,
         Self::Aac,
         Self::Flac,
@@ -65,6 +69,7 @@ impl Format {
         Self::Musepack,
         Self::Tta,
         Self::Wav,
+        Self::Rf64,
         Self::Aiff,
         Self::Dsf,
         Self::Dsdiff,
@@ -89,6 +94,7 @@ impl Format {
             Self::Musepack => "Musepack",
             Self::Tta => "True Audio",
             Self::Wav => "WAV",
+            Self::Rf64 | Self::Bw64 => "RF64 and BW64",
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
             Self::Dsdiff => "DSDIFF",
@@ -105,6 +111,8 @@ impl Format {
         match self {
             Self::Video(container) if container.is_disc() => container.title(),
             Self::Cd => self.title(),
+            Self::Rf64 => "RF64",
+            Self::Bw64 => "BW64",
             _ => self.extension(),
         }
     }
@@ -127,7 +135,7 @@ impl Format {
             Self::MonkeysAudio => "APE",
             Self::Musepack => musepack::EXTENSIONS[0],
             Self::Tta => "TTA",
-            Self::Wav | Self::Cd => "WAV",
+            Self::Wav | Self::Rf64 | Self::Bw64 | Self::Cd => "WAV",
             Self::Aiff => "AIFF",
             Self::Dsf => "DSF",
             Self::Dsdiff => "DFF",
@@ -152,6 +160,8 @@ impl Format {
             Self::Musepack => "musepack",
             Self::Tta => "tta",
             Self::Wav => "wav",
+            Self::Rf64 => "rf64",
+            Self::Bw64 => "bw64",
             Self::Aiff => "aiff",
             Self::Dsf => "dsf",
             Self::Dsdiff => "dsdiff",
@@ -169,6 +179,8 @@ impl Format {
             // An audiobook.
             Self::M4a => &["M4A", "M4B"][..],
             Self::Musepack => &musepack::EXTENSIONS,
+            Self::Rf64 => &["RF64"],
+            Self::Bw64 => &["BW64"],
             Self::MatroskaAudio => &["MKA", "WebM"],
             Self::Video(container) => container.extensions(),
             _ => return false,
@@ -184,17 +196,17 @@ impl Format {
         let videos = Container::ALL.map(Self::Video);
         let mut formats = Self::ALL
             .into_iter()
-            .chain([Self::Mp2, Self::Cd])
+            .chain([Self::Mp2, Self::Bw64, Self::Cd])
             .chain(videos);
         formats.find(|format| format.code() == code)
     }
 
-    /// The format whose settings files of this one follow. The metadata in both layers of MPEG audio
-    /// is the same.
+    /// The format whose settings files of this one follow.
     #[must_use]
     pub const fn settings(self) -> Self {
         match self {
             Self::Mp2 => Self::Mp3,
+            Self::Bw64 => Self::Rf64,
             _ => self,
         }
     }
@@ -229,6 +241,7 @@ impl Format {
             // Lofty does not know Musepack, but writes the same tag in the same place.
             Self::MonkeysAudio | Self::Musepack => FileType::Ape,
             Self::Wav | Self::Cd => FileType::Wav,
+            Self::Rf64 | Self::Bw64 => rf64::RF64,
             Self::Aiff => FileType::Aiff,
             Self::Dsf => dsd::DSF,
             Self::Dsdiff => dsd::DSDIFF,
@@ -257,7 +270,9 @@ impl Format {
             Self::WavPack | Self::MonkeysAudio | Self::Musepack => {
                 &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
             }
-            Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
+            Self::Wav | Self::Rf64 | Self::Bw64 => {
+                &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)]
+            }
             Self::Aiff => &[(Location::Id3, Use::Write), (Location::Aiff, Use::Update)],
             Self::Dsf => &[(Location::Id3, Use::Write)],
             Self::Dsdiff => &[(Location::Id3, Use::Write), (Location::Dsdiff, Use::Update)],

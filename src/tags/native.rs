@@ -23,6 +23,7 @@ use super::{
     Items, Result, TagKind, aac, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
     plan::Edits,
+    rf64,
     text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
     tta,
 };
@@ -124,6 +125,14 @@ impl Native {
                     format
                 };
                 tag.save_to_format(&mut file, format, options)?;
+            }
+            Self::Riff(tag) if format == rf64::RF64 => {
+                let mut bytes = Vec::new();
+                tag.dump_to(&mut bytes, options)
+                    .map_err(|error| Error::Write(error.into()))?;
+                let file = File::options().read(true).write(true).open(path)?;
+                let wave = rf64::Wave::read(&file)?;
+                wave.put(&file, wave.info.as_ref(), &bytes)?;
             }
             Self::Riff(tag) => tag.save_to_path(path, options)?,
             Self::Aiff(tag) => tag.save_to_path(path, options)?,

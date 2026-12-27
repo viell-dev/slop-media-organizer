@@ -72,6 +72,24 @@ fn every_kind_of_file_plays_to_its_end() {
 }
 
 #[test]
+fn rf64_and_bw64_play_to_the_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.wav");
+    let (player, events) = player();
+    for kind in [b"RF64", b"BW64"] {
+        fs::write(&path, testing::long_wav(*kind)).unwrap();
+        let number = player.play(path.clone());
+        let seen = wait(&events, number, over);
+        assert_eq!(seen.last(), Some(&Event::Ended), "{kind:?}: {seen:?}");
+        let edits = [(Field::ReplayGainTrackGain, vec!["-6.02 dB".into()])];
+        tags::write(&path, &edits.into(), &Custom::default()).unwrap();
+        let own = loudest(&path, ReplayGain::Off, ReplayGain::Off);
+        let adjusted = loudest(&path, ReplayGain::Track, ReplayGain::Track);
+        assert!((adjusted / own - 0.5).abs() < 0.01, "{own}, {adjusted}");
+    }
+}
+
+#[test]
 fn a_large_cover_does_not_make_a_dsd_file_longer() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("song.dsf");

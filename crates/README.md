@@ -56,6 +56,9 @@ Local changes to Lofty include the following.
   file. The editor's own ID3 writer then writes it in that version.
 - `Id3v2Tag::read_from` reads a tag from a place in a kind of file that Lofty does not know, and
   `Id3v2Tag::fill_in` adds what a second tag of the same file has. The app uses them for DSD files.
+- `WavProperties::from_pcm` accepts 64-bit sizes and `RiffInfoList::read_from` reads the fields from
+  a single list. The app locates these chunks in RF64 and BW64 files, and uses the same WAV readers
+  for the audio properties and tags.
 - Native RIFF INFO lists retain each original payload. For non-UTF-8 values, `chardetng` and
   `encoding_rs` allow a best-effort display of Big5 and other legacy encodings. A fixed Western
   fallback would garble Chinese text. The encoding is guessed once per list from all of its

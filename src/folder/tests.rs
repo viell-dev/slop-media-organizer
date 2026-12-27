@@ -597,6 +597,16 @@ fn videos_are_listed_without_source_code() {
     }
 }
 
+#[test]
+fn rf64_and_bw64_are_listed_with_or_without_the_usual_wav_extension() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["a.bw64", "b.RF64", "c.wav"];
+    for name in files {
+        touch(dir.path(), name);
+    }
+    assert_eq!(scan(dir.path(), false).unwrap().files, paths(&files));
+}
+
 /// A file with the extension of another format is read, saved and shown as what it is.
 #[test]
 fn a_file_is_what_it_has_inside() {

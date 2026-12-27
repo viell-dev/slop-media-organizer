@@ -149,6 +149,12 @@ fn page(library: &Library) {
     let tta = |location| chosen(&choice(&dialog, Format::Tta, location));
     assert_eq!(tta(Location::Id3), "Read and write");
     assert_eq!(tta(Location::Ape), "Read and update");
+    for location in [Location::Id3, Location::Riff] {
+        assert_eq!(
+            chosen(&choice(&dialog, Format::Rf64, location)),
+            "Read and write"
+        );
+    }
     assert_eq!(chosen(&row(Location::Id3)), "Read and write");
     assert_eq!(chosen(&row(Location::Id3v1)), "Read and update");
     let written = options(&row(Location::Id3v1));

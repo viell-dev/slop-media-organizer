@@ -66,6 +66,26 @@ pub(crate) fn not_text(start: &str, end: &str) -> OsString {
         .collect()
 }
 
+/// The WAV tone in the two formats for long recordings, with a large size field and one data chunk.
+pub(crate) fn long_wav(kind: [u8; 4]) -> Vec<u8> {
+    let wav = include_bytes!("../tests/fixtures/tone.wav");
+    let audio = &wav[44..];
+    let size = audio.len() as u64;
+    let samples = if kind == *b"RF64" { size / 2 } else { 0 };
+    let mut file = kind.to_vec();
+    file.extend(b"\xff\xff\xff\xffWAVEds64\x1c\0\0\0");
+    file.extend(
+        [size + 72, size, samples]
+            .map(u64::to_le_bytes)
+            .as_flattened(),
+    );
+    file.extend([0; 4]);
+    file.extend(&wav[12..40]);
+    file.extend([0xff; 4]);
+    file.extend(audio);
+    file
+}
+
 /// A DSF file with so many seconds of silence and a tag of 3 MiB, which is as large as one with a
 /// large cover. By its size alone, it would be more than 8 seconds longer.
 pub(crate) fn dsf_with_large_tag(seconds: u32) -> Vec<u8> {
