@@ -261,7 +261,8 @@ fn navigation(app: &gtk::Application) {
     }
     refresh(&library);
     wait_for(|| library.summary.text() == "Videos · 2 files");
-    assert_eq!(names(&library), ["video.avi", "video.mkv"]);
+    // They get their order at the end.
+    wait_for(|| names(&library) == ["video.avi", "video.mkv"]);
 
     window.close();
     wait_for(|| !window.is_visible());
