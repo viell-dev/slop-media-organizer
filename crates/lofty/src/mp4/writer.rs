@@ -491,6 +491,14 @@ impl AtomWriterCompanion<'_> {
 			return Ok(());
 		};
 
+		// Positions of what players need to decrypt the media, which can be anywhere in the file
+		if moov.find_all_children(*b"saio", true).next().is_some() {
+			return Err(FileEncodingError::new(
+				FileType::Mp4,
+				"Moving the media in this encrypted file could break playback".into(),
+			));
+		}
+
 		log::debug!("Checking for offset atoms to update");
 
 		// 32-bit offsets

@@ -26,7 +26,8 @@ Local changes to Lofty include the following.
   an item list with a QuickTime `keys` table because the reader skips numeric item IDs.
 - The MP4 writer only reads the `moov` atom into memory, and moves what follows it in small pieces.
   Upstream loads the whole file, which can be a video of many gigabytes. It refuses to move media
-  past 4 GiB if their positions have 32 bits, where upstream starts over at zero. A tag that grows
+  past 4 GiB if their positions have 32 bits, where upstream starts over at zero. It also refuses to
+  move encrypted media if the index has positions of what decrypts them. A tag that grows
   in front of the media gets the preferred padding, so that they stay in place the next times, and
   the padding of a removed tag is used again. An atom that goes on to the end of the file has its
   whole size, which upstream takes for 8 bytes less.
