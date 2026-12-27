@@ -132,12 +132,12 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     fs::create_dir(music.join("New")).unwrap();
     fs::copy(&fixture, &new).unwrap();
     let instance = Instance::default();
-    instance.present(app, || paths.clone(), Some(music.join("New")));
+    instance.present(app, || Some(paths.clone()), Some(music.join("New")));
     let library = instance.library.borrow().upgrade().unwrap();
     wait_for(|| library.summary.text() == "New · 1 file");
     wait_for(|| settled(&library, 6, 1));
     // Starting again presents the same window, showing the folder asked for.
-    instance.present(app, || paths.clone(), Some(music.join("Album")));
+    instance.present(app, || Some(paths.clone()), Some(music.join("Album")));
     wait_for(|| library.summary.text() == "Album · 3 files");
     assert_eq!(title_of(&library, "a.flac"), "Zulu");
     let window = library.window.upgrade().unwrap();
@@ -147,7 +147,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
         &library,
         &dir.path().join("Extra"),
         &music.join("New"),
-        |folder| instance.present(app, || paths.clone(), Some(folder)),
+        |folder| instance.present(app, || Some(paths.clone()), Some(folder)),
     );
     remove_folder(&library, &music, &paths.database);
     window.close();

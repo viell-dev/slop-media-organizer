@@ -1,5 +1,7 @@
 //! The one window that has the library.
 
+mod former;
+
 use std::{
     cell::{Cell, RefCell},
     fs::{self, File, TryLockError},
@@ -10,16 +12,13 @@ use std::{
     time::Duration,
 };
 
-use gtk::{gio, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use media_organizer::PROGRAM;
 
 use super::{Library, Paths, build, updates::AppImage};
 
-/// What versions up to `0.1.0-alpha.26` were called, as a program and on the message bus.
-const FORMER: (&str, &str) = (
-    "slop-media-organizer",
-    "io.github.viell_dev.SlopMediaOrganizer",
-);
+/// The library index in the folder for data.
+pub(super) const INDEX: &str = "library.sqlite3";
 
 /// How often, and how long apart, to look whether a copy of the app that is ending has let go.
 const TRIES: (u32, Duration) = (20, Duration::from_millis(50));
@@ -43,12 +42,13 @@ impl Instance {
         Rc::clone(&self.next)
     }
 
-    /// Present the library window, building it on first use with these paths, and show `folder` in
-    /// it. The folder is added to the library first if no library folder contains it.
+    /// Present the library window, building it on first use, and show `folder` in it. The
+    /// folder is added to the library first if no library folder contains it. There are no `paths` if
+    /// an earlier version has the library.
     pub(in crate::ui) fn present(
         &self,
         app: &gtk::Application,
-        paths: impl FnOnce() -> Paths,
+        paths: impl FnOnce() -> Option<Paths>,
         folder: Option<PathBuf>,
     ) {
         let library = self.library.borrow().upgrade();
@@ -65,11 +65,9 @@ impl Instance {
         if self.refusing.get() {
             return;
         }
-        // Those versions have no lock on the index.
-        if self.lock.borrow().is_none() && former_is_open(app) {
+        let Some(mut paths) = paths() else {
             return self.refuse(app);
-        }
-        let mut paths = paths();
+        };
         if self.lock.borrow().is_none() {
             match lock(&paths.database) {
                 Ok(Some(file)) => {
@@ -139,42 +137,16 @@ fn patiently<T>(attempt: impl Fn() -> Option<T>) -> Option<T> {
     })
 }
 
-/// Whether a version is open that still has the former name and folders.
-fn former_is_open(app: &gtk::Application) -> bool {
-    // Without a message bus, those versions could not tell either.
-    let Some(bus) = app.dbus_connection() else {
-        return false;
-    };
-    let closed = patiently(|| {
-        let owned = bus.call_sync(
-            Some("org.freedesktop.DBus"),
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameHasOwner",
-            Some(&(FORMER.1,).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-        );
-        let owned = owned.ok().and_then(|owned| owned.get::<(bool,)>());
-        (owned != Some((true,))).then_some(())
-    });
-    closed.is_none()
-}
-
-/// The folder of the app in this one, which has the settings or the data of all apps. If an earlier
-/// version had one there under its former name, it is that one, renamed.
-pub(super) fn own_folder(parent: &Path) -> PathBuf {
-    let own = parent.join(PROGRAM);
-    let former = parent.join(FORMER.0);
-    // This cannot take the place of a folder that has something in it. The former one can be there
-    // as well if an earlier version was started again, which then begins without anything.
-    if fs::rename(&former, &own).is_err() && former.is_dir() && !own.exists() {
-        // It cannot be renamed, for example because it is a drive of its own.
-        return former;
+/// The folders of the app for its settings and for its data. Returns `None` if an earlier version that
+/// had others is open.
+pub(super) fn folders() -> Option<[PathBuf; 2]> {
+    let own = [glib::user_config_dir(), glib::user_data_dir()].map(|folder| folder.join(PROGRAM));
+    // Windows had no version with the former name.
+    if cfg!(windows) {
+        Some(own)
+    } else {
+        former::take_over(own)
     }
-    own
 }
 
 #[test]
@@ -188,45 +160,4 @@ fn only_one_can_have_the_index() {
     assert!(lock(&database).unwrap().is_some());
     fs::write(dir.path().join("file"), "").unwrap();
     lock(&dir.path().join("file/library.sqlite3")).unwrap_err();
-}
-
-#[test]
-fn the_folder_of_an_earlier_version_is_taken_over() {
-    let dir = tempfile::tempdir().unwrap();
-    let [own, former] = [PROGRAM, FORMER.0].map(|name| dir.path().join(name));
-    let index = |folder: &Path| fs::read_to_string(folder.join("library.sqlite3")).ok();
-    let start = || own_folder(dir.path());
-    assert_eq!(start(), own);
-    assert!(!own.exists(), "there is nothing to put into it yet");
-    fs::create_dir(&former).unwrap();
-    fs::write(former.join("library.sqlite3"), "all").unwrap();
-    // Something else can have made the new one already.
-    fs::create_dir(&own).unwrap();
-    assert_eq!(start(), own);
-    assert_eq!(index(&own).as_deref(), Some("all"));
-    assert!(!former.exists());
-    // The earlier version starts again, without a library.
-    fs::create_dir(&former).unwrap();
-    fs::write(former.join("library.sqlite3"), "none").unwrap();
-    assert_eq!(start(), own);
-    assert_eq!(index(&own).as_deref(), Some("all"));
-    assert_eq!(index(&former).as_deref(), Some("none"));
-}
-
-/// Windows has no permission that keeps a folder from being renamed.
-#[cfg(unix)]
-#[test]
-fn a_folder_that_cannot_be_renamed_stays_in_use() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let dir = tempfile::tempdir().unwrap();
-    let former = dir.path().join(FORMER.0);
-    fs::create_dir(&former).unwrap();
-    let allow = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode)).unwrap();
-    allow(0o500);
-    let used = own_folder(dir.path());
-    let refused = former.exists();
-    allow(0o700);
-    // Root can do it all the same.
-    assert_eq!(refused, used == former);
 }
