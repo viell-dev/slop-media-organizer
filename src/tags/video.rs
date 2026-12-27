@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use super::mp4::has_only_sound;
+use super::mp4::tracks;
 
 /// How many bytes at the start of a file tell its kind.
 const START: u64 = 1024;
@@ -162,26 +162,37 @@ fn start_of(path: &Path) -> io::Result<Vec<u8>> {
     Ok(start)
 }
 
-/// Whether a file that is named like a video or a song is one, as far as its first bytes tell.
-/// Source code can have the name of a transport stream.
-pub(crate) fn is_media(path: &Path) -> io::Result<bool> {
-    let code = path
-        .extension()
-        .is_some_and(|own| own.eq_ignore_ascii_case("ts"));
-    Ok(!code || Container::of(&start_of(path)?) == Some(Container::MpegTs))
+/// Whether a file is named like a transport stream and can still be source code.
+pub(crate) fn can_be_code(path: &Path) -> bool {
+    let extension = path.extension();
+    extension.is_some_and(|own| own.eq_ignore_ascii_case("ts"))
+}
+
+/// Whether a file is a transport stream, as far as its first bytes tell.
+pub(crate) fn is_stream(path: &Path) -> io::Result<bool> {
+    Ok(Container::of(&start_of(path)?) == Some(Container::MpegTs))
 }
 
 /// The kind of video that a file is, or `None` for other files. One that starts in an unknown way
 /// counts as what it is named like, as recordings can have a damaged start.
+///
+/// Songs and videos can both be in MP4 files, so there the tracks tell, whatever the name is. A
+/// video that is named like a song would be saved as one otherwise.
 pub(crate) fn container(path: &Path) -> io::Result<Option<Container>> {
-    let Some(named) = Container::named(path) else {
-        return Ok(None);
-    };
-    let song = path
+    let named = Container::named(path);
+    let found = Container::of(&start_of(path)?);
+    let either = path
         .extension()
         .is_some_and(|own| own.eq_ignore_ascii_case("mp4"));
-    if song && has_only_sound(path)? {
-        return Ok(None);
+    let mp4 = match found {
+        Some(kind) => matches!(kind, Container::Mp4 | Container::QuickTime),
+        None => either,
+    };
+    if mp4 && (either || named.is_none()) {
+        let tracks = tracks(path)?;
+        // Without a list of its tracks, the name is all there is.
+        let video = tracks.video || either && !tracks.sound;
+        return Ok(found.or(named).filter(|_| video));
     }
-    Ok(Some(Container::of(&start_of(path)?).unwrap_or(named)))
+    Ok(named.map(|named| found.unwrap_or(named)))
 }

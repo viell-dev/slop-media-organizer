@@ -62,11 +62,11 @@ fn a_video_is_what_it_has_inside() {
     let stream = fs::read(folder().join("video.ts")).unwrap();
     let path = dir.path().join("Recording.ts");
     fs::write(&path, &stream[100..]).unwrap();
-    assert!(is_media(&path).unwrap());
-    assert_eq!(container(&path).unwrap(), Some(Container::MpegTs));
+    assert!(is_stream(&path).unwrap());
+    assert_eq!(video::container(&path).unwrap(), Some(Container::MpegTs));
     let path = dir.path().join("code.ts");
     fs::write(&path, "export const Greeting = \"Good day\";\n".repeat(60)).unwrap();
-    assert!(!is_media(&path).unwrap());
+    assert!(!is_stream(&path).unwrap());
 
     let path = dir.path().join("Broken.mkv");
     fs::write(&path, "This is no video.").unwrap();
@@ -76,6 +76,81 @@ fn a_video_is_what_it_has_inside() {
         "The video cannot be played: it is not a recognized audio or video file"
     );
     assert_eq!(error.reason(), error.to_string());
+}
+
+/// An audiobook in an MP4 file, whose second track is of another kind and has the titles of its
+/// chapters or not.
+fn book(second: [u8; 4], chapters: bool) -> Vec<u8> {
+    let mut bytes = include_bytes!("chapters.m4b").to_vec();
+    let mut change = |name: &[u8], after: usize, from: &[u8], to: &[u8]| {
+        let mut at = 0;
+        let mut changed = false;
+        while let Some(next) = bytes[at..].windows(4).position(|part| part == name) {
+            at += next + 4;
+            if bytes[at + after - 4..][..4] == *from {
+                bytes[at + after - 4..][..4].copy_from_slice(to);
+                changed = true;
+            }
+        }
+        assert!(changed || from == to);
+    };
+    // The kind of a track is 8 bytes after the name of its atom.
+    change(b"hdlr", 12, b"text", &second);
+    if !chapters {
+        change(b"tref", 8, b"chap", b"cdsc");
+    }
+    bytes
+}
+
+/// An MP4 file is a song or a video by its tracks. If they do not tell, its name does.
+#[test]
+fn an_mp4_file_is_a_song_if_it_has_no_video() {
+    let dir = tempfile::tempdir().unwrap();
+    let (audiobook, film) = (book(*b"text", true), book(*b"vide", false));
+    // Its chapters have pictures.
+    let podcast = book(*b"vide", true);
+    let video = Some(Container::Mp4);
+    for (name, bytes, expected) in [
+        ("Book.m4b", &audiobook[..], None),
+        ("Song.MP4", &audiobook, None),
+        ("Podcast.m4a", &podcast, None),
+        ("Podcast.mp4", &podcast, None),
+        ("Film.mp4", &film, video),
+        ("Film.m4a", &film, video),
+        ("Film.mp3", &film, video),
+        ("Film", &film, video),
+        // As far as a download has come, without the kinds of the tracks.
+        ("Part.mp4", &audiobook[..300], video),
+        ("Part.m4a", &audiobook[..300], None),
+        ("Cut.m4a", &audiobook[..audiobook.len() - 9], None),
+        ("Empty.mp4", b"", video),
+        ("Text.mp4", b"This is no video at all.", video),
+        ("Text.mp3", b"This is no song at all.", None),
+    ] {
+        let path = dir.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(video::container(&path).unwrap(), expected, "{name}");
+    }
+}
+
+/// A video that is named like a song is still none, so that a save does not write to it.
+#[test]
+fn a_video_with_the_name_of_a_song_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let custom = Custom::default();
+    let video = fs::read(folder().join("video.mp4")).unwrap();
+    for name in ["Clip.m4a", "Clip.mp3", "Clip"] {
+        let path = dir.path().join(name);
+        fs::write(&path, &video).unwrap();
+        let data = read(&path, &custom).unwrap();
+        assert_eq!(data.format, Format::Video(Container::Mp4), "{name}");
+        assert_eq!(data.fields[&Field::Title], ["A title"]);
+        let edits = Fields::from([(Field::Title, vec!["Another title".to_owned()])]);
+        assert!(write(&path, &edits, &custom).is_err(), "{name}");
+        let steps = plan(&data, &edits, Some(&Kept::default())).unwrap().steps;
+        assert!(steps.is_empty(), "{name}: {steps:?}");
+        assert!(fs::read(&path).unwrap() == video, "{name}");
+    }
 }
 
 /// What the user enters stays in the library, and the file is not touched.

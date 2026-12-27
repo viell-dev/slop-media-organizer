@@ -1,7 +1,7 @@
 //! Reconcile scans with the index and read changed files in batches.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -137,7 +137,7 @@ pub fn refresh(
         None => all(),
         Some(folders) => chosen(&roots, folders),
     };
-    let Some(mut scans) = scan_all(&asked, stop) else {
+    let Some(mut scans) = scan_all(&asked, &known, stop) else {
         return Ok(());
     };
     let (mut fates, uncertain) = recognize(&roots, &mut scans, &known);
@@ -149,7 +149,7 @@ pub fn refresh(
         what.remove_missing && forgets
     };
     if what.folders.is_some() && (uncertain || forgets()) {
-        let Some(every) = scan_all(&all(), stop) else {
+        let Some(every) = scan_all(&all(), &known, stop) else {
             return Ok(());
         };
         scans = every;
@@ -212,7 +212,14 @@ fn chosen<'a>(roots: &'a [Root], folders: &'a [(RootId, PathBuf)]) -> Vec<(&'a R
 }
 
 /// Look through folders. Returns `None` if that was stopped.
-fn scan_all<'a>(folders: &[(&'a Root, &'a Path)], stop: &AtomicBool) -> Option<Vec<Scanned<'a>>> {
+fn scan_all<'a>(
+    folders: &[(&'a Root, &'a Path)],
+    known: &[Tracked],
+    stop: &AtomicBool,
+) -> Option<Vec<Scanned<'a>>> {
+    let stamps = known.iter().filter(|file| tags::can_be_code(&file.path));
+    let stamps = stamps.filter_map(|file| Some(((file.root, file.path.as_path()), file.stamp?)));
+    let stamps: HashMap<_, _> = stamps.collect();
     let scan = |&(root, folder): &(&'a Root, &'a Path)| {
         let mut scanned = Scanned {
             root,
@@ -221,7 +228,13 @@ fn scan_all<'a>(folders: &[(&'a Root, &'a Path)], stop: &AtomicBool) -> Option<V
             errors: Vec::new(),
             failure: None,
         };
-        let scan = match scan(root, folder, stop) {
+        let unchanged = |path: &Path| {
+            let stamp = stamps.get(&(root.id, path));
+            stamp.is_some_and(|known| {
+                Stamp::of(&root.path.join(path)).is_ok_and(|stamp| stamp.continues(known))
+            })
+        };
+        let scan = match scan(root, folder, unchanged, stop) {
             Ok(scan) => scan?,
             Err(error) => {
                 scanned.failure = Some(error);
@@ -256,8 +269,14 @@ fn scan_all<'a>(folders: &[(&'a Root, &'a Path)], stop: &AtomicBool) -> Option<V
 
 /// Scan a folder within a library folder, with its paths relative to the latter. A subfolder that
 /// is gone has no files.
-fn scan(root: &Root, folder: &Path, stop: &AtomicBool) -> io::Result<Option<Scan>> {
-    let found = folder::scan_until(&root.folder(folder), true, &[], stop);
+fn scan(
+    root: &Root,
+    folder: &Path,
+    unchanged: impl Fn(&Path) -> bool,
+    stop: &AtomicBool,
+) -> io::Result<Option<Scan>> {
+    let unchanged = |path: &Path| unchanged(&folder.join(path));
+    let found = folder::scan_until(&root.folder(folder), true, &[], unchanged, stop);
     if folder.as_os_str().is_empty() {
         return found;
     }

@@ -59,7 +59,7 @@ pub use split::{Split, locate, split_of};
 pub(crate) use text::{decibels, r128_gain};
 pub use values::{InFile, Stored};
 pub use video::Container;
-pub(crate) use video::{container, is_media};
+pub(crate) use video::{can_be_code, is_stream};
 
 use lofty::{
     ape::ApeFile,

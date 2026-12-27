@@ -59,7 +59,7 @@ pub fn list_folder(
     } else {
         Vec::new()
     };
-    let mut scan = match folder::scan_until(folder, subfolders, &skip, stop) {
+    let mut scan = match folder::scan_until(folder, subfolders, &skip, |_| false, stop) {
         Ok(Some(scan)) => scan,
         Ok(None) => return,
         Err(error) => {

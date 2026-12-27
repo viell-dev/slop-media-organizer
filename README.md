@@ -78,7 +78,8 @@ those of `.mp4` and `.m4v` files. Many videos have none, and as long as a file h
 column **Title** shows its file name in a lighter color.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
-file named `song.flac` plays and is saved as the Ogg file that it is. The column **File format**
+file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
+video is a video. The column **File format**
 shows the extension that a file should have, such as `Ogg`, or `M4A` for an `.mp4` file with only
 sound. An audiobook ending in `.m4b` is an M4A file too, and a save keeps its chapters. While it
 plays, marks above the track in the player show where they start. MP2 files have the same metadata
@@ -622,8 +623,8 @@ editor](#songs-with-several-artists).
 **Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album**
 changes all songs of an album by the same amount, so that quiet ones among them stay quiet,
 and goes by the song where a file has no value for its album. It starts **Off**, where every
-file plays at its own level, as do files without such values. With mpv older than 0.40,
-which Ubuntu 24.04 has, a file also needs the peak values that are stored with them. A
+file plays at its own level, as do files without such values. The values are those that the library
+shows, also where [only the library has them](#values-that-only-the-library-has), as for videos. A
 song that would be distorted gets less gain. The playlist does not switch between the two
 by itself. [**Calculate ReplayGain**](#calculate-replaygain) adds the values to your files.
 **Crossfade** has its length, from 1 to 15 seconds, and whether songs that follow each other on

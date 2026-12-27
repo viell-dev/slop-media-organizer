@@ -167,21 +167,33 @@ fn a_cancelled_scan_stops_before_the_next_folder() {
         touch(root, path);
     }
     let stop = AtomicBool::new(true);
-    assert!(scan_until(root, true, &[], &stop).unwrap().is_none());
+    assert!(
+        scan_until(root, true, &[], |_| false, &stop)
+            .unwrap()
+            .is_none()
+    );
     let stop = AtomicBool::new(false);
-    let found = scan_until(root, true, &[], &stop).unwrap().unwrap();
+    let found = scan_until(root, true, &[], |_| false, &stop)
+        .unwrap()
+        .unwrap();
     assert_eq!(found.files.len(), 4);
 
     // Stopped while the second of four folders is read, the scan reads no third one.
     let mut asked = 0;
-    let scan = super::scan::walk(root, true, &[], || {
-        asked += 1;
-        asked == 3
-    });
+    let scan = super::scan::walk(
+        root,
+        true,
+        &[],
+        |_| false,
+        || {
+            asked += 1;
+            asked == 3
+        },
+    );
     assert!(scan.unwrap().is_none());
     assert_eq!(asked, 3);
     // A scan that fails at its own folder reports that, cancelled or not.
-    assert!(scan_until(&root.join("missing"), true, &[], &stop).is_err());
+    assert!(scan_until(&root.join("missing"), true, &[], |_| false, &stop).is_err());
 }
 
 #[test]
@@ -194,7 +206,7 @@ fn a_scan_passes_by_the_folders_it_is_told_to_skip() {
         touch(root, path);
     }
     let skip = [Path::new("proc"), Path::new("dev.mp3")];
-    let found = scan_until(root, true, &skip, &AtomicBool::new(false)).unwrap();
+    let found = scan_until(root, true, &skip, |_| false, &AtomicBool::new(false)).unwrap();
     let mut found = found.unwrap();
     found.sort();
     assert_eq!(
@@ -460,52 +472,6 @@ fn sizes_and_durations_sort_by_magnitude_as_text() {
             .all(|pair| compare(&pair[0], &pair[1]).is_lt()),
         "{durations:?}"
     );
-}
-
-/// An `.mp4` file is a song or a film, and one that cannot be told apart is taken for a film.
-#[test]
-fn an_mp4_file_is_a_song_if_it_has_only_sound() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let audiobook = include_bytes!("../tags/tests/chapters.m4b");
-    let with = |found: &[u8; 4], other: &[u8; 4]| {
-        let mut bytes = audiobook.to_vec();
-        // The kind of a track is 8 bytes after the name of its atom.
-        let mut at = 0;
-        while let Some(next) = bytes[at..].windows(4).position(|name| name == b"hdlr") {
-            at += next + 4;
-            if bytes[at + 8..at + 12] == *found {
-                bytes[at + 8..at + 12].copy_from_slice(other);
-            }
-        }
-        bytes
-    };
-    let film = with(b"text", b"vide");
-    assert_ne!(film, audiobook);
-    for (name, bytes) in [
-        ("Book.m4b", audiobook.as_slice()),
-        ("Broadcast.MP2", b""),
-        ("Film.mp4", &film),
-        ("Silent film.mp4", &with(b"soun", b"vide")),
-        ("Song.mp4", audiobook),
-        ("Song 2.MP4", audiobook),
-        // As far as a download has come, without the kinds of the tracks.
-        ("Part.mp4", &audiobook[..300]),
-        ("Empty.mp4", b""),
-        ("Text.mp4", b"This is no video at all."),
-        ("Subtitles.mp4", &with(b"soun", b"text")),
-    ] {
-        fs::write(root.join(name), bytes).unwrap();
-    }
-    let found = scan(root, true).unwrap();
-    assert!(found.errors.is_empty(), "{:?}", found.errors);
-    assert_eq!(found.files.len(), 10);
-    let songs = found
-        .files
-        .iter()
-        .filter(|path| !is_video(&root.join(path)));
-    let expected = paths(&["Book.m4b", "Broadcast.MP2", "Song 2.MP4", "Song.mp4"]);
-    assert_eq!(songs.cloned().collect::<Vec<_>>(), expected);
 }
 
 #[test]
