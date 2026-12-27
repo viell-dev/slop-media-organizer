@@ -17,6 +17,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Save** in the tag editor no longer fails with "File replaced or link retargeted" on a network
   share where Linux gives the files other numbers while they are open. That also happens on drives
   with FAT ([#387](https://github.com/viell-dev/slop-media-organizer/issues/387)).
+- Spaces that are shown as `␣` no longer disappear with fonts that do not have this symbol, such as
+  Noto Sans. This was so in **Rename Files**, in the lists of joiners and replacements in the
+  settings, and in the window for several artists ([#391](https://github.com/viell-dev/slop-media-organizer/issues/391)).
 
 ## [0.1.0-alpha.28] - 2026-12-27
 
