@@ -6,6 +6,7 @@ use crate::id3::find_id3v2;
 use crate::io::VerifiedFile;
 use crate::macros::try_vec;
 use crate::ogg::tag::VorbisCommentsRef;
+use crate::ogg::tag::read::verify_comments;
 use crate::picture::{Picture, PictureInformation};
 use crate::util::io::{FileLike, Length};
 
@@ -65,6 +66,7 @@ where
 
 			let mut vendor_raw = try_vec![0; vendor_len as usize]?;
 			reader.read_exact(&mut vendor_raw)?;
+			verify_comments(reader).map_err(TagParseError::from)?;
 
 			match String::from_utf8(vendor_raw) {
 				Ok(vendor_str) => tag.vendor = Cow::Owned(vendor_str),

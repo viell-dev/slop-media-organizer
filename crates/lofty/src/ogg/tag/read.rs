@@ -254,6 +254,38 @@ where
 	Ok(tag)
 }
 
+/// Check that a save can write all that follows the vendor string of a tag
+///
+/// The reader leaves out fields without a `=`, and what follows the last one that is counted.
+pub(crate) fn verify_comments(comments: &[u8]) -> Result<(), VorbisCommentsParseError> {
+	fn fields(mut rest: &[u8]) -> Option<&[u8]> {
+		for _ in 0..rest.read_u32::<LittleEndian>().ok()? {
+			let length = rest.read_u32::<LittleEndian>().ok()?;
+			let (field, after) = rest.split_at_checked(length as usize)?;
+			if !field.contains(&b'=') {
+				return None;
+			}
+			rest = after;
+		}
+		Some(rest)
+	}
+
+	// The framing bit of Vorbis, and padding.
+	let is_space = |rest: &[u8]| {
+		rest.strip_prefix(&[1])
+			.unwrap_or(rest)
+			.iter()
+			.all(|b| *b == 0)
+	};
+	if fields(comments).is_some_and(is_space) {
+		Ok(())
+	} else {
+		Err(VorbisCommentsParseError::message(
+			"the comments are damaged, writing them would lose data",
+		))
+	}
+}
+
 pub(super) fn valid_vorbis_comments_key(key: &[u8]) -> bool {
 	// The valid range is 0x20..=0x7D not including 0x3D
 	key.iter().all(|c| (b' '..=b'}').contains(c) && *c != b'=')

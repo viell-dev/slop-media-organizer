@@ -297,13 +297,7 @@ impl ApeTag {
 	{
 		const FOOTER: u64 = 32;
 
-		find_id3v1(reader, false, parse_options.parsing_mode).map_err(TagParseError::from)?;
-		let end = reader.stream_position()?;
-		if end < FOOTER {
-			return Ok((None, end));
-		}
-		find_lyrics3(reader, false, parse_options)?;
-		let end = reader.stream_position()?;
+		let end = seek_to_end(reader, parse_options)?;
 		let Some(footer) = end.checked_sub(FOOTER) else {
 			return Ok((None, end));
 		};
@@ -745,6 +739,29 @@ impl TagRefExt for ApeTag {
 		ApeTagRef {
 			read_only: false,
 			items,
+		}
+	}
+}
+
+/// Go to where an APE tag at the end of a file ends, and return that place
+///
+/// An ID3v1 tag can follow it, with Lyrics3 tags in front. Some programs add such a tag without
+/// taking out the one that is there.
+fn seek_to_end<R>(
+	reader: &mut R,
+	parse_options: ParseOptions,
+) -> std::result::Result<u64, FileParseError>
+where
+	R: Read + Seek,
+{
+	/// The size of the end of a Lyrics3 tag, which is looked for
+	const LYRICS3_END: u64 = 9;
+
+	find_id3v1(reader, false, parse_options.parsing_mode).map_err(TagParseError::from)?;
+	loop {
+		let end = reader.stream_position()?;
+		if end < LYRICS3_END || find_lyrics3(reader, false, parse_options)?.is_none() {
+			return Ok(end);
 		}
 	}
 }

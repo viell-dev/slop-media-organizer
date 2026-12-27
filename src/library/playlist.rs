@@ -822,7 +822,7 @@ mod tests {
             path: "/music/Album/song".into(),
             video: false,
             levels,
-            length: found.length,
+            length: Some(Duration::from_secs(1)),
         };
         assert_eq!(found, expected);
         let odd = [(ReplayGainTrackGain, "loud"), (ReplayGainAlbumPeak, "0.5")];

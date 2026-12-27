@@ -124,6 +124,7 @@ fn the_length_of_musepack_and_aac_files_is_the_one_in_the_library() {
         ..fixture("../playback/radio.aac").into()
     };
     let known = lengths(&player, &events, radio.clone());
+    assert_ne!(known, []);
     assert!(
         known.iter().all(|length| Some(*length) == radio.length),
         "{known:?}"

@@ -148,7 +148,7 @@ pub(super) fn end(mut file: &File, start: u64) -> io::Result<Option<u64>> {
 
 /// Whether an MPEG frame starts with these bytes: eleven sync bits, then a layer that is
 /// not zero as in AAC.
-fn is_audio(bytes: [u8; 2]) -> bool {
+pub(super) fn is_audio(bytes: [u8; 2]) -> bool {
     bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0 && bytes[1] & 0x06 != 0
 }
 

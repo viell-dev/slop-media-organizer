@@ -72,8 +72,12 @@ Local changes to Lofty include the following.
   `ApeTag::save_to_format` saves to a file whose format the caller knows, as the probe gives up on
   long padding before MPEG audio.
 - `ApeTag::read_at_end` reads the tag at the end of a kind of file that Lofty does not know, in
-  front of an ID3v1 or Lyrics3 tag, and says where it starts. The app uses it for AAC and Musepack
-  files.
+  front of ID3v1 and Lyrics3 tags, and says where it starts. The app uses it for AAC and Musepack
+  files. All readers find an APE tag in front of several Lyrics3 tags.
+- Saving Vorbis comments refuses to replace those in which a field has no name, or that are followed
+  by something else than padding, as fields that are not counted are. The reader leaves them out, so
+  upstream drops them.
+- A Speex file with less than a millisecond of sound is read. Upstream divides by zero.
 - Speex files with another stream beside the sound are refused. Their comments have no signature, so
   upstream takes the start of the other stream for them.
 - Saving RIFF INFO or AIFF text chunks refuses a file that has several lists, or several chunks of a

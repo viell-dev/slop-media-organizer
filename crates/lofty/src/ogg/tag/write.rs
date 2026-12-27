@@ -1,5 +1,7 @@
 use crate::config::WriteOptions;
-use crate::error::{FileEncodingError, FileParseError, TagEncodingError, TooMuchDataError};
+use crate::error::{
+	FileEncodingError, FileParseError, TagEncodingError, TagParseError, TooMuchDataError,
+};
 use crate::file::FileType;
 use crate::io::{Truncate, VerifiedFile};
 use crate::macros::try_vec;
@@ -7,6 +9,7 @@ use crate::ogg::constants::{OPUSTAGS, VORBIS_COMMENT_HEAD};
 use crate::ogg::read::verify_single_stream;
 use crate::ogg::tag::VorbisCommentsRef;
 use crate::ogg::tag::error::VorbisCommentsEncodingError;
+use crate::ogg::tag::read::verify_comments;
 use crate::ogg::verify_signature;
 use crate::picture::{Picture, PictureInformation};
 use crate::util::io::FileLike;
@@ -72,6 +75,7 @@ where
 	let vendor_len = md_reader.read_u32::<LittleEndian>()?;
 	let mut vendor = try_vec![0; vendor_len as usize]?;
 	md_reader.read_exact(&mut vendor)?;
+	verify_comments(md_reader).map_err(TagParseError::from)?;
 
 	let vendor_str;
 	match String::from_utf8(vendor) {
