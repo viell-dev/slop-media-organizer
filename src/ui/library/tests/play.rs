@@ -117,33 +117,39 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
 }
 
-/// Say that a file is being opened if that takes a while. The pipe in its place gives nothing until
-/// something is written to it.
+/// Say that a file is being opened if that takes a while, and only then. Nothing ever comes from the
+/// pipe in its place.
 #[cfg(unix)]
 pub(super) fn slow(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let music = dir.path().join("Music");
     fs::create_dir(&music).unwrap();
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let song = music.join("song.opus");
-    fs::copy(fixtures.join("tone.opus"), &song).unwrap();
+    let tone = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.opus");
+    let [slow, other] = ["slow.opus", "other.opus"].map(|name| music.join(name));
+    for song in [&slow, &other] {
+        fs::copy(&tone, song).unwrap();
+    }
     let (window, library) = build(app, &paths(dir.path()), Some(music));
     window.present();
-    wait_for(|| library.summary.text() == "Music · 1 file");
+    wait_for(|| library.summary.text() == "Music · 2 files");
     wait_for(|| library.state.borrow().pending.is_empty());
-    fs::remove_file(&song).unwrap();
-    let made = std::process::Command::new("mkfifo").arg(&song).status();
+    fs::remove_file(&slow).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&slow).status();
     assert!(made.unwrap().success());
-    input::double_click_row(&library.canvas, row(&library, "song.opus"));
+    input::double_click_row(&library.canvas, row(&library, "slow.opus"));
     let about = || library.player.about.text();
     let usual = about();
     assert!(usual.ends_with("Opus"), "{usual}");
     wait_for(|| about() == "Opening…");
     assert!(offers(&library, "Pause"));
-    let content = fs::read(fixtures.join("tone.opus")).unwrap();
-    let writer = std::thread::spawn(move || fs::write(song, content));
-    wait_for(|| about() == usual);
-    writer.join().unwrap().unwrap();
+    // The next one plays all the same.
+    input::double_click_row(&library.canvas, row(&library, "other.opus"));
+    assert_eq!(about(), usual);
+    wait_for(|| offers(&library, "Play"));
+    assert_eq!(library.player.text.text(), "other.opus");
+    assert_eq!(about(), usual);
+    // Let go of what still waits for the pipe.
+    drop(fs::OpenOptions::new().write(true).open(slow).unwrap());
     window.close();
 }
 
