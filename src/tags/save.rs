@@ -166,6 +166,8 @@ impl Change {
 
 #[cfg(test)]
 mod tests {
+    use std::time::SystemTime;
+
     use super::*;
     use crate::{
         tags::{
@@ -277,6 +279,11 @@ mod tests {
         let (dir, path) = fixture("flac").unwrap();
         let other = dir.path().join("other.flac");
         fs::copy(&path, &other)?;
+        // A copy has the time of the file on Windows.
+        File::options()
+            .write(true)
+            .open(&other)?
+            .set_modified(SystemTime::UNIX_EPOCH)?;
         let link = dir.path().join("link");
         symlink(&path, &link)?;
         let change = title(&read(&link)?);

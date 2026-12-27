@@ -361,7 +361,13 @@ fn not_kept(error: &super::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, num::NonZeroUsize, path::Path, sync::Condvar, time::Duration};
+    use std::{
+        fs,
+        num::NonZeroUsize,
+        path::Path,
+        sync::Condvar,
+        time::{Duration, SystemTime},
+    };
 
     use crate::{
         library::{Refresh, RootId, refresh},
@@ -832,6 +838,9 @@ mod tests {
         let held = music.join("held");
         fs::rename(&path, &held).unwrap();
         fs::copy(&held, &path).unwrap();
+        // A copy has the time of the file on Windows.
+        let copy = fs::File::options().write(true).open(&path).unwrap();
+        copy.set_modified(SystemTime::UNIX_EPOCH).unwrap();
         refused(&late, "");
         refused(&job(file), "does not know the file");
         assert_eq!(store.kept(&[file]).unwrap(), [(file, Kept::default())]);
