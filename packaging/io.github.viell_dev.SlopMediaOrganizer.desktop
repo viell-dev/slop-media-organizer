@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Media Organizer
-Comment=Edit audio tags in a spreadsheet-style grid
+Comment=Play and organize your music library
 Exec=slop-media-organizer
-Icon=audio-x-generic
+Icon=io.github.viell_dev.SlopMediaOrganizer
 Terminal=false
 Categories=AudioVideo;Audio;

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Start the AppImage in a new container of each of these distributions, all at the same time.
+set -euo pipefail
+
+if [[ $# != 1 ]]; then
+    echo "Usage with Docker: $0 APPIMAGE" >&2
+    exit 1
+fi
+
+file=$(realpath -- "$1")
+script=$(realpath -- "$(dirname -- "${BASH_SOURCE[0]}")/try.sh")
+logs=$(mktemp -d)
+trap 'rm -rf -- "$logs"' EXIT
+images=(debian:trixie ubuntu:24.04 ubuntu:26.04 fedora:latest archlinux:latest)
+declare -A running
+for image in "${images[@]}"; do
+    docker run --rm -v "$file:/AppImage:ro" -v "$script:/try.sh:ro" "$image" /try.sh /AppImage \
+        > "$logs/$image" 2>&1 &
+    running[$image]=$!
+done
+failed=0
+for image in "${images[@]}"; do
+    if wait "${running[$image]}"; then
+        echo "It starts on $image:"
+    else
+        echo "It does not start on $image:"
+        failed=1
+    fi
+    sed 's/^/    /' "$logs/$image"
+done
+exit "$failed"

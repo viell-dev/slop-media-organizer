@@ -71,12 +71,36 @@ jobs:
           "$RUNNER_TEMP/install/bin/slop-media-organizer" --help
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist
+          name: dist-tarball
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+
+  appimage:
+    needs: verify
+    runs-on: ubuntu-24.04
+    # As above. It builds its image from nothing, with the current packages of Debian, and not from
+    # the cache that CI has for it.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the AppImage and verify checksums
+        run: |
+          packaging/package-appimage.sh "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum --check -- *.sha256
+      - name: Start it on several distributions
+        run: packaging/appimage/try-all.sh "$RUNNER_TEMP/dist/Media_Organizer-x86_64.AppImage"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-appimage
           path: ${{ runner.temp }}/dist/
           if-no-files-found: error
 
   publish:
-    needs: [verify, build]
+    needs: [verify, build, appimage]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -88,15 +112,19 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          pattern: dist-*
+          merge-multiple: true
           path: ${{ runner.temp }}/dist
-      - name: Verify downloaded package and extract notes
+      - name: Verify downloaded packages and extract notes
         run: |
           (cd "$RUNNER_TEMP/dist" && sha256sum --check -- *.sha256)
           python3 packaging/release_version.py "$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md"
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
-          subject-path: ${{ runner.temp }}/dist/*.tar.gz
+          subject-path: |
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/dist/*.AppImage
+            ${{ runner.temp }}/dist/*-sources.tar
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}
