@@ -140,7 +140,13 @@ impl App {
             format!("{}?per_page=30", self.releases)
         };
         let unread = |error: &dyn Display| format!("Could not read the list of versions: {error}");
-        let answer = self.get(&list).map_err(|error| unread(&error))?;
+        let answer = self.get(&list).map_err(|error| match error {
+            ureq::Error::StatusCode(403 | 429) => unread(
+                &"GitHub refused to answer, as it does after many requests from one network. Try \
+                  again later.",
+            ),
+            error => unread(&error),
+        })?;
         let answer = answer.into_body().into_with_config().limit(MOST_NOTES);
         let answer = answer.read_to_vec().map_err(|error| unread(&error))?;
         let answer = serde_json::from_slice(&answer).map_err(|error| unread(&error))?;

@@ -207,7 +207,7 @@ mod tests {
         let mut settings = default.complete(&Known {
             libraries: Vec::new(),
             custom: Custom::default(),
-            version: None,
+            updates: None,
         });
         settings.subfolders = false;
         settings.store(&default, &path).unwrap();

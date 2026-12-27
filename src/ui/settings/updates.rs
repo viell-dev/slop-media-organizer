@@ -9,7 +9,7 @@ use super::{
     dialog::{Draft, Page, note},
     flag,
 };
-use crate::ui::dialog;
+use crate::ui::{dialog, library::Updates};
 
 const LOOK: (&str, &str) = ("Updates", "look");
 
@@ -22,12 +22,25 @@ pub(super) fn store(look: bool, file: &glib::KeyFile) {
 }
 
 /// The page, with what is known about this version and newer ones.
-pub(super) fn page(draft: &Rc<Draft>, about: &str) -> Page {
+pub(super) fn page(draft: &Rc<Draft>, updates: &Rc<Updates>) -> Page {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&note(about));
+    let about = note("");
+    updates.describe_in(&about);
+    let check = gtk::Button::builder()
+        .label("Check for _Updates")
+        .use_underline(true)
+        .halign(gtk::Align::Start)
+        .build();
+    check.connect_clicked(glib::clone!(
+        #[weak]
+        updates,
+        move |_| updates.check()
+    ));
+    content.append(&about);
+    content.append(&check);
     let look = dialog::option(
         &content,
-        "_Look for new versions",
+        "Check _automatically",
         &note(
             "When the app starts, and once a day while it is open. A button in the title bar then \
              offers a new version. It is only installed if you choose that. The app asks GitHub \
