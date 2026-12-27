@@ -5,7 +5,7 @@ use std::{
     fs,
     path::Path,
     rc::Rc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gtk::{gdk, gio, glib, prelude::*};
@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     testing::{Locked, name, symlink},
-    ui::{canvas::input, custom_tags::Samples, issues},
+    ui::{canvas::input, custom_tags::Samples, issues, testing::settle},
 };
 
 const CHOOSE: &str = "Choose a folder under This device to list its files";
@@ -157,15 +157,6 @@ fn has_row(library: &Library, depth: u32, name: &str) -> bool {
         .navigation
         .rows()
         .contains(&(depth, name.to_owned()))
-}
-
-/// Run the main loop for a while, so that anything late would arrive.
-fn settle() {
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(300) {
-        glib::MainContext::default().iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// This device lists nothing itself. Expanded, it has the home folder, the file system and the

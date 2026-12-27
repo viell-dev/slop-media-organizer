@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
 - Spaces that are shown as `␣` no longer disappear with fonts that do not have this symbol, such as
   Noto Sans. This was so in **Rename Files**, in the lists of joiners and replacements in the
   settings, and in the window for several artists ([#391](https://github.com/viell-dev/slop-media-organizer/issues/391)).
+- The window for a part of a file name can be resized, and the text for a file that has neither a tag
+  nor the one in its place has a line of its own ([#392](https://github.com/viell-dev/slop-media-organizer/issues/392)).
 
 ## [0.1.0-alpha.28] - 2026-12-27
 

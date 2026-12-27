@@ -21,7 +21,12 @@ use super::{
 };
 use crate::{
     testing::{native, slashes},
-    ui::{library::renaming::new_paths, opened, press_key, spaces, testing::button, widgets},
+    ui::{
+        library::renaming::new_paths,
+        opened, press_key, spaces,
+        testing::{button, settle},
+        widgets,
+    },
 };
 
 const MIXED: [&str; 3] = ["Ada Fern - One.flac", "Ada Fern - Two.flac", "three.flac"];
@@ -437,6 +442,7 @@ fn make_a_template(library: &Library) {
     }
     assert!(!is_offered(&editor, "Save"));
     let track = add_tag(&editor, "track", "Track");
+    resize_a_part(&track);
     press(&track, "OK");
     wait_for(|| !track.is_visible());
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
@@ -453,6 +459,34 @@ fn make_a_template(library: &Library) {
     assert_eq!(texts(&parts(&editor)), ["{Track}", "␣~␣", "{Title}"]);
     press(&editor, "Save");
     wait_for(|| !editor.is_visible());
+}
+
+/// The window of a part is as high as the rows that show, and its fields use its width.
+fn resize_a_part(window: &gtk::Window) {
+    let choose = |label: &str| {
+        let mut choices = widgets::<gtk::CheckButton>(window).into_iter();
+        let choice = choices.find(|choice| choice.label().as_deref() == Some(label));
+        choice.unwrap().set_active(true);
+    };
+    assert!(window.is_resizable());
+    wait_for(|| window.height() > 0);
+    let height = window.height();
+    choose("Use another tag");
+    wait_for(|| window.height() > height);
+    let mut fields = widgets::<gtk::Entry>(window);
+    fields.retain(WidgetExt::is_mapped);
+    // The one in case that the other tag is missing too.
+    let last = fields.pop().unwrap();
+    wait_for(|| last.width() > 200);
+    let width = last.width();
+    // Right after a window has changed its size, GDK on Windows keeps that one instead of the next.
+    settle();
+    window.set_default_size(900, window.height());
+    wait_for(|| last.width() > width + 200);
+    settle();
+    choose("Leave it out, with the text before and after it");
+    wait_for(|| window.height() == height);
+    assert!(window.width() > 800, "the width stays");
 }
 
 const MOVED: [&str; 4] = [

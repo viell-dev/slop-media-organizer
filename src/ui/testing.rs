@@ -29,6 +29,12 @@ pub(super) fn wait_for(condition: impl Fn() -> bool) {
     }
 }
 
+/// Run the main loop for a while, so that anything late would arrive.
+pub(super) fn settle() {
+    let start = Instant::now();
+    wait_for(|| start.elapsed() > Duration::from_millis(300));
+}
+
 /// The window titled `title`, once it shows.
 #[track_caller]
 pub(super) fn opened(title: &str) -> gtk::Window {
