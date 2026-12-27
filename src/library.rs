@@ -152,10 +152,32 @@ impl Stamp {
         self.size == known.size && apart < ROUNDING_NS
     }
 
+    /// Whether a file is the one whose stamp was `known`, if that was at the same path. See
+    /// [`Version::is_same_file`], but the device does not count, as for
+    /// [`continues`](Self::continues).
+    fn is_same_file(&self, known: &Self) -> bool {
+        self.inode == known.inode
+            || (self.size, self.modified_ns) == (known.size, known.modified_ns)
+    }
+
     /// Whether a file is on another drive than the one whose stamp was `known`, and no copy of it
     /// either.
     pub(crate) fn is_elsewhere(&self, known: &Self) -> bool {
         mounts::NUMBERED && self.device != known.device && !self.is_copy(known)
+    }
+}
+
+impl From<Stamp> for Version {
+    fn from(stamp: Stamp) -> Self {
+        let second = 1_000_000_000;
+        Self {
+            file_id: (stamp.device, stamp.inode),
+            size: stamp.size,
+            modified: (
+                stamp.modified_ns.div_euclid(second),
+                stamp.modified_ns.rem_euclid(second),
+            ),
+        }
     }
 }
 
@@ -166,16 +188,22 @@ pub struct Edited {
     pub file: FileId,
     /// Where the editor opened it.
     pub path: PathBuf,
-    /// The inode numbers that the file at this path has had since. There can be several, as each
-    /// save replaces it.
-    pub inodes: Vec<u64>,
+    /// The versions that the file at this path has had since. There can be several, as each save
+    /// replaces it.
+    pub versions: Vec<Version>,
 }
 
 impl Edited {
     /// Whether the index means the file that the editor opened, given where it has that file now
     /// and what it knows of it. Programs can have put another one there since it last looked.
     fn is(&self, path: &Path, known: Option<Stamp>) -> bool {
-        path == self.path && known.is_none_or(|known| self.inodes.contains(&known.inode))
+        path == self.path && known.is_none_or(|known| self.had(known))
+    }
+
+    /// Whether the file with this stamp is one that the editor has read or written.
+    fn had(&self, stamp: Stamp) -> bool {
+        let mut versions = self.versions.iter().map(Stamp::of_version);
+        versions.any(|version| version.is_ok_and(|version| stamp.is_same_file(&version)))
     }
 }
 

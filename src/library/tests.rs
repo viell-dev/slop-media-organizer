@@ -1533,7 +1533,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     };
 
     let title = vec!["Saved".to_owned()];
-    let old = inode(&kept);
+    let old = version(&kept);
     tags::write(
         &kept,
         &Fields::from([(Field::Title, title.clone())]),
@@ -1551,7 +1551,7 @@ fn reread_commits_new_values_and_marks_vanished_files_missing() {
     reread(
         &mut store,
         &[
-            edited(id("kept.flac"), &kept, &[old, inode(&kept)]),
+            edited(id("kept.flac"), &kept, &[old, version(&kept)]),
             edited(id("gone.flac"), &gone, &[]),
         ],
         threads(),
@@ -1622,16 +1622,16 @@ fn reread_marks_files_of_a_library_folder_that_is_gone_as_unreachable() {
     );
 }
 
-fn inode(path: &Path) -> u64 {
-    Stamp::of(path).unwrap().inode
+fn version(path: &Path) -> Version {
+    Version::at(path).unwrap()
 }
 
 /// A file that an editor had open.
-fn edited(file: FileId, path: &Path, inodes: &[u64]) -> Edited {
+fn edited(file: FileId, path: &Path, versions: &[Version]) -> Edited {
     Edited {
         file,
         path: path.to_owned(),
-        inodes: inodes.to_vec(),
+        versions: versions.to_vec(),
     }
 }
 

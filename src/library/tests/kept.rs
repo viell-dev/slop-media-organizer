@@ -14,7 +14,7 @@ fn keep_all(store: &mut Store, file: FileId, changes: &KeptChanges) {
     let known = edited(
         file,
         &root.path.join(&entry.path),
-        &[entry.stamp.unwrap().inode],
+        &[entry.stamp.unwrap().into()],
     );
     store.stage_kept(&known, changes).unwrap().commit().unwrap();
 }
@@ -78,7 +78,7 @@ fn kept_values_belong_to_a_file_and_count_while_it_has_no_others() {
     let none = KeptChanges::from([(Field::Genre, None)]);
     // Nothing changes should the file not be saved.
     let other = music.join("b.flac");
-    let other = edited(b, &other, &[inode(&other)]);
+    let other = edited(b, &other, &[version(&other)]);
     drop(store.stage_kept(&other, &none).unwrap());
     drop(store);
 
@@ -147,16 +147,21 @@ fn an_editor_changes_nothing_for_a_file_that_another_one_has_replaced() {
     let [a, b] = [0, 1].map(|index| entries[index].id);
     keep(&mut store, a, Field::Genre, "Mine", "");
     let [first, second] = ["a.flac", "b.flac"].map(|name| dir.path().join(name));
+    // Copies of one file can have the same time, and would count as the same one here.
+    let other = fs::File::options().write(true).open(&second).unwrap();
+    other.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    drop(other);
+    run_refresh(&mut store);
     let held = dir.path().join("held");
     for (from, to) in [(&first, &held), (&second, &first), (&held, &second)] {
         fs::rename(from, to).unwrap();
     }
 
     // The editor saves the file, which gets another inode number.
-    let opened = inode(&first);
+    let opened = version(&first);
     let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
     tags::write(&first, &title, &Custom::default()).unwrap();
-    let file = edited(a, &first, &[opened, inode(&first)]);
+    let file = edited(a, &first, &[opened, version(&first)]);
     let none = KeptChanges::from([(Field::Genre, None)]);
     assert!(refuses(&mut store, &file, &none));
     let mut events = Vec::new();
@@ -184,9 +189,66 @@ fn an_editor_changes_nothing_for_a_file_that_another_one_has_replaced() {
     assert_eq!(genre(&store, "b.flac"), (a, "Mine".to_owned()));
 
     // Once the index has seen where they are, the editor still has it under the other name.
-    let file = edited(a, &first, &[inode(&second)]);
+    let file = edited(a, &first, &[version(&second)]);
     assert!(refuses(&mut store, &file, &none));
     assert_ne!(genre(&store, "a.flac").0, b, "it was moved and changed");
+}
+
+/// Linux makes up the inode numbers of some network shares, and can give a file another one while it
+/// is open in an editor.
+#[test]
+fn an_editor_knows_a_file_that_got_another_number() {
+    let dir = tempdir().unwrap();
+    let (mut store, entries) = indexed(dir.path(), &["a.flac"]);
+    let (file, path) = (entries[0].id, dir.path().join("a.flac"));
+    let genre = |value: &str| {
+        let value = KeptValue {
+            values: vec![value.to_owned()],
+            in_file: Vec::new(),
+        };
+        KeptChanges::from([(Field::Genre, Some(value))])
+    };
+    let mut opened = version(&path);
+    opened.file_id.1 ^= 1;
+    let known = edited(file, &path, &[opened]);
+    let staged = store.stage_kept(&known, &genre("Mine")).unwrap();
+    staged.commit().unwrap();
+
+    // It gets one more with the save, and once more before it is read again.
+    let title = Fields::from([(Field::Title, vec!["New".to_owned()])]);
+    tags::write(&path, &title, &Custom::default()).unwrap();
+    let mut saved = version(&path);
+    saved.file_id.1 ^= 1;
+    let known = edited(file, &path, &[opened, saved]);
+    let staged = store.stage_kept(&known, &genre("Yours")).unwrap();
+    staged.commit().unwrap();
+    let mut events = Vec::new();
+    let stop = AtomicBool::new(false);
+    reread(&mut store, &[known], threads(), &stop, |event| {
+        events.push(event);
+        true
+    })
+    .unwrap();
+    let [Event::Kept(kept), Event::Read(read)] = &events[..] else {
+        panic!("expected the file to be read, got {events:?}");
+    };
+    assert_eq!([kept.len(), read.len()], [1, 1]);
+    let entry = store.entries().unwrap().remove(0);
+    let custom = Custom::default();
+    let texts = [Field::Title, Field::Genre].map(|field| entry.values(field, &custom));
+    assert_eq!(texts, [["New"], ["Yours"]]);
+
+    // One of another size or time is another file.
+    for change in [
+        |version: &mut Version| version.size += 1,
+        |version: &mut Version| version.modified.0 += 3,
+    ] {
+        let mut other = version(&path);
+        other.file_id.1 ^= 1;
+        change(&mut other);
+        let other = edited(file, &path, &[other]);
+        assert!(refuses(&mut store, &other, &genre("Theirs")));
+    }
 }
 
 #[test]

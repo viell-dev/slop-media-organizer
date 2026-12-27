@@ -8,9 +8,15 @@ uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Looking for files on a network share takes much less time, for a new folder and for every refresh.
-  In a test with 41,500 songs, it took 20 seconds and no longer a minute on Linux, and 46 seconds and
-  no longer several minutes on Windows
+  In a test on Linux, 41,500 songs took 20 seconds and no longer a minute. On Windows, 4,600 songs
+  took 3 seconds and no longer 32
   ([#382](https://github.com/viell-dev/slop-media-organizer/issues/382)).
+
+### Fixed
+
+- **Save** in the tag editor no longer fails with "File replaced or link retargeted" on a network
+  share where Linux gives the files other numbers while they are open. That also happens on drives
+  with FAT ([#387](https://github.com/viell-dev/slop-media-organizer/issues/387)).
 
 ## [0.1.0-alpha.28] - 2026-12-27
 

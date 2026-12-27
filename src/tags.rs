@@ -151,6 +151,16 @@ impl Version {
             modified: stat.modified,
         }
     }
+
+    /// Whether this and `other` were the same file, if both were at the same path.
+    ///
+    /// The number tells that also after a change. But Linux makes the numbers up for network shares
+    /// that have none and for drives with FAT, so that a file can have another one at any time. Its
+    /// size and time are still the same then.
+    #[must_use]
+    pub fn is_same_file(&self, other: &Self) -> bool {
+        self.file_id == other.file_id || (self.size, self.modified) == (other.size, other.modified)
+    }
 }
 
 impl Metadata {

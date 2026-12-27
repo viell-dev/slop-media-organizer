@@ -13,7 +13,7 @@ use media_organizer::{
 
 use super::{Library, worker::Job};
 use crate::ui::{
-    editor::{self, Inodes},
+    editor::{self, Versions},
     replaygain::dialog,
 };
 
@@ -133,16 +133,16 @@ impl Library {
     }
 
     /// Get what to do once such a window has closed.
-    fn when_closed(&self, selection: Selection) -> impl FnOnce(Inodes) + 'static {
+    fn when_closed(&self, selection: Selection) -> impl FnOnce(Versions) + 'static {
         let library = self.this.clone();
-        move |inodes| {
+        move |versions| {
             if let Some(library) = library.upgrade() {
                 let Selection { files, live } = selection;
-                let files = files.into_iter().zip(inodes);
-                let files = files.map(|((entry, path), inodes)| Edited {
+                let files = files.into_iter().zip(versions);
+                let files = files.map(|((entry, path), versions)| Edited {
                     file: entry.id,
                     path,
-                    inodes,
+                    versions,
                 });
                 library.editor_closed(files.collect(), live);
             }

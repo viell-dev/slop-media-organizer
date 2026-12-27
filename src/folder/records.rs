@@ -16,7 +16,7 @@ use crate::{
     issues::Issue,
     tags::{
         self, Custom, Field, Fields, Found, InFile, Kept, KeptChanges, Location, Metadata, Plan,
-        Preview, Split, TagKind, Tags, ValueChange,
+        Preview, Split, TagKind, Tags, ValueChange, Version,
     },
 };
 
@@ -60,8 +60,8 @@ struct Entry {
     kept: Option<Kept>,
     /// The album that the library has the file in.
     album: Option<Album>,
-    /// The inode numbers that the file has had, as each save replaces it.
-    inodes: Vec<u64>,
+    /// The versions that the file has had, as each save replaces it.
+    versions: Vec<Version>,
 }
 
 impl Entry {
@@ -188,7 +188,7 @@ impl Records {
                     state: State::Loading,
                     kept: None,
                     album: None,
-                    inodes: Vec::new(),
+                    versions: Vec::new(),
                 })
                 .collect(),
             unsaved: HashMap::new(),
@@ -216,16 +216,16 @@ impl Records {
         self
     }
 
-    /// Set the inode numbers that the files had before they are read.
+    /// Set the versions that the files had before they are read.
     ///
     /// # Panics
     ///
     /// Panics if that is not the number of records.
     #[must_use]
-    pub(crate) fn with_inodes(mut self, inodes: Vec<Vec<u64>>) -> Self {
-        assert_eq!(inodes.len(), self.entries.len(), "one for each record");
-        for (entry, inodes) in self.entries.iter_mut().zip(inodes) {
-            entry.inodes = inodes;
+    pub(crate) fn with_versions(mut self, versions: Vec<Vec<Version>>) -> Self {
+        assert_eq!(versions.len(), self.entries.len(), "one for each record");
+        for (entry, versions) in self.entries.iter_mut().zip(versions) {
+            entry.versions = versions;
         }
         self
     }
@@ -257,10 +257,10 @@ impl Records {
         self.entries[record.0 as usize].kept.as_ref()
     }
 
-    /// The inode numbers that the file of a valid record has had, the one of now last.
+    /// The versions that the file of a valid record has had, the one of now last.
     #[must_use]
-    pub fn inodes(&self, record: RecordId) -> &[u64] {
-        &self.entries[record.0 as usize].inodes
+    pub fn versions(&self, record: RecordId) -> &[Version] {
+        &self.entries[record.0 as usize].versions
     }
 
     /// The columns, which depend on the custom tags.
@@ -336,7 +336,7 @@ impl Records {
         let entry = &mut self.entries[record.0 as usize];
         if let Some(mut data) = tags {
             data.set_custom(self.columns.custom());
-            entry.inodes.push(data.version.file_id.1);
+            entry.versions.push(data.version);
             entry.state = State::Loaded(Box::new(data));
         }
         match result {
@@ -577,7 +577,7 @@ impl Records {
             Ok(mut metadata) => {
                 // The custom tags may have changed since the read started.
                 metadata.set_custom(self.columns.custom());
-                entry.inodes.push(metadata.version.file_id.1);
+                entry.versions.push(metadata.version);
                 self.progress.loaded += 1;
                 self.outlook.get_mut().stale.insert(record);
                 State::Loaded(Box::new(metadata))

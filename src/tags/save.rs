@@ -12,7 +12,7 @@ use std::{
 
 use tempfile::TempPath;
 
-use super::{Custom, Error, Format, Metadata, Opened, Plan, Tags, open, plan::Step};
+use super::{Custom, Error, Format, Metadata, Opened, Plan, Tags, Version, open, plan::Step};
 use crate::stat::Stat;
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
@@ -30,8 +30,7 @@ pub struct Change {
     after: Tags,
     /// The definitions to find the values with afterwards.
     custom: Custom,
-    file_id: (u64, u64),
-    size: u64,
+    version: Version,
 }
 
 /// A verified copy of a file with its new tags, ready to take the file's place.
@@ -88,21 +87,20 @@ impl Change {
             steps: plan.steps,
             after: plan.after,
             custom: data.custom.clone(),
-            file_id: data.version.file_id,
-            size: data.version.size,
+            version: data.version,
         }
     }
 
     /// How many bytes the file had when it was read.
     #[must_use]
     pub fn size(&self) -> u64 {
-        self.size
+        self.version.size
     }
 
     /// Identify edits through different names for the same file.
     #[must_use]
     pub fn file_id(&self) -> (u64, u64) {
-        self.file_id
+        self.version.file_id
     }
 
     /// Replace the resolved target and return its verified metadata.
@@ -137,7 +135,7 @@ impl Change {
             _ => error.into(),
         })?;
         let stat = Stat::of(&source)?;
-        if stat.id != self.file_id {
+        if !Version::of(&stat).is_same_file(&self.version) {
             return Err(Error::Replaced);
         }
         system::check_kind(&source.metadata()?)?;
@@ -286,6 +284,26 @@ mod tests {
         symlink(&other, &link)?;
         assert!(matches!(change.save(&link), Err(Error::Replaced)));
         assert_eq!(fs::read(path)?, fs::read(other)?);
+        Ok(())
+    }
+
+    /// Linux makes up the inode numbers of some network shares, and can give a file another one at
+    /// any time.
+    #[test]
+    fn a_file_that_got_another_number_is_saved() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac").unwrap();
+        for text in ["One", "Two"] {
+            let mut data = read(&path)?;
+            data.version.file_id.1 ^= 1;
+            let edits = Fields::from([(Title, vec![text.into()])]);
+            let saved = change(&data, &edits).save(&path)?;
+            assert_eq!(saved.fields[&Title], [text]);
+            assert_eq!(saved.version, read(&path)?.version);
+        }
+        let mut data = read(&path)?;
+        data.version.file_id.1 ^= 1;
+        data.version.size += 1;
+        assert!(matches!(title(&data).save(&path), Err(Error::Replaced)));
         Ok(())
     }
 

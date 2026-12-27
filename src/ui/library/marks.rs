@@ -6,7 +6,7 @@ use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
 use gtk::{gio, glib, prelude::*};
 use media_organizer::{
     library::{Edited, FileId, Song, save_in_file},
-    tags::{self, FAVORITE, Field, Fields, SEPARATOR},
+    tags::{self, FAVORITE, Field, Fields, SEPARATOR, Version},
 };
 
 use super::{
@@ -19,9 +19,9 @@ use crate::ui::icons::Icon;
 pub(super) struct Marks {
     /// What is on its way into the files, the one that is being saved first.
     waiting: RefCell<Vec<(Song, Fields)>>,
-    /// The inode numbers that the files have had, as each save replaces them. The library only
-    /// learns of the last one once it has read the file again.
-    inodes: RefCell<HashMap<PathBuf, Vec<u64>>>,
+    /// The versions that the files have had, as each save replaces them. The library only learns of
+    /// the last one once it has read the file again.
+    versions: RefCell<HashMap<PathBuf, Vec<Version>>>,
 }
 
 impl Marks {
@@ -63,24 +63,25 @@ impl Marks {
         fields.get(&field).map(|value| value.concat())
     }
 
-    /// The file of a song before a save. The inode numbers from earlier ones count if none but
-    /// these have replaced it.
+    /// The file of a song before a save. The versions from earlier ones count if none but these
+    /// have replaced it.
     fn file(&self, song: &Song) -> Edited {
-        let (path, inodes) = (song.path(), self.inodes.borrow());
-        let now = song.entry.stamp.map(|stamp| stamp.inode);
-        let known = inodes
-            .get(&path)
-            .filter(|known| known.last().copied() == now);
+        let (path, versions) = (song.path(), self.versions.borrow());
+        let now = song.entry.stamp.map(Version::from);
+        let known = versions.get(&path).filter(|known| {
+            let last = known.last().zip(now);
+            last.is_some_and(|(last, now)| last.is_same_file(&now))
+        });
         Edited {
             file: song.entry.id,
-            inodes: known.cloned().unwrap_or_else(|| now.into_iter().collect()),
+            versions: known.cloned().unwrap_or_else(|| now.into_iter().collect()),
             path,
         }
     }
 
     fn saved(&self, file: &Edited) {
-        let mut inodes = self.inodes.borrow_mut();
-        inodes.insert(file.path.clone(), file.inodes.clone());
+        let mut versions = self.versions.borrow_mut();
+        versions.insert(file.path.clone(), file.versions.clone());
     }
 }
 
