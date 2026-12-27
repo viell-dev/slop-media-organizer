@@ -1786,7 +1786,7 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     };
     assert_eq!(shown(&Scope::Library(MY_LIBRARY)), [1, 2, 3]);
     assert_eq!(shown(&Scope::Library(LibraryId(2))), [4, 5]);
-    assert_eq!(shown(&Scope::Library(LibraryId(3))), []);
+    assert_eq!(shown(&Scope::Library(LibraryId(3))), [0; 0]);
     let folder = |path: &str, subfolders| Scope::Folder {
         root: roots[0].id,
         path: path.into(),
@@ -1799,7 +1799,7 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     assert_eq!(shown(&folder("Artist", false)), [2]);
     assert_eq!(shown(&folder("Artist/Album", false)), [1]);
     // A folder name that only shares a prefix is a different folder.
-    assert_eq!(shown(&folder("Art", true)), []);
+    assert_eq!(shown(&folder("Art", true)), [0; 0]);
 
     assert_eq!(shown(&Scope::All), [1, 2, 3, 4, 5]);
     assert_eq!(shown(&Scope::Unavailable), [2]);
@@ -1810,7 +1810,7 @@ fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
         unavailable: true,
     };
     assert_eq!(shown(&unavailable("", true)), [2]);
-    assert_eq!(shown(&unavailable("", false)), []);
+    assert_eq!(shown(&unavailable("", false)), [0; 0]);
     assert_eq!(shown(&unavailable("Artist", false)), [2]);
     let tree = unavailable_folders(&roots, &entries);
     assert_eq!(

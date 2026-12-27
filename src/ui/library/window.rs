@@ -64,6 +64,9 @@ impl Library {
         let middle = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         self.header.set_title_widget(Some(&middle));
         self.header.add_css_class("app-title");
+        if let Some(updates) = &self.updates {
+            self.header.pack_end(&updates.button);
+        }
     }
 
     pub(super) fn layout(&self) -> gtk::Box {

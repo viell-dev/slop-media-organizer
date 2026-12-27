@@ -13,3 +13,4 @@ pub mod rename;
 pub mod reorder;
 pub mod synthetic;
 pub mod tags;
+pub mod update;
