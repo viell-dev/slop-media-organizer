@@ -20,18 +20,19 @@ lofty = { path = "crates/lofty" }
 regex = "1"
 csv = "1"
 rusqlite = { version = "0.43", features = ["bundled"] }
+semver = "1"
+serde_json = "1"
 tempfile = "3"
 unicode-normalization = "0.1.26"
 
 [target.'cfg(unix)'.dependencies]
-aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 rustix = { version = "1.1.6", features = ["fs"] }
-semver = "1"
-serde_json = "1"
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 
 [target.'cfg(windows)'.dependencies]
 gdk4-win32 = "0.11"
+# Windows has its own TLS and knows which certificates to trust.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 windows = { version = "0.101", features = [
     "Foundation",
     "Media",

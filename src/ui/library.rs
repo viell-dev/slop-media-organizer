@@ -26,7 +26,6 @@ mod samples;
 mod search;
 #[cfg(windows)]
 mod smtc;
-#[cfg_attr(windows, path = "library/updates/windows.rs")]
 mod updates;
 mod video;
 mod window;
@@ -74,7 +73,7 @@ use self::{
     player::PlayerBar,
     playlist::PlaylistPanel,
     renaming::Renames,
-    updates::{AppImage, Updates},
+    updates::{App, Updates},
     worker::{Job, Message},
 };
 use super::{
@@ -127,8 +126,8 @@ pub(super) struct Paths {
     pub(super) portal: &'static str,
     /// What **This device** lists.
     pub(super) places: Places,
-    /// The AppImage that the app runs from, which can be updated.
-    pub(super) app_image: Option<AppImage>,
+    /// The copy of the app that runs, if it is one that can hear of newer versions.
+    pub(super) copy: Option<App>,
 }
 
 impl Paths {
@@ -149,7 +148,7 @@ impl Paths {
             output: Output::Default,
             portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
-            app_image: AppImage::running(),
+            copy: App::running(),
         })
     }
 }
@@ -430,7 +429,7 @@ impl Library {
                 .show_title_buttons(settings.appearance.shows_controls())
                 .build(),
             updates: paths
-                .app_image
+                .copy
                 .clone()
                 .map(|app| Updates::new(app, settings.updates)),
             panels: OnceCell::new(),

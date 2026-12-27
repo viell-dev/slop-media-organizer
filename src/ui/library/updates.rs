@@ -11,7 +11,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-pub(in crate::ui) use media_organizer::update::AppImage;
+pub(in crate::ui) use media_organizer::update::App;
 use media_organizer::{
     VERSION,
     update::{Control, Failure, RELEASES_PAGE, Update},
@@ -26,10 +26,14 @@ const DAY: Duration = Duration::from_hours(24);
 /// How often the progress of a download shows.
 const PACE: Duration = Duration::from_millis(100);
 
-/// What the app knows about newer versions. Only an AppImage has this.
+/// Whether a new version is only installed by a restart, as Windows lets nobody replace a program
+/// that runs.
+const INSTALLS_LATER: bool = cfg!(windows);
+
+/// What the app knows about newer versions. Not every copy of the app has this.
 pub(super) struct Updates {
-    /// What is in the file, which is newer than what runs after an update.
-    installed: RefCell<AppImage>,
+    /// What a restart starts, which is newer than what runs after an update.
+    pub(super) installed: RefCell<App>,
     found: RefCell<Option<Update>>,
     /// What came of the last look.
     said: RefCell<String>,
@@ -37,12 +41,12 @@ pub(super) struct Updates {
     wanted: Cell<bool>,
     pub(super) button: gtk::Button,
     /// Called to have the app start again as the installed version once it has ended.
-    restart: OnceCell<Box<dyn Fn(AppImage)>>,
+    restart: OnceCell<Box<dyn Fn(App)>>,
 }
 
 impl Updates {
     /// Look for newer versions if that is `wanted`, now and once a day.
-    pub(super) fn new(app: AppImage, wanted: bool) -> Rc<Self> {
+    pub(super) fn new(app: App, wanted: bool) -> Rc<Self> {
         let button = gtk::Button::builder()
             .visible(false)
             .valign(gtk::Align::Center)
@@ -72,7 +76,7 @@ impl Updates {
     }
 
     /// Have `restart` called for the version that the app is to start again as.
-    pub(super) fn connect_restart(&self, restart: impl Fn(AppImage) + 'static) {
+    pub(super) fn connect_restart(&self, restart: impl Fn(App) + 'static) {
         let set = self.restart.set(Box::new(restart));
         assert!(set.is_ok(), "the app starts again in one way");
     }
@@ -96,7 +100,9 @@ impl Updates {
             let looked = gio::spawn_blocking(move || asked.look()).await;
             // An update that came meanwhile makes the answer an old one.
             let updates = updates.upgrade();
-            let Some(updates) = updates.filter(|updates| *updates.installed.borrow() == app) else {
+            let Some(updates) =
+                updates.filter(|updates| updates.installed.borrow().version() == app.version())
+            else {
                 return;
             };
             let said = match looked.expect("looking does not panic") {
@@ -118,18 +124,18 @@ impl Updates {
         });
     }
 
-    /// Whether the file has a newer version than the one that runs.
+    /// Whether a restart starts a newer version than the one that runs.
     fn is_updated(&self) -> bool {
         self.installed.borrow().version().to_string() != VERSION
     }
 
-    /// The newer version to be offered, if the file does not have it yet.
+    /// The newer version to be offered, if a restart does not start it anyway.
     fn newer(&self) -> Option<Update> {
         let found = self.found.borrow().clone().filter(|_| self.wanted.get());
         found.filter(|found| !self.has(found))
     }
 
-    /// Whether the file has this version, or a newer one.
+    /// Whether a restart starts this version, or a newer one.
     fn has(&self, update: &Update) -> bool {
         let installed = self.installed.borrow();
         installed.version().cmp_precedence(&update.version).is_ge()
@@ -141,7 +147,11 @@ impl Updates {
             ("Update", tip)
         } else if self.is_updated() {
             let version = self.installed.borrow().version().clone();
-            let tip = format!("Version {version} is installed, and starts with the app");
+            let tip = if INSTALLS_LATER {
+                format!("Version {version} is ready to be installed")
+            } else {
+                format!("Version {version} is installed, and starts with the app")
+            };
             ("Restart to Update", tip)
         } else {
             self.button.set_visible(false);
@@ -157,7 +167,12 @@ impl Updates {
         let installed = self.installed.borrow().version().clone();
         let said = self.said.borrow();
         if self.is_updated() {
-            format!("This is version {VERSION}. Version {installed} starts with the app.")
+            let what = if INSTALLS_LATER {
+                "is ready to be installed"
+            } else {
+                "starts with the app"
+            };
+            format!("This is version {VERSION}. Version {installed} {what}.")
         } else if self.wanted.get() && !said.is_empty() {
             format!("This is version {VERSION}. {said}")
         } else {
@@ -300,10 +315,17 @@ impl Offer {
             Stage::Running => format!("Downloading version {version}…"),
             Stage::Installed => {
                 let version = self.updates.installed.borrow().version().clone();
-                format!(
-                    "Version {version} is installed. It starts the next time you open the app, or \
-                     now if you restart."
-                )
+                if INSTALLS_LATER {
+                    format!(
+                        "Version {version} is ready. If you restart, the app closes, installs it \
+                         and opens again."
+                    )
+                } else {
+                    format!(
+                        "Version {version} is installed. It starts the next time you open the \
+                         app, or now if you restart."
+                    )
+                }
             }
         });
         // The address is there to be copied.
@@ -324,7 +346,7 @@ impl Offer {
         self.commit.set_sensitive(stage != Stage::Running);
     }
 
-    /// Download the new version and put it in the place of this one.
+    /// Get the new version.
     async fn run(self: Rc<Self>) {
         self.stop.store(false, Ordering::Relaxed);
         self.stage.set(Stage::Running);

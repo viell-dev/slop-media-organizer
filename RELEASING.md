@@ -74,17 +74,17 @@ starts the package, and installs, updates and removes the app with the installer
 attests the files and uploads them to a draft before publishing. Versions with a prerelease
 component publish as GitHub prereleases.
 
-AppImages that are in use rely on what every release so far has had, so keep these as they are:
+Apps that are in use rely on what every release so far has had, so keep these as they are:
 
-- The tag is the bare version, and the file is called `Media_Organizer-x86_64.AppImage`. GitHub
-  states its size and SHA-256 digest.
+- The tag is the bare version. The files are called `Media_Organizer-x86_64.AppImage` and
+  `Media_Organizer-x86_64-setup.exe`, and GitHub states their sizes and SHA-256 digests.
 - `--version` prints the name of the program, a space and the version, without a display. An update
-  starts the new file with it, and only installs it if that is the version of the release.
+  starts the new AppImage with it, and only installs it if that is the version of the release.
   `0.1.0-alpha.25` and `0.1.0-alpha.26` compare the name as well, so `AppRun` gives them the one
   that they have, `slop-media-organizer`.
 - A stable version only looks at GitHub's latest release, so a prerelease has to have that flag.
 
-If a later version cannot be installed that way, leave the file with that name out. The app then
+If a later version cannot be installed that way, leave the file with its name out. The app then
 offers the newest release that has it, and otherwise says where to download the new version. It
 shows the notes of all versions in between, as far as they are among the newest 30 releases.
 
@@ -176,7 +176,8 @@ maintenance, and publish a build when one of them affects playing or reading a f
 The commands for the Windows package are in the [README](./README.md#windows). `gh attestation
 verify` takes the names of the package and the installer in the same way. Install the app on a
 computer without development tools, as it is to find all libraries in its own folder. If the previous
-release has an installer, install that one first, and update it while the app is open.
+release can update itself, install that one first, and use its **Update** button. The app has to open
+again after **Restart Now**, and show the new version under **Updates** in **Settings**.
 
 ## The Windows package
 
@@ -213,7 +214,11 @@ Installations rely on what every release so far has had, so keep these as they a
 - `AppId`. A new installer finds the installed version by it.
 - The file `installed-files.txt` in the installed folder. An update deletes the files in this list
   that the new version no longer has.
-- The name `Media_Organizer-x86_64-setup.exe`, as links to the newest one use it.
+- The name `Media_Organizer-x86_64-setup.exe`. Links to the newest one use it, and so do the updates
+  of the app.
+- `/SILENT`, `/DIR` and `/OPEN`, with which the app starts the installer of a newer version. The last
+  one is of `windows_setup.iss`. It names the app, which the installer opens at the end, also if it
+  has installed nothing.
 
 The installer closes the app by closing its window, and not through Windows, which GTK obeys by
 ending the app in the middle of a save. So keep `CloseApplications=no`.

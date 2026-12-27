@@ -13,6 +13,10 @@ uses [Semantic Versioning](https://semver.org/).
   length where many players do not. The documentation [says what differs from other
   files](https://github.com/viell-dev/slop-media-organizer#aac-musepack-and-speex-files)
   ([#316](https://github.com/viell-dev/slop-media-organizer/issues/316)).
+- On Windows, the app offers newer versions by itself, as the AppImage does. **Update** downloads the
+  installer, and **Restart Now** closes the app, installs the new version and opens it again. A copy
+  from the `.zip` only says where to download it. The version with this still has to be installed by
+  hand ([#350](https://github.com/viell-dev/slop-media-organizer/issues/350)).
 
 ### Changed
 

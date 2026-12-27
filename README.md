@@ -17,9 +17,9 @@ metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. It can also [name files after their
 tags](#renaming-files) and sort them into folders, [play videos and discs](#playing-videos), and
-[update itself](#updates) if you use the AppImage. No stable release exists yet. This
-README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
-comes with its own README: in `~/.local/share/doc/media-organizer` on Linux, and in
+[update itself](#updates) if you use the AppImage or the installer for Windows. No stable release
+exists yet. This README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased).
+Each build comes with its own README: in `~/.local/share/doc/media-organizer` on Linux, and in
 `share\doc\media-organizer` in the folder of the app on Windows.
 
 Agents write and maintain this project. No person reviews the code.
@@ -2085,11 +2085,20 @@ not need an administrator. It adds **Media Organizer** to the Start menu and cha
 Windows. To check the download first, compare it with the `.sha256` file beside it on the Releases
 page, as [below](#the-zip) for the `.zip`.
 
-To update, open the installer of the newer version. If the app is open, the installer closes it as
-its own close button does. If the tag editor is open, or files are being saved or renamed, the app
-stays open. The installer then says so, and changes nothing until you have finished and choose
-**Retry**. If an update fails halfway, for example because the disk is full, open the installer
-again before you start the app.
+<a id="updates-on-windows"></a>**Updates.** The app looks for newer versions and shows what is new
+[as the AppImage does](#updates), and **Updates** in **Settings** turns that off. **Update**
+downloads the installer of the new version and checks that it is complete. The app has to be closed
+to install it, so that waits until you choose **Restart Now**: the app closes, the installer shows
+its progress and opens the app again. If you choose **Later**, **Restart to Update** stays in the
+title bar. If you close the app without it, nothing is installed, and the app offers the version
+again the next time.
+
+Versions up to `0.1.0-alpha.28` do not look for newer ones. To update from those, or by hand at any
+time, open the installer of the newer version. If the app is open, the installer closes it as its
+own close button does. If the tag editor is open, or files are being saved or renamed, the app stays
+open. The installer then says so, and changes nothing until you have finished and choose **Retry**.
+If an update fails halfway, for example because the disk is full, open the installer again before
+you start the app.
 
 To go back, open the installer of the older version. The notes on [earlier versions](#the-tarball)
 say when older builds cannot open the library any more. They are true for Windows as well.
@@ -2120,10 +2129,11 @@ that comes out of it. The app needs the other files beside it, so pin it to the 
 shortcut instead of moving it. Windows shows the name of the app in its media controls only if you
 use the installer.
 
-To update, close the app, unpack the newer build and delete the folder of the old one. A pinned app
-or a shortcut has to be made anew, as the folder has the version in its name. Do not unpack one
-build over another, as old libraries would stay. To change to the installer, close the app, install
-it and delete the folder. To remove the app, delete its folder.
+The app offers newer versions [as an installed one does](#updates-on-windows), but only says where
+to download them. To update, close the app, unpack the newer build and delete the folder of the old
+one. A pinned app or a shortcut has to be made anew, as the folder has the version in its name. Do
+not unpack one build over another, as old libraries would stay. To change to the installer, close
+the app, install it and delete the folder. To remove the app, delete its folder.
 
 #### Your library on Windows
 
