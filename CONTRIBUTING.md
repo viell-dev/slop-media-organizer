@@ -26,6 +26,9 @@ Where one way works on both systems, there is only that way. If you can only try
 on one system, say so in the pull request. CI runs the tests on both, including those of
 the window.
 
+GTK's inspector shows and changes the widgets of a window. Its keys are turned off, because one of
+them is close to **Fill Down**. Start the app with `GTK_DEBUG=interactive` to open it.
+
 Texts in the app and its documentation are in American English and use these words:
 
 - **Media Organizer** is the app, and `media-organizer` its program. `slop-media-organizer` is only
