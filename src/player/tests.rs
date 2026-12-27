@@ -61,13 +61,31 @@ pub(super) fn fixture(name: &str) -> PathBuf {
 fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
-        "aiff", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm", "wv",
+        "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm",
+        "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.
         let seen = wait(&events, number, over);
         assert_eq!(seen.last(), Some(&Event::Ended), "{kind}: {seen:?}");
     }
+}
+
+#[test]
+fn a_large_cover_does_not_make_a_dsd_file_longer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("song.dsf");
+    fs::write(&path, testing::dsf_with_large_tag(2)).unwrap();
+    let (player, events) = player();
+    let number = player.play(path);
+    let lengths = wait(&events, number, over).into_iter().filter_map(|event| {
+        let Event::Length(length, _) = event else {
+            return None;
+        };
+        Some(length)
+    });
+    let lengths: Vec<_> = lengths.collect();
+    assert_eq!(lengths.last(), Some(&Duration::from_secs(2)), "{lengths:?}");
 }
 
 #[test]

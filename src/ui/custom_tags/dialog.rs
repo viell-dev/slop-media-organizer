@@ -84,6 +84,7 @@ const fn example(location: Location) -> &'static str {
         Location::MatroskaAudio | Location::MatroskaVideo => "For example 30:NAME",
         Location::Riff => "Four letters or digits, for example IKEY",
         Location::Aiff => "For example ANNO",
+        Location::Dsdiff => "DITI or DIAR",
         Location::Lyrics3 => "For example INF",
         Location::Id3v1 => "For example Comment",
     }

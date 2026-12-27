@@ -5,7 +5,10 @@ use super::{
     to_synchsafe,
 };
 use crate::tags::iso_date;
-use lofty::{id3::v2::upgrade_v2, tag::items::Timestamp};
+use lofty::{
+    id3::v2::{hour_and_minute, month_and_day, upgrade_v2},
+    tag::items::Timestamp,
+};
 use std::fmt::Write;
 
 mod text;
@@ -310,29 +313,22 @@ impl Tag {
             let (&encoding, bytes) = data.split_first()?;
             Some((encoding, leading_text(encoding, bytes)?))
         };
-        let four = |id| {
-            read(id)
-                .map(|(_, value)| value)
-                .filter(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit()))
-        };
         let Some((encoding, year)) = read(b"TDRC") else {
             return;
         };
-        let Some(date) = four(b"TDAT") else { return };
+        let date = read(b"TDAT").and_then(|(_, date)| month_and_day(&date));
+        let Some((month, day)) = date else { return };
         let year = year.trim_start().get(..4);
         let Some(year) = year.filter(|year| year.parse::<Timestamp>().is_ok()) else {
             return;
         };
-        let mut value = format!("{year}-{}-{}", &date[2..], &date[..2]);
-        let time = four(b"TIME");
-        if let Some(time) = &time {
-            let _ = write!(value, "T{}:{}", &time[..2], &time[2..]);
+        let mut value = format!("{year}-{month:02}-{day:02}");
+        let time = read(b"TIME").and_then(|(_, time)| hour_and_minute(&time));
+        if let Some((hour, minute)) = time {
+            let _ = write!(value, "T{hour:02}:{minute:02}");
         }
         let mut flags = 0;
-        for id in [Some(b"TDAT"), time.as_ref().map(|_| b"TIME")]
-            .into_iter()
-            .flatten()
-        {
+        for id in [Some(b"TDAT"), time.map(|_| b"TIME")].into_iter().flatten() {
             if let Some(pos) = self.frames.iter().position(|f| f.id == *id) {
                 flags |= self.frames.remove(pos).flags[0];
             }

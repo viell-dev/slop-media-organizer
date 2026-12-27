@@ -19,7 +19,7 @@ use super::{
         ReplayGainTrackPeak, ReplayGainTrackRange, Subtitle, Title, TitleSort, TrackNumber,
         TrackTotal, Version, Website, Work, Writer,
     },
-    Location, NativeKey, Use, id3v1,
+    Location, NativeKey, Use, dsd, id3v1,
     rating::Scale,
 };
 
@@ -220,7 +220,7 @@ const SIMILAR: [&str; 8] = [
 fn other_keys(location: Location, field: Field) -> &'static [&'static str] {
     match location {
         Location::Lyrics3 if matches!(field, Field::Lyrics) => &["LYR"],
-        Location::Aiff | Location::Lyrics3 | Location::Id3v1 => &[],
+        Location::Aiff | Location::Dsdiff | Location::Lyrics3 | Location::Id3v1 => &[],
         Location::Id3 => other_id3_keys(field),
         Location::Vorbis => other_vorbis_keys(field),
         Location::Ape => other_ape_keys(field),
@@ -483,6 +483,15 @@ const fn aiff_chunk(field: Field) -> Option<&'static str> {
     }
 }
 
+/// The chunk of a DSDIFF file that stores a field.
+const fn dsdiff_chunk(field: Field) -> Option<&'static str> {
+    match field {
+        Title => Some(dsd::TITLE),
+        Artist => Some(dsd::ARTIST),
+        _ => None,
+    }
+}
+
 /// The field of a Lyrics3 tag that has a text. Those of the title, the artist and the album have
 /// more room than `ID3v1`.
 const fn lyrics3(field: Field) -> Option<&'static str> {
@@ -507,6 +516,7 @@ pub(super) fn own_key(field: Field, location: Location) -> Option<&'static str> 
         Location::Ape => row.ape,
         Location::Riff => row.riff,
         Location::Aiff => return aiff_chunk(field),
+        Location::Dsdiff => return dsdiff_chunk(field),
         Location::Lyrics3 => return lyrics3(field),
         Location::Id3v1 => return id3v1::key(field),
     };

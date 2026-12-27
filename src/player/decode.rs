@@ -15,13 +15,17 @@ use std::{
 use libmpv2::{Error, Mpv, events::Event, mpv_error};
 
 use super::{only_sound, reason};
-use crate::{disc, folder::clock, issues::access_reason, paths::for_player};
+use crate::{disc, folder::clock, issues::access_reason, paths::for_player, tags::dsd_length};
 
 /// How long to wait for libmpv before looking whether to stop, in seconds.
 const LOOK: f64 = 0.1;
 
 /// How many seconds can be missing at the end of a file. Some state their length roughly.
 const MISSING: f64 = 2.0;
+
+/// The samples per second that DSD is measured with. It has loud noise above what can be heard,
+/// which counted as sound would make a quiet song seem much louder than it is.
+const DSD_RATE: i64 = 48_000;
 
 /// What libmpv writes in front of the samples, as in a WAV file.
 const HEADER: usize = 68;
@@ -69,6 +73,7 @@ pub(crate) fn decode<T: Send>(
         return Err("the loudness of discs cannot be measured yet".to_owned());
     }
     let unusable = || "its sound has a form that the app does not know".to_owned();
+    let dsd = dsd_length(path);
     let (reader, sink) = system::pipe().map_err(|error| error.to_string())?;
     let mpv = Mpv::with_initializer(|options| {
         only_sound(&options)?;
@@ -76,6 +81,9 @@ pub(crate) fn decode<T: Send>(
         options.set_option("ao-pcm-waveheader", true)?;
         options.set_option("ao-pcm-file", sink.path().as_str())?;
         options.set_option("audio-format", "float")?;
+        if dsd.is_some() {
+            options.set_option("audio-samplerate", DSD_RATE)?;
+        }
         // Otherwise more than two channels become two.
         options.set_option("audio-channels", "auto")
     });
@@ -96,7 +104,10 @@ pub(crate) fn decode<T: Send>(
                     break Err("it has no sound that can be played".to_owned());
                 }
                 Some(Err(error)) => break Err(reason(&error)),
-                Some(Ok(Event::FileLoaded)) => length = stated_length(&mpv),
+                Some(Ok(Event::FileLoaded)) => {
+                    let dsd = dsd.map(|length| length.as_secs_f64());
+                    length = dsd.or_else(|| stated_length(&mpv));
+                }
                 Some(Ok(_)) | None => {}
             }
         };

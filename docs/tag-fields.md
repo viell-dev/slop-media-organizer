@@ -10,8 +10,9 @@ writes and removes.
 MP2 files have the same metadata as MP3 files, and `.m4b`, `.mp4` and `.m4v` files the same as M4A
 files.
 
-- **ID3** is the ID3v2 tag of MP3, WAV and AIFF files. `TXXX:` stands for a user text frame with
-  that description, and `TIPL:` for the people with that role in the frame that lists them.
+- **ID3** is the ID3v2 tag of MP3, WAV, AIFF, DSF and DSDIFF files. `TXXX:` stands for a user text
+  frame with that description, and `TIPL:` for the people with that role in the frame that lists
+  them.
 - **Vorbis comment** is for FLAC, Ogg Vorbis and Opus files.
 - **APE** is for WavPack and Monkey's Audio files, and for APE tags in MP3 files.
 - **MP4** is for M4A files and for videos in MP4 files. Unless it is marked as an atom, the field is
@@ -23,19 +24,20 @@ files.
 Matroska and WebM files have [a table of their own](#matroska-files), as their fields can also have
 a level.
 
-Three more kinds of metadata have a field for only a few tags:
+Four more kinds of metadata have a field for only a few tags:
 
 - The text chunks of AIFF files have **Title** in `NAME`, **Artist** in `AUTH`, **Comment** in
   `ANNO` and **Copyright** in `(c)`.
+- DSDIFF text has **Title** in `DITI` and **Artist** in `DIAR`.
 - ID3v1 tags have **Title**, **Artist**, **Album**, **Release date**, **Comment**, **Track** and
   **Genre**.
 - Lyrics3 tags have **Title** in `ETT`, **Artist** in `EAR`, **Album** in `EAL`, **Lyricist**
   in `AUT` and **Lyrics** in `LYR`. The app never writes them.
 
 A tag shows the value of the first of its fields that has one. ID3v2 comes first, then Vorbis
-comments, MP4, APE, RIFF INFO, AIFF text and ID3v1, and within each kind the field of the app
-before those of other programs. Fields that are only read come last. [Dates](#release-date) differ in
-this. What a file cannot store, [only the library
+comments, MP4, APE, RIFF INFO, AIFF text, DSDIFF text and ID3v1, and within each kind the field of
+the app before those of other programs. Fields that are only read come last. [Dates](#release-date)
+differ in this. What a file cannot store, [only the library
 keeps](../README.md#values-that-only-the-library-has).
 
 In the tag editor, [**Save Information**](../README.md#saving-edits) names the tag, kind of metadata
@@ -427,8 +429,9 @@ names and splits belong to the same tag as the text.
   program has changed the text since, the split no longer fits and has no effect. Only this app
   reads these fields, and their names can still change before the first stable version.
 - The **Names** fields have the names alone, as separate values. MusicBrainz Picard uses the same
-  fields, so programs that know them can list a song under each artist. ID3v2.3, RIFF INFO and AIFF
-  text have no separate values, and get no such field. A file that only has names is not split.
+  fields, so programs that know them can list a song under each artist. ID3v2.3, RIFF INFO, AIFF
+  text and DSDIFF text have no separate values, and get no such field. A file that only has names is
+  not split.
 
 The **Artist split** fields of Helium Music Manager have bars around the names, as in
 `|Nora Vale|feat.|Tom Reed|`. At least two names and all the text around them must match

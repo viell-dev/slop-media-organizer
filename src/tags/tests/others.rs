@@ -215,10 +215,12 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
         frame(*b"TDRC", 0, b"\x032004-06-05"),
         frame(*b"TCON", 0, b"\x03(17)"),
     ];
+    let id3 = tag(4, 0, &frames.concat());
     for (ext, added) in [
         ("mp3", &[TagKind::Ape, TagKind::Id3v1][..]),
         ("wav", &[TagKind::Riff]),
         ("aiff", &[TagKind::Aiff]),
+        ("dff", &[TagKind::Dsdiff]),
         ("wv", &[]),
         ("flac", &[]),
         ("m4a", &[]),
@@ -227,8 +229,8 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
         let (_dir, path) = fixture(ext)?;
         let audio = payload(ext, &fs::read(&path)?).to_vec();
         match ext {
-            "mp3" => seed_frames(&path, 4, &frames)?,
-            "wav" | "aiff" => append_chunk(&path, *b"ID3 ", &tag(4, 0, &frames.concat()))?,
+            "mp3" => seed_tag(&path, &id3)?,
+            "wav" | "aiff" | "dff" => append_chunk(&path, *b"ID3 ", &id3)?,
             _ => {
                 let fields = read_fields(&frames)?;
                 super::write(&path, &fields)?;
@@ -257,6 +259,7 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
             let (title, artist) = match kind {
                 TagKind::Riff => ("INAM", "IART"),
                 TagKind::Aiff => ("NAME", "AUTH"),
+                TagKind::Dsdiff => ("DITI", "DIAR"),
                 _ => ("Title", "Artist"),
             };
             assert_eq!(text(kind, title), "New", "{ext}");
@@ -290,10 +293,8 @@ fn missing_tags_are_added_with_everything_they_hold() -> Result<()> {
             .arg(&path)
             .args(["-f", "null", "-"])
             .output()?;
-        assert!(
-            decoded.status.success() && decoded.stderr.is_empty(),
-            "{ext}"
-        );
+        let clean = decoded.status.success() && decoded.stderr.is_empty();
+        assert!(clean, "{ext}");
         // The edits of a file without any other tag can leave nothing to add.
         let cleared = after
             .fields

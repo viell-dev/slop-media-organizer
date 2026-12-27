@@ -51,8 +51,7 @@ where
 					let id3v2 =
 						parse_id3v2(reader, header, parse_options).map_err(TagParseError::from)?;
 					if let Some(existing_tag) = &mut file.id3v2_tag {
-						existing_tag.frames.fill_in(id3v2.frames);
-						existing_tag.skipped_pictures += id3v2.skipped_pictures;
+						existing_tag.fill_in(id3v2);
 					} else {
 						file.id3v2_tag = Some(id3v2);
 					}

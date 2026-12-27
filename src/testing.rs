@@ -55,6 +55,32 @@ pub(crate) fn not_text(start: &str, end: &str) -> OsString {
         .collect()
 }
 
+/// A DSF file with so many seconds of silence and a tag of 3 MiB, which is as large as one with a
+/// large cover. By its size alone, it would be more than 8 seconds longer.
+pub(crate) fn dsf_with_large_tag(seconds: u32) -> Vec<u8> {
+    const RATE: u32 = 2_822_400;
+    const BLOCK: u32 = 4096;
+    let samples = u64::from(RATE * seconds);
+    // The mean of these bits is zero.
+    let sound = vec![0x69; (samples / 8).next_multiple_of(BLOCK.into()) as usize];
+    let mut tag = b"ID3\x04\0\0\x01\x40\0\0".to_vec();
+    tag.resize(10 + (3 << 20), 0);
+    let start = 92 + sound.len() as u64;
+    let mut file = b"DSD ".to_vec();
+    for size in [28, start + tag.len() as u64, start] {
+        file.extend(size.to_le_bytes());
+    }
+    file.extend(b"fmt \x34\0\0\0\0\0\0\0");
+    for number in [1, 0, 1, 1, RATE, 1] {
+        file.extend(number.to_le_bytes());
+    }
+    file.extend(samples.to_le_bytes());
+    file.extend([BLOCK, 0].map(u32::to_le_bytes).as_flattened());
+    file.extend(b"data");
+    file.extend((sound.len() as u64 + 12).to_le_bytes());
+    [file, sound, tag].concat()
+}
+
 /// A file or folder that nobody may read, or change, while this exists, except for root.
 pub(crate) struct Locked<'a> {
     path: &'a Path,

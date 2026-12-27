@@ -15,8 +15,8 @@ The library is available under either license. Test fixture notices are kept alo
 
 The workspace uses local path dependencies and disables publishing these crates. Lofty omits AAC
 ADTS, Musepack, Speex, DSDIFF (DFF), DSF, and the optional Serde feature. MP4 with AAC audio and
-compressed ID3v2 frames remain supported. The crates retain the upstream lints and use the upstream
-formatting options accepted by stable rustfmt.
+compressed ID3v2 frames remain supported. The app reads DSDIFF and DSF itself. The crates retain the
+upstream lints and use the upstream formatting options accepted by stable rustfmt.
 
 Local changes to Lofty include the following.
 
@@ -41,12 +41,17 @@ Local changes to Lofty include the following.
 - The ID3 reader keeps the text of a date frame if a timestamp would lose a part of its date or time,
   such as `2017/10/18` or `2004-6-5`. Upstream drops such a frame or the end of the date, or refuses
   the file in strict mode, as it does with an empty date or a whole date in `TYER`.
+- The ID3 reader only takes `TDAT` and `TIME` for a part of the date if they have a possible day and
+  time. A `TDAT` with the month first, as `sacd_extract` writes it, is read right if the other order
+  is no date.
 - The ID3v2.3 encoder keeps frames introduced in ID3v2.4, including common sort fields. The ID3
   encoder clears flags for transformations it does not apply to plain data. The editor separately
-  preserves unedited frames directly in MP3, WAV and AIFF because parsed tags can omit duplicate
-  or unreadable frames.
+  preserves unedited frames directly in MP3, WAV, AIFF, DSF and DSDIFF because parsed tags can omit
+  duplicate or unreadable frames.
 - `Id3v2Tag::set_original_version` marks a new tag as ID3v2.3, as if it had been read from such a
   file. The editor's own ID3 writer then writes it in that version.
+- `Id3v2Tag::read_from` reads a tag from a place in a kind of file that Lofty does not know, and
+  `Id3v2Tag::fill_in` adds what a second tag of the same file has. The app uses them for DSD files.
 - Native RIFF INFO lists retain each original payload. For non-UTF-8 values, `chardetng` and
   `encoding_rs` allow a best-effort display of Big5 and other legacy encodings. A fixed Western
   fallback would garble Chinese text. The encoding is guessed once per list from all of its

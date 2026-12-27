@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use super::{Error, Items, Result, TagKind, id3v1};
+use super::{Error, Items, Result, TagKind, id3v1, text::utf8_or_latin1};
 
 const BEGIN: &[u8] = b"LYRICSBEGIN";
 /// The end of the older version, which has up to 5100 bytes in between.
@@ -84,7 +84,7 @@ fn before(file: &mut (impl Read + Seek), end: u64) -> Result<Option<Found>> {
         let mut places = text.windows(BEGIN.len());
         let start = places.rposition(|text| text == BEGIN);
         let start = start.ok_or_else(missing)?;
-        let lyrics = decode(&text[start + BEGIN.len()..]);
+        let lyrics = utf8_or_latin1(&text[start + BEGIN.len()..]);
         let lyrics = Some(lyrics).filter(|lyrics| !lyrics.trim().is_empty());
         return Ok(Some(Found {
             start: last + start as u64,
@@ -120,7 +120,7 @@ fn fields(mut rest: &[u8]) -> Items {
         && let Some((size, after)) = after.split_first_chunk::<5>()
         && let Some((text, next)) = number(size).and_then(|size| after.split_at_checked(size))
     {
-        let (name, text) = (decode(name), decode(text));
+        let (name, text) = (utf8_or_latin1(name), utf8_or_latin1(text));
         if name != INDICATIONS && !text.trim().is_empty() {
             fields.push((name, text));
         }
@@ -132,12 +132,6 @@ fn fields(mut rest: &[u8]) -> Items {
 fn number(digits: &[u8]) -> Option<usize> {
     let digits = Some(digits).filter(|digits| digits.iter().all(u8::is_ascii_digit))?;
     str::from_utf8(digits).ok()?.parse().ok()
-}
-
-/// The text is in Latin-1, although some programs write UTF-8.
-fn decode(bytes: &[u8]) -> String {
-    let text = str::from_utf8(bytes).map(str::to_owned);
-    text.unwrap_or_else(|_| bytes.iter().map(|&byte| char::from(byte)).collect())
 }
 
 #[cfg(test)]

@@ -28,6 +28,20 @@ pub(super) const MUSICIAN: &str = "TMCL:";
 /// The roles that a standard field has. Some programs write them in another case.
 const ROLES: [&str; 5] = ["arranger", "producer", "engineer", "mix", "DJ-mix"];
 
+/// The text of a field that has Latin-1 by its standard, although some programs write UTF-8.
+pub(super) fn utf8_or_latin1(bytes: &[u8]) -> String {
+    let text = str::from_utf8(bytes).map(str::to_owned);
+    text.unwrap_or_else(|_| bytes.iter().map(|&byte| char::from(byte)).collect())
+}
+
+/// The bytes for such a field. Most programs that read it take it for Latin-1, which does not have
+/// all characters.
+pub(super) fn latin1_or_utf8(text: &str) -> Vec<u8> {
+    let latin1: Option<Vec<u8>> = text.chars().map(|c| u8::try_from(c).ok()).collect();
+    let latin1 = latin1.filter(|bytes| utf8_or_latin1(bytes) == text);
+    latin1.unwrap_or_else(|| text.as_bytes().to_vec())
+}
+
 /// The chunks with text of an AIFF file.
 pub(super) const AIFF: [&str; 5] = ["NAME", "AUTH", "(c) ", ANNOTATION, "COMT"];
 /// The chunk of which a file can have several.
@@ -269,7 +283,7 @@ pub(super) fn multiple(kind: TagKind, slot: &Slot) -> bool {
         TagKind::Vorbis | TagKind::Ape | TagKind::ApeV1 => true,
         TagKind::MatroskaAudio | TagKind::MatroskaVideo => key != matroska::TITLE,
         TagKind::Aiff => key == ANNOTATION,
-        TagKind::Riff | TagKind::Lyrics3 | TagKind::Id3v1 => false,
+        TagKind::Riff | TagKind::Dsdiff | TagKind::Lyrics3 | TagKind::Id3v1 => false,
     }
 }
 

@@ -20,7 +20,7 @@ use lofty::{
 use super::{
     Error,
     ItemContent::{Description, Value},
-    Items, Result, TagKind, binary, id3, id3v1, lyrics3,
+    Items, Result, TagKind, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
     plan::Edits,
     text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
@@ -38,6 +38,7 @@ pub(super) enum Native {
     Ape(ApeTag),
     Riff(RiffInfoList),
     Aiff(AiffTextChunks),
+    Dsdiff(dsd::Text),
     /// What was read of it, as it can only be removed.
     Lyrics3(Items),
     Id3v1(id3v1::Tag),
@@ -53,6 +54,7 @@ impl Native {
             },
             Self::Riff(_) => TagKind::Riff,
             Self::Aiff(_) => TagKind::Aiff,
+            Self::Dsdiff(_) => TagKind::Dsdiff,
             Self::Vorbis(_) => TagKind::Vorbis,
             Self::Ape(tag) if tag.was_v1 => TagKind::ApeV1,
             Self::Mp4(tag) if tag.upgraded_genre => TagKind::Mp4Gnre,
@@ -74,6 +76,7 @@ impl Native {
             TagKind::ApeV1 | TagKind::Ape => Self::Ape(ApeTag::default()),
             TagKind::Riff => Self::Riff(RiffInfoList::default()),
             TagKind::Aiff => Self::Aiff(AiffTextChunks::default()),
+            TagKind::Dsdiff => Self::Dsdiff(dsd::Text::default()),
             TagKind::Lyrics3 => Self::Lyrics3(Items::default()),
             TagKind::Id3v1 => Self::Id3v1(id3v1::Tag::new()),
         }
@@ -117,6 +120,7 @@ impl Native {
             }
             Self::Riff(tag) => tag.save_to_path(path, options)?,
             Self::Aiff(tag) => tag.save_to_path(path, options)?,
+            Self::Dsdiff(text) => text.save(path)?,
             Self::Matroska(tag) => tag.save(path)?,
             Self::Id3v1(tag) => tag.save(path)?,
             Self::Id3(_) | Self::Lyrics3(_) => unreachable!("neither is written from here"),
@@ -172,7 +176,9 @@ impl Native {
                 let items = tag.into_iter();
                 items.filter_map(ape_picture).map(Cow::Owned).collect()
             }
-            Self::Riff(_) | Self::Aiff(_) | Self::Lyrics3(_) | Self::Id3v1(_) => Vec::new(),
+            Self::Riff(_) | Self::Aiff(_) | Self::Dsdiff(_) | Self::Lyrics3(_) | Self::Id3v1(_) => {
+                Vec::new()
+            }
         }
     }
 
@@ -233,6 +239,7 @@ impl Native {
                     .chain(comments.map(|comment| ("COMT", &comment.text)))
                     .collect()
             }
+            Self::Dsdiff(text) => text.items(),
             Self::Lyrics3(items) => items.clone(),
             Self::Id3v1(tag) => tag.items(),
         }
@@ -307,6 +314,7 @@ impl Native {
                     });
                 }
             },
+            Self::Dsdiff(text) => text.replace(key, first()),
             Self::Id3(_) | Self::Lyrics3(_) | Self::Id3v1(_) => {
                 unreachable!("these have their own ways")
             }

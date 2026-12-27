@@ -16,7 +16,7 @@ use super::{Location, TagKind};
 /// - MP4: the four-character atom, such as `©nam`, or `----:mean:name` for a freeform atom.
 ///   Track and disc atoms hold `number/total`, with an unset half left empty.
 /// - RIFF INFO: the four-character ID as stored.
-/// - AIFF: the text chunk ID.
+/// - AIFF and DSDIFF: the text chunk ID.
 /// - Lyrics3: the field ID, such as `EAL`, or `LYR` for the lyrics of the older version.
 /// - `ID3v1`: the name of the field, such as `Title`.
 ///
