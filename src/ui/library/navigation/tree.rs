@@ -13,6 +13,7 @@ use super::{
     Menus, Node, Places, Target, indexed::Indexed, layout::Layout, locations::Locations, row_node,
     row_target, selection_target, subfolders::Subfolders, top::Top,
 };
+use crate::ui::soon;
 
 /// A selected row and the rows above it, nearest first, each with what it showed.
 type Trail = Vec<(gtk::TreeListRow, Node)>;
@@ -281,7 +282,7 @@ impl Tree {
         if !self.quiet.get() && (self.indexed.outdated() || self.has_left_revealed()) {
             // The rows must not change while the tree still reports this change.
             let weak = Rc::downgrade(self);
-            glib::idle_add_local_once(move || {
+            soon(move || {
                 let Some(tree) = weak.upgrade() else {
                     return;
                 };

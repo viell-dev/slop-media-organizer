@@ -36,6 +36,7 @@ use super::{
     issues::{self, ListButton},
     library::printable,
     settings::Settings,
+    soon,
 };
 
 /// The application's name, shown in the window title.
@@ -398,7 +399,7 @@ impl Editor {
         self.canvas.flush_column_settings();
         if let Some(closed) = self.state.borrow_mut().closed.take() {
             let versions = self.canvas.read_grid(versions);
-            glib::idle_add_local_once(move || closed(versions));
+            soon(move || closed(versions));
         }
     }
 

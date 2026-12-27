@@ -227,6 +227,18 @@ fn show_hand(widget: &impl IsA<gtk::Widget>) {
     widget.as_ref().connect_sensitive_notify(update);
 }
 
+/// Run something once GTK is done with what it does now, but before it lays out and draws the window
+/// again. A slow computer can draw without a pause, and would never get to a usual idle function.
+fn soon(run: impl FnOnce() + 'static) {
+    let mut run = Some(run);
+    glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+        if let Some(run) = run.take() {
+            run();
+        }
+        glib::ControlFlow::Break
+    });
+}
+
 /// Close `dialog` when Escape is pressed and nothing in it uses the key.
 fn close_on_escape(dialog: &gtk::Window) {
     let keys = gtk::EventControllerKey::new();

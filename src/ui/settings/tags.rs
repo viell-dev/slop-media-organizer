@@ -15,6 +15,7 @@ use crate::ui::{
     custom_tags::dialog::use_title,
     dialog,
     reorder::{Motion, Reorder},
+    soon,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -359,7 +360,7 @@ impl Table {
     // GTK still uses the activated row or its child until signal emission returns.
     fn later(self: &Rc<Self>, action: impl FnOnce(&Rc<Self>) + 'static) {
         let table = Rc::downgrade(self);
-        glib::idle_add_local_once(move || {
+        soon(move || {
             if let Some(table) = table.upgrade() {
                 action(&table);
             }
