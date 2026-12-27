@@ -276,6 +276,46 @@ fn an_index_over_16_mib() {
 	);
 }
 
+/// `FFmpeg` only looks at the first byte of most of these numbers
+#[test_log::test]
+fn numbers_keep_their_length() {
+	let item = |ident: [u8; 4], number: &[u8]| {
+		let value = atom(*b"data", &[&[0, 0, 0, 21], &[0; 4], number]);
+		atom(ident, &[&value])
+	};
+	let items = [
+		item(*b"stik", &[9]),
+		item(*b"rtng", &[4]),
+		item(*b"akID", &[1]),
+		item(*b"hdvd", &[2]),
+		item(*b"pgap", &[1]),
+		item(*b"tmpo", &[0, 120]),
+		item(*b"\xa9mvi", &[0, 3]),
+		item(*b"tvsn", &[0, 0, 0, 2]),
+		item(*b"cnID", &[1, 2, 3, 4]),
+	];
+	let list = atom(*b"ilst", &[&items.concat()]);
+	let meta = atom(*b"meta", &[&[0; 4], &list]);
+	let [kind, _] = movie(&[]);
+	let movie = atom(*b"moov", &[&atom(*b"udta", &[&meta])]);
+	let mut file = Cursor::new([kind, movie].concat());
+
+	let options = ParseOptions::new().read_properties(false);
+	let read = Mp4File::read_from(&mut file, options);
+	let mut tag = read.unwrap().remove_ilst().unwrap();
+	tag.set_title("A title".into());
+	file.rewind().unwrap();
+	tag.save_to(&mut file, WriteOptions::new()).unwrap();
+	for item in items {
+		let bytes = file.get_ref();
+		assert!(
+			bytes.windows(item.len()).any(|bytes| bytes == item),
+			"{}",
+			item[4..8].escape_ascii()
+		);
+	}
+}
+
 /// The writer does not know what these positions are of
 #[test_log::test]
 fn refuse_to_move_encrypted_media() {
