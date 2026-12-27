@@ -54,6 +54,18 @@ ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=128x72:rate=10:dura
     -metadata:s:s:0 language=eng -metadata:s:s:1 language=ger -disposition:s 0 \
     -c:v libx264 -pix_fmt yuv420p -g 10 -c:a:0 flac -c:a:1 ac3 -b:a:1 192k -c:s srt \
     -fflags +bitexact -flags:v +bitexact -flags:a +bitexact "$directory/../playback/concert.mkv"
+# One with more chapters than a menu can show at once.
+{
+    echo ";FFMETADATA1"
+    for number in {0..59}; do
+        printf '[CHAPTER]\nTIMEBASE=1/10\nSTART=%s\nEND=%s\ntitle=Part %s\n' \
+            "$number" $((number + 1)) $((number + 1))
+    done
+} > "$work/parts"
+ffmpeg -nostdin -loglevel error -y -f lavfi -i testsrc2=size=64x48:rate=10:duration=6 \
+    -f lavfi -i anullsrc=r=8000:cl=mono:d=6 -i "$work/parts" -map 0 -map 1 -map_metadata 2 \
+    -map_chapters 2 -c:v libx264 -pix_fmt yuv420p -g 10 -c:a flac \
+    -fflags +bitexact -flags:v +bitexact -flags:a +bitexact "$directory/../playback/chapters.mkv"
 # A video of each kind, as short as possible.
 mkdir -p "$directory/../videos"
 kind() {

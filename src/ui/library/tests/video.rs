@@ -172,14 +172,14 @@ fn choices(library: &Library) {
         wait_for(|| chosen() == expected);
     };
     let sound = "English · FLAC stereo";
-    wait_for(|| chosen() == format!("Off\n{sound}\nFirst_song · 0:00"));
+    wait_for(|| chosen() == format!("First_song · 0:00\n{sound}\nOff"));
     let second = "Second song · 0:01";
-    choose("chapter", 1, &format!("Off\n{sound}\n{second}"));
+    choose("chapter", 1, &format!("{second}\n{sound}\nOff"));
     wait_for(|| position() == 1000);
     let sound = "Hall · Japanese · AC3 5.1";
-    choose("audio", 2, &format!("Off\n{sound}\n{second}"));
-    choose("subtitles", 2, &format!("German\n{sound}\n{second}"));
-    choose("subtitles", 0, &format!("Off\n{sound}\n{second}"));
+    choose("audio", 2, &format!("{second}\n{sound}\nOff"));
+    choose("subtitles", 2, &format!("{second}\n{sound}\nGerman"));
+    choose("subtitles", 0, &format!("{second}\n{sound}\nOff"));
 
     // The keys for a page go through the chapters while the picture is large.
     let whole = library.window.upgrade().unwrap().child().unwrap();
@@ -192,6 +192,44 @@ fn choices(library: &Library) {
     wait_for(|| position() < 2500);
     video.change_theater();
     wait_for(|| video.panel.is_mapped());
+    long_list(library);
+}
+
+/// A list in the menu opens where the current chapter is.
+fn long_list(library: &Library) {
+    let video = &library.player.video;
+    play(library, "playback/chapters.mkv");
+    activate(library, "play-pause");
+    let part = Some(40_i64.to_variant());
+    wait_for(|| {
+        let _ = video.panel.activate_action("video.chapter", part.as_ref());
+        let played = library.player.played.borrow();
+        played.as_ref().unwrap().position().as_millis() == 4000
+    });
+    let button = widgets::<gtk::MenuButton>(&video.panel).remove(0);
+    button.popup();
+    let menu = button.popover().unwrap();
+    let items = || {
+        let items = widgets::<gtk::Widget>(&menu).into_iter();
+        items.filter(|item| item.type_().name() == "GtkModelButton" && item.is_mapped())
+    };
+    let text = |item: &gtk::Widget| item.property::<String>("text");
+    let window = widgets::<gtk::ScrolledWindow>(&menu).remove(0);
+    wait_for(|| window.height() > 0);
+    let chapters = items().find(|item| text(item) == "Chapters");
+    assert!(chapters.unwrap().activate());
+    let is_shown = |name: &str| {
+        let item = items().find(|item| text(item) == name).unwrap();
+        let place = item.compute_bounds(&window).unwrap();
+        let bottom = f64::from(place.y() + place.height());
+        place.height() > 0.0 && place.y() >= 0.0 && bottom <= f64::from(window.height())
+    };
+    wait_for(|| is_shown("Part 41 · 0:04"));
+    assert!(!is_shown("Part 1 · 0:00"));
+    let chosen = items().find(|item| item.property("active"));
+    assert_eq!(text(&chosen.unwrap()), "Part 41 · 0:04");
+    menu.popdown();
+    wait_for(|| !menu.is_mapped());
 }
 
 /// The navigation has **Videos** while the library has any.
