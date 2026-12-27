@@ -23,6 +23,8 @@ const NONE: i64 = 0;
 /// Commands that go on with another title, part or track.
 pub(super) struct Choices {
     pub(super) model: gio::Menu,
+    /// The section of the menu with the lists of what this video has.
+    lists: gio::Menu,
     actions: gio::SimpleActionGroup,
     contents: RefCell<Contents>,
 }
@@ -32,6 +34,7 @@ impl Choices {
     pub(super) fn new(ask: impl Fn(Wish) + 'static) -> Rc<Self> {
         let choices = Rc::new(Self {
             model: gio::Menu::new(),
+            lists: gio::Menu::new(),
             actions: gio::SimpleActionGroup::new(),
             contents: RefCell::default(),
         });
@@ -50,7 +53,11 @@ impl Choices {
             });
             choices.actions.add_action(&action);
         }
-        choices.show(&Contents::default());
+        choices.model.append_section(None, &choices.lists);
+        let views = gio::Menu::new();
+        views.append(Some("Theater mode"), Some("win.theater"));
+        views.append(Some("Fullscreen"), Some("win.fullscreen"));
+        choices.model.append_section(None, &views);
         choices
     }
 
@@ -88,16 +95,15 @@ impl Choices {
             let titles = contents.titles.iter();
             titles.map(|title| (title.number, title.length)).collect()
         };
-        if self.model.n_items() > 0
-            && titles(&before) == titles(contents)
+        if titles(&before) == titles(contents)
             && before.chapters == contents.chapters
             && same(&before.audio, &contents.audio)
             && same(&before.subtitles, &contents.subtitles)
         {
             return;
         }
-        self.model.remove_all();
-        let choices = gio::Menu::new();
+        // GTK would go on to show the lists of the video before if the whole section was replaced.
+        self.lists.remove_all();
         let add = |title: &str, name: &str, items: Vec<(i64, String)>| {
             let menu = gio::Menu::new();
             for (number, label) in items {
@@ -108,7 +114,7 @@ impl Choices {
                 menu.append_item(&item);
             }
             if menu.n_items() > 0 {
-                choices.append_submenu(Some(title), &menu);
+                self.lists.append_submenu(Some(title), &menu);
             }
         };
         // One of a kind leaves nothing to choose.
@@ -135,13 +141,6 @@ impl Choices {
             subtitles.insert(0, (NONE, "Off".to_owned()));
         }
         add("Subtitles", "subtitles", subtitles);
-        if choices.n_items() > 0 {
-            self.model.append_section(None, &choices);
-        }
-        let views = gio::Menu::new();
-        views.append(Some("Theater mode"), Some("win.theater"));
-        views.append(Some("Fullscreen"), Some("win.fullscreen"));
-        self.model.append_section(None, &views);
     }
 
     fn set(&self, name: &str, number: i64) {
@@ -268,15 +267,13 @@ mod tests {
                 titles,
                 ..Contents::default()
             });
-            let Some(section) = choices.model.item_link(0, gio::MENU_LINK_SECTION) else {
-                return Vec::new();
-            };
+            let lists = &choices.lists;
             let submenu = |index| {
-                let menu = section.item_link(index, gio::MENU_LINK_SUBMENU)?;
-                let label = section.item_attribute_value(index, gio::MENU_ATTRIBUTE_LABEL, None)?;
+                let menu = lists.item_link(index, gio::MENU_LINK_SUBMENU)?;
+                let label = lists.item_attribute_value(index, gio::MENU_ATTRIBUTE_LABEL, None)?;
                 Some((label.get()?, menu.n_items()))
             };
-            (0..section.n_items()).filter_map(submenu).collect()
+            (0..lists.n_items()).filter_map(submenu).collect()
         };
         assert_eq!(submenus(vec![title(0, 60, true)]), []);
         let titles = vec![title(0, 60, false), title(2, 3725, true)];

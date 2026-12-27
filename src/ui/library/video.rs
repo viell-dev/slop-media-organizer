@@ -178,7 +178,70 @@ fn choices_button(choices: &Choices) -> gtk::MenuButton {
         .build();
     show_hand(&button);
     button.update_property(&[Property::Label(label)]);
+    if let Some(menu) = button.popover().and_downcast() {
+        open_at_choice(&menu);
+    }
     button
+}
+
+/// Have a list in this menu open where the current title, chapter or track is, which can be far from
+/// its top.
+fn open_at_choice(menu: &gtk::PopoverMenu) {
+    let find = |kind: glib::Type| find(menu.upcast_ref(), &|widget| widget.type_().is_a(kind));
+    let window = find(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>();
+    let pages = find(gtk::Stack::static_type()).and_downcast::<gtk::Stack>();
+    let (Some(window), Some(pages)) = (window, pages) else {
+        return;
+    };
+    // The menu gets the size of the new page at once. Below a widget that is not made for menus, it
+    // only does if it is told to.
+    pages.set_interpolate_size(false);
+    pages.connect_visible_child_notify(glib::clone!(
+        #[weak]
+        menu,
+        move |_| {
+            if menu.is_mapped() {
+                menu.present();
+            }
+        }
+    ));
+    // There is something to scroll once the list has its size.
+    window.vadjustment().connect_page_size_notify(glib::clone!(
+        #[weak]
+        pages,
+        move |scroll| {
+            let scroll = scroll.clone();
+            glib::idle_add_local_once(move || show_choice(&pages, &scroll));
+        }
+    ));
+}
+
+/// Scroll to the item with the mark on the current page of a menu, if there is one.
+fn show_choice(pages: &gtk::Stack, scroll: &gtk::Adjustment) {
+    // GTK has no public type for the items of a menu.
+    let is_chosen = |widget: &gtk::Widget| {
+        let active = widget.find_property("active");
+        active.is_some_and(|active| active.value_type() == bool::static_type())
+            && widget.property("active")
+    };
+    let page = pages.visible_child();
+    if let Some(item) = page.and_then(|page| find(&page, &is_chosen))
+        && let Some(place) = item.compute_bounds(pages)
+    {
+        // This scrolls too, but only until the item is just there.
+        item.grab_focus();
+        let middle = f64::from(place.y() + place.height() / 2.0);
+        scroll.set_value(middle - scroll.page_size() / 2.0);
+    }
+}
+
+/// The first widget in this one, or itself, for which this is true.
+fn find(widget: &gtk::Widget, is_it: &impl Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+    if is_it(widget) {
+        return Some(widget.clone());
+    }
+    let mut children = std::iter::successors(widget.first_child(), gtk::Widget::next_sibling);
+    children.find_map(|child| find(&child, is_it))
 }
 
 impl Video {
@@ -386,6 +449,7 @@ impl Video {
             .css_classes(["menu"])
             .build();
         menu.set_parent(&self.area);
+        open_at_choice(&menu);
         self.area.connect_destroy(glib::clone!(
             #[weak]
             menu,

@@ -29,6 +29,16 @@ uses [Semantic Versioning](https://semver.org/).
 - If a copy-protected Blu-ray disc cannot be opened, the player says what is missing: the library
   `libaacs`, the file with keys, a key for this disc, or `libbdplus` for discs with BD+
   ([#366](https://github.com/viell-dev/slop-media-organizer/issues/366)).
+- **Titles** in the menu **Chapters and tracks** leaves out titles of a disc that are shorter than
+  10 seconds, which are empty, or a logo or a warning, unless the disc has no others.
+- The lists in the menu **Chapters and tracks** open at the current title, chapter or track, and no
+  longer at their top.
+
+### Fixed
+
+- After a change to another video, the lists in the menu **Chapters and tracks** could still be
+  those of the video before, so that a chapter led to a wrong place.
+- The menu on the picture, by a right-click, had room for two items only in a long list of chapters.
 
 ## [0.1.0-alpha.27] - 2026-12-27
 
