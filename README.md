@@ -1563,7 +1563,9 @@ Tag writes refuse read-only files and files with several hard links.
 - **On Windows**, the editor preserves the access control list, the attributes, the time when the
   file was made and its other streams, and whether Windows compresses or encrypts it. The file
   belongs to whoever saves it. A file that another program could write to at that moment is
-  refused, and no other can write to it until right before the replacement.
+  refused, and no other can write to it until right before the replacement. On a Samba share, it
+  also refuses a hidden file that has other permissions than new files get, as the server would give
+  the copy those of new files.
 
 Atomic replacement has been verified on local filesystems only: on Linux, and on NTFS on Windows.
 Network shares are unverified. Avoid concurrent writers. File identity checks require stable

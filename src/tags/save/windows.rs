@@ -1,6 +1,7 @@
 //! The parts of a save that know Windows access lists, attributes and streams.
 
 use std::{
+    collections::BTreeMap,
     fs::{self, File, FileTimes, Metadata},
     io,
     os::windows::{
@@ -19,10 +20,12 @@ use windows::Win32::{
     },
     Storage::FileSystem::{
         COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, FILE_ATTRIBUTE_COMPRESSED,
-        FILE_ATTRIBUTE_ENCRYPTED, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA,
-        READ_CONTROL, WRITE_DAC,
+        FILE_ATTRIBUTE_ENCRYPTED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_WRITE_DATA, READ_CONTROL, WRITE_DAC,
     },
-    System::{IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION},
+    System::{
+        IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION, SystemServices::ACCESS_ALLOWED_ACE_TYPE,
+    },
 };
 
 use super::Error;
@@ -56,9 +59,9 @@ pub(crate) fn create_new(path: &Path) -> io::Result<File> {
 pub(crate) fn keep_access(source: &File, copy: &File) -> Result<(), Error> {
     let access = AccessList::of(source)?;
     // Most files have what they get from their folder, as the copy does.
-    if AccessList::of(copy)? != access {
+    if !AccessList::of(copy)?.gives_the_same_as(&access) {
         access.set(copy)?;
-        if AccessList::of(copy)? != access {
+        if !AccessList::of(copy)?.gives_the_same_as(&access) {
             return Err(Error::Access);
         }
     }
@@ -77,15 +80,36 @@ const PREFIX: &str = "~save-";
 /// Copy a file with its attributes and all its streams to a new one in the same folder.
 pub(super) fn copy(source: &File, target: &Path) -> Result<TempPath, Error> {
     let folder = target.parent().ok_or(Error::FileKind)?;
-    let empty = Builder::new().prefix(PREFIX).make_in(folder, create_new)?;
-    let (empty, copy) = empty.into_parts();
-    keep_access(source, &empty)?;
-    drop(empty);
     let stat = source.metadata()?;
+    let access = AccessList::of(source)?;
+    let make = || -> Result<TempPath, Error> {
+        let empty = Builder::new().prefix(PREFIX).make_in(folder, create_new)?;
+        keep_access(source, empty.as_file())?;
+        Ok(empty.into_temp_path())
+    };
+    let has_access = |copy: &Path| -> io::Result<bool> {
+        let copy = File::options().access_mode(READ_CONTROL.0).open(copy)?;
+        Ok(AccessList::of(&copy)?.gives_the_same_as(&access))
+    };
+
+    // Windows overwrites the empty file. If the original is hidden, a Samba server then gives it the
+    // usual access of new files again, so that is tried before anyone could read the content.
+    let hidden = stat.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM).0;
+    if hidden != 0 {
+        let trial = make()?;
+        let mut options = File::options();
+        options.write(true).truncate(true).attributes(hidden);
+        drop(options.open(&trial)?);
+        if !has_access(&trial)? {
+            return Err(Error::Access);
+        }
+    }
+
+    let copy = make()?;
     if fs::copy(target, &copy)? != stat.len() {
         return Err(Error::SizeChanged);
     }
-    if is_encrypted(&copy.metadata()?) != is_encrypted(&stat) {
+    if is_encrypted(&copy.metadata()?) != is_encrypted(&stat) || !has_access(&copy)? {
         return Err(Error::Access);
     }
     Ok(copy)
@@ -138,6 +162,42 @@ fn keep_compression(source: &Metadata, copy: &File) -> io::Result<()> {
 struct AccessList(Vec<u32>);
 
 impl AccessList {
+    /// Whether everyone can do the same with files that have these lists. A Samba server stores
+    /// them in its own way, and returns some entries twice.
+    fn gives_the_same_as(&self, other: &Self) -> bool {
+        self == other
+            // The first number says how the list came to the file.
+            || self.0.first() == other.0.first()
+                && self.allowed().is_some_and(|allowed| Some(allowed) == other.allowed())
+    }
+
+    /// What a list allows, by the kind of the entry and whom it is for. All entries count together,
+    /// so it makes no difference how they are split and in which order they are. That is not so for
+    /// a list that also denies, which has no result here. A Samba server goes by one entry alone for
+    /// the owner of a file, even if it returns two that differ. But the owner can change them anyway.
+    fn allowed(&self) -> Option<BTreeMap<(u32, &[u32]), u32>> {
+        // Where the list starts, in bytes. Without one, everyone can do everything.
+        let start = self.0.get(4).filter(|&&start| start != 0)?;
+        let [_, count, rest @ ..] = self.0.get(*start as usize / 4..)? else {
+            return None;
+        };
+        let mut rest = rest;
+        let mut allowed = BTreeMap::new();
+        for _ in 0..count & 0xffff {
+            // It has the kind of the entry in its lowest byte, and the size in the upper half.
+            let head = *rest.first()?;
+            let entry;
+            (entry, rest) = rest.split_at_checked((head >> 16) as usize / 4)?;
+            match entry {
+                [_, what, whom @ ..] if head & 0xff == ACCESS_ALLOWED_ACE_TYPE => {
+                    *allowed.entry((head, whom)).or_default() |= what;
+                }
+                _ => return None,
+            }
+        }
+        Some(allowed)
+    }
+
     #[expect(unsafe_code, reason = "the standard library has no call for this")]
     fn of(file: &File) -> io::Result<Self> {
         let handle = HANDLE(file.as_raw_handle());
@@ -202,8 +262,9 @@ mod tests {
     };
 
     use tempfile::NamedTempFile;
-    use windows::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_TEMPORARY, FILE_SHARE_WRITE,
+    use windows::Win32::{
+        Storage::FileSystem::{FILE_ATTRIBUTE_TEMPORARY, FILE_SHARE_WRITE},
+        System::SystemServices::ACCESS_DENIED_ACE_TYPE,
     };
 
     use super::{
@@ -272,14 +333,15 @@ mod tests {
     #[test]
     fn a_save_keeps_who_can_access_a_file() -> Result<(), Failure> {
         // Access of the file's own beside what its folder gives, and only access of its own.
-        for arguments in [
-            &["/grant", "*S-1-5-32-546:(R)"][..],
-            &["/inheritance:d", "/remove:g", "*S-1-5-32-545"],
-            &["/inheritance:r", "/grant", "*S-1-3-4:(F)"],
+        for (arguments, hidden) in [
+            (&["/grant", "*S-1-5-32-546:(R)"][..], "-H"),
+            (&["/inheritance:d", "/remove:g", "*S-1-5-32-545"], "+H"),
+            (&["/inheritance:r", "/grant", "*S-1-3-4:(F)"], "-H"),
         ] {
             let (dir, path) = fixture("flac")?;
             let folder = access_of_new_file(dir.path())?;
             run("icacls", &path, arguments);
+            run("attrib", &path, &[hidden]);
             let before = access(&path)?;
             assert_ne!(before, folder, "{arguments:?}");
             let change = title(&read(&path)?);
@@ -290,6 +352,73 @@ mod tests {
             assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
         }
         Ok(())
+    }
+
+    /// A list with these entries: whether it allows, what, and to whom.
+    fn list(flags: u32, entries: &[(bool, u32, u32)]) -> AccessList {
+        let entries = entries.iter().flat_map(|&(allows, what, whom)| {
+            let kind = if allows {
+                ACCESS_ALLOWED_ACE_TYPE
+            } else {
+                ACCESS_DENIED_ACE_TYPE
+            };
+            [20 << 16 | kind, what, 0x101, 0x500_0000, whom]
+        });
+        let entries: Vec<_> = entries.collect();
+        let count = u32::try_from(entries.len() / 5).expect("a few entries");
+        let size = 8 + 20 * count;
+        let head = [flags << 16 | 1, 0, 0, 0, 20, size << 16 | 2, count];
+        AccessList([&head[..], &entries].concat())
+    }
+
+    #[test]
+    fn a_list_can_be_split_in_another_way_but_not_allow_anything_else() {
+        const FLAGS: u32 = 0x9004;
+        const READ: u32 = 0x12_0089;
+        const WRITE: u32 = 0x12_019f;
+        let [owner, group, all] = [(true, WRITE, 1), (true, READ, 2), (true, 0, 3)];
+        let file = list(FLAGS, &[owner, group, all]);
+        let same = |one: &AccessList, other: &AccessList| {
+            let same = one.gives_the_same_as(other);
+            assert_eq!(other.gives_the_same_as(one), same);
+            same
+        };
+        // The second one is what Samba makes of the first one, and the third one what it makes of
+        // that after the mode of the file was set on the server.
+        for entries in [
+            &[owner, group, all][..],
+            &[owner, group, group, owner, all],
+            &[owner, group, group, (true, READ, 1), all],
+            &[all, group, owner],
+        ] {
+            assert!(same(&file, &list(FLAGS, entries)), "{entries:?}");
+        }
+
+        for entries in [
+            &[][..],
+            &[owner, all],
+            &[owner, group],
+            &[owner, group, (true, READ, 3)],
+            &[owner, group, all, (true, READ, 3)],
+            &[owner, group, all, (true, WRITE, 2)],
+            &[owner, group, all, (true, READ, 4)],
+            &[(false, READ, 3), owner, group, all],
+        ] {
+            assert!(!same(&file, &list(FLAGS, entries)), "{entries:?}");
+        }
+        assert!(!same(
+            &file,
+            &list(0x8004, &[owner, group, group, owner, all])
+        ));
+        // Without a list, everyone can do everything.
+        assert!(!same(&file, &AccessList(vec![FLAGS << 16 | 1, 0, 0, 0, 0])));
+
+        // The first entry that fits counts here.
+        let denied = (false, READ, 2);
+        let file = list(FLAGS, &[denied, owner, group]);
+        assert!(same(&file, &list(FLAGS, &[denied, owner, group])));
+        assert!(!same(&file, &list(FLAGS, &[denied, owner, owner, group])));
+        assert!(!same(&file, &list(FLAGS, &[owner, group, denied])));
     }
 
     fn access_of_new_file(folder: &Path) -> io::Result<AccessList> {
