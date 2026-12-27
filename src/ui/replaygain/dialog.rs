@@ -462,7 +462,7 @@ impl Run {
     }
 
     /// Save the edits that the grid has.
-    async fn save(&self, mut saver: Saver, measured: &mut Measured) -> Saver {
+    async fn save(&self, saver: Saver, measured: &mut Measured) -> Saver {
         let jobs: Vec<_> = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");

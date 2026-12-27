@@ -31,6 +31,7 @@ pub struct Change {
     /// The definitions to find the values with afterwards.
     custom: Custom,
     file_id: (u64, u64),
+    size: u64,
 }
 
 /// A verified copy of a file with its new tags, ready to take the file's place.
@@ -88,7 +89,14 @@ impl Change {
             after: plan.after,
             custom: data.custom.clone(),
             file_id: data.version.file_id,
+            size: data.version.size,
         }
+    }
+
+    /// How many bytes the file had when it was read.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.size
     }
 
     /// Identify edits through different names for the same file.
