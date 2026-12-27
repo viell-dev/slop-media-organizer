@@ -1,0 +1,638 @@
+//! The picture of a video: in a panel below **Now Playing**, in the theater above the player, or on
+//! the whole screen.
+//!
+//! It is one widget over the rest of the window, which only gets another size and place. In another
+//! part of the window, it would lose its OpenGL context, and with that the picture.
+
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    ffi::{CStr, c_int, c_void},
+    ptr,
+    rc::Rc,
+    time::Duration,
+};
+
+use futures_channel::mpsc;
+use gtk::{accessible::Property, gdk, glib, prelude::*};
+use slop_media_organizer::player::{Output, Player, Screen};
+
+use super::panels::{close_button, heading};
+use crate::ui::{appearance::Panel, icons::Icon, show_hand};
+
+/// How long after a click to wait for a second one, which makes it one for the whole screen.
+const CLICK: Duration = Duration::from_millis(250);
+
+/// How long the player stays over the whole screen once the pointer rests.
+const REST: Duration = Duration::from_millis(2500);
+
+/// How far the arrow keys go.
+const STEP: Duration = Duration::from_secs(5);
+
+/// Where the picture is.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum View {
+    #[default]
+    Panel,
+    /// Above the player, instead of all panels.
+    Theater,
+    Fullscreen,
+}
+
+/// The widgets around the picture.
+struct Around {
+    /// Everything below the title bar. The picture is over it.
+    whole: gtk::Overlay,
+    content: gtk::Box,
+    /// The panels.
+    columns: gtk::Widget,
+    /// The player, with the line above it.
+    line: gtk::Separator,
+    player: gtk::Widget,
+}
+
+pub(super) struct Video {
+    pub(super) panel: gtk::Box,
+    /// Opens the panel, and is there while a video plays.
+    pub(super) toggle: gtk::ToggleButton,
+    theater: gtk::Box,
+    /// The places for the picture in the panel and in the theater.
+    places: [Place; 2],
+    around: OnceCell<Around>,
+    area: gtk::GLArea,
+    /// The size of the picture in pixels of the screen.
+    size: Cell<(c_int, c_int)>,
+    screen: RefCell<Option<Screen>>,
+    /// Whether there was a try to have a screen.
+    prepared: Cell<bool>,
+    output: Output,
+    /// Whether a video is played, and whether it is paused.
+    shows: Cell<bool>,
+    paused: Cell<bool>,
+    view: Cell<View>,
+    /// Where the picture was before it had the whole screen.
+    before: Cell<View>,
+    /// What had the keyboard before the theater.
+    focus: glib::WeakRef<gtk::Widget>,
+    /// The click that waits for a second one.
+    click: RefCell<Option<glib::SourceId>>,
+    /// Hides the player from the whole screen.
+    rest: RefCell<Option<glib::SourceId>>,
+    /// Where the pointer was last.
+    pointer: Cell<(f64, f64)>,
+    /// Keeps the screen on.
+    inhibits: Cell<Option<u32>>,
+    /// Goes this far from the current position, forward or back.
+    jump: OnceCell<Box<dyn Fn(Duration, bool)>>,
+}
+
+/// A black area for the picture, or for the reason why there is none.
+struct Place {
+    widget: gtk::Overlay,
+    area: gtk::DrawingArea,
+    reason: gtk::Label,
+}
+
+impl Place {
+    fn new() -> Self {
+        let area = gtk::DrawingArea::builder().vexpand(true).build();
+        let reason = gtk::Label::builder()
+            .wrap(true)
+            .justify(gtk::Justification::Center)
+            .margin_start(12)
+            .margin_end(12)
+            .visible(false)
+            .build();
+        let widget = gtk::Overlay::builder()
+            .child(&area)
+            .css_classes(["video-place"])
+            .build();
+        widget.add_overlay(&reason);
+        Self {
+            widget,
+            area,
+            reason,
+        }
+    }
+}
+
+/// The address of an OpenGL function. GTK calls them through libepoxy, which has a variable with
+/// each of them.
+#[expect(unsafe_code, reason = "the bindings of GTK have no OpenGL")]
+fn function(name: &CStr) -> *mut c_void {
+    let name = [b"epoxy_", name.to_bytes_with_nul()].concat();
+    // SAFETY: The name ends in NUL. What has such a name is a variable with an address, which stays
+    // as long as GTK.
+    unsafe {
+        let variable = libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr().cast());
+        let variable = variable.cast::<*mut c_void>();
+        variable.as_ref().copied().unwrap_or(ptr::null_mut())
+    }
+}
+
+/// The number of the framebuffer that GTK has chosen for the picture.
+fn framebuffer() -> c_int {
+    const DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+    let get = function(c"glGetIntegerv");
+    let mut number = 0;
+    if !get.is_null() {
+        #[expect(unsafe_code, reason = "the bindings of GTK have no OpenGL")]
+        // SAFETY: This is the type of the function with that name, which writes one number.
+        unsafe {
+            let get: unsafe extern "C" fn(u32, *mut c_int) = std::mem::transmute(get);
+            get(DRAW_FRAMEBUFFER_BINDING, &raw mut number);
+        }
+    }
+    number
+}
+
+impl Video {
+    pub(super) fn new(output: Output) -> Rc<Self> {
+        let places = [Place::new(), Place::new()];
+        let column = || {
+            gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .css_classes(Panel::NowPlaying.classes())
+                .visible(false)
+                .build()
+        };
+        let (panel, theater) = (column(), column());
+        let title = || gtk::Label::new(Some("Video"));
+        let to_theater = gtk::Button::builder()
+            .child(&Icon::Theater.image())
+            .tooltip_text("Theater mode")
+            .action_name("win.theater")
+            .focus_on_click(false)
+            .valign(gtk::Align::Center)
+            .build();
+        show_hand(&to_theater);
+        to_theater.update_property(&[Property::Label("Theater mode")]);
+        let close = close_button("Video", &panel);
+        panel.append(&heading(&title(), &[&to_theater, &close]));
+        panel.append(&places[0].widget);
+        let leave = close_button("theater mode", &theater);
+        theater.append(&heading(&title(), &[&leave]));
+        theater.append(&places[1].widget);
+        let toggle = gtk::ToggleButton::builder()
+            .child(&Icon::Video.image())
+            .tooltip_text("Video")
+            .css_classes(["panel-toggle", "now_playing-toggle"])
+            .focus_on_click(false)
+            .has_frame(false)
+            .active(true)
+            .visible(false)
+            .build();
+        show_hand(&toggle);
+        toggle.update_property(&[Property::Label("Video")]);
+        let area = gtk::GLArea::builder()
+            .auto_render(false)
+            .focusable(true)
+            .visible(false)
+            .build();
+        area.update_property(&[Property::Label("Video")]);
+        let video = Rc::new(Self {
+            panel,
+            toggle,
+            theater,
+            places,
+            around: OnceCell::new(),
+            area,
+            size: Cell::default(),
+            screen: RefCell::default(),
+            prepared: Cell::default(),
+            output,
+            shows: Cell::default(),
+            paused: Cell::default(),
+            view: Cell::default(),
+            before: Cell::default(),
+            focus: glib::WeakRef::new(),
+            click: RefCell::default(),
+            rest: RefCell::default(),
+            pointer: Cell::default(),
+            inhibits: Cell::default(),
+            jump: OnceCell::new(),
+        });
+        video.connect_closing(&close, &leave);
+        video.connect_area();
+        video.connect_clicks();
+        video
+    }
+
+    /// Have `jump` called to go this far from the current position, forward or back.
+    pub(super) fn connect_jump(&self, jump: impl Fn(Duration, bool) + 'static) {
+        let set = self.jump.set(Box::new(jump));
+        assert!(set.is_ok(), "there is one player");
+    }
+
+    fn connect_closing(self: &Rc<Self>, close: &gtk::Button, leave: &gtk::Button) {
+        // Both hide what they are in, which is done here together with the rest.
+        let weak = Rc::downgrade(self);
+        close.connect_clicked(move |_| {
+            if let Some(video) = weak.upgrade() {
+                video.toggle.set_active(false);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        leave.connect_clicked(move |_| {
+            if let Some(video) = weak.upgrade() {
+                video.set_view(View::Panel);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.toggle.connect_toggled(move |_| {
+            if let Some(video) = weak.upgrade() {
+                video.arrange();
+            }
+        });
+    }
+
+    fn connect_area(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.area.connect_resize(move |_, width, height| {
+            if let Some(video) = weak.upgrade() {
+                video.size.set((width, height));
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.area.connect_render(move |_, _| {
+            if let Some(video) = weak.upgrade()
+                && let Some(screen) = &*video.screen.borrow()
+            {
+                let (width, height) = video.size.get();
+                screen.draw(framebuffer(), width, height);
+            }
+            glib::Propagation::Stop
+        });
+        let weak = Rc::downgrade(self);
+        self.area.connect_unrealize(move |area| {
+            if let Some(video) = weak.upgrade() {
+                area.make_current();
+                video.screen.take();
+            }
+        });
+    }
+
+    /// A click pauses, and two make the picture fill the screen or go back.
+    fn connect_clicks(self: &Rc<Self>) {
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_PRIMARY)
+            .build();
+        let weak = Rc::downgrade(self);
+        click.connect_pressed(move |_, presses, _, _| {
+            let Some(video) = weak.upgrade().filter(|_| presses == 2) else {
+                return;
+            };
+            if let Some(waiting) = video.click.take() {
+                waiting.remove();
+            } else {
+                // The first one was taken for a single one.
+                video.activate("win.play-pause");
+            }
+            video.activate("win.fullscreen");
+        });
+        let weak = Rc::downgrade(self);
+        click.connect_released(move |_, presses, _, _| {
+            let Some(video) = weak.upgrade().filter(|_| presses == 1) else {
+                return;
+            };
+            let weak = Rc::downgrade(&video);
+            let waiting = glib::timeout_add_local_once(CLICK, move || {
+                if let Some(video) = weak.upgrade() {
+                    video.click.take();
+                    video.activate("win.play-pause");
+                }
+            });
+            if let Some(earlier) = video.click.replace(Some(waiting)) {
+                earlier.remove();
+            }
+        });
+        self.area.add_controller(click);
+    }
+
+    fn activate(&self, action: &str) {
+        // It says no if the command does not apply now.
+        let _ = self.area.activate_action(action, None);
+    }
+
+    /// What the window has below the title bar: the panels, and the `player` below them. The
+    /// picture can be over all of it.
+    pub(super) fn cover(
+        self: &Rc<Self>,
+        columns: &impl IsA<gtk::Widget>,
+        player: &impl IsA<gtk::Widget>,
+    ) -> gtk::Overlay {
+        let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(columns);
+        content.append(&self.theater);
+        content.append(&line);
+        content.append(player);
+        let whole = gtk::Overlay::builder().child(&content).build();
+        whole.add_overlay(&self.area);
+        let weak = Rc::downgrade(self);
+        whole.connect_get_child_position(move |whole, child| {
+            let video = weak.upgrade()?;
+            if child != video.area.upcast_ref::<gtk::Widget>() {
+                return None;
+            }
+            let place = match video.view.get() {
+                View::Panel => &video.places[0].area,
+                View::Theater => &video.places[1].area,
+                View::Fullscreen => {
+                    return Some(gdk::Rectangle::new(0, 0, whole.width(), whole.height()));
+                }
+            };
+            let place = place.compute_bounds(whole)?;
+            #[expect(clippy::cast_possible_truncation, reason = "these are whole numbers")]
+            let [x, y, width, height] =
+                [place.x(), place.y(), place.width(), place.height()].map(|size| size as i32);
+            Some(gdk::Rectangle::new(x, y, width, height))
+        });
+        for place in &self.places {
+            let whole = whole.downgrade();
+            place.area.connect_resize(move |_, _, _| {
+                if let Some(whole) = whole.upgrade() {
+                    whole.queue_allocate();
+                }
+            });
+        }
+        self.connect_keys(&whole);
+        self.connect_pointer(&whole);
+        let around = Around {
+            whole: whole.clone(),
+            content,
+            columns: columns.clone().upcast(),
+            line,
+            player: player.clone().upcast(),
+        };
+        assert!(self.around.set(around).is_ok(), "the window is built once");
+        whole
+    }
+
+    /// The keys that work while the list of files is not there.
+    fn connect_keys(self: &Rc<Self>, whole: &gtk::Overlay) {
+        let keys = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let large = |video: &Rc<Self>| video.view.get() != View::Panel;
+            let video = weak.upgrade().filter(large);
+            let Some(video) = video.filter(|_| modifiers.is_empty()) else {
+                return glib::Propagation::Proceed;
+            };
+            match key {
+                gdk::Key::Escape => video.go_back(),
+                gdk::Key::space => video.activate("win.play-pause"),
+                gdk::Key::Left | gdk::Key::Right => {
+                    if let Some(jump) = video.jump.get() {
+                        jump(STEP, key == gdk::Key::Right);
+                    }
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        });
+        whole.add_controller(keys);
+    }
+
+    /// Show the player over the whole screen while the pointer moves.
+    fn connect_pointer(self: &Rc<Self>, whole: &gtk::Overlay) {
+        let motion = gtk::EventControllerMotion::new();
+        motion.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        motion.connect_motion(move |_, x, y| {
+            if let Some(video) = weak.upgrade()
+                // It also comes when something else moves below the pointer.
+                && video.pointer.replace((x, y)) != (x, y)
+                && video.view.get() == View::Fullscreen
+            {
+                video.show_player();
+            }
+        });
+        whole.add_controller(motion);
+    }
+
+    fn show_player(self: &Rc<Self>) {
+        let Some(around) = self.around.get() else {
+            return;
+        };
+        around.player.set_visible(true);
+        around.whole.set_cursor(None);
+        let weak = Rc::downgrade(self);
+        let rest = glib::timeout_add_local(REST, move || {
+            let Some(video) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let Some(around) = video.around.get() else {
+                return glib::ControlFlow::Break;
+            };
+            // The user is about to click there, or drags one of the tracks.
+            let used = gtk::StateFlags::PRELIGHT | gtk::StateFlags::ACTIVE;
+            if around.player.state_flags().intersects(used) {
+                return glib::ControlFlow::Continue;
+            }
+            around.player.set_visible(false);
+            around.whole.set_cursor_from_name(Some("none"));
+            video.rest.take();
+            glib::ControlFlow::Break
+        });
+        if let Some(earlier) = self.rest.replace(Some(rest)) {
+            earlier.remove();
+        }
+    }
+
+    /// Have `player` show videos here. This is to be called before it gets the first one.
+    pub(super) fn prepare(self: &Rc<Self>, player: &Player) {
+        if self.prepared.replace(true) {
+            return;
+        }
+        match self.open() {
+            Ok(mut screen) => {
+                player.set_screen(&mut screen);
+                self.screen.replace(Some(screen));
+            }
+            Err(reason) => {
+                let text = format!("There is no picture, as OpenGL cannot be used: {reason}");
+                for place in &self.places {
+                    place.reason.set_text(&text);
+                    place.reason.set_visible(true);
+                }
+            }
+        }
+    }
+
+    fn open(self: &Rc<Self>) -> Result<Screen, String> {
+        self.area.realize();
+        self.area.make_current();
+        if let Some(error) = self.area.error() {
+            return Err(error.message().to_owned());
+        }
+        let (changed, mut changes) = mpsc::unbounded();
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while changes.recv().await.is_ok()
+                && let Some(video) = weak.upgrade()
+            {
+                video.changed();
+            }
+        });
+        #[expect(unsafe_code, reason = "OpenGL draws in what is current")]
+        // SAFETY: These are the functions that GTK uses. The context of the area is current now. GTK
+        // makes it current to draw, and this module before each other use and at the end.
+        unsafe {
+            Screen::new(self.output, function, move || {
+                // Nothing draws any more once the window has closed.
+                let _ = changed.unbounded_send(());
+            })
+        }
+    }
+
+    /// There can be another picture to draw.
+    fn changed(&self) {
+        let screen = self.screen.borrow();
+        let Some(screen) = &*screen else {
+            return;
+        };
+        self.area.make_current();
+        if !screen.is_due() {
+            return;
+        }
+        if self.area.is_mapped() {
+            self.area.queue_render();
+        } else {
+            screen.skip();
+        }
+    }
+
+    /// Follow the player: whether it has a video, and whether that is paused.
+    pub(super) fn follow(self: &Rc<Self>, shows: bool, paused: bool) {
+        self.paused.set(paused);
+        if self.shows.replace(shows) != shows {
+            if !shows {
+                self.set_view(View::Panel);
+            }
+            self.arrange();
+        }
+        self.keep_awake();
+    }
+
+    pub(super) fn shows(&self) -> bool {
+        self.shows.get()
+    }
+
+    /// Have the desktop not turn the screen off while there is something to see.
+    fn keep_awake(&self) {
+        let wanted = self.area.get_visible() && !self.paused.get();
+        let window = self.area.root().and_downcast::<gtk::Window>();
+        let Some((window, app)) = window.and_then(|window| {
+            let app = window.application()?;
+            Some((window, app))
+        }) else {
+            return;
+        };
+        match self.inhibits.take() {
+            Some(cookie) if !wanted => app.uninhibit(cookie),
+            None if wanted => {
+                let why = Some("A video is played");
+                let flags = gtk::ApplicationInhibitFlags::IDLE;
+                let cookie = app.inhibit(Some(&window), flags, why);
+                self.inhibits
+                    .set(Some(cookie).filter(|cookie| *cookie != 0));
+            }
+            cookie => self.inhibits.set(cookie),
+        }
+    }
+
+    /// Go to the theater, or back from there.
+    pub(super) fn change_theater(self: &Rc<Self>) {
+        let theater = self.view.get() == View::Theater;
+        self.set_view(if theater { View::Panel } else { View::Theater });
+    }
+
+    /// Have the picture fill the screen, or go back to where it was.
+    pub(super) fn change_fullscreen(self: &Rc<Self>) {
+        if self.view.get() == View::Fullscreen {
+            self.go_back();
+        } else {
+            self.set_view(View::Fullscreen);
+        }
+    }
+
+    /// Go one step back, from the whole screen to where the picture was before, or to the panel.
+    fn go_back(self: &Rc<Self>) {
+        let back = match self.view.get() {
+            View::Fullscreen => self.before.get(),
+            View::Theater | View::Panel => View::Panel,
+        };
+        self.set_view(back);
+    }
+
+    #[cfg(test)]
+    pub(super) fn view(&self) -> View {
+        self.view.get()
+    }
+
+    fn set_view(self: &Rc<Self>, view: View) {
+        let from = self.view.replace(view);
+        let Some(around) = self.around.get().filter(|_| from != view) else {
+            return;
+        };
+        let window = self.area.root().and_downcast::<gtk::Window>();
+        if from == View::Panel
+            && let Some(focus) = window.as_ref().and_then(GtkWindowExt::focus)
+        {
+            self.focus.set(Some(&focus));
+        }
+        if view == View::Fullscreen {
+            self.before.set(from);
+            around.content.remove(&around.player);
+            around.player.set_valign(gtk::Align::End);
+            around.whole.add_overlay(&around.player);
+            self.show_player();
+        } else if from == View::Fullscreen {
+            if let Some(rest) = self.rest.take() {
+                rest.remove();
+            }
+            around.whole.remove_overlay(&around.player);
+            around.player.set_valign(gtk::Align::Fill);
+            around.player.set_visible(true);
+            around.content.append(&around.player);
+            around.whole.set_cursor(None);
+        }
+        if let Some(window) = &window {
+            window.set_fullscreened(view == View::Fullscreen);
+        }
+        self.arrange();
+        if view == View::Panel {
+            if let Some(focus) = self.focus.upgrade() {
+                focus.grab_focus();
+            }
+        } else {
+            self.area.grab_focus();
+        }
+    }
+
+    /// The desktop has ended the whole screen by itself.
+    pub(super) fn unfullscreened(self: &Rc<Self>) {
+        if self.view.get() == View::Fullscreen {
+            self.go_back();
+        }
+    }
+
+    /// Show what there is to be shown for the current view.
+    fn arrange(&self) {
+        let Some(around) = self.around.get() else {
+            return;
+        };
+        let (shows, view) = (self.shows.get(), self.view.get());
+        let open = shows && self.toggle.is_active();
+        self.toggle.set_visible(shows);
+        self.panel.set_visible(open);
+        around.columns.set_visible(view == View::Panel);
+        around.line.set_visible(view != View::Fullscreen);
+        self.theater.set_visible(view != View::Panel);
+        let seen = open || shows && view != View::Panel;
+        self.area
+            .set_visible(seen && self.screen.borrow().is_some());
+        around.whole.queue_allocate();
+        self.keep_awake();
+    }
+}

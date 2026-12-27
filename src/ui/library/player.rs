@@ -22,7 +22,7 @@ use std::{
 use futures_channel::mpsc;
 use gtk::{accessible::Property, glib, prelude::*};
 use slop_media_organizer::{
-    folder::{clock, printable_string},
+    folder::{can_be_video, clock, printable_string},
     grid::{RecordId, Source},
     library::{Content, Entry, Playing, Playlist, Song},
     player::{Event, Output, Player, ReplayGain},
@@ -40,6 +40,7 @@ use super::{
     marks::Marks,
     now_playing::NowPlaying,
     playlist::PlaylistPanel,
+    video::Video,
 };
 
 /// Where the settings file has the volume, what is repeated and whether songs go over into each
@@ -89,6 +90,7 @@ pub(super) struct PlayerBar {
     pub(super) artwork: Rc<Artwork>,
     pub(super) playlist: Rc<PlaylistPanel>,
     pub(super) now_playing: NowPlaying,
+    pub(super) video: Rc<Video>,
     /// Whether nothing is heard, whatever the volume is.
     muted: Cell<bool>,
     /// The position previewed on the seek track while the pointer holds it.
@@ -131,6 +133,8 @@ pub(super) struct Played {
     since: Option<Instant>,
     pub(super) length: Duration,
     seekable: bool,
+    /// Whether it is a video, once the player has opened it.
+    picture: Option<bool>,
     /// The clock stays at the confirmed destination of a paused seek until playback resumes.
     paused_seek: bool,
 }
@@ -207,6 +211,7 @@ impl PlayerBar {
             artwork,
             playlist,
             now_playing,
+            video: Video::new(output),
             muted: Cell::default(),
             sought: Cell::default(),
             held: Cell::default(),
@@ -277,6 +282,12 @@ impl PlayerBar {
             }
             glib::Propagation::Stop
         });
+        let weak = Rc::downgrade(self);
+        self.video.connect_jump(move |far, forward| {
+            if let Some(bar) = weak.upgrade() {
+                bar.jump_by(far, forward);
+            }
+        });
         // The track itself takes the clicks, and does not say when one is over.
         let pointer = gtk::EventControllerLegacy::new();
         pointer.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -330,6 +341,28 @@ impl PlayerBar {
     pub(super) fn jump(&self, number: u64, position: Duration) {
         if let Some(player) = &*self.player.borrow() {
             player.seek(number, position);
+        }
+    }
+
+    /// Go this far forward or back in the file that plays.
+    fn jump_by(&self, far: Duration, forward: bool) {
+        let to = self.played.borrow().as_ref().map(|played| {
+            let position = played.position();
+            if forward {
+                (position + far).min(played.length)
+            } else {
+                position.saturating_sub(far)
+            }
+        });
+        if let Some(to) = to {
+            self.seek_to(to);
+        }
+    }
+
+    /// Have a place for the picture, if a file can have one.
+    fn prepare_video(&self, player: &Player, path: &Path) {
+        if can_be_video(path) {
+            self.video.prepare(player);
         }
     }
 
@@ -486,6 +519,9 @@ impl PlayerBar {
             return;
         }
         if let Some(player) = &*self.player.borrow() {
+            if let Some(path) = &path {
+                self.prepare_video(player, path);
+            }
             *next = Some(Next {
                 after,
                 number: player.set_next(after, path.clone(), crossfade),
@@ -724,6 +760,7 @@ impl PlayerBar {
             since: None,
             length: length(&song.entry),
             seekable: false,
+            picture: None,
             paused_seek: false,
         });
     }
@@ -732,6 +769,7 @@ impl PlayerBar {
     fn restart(&self, played: Played) {
         if let Some(player) = &*self.player.borrow() {
             let path = played.song.path();
+            self.prepare_video(player, &path);
             let next = self.next.take();
             let next = next.filter(|next| next.playing && next.path.as_ref() == Some(&path));
             self.sought.set(None);
@@ -741,6 +779,7 @@ impl PlayerBar {
                 position: Duration::ZERO,
                 since: None,
                 seekable: false,
+                picture: None,
                 paused_seek: false,
                 ..played
             }));
@@ -765,6 +804,13 @@ impl PlayerBar {
         };
         let mut goes_on = false;
         played.state = match event {
+            Event::Opened(picture) => {
+                played.picture = Some(picture);
+                self.show_video(played);
+                drop(current);
+                self.changed();
+                return;
+            }
             Event::Length(length, seekable) => {
                 if (played.length, played.seekable) != (length, seekable) {
                     played.length = length;
@@ -898,6 +944,7 @@ impl PlayerBar {
         let Some(played) = &*played else {
             return;
         };
+        self.show_video(played);
         if played.in_progress() || played.state == State::PausedAtEnd {
             self.artwork.show(played.number, &played.song);
         } else {
@@ -913,6 +960,19 @@ impl PlayerBar {
             self.show_song(played);
         }
         self.show_time(played);
+    }
+
+    /// Have a place for the picture while a video plays. It stays until it is known whether the next
+    /// file is one too.
+    fn show_video(&self, played: &Played) {
+        let over = matches!(
+            played.state,
+            State::Stopped | State::Ended | State::Failed(_)
+        );
+        if let Some(picture) = played.picture.or(over.then_some(false)) {
+            let paused = played.state != State::Playing;
+            self.video.follow(picture && !over, paused);
+        }
     }
 
     /// Show the place of the song in the playlist after a change of that.

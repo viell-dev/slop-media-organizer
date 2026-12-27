@@ -165,9 +165,15 @@ pub(crate) fn is_song(path: &Path) -> io::Result<bool> {
     }
 }
 
-/// Whether a file is played as a video. One without a picture has the extension of one that has it.
+/// Whether a file is named like a video. An `.mp4` file can also be a song.
+#[must_use]
+pub fn can_be_video(path: &Path) -> bool {
+    has_extension(path.as_os_str(), "mp4")
+}
+
+/// Whether a file is to be played as a video.
 pub(crate) fn is_video(path: &Path) -> bool {
-    has_extension(path.as_os_str(), "mp4") && !is_song(path).unwrap_or(false)
+    can_be_video(path) && !is_song(path).unwrap_or(false)
 }
 
 fn has_extension(name: &OsStr, extension: &str) -> bool {
