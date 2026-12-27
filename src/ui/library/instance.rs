@@ -15,7 +15,7 @@ use std::{
 use gtk::{gio, glib, prelude::*};
 use media_organizer::PROGRAM;
 
-use super::{Library, Paths, build, updates::AppImage};
+use super::{Library, Paths, build, updates::App};
 
 /// The library index in the folder for data.
 pub(super) const INDEX: &str = "library.sqlite3";
@@ -35,7 +35,7 @@ pub(in crate::ui) struct Instance {
 }
 
 /// The version that the app is to start again as once it has ended.
-type Next = Rc<Cell<Option<AppImage>>>;
+type Next = Rc<Cell<Option<App>>>;
 
 impl Instance {
     pub(in crate::ui) fn next(&self) -> Next {
@@ -82,7 +82,7 @@ impl Instance {
         let (window, library) = build(app, &paths, folder);
         if let Some(updates) = &library.updates {
             let next = self.next();
-            updates.connect_restart(move |app_image| next.set(Some(app_image)));
+            updates.connect_restart(move |app| next.set(Some(app)));
         }
         *self.library.borrow_mut() = Rc::downgrade(&library);
         window.present();

@@ -1,18 +1,16 @@
 //! Offering a newer version of the app, installing it, and starting it.
 
-use std::{
-    fs,
-    os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
-};
+#[cfg(unix)]
+use std::fs;
+use std::path::Path;
 
 use gtk::prelude::*;
 use media_organizer::{
     VERSION,
-    update::{AppImage, RELEASES_PAGE},
+    update::{App, RELEASES_PAGE},
 };
 
-use self::github::{BUSY, one, program};
+use self::github::{BUSY, installed, one, program};
 use super::{
     Instance, Library, button, opened, paths, settings::Dialog, settled, wait_for, widgets,
 };
@@ -35,15 +33,13 @@ fn press(window: &gtk::Window, label: &str) {
 
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("Media Organizer.AppImage");
-    fs::write(&file, program(VERSION)).unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    let copy = installed(dir.path(), VERSION);
     let server = one(NEW, program(NEW), |release| {
         release["body"] = "### Added\n\n- **Video** plays".into();
     });
     let mut paths = paths(dir.path());
     let releases = format!("http://{}/releases", server.address);
-    paths.app_image = Some(AppImage::new(file.clone(), VERSION, &releases).unwrap());
+    paths.copy = Some(App::new(copy.clone(), VERSION, &releases).unwrap());
 
     let instance = Instance::default();
     instance.present(app, || Some(paths.clone()), None);
@@ -52,19 +48,23 @@ pub(super) fn round_trip(app: &gtk::Application) {
     wait_for(|| settled(&library, 0, 0) && updates.button.is_visible());
     assert_eq!(updates.button.label().as_deref(), Some("Update"));
     choose_not_to_look(&library);
-    stop(&library, &file);
-    install(&library, &file);
+    stop(&library);
+    install(&library, &copy);
 
-    // The version that is there starts once this one has ended.
+    // The new version starts once this one has ended.
     updates.button.emit_clicked();
     let window = opened("Update");
-    assert!(text(&window).contains(&format!("Version {NEW} is installed.")));
-    // The app only closes if that version is still there.
-    let moved = file.with_extension("moved");
-    fs::rename(&file, &moved).unwrap();
-    press(&window, "Restart Now");
-    assert!(text(&window).contains("was moved or deleted"));
-    fs::rename(&moved, &file).unwrap();
+    let ready = if cfg!(windows) { "ready" } else { "installed" };
+    assert!(text(&window).contains(&format!("Version {NEW} is {ready}.")));
+    // The app only closes if that version is still there. Windows does not let it go.
+    #[cfg(unix)]
+    {
+        let moved = copy.with_extension("moved");
+        fs::rename(&copy, &moved).unwrap();
+        press(&window, "Restart Now");
+        assert!(text(&window).contains("was moved or deleted"));
+        fs::rename(&moved, &copy).unwrap();
+    }
     press(&window, "Restart Now");
     let library_window = library.window.upgrade();
     wait_for(|| {
@@ -100,7 +100,7 @@ fn choose_not_to_look(library: &Library) {
 }
 
 /// A download can be stopped, and started again.
-fn stop(library: &Library, file: &Path) {
+fn stop(library: &Library) {
     let busy = BUSY.lock().unwrap();
     library.updates.as_ref().unwrap().button.emit_clicked();
     let window = opened("Update");
@@ -115,7 +115,7 @@ fn stop(library: &Library, file: &Path) {
     drop(busy);
     wait_for(|| button(window.upcast_ref(), "Later").is_some());
     assert!(text(&window).contains(&format!("Version {NEW} is available.")));
-    assert_eq!(fs::read(file).unwrap(), program(VERSION));
+    assert_eq!(version(library), VERSION);
     press(&window, "Later");
     wait_for(|| !window.is_visible());
 }
@@ -123,12 +123,11 @@ fn stop(library: &Library, file: &Path) {
 /// A version that is not packed as this one expects it is only shown.
 pub(super) fn by_hand(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("Media Organizer.AppImage");
-    fs::write(&file, program(VERSION)).unwrap();
+    let copy = installed(dir.path(), VERSION);
     let server = one(NEW, Vec::new(), |release| release["assets"] = [0; 0].into());
     let mut paths = paths(dir.path());
     let releases = format!("http://{}/releases", server.address);
-    paths.app_image = Some(AppImage::new(file, VERSION, &releases).unwrap());
+    paths.copy = Some(App::new(copy, VERSION, &releases).unwrap());
     let instance = Instance::default();
     instance.present(app, || Some(paths.clone()), None);
     let library = instance.library.borrow().upgrade().unwrap();
@@ -145,7 +144,17 @@ pub(super) fn by_hand(app: &gtk::Application) {
     library.window.upgrade().unwrap().close();
 }
 
-fn install(library: &Library, file: &Path) {
+/// The version that a restart starts.
+fn version(library: &Library) -> String {
+    let updates = library.updates.as_ref().unwrap();
+    updates.installed.borrow().version().to_string()
+}
+
+#[cfg_attr(
+    windows,
+    expect(unused_variables, reason = "an update does not need the copy")
+)]
+fn install(library: &Library, copy: &Path) {
     let offer = &library.updates.as_ref().unwrap().button;
     offer.emit_clicked();
     let window = opened("Update");
@@ -155,16 +164,22 @@ fn install(library: &Library, file: &Path) {
     assert!(shown.contains("Added\n\n• Video plays"), "{shown}");
 
     // It says what is wrong, and can try again.
-    let moved: PathBuf = file.with_extension("moved");
-    fs::rename(file, &moved).unwrap();
-    press(&window, "Update");
-    wait_for(|| button(window.upcast_ref(), "Try Again").is_some());
-    let shown = text(&window);
-    assert!(shown.contains("was moved or deleted"), "{shown}");
-    fs::rename(&moved, file).unwrap();
-    press(&window, "Try Again");
+    #[cfg(unix)]
+    let again = {
+        let moved = copy.with_extension("moved");
+        fs::rename(copy, &moved).unwrap();
+        press(&window, "Update");
+        wait_for(|| button(window.upcast_ref(), "Try Again").is_some());
+        let shown = text(&window);
+        assert!(shown.contains("was moved or deleted"), "{shown}");
+        fs::rename(&moved, copy).unwrap();
+        "Try Again"
+    };
+    #[cfg(windows)]
+    let again = "Update";
+    press(&window, again);
     wait_for(|| button(window.upcast_ref(), "Restart Now").is_some());
-    assert_eq!(fs::read(file).unwrap(), program(NEW));
+    assert_eq!(version(library), NEW);
     assert!(!text(&window).contains("was moved or deleted"));
     press(&window, "Later");
     wait_for(|| !window.is_visible());

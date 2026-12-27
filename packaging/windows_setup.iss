@@ -172,6 +172,18 @@ begin
   end;
 end;
 
+{ Open the app if /OPEN names it. The app updates itself like that: it starts its installer, ends, and
+  is to come back whatever became of the update. }
+procedure DeinitializeSetup;
+var
+  App: String;
+  Code: Integer;
+begin
+  App := ExpandConstant('{param:OPEN}');
+  if App <> '' then
+    Exec(App, '', ExtractFileDir(App), SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 { Offer to delete the library and the settings. }
 procedure AskAboutData(Folder: String);
 var

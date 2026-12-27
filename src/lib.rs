@@ -20,7 +20,6 @@ pub mod synthetic;
 pub mod tags;
 #[cfg(test)]
 mod testing;
-#[cfg(not(windows))]
 pub mod update;
 
 /// The name of the program and of its folders, which `--version` prints as well.

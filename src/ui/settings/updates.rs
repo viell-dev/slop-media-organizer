@@ -1,4 +1,4 @@
-//! The page about newer versions of the app. Only an AppImage has it.
+//! The page about newer versions of the app. Not every copy of the app has it.
 
 use std::rc::Rc;
 

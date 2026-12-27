@@ -1,6 +1,6 @@
-# Install the app as a user would, update it while it is open, go back to the older version and
-# remove it. Package is the unpacked .zip that has the same files as the installer. Older is the
-# installer of another version, if there is one.
+# Install the app as a user would, update it while it is open, go back to the older version, update
+# it as the app itself does and remove it. Package is the unpacked .zip that has the same files as
+# the installer. Older is the installer of another version, if there is one.
 param(
     [Parameter(Mandatory)] [string] $Setup,
     [Parameter(Mandatory)] [string] $Package,
@@ -39,6 +39,29 @@ function Assert-Installed([string[]] $Files) {
     }
 }
 
+# Run the installer with the options in src/update/windows.rs, and close the app that it opens.
+function Update-App([string] $File) {
+    $options = "/SILENT", "/NORESTART", "`"/DIR=$folder`"",
+        "`"/OPEN=$folder\bin\media-organizer.exe`""
+    # Whoever runs this can have a library of their own.
+    $data = Join-Path ([IO.Path]::GetTempPath()) (New-Guid)
+    $own = @{ XDG_DATA_HOME = $data; XDG_CONFIG_HOME = $data }
+    $setup = Start-Process $File $options -Environment $own -PassThru
+    [void] $setup.Handle
+    if (-not $setup.WaitForExit(120000)) { throw "$File waits for something" }
+    if ($setup.ExitCode) { throw "$File ends with $($setup.ExitCode)" }
+    $end = (Get-Date).AddSeconds(60)
+    do {
+        if ((Get-Date) -gt $end) { throw "The installer does not open the app" }
+        Start-Sleep -Milliseconds 200
+        $app = Get-Process media-organizer -ErrorAction Ignore | Select-Object -First 1
+    } while ($app.MainWindowTitle -ne "Media Organizer")
+    if ($app.Path -ne "$folder\bin\media-organizer.exe") { throw "This is another app: $($app.Path)" }
+    [void] $app.Handle
+    [void] $app.CloseMainWindow()
+    if (-not $app.WaitForExit(10000) -or $app.ExitCode) { throw "The app does not close" }
+}
+
 $files = Get-Hashes (Resolve-Path $Package)
 Invoke-Setup $Older
 $olderFiles = Get-Hashes $folder
@@ -54,7 +77,7 @@ Assert-Installed $files
 if ($Older -ne $Setup) {
     Invoke-Setup $Older
     Assert-Installed $olderFiles
-    Invoke-Setup $Setup
+    Update-App $Setup
     Assert-Installed $files
 }
 
