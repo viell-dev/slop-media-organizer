@@ -96,6 +96,28 @@ impl PartialEq for RiffInfoList {
 impl Eq for RiffInfoList {}
 
 impl RiffInfoList {
+	/// Read the items following the `INFO` identifier in a LIST chunk. The size excludes
+	/// the identifier and the padding byte of the list.
+	///
+	/// # Errors
+	///
+	/// Returns an error if the items cannot be read or leave bytes unaccounted for.
+	pub fn read_from<R: std::io::Read + std::io::Seek>(
+		reader: &mut R,
+		size: u64,
+		options: crate::config::ParseOptions,
+	) -> Result<Self, crate::error::FileParseError> {
+		let mut chunks =
+			crate::iff::chunk::Chunks32::<_, byteorder::LittleEndian>::new(reader, size);
+		let mut tag = Self::default();
+		read::parse_riff_info(&mut chunks, &mut tag, options.parsing_mode)
+			.map_err(crate::error::TagParseError::from)?;
+		if chunks.stream_position() != size {
+			return Err(crate::error::SizeMismatchError.into());
+		}
+		Ok(tag)
+	}
+
 	/// Create a new empty `RIFFInfoList`
 	///
 	/// # Examples

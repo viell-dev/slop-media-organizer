@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - The library lists and plays True Audio (`.tta`) files. You can edit their tags and calculate
   ReplayGain. **True Audio** has its own choices in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
+- You can play, tag and calculate ReplayGain for long WAV recordings in RF64 and BW64, including
+  those over 4 GB. Choose which tags to write under **RF64 and BW64** in **Metadata in Files**
+  ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 
 ## [0.1.0-alpha.29] - 2026-12-27
 

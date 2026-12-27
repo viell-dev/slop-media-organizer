@@ -39,6 +39,7 @@ mod position;
 mod preview;
 mod rating;
 pub mod release;
+mod rf64;
 pub mod save;
 mod split;
 mod text;
@@ -400,6 +401,11 @@ fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
 /// Find the format of a file by its content and go back to its start. Only the old versions of
 /// Musepack also need its name.
 fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
+    match reader.fill_buf()?.get(..4) {
+        Some(b"RF64") => return Ok(Format::Rf64),
+        Some(b"BW64") => return Ok(Format::Bw64),
+        _ => {}
+    }
     let sound = id3::front(reader)?;
     reader.seek(SeekFrom::Start(sound))?;
     let has_aac = aac::has_frames(reader.fill_buf()?);
@@ -601,8 +607,10 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
     }
     // Programs add the older tags at the end of most files. WAV, AIFF and MP4 files have a size that
     // leaves no place for them.
-    if !matches!(format, Format::Wav | Format::Aiff | Format::M4a)
-        && let Some(legacy) = id3v1::Tag::read(&mut reader)?
+    if !matches!(
+        format,
+        Format::Wav | Format::Rf64 | Format::Bw64 | Format::Aiff | Format::M4a
+    ) && let Some(legacy) = id3v1::Tag::read(&mut reader)?
     {
         natives.extend(lyrics3::read(&mut reader)?.map(Native::Lyrics3));
         natives.push(Native::Id3v1(legacy));
@@ -702,6 +710,7 @@ fn natives(
             let natives = id3.into_iter().chain(ape.map(Native::Ape)).collect();
             (properties, natives)
         }
+        Format::Rf64 | Format::Bw64 => rf64::read(reader.get_ref(), options)?,
         Format::Wav | Format::Cd => {
             let mut file = WavFile::read_from(reader, options)?;
             let id3 = file.remove_id3v2().map(Native::Id3);

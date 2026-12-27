@@ -81,11 +81,12 @@ named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
 
 The library lists the audio and video files in the folder and its subfolders:
 
-- **Audio files** ending in `.aac`, `.aif`, `.aifc`, `.aiff`, `.ape`, `.dff`, `.dsf`, `.flac`,
-  `.m4a`, `.m4b`, `.mka`, `.mp+`, `.mp2`, `.mp3`, `.mp4`, `.mpc`, `.mpp`, `.oga`, `.ogg`, `.opus`,
-  `.spx`, `.tta`, `.wav`, `.webm` or `.wv`. It reads Vorbis, Opus and Speex audio in `.oga` and
-  `.ogg` files. Others, such as those with FLAC, are listed as files it cannot read. `.dsf` and
-  `.dff` files have [DSD](#dsd-files), and some others have [notes of their
+- **Audio files** ending in `.aac`, `.aif`, `.aifc`, `.aiff`, `.ape`, `.bw64`, `.dff`, `.dsf`,
+  `.flac`, `.m4a`, `.m4b`, `.mka`, `.mp+`, `.mp2`, `.mp3`, `.mp4`, `.mpc`, `.mpp`, `.oga`, `.ogg`,
+  `.opus`, `.rf64`, `.spx`, `.tta`, `.wav`, `.webm` or `.wv`. It reads Vorbis, Opus and Speex audio
+  in `.oga` and `.ogg` files. Others, such as those with FLAC, are listed as files it cannot read.
+  `.dsf` and `.dff` files have [DSD](#dsd-files). Some `.wav` files are [long
+  recordings](#long-wav-recordings). Some other formats have [notes of their
   own](#aac-musepack-and-speex-files) too.
 - **Video files** ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`, `.mp4`,
   `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.vob`, `.webm` or `.wmv`.
@@ -563,6 +564,20 @@ folders. The app cannot open password-protected recordings.
 A save adds an ID3v2 tag and updates fields that are already in APEv2 and ID3v1 tags. To write only
 APEv2, choose **Read and write** for it and **Remove** for the others under **True Audio** in
 [**Metadata in Files**](#the-metadata-of-a-file).
+
+### Long WAV recordings
+
+RF64 and BW64 are WAV files that can grow beyond 4 GB. Most end in `.wav`. The library also finds
+`.rf64` and `.bw64` files. **Format** and the player show which kind you have.
+
+The app reads uncompressed recordings, including floating-point samples. A save writes ID3v2 and
+RIFF INFO. To use only one, choose **Remove** for the other under **RF64 and BW64** in [**Metadata
+in Files**](#the-metadata-of-a-file). The choices apply to both formats. Broadcast metadata such as
+the recording time stays in the file. As with other files, a save needs room for a copy of the
+recording.
+
+The app cannot open a recording with several audio chunks, several ID3 chunks or several RIFF INFO
+lists, or one that needs a table of 64-bit sizes for other chunks.
 
 ### Favorites and ratings
 
@@ -2033,9 +2048,9 @@ From `0.1.0-alpha.29` on, the refresh after the first start adds the `.aac`, `.m
 and `.spx` files in your library folders. Back up the index as above before updating if you may want
 to go back, as older builds cannot open it anymore.
 
-From `0.1.0-alpha.30` on, the refresh after the first start adds the `.tta` files in your library
-folders. Back up the index as above before updating if you may want to go back, as older builds
-cannot open it anymore.
+From `0.1.0-alpha.30` on, the refresh after the first start adds the `.tta`, `.rf64` and `.bw64`
+files in your library folders and tries again to read long WAV recordings. Back up the index as
+above before updating if you may want to go back, as older builds cannot open it anymore.
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from

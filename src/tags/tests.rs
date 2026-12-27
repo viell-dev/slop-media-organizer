@@ -33,6 +33,7 @@ mod musepack;
 mod ogg;
 mod others;
 mod ratings;
+mod rf64;
 mod split;
 mod tta;
 mod video;

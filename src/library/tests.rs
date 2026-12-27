@@ -109,7 +109,7 @@ fn reopen_preserves_raw_paths_unsigned_values_and_ordered_tags() {
     // One new version is enough for all new formats of a release.
     assert_eq!(
         (Format::ALL.len(), Container::ALL.len()),
-        (19, 12),
+        (20, 12),
         "raise the version of the index, as an earlier build cannot read one with new formats"
     );
     assert_eq!(

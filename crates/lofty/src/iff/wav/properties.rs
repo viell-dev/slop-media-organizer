@@ -67,6 +67,40 @@ impl From<WavProperties> for FileProperties {
 }
 
 impl WavProperties {
+	/// Read the properties of uncompressed sound in RF64 or BW64. The caller supplies the
+	/// contents of the `fmt ` chunk (at most the first 40 bytes are needed), the length of
+	/// the audio in bytes, and that of the whole file.
+	///
+	/// # Errors
+	///
+	/// Returns an error for a compressed format, invalid format fields or incomplete samples.
+	pub fn from_pcm(
+		mut fmt: &[u8],
+		stream_len: u64,
+		file_length: u64,
+	) -> Result<Self, crate::error::FileParseError> {
+		let len = fmt.len();
+		let format = read_fmt_chunk(&mut fmt, len)?;
+		let frame = u32::from(format.channels) * u32::from(format.bits_per_sample / 8);
+		let supported = matches!(
+			(format.format_tag, format.bits_per_sample),
+			(PCM, 8 | 16 | 24 | 32 | 64) | (IEEE_FLOAT, 32 | 64)
+		);
+		if !supported
+			|| format.sample_rate == 0
+			|| frame == 0
+			|| format
+				.extensible_info
+				.is_some_and(|extra| extra.valid_bits_per_sample > format.bits_per_sample)
+			|| u32::from(format.block_align) != frame
+			|| format.sample_rate.checked_mul(frame) != Some(format.bytes_per_second)
+			|| !stream_len.is_multiple_of(u64::from(frame))
+		{
+			return Err(WavParseError::message("invalid PCM format or audio size").into());
+		}
+		Ok(properties(format, 0, stream_len, file_length)?)
+	}
+
 	/// Duration of the audio
 	pub fn duration(&self) -> Duration {
 		self.duration
@@ -138,7 +172,8 @@ where
 
 	let mut fmt_chunk = FmtChunk {
 		format_tag,
-		channels: channels as u8,
+		channels: u8::try_from(channels)
+			.map_err(|_| WavParseError::message("too many channels"))?,
 		sample_rate,
 		bytes_per_second,
 		block_align,
@@ -174,7 +209,7 @@ where
 
 pub(super) fn read_properties(
 	fmt: &mut &[u8],
-	mut total_samples: u32,
+	total_samples: u32,
 	stream_len: u32,
 	file_length: u64,
 ) -> Result<WavProperties, WavParseError> {
@@ -184,6 +219,20 @@ pub(super) fn read_properties(
 		));
 	}
 
+	properties(
+		read_fmt_chunk(fmt, fmt.len())?,
+		u64::from(total_samples),
+		u64::from(stream_len),
+		file_length,
+	)
+}
+
+fn properties(
+	format: FmtChunk,
+	mut total_samples: u64,
+	stream_len: u64,
+	file_length: u64,
+) -> Result<WavProperties, WavParseError> {
 	if stream_len == 0 {
 		return Err(WavParseError::message(
 			"file does not contain a \"data\" chunk",
@@ -198,7 +247,7 @@ pub(super) fn read_properties(
 		block_align,
 		bits_per_sample,
 		extensible_info,
-	} = read_fmt_chunk(fmt, fmt.len())?;
+	} = format;
 
 	if channels == 0 {
 		return Err(WavParseError::message("file contains 0 channels"));
@@ -232,7 +281,7 @@ pub(super) fn read_properties(
 	}
 
 	if bits_per_sample > 0 && (total_samples == 0 || pcm) {
-		total_samples = stream_len / (u32::from(channels) * u32::from(bits_per_sample / 8));
+		total_samples = stream_len / (u64::from(channels) * u64::from(bits_per_sample / 8));
 	}
 
 	let mut duration = Duration::ZERO;
@@ -245,19 +294,21 @@ pub(super) fn read_properties(
 	if sample_rate > 0 && total_samples > 0 {
 		log::debug!("Calculating duration and bitrate from total samples");
 
-		let length = (u64::from(total_samples) * 1000).div_round(u64::from(sample_rate));
+		let length = (u128::from(total_samples) * 1000).div_round(u128::from(sample_rate));
+		let length =
+			u64::try_from(length).map_err(|_| WavParseError::message("duration too long"))?;
 		duration = Duration::from_millis(length);
 		if length > 0 {
-			overall_bitrate = (file_length * 8).div_round(length) as u32;
+			overall_bitrate = (u128::from(file_length) * 8).div_round(u128::from(length)) as u32;
 			if audio_bitrate == 0 {
 				log::warn!("Estimating audio bitrate from stream length");
-				audio_bitrate = (u64::from(stream_len) * 8).div_round(length) as u32;
+				audio_bitrate = (u128::from(stream_len) * 8).div_round(u128::from(length)) as u32;
 			}
 		}
 	} else if stream_len > 0 && bytes_per_second > 0 {
 		log::debug!("Calculating duration and bitrate from stream length/byte rate");
 
-		let length = (u64::from(stream_len) * 1000).div_round(u64::from(bytes_per_second));
+		let length = (stream_len * 1000).div_round(u64::from(bytes_per_second));
 		duration = Duration::from_millis(length);
 		if length > 0 {
 			overall_bitrate = (file_length * 8).div_round(length) as u32;
