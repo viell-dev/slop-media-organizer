@@ -13,7 +13,7 @@ use std::{
 };
 
 use gtk::{accessible::Relation, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     rename::{Action, Content, Level, Part, Template},
     tags::Custom,
 };

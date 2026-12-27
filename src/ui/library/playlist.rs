@@ -17,7 +17,7 @@ use std::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::clock,
     grid::{Grid, RecordId, Source},
     library::{Playlist, Progress, Song},
@@ -44,7 +44,10 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 const PLACE: (&str, [&str; 4]) = ("Playlist", ["row", "current", "played", "asked"]);
 
 /// What the line with the shuffled order starts with. Songs are numbered from zero.
-const SHUFFLED: &str = "#SLOP-MEDIA-ORGANIZER-SHUFFLED:";
+const SHUFFLED: &str = "#MEDIA-ORGANIZER-SHUFFLED:";
+
+/// What it started with up to `0.1.0-alpha.26`.
+const FORMER_SHUFFLED: &str = "#SLOP-MEDIA-ORGANIZER-SHUFFLED:";
 
 /// The fewest rows that the user can leave room for, with the headings among them.
 const LEAST_ROWS: i32 = 3;
@@ -480,7 +483,10 @@ fn read(path: &Path) -> io::Result<(Vec<PathBuf>, Option<Vec<RecordId>>)> {
         // GLib cannot take it, and it is no text.
         return invalid("it is damaged");
     }
-    let order = text.lines().find_map(|line| line.strip_prefix(SHUFFLED));
+    let order = text.lines().find_map(|line| {
+        line.strip_prefix(SHUFFLED)
+            .or_else(|| line.strip_prefix(FORMER_SHUFFLED))
+    });
     let order = order.map(|order| {
         let songs = order.split(',').map(|song| song.parse().map(RecordId));
         // Without an order that can be used, the songs are shuffled again.
@@ -521,7 +527,7 @@ fn write(path: &Path, playlist: &Playlist) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::{paths, tags::Custom};
+    use media_organizer::{paths, tags::Custom};
 
     use super::{super::live::unread_song, *};
     use crate::testing;
@@ -553,6 +559,9 @@ mod tests {
         let order = playlist.shuffled_order().unwrap().to_vec();
         write(&file, &playlist).unwrap();
         assert_eq!(read(&file).unwrap(), (songs.to_vec(), Some(order)));
+        let former = format!("{FORMER_SHUFFLED}1,0\nfile:///a\n");
+        fs::write(&file, former).unwrap();
+        assert_eq!(read(&file).unwrap().1, Some(vec![RecordId(1), RecordId(0)]));
         for order in ["", "1,,0", "x"] {
             fs::write(&file, format!("{SHUFFLED}{order}\n")).unwrap();
             assert_eq!(read(&file).unwrap(), (Vec::new(), Some(Vec::new())));

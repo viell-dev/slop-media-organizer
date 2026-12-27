@@ -37,7 +37,7 @@ impl Server {
                 assert!(
                     agent
                         .into_iter()
-                        .any(|line| line.starts_with("user-agent: slop-"))
+                        .any(|line| line.starts_with("user-agent: media-organizer/"))
                 );
                 drop(BUSY.lock().unwrap());
                 let path = request.split(' ').nth(1).unwrap();
@@ -59,8 +59,7 @@ impl Server {
 
 /// A program that says that it is this version.
 pub(crate) fn program(version: &str) -> Vec<u8> {
-    format!("#!/bin/sh\n[ \"$1\" = --version ] && echo slop-media-organizer {version}\n")
-        .into_bytes()
+    format!("#!/bin/sh\n[ \"$1\" = --version ] && echo media-organizer {version}\n").into_bytes()
 }
 
 /// A release as GitHub describes it, with a file that it has at this path.

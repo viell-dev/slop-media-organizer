@@ -10,4 +10,14 @@ export GTK_EXE_PREFIX="$here/usr"
 case $here in
 */appimage_extracted_*) export APPIMAGE_EXTRACT_AND_RUN=1 ;;
 esac
-exec "$here/usr/bin/slop-media-organizer" "$@"
+app=$here/usr/bin/media-organizer
+# 0.1.0-alpha.25 and 0.1.0-alpha.26 start an update under such a name, and only install one that
+# still has the name that they have.
+case ${APPIMAGE##*/}/$1 in
+.media-organizer-*.new/--version)
+    version=$("$app" --version) || exit
+    echo "slop-$version"
+    exit
+    ;;
+esac
+exec "$app" "$@"

@@ -7,7 +7,7 @@ use std::{
 
 use gtk::{gdk, glib, prelude::*};
 
-use slop_media_organizer::{
+use media_organizer::{
     folder::{Column, Columns},
     grid::FieldId,
 };

@@ -1,7 +1,7 @@
 //! The dialog that defines a tag, as the user sees and uses it.
 
 use gtk::{AccessibleRelation, AccessibleState, gdk, prelude::*};
-use slop_media_organizer::tags::{Format, Location, Use};
+use media_organizer::tags::{Format, Location, Use};
 
 use super::{button, opened, wait_for};
 use crate::ui::{

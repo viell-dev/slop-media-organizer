@@ -7,7 +7,7 @@ use std::{
 };
 
 use gtk::{glib, prelude::*};
-use slop_media_organizer::library::LibraryId;
+use media_organizer::library::LibraryId;
 
 use super::{
     Menus, Node, Places, Target, indexed::Indexed, layout::Layout, locations::Locations, row_node,

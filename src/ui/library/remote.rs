@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{glib, prelude::*};
-use slop_media_organizer::library::Playlist;
+use media_organizer::library::Playlist;
 
 use super::player::{Played, PlayerBar, Repeat, State};
 

@@ -5,7 +5,7 @@ mod dialog;
 use std::cell::RefCell;
 
 use gtk::{pango, prelude::*, subclass::prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::splitting::{self, Rules, Splitter},
     tags::Split,
 };

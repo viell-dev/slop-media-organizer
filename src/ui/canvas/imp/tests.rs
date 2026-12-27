@@ -1,7 +1,7 @@
 use std::{path::Path, rc::Rc};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Column,
     grid::{FieldId, Grid, Position, Select},
     library::{Content, Entry, FileId, Playlist, Presence, RootId, Song},
@@ -245,7 +245,7 @@ pub(in crate::ui) fn manage_columns_dialog(canvas: &Widget) -> gtk::Window {
 }
 
 pub(in crate::ui) fn assert_column_states(canvas: &Widget, table: &str, title_read_only: bool) {
-    use slop_media_organizer::{
+    use media_organizer::{
         folder::{COLUMNS, Column},
         tags::Field,
     };
@@ -410,10 +410,10 @@ pub(super) fn folder_grid() -> Grid {
 }
 
 pub(super) fn grid_of(files: Vec<std::path::PathBuf>) -> Grid {
-    Grid::new(Box::new(slop_media_organizer::folder::Records::new(
+    Grid::new(Box::new(media_organizer::folder::Records::new(
         "music".into(),
         files,
-        slop_media_organizer::tags::Custom::default(),
+        media_organizer::tags::Custom::default(),
     )))
 }
 
@@ -1213,7 +1213,7 @@ fn rejects_row_count_above_widget_limit() {
 /// Pointer and key input for tests of windows that contain a canvas.
 pub(in crate::ui) mod input {
     use gtk::{gdk, prelude::*, subclass::prelude::*};
-    use slop_media_organizer::grid::Position;
+    use media_organizer::grid::Position;
 
     use super::{super::style::Palette, Widget, button, click, drag_heading, emit_drag, grid_key};
 

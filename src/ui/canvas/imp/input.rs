@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{Grid, Move, Position, Select};
+use media_organizer::grid::{Grid, Move, Position, Select};
 
 use super::{Canvas, Editor, entry_limit, pixel};
 

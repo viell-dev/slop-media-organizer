@@ -22,13 +22,8 @@ mod testing;
 #[cfg(not(windows))]
 pub mod update;
 
-/// The name of the program and of its folders, which `--version` prints as well. On Linux, it is still
-/// that of the repository, as updates and the folders that users have rely on it.
-pub const PROGRAM: &str = if cfg!(windows) {
-    "media-organizer"
-} else {
-    env!("CARGO_PKG_NAME")
-};
+/// The name of the program and of its folders, which `--version` prints as well.
+pub const PROGRAM: &str = env!("CARGO_PKG_NAME");
 
 /// The version of this build.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

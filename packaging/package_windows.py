@@ -20,7 +20,6 @@ import third_party_licenses
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = "x86_64-pc-windows-gnullvm"
-CRATE = "slop-media-organizer"
 APP = "media-organizer"
 SETUP = "Media_Organizer-x86_64-setup"
 SYSTEM = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32"
@@ -288,7 +287,7 @@ def checksum(file):
 def icon(executable):
     """Return the icon that build.rs has made for a program."""
     # Where exactly Cargo keeps it depends on its version.
-    found = list(executable.parent.glob(f"build/{CRATE}*/**/app.ico"))
+    found = list(executable.parent.glob(f"build/{APP}*/**/app.ico"))
     if not found:
         raise ValueError(f"{executable} is not where Cargo has built it, with its icon")
     return max(found, key=lambda file: file.stat().st_mtime)
@@ -321,7 +320,7 @@ def main():
         else:
             build = ["build", "--release", "--locked", "--target", TARGET]
             run("cargo", *build, "--target-dir", stage / "target", cwd=ROOT)
-            executable = stage / "target" / TARGET / f"release/{CRATE}.exe"
+            executable = stage / "target" / TARGET / f"release/{APP}.exe"
         package = stage / "package" / name
         used = assemble(package, executable, stage, archive)
         # Compressing takes minutes.

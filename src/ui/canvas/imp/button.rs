@@ -1,7 +1,7 @@
 //! The button at the right of a cell, for splitting names or choosing release words.
 
 use gtk::{glib, graphene, gsk, prelude::*, subclass::prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::release,
     grid::{CellId, Grid, Position, Select},
 };

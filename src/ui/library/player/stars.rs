@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 
 use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::tags;
+use media_organizer::tags;
 
 use crate::ui::icons;
 
@@ -43,7 +43,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Stars {
-        const NAME: &'static str = "SlopStars";
+        const NAME: &'static str = "MediaOrganizerStars";
         type Type = super::Stars;
         type ParentType = gtk::Widget;
 

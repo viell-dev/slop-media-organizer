@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use slop_media_organizer::tags::{
+use media_organizer::tags::{
     self, Custom, Field, Format, InFile, Location, NativeKey, Stored, Tags,
 };
 
@@ -88,7 +88,7 @@ impl Sample {
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::tags::{TagKind, Use};
+    use media_organizer::tags::{TagKind, Use};
 
     use super::*;
 

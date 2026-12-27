@@ -6,7 +6,7 @@ use std::{
 };
 
 use gtk::{gdk, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{Calculation, Column},
     tags::{self, Custom, Field, Fields, Format, Location, Use},
 };

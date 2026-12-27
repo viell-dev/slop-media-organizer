@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gtk::{accessible::Property, gdk, glib, prelude::*};
-use slop_media_organizer::{rename::Value, tags::Custom};
+use media_organizer::{rename::Value, tags::Custom};
 
 use crate::ui::dialog;
 

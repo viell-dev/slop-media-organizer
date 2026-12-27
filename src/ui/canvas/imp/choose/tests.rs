@@ -6,7 +6,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::{Column, Records},
     grid::{Grid, Position, RecordId, Select},
     tags::{self, Custom, Field},

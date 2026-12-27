@@ -14,7 +14,7 @@ use std::{
 };
 
 use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     disc,
     library::{Entry, Song},
     tags,
@@ -215,7 +215,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Cover {
-        const NAME: &'static str = "SlopCover";
+        const NAME: &'static str = "MediaOrganizerCover";
         type Type = super::Cover;
         type ParentType = gtk::Widget;
 
@@ -334,7 +334,7 @@ impl Cover {
 
 #[test]
 fn a_file_without_a_stamp_is_read_again_with_its_tags() {
-    use slop_media_organizer::{
+    use media_organizer::{
         library::{Content, FileId, Presence, RootId, Stamp},
         tags::Kept,
     };

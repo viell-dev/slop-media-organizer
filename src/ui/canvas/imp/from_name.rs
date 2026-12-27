@@ -13,7 +13,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::{
         Records,
         names::{self, Conversion, Found, Options, Outcome, Reader, Reading},

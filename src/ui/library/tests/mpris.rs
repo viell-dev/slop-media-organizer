@@ -14,7 +14,7 @@ use gtk::{
     glib::{self, variant::ObjectPath},
     prelude::*,
 };
-use slop_media_organizer::tags::{Custom, Field, Location, NativeKey, Use};
+use media_organizer::tags::{Custom, Field, Location, NativeKey, Use};
 
 use super::{
     super::super::APP_ID,

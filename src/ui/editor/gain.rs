@@ -4,7 +4,7 @@
 use std::{fmt::Write, rc::Rc, sync::atomic::Ordering};
 
 use gtk::glib;
-use slop_media_organizer::{
+use media_organizer::{
     folder::{Calculated, Calculation, Column, Measured, Records},
     grid::Grid,
 };

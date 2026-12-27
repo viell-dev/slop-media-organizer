@@ -176,7 +176,7 @@ fn ask(lock: &Rc<Lock>, window: Option<gtk::Window>) {
 mod tests {
     use std::fs;
 
-    use slop_media_organizer::tags::Custom;
+    use media_organizer::tags::Custom;
 
     use super::{
         super::{Known, Settings},

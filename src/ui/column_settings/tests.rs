@@ -1,6 +1,6 @@
 use std::fs;
 
-use slop_media_organizer::{
+use media_organizer::{
     folder::{COLUMNS, Column, Records},
     tags::{Custom, CustomId, CustomTag},
 };

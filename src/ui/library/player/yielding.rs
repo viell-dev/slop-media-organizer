@@ -19,7 +19,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Yielding {
-        const NAME: &'static str = "SlopYielding";
+        const NAME: &'static str = "MediaOrganizerYielding";
         type Type = super::Yielding;
         type ParentType = gtk::Widget;
     }

@@ -31,7 +31,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Pair {
-        const NAME: &'static str = "SlopPair";
+        const NAME: &'static str = "MediaOrganizerPair";
         type Type = super::Pair;
         type ParentType = gtk::Widget;
     }

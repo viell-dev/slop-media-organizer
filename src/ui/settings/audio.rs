@@ -3,7 +3,7 @@
 use std::{ops::RangeInclusive, rc::Rc};
 
 use gtk::{accessible::Relation, glib, prelude::*};
-use slop_media_organizer::player::ReplayGain;
+use media_organizer::player::ReplayGain;
 
 use super::{
     Settings,

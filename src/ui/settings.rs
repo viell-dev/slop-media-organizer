@@ -17,7 +17,7 @@ mod updates;
 use std::path::Path;
 
 use gtk::glib;
-use slop_media_organizer::{
+use media_organizer::{
     folder::{names::Options, splitting::Rules},
     library::Library,
     player::ReplayGain,
@@ -169,7 +169,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use slop_media_organizer::folder::{
+    use media_organizer::folder::{
         names::{Action, Rule},
         splitting::Joiner,
     };

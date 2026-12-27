@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{accessible::Property, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::FieldId;
+use media_organizer::grid::FieldId;
 
 use super::{Canvas, Widget};
 use crate::ui::{

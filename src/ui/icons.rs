@@ -383,7 +383,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Drawing {
-        const NAME: &'static str = "SlopIcon";
+        const NAME: &'static str = "MediaOrganizerIcon";
         type Type = super::Drawing;
         type Interfaces = (gdk::Paintable, gtk::SymbolicPaintable);
     }

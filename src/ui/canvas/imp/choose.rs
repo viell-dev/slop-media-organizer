@@ -9,7 +9,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::release::{Choice, Words},
     grid::{CellId, Position},
     tags::{Field, release::FURTHER},

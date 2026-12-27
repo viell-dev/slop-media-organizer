@@ -7,7 +7,7 @@ use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
 use super::{Canvas, bulk::changed};
 
 /// The format of cells with their splits, which is tab-separated text like the plain one.
-const SPLITS: &str = "application/x-slop-media-organizer-cells";
+const SPLITS: &str = "application/x-media-organizer-cells";
 
 type ClipboardText = Result<Option<glib::GString>, glib::Error>;
 

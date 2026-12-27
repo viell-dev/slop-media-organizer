@@ -7,7 +7,7 @@ use std::{
 };
 
 use gtk::{accessible::Property, gio, glib, prelude::*};
-use slop_media_organizer::rename::Place;
+use media_organizer::rename::Place;
 
 const OWN: &str = "in the library folder of each file";
 const OTHER: &str = "into another folder…";

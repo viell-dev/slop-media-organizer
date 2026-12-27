@@ -11,8 +11,8 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-pub(in crate::ui) use slop_media_organizer::update::AppImage;
-use slop_media_organizer::{
+pub(in crate::ui) use media_organizer::update::AppImage;
+use media_organizer::{
     VERSION,
     update::{Control, Failure, RELEASES_PAGE, Update},
 };

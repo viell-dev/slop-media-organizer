@@ -3,7 +3,7 @@
 use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Column,
     grid::CellId,
     tags::{self, Custom, Field, Fields, Use, Version},

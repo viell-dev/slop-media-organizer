@@ -28,8 +28,8 @@ the window. Only the updates of the AppImage are tested on Linux alone.
 
 Texts in the app and its documentation are in American English and use these words:
 
-- **Media Organizer** is the app. `slop-media-organizer` is only the repository, and what still has
-  its name on disk ([#343](https://github.com/viell-dev/slop-media-organizer/issues/343)).
+- **Media Organizer** is the app, and `media-organizer` its program. `slop-media-organizer` is only
+  the repository.
 - **Panel**: a part of the main window. They are **Navigation**, **Files**, **Playlist**, **Now
   Playing** and **Video**. What a dialog has several of is a list, a page or a section.
 - **Tag**: a value that the library knows, such as the artist. A save writes it into the **fields**

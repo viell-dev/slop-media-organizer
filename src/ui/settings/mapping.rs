@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     library::Error,
     tags::{Custom, CustomId, Field, Use},
 };
@@ -290,7 +290,7 @@ fn next_id(draft: &Draft, tags: &CustomTags) -> Result<CustomId, Error> {
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::tags::{CustomTag, Location, NativeKey};
+    use media_organizer::tags::{CustomTag, Location, NativeKey};
 
     use super::*;
 

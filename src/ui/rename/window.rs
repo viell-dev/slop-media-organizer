@@ -16,7 +16,7 @@ use gtk::{
     gio, glib,
     prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     rename::{Action, Failure, Last, Place, Plan, Progress, Replacements, Selection, Template},
     tags::Custom,
 };

@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{gdk, gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Column,
     grid::{CellId, RecordId},
     library::{Content, Store},

@@ -3,7 +3,7 @@
 use std::{fs, path::Path, time::Duration};
 
 use gtk::{gdk, glib, prelude::*};
-use slop_media_organizer::library::Playlist;
+use media_organizer::library::Playlist;
 use windows::{
     Foundation::{AsyncStatus, IAsyncOperation, TimeSpan},
     Media::{
@@ -35,7 +35,7 @@ struct Desktop {
 
 /// Tells this process from the others that run the same tests.
 fn id() -> HSTRING {
-    HSTRING::from(format!("SlopMediaOrganizer.Test.{}", std::process::id()))
+    HSTRING::from(format!("MediaOrganizer.Test.{}", std::process::id()))
 }
 
 /// Give this process its name. Windows asks for that before anything else is shown.

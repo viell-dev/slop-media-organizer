@@ -11,7 +11,7 @@ use std::{
 };
 
 use gtk::{glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     issues::Issue,
     library::{Entry, RenamedFiles, Song},
     rename,

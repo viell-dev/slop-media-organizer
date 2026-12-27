@@ -13,7 +13,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     library::{
         Choice, Condition, Folder, Level, Library, LibraryId, Request, Root, RootId, SortOrder,
     },
@@ -208,7 +208,7 @@ fn name(condition: &Condition) -> String {
 }
 
 /// Finds the choices for several lists of rows at once, as
-/// [`choices`](slop_media_organizer::library::choices) does.
+/// [`choices`](media_organizer::library::choices) does.
 pub(super) type Choices = Box<dyn Fn(&[Request<'_>]) -> Vec<Vec<Choice>>>;
 
 /// The rows for indexed files.

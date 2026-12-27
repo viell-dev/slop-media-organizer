@@ -3,7 +3,7 @@
 use std::{cmp::Reverse, collections::HashMap};
 
 use gtk::{gdk, glib, pango, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{FieldId, Position};
+use media_organizer::grid::{FieldId, Position};
 
 use super::{
     Canvas, MAX_WIDTH, MIN_WIDTH, PADDING, Viewport, columns::ColumnLayout, pixel, rect,

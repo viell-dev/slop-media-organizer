@@ -17,7 +17,7 @@ use gtk::{
     gdk, gio, glib, pango,
     prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::SEPARATOR,
     library::Error,
     tags::{Custom, CustomTag, Field, Format, InFile, Location, NativeKey, Part, Stored, Use},
@@ -1502,7 +1502,7 @@ mod tests {
 
     #[test]
     fn a_value_that_does_not_count_has_a_reason() {
-        use slop_media_organizer::tags::TagKind;
+        use media_organizer::tags::TagKind;
 
         let items = [("ISRCNO", "CN-041"), ("ISRC", "41"), ("ISRC CODE", "4")];
         let sample = Sample {

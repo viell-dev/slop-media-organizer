@@ -56,7 +56,7 @@ jobs:
           GDK_BACKEND: x11
           GTK_A11Y: test
           G_DEBUG: fatal-criticals
-        run: dbus-run-session -- xvfb-run -a cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+        run: dbus-run-session -- xvfb-run -a cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 
   windows:
     name: Check (windows-latest)
@@ -85,7 +85,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cargo build --locked
-          python -B packaging/package_windows.py "$env:RUNNER_TEMP/dist" target/debug/slop-media-organizer.exe
+          python -B packaging/package_windows.py "$env:RUNNER_TEMP/dist" target/debug/media-organizer.exe
           Expand-Archive "$env:RUNNER_TEMP/dist/*.zip" "$env:RUNNER_TEMP/Neue Öffnung"
           $package = Get-Item "$env:RUNNER_TEMP/Neue Öffnung/*"
           ./packaging/start_windows_app.ps1 $package
@@ -107,7 +107,7 @@ jobs:
           G_DEBUG: fatal-criticals
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $test = cargo test --locked --bin slop-media-organizer --no-run --message-format json |
+          $test = cargo test --locked --bin media-organizer --no-run --message-format json |
             ConvertFrom-Json | Where-Object executable
           Copy-Item $test.executable "$env:PACKAGE/bin/test.exe"
           $env:PATH = "$env:SystemRoot\System32"

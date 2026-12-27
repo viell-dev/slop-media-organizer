@@ -19,7 +19,7 @@ changes](#saving-edits) before you save. It can also [name files after their
 tags](#renaming-files) and sort them into folders, [play videos and discs](#playing-videos), and
 [update itself](#updates) if you use the AppImage. No stable release exists yet. This
 README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
-comes with its own README: in `~/.local/share/doc/slop-media-organizer` on Linux, and in
+comes with its own README: in `~/.local/share/doc/media-organizer` on Linux, and in
 `share\doc\media-organizer` in the folder of the app on Windows.
 
 Agents write and maintain this project. No person reviews the code.
@@ -114,8 +114,8 @@ inside one shows it instead, once a refresh has found its files. The library run
 starting the app again brings its window forward and shows the folder given on the command line.
 
 The library keeps an index of its files, their tags and file properties in
-`$XDG_DATA_HOME/slop-media-organizer/library.sqlite3`
-(`~/.local/share/slop-media-organizer/library.sqlite3` by default). On Windows, this and all other
+`$XDG_DATA_HOME/media-organizer/library.sqlite3`
+(`~/.local/share/media-organizer/library.sqlite3` by default). On Windows, this and all other
 files of the app are in `%LOCALAPPDATA%\media-organizer`, also those for which this page only
 names the place on Linux. The library shows the stored index at once when it opens, then refreshes
 in the background. A refresh lists new files
@@ -375,8 +375,8 @@ calculate](#calculate-replaygain). It is off until you choose it in [**Settings*
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
 speaker beside it (Ctrl+M) mutes the sound and keeps the volume, and moving the slider
 ends that. The volume belongs to the app, beside the volume of your desktop. The volume, what is repeated and whether **Crossfade** is on
-are kept for the next start in `$XDG_CONFIG_HOME/slop-media-organizer/player.ini`
-(`~/.config/slop-media-organizer/player.ini` by default).
+are kept for the next start in `$XDG_CONFIG_HOME/media-organizer/player.ini`
+(`~/.config/media-organizer/player.ini` by default).
 
 Playing goes on while you browse, search, refresh or edit tags. You can save new tags to
 the file that plays: it keeps playing, and the bar shows the new values once the library
@@ -614,8 +614,8 @@ row it stops, as their drive may not be connected.
 
 The playlist is there again when the app starts, with the file it was at and the random order it was
 played in, and waits for you to play it. It is kept in
-`$XDG_DATA_HOME/slop-media-organizer/playlist.m3u8`
-(`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players can open too.
+`$XDG_DATA_HOME/media-organizer/playlist.m3u8`
+(`~/.local/share/media-organizer/playlist.m3u8` by default), which other players can open too.
 If that file cannot be read, it is left as it is, and the panel says that changes to the playlist
 are not saved.
 
@@ -641,7 +641,7 @@ too early.
 **Settings** (Ctrl+Comma), above the files, has pages with settings, listed on the left. It is
 available once the library has opened and while no tag editor is open. Changes on every page wait
 for **Apply**, which uses them at once and keeps them for the next start in
-`$XDG_CONFIG_HOME/slop-media-organizer/settings.ini` (`~/.config/slop-media-organizer/settings.ini`
+`$XDG_CONFIG_HOME/media-organizer/settings.ini` (`~/.config/media-organizer/settings.ini`
 by default). **Cancel** or Escape closes the window without them. **Reset Page** puts the settings
 of the page in view back to their defaults, which then wait for **Apply** too. Applying settings
 never changes your files. If the settings file has a line that the program
@@ -1385,8 +1385,8 @@ format, its bitrate, sample rate, channels and resolution, and `Lossless` or `Lo
 **Correct file extensions** gives a file the usual extension for what it is, such as `.flac` for a
 FLAC file that is named `.mp3`. An audiobook keeps `.m4b`. It is off until you choose it.
 
-Templates are kept in `$XDG_CONFIG_HOME/slop-media-organizer/rename.ini`
-(`~/.config/slop-media-organizer/rename.ini` by default).
+Templates are kept in `$XDG_CONFIG_HOME/media-organizer/rename.ini`
+(`~/.config/media-organizer/rename.ini` by default).
 
 #### Other files
 
@@ -1753,7 +1753,7 @@ that you move or rename, [in the app](#renaming-files) or [outside of
 it](#files-that-are-not-found). The app asks before they are lost
 because a missing file, a library folder or a custom tag is removed. To back them up, close
 the app and copy `library.sqlite3` with any files beside it whose names start with it, in
-`~/.local/share/slop-media-organizer` or its `$XDG_DATA_HOME` equivalent.
+`~/.local/share/media-organizer` or its `$XDG_DATA_HOME` equivalent.
 
 ### Verification
 
@@ -1776,7 +1776,7 @@ on a GTK display using the same command without `xvfb-run -a`:
 
 ```sh
 GTK_A11Y=test G_DEBUG=fatal-criticals dbus-run-session -- xvfb-run -a \
-  cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+  cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 ```
 
 `dbus-run-session` (the `dbus-daemon` package) gives the test a session bus of its own, so
@@ -1787,7 +1787,7 @@ pixels:
 
 ```powershell
 $env:G_DEBUG = "fatal-criticals"
-cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 ```
 
 The test has several parts. To run one alone, or all of them at the same time, each on a
@@ -1872,22 +1872,23 @@ version you downloaded and run:
 
 ```sh
 version=0.1.0-alpha.27
-archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
+archive="Media_Organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
   tar -xzf "$archive" -C "$HOME/.local"
 ```
 
 Open **Media Organizer** from your application menu or run
-`~/.local/bin/slop-media-organizer`. The menu entry uses `slop-media-organizer` from
+`~/.local/bin/media-organizer`. The menu entry uses `media-organizer` from
 your desktop session's `PATH`, which must include `~/.local/bin`.
 
 To update, verify and extract the newer build over the existing installation. To go
 back, verify and extract the older build into the same directory. Both operations keep
 the settings, the column layouts and the volume in
-`$XDG_CONFIG_HOME/slop-media-organizer/` (`~/.config/slop-media-organizer/` by default),
+`$XDG_CONFIG_HOME/media-organizer/` (`~/.config/media-organizer/` by default),
 the library index and the playlist, and leave audio files in their original folders.
-Builds before `0.1.0-alpha.3` have no library and ignore its index.
+Builds before `0.1.0-alpha.3` have no library and ignore its index. Builds up to `0.1.0-alpha.26`
+have [another name](#builds-with-the-former-name) and folders of their own.
 
 From `0.1.0-alpha.14` on, the first start converts the library index and reads every file again in
 the background. The conversion keeps the library folders, the custom tags with their fields and the
@@ -1932,7 +1933,8 @@ updating if you may want to go back, as older builds cannot open the converted o
 
 From `0.1.0-alpha.27` on, the first start marks the index as one that can have DVDs and Blu-ray
 discs, and the refresh after it adds those in your library folders. Back up the index as above
-before updating if you may want to go back, as older builds cannot open it anymore.
+before updating if you may want to go back, as older builds cannot open it anymore. It also gives
+the folders of the app [their new name](#builds-with-the-former-name).
 
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
@@ -1943,16 +1945,41 @@ no audio file.
 To remove the build, delete these installed files and its documentation directory:
 
 ```sh
+rm -f ~/.local/bin/media-organizer \
+  ~/.local/share/applications/io.github.viell_dev.MediaOrganizer.desktop \
+  ~/.local/share/icons/hicolor/scalable/apps/io.github.viell_dev.MediaOrganizer.svg
+rm -r ~/.local/share/doc/media-organizer
+```
+
+### Builds with the former name
+
+Up to `0.1.0-alpha.26`, the program and its folders on Linux were called `slop-media-organizer`. The
+first start of a newer build renames `~/.local/share/slop-media-organizer` and
+`~/.config/slop-media-organizer`, or their `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents, to
+`media-organizer`. The library, the playlist and the settings in them stay as they are.
+
+If you use the tarball, the program and the menu entry of the older build are still there after an
+update, and would open that one. Delete them:
+
+```sh
 rm -f ~/.local/bin/slop-media-organizer \
   ~/.local/share/applications/io.github.viell_dev.SlopMediaOrganizer.desktop \
   ~/.local/share/icons/hicolor/scalable/apps/io.github.viell_dev.SlopMediaOrganizer.svg
-rm -r ~/.local/share/doc/slop-media-organizer
+rm -rf ~/.local/share/doc/slop-media-organizer
 ```
+
+Desktops know the app as `io.github.viell_dev.MediaOrganizer` now. If you had pinned it, or have a
+shortcut or a rule for its window under the former name, set that up again.
+
+An older build that you start after the update has an empty library in folders with the former name,
+which newer builds leave alone. To go back to it for good, close the app, delete these folders,
+rename `~/.config/media-organizer` to `~/.config/slop-media-organizer`, and put the copy of the
+library index that you made before the update into `~/.local/share/slop-media-organizer`.
 
 ### Forgetting the library
 
 To also forget the library, the playlist, the column layouts and the volume, delete
-`~/.local/share/slop-media-organizer` and `~/.config/slop-media-organizer`, or their
+`~/.local/share/media-organizer` and `~/.config/media-organizer`, or their
 `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME` equivalents. This leaves audio files alone.
 
 ### Windows
@@ -2043,8 +2070,8 @@ The modified Lofty crates use MIT OR Apache-2.0. See their
 
 Test builds come with the license texts of all third-party code in the program:
 `THIRD-PARTY-LICENSES.txt` for the crates and `RUST-LIBRARY-COPYRIGHT.html` for the Rust standard
-library. The tarball installs them in `~/.local/share/doc/slop-media-organizer`. The AppImage has
-them in `usr/share/doc/slop-media-organizer`, with those of each library inside in `libraries`, and
+library. The tarball installs them in `~/.local/share/doc/media-organizer`. The AppImage has
+them in `usr/share/doc/media-organizer`, with those of each library inside in `libraries`, and
 `--appimage-extract` unpacks it into a folder. The archive whose name ends in `-appimage-sources.tar`
 beside it on the Releases page has the source code of those libraries whose licenses ask for it.
 

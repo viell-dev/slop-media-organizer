@@ -21,7 +21,7 @@ use std::{
 
 use futures_channel::mpsc;
 use gtk::{accessible::Property, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     disc,
     folder::{clock, printable_string},
     grid::{RecordId, Source},

@@ -7,7 +7,7 @@ use std::{
 };
 
 use gtk::prelude::*;
-use slop_media_organizer::{
+use media_organizer::{
     VERSION,
     update::{AppImage, RELEASES_PAGE},
 };
@@ -46,7 +46,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     paths.app_image = Some(AppImage::new(file.clone(), VERSION, &releases).unwrap());
 
     let instance = Instance::default();
-    instance.present(app, &paths, None);
+    instance.present(app, || paths.clone(), None);
     let library = instance.library.borrow().upgrade().unwrap();
     let updates = library.updates.as_ref().unwrap();
     wait_for(|| settled(&library, 0, 0) && updates.button.is_visible());
@@ -130,7 +130,7 @@ pub(super) fn by_hand(app: &gtk::Application) {
     let releases = format!("http://{}/releases", server.address);
     paths.app_image = Some(AppImage::new(file, VERSION, &releases).unwrap());
     let instance = Instance::default();
-    instance.present(app, &paths, None);
+    instance.present(app, || paths.clone(), None);
     let library = instance.library.borrow().upgrade().unwrap();
     let updates = library.updates.as_ref().unwrap();
     wait_for(|| settled(&library, 0, 0) && updates.button.is_visible());

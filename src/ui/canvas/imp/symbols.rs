@@ -1,7 +1,7 @@
 //! Hearts and stars in place of the texts of cells.
 
 use gtk::{gdk, graphene, prelude::*};
-use slop_media_organizer::{grid::Symbols, tags};
+use media_organizer::{grid::Symbols, tags};
 
 use super::{PADDING, rect, unit};
 use crate::ui::icons::{Icon, SIZE};

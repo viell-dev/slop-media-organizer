@@ -7,7 +7,7 @@ use gtk::{
     glib,
     prelude::*,
 };
-use slop_media_organizer::tags::{Format, Id3Version, Rules, Use};
+use media_organizer::tags::{Format, Id3Version, Rules, Use};
 
 use super::{
     Settings, advanced,

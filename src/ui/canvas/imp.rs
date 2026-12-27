@@ -36,7 +36,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::names::Options,
     grid::{CellId, FieldId, Grid, MarkKind, Position, RecordId, Select, Source},
     reorder::To,
@@ -153,7 +153,7 @@ pub struct Canvas {
 
 #[glib::object_subclass]
 impl ObjectSubclass for Canvas {
-    const NAME: &'static str = "SlopTagGrid";
+    const NAME: &'static str = "MediaOrganizerTagGrid";
     type Type = Widget;
     type ParentType = gtk::Widget;
     type Interfaces = (gtk::Scrollable,);

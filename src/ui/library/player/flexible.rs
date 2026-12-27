@@ -16,7 +16,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Flexible {
-        const NAME: &'static str = "SlopFlexible";
+        const NAME: &'static str = "MediaOrganizerFlexible";
         type Type = super::Flexible;
         type ParentType = gtk::Widget;
     }

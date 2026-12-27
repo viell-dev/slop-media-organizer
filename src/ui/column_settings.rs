@@ -11,7 +11,7 @@ use std::{
 };
 
 use gtk::glib;
-use slop_media_organizer::{
+use media_organizer::{
     grid::{FieldId, Grid},
     tags::Field,
 };

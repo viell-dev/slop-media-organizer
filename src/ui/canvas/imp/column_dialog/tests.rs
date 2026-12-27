@@ -3,7 +3,7 @@
 use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::FieldId;
+use media_organizer::grid::FieldId;
 
 use super::super::tests::{column_list, folder_grid, grid_of, input, manage_columns_dialog};
 use crate::ui::{

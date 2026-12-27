@@ -78,8 +78,10 @@ AppImages that are in use rely on what every release so far has had, so keep the
 
 - The tag is the bare version, and the file is called `Media_Organizer-x86_64.AppImage`. GitHub
   states its size and SHA-256 digest.
-- `--version` prints `slop-media-organizer`, a space and the version, without a display. An update
+- `--version` prints the name of the program, a space and the version, without a display. An update
   starts the new file with it, and only installs it if that is the version of the release.
+  `0.1.0-alpha.25` and `0.1.0-alpha.26` compare the name as well, so `AppRun` gives them the one
+  that they have, `slop-media-organizer`.
 - A stable version only looks at GitHub's latest release, so a prerelease has to have that flag.
 
 If a later version cannot be installed that way, leave the file with that name out. The app then
@@ -91,13 +93,13 @@ AppImage never goes back by itself.
 
 These are the assets, each with a `.sha256` file:
 
-- `slop-media-organizer-VERSION-x86_64-linux.tar.gz`: the app for Linux.
+- `Media_Organizer-VERSION-x86_64-linux.tar.gz`: the app for Linux.
 - `Media_Organizer-x86_64.AppImage`: the app for Linux with [its
   libraries](#what-is-in-the-appimage).
 - `Media_Organizer-x86_64-setup.exe`: the installer for Windows.
 - `Media_Organizer-VERSION-x86_64-windows.zip`: the same files for Windows, [with all
   libraries](#the-windows-package).
-- `slop-media-organizer-VERSION-appimage-sources.tar` and
+- `Media_Organizer-VERSION-appimage-sources.tar` and
   `Media_Organizer-VERSION-x86_64-windows-sources.zip`: the sources of those libraries. They have to
   stay for as long as the packages do.
 
@@ -108,7 +110,7 @@ In an empty download directory, set the release version and run these commands.
 ```sh
 version=0.1.0-alpha.2
 repo=viell-dev/slop-media-organizer
-archive="slop-media-organizer-$version-x86_64-linux.tar.gz"
+archive="Media_Organizer-$version-x86_64-linux.tar.gz"
 gh release download "$version" -R "$repo" -p "$archive" -p "$archive.sha256"
 sha256sum --check "$archive.sha256"
 gh attestation verify "$archive" -R "$repo" \
@@ -116,8 +118,8 @@ gh attestation verify "$archive" -R "$repo" \
   --source-ref "refs/tags/$version" --source-digest "$commit"
 prefix=$(mktemp -d)
 tar -xzf "$archive" -C "$prefix"
-"$prefix/bin/slop-media-organizer" --help
-"$prefix/bin/slop-media-organizer"
+"$prefix/bin/media-organizer" --help
+"$prefix/bin/media-organizer"
 ```
 
 Set `commit` to the verified release commit SHA if using a new shell. Run the last
@@ -162,7 +164,7 @@ chmod +x "$file" && "./$file" --version
   that ask the gvfs of the system for drives.
 - `pack.sh` puts it all together with the
   [runtime](https://github.com/AppImage/type2-runtime) that mounts it. It also puts the source
-  code of the libraries into `slop-media-organizer-VERSION-appimage-sources.tar`, with these
+  code of the libraries into `Media_Organizer-VERSION-appimage-sources.tar`, with these
   scripts. The licenses of FFmpeg, mpv, GTK and others ask for that, so publish it with every
   AppImage. `licenses` has the notices of what is in the runtime and not in Debian.
 - `try-all.sh` starts the AppImage on several distributions, each in a new container.

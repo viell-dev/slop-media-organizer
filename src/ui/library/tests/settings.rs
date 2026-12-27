@@ -4,7 +4,7 @@
 use std::{fs, path::Path, rc::Rc};
 
 use gtk::{gdk, prelude::*};
-use slop_media_organizer::tags::{self, Custom, Field, Fields};
+use media_organizer::tags::{self, Custom, Field, Fields};
 
 use super::{
     Library, Paths, Target, activate, advanced, build, enabled, names, opened, paths, respond,

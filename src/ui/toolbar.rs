@@ -20,7 +20,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Toolbar {
-        const NAME: &'static str = "SlopToolbar";
+        const NAME: &'static str = "MediaOrganizerToolbar";
         type Type = super::Toolbar;
         type ParentType = gtk::Widget;
 

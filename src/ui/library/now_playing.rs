@@ -8,7 +8,7 @@ use std::{
 };
 
 use gtk::{glib, pango, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{clock, printable_string},
     library::{Entry, Song},
     tags::{Custom, Field, SEPARATOR, Split, release},

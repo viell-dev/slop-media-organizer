@@ -18,7 +18,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use slop_media_organizer::{
+use media_organizer::{
     library::{Error, FileId, RootId, Store},
     tags::{Custom, CustomId, Field, Format, Kept, Tags},
 };
@@ -252,7 +252,7 @@ impl CustomTags {
     pub(super) fn define(&self, name: &str) -> CustomId {
         let id = self.next_id().unwrap();
         let mut custom = self.current();
-        custom.insert(slop_media_organizer::tags::CustomTag::named(id, name));
+        custom.insert(media_organizer::tags::CustomTag::named(id, name));
         self.replace(&custom).unwrap();
         id
     }

@@ -81,7 +81,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for Fields {
-        const NAME: &'static str = "SlopFields";
+        const NAME: &'static str = "MediaOrganizerFields";
         type Type = super::Fields;
         type ParentType = gtk::Widget;
 

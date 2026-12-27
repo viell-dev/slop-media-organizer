@@ -4,7 +4,7 @@
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     library::{Edited, FileId, Song, save_in_file},
     tags::{self, FAVORITE, Field, Fields, SEPARATOR},
 };

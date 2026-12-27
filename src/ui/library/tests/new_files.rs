@@ -3,7 +3,7 @@
 use std::{fs, path::Path};
 
 use gtk::prelude::*;
-use slop_media_organizer::folder::Column;
+use media_organizer::folder::Column;
 
 use super::{build, column, names, paths, refresh, row, selected, settled, wait_for};
 use crate::ui::canvas::input;

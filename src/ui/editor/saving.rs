@@ -10,7 +10,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Records,
     grid::Grid,
     library::{Job, Saver},

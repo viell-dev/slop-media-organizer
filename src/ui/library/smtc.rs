@@ -10,7 +10,7 @@ use std::{
 use futures_channel::mpsc;
 use gdk4_win32::Win32Surface;
 use gtk::{glib, prelude::*};
-use slop_media_organizer::{folder::SEPARATOR, library::Playlist, tags::Field};
+use media_organizer::{folder::SEPARATOR, library::Playlist, tags::Field};
 use windows::{
     Foundation::{TimeSpan, TypedEventHandler},
     Media::{

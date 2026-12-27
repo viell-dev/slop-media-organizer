@@ -2,7 +2,7 @@
 
 use std::{env, fs, io, path::PathBuf, process::Command};
 
-const ICON: &str = "packaging/io.github.viell_dev.SlopMediaOrganizer.svg";
+const ICON: &str = "packaging/io.github.viell_dev.MediaOrganizer.svg";
 
 /// The sizes that Windows shows icons in, at the usual scales. The last one is the largest there is.
 const SIZES: [u16; 8] = [16, 20, 24, 32, 40, 48, 64, 256];

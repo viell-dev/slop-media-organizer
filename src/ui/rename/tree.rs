@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     natural,
     rename::{Plan, Row},
 };

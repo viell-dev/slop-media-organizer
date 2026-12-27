@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Column,
     grid::{CellId, Position, RecordId, Select},
     tags::{Field, Version},
@@ -274,7 +274,7 @@ fn loaded_cells(canvas: &Canvas) {
 
 fn partial_save(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     use gtk::subclass::prelude::ObjectSubclassIsExt;
-    use slop_media_organizer::tags;
+    use media_organizer::tags;
     let canvas = &view.canvas;
     let artist = CellId {
         record: RecordId(1),
@@ -485,7 +485,7 @@ fn reopen(editor: &Rc<Editor>, view: &crate::ui::View, folder: &Path, issues: us
 fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
     use crate::ui::apply_dialog;
     use gtk::subclass::prelude::ObjectSubclassIsExt;
-    use slop_media_organizer::tags;
+    use media_organizer::tags;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let original = root.join("01 - First.flac");
@@ -571,7 +571,7 @@ fn conversions(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View
 }
 
 fn duplicate_targets(window: &gtk::Window, editor: &Rc<Editor>, view: &crate::ui::View) {
-    use slop_media_organizer::tags;
+    use media_organizer::tags;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let album = root.join("sub");

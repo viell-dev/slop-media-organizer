@@ -3,7 +3,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{accessible::Property, gdk, gio, glib, pango, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     grid::RecordId,
     issues::{self, Issue},
     tags::{Preview, SaveChange, Split, TagKind},
@@ -705,7 +705,7 @@ fn legacy_metadata_names_the_change() {
 #[test]
 fn preview_shows_words_gains_and_split_names() {
     use lofty::{config::WriteOptions, ogg::tag::VorbisComments, prelude::*};
-    use slop_media_organizer::{
+    use media_organizer::{
         folder::Records,
         tags::{self, Custom, Field, Location, NativeKey, Use},
     };

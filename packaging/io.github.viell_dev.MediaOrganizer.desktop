@@ -2,7 +2,7 @@
 Type=Application
 Name=Media Organizer
 Comment=Play and organize your media library
-Exec=slop-media-organizer
-Icon=io.github.viell_dev.SlopMediaOrganizer
+Exec=media-organizer
+Icon=io.github.viell_dev.MediaOrganizer
 Terminal=false
 Categories=AudioVideo;Audio;

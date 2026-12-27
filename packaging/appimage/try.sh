@@ -15,7 +15,7 @@ until_prints() {
 }
 
 player() {
-    local app=org.mpris.MediaPlayer2.io.github.viell_dev.SlopMediaOrganizer
+    local app=org.mpris.MediaPlayer2.io.github.viell_dev.MediaOrganizer
     dbus-send --session --print-reply --dest="$app" /org/mpris/MediaPlayer2 "org.$1" "${@:2}"
 }
 
@@ -67,9 +67,12 @@ folder=$(mktemp -d)
 export HOME=$folder ALSA_CONFIG_PATH=$folder/asound.conf
 # A sound device that takes everything and is silent.
 printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
-mkdir -p "$HOME/.local/share/slop-media-organizer"
-printf 'file://%s\n' "$song" > "$HOME/.local/share/slop-media-organizer/playlist.m3u8"
+mkdir -p "$HOME/.local/share/media-organizer"
+printf 'file://%s\n' "$song" > "$HOME/.local/share/media-organizer/playlist.m3u8"
 "$program" --appimage-extract-and-run --version
+# This is how 0.1.0-alpha.26 asks an update for its name.
+cp -- "$program" "$HOME/.media-organizer-1.new"
+"$HOME/.media-organizer-1.new" --appimage-extract-and-run --version | grep -q ^slop-media-organizer
 if ! dbus-run-session -- xvfb-run -a "$0" --on-display "$program"; then
     echo "It does not work here. This is what it printed:" >&2
     cat "$HOME/log" >&2

@@ -1,7 +1,7 @@
 //! Texts in which a space at the end matters, where it is easy to miss.
 
 use gtk::{pango, prelude::*};
-use slop_media_organizer::folder::names::visible;
+use media_organizer::folder::names::visible;
 
 /// Show spaces as a symbol.
 pub(super) fn shown() -> pango::AttrList {

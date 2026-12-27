@@ -7,7 +7,7 @@ use std::{
 };
 
 use gtk::{gdk, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{Column, Records},
     grid::{CellId, RecordId},
     tags::{self, Custom, CustomId, CustomTag, Field, Fields, Format, Location, TagKind},

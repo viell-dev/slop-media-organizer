@@ -7,7 +7,7 @@ use gtk::{
     glib,
     prelude::*,
 };
-use slop_media_organizer::folder::names::{Action, Options, Rule, visible};
+use media_organizer::folder::names::{Action, Options, Rule, visible};
 
 use super::{
     Settings,

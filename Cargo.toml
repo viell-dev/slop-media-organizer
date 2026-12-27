@@ -1,5 +1,5 @@
 [package]
-name = "slop-media-organizer"
+name = "media-organizer"
 version = "0.1.0-alpha.27"
 edition = "2024"
 rust-version = "1.100.1"
