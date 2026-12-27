@@ -20,7 +20,7 @@ use lofty::{
 use super::{
     Error,
     ItemContent::{Description, Value},
-    Items, Result, TagKind, binary, dsd, id3, id3v1, lyrics3,
+    Items, Result, TagKind, aac, binary, dsd, id3, id3v1, lyrics3,
     matroska::Matroska,
     plan::Edits,
     text::{CREDIT, FLAG, MP4_PAIRS, MUSICIAN, PICTURE, mp4_bytes, mp4_integer, role},
@@ -116,6 +116,12 @@ impl Native {
             Self::Mp4(tag) => tag.save_to_path(path, options)?,
             Self::Ape(tag) => {
                 let mut file = File::options().read(true).write(true).open(path)?;
+                // Lofty does not know the format, but it is the same for both.
+                let format = if format == aac::AAC {
+                    FileType::Mpeg
+                } else {
+                    format
+                };
                 tag.save_to_format(&mut file, format, options)?;
             }
             Self::Riff(tag) => tag.save_to_path(path, options)?,

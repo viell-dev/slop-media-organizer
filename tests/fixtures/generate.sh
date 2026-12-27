@@ -19,10 +19,22 @@ encode spx libspeex 0.3 -ar 16000
 encode m4a aac
 encode wav pcm_s16le
 encode aiff pcm_s16be
+encode aac aac 0.3
 encode wv wavpack
 encode mka aac
 encode webm libopus
 python3 "$directory/dsd.py" "$directory/tone.dsf" "$directory/tone.dff"
+# The other encoders are fdkaac and mpcenc (musepack-tools). The first makes HE-AAC, whose frames
+# have half of the channels and of the sample rate.
+sounds=$(mktemp -d)
+for seconds in 0.3 2; do
+    ffmpeg -nostdin -loglevel error -y -f lavfi \
+        -i "sine=frequency=440:sample_rate=44100:duration=$seconds" -map_metadata -1 \
+        -af "pan=stereo|c0=c0|c1=c0" -fflags +bitexact "$sounds/$seconds.wav"
+done
+mpcenc --silent --overwrite "$sounds/0.3.wav" "$directory/tone.mpc"
+fdkaac -S -p 29 -b 24000 -f 2 -o "$directory/../playback/radio.aac" "$sounds/2.wav"
+rm -r -- "$sounds"
 # A minute without a sound, for tests that play a file for longer. Other tests read this whole
 # folder, so it has its own.
 ffmpeg -nostdin -loglevel error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 60 -map_metadata -1 \

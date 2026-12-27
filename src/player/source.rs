@@ -4,7 +4,11 @@ use std::{path::Path, time::Duration};
 
 use libmpv2::{Error, Mpv, mpv_error};
 
-use crate::{disc::Disc, paths::for_player, tags::Container};
+use crate::{
+    disc::Disc,
+    paths::for_player,
+    tags::{Container, hidden_start},
+};
 
 /// How far the clock in the videos of a Blu-ray disc goes until it starts over, in seconds. libmpv
 /// adds that to the position in a title that has parts with clocks of their own.
@@ -14,6 +18,14 @@ const ROUND: f64 = 8_589_934_592.0 / 90_000.0;
 /// seconds.
 const END: i64 = 3;
 const BACK: i64 = 2;
+
+/// The address of a file.
+pub(super) fn address(path: &Path) -> String {
+    match (hidden_start(path), path.to_str()) {
+        (Some(start), Some(path)) => format!("lavf://subfile,,start,{start},end,0,,:{path}"),
+        _ => for_player(path),
+    }
+}
 
 /// Have libmpv take what it opens next for this disc, with this one of its titles or the main one,
 /// or for a file. Return its address.
@@ -37,7 +49,7 @@ pub(super) fn set(
     let look = if dvd { 0.5 } else { 0.0 };
     mpv.set_property("demuxer-lavf-analyzeduration", look)?;
     let Some(disc) = disc else {
-        return Ok(for_player(path));
+        return Ok(address(path));
     };
     // The libraries for discs take no address, and the bindings only take Unicode.
     let place = disc.place.to_str();

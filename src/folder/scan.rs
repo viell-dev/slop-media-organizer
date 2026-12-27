@@ -18,8 +18,8 @@ use crate::{
 /// File name extensions, in lower case, of songs. Those of videos are in [`Container`]. An `.mp4`
 /// file can be either.
 pub const EXTENSIONS: &[&str] = &[
-    "aif", "aifc", "aiff", "ape", "dff", "dsf", "flac", "m4a", "m4b", "mka", "mp2", "mp3", "mp4",
-    "oga", "ogg", "opus", "spx", "wav", "wv",
+    "aac", "aif", "aifc", "aiff", "ape", "dff", "dsf", "flac", "m4a", "m4b", "mka", "mp+", "mp2",
+    "mp3", "mp4", "mpc", "mpp", "oga", "ogg", "opus", "spx", "wav", "wv",
 ];
 
 /// The songs and videos found under a folder.
