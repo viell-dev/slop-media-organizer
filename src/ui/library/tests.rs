@@ -202,6 +202,8 @@ pub(in crate::ui) fn update(app: &gtk::Application) {
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
     play::round_trip(app);
     play::bar(app);
+    #[cfg(unix)]
+    play::slow(app);
     play::crossfade(app);
     #[cfg(not(windows))]
     mpris::round_trip(app);
