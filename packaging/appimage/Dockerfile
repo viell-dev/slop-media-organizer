@@ -45,7 +45,9 @@ RUN for name in ffmpeg ffprobe; do \
         printf '#!/bin/sh\nunset LD_LIBRARY_PATH\nexec /usr/bin/%s "$@"\n' "$name" \
             > "/usr/local/bin/$name" && chmod +x "/usr/local/bin/$name"; \
     done
-RUN --mount=type=cache,sharing=locked,target=/target \
+# Some of them make sure over and over that a file is on the disk, which can take long on a real one.
+RUN --mount=type=tmpfs,target=/tmp \
+    --mount=type=cache,sharing=locked,target=/target \
     --mount=type=cache,sharing=locked,target=/opt/cargo/registry \
     cargo test --locked --all-targets \
     && dbus-run-session -- xvfb-run -a \
