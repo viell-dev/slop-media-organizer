@@ -88,7 +88,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     editor.close();
     wait_for(|| enabled(&library, "favorite") && player.stars.is_sensitive());
 
-    // What cannot be saved does not stay, and the user is told why.
+    // What cannot be saved does not stay, and the user is told why. The player needs a good file, so it
+    // has to have opened it by now.
+    wait_for(|| !player.time.text().starts_with("0:00"));
     fs::write(&second, b"not audio").unwrap();
     activate(&library, "favorite");
     assert!(shows(true, "3.5 stars"));
