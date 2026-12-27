@@ -42,11 +42,9 @@ where
 	let mut reader = AtomReader::new(file, write_options.parse_options.parsing_mode)?;
 	verify_mp4(&mut reader).map_err(FileParseError::from)?;
 
-	// Now we can just read the entire file into memory
 	let mut file = reader.into_inner();
-	file.rewind()?;
 
-	let mut atom_writer =
+	let atom_writer =
 		AtomWriter::new_from_file(&mut file, write_options.parse_options.parsing_mode)
 			.map_err(Into::<FileParseError>::into)?;
 
@@ -63,7 +61,7 @@ where
 	atom_writer.start_write(|write_handle| -> Result<(), FileEncodingError> {
 		write_handle.seek(SeekFrom::Start(moov.info.data_start()))?;
 
-		let ilst = build_ilst(&mut tag.atoms, write_options)?;
+		let mut ilst = build_ilst(&mut tag.atoms, write_options)?;
 		let remove_tag = ilst.is_empty();
 
 		let udta = find_child_atom(
@@ -134,6 +132,7 @@ where
 					log::trace!("No `meta` atom found, creating one");
 
 					existing_udta_size = udta.len;
+					leave_room(write_handle, &mut ilst, write_options)?;
 
 					// We'll put the new `meta` atom right at the start of `udta`
 					let meta_start_pos = udta.data_start();
@@ -147,6 +146,8 @@ where
 			}
 		} else {
 			log::trace!("No `udta` atom found, creating one");
+
+			leave_room(write_handle, &mut ilst, write_options)?;
 
 			// We have to create the `udta` atom. Put it right at the start of `moov`.
 			let udta_pos = moov.info.data_start();
@@ -201,9 +202,17 @@ fn find_existing_ilst(
 		));
 	}
 
+	let is_free = |atom: &&AtomInfo| atom.ident == AtomIdent::Fourcc(*b"free");
+
 	let Some(ilst_idx) = ilst_idx else {
-		// No existing `ilst`, we'll just append it at the end of `meta`
-		return Ok(None);
+		// No existing `ilst`, we'll just append it at the end of `meta`, in place of any padding
+		// that a removed one has left
+		let first = tree.iter().rev().take_while(is_free).last();
+		let end = tree.last().map(|atom| atom.start + atom.len);
+		return Ok(first
+			.zip(end)
+			.filter(|_| !remove_tag)
+			.map(|(first, end)| first.start..end));
 	};
 
 	let existing_ilst = &tree[ilst_idx];
@@ -211,7 +220,7 @@ fn find_existing_ilst(
 
 	let mut range_start = existing_ilst.start;
 	let mut range_end = existing_ilst.start + existing_ilst_size;
-	if remove_tag {
+	if remove_tag && write_options.preferred_padding.is_some() {
 		// If we're just removing the tag, nothing else to do
 		return Ok(Some(range_start..range_end));
 	}
@@ -304,7 +313,9 @@ fn save_to_existing(
 	let mut new_meta_size = (meta.len - available_space) + ilst.len() as u64;
 
 	let difference = (new_meta_size as i64) - (meta.len as i64);
-	if !ilst.is_empty() && difference != 0 {
+	if difference > 0 {
+		new_meta_size += leave_room(writer, &mut ilst, write_options)?;
+	} else if difference != 0 && (!remove_tag || write_options.preferred_padding.is_some()) {
 		log::trace!("Tag size changed, attempting to avoid offset update");
 
 		let mut ilst_writer = Cursor::new(ilst);
@@ -327,9 +338,28 @@ fn save_to_existing(
 	}
 
 	// Replace the `ilst` atom
-	writer.splice(range.start as usize..range.end as usize, ilst);
+	writer.splice(range, ilst);
 
 	Ok(())
+}
+
+/// Pad an `ilst` atom that has grown, if the rest of the file has to move for it
+///
+/// The media can be gigabytes. With some room, they stay where they are the next time.
+///
+/// This returns the size of the padding.
+fn leave_room(
+	writer: &AtomWriterCompanion<'_>,
+	ilst: &mut Vec<u8>,
+	write_options: WriteOptions,
+) -> Result<u64, FileEncodingError> {
+	match write_options.preferred_padding {
+		Some(padding) if !writer.is_last() => {
+			write_free_atom(ilst, padding.get())?;
+			Ok(u64::from(padding.get()))
+		},
+		_ => Ok(0),
+	}
 }
 
 fn pad_atom<W>(
@@ -340,11 +370,6 @@ fn pad_atom<W>(
 where
 	W: Write + Seek,
 {
-	if atom_size_difference.is_positive() {
-		log::trace!("Atom has grown, cannot avoid offset update");
-		return Ok((atom_size_difference, 0));
-	}
-
 	// When the tag shrinks, we need to try and pad it out to avoid updating
 	// the offsets.
 	writer.seek(SeekFrom::End(0))?;
@@ -435,10 +460,7 @@ fn create_udta(
 	let udta = udta_writer.into_contents();
 	let udta_size = udta.len() as u64;
 
-	let pos: usize = writer
-		.stream_position()?
-		.try_into()
-		.map_err(|_| TooMuchDataError)?;
+	let pos = writer.stream_position()?;
 	writer.splice(pos..pos, udta);
 
 	Ok(udta_size)
@@ -468,9 +490,8 @@ const HDLR_ATOM: [u8; 33] = [
 #[rustfmt::skip]
 fn create_meta(writer: &mut AtomWriterCompanion<'_>, ilst: &[u8]) -> Result<u64, FileEncodingError> {
 	let start = writer.stream_position()?;
-	let start_usize: usize = start.try_into().map_err(|_| TooMuchDataError)?;
 
-	writer.splice(start_usize..start_usize, META_ATOM.into_iter().chain(HDLR_ATOM).chain(ilst.iter().copied()));
+	writer.splice(start..start, META_ATOM.into_iter().chain(HDLR_ATOM).chain(ilst.iter().copied()));
 
 	writer.seek(SeekFrom::Start(start))?;
 

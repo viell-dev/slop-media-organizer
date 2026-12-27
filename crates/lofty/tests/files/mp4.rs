@@ -1,12 +1,14 @@
 use lofty::config::{ParseOptions, ParsingMode, WriteOptions};
 use lofty::file::FileType;
-use lofty::mp4::Mp4File;
+use lofty::io::FileLike;
+use lofty::mp4::{Ilst, Mp4File};
 use lofty::prelude::*;
 use lofty::probe::Probe;
 use lofty::tag::{Tag, TagType};
 
+use std::error::Error;
 use std::fs::File;
-use std::io::{Read, Seek};
+use std::io::{Cursor, Read, Seek};
 
 #[test_log::test]
 fn read() {
@@ -142,4 +144,162 @@ fn extended_atoms() {
 	let ilst = f.ilst().unwrap();
 
 	assert_eq!(ilst.artist().as_deref(), Some(ARTIST));
+}
+
+/// An atom with everything that it consists of
+fn atom(ident: [u8; 4], data: &[&[u8]]) -> Vec<u8> {
+	let data = data.concat();
+	let len = u32::try_from(data.len() + 8).unwrap();
+	[&len.to_be_bytes()[..], &ident, &data].concat()
+}
+
+/// A file type, and a movie with one track whose media are at these positions
+fn movie(chunks: &[u32]) -> [Vec<u8>; 2] {
+	let mut table = vec![0; 4];
+	table.extend(u32::try_from(chunks.len()).unwrap().to_be_bytes());
+	table.extend(chunks.iter().flat_map(|chunk| chunk.to_be_bytes()));
+	let table = atom(*b"stbl", &[&atom(*b"stco", &[&table])]);
+	let track = atom(*b"trak", &[&atom(*b"mdia", &[&atom(*b"minf", &[&table])])]);
+	[
+		atom(*b"ftyp", &[b"isom\0\0\0\0"]),
+		atom(*b"moov", &[&track]),
+	]
+}
+
+/// The positions of the media that are in the file now
+fn chunks(file: &[u8]) -> Vec<u32> {
+	let table = file.windows(4).position(|name| name == b"stco").unwrap() + 12;
+	let word = |at: usize| u32::from_be_bytes(file[at..at + 4].try_into().unwrap());
+	let count = word(table - 4) as usize;
+	(0..count).map(|chunk| word(table + chunk * 4)).collect()
+}
+
+fn titled(title: &str) -> Ilst {
+	let mut tag = Ilst::new();
+	tag.set_title(title.into());
+	tag
+}
+
+fn save<F>(file: &mut F, title: &str)
+where
+	F: FileLike,
+{
+	file.rewind().unwrap();
+	titled(title).save_to(file, WriteOptions::new()).unwrap();
+	file.rewind().unwrap();
+	let options = ParseOptions::new().read_properties(false);
+	let read = Mp4File::read_from(file, options).unwrap();
+	assert_eq!(read.ilst().unwrap().title().as_deref(), Some(title));
+	file.rewind().unwrap();
+}
+
+/// A tag that grows in front of the media moves them, and leaves some room, so that they stay where
+/// they are the next times
+#[test_log::test]
+fn media_only_move_for_the_first_tag() {
+	let start = movie(&[0]).concat().len() as u32;
+	// The size of the media is left out, which is allowed for the last atom.
+	let media = [&[0, 0, 0, 0][..], b"mdat", b"first, second"].concat();
+	let content = |file: &[u8]| -> Vec<u8> {
+		let chunks = chunks(file);
+		let chunk = |index: usize, len| &file[chunks[index] as usize..][..len];
+		assert!(file.ends_with(&media));
+		[chunk(0, 5), chunk(1, 6)].concat()
+	};
+	let chunks = [start + 4 + 8, start + 4 + 8 + 7];
+	let mut file = Cursor::new([movie(&chunks).concat(), media.clone()].concat());
+	assert_eq!(content(file.get_ref()), b"firstsecond");
+
+	let before = file.get_ref().len();
+	save(&mut file, "A title");
+	let len = file.get_ref().len();
+	assert!(len > before + 1024);
+	for title in ["A longer title", "B", &"C".repeat(800)] {
+		save(&mut file, title);
+		assert_eq!(file.get_ref().len(), len);
+		assert_eq!(content(file.get_ref()), b"firstsecond");
+	}
+
+	// The room of a removed tag is there for the next one.
+	file.rewind().unwrap();
+	Ilst::new().save_to(&mut file, WriteOptions::new()).unwrap();
+	assert_eq!(file.get_ref().len(), len);
+	save(&mut file, &"D".repeat(800));
+	assert_eq!(file.get_ref().len(), len);
+	save(&mut file, &"E".repeat(4000));
+	assert!(file.get_ref().len() > len + 3000);
+	assert_eq!(content(file.get_ref()), b"firstsecond");
+}
+
+/// Media in front of the tag never move, so there is nothing to save room for
+#[test_log::test]
+fn no_room_behind_the_media() {
+	let [kind, movie] = movie(&[24]);
+	let mut file = Cursor::new([kind, atom(*b"mdat", &[b"media"]), movie].concat());
+	save(&mut file, "A title");
+	let len = file.get_ref().len();
+	save(&mut file, "A title!");
+	assert_eq!(file.get_ref().len(), len + 1);
+	assert_eq!(chunks(file.get_ref()), [24]);
+	assert_eq!(&file.get_ref()[24..29], b"media");
+}
+
+/// The table has 32 bits for each position, which would start over at zero
+#[test_log::test]
+fn refuse_to_move_media_past_4_gib() {
+	let last = u32::MAX - 100;
+	let file = [
+		movie(&[200, last]).concat(),
+		atom(*b"mdat", &[b"the start of 4 GiB"]),
+	]
+	.concat();
+	let mut saved = Cursor::new(file.clone());
+	let error = titled("A title").save_to(&mut saved, WriteOptions::new());
+	assert!(format!("{:?}", error.unwrap_err().source()).contains("4 GiB"));
+	assert_eq!(saved.get_ref(), &file);
+}
+
+/// A recording of several hours has a longer list of positions than any item of a tag may be
+#[test_log::test]
+fn an_index_over_16_mib() {
+	let chunks_before = vec![0; 5 << 20];
+	let start = movie(&chunks_before).concat().len() as u32;
+	let chunks_before = vec![start + 8; 5 << 20];
+	let file = [movie(&chunks_before).concat(), atom(*b"mdat", &[b"media"])].concat();
+	let mut saved = Cursor::new(file.clone());
+	save(&mut saved, "A title");
+	let moved = (saved.get_ref().len() - file.len()) as u32;
+	assert!(moved > 1024);
+	assert_eq!(
+		chunks(saved.get_ref()),
+		vec![start + 8 + moved; chunks_before.len()]
+	);
+}
+
+/// Only the tag is read and written, wherever it is. The file is a sparse one, and Windows would
+/// write all of it.
+#[cfg(unix)]
+#[test_log::test]
+fn a_file_over_4_gib() {
+	use std::io::{SeekFrom, Write};
+
+	const MEDIA: u64 = 5 << 30;
+	let [kind, movie] = movie(&[100]);
+	let mut file = tempfile::tempfile().unwrap();
+	file.write_all(&kind).unwrap();
+	file.write_all(&[0, 0, 0, 1]).unwrap();
+	file.write_all(b"mdat").unwrap();
+	file.write_all(&MEDIA.to_be_bytes()).unwrap();
+	let end = kind.len() as u64 + MEDIA;
+	file.seek(SeekFrom::Start(end)).unwrap();
+	file.write_all(&movie).unwrap();
+	file.rewind().unwrap();
+	for title in ["A title", "A longer title", "B"] {
+		save(&mut file, title);
+		let len = file.metadata().unwrap().len();
+		assert!((end + 100..end + 400).contains(&len), "{len}");
+		let mut start = vec![0; kind.len() + 16];
+		file.read_exact(&mut start).unwrap();
+		assert_eq!(start[kind.len() + 8..], MEDIA.to_be_bytes());
+	}
 }

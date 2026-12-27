@@ -1,5 +1,5 @@
 use crate::config::ParsingMode;
-use crate::error::{NotEnoughDataError, SizeMismatchError};
+use crate::error::{NotEnoughDataError, SizeMismatchError, TooMuchDataError};
 use crate::macros::try_vec;
 use crate::mp4::error::AtomParseError;
 use crate::util::text::utf8_decode;
@@ -153,12 +153,15 @@ impl AtomInfo {
 		let (len, extended, header_len) = match len_raw {
 			// The atom extends to the end of the file
 			0 => {
-				let pos = reader.stream_position()?;
 				let end = reader.seek(SeekFrom::End(0))?;
+				let len = end - start;
 
-				reader.seek(SeekFrom::Start(pos))?;
+				// Not from the start, which a reader with bounds counts from its own
+				let data_len = len.saturating_sub(ATOM_HEADER_LEN);
+				let data_len = i64::try_from(data_len).map_err(|_| TooMuchDataError)?;
+				reader.seek(SeekFrom::Current(-data_len))?;
 
-				(end - pos, false, ATOM_HEADER_LEN)
+				(len, false, ATOM_HEADER_LEN)
 			},
 			// There's an extended length
 			1 => (

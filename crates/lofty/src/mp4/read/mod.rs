@@ -97,26 +97,17 @@ pub(super) fn skip_atom<R>(reader: &mut R, extended: bool, len: u64) -> Result<(
 where
 	R: Read + Seek,
 {
-	if !extended {
-		log::trace!("Attempting to skip {} bytes", len - ATOM_HEADER_LEN);
-		reader.seek(SeekFrom::Current(
-			i64::from(len as u32) - ATOM_HEADER_LEN as i64,
-		))?;
-		return Ok(());
-	}
-
-	log::trace!(
-		"Attempting to skip {} bytes",
-		len - EXTENDED_ATOM_HEADER_LEN
-	);
-
-	let pos = reader.stream_position()?;
-
-	let Some(pos) = pos.checked_add(len - EXTENDED_ATOM_HEADER_LEN) else {
-		return Err(TooMuchDataError.into());
+	let header_len = if extended {
+		EXTENDED_ATOM_HEADER_LEN
+	} else {
+		ATOM_HEADER_LEN
 	};
 
-	reader.seek(SeekFrom::Start(pos))?;
+	log::trace!("Attempting to skip {} bytes", len - header_len);
+
+	// An atom up to the end of the file can be larger than 4 GiB without an extended size
+	let data_len = i64::try_from(len - header_len).map_err(|_| TooMuchDataError)?;
+	reader.seek(SeekFrom::Current(data_len))?;
 
 	Ok(())
 }
