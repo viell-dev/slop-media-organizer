@@ -1778,6 +1778,10 @@ it did not have come in as **Ignore**, or as **Remove** if a save removes all un
 up the index as above before updating if you may want to go back, as older builds cannot open the
 converted one.
 
+From `0.1.0-alpha.26` on, the first start converts the index for the size of the picture of videos,
+and the refresh after it adds the videos in your library folders. Back up the index as above before
+updating if you may want to go back, as older builds cannot open the converted one.
+
 If you update from `0.1.0-alpha.4`, use **Force refresh** once: the sort orders that later
 builds find in M4A files show once those files are read again. After an update from
 `0.1.0-alpha.3`, the library folders are in **My Library**, and the tag columns stay empty
