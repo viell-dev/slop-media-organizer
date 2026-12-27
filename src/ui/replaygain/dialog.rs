@@ -30,6 +30,7 @@ use crate::ui::{
     editor::{self, File, LOADER_THREADS, Versions, count},
     icons::Icon,
     issues::{self, ListButton},
+    soon,
 };
 
 /// How often the dialog looks at what the threads have done.
@@ -178,7 +179,7 @@ pub(in crate::ui) fn open(
                 Stage::Reading | Stage::Asking => Versions::new(),
                 _ => editor::versions(&run.grid.borrow()),
             };
-            glib::idle_add_local_once(move || closed(versions));
+            soon(move || closed(versions));
         }
         glib::Propagation::Proceed
     });

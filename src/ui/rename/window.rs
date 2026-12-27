@@ -26,7 +26,7 @@ use super::{
     templates::Templates,
     tree::{State, Tree},
 };
-use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon};
+use crate::ui::{appearance::Panel, dialog, editor::count, icons::Icon, soon};
 
 /// How long the names can take to be worked out before the window shows without them. Most take
 /// less.
@@ -273,7 +273,7 @@ pub(in crate::ui) fn open(
             return glib::Propagation::Stop;
         }
         if let Some(closed) = closed.take() {
-            glib::idle_add_local_once(closed);
+            soon(closed);
         }
         glib::Propagation::Proceed
     });

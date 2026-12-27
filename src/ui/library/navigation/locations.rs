@@ -28,6 +28,7 @@ use self::{
     open::{Opener, Progress},
 };
 use super::{Node, Target, printable, selection_target};
+use crate::ui::soon;
 
 /// The name of the row.
 pub(super) const NAME: &str = "This device";
@@ -312,7 +313,7 @@ fn subfolders(folder: &Path, hide: bool) -> gio::ListModel {
     let list = gtk::DirectoryList::new(Some(&attributes), gio::File::NONE);
     let weak = list.downgrade();
     let file = gio::File::for_path(folder);
-    glib::idle_add_local_once(move || {
+    soon(move || {
         if weak.upgrade().is_none() {
             return;
         }

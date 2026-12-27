@@ -18,7 +18,7 @@ use media_organizer::{
     tags::Custom,
 };
 
-use super::{appearance::Panel, column_settings::Table};
+use super::{appearance::Panel, column_settings::Table, soon};
 
 pub(crate) const MAX_ROWS: u32 = 1_000_000;
 
@@ -171,7 +171,7 @@ impl Canvas {
             // The signal arrives while the grid is borrowed for the change.
             if !scheduled.replace(true) {
                 let (changed, scheduled) = (changed.clone(), scheduled.clone());
-                glib::idle_add_local_once(move || {
+                soon(move || {
                     scheduled.set(false);
                     changed();
                 });

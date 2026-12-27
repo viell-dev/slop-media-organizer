@@ -4,6 +4,7 @@ use gtk::{accessible::Property, gdk, glib, prelude::*, subclass::prelude::*};
 use media_organizer::grid::{Grid, Move, Position, Select};
 
 use super::{Canvas, Editor, entry_limit, pixel};
+use crate::ui::soon;
 
 /// Why a cell does not take the text that was put into it.
 const TOO_LONG: &str = "The cell was not changed, as the text is too long to edit there and its \
@@ -356,7 +357,7 @@ impl Canvas {
             entry,
             move |focus| {
                 // GTK is still walking the focus chain during this signal.
-                glib::idle_add_local_once(glib::clone!(
+                soon(glib::clone!(
                     #[weak]
                     canvas,
                     #[weak]

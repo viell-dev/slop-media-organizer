@@ -12,6 +12,7 @@ use gtk::{glib, prelude::*};
 use media_organizer::library::Playlist;
 
 use super::player::{Played, PlayerBar, Repeat, State};
+use crate::ui::soon;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Status {
@@ -135,7 +136,7 @@ fn changes<T: 'static>(desktop: Weak<T>, announce: fn(&Rc<T>)) -> impl Fn() + Cl
             return;
         }
         let (desktop, scheduled) = (desktop.clone(), Rc::clone(&scheduled));
-        glib::idle_add_local_once(move || {
+        soon(move || {
             scheduled.set(false);
             if let Some(desktop) = desktop.upgrade() {
                 announce(&desktop);

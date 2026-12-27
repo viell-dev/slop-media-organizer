@@ -14,6 +14,12 @@ uses [Semantic Versioning](https://semver.org/).
   those over 4 GB. Choose which tags to write under **RF64 and BW64** in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
 
+### Fixed
+
+- On a slow or busy computer, **Edit Tags** and the other commands for the selection could stay
+  disabled after a click on a file while a song played
+  ([#403](https://github.com/viell-dev/slop-media-organizer/issues/403)).
+
 ## [0.1.0-alpha.29] - 2026-12-27
 
 This build fixes saves that failed on a network share, and keeps your edits if another program has

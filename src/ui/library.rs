@@ -86,6 +86,7 @@ use super::{
     issues::{self, ListButton},
     replaygain,
     settings::{self, Known, Settings},
+    soon,
 };
 pub(super) use media_organizer::folder::printable_string as printable;
 
@@ -504,7 +505,7 @@ impl Library {
         self.player.connect_changed(move || {
             // The player and the list that a file was opened in can be in the middle of a change.
             let weak = weak.clone();
-            glib::idle_add_local_once(move || {
+            soon(move || {
                 if let Some(library) = weak.upgrade() {
                     library.update_actions();
                     library.mark_playing();
