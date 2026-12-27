@@ -214,6 +214,7 @@ pub const fn is_lossless(format: Format) -> Option<bool> {
     match format {
         Format::Flac
         | Format::OggFlac
+        | Format::Tak
         | Format::Tta
         | Format::MonkeysAudio
         | Format::Wav

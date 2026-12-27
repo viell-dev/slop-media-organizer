@@ -20,7 +20,8 @@ use crate::{
 /// file can be either.
 pub const EXTENSIONS: &[&str] = &[
     "aac", "aif", "aifc", "aiff", "ape", "bw64", "dff", "dsf", "flac", "m4a", "m4b", "mka", "mp+",
-    "mp2", "mp3", "mp4", "mpc", "mpp", "oga", "ogg", "opus", "rf64", "spx", "tta", "wav", "wv",
+    "mp2", "mp3", "mp4", "mpc", "mpp", "oga", "ogg", "opus", "rf64", "spx", "tak", "tta", "wav",
+    "wv",
 ];
 
 /// The songs and videos found under a folder.

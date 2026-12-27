@@ -35,6 +35,7 @@ mod others;
 mod ratings;
 mod rf64;
 mod split;
+mod tak;
 mod tta;
 mod video;
 
@@ -111,7 +112,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             tag.insert_user_text("EXTRA".into(), "keep".into());
             tag.save_to_path(path, options)?;
         }
-        "wv" | "mpc" => {
+        "wv" | "mpc" | "tak" => {
             let mut tag = lofty::ape::ApeTag::new();
             tag.insert(ApeItem::new(
                 "Extra".into(),
@@ -148,7 +149,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
 pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
         "mp3" | "mp2" | "aac" | "tta" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
-        "wv" | "mpc" => (Location::Ape, "Extra"),
+        "wv" | "mpc" | "tak" => (Location::Ape, "Extra"),
         "flac" | "oga" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
         "mka" | "webm" => (Location::MatroskaAudio, "30:EXTRA"),
@@ -220,7 +221,7 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
             }
             &data[..pos]
         }
-        "mpc" => {
+        "mpc" | "tak" => {
             let tag = data.windows(8).position(|w| w == b"APETAGEX");
             &data[..tag.unwrap_or(data.len())]
         }

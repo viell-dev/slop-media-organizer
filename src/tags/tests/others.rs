@@ -1365,7 +1365,12 @@ fn filled(path: &Path, ext: &str, with_lyrics: bool) -> Result<Vec<Location>> {
         }
     });
     tags::write(path, &edit(Title, "First"), &custom)?;
-    if with_lyrics || matches!(ext, "mp3" | "aac" | "tta" | "flac" | "wv" | "ape" | "mpc") {
+    if with_lyrics
+        || matches!(
+            ext,
+            "mp3" | "aac" | "tta" | "flac" | "wv" | "ape" | "mpc" | "tak"
+        )
+    {
         if matches!(ext, "mp3" | "aac" | "tta" | "ape") {
             if ext == "ape" {
                 locations.push(Location::Id3v1);
@@ -1384,7 +1389,7 @@ fn filled(path: &Path, ext: &str, with_lyrics: bool) -> Result<Vec<Location>> {
     if ext == "ape" {
         locations.push(Location::Id3);
     }
-    if matches!(ext, "flac" | "mpc") {
+    if matches!(ext, "flac" | "mpc" | "tak") {
         let foreign = tag(4, 0, &frame(*b"TALB", 0, b"\x03Album"));
         fs::write(path, [foreign, fs::read(path)?].concat())?;
         locations.push(Location::Id3);
@@ -1447,7 +1452,7 @@ fn an_ape_tag_in_front_of_several_others_is_read_and_updated() -> Result<()> {
     let ape = [&items, &b"APETAGEX"[..], numbers.as_flattened()].concat();
     let lyrics = b"LYRICSBEGINLYR00004Line000023LYRICS200";
     let behind = [&lyrics.repeat(2)[..], b"TAGOld", &[0; 122]].concat();
-    for ext in ["mp3", "mp2", "aac", "tta", "wv", "mpc"] {
+    for ext in ["mp3", "mp2", "aac", "tta", "wv", "mpc", "tak"] {
         let (_dir, path) = fixture(ext)?;
         let sound = fs::read(&path)?;
         let sound = payload(ext, &sound);

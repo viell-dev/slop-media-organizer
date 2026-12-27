@@ -18,8 +18,8 @@ files. The two formats share their own choices in **Metadata in Files**.
   **Pictures** includes separate FLAC picture blocks as well as pictures in the comments. If an Ogg
   file has several streams in a row, these fields belong to the first stream. Even **Remove** leaves
   the later streams intact.
-- **APE** is for WavPack, Monkey's Audio and Musepack files, and for APE tags in MP3, AAC and TTA
-  files.
+- **APE** is for WavPack, Monkey's Audio, Musepack and TAK files, and for APE tags in MP3, AAC and
+  TTA files.
 - **MP4** is for M4A files and for videos in MP4 files. Unless it is marked as an atom, the field is
   the name of a freeform atom in the `com.apple.iTunes` namespace. These fields use the iTunes
   layout. In QuickTime keyed metadata, numbers in the item list refer to a separate table of keys.

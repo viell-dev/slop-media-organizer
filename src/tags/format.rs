@@ -32,6 +32,8 @@ pub enum Format {
     MonkeysAudio,
     /// Musepack.
     Musepack,
+    /// TAK.
+    Tak,
     /// True Audio.
     Tta,
     /// WAV.
@@ -57,7 +59,7 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Mp3,
         Self::Aac,
         Self::Flac,
@@ -70,6 +72,7 @@ impl Format {
         Self::WavPack,
         Self::MonkeysAudio,
         Self::Musepack,
+        Self::Tak,
         Self::Tta,
         Self::Wav,
         Self::Rf64,
@@ -96,6 +99,7 @@ impl Format {
             Self::WavPack => "WavPack",
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Musepack => "Musepack",
+            Self::Tak => "TAK",
             Self::Tta => "True Audio",
             Self::Wav => "WAV",
             Self::Rf64 | Self::Bw64 => "RF64 and BW64",
@@ -139,6 +143,7 @@ impl Format {
             Self::WavPack => "WV",
             Self::MonkeysAudio => "APE",
             Self::Musepack => musepack::EXTENSIONS[0],
+            Self::Tak => "TAK",
             Self::Tta => "TTA",
             Self::Wav | Self::Rf64 | Self::Bw64 | Self::Cd => "WAV",
             Self::Aiff => "AIFF",
@@ -164,6 +169,7 @@ impl Format {
             Self::WavPack => "wavpack",
             Self::MonkeysAudio => "monkeys-audio",
             Self::Musepack => "musepack",
+            Self::Tak => "tak",
             Self::Tta => "tta",
             Self::Wav => "wav",
             Self::Rf64 => "rf64",
@@ -247,8 +253,8 @@ impl Format {
             Self::Speex => FileType::Speex,
             Self::M4a | Self::Video(Container::Mp4) => FileType::Mp4,
             Self::WavPack => FileType::WavPack,
-            // Lofty does not know Musepack, but writes the same tag in the same place.
-            Self::MonkeysAudio | Self::Musepack => FileType::Ape,
+            // Lofty does not know Musepack or TAK, but writes the same tag in the same place.
+            Self::MonkeysAudio | Self::Musepack | Self::Tak => FileType::Ape,
             Self::Wav | Self::Cd => FileType::Wav,
             Self::Rf64 | Self::Bw64 => rf64::RF64,
             Self::Aiff => FileType::Aiff,
@@ -261,8 +267,8 @@ impl Format {
     /// The kinds of metadata that belong in such files, with what the app does with each until the
     /// user chooses otherwise.
     ///
-    /// An `ID3v1` tag can also end a `WavPack`, Monkey's Audio or Musepack file, but `FFmpeg` then
-    /// does not find the APE tag.
+    /// An `ID3v1` tag can also end a `WavPack`, Monkey's Audio, Musepack or TAK file, but then
+    /// `FFmpeg` does not find the APE tag.
     #[must_use]
     pub const fn metadata(self) -> &'static [(Location, Use)] {
         match self {
@@ -276,7 +282,7 @@ impl Format {
                 &[(Location::Vorbis, Use::Write)]
             }
             Self::M4a | Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Write)],
-            Self::WavPack | Self::MonkeysAudio | Self::Musepack => {
+            Self::WavPack | Self::MonkeysAudio | Self::Musepack | Self::Tak => {
                 &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
             }
             Self::Wav | Self::Rf64 | Self::Bw64 => {
