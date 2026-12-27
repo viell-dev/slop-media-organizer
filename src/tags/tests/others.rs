@@ -1416,6 +1416,43 @@ fn speex_with_trailers() -> Result<()> {
     matrix("spx", true)
 }
 
+#[test]
+fn a_very_short_speex_file_is_read() -> Result<()> {
+    let (_dir, path) = fixture("spx")?;
+    let mut data = fs::read(&path)?;
+    let page = data.windows(4).rposition(|bytes| bytes == b"OggS").unwrap();
+    // How many samples there are up to the end of the page.
+    data[page + 6..page + 14].copy_from_slice(&5_u64.to_le_bytes());
+    fs::write(&path, data)?;
+    assert_eq!(read(&path)?.properties.duration().as_millis(), 1);
+    Ok(())
+}
+
+/// The reader leaves out a comment without a name, and those that are not counted.
+#[test]
+fn damaged_vorbis_comments_are_not_written() -> Result<()> {
+    for ext in ["ogg", "opus", "spx", "flac"] {
+        let (_dir, path) = fixture(ext)?;
+        write(&path, &edit(Title, "Old"))?;
+        let whole = fs::read(&path)?;
+        let find = |name: &[u8]| whole.windows(name.len()).position(|bytes| bytes == name);
+        let title = find(b"TITLE=").unwrap();
+        let first = find(b"encoder=").unwrap_or(title);
+        let mut unnamed = whole.clone();
+        unnamed[title + 5] = b':';
+        let mut uncounted = whole.clone();
+        let count = uncounted[first - 8..first - 4].as_mut_array().unwrap();
+        *count = (u32::from_le_bytes(*count) - 1).to_le_bytes();
+        for data in [unnamed, uncounted] {
+            fs::write(&path, &data)?;
+            let error = write(&path, &edit(Artist, "New")).unwrap_err();
+            assert!(error.to_string().contains("lose data"), "{ext}: {error}");
+            assert_eq!(fs::read(&path)?, data, "{ext}");
+        }
+    }
+    Ok(())
+}
+
 fn matrix(ext: &str, with_lyrics: bool) -> Result<()> {
     let (_dir, path) = fixture(ext)?;
     let locations = filled(&path, ext, with_lyrics).unwrap_or_else(|e| panic!("seeding {ext} {e}"));

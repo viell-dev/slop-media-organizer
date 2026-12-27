@@ -68,6 +68,38 @@ fn a_tag_in_front_is_read_kept_and_removed() -> Result<()> {
     Ok(())
 }
 
+/// Some programs add a Lyrics3 tag without taking out the one that is there.
+#[test]
+fn a_tag_in_front_of_several_others_is_updated() -> Result<()> {
+    let (_dir, path) = fixture("mpc")?;
+    write(&path, &edit(Title, "Old"))?;
+    let lyrics = b"LYRICSBEGINLYR00004Line000023LYRICS200";
+    let behind = [&lyrics.repeat(2)[..], b"TAGOld", &[0; 122]].concat();
+    fs::write(&path, [&fs::read(&path)?[..], &behind].concat())?;
+    assert_eq!(read(&path)?.fields[&Title], ["Old"]);
+    write(&path, &edit(Title, "New"))?;
+    let saved = fs::read(&path)?;
+    let tags = saved.windows(8).filter(|bytes| *bytes == b"APETAGEX");
+    assert_eq!(tags.count(), 2, "the start and the end of one");
+    assert_eq!(read(&path)?.fields[&Title], ["New"]);
+    assert!(saved.ends_with(&behind));
+    let custom = settings(|rules| {
+        rules.choose(Format::Musepack, Location::Id3v1, Use::Remove);
+        rules.choose_foreign(Use::Remove);
+    });
+    tags::write(&path, &edit(Title, "New"), &custom)?;
+    assert_eq!(saved[..saved.len() - behind.len()], fs::read(&path)?);
+    Ok(())
+}
+
+/// A file can be replaced after the player has opened it.
+#[test]
+fn another_kind_of_file_has_no_length_as_musepack() -> Result<()> {
+    let (_dir, path) = fixture("aac")?;
+    assert_eq!(stated_length(&path, "mpc"), None);
+    Ok(())
+}
+
 #[test]
 fn files_from_before_version_7_are_named_as_not_supported() -> Result<()> {
     let (_dir, path) = fixture("mpc")?;

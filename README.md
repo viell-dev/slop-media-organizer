@@ -541,7 +541,10 @@ These play, get tags and are renamed like all other songs. What to know about th
   which came out in 2001, are listed as files that the app cannot read. For ReplayGain, the app only
   looks at tags, not at the values that programs for Musepack store in front of the sound.
   **Calculate ReplayGain** adds the tags. After a jump into the first 7 seconds of a version 8 file,
-  the sound can be up to 2 seconds ahead of what the position shows.
+  the sound can be up to 2 seconds ahead of what the position shows. Programs that use FFmpeg to
+  convert or play files add a short noise at the end of a version 8 file that has an ID3v1 tag
+  behind its APE tag. The app does not play it. To take such ID3v1 tags out, choose **Remove** for
+  them in [**Metadata in Files**](#advanced-settings) and save the file.
 - **`.spx` files** are Speex, which was for recordings of speech before Opus. They have Vorbis
   comments, as Ogg Vorbis files do.
 
@@ -1759,8 +1762,8 @@ copy, and replaces the file only if that has what it was to get and the rest is 
 **Save** reports an error and leaves the file as it was when writing or removing metadata could
 lose something. That is an APE tag that is damaged, read-only or at the start of the file, an
 ID3v2 tag with a read-only frame that is to change, other than a date that a conversion to
-ID3v2.3 shortens, RIFF INFO or text chunks that the file has twice, or a text chunk with the
-wrong number of comments.
+ID3v2.3 shortens, RIFF INFO or text chunks that the file has twice, a text chunk with the wrong
+number of comments, or Vorbis comments with a field that has no name or is not counted.
 **Read only** for that kind of metadata lets you save the other tags of such a file. An APE tag
 in which the app cannot read a single item counts as none, and stays.
 

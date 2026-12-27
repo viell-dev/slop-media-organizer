@@ -169,7 +169,10 @@ where
 
 			// Best case scenario
 			if total_samples > 0 {
-				length = (total_samples * 1000).div_round(u64::from(properties.sample_rate));
+				length = total_samples
+					.saturating_mul(1000)
+					.div_round(u64::from(properties.sample_rate))
+					.max(1);
 				properties.duration = Duration::from_millis(length);
 			} else {
 				log::warn!(

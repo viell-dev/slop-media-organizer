@@ -46,10 +46,13 @@ pub(super) fn is_named(path: &Path) -> bool {
 
 /// Read what a sound of this many bytes says about itself.
 pub(super) fn properties(mut sound: impl Read, size: u64) -> io::Result<FileProperties> {
-    let (samples, rate, channels) = if read(&mut sound, 4)? == b"MPCK" {
+    let start = read(&mut sound, 4)?;
+    let (samples, rate, channels) = if start == b"MPCK" {
         packets(&mut sound)?
-    } else {
+    } else if start.starts_with(b"MP+") {
         frames(&mut sound)?
+    } else {
+        return Err(DAMAGED.into());
     };
     let nanoseconds = u128::from(samples) * 1_000_000_000 / u128::from(rate);
     let length = Duration::from_nanos(u64::try_from(nanoseconds).unwrap_or(u64::MAX));

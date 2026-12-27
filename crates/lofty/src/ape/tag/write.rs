@@ -1,5 +1,5 @@
-use super::ApeTagRef;
 use super::item::ApeItemRef;
+use super::{ApeTagRef, seek_to_end};
 use crate::ape::ApeTag;
 use crate::ape::constants::APE_PREAMBLE;
 use crate::ape::tag::error::{ApeTagEncodingError, ApeTagParseError};
@@ -10,7 +10,7 @@ use crate::error::{
 	FileEncodingError, FileParseError, SizeMismatchError, TagEncodingError, TagParseError,
 	TooMuchDataError,
 };
-use crate::id3::{find_id3v1, find_id3v2, find_lyrics3};
+use crate::id3::find_id3v2;
 use crate::io::VerifiedFile;
 use crate::tag::item::ItemValueRef;
 use crate::util::io::FileLike;
@@ -90,13 +90,8 @@ where
 		return Err(TagParseError::from(error).into());
 	}
 
-	// Skip over ID3v1 and Lyrics3 tags
-	find_id3v1(file, false, write_options.parse_options.parsing_mode)
-		.map_err(TagParseError::from)?;
-	find_lyrics3(file, false, write_options.parse_options)?;
-
 	// In case there's no ape tag already, this is the spot it belongs
-	let ape_position = file.stream_position()?;
+	let ape_position = seek_to_end(file, write_options.parse_options)?;
 
 	// Now search for an APE tag at the end
 	file.seek(SeekFrom::Current(-32))?;

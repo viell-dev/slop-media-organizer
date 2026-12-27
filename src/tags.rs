@@ -417,6 +417,10 @@ fn probe(reader: &mut BufReader<File>, path: &Path) -> Result<Format> {
         return Err(Error::UnsupportedFormat(name));
     }
     let format = match format {
+        // Behind the part of a frame that a recording starts with, whose bytes can look like MPEG.
+        Some(FileType::Mpeg) if !id3::is_audio([start[0], start[1]]) && aac::is_aac(reader)? => {
+            Format::Aac
+        }
         Some(format) => Format::of(format).ok_or(Error::UnsupportedFormat("This audio format"))?,
         None if id3::precedes_audio(reader)? => Format::Mp3,
         None if aac::is_aac(reader)? => Format::Aac,
