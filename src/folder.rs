@@ -25,7 +25,7 @@ pub use self::{
 
 pub(crate) use self::{
     records::{duration, folder_text, megabytes, printable, resolution, root_name},
-    scan::{file_key, is_media, is_trash, path_key},
+    scan::{Errors, file_key, is_media, is_trash, path_key, walk},
 };
 
 #[cfg(test)]

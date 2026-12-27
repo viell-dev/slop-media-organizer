@@ -29,7 +29,7 @@ use crate::{
         self, Container, Custom, DatePart, Field, Fields, Format, Items, Kept, KeptChanges,
         Location, Metadata, TagKind, Tags, Version,
     },
-    testing::{Locked, symlink},
+    testing::{Locked, slashes, symlink},
 };
 
 /// The message of [`broken`].
@@ -201,15 +201,9 @@ fn a_cancelled_scan_stops_before_the_next_folder() {
         touch(root, path);
     }
     let stop = AtomicBool::new(true);
-    assert!(
-        scan_until(root, true, &[], |_| false, &stop)
-            .unwrap()
-            .is_none()
-    );
+    assert!(scan_until(root, true, &[], &stop).unwrap().is_none());
     let stop = AtomicBool::new(false);
-    let found = scan_until(root, true, &[], |_| false, &stop)
-        .unwrap()
-        .unwrap();
+    let found = scan_until(root, true, &[], &stop).unwrap().unwrap();
     assert_eq!(found.files.len(), 4);
 
     // Stopped while the second of four folders is read, the scan reads no third one.
@@ -223,11 +217,44 @@ fn a_cancelled_scan_stops_before_the_next_folder() {
             asked += 1;
             asked == 3
         },
+        |_, _| {},
     );
     assert!(scan.unwrap().is_none());
     assert_eq!(asked, 3);
     // A scan that fails at its own folder reports that, cancelled or not.
-    assert!(scan_until(&root.join("missing"), true, &[], |_| false, &stop).is_err());
+    assert!(scan_until(&root.join("missing"), true, &[], &stop).is_err());
+}
+
+/// On a network share, looking at a file costs little only right after its folder was listed.
+#[test]
+fn a_scan_hands_over_the_files_of_a_folder_before_it_reads_the_next() {
+    use std::cell::RefCell;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for path in ["a.mp3", "One/b.mp3", "One/Two/c.mp3", "One/Two/d.mp3"] {
+        touch(root, path);
+    }
+    let steps = RefCell::new(Vec::new());
+    let next = || {
+        steps.borrow_mut().push("next folder".to_owned());
+        false
+    };
+    // Which file of a folder comes first is up to the drive.
+    let take = |path: PathBuf, _| steps.borrow_mut().push(slashes(path.parent().unwrap()));
+    super::scan::walk(root, true, &[], |_| false, next, take).unwrap();
+    assert_eq!(
+        steps.into_inner(),
+        [
+            "next folder",
+            "",
+            "next folder",
+            "One",
+            "next folder",
+            "One/Two",
+            "One/Two"
+        ]
+    );
 }
 
 #[test]
@@ -240,7 +267,7 @@ fn a_scan_can_be_stopped_before_it_looks_into_an_image() {
             asked += 1;
             asked == last
         };
-        let scan = super::scan::walk(dir.path(), true, &[], |_| false, stopped).unwrap();
+        let scan = super::scan::walk(dir.path(), true, &[], |_| false, stopped, |_, _| {}).unwrap();
         assert_eq!(scan.is_some(), finds, "{last}");
     }
 }
@@ -255,7 +282,7 @@ fn a_scan_passes_by_the_folders_it_is_told_to_skip() {
         touch(root, path);
     }
     let skip = [Path::new("proc"), Path::new("dev.mp3")];
-    let found = scan_until(root, true, &skip, |_| false, &AtomicBool::new(false)).unwrap();
+    let found = scan_until(root, true, &skip, &AtomicBool::new(false)).unwrap();
     let mut found = found.unwrap();
     found.sort();
     assert_eq!(

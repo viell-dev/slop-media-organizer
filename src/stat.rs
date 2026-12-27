@@ -4,6 +4,8 @@
 #[cfg_attr(not(windows), path = "stat/unix.rs")]
 mod system;
 
+pub(crate) mod listing;
+
 use std::{fs::File, io, path::Path};
 
 /// What tells files and their versions apart.

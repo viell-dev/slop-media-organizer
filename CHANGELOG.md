@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Looking for files on a network share takes much less time, for a new folder and for every refresh.
+  In a test with 41,500 songs, it took 20 seconds and no longer a minute on Linux, and 46 seconds and
+  no longer several minutes on Windows
+  ([#382](https://github.com/viell-dev/slop-media-organizer/issues/382)).
+
 ## [0.1.0-alpha.28] - 2026-12-27
 
 This build reads and writes the tags of `.mkv` and `.webm` videos, and plays and tags DSD files, the

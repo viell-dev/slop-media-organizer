@@ -2,8 +2,7 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    fs::{self, DirEntry},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -12,7 +11,8 @@ use crate::{
     disc,
     natural::Natural,
     paths,
-    tags::{Container, is_cd, is_unclear, is_video},
+    stat::listing::{self, Drive, Entry, list},
+    tags::{Container, Version, is_cd, is_unclear, is_video},
 };
 
 /// File name extensions, in lower case, of songs. Those of videos are in [`Container`]. An `.mp4`
@@ -58,7 +58,8 @@ impl Scan {
 /// Returns an error if the folder itself cannot be read.
 pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
     // Nothing cancels this scan, so it always has a result.
-    let mut scan = walk(root, subfolders, &[], |_| false, || false)?.unwrap_or_default();
+    let scan = collect(root, subfolders, &[], || false)?;
+    let mut scan = scan.unwrap_or_default();
     scan.sort();
     Ok(scan)
 }
@@ -67,9 +68,7 @@ pub fn scan(root: &Path, subfolders: bool) -> io::Result<Scan> {
 /// scan returns `None`, after the folder it was reading.
 ///
 /// The subfolders in `skip`, given relative to `root`, are not entered. A scan of a whole file
-/// system uses it to pass by places that hold no user files. Of a file with a name that tells too
-/// little, `known` is asked whether it was looked at before and has not changed since. That saves
-/// opening it.
+/// system uses it to pass by places that hold no user files.
 ///
 /// # Errors
 ///
@@ -78,56 +77,85 @@ pub fn scan_until(
     root: &Path,
     subfolders: bool,
     skip: &[&Path],
-    known: impl Fn(&Path) -> bool,
     stop: &AtomicBool,
 ) -> io::Result<Option<Scan>> {
-    walk(root, subfolders, skip, known, || {
-        stop.load(Ordering::Relaxed)
-    })
+    collect(root, subfolders, skip, || stop.load(Ordering::Relaxed))
 }
 
-/// Scan until `stopped`, which is asked before each folder is read and each file is looked into,
-/// says so.
-pub(super) fn walk(
+fn collect(
+    root: &Path,
+    subfolders: bool,
+    skip: &[&Path],
+    stopped: impl FnMut() -> bool,
+) -> io::Result<Option<Scan>> {
+    let mut files = Vec::new();
+    let errors = walk(
+        root,
+        subfolders,
+        skip,
+        |_| false,
+        stopped,
+        |path, _| {
+            files.push(path);
+        },
+    )?;
+    Ok(errors.map(|errors| Scan { files, errors }))
+}
+
+/// Folders and entries that could not be read, relative to the scanned folder.
+pub(crate) type Errors = Vec<(PathBuf, io::Error)>;
+
+/// Find what [`scan`] finds until `stopped`, which is asked before each folder is read and each file
+/// is looked into, says so.
+///
+/// Each file goes to `take` as soon as its folder was listed, with its version if the listing tells
+/// it. To find that out right away is much faster on a network share than to do so once all folders
+/// were listed. Of a file with a name that tells too little, `known` is asked whether it was looked at
+/// before and has not changed since. That saves opening it.
+pub(crate) fn walk(
     root: &Path,
     subfolders: bool,
     skip: &[&Path],
     known: impl Fn(&Path) -> bool,
     mut stopped: impl FnMut() -> bool,
-) -> io::Result<Option<Scan>> {
-    let mut found = Scan::default();
+    mut take: impl FnMut(PathBuf, Option<Version>),
+) -> io::Result<Option<Errors>> {
+    let mut errors = Vec::new();
     if let Some(index) = disc::index_in(root) {
-        found.files.push(index.into());
-        return Ok(Some(found));
+        take(index.into(), None);
+        return Ok(Some(errors));
     }
-    let mut pending = vec![PathBuf::new()];
-    while let Some(folder) = pending.pop() {
+    let mut pending = vec![(PathBuf::new(), Drive::default())];
+    while let Some((folder, drive)) = pending.pop() {
         if stopped() {
             return Ok(None);
         }
-        let entries = match fs::read_dir(root.join(&folder)) {
+        let entries = match list(&root.join(&folder), drive) {
             Ok(entries) => entries,
             Err(error) if folder.as_os_str().is_empty() => return Err(error),
             Err(error) => {
-                found.errors.push((folder, error));
+                errors.push((folder, error));
                 continue;
             }
         };
         let mut files = Vec::new();
         for entry in entries {
-            let entry = match entry {
+            let Entry {
+                name,
+                kind,
+                version,
+            } = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
-                    found.errors.push((folder.clone(), error));
+                    errors.push((folder.clone(), error));
                     continue;
                 }
             };
-            let name = entry.file_name();
             let path = folder.join(&name);
-            let kind = Kind::of(&entry);
+            let kind = kind.and_then(|kind| Kind::of(kind, &root.join(&path)));
             let wanted = match &kind {
                 Ok(Kind::Disc(_)) | Err(_) => true,
-                Ok(Kind::Folder) => {
+                Ok(Kind::Folder(_)) => {
                     let passed = skip.contains(&path.as_path()) || is_cd(&root.join(&path));
                     subfolders && !is_trash(&name) && !passed
                 }
@@ -138,51 +166,52 @@ pub(super) fn walk(
                 continue;
             }
             match kind.and_then(|kind| paths::check(&path).map(|()| kind)) {
-                Ok(Kind::Folder) => pending.push(path),
-                Ok(Kind::Disc(index)) => found.files.push(path.join(index)),
-                Ok(_) if !is_unclear(&path) || known(&path) => files.push(path),
+                Ok(Kind::Folder(drive)) => pending.push((path, drive)),
+                Ok(Kind::Disc(index)) => take(path.join(index), None),
+                Ok(_) if !is_unclear(&path) || known(&path) => files.push((path, version)),
                 Ok(_) if stopped() => return Ok(None),
                 Ok(_) => match is_video(&root.join(&path)) {
-                    Ok(true) => files.push(path),
+                    Ok(true) => files.push((path, version)),
                     Ok(false) => {}
-                    Err(error) => found.errors.push((path, error)),
+                    Err(error) => errors.push((path, error)),
                 },
-                Err(error) => found.errors.push((path, error)),
+                Err(error) => errors.push((path, error)),
             }
         }
-        if files.iter().any(|path| disc::index(path).is_some()) {
-            files.retain(|path| !disc::is_part(path));
+        if files.iter().any(|(path, _)| disc::index(path).is_some()) {
+            files.retain(|(path, _)| !disc::is_part(path));
         }
-        found.files.append(&mut files);
+        for (path, version) in files {
+            take(path, version);
+        }
     }
-    Ok(Some(found))
+    Ok(Some(errors))
 }
 
 enum Kind {
     File,
-    Folder,
+    Folder(Drive),
     /// A folder with a disc that has this index.
     Disc(OsString),
     Other,
 }
 
 impl Kind {
-    fn of(entry: &DirEntry) -> io::Result<Self> {
-        let kind = entry.file_type()?;
-        Ok(if kind.is_symlink() {
+    /// What the scan takes an entry for that was listed as `kind`.
+    fn of(kind: listing::Kind, path: &Path) -> io::Result<Self> {
+        Ok(match kind {
             // Links to folders are never followed, so only links named like songs or videos need
             // resolving. Such a link counts as what it points to, if that is a file.
-            if is_media_name(&entry.file_name()) && fs::metadata(entry.path())?.is_file() {
+            listing::Kind::Link
+                if path.file_name().is_some_and(is_media_name) && fs::metadata(path)?.is_file() =>
+            {
                 Self::File
-            } else {
-                Self::Other
             }
-        } else if kind.is_dir() {
-            disc::index_in(&entry.path()).map_or(Self::Folder, Self::Disc)
-        } else if kind.is_file() {
-            Self::File
-        } else {
-            Self::Other
+            listing::Kind::File => Self::File,
+            listing::Kind::Folder(drive) => {
+                disc::index_in(path).map_or(Self::Folder(drive), Self::Disc)
+            }
+            listing::Kind::Link | listing::Kind::Other => Self::Other,
         })
     }
 }
