@@ -437,6 +437,7 @@ fn make_a_template(library: &Library) {
     }
     assert!(!is_offered(&editor, "Save"));
     let track = add_tag(&editor, "track", "Track");
+    resize_a_part(&track);
     press(&track, "OK");
     wait_for(|| !track.is_visible());
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
@@ -453,6 +454,40 @@ fn make_a_template(library: &Library) {
     assert_eq!(texts(&parts(&editor)), ["{Track}", "␣~␣", "{Title}"]);
     press(&editor, "Save");
     wait_for(|| !editor.is_visible());
+}
+
+/// The window of a part is as high as the rows that show, and its fields use its width.
+fn resize_a_part(window: &gtk::Window) {
+    let choose = |label: &str| {
+        let mut choices = widgets::<gtk::CheckButton>(window).into_iter();
+        let choice = choices.find(|choice| choice.label().as_deref() == Some(label));
+        choice.unwrap().set_active(true);
+    };
+    assert!(window.is_resizable());
+    wait_for(|| window.height() > 0);
+    let height = window.height();
+    choose("Use another tag");
+    wait_for(|| window.height() > height);
+    let mut fields = widgets::<gtk::Entry>(window);
+    fields.retain(WidgetExt::is_mapped);
+    // The one in case that the other tag is missing too.
+    let last = fields.pop().unwrap();
+    wait_for(|| last.width() > 200);
+    let shorter = "Leave it out, with the text before and after it";
+    if cfg!(windows) {
+        // GDK keeps the size of an open window there, unless its contents need more.
+        choose(shorter);
+        return;
+    }
+    let (before, field) = (window.width(), last.width());
+    window.set_default_size(before + 200, window.height());
+    // The frame of the window can be part of its default size.
+    wait_for(|| window.width() > before + 150);
+    let wide = window.width();
+    wait_for(|| last.width() - field == wide - before);
+    choose(shorter);
+    wait_for(|| window.height() == height);
+    assert_eq!(window.width(), wide);
 }
 
 const MOVED: [&str; 4] = [
