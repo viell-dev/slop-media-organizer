@@ -176,7 +176,7 @@ fn the_sound_can_fade_while_a_file_is_played() {
     let (wake, inbox) = mpsc::channel();
     let mut engine = engine(ReplayGain::Off, wake).unwrap();
     engine
-        .play(1, fixture("../playback/silence.flac"), false)
+        .play(1, fixture("../playback/silence.flac").into(), false)
         .unwrap();
     let start = Instant::now();
     while engine.mpv.get_property("core-idle").unwrap_or(true) {
@@ -230,11 +230,16 @@ fn heard(files: &[&Path], start: ReplayGain, gain: ReplayGain) -> Vec<f32> {
             events.borrow_mut().push((number, event));
         }
     };
-    engine.play(1, files[0].to_owned(), false).unwrap();
+    engine.play(1, files[0].to_owned().into(), false).unwrap();
     let mut expected = Vec::new();
     for (number, next) in (2..).zip(&files[1..]) {
         engine
-            .set_next(number - 1, Some((number, (*next).to_owned())), false, &news)
+            .set_next(
+                number - 1,
+                Some((number, (*next).to_owned().into())),
+                false,
+                &news,
+            )
             .unwrap();
         expected.push((number, Event::Follows));
         while *events.borrow() != expected {
@@ -416,7 +421,7 @@ fn the_gain_changes_while_a_file_plays() {
     let (wake, inbox) = mpsc::channel();
     let mut engine = engine(ReplayGain::Track, wake).unwrap();
     engine.record(&samples);
-    engine.load(1, path, true).unwrap();
+    engine.load(1, path.into(), true).unwrap();
     wait_until_ready(&mut engine, &inbox);
     engine.set_replay_gain(ReplayGain::Album).unwrap();
     engine.set_paused(false).unwrap();
@@ -447,7 +452,7 @@ fn check_start(path: &Path, opened: Duration, started: Duration) -> usize {
     let (wake, inbox) = mpsc::channel();
     let mut engine = engine(ReplayGain::Off, wake).unwrap();
     engine.record(&samples);
-    engine.open(1, path.to_owned(), opened).unwrap();
+    engine.open(1, path.to_owned().into(), opened).unwrap();
     wait_until_ready(&mut engine, &inbox);
     engine.fade_in(started).unwrap();
     engine.set_paused(false).unwrap();
@@ -491,7 +496,9 @@ fn a_failure_is_noticed_however_late_the_events_are_taken() {
     let (wake, _inbox) = mpsc::channel();
     let mut engine = engine(ReplayGain::Off, wake).unwrap();
     for _ in 0..2 {
-        engine.play(1, "/gone.mp3".into(), false).unwrap();
+        engine
+            .play(1, PathBuf::from("/gone.mp3").into(), false)
+            .unwrap();
         let events = RefCell::new(Vec::new());
         let start = Instant::now();
         while events.borrow().is_empty() && start.elapsed() < TIMEOUT {
@@ -544,7 +551,7 @@ fn two_halves_of_a_tone_are_played_as_one() {
     let mut engine = engine(ReplayGain::Off, wake).unwrap();
     let samples = path("samples");
     engine.record(&samples);
-    engine.play(1, path("first.wav"), false).unwrap();
+    engine.play(1, path("first.wav").into(), false).unwrap();
     let events = RefCell::new(Vec::new());
     let news = |number, event| {
         if over(&event) {
@@ -552,7 +559,7 @@ fn two_halves_of_a_tone_are_played_as_one() {
         }
     };
     engine
-        .set_next(1, Some((2, path("second.wav"))), false, &news)
+        .set_next(1, Some((2, path("second.wav").into())), false, &news)
         .unwrap();
     while events.borrow().last() != Some(&(2, Event::Ended)) {
         inbox.recv_timeout(TIMEOUT).unwrap();
@@ -614,7 +621,7 @@ fn a_file_can_end_while_what_follows_is_taken_out() {
     let changes: [(Change, &[(u64, Event)]); 3] = [
         (
             |engine, path, send| {
-                let next = Some((3, path.to_owned()));
+                let next = Some((3, path.to_owned().into()));
                 engine.set_next(1, next, false, &send).unwrap();
             },
             &[(3, Event::Follows), (3, Event::Ended)],
@@ -642,11 +649,11 @@ fn a_file_can_end_while_what_follows_is_taken_out() {
                 events.borrow_mut().push((number, event));
             }
         };
-        engine.play(1, path.clone(), false).unwrap();
+        engine.play(1, path.clone().into(), false).unwrap();
         // Otherwise the file could end before the next one is out.
         engine.mpv.set_property("pause", true).unwrap();
         engine
-            .set_next(1, Some((2, path.clone())), false, &news)
+            .set_next(1, Some((2, path.clone().into())), false, &news)
             .unwrap();
         while !engine.queued {
             inbox.recv_timeout(TIMEOUT).unwrap();
@@ -685,13 +692,13 @@ fn a_file_that_was_paused_is_followed_too() {
 
     // What cannot be played tells so after it has followed.
     let file = player.play(fixture("tone.wav"));
-    let gone = player.set_next(file, Some("/gone.mp3".into()), None);
+    let gone = player.set_next(file, Some(PathBuf::from("/gone.mp3")), None);
     assert_eq!(wait_for_number(&events, gone), Event::Follows);
     let reason = Event::Unplayable("not found".to_owned());
     assert_eq!(wait_for_number(&events, gone), reason);
 
     // Nothing follows a file that cannot be played, or one that was stopped.
-    let file = player.play("/gone.mp3".into());
+    let file = player.play(PathBuf::from("/gone.mp3"));
     let _ = player.set_next(file, Some(fixture("tone.wav")), None);
     assert_eq!(wait(&events, file, over), [reason]);
     let file = player.play(fixture("../playback/silence.flac"));
@@ -762,4 +769,46 @@ fn a_file_that_cannot_be_played_gives_the_reason() {
     }
     let number = player.play(fixture("tone.mp3"));
     assert_eq!(wait(&events, number, over).last(), Some(&Event::Ended));
+}
+
+/// The sound tracks of a video can have different gains.
+#[test]
+fn another_track_is_played_with_its_own_gain() {
+    let (wake, inbox) = mpsc::channel();
+    let mut engine = engine(ReplayGain::Track, wake).unwrap();
+    let concert = Playable::from(fixture("../playback/concert.mkv"));
+    engine.play(1, concert.clone(), true).unwrap();
+    wait_until_ready(&mut engine, &inbox);
+    let is = |engine: &Engine, decibels: f64| {
+        let factor = 10_f64.powf(decibels / 20.0);
+        let filters: String = engine.mpv.get_property("af").unwrap();
+        assert!(
+            (engine.gain.get() / factor - 1.0).abs() < 1e-6,
+            "{} {filters}",
+            engine.gain.get()
+        );
+    };
+    is(&engine, -6.0);
+    engine.choose(Kind::Audio, Some(2)).unwrap();
+    is(&engine, -12.0);
+    engine.choose(Kind::Audio, Some(1)).unwrap();
+    is(&engine, -6.0);
+
+    // What the library has is for the whole file.
+    let levels = Levels {
+        track: Level::from_texts(Some("-3.00 dB"), None),
+        album: Level::from_texts(Some("+20.00 dB"), Some("0.5")),
+    };
+    engine.give_up().unwrap();
+    engine
+        .play(2, Playable { levels, ..concert }, true)
+        .unwrap();
+    wait_until_ready(&mut engine, &inbox);
+    is(&engine, -3.0);
+    engine.choose(Kind::Audio, Some(2)).unwrap();
+    is(&engine, -3.0);
+    engine.set_replay_gain(ReplayGain::Album).unwrap();
+    is(&engine, 6.0206);
+    engine.set_replay_gain(ReplayGain::Off).unwrap();
+    is(&engine, 0.0);
 }

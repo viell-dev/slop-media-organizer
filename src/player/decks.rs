@@ -7,15 +7,14 @@
 //!
 //! Videos have a player of their own, which takes the place of the one with the current song.
 
-use std::{mem, path::PathBuf, sync::mpsc::Sender, thread, time::Duration};
+use std::{mem, sync::mpsc::Sender, thread, time::Duration};
 
 use libmpv2::Error;
 
 use super::{
-    BUFFER, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, ReplayGain, Stage, contents,
-    reason,
+    BUFFER, Core, Engine, Event, FADE, Kind, MARGIN, Message, Output, Playable, ReplayGain, Stage,
+    contents, reason,
 };
-use crate::folder::is_video;
 
 /// How long before a crossfade the next song is opened.
 const AHEAD: Duration = Duration::from_secs(10);
@@ -38,20 +37,13 @@ const LOOK: Duration = Duration::from_millis(200);
 const TICK: Duration = Duration::from_millis(10);
 
 /// The song after the current one.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub(super) struct Next {
     /// The number that news about it have.
     pub number: u64,
-    pub path: PathBuf,
+    pub file: Playable,
     /// For how long both songs are to be heard.
     pub crossfade: Option<Duration>,
-}
-
-/// A song or a video to go on with, once it is known which it is.
-#[derive(Clone, Debug)]
-struct After {
-    next: Next,
-    video: bool,
 }
 
 /// What the other player does.
@@ -158,7 +150,7 @@ pub(super) struct Decks {
     /// What the one for videos is to start with.
     screen: Option<Core>,
     /// The song to go on with by a crossfade, or a file that needs the spare player.
-    next: Option<After>,
+    next: Option<Next>,
 }
 
 impl Decks {
@@ -202,10 +194,10 @@ impl Decks {
     fn begin(
         &mut self,
         number: u64,
-        path: PathBuf,
-        video: bool,
+        file: Playable,
         send: &impl Fn(u64, Event),
     ) -> Result<(), Error> {
+        let video = file.video;
         let fits = |engine: &Engine| engine.video == video;
         if !self.current.as_ref().is_some_and(fits) {
             mem::swap(&mut self.current, &mut self.spare);
@@ -220,7 +212,7 @@ impl Decks {
         let paused = self.paused;
         self.current
             .as_mut()
-            .map_or(Ok(()), |current| current.play(number, path, paused))
+            .map_or(Ok(()), |current| current.play(number, file, paused))
     }
 
     /// The players that can be heard.
@@ -252,7 +244,7 @@ impl Decks {
     pub fn play(
         &mut self,
         number: u64,
-        path: PathBuf,
+        file: Playable,
         send: &impl Fn(u64, Event),
     ) -> Result<(), Error> {
         if let Some(current) = &mut self.current {
@@ -261,8 +253,7 @@ impl Decks {
         // No earlier file starts after this, so the next start is this file's.
         self.stop()?;
         self.paused = false;
-        let video = is_video(&path);
-        self.begin(number, path, video, send)
+        self.begin(number, file, send)
     }
 
     fn engines(&mut self) -> impl Iterator<Item = &mut Engine> {
@@ -393,24 +384,20 @@ impl Decks {
         let Some(current) = &mut self.current else {
             return Ok(());
         };
-        let next = next.map(|next| After {
-            video: is_video(&next.path),
-            next,
-        });
         let video = current.video;
-        let apart = |after: &After| after.next.crossfade.is_some() || after.video || video;
+        let apart = |next: &Next| next.crossfade.is_some() || next.file.video || video;
         let own = next.clone().filter(|next| !apart(next));
-        let own = own.map(|own| (own.next.number, own.next.path));
+        let own = own.map(|own| (own.number, own.file));
         let next = next.filter(apart);
         if !current.set_next(after, own, next.is_some(), send)? {
             return Ok(());
         }
         if self.role == Role::Next {
-            let path = |after: &Option<After>| after.as_ref().map(|after| after.next.path.clone());
-            if path(&next) != path(&self.next) {
+            let file = |next: &Option<Next>| next.as_ref().map(|next| next.file.clone());
+            if file(&next) != file(&self.next) {
                 self.free();
-            } else if let (Some(other), Some(after)) = (&mut self.other, &next) {
-                other.number = after.next.number;
+            } else if let (Some(other), Some(next)) = (&mut self.other, &next) {
+                other.number = next.number;
             }
         }
         self.next = next;
@@ -450,14 +437,13 @@ impl Decks {
         let (Some(next), Some(current)) = (&self.next, &self.current) else {
             return Step::Wait(None);
         };
-        if next.video || current.video {
+        if next.file.video || current.video {
             return if current.stage == Stage::Ended {
                 Step::Turn
             } else {
                 Step::Wait(None)
             };
         }
-        let next = &next.next;
         let left = match current.stage {
             Stage::Ended => None,
             Stage::Playing if !self.paused => {
@@ -489,20 +475,20 @@ impl Decks {
 
     /// Have the other player open the next song and wait.
     fn open(&mut self) -> Result<(), Error> {
-        let Some(After { next, .. }) = &self.next else {
+        let Some(next) = &self.next else {
             return Ok(());
         };
         let length = self.current.as_ref().and_then(Engine::length);
         let wanted = next.crossfade.unwrap_or_default();
         let fade = length.map_or(wanted, |length| wanted.min(length / PART));
-        let (number, path) = (next.number, next.path.clone());
+        let (number, file) = (next.number, next.file.clone());
         if self.other.is_none() {
             self.other = Some(self.start_engine(false)?);
         }
         self.role = Role::Next;
         self.other
             .as_mut()
-            .map_or(Ok(()), |other| other.open(number, path, fade))
+            .map_or(Ok(()), |other| other.open(number, file, fade))
     }
 
     /// Have the current song go over into the next one.
@@ -535,7 +521,7 @@ impl Decks {
 
     /// Start the next file with the player for its kind, as the current one is over.
     fn turn(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
-        let Some(After { next, video }) = self.next.take() else {
+        let Some(next) = self.next.take() else {
             return Ok(());
         };
         send(next.number, Event::Follows);
@@ -544,7 +530,7 @@ impl Decks {
             current.number = next.number;
             current.give_up()?;
         }
-        self.begin(next.number, next.path, video, send)
+        self.begin(next.number, next.file, send)
     }
 
     fn swap(&mut self, send: &impl Fn(u64, Event)) -> Result<(), Error> {
@@ -566,8 +552,7 @@ impl Decks {
         if self.role == Role::Next {
             self.free();
         }
-        let next = self.next.take().map(|after| after.next);
-        let next = next.map(|next| (next.number, next.path));
+        let next = self.next.take().map(|next| (next.number, next.file));
         let Some(current) = &mut self.current else {
             return Ok(());
         };
