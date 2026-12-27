@@ -117,6 +117,36 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.close();
 }
 
+/// Say that a file is being opened if that takes a while. The pipe in its place gives nothing until
+/// something is written to it.
+#[cfg(unix)]
+pub(super) fn slow(app: &gtk::Application) {
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("Music");
+    fs::create_dir(&music).unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let song = music.join("song.opus");
+    fs::copy(fixtures.join("tone.opus"), &song).unwrap();
+    let (window, library) = build(app, &paths(dir.path()), Some(music));
+    window.present();
+    wait_for(|| library.summary.text() == "Music · 1 file");
+    wait_for(|| library.state.borrow().pending.is_empty());
+    fs::remove_file(&song).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&song).status();
+    assert!(made.unwrap().success());
+    input::double_click_row(&library.canvas, row(&library, "song.opus"));
+    let about = || library.player.about.text();
+    let usual = about();
+    assert!(usual.ends_with("Opus"), "{usual}");
+    wait_for(|| about() == "Opening…");
+    assert!(offers(&library, "Pause"));
+    let content = fs::read(fixtures.join("tone.opus")).unwrap();
+    let writer = std::thread::spawn(move || fs::write(song, content));
+    wait_for(|| about() == usual);
+    writer.join().unwrap().unwrap();
+    window.close();
+}
+
 /// Turn the crossfade on, which it is not at first, and choose for how long it is and whether it is
 /// also between the songs of an album. Then hear one song go over into the next.
 pub(super) fn crossfade(app: &gtk::Application) {

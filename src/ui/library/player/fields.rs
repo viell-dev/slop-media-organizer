@@ -69,11 +69,14 @@ mod imp {
     const LEAST: i32 = 60;
     const USUAL: i32 = 260;
 
+    /// How many lines a sentence can have. That many fit beside the cover.
+    const MOST: i32 = 3;
+
     #[derive(Default)]
     pub struct Fields {
         pub(super) fields: RefCell<Vec<Field>>,
-        /// Whether the end of the text is as important as its start.
-        pub(super) whole: Cell<bool>,
+        /// Whether the text is a sentence instead of fields.
+        pub(super) sentence: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -96,7 +99,8 @@ mod imp {
                 return (LEAST, USUAL, -1, -1);
             }
             let (_, height) = self.obj().create_pango_layout(Some("Ág")).pixel_size();
-            (height, height, -1, -1)
+            let most = if self.sentence.get() { MOST } else { 1 };
+            (height, height * most, -1, -1)
         }
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -108,11 +112,15 @@ mod imp {
             });
             layout.set_text(&shown);
             layout.set_width(widget.width() * pango::SCALE);
-            layout.set_ellipsize(if self.whole.get() {
-                pango::EllipsizeMode::Middle
+            if self.sentence.get() {
+                let (_, line) = widget.create_pango_layout(Some("Ág")).pixel_size();
+                layout.set_wrap(pango::WrapMode::WordChar);
+                layout.set_height(-(widget.height() / line.max(1)).clamp(1, MOST));
+                // Its end matters too, such as what a file needs to be played.
+                layout.set_ellipsize(pango::EllipsizeMode::Middle);
             } else {
-                pango::EllipsizeMode::End
-            });
+                layout.set_ellipsize(pango::EllipsizeMode::End);
+            }
             snapshot.save();
             let (_, height) = layout.pixel_size();
             #[expect(clippy::cast_precision_loss, reason = "it is a few pixels")]
@@ -135,21 +143,23 @@ impl Fields {
         glib::Object::builder()
             .property("css-classes", [class].as_slice())
             .property("overflow", gtk::Overflow::Hidden)
+            .property("visible", false)
             .build()
     }
 
     pub(super) fn set(&self, fields: Vec<Field>) {
-        self.imp().whole.set(false);
-        self.replace(fields);
+        self.replace(fields, false);
     }
 
-    /// Show a sentence instead of fields. It is cut in the middle, as its end matters too.
+    /// Show a sentence instead of fields, on several lines if it needs them.
     pub(super) fn say(&self, text: &str) {
-        self.imp().whole.set(true);
-        self.replace(vec![Field::new(0, text)]);
+        self.replace(vec![Field::new(0, text)], true);
     }
 
-    fn replace(&self, fields: Vec<Field>) {
+    fn replace(&self, fields: Vec<Field>, sentence: bool) {
+        if self.imp().sentence.replace(sentence) != sentence {
+            self.queue_resize();
+        }
         if *self.imp().fields.borrow() != fields {
             self.imp().fields.replace(fields);
             let text = self.text();

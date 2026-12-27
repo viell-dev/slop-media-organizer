@@ -445,7 +445,10 @@ needs a newer mpv than 0.37, which Ubuntu 24.04 has. The menus of discs are not 
 Most discs that you can buy are copy-protected. The app has nothing to undo that, and uses these
 libraries if they are on your system. A copy that was made without the protection needs neither.
 
-- For DVDs, `libdvdcss`. If a DVD seems to need it and it is not there, the player says so.
+- For DVDs, `libdvdcss`. If a DVD seems to need it and it is not there, the player says so. A drive
+  gives out the keys of a DVD only if it is set to the region of the DVD, and a new drive is set to
+  none. `libdvdcss` then works the keys out by itself. That can take half a minute for a title, and
+  can fail for parts of a disc, whose picture is broken then.
 - For Blu-ray discs, `libaacs` with keys for your discs, or a library that takes its place.
 
 Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for
@@ -459,7 +462,7 @@ has changed. Use **Force refresh** if only others have.
 
 A disc in a drive of this computer is under [**This device**](#the-library), with the name that it
 has or that the desktop gives it. Choose it to open it, which can take some seconds, and to list
-what is on it:
+what is on it. The player says **Opening…** while it waits for the drive:
 
 - **A DVD or Blu-ray disc** is one row, and plays like [one in a folder](#dvds-and-blu-ray-discs).
   If it is copy-protected, it needs the same libraries.

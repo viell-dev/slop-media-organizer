@@ -82,8 +82,20 @@ fn set_locale() {
     gtk::disable_setlocale();
 }
 
+/// Have libdvdread only get the key of a DVD's title that is played. It would get those of all titles
+/// first, for which a drive can take half a minute. To be called before anything else starts a thread.
+#[expect(unsafe_code, reason = "this is the only way to tell the library")]
+fn prepare_dvds() {
+    // SAFETY: No other thread uses the environment meanwhile.
+    let set = unsafe { glib::setenv("DVDREAD_NOKEYS", "1", false) };
+    if let Err(error) = set {
+        eprintln!("Protected DVDs can take longer to start: {error}");
+    }
+}
+
 /// Run the application until its windows close.
 pub(crate) fn run(start: Start) -> glib::ExitCode {
+    prepare_dvds();
     set_locale();
     let folder = match start {
         Start::Synthetic(rows) => {

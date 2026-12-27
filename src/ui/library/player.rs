@@ -15,7 +15,7 @@ use std::{
     cell::{Cell, RefCell},
     ops::Deref,
     path::{Path, PathBuf},
-    rc::Rc,
+    rc::{Rc, Weak},
     time::{Duration, Instant},
 };
 
@@ -86,7 +86,11 @@ impl Repeat {
     }
 }
 
+/// How long a file may take to open until the player says so.
+const PATIENCE: Duration = Duration::from_secs(1);
+
 pub(super) struct PlayerBar {
+    this: Weak<Self>,
     pub(super) controls: Controls,
     pub(super) artwork: Rc<Artwork>,
     pub(super) playlist: Rc<PlaylistPanel>,
@@ -136,6 +140,8 @@ pub(super) struct Played {
     since: Option<Instant>,
     pub(super) length: Duration,
     seekable: bool,
+    /// When the player was asked for it, or for a title of it.
+    asked: Instant,
     /// What it has, once the player has opened it.
     contents: Option<Contents>,
     /// The clock stays at the confirmed destination of a paused seek until playback resumes.
@@ -149,6 +155,11 @@ impl Played {
 
     fn in_progress(&self) -> bool {
         matches!(self.state, State::Playing | State::Paused)
+    }
+
+    /// Whether it is still being opened after some time, such as from a disc in a drive.
+    fn opens_slowly(&self) -> bool {
+        self.in_progress() && self.contents.is_none() && self.asked.elapsed() >= PATIENCE
     }
 
     /// Where it is by now. The player only tells it once a second.
@@ -209,7 +220,8 @@ impl PlayerBar {
             // Nothing listens any more once the window has closed.
             let _ = news.unbounded_send((number, event));
         });
-        let bar = Rc::new(Self {
+        let bar = Rc::new_cyclic(|this| Self {
+            this: this.clone(),
             controls,
             artwork,
             playlist,
@@ -371,10 +383,13 @@ impl PlayerBar {
                 self.seek_to(position);
             }
             Wish::Title(title) => {
-                let played = self.played.borrow();
-                let played = played.as_ref().filter(|played| played.in_progress());
+                let mut played = self.played.borrow_mut();
+                let played = played.as_mut().filter(|played| played.in_progress());
                 if let (Some(player), Some(played)) = (&*self.player.borrow(), played) {
                     player.choose_title(played.number, title);
+                    played.asked = Instant::now();
+                    played.contents = None;
+                    self.await_opening();
                 }
             }
             Wish::Choose(kind, track) => {
@@ -793,8 +808,22 @@ impl PlayerBar {
             since: None,
             length: length(&song.entry),
             seekable: false,
+            asked: Instant::now(),
             contents: None,
             paused_seek: false,
+        });
+    }
+
+    /// Show it if the file takes long to open.
+    fn await_opening(&self) {
+        let this = self.this.clone();
+        glib::timeout_add_local_once(PATIENCE, move || {
+            if let Some(bar) = this.upgrade()
+                && let Some(played) = &*bar.played.borrow()
+                && played.opens_slowly()
+            {
+                bar.show_song(played);
+            }
         });
     }
 
@@ -815,10 +844,12 @@ impl PlayerBar {
                 position: Duration::ZERO,
                 since: None,
                 seekable: false,
+                asked: Instant::now(),
                 contents: None,
                 paused_seek: false,
                 ..played
             }));
+            self.await_opening();
         }
         self.prepare_next();
         self.show();
@@ -841,8 +872,12 @@ impl PlayerBar {
         let mut goes_on = false;
         played.state = match event {
             Event::Opened(contents) => {
+                let slow = played.opens_slowly();
                 played.contents = Some(contents);
                 self.show_video(played);
+                if slow {
+                    self.show_song(played);
+                }
                 drop(current);
                 self.changed();
                 return;
@@ -1072,6 +1107,9 @@ impl PlayerBar {
         }
         line.retain(|field| !field.is_empty());
         self.text.set(line);
+        if played.opens_slowly() {
+            return self.about.set(vec![Field::new(0, "Opening…")]);
+        }
 
         let mut about = vec![Field::new(0, text(TagField::Genre))];
         if let Some(info) = entry.content.info() {
