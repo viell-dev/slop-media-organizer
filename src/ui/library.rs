@@ -57,6 +57,7 @@ use slop_media_organizer::{
         choices, folders, unavailable_folders,
     },
     player::Output,
+    tags::is_cd,
 };
 
 #[cfg(not(windows))]
@@ -1666,6 +1667,8 @@ impl State {
                     menu.append_item(&item(label, "win.remove-from-library", &folder));
                 }
             }
+            // It cannot be in the library, and has no subfolders.
+            Target::Place(folder) if is_cd(folder) => return None,
             Target::Place(folder) => {
                 let label = if self.locate(folder).is_some() {
                     "Show in Library"

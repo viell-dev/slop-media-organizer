@@ -25,7 +25,7 @@ use crate::{
     paths::{self, to_bytes},
     tags::{
         Custom, CustomId, Field, Format, Invalid, Items, Kept, KeptChanges, Location, Packer,
-        TagKind, Tags,
+        TagKind, Tags, is_cd,
     },
 };
 
@@ -45,6 +45,8 @@ pub enum Error {
     NewerSchema(i64),
     /// The folder overlaps this existing root, of any library.
     OverlappingRoot(PathBuf),
+    /// The folder is a music CD, whose songs are other ones with the next CD in the drive.
+    MusicCd,
     /// The library to add a folder to no longer exists.
     UnknownLibrary,
     /// The definition of a tag breaks a rule or conflicts with another tag.
@@ -86,6 +88,10 @@ impl fmt::Display for Error {
                     path.display()
                 )
             }
+            Self::MusicCd => f.write_str(
+                "A music CD cannot be in the library, which would take the songs of the next CD for \
+                 the same ones. Rename Files can copy the songs to a folder of the library.",
+            ),
             Self::UnknownLibrary => f.write_str("This library has been removed."),
             Self::InvalidTag(invalid) => invalid.fmt(f),
             Self::TagsChanged => f.write_str(
@@ -215,10 +221,13 @@ impl Store {
     /// resolving links.
     ///
     /// # Errors
-    /// Returns an error if the path overlaps an existing root of any library, the library does
-    /// not exist, or the path cannot be made absolute or written to the index.
+    /// Returns an error if the path overlaps an existing root of any library or is a music CD, the
+    /// library does not exist, or the path cannot be made absolute or written to the index.
     pub fn add_root(&mut self, library: LibraryId, path: &Path) -> Result<Root> {
         let path = paths::absolute(path).map_err(Error::Path)?;
+        if is_cd(&path) {
+            return Err(Error::MusicCd);
+        }
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;

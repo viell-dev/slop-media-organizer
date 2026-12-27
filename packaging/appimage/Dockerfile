@@ -9,12 +9,12 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         acl build-essential ca-certificates curl dbus-daemon dconf-gsettings-backend \
-        desktop-file-utils dpkg-dev ffmpeg git glslc libasound2-dev libass-dev libbluray-dev \
-        libbz2-dev libdav1d-dev libdrm-dev libdvdnav-dev libdvdread-dev libgtk-4-dev liblcms2-dev \
-        liblzma-dev libpipewire-0.3-dev libplacebo-dev libpulse-dev libuchardet-dev \
-        libvulkan-dev libxml2-utils libzimg-dev meson nasm ninja-build opus-tools patchelf \
-        pkg-config python3 rustup sassc squashfs-tools wayland-protocols webp-pixbuf-loader \
-        xauth xvfb zlib1g-dev
+        desktop-file-utils dpkg-dev ffmpeg git glslc gvfs libasound2-dev libass-dev \
+        libbluray-dev libbz2-dev libdav1d-dev libdrm-dev libdvdnav-dev libdvdread-dev \
+        libgtk-4-dev liblcms2-dev liblzma-dev libpipewire-0.3-dev libplacebo-dev libpulse-dev \
+        libuchardet-dev libvulkan-dev libxml2-utils libzimg-dev meson nasm ninja-build opus-tools \
+        patchelf pkg-config python3 rustup sassc squashfs-tools wayland-protocols \
+        webp-pixbuf-loader xauth xvfb zlib1g-dev
 
 FROM packages AS gtk
 COPY packaging/appimage/build-gtk.sh packaging/appimage/patches /build/
@@ -40,6 +40,8 @@ WORKDIR /source
 
 FROM source AS tests
 ENV GDK_BACKEND=x11 GTK_A11Y=test G_DEBUG=fatal-criticals
+# There is no desktop here that knows drives.
+ENV GIO_USE_VFS=local GIO_USE_VOLUME_MONITOR=unix
 # The tests check files with these programs, which need the whole FFmpeg of Debian.
 RUN for name in ffmpeg ffprobe; do \
         printf '#!/bin/sh\nunset LD_LIBRARY_PATH\nexec /usr/bin/%s "$@"\n' "$name" \

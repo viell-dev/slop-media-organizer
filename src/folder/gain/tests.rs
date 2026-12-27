@@ -198,6 +198,34 @@ fn files_without_a_place_for_the_tags_are_told_apart() {
     }
 }
 
+/// Measuring takes long, so it is not done for nothing.
+#[test]
+fn only_files_with_a_place_for_values_are_measured() {
+    let mut custom = Custom::default();
+    for tag in Calculation::TracksAndAlbums.filled() {
+        custom.choose(tag, Some(Vec::new()));
+    }
+    let files = ["0.flac", "1.flac"].map(PathBuf::from).to_vec();
+    let records = Records::new("/music".into(), files, custom);
+    // Only the library has a place, and only for the first file.
+    let mut records = records.with_library(vec![Some(Kept::default()), None]);
+    let album = |name: &str| Fields::from([(Field::Album, vec![name.to_owned()])]);
+    records.set(RecordId(0), Ok(metadata(album("High"))));
+    records.set(RecordId(1), Ok(metadata(album("Low"))));
+    let grid = Grid::new(Box::new(records));
+    for (calculation, files, albums) in [
+        (Calculation::TracksAndAlbums, 1, 1),
+        (Calculation::Tracks, 1, 0),
+        // The second file is a part of what the first one gets.
+        (Calculation::OneAlbum, 2, 1),
+    ] {
+        let measured = Measured::new(calculation, &grid, &[0, 1].map(RecordId));
+        assert_eq!(measured.files().len(), files, "{calculation:?}");
+        assert_eq!(measured.albums(), albums, "{calculation:?}");
+        assert_eq!(measured.result().skipped, 2 - files, "{calculation:?}");
+    }
+}
+
 /// Only the values that a file gets count, and one without an album gets none for it.
 #[test]
 fn values_without_a_place_are_counted_before() {

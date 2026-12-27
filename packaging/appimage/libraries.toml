@@ -60,6 +60,7 @@ inside = [
     "libgraphene-1.0.so.0",
     "libgraphite2.so.3",
     "libgtk-4.so.1",
+    "libgvfscommon.so",
     "libharfbuzz-subset.so.0",
     "libharfbuzz.so.0",
     "libjbig.so.0",

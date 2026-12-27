@@ -25,7 +25,7 @@ use crate::{
     disc,
     library::{Content as Known, Entry, Info, Presence, Stamp},
     mounts,
-    tags::{self, Custom, Kept},
+    tags::{self, Custom, Format, Kept},
 };
 
 /// How many files a message names before it only counts them.
@@ -298,7 +298,10 @@ impl Selection {
             } else if let Known::Unreadable { reason, .. } = &song.entry.content {
                 errors.push(format!("Its tags could not be read: {reason}"));
             }
-            if !copies && !access.allows(own) {
+            let format = song.entry.content.info().map(|info| info.format);
+            if !copies && format == Some(Format::Cd) {
+                errors.push("The songs on a CD can only be copied.".to_owned());
+            } else if !copies && !access.allows(own) {
                 errors.push("You are not allowed to change its folder.".to_owned());
             }
             if let Some(to) = &row.to {

@@ -15,12 +15,16 @@ HERE = Path(__file__).resolve().parent
 # What the Dockerfile has built.
 BUILT = Path("/opt/libraries")
 SYSTEM = Path("/usr/lib/x86_64-linux-gnu")
-FOLDERS = [BUILT / "lib", SYSTEM, SYSTEM / "pulseaudio"]
+FOLDERS = [BUILT / "lib", SYSTEM, SYSTEM / "pulseaudio", SYSTEM / "gvfs"]
 LOADERS = SYSTEM / "gdk-pixbuf-2.0/2.10.0/loaders"
-# What GLib and GdkPixbuf load by themselves: the settings of the desktop, and kinds of pictures
-# that GTK does not know.
+# What GLib and GdkPixbuf load by themselves: the settings of the desktop, its drives and what gvfs
+# has on them, and kinds of pictures that GTK does not know. The first three ask programs of the
+# system, whose versions can be others.
 MODULES = {
     "gio/modules/libdconfsettings.so": SYSTEM / "gio/modules/libdconfsettings.so",
+    "gio/modules/libgioremote-volume-monitor.so": SYSTEM
+    / "gio/modules/libgioremote-volume-monitor.so",
+    "gio/modules/libgvfsdbus.so": SYSTEM / "gio/modules/libgvfsdbus.so",
     "libpixbufloader-bmp.so": LOADERS / "libpixbufloader-bmp.so",
     "libpixbufloader-gif.so": LOADERS / "libpixbufloader-gif.so",
     "libpixbufloader-webp.so": LOADERS / "libpixbufloader-webp.so",

@@ -539,6 +539,40 @@ fn copies_leave_the_files_and_are_deleted_to_undo_them() {
     });
 }
 
+/// A disc says that its files cannot be changed, which is no wish of the user. Who may read them is.
+#[cfg(unix)]
+#[test]
+fn copies_from_a_disc_can_be_changed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let place = Place::new();
+    let (own, on_cd) = (
+        place.here("Old/1.flac"),
+        place.here("gvfs/cdda:host=sr0/Track 1.wav"),
+    );
+    fs::create_dir_all(parent(&on_cd)).unwrap();
+    fs::write(&on_cd, "song").unwrap();
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let copies = [own, on_cd].map(|from| {
+        fs::set_permissions(&from, fs::Permissions::from_mode(0o440)).unwrap();
+        let to = place.here("New").join(from.file_name().unwrap());
+        Place::file(from, to)
+    });
+    let paths = copies.each_ref().map(|file| file.to.clone());
+    let work = Work {
+        copies: true,
+        files: copies.into(),
+        ..Work::default()
+    };
+    control(|control| {
+        let renames = place.renames();
+        renames.close(renames.run(&work, control).unwrap()).unwrap();
+    });
+    assert_eq!(mode(&paths[0]), 0o440);
+    assert_eq!(mode(&paths[1]), 0o640);
+    assert_eq!(fs::read(&paths[1]).unwrap(), b"song");
+}
+
 #[test]
 fn a_copy_stays_if_only_the_library_has_changes_to_it() {
     let place = Place::new();

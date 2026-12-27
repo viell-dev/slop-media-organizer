@@ -768,6 +768,37 @@ fn what_cannot_be_moved_is_an_error() {
     assert_eq!(plan.songs[0].errors, [own, other]);
 }
 
+#[test]
+fn songs_on_a_cd_can_only_be_copied() {
+    let mut scene = Scene::new().song("Downloads/Track 1.wav", SEASON, ["", "1", "Rain"]);
+    let Known::Readable(info) = &mut scene.songs[0].entry.content else {
+        panic!("the song was read")
+    };
+    info.format = Format::Cd;
+    let mut template = Template {
+        place: Place::Folder(scene.at("Music")),
+        ..albums()
+    };
+    for (action, errors) in [
+        (
+            Action::Rename,
+            vec!["The songs on a CD can only be copied."],
+        ),
+        (Action::Move, vec!["The songs on a CD can only be copied."]),
+        (Action::Copy, vec![]),
+    ] {
+        template.action = action;
+        let plan = scene.plan(&template);
+        assert_eq!(plan.songs[0].errors, errors, "{action:?}");
+        // The copy is a WAV file.
+        assert!(
+            plan.songs[0].name.ends_with("Rain.wav"),
+            "{}",
+            plan.songs[0].name
+        );
+    }
+}
+
 /// Windows can give the letter of a drive to another one. The library then forgets the old file, with
 /// what only it has for that, if the new one goes elsewhere.
 #[cfg(windows)]

@@ -15,6 +15,7 @@
 //! in a copy, reads it back, and puts it in the place of the file if it is as planned.
 
 mod binary;
+mod cd;
 mod custom;
 mod date;
 mod error;
@@ -39,6 +40,7 @@ mod split;
 mod text;
 mod values;
 mod video;
+pub use cd::is_cd;
 pub use custom::{Custom, CustomId, CustomTag, Invalid, NativeKey, Part, Rules};
 pub use date::DatePart;
 pub(crate) use date::{iso as iso_date, replace as replace_date, shown as shown_date};
@@ -410,6 +412,10 @@ fn open(path: &Path, read_art: bool) -> Result<Opened> {
         natives.extend(lyrics3::read(&mut reader)?.map(Native::Lyrics3));
         natives.push(Native::Id3v1(legacy));
     }
+    if let Some(tag) = cd::tag(path) {
+        format = Format::Cd;
+        natives = vec![Native::Id3(tag)];
+    }
     Ok(Opened {
         format,
         properties,
@@ -485,7 +491,7 @@ fn natives(
             let natives = id3.into_iter().chain(ape).collect();
             (file.properties().clone().into(), natives)
         }
-        Format::Wav => {
+        Format::Wav | Format::Cd => {
             let mut file = WavFile::read_from(reader, options)?;
             let id3 = file.remove_id3v2().map(Native::Id3);
             let riff = file.remove_riff_info().map(Native::Riff);
