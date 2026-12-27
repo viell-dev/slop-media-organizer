@@ -5,6 +5,36 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The library lists videos: files ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`,
+  `.mp4`, `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.webm` or `.wmv`. The column **Resolution** has
+  the size of their picture, and **Videos** in the navigation pane lists them all. They can be
+  rated, put in the playlist and renamed like songs.
+- Videos play in a panel below **Now Playing**, in a theater mode that fills the window, and on the
+  whole screen (F11, or a double-click on the picture). The README explains [how to use
+  them](https://github.com/viell-dev/slop-media-organizer#playing-videos).
+- **Chapters and tracks** in the video panel goes to a chapter, and chooses the sound track and the
+  subtitles. Marks above the track in the player show where chapters start, also those of
+  audiobooks.
+
+### Changed
+
+- The first start converts the library index, which `0.1.0-alpha.25` and older builds cannot open
+  then. The README explains [how to go
+  back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+- The column **Title** shows the file name in a lighter color where a file has no title.
+- **ReplayGain** uses the values that the library shows, so also those that only the library has.
+  They no longer need a peak value with mpv older than 0.40.
+- An MP4 file with a video is a video whatever it is named, such as `.m4a`.
+
+### Known limits
+
+- The app does not write into video files. Their tags, ratings and ReplayGain values stay in the
+  library, and of the tags inside videos, it only reads those of MP4 files.
+- DVDs, Blu-ray discs and their images are not listed yet, nor are subtitles in files of their own
+  beside a video ([#320](https://github.com/viell-dev/slop-media-organizer/issues/320)).
+
 ## [0.1.0-alpha.25] - 2026-12-27
 
 This build also comes as an AppImage: one file that has everything in it, and that updates itself
