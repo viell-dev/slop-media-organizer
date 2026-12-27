@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use libmpv2::{Mpv, events::Event};
+use libmpv2::{Error, Mpv, events::Event, mpv_error};
 
 use super::{address, only_sound, reason};
 use crate::{folder::clock, issues::access_reason};
@@ -86,6 +86,10 @@ pub(crate) fn decode<T: Send>(
             }
             match mpv.wait_event(LOOK) {
                 Some(Ok(Event::EndFile(_))) => break Ok(()),
+                // It can still have a picture, which is not asked for here.
+                Some(Err(Error::Raw(mpv_error::NothingToPlay))) => {
+                    break Err("it has no sound that can be played".to_owned());
+                }
                 Some(Err(error)) => break Err(reason(&error)),
                 Some(Ok(Event::FileLoaded)) => length = stated_length(&mpv),
                 Some(Ok(_)) | None => {}
