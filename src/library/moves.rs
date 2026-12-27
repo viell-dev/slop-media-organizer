@@ -50,6 +50,49 @@ pub(super) enum Fate {
     Absent,
 }
 
+/// What tells that a file can be a known one, whether or not it is.
+pub(super) struct Familiar<'a> {
+    places: HashSet<(RootId, &'a Path)>,
+    /// The inode numbers, sizes and times.
+    stamps: HashSet<(u64, u64, i64)>,
+    /// The names and sizes.
+    names: HashSet<(OsString, u64)>,
+}
+
+impl<'a> Familiar<'a> {
+    pub(super) fn new(roots: &[Root], known: &'a [Tracked]) -> Self {
+        let stamped = || known.iter().filter_map(|file| Some((file, file.stamp?)));
+        let names = stamped().map(|(file, stamp)| (name(roots, file.root, &file.path), stamp.size));
+        Self {
+            places: known.iter().map(|file| (file.root, &*file.path)).collect(),
+            stamps: stamped().map(|(_, stamp)| number(&stamp)).collect(),
+            names: names.collect(),
+        }
+    }
+
+    /// Whether [`recognize`] takes a file for a new one, whatever else is found. That goes by what
+    /// it compares.
+    pub(super) fn is_new(&self, root: &Root, path: &Path, stamp: &Stamp) -> bool {
+        !self.places.contains(&(root.id, path))
+            && !self.stamps.contains(&number(stamp))
+            && !self
+                .names
+                .contains(&(name(std::slice::from_ref(root), root.id, path), stamp.size))
+    }
+}
+
+/// What stays the same of a file that is moved on its drive.
+fn number(stamp: &Stamp) -> (u64, u64, i64) {
+    (stamp.inode, stamp.size, stamp.modified_ns)
+}
+
+/// What a file goes by. That can be the name of its library folder, or of the one around that.
+fn name(roots: &[Root], root: RootId, path: &Path) -> OsString {
+    let root = roots.iter().find(|known| known.id == root);
+    let path = root.map_or_else(|| path.to_owned(), |root| root.path.join(path));
+    disc::name(&path).to_owned()
+}
+
 /// Find out which known file each file is, and return what became of every known one. Also return
 /// whether that could turn out differently if more folders were looked through.
 ///
@@ -160,7 +203,7 @@ impl<'a> Recognition<'a> {
     fn take_moved(&mut self, named: bool) {
         let alike = self.alike(|_, path, stamp| {
             let name = path.file_name().filter(|_| named);
-            (stamp.inode, stamp.size, stamp.modified_ns, name)
+            (number(stamp), name)
         });
         for (new, mut old) in alike {
             old.retain(|&known| self.is_free(known, Places::left));
@@ -216,7 +259,8 @@ impl<'a> Recognition<'a> {
             .iter()
             .filter(|(file, _)| self.files[*file].1.known.is_none());
         let replaced: HashSet<_> = others.map(|&(_, known)| known).collect();
-        for (new, old) in self.alike(|root, path, stamp| (self.name(root, path), stamp.size)) {
+        let roots = self.places.roots;
+        for (new, old) in self.alike(|root, path, stamp| (name(roots, root, path), stamp.size)) {
             for &known in &old {
                 let copies = new.iter().filter(|&&file| self.is_copy(file, known));
                 let copies: Vec<_> = copies.copied().collect();
@@ -241,13 +285,6 @@ impl<'a> Recognition<'a> {
                 self.uncertain = true;
             }
         }
-    }
-
-    /// What a file goes by. That can be the name of its library folder, or of the one around that.
-    fn name(&self, root: RootId, path: &Path) -> OsString {
-        let root = self.places.roots.iter().find(|known| known.id == root);
-        let path = root.map_or_else(|| path.to_owned(), |root| root.path.join(path));
-        disc::name(&path).to_owned()
     }
 
     /// Whether a file is on another drive than a known one was, and no copy of it either.

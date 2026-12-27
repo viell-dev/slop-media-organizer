@@ -1,13 +1,11 @@
 //! Reading the tags of many files on worker threads.
 
 use std::{
+    collections::VecDeque,
     num::NonZeroUsize,
     panic::AssertUnwindSafe,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    },
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread::{self, JoinHandle},
 };
 
@@ -26,13 +24,13 @@ pub struct Loaded<T> {
 #[derive(Debug)]
 pub struct Loading {
     workers: Vec<JoinHandle<()>>,
-    stop: Arc<AtomicBool>,
+    queue: Arc<Queue>,
 }
 
 impl Loading {
     /// Ask the workers to stop after the files they are reading.
     pub fn cancel(&self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.queue.cancel();
     }
 
     /// Wait until every worker has finished.
@@ -44,6 +42,78 @@ impl Loading {
         for worker in self.workers {
             worker.join().expect("a loader thread panicked");
         }
+    }
+}
+
+/// The files that wait to be read.
+#[derive(Debug, Default)]
+struct Queue {
+    waiting: Mutex<Waiting>,
+    changed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Waiting {
+    files: VecDeque<(RecordId, PathBuf)>,
+    /// Whether no more files will come.
+    closed: bool,
+}
+
+impl Queue {
+    fn lock(&self) -> MutexGuard<'_, Waiting> {
+        // Nothing here can panic halfway through a change.
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The next file, once there is one, or `None` after the last.
+    fn next(&self) -> Option<(RecordId, PathBuf)> {
+        let waiting = self.lock();
+        let more = |waiting: &mut Waiting| waiting.files.is_empty() && !waiting.closed;
+        let waiting = self.changed.wait_while(waiting, more);
+        waiting
+            .unwrap_or_else(PoisonError::into_inner)
+            .files
+            .pop_front()
+    }
+
+    fn close(&self) {
+        self.lock().closed = true;
+        self.changed.notify_all();
+    }
+
+    fn cancel(&self) {
+        self.lock().files.clear();
+        self.close();
+    }
+}
+
+/// Takes files to read, until it is dropped.
+#[derive(Debug)]
+pub(crate) struct Feed {
+    queue: Arc<Queue>,
+    count: u32,
+}
+
+impl Feed {
+    /// Have these files read after those that came before. Their records go on from those.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are more files than fit in a `u32`.
+    pub(crate) fn add(&mut self, paths: Vec<PathBuf>) {
+        let mut waiting = self.queue.lock();
+        for path in paths {
+            waiting.files.push_back((RecordId(self.count), path));
+            self.count = self.count.checked_add(1).expect("file count fits u32");
+        }
+        drop(waiting);
+        self.queue.changed.notify_all();
+    }
+}
+
+impl Drop for Feed {
+    fn drop(&mut self) {
+        self.queue.close();
     }
 }
 
@@ -62,43 +132,43 @@ pub fn load<T>(
     read: impl Fn(&Path) -> Result<T, tags::Error> + Send + Sync + 'static,
     deliver: impl Fn(Loaded<T>) -> bool + Send + Sync + 'static,
 ) -> Loading {
-    assert!(u32::try_from(paths.len()).is_ok(), "file count fits u32");
-    let paths: Arc<[PathBuf]> = paths.into();
-    let next = Arc::new(AtomicUsize::new(0));
-    let stop = Arc::new(AtomicBool::new(false));
+    let needed = NonZeroUsize::new(paths.len()).unwrap_or(NonZeroUsize::MIN);
+    let (mut feed, loading) = load_fed(threads.min(needed), read, deliver);
+    feed.add(paths);
+    loading
+}
+
+/// Read files as [`load`] does, which are given bit by bit. The workers wait for more until the
+/// [`Feed`] is dropped.
+pub(crate) fn load_fed<T>(
+    threads: NonZeroUsize,
+    read: impl Fn(&Path) -> Result<T, tags::Error> + Send + Sync + 'static,
+    deliver: impl Fn(Loaded<T>) -> bool + Send + Sync + 'static,
+) -> (Feed, Loading) {
+    let queue = Arc::<Queue>::default();
     let work = Arc::new((read, deliver));
-    let workers = (0..threads.get().min(paths.len().max(1)))
+    let workers = (0..threads.get())
         .map(|index| {
-            let (paths, next, stop, work) = (
-                Arc::clone(&paths),
-                Arc::clone(&next),
-                Arc::clone(&stop),
-                Arc::clone(&work),
-            );
+            let (queue, work) = (Arc::clone(&queue), Arc::clone(&work));
             thread::Builder::new()
                 .name(format!("tag-loader-{index}"))
                 .spawn(move || {
                     let (read, deliver) = &*work;
-                    while !stop.load(Ordering::Relaxed) {
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(path) = paths.get(index) else {
-                            break;
-                        };
-                        let loaded = Loaded {
-                            record: RecordId(
-                                u32::try_from(index).expect("checked before spawning"),
-                            ),
-                            result: guarded(path, read),
-                        };
-                        if !deliver(loaded) {
-                            stop.store(true, Ordering::Relaxed);
+                    while let Some((record, path)) = queue.next() {
+                        let result = guarded(&path, read);
+                        if !deliver(Loaded { record, result }) {
+                            queue.cancel();
                         }
                     }
                 })
                 .expect("start a loader thread")
         })
         .collect();
-    Loading { workers, stop }
+    let feed = Feed {
+        queue: Arc::clone(&queue),
+        count: 0,
+    };
+    (feed, Loading { workers, queue })
 }
 
 /// Read one file, turning a panic into an error.

@@ -232,7 +232,14 @@ fn a_scan_hands_over_the_files_of_a_folder_before_it_reads_the_next() {
 
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    for path in ["a.mp3", "One/b.mp3", "One/Two/c.mp3", "One/Two/d.mp3"] {
+    let files = [
+        "2.mp3",
+        "10.mp3",
+        "Disc 2/a.mp3",
+        "Disc 2/Extras/b.mp3",
+        "Disc 10/c.mp3",
+    ];
+    for path in files {
         touch(root, path);
     }
     let steps = RefCell::new(Vec::new());
@@ -240,19 +247,20 @@ fn a_scan_hands_over_the_files_of_a_folder_before_it_reads_the_next() {
         steps.borrow_mut().push("next folder".to_owned());
         false
     };
-    // Which file of a folder comes first is up to the drive.
-    let take = |path: PathBuf, _| steps.borrow_mut().push(slashes(path.parent().unwrap()));
+    let take = |path: PathBuf, _| steps.borrow_mut().push(slashes(&path));
     super::scan::walk(root, true, &[], |_| false, next, take).unwrap();
     assert_eq!(
         steps.into_inner(),
         [
             "next folder",
-            "",
+            files[0],
+            files[1],
             "next folder",
-            "One",
+            files[2],
             "next folder",
-            "One/Two",
-            "One/Two"
+            files[3],
+            "next folder",
+            files[4],
         ]
     );
 }
@@ -672,6 +680,35 @@ fn loading_reads_every_file_and_reports_failures() {
     let issues = records.issues().into_iter().map(|(_, record)| record);
     assert_eq!(issues.collect::<Vec<_>>(), [RecordId(16)]);
     assert!(text(&records, 1, Column::Duration).starts_with("0:00"));
+}
+
+#[test]
+fn loading_goes_on_with_files_that_come_later() {
+    let (sender, receiver) = mpsc::channel();
+    let (mut feed, loading) = load_fed(
+        NonZeroUsize::new(2).unwrap(),
+        |path| tags::read(path, &Custom::default()),
+        move |loaded| sender.send(loaded.record).is_ok(),
+    );
+    let missing = |count| vec![PathBuf::from("/nonexistent/a.mp3"); count];
+    let next = |count| {
+        let mut records: Vec<_> = receiver.iter().take(count).collect();
+        records.sort_unstable();
+        records
+    };
+    feed.add(missing(2));
+    assert_eq!(next(2), [RecordId(0), RecordId(1)]);
+    feed.add(Vec::new());
+    feed.add(missing(1));
+    assert_eq!(next(1), [RecordId(2)]);
+    feed.add(missing(2));
+    drop(feed);
+    loading.wait();
+    assert_eq!(
+        next(3),
+        [RecordId(3), RecordId(4)],
+        "what was given is read"
+    );
 }
 
 #[test]

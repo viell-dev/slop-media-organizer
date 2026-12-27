@@ -305,6 +305,8 @@ struct State {
     /// Files to read and read in the current run of refreshes.
     to_read: usize,
     read: usize,
+    /// Whether these are only the files that a refresh has found so far.
+    looking: bool,
     /// What went wrong other than reading one file: with a library folder in its last refresh,
     /// or with the index itself.
     failures: Vec<(Option<RootId>, Issue)>,
@@ -550,6 +552,7 @@ impl Library {
             if kind.is_refresh() && !state.pending.iter().any(|(kind, _)| kind.is_refresh()) {
                 state.to_read = 0;
                 state.read = 0;
+                state.looking = false;
                 state.failures.retain(|(root, _)| root.is_some());
             }
             state.pending.push_back((kind, stop));
@@ -668,6 +671,7 @@ impl Library {
             Message::Done => {
                 let (finished, idle) = {
                     let mut state = self.state.borrow_mut();
+                    state.looking = false;
                     let finished = state.pending.pop_front().map(|(kind, _)| kind);
                     (finished, state.pending.is_empty())
                 };
@@ -715,8 +719,20 @@ impl Library {
     }
 
     fn apply(&self, event: Event) {
+        {
+            let mut state = self.state.borrow_mut();
+            state.looking = match event {
+                Event::Found(_) => true,
+                Event::Read(_) => state.looking,
+                _ => false,
+            };
+        }
         match event {
             Event::Moved(moved) => self.apply_moves(moved),
+            Event::Found(files) => {
+                self.state.borrow_mut().to_read += files.len();
+                self.add_files(Vec::new(), files);
+            }
             Event::Listed(listing) => self.apply_listing(listing),
             Event::Forgotten(files) => {
                 let files: HashSet<_> = files.into_iter().collect();
@@ -808,7 +824,7 @@ impl Library {
 
     /// Take what a scan of a folder found.
     fn apply_listing(&self, listing: Listing) {
-        let (changed, added) = {
+        let changed = {
             let mut state = self.state.borrow_mut();
             state.to_read += listing.to_read;
             if let Some(root) = state.root(listing.root).cloned() {
@@ -816,16 +832,23 @@ impl Library {
                 let issues = unlisted.map(|item| unlisted_issue(&root.path, item));
                 state.set_failures(root.id, &root.folder(&listing.folder), issues);
             }
-            let changed = state.set_presence(&listing.changed);
-            let added: Vec<_> = listing.added.into_iter().map(Rc::new).collect();
+            state.set_presence(&listing.changed)
+        };
+        self.add_files(changed, listing.added);
+    }
+
+    /// Take the new files that a refresh has found, with what it has changed.
+    fn add_files(&self, changed: Vec<Change>, added: Vec<Entry>) {
+        let added: Vec<_> = added.into_iter().map(Rc::new).collect();
+        {
+            let mut state = self.state.borrow_mut();
             for entry in &added {
                 let position = state.entries.len();
                 state.positions.insert(entry.id, position);
                 state.entries.push(Rc::clone(entry));
             }
             state.unordered |= !added.is_empty();
-            (changed, added)
-        };
+        }
         let grew = !added.is_empty();
         self.update_rows(changed, added);
         if grew {
@@ -1571,8 +1594,9 @@ impl Library {
             if !state.ready && !state.pending.is_empty() {
                 "Opening the library index".to_owned()
             } else if refreshing && state.to_read > 0 {
+                let so_far = if state.looking { " found so far" } else { "" };
                 format!(
-                    "Refreshing · Reading tags: {} of {}",
+                    "Refreshing · Reading tags: {} of {}{so_far}",
                     state.read,
                     count(state.to_read, "file", "files")
                 )

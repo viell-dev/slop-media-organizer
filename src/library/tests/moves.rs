@@ -282,6 +282,63 @@ fn files_that_only_got_other_numbers_are_not_read_again() {
     assert_eq!(music.refresh(true), 0);
 }
 
+/// Only the end of the scan tells what became of the known files.
+#[test]
+fn files_that_could_be_known_ones_are_not_listed_before_the_scan_ends() {
+    let names = ["A/1.flac", "A/2.flac", "A/3.flac", "B/4.flac", "B/5.flac"];
+    let mut music = Moving::new(&names);
+    // One file is renamed, one goes to another library folder, and two are copied there, of which
+    // one is deleted. The copies cannot be told from files that came from another drive.
+    music.rename(names[0], "A/0.flac");
+    music.rename(names[1], "B/2.flac");
+    music.copy(names[2], "B/New/3.flac");
+    music.copy(names[3], "A/New/4.flac");
+    music.remove(names[3]);
+    set_time(&music.path(names[4]), SystemTime::now());
+    for new in ["A/new.flac", "B/New/new.flac"] {
+        fixture("tone.flac", &music.path(new));
+    }
+    let mut early = Vec::new();
+    let mut read = 0;
+    let what = Refresh::default();
+    let stop = AtomicBool::new(false);
+    refresh::refresh_at(
+        AT_ONCE,
+        &mut music.store,
+        &what,
+        threads(),
+        &stop,
+        |event| {
+            match event {
+                Event::Found(files) => {
+                    early.extend(files.iter().map(|entry| slashes(&entry.path)));
+                }
+                Event::Read(batch) => read += batch.len(),
+                _ => {}
+            }
+            true
+        },
+    )
+    .unwrap();
+    assert_eq!(early, ["new.flac", "New/new.flac"]);
+    assert_eq!(
+        read, 5,
+        "the new ones, the copies and the one that has changed"
+    );
+    let expected = [
+        (1, "A/0.flac"),
+        (2, "B/2.flac"),
+        (3, names[2]),
+        (4, "A/New/4.flac"),
+        (5, names[4]),
+        (6, "A/new.flac"),
+        (7, "B/New/new.flac"),
+        (8, "B/New/3.flac"),
+    ];
+    assert_eq!(music.files(), found(expected));
+    assert_eq!(music.refresh(true), 0);
+}
+
 /// What another folder has can be decisive.
 #[test]
 fn a_refresh_of_one_folder_looks_through_the_others_before_it_decides() {
