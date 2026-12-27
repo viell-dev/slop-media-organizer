@@ -155,6 +155,8 @@ impl Rows {
         let grid = gtk::Grid::builder()
             .row_spacing(8)
             .column_spacing(12)
+            .vexpand(true)
+            .valign(gtk::Align::Start)
             .build();
         Self { grid, count: 0 }
     }
@@ -172,11 +174,7 @@ impl Rows {
             field.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
         }
         field.set_valign(gtk::Align::Start);
-        let hint = note(hint);
-        // A window that cannot be resized only gets the height of lines that have a fixed width.
-        let characters = i32::try_from(hint.text().chars().count()).unwrap_or(HINT_WIDTH);
-        hint.set_width_chars(characters.min(HINT_WIDTH));
-        hint.set_max_width_chars(HINT_WIDTH);
+        let hint = explanation(hint);
         hint.set_hexpand(true);
         hint.set_visible(!hint.text().is_empty());
         field.update_relation(&[Relation::DescribedBy(&[hint.upcast_ref()])]);
@@ -198,6 +196,22 @@ impl Rows {
 
 /// The most characters in a line of an explanation.
 const HINT_WIDTH: i32 = 40;
+
+/// An explanation that is broken into the same lines however wide the window is. Its height would
+/// depend on the width otherwise, and GTK does not find the right height for such a window.
+fn explanation(text: &str) -> gtk::Label {
+    let label = note("");
+    label.set_max_width_chars(HINT_WIDTH);
+    label.set_halign(gtk::Align::Start);
+    explain(&label, text);
+    label
+}
+
+fn explain(label: &gtk::Label, text: &str) {
+    let characters = i32::try_from(text.chars().count()).unwrap_or(HINT_WIDTH);
+    label.set_width_chars(characters.min(HINT_WIDTH));
+    label.set_text(text);
+}
 
 /// Shows what the draft has in a widget.
 type Follower = Box<dyn Fn(&Draft)>;
@@ -224,8 +238,7 @@ pub(super) fn open(
         let title = draft.written.value.title(custom).into_owned();
         (Icon::EditTags, title)
     };
-    let (dialog, content) = dialog::titled(parent, icon, &title, 560);
-    dialog.set_resizable(false);
+    let (dialog, content) = dialog::titled(parent, icon, &title, 640);
     let this = Rc::new(Window {
         custom: custom.clone(),
         draft: RefCell::new(draft),
@@ -238,6 +251,8 @@ pub(super) fn open(
         if !draft.is_text {
             dialog.set_title(Some(&draft.written.value.title(&custom)));
         }
+        // It is as high as the rows that show now.
+        dialog.set_default_height(-1);
     });
     this.show();
     dialog::buttons(&dialog, &content, &this.commit);
@@ -269,7 +284,7 @@ impl Window {
             let text = self.field(&draft.text, |draft| &mut draft.text);
             rows.add("Text", &text, "");
             let hint = "A slash is replaced here too. It does not start a new folder.";
-            rows.add("", &note(hint), "");
+            rows.add("", &explanation(hint), "");
         } else {
             self.add_tag(&mut rows, &draft);
         }
@@ -377,7 +392,7 @@ impl Window {
             hint.set_visible(name.is_some());
             if let Some(name) = name {
                 let name = name.title(&custom);
-                hint.set_text(&format!("A file without it uses {name}."));
+                explain(hint, &format!("A file without it uses {name}."));
             }
         });
         let before = self.short(&written.before, |draft| &mut draft.written.before);
@@ -395,7 +410,7 @@ impl Window {
         let between = self.short(&written.between, |draft| &mut draft.written.between);
         let example = |between: &str| format!("2019{between}11{between}12");
         let hint = rows.add("Between parts", &between, &example(&written.between));
-        between.connect_changed(move |between| hint.set_text(&example(&between.text())));
+        between.connect_changed(move |between| explain(&hint, &example(&between.text())));
         self.only_for(rows, Kind::Date);
         let unknown = self.short(&written.unknown, |draft| &mut draft.written.unknown);
         unknown.set_max_length(1);
@@ -516,13 +531,12 @@ impl Window {
         last.set_width_chars(SHORT);
         last.update_property(&[Property::Label("Text for a file without both")]);
         self.follow(&last, |field, draft| follow_text(field, &draft.missing));
-        let between = gtk::Label::new(Some("and without that, write"));
-        for widget in [
-            other.upcast_ref::<gtk::Widget>(),
-            between.upcast_ref(),
-            last.upcast_ref(),
-        ] {
-            use_other.beside(widget);
+        let without = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        without.append(&gtk::Label::new(Some("and without that, write")));
+        without.append(&last);
+        use_other.beside(&other);
+        use_other.below(&without);
+        for widget in [other.upcast_ref::<gtk::Widget>(), without.upcast_ref()] {
             self.follow(widget, move |widget, draft| {
                 widget.set_visible(is_other(draft));
             });
@@ -605,6 +619,7 @@ impl Window {
             });
         }
         let with = self.short(&draft.with, |draft| &mut draft.with);
+        with.set_hexpand(true);
         with.update_property(&[Property::Label("Compared with")]);
         self.follow(&with, |with, draft| {
             with.set_visible(draft.only.is_some() && WITH_TEXT.contains(&draft.test));
@@ -618,6 +633,7 @@ impl Window {
         self.follow(&other, |other, draft| {
             other.set_visible(draft.only.is_some() && draft.test >= WITH_TEXT.end);
         });
+        other.set_halign(gtk::Align::Start);
         only_if.below(&other);
         choices.0
     }
@@ -671,7 +687,6 @@ impl Choice {
 
     fn below(&self, widget: &impl IsA<gtk::Widget>) {
         widget.set_margin_start(24);
-        widget.set_halign(gtk::Align::Start);
         self.lines.append(widget);
     }
 }
