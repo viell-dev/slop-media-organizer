@@ -350,7 +350,6 @@ impl Columns {
                 .max_width_chars(1)
                 .xalign(0.0)
                 .ellipsize(pango::EllipsizeMode::End)
-                .attributes(&spaces::shown())
                 .build()
         };
         let (text, replacement) = (label(), label());
@@ -385,8 +384,8 @@ impl Columns {
 
     /// Show a joiner, and say the same of its row.
     fn describe(&self, row: &gtk::ListBoxRow, joiner: &Joiner) {
-        self.text.set_text(&joiner.text);
-        self.replacement.set_text(&joiner.replacement);
+        spaces::show(&self.text, &joiner.text);
+        spaces::show(&self.replacement, &joiner.replacement);
         let mut about = visible(&joiner.text);
         if !joiner.replacement.is_empty() {
             about += ", replaced with ";

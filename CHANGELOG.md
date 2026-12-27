@@ -30,6 +30,9 @@ uses [Semantic Versioning](https://semver.org/).
   A file that still has its size and its time counts as unchanged. If another program has changed a
   file and kept both, use **Force refresh**
   ([#389](https://github.com/viell-dev/slop-media-organizer/issues/389)).
+- Spaces that are shown as `␣` no longer disappear with fonts that do not have this symbol, such as
+  Noto Sans. This was so in **Rename Files**, in the lists of joiners and replacements in the
+  settings, and in the window for several artists ([#391](https://github.com/viell-dev/slop-media-organizer/issues/391)).
 
 ## [0.1.0-alpha.28] - 2026-12-27
 
