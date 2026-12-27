@@ -99,7 +99,7 @@ pub(in crate::ui) fn calculate() {
     // Nothing is known of files that count as one until all are measured.
     let edits = view.canvas.pending_edits();
     run("one-track");
-    wait_for(|| view.status.text().starts_with("Measuring "));
+    // Right away, as measuring such short files can end at any time.
     button(window.upcast_ref(), "Stop").unwrap().emit_clicked();
     wait_for(|| view.status.text() == "Calculated 0 of 3 · Stopped");
     assert_eq!(view.canvas.pending_edits(), edits);
