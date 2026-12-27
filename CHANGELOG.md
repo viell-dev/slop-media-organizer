@@ -12,6 +12,9 @@ uses [Semantic Versioning](https://semver.org/).
   and screen readers cannot read it. The README explains [installing
   it](https://github.com/viell-dev/slop-media-organizer#windows), and says where else Windows
   differs ([#326](https://github.com/viell-dev/slop-media-organizer/issues/326)).
+- Videos show subtitles that are in files of their own beside them, such as `Concert.srt` or
+  `Concert.sv.srt` for `Concert.mkv`. **Chapters and tracks** lists them with the others
+  ([#348](https://github.com/viell-dev/slop-media-organizer/issues/348)).
 
 ### Changed
 

@@ -416,3 +416,34 @@ fn the_tracks_of_a_video_can_be_chosen() {
     player.stop();
     is_quiet(&events);
 }
+
+#[test]
+fn a_video_has_the_subtitles_beside_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str| folder.path().join(name);
+    let concert = file("Live & loud #1.mp4");
+    std::fs::copy(video("video"), &concert).unwrap();
+    let text = "1\n00:00:00,000 --> 00:00:03,000\nHello\n";
+    let others = [
+        "Live & loud #10.srt",
+        "Live & loud.srt",
+        "Live & loud #1.txt",
+    ];
+    let own = ["Live & loud #1.srt", "Live & loud #1.de.srt"];
+    for name in own.into_iter().chain(others) {
+        std::fs::write(file(name), text).unwrap();
+    }
+    let (player, events) = cinema();
+    let number = player.play(concert);
+    let opened = wait(&events, number, |event| matches!(event, Event::Opened(_))).pop();
+    let Some(Event::Opened(contents)) = opened else {
+        unreachable!("it was waited for");
+    };
+    let found = contents.subtitles.iter();
+    let mut found: Vec<_> = found
+        .map(|track| (&*track.title, &*track.language))
+        .collect();
+    found.sort_unstable();
+    assert_eq!(found, [(".de.srt", "de"), (".srt", "")]);
+    assert!(contents.subtitles.iter().any(|track| track.chosen));
+}
