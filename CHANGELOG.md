@@ -5,6 +5,23 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.27] - 2026-12-27
+
+This build plays DVDs, Blu-ray discs and music CDs, from a drive and as images or folders in the
+library. It saves tags into MP4 videos, and it is the first one that also runs on Windows.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself. If you use the tarball,
+extract it over an earlier build. Both need the same as before: the AppImage an x86-64 desktop with
+glibc 2.39 or newer, and the tarball GTK 4.14 or newer and mpv's library as well. The library, the
+custom tags, the settings, the playlist and the columns stay.
+
+**The first start converts the library index, and older builds cannot open it after that.** The
+README explains [how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
+[A test request](https://github.com/viell-dev/slop-media-organizer/issues/360) shows what is new
+and asks how it looks and feels.
+
 ### Added
 
 - **Windows**: the app also runs on 64-bit Windows 11, and on the last version of Windows 10
@@ -45,7 +62,6 @@ uses [Semantic Versioning](https://semver.org/).
   playlist, and **panel** only for the parts of the main window
   ([#345](https://github.com/viell-dev/slop-media-organizer/issues/345)).
 - The player says **Opening…** if a file takes more than a second to open, such as one on a disc.
-- The first start converts the library index, and older builds cannot open it after that.
 - Only one copy of the app can have the library open. It says so if another one does, also where
   the desktop has no message bus that would bring the open window forward.
 - A refresh skips the folders `$RECYCLE.BIN` and `System Volume Information`, which Windows has on
@@ -69,6 +85,14 @@ uses [Semantic Versioning](https://semver.org/).
   files.
 - **Calculate ReplayGain** measured files that have no place for the values, and only then said so.
 - The window with the notes of a new version cut off the end of long lists of file name extensions.
+
+### Known limits
+
+- The app writes tags only into MP4 videos. Those of other videos and of discs stay in the library,
+  and it does not read the tags inside other videos yet
+  ([#320](https://github.com/viell-dev/slop-media-organizer/issues/320)).
+- Discs play without their own menus. Songs that **Rename Files** copies from a music CD are `.wav`
+  files without tags, and Windows does not list music CDs.
 
 ## [0.1.0-alpha.26] - 2026-12-27
 
