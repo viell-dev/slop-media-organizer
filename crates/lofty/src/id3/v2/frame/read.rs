@@ -2,12 +2,13 @@ use super::Frame;
 use super::header::parse::{parse_header, parse_v2_header};
 use crate::config::{ParseOptions, ParsingMode};
 use crate::id3::v2::error::FrameParseError;
-use crate::id3::v2::frame::content::parse_content;
+use crate::id3::v2::frame::content::{invalid_encoding, parse_content};
 use crate::id3::v2::header::Id3v2Version;
 use crate::id3::v2::tag::ATTACHED_PICTURE_ID;
 use crate::id3::v2::util::synchsafe::{SynchsafeInteger, UnsynchronizedStream};
 use crate::id3::v2::{BinaryFrame, FrameFlags, FrameHeader, FrameId, Id3v2TagFlags};
 use crate::macros::try_vec;
+use crate::util::text::TextEncoding;
 
 use std::borrow::Cow;
 use std::io::Read;
@@ -94,6 +95,30 @@ impl ParsedFrame<'static> {
 			return Ok(skipped);
 		}
 
+		// Restrict the reader to the frame, so that the next one can be found after an error
+		let mut reader = reader.take(u64::from(size));
+		let skipped = Self::skipped(&id);
+		let result = Self::read_content(&mut reader, size, id, flags, version, parse_options);
+		match result {
+			Err(err) if parse_options.parsing_mode == ParsingMode::Relaxed => {
+				log::warn!("Failed to read frame content, skipping: {}", err);
+
+				skip_frame(None, &mut reader, size)?;
+				Ok(skipped)
+			},
+			_ => result,
+		}
+	}
+
+	/// Read what follows the header of a frame with this size
+	fn read_content<R: Read>(
+		reader: &mut R,
+		mut size: u32,
+		id: FrameId<'static>,
+		mut flags: FrameFlags,
+		version: Id3v2Version,
+		parse_options: ParseOptions,
+	) -> Result<Self, FrameParseError> {
 		// Get the encryption method symbol
 		if let Some(enc) = flags.encryption.as_mut() {
 			log::trace!("Reading encryption method symbol");
@@ -154,9 +179,6 @@ impl ParsedFrame<'static> {
 		if size == 0 {
 			return Err(FrameParseError::undersized(id));
 		}
-
-		// Restrict the reader to the frame content
-		let mut reader = reader.take(u64::from(size));
 
 		// It seems like the flags are applied in the order:
 		//
@@ -236,11 +258,11 @@ impl ParsedFrame<'static> {
 				encryption: Some(_),
 				..
 			} => {
-				return handle_encryption(&mut reader, size, id, flags);
+				return handle_encryption(reader, size, id, flags);
 			},
 			// Everything else that doesn't have special flags
 			_ => {
-				return parse_frame(&mut reader, size, id, flags, version, parse_options);
+				return parse_frame(reader, size, id, flags, version, parse_options);
 			},
 		}
 	}
@@ -300,6 +322,23 @@ fn parse_frame<R: Read>(
 	parse_options: ParseOptions,
 ) -> Result<ParsedFrame<'static>, FrameParseError> {
 	let skipped = ParsedFrame::skipped(&id);
+
+	// Read a text without a valid encoding as Latin-1
+	let mut start = Vec::with_capacity(2);
+	if let Err(e) = reader.by_ref().take(1).read_to_end(&mut start) {
+		return Err(FrameParseError::io(Some(id), e));
+	}
+	if parse_options.parsing_mode == ParsingMode::Relaxed
+		&& let Some(replaced) = invalid_encoding(id.as_str(), &start)
+	{
+		log::warn!(
+			"Frame `{}` has no valid text encoding, assuming Latin-1",
+			id
+		);
+		start.splice(..replaced, [TextEncoding::Latin1 as u8]);
+	}
+	let reader = &mut start.as_slice().chain(reader);
+
 	match parse_content(reader, id, size, flags, version, parse_options) {
 		Some(result) => result.map(ParsedFrame::Next),
 		None => {

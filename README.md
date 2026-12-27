@@ -1747,6 +1747,11 @@ them as one, with the values that other programs show: those of the first ID3v2 
 ID3v1 tag, and from the others only what that one lacks. A save that writes that kind of metadata
 leaves only one of them, and one that removes it takes them all out.
 
+If the ID3v2 tag of an MP3 or DSD file is damaged, the app shows the fields that it can read, and a
+save leaves the others as they are in the file. Some old programs did not say how a text in an ID3v2
+tag is stored. The app reads such a text as Latin-1, the encoding for Western European languages,
+and a save adds what is missing, so that other programs can read it too.
+
 A Lyrics3 tag is only found in front of an ID3v1 tag, so it goes when that is removed. Where several
 follow each other, they go together, and the app shows the values of the last one and from the
 others only what it lacks. It can have lyrics, their author and other information, which the

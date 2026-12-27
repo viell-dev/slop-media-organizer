@@ -44,6 +44,10 @@ Local changes to Lofty include the following.
 - The ID3 reader only takes `TDAT` and `TIME` for a part of the date if they have a possible day and
   time. A `TDAT` with the month first, as `sacd_extract` writes it, is read right if the other order
   is no date.
+- In relaxed mode, which the app uses for MPEG audio and DSD, the ID3 reader skips a frame that it
+  cannot read, and reads a text without a valid encoding as Latin-1. Upstream refuses the file in
+  both cases. The editor uses `invalid_encoding` to repair such a text. That mode also accepts UTF-8
+  in ID3v2.2.
 - The ID3v2.3 encoder keeps frames introduced in ID3v2.4, including common sort fields. The ID3
   encoder clears flags for transformations it does not apply to plain data. The editor separately
   preserves unedited frames directly in MP3, WAV, AIFF, DSF and DSDIFF because parsed tags can omit
