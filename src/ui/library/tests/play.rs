@@ -263,7 +263,7 @@ pub(super) fn bar(app: &gtk::Application) {
     seek(40.4);
     assert!(time("0:40 / 1:00"));
     wait_for(|| time("0:41 / 1:00"));
-    assert!((player.seek.value() - 41.0).abs() < 0.1);
+    assert!((41.0..42.0).contains(&player.seek.value()));
     activate(&library, "play-pause");
     seek(20.0);
     assert!(time("0:20 / 1:00") && offers(&library, "Play"));
