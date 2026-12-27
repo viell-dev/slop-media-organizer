@@ -23,8 +23,8 @@ use crate::{
     tags::{Kept, SEPARATOR},
 };
 
-const UNSELECTED: &str = "not all songs of the folder are selected";
-const SCATTERED: &str = "the songs of the folder go to different folders";
+const UNSELECTED: &str = "not all audio and video files of the folder are selected";
+const SCATTERED: &str = "the audio and video files of the folder go to different folders";
 const TAKEN: &str = "there is a file with this name already";
 const LINK: &str = "it is a link to another file";
 const LONG: &str = "its new name would be too long";

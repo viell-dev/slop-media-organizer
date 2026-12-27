@@ -165,7 +165,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     new_files::round_trip(app);
 }
 
-/// Browse This device, and arrange the navigation pane in Settings.
+/// Browse This device, and arrange the Navigation panel in Settings.
 pub(in crate::ui) fn arrange(app: &gtk::Application) {
     locations::round_trip(app);
     settings::round_trip(app);

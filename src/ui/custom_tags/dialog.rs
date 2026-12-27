@@ -324,7 +324,7 @@ impl Form {
                 .set_model(Some(&gtk::StringList::new(&titles)));
             widgets
                 .panel
-                .update_property(&[gtk::accessible::Property::Label("Panel of the new field")]);
+                .update_property(&[gtk::accessible::Property::Label("List of the new field")]);
             add.append(&widgets.panel);
         }
         add.append(&widgets.kinds);
@@ -380,7 +380,7 @@ impl Form {
             .label(if self.panels.len() == 1 {
                 "No field. Only the library keeps the values of this tag."
             } else {
-                "No fields in this panel."
+                "No fields in this list."
             })
             .margin_top(6)
             .margin_bottom(6)
@@ -1448,7 +1448,7 @@ fn rule(
         return String::new();
     }
     let shown = if field.split().is_some() {
-        "Each panel uses the first field with a value."
+        "Each list uses the first field with a value."
     } else {
         "The tag shows the first field with a value."
     };

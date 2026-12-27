@@ -1,5 +1,5 @@
 //! **Appearance**: themes, light and dark from the settings and from the desktop, and where the
-//! names in the navigation pane start.
+//! names in the Navigation panel start.
 
 #[cfg_attr(windows, path = "appearance/windows.rs")]
 #[cfg_attr(not(windows), path = "appearance/portal.rs")]

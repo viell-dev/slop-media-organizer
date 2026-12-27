@@ -1247,13 +1247,13 @@ fn read_errors_have_a_short_reason_beside_the_full_message() -> Result<()> {
     fs::remove_file(&path)?;
     let error = read(&path).unwrap_err();
     assert_eq!(error.reason(), "Cannot access the file: not found");
-    assert!(error.to_string().starts_with("Cannot access audio file: "));
+    assert!(error.to_string().starts_with("Cannot access the file: "));
 
     let denied = Error::from(io::Error::from(io::ErrorKind::PermissionDenied));
     assert_eq!(denied.reason(), "Cannot access the file: permission denied");
     assert_eq!(
         denied.to_string(),
-        "Cannot access audio file: permission denied"
+        "Cannot access the file: permission denied"
     );
     // Any other system error is named as the system does.
     let busy = Error::from(io::Error::from_raw_os_error(16));

@@ -94,7 +94,7 @@ fn add_and_play(library: &Library) {
     assert_eq!(available(library), [false; 4]);
     add(library, &["long1.flac", "short1.mp3", "long2.flac"]);
     assert!(panel.widget.is_visible());
-    wait_for(|| panel.summary.text() == "Playlist · 3 songs · 2:00");
+    wait_for(|| panel.summary.text() == "Playlist · 3 files · 2:00");
     assert_eq!(listed(library), ["long1", "short1", "long2"]);
     // Adding plays nothing. Playing starts with the first song.
     assert!(shows(library, "Double-click a file to play it"));
@@ -295,7 +295,7 @@ fn repeat_and_shuffle(library: &Library) {
     bar.repeat.emit_clicked();
     assert!(repeats("the playlist"));
     press(library, "repeat");
-    assert!(repeats("this song"));
+    assert!(repeats("this file"));
     input::double_click_row(&panel.canvas, 0);
     let first = bar.number();
     wait_for(|| bar.number() >= first + 3);
@@ -587,7 +587,7 @@ fn start_again(app: &gtk::Application, paths: &Paths, music: &Path) {
         .canvas
         .read_grid(|grid| [0, 1, 2].map(|column| grid.field(column)));
     assert_eq!(columns, [0, 2, 1].map(FieldId));
-    wait_for(|| panel.summary.text() == "Playlist · 6 songs · 2:00");
+    wait_for(|| panel.summary.text() == "Playlist · 6 files · 2:00");
     // Nothing plays until it is asked to, and then the song the playlist was at.
     assert!(shows(&library, "Double-click a file to play it"));
     wait_for(|| available(&library) == [false, true, true, false]);

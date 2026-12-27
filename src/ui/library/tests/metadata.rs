@@ -179,7 +179,7 @@ fn page(library: &Library) {
     dialog.finish();
 }
 
-/// A search and the rows of the navigation pane follow a choice that gives tags other values.
+/// A search and the rows of the Navigation panel follow a choice that gives tags other values.
 fn follows(library: &Library) {
     let apply = |usage| {
         let dialog = open(library);

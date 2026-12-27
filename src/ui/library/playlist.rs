@@ -257,8 +257,8 @@ impl PlaylistPanel {
         self.summary.set_text(&if songs == 0 {
             "The playlist is empty. Select files and press Ctrl+Enter to add them.".to_owned()
         } else {
-            let songs = count(songs, "song", "songs");
-            format!("Playlist · {songs} · {}", length(seconds))
+            let files = count(songs, "file", "files");
+            format!("Playlist · {files} · {}", length(seconds))
         });
         for (_, name, _) in COMMANDS {
             let action = self.actions.lookup_action(name);
@@ -491,7 +491,7 @@ fn read(path: &Path) -> io::Result<(Vec<PathBuf>, Option<Vec<RecordId>>)> {
         .filter_map(|line| Some(glib::filename_from_uri(line).ok()?.0))
         .collect();
     if files.len() > MAX_ROWS as usize {
-        return invalid("it has too many songs");
+        return invalid("it has too many files");
     }
     Ok((files, order))
 }
@@ -566,7 +566,7 @@ mod tests {
         let many = "file:///a\n".repeat(MAX_ROWS as usize);
         for (text, reason) in [
             ("file:///a\0.mp3\n".to_owned(), "it is damaged"),
-            (many + "file:///b\n", "it has too many songs"),
+            (many + "file:///b\n", "it has too many files"),
         ] {
             fs::write(&file, text).unwrap();
             assert_eq!(read(&file).unwrap_err().to_string(), reason);

@@ -763,7 +763,7 @@ fn put_in_order(tags: &Tags) {
         wait_for(|| list.selected_row().unwrap().index() < before);
     }
     select(&list, "Title");
-    // The page about the navigation pane has such buttons too.
+    // The page about the Navigation panel has such buttons too.
     let mut buttons = tags.dialog.page::<gtk::Button>().into_iter();
     let down = buttons.find(|button| button.label().is_some_and(|label| label == "Move Down"));
     down.unwrap().emit_clicked();

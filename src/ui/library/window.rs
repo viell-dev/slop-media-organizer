@@ -137,7 +137,7 @@ impl Library {
             Icon::AddFolder,
             "Add Folder",
             "win.add-folder",
-            "Add a music folder to the library (Ctrl+O)",
+            "Add a folder to the library (Ctrl+O)",
         ));
         toolbar.append(&labelled(
             Icon::Refresh,

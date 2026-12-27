@@ -1,6 +1,6 @@
-//! The library window: libraries and their folders in a navigation pane, their files in a list
+//! The library window: libraries and their folders in a Navigation panel, their files in a list
 //! that selects whole files, the tag editor opened on the selection, and the list of issues.
-//! Folders outside the library are listed from **This device** in the same pane.
+//! Folders outside the library are listed from **This device** in the same panel.
 //!
 //! The index lives on a background thread. The window keeps its own copy of the entries, shares
 //! them with the file list, and updates both as the thread reports changes. The files of a
@@ -1166,7 +1166,7 @@ impl Library {
 
     async fn choose_folder(self: Rc<Self>) {
         let dialog = gtk::FileDialog::builder()
-            .title("Add a Music Folder")
+            .title("Add a Folder")
             .modal(true)
             .build();
         let window = self.window.upgrade();
@@ -1438,7 +1438,7 @@ impl Library {
             gtk::AlertDialog::builder()
                 .modal(true)
                 .message("The playlist is full")
-                .detail(format!("It can have {MAX_ROWS} songs. Nothing was added."))
+                .detail(format!("It can have {MAX_ROWS} files. Nothing was added."))
                 .build()
                 .show(Some(&window));
         }
@@ -1482,7 +1482,7 @@ impl Library {
         } else if state.unavailable {
             "The library could not be opened".to_owned()
         } else if state.roots.is_empty() {
-            "Add a music folder to start your library".to_owned()
+            "Add a folder to start your library".to_owned()
         } else if self.navigation.scope().is_none() {
             format!("Choose a row under {name} to list its files")
         } else if let Some(hidden) = state.list.hidden {

@@ -63,23 +63,23 @@ cargo run --locked
 
 ### The window
 
-The navigation pane is on the left, the files are beside it with the playlist below them, [Now
-Playing](#now-playing) is on the right, and the player is at the bottom. The three buttons at the
-end of the toolbar above the files show and hide the navigation pane, the playlist and Now Playing,
-as does the × of each. While a [video](#playing-videos) plays, its panel is below Now Playing, and
-there is a fourth button for it. Drag the edge between two panels to resize them. In a window with
-too little room for all, the files get smaller first, and each panel has the size that you chose
-again as soon as there is room for it. A toolbar that is too narrow for its buttons goes on in a
-second line. The app remembers which panels are shown and how large they are. **Edit Tags (wizard)**
-is not available yet.
+The **Navigation** panel is on the left, the **Files** panel is beside it with the **Playlist**
+panel below it, [Now Playing](#now-playing) is on the right, and the player is at the bottom. The
+three buttons at the end of the toolbar above the files show and hide the other three panels, as
+does the × of each. While a [video](#playing-videos) plays, its panel **Video** is below **Now
+Playing**, and there is a fourth button for it. Drag the edge between two panels to resize them. In
+a window with too little room for all, the files get smaller first, and each panel has the size that
+you chose again as soon as there is room for it. A toolbar that is too narrow for its buttons goes
+on in a second line. The app remembers which panels are shown and how large they are. **Edit Tags
+(wizard)** is not available yet.
 
 ### The library
 
-The window opens on the library. Music folders belong to a library, and every index starts with one
+The window opens on the library. Folders belong to a library, and every index starts with one
 named **My Library**. Choose **Add Folder** (Ctrl+O), or pass a folder as in
-`cargo run --locked -- ~/Music`, to add a music folder to it. Creating further libraries is planned.
+`cargo run --locked -- ~/Music`, to add a folder to it. Creating further libraries is planned.
 
-The library lists the songs and videos in the folder and its subfolders:
+The library lists the audio and video files in the folder and its subfolders:
 
 - **Audio files** ending in `.aif`, `.aifc`, `.aiff`, `.ape`, `.flac`, `.m4a`, `.m4b`, `.mp2`,
   `.mp3`, `.mp4`, `.oga`, `.ogg`, `.opus`, `.wav` or `.wv`. It reads Vorbis and Opus audio in `.oga`
@@ -98,12 +98,11 @@ a disc.
 
 The extension only decides whether a file is listed. What it is comes from its content, so an Ogg
 file named `song.flac` plays and is saved as the Ogg file that it is, and an `.m4a` file with a
-video is a video. The column **File format**
-shows the extension that a file should have, such as `Ogg`, or `M4A` for an `.mp4` file with only
-sound. An audiobook ending in `.m4b` is an M4A file too, and a save keeps its chapters. While it
-plays, marks above the track in the player show where they start. MP2 files have the same metadata
-as MP3 files. What this page says about MP3 files is also true for them, and they follow the same
-settings.
+video is a video. The column **File format** shows the extension that a file should have, such as
+`Ogg`, or `M4A` for an `.mp4` file with only sound. An audiobook ending in `.m4b` is an M4A file
+too, and a save keeps its chapters. While it plays, marks above the position bar show where they
+start. MP2 files have the same metadata as MP3 files. What this page says about MP3 files is also
+true for them, and they follow the same settings.
 
 The scan skips macOS AppleDouble files (names starting with `._`), folders with deleted files (named
 `.Trash` or `$RECYCLE.BIN`, or starting with `.Trash-`), and `System Volume Information`, which
@@ -130,22 +129,22 @@ The index gets smaller by itself, in the background, when a large part of it is 
 needed, such as after you remove a library folder. A line below the files shows progress
 while there is work.
 
-**Refresh** (F5) above the navigation pane runs a refresh again. It lists the libraries with their
-folders, all of them checked. The check box of a library switches all its folders. Enter starts the
-refresh as it is. There are two options:
+**Refresh** (F5) above the **Navigation** panel runs a refresh again. It lists the libraries with
+their folders, all of them checked. The check box of a library switches all its folders. Enter
+starts the refresh as it is. There are two options:
 
 - **Remove missing files** (on) makes the library forget files that are
   [missing](#files-that-are-not-found). Switched off, the refresh only marks them.
 - **Force refresh** (off) reads every file again, also those that look unchanged.
 
 To refresh one library folder or a folder in it, with its subfolders, right-click it in
-the navigation pane, or select it and press the Menu key or Shift+F10, and choose
+the **Navigation** panel, or select it and press the Menu key or Shift+F10, and choose
 **Refresh…**. It has the same options.
 
 #### Files that are not found
 
 A file or folder that you moved or renamed outside the app stays the same one for the
-library, also in another library folder, and its songs stay in the playlist. The refresh
+library, also in another library folder, and what the playlist has of it stays there. The refresh
 knows a file again on its drive, also when files have traded names, and on another drive by
 its name, size and time. If it has changed as well, or several files could be the one, it is
 a new file. The refresh of one folder looks through the others too if a file in it has been
@@ -197,11 +196,11 @@ outside the library, so show issues under **This device** and in the library one
 there were when it opened, and at most the first 1,000,000 of them. An issue goes away once a
 refresh finds it settled.
 
-The navigation pane leads to the files in several ways. From the top:
+The **Navigation** panel leads to the files in several ways. From the top:
 
 - **Entire collection** lists every file of every library.
 - **My Library** lists every file of that library. Below it are its library folders, and
-  under each of those its subfolders that contain songs or videos.
+  under each of those its subfolders with audio or video files.
 - **Videos** lists the videos of every library, and is there only while there are any.
 - **This device** reaches folders outside the library, as described below.
 - **Unavailable files** lists the files that are missing or not reachable, and is there
@@ -247,7 +246,7 @@ not listed by tag. The rows follow the files as they are read and edited. A file
 new tags belong elsewhere stays in the list until you choose another row, so you can go
 on editing it.
 
-Release types start with a capital letter in the navigation pane. The types that the tag editor
+Release types start with a capital letter in the **Navigation** panel. The types that the tag editor
 offers are one row in any letter case, so `album` and `Album` are both under **Album**, and `ep` is
 under **EP**. A live album with the types `album` and `live` is under both.
 
@@ -265,7 +264,7 @@ under a search stays in the list until you change the search or choose something
 even when its new tags no longer match. Adding a folder or showing a file from the
 **Library issues** window ends a search that would hide it.
 
-**This device** in the navigation pane reaches folders outside the library. Expand it for
+**This device** in the **Navigation** panel reaches folders outside the library. Expand it for
 **Home**, **File System** and the drives the desktop knows, under the names it gives
 them: connected drives, network shares and other drives in `/etc/fstab`. Mounted ones
 need a local path to be listed. A mount the desktop does not announce is found through
@@ -292,21 +291,19 @@ Nothing on disk is read until you expand **This device**, and refreshing the lib
 its rows as they are. A row whose folder changes its permissions or other properties on
 disk may collapse.
 
-Choose a folder under **This device** to list its songs and videos at once, with the tags filled
-in as they are read. Nothing is added to the index. The columns, sorting, selection and
-custom tags are the library's. **Include Subfolders** starts off for each folder here,
-whatever it is for library folders, so that choosing a drive never searches all of it.
-Switched on, it stays on for the folders below the chosen one and goes off when you choose
-any other. Changing it keeps the selected files that are still listed. With it on, links
-to folders inside the chosen folder are not followed, and it goes off when you choose such
-a link. A listing of **File System** passes by `/proc`, `/sys` and `/dev`. Choosing
-another item ends a listing, also while it is still looking for files. The heading above
-the list counts the files and shows the progress. A folder that cannot be read, such as
-one without permission, gives the reason there instead.
-When the chosen folder is deleted or its drive unmounted, the folder above it is chosen
-and the heading says that it is no longer available. A folder with more than 1,000,000
-files lists none, as in the library. **This device** itself lists nothing and asks you to
-choose a folder.
+Choose a folder under **This device** to list its files at once, with the tags filled in as they are
+read. Nothing is added to the index. The columns, sorting, selection and custom tags are the
+library's. **Include Subfolders** starts off for each folder here, whatever it is for library
+folders, so that choosing a drive never searches all of it. Switched on, it stays on for the folders
+below the chosen one and goes off when you choose any other. Changing it keeps the selected files
+that are still listed. With it on, links to folders inside the chosen folder are not followed, and
+it goes off when you choose such a link. A listing of **File System** passes by `/proc`, `/sys` and
+`/dev`. Choosing another item ends a listing, also while it is still looking for files. The heading
+above the list counts the files and shows the progress. A folder that cannot be read, such as one
+without permission, gives the reason there instead. When the chosen folder is deleted or its drive
+unmounted, the folder above it is chosen and the heading says that it is no longer available. A
+folder with more than 1,000,000 files lists none, as in the library. **This device** itself lists
+nothing and asks you to choose a folder.
 
 While a folder under **This device** is chosen, F5 lists it again and keeps the selected files it
 still has, without refreshing the library. **Edit Tags…** opens the same editor. When it closes, the
@@ -349,30 +346,30 @@ discarded edits never reach the index.
 
 ### Playing files
 
-Double-click a file in the library, or press Enter on the focused one, to play it. This
-works in every list, including those of **This device**. The bar at the bottom shows the
-cover, the artist, the title or else the file name, the album with its release year, the
-genre, the bitrate and the format. A song that is played from the playlist has its place in
-front, such as **2/38**. In a narrow window, whole fields are left out. With several files selected, Enter plays only the focused one. Playing
-another file replaces the current one.
+Double-click a file in the library, or press Enter on the focused one, to play it. This works in
+every list, including those of **This device**. The bar at the bottom shows the cover, the artist,
+the title or else the file name, the album with its release year, the genre, the bitrate and the
+format. A file that is played from the playlist has its place in front, such as **2/38**. In a
+narrow window, whole fields are left out. With several files selected, Enter plays only the focused
+one. Playing another file replaces the current one.
 
 - **Play and pause** (Ctrl+P): after the end, the file or the playlist starts over.
 - **Stop** (Ctrl+Shift+P): ends playing. The playlist then starts over the next time.
-- **Repeat** (Ctrl+L): goes from off to the playlist, then to this song, and back. A song
+- **Repeat** (Ctrl+L): goes from off to the playlist, then to this file, and back. A file
   repeats until you turn that off or play another one, also if it is not in the playlist.
 - **Crossfade**: the next song starts while the current one ends. It is off until you turn it
   on. [The playlist](#the-playlist) describes it.
 
-Click or drag on the track in the bar to go to another place in the file. The player goes
-there when you let go. With the keyboard, focus the track and use the arrow keys for 5
-seconds or Page Up and Page Down for 30.
+The position bar in the player shows how far the file is. Click or drag on it to go to another place
+in the file. The player goes there when you let go. With the keyboard, focus the position bar and
+use the arrow keys for 5 seconds or Page Up and Page Down for 30.
 
 The cover is the front cover that is stored in the file, or else its first picture. PNG,
 JPEG and TIFF pictures are shown.
 
 To play several files after each other, add them to [the playlist](#the-playlist).
 
-**ReplayGain** evens out how loud songs are, by values in their tags, which [the app can
+**ReplayGain** evens out how loud files are, by values in their tags, which [the app can
 calculate](#calculate-replaygain). It is off until you choose it in [**Settings**](#settings).
 
 The slider sets the volume from 0 to 100%, where 100% is the file's own level. The
@@ -412,9 +409,9 @@ the button at the end of the toolbar.
   seconds, and Page Up and Page Down go to the chapter before and the next one.
 
 **Chapters and tracks**, the button beside **Theater mode**, has a menu with what the video offers:
-its chapters, its sound tracks if there are several, and its subtitles, which can also be switched
-off. A right-click on the picture opens the same menu. Marks above the track in the player show
-where chapters start. Each video starts with the sound track and the subtitles that the file has as
+its chapters, its audio tracks if there are several, and its subtitles, which can also be switched
+off. A right-click on the picture opens the same menu. Marks above the position bar show
+where chapters start. Each video starts with the audio track and the subtitles that the file has as
 its default.
 
 Subtitles can also be in files of their own beside the video. They need its name, and can have a
@@ -454,9 +451,9 @@ libraries if they are on your system. A copy that was made without the protectio
 Discs can be rated, tagged and put in the playlist like other videos, and all that you enter for
 them stays [in the library](#values-that-only-the-library-has). **Rename Files** renames an image
 like any other file, but leaves the folders of discs and the files in them as they are, also if
-there are songs beside them that go to another folder. ReplayGain cannot be calculated for discs
-yet. A refresh reads a folder with a disc again when its file `VIDEO_TS.IFO` or `index.bdmv` has
-changed. Use **Force refresh** if only others have.
+there are other files beside them that go to another folder. ReplayGain cannot be calculated for
+discs yet. A refresh reads a folder with a disc again when its file `VIDEO_TS.IFO` or `index.bdmv`
+has changed. Use **Force refresh** if only others have.
 
 ### Discs in a drive
 
@@ -485,7 +482,7 @@ no music CDs. On Windows it does not list music CDs either.
 
 ### Favorites and ratings
 
-The heart in the player makes the current song a favorite, or not any more. The stars rate it from
+The heart in the player makes the current file a favorite, or not any more. The stars rate it from
 0.5 to 5: click on the left half of a star for half of it and on the right half for all of it. The
 stars show what a click would do while the pointer is over them. Click just before the first star to
 take the rating away. With the keyboard, focus the stars and use the arrow keys for half a star, End
@@ -494,20 +491,20 @@ for five and Home or Delete for none.
 Both are saved in the file at once, also while it plays. This is a save like one in the tag editor,
 which goes by [**Metadata in Files** and **Tag Mapping**](#advanced-settings) for all tags of the
 file. If it fails, a message says why and the bar shows the old value again. This happens too if
-another file has taken the place of the song since the last [refresh](#the-library). While the
+another file has taken its place since the last [refresh](#the-library). While the
 tag editor is open, the heart and the stars cannot be used, as it may have other edits of the same
 file.
 
 To keep them out of your files, select **Favorite** and **Rating** under [**Tag
 Mapping**](#advanced-settings) and choose **Set All Fields** → **Ignore**. A click on the heart or
 the stars then leaves the file alone, and [only the library has](#values-that-only-the-library-has)
-the favorites and ratings. They cannot be changed for a song outside the library then.
+the favorites and ratings. They cannot be changed for a file outside the library then.
 
 The columns **Favorite** and **Rating** show a heart and stars in the files and the playlist. In the
 [tag editor](#the-tag-editor), enter `1` for a favorite, and any number of stars from 0 to 5 with up
-to three decimals for a rating, such as `3.7`. The stars and the navigation pane round it down to
-half a star, while the file and the list of values keep it as it is. An empty cell means that a song
-is not rated, which is not the same as `0`.
+to three decimals for a rating, such as `3.7`. The stars and the **Navigation** panel round it down
+to half a star, while the file and the list of values keep it as it is. An empty cell means that a
+file is not rated, which is not the same as `0`.
 
 Other programs do not agree on where a rating is and how it counts, so what they have stored starts
 out as ignored and stays as it is. [Ratings of other
@@ -515,9 +512,9 @@ programs](./docs/tag-fields.md#favorites-and-ratings) says how to use it.
 
 ### Now Playing
 
-The panel on the right has the cover of the song that is played or was played last, its tags and
-its lyrics. The artist, title, album, album artist, release year, genre and release type are links
-that list every file of the library with the same value and choose its row in the navigation pane,
+The panel on the right has the cover of the file that is played or was played last, its tags and its
+lyrics. The artist, title, album, album artist, release year, genre and release type are links that
+list every file of the library with the same value and choose its row in the **Navigation** panel,
 which opens if it was closed. An artist that is [split](#songs-with-several-artists) has a link for
 each name. For a file outside the library they are plain text. Hold the pointer over the title or
 the album to see its subtitle and version too, as in `Title - Subtitle (Version)`. A tag without a
@@ -528,35 +525,34 @@ as they are stored in the file, and are only there if it has some.
 
 The play, pause, stop, previous and next keys of keyboards and headsets control the app, as
 do the player controls that desktops show in their panel or on the lock screen. They see
-the title, artists, album, length and cover, and can move within a song or change the volume,
+the title, artists, album, length and cover, and can move within a file or change the volume,
 shuffle and repeat. Use them as well while the tag editor is open, or on Linux with a tool such as
 [`playerctl`](https://github.com/altdesktop/playerctl).
 
-The previous and next keys start a song even if the player was paused, as its buttons do.
+The previous and next keys start a file even if the player was paused, as its buttons do.
 
 This works for as long as the window is open. On Linux, it goes through the
 [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/) D-Bus interface. GNOME, KDE
 Plasma and other desktops pass the keys to players that have it. On Windows, the app has a place in
 the media controls that the system shows with its quick settings and on the lock screen. They do not
 change the volume in the app, as Windows has a volume of its own for each app. If several players
-are open, the desktop chooses which one gets the keys. The player
-shows an embedded cover when it can read one. Otherwise, it looks in the song's folder for
-`cover.jpg`, `cover.jpeg`, `cover.png`, `folder.jpg`, `folder.jpeg` or `folder.png`, with or
-without capital letters.
+are open, the desktop chooses which one gets the keys. The player shows an embedded cover when it
+can read one. Otherwise, it looks in the file's folder for `cover.jpg`, `cover.jpeg`, `cover.png`,
+`folder.jpg`, `folder.jpeg` or `folder.png`, with or without capital letters.
 
 ### The playlist
 
 Select files and press Ctrl+Enter, or right-click them and choose **Add to Playlist**, to add them
 at the end of the playlist. Ctrl+Shift+Enter, or **Play Next** in that menu, adds them after the
-current song instead. The playlist is between the file list and the player bar. Drag its upper edge
+current file instead. The playlist is between the file list and the player bar. Drag its upper edge
 to change its height. Adding files does not play them. A file can be in the playlist several times.
 
-Double-click a song in the playlist, or press Enter on the focused one, to play from
-there. The playlist goes on by itself and stops after its last song, unless it repeats.
-The buttons beside play and pause go to the previous song (Ctrl+B) and the next one
-(Ctrl+N). A ▶ beside its number marks the song the playlist is at. Each time a song starts,
-the playlist selects it and scrolls to have it in the middle, also if the song is in the list
-several times. Until the next one starts, the list stays where you scroll it, with the songs that
+Double-click a file in the playlist, or press Enter on the focused one, to play from
+there. The playlist goes on by itself and stops after its last file, unless it repeats.
+The buttons beside play and pause go to the previous file (Ctrl+B) and the next one
+(Ctrl+N). A ▶ beside its number marks the file the playlist is at. Each time a file starts,
+the playlist selects it and scrolls to have it in the middle, also if the file is in the list
+several times. Until the next one starts, the list stays where you scroll it, with the files that
 you select.
 
 The file list has a ▶ beside the file that is played as well. If the file is in the playlist, its
@@ -564,46 +560,47 @@ row also has the color that selected rows have in the playlist, or an outline if
 same color. It is not selected by that, so commands for the selected files leave it alone.
 
 Playing a file from the library does not add it to the playlist and only interrupts it.
-After that file, the playlist goes on with its next song from the start, not within the
-song that was interrupted. If it has no song left, playing stops. While the file plays, the
-button for the previous song returns to the interrupted one, and the one for the next song
+After that file, the playlist goes on with its next file from the start, not within the
+file that was interrupted. If it has none left, playing stops. While the file plays, the
+button for the previous file returns to the interrupted one, and the one for the next file
 goes on with the playlist at once.
 
-- **Order:** songs play in the order you added them. Drag the selected ones to another place, or
+- **Order:** files play in the order you added them. Drag the selected ones to another place, or
   press Alt+Up and Alt+Down to move them by a row. A line shows where they will go, and Escape
-  leaves them where they were. **Randomize Order** in the context menu puts all songs in a new order.
-- **Sorting:** click a column heading to sort the songs, as in the library. This only changes how
+  leaves them where they were. **Randomize Order** in the context menu puts all files in a new
+  order.
+- **Sorting:** click a column heading to sort the files, as in the library. This only changes how
   they are shown: the numbers still say in which order they play. The third click on the heading
-  ends the sorting. If you move songs while they are sorted, the order that you see becomes the one
+  ends the sorting. If you move files while they are sorted, the order that you see becomes the one
   in which they play.
-- **Remove:** Delete takes the selected songs off the playlist. The files stay, and a song
+- **Remove:** Delete takes the selected files off the playlist. The files stay, and a file
   that is being played goes on to its end. **Clear Playlist** in the context menu removes
   all of them.
 - **Columns:** the playlist can show the same columns as the library, with a [layout and
   presets](#columns-and-presets) of its own.
 
-**Shuffle** (Ctrl+U) plays the songs in a random order and leaves the playlist as it is.
+**Shuffle** (Ctrl+U) plays the files in a random order and leaves the playlist as it is.
 
-- It starts with the current song and goes on with those below it. Without a current song,
-  such as after **Stop**, it starts with any song and plays all of them.
-- If the playlist repeats, the songs above follow. Once each song was played, a new random
-  order begins. Up to three of the last songs, fewer in a short playlist, do not come among
+- It starts with the current file and goes on with those below it. Without a current file,
+  such as after **Stop**, it starts with any file and plays all of them.
+- If the playlist repeats, the files above follow. Once each file was played, a new random
+  order begins. Up to three of the last files, fewer in a short playlist, do not come among
   its first ones.
-- A song that you double-click plays now, and the others that are left follow. The button
-  for the previous song goes back through those that were played.
-- Added songs get random places among those that are left. Those added with **Play Next**
+- A file that you double-click plays now, and the others that are left follow. The button
+  for the previous file goes back through those that were played.
+- Added files get random places among those that are left. Those added with **Play Next**
   come next.
 
-A song that cannot be played gets a ⚠ in place of its number, and the playlist goes on
-with the next one. Hover over its file name for the reason. After three such songs in a
+A file that cannot be played gets a ⚠ in place of its number, and the playlist goes on
+with the next one. Hover over its file name for the reason. After three such files in a
 row it stops, as their drive may not be connected.
 
-The playlist is there again when the app starts, with the song it was at and the random
-order it was played in, and waits for you to play it. It is kept in
+The playlist is there again when the app starts, with the file it was at and the random order it was
+played in, and waits for you to play it. It is kept in
 `$XDG_DATA_HOME/slop-media-organizer/playlist.m3u8`
-(`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players
-can open too. If that file cannot be read, it is left as it is, and the panel says that
-changes to the playlist are not saved.
+(`~/.local/share/slop-media-organizer/playlist.m3u8` by default), which other players can open too.
+If that file cannot be read, it is left as it is, and the panel says that changes to the playlist
+are not saved.
 
 One song follows the other without a gap, as live recordings and mixes need it. Nothing is
 faded or mixed between them while **Crossfade** is off. Only when the next song has another
@@ -654,10 +651,10 @@ cannot read, the settings below it have their defaults, and a copy of the file i
 If the desktop asks for high contrast, as Windows does with a contrast theme, the **Media Organizer**
 theme uses the high contrast colors of GTK instead.
 
-**Navigation** arranges the [navigation pane](#the-library):
+**Navigation** arranges the [**Navigation** panel](#the-library):
 
 - The check mark of a group shows or hides it. A hidden group keeps its place in the order.
-  **Unavailable files** is always in this list, and in the pane only while there are such
+  **Unavailable files** is always in this list, and in the panel only while there are such
   files.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a group change the order.
 - **Entire collection** or one library is always shown, as they lead to your files. The last one of
@@ -719,7 +716,7 @@ editor](#songs-with-several-artists).
   finds names in the list and adds new ones. Many well-known names come with the program.
   One that you remove does not come back with an update.
 
-**Audio** has **ReplayGain**. **By track** makes all songs about equally loud. **By album** changes
+**Audio** has **ReplayGain**. **By track** makes all files about equally loud. **By album** changes
 all songs of an album by the same amount, so that quiet ones among them stay quiet, and goes by the
 song where a file has no value for its album. It starts **Off**, where every file plays at its own
 level, as do files without such values. The values are those that the library shows, also where
@@ -746,10 +743,10 @@ of ID3v2 tags, and whether a save removes all fields that no tag has.
 or a double-click on a tag opens [**Edit Tag…**](#where-files-store-a-tag). You can also add
 and remove [custom tags](#more-tags-and-custom-tags).
 
-- **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags**, **Tags from
-  File Name**, the player and **Now Playing**. The player still names the song. Click the box to
-  change it. A dash means some tags in the group are hidden. The group's box changes all the tags that can be shown. Space hides all the
-  selected tags, or shows them if they are all hidden.
+- **Hidden** takes a tag out of column menus, **Search**, **Navigation**, **Tags**, **Tags from File
+  Name**, the player and **Now Playing**. The player still names the file. Click the box to change
+  it. A dash means some tags in the group are hidden. The group's box changes all the tags that can
+  be shown. Space hides all the selected tags, or shows them if they are all hidden.
 - **What a save does** says **Read and write** if any field can be written or updated.
   Otherwise it shows the choice the fields share, **Mixed** if they differ, or **No
   fields**.
@@ -1130,9 +1127,9 @@ for custom ones. Select the tag on the **Tag Mapping** page of the [advanced
 settings](#advanced-settings) first. The standard tags come with [default
 fields](./docs/tag-fields.md), and the app decides what to do with each until you do.
 
-The list of fields covers all kinds of metadata, such as ID3v2, APEv2 and Vorbis comments.
+The fields cover all kinds of metadata, such as ID3v2, APEv2 and Vorbis comments.
 The first field with a value supplies the whole value. **Artist** and **Album artist** have
-three panels, each with its own order of fields. **Text** holds the whole credit, **Names**
+three lists, each with its own order of fields. **Text** holds the whole credit, **Names**
 the artists alone and **Split** the names and the text between them. **Artist sort** and
 **Album artist sort** have **Text** and **Split** only.
 
@@ -1156,7 +1153,7 @@ tag that is only read is not written, whatever it says here.
 
 To change several tags at once in **Tag Mapping**, Shift-click to select a range, Ctrl-click to add
 or drop tags, or press Ctrl+A to select all. Selecting a group includes every tag in it, even when
-closed. **Set All Fields** covers all panels of the selected tags. It offers **Default**, **Read
+closed. **Set All Fields** covers all lists of the selected tags. It offers **Default**, **Read
 only**, **Read and remove**, **Remove** and **Ignore**. The menu says why a choice is disabled, such
 as **Default** for a custom tag, which has none. To write or update values, use **Edit Tag…** to
 choose individual fields for each tag. **Apply** keeps the settings.
@@ -1189,21 +1186,21 @@ file of the library with something in that field, and which one it is, such as "
 command again for the next file. After the last comes the first. **File format** limits the search
 too. If no file has the field, the dialog says so and keeps the sample.
 
-- **In the sample file** has the values of the fields. Of each panel, the first value from the top
+- **In the sample file** has the values of the fields. Of each list, the first value from the top
   counts. One that does not count is gray, and its tooltip says why. Fields set to **Read only**
   come last.
-- Select a field to choose its panel beside **New field**, or choose the panel there. Pick
+- Select a field to choose its list beside **New field**, or choose the list there. Pick
   the kind of metadata, type a field and press Enter.
 - **Other fields of the sample file** lists the rest of its text. **Tag** names the tag that
-  uses a field. For a field without a tag, **Add** puts it in the chosen panel.
+  uses a field. For a field without a tag, **Add** puts it in the chosen list.
 - **Move Up** and **Move Down**, Alt+Up and Alt+Down, or dragging a field change its order
-  within the panel.
+  within the list.
 - **Remove** or Delete takes a field that you added out of the list, which leaves it alone in your
   files unless a save [removes all unmapped fields](#the-metadata-of-a-file). A field that comes
   with the app stays in the list. Choose **Ignore** for it to leave it alone, or **Remove** to take
   it out of your files.
 - **Reset All** puts all fields of the tag on **Default** and back in their usual places, in every
-  panel, and takes out those that you added. **Cancel** still leaves everything as it was.
+  list, and takes out those that you added. **Cancel** still leaves everything as it was.
 
 If a later version of the app has more fields for a tag, they come in as **Default**. If you have
 changed anything about the tag, they come in as **Ignore** instead, so that the app does nothing in
@@ -1231,7 +1228,7 @@ take it out there. In ID3, APE and MP4, a track or disc number and its total are
 together in the same field.
 
 With **Apply**, the chosen fields count wherever the tag is shown: in the columns, the
-navigation pane, searches, the playlist, the player and the editor. The library takes the
+**Navigation** panel, searches, the playlist, the player and the editor. The library takes the
 values from its index without reading the files again. The files themselves change when you next
 save them.
 
@@ -1336,7 +1333,7 @@ a missing album artist. The window starts with the template that you used last.
   or a CUE sheet keeps its old name.
 
 Folders have the color of what is in them. Select a file with a color to see what is wrong with it
-in the panel below the tree. The numbers at the bottom lead from one such file to the next.
+below the tree. The numbers at the bottom lead from one such file to the next.
 
 #### Your own templates
 
@@ -1376,12 +1373,12 @@ Templates are kept in `$XDG_CONFIG_HOME/slop-media-organizer/rename.ini`
 
 #### Other files
 
-- A file with the name of a song gets the song's new name and goes with it, such as
+- A file named like an audio or video file gets its new name and goes with it, such as
   `02 Slow Tide.lrc` or `02 Slow Tide.en.lrc` with `02 Slow Tide.flac`.
-- The other files of a folder, such as covers and logs, go along once all songs of the folder go to
-  the same new folder. That includes its folders without songs, such as `Scans`. If an album has a
-  folder for each disc, the files beside those go along too. Turn **Take the other files of a folder
-  along** off in a template to leave them.
+- The other files of a folder, such as covers and logs, go along once all audio and video files of
+  the folder go to the same new folder. That includes its folders without any, such as `Scans`. If
+  an album has a folder for each disc, the files beside those go along too. Turn **Take the other
+  files of a folder along** off in a template to leave them.
 - A CUE sheet gets the new names of the files that it names, also if it stays where it is.
 - A folder that is empty afterwards is removed. Library folders stay, and so do the folder in view
   and folders such as **Music** and **Downloads**.
@@ -1409,7 +1406,7 @@ Files as They Are**. After that, some of them can have names that start with `.r
 hidden on Linux.
 
 On Windows, a file cannot be renamed while another program uses it and does not allow that. The app
-says so. The song that it plays itself can be renamed. If only the capital letters of a folder are
+says so. The file that it plays itself can be renamed. If only the capital letters of a folder are
 to change, it keeps the old ones while a file in it is used, also by the app.
 
 A copy on another drive keeps the permission bits and the `user.*` attributes of the file on Linux.
@@ -1420,7 +1417,7 @@ Windows, and whether it is compressed there, is up to its new folder, as with th
 that Windows encrypts does not go to a place where it would not be encrypted.
 
 The files stay the same ones for the library, with the [values that only the library
-has](#values-that-only-the-library-has), and their songs stay in the playlist. Copies get those
+has](#values-that-only-the-library-has), and stay in the playlist. Copies get those
 values too. Files that you move or copy into a library folder are in that library afterwards, and
 files that you move out of all library folders leave it. The line below the template says so before.
 

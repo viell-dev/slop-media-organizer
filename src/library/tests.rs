@@ -955,7 +955,7 @@ fn refresh_gives_unreadable_and_missing_files_their_reasons() {
         let (reason, error) = problem("locked.flac").unwrap();
         assert_eq!(reason, "Cannot access the file: permission denied");
         let denied = fs::File::open(&locked).unwrap_err();
-        assert_eq!(error, format!("Cannot access audio file: {denied}"));
+        assert_eq!(error, format!("Cannot access the file: {denied}"));
     }
     assert_eq!(problem("unlocked.flac"), None);
     assert_eq!(problem("gone.flac"), None, "a missing file is no problem");
