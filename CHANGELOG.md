@@ -47,6 +47,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A save of an M4A file wrote some small numbers longer than other programs do, such as the type of
+  the file that iTunes stores. FFmpeg, and players that use it, then took them for zero. The next
+  save of such a file puts them right.
 - If a drive went away while its files were being renamed, some of them could keep hidden names. The
   app now puts them back, or finishes the rename, once the drive is there again.
 - The AppImage only knew the drives that another program had opened. It now shows and opens the

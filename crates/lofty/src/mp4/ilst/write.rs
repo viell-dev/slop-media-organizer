@@ -534,7 +534,7 @@ pub(super) fn build_ilst<'a>(
 				AtomIdent::Freeform { mean, name } => write_freeform(mean, name, write_handle)?,
 			}
 
-			write_atom_data(&atom.data, write_handle)?;
+			write_atom_data(&atom.data, usual_int_len(&atom.ident), write_handle)?;
 
 			let end = write_handle.stream_position()?;
 
@@ -584,20 +584,35 @@ where
 	Ok(())
 }
 
+/// How many bytes the signed integer of an atom usually has
+///
+/// Some programs, such as `FFmpeg`, only look at the first bytes of these, whatever their length is.
+fn usual_int_len(ident: &AtomIdent<'_>) -> usize {
+	let AtomIdent::Fourcc(fourcc) = ident else {
+		return 4;
+	};
+	match fourcc {
+		b"akID" | b"hdvd" | b"itnu" | b"rtng" | b"stik" => 1,
+		b"tmpo" | b"\xa9mvc" | b"\xa9mvi" => 2,
+		_ => 4,
+	}
+}
+
 fn write_atom_data(
 	storage: &AtomDataStorageRef<'_>,
+	int_len: usize,
 	writer: &mut AtomWriterCompanion<'_>,
 ) -> Result<(), IlstEncodingError> {
 	match storage {
 		AtomDataStorageRef::Borrowed(storage) => {
 			for value in *storage {
-				write_atom_data_ref(&AtomDataRef::from(value), writer)?;
+				write_atom_data_ref(&AtomDataRef::from(value), int_len, writer)?;
 			}
 		},
-		AtomDataStorageRef::Single(value) => write_atom_data_ref(value, writer)?,
+		AtomDataStorageRef::Single(value) => write_atom_data_ref(value, int_len, writer)?,
 		AtomDataStorageRef::Multiple(values) => {
 			for value in values {
-				write_atom_data_ref(value, writer)?;
+				write_atom_data_ref(value, int_len, writer)?;
 			}
 		},
 	}
@@ -607,13 +622,14 @@ fn write_atom_data(
 
 fn write_atom_data_ref(
 	value: &AtomDataRef<'_>,
+	int_len: usize,
 	writer: &mut AtomWriterCompanion<'_>,
 ) -> Result<(), IlstEncodingError> {
 	match value {
 		AtomDataRef::UTF8(text) => write_data(DataType::Utf8, text.as_bytes(), writer),
 		AtomDataRef::UTF16(text) => write_data(DataType::Utf16, text.as_bytes(), writer),
 		AtomDataRef::Picture(pic) => write_picture(pic, writer),
-		AtomDataRef::SignedInteger(int) => write_signed_int(*int, writer),
+		AtomDataRef::SignedInteger(int) => write_signed_int(*int, int_len, writer),
 		AtomDataRef::UnsignedInteger(uint) => write_unsigned_int(*uint, writer),
 		AtomDataRef::Bool(b) => write_bool(*b, writer),
 		AtomDataRef::IntPair(bytes) => write_data(DataType::Reserved, bytes, writer),
@@ -623,9 +639,17 @@ fn write_atom_data_ref(
 
 fn write_signed_int(
 	int: i32,
+	usual_len: usize,
 	writer: &mut AtomWriterCompanion<'_>,
 ) -> Result<(), IlstEncodingError> {
-	write_int(DataType::BeSignedInteger, int.to_be_bytes(), 4, writer)
+	// A single byte is read without a sign
+	let fits = match usual_len {
+		1 => u8::try_from(int).is_ok(),
+		2 => i16::try_from(int).is_ok(),
+		_ => true,
+	};
+	let len = if fits { usual_len } else { 4 };
+	write_int(DataType::BeSignedInteger, int.to_be_bytes(), len, writer)
 }
 
 fn bytes_to_occupy_uint(uint: u32) -> usize {

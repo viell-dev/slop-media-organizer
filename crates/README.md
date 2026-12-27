@@ -31,6 +31,9 @@ Local changes to Lofty include the following.
   in front of the media gets the preferred padding, so that they stay in place the next times, and
   the padding of a removed tag is used again. An atom that goes on to the end of the file has its
   whole size, which upstream takes for 8 bytes less.
+- The MP4 writer stores `stik`, `rtng`, `akID`, `itnu` and `hdvd` in one byte, and `tmpo`, `©mvi`
+  and `©mvc` in two, as iTunes does. Upstream always takes four, of which FFmpeg only reads the
+  first one. A value of `hdvd` above 1 stays a number.
 - The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
   count from a count of zero.
 - The ID3 reader keeps the text of a date frame if a timestamp would lose a part of its date or time,

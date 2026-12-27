@@ -138,7 +138,13 @@ where
 					{
 						// Any size integer is technically valid, we'll correct it on write.
 						let is_true = content.iter().any(|&b| b != 0);
-						let data = AtomData::Bool(is_true);
+						let data = match parse_int(content) {
+							// 1 is for 720 lines, 2 for 1080 lines and so on
+							Ok(definition @ 2..) if fourcc == b"hdvd" => {
+								AtomData::SignedInteger(definition)
+							},
+							_ => AtomData::Bool(is_true),
+						};
 
 						tag.atoms.push(Atom {
 							ident: AtomIdent::Fourcc(*fourcc),
