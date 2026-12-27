@@ -61,8 +61,8 @@ pub(super) fn fixture(name: &str) -> PathBuf {
 fn every_kind_of_file_plays_to_its_end() {
     let (player, events) = player();
     for kind in [
-        "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "wav", "webm",
-        "wv",
+        "aiff", "dff", "dsf", "flac", "m4a", "mka", "mp2", "mp3", "ogg", "opus", "spx", "wav",
+        "webm", "wv",
     ] {
         let number = player.play(fixture(&format!("tone.{kind}")));
         // They are so short that they can be over before their length and position are asked for.
@@ -309,7 +309,7 @@ fn store_as(path: &Path, values: &[(&str, &str)]) {
 fn the_stored_gain_is_used_in_every_kind_of_file() {
     let dir = tempfile::tempdir().unwrap();
     // AIFF and WAV files need an ID3 tag for it, which the editor does not add.
-    let tones = ["flac", "m4a", "mp2", "mp3", "ogg", "opus", "wv"];
+    let tones = ["flac", "m4a", "mp2", "mp3", "ogg", "opus", "spx", "wv"];
     let mut files: Vec<_> = tones.map(|kind| fixture(&format!("tone.{kind}"))).into();
     files.push(fixture("../../crates/lofty/tests/taglib/data/mac-399.ape"));
     for file in files {

@@ -206,8 +206,8 @@ fn fixture_folder() -> tempfile::TempDir {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     for entry in fs::read_dir(&fixtures).unwrap() {
         let path = entry.unwrap().path();
-        // The checks know the files by their places in the list, which has none of DSD.
-        let others = ["sh", "py", "dff", "dsf"].map(Some);
+        // The checks know the files by their places in the list, which has none of these.
+        let others = ["sh", "py", "dff", "dsf", "spx"].map(Some);
         if !others.contains(&path.extension().and_then(|extension| extension.to_str())) {
             fs::copy(&path, album.join(path.file_name().unwrap())).unwrap();
         }

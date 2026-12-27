@@ -1,6 +1,8 @@
 use crate::util::temp_file;
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::FileType;
+use lofty::ogg::SpeexFile;
+use lofty::ogg::tag::VorbisComments;
 use lofty::prelude::*;
 use lofty::probe::Probe;
 use lofty::tag::TagType;
@@ -107,6 +109,24 @@ fn vorbis_comments_disabled_padding() {
 fn vorbis_remove() {
 	remove(
 		"tests/files/assets/minimal/full_test.ogg",
+		TagType::VorbisComments,
+	)
+}
+
+#[test_log::test]
+fn speex_read() {
+	read("tests/files/assets/minimal/full_test.spx", FileType::Speex)
+}
+
+#[test_log::test]
+fn speex_write() {
+	write("tests/files/assets/minimal/full_test.spx", FileType::Speex)
+}
+
+#[test_log::test]
+fn speex_remove() {
+	remove(
+		"tests/files/assets/minimal/full_test.spx",
 		TagType::VorbisComments,
 	)
 }
@@ -273,4 +293,38 @@ fn read_no_properties_vorbis() {
 #[test_log::test]
 fn read_no_tags_vorbis() {
 	crate::util::no_tag_test("tests/files/assets/minimal/full_test.ogg", Some(0));
+}
+
+#[test_log::test]
+fn read_no_properties_speex() {
+	crate::util::no_properties_test("tests/files/assets/minimal/full_test.spx");
+}
+
+#[test_log::test]
+fn read_no_tags_speex() {
+	crate::util::no_tag_test("tests/files/assets/minimal/full_test.spx", Some(0));
+}
+
+/// The comments of Speex have no signature, so that the start of another stream would pass for them.
+#[test_log::test]
+fn speex_beside_another_stream_is_refused() {
+	let speex = std::fs::read("tests/files/assets/minimal/full_test.spx").unwrap();
+	let first_page = 27 + usize::from(speex[26]) + 80;
+	assert_eq!(&speex[first_page..][..4], b"OggS");
+
+	// A first page with another serial number, whose packet reads as empty comments
+	let mut other = speex[..27].to_vec();
+	other[14] ^= 1;
+	other.push(16);
+	other.extend([0; 16]);
+
+	let file = [&speex[..first_page], &other, &speex[first_page..]].concat();
+	let mut reader = std::io::Cursor::new(file.clone());
+	assert!(SpeexFile::read_from(&mut reader, ParseOptions::new()).is_err());
+
+	let mut tag = VorbisComments::default();
+	tag.set_title(String::from("Other"));
+	reader.set_position(0);
+	assert!(tag.save_to(&mut reader, WriteOptions::default()).is_err());
+	assert!(reader.into_inner() == file);
 }

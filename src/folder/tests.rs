@@ -605,6 +605,7 @@ fn a_file_is_what_it_has_inside() {
         ("mp3", "MP3"),
         ("ogg", "Ogg"),
         ("opus", "Opus"),
+        ("spx", "SPX"),
         ("wav", "WAV"),
         ("webm", "MKA"),
         ("wv", "WV"),
@@ -631,9 +632,9 @@ fn loading_reads_every_file_and_reports_failures() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("broken.mp3"), b"not audio").unwrap();
     let mut files = scan(&fixtures, false).unwrap().files;
-    assert_eq!(files.len(), 13);
+    assert_eq!(files.len(), 14);
     files.push(PathBuf::from("broken.mp3"));
-    let mut full: Vec<_> = files[..13].iter().map(|path| fixtures.join(path)).collect();
+    let mut full: Vec<_> = files[..14].iter().map(|path| fixtures.join(path)).collect();
     full.push(dir.path().join("broken.mp3"));
 
     let (sender, receiver) = mpsc::channel();
@@ -644,30 +645,30 @@ fn loading_reads_every_file_and_reports_failures() {
         move |loaded| sender.send(loaded).is_ok(),
     );
     let mut records = Records::new(PathBuf::new(), files, Custom::default());
-    for loaded in receiver.iter().take(14) {
+    for loaded in receiver.iter().take(15) {
         records.set(loaded.record, loaded.result);
     }
     loading.wait();
     assert_eq!(
         records.progress(),
         Progress {
-            loaded: 13,
+            loaded: 14,
             failed: 1,
-            total: 14,
+            total: 15,
         }
     );
-    let formats: Vec<_> = (0..13)
+    let formats: Vec<_> = (0..14)
         .map(|record| text(&records, record, Column::Format))
         .collect();
     assert_eq!(
         formats,
         [
-            "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "Ogg", "Opus", "WAV", "MKA",
-            "WV"
+            "AIFF", "DFF", "DSF", "FLAC", "M4A", "MKA", "MP2", "MP3", "Ogg", "Opus", "SPX", "WAV",
+            "MKA", "WV"
         ]
     );
     let issues = records.issues().into_iter().map(|(_, record)| record);
-    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(13)]);
+    assert_eq!(issues.collect::<Vec<_>>(), [RecordId(14)]);
     assert!(text(&records, 1, Column::Duration).starts_with("0:00"));
 }
 

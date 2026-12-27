@@ -40,7 +40,7 @@ use std::path::Path;
 pub const EXTENSIONS: &[&str] = &[
 	// Also update `FileType::from_ext()` below
 	"ape", "aiff", "aif", "afc", "aifc", "mp3", "mp2", "mp1", "wav", "wv", "opus", "flac", "ogg",
-	"mp4", "m4a", "m4b", "m4p", "m4r", "m4v", "3gp",
+	"mp4", "m4a", "m4b", "m4p", "m4r", "m4v", "3gp", "spx",
 ];
 
 /// The type of file read
@@ -59,6 +59,8 @@ pub enum FileType {
 	Mp4,
 	/// Opus
 	Opus,
+	/// Speex
+	Speex,
 	/// Ogg Vorbis
 	Vorbis,
 	/// Waveform Audio
@@ -80,6 +82,7 @@ impl FileType {
 			| FileType::Mpeg
 			| FileType::Mp4
 			| FileType::Opus
+			| FileType::Speex
 			| FileType::Vorbis
 			| FileType::Wav
 			| FileType::WavPack
@@ -93,6 +96,7 @@ impl FileType {
 			FileType::Mpeg,
 			FileType::Mp4,
 			FileType::Opus,
+			FileType::Speex,
 			FileType::Vorbis,
 			FileType::Wav,
 			FileType::WavPack,
@@ -101,12 +105,12 @@ impl FileType {
 
 	/// Returns the file type's "primary" [`TagType`], or the one most likely to be used in the target format
 	///
-	/// | [`FileType`]             | [`TagType`]      |
-	/// |--------------------------|------------------|
-	/// | `Aiff`, `Mpeg`, `Wav`    | `Id3v2`          |
-	/// | `Ape`, `WavPack`         | `Ape`            |
-	/// | `Flac`, `Opus`, `Vorbis` | `VorbisComments` |
-	/// | `Mp4`                    | `Mp4Ilst`        |
+	/// | [`FileType`]                      | [`TagType`]      |
+	/// |-----------------------------------|------------------|
+	/// | `Aiff`, `Mpeg`, `Wav`             | `Id3v2`          |
+	/// | `Ape`, `WavPack`                  | `Ape`            |
+	/// | `Flac`, `Opus`, `Speex`, `Vorbis` | `VorbisComments` |
+	/// | `Mp4`                             | `Mp4Ilst`        |
 	///
 	/// # Panics
 	///
@@ -125,7 +129,9 @@ impl FileType {
 		match self {
 			FileType::Aiff | FileType::Mpeg | FileType::Wav => TagType::Id3v2,
 			FileType::Ape | FileType::WavPack => TagType::Ape,
-			FileType::Flac | FileType::Opus | FileType::Vorbis => TagType::VorbisComments,
+			FileType::Flac | FileType::Opus | FileType::Speex | FileType::Vorbis => {
+				TagType::VorbisComments
+			},
 			FileType::Mp4 => TagType::Mp4Ilst,
 			FileType::Custom(c) => {
 				let resolver = crate::resolve::lookup_resolver(c);
@@ -227,6 +233,7 @@ impl FileType {
 			"wav" | "wave" => Some(Self::Wav),
 			"wv" => Some(Self::WavPack),
 			"opus" => Some(Self::Opus),
+			"spx" => Some(Self::Speex),
 			"flac" => Some(Self::Flac),
 			"ogg" => Some(Self::Vorbis),
 			"mp4" | "m4a" | "m4b" | "m4p" | "m4r" | "m4v" | "3gp" => Some(Self::Mp4),
@@ -344,6 +351,8 @@ impl FileType {
 					return Some(Self::Vorbis);
 				} else if &buf[28..36] == b"OpusHead" {
 					return Some(Self::Opus);
+				} else if &buf[28..36] == b"Speex   " {
+					return Some(Self::Speex);
 				}
 
 				None

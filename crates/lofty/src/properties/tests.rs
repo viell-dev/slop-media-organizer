@@ -6,7 +6,9 @@ use crate::iff::aiff::{AiffFile, AiffProperties};
 use crate::iff::wav::{WavFile, WavFormat, WavProperties};
 use crate::mp4::{AudioObjectType, Mp4Codec, Mp4File, Mp4Properties};
 use crate::mpeg::{ChannelMode, Layer, MpegFile, MpegProperties, MpegVersion};
-use crate::ogg::{OpusFile, OpusProperties, VorbisFile, VorbisProperties};
+use crate::ogg::{
+	OpusFile, OpusProperties, SpeexFile, SpeexProperties, VorbisFile, VorbisProperties,
+};
 use crate::properties::ChannelMask;
 use crate::wavpack::{WavPackFile, WavPackProperties};
 
@@ -164,6 +166,18 @@ const OPUS_PROPERTIES: OpusProperties = OpusProperties {
 	output_gain: 0,
 };
 
+const SPEEX_PROPERTIES: SpeexProperties = SpeexProperties {
+	duration: Duration::from_millis(1469),
+	version: 1,
+	sample_rate: 32000,
+	mode: 2,
+	channels: 2,
+	vbr: false,
+	overall_bitrate: 32,
+	audio_bitrate: 29,
+	nominal_bitrate: 29600,
+};
+
 const VORBIS_PROPERTIES: VorbisProperties = VorbisProperties {
 	duration: Duration::from_millis(1451),
 	overall_bitrate: 96,
@@ -296,6 +310,14 @@ fn opus_properties() {
 	assert_eq!(
 		get_properties::<OpusFile>("tests/files/assets/minimal/full_test.opus"),
 		OPUS_PROPERTIES
+	)
+}
+
+#[test_log::test]
+fn speex_properties() {
+	assert_eq!(
+		get_properties::<SpeexFile>("tests/files/assets/minimal/full_test.spx"),
+		SPEEX_PROPERTIES
 	)
 }
 

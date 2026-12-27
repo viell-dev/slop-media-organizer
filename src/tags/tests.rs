@@ -114,7 +114,7 @@ pub(super) fn seed(path: &Path) -> Result<()> {
             )?);
             tag.save_to_path(path, options)?;
         }
-        "flac" | "ogg" | "opus" => {
+        "flac" | "ogg" | "opus" | "spx" => {
             fields::seed_comments(path, &[("EXTRA", "keep"), ("Title", "old")])?;
         }
         "m4a" => {
@@ -139,7 +139,7 @@ pub(super) fn assert_extra(path: &Path) -> Result<()> {
     let (at, key) = match path.extension().unwrap().to_str().unwrap() {
         "mp3" | "mp2" | "dsf" | "dff" => (Location::Id3, "TXXX:EXTRA"),
         "wv" => (Location::Ape, "Extra"),
-        "flac" | "ogg" | "opus" => (Location::Vorbis, "EXTRA"),
+        "flac" | "ogg" | "opus" | "spx" => (Location::Vorbis, "EXTRA"),
         "m4a" => (Location::Mp4, "----:org.example:EXTRA"),
         "mka" | "webm" => (Location::MatroskaAudio, "30:EXTRA"),
         "wav" => (Location::Riff, "IXYZ"),
@@ -177,7 +177,7 @@ pub(super) fn payload<'a>(ext: &str, data: &'a [u8]) -> &'a [u8] {
                 }
             }
         }
-        "ogg" | "opus" => {
+        "ogg" | "opus" | "spx" => {
             let pos = data.windows(4).rposition(|w| w == b"OggS").unwrap();
             &data[pos + 27 + data[pos + 26] as usize..]
         }
@@ -1092,7 +1092,7 @@ fn latin1_comment_accepts_unicode() -> Result<()> {
 
 #[test]
 fn vorbis_preserves_number_items() -> Result<()> {
-    for ext in ["flac", "ogg", "opus"] {
+    for ext in ["flac", "ogg", "opus", "spx"] {
         let (_dir, path) = fixture(ext)?;
         let Native::Vorbis(mut tag) = native(&path, true, Location::Vorbis)? else {
             unreachable!()
@@ -1244,7 +1244,7 @@ fn other_audio_in_ogg_is_named_as_not_supported() -> Result<()> {
     let whole = fs::read(&path)?;
     for (packet, reason) in [
         (&b"\x7fFLAC"[..], "FLAC in an Ogg file is not supported"),
-        (b"Speex   ", "This kind of Ogg file is not supported"),
+        (b"CELT    ", "This kind of Ogg file is not supported"),
     ] {
         let mut bytes = whole.clone();
         bytes[28..][..packet.len()].copy_from_slice(packet);

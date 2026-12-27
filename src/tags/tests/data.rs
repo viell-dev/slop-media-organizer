@@ -11,7 +11,7 @@ use lofty::{
 };
 
 /// The files with metadata that holds pictures, with the key of the pictures there.
-const PICTURES: [(&str, Location, &str); 9] = [
+const PICTURES: [(&str, Location, &str); 10] = [
     ("mp3", Location::Id3, "APIC"),
     ("wav", Location::Id3, "APIC"),
     ("aiff", Location::Id3, "APIC"),
@@ -20,6 +20,7 @@ const PICTURES: [(&str, Location, &str); 9] = [
     ("flac", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("ogg", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("opus", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
+    ("spx", Location::Vorbis, "METADATA_BLOCK_PICTURE"),
     ("m4a", Location::Mp4, "covr"),
 ];
 
@@ -644,7 +645,11 @@ fn dates_that_a_conversion_shortens_are_listed() -> Result<()> {
 /// Ogg files keep empty comments, so there is nothing left to remove once they are empty.
 #[test]
 fn ogg_files_without_comments_have_nothing_to_remove() -> Result<()> {
-    for (ext, format) in [("ogg", Format::OggVorbis), ("opus", Format::Opus)] {
+    for (ext, format) in [
+        ("ogg", Format::OggVorbis),
+        ("opus", Format::Opus),
+        ("spx", Format::Speex),
+    ] {
         let (_dir, path) = fixture(ext)?;
         save_edits(&path, &Custom::default(), &edit(Title, "Old"))?;
         let custom = settings(|rules| rules.choose(format, Location::Vorbis, Use::Remove));
