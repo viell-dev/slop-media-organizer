@@ -4,9 +4,11 @@ mod ui;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
+use slop_media_organizer::update::{PROGRAM, VERSION};
 use ui::{MAX_ROWS, Start};
 
 const USAGE: &str = "Usage: slop-media-organizer [FOLDER]
+       slop-media-organizer --version
 
 Opens the music library. With FOLDER, shows that folder, adding it to the library first if no
 library folder contains it. If the library is open already, its window shows the folder.
@@ -16,9 +18,14 @@ Environment:
 
 fn main() -> ExitCode {
     let start = match start(std::env::args_os().skip(1), std::env::var("GRID_ROWS")) {
-        Ok(Some(start)) => start,
-        Ok(None) => {
+        Ok(Request::Window(start)) => start,
+        Ok(Request::Help) => {
             println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        // An update asks a new version for this before it takes its place.
+        Ok(Request::Version) => {
+            println!("{PROGRAM} {VERSION}");
             return ExitCode::SUCCESS;
         }
         Err(message) => {
@@ -30,11 +37,18 @@ fn main() -> ExitCode {
     ExitCode::from(ui::run(start))
 }
 
-/// Work out what to show from the command-line arguments and `GRID_ROWS`, or `None` for help.
+/// What the command line asks for.
+enum Request {
+    Window(Start),
+    Help,
+    Version,
+}
+
+/// Work out what to do from the command-line arguments and `GRID_ROWS`.
 fn start(
     mut args: impl Iterator<Item = OsString>,
     rows: Result<String, std::env::VarError>,
-) -> Result<Option<Start>, String> {
+) -> Result<Request, String> {
     let folder = args.next();
     if let Some(extra) = args.next() {
         return Err(format!("Unexpected argument {}", extra.display()));
@@ -43,7 +57,10 @@ fn start(
         .as_ref()
         .is_some_and(|folder| folder == "--help" || folder == "-h")
     {
-        return Ok(None);
+        return Ok(Request::Help);
+    }
+    if folder.as_ref().is_some_and(|folder| folder == "--version") {
+        return Ok(Request::Version);
     }
     if folder
         .as_ref()
@@ -66,11 +83,11 @@ fn start(
     };
     match (folder, rows) {
         (Some(_), Some(_)) => Err("GRID_ROWS cannot be combined with a folder".to_owned()),
-        (None, Some(rows)) => Ok(Some(Start::Synthetic(rows))),
+        (None, Some(rows)) => Ok(Request::Window(Start::Synthetic(rows))),
         (Some(folder), None) => std::path::absolute(PathBuf::from(folder))
-            .map(|folder| Some(Start::Folder(folder)))
+            .map(|folder| Request::Window(Start::Folder(folder)))
             .map_err(|error| format!("Could not resolve the folder ({error})")),
-        (None, None) => Ok(Some(Start::Empty)),
+        (None, None) => Ok(Request::Window(Start::Empty)),
     }
 }
 
@@ -80,7 +97,7 @@ mod tests {
 
     use super::*;
 
-    fn parse(args: &[&str], rows: Option<&str>) -> Result<Option<Start>, String> {
+    fn parse(args: &[&str], rows: Option<&str>) -> Result<Request, String> {
         start(
             args.iter().map(OsString::from),
             rows.map(str::to_owned).ok_or(VarError::NotPresent),
@@ -89,13 +106,17 @@ mod tests {
 
     #[test]
     fn arguments_choose_what_the_window_shows() {
-        assert!(matches!(parse(&[], None), Ok(Some(Start::Empty))));
-        assert!(matches!(parse(&["--help"], None), Ok(None)));
+        assert!(matches!(
+            parse(&[], None),
+            Ok(Request::Window(Start::Empty))
+        ));
+        assert!(matches!(parse(&["--help"], None), Ok(Request::Help)));
         assert!(matches!(
             parse(&[], Some("12")),
-            Ok(Some(Start::Synthetic(12)))
+            Ok(Request::Window(Start::Synthetic(12)))
         ));
-        let Ok(Some(Start::Folder(folder))) = parse(&["music"], None) else {
+        assert!(matches!(parse(&["--version"], None), Ok(Request::Version)));
+        let Ok(Request::Window(Start::Folder(folder))) = parse(&["music"], None) else {
             panic!("a folder argument opens the folder");
         };
         assert!(folder.is_absolute() && folder.ends_with("music"));

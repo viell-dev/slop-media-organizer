@@ -9,7 +9,7 @@ use gtk::{accessible::Property, glib, prelude::*};
 
 use super::{
     Known, Settings, advanced::Lock, artists, audio, files, mapping, metadata, names, navigation,
-    search, tags,
+    search, tags, updates,
 };
 use crate::ui::{
     appearance::{self, Appearance, Panel},
@@ -173,7 +173,9 @@ pub(in crate::ui) fn open(
 
 /// The pages in the order they are listed, those of a category after each other.
 fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[Page]> {
-    Rc::new([
+    let version = known.version.as_deref();
+    let updates = version.map(|version| updates::page(draft, version));
+    [
         appearance::page(draft),
         navigation::page(draft, &known.libraries),
         search::page(draft),
@@ -182,9 +184,11 @@ fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[
         files::page(draft),
         artists::page(draft),
         audio::page(draft),
-        metadata::page(draft),
-        mapping::page(draft, custom_tags),
-    ])
+    ]
+    .into_iter()
+    .chain(updates)
+    .chain([metadata::page(draft), mapping::page(draft, custom_tags)])
+    .collect()
 }
 
 /// The pages with the settings that the draft has, of which one is in view.

@@ -68,6 +68,8 @@ stars:focus-visible { outline: 1px solid; outline-offset: 0; }
 .status-line { padding: 4px 8px; }
 headerbar.app-title { min-height: 32px; padding: 0 8px; }
 headerbar.app-title .title { margin: 0; padding: 0; }
+headerbar.app-title button.update { min-height: 22px; margin: 0 8px; padding: 0 10px; }
+.release-notes { padding: 12px; }
 
 /* Rows as high as those of the lists, with 20 pixels for each level. Rows without an expander keep
    the space for one, so that the names of a level line up. */

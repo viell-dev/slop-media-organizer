@@ -32,7 +32,7 @@ fn gtk_smoke() {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(None::<&gio::Cancellable>).unwrap();
-    let parts: [(&str, Part); 11] = [
+    let parts: [(&str, Part); 12] = [
         ("grid", |_| edit_a_grid()),
         ("library", crate::ui::library::tests::round_trip),
         ("finding", crate::ui::library::tests::find_files),
@@ -44,6 +44,7 @@ fn gtk_smoke() {
         ("rating", crate::ui::library::tests::rate_songs),
         ("playlist", crate::ui::library::tests::play_a_playlist),
         ("renaming", crate::ui::library::tests::rename_files),
+        ("updating", crate::ui::library::tests::update),
     ];
     let mut ran = false;
     for (name, part) in parts {

@@ -1,0 +1,366 @@
+//! The button in the title bar that offers a newer version of the app, and its window.
+
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use gtk::{gio, glib, prelude::*};
+use slop_media_organizer::update::{AppImage, Control, Failure, Update, VERSION};
+
+use super::Library;
+use crate::ui::{appearance::Panel, dialog, icons::Icon, markdown, show_hand};
+
+/// How often to look for a newer version while the app is open.
+const DAY: Duration = Duration::from_hours(24);
+
+/// How often the progress of a download shows.
+const PACE: Duration = Duration::from_millis(100);
+
+/// What the app knows about newer versions. Only an AppImage has this.
+pub(super) struct Updates {
+    /// What is in the file, which is newer than what runs after an update.
+    installed: RefCell<AppImage>,
+    found: RefCell<Option<Update>>,
+    /// What came of the last look.
+    said: RefCell<String>,
+    /// Whether the user wants the app to look.
+    wanted: Cell<bool>,
+    pub(super) button: gtk::Button,
+    /// Called to have the app start again as the installed version once it has ended.
+    restart: OnceCell<Box<dyn Fn(AppImage)>>,
+}
+
+impl Updates {
+    /// Look for newer versions if that is `wanted`, now and once a day.
+    pub(super) fn new(app: AppImage, wanted: bool) -> Rc<Self> {
+        let button = gtk::Button::builder()
+            .visible(false)
+            .valign(gtk::Align::Center)
+            .focus_on_click(false)
+            .action_name("win.update")
+            .css_classes(["suggested-action", "update"])
+            .build();
+        show_hand(&button);
+        let updates = Rc::new(Self {
+            installed: RefCell::new(app),
+            found: RefCell::default(),
+            said: RefCell::default(),
+            wanted: Cell::new(false),
+            button,
+            restart: OnceCell::new(),
+        });
+        updates.set_wanted(wanted);
+        let weak = Rc::downgrade(&updates);
+        glib::timeout_add_local(DAY, move || match weak.upgrade() {
+            Some(updates) => {
+                updates.look();
+                glib::ControlFlow::Continue
+            }
+            None => glib::ControlFlow::Break,
+        });
+        updates
+    }
+
+    /// Have `restart` called for the version that the app is to start again as.
+    pub(super) fn connect_restart(&self, restart: impl Fn(AppImage) + 'static) {
+        let set = self.restart.set(Box::new(restart));
+        assert!(set.is_ok(), "the app starts again in one way");
+    }
+
+    pub(super) fn set_wanted(self: &Rc<Self>, wanted: bool) {
+        let before = self.wanted.replace(wanted);
+        if wanted && !before {
+            self.look();
+        }
+        self.show();
+    }
+
+    fn look(self: &Rc<Self>) {
+        if !self.wanted.get() {
+            return;
+        }
+        let updates = Rc::downgrade(self);
+        let app = self.installed.borrow().clone();
+        glib::spawn_future_local(async move {
+            let looked = gio::spawn_blocking(move || app.look()).await;
+            let Some(updates) = updates.upgrade() else {
+                return;
+            };
+            let said = match looked.expect("looking does not panic") {
+                Ok(found) => {
+                    let said = match &found {
+                        Some(update) => format!("Version {} is available.", update.version),
+                        None => "It is the newest one.".to_owned(),
+                    };
+                    // The notes of an installed version are still of use.
+                    if found.is_some() || !updates.is_updated() {
+                        updates.found.replace(found);
+                    }
+                    said
+                }
+                Err(error) => error,
+            };
+            updates.said.replace(said);
+            updates.show();
+        });
+    }
+
+    /// Whether the file has a newer version than the one that runs.
+    fn is_updated(&self) -> bool {
+        self.installed.borrow().version().to_string() != VERSION
+    }
+
+    /// The newer version to be offered, if the file does not have it yet.
+    fn newer(&self) -> Option<Update> {
+        let found = self.found.borrow().clone().filter(|_| self.wanted.get())?;
+        (found.version != *self.installed.borrow().version()).then_some(found)
+    }
+
+    fn show(&self) {
+        let (label, tip) = if let Some(update) = self.newer() {
+            let tip = format!("Version {} is available", update.version);
+            ("Update", tip)
+        } else if self.is_updated() {
+            let version = self.installed.borrow().version().clone();
+            let tip = format!("Version {version} is installed, and starts with the app");
+            ("Restart to Update", tip)
+        } else {
+            self.button.set_visible(false);
+            return;
+        };
+        self.button.set_label(label);
+        self.button.set_tooltip_text(Some(&tip));
+        self.button.set_visible(true);
+    }
+
+    /// Which version this is, and what is known about newer ones.
+    pub(super) fn about(&self) -> String {
+        let installed = self.installed.borrow().version().clone();
+        let said = self.said.borrow();
+        if self.is_updated() {
+            format!("This is version {VERSION}. Version {installed} starts with the app.")
+        } else if self.wanted.get() && !said.is_empty() {
+            format!("This is version {VERSION}. {said}")
+        } else {
+            format!("This is version {VERSION}.")
+        }
+    }
+}
+
+/// What the window is at.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stage {
+    Offered,
+    Running,
+    Installed,
+}
+
+/// The window about a newer version.
+struct Offer {
+    updates: Rc<Updates>,
+    update: Update,
+    window: glib::WeakRef<gtk::Window>,
+    /// The window of the library.
+    parent: glib::WeakRef<gtk::ApplicationWindow>,
+    text: gtk::Label,
+    bar: gtk::ProgressBar,
+    /// Why there was no update.
+    error: gtk::Label,
+    /// Closes the window, or stops the update.
+    cancel: gtk::Button,
+    commit: gtk::Button,
+    stop: Arc<AtomicBool>,
+    stage: Cell<Stage>,
+}
+
+impl Library {
+    /// Show what there is to do about a newer version.
+    pub(super) fn offer_update(&self) {
+        let Some((window, updates)) = self.window.upgrade().zip(self.updates.clone()) else {
+            return;
+        };
+        let update = updates.found.borrow().clone();
+        if let Some(update) = update {
+            open(&window, updates, update);
+        }
+    }
+}
+
+fn open(parent: &gtk::ApplicationWindow, updates: Rc<Updates>, update: Update) -> gtk::Window {
+    let (window, content) = dialog::titled(parent.upcast_ref(), Icon::App, "Update", 620);
+    dialog::set_panel(&window, Panel::Files);
+    window.set_default_height(560);
+    let label = || gtk::Label::builder().wrap(true).xalign(0.0).build();
+    let (text, error) = (label(), label());
+    error.add_css_class("error");
+    error.set_selectable(true);
+    let notes = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    for (version, note) in &update.notes {
+        let part = label();
+        part.set_markup(&format!(
+            "<big><b>{version}</b></big>\n\n{}",
+            markdown::markup(note)
+        ));
+        notes.append(&part);
+    }
+    notes.add_css_class("release-notes");
+    let bar = gtk::ProgressBar::builder().show_text(true).build();
+    content.append(&text);
+    content.append(&dialog::scrolled(&notes).vexpand(true).build());
+    content.append(&bar);
+    content.append(&error);
+    let commit = gtk::Button::new();
+    let cancel = dialog::button_row(&window, &content, &commit);
+    let stage = if updates.newer().is_some() {
+        Stage::Offered
+    } else {
+        Stage::Installed
+    };
+    let offer = Rc::new(Offer {
+        updates,
+        update,
+        window: window.downgrade(),
+        parent: parent.downgrade(),
+        text,
+        bar,
+        error,
+        cancel,
+        commit,
+        stop: Arc::default(),
+        stage: Cell::new(stage),
+    });
+    offer.show(None);
+    let weak = Rc::downgrade(&offer);
+    offer.commit.connect_clicked(move |_| {
+        let Some(offer) = weak.upgrade() else { return };
+        if offer.stage.get() == Stage::Installed {
+            offer.restart();
+        } else {
+            glib::spawn_future_local(offer.run());
+        }
+    });
+    let weak = Rc::downgrade(&offer);
+    offer.cancel.connect_clicked(move |_| {
+        let Some(offer) = weak.upgrade() else { return };
+        if offer.stage.get() == Stage::Running {
+            offer.stop.store(true, Ordering::Relaxed);
+            offer.cancel.set_sensitive(false);
+        } else if let Some(window) = offer.window.upgrade() {
+            window.close();
+        }
+    });
+    window.connect_close_request(move |_| {
+        // If it is too late for that, the button in the title bar says so.
+        offer.stop.store(true, Ordering::Relaxed);
+        glib::Propagation::Proceed
+    });
+    window.present();
+    window
+}
+
+impl Offer {
+    /// Show the stage, and why the last try has failed.
+    fn show(&self, error: Option<&str>) {
+        let (stage, version) = (self.stage.get(), &self.update.version);
+        self.text.set_text(&match stage {
+            Stage::Offered => format!("Version {version} is available. You have {VERSION}."),
+            Stage::Running => format!("Downloading version {version}…"),
+            Stage::Installed => {
+                let version = self.updates.installed.borrow().version().clone();
+                format!(
+                    "Version {version} is installed. It starts the next time you open the app, or \
+                     now if you restart."
+                )
+            }
+        });
+        self.error.set_text(error.unwrap_or_default());
+        self.error.set_visible(error.is_some());
+        self.bar.set_visible(stage == Stage::Running);
+        let (cancel, commit) = match stage {
+            Stage::Offered if error.is_some() => ("Later", "Try Again"),
+            Stage::Offered => ("Later", "Update"),
+            Stage::Running => ("Cancel", "Update"),
+            Stage::Installed => ("Later", "Restart Now"),
+        };
+        self.cancel.set_label(cancel);
+        self.cancel.set_sensitive(true);
+        self.commit.set_label(commit);
+        self.commit.set_sensitive(stage != Stage::Running);
+    }
+
+    /// Download the new version and put it in the place of this one.
+    async fn run(self: Rc<Self>) {
+        self.stop.store(false, Ordering::Relaxed);
+        self.stage.set(Stage::Running);
+        self.show(None);
+        let there = Arc::new(AtomicU64::new(0));
+        self.progress(0);
+        let ticks = glib::timeout_add_local(
+            PACE,
+            glib::clone!(
+                #[strong(rename_to = offer)]
+                self,
+                #[strong]
+                there,
+                move || {
+                    offer.progress(there.load(Ordering::Relaxed));
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
+        let app = self.updates.installed.borrow().clone();
+        let (update, stop) = (self.update.clone(), Arc::clone(&self.stop));
+        let installed = gio::spawn_blocking(move || {
+            let control = Control {
+                stop: &stop,
+                progress: &|bytes| there.store(bytes, Ordering::Relaxed),
+            };
+            app.install(&update, &control)
+        });
+        let installed = installed.await.expect("an update does not panic");
+        ticks.remove();
+        let error = match installed {
+            Ok(app) => {
+                self.updates.installed.replace(app);
+                self.updates.show();
+                self.stage.set(Stage::Installed);
+                None
+            }
+            Err(failure) => {
+                self.stage.set(Stage::Offered);
+                match failure {
+                    Failure::Stopped => None,
+                    Failure::Failed(reason) => Some(reason),
+                }
+            }
+        };
+        self.show(error.as_deref());
+    }
+
+    fn progress(&self, bytes: u64) {
+        let size = self.update.size;
+        #[expect(clippy::cast_precision_loss, reason = "no bar shows the difference")]
+        self.bar.set_fraction(bytes as f64 / size.max(1) as f64);
+        let [done, all] = [bytes, size].map(|bytes| bytes.div_ceil(1_000_000));
+        self.bar.set_text(Some(&format!("{done} of {all} MB")));
+    }
+
+    /// Close the app, which then starts again as the new version.
+    fn restart(&self) {
+        if let Some(restart) = self.updates.restart.get() {
+            restart(self.updates.installed.borrow().clone());
+        }
+        if let Some(window) = self.window.upgrade() {
+            window.close();
+        }
+        if let Some(parent) = self.parent.upgrade() {
+            parent.close();
+        }
+    }
+}

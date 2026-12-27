@@ -252,7 +252,7 @@ fn round_trip(ext: &str) -> Result<()> {
     }
     assert_extra(&path)?;
     let bytes = fs::read(path)?;
-    assert_ne!(payload(ext, &before), []);
+    assert_ne!(payload(ext, &before), b"");
     assert_eq!(payload(ext, &before), payload(ext, &bytes));
     Ok(())
 }

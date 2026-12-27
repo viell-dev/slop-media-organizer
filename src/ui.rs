@@ -12,6 +12,7 @@ mod icons;
 mod issues;
 mod key_file;
 mod library;
+mod markdown;
 mod presets;
 mod rename;
 mod reorder;
@@ -101,6 +102,7 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     let instance = Rc::new(library::Instance::default());
+    let next = instance.next();
     app.connect_activate({
         let instance = Rc::clone(&instance);
         move |app| instance.present(app, &library::Paths::user(), None)
@@ -117,7 +119,15 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
         // Handled here or, when the library already runs, in that process.
         app.open(&[gio::File::for_path(folder)], "");
     }
-    app.run_with_args(&ARGS)
+    let code = app.run_with_args(&ARGS);
+    // Without the application, the next one does not take this one for a running one.
+    drop(app);
+    if let Some(app_image) = next.take() {
+        let error = app_image.start();
+        eprintln!("Could not start the new version: {error}");
+        return glib::ExitCode::FAILURE;
+    }
+    code
 }
 
 /// The grid editor on generated rows, without files.

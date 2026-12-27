@@ -21,11 +21,12 @@ mod refresh;
 mod renaming;
 mod samples;
 mod search;
+mod updates;
 mod window;
 mod worker;
 
 use std::{
-    cell::{OnceCell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::{HashMap, HashSet, VecDeque},
     io,
     path::{Path, PathBuf},
@@ -48,6 +49,7 @@ use slop_media_organizer::{
         choices, folders, unavailable_folders,
     },
     player::Output,
+    update::AppImage,
 };
 
 pub(super) use self::navigation::{Group, Layout, Places};
@@ -59,6 +61,7 @@ use self::{
     player::PlayerBar,
     playlist::PlaylistPanel,
     renaming::Renames,
+    updates::Updates,
     worker::{Job, Message},
 };
 use super::{
@@ -109,6 +112,8 @@ pub(super) struct Paths {
     pub(super) portal: &'static str,
     /// What **This device** lists.
     pub(super) places: Places,
+    /// The AppImage that the app runs from, which can be updated.
+    pub(super) app_image: Option<AppImage>,
 }
 
 impl Paths {
@@ -128,19 +133,30 @@ impl Paths {
             output: Output::Default,
             portal: "org.freedesktop.portal.Desktop",
             places: Places::system(),
+            app_image: AppImage::running(),
         }
     }
 }
 
 /// The application's library window. There is at most one, as it owns the library index.
 #[derive(Default)]
-pub(super) struct Instance(RefCell<std::rc::Weak<Library>>);
+pub(super) struct Instance {
+    library: RefCell<std::rc::Weak<Library>>,
+    next: Next,
+}
+
+/// The version that the app is to start again as once it has ended.
+type Next = Rc<Cell<Option<AppImage>>>;
 
 impl Instance {
+    pub(super) fn next(&self) -> Next {
+        Rc::clone(&self.next)
+    }
+
     /// Present the library window, building it on first use, and show `folder` in it. The
     /// folder is added to the library first if no library folder contains it.
     pub(super) fn present(&self, app: &gtk::Application, paths: &Paths, folder: Option<PathBuf>) {
-        let library = self.0.borrow().upgrade();
+        let library = self.library.borrow().upgrade();
         if let Some(library) = library
             && let Some(window) = library.window.upgrade()
         {
@@ -151,7 +167,11 @@ impl Instance {
             return;
         }
         let (window, library) = build(app, paths, folder);
-        *self.0.borrow_mut() = Rc::downgrade(&library);
+        if let Some(updates) = &library.updates {
+            let next = self.next();
+            updates.connect_restart(move |app_image| next.set(Some(app_image)));
+        }
+        *self.library.borrow_mut() = Rc::downgrade(&library);
         window.present();
     }
 }
@@ -257,6 +277,8 @@ struct Library {
     style: Rc<Style>,
     /// The title bar, which has the window controls.
     header: gtk::HeaderBar,
+    /// Offers newer versions, if the app can update itself.
+    updates: Option<Rc<Updates>>,
     panels: OnceCell<Panels>,
     /// The custom tags, which the file list and the tag editor have columns for.
     custom_tags: Rc<CustomTags>,
@@ -424,6 +446,10 @@ impl Library {
             header: gtk::HeaderBar::builder()
                 .show_title_buttons(settings.appearance.shows_controls())
                 .build(),
+            updates: paths
+                .app_image
+                .clone()
+                .map(|app| Updates::new(app, settings.updates)),
             panels: OnceCell::new(),
             settings: RefCell::new(settings),
             style,
@@ -1203,6 +1229,7 @@ impl Library {
         let known = Known {
             libraries: self.state.borrow().libraries.clone(),
             custom: self.custom_tags.current(),
+            version: self.updates.as_ref().map(|updates| updates.about()),
         };
         // This decides nothing new, so what then differs on Apply is what the user changed.
         let settings = self.settings.borrow().complete(&known);
@@ -1255,6 +1282,9 @@ impl Library {
         }
         self.player.set_replay_gain(settings.replay_gain);
         self.player.set_crossfade(settings.crossfade);
+        if let Some(updates) = &self.updates {
+            updates.set_wanted(settings.updates);
+        }
         let custom = self.custom_tags.current();
         let searched = settings.search.targets(&custom) != old.search.targets(&custom);
         if searched {

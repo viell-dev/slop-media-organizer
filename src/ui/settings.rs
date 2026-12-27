@@ -12,6 +12,7 @@ mod names;
 mod navigation;
 mod search;
 mod tags;
+mod updates;
 
 use std::path::Path;
 
@@ -38,6 +39,8 @@ const SUBFOLDERS: (&str, &str) = ("Navigation", "include-subfolders");
 pub(super) struct Known {
     pub(super) libraries: Vec<Library>,
     pub(super) custom: Custom,
+    /// What there is to say about this version of the app, if it can update itself.
+    pub(super) version: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -61,6 +64,8 @@ pub(super) struct Settings {
     pub(super) replacements: Replacements,
     /// How the tag editor splits texts with several artists.
     pub(super) splitting: Rules,
+    /// Whether to look for newer versions of the app, if it can update itself.
+    pub(super) updates: bool,
     /// The definitions of tags, with what a save does to the metadata of files. The library keeps
     /// these, not the settings file, so they are only right once [complete](Self::complete).
     pub(super) tags: Custom,
@@ -78,6 +83,7 @@ impl Default for Settings {
             names: Options::default(),
             replacements: Replacements::default(),
             splitting: Rules::default(),
+            updates: true,
             tags: Custom::default(),
         }
     }
@@ -98,6 +104,7 @@ impl Settings {
             names: names::load(&file),
             replacements: files::load(&file),
             splitting: artists::load(&file),
+            updates: updates::load(&file).unwrap_or(default.updates),
             tags: default.tags,
         }
     }
@@ -131,6 +138,7 @@ impl Settings {
         names::store(&self.names, &file);
         files::store(&self.replacements, &file);
         artists::store(&self.splitting, &file);
+        updates::store(self.updates, &file);
         file
     }
 
@@ -146,6 +154,7 @@ impl Settings {
             names: self.names.clone(),
             replacements: self.replacements.complete(),
             splitting: artists::tidy(&self.splitting),
+            updates: self.updates,
             tags: known.custom.clone(),
         }
     }
@@ -173,12 +182,14 @@ mod tests {
         let known = Known {
             libraries: Vec::new(),
             custom: Custom::default(),
+            version: None,
         };
         let default = Settings::default().complete(&known);
         let mut settings = default.clone();
         settings.navigation.move_group(0, 2);
         settings.subfolders = false;
         settings.replay_gain = ReplayGain::Album;
+        settings.updates = false;
         settings.crossfade = Crossfade {
             seconds: 12,
             albums: true,

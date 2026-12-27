@@ -54,6 +54,7 @@ impl Library {
                 library.calculate(calculation);
             }
         }));
+        add("update", &[], |library| library.offer_update());
         add("find", &["<Control>f"], |library| {
             library.search.grab_focus();
         });

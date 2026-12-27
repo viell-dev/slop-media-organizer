@@ -39,6 +39,7 @@ mod search;
 mod settings;
 mod tag_dialog;
 mod tag_settings;
+mod updates;
 mod window;
 
 /// Data, settings and the places of **This device** inside a test's own folder, so that no test lists
@@ -61,6 +62,7 @@ fn paths(dir: &Path) -> Paths {
             file_system: dir.join("root"),
             drives: Some(Vec::new()),
         },
+        app_image: None,
     }
 }
 
@@ -125,7 +127,7 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     fs::copy(&fixture, &new).unwrap();
     let instance = Instance::default();
     instance.present(app, &paths, Some(music.join("New")));
-    let library = instance.0.borrow().upgrade().unwrap();
+    let library = instance.library.borrow().upgrade().unwrap();
     wait_for(|| library.summary.text() == "New · 1 file");
     wait_for(|| settled(&library, 6, 1));
     // Starting again presents the same window, showing the folder asked for.
@@ -182,6 +184,11 @@ pub(in crate::ui) fn write_tags(app: &gtk::Application) {
 pub(in crate::ui) fn look(app: &gtk::Application) {
     appearance::round_trip(app);
     window::round_trip(app);
+}
+
+/// Update the app.
+pub(in crate::ui) fn update(app: &gtk::Application) {
+    updates::round_trip(app);
 }
 
 pub(in crate::ui) fn play_files(app: &gtk::Application) {
