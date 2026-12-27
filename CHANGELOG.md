@@ -5,24 +5,37 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.26] - 2026-12-27
+
+This build lists and plays videos, such as music videos, recordings and concerts.
+
+An AppImage of `0.1.0-alpha.25` offers this version by itself. If you use the archive, extract it
+over an earlier build. Both need the same as before: the AppImage an x86-64 desktop with glibc 2.39
+or newer, and the archive GTK 4.14 or newer and mpv's library as well. The library, the custom tags,
+the settings, the playlist and the columns stay.
+
+**The first start converts the library index, and older builds cannot open it after that.** The
+README explains [how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
+[A test request](https://github.com/viell-dev/slop-media-organizer/issues/344) shows what is new
+and asks how it looks and feels.
+
 ### Added
 
 - The library lists videos: files ending in `.asf`, `.avi`, `.flv`, `.m2ts`, `.m4v`, `.mkv`, `.mov`,
   `.mp4`, `.mpeg`, `.mpg`, `.mts`, `.ogv`, `.ts`, `.webm` or `.wmv`. The column **Resolution** has
-  the size of their picture, and **Videos** in the navigation pane lists them all. They can be
+  the size of their picture, and **Videos** in the **Navigation** panel lists them all. They can be
   rated, put in the playlist and renamed like songs.
-- Videos play in a panel below **Now Playing**, in a theater mode that fills the window, and on the
-  whole screen (F11, or a double-click on the picture). The README explains [how to use
-  them](https://github.com/viell-dev/slop-media-organizer#playing-videos).
-- **Chapters and tracks** in the video panel goes to a chapter, and chooses the sound track and the
-  subtitles. Marks above the track in the player show where chapters start, also those of
+- Videos play in the new **Video** panel below **Now Playing**, in a theater mode that fills the
+  window, and on the whole screen (F11, or a double-click on the picture). The README explains [how
+  to use them](https://github.com/viell-dev/slop-media-organizer#playing-videos).
+- **Chapters and tracks** in the **Video** panel goes to a chapter, and chooses the sound track and
+  the subtitles. Marks above the track in the player show where chapters start, also those of
   audiobooks.
 
 ### Changed
 
-- The first start converts the library index, which `0.1.0-alpha.25` and older builds cannot open
-  then. The README explains [how to go
-  back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
 - The column **Title** shows the file name in a lighter color where a file has no title.
 - **ReplayGain** uses the values that the library shows, so also those that only the library has.
   They no longer need a peak value with mpv older than 0.40.
