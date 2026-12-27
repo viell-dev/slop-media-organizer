@@ -37,6 +37,7 @@ mod play;
 mod playlist;
 mod renaming;
 mod replaygain;
+mod same_name;
 mod search;
 mod settings;
 #[cfg(windows)]
@@ -156,7 +157,8 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
 }
 
 /// Show a long list of issues, define, use and remove a custom tag, search, and browse by artist
-/// and album, each in a library of its own. Add folders while others are refreshed.
+/// and album, each in a library of its own. Add folders while others are refreshed,
+/// and with the same name.
 pub(in crate::ui) fn find_files(app: &gtk::Application) {
     long_list::show_far_file(app);
     custom::round_trip(app);
@@ -165,6 +167,7 @@ pub(in crate::ui) fn find_files(app: &gtk::Application) {
     browse::round_trip(app);
     new_files::round_trip(app);
     busy::round_trip(app);
+    same_name::round_trip(app);
 }
 
 /// Browse This device, and arrange the Navigation panel in Settings.
@@ -609,6 +612,36 @@ fn library_rows(library: &Library) {
         tree(&[(1, "Music")], &[]),
         "new folders are collapsed"
     );
+
+    // Another folder with the same name gives this one a longer name, which keeps what is expanded.
+    assert!(navigation.select(&folder("Album")));
+    let above = roots[0].path.parent().unwrap();
+    let mut twins = roots.clone();
+    twins.push(Root {
+        id: RootId(roots[0].id.0 + 100),
+        path: above.join("New/Music"),
+        ..roots[0].clone()
+    });
+    let rows = folders(&twins, entries.iter().map(AsRef::as_ref));
+    let longer = format!("Music ({})", above.file_name().unwrap().display());
+    let both = [
+        (1, &*longer),
+        (2, "Album"),
+        (2, "Other"),
+        (1, "Music (New)"),
+    ];
+    assert!(!navigation.show(shown(&twins, rows)));
+    assert_eq!(navigation.rows(), tree(&both, &[]));
+    assert_eq!(navigation.target(), Some(folder("Album")));
+    assert!(navigation.select(&my_library));
+    assert!(!library.show_folders());
+    assert_eq!(
+        navigation.rows(),
+        expanded,
+        "also with nothing chosen there"
+    );
+    navigation.expand_below(&album[..2], false);
+    assert!(!library.show_folders());
 
     // A collapsed library stays collapsed, and its rows return below it once expanded, with the
     // expanded ones among them.

@@ -808,20 +808,6 @@ pub(crate) fn printable(text: Cow<'_, str>) -> Cow<'_, str> {
     }
 }
 
-/// The folder of a file as lists show it: from the name of the folder at `root` down.
-/// The file's `path` is relative to that folder.
-pub(crate) fn folder_text<'a>(root: &'a Path, path: &'a Path) -> Cow<'a, str> {
-    let name = root_name(root);
-    match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => Path::new(name)
-            .join(parent)
-            .to_string_lossy()
-            .into_owned()
-            .into(),
-        _ => name.to_string_lossy(),
-    }
-}
-
 /// The name shown for a folder: its last component, or the whole path for `/`.
 pub(crate) fn root_name(path: &Path) -> &OsStr {
     path.file_name().unwrap_or(path.as_os_str())
