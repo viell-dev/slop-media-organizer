@@ -65,6 +65,10 @@ fn inline(text: &str) -> String {
             } else {
                 inline(inner)
             };
+            if tag == "tt" && inner.starts_with('.') {
+                // A line would never end before a full stop, even after a space.
+                markup.push('\u{200b}');
+            }
             markup.extend(["<", tag, ">", &inner, "</", tag, ">"]);
             rest = after;
             before = None;
@@ -102,6 +106,10 @@ mod tests {
             "This build is <b>new</b> &amp; small. It goes on.\n\n<b>Added</b>\n\n\
              • <b>Rename &lt;Files&gt;</b> (F2), with <tt>a_b_c</tt> and an issue.\n\n\
              • A name_with_marks, <i>once</i> and 2 * 3 ** 4.\n\nEnd"
+        );
+        assert_eq!(
+            markup("Files ending in `.avi`, `.mkv`"),
+            "Files ending in \u{200b}<tt>.avi</tt>, \u{200b}<tt>.mkv</tt>"
         );
         assert_eq!(markup(""), "");
         assert_eq!(markup("[not a link] `open"), "[not a link] `open");

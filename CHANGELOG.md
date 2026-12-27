@@ -24,6 +24,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 - If a drive went away while its files were being renamed, some of them could keep hidden names. The
   app now puts them back, or finishes the rename, once the drive is there again.
+- The window with the notes of a new version cut off the end of long lists of file name extensions.
 
 ## [0.1.0-alpha.26] - 2026-12-27
 
