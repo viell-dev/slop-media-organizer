@@ -1272,8 +1272,8 @@ files that you move out of all library folders leave it. The line below the temp
 
 **Undo Last Rename**, in the same window, gives the files their old names and folders back, also
 after you have closed the app. After copying, it deletes the copies. A copy stays if it or its
-original has changed since, or if the original is gone. Only the last rename can be undone, and only
-while nothing else has one of the old names.
+original has changed since, also if only the library has the changes to the copy, or if the original
+is gone. Only the last rename can be undone, and only while nothing else has one of the old names.
 
 ### Calculate ReplayGain
 

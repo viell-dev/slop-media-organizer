@@ -215,9 +215,10 @@ impl Follower<'_> {
             }
             Err(failure) => return Renamed::Failed(failure),
         }
+        let kept = |file: &Path| self.store.kept_at(file).map_err(|error| error.to_string());
         let (work, mut notes) = match what {
             Renaming::Do(work) => (work, Vec::new()),
-            _ => match self.renames.undo() {
+            _ => match self.renames.undo(kept) {
                 Ok(undo) => undo,
                 Err(reasons) => return Renamed::NotUndone(reasons),
             },

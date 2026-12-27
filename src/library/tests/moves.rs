@@ -624,7 +624,13 @@ fn copies_that_the_app_makes_are_new_files_with_the_same_values() {
     ];
     assert_eq!(music.files(), found(files));
     let of = |id| music.store.kept(&[FileId(id)]).unwrap()[0].1.clone();
-    assert_eq!([of(1), of(3), of(4)], [kept.clone(), kept, Kept::default()]);
+    let values = [kept.clone(), kept.clone(), Kept::default()];
+    assert_eq!([of(1), of(3), of(4)], values);
+    let at = |path: &str| music.store.kept_at(&music.path(path)).unwrap();
+    assert_eq!(at("B/New/1.flac"), Some(kept));
+    assert_eq!(at("B/New/2.flac"), Some(Kept::default()));
+    assert_eq!(at("B/New/3.flac"), None);
+    assert_eq!(music.store.kept_at(Path::new("/elsewhere")).unwrap(), None);
 
     // Undoing that forgets them.
     let copy = music.path("B/New/1.flac");

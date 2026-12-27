@@ -19,7 +19,7 @@ use rusqlite::{
 
 use super::{
     Content, Edited, Entry, FileId, Info, Library, LibraryId, Moved, Presence, Result, Root,
-    RootId, Stamp, Update, sort_files,
+    RootId, Stamp, Update, renamed::place, sort_files,
 };
 use crate::{
     folder::path_key,
@@ -444,6 +444,23 @@ impl Store {
     pub fn kept(&self, files: &[FileId]) -> Result<Vec<(FileId, Kept)>> {
         let kept = |file: &FileId| Ok((*file, kept::of(&self.conn, *file)?));
         files.iter().map(kept).collect()
+    }
+
+    /// The same for the file with a full path, or nothing if it is not in a library.
+    ///
+    /// # Errors
+    /// Returns an error if SQLite cannot read the index.
+    pub fn kept_at(&self, path: &Path) -> Result<Option<Kept>> {
+        let roots = self.roots()?;
+        let Some((root, path)) = place(&roots, path) else {
+            return Ok(None);
+        };
+        let file = "SELECT id FROM files WHERE root = ?1 AND path = ?2";
+        let mut file = self.conn.prepare_cached(file)?;
+        let at = params![root.0, path.as_os_str().as_bytes()];
+        let file = file.query_row(at, |row| Ok(FileId(row.get(0)?)));
+        let file = file.optional()?;
+        Ok(file.map(|file| kept::of(&self.conn, file)).transpose()?)
     }
 
     /// Keep values for a file that it cannot hold, or forget those of a field, once they are
