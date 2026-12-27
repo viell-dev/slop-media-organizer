@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     testing::{native, slashes},
-    ui::{library::renaming::new_paths, opened, press_key, testing::button, widgets},
+    ui::{library::renaming::new_paths, opened, press_key, spaces, testing::button, widgets},
 };
 
 const MIXED: [&str; 3] = ["Ada Fern - One.flac", "Ada Fern - Two.flac", "three.flac"];
@@ -442,7 +442,9 @@ fn make_a_template(library: &Library) {
     assert_eq!(texts(&parts(&editor)), ["{Track}"]);
     press(&editor, "Add Text…");
     let text = opened("Text");
-    widgets::<gtk::Entry>(&text)[0].set_text(" ~ ");
+    let field = &widgets::<gtk::Entry>(&text)[0];
+    field.set_text(" ~ ");
+    spaces::assert_shown(field);
     press(&text, "OK");
     wait_for(|| !text.is_visible());
     let title = add_tag(&editor, "title", "Title");
