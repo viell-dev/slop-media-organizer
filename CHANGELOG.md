@@ -22,6 +22,9 @@ uses [Semantic Versioning](https://semver.org/).
 - You can play, tag and calculate ReplayGain for FLAC recordings in `.oga` and `.ogg` files. **Ogg
   FLAC** has its own choice for Vorbis comments in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
+- Library folders with the same name are told apart by the folder above them, such as `Music (old)`
+  and `Music (new)`, in **Navigation**, in **Refresh All** and in the column **Folder**
+  ([#384](https://github.com/viell-dev/slop-media-organizer/issues/384)).
 
 ### Changed
 

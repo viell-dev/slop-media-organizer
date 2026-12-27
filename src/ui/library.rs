@@ -52,8 +52,8 @@ use media_organizer::{
     issues::{Issue, access_reason},
     library::{
         self as index, Change, Entry, Event, FileId, Files, LibraryId, ListState, Listing, Moved,
-        Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song, SortOrder,
-        Step, Store, Texts, choices, folders, unavailable_folders,
+        Names, Playing, Presence, Query, Refresh, RenamedFiles, Root, RootId, Rules, Song,
+        SortOrder, Step, Store, Texts, choices, folders, unavailable_folders,
     },
     player::Output,
     tags::is_cd,
@@ -629,6 +629,7 @@ impl Library {
                     state.failures.retain(|(known, _)| *known != Some(root));
                     state.forget(|entry| entry.root == root);
                 }
+                self.show_names();
                 self.show_folders();
                 self.refresh_values(true);
                 // Any scope may have listed the forgotten files, so list it again.
@@ -694,6 +695,7 @@ impl Library {
             state.renames.halfway = index.halfway;
         }
         self.restore_playlist(index.renamed.unwrap_or_default());
+        self.show_names();
         self.show_folders();
         self.show_scope();
         self.show_deferred();
@@ -1198,10 +1200,27 @@ impl Library {
         self.canvas
             .update_source(|files: &mut Files| files.add_root(&root));
         self.state.borrow_mut().roots.push(root);
+        self.show_names();
         self.show_folders();
         self.show_requested();
         self.send(Job::Refresh(what));
         self.update_summary();
+    }
+
+    /// Call the library folders by their names in the lists too. One that is added or removed can
+    /// change those of the others.
+    fn show_names(&self) {
+        let names = Names::new(&self.state.borrow().roots);
+        self.player.playlist.set_names(names.clone());
+        // A list of This device has a folder of its own.
+        if self.state.borrow().live.is_some() {
+            return;
+        }
+        self.canvas.with_grid(|grid| {
+            if grid.update_source(|files: &mut Files| files.set_names(names)) == Some(true) {
+                grid.resort();
+            }
+        });
     }
 
     /// Show the requested folder if the navigation tree lists it by now.

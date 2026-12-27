@@ -126,6 +126,11 @@ Library folders cannot overlap, in one library or across libraries. Adding a fol
 inside one shows it instead, once a refresh has found its files. The library runs once per session:
 starting the app again brings its window forward and shows the folder given on the command line.
 
+A library folder goes by the last part of its path. If several have the same name, the folder above
+each follows in parentheses, as in `Music (old)` and `Music (new)`, or as much of the path as tells
+them apart. **Navigation**, **Refresh All** and the column **Folder** all use this name, and a search
+finds it. It is only for display: the folder on disk keeps its name.
+
 The library keeps an index of its files, their tags and file properties in
 `$XDG_DATA_HOME/media-organizer/library.sqlite3`
 (`~/.local/share/media-organizer/library.sqlite3` by default). On Windows, this and all other

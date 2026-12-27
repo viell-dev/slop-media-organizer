@@ -8,11 +8,8 @@ use std::{
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::{Entry, FileId, Root};
-use crate::{
-    folder::folder_text,
-    tags::{Custom, Field},
-};
+use super::{Entry, FileId, Names, Root};
+use crate::tags::{Custom, Field};
 
 /// The words of a search. A file matches when it has each of them somewhere in what the search
 /// looks at, in any order.
@@ -55,11 +52,13 @@ pub struct Targets {
 /// The searched text of files, prepared when a search first needs it and kept for the next.
 ///
 /// Preparing it takes most of the time of a search. A file's text is prepared again once its
-/// entry has been replaced, and every text once the targets or the custom tags change.
+/// entry has been replaced, and every text once the targets, the custom tags or the names of the
+/// library folders change.
 #[derive(Debug, Default)]
 pub struct Texts {
     targets: Targets,
     custom: Custom,
+    names: Names,
     files: HashMap<FileId, (Rc<Entry>, Box<str>)>,
 }
 
@@ -73,14 +72,17 @@ impl Texts {
         roots: &'a [Root],
         custom: &Custom,
     ) -> impl FnMut(&Rc<Entry>) -> bool + 'a {
-        if self.targets != *targets || self.custom != *custom {
+        let names = Names::new(roots);
+        if self.targets != *targets || self.custom != *custom || self.names != names {
             self.targets = targets.clone();
             self.custom = custom.clone();
+            self.names = names;
             self.files.clear();
         }
         let Self {
             targets,
             custom,
+            names,
             files,
         } = self;
         let roots: HashMap<_, _> = roots.iter().map(|root| (root.id, &*root.path)).collect();
@@ -90,7 +92,10 @@ impl Texts {
             }
             let prepare = || {
                 let root = roots.get(&entry.root).copied().unwrap_or(Path::new(""));
-                (Rc::clone(entry), searched(entry, targets, root, custom))
+                (
+                    Rc::clone(entry),
+                    searched(entry, targets, &names.folder_of(root, &entry.path), custom),
+                )
             };
             let (_, text) = match files.entry(entry.id) {
                 hash_map::Entry::Occupied(slot) => {
@@ -110,14 +115,14 @@ impl Texts {
 
 /// The folded text of a file's targets, one name or value per line. No word has a line break, so
 /// none matches across two of them.
-fn searched(entry: &Entry, targets: &Targets, root: &Path, custom: &Custom) -> Box<str> {
+fn searched(entry: &Entry, targets: &Targets, folder: &str, custom: &Custom) -> Box<str> {
     let mut text = String::new();
     let mut add = |value: &str| {
         fold(value, &mut text);
         text.push('\n');
     };
     if targets.folder {
-        add(&folder_text(root, &entry.path));
+        add(folder);
     }
     if let Some(name) = entry.path.file_name().filter(|_| targets.file_name) {
         add(&name.to_string_lossy());

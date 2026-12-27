@@ -20,7 +20,7 @@ use gtk::{accessible::Property, gio, glib, prelude::*};
 use media_organizer::{
     folder::clock,
     grid::{Grid, RecordId, Source},
-    library::{Playlist, Progress, Song},
+    library::{Names, Playlist, Progress, Song},
     reorder::To,
     tags::Custom,
 };
@@ -420,6 +420,11 @@ impl PlaylistPanel {
     /// The definitions of tags that its songs are shown with.
     pub(super) fn custom(&self) -> Custom {
         self.read(|playlist| playlist.custom().clone())
+    }
+
+    /// Call library folders by these names.
+    pub(super) fn set_names(&self, names: Names) {
+        self.change(|playlist| playlist.set_names(names));
     }
 
     /// Change what the playlist knows, but not its songs.
