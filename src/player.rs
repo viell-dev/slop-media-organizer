@@ -808,12 +808,14 @@ fn only_sound(options: &MpvInitializer) -> Result<(), Error> {
     // What is a playlist or script is not followed to other files and servers.
     options.set_option("demuxer", "lavf")?;
     options.set_option("demuxer-lavf-o", CONTAINERS)?;
-    options.set_option("load-scripts", false)?;
-    match options.set_option("ytdl", false) {
-        // An mpv that is built without scripts, such as the one in the AppImage, cannot do this.
-        Err(Error::Raw(mpv_error::OptionNotFound)) => Ok(()),
-        set => set,
+    for scripts in ["load-scripts", "ytdl"] {
+        match options.set_option(scripts, false) {
+            // An mpv that is built without scripts, such as the one in the AppImage, has neither.
+            Err(Error::Raw(mpv_error::OptionNotFound)) => {}
+            set => set?,
+        }
     }
+    Ok(())
 }
 
 /// What an error of libmpv means for playing an audio file.
