@@ -28,6 +28,12 @@ uses [Semantic Versioning](https://semver.org/).
   They no longer need a peak value with mpv older than 0.40.
 - An MP4 file with a video is a video whatever it is named, such as `.m4a`.
 
+### Fixed
+
+- The app crashed as soon as it listed a file, on desktops without an accessibility service. Those
+  that you set up yourself, such as with a window manager, can lack one
+  ([#341](https://github.com/viell-dev/slop-media-organizer/issues/341)).
+
 ### Known limits
 
 - The app does not write into video files. Their tags, ratings and ReplayGain values stay in the

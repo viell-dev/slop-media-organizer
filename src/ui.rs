@@ -25,7 +25,7 @@ mod toolbar;
 
 pub(crate) use canvas::MAX_ROWS;
 
-use std::{path::PathBuf, rc::Rc};
+use std::{path::PathBuf, rc::Rc, sync::OnceLock};
 
 use gtk::{gdk, gio, glib, prelude::*};
 use slop_media_organizer::{grid::Grid, player, synthetic::Synthetic};
@@ -186,6 +186,22 @@ fn append_commands(
 fn remove_rows(list: &gtk::ListBox) {
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
+    }
+}
+
+/// Have a screen reader say `text`, which is about `widget`.
+///
+/// Where the desktop has no accessibility service, GTK uses the backend for its own tests. That one
+/// lacks the function for this, and GTK would call it all the same.
+fn announce(widget: &impl IsA<gtk::Widget>, text: &str) {
+    static POSSIBLE: OnceLock<bool> = OnceLock::new();
+    let widget = widget.as_ref();
+    let possible = POSSIBLE.get_or_init(|| {
+        let context = gtk::ATContext::create(widget.accessible_role(), widget, &widget.display());
+        context.is_some_and(|context| context.type_().name() != "GtkTestATContext")
+    });
+    if *possible {
+        widget.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
     }
 }
 
