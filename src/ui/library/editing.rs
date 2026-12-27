@@ -4,7 +4,7 @@
 use std::{collections::HashSet, path::PathBuf, rc::Rc};
 
 use gtk::{glib::object::ObjectExt as _, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{Album, Calculation, SEPARATOR},
     grid::RecordId,
     library::{Edited, Entry, FileId, Files},

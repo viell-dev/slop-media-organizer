@@ -8,7 +8,7 @@ use std::{
 };
 
 use gtk::{gdk, gio, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     grid::RecordId,
     library::{Playlist, Renamed, RenamedFiles},
     rename::{Template, text},

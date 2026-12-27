@@ -21,7 +21,7 @@ use std::{
 
 use futures_channel::mpsc::unbounded;
 use gtk::{gio, glib};
-use slop_media_organizer::{
+use media_organizer::{
     grid::{Grid, RecordId},
     issues::Issue,
     library::{

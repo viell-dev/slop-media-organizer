@@ -1,4 +1,4 @@
-use slop_media_organizer::grid::{FieldId, Grid};
+use media_organizer::grid::{FieldId, Grid};
 
 /// How far from a column's edge the pointer can drag it.
 const HANDLE: i32 = 5;
@@ -80,7 +80,7 @@ impl ColumnLayout {
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::synthetic::Synthetic;
+    use media_organizer::synthetic::Synthetic;
 
     use super::super::{DEFAULT_WIDTH, GUTTER};
     use super::*;

@@ -21,7 +21,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::natural;
+use media_organizer::natural;
 
 use self::{
     drives::{Monitor, can_follow},

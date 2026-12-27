@@ -12,7 +12,7 @@ mod windows;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
 
-use slop_media_organizer::{PROGRAM, VERSION, paths};
+use media_organizer::{PROGRAM, VERSION, paths};
 use ui::{MAX_ROWS, Start};
 
 fn usage() -> String {

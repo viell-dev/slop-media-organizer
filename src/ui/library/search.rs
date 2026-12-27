@@ -6,7 +6,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gtk::{gdk, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     grid::{Grid, Position, Select},
     library::{Entry, FileId, Files, Query, Targets},
     tags::{Custom, Field},

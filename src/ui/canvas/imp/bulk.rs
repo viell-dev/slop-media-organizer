@@ -1,5 +1,5 @@
 use gtk::{gio, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     grid::{Grid, LetterCase},
     reorder::To,
 };

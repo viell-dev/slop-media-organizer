@@ -29,7 +29,7 @@ pub(crate) use canvas::MAX_ROWS;
 use std::{path::PathBuf, rc::Rc, sync::OnceLock};
 
 use gtk::{gdk, gio, glib, prelude::*};
-use slop_media_organizer::{PROGRAM, grid::Grid, player, synthetic::Synthetic};
+use media_organizer::{PROGRAM, grid::Grid, player, synthetic::Synthetic};
 
 #[cfg(test)]
 use self::testing::{opened, press_key, wait_for, widgets};
@@ -70,7 +70,7 @@ struct View {
     issues: ListButton,
 }
 
-const APP_ID: &str = "io.github.viell_dev.SlopMediaOrganizer";
+const APP_ID: &str = "io.github.viell_dev.MediaOrganizer";
 
 /// The arguments are parsed before GTK starts, so it only sees the program name.
 const ARGS: [&str; 1] = [PROGRAM];
@@ -118,11 +118,11 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     let next = instance.next();
     app.connect_activate({
         let instance = Rc::clone(&instance);
-        move |app| instance.present(app, &library::Paths::user(), None)
+        move |app| instance.present(app, library::Paths::user, None)
     });
     app.connect_open(move |app, files, _| {
         let folder = files.first().and_then(gio::prelude::FileExt::path);
-        instance.present(app, &library::Paths::user(), folder);
+        instance.present(app, library::Paths::user, folder);
     });
     if let Err(error) = app.register(gio::Cancellable::NONE) {
         eprintln!("Could not start: {error}");

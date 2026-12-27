@@ -1,6 +1,6 @@
 //! The tables with columns of their own, and the presets that come with the app.
 
-use slop_media_organizer::{
+use media_organizer::{
     folder::{COLUMNS, Column},
     tags::{DatePart, Field},
 };

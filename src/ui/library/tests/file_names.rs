@@ -6,7 +6,7 @@ use std::{
 };
 
 use gtk::{gdk, prelude::*, subclass::prelude::ObjectSubclassIsExt};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Column,
     grid::{CellId, RecordId},
     tags::{self, Custom, Field, Fields},

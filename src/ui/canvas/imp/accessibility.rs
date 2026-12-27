@@ -8,7 +8,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     grid::{Grid, Position},
     tags::Split,
 };

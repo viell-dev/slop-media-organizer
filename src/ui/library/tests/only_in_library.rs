@@ -4,7 +4,7 @@
 use std::{fs, path::Path};
 
 use gtk::prelude::*;
-use slop_media_organizer::{
+use media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Position, RecordId},
     tags::{self, Custom, CustomTag, Field, Format, Location, Use},

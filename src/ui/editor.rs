@@ -18,7 +18,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{self, Album, Loaded, Loading, Progress, Records},
     grid::{CellId, Grid, Position, RecordId, Select},
     library::{FileId, Outcome},

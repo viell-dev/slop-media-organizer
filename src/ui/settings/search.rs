@@ -3,7 +3,7 @@
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 
 use gtk::{glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     library::Targets,
     tags::{Custom, Field},
 };
@@ -336,7 +336,7 @@ fn check_grid(
 
 #[cfg(test)]
 mod tests {
-    use slop_media_organizer::tags::{CustomId, CustomTag};
+    use media_organizer::tags::{CustomId, CustomTag};
 
     use super::*;
 

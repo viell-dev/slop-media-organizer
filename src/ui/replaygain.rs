@@ -16,7 +16,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{self, Calculation, Loaded, Measured, Records},
     grid::{Grid, RecordId},
     loudness::Loudness,

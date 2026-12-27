@@ -3,7 +3,7 @@
 use std::{cell::RefCell, future::Future, path::Path, pin::Pin, rc::Rc, time::Duration};
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::mounts;
+use media_organizer::mounts;
 
 use super::{Locations, Target};
 

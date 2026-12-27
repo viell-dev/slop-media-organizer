@@ -3,7 +3,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{folder::Calculation, grid::Grid};
+use media_organizer::{folder::Calculation, grid::Grid};
 
 use super::{Library, Pending, Target};
 use crate::ui::replaygain;

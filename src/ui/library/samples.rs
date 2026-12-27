@@ -5,7 +5,7 @@ use std::{
     rc::Rc,
 };
 
-use slop_media_organizer::{
+use media_organizer::{
     library::{Entry, Files},
     tags::{Format, Tags},
 };

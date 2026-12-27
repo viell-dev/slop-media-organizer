@@ -7,7 +7,7 @@ use gtk::{
     glib,
     prelude::*,
 };
-use slop_media_organizer::library::Library;
+use media_organizer::library::Library;
 
 use super::{
     Settings,

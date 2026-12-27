@@ -1,5 +1,5 @@
 use gtk::{gdk, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{Grid, Position, Select};
+use media_organizer::grid::{Grid, Position, Select};
 
 use super::super::{
     GUTTER,

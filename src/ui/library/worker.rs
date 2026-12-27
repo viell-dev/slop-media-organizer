@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use slop_media_organizer::{
+use media_organizer::{
     library::{
         self, Edited, Entry, Event, FileId, Library, LibraryId, Refresh, RenamedFiles, Root,
         RootId, Store,
@@ -324,7 +324,7 @@ fn open(
 mod tests {
     use std::{collections::BTreeMap, time::Instant};
 
-    use slop_media_organizer::tags::{self, Field};
+    use media_organizer::tags::{self, Field};
 
     use super::*;
 

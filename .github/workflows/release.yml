@@ -68,7 +68,7 @@ jobs:
           sha256sum --check -- *.sha256
           mkdir "$RUNNER_TEMP/install"
           tar -xzf ./*.tar.gz -C "$RUNNER_TEMP/install"
-          "$RUNNER_TEMP/install/bin/slop-media-organizer" --help
+          "$RUNNER_TEMP/install/bin/media-organizer" --help
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-tarball

@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use gtk::{gio, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::Album,
     grid::{CellId, FieldId, Position, RecordId, Select},
     tags::{self, Custom, Field, Fields},

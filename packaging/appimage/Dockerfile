@@ -53,7 +53,7 @@ RUN --mount=type=tmpfs,target=/tmp \
     --mount=type=cache,sharing=locked,target=/opt/cargo/registry \
     cargo test --locked --all-targets \
     && dbus-run-session -- xvfb-run -a \
-        cargo test --locked --bin slop-media-organizer gtk_smoke -- --ignored
+        cargo test --locked --bin media-organizer gtk_smoke -- --ignored
 
 FROM source AS build
 RUN --mount=type=cache,sharing=locked,target=/target \

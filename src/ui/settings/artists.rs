@@ -7,7 +7,7 @@ use gtk::{
     glib, pango,
     prelude::*,
 };
-use slop_media_organizer::folder::{
+use media_organizer::folder::{
     names::visible,
     splitting::{Joiner, Rules, WholeNames},
 };

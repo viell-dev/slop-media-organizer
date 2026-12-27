@@ -8,7 +8,7 @@ use gtk::{
     glib::{self, variant::ObjectPath},
     prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::SEPARATOR,
     library::Playlist,
     tags::{Custom, Field},
@@ -389,7 +389,7 @@ const fn loop_status(repeat: Repeat) -> &'static str {
 }
 
 fn track_id(session: &str, number: u64) -> ObjectPath {
-    let path = format!("/io/github/viell_dev/SlopMediaOrganizer/played/{session}/{number}");
+    let path = format!("/io/github/viell_dev/MediaOrganizer/played/{session}/{number}");
     ObjectPath::try_from(path).expect("the path of an object")
 }
 

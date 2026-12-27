@@ -12,7 +12,7 @@ use gtk::{
     prelude::*,
     subclass::prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::{
         Column, Records,
         splitting::{self, Draft, Guess, Missing, Origin, Row, Sorted, Splitter},

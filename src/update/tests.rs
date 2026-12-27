@@ -105,7 +105,7 @@ fn an_update_takes_the_place_of_the_file() {
     let server = one("0.1.0-alpha.2", program("0.1.0-alpha.2"), |_| {});
     let installed = Installed::new("0.1.0-alpha.1", &server);
     let new = installed.install().unwrap();
-    assert_eq!(installed.says(), "slop-media-organizer 0.1.0-alpha.2");
+    assert_eq!(installed.says(), "media-organizer 0.1.0-alpha.2");
     let mode = fs::metadata(&new.path).unwrap().permissions().mode();
     assert_eq!(mode & 0o7777, 0o750);
     // It is not offered again before a restart.
@@ -122,7 +122,7 @@ fn a_test_version_updates_to_the_stable_one_but_not_back() {
     let stable = one("0.1.0", program("0.1.0"), |_| {});
     let installed = Installed::new("0.1.0-rc.1", &stable);
     installed.install().unwrap();
-    assert_eq!(installed.says(), "slop-media-organizer 0.1.0");
+    assert_eq!(installed.says(), "media-organizer 0.1.0");
     let test = one("0.2.0-alpha.1", program("0.2.0-alpha.1"), |_| {});
     let installed = Installed::new("0.1.0", &test);
     assert_eq!(installed.app.look().unwrap(), None);
@@ -184,7 +184,7 @@ fn the_old_version_stays_if_there_is_anything_wrong_with_the_new_one() {
         let installed = Installed::new("0.1.0-alpha.1", &server);
         let reason = reason(installed.install());
         assert!(reason.contains(expected), "{expected}: {reason}");
-        assert_eq!(installed.says(), "slop-media-organizer 0.1.0-alpha.1");
+        assert_eq!(installed.says(), "media-organizer 0.1.0-alpha.1");
     }
 }
 

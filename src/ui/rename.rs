@@ -10,7 +10,7 @@ mod window;
 
 use std::{collections::HashSet, path::PathBuf};
 
-use slop_media_organizer::{
+use media_organizer::{
     rename::{Failure, Last, Replacements, Song, Work},
     tags::Custom,
 };

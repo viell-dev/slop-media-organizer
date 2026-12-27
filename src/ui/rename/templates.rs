@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::rename::{Action, Place, Template, text};
+use media_organizer::rename::{Action, Place, Template, text};
 
 use crate::ui::key_file;
 
@@ -267,7 +267,7 @@ fn write(file: &glib::KeyFile, group: &str, template: &Template) {
 mod tests {
     use std::fs;
 
-    use slop_media_organizer::{
+    use media_organizer::{
         rename::{Part, Value},
         tags::Field,
     };

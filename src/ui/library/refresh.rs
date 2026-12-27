@@ -7,7 +7,7 @@ use std::{
 };
 
 use gtk::{accessible::Relation, glib, pango, prelude::*};
-use slop_media_organizer::library::{Library, Refresh, Root, RootId, folders};
+use media_organizer::library::{Library, Refresh, Root, RootId, folders};
 
 use crate::ui::{TRAILING, appearance::Panel, dialog, icons::Icon};
 
@@ -266,7 +266,7 @@ fn path(path: &Path) -> gtk::Label {
 pub(super) mod tests {
     use std::cell::RefCell;
 
-    use slop_media_organizer::library::LibraryId;
+    use media_organizer::library::LibraryId;
 
     use super::*;
     use crate::ui::{testing::assert_colored, wait_for, widgets};

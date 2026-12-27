@@ -11,13 +11,13 @@ mkdir -p -- "$1"
 output=$(realpath -- "$1")
 here=$(realpath -- "$(dirname -- "${BASH_SOURCE[0]}")")
 cd -- "$here/../.."
-app_id=io.github.viell_dev.SlopMediaOrganizer
+app_id=io.github.viell_dev.MediaOrganizer
 name=Media_Organizer-x86_64.AppImage
 version=$(python3 packaging/release_version.py)
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 root=$stage/AppDir
-doc=$root/usr/share/doc/slop-media-organizer
+doc=$root/usr/share/doc/media-organizer
 
 # Download a file into the current folder, which has to be the one with this SHA-256.
 fetch() {
@@ -26,7 +26,7 @@ fetch() {
 }
 
 cargo build --release --locked
-python3 packaging/appimage/bundle.py "$root" "$CARGO_TARGET_DIR/release/slop-media-organizer" \
+python3 packaging/appimage/bundle.py "$root" "$CARGO_TARGET_DIR/release/media-organizer" \
     "$doc/libraries" "$stage/sources.txt"
 
 install -m755 "$here/AppRun" "$root/AppRun"
@@ -56,7 +56,7 @@ done
 
 # The sources of the libraries inside, as the licenses ask for, with the scripts that build them. The
 # licenses of musl, mimalloc, zstd and zlib, which are in the runtime, only ask for their notices.
-sources=$stage/slop-media-organizer-$version-appimage-sources
+sources=$stage/Media_Organizer-$version-appimage-sources
 mkdir -p -- "$sources"/{debian,runtime}
 cp -- /opt/libraries/sources/* "$sources/debian/"
 cp -R -- "$here" "$sources/scripts"

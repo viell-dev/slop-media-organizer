@@ -7,7 +7,7 @@ use gtk::{
     gdk, glib,
     prelude::*,
 };
-use slop_media_organizer::tags::{Custom, Field, TagGroup, Use};
+use media_organizer::tags::{Custom, Field, TagGroup, Use};
 
 use super::dialog::{Draft, Page, note};
 use crate::ui::{

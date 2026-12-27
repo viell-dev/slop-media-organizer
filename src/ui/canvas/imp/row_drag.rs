@@ -4,7 +4,7 @@
 //! rows, it is either of the two wherever the row is pressed, depending on what the list is for.
 
 use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     grid::{Position, Select},
     reorder::To,
 };

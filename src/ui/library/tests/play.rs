@@ -4,7 +4,7 @@ use std::{cell::RefCell, fs, path::Path, time::Duration};
 
 use gtk::prelude::*;
 use lofty::{config::WriteOptions, ogg::tag::VorbisComments, tag::TagExt};
-use slop_media_organizer::{
+use media_organizer::{
     grid::MarkKind,
     player::Event,
     tags::{self, Custom, Field, Fields},

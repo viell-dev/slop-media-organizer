@@ -19,6 +19,12 @@ custom tags, the settings, the playlist and the columns stay.
 README explains [how to back it up and go
 back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
 
+**The program is called `media-organizer` now, without the prefix `slop-`**, and so are its folders
+and downloads. The first start renames the folders with your library and settings. If you use the
+tarball, [delete the older
+program](https://github.com/viell-dev/slop-media-organizer#builds-with-the-former-name) after the
+update.
+
 [A test request](https://github.com/viell-dev/slop-media-organizer/issues/360) shows what is new
 and asks how it looks and feels.
 
@@ -54,6 +60,11 @@ and asks how it looks and feels.
 
 ### Changed
 
+- On Linux, the program, its folders in `~/.local/share` and `~/.config`, the tarball and the
+  sources for the AppImage are called `media-organizer` or `Media_Organizer`, without `slop-`, which
+  only the repository has. The app is `io.github.viell_dev.MediaOrganizer` for desktops, so pinned
+  icons, shortcuts and window rules have to be set up again. An AppImage updates as before
+  ([#343](https://github.com/viell-dev/slop-media-organizer/issues/343)).
 - A tag that outgrows its space in an M4A file gets some room to spare, so that the next edits do
   not move the sound again. Tags can also grow in fragmented files that end in an index of their
   fragments, which the app refused before.

@@ -4,7 +4,7 @@
 //! on what is highlighted. Inside the selection, the selection stays as it is.
 
 use gtk::{gdk, gio, glib, prelude::*, subclass::prelude::*};
-use slop_media_organizer::grid::{Position, Select};
+use media_organizer::grid::{Position, Select};
 
 use crate::ui::append_commands;
 

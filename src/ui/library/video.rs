@@ -21,7 +21,7 @@ use std::{
 
 use futures_channel::mpsc;
 use gtk::{accessible::Property, gdk, glib, prelude::*};
-use slop_media_organizer::player::{Contents, Kind, Output, Player, Screen};
+use media_organizer::player::{Contents, Kind, Output, Player, Screen};
 
 use super::panels::{close_button, heading};
 use crate::ui::{appearance::Panel, context_menu, icons::Icon, show_hand};

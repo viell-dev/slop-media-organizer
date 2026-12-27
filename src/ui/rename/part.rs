@@ -10,7 +10,7 @@ use gtk::{
     glib,
     prelude::*,
 };
-use slop_media_organizer::{
+use media_organizer::{
     rename::{Case, Condition, Content, Kind, Missing, Part, Test, Value, Written},
     tags::{Custom, Field},
 };

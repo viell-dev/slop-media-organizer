@@ -11,7 +11,7 @@ use gtk::{
     prelude::{ObjectExt, WidgetExt},
     subclass::prelude::ObjectSubclassIsExt,
 };
-use slop_media_organizer::{
+use media_organizer::{
     folder::{names::Options, release::Words, splitting},
     grid::{FieldId, Grid, RecordId, Source},
     reorder::To,

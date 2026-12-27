@@ -237,7 +237,9 @@ impl AppImage {
             let what = "The new version does not start on this system";
             failed(what, access_reason(&error))
         })?;
-        if says != format!("{PROGRAM} {}", update.version) {
+        // The name before the version can be another one some day.
+        let version = says.rsplit(' ').next();
+        if version != Some(&update.version.to_string()) {
             let reason = "The file that was downloaded is not the version that it should be";
             return Err(Failure::Failed(reason.to_owned()));
         }

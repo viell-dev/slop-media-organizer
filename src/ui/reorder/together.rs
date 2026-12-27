@@ -9,7 +9,7 @@ use std::{
 };
 
 use gtk::{gdk, glib, prelude::*};
-use slop_media_organizer::reorder::To;
+use media_organizer::reorder::To;
 
 use crate::ui::{check_list::check_of, icons::Icon};
 

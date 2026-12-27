@@ -4,7 +4,7 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gtk::{gio, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{clock, printable_string},
     player::{Chapter, Contents, DiscTitle, Kind, Track},
 };

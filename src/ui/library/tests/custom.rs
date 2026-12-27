@@ -4,7 +4,7 @@
 use std::{fs, path::Path};
 
 use gtk::{gdk, prelude::*};
-use slop_media_organizer::{
+use media_organizer::{
     folder::{COLUMNS, Column},
     grid::{CellId, FieldId, Grid, RecordId},
     library::Store,
@@ -445,7 +445,7 @@ fn edit_and_rename(library: &Library, music: &Path) {
     // Type a value and leave it in the cell's editor.
     let cursor = canvas.with_grid(|grid| {
         let position = grid.position(cell(0)).unwrap();
-        grid.select(position, slop_media_organizer::grid::Select::Replace);
+        grid.select(position, media_organizer::grid::Select::Replace);
         position
     });
     canvas.activate_action("grid.edit", None).unwrap();

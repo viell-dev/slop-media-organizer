@@ -47,8 +47,7 @@ use std::{
 };
 
 use gtk::{gio, glib, prelude::*};
-use slop_media_organizer::{
-    PROGRAM,
+use media_organizer::{
     grid::{Grid, RecordId},
     issues::{Issue, access_reason},
     library::{
@@ -89,7 +88,7 @@ use super::{
     replaygain,
     settings::{self, Known, Settings},
 };
-pub(super) use slop_media_organizer::folder::printable_string as printable;
+pub(super) use media_organizer::folder::printable_string as printable;
 
 /// How often the window collects news from the index thread while it has work.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -133,10 +132,10 @@ pub(super) struct Paths {
 }
 
 impl Paths {
-    /// The user's data and settings folders.
+    /// The user's data and settings folders. No other copy of the app may have them open.
     pub(super) fn user() -> Self {
-        let config = glib::user_config_dir().join(PROGRAM);
-        let data = glib::user_data_dir().join(PROGRAM);
+        let config = instance::own_folder(&glib::user_config_dir());
+        let data = instance::own_folder(&glib::user_data_dir());
         Self {
             database: data.join("library.sqlite3"),
             unusable: None,
