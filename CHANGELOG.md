@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.29] - 2026-12-27
+
+This build fixes saves that failed on a network share, and keeps your edits if another program has
+changed a file. A new folder shows its files at once. The app lists, plays and tags AAC, Musepack
+and Speex files.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself. On Windows, run the new
+installer over the version that you have, for the last time: from this version on, the app offers
+newer ones there too. If you use the tarball, extract it over an earlier build. All of them need the
+same as before, and the library, the custom tags, the settings, the playlist and the columns stay.
+
+**The first start converts the library index, and older builds cannot open it after that.** The
+README explains [how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - The library lists, plays and tags three more kinds of audio files: raw AAC (`.aac`), as recordings
