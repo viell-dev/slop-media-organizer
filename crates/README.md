@@ -23,6 +23,12 @@ Local changes to Lofty include the following.
 - The MP4 writer updates the absolute data offsets of all fragments that move together after `moov`.
   It refuses to move fragments with indexes or layouts it cannot update. It also refuses to rewrite
   an item list with a QuickTime `keys` table because the reader skips numeric item IDs.
+- The MP4 writer only reads the `moov` atom into memory, and moves what follows it in small pieces.
+  Upstream loads the whole file, which can be a video of many gigabytes. It refuses to move media
+  past 4 GiB if their positions have 32 bits, where upstream starts over at zero. A tag that grows
+  in front of the media gets the preferred padding, so that they stay in place the next times, and
+  the padding of a removed tag is used again. An atom that goes on to the end of the file has its
+  whole size, which upstream takes for 8 bytes less.
 - The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
   count from a count of zero.
 - The ID3 reader keeps the text of a date frame if a timestamp would lose a part of its date or time,

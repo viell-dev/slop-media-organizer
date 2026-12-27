@@ -26,6 +26,8 @@ pub struct Mp4ParseError {
 		AtomParseError,
 		crate::error::UnknownFormatError,
 		crate::error::NotEnoughDataError,
+		TooMuchDataError,
+		AllocationError,
 	))]
 	source: Box<dyn core::error::Error + Send + Sync + 'static>,
 }

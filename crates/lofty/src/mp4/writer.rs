@@ -1,14 +1,14 @@
 use crate::config::ParsingMode;
-use crate::error::FileEncodingError;
+use crate::error::{FileEncodingError, TooMuchDataError};
 use crate::file::FileType;
-use crate::mp4::atom_info::{AtomIdent, AtomInfo, IDENTIFIER_LEN};
+use crate::mp4::atom_info::{ATOM_HEADER_LEN, AtomIdent, AtomInfo, IDENTIFIER_LEN};
 use crate::mp4::error::{AtomParseError, Mp4ParseError};
 use crate::mp4::read::{meta_is_full, skip_atom};
 use crate::util::io::FileLike;
 
 use std::cell::{RefCell, RefMut};
-use std::io::{Cursor, Read, Seek, SeekFrom, Write};
-use std::ops::{Bound, RangeBounds};
+use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom, Write};
+use std::ops::Range;
 
 use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 
@@ -116,12 +116,18 @@ impl ContextualAtoms {
 
 /// This is a simple wrapper around a [`Cursor`] that allows us to store additional atom information
 ///
+/// Of a file, it only holds the `moov` atom, as the media beside it can be larger than the memory.
+///
 /// The `atoms` field contains all of the atoms within the file, with containers deemed important (see `IMPORTANT_CONTAINERS`)
 /// being parsed recursively. We are then able to use this information to find atoms nested deeply within the file.
 ///
 /// Atoms that are not "important" containers are simply parsed at the top level, with all children being skipped.
 pub(super) struct AtomWriter {
 	contents: RefCell<Cursor<Vec<u8>>>,
+	/// Where the contents are in the file
+	range: Range<u64>,
+	/// The length of the file
+	file_len: u64,
 	atoms: ContextualAtoms,
 }
 
@@ -130,15 +136,18 @@ impl AtomWriter {
 	///
 	/// NOTE: This will not parse `content` for atoms. If you need to do that, use [`AtomWriter::new_from_file`]
 	pub(super) fn new(content: Vec<u8>, _parse_mode: ParsingMode) -> Self {
+		let len = content.len() as u64;
 		Self {
 			contents: RefCell::new(Cursor::new(content)),
+			range: 0..len,
+			file_len: len,
 			atoms: ContextualAtoms(Vec::new()),
 		}
 	}
 
 	/// Create a new [`AtomWriter`]
 	///
-	/// This will read the entire file into memory, and parse its atoms.
+	/// This will parse the atoms of the file, and read its `moov` atom into memory.
 	pub(super) fn new_from_file<F>(
 		file: &mut F,
 		parse_mode: ParsingMode,
@@ -146,20 +155,37 @@ impl AtomWriter {
 	where
 		F: FileLike,
 	{
-		let mut contents = Cursor::new(Vec::new());
-		file.read_to_end(contents.get_mut())?;
+		let file_len = file.seek(SeekFrom::End(0))?;
+		file.rewind()?;
 
-		let mut len = contents.get_ref().len() as u64;
+		let mut remaining = file_len;
 		let mut atoms = Vec::new();
-		while let Some(atom) = ContextualAtom::read(&mut contents, &mut len, parse_mode)? {
+		while let Some(atom) = ContextualAtom::read(file, &mut remaining, parse_mode)? {
 			atoms.push(atom);
 		}
+		let atoms = ContextualAtoms(atoms);
 
-		contents.rewind()?;
+		let Some(moov) = atoms.find_atom(*b"moov") else {
+			return Err(Mp4ParseError::missing_moov());
+		};
+		let range = moov.info.start..moov.info.start + moov.info.len;
+
+		let moov_len = usize::try_from(moov.info.len).map_err(|_| TooMuchDataError)?;
+		// This has the index of all media, which can be larger than any item in a tag may be. The
+		// file is at least as large.
+		let mut contents = Vec::new();
+		contents
+			.try_reserve_exact(moov_len)
+			.map_err(|_| TooMuchDataError)?;
+		contents.resize(moov_len, 0);
+		file.seek(SeekFrom::Start(range.start))?;
+		file.read_exact(&mut contents)?;
 
 		Ok(Self {
-			contents: RefCell::new(contents),
-			atoms: ContextualAtoms(atoms),
+			contents: RefCell::new(Cursor::new(contents)),
+			range,
+			file_len,
+			atoms,
 		})
 	}
 
@@ -173,6 +199,8 @@ impl AtomWriter {
 
 	/// Start a write operation
 	///
+	/// All positions in it are those in the file, before the write.
+	///
 	/// # Panics
 	///
 	/// This will panic if a write is already active. Any previous handle **must** be dropped.
@@ -181,13 +209,12 @@ impl AtomWriter {
 		F: FnOnce(&mut AtomWriterCompanion<'_>) -> Result<T, E>,
 		E: Into<FileEncodingError>,
 	{
-		let contents = self.contents.borrow_mut();
-		let original_length = contents.get_ref().len();
 		let mut companion = AtomWriterCompanion {
 			shift_pos: None,
-			original_length,
+			range: self.range.clone(),
+			is_last: self.range.end == self.file_len,
 			atoms: self.atoms(),
-			contents,
+			contents: self.contents.borrow_mut(),
 		};
 
 		match f(&mut companion) {
@@ -196,15 +223,100 @@ impl AtomWriter {
 		}
 	}
 
-	pub(super) fn save_to<F>(&mut self, file: &mut F) -> Result<(), FileEncodingError>
+	/// Put the contents in the place of the old ones in the file, and move what follows them.
+	///
+	/// The file only changes if this can update all positions in it.
+	pub(super) fn save_to<F>(self, file: &mut F) -> Result<(), FileEncodingError>
 	where
 		F: FileLike,
 	{
-		file.rewind()?;
-		file.truncate(0)?;
-		file.write_all(self.contents.borrow().get_ref())?;
+		let bases = self.moved_bases(file)?;
+		let Self {
+			contents, range, ..
+		} = self;
+		file.splice(range, &contents.into_inner().into_inner())?;
+
+		for (position, base) in bases {
+			file.seek(SeekFrom::Start(position))?;
+			file.write_u64::<BigEndian>(base)?;
+		}
 
 		Ok(())
+	}
+
+	/// The positions in the `moof.traf.tfhd` atoms once the contents are in the file, each with the
+	/// place that it is at then.
+	///
+	/// When all media follow moov, the fragments and their data move together.
+	/// Relative offsets stay valid. Indexes need separate relocation rules.
+	fn moved_bases<F>(&self, file: &mut F) -> Result<Vec<(u64, u64)>, FileEncodingError>
+	where
+		F: FileLike,
+	{
+		let atoms = &self.atoms;
+		let has = |ident| atoms.find_atom(ident).is_some();
+		let difference = self.contents.borrow().get_ref().len() as i64
+			- (self.range.end - self.range.start) as i64;
+		let is_fragmented = has(*b"moof")
+			|| atoms
+				.find_atom(*b"moov")
+				.is_some_and(|moov| moov.find_all_children(*b"mvex", false).next().is_some());
+		if difference == 0 || !is_fragmented {
+			return Ok(Vec::new());
+		}
+
+		let refuse = || {
+			FileEncodingError::new(
+				FileType::Mp4,
+				"Moving the media in this fragmented file could break playback".into(),
+			)
+		};
+		let movie_end = self.range.end;
+		if atoms
+			.0
+			.last()
+			.is_none_or(|last| last.info.start + last.info.len != self.file_len)
+			|| has(*b"mfra")
+			|| has(*b"sidx")
+			|| atoms
+				.find_atom(*b"mdat")
+				.is_some_and(|data| data.info.start < movie_end)
+		{
+			return Err(refuse());
+		}
+
+		let mut bases = Vec::new();
+		for fragment in &atoms.0 {
+			if fragment.info.ident != AtomIdent::Fourcc(*b"moof") {
+				continue;
+			}
+			if fragment.info.start < movie_end {
+				return Err(refuse());
+			}
+			for header in fragment.find_all_children(*b"tfhd", true) {
+				if header.data_len() < 8 {
+					return Err(refuse());
+				}
+				file.seek(SeekFrom::Start(header.data_start()))?;
+				let version_flags = file.read_u32::<BigEndian>()?;
+				if version_flags & 1 == 0 {
+					continue;
+				}
+				if header.data_len() < 16 {
+					return Err(refuse());
+				}
+				file.seek(SeekFrom::Current(4))?; // Track ID
+				let position = file.stream_position()?;
+				let base = file.read_u64::<BigEndian>()?;
+				if base < movie_end {
+					return Err(refuse());
+				}
+				let moved =
+					|position: u64| position.checked_add_signed(difference).ok_or_else(refuse);
+				bases.push((moved(position)?, moved(base)?));
+			}
+		}
+		Ok(bases)
 	}
 }
 
@@ -213,38 +325,23 @@ impl AtomWriter {
 /// NOTE: The writer **must** be `finish()`ed before dropping
 pub(super) struct AtomWriterCompanion<'a> {
 	shift_pos: Option<u64>,
-	original_length: usize,
+	range: Range<u64>,
+	is_last: bool,
 	atoms: &'a ContextualAtoms,
 	contents: RefMut<'a, Cursor<Vec<u8>>>,
 }
 
 impl AtomWriterCompanion<'_> {
-	/// Insert a byte at the given index
+	/// Replace the contents of the given range
 	///
 	/// NOTE: This will not affect the position of the inner [`Cursor`]
-	pub(super) fn insert(&mut self, index: usize, byte: u8) {
-		let index = index as u64;
-		self.shift_pos = Some(self.shift_pos.map_or(index, |p| std::cmp::min(p, index)));
-		self.contents.get_mut().insert(index as usize, byte);
-	}
-
-	/// Replace the contents of the given range
-	pub(super) fn splice<R, I>(&mut self, range: R, replacement: I)
+	pub(super) fn splice<I>(&mut self, range: Range<u64>, replacement: I)
 	where
-		R: RangeBounds<usize>,
 		I: IntoIterator<Item = u8>,
 	{
-		let lower_bound = match range.start_bound() {
-			Bound::Included(&bound) => bound as u64,
-			Bound::Excluded(&bound) => (bound + 1) as u64,
-			Bound::Unbounded => 0,
-		};
-
-		self.shift_pos = Some(
-			self.shift_pos
-				.map_or(lower_bound, |p| std::cmp::min(p, lower_bound)),
-		);
-		self.contents.get_mut().splice(range, replacement);
+		self.shift_pos = Some(self.shift_pos.map_or(range.start, |p| p.min(range.start)));
+		let [start, end] = [range.start, range.end].map(|pos| (pos - self.range.start) as usize);
+		self.contents.get_mut().splice(start..end, replacement);
 	}
 
 	/// Write an atom's size
@@ -275,18 +372,12 @@ impl AtomWriterCompanion<'_> {
 		// Skip identifier
 		self.seek(SeekFrom::Current(IDENTIFIER_LEN as i64))?;
 
-		let extended_size = size.to_be_bytes();
-
 		if extended {
 			// Overwrite existing extended size
 			self.write_u64::<BigEndian>(size)?;
 		} else {
-			for (index, b) in extended_size.into_iter().enumerate() {
-				self.insert(
-					(start + (size_of::<u64>() as u64) + index as u64) as usize,
-					b,
-				);
-			}
+			let data_start = start + ATOM_HEADER_LEN;
+			self.splice(data_start..data_start, size.to_be_bytes());
 
 			self.seek(SeekFrom::Current(8))?;
 		}
@@ -298,73 +389,14 @@ impl AtomWriterCompanion<'_> {
 		self.contents.get_ref().len()
 	}
 
+	/// Whether nothing in the file has to move if the contents grow
+	pub(super) fn is_last(&self) -> bool {
+		self.is_last
+	}
+
 	/// Finishes the write operation and updates offset atoms if needed
 	fn finish(mut self) -> Result<(), FileEncodingError> {
 		self.update_offsets()
-	}
-
-	// When all media follow moov, the fragments and their data move together.
-	// Relative offsets stay valid. Indexes need separate relocation rules.
-	fn update_fragments(
-		&mut self,
-		movie_end: u64,
-		difference: i64,
-	) -> Result<(), FileEncodingError> {
-		let refuse = || {
-			FileEncodingError::new(
-				FileType::Mp4,
-				"Moving audio in this fragmented file could break playback".into(),
-			)
-		};
-		let atoms = &self.atoms.0;
-		if atoms
-			.last()
-			.is_none_or(|last| last.info.start + last.info.len != self.original_length as u64)
-			|| self.atoms.find_atom(*b"mfra").is_some()
-			|| self.atoms.find_atom(*b"sidx").is_some()
-			|| self
-				.atoms
-				.find_atom(*b"mdat")
-				.is_some_and(|data| data.info.start < movie_end)
-		{
-			return Err(refuse());
-		}
-
-		for fragment in atoms {
-			if fragment.info.ident != AtomIdent::Fourcc(*b"moof") {
-				continue;
-			}
-			if fragment.info.start < movie_end {
-				return Err(refuse());
-			}
-			for header in fragment.find_all_children(*b"tfhd", true) {
-				if header.data_len() < 8 {
-					return Err(refuse());
-				}
-				let start = header
-					.data_start()
-					.checked_add_signed(difference)
-					.ok_or_else(refuse)?;
-				self.seek(SeekFrom::Start(start))?;
-				let version_flags = self.read_u32::<BigEndian>()?;
-				if version_flags & 1 == 0 {
-					continue;
-				}
-				if header.data_len() < 16 {
-					return Err(refuse());
-				}
-				self.seek(SeekFrom::Current(4))?; // Track ID
-				let base = self.read_u64::<BigEndian>()?;
-				if base < movie_end {
-					return Err(refuse());
-				}
-				self.seek(SeekFrom::Current(-8))?;
-				self.write_u64::<BigEndian>(
-					base.checked_add_signed(difference).ok_or_else(refuse)?,
-				)?;
-			}
-		}
-		Ok(())
 	}
 
 	/// Update `moov` offset atoms, if needed
@@ -373,7 +405,6 @@ impl AtomWriterCompanion<'_> {
 	///
 	/// * `moov.stco`
 	/// * `moov.co64`
-	/// * `moof.traf.tfhd`
 	///
 	/// Whenever a write handle is finished.
 	fn update_offsets(&mut self) -> Result<(), FileEncodingError> {
@@ -382,7 +413,7 @@ impl AtomWriterCompanion<'_> {
 			return Ok(());
 		};
 
-		let difference = self.contents.get_ref().len() as i64 - self.original_length as i64;
+		let difference = self.len() as i64 - (self.range.end - self.range.start) as i64;
 		if difference == 0 {
 			// Contents didn't shift at all
 			return Ok(());
@@ -391,12 +422,6 @@ impl AtomWriterCompanion<'_> {
 		let Some(moov) = self.atoms.find_atom(*b"moov") else {
 			return Ok(());
 		};
-
-		if self.atoms.find_atom(*b"moof").is_some()
-			|| moov.find_all_children(*b"mvex", false).next().is_some()
-		{
-			self.update_fragments(moov.info.start + moov.info.len, difference)?;
-		}
 
 		log::debug!("Checking for offset atoms to update");
 
@@ -420,13 +445,17 @@ impl AtomWriterCompanion<'_> {
 				if u64::from(read_offset) < shift_pos {
 					continue;
 				}
+				let Ok(new_offset) = u32::try_from(i64::from(read_offset) + difference) else {
+					return Err(FileEncodingError::new(
+						FileType::Mp4,
+						"The file is almost 4 GiB large, and its index cannot point any further"
+							.into(),
+					));
+				};
 				self.seek(SeekFrom::Current(-4))?;
-				self.write_u32::<BigEndian>((i64::from(read_offset) + difference) as u32)?;
+				self.write_u32::<BigEndian>(new_offset)?;
 
-				log::trace!(
-					"Updated offset from {read_offset} to {}",
-					(i64::from(read_offset) + difference) as u32
-				);
+				log::trace!("Updated offset from {read_offset} to {new_offset}");
 			}
 		}
 
@@ -467,7 +496,14 @@ impl AtomWriterCompanion<'_> {
 
 impl Seek for AtomWriterCompanion<'_> {
 	fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-		self.contents.seek(pos)
+		let start = self.range.start;
+		let pos = match pos {
+			SeekFrom::Start(pos) => {
+				SeekFrom::Start(pos.checked_sub(start).ok_or(ErrorKind::InvalidInput)?)
+			},
+			pos => pos,
+		};
+		Ok(start + self.contents.seek(pos)?)
 	}
 }
 
