@@ -415,6 +415,10 @@ fn discs_are_recognized_on_another_drive_by_their_folders() {
             disc => index(&format!("B/{disc}")),
         };
         videos.copy(old, &new);
+    }
+    // Only now, as both folders are on one drive here, where a new file can get the inode number of
+    // one that is gone.
+    for old in &old {
         videos.remove(old);
     }
     videos.refresh(true);
