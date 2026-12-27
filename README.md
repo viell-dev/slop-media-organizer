@@ -12,7 +12,7 @@ are to follow over time.
 
 The [audio tag editor](https://github.com/viell-dev/slop-media-organizer/issues/2) is
 in alpha, and so is the [library](https://github.com/viell-dev/slop-media-organizer/issues/88).
-The current [test build](#installing-a-test-build) is `0.1.0-alpha.27`, which reads [all the
+The current [test build](#installing-a-test-build) is `0.1.0-alpha.28`, which reads [all the
 metadata of a file](#the-metadata-of-a-file), lets you choose what a save writes and what it
 removes, down to [single fields](#where-files-store-a-tag), and [shows what a save
 changes](#saving-edits) before you save. It can also [name files after their
@@ -1851,7 +1851,7 @@ Remove the clone to remove a source checkout.
 
 ## Installing a test build
 
-Test builds use prerelease versions such as `0.1.0-alpha.27`. Stable versions omit the suffix. There
+Test builds use prerelease versions such as `0.1.0-alpha.28`. Stable versions omit the suffix. There
 are builds for [Windows](#windows), and for x86-64 Linux, where each one comes in two forms:
 
 - The [AppImage](#the-appimage) is one file that has everything in it, and it can update itself. Use
@@ -1913,7 +1913,7 @@ Download the tarball and matching `.sha256` file. In your download directory, su
 version you downloaded and run:
 
 ```sh
-version=0.1.0-alpha.27
+version=0.1.0-alpha.28
 archive="Media_Organizer-$version-x86_64-linux.tar.gz"
 sha256sum --check "$archive.sha256" &&
   mkdir -p "$HOME/.local" &&
@@ -2084,7 +2084,7 @@ Download `Media_Organizer-<version>-x86_64-windows.zip` and the matching `.sha25
 substitute the version in PowerShell. The last line says `True` if it is intact:
 
 ```powershell
-$archive = "Media_Organizer-0.1.0-alpha.27-x86_64-windows.zip"
+$archive = "Media_Organizer-0.1.0-alpha.28-x86_64-windows.zip"
 (Get-FileHash $archive).Hash -eq (Get-Content "$archive.sha256").Split()[0]
 ```
 

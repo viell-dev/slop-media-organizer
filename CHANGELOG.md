@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.28] - 2026-12-27
+
+This build reads and writes the tags of `.mkv` and `.webm` videos, and plays and tags DSD files, the
+sound of Super Audio CDs. Saving many files on a network share takes much less time.
+
+An AppImage of `0.1.0-alpha.25` or later offers this version by itself. On Windows, run the new
+installer over the version that you have. If you use the tarball, extract it over an earlier build.
+All of them need the same as before, and the library, the custom tags, the settings, the playlist
+and the columns stay.
+
+**The first start converts the library index, and older builds cannot open it after that.** The
+README explains [how to back it up and go
+back](https://github.com/viell-dev/slop-media-organizer#installing-a-test-build).
+
 ### Added
 
 - The app reads the tags of videos in `.mkv` and `.webm` files, and a save writes them, as do
@@ -24,7 +38,6 @@ uses [Semantic Versioning](https://semver.org/).
   the code of the language, such as `TITLE@GER`. [Tag
   Mapping](https://github.com/viell-dev/slop-media-organizer/blob/main/docs/tag-fields.md#languages)
   says what happens to it.
-
 - **Copy** in the context menu of **Library issues**, **Tag editor issues**, **ReplayGain issues**
   and **Save Information**, and Ctrl+C there, copy the text of the selected entries
   ([#379](https://github.com/viell-dev/slop-media-organizer/issues/379)).

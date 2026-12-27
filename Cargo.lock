@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "media-organizer"
-version = "0.1.0-alpha.27"
+version = "0.1.0-alpha.28"
 dependencies = [
  "aws-lc-rs",
  "csv",
