@@ -1949,9 +1949,10 @@ The new one starts the next time you open the app, or at once with **Restart Now
 update to the newest build of any kind, and stable versions only to stable ones. If a new version
 ever has to be installed in another way, the window says where to download it.
 
-**Updates** in **Settings** says which version you have, and has a check box to stop looking. The
-app reads the list of releases from GitHub, which sees your IP address and the version of the app,
-and nothing else.
+**Updates** in **Settings** says which version you have. **Check for Updates** there looks for a
+newer one at once, and **Check automatically** turns off that the app looks by itself. The app reads
+the list of releases from GitHub, which sees your IP address and the version of the app, and nothing
+else. GitHub answers 60 such requests an hour from one address, which a large network can use up.
 
 To go back to an older version, download it from its release and put it in the place of the file. The
 notes on [earlier versions](#the-tarball) say when older builds cannot open the library any more.
@@ -2128,12 +2129,12 @@ Windows. To check the download first, compare it with the `.sha256` file beside 
 page, as [below](#the-zip) for the `.zip`.
 
 <a id="updates-on-windows"></a>**Updates.** The app looks for newer versions and shows what is new
-[as the AppImage does](#updates), and **Updates** in **Settings** turns that off. **Update**
-downloads the installer of the new version and checks that it is complete. The app has to be closed
-to install it, so that waits until you choose **Restart Now**: the app closes, the installer shows
-its progress and opens the app again. If you choose **Later**, **Restart to Update** stays in the
-title bar. If you close the app without it, nothing is installed, and the app offers the version
-again the next time.
+[as the AppImage does](#updates), and **Updates** in **Settings** checks at once or turns that off.
+**Update** downloads the installer of the new version and checks that it is complete. The app has to
+be closed to install it, so that waits until you choose **Restart Now**: the app closes, the
+installer shows its progress and opens the app again. If you choose **Later**, **Restart to Update**
+stays in the title bar. If you close the app without it, nothing is installed, and the app offers
+the version again the next time.
 
 Versions up to `0.1.0-alpha.28` do not look for newer ones. To update from those, or by hand at any
 time, open the installer of the newer version. If the app is open, the installer closes it as its

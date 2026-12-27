@@ -23,7 +23,7 @@ const ASSET: &str = if cfg!(windows) {
 /// No server answers while this is locked.
 pub(crate) static BUSY: Mutex<()> = Mutex::new(());
 
-/// The server, which has an answer for each path.
+/// The server, which has an answer for each path. Without any, it refuses to answer.
 pub(crate) struct Server {
     pub(crate) address: SocketAddr,
 }
@@ -50,9 +50,11 @@ impl Server {
                 );
                 drop(BUSY.lock().unwrap());
                 let path = request.split(' ').nth(1).unwrap();
-                let (state, answer) = answers
-                    .get(path)
-                    .map_or(("404 Not Found", &[][..]), |answer| ("200 OK", answer));
+                let (state, answer) = match answers.get(path) {
+                    Some(answer) => ("200 OK", &answer[..]),
+                    None if answers.is_empty() => ("403 Forbidden", &[][..]),
+                    None => ("404 Not Found", &[][..]),
+                };
                 let length = answer.len();
                 let head = format!(
                     "HTTP/1.1 {state}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"

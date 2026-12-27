@@ -173,8 +173,8 @@ pub(in crate::ui) fn open(
 
 /// The pages in the order they are listed, those of a category after each other.
 fn pages(draft: &Rc<Draft>, known: &Known, custom_tags: &Rc<CustomTags>) -> Rc<[Page]> {
-    let version = known.version.as_deref();
-    let updates = version.map(|version| updates::page(draft, version));
+    let updates = known.updates.as_ref();
+    let updates = updates.map(|updates| updates::page(draft, updates));
     [
         appearance::page(draft),
         navigation::page(draft, &known.libraries),

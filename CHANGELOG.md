@@ -13,6 +13,9 @@ uses [Semantic Versioning](https://semver.org/).
 - You can play, tag and calculate ReplayGain for long WAV recordings in RF64 and BW64, including
   those over 4 GB. Choose which tags to write under **RF64 and BW64** in **Metadata in Files**
   ([#317](https://github.com/viell-dev/slop-media-organizer/issues/317)).
+- **Check for Updates** on the page **Updates** of the settings looks for a newer version at once,
+  also if the app does not look by itself. The page follows what comes of it
+  ([#406](https://github.com/viell-dev/slop-media-organizer/issues/406)).
 
 ### Fixed
 

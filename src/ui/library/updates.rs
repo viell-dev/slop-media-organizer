@@ -18,7 +18,7 @@ use media_organizer::{
 };
 
 use super::Library;
-use crate::ui::{appearance::Panel, dialog, icons::Icon, markdown, show_hand};
+use crate::ui::{announce, appearance::Panel, dialog, icons::Icon, markdown, show_hand};
 
 /// How often to look for a newer version while the app is open.
 const DAY: Duration = Duration::from_hours(24);
@@ -31,14 +31,20 @@ const PACE: Duration = Duration::from_millis(100);
 const INSTALLS_LATER: bool = cfg!(windows);
 
 /// What the app knows about newer versions. Not every copy of the app has this.
-pub(super) struct Updates {
+pub(in crate::ui) struct Updates {
     /// What a restart starts, which is newer than what runs after an update.
     pub(super) installed: RefCell<App>,
     found: RefCell<Option<Update>>,
     /// What came of the last look.
     said: RefCell<String>,
-    /// Whether the user wants the app to look.
+    /// Whether the user wants the app to look by itself.
     wanted: Cell<bool>,
+    /// Whether the user has asked for the look that goes on, or for the next one.
+    asked: Cell<bool>,
+    /// Whether the app looks right now.
+    looking: Cell<bool>,
+    /// Where the settings say what is known.
+    about: glib::WeakRef<gtk::Label>,
     pub(super) button: gtk::Button,
     /// Called to have the app start again as the installed version once it has ended.
     restart: OnceCell<Box<dyn Fn(App)>>,
@@ -60,6 +66,9 @@ impl Updates {
             found: RefCell::default(),
             said: RefCell::default(),
             wanted: Cell::new(false),
+            asked: Cell::new(false),
+            looking: Cell::new(false),
+            about: glib::WeakRef::new(),
             button,
             restart: OnceCell::new(),
         });
@@ -67,7 +76,9 @@ impl Updates {
         let weak = Rc::downgrade(&updates);
         glib::timeout_add_local(DAY, move || match weak.upgrade() {
             Some(updates) => {
-                updates.look();
+                if updates.wanted.get() {
+                    updates.look();
+                }
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -85,12 +96,25 @@ impl Updates {
         let before = self.wanted.replace(wanted);
         if wanted && !before {
             self.look();
+        } else if before && !wanted {
+            self.said.take();
+            // The notes of an installed version are still of use.
+            if !self.is_updated() {
+                self.found.take();
+            }
         }
         self.show();
     }
 
+    /// Look for newer versions now, also if the app does not do that by itself.
+    pub(in crate::ui) fn check(self: &Rc<Self>) {
+        self.asked.set(true);
+        self.look();
+        self.show();
+    }
+
     fn look(self: &Rc<Self>) {
-        if !self.wanted.get() {
+        if self.looking.replace(true) {
             return;
         }
         let updates = Rc::downgrade(self);
@@ -98,30 +122,40 @@ impl Updates {
         glib::spawn_future_local(async move {
             let asked = app.clone();
             let looked = gio::spawn_blocking(move || asked.look()).await;
-            // An update that came meanwhile makes the answer an old one.
-            let updates = updates.upgrade();
-            let Some(updates) =
-                updates.filter(|updates| updates.installed.borrow().version() == app.version())
-            else {
+            let Some(updates) = updates.upgrade() else {
                 return;
             };
-            let said = match looked.expect("looking does not panic") {
-                Ok(found) => {
-                    let said = match &found {
-                        Some(update) => format!("Version {} is available.", update.version),
-                        None => "It is the newest one.".to_owned(),
-                    };
-                    // The notes of an installed version are still of use.
-                    if found.is_some() || !updates.is_updated() {
-                        updates.found.replace(found);
-                    }
-                    said
-                }
-                Err(error) => error,
-            };
-            updates.said.replace(said);
+            updates.looking.set(false);
+            let asked = updates.asked.take() || updates.wanted.get();
+            // An update that came meanwhile makes the answer an old one.
+            if asked && updates.installed.borrow().version() == app.version() {
+                updates.keep(looked.expect("looking does not panic"));
+            }
             updates.show();
         });
+    }
+
+    /// Keep what came of a look.
+    fn keep(&self, looked: Result<Option<Update>, String>) {
+        let said = match looked {
+            Ok(found) => {
+                let said = match &found {
+                    Some(update) => format!(
+                        "Version {} is available. Choose Update in the title bar to see what is \
+                         new.",
+                        update.version
+                    ),
+                    None => "It is the newest one.".to_owned(),
+                };
+                // The notes of an installed version are still of use.
+                if found.is_some() || !self.is_updated() {
+                    self.found.replace(found);
+                }
+                said
+            }
+            Err(error) => error,
+        };
+        self.said.replace(said);
     }
 
     /// Whether a restart starts a newer version than the one that runs.
@@ -131,7 +165,7 @@ impl Updates {
 
     /// The newer version to be offered, if a restart does not start it anyway.
     fn newer(&self) -> Option<Update> {
-        let found = self.found.borrow().clone().filter(|_| self.wanted.get());
+        let found = self.found.borrow().clone();
         found.filter(|found| !self.has(found))
     }
 
@@ -142,6 +176,17 @@ impl Updates {
     }
 
     fn show(&self) {
+        self.show_button();
+        if let Some(label) = self.about.upgrade() {
+            let about = self.about();
+            if label.text() != about {
+                label.set_text(&about);
+                announce(&label, &about);
+            }
+        }
+    }
+
+    fn show_button(&self) {
         let (label, tip) = if let Some(update) = self.newer() {
             let tip = format!("Version {} is available", update.version);
             ("Update", tip)
@@ -162,22 +207,31 @@ impl Updates {
         self.button.set_visible(true);
     }
 
-    /// Which version this is, and what is known about newer ones.
-    pub(super) fn about(&self) -> String {
-        let installed = self.installed.borrow().version().clone();
-        let said = self.said.borrow();
+    /// Say in `label` which version this is and what is known about newer ones, now and whenever
+    /// that changes. The label takes the place of the one before.
+    pub(in crate::ui) fn describe_in(&self, label: &gtk::Label) {
+        label.set_text(&self.about());
+        self.about.set(Some(label));
+    }
+
+    fn about(&self) -> String {
+        let mut about = vec![format!("This is version {VERSION}.")];
         if self.is_updated() {
             let what = if INSTALLS_LATER {
                 "is ready to be installed"
             } else {
                 "starts with the app"
             };
-            format!("This is version {VERSION}. Version {installed} {what}.")
-        } else if self.wanted.get() && !said.is_empty() {
-            format!("This is version {VERSION}. {said}")
-        } else {
-            format!("This is version {VERSION}.")
+            let version = self.installed.borrow().version().clone();
+            about.push(format!("Version {version} {what}."));
         }
+        about.push(if self.looking.get() {
+            "Looking for a newer one…".to_owned()
+        } else {
+            self.said.borrow().clone()
+        });
+        about.retain(|part| !part.is_empty());
+        about.join(" ")
     }
 }
 
@@ -380,6 +434,7 @@ impl Offer {
         let error = match installed {
             Ok(app) => {
                 self.updates.installed.replace(app);
+                self.updates.said.take();
                 self.updates.show();
                 None
             }
