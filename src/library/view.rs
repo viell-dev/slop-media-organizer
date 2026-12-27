@@ -10,15 +10,12 @@ use std::{
 };
 
 use super::{
-    Condition, Entry, FileId, Info, LibraryId, Presence, Root, RootId, Song, SortOrder,
+    Condition, Entry, FileId, Info, LibraryId, Names, Presence, Root, RootId, Song, SortOrder,
     browse::deciding,
 };
 use crate::{
     disc,
-    folder::{
-        Column, Columns, SEPARATOR, duration, folder_text, megabytes, path_key, printable,
-        resolution, root_name,
-    },
+    folder::{Column, Columns, SEPARATOR, duration, megabytes, path_key, printable, resolution},
     grid::{CellId, FieldId, Mark, MarkKind, Part, RecordId, Source, Symbols},
     tags::{Custom, Field},
 };
@@ -127,6 +124,7 @@ impl Scope {
 pub struct Files {
     columns: Columns,
     roots: HashMap<RootId, Rc<Path>>,
+    names: Names,
     entries: Vec<Rc<Entry>>,
     records: HashMap<FileId, RecordId>,
     playing: Option<Playing>,
@@ -163,6 +161,7 @@ impl Files {
                 .iter()
                 .map(|root| (root.id, root.path.as_path().into()))
                 .collect(),
+            names: Names::new(roots),
             entries: Vec::with_capacity(expected),
             records: HashMap::with_capacity(expected),
             playing: None,
@@ -189,6 +188,13 @@ impl Files {
     /// Learn a library folder added since, so that its files can be shown.
     pub fn add_root(&mut self, root: &Root) {
         self.roots.insert(root.id, root.path.as_path().into());
+    }
+
+    /// Call library folders by these names. Return whether any of them is another one.
+    pub fn set_names(&mut self, names: Names) -> bool {
+        let changed = self.names != names;
+        self.names = names;
+        changed
     }
 
     /// Mark the file that is played, and no other. It need not be one of these.
@@ -297,7 +303,8 @@ impl Source for Files {
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let entry = self.entry(record);
-        file_text(&self.columns, &self.roots[&entry.root], entry, field)
+        let root = &self.roots[&entry.root];
+        file_text(&self.columns, &self.names, root, entry, field)
     }
 
     fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {
@@ -337,6 +344,7 @@ impl Source for Files {
 /// What a file has in a column. Its path is relative to the folder at `root`.
 pub(super) fn file_text<'a>(
     columns: &Columns,
+    names: &'a Names,
     root: &'a Path,
     entry: &'a Entry,
     field: FieldId,
@@ -344,7 +352,7 @@ pub(super) fn file_text<'a>(
     let custom = columns.custom();
     let text: Cow<'_, str> = match columns.get(field) {
         Column::FileName => name(entry),
-        Column::Folder => folder_text(root, &entry.path),
+        Column::Folder => names.folder_of(root, &entry.path),
         Column::Tag(field) => entry.values(field, custom).join(SEPARATOR).into(),
         Column::Kept => entry.kept_names(custom).into(),
         column => entry
@@ -450,12 +458,13 @@ pub fn folders<'a>(roots: &[Root], entries: impl IntoIterator<Item = &'a Entry>)
             folder = parent;
         }
     }
+    let names = Names::new(roots);
     roots
         .iter()
         .map(|root| Folder {
             root: root.id,
             path: PathBuf::new(),
-            name: root_name(&root.path).to_string_lossy().into_owned(),
+            name: names.of(&root.path).into_owned(),
             children: subfolders(&children, root.id, Path::new("")),
         })
         .collect()

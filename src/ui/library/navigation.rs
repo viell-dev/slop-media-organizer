@@ -306,7 +306,11 @@ impl Navigation {
     pub(super) fn show(&self, shown: Shown) -> bool {
         let chosen = self.target();
         let tree = &self.tree;
-        tree.change(|| tree.indexed.set(shown, chosen.as_ref()))
+        let renamed = tree.indexed.renamed(&shown);
+        tree.change(|| {
+            tree.indexed.set(shown, chosen.as_ref());
+            tree.expand(&renamed);
+        })
     }
 
     /// Show what a refresh does with library folders and libraries, given for those that it has

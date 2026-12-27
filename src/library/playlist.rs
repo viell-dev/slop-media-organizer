@@ -16,7 +16,7 @@ use std::{
 use shuffle::Loop;
 
 use super::{
-    Content, Entry,
+    Content, Entry, Names,
     view::{file_remark, file_stand_in, file_text},
 };
 use crate::{
@@ -168,6 +168,7 @@ pub struct Playlist {
     /// Why songs could not be played when they last were to be.
     failures: HashMap<RecordId, String>,
     place: Place,
+    names: Names,
     /// The order in which the songs are played while the playlist is shuffled.
     shuffled: Option<Loop>,
     /// How often the songs or their order have changed.
@@ -184,6 +185,7 @@ impl Playlist {
             records: HashMap::new(),
             failures: HashMap::new(),
             place: Place::Start,
+            names: Names::default(),
             shuffled: None,
             revision: 0,
         }
@@ -199,6 +201,11 @@ impl Playlist {
     /// [`Files::set_custom`](super::Files::set_custom) does.
     pub fn set_custom(&mut self, custom: &Custom) -> Vec<Option<FieldId>> {
         self.columns.set_custom(custom)
+    }
+
+    /// Call library folders by these names in the songs' folders.
+    pub fn set_names(&mut self, names: Names) {
+        self.names = names;
     }
 
     /// Add songs at the end, to be used with [`Grid::extend_source`]. A shuffled playlist has them
@@ -658,7 +665,7 @@ impl Source for Playlist {
 
     fn text(&self, record: RecordId, field: FieldId) -> Cow<'_, str> {
         let Song { folder, entry } = self.song(record);
-        file_text(&self.columns, folder, entry, field)
+        file_text(&self.columns, &self.names, folder, entry, field)
     }
 
     fn stand_in(&self, record: RecordId, field: FieldId) -> Option<Cow<'_, str>> {

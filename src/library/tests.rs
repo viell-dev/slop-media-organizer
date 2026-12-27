@@ -1940,6 +1940,56 @@ fn a_file_name_tells_what_is_wrong_with_the_file() {
     assert_eq!((lost.note(), lost.problem()), (Some(UNREACHABLE), None));
 }
 
+/// Lists, searches and the tree of folders call library folders by the same names.
+#[test]
+fn files_of_folders_with_the_same_name_are_told_apart() {
+    let roots = [(1, "/mnt/old/Music"), (2, "/mnt/new/Music")].map(|(id, path)| Root {
+        id: RootId(id),
+        library: LibraryId(id),
+        path: path.into(),
+    });
+    let entries = [
+        entry(1, roots[0].id, "Ada/01.flac", Content::Unread, false),
+        entry(2, roots[1].id, "Ada/01.flac", Content::Unread, true),
+    ]
+    .map(Rc::new);
+    let names = |folders: Vec<Folder>| folders.into_iter().map(|folder| folder.name);
+    let tree = folders(&roots, entries.iter().map(AsRef::as_ref));
+    assert!(names(tree).eq(["Music (old)", "Music (new)"]));
+    // Also where the other one is not in view.
+    assert!(names(unavailable_folders(&roots, &entries)).eq(["Music (new)"]));
+
+    let folder = FieldId(COLUMNS.iter().position(|&c| c == Column::Folder).unwrap());
+    let shown = |source: &dyn Source| {
+        [0, 1].map(|record| source.text(RecordId(record), folder).replace('\\', "/"))
+    };
+    let mut files = Files::new(&roots, entries.iter().cloned(), Custom::default());
+    let longer = ["Music (old)/Ada", "Music (new)/Ada"];
+    assert_eq!(shown(&files), longer);
+    let mut playlist = Playlist::new(Custom::default());
+    playlist.add([0, 1].map(|record| files.song(RecordId(record))));
+    playlist.set_names(Names::new(&roots));
+    assert_eq!(shown(&playlist), longer);
+
+    let mut texts = Texts::default();
+    let targets = Targets {
+        folder: true,
+        ..Targets::default()
+    };
+    let query = Query::new("old");
+    let mut found = |roots: &[Root]| {
+        let mut test = texts.filter(&query, &targets, roots, &Custom::default());
+        [0, 1].map(|index: usize| test(&entries[index]))
+    };
+    assert_eq!(found(&roots), [true, false]);
+
+    // Without the other folder, the name is short again.
+    let names = Names::new(&roots[..1]);
+    assert!(files.set_names(names.clone()) && !files.set_names(names));
+    assert_eq!(shown(&files), ["Music/Ada"; 2]);
+    assert_eq!(found(&roots[..1]), [false, false]);
+}
+
 #[test]
 fn scopes_and_folders_follow_libraries_and_paths_per_library_folder() {
     let music = Root {

@@ -243,6 +243,12 @@ impl Shown {
         self.roots.iter().find(|root| root.id == id)
     }
 
+    /// The name of a library folder.
+    fn name(&self, id: RootId) -> Option<&str> {
+        let folder = self.folders.iter().find(|folder| folder.root == id)?;
+        Some(&folder.name)
+    }
+
     /// The rows for library folders.
     fn root_rows<'a>(
         &self,
@@ -305,6 +311,19 @@ impl Indexed {
     pub(super) fn set(&self, shown: Shown, chosen: Option<&Target>) {
         self.shown.replace(shown);
         self.update(chosen, |target| !matches!(target, Target::Tagged { .. }));
+    }
+
+    /// The expanded rows in library folders that have another name in `shown`, which replaces the
+    /// rows of these.
+    pub(super) fn renamed(&self, shown: &Shown) -> Vec<Target> {
+        let before = self.shown.borrow();
+        let renamed = |root: &RootId| before.name(*root) != shown.name(*root);
+        let lists = self.lists().into_iter().map(|(target, _)| target);
+        let expanded = lists.filter(|target| match target {
+            Target::Folder { root, .. } | Target::UnavailableIn { root, .. } => renamed(root),
+            _ => false,
+        });
+        expanded.collect()
     }
 
     /// Bring the rows for what files have in their tags up to date. The one that is `chosen`,

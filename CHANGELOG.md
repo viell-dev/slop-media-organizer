@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - Library folders show in **Navigation** what a refresh does with them: a spinner while it looks
   for files or reads their tags, and a clock while the folder waits for its turn. The tooltip says
   how far it is ([#383](https://github.com/viell-dev/slop-media-organizer/issues/383)).
+- Library folders with the same name are told apart by the folder above them, such as `Music (old)`
+  and `Music (new)`, in **Navigation**, in **Refresh All** and in the column **Folder**
+  ([#384](https://github.com/viell-dev/slop-media-organizer/issues/384)).
 
 ### Changed
 

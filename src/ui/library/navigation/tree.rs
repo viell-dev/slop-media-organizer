@@ -245,6 +245,16 @@ impl Tree {
         Some(row)
     }
 
+    /// Expand the rows for these items, as far as they are in the tree.
+    pub(super) fn expand(&self, targets: &[Target]) {
+        for target in targets {
+            let trail = target.trail(|root| self.indexed.library_of(root));
+            if let Some(row) = trail.and_then(|trail| self.reach(&trail)) {
+                row.set_expanded(true);
+            }
+        }
+    }
+
     /// Select an item for indexed files, expanding the rows above it, and return whether it is in
     /// the tree.
     pub(super) fn select(&self, target: &Target) -> bool {
