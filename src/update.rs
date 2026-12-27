@@ -22,7 +22,6 @@ use std::{
 use aws_lc_rs::digest::{Context, Digest, SHA256};
 use semver::Version;
 use serde_json::Value;
-use tempfile::TempPath;
 use ureq::{Agent, Body, http::Response};
 
 use crate::issues::access_reason;
@@ -32,6 +31,9 @@ pub const PROGRAM: &str = env!("CARGO_PKG_NAME");
 
 /// The version of this build.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Where the user can download any version.
+pub const RELEASES_PAGE: &str = "https://github.com/viell-dev/slop-media-organizer/releases";
 
 const RELEASES: &str = "https://api.github.com/repos/viell-dev/slop-media-organizer/releases";
 
@@ -66,6 +68,13 @@ pub struct Update {
     pub version: Version,
     /// What is new in it, and in the versions between, in Markdown. The newest comes first.
     pub notes: Vec<(Version, String)>,
+    /// What to install, unless the release has nothing that this version knows how to use.
+    pub download: Option<Download>,
+}
+
+/// The AppImage of a release.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Download {
     /// How large it is, in bytes.
     pub size: u64,
     address: String,
@@ -103,8 +112,9 @@ fn failed(what: impl Display, why: impl Display) -> Failure {
     Failure::Failed(format!("{what}: {why}"))
 }
 
+/// The device and the number of a file. A link is not one: an update would only replace that.
 fn mark(path: &Path) -> io::Result<(u64, u64)> {
-    let found = fs::metadata(path)?;
+    let found = fs::symlink_metadata(path)?;
     if found.is_file() {
         Ok((found.dev(), found.ino()))
     } else {
@@ -143,14 +153,16 @@ impl AppImage {
         &self.version
     }
 
-    /// Look for a newer version than the one in the file.
+    /// Look for a newer version than the one in the file. If the newest one has nothing to install,
+    /// this is the newest that has, which can know more about later ones.
     ///
     /// # Errors
     /// Fails with the reason if the releases cannot be read.
     pub fn look(&self) -> Result<Option<Update>, String> {
         // The newest release is on the first page of the list. A stable version only gets stable
         // ones, which can be far behind on it.
-        let list = if self.version.pre.is_empty() {
+        let stable = self.version.pre.is_empty();
+        let list = if stable {
             format!("{}/latest", self.releases)
         } else {
             format!("{}?per_page=30", self.releases)
@@ -164,14 +176,24 @@ impl AppImage {
             Value::Array(releases) => releases,
             release => vec![release],
         };
-        let newer = releases.iter().filter_map(update);
-        let newer = newer.filter(|update| update.version.cmp_precedence(&self.version).is_gt());
+        let newer = releases.iter().filter_map(|release| {
+            let version = Version::parse(release["tag_name"].as_str()?).ok()?;
+            let newer = version.cmp_precedence(&self.version).is_gt();
+            (newer && (version.pre.is_empty() || !stable)).then_some((version, release))
+        });
         let mut newer: Vec<_> = newer.collect();
-        newer.sort_by(|one, other| other.version.cmp_precedence(&one.version));
-        let notes = newer.iter().flat_map(|update| update.notes.clone());
-        let notes = notes.collect();
-        let newest = newer.into_iter().next();
-        Ok(newest.map(|update| Update { notes, ..update }))
+        newer.sort_by(|(one, _), (other, _)| other.cmp_precedence(one));
+        let usable = |(_, release): &(Version, &Value)| download(release).is_some();
+        let chosen = newer.iter().position(usable).unwrap_or(0);
+        let notes = newer.iter().skip(chosen).map(|(version, release)| {
+            let notes = release["body"].as_str().unwrap_or_default();
+            (version.clone(), notes.to_owned())
+        });
+        Ok(newer.get(chosen).map(|(version, release)| Update {
+            version: version.clone(),
+            notes: notes.collect(),
+            download: download(release),
+        }))
     }
 
     fn get(&self, address: &str) -> Result<Response<Body>, ureq::Error> {
@@ -193,19 +215,22 @@ impl AppImage {
     /// # Errors
     /// Fails if any of that does not work, or if it was stopped.
     pub fn install(&self, update: &Update, control: &Control<'_>) -> Result<Self, Failure> {
-        let name = self.path.file_name().unwrap_or_default();
-        let new = format!(".{}.new", name.display());
-        let new = self.path.with_file_name(new);
-        let unwritten = |error: io::Error| {
-            let reason = access_reason(&error);
-            failed(format!("Could not write {}", new.display()), reason)
+        let Some(download) = &update.download else {
+            let reason = "The new version has nothing that this one can install";
+            return Err(Failure::Failed(reason.to_owned()));
         };
-        // This deletes the file again if anything goes wrong, and one that is left from a crash.
-        let _ = fs::remove_file(&new);
-        let file = File::options().write(true).create_new(true).open(&new);
-        let mut file = file.map_err(unwritten)?;
-        let kept = TempPath::try_from_path(&new).map_err(unwritten)?;
-        self.download(update, &mut file, control, &unwritten)?;
+        let folder = self.path.parent().unwrap_or(Path::new("/"));
+        let unwritten = |error: io::Error| {
+            let what = format!("Could not write to {}", folder.display());
+            failed(what, access_reason(&error))
+        };
+        // This is deleted again if anything goes wrong.
+        let new = tempfile::Builder::new()
+            .prefix(".media-organizer-")
+            .suffix(".new")
+            .tempfile_in(folder);
+        let (mut file, new) = new.map_err(unwritten)?.into_parts();
+        self.download(download, &mut file, control, &unwritten)?;
         let before = fs::metadata(&self.path).map_err(|error| self.lost(&error))?;
         let mode = before.permissions().mode() & 0o777;
         let mode = fs::Permissions::from_mode(mode);
@@ -225,27 +250,34 @@ impl AppImage {
         if control.stop.load(Ordering::Relaxed) {
             return Err(Failure::Stopped);
         }
-        match mark(&self.path) {
-            Ok(found) if found == self.file => {}
-            Ok(_) => {
-                let reason = "There is another file by now. Start the app again to use that one";
-                return Err(failed(self.path.display(), reason));
-            }
-            Err(error) => return Err(self.lost(&error)),
-        }
+        self.check()?;
         let file = mark(&new).map_err(unwritten)?;
-        kept.persist(&self.path).map_err(|error| {
+        new.persist(&self.path).map_err(|error| {
             let reason = access_reason(&error.error);
             failed(format!("Could not replace {}", self.path.display()), reason)
         })?;
         // The new version is there. After a power cut it can still be the old one.
-        let folder = self.path.parent().map(File::open);
-        let _ = folder.map(|folder| folder?.sync_all());
+        let _ = File::open(folder).and_then(|folder| folder.sync_all());
         Ok(Self {
             file,
             version: update.version.clone(),
             ..self.clone()
         })
+    }
+
+    /// Whether the file is still the one that this knows, which the user can replace at any time.
+    ///
+    /// # Errors
+    /// Fails with what is wrong if it is not.
+    pub fn check(&self) -> Result<(), Failure> {
+        match mark(&self.path) {
+            Ok(found) if found == self.file => Ok(()),
+            Ok(_) => {
+                let reason = "There is another file by now. Close the app, and open that one";
+                Err(failed(self.path.display(), reason))
+            }
+            Err(error) => Err(self.lost(&error)),
+        }
     }
 
     fn lost(&self, error: &io::Error) -> Failure {
@@ -256,13 +288,15 @@ impl AppImage {
     /// Write a newer version into `file`, and compare it with what the release says about it.
     fn download(
         &self,
-        update: &Update,
+        download: &Download,
         file: &mut File,
         control: &Control<'_>,
         unwritten: &impl Fn(io::Error) -> Failure,
     ) -> Result<(), Failure> {
         let unread = |error: &dyn Display| failed("Could not download the new version", error);
-        let answer = self.get(&update.address).map_err(|error| unread(&error))?;
+        let answer = self
+            .get(&download.address)
+            .map_err(|error| unread(&error))?;
         let mut answer = answer.into_body().into_reader();
         let mut digest = Context::new(&SHA256);
         let mut there = 0;
@@ -276,14 +310,14 @@ impl AppImage {
                 break;
             }
             there += count as u64;
-            if there > update.size {
+            if there > download.size {
                 break;
             }
             digest.update(&buffer[..count]);
             file.write_all(&buffer[..count]).map_err(unwritten)?;
             (control.progress)(there);
         }
-        if there != update.size || digits(digest.finish()) != update.digest {
+        if there != download.size || digits(digest.finish()) != download.digest {
             return Err(unread(&"it is not complete, or damaged"));
         }
         Ok(())
@@ -317,28 +351,15 @@ fn digits(digest: Digest) -> String {
     bytes.fold(String::new(), |digits, byte| format!("{digits}{byte:02x}"))
 }
 
-/// What a release has to offer, unless there is something wrong with it, such as no AppImage.
-fn update(release: &Value) -> Option<Update> {
-    let version = Version::parse(release["tag_name"].as_str()?).ok()?;
-    let marked = release["prerelease"].as_bool()? != version.pre.is_empty();
-    if !marked || release["draft"].as_bool()? {
-        return None;
-    }
+/// The AppImage of a release, if it is described as this version expects it.
+fn download(release: &Value) -> Option<Download> {
     let assets = release["assets"].as_array()?;
     let asset = assets.iter().find(|asset| asset["name"] == ASSET)?;
-    if asset["state"] != "uploaded" {
-        return None;
-    }
-    let notes = release["body"].as_str().unwrap_or_default().to_owned();
-    Some(Update {
-        notes: vec![(version.clone(), notes)],
-        version,
+    let digest = asset["digest"].as_str()?.strip_prefix("sha256:")?;
+    Some(Download {
         size: asset["size"].as_u64()?,
         address: asset["browser_download_url"].as_str()?.to_owned(),
-        digest: asset["digest"]
-            .as_str()?
-            .strip_prefix("sha256:")?
-            .to_owned(),
+        digest: digest.to_owned(),
     })
 }
 

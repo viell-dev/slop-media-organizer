@@ -15,7 +15,7 @@ images=(debian:trixie ubuntu:24.04 ubuntu:26.04 fedora:latest archlinux:latest)
 declare -A running
 for image in "${images[@]}"; do
     docker run --rm -v "$file:/AppImage:ro" -v "$PWD:/source:ro" "$image" \
-        /source/packaging/appimage/try.sh /AppImage /source/tests/fixtures/tone.flac \
+        /source/packaging/appimage/try.sh /AppImage /source/tests/playback/silence.flac \
         > "$logs/$image" 2>&1 &
     running[$image]=$!
 done

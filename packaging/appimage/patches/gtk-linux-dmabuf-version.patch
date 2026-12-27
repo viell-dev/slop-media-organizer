@@ -5,9 +5,11 @@ constant of the same value.
 
 --- a/gdk/wayland/gdkdisplay-wayland.c
 +++ b/gdk/wayland/gdkdisplay-wayland.c
-@@ -367,7 +367,7 @@
+@@ -367,7 +367,9 @@
        struct zwp_linux_dmabuf_feedback_v1 *feedback;
  
++      /* Changed on 2026-12-27 for the AppImage of Media Organizer: this was the version that the
++       * compositor offers, which can be newer than this code. */
        display_wayland->linux_dmabuf =
 -        wl_registry_bind (display_wayland->wl_registry, id, &zwp_linux_dmabuf_v1_interface, version);
 +        wl_registry_bind (display_wayland->wl_registry, id, &zwp_linux_dmabuf_v1_interface, MIN (version, 5));

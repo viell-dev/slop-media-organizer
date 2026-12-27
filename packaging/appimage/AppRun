@@ -6,4 +6,8 @@ export GDK_PIXBUF_MODULE_FILE="$here/usr/lib/loaders.cache"
 export GIO_MODULE_DIR="$here/usr/lib/gio/modules"
 export GSETTINGS_SCHEMA_DIR="$here/usr/share/glib-2.0/schemas"
 export GTK_EXE_PREFIX="$here/usr"
+# Without FUSE, the user has the file unpacked for each start. A newer version has to do the same.
+case $here in
+*/appimage_extracted_*) export APPIMAGE_EXTRACT_AND_RUN=1 ;;
+esac
 exec "$here/usr/bin/slop-media-organizer" "$@"
