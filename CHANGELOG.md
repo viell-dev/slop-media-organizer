@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.25] - 2026-12-27
+
+This build also comes as an AppImage: one file that has everything in it, and that updates itself
+from now on. It is the easiest way to use the app. Download `Media_Organizer-x86_64.AppImage` below,
+and see [the README](https://github.com/viell-dev/slop-media-organizer#the-appimage) for how to start
+it.
+
+The AppImage needs an x86-64 desktop with glibc 2.39 or newer, as Ubuntu 24.04, Debian 13, Fedora 43
+and Arch Linux have it. The tarball needs the same as `0.1.0-alpha.24`, and is extracted over an
+earlier build to update. Both use the library, the custom tags, the settings, the playlist and the
+columns that you have. The library index stays as it is, so you can go back to `0.1.0-alpha.24` at
+any time. An update from `0.1.0-alpha.22` or earlier converts the index, which older builds cannot
+open then.
+
 ### Added
 
 - An **AppImage**, which is one file with everything that the app needs. It runs on desktops with
