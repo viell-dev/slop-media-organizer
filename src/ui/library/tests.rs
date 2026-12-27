@@ -42,7 +42,6 @@ mod settings;
 pub(in crate::ui) mod smtc;
 mod tag_dialog;
 mod tag_settings;
-#[cfg(not(windows))]
 mod updates;
 mod video;
 mod window;
@@ -68,7 +67,7 @@ fn paths(dir: &Path) -> Paths {
             file_system: Some(dir.join("root")),
             drives: Some(Vec::new()),
         },
-        app_image: None,
+        copy: None,
     }
 }
 
@@ -193,7 +192,6 @@ pub(in crate::ui) fn look(app: &gtk::Application) {
 }
 
 /// Update the app.
-#[cfg(not(windows))]
 pub(in crate::ui) fn update(app: &gtk::Application) {
     updates::round_trip(app);
     updates::by_hand(app);

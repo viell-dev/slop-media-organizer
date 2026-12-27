@@ -24,7 +24,7 @@ What differs between Linux and Windows is in small modules with the same functio
 as `src/stat/unix.rs` and `src/stat/windows.rs`, and not in conditions throughout the code.
 Where one way works on both systems, there is only that way. If you can only try a change
 on one system, say so in the pull request. CI runs the tests on both, including those of
-the window. Only the updates of the AppImage are tested on Linux alone.
+the window.
 
 Texts in the app and its documentation are in American English and use these words:
 

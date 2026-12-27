@@ -2,14 +2,23 @@
 
 use std::{
     collections::HashMap,
+    fs,
     io::{BufRead, BufReader, Write},
     net::{SocketAddr, TcpListener},
+    path::{Path, PathBuf},
     sync::Mutex,
     thread,
 };
 
-use aws_lc_rs::digest::{SHA256, digest};
+use gtk::glib::{ChecksumType, compute_checksum_for_data};
 use serde_json::{Value, json};
+
+/// What a release has for this system.
+const ASSET: &str = if cfg!(windows) {
+    "Media_Organizer-x86_64-setup.exe"
+} else {
+    "Media_Organizer-x86_64.AppImage"
+};
 
 /// No server answers while this is locked.
 pub(crate) static BUSY: Mutex<()> = Mutex::new(());
@@ -62,15 +71,27 @@ pub(crate) fn program(version: &str) -> Vec<u8> {
     format!("#!/bin/sh\n[ \"$1\" = --version ] && echo media-organizer {version}\n").into_bytes()
 }
 
+/// Install this version in a folder, and return where the app finds itself then.
+#[cfg(unix)]
+pub(crate) fn installed(folder: &Path, version: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = folder.join("Media Organizer.AppImage");
+    fs::write(&path, program(version)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o750)).unwrap();
+    path
+}
+
+/// Leave what an installer leaves in a folder, and return where the app finds itself then.
+#[cfg(windows)]
+pub(crate) fn installed(folder: &Path, _version: &str) -> PathBuf {
+    fs::write(folder.join("installed-files.txt"), "").unwrap();
+    folder.to_owned()
+}
+
 /// A release as GitHub describes it, with a file that it has at this path.
 pub(crate) fn release(server: SocketAddr, version: &str, path: &str, file: &[u8]) -> Value {
-    let digest = digest(&SHA256, file);
-    let digest: Vec<_> = digest
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let digest = digest.concat();
+    let digest = compute_checksum_for_data(ChecksumType::Sha256, file).unwrap();
     json!({
         "tag_name": version,
         "draft": false,
@@ -79,7 +100,7 @@ pub(crate) fn release(server: SocketAddr, version: &str, path: &str, file: &[u8]
         "assets": [
             { "name": "sources.tar", "state": "uploaded", "size": 1, "digest": "sha256:00",
               "browser_download_url": "" },
-            { "name": "Media_Organizer-x86_64.AppImage", "state": "uploaded", "size": file.len(),
+            { "name": ASSET, "state": "uploaded", "size": file.len(),
               "digest": format!("sha256:{digest}"),
               "browser_download_url": format!("http://{server}{path}") },
         ],

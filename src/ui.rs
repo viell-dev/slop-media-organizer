@@ -12,7 +12,6 @@ mod icons;
 mod issues;
 mod key_file;
 mod library;
-#[cfg(not(windows))]
 mod markdown;
 mod presets;
 mod rename;
@@ -135,8 +134,9 @@ pub(crate) fn run(start: Start) -> glib::ExitCode {
     let code = app.run_with_args(&ARGS);
     // Without the application, the next one does not take this one for a running one.
     drop(app);
-    if let Some(app_image) = next.take() {
-        let error = app_image.start();
+    if let Some(next) = next.take()
+        && let Err(error) = next.start()
+    {
         eprintln!("Could not start the new version: {error}");
         return glib::ExitCode::FAILURE;
     }
