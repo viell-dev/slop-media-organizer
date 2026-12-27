@@ -841,6 +841,8 @@ mod tests {
         // A copy has the time of the file on Windows.
         let copy = fs::File::options().write(true).open(&path).unwrap();
         copy.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        // Windows does not replace a file that is open.
+        drop(copy);
         refused(&late, "");
         refused(&job(file), "does not know the file");
         assert_eq!(store.kept(&[file]).unwrap(), [(file, Kept::default())]);
