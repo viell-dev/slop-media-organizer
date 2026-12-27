@@ -28,11 +28,13 @@ fn refused(original: &[u8], title: &str, reason: &str) -> Result<()> {
     Ok(())
 }
 
+/// What follows the fragments can have positions of its own.
 #[test]
-fn refuse_to_move_fragments() -> Result<()> {
-    refused(FRAGMENTED, "A much longer title than before", "fragmented")?;
+fn refuse_to_move_fragments_with_something_unknown() -> Result<()> {
+    let unknown = [FRAGMENTED, b"\0\0\0\x10\x01\x02\x03\x04????????"].concat();
+    refused(&unknown, "A much longer title than before", "fragmented")?;
     // One byte less leaves too little room for a padding atom.
-    refused(FRAGMENTED, "LongOriginalTitl", "fragmented")
+    refused(&unknown, "LongOriginalTitl", "fragmented")
 }
 
 #[test]
@@ -64,10 +66,18 @@ fn audio(path: &Path) -> Result<Option<[Vec<u8>; 2]>> {
 
 #[test]
 fn relocate_every_fragment_when_growing_and_removing_tags() -> Result<()> {
+    let index = FRAGMENTED.windows(4).position(|w| w == b"mfra").unwrap() - 4;
+    // The final random access index is not in every file. FFmpeg omits it with +skip_trailer.
+    for end in [FRAGMENTED.len(), index] {
+        relocate(&FRAGMENTED[..end])?;
+    }
+    Ok(())
+}
+
+fn relocate(original: &[u8]) -> Result<()> {
     let (_dir, path) = fixture("m4a")?;
-    // Omit the final random access index, like FFmpeg's +skip_trailer.
-    let end = FRAGMENTED.windows(4).position(|w| w == b"mfra").unwrap() - 4;
-    fs::write(&path, &FRAGMENTED[..end])?;
+    let end = original.len();
+    fs::write(&path, original)?;
     let before = audio(&path)?;
     let title = "A much longer title than before";
     change(&read(&path)?, &edit(Title, title))?.save(&path)?;
@@ -98,6 +108,21 @@ fn relocate_every_fragment_when_growing_and_removing_tags() -> Result<()> {
             assert_eq!(&bytes[header + 8..header + 12], &1_u32.to_be_bytes());
             assert_eq!(
                 &bytes[header + 12..header + 20],
+                &u64::try_from(fragment - 4)?.to_be_bytes()
+            );
+        }
+        // The index has an entry for each fragment, with its time and its position first. Behind
+        // them are the numbers of its track, its run and its sample, which take a byte each.
+        let fragments = positions(b"moof").into_iter();
+        for (entry, fragment) in fragments.enumerate() {
+            let Some(index) = positions(b"tfra").pop() else {
+                break;
+            };
+            assert_eq!(&bytes[index + 4..index + 5], [1]);
+            assert_eq!(&bytes[index + 16..index + 20], &5_u32.to_be_bytes());
+            let position = index + 20 + entry * 19 + 8;
+            assert_eq!(
+                &bytes[position..position + 8],
                 &u64::try_from(fragment - 4)?.to_be_bytes()
             );
         }

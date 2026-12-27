@@ -303,3 +303,71 @@ fn a_file_over_4_gib() {
 		assert_eq!(start[kind.len() + 8..], MEDIA.to_be_bytes());
 	}
 }
+
+/// Older players look up a time in an index at the end, which can have positions of 32 bits
+#[test_log::test]
+fn the_index_of_fragments_moves_with_them() {
+	let kind = atom(*b"ftyp", &[b"isom\0\0\0\0"]);
+	let movie = atom(*b"moov", &[&atom(*b"mvex", &[])]);
+	let start = (kind.len() + movie.len()) as u32;
+	let fragment = |position: u32| {
+		let base = u64::from(position).to_be_bytes();
+		// Flags that say that there is a position, and the number of the track
+		let header = atom(*b"tfhd", &[&[0, 0, 0, 1, 0, 0, 0, 1], &base]);
+		[
+			atom(*b"moof", &[&atom(*b"traf", &[&header])]),
+			atom(*b"mdat", &[b"media"]),
+		]
+		.concat()
+	};
+	let len = fragment(0).len() as u32;
+	let places = [start, start + len];
+	let mut table = vec![0, 0, 0, 0, 0, 0, 0, 1];
+	// The numbers after each position have 1, 2 and 3 bytes.
+	table.extend(0b00_01_10_u32.to_be_bytes());
+	table.extend(2_u32.to_be_bytes());
+	for place in places {
+		table.extend([[0; 4], place.to_be_bytes()].concat());
+		table.extend([1, 0, 1, 0, 0, 1]);
+	}
+	// The end has the size of the index, to find its start from there.
+	let size = atom(*b"mfro", &[&[0, 0, 0, 0], &[0, 0, 0, 76]]);
+	let end = size.len() + 28;
+	let file = [
+		kind,
+		movie,
+		fragment(places[0]),
+		fragment(places[1]),
+		atom(*b"mfra", &[&atom(*b"tfra", &[&table]), &size]),
+	]
+	.concat();
+
+	let mut saved = Cursor::new(file.clone());
+	save(&mut saved, "A title");
+	let bytes = saved.get_ref();
+	let difference = bytes.len() - file.len();
+	let mut expected = file[start as usize..].to_vec();
+	let mut moves = Vec::new();
+	for place in places {
+		let place = place as usize;
+		let base = place + 8 + 8 + 8 + 8;
+		moves.push((base + 4, place));
+		let entry = file.len() - end + (place - start as usize) / len as usize * 14;
+		moves.push((entry + 4, place));
+	}
+	for (at, place) in moves {
+		let at = at - start as usize;
+		let place = u32::try_from(place + difference).unwrap();
+		expected[at..at + 4].copy_from_slice(&place.to_be_bytes());
+	}
+	assert_eq!(&bytes[start as usize + difference..], expected);
+
+	// An index that ends too early is not followed into what comes next
+	let mut cut = file;
+	let count = cut.len() - end - 1;
+	cut[count] = 3;
+	let mut saved = Cursor::new(cut.clone());
+	let error = titled("A title").save_to(&mut saved, WriteOptions::new());
+	assert!(error.is_err());
+	assert_eq!(saved.get_ref(), &cut);
+}

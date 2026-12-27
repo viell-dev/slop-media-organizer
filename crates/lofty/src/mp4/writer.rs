@@ -1,5 +1,5 @@
 use crate::config::ParsingMode;
-use crate::error::{FileEncodingError, TooMuchDataError};
+use crate::error::{FileEncodingError, SizeMismatchError, TooMuchDataError};
 use crate::file::FileType;
 use crate::mp4::atom_info::{ATOM_HEADER_LEN, AtomIdent, AtomInfo, IDENTIFIER_LEN};
 use crate::mp4::error::{AtomParseError, Mp4ParseError};
@@ -25,6 +25,7 @@ const META_ATOM_IDENT: AtomIdent<'_> = AtomIdent::Fourcc(*b"meta");
 const IMPORTANT_CONTAINERS: &[[u8; 4]] = &[
 	*b"moof",
 		*b"traf",
+	*b"mfra",
 	*b"moov",
 		*b"udta",
 		*b"trak",
@@ -230,34 +231,36 @@ impl AtomWriter {
 	where
 		F: FileLike,
 	{
-		let bases = self.moved_bases(file)?;
+		let positions = self.moved_positions(file)?;
 		let Self {
 			contents, range, ..
 		} = self;
 		file.splice(range, &contents.into_inner().into_inner())?;
 
-		for (position, base) in bases {
-			file.seek(SeekFrom::Start(position))?;
-			file.write_u64::<BigEndian>(base)?;
+		for (at, position) in positions {
+			file.seek(SeekFrom::Start(at))?;
+			match position {
+				Position::Short(position) => file.write_u32::<BigEndian>(position)?,
+				Position::Long(position) => file.write_u64::<BigEndian>(position)?,
+			}
 		}
 
 		Ok(())
 	}
 
-	/// The positions in the `moof.traf.tfhd` atoms once the contents are in the file, each with the
+	/// The positions in fragments and their index once the contents are in the file, each with the
 	/// place that it is at then.
 	///
-	/// When all media follow moov, the fragments and their data move together.
-	/// Relative offsets stay valid. Indexes need separate relocation rules.
-	fn moved_bases<F>(&self, file: &mut F) -> Result<Vec<(u64, u64)>, FileEncodingError>
+	/// When all media follow moov, the fragments, their data and their index move together.
+	/// Relative positions stay valid, such as all those of a `sidx` atom.
+	fn moved_positions<F>(&self, file: &mut F) -> Result<Vec<(u64, Position)>, FileEncodingError>
 	where
 		F: FileLike,
 	{
 		let atoms = &self.atoms;
-		let has = |ident| atoms.find_atom(ident).is_some();
 		let difference = self.contents.borrow().get_ref().len() as i64
 			- (self.range.end - self.range.start) as i64;
-		let is_fragmented = has(*b"moof")
+		let is_fragmented = atoms.find_atom(*b"moof").is_some()
 			|| atoms
 				.find_atom(*b"moov")
 				.is_some_and(|moov| moov.find_all_children(*b"mvex", false).next().is_some());
@@ -276,48 +279,113 @@ impl AtomWriter {
 			.0
 			.last()
 			.is_none_or(|last| last.info.start + last.info.len != self.file_len)
-			|| has(*b"mfra")
-			|| has(*b"sidx")
-			|| atoms
-				.find_atom(*b"mdat")
-				.is_some_and(|data| data.info.start < movie_end)
 		{
 			return Err(refuse());
 		}
 
-		let mut bases = Vec::new();
-		for fragment in &atoms.0 {
-			if fragment.info.ident != AtomIdent::Fourcc(*b"moof") {
+		let mut positions = Vec::new();
+		for atom in &atoms.0 {
+			let AtomIdent::Fourcc(ident) = atom.info.ident else {
 				continue;
-			}
-			if fragment.info.start < movie_end {
+			};
+			if matches!(&ident, b"moof" | b"mdat" | b"sidx" | b"mfra")
+				&& atom.info.start < movie_end
+			{
 				return Err(refuse());
 			}
-			for header in fragment.find_all_children(*b"tfhd", true) {
-				if header.data_len() < 8 {
-					return Err(refuse());
-				}
-				file.seek(SeekFrom::Start(header.data_start()))?;
-				let version_flags = file.read_u32::<BigEndian>()?;
-				if version_flags & 1 == 0 {
-					continue;
-				}
-				if header.data_len() < 16 {
-					return Err(refuse());
-				}
-				file.seek(SeekFrom::Current(4))?; // Track ID
-				let position = file.stream_position()?;
-				let base = file.read_u64::<BigEndian>()?;
-				if base < movie_end {
-					return Err(refuse());
-				}
-				let moved =
-					|position: u64| position.checked_add_signed(difference).ok_or_else(refuse);
-				bases.push((moved(position)?, moved(base)?));
+			match &ident {
+				b"moof" => {
+					for header in atom.find_all_children(*b"tfhd", true) {
+						read_base(file, header, &mut positions)?;
+					}
+				},
+				b"mfra" => {
+					for table in atom.find_all_children(*b"tfra", false) {
+						read_index(file, table, &mut positions)?;
+					}
+				},
+				_ => {},
 			}
 		}
-		Ok(bases)
+
+		let moved = |position: u64| position.checked_add_signed(difference).ok_or_else(refuse);
+		for (at, position) in &mut positions {
+			*at = moved(*at)?;
+			match position {
+				Position::Short(value) => {
+					let new = moved(u64::from(*value))?;
+					*value = u32::try_from(new).map_err(|_| refuse())?;
+				},
+				Position::Long(value) => *value = moved(*value)?,
+			}
+		}
+		Ok(positions)
 	}
+}
+
+/// A position in the file, as it is written
+enum Position {
+	Short(u32),
+	Long(u64),
+}
+
+/// Read the position of the data of a fragment, if its `tfhd` atom has one
+fn read_base<F>(
+	file: &mut F,
+	header: &AtomInfo,
+	positions: &mut Vec<(u64, Position)>,
+) -> Result<(), FileEncodingError>
+where
+	F: FileLike,
+{
+	file.seek(SeekFrom::Start(header.data_start()))?;
+	let version_flags = file.read_u32::<BigEndian>()?;
+	if version_flags & 1 != 0 {
+		if header.data_len() < 16 {
+			return Err(SizeMismatchError.into());
+		}
+		file.seek(SeekFrom::Current(4))?; // Track ID
+		let at = file.stream_position()?;
+		positions.push((at, Position::Long(file.read_u64::<BigEndian>()?)));
+	}
+	Ok(())
+}
+
+/// Read the positions of the fragments from a `tfra` atom, by which players find a time in the file
+fn read_index<F>(
+	file: &mut F,
+	table: &AtomInfo,
+	positions: &mut Vec<(u64, Position)>,
+) -> Result<(), FileEncodingError>
+where
+	F: FileLike,
+{
+	file.seek(SeekFrom::Start(table.data_start()))?;
+	let is_long = file.read_u8()? == 1;
+	file.seek(SeekFrom::Current(3 + 4))?; // Flags, track ID
+	let lengths = file.read_u32::<BigEndian>()?;
+	let count = file.read_u32::<BigEndian>()?;
+
+	// The numbers of the track, the run and the sample in the fragment have up to 4 bytes each
+	let numbers: u32 = [4, 2, 0].map(|bits| (lengths >> bits & 3) + 1).iter().sum();
+	let time_len = if is_long { 8 } else { 4 };
+	let entry_len = u64::from(2 * time_len + numbers);
+	let header_len = 4 * 4;
+	if u64::from(count).saturating_mul(entry_len) + header_len > table.data_len() {
+		return Err(SizeMismatchError.into());
+	}
+	for _ in 0..count {
+		file.seek(SeekFrom::Current(i64::from(time_len)))?;
+		let at = file.stream_position()?;
+		let position = if is_long {
+			Position::Long(file.read_u64::<BigEndian>()?)
+		} else {
+			Position::Short(file.read_u32::<BigEndian>()?)
+		};
+		positions.push((at, position));
+		file.seek(SeekFrom::Current(i64::from(numbers)))?;
+	}
+	Ok(())
 }
 
 /// The actual handler of the writing operations
