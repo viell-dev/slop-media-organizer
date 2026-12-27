@@ -276,6 +276,23 @@ fn an_index_over_16_mib() {
 	);
 }
 
+/// The writer does not know what these positions are of
+#[test_log::test]
+fn refuse_to_move_encrypted_media() {
+	let table = atom(*b"stbl", &[&atom(*b"saio", &[&[0; 8]])]);
+	let track = atom(*b"trak", &[&atom(*b"mdia", &[&atom(*b"minf", &[&table])])]);
+	let file = [
+		atom(*b"ftyp", &[b"isom\0\0\0\0"]),
+		atom(*b"moov", &[&track]),
+		atom(*b"mdat", &[b"media"]),
+	]
+	.concat();
+	let mut saved = Cursor::new(file.clone());
+	let error = titled("A title").save_to(&mut saved, WriteOptions::new());
+	assert!(format!("{:?}", error.unwrap_err().source()).contains("encrypted"));
+	assert_eq!(saved.get_ref(), &file);
+}
+
 /// Only the tag is read and written, wherever it is. The file is a sparse one, and Windows would
 /// write all of it.
 #[cfg(unix)]
