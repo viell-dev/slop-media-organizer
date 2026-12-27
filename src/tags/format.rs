@@ -4,7 +4,8 @@ use lofty::file::FileType;
 
 use super::Container;
 
-/// A format of files that the app can read, and write unless it is a video or on a CD.
+/// A format of files that the app can read, and write unless they are on a CD or have no
+/// [metadata](Self::metadata).
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Format {
     /// MPEG audio, layer III.
@@ -30,18 +31,19 @@ pub enum Format {
     /// A song on a music CD, which only looks like a WAV file. It has no settings, as nothing can be
     /// saved on a CD.
     Cd,
-    /// A video. It has no settings, as a save changes nothing in such files.
+    /// A video. Only MP4 has settings, as a save changes nothing in the others.
     Video(Container),
 }
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Mp3,
         Self::Flac,
         Self::OggVorbis,
         Self::Opus,
         Self::M4a,
+        Self::Video(Container::Mp4),
         Self::WavPack,
         Self::MonkeysAudio,
         Self::Wav,
@@ -56,12 +58,14 @@ impl Format {
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg Vorbis",
             Self::Opus => "Opus",
-            Self::M4a => "MP4",
+            Self::M4a => "MP4 audio",
             Self::WavPack => "WavPack",
             Self::MonkeysAudio => "Monkey's Audio",
             Self::Wav => "WAV",
             Self::Aiff => "AIFF",
             Self::Cd => "CD",
+            // Songs and videos in MP4 files have settings of their own.
+            Self::Video(Container::Mp4) => "MP4 video",
             Self::Video(container) => container.title(),
         }
     }
@@ -196,14 +200,13 @@ impl Format {
                 (Location::Lyrics3, Use::Read),
             ],
             Self::Flac | Self::OggVorbis | Self::Opus => &[(Location::Vorbis, Use::Write)],
-            Self::M4a => &[(Location::Mp4, Use::Write)],
+            Self::M4a | Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Write)],
             Self::WavPack | Self::MonkeysAudio => {
                 &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
             }
             Self::Wav => &[(Location::Id3, Use::Write), (Location::Riff, Use::Write)],
             Self::Aiff => &[(Location::Id3, Use::Write), (Location::Aiff, Use::Update)],
             Self::Cd => &[(Location::Id3, Use::Read)],
-            Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Read)],
             Self::Video(_) => &[],
         }
     }
@@ -218,7 +221,7 @@ impl Format {
     #[must_use]
     pub fn writes(self, location: Location) -> bool {
         match location {
-            _ if matches!(self, Self::Cd | Self::Video(_)) => false,
+            _ if self == Self::Cd => false,
             Location::Lyrics3 => false,
             Location::Id3v1 => self.settings() == Self::Mp3,
             _ => self.has(location),

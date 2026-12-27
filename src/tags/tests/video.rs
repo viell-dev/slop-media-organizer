@@ -1,8 +1,8 @@
-//! Reading videos of every kind, and leaving them as they are.
+//! Reading videos of every kind, and saving the tags of those that can have some.
 
-use std::{fs, path::Path, time::Duration};
+use std::{fs, path::Path, process::Command, time::Duration};
 
-use super::super::*;
+use super::super::{save::Change, *};
 
 fn folder() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/videos")
@@ -133,53 +133,97 @@ fn an_mp4_file_is_a_song_if_it_has_no_video() {
     }
 }
 
-/// A video that is named like a song is still none, so that a save does not write to it.
+/// The packets of all streams, as `FFmpeg` reads them, or `None` without it.
+fn packets(path: &Path) -> Option<Vec<u8>> {
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-xerror", "-i"])
+        .arg(path)
+        .args(["-map", "0", "-c", "copy", "-f", "framemd5", "-"])
+        .output()
+        .ok()?;
+    assert!(output.status.success() && !output.stdout.is_empty());
+    Some(output.stdout)
+}
+
+/// An MP4 video has the tags of a song, whatever its name is, and its picture and sound stay.
 #[test]
-fn a_video_with_the_name_of_a_song_is_left_alone() {
+fn a_save_writes_the_tags_of_an_mp4_video() {
     let dir = tempfile::tempdir().unwrap();
     let custom = Custom::default();
-    let video = fs::read(folder().join("video.mp4")).unwrap();
-    for name in ["Clip.m4a", "Clip.mp3", "Clip"] {
+    let long = "A longer title than before. ".repeat(60);
+    for name in ["Clip.mp4", "Clip.m4v", "Clip.m4a", "Clip.mp3", "Clip"] {
         let path = dir.path().join(name);
-        fs::write(&path, &video).unwrap();
-        let data = read(&path, &custom).unwrap();
-        assert_eq!(data.format, Format::Video(Container::Mp4), "{name}");
-        assert_eq!(data.fields[&Field::Title], ["A title"]);
-        let edits = Fields::from([(Field::Title, vec!["Another title".to_owned()])]);
-        assert!(write(&path, &edits, &custom).is_err(), "{name}");
-        let steps = plan(&data, &edits, Some(&Kept::default())).unwrap().steps;
-        assert!(steps.is_empty(), "{name}: {steps:?}");
-        assert!(fs::read(&path).unwrap() == video, "{name}");
+        let extension = if name == "Clip.m4v" { "m4v" } else { "mp4" };
+        fs::copy(folder().join(format!("video.{extension}")), &path).unwrap();
+        let before = packets(&path);
+        for title in ["Another title", long.trim(), "Short"] {
+            let data = read(&path, &custom).unwrap();
+            assert_eq!(data.format, Format::Video(Container::Mp4), "{name}");
+            let edits = Fields::from([
+                (Field::Title, vec![title.to_owned()]),
+                (Field::Artist, vec!["One".to_owned(), "Two".to_owned()]),
+                (Field::Rating, vec!["4.5".to_owned()]),
+            ]);
+            let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
+            assert!(plan.library.is_empty(), "{name}: {:?}", plan.library);
+            let saved = Change::new(&data, plan).save(&path).unwrap();
+            for data in [saved, read(&path, &custom).unwrap()] {
+                assert_eq!(data.format, Format::Video(Container::Mp4), "{name}");
+                assert_eq!(data.resolution, Some((64, 48)), "{name}");
+                for (field, values) in &edits {
+                    assert_eq!(data.fields.get(field), Some(values), "{name}: {field:?}");
+                }
+            }
+            assert!(packets(&path) == before, "{name}: {title}");
+        }
     }
 }
 
-/// What the user enters stays in the library, and the file is not touched.
+/// Songs and videos in MP4 files each have settings of their own.
 #[test]
-fn a_save_leaves_videos_alone() {
+fn a_save_leaves_mp4_videos_alone_if_the_settings_say_so() {
+    let mut custom = Custom::default();
+    let mut rules = Rules::default();
+    let video = Format::Video(Container::Mp4);
+    rules.choose(video, Location::Mp4, Use::Read);
+    assert_eq!(rules.of(video, Location::Mp4), Use::Read);
+    assert_eq!(rules.of(Format::M4a, Location::Mp4), Use::Write);
+    custom.set_rules(rules);
+    let data = read(&folder().join("video.mp4"), &custom).unwrap();
+    assert_eq!(data.fields[&Field::Title], ["A title"]);
+    let edits = Fields::from([(Field::Title, vec!["Another title".to_owned()])]);
+    let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
+    assert!(plan.steps.is_empty(), "{:?}", plan.steps);
+    let mut kept = Kept::default();
+    kept.apply(plan.library.clone());
+    let remark = kept.remark((Field::Title, None), data.in_file());
+    let expected = "Only in the library: The settings give this tag no field that a save writes in \
+                    such files";
+    assert_eq!(remark.as_deref(), Some(expected));
+}
+
+/// What the user enters for any other video stays in the library, and the file is not touched.
+#[test]
+fn a_save_leaves_other_videos_alone() {
     let custom = Custom::default();
     let edits = Fields::from([
         (Field::Title, vec!["Another title".to_owned()]),
-        (Field::Artist, Vec::new()),
         (Field::Album, vec!["An album".to_owned()]),
     ]);
-    for extension in ["m4v", "mkv"] {
+    for extension in [
+        "avi", "flv", "m2ts", "mkv", "mov", "mpg", "ogv", "ts", "webm", "wmv",
+    ] {
         let data = read(&folder().join(format!("video.{extension}")), &custom).unwrap();
         let plan = plan(&data, &edits, Some(&Kept::default())).unwrap();
         assert!(plan.steps.is_empty(), "{extension}: {:?}", plan.steps);
         let mut kept = Kept::default();
         kept.apply(plan.library.clone());
         for (field, values) in &edits {
-            let in_file = data.fields.get(field).cloned().unwrap_or_default();
-            let shown = kept.values(*field, &in_file).unwrap_or(&in_file);
-            assert_eq!(shown, values.as_slice(), "{extension}: {field:?}");
+            let shown = kept.values(*field, &[""; 0]);
+            assert_eq!(shown, Some(&values[..]), "{extension}: {field:?}");
             let remark = kept.remark((*field, None), data.in_file());
-            let expected = "Only in the library: The app does not write tags to videos yet";
-            let differs = *values != in_file;
-            assert_eq!(
-                remark.as_deref(),
-                differs.then_some(expected),
-                "{extension}: {field:?}"
-            );
+            let expected = "Only in the library: The app cannot write tags to this kind of video";
+            assert_eq!(remark.as_deref(), Some(expected), "{extension}: {field:?}");
         }
     }
 }
