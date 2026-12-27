@@ -20,7 +20,7 @@ tags](#renaming-files) and sort them into folders, [play videos](#playing-videos
 [update itself](#updates) if you use the AppImage. No stable release exists yet. This
 README describes `main`, including [unreleased changes](./CHANGELOG.md#unreleased). Each build
 comes with its own README: in `~/.local/share/doc/slop-media-organizer` on Linux, and in
-`share\doc\media-organizer` in the unpacked folder on Windows.
+`share\doc\media-organizer` in the folder of the app on Windows.
 
 Agents write and maintain this project. No person reviews the code.
 
@@ -1944,8 +1944,42 @@ To also forget the library, the playlist, the column layouts and the volume, del
 
 ### Windows
 
-You need Windows 11, or the last version of Windows 10 (22H2), on an x86-64 processor. The builds are
-tested on Windows 11 and Windows Server 2025. They have all libraries that the app needs.
+You need Windows 11, or the last version of Windows 10 (22H2), on an x86-64 processor. The builds
+are tested on Windows 11 and Windows Server 2025. They have all libraries that the app needs. There
+is an installer and a `.zip`, with the same files and the same library and settings.
+
+The builds are not signed. If Windows warns when you start one, **More info** has **Run anyway**.
+Windows 11 with **Smart App Control** turned on does not start them.
+
+#### The installer
+
+Download `Media_Organizer-x86_64-setup.exe` from the [Releases
+page](https://github.com/viell-dev/slop-media-organizer/releases) and open it. It installs the app
+for you alone, in `%LOCALAPPDATA%\Programs\Media Organizer` or a folder that you choose, and does
+not need an administrator. It adds **Media Organizer** to the Start menu and changes nothing else in
+Windows. To check the download first, compare it with the `.sha256` file beside it on the Releases
+page, as [below](#the-zip) for the `.zip`.
+
+To update, open the installer of the newer version. If the app is open, the installer closes it as
+its own close button does. If the tag editor is open, or files are being saved or renamed, the app
+stays open. The installer then says so, and changes nothing until you have finished and choose
+**Retry**. If an update fails halfway, for example because the disk is full, open the installer
+again before you start the app.
+
+To go back, open the installer of the older version. The notes on [earlier versions](#the-tarball)
+say when older builds cannot open the library any more. They are true for Windows as well.
+
+To remove the app, use **Installed apps** in the Windows settings. This asks whether to delete [the
+folder with your library](#your-library-on-windows), playlist and settings too, and keeps it unless
+you say **Yes**. It leaves files in other places alone, such as your music.
+
+To install without any questions, add `/VERYSILENT /SUPPRESSMSGBOXES` in a terminal. If the app
+cannot be closed then, the exit code is 7 and nothing has changed. `/DIR="D:\Media Organizer"`
+chooses the folder for the first installation. To move the app later, remove it first. Inno Setup,
+which the installer is made with, has [more of these
+options](https://jrsoftware.org/ishelp/topic_setupcmdline.htm).
+
+#### The .zip
 
 Download `Media_Organizer-<version>-x86_64-windows.zip` and the matching `.sha256` file from the
 [Releases page](https://github.com/viell-dev/slop-media-organizer/releases). To check the download,
@@ -1956,21 +1990,22 @@ $archive = "Media_Organizer-0.1.0-alpha.27-x86_64-windows.zip"
 (Get-FileHash $archive).Hash -eq (Get-Content "$archive.sha256").Split()[0]
 ```
 
-Unpack the whole file to a folder that is to stay, such as `%LOCALAPPDATA%\Programs`, and start
-`bin\media-organizer.exe` in the folder that comes out of it. The app needs the other files beside
-it, so pin it to the Start menu or make a shortcut instead of moving it. The builds are not signed. If
-Windows warns at the first start, **More info** has **Run anyway**. Windows 11 with **Smart App
-Control** turned on does not start them.
+Unpack the whole file to a folder that is to stay, and start `bin\media-organizer.exe` in the folder
+that comes out of it. The app needs the other files beside it, so pin it to the Start menu or make a
+shortcut instead of moving it. Windows shows the name of the app in its media controls only if you
+use the installer.
 
 To update, close the app, unpack the newer build and delete the folder of the old one. A pinned app
 or a shortcut has to be made anew, as the folder has the version in its name. Do not unpack one
-build over another, as old libraries would stay. The library, the playlist and all settings are in
-`%LOCALAPPDATA%\media-organizer` and stay there. The notes above about what the first start of a newer
-build converts are true for Windows as well.
+build over another, as old libraries would stay. To change to the installer, close the app, install
+it and delete the folder. To remove the app, delete its folder.
 
-To remove the app, delete its folder. To also forget the library, the playlist, the column layouts
-and the volume, delete `%LOCALAPPDATA%\media-organizer`. This leaves audio files alone. [An
-installer](https://github.com/viell-dev/slop-media-organizer/issues/336) is planned.
+#### Your library on Windows
+
+The library, the playlist and all settings are in `%LOCALAPPDATA%\media-organizer`, and stay there
+when you update. The notes above about what the first start of a newer build converts are true for
+Windows as well. To forget the library, the playlist, the column layouts and the volume, delete that
+folder while the app is closed. This leaves audio and video files alone.
 
 Screen readers cannot read the app on Windows, as the GTK in the package was built without that.
 
