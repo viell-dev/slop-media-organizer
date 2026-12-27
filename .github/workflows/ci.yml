@@ -77,6 +77,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --all-targets --all-features --locked
+      - name: Test with a disc
+        run: cargo test --lib --locked mounted_disc -- --ignored
       # From here on, the app only has what a user has: the libraries in the package and those of
       # Windows, in a folder of any name.
       - name: Package the app and start it
