@@ -43,6 +43,7 @@ pub(super) struct Wave {
     pub id3: Option<Chunk>,
     pub info: Option<Chunk>,
     properties: FileProperties,
+    parent: u64,
     short_size: bool,
 }
 
@@ -65,9 +66,6 @@ impl Wave {
         } else {
             long(20)
         };
-        if parent != size - 8 {
-            return Err(damaged());
-        }
         if word(44) != 0 {
             return Err(Error::UnsupportedFormat(
                 "An RF64 or BW64 size table for extra chunks",
@@ -130,12 +128,18 @@ impl Wave {
             id3,
             info,
             properties: properties.into(),
+            parent,
             short_size,
         })
     }
 
     pub fn put(&self, file: &File, old: Option<&Chunk>, bytes: &[u8]) -> Result<()> {
         let size = file.metadata()?.len();
+        // As with ordinary WAV, complete chunks can be read even if the recorder never
+        // filled in the file size. Only a save needs that size to match.
+        if self.parent.checked_add(8) != Some(size) {
+            return Err(damaged());
+        }
         let range = old.map_or(size..size, Chunk::whole);
         let parent = size - 8 - (range.end - range.start) + bytes.len() as u64;
         replace(file, range, bytes)?;
