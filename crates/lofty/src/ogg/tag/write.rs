@@ -4,6 +4,7 @@ use crate::file::FileType;
 use crate::io::{Truncate, VerifiedFile};
 use crate::macros::try_vec;
 use crate::ogg::constants::{OPUSTAGS, VORBIS_COMMENT_HEAD};
+use crate::ogg::read::verify_single_stream;
 use crate::ogg::tag::VorbisCommentsRef;
 use crate::ogg::tag::error::VorbisCommentsEncodingError;
 use crate::ogg::verify_signature;
@@ -30,6 +31,7 @@ where
 	let format = file.format();
 	let (header_packet_count, comment_signature) = match format {
 		FileType::Opus => (2, Some(OPUSTAGS)),
+		FileType::Speex => (2, None),
 		FileType::Vorbis => (3, Some(VORBIS_COMMENT_HEAD)),
 		_ => unreachable!("file type verified beforehand"),
 	};
@@ -43,6 +45,10 @@ where
 	let stream_serial = first_page_header.stream_serial;
 
 	file.seek(SeekFrom::Start(start))?;
+
+	if comment_signature.is_none() {
+		verify_single_stream(&mut file)?;
+	}
 
 	let (mut packets, remainder_page) =
 		Packets::read_count(&mut file, header_packet_count).map_err(FileParseError::from)?;

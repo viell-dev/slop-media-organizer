@@ -77,7 +77,7 @@ use lofty::{
     iff::{aiff::AiffFile, wav::WavFile},
     mp4::{Mp4Codec, Mp4File},
     mpeg::{Layer, MpegFile},
-    ogg::{OggPictureStorage, OpusFile, VorbisFile},
+    ogg::{OggPictureStorage, OpusFile, SpeexFile, VorbisFile},
     picture::PictureType,
     probe::Probe,
     properties::FileProperties,
@@ -344,12 +344,12 @@ fn options(format: FileType, read_art: bool) -> ParseOptions {
         .parsing_mode(mode)
         .implicit_conversions(!matches!(
             format,
-            FileType::Flac | FileType::Vorbis | FileType::Opus
+            FileType::Flac | FileType::Vorbis | FileType::Opus | FileType::Speex
         ))
 }
 
-/// Name the content of an Ogg file that is neither Vorbis nor Opus by its first bytes. The probe
-/// does not know it and takes it for MPEG audio when some later bytes look like a frame.
+/// Name the content of an Ogg file with another codec by its first bytes. The probe does not know it
+/// and takes it for MPEG audio when some later bytes look like a frame.
 fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
     // The first packet follows the page header and its one segment size.
     let codec = start.starts_with(b"OggS").then_some(start)?.get(28..36)?;
@@ -364,8 +364,10 @@ fn unsupported_ogg(start: &[u8]) -> Option<&'static str> {
 fn probe(reader: &mut BufReader<File>) -> Result<FileType> {
     let format = Probe::new(&mut *reader).guess_file_type()?.file_type();
     reader.rewind()?;
-    if !matches!(format, Some(FileType::Vorbis | FileType::Opus))
-        && let Some(name) = unsupported_ogg(reader.fill_buf()?)
+    if !matches!(
+        format,
+        Some(FileType::Vorbis | FileType::Opus | FileType::Speex)
+    ) && let Some(name) = unsupported_ogg(reader.fill_buf()?)
     {
         return Err(Error::UnsupportedFormat(name));
     }
@@ -573,6 +575,11 @@ fn natives(
         }
         Format::Opus => {
             let file = OpusFile::read_from(reader, options)?;
+            let comments = Native::Vorbis(file.vorbis_comments().clone());
+            ((*file.properties()).into(), vec![comments])
+        }
+        Format::Speex => {
+            let file = SpeexFile::read_from(reader, options)?;
             let comments = Native::Vorbis(file.vorbis_comments().clone());
             ((*file.properties()).into(), vec![comments])
         }

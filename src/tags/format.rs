@@ -18,6 +18,8 @@ pub enum Format {
     OggVorbis,
     /// Opus in an Ogg file.
     Opus,
+    /// Speex in an Ogg file.
+    Speex,
     /// MP4 audio.
     M4a,
     /// `WavPack`.
@@ -43,11 +45,12 @@ pub enum Format {
 
 impl Format {
     /// Every format with settings of its own, in the order that they list them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Mp3,
         Self::Flac,
         Self::OggVorbis,
         Self::Opus,
+        Self::Speex,
         Self::M4a,
         Self::Video(Container::Mp4),
         Self::WavPack,
@@ -69,6 +72,7 @@ impl Format {
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg Vorbis",
             Self::Opus => "Opus",
+            Self::Speex => "Speex",
             Self::M4a => "MP4 audio",
             Self::WavPack => "WavPack",
             Self::MonkeysAudio => "Monkey's Audio",
@@ -104,6 +108,7 @@ impl Format {
             Self::Flac => "FLAC",
             Self::OggVorbis => "Ogg",
             Self::Opus => "Opus",
+            Self::Speex => "SPX",
             Self::M4a => "M4A",
             Self::WavPack => "WV",
             Self::MonkeysAudio => "APE",
@@ -124,6 +129,7 @@ impl Format {
             Self::Flac => "flac",
             Self::OggVorbis => "ogg-vorbis",
             Self::Opus => "opus",
+            Self::Speex => "speex",
             Self::M4a => "m4a",
             Self::WavPack => "wavpack",
             Self::MonkeysAudio => "monkeys-audio",
@@ -180,6 +186,7 @@ impl Format {
             FileType::Flac => Self::Flac,
             FileType::Vorbis => Self::OggVorbis,
             FileType::Opus => Self::Opus,
+            FileType::Speex => Self::Speex,
             FileType::Mp4 => Self::M4a,
             FileType::WavPack => Self::WavPack,
             FileType::Ape => Self::MonkeysAudio,
@@ -195,6 +202,7 @@ impl Format {
             Self::Flac => FileType::Flac,
             Self::OggVorbis => FileType::Vorbis,
             Self::Opus => FileType::Opus,
+            Self::Speex => FileType::Speex,
             Self::M4a | Self::Video(Container::Mp4) => FileType::Mp4,
             Self::WavPack => FileType::WavPack,
             Self::MonkeysAudio => FileType::Ape,
@@ -220,7 +228,9 @@ impl Format {
                 (Location::Id3v1, Use::Update),
                 (Location::Lyrics3, Use::Read),
             ],
-            Self::Flac | Self::OggVorbis | Self::Opus => &[(Location::Vorbis, Use::Write)],
+            Self::Flac | Self::OggVorbis | Self::Opus | Self::Speex => {
+                &[(Location::Vorbis, Use::Write)]
+            }
             Self::M4a | Self::Video(Container::Mp4) => &[(Location::Mp4, Use::Write)],
             Self::WavPack | Self::MonkeysAudio => {
                 &[(Location::Ape, Use::Write), (Location::Id3v1, Use::Read)]
@@ -262,7 +272,7 @@ pub enum Location {
     /// `ID3v2`. A field is a frame: its ID, `TXXX:` and the description of a user text frame, or
     /// `TIPL:` and the role of the people in the list of credits.
     Id3,
-    /// Vorbis comments in FLAC, Ogg Vorbis and Opus files.
+    /// Vorbis comments in FLAC, Ogg Vorbis, Opus and Speex files.
     Vorbis,
     /// MP4. A field is an atom, written as its four characters, or as `----:`, its namespace, a
     /// colon and its name.
@@ -362,7 +372,7 @@ pub enum TagKind {
     Id3v23,
     /// `ID3v2.4`.
     Id3v24,
-    /// Vorbis comments in FLAC, Vorbis or Opus.
+    /// Vorbis comments in FLAC, Vorbis, Opus or Speex.
     Vorbis,
     /// MP4 item list read with a numbered genre.
     Mp4Gnre,

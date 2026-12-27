@@ -17,6 +17,7 @@ mod mpegfile_read_from;
 mod opusfile_read_from;
 mod pictureinformation_from_jpeg;
 mod pictureinformation_from_png;
+mod speexfile_read_from;
 mod vorbisfile_read_from;
 mod wavfile_read_from;
 mod wavpackfile_read_from;

@@ -7,6 +7,7 @@ pub(crate) mod constants;
 pub(crate) mod opus;
 mod picture_storage;
 pub(crate) mod read;
+pub(crate) mod speex;
 pub mod tag;
 pub(crate) mod vorbis;
 
@@ -23,6 +24,8 @@ use ogg_pager::{MAX_CONTENT_SIZE, Page, PageError, PageHeader};
 pub use opus::OpusFile;
 pub use opus::properties::OpusProperties;
 pub use picture_storage::OggPictureStorage;
+pub use speex::SpeexFile;
+pub use speex::properties::SpeexProperties;
 pub use vorbis::VorbisFile;
 pub use vorbis::properties::VorbisProperties;
 

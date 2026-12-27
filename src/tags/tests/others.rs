@@ -1411,6 +1411,11 @@ fn opus_with_trailers() -> Result<()> {
     matrix("opus", true)
 }
 
+#[test]
+fn speex_with_trailers() -> Result<()> {
+    matrix("spx", true)
+}
+
 fn matrix(ext: &str, with_lyrics: bool) -> Result<()> {
     let (_dir, path) = fixture(ext)?;
     let locations = filled(&path, ext, with_lyrics).unwrap_or_else(|e| panic!("seeding {ext} {e}"));

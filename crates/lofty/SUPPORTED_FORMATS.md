@@ -7,6 +7,7 @@
 | MP4         | `iTunes-style ilst`                |
 | Opus        | `Vorbis Comments`                  |
 | Ogg Vorbis  | `Vorbis Comments`                  |
+| Speex       | `Vorbis Comments`                  |
 | WAV         | `ID3v2`, `RIFF INFO`               |
 | WavPack     | `APE`, `ID3v1`                     |
 

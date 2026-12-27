@@ -219,7 +219,7 @@ pub const fn is_lossless(format: Format) -> Option<bool> {
         | Format::Dsf
         | Format::Dsdiff
         | Format::Cd => Some(true),
-        Format::Mp3 | Format::Mp2 | Format::OggVorbis | Format::Opus => Some(false),
+        Format::Mp3 | Format::Mp2 | Format::OggVorbis | Format::Opus | Format::Speex => Some(false),
         Format::M4a | Format::WavPack | Format::MatroskaAudio | Format::Video(_) => None,
     }
 }
