@@ -809,7 +809,11 @@ fn only_sound(options: &MpvInitializer) -> Result<(), Error> {
     options.set_option("demuxer", "lavf")?;
     options.set_option("demuxer-lavf-o", CONTAINERS)?;
     options.set_option("load-scripts", false)?;
-    options.set_option("ytdl", false)
+    match options.set_option("ytdl", false) {
+        // An mpv that is built without scripts, such as the one in the AppImage, cannot do this.
+        Err(Error::Raw(mpv_error::OptionNotFound)) => Ok(()),
+        set => set,
+    }
 }
 
 /// What an error of libmpv means for playing an audio file.

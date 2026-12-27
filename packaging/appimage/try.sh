@@ -1,52 +1,73 @@
 #!/usr/bin/env bash
-# Start the AppImage on this system, on a virtual display, and see whether its window opens. This is
-# for a container of a distribution, in which it installs what every desktop has.
+# Start the AppImage on this system, on a virtual display, and have it play a file. This is for a
+# container of a distribution, in which it installs only what every desktop has.
 set -euo pipefail
 
-if [[ $# != 1 ]]; then
-    echo "Usage as root in a container: $0 APPIMAGE" >&2
+if [[ $# != 2 ]]; then
+    echo "Usage as root in a container: $0 APPIMAGE SONG" >&2
     exit 1
 fi
 
 if command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    # Ubuntu 24.04 has these names for two of them.
-    apt-get install -qq --no-install-recommends dbus-daemon fonts-dejavu-core libasound2t64 \
-        libegl1 libgl1 libpipewire-0.3-0t64 libwayland-client0 libx11-xcb1 procps x11-utils \
-        xauth xvfb >/dev/null
+    apt-get install -qq --no-install-recommends dbus-bin dbus-daemon fonts-dejavu-core \
+        libasound2t64 libegl1 libgl1 libpipewire-0.3-0t64 libwayland-client0 libx11-xcb1 \
+        x11-utils xauth xvfb >/dev/null
 elif command -v dnf >/dev/null; then
-    dnf install -q -y --setopt=install_weak_deps=False alsa-lib dbus-daemon dejavu-sans-fonts \
-        libX11-xcb libglvnd-egl libglvnd-glx libwayland-client pipewire-libs procps-ng xauth \
-        xorg-x11-server-Xvfb xwininfo zlib-ng-compat >/dev/null
+    dnf install -q -y --setopt=install_weak_deps=False alsa-lib dbus-daemon dbus-tools \
+        dejavu-sans-fonts libX11-xcb libglvnd-egl libglvnd-glx libwayland-client pipewire-libs \
+        xauth xorg-x11-server-Xvfb xwininfo zlib-ng-compat >/dev/null
 else
-    pacman -Syu --noconfirm --needed alsa-lib libglvnd libpipewire libx11 procps-ng ttf-dejavu \
+    pacman -Syu --noconfirm --needed alsa-lib dbus libglvnd libpipewire libx11 ttf-dejavu \
         wayland xorg-server-xvfb xorg-xauth xorg-xwininfo zlib >/dev/null
 fi
 
 program=$(realpath -- "$1")
+song=$(realpath -- "$2")
 folder=$(mktemp -d)
 trap 'rm -rf -- "$folder"' EXIT
-export HOME=$folder APPIMAGE_EXTRACT_AND_RUN=1
+export HOME=$folder APPIMAGE_EXTRACT_AND_RUN=1 ALSA_CONFIG_PATH=$folder/asound.conf
+# A sound device that takes everything and is silent.
+printf 'pcm.!default { type null }\nctl.!default { type null }\n' > "$ALSA_CONFIG_PATH"
+mkdir -p "$HOME/.local/share/slop-media-organizer"
+printf '%s\n' "$song" > "$HOME/.local/share/slop-media-organizer/playlist.m3u8"
 "$program" --version
 
-# The app only ends when its window closes, so this ends it.
-started() {
-    "$1" > "$HOME/log" 2>&1 &
-    for _ in {1..60}; do
-        if xwininfo -root -tree | grep -q '"Media Organizer"'; then
-            # A window with nothing in it would also be there if the app crashes a bit later.
-            sleep 3
-            kill -0 $! && kill $! && return
-        fi
+# Wait until a command prints this.
+until_prints() {
+    for _ in {1..30}; do
+        if "${@:2}" 2>&1 | grep -q -- "$1"; then return; fi
         sleep 1
     done
+    echo "This never printed $1: ${*:2}" >&2
+    "${@:2}" >&2 || true
     return 1
 }
-export -f started
-if ! dbus-run-session -- xvfb-run -a bash -c 'started "$1"' - "$program"; then
-    cat "$HOME/log"
-    echo "The window did not open" >&2
+player() {
+    local app=org.mpris.MediaPlayer2.io.github.viell_dev.SlopMediaOrganizer
+    dbus-send --session --print-reply --dest="$app" \
+        /org/mpris/MediaPlayer2 "org.$1" "${@:2}"
+}
+try() {
+    "$1" > "$HOME/log" 2>&1 &
+    local name=string:org.mpris.MediaPlayer2.Player get=freedesktop.DBus.Properties.Get
+    until_prints '"Media Organizer"' xwininfo -root -tree
+    until_prints 'boolean true' player "$get" "$name" string:CanPlay
+    # The song is short.
+    player freedesktop.DBus.Properties.Set "$name" string:LoopStatus variant:string:Track >/dev/null
+    player mpris.MediaPlayer2.Player.Play >/dev/null
+    until_prints Playing player "$get" "$name" string:PlaybackStatus
+    sleep 2
+    until_prints Playing player "$get" "$name" string:PlaybackStatus
+    player mpris.MediaPlayer2.Quit >/dev/null
+    wait $!
+}
+export -f player try until_prints
+if ! dbus-run-session -- xvfb-run -a bash -euc 'try "$1"' - "$program"; then
+    echo "It does not work here. This is what it printed:" >&2
+    cat "$HOME/log" >&2
     exit 1
 fi
 cat "$HOME/log"
+echo "The window opens, and it plays a file."

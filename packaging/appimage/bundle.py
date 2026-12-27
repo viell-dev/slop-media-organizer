@@ -12,9 +12,10 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MEDIA = Path("/opt/media")
+# What the Dockerfile has built.
+BUILT = Path("/opt/libraries")
 SYSTEM = Path("/usr/lib/x86_64-linux-gnu")
-FOLDERS = [MEDIA / "lib", SYSTEM, SYSTEM / "pulseaudio"]
+FOLDERS = [BUILT / "lib", SYSTEM, SYSTEM / "pulseaudio"]
 LOADERS = SYSTEM / "gdk-pixbuf-2.0/2.10.0/loaders"
 # What GLib and GdkPixbuf load by themselves: the settings of the desktop, and kinds of pictures
 # that GTK does not know.
@@ -95,14 +96,13 @@ def main():
 
     # The packages have the license texts, and lead to the sources.
     files = [*copied.values(), *MODULES.values()]
-    packages = {package(file) for file in files if not file.is_relative_to(MEDIA)}
-    packages.add("libgtk-4-common")
+    packages = {package(file) for file in files if not file.is_relative_to(BUILT)}
     for name in packages:
         notices.joinpath(name).mkdir(parents=True)
         shutil.copy(f"/usr/share/doc/{name}/copyright", notices / name)
-    for name in ["ffmpeg", "mpv"]:
-        notices.joinpath(name).mkdir(parents=True)
-        shutil.copy(MEDIA / f"share/doc/{name}/copyright", notices / name)
+    for file in BUILT.glob("share/doc/*/copyright"):
+        notices.joinpath(file.parent.name).mkdir(parents=True)
+        shutil.copy(file, notices / file.parent.name)
     shutil.copytree("/usr/share/common-licenses", notices / "common-licenses")
     form = "--showformat=${source:Package}=${source:Version}\n"
     lines = output("dpkg-query", "--show", form, *sorted(packages)).splitlines()

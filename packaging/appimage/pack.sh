@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the app and pack it into an AppImage. package-appimage.sh runs this in the container.
+# Build the app and pack it into an AppImage. The Dockerfile runs this.
 set -euo pipefail
 
 if [[ $# != 1 ]]; then
-    echo "Usage in a container of the Dockerfile: $0 OUTPUT_DIRECTORY" >&2
+    echo "Usage in the Dockerfile: $0 OUTPUT_DIRECTORY" >&2
     exit 1
 fi
 
+mkdir -p -- "$1"
 output=$(realpath -- "$1")
 here=$(realpath -- "$(dirname -- "${BASH_SOURCE[0]}")")
 cd -- "$here/../.."
@@ -24,7 +25,6 @@ fetch() {
     sha256sum --check --quiet <<<"$1  $3"
 }
 
-export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$stage/target}
 cargo build --release --locked
 python3 packaging/appimage/bundle.py "$root" "$CARGO_TARGET_DIR/release/slop-media-organizer" \
     "$doc/libraries" "$stage/sources.txt"
@@ -37,7 +37,7 @@ ln -s "usr/share/applications/$app_id.desktop" "$root/"
 ln -s "usr/share/icons/hicolor/scalable/apps/$app_id.svg" "$root/"
 ln -s "$app_id.svg" "$root/.DirIcon"
 desktop-file-validate "$root/$app_id.desktop"
-install -Dm644 -t "$root/usr/share/glib-2.0/schemas" /usr/share/glib-2.0/schemas/org.gtk.gtk4.*.xml
+install -Dm644 -t "$root/usr/share/glib-2.0/schemas" /opt/libraries/share/glib-2.0/schemas/*.xml
 glib-compile-schemas --strict "$root/usr/share/glib-2.0/schemas"
 # Without a folder in its name, a module is looked for where the libraries are.
 pixbuf=/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0
@@ -56,7 +56,7 @@ done
 # The sources of everything inside that is not from crates.io, as the licenses ask for.
 sources=$stage/slop-media-organizer-$version-appimage-sources
 mkdir -p -- "$sources"/{debian,runtime}
-cp -- /opt/media/sources/* "$sources/debian/"
+cp -- /opt/libraries/sources/* "$sources/debian/"
 (cd -- "$sources/debian" && xargs apt-get source --download-only --only-source) < "$stage/sources.txt"
 runtime=20251108
 cd -- "$sources/runtime"
@@ -85,6 +85,4 @@ cd -- "$output"
 for file in "$name" "$(basename -- "$sources").tar"; do
     sha256sum -- "$file" > "$file.sha256"
 done
-# In a container, these would belong to root.
-chown --reference=. -- ./*
 du -h -- "$name" ./*-sources.tar

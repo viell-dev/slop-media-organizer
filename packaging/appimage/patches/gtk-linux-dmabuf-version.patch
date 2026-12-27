@@ -1,0 +1,16 @@
+GTK asks for the version of this protocol that the compositor offers, and not for the newest one
+that it knows. Compositors that offer version 6, such as KWin 6.8, then leave out an event that GTK
+relies on, so every app with GTK 4.18 crashes at the start. GTK 4.20 has this fixed, with a
+constant of the same value.
+
+--- a/gdk/wayland/gdkdisplay-wayland.c
++++ b/gdk/wayland/gdkdisplay-wayland.c
+@@ -367,7 +367,7 @@
+       struct zwp_linux_dmabuf_feedback_v1 *feedback;
+ 
+       display_wayland->linux_dmabuf =
+-        wl_registry_bind (display_wayland->wl_registry, id, &zwp_linux_dmabuf_v1_interface, version);
++        wl_registry_bind (display_wayland->wl_registry, id, &zwp_linux_dmabuf_v1_interface, MIN (version, 5));
+       feedback = zwp_linux_dmabuf_v1_get_default_feedback (display_wayland->linux_dmabuf);
+       display_wayland->dmabuf_formats_info = dmabuf_formats_info_new (GDK_DISPLAY (display_wayland),
+                                                                       "default",
