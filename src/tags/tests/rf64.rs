@@ -118,6 +118,33 @@ fn a_save_keeps_broadcast_chunks_padding_and_fields_before_the_sound() -> Result
 }
 
 #[test]
+fn an_unfinished_recording_is_read_like_an_ordinary_wav() -> Result<()> {
+    let (_dir, path) = fixture("wav")?;
+    let wav = fs::read(&path)?;
+    for (mut bytes, parent, audio) in [
+        (wav, 4..8, 40..44),
+        (long_wav(*b"RF64"), 20..28, 28..36),
+        (long_wav(*b"BW64"), 20..28, 28..36),
+    ] {
+        fs::write(&path, &bytes[..bytes.len() - 2])?;
+        assert!(read(&path).is_err());
+
+        // The recorder filled in the audio size but never updated the size of the file.
+        bytes[parent].fill(0);
+        fs::write(&path, &bytes)?;
+        let data = read(&path)?;
+        assert_eq!(data.properties.duration(), Duration::from_millis(70));
+        assert!(change(&data, &edit(Title, "New"))?.save(&path).is_err());
+        assert_eq!(fs::read(&path)?, bytes);
+
+        bytes[audio].fill(0);
+        fs::write(&path, &bytes)?;
+        assert!(read(&path).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn an_inconsistent_or_unsupported_layout_is_refused_before_writing() -> Result<()> {
     let (_dir, path) = fixture("wav")?;
     // Missing ds64, short ds64, wrong file or audio size, a size table, partial samples.
