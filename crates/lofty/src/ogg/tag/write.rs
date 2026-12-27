@@ -118,6 +118,12 @@ where
 	let mut remaining_pages = Cursor::new(&remaining_file_content[..]);
 	let mut written = 0;
 	while let Ok(page) = ogg_pager::Page::read(&mut remaining_pages) {
+		// Each link in a chain starts its own numbering. Copy the rest byte for byte.
+		if page.header().stream_serial != stream_serial
+			|| page.header().header_type_flag() & CONTAINS_FIRST_PAGE_OF_BITSTREAM != 0
+		{
+			break;
+		}
 		write_page(&mut file, page, pages_written + idx)?;
 		idx += 1;
 		written = remaining_pages.position() as usize;

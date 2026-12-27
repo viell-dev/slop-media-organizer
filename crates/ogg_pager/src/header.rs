@@ -105,6 +105,11 @@ impl PageHeader {
 		self.segments.iter().map(|&b| usize::from(b)).sum::<usize>()
 	}
 
+	/// The segment lengths in order. A length below 255 ends a packet.
+	pub fn segments(&self) -> &[u8] {
+		&self.segments
+	}
+
 	/// Returns the page's header type flag
 	pub fn header_type_flag(&self) -> u8 {
 		self.header_type_flag

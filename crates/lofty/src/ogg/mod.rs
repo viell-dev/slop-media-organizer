@@ -3,6 +3,7 @@
 //! ## File notes
 //!
 //! The only supported tag format is [`VorbisComments`](tag::VorbisComments)
+mod chain;
 pub(crate) mod constants;
 pub(crate) mod opus;
 mod picture_storage;

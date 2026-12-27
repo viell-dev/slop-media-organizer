@@ -44,7 +44,7 @@ impl Packets {
 		Ok(packets)
 	}
 
-	/// Read a specific number of packets from a reader
+	/// Read a specific number of packets from the first logical stream
 	///
 	/// If the final packet doesn't end on a page boundary, this returns any remaining segments of
 	/// the final [`Page`]. Note that the returned [`Page`]'s `start` and `end` will not be accurate.
@@ -52,7 +52,7 @@ impl Packets {
 	/// A special value of `-1` will read as many packets as possible,
 	/// in which case [`Packets::read`] should be used.
 	///
-	/// NOTE: Any value 0 or below will return an empty [`Packets`]
+	/// A count of 0 or below -1 returns empty [`Packets`].
 	///
 	/// # Errors
 	///
@@ -96,7 +96,12 @@ impl Packets {
 		let mut packet_bytes_already_read = None;
 		let mut current_packet_content;
 		let mut remainder_page = None;
+		let mut serial = None;
 		'outer: while let Ok(header) = PageHeader::read(data) {
+			// A short stream must not borrow a missing header packet from the next stream.
+			if count > 0 && *serial.get_or_insert(header.stream_serial) != header.stream_serial {
+				return Err(PageError::NotEnoughData);
+			}
 			for (segment_idx, i) in header.segments.iter().copied().enumerate() {
 				packet_size += u64::from(i);
 

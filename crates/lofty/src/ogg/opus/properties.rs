@@ -28,8 +28,8 @@ impl From<OpusProperties> for FileProperties {
 	fn from(input: OpusProperties) -> Self {
 		Self {
 			duration: input.duration,
-			overall_bitrate: Some(input.overall_bitrate),
-			audio_bitrate: Some(input.audio_bitrate),
+			overall_bitrate: (input.overall_bitrate != 0).then_some(input.overall_bitrate),
+			audio_bitrate: (input.audio_bitrate != 0).then_some(input.audio_bitrate),
 			sample_rate: Some(input.input_sample_rate),
 			bit_depth: None,
 			channels: Some(input.channels),
@@ -136,6 +136,21 @@ where
 	let file_length = data.seek(SeekFrom::End(0))?;
 
 	if let Ok(last_page) = last_page {
+		if first_page_header.stream_serial != last_page.header().stream_serial {
+			(
+				properties.duration,
+				properties.overall_bitrate,
+				properties.audio_bitrate,
+			) = crate::ogg::chain::measure(
+				data,
+				FileType::Opus,
+				first_page_header.start,
+				last_page.end,
+				file_length,
+			)
+			.unwrap_or_default();
+			return Ok(properties);
+		}
 		let first_page_abgp = first_page_header.abgp;
 		let last_page_abgp = last_page.header().abgp;
 
