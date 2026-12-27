@@ -20,6 +20,10 @@ uses [Semantic Versioning](https://semver.org/).
   In a test on Linux, 41,500 songs took 20 seconds and no longer a minute. On Windows, 4,600 songs
   took 3 seconds and no longer 32
   ([#382](https://github.com/viell-dev/slop-media-organizer/issues/382)).
+- If another program changes a file that is open in the tag editor, **Save** still leaves that file
+  alone, but no longer means that your edits are lost. The editor shows the new values and keeps the
+  edits, and the next **Save** writes them
+  ([#388](https://github.com/viell-dev/slop-media-organizer/issues/388)).
 
 ### Fixed
 

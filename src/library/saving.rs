@@ -14,7 +14,7 @@ use std::{
     thread,
 };
 
-use super::{Content, Edited, Entry, FileId, Presence, Stamp, Store};
+use super::{Content, Edited, Entry, FileId, Info, Presence, Stamp, Store};
 use crate::{
     folder::Records,
     grid::RecordId,
@@ -29,7 +29,8 @@ use crate::{
 pub struct Outcome {
     /// The record of the file.
     pub record: RecordId,
-    /// The new tags, if the file was written.
+    /// The new tags of the file, if it was written, or if another program has changed them since
+    /// they were read.
     pub tags: Option<Metadata>,
     /// What the library keeps now, or why the edits were not saved.
     pub result: Result<KeptChanges, String>,
@@ -40,6 +41,8 @@ pub struct Outcome {
 pub struct Job {
     record: RecordId,
     path: PathBuf,
+    /// The file as it was read.
+    read: Info,
     /// Whether the user has edited the file. The settings can change others as well.
     edited: bool,
     /// What changes in the file, if anything does, or why the edits cannot be saved.
@@ -74,6 +77,7 @@ impl Job {
         Self {
             record,
             path,
+            read: data.into(),
             edited: !edits.is_empty(),
             change,
             library,
@@ -149,6 +153,22 @@ fn at_once<File: Sync, Done: Send>(
         }
     });
 }
+
+/// Why the edits of a file were not saved.
+enum Failure {
+    Tags(tags::Error),
+    Other(String),
+}
+
+impl From<tags::Error> for Failure {
+    fn from(error: tags::Error) -> Self {
+        Self::Tags(error)
+    }
+}
+
+/// Why a file was not saved whose new tags can be seen now.
+const CHANGED: &str = "Another program has changed this file. Try again to save your changes on \
+                       top of that";
 
 /// Writes files, and opens the library database once the first file needs it.
 pub struct Saver {
@@ -235,7 +255,25 @@ impl Saver {
     /// that the edits can be tried again as they were.
     fn write_job(&self, job: &Job, custom: &Custom) -> Outcome {
         let mut tags = None;
-        let result = self.save(job, custom, &mut tags);
+        let result = self.save(job, &mut tags);
+        let result = result.map_err(|failure| match failure {
+            Failure::Tags(error) => {
+                let now = error
+                    .is_outdated()
+                    .then(|| tags::read(&job.path, custom).ok());
+                match now.flatten() {
+                    Some(now) if job.read.sounds_like(&(&now).into()) => {
+                        tags = Some(now);
+                        CHANGED.to_owned()
+                    }
+                    // Edits are for one song, and there is another one now.
+                    Some(_) => tags::Error::Replaced.to_string(),
+                    // A custom tag is called by its name, which only its definition knows.
+                    None => error.describe(custom),
+                }
+            }
+            Failure::Other(error) => error,
+        });
         Outcome {
             record: job.record,
             tags,
@@ -244,25 +282,18 @@ impl Saver {
     }
 
     /// `tags` gets the new tags of the file once it is written.
-    fn save(
-        &self,
-        job: &Job,
-        custom: &Custom,
-        tags: &mut Option<Metadata>,
-    ) -> Result<KeptChanges, String> {
-        // A custom tag is called by its name, which only its definition knows.
-        let describe = |error: tags::Error| error.describe(custom);
+    fn save(&self, job: &Job, tags: &mut Option<Metadata>) -> Result<KeptChanges, Failure> {
         let prepare = |change: &Change| {
             std::panic::catch_unwind(|| change.prepare(&job.path))
-                .map_err(|_| "Metadata writer panicked".to_owned())
-                .and_then(|ready| ready.map_err(describe))
+                .map_err(|_| Failure::Other("Metadata writer panicked".to_owned()))
+                .and_then(|ready| ready.map_err(Failure::Tags))
         };
-        let change = job.change.as_ref().map_err(Clone::clone)?.as_ref();
+        let change = job.change.as_ref();
+        let change = change
+            .map_err(|error| Failure::Other(error.clone()))?
+            .as_ref();
         let ready = change.map(prepare).transpose()?;
-        let replace = || {
-            let saved = ready.map(Ready::save).transpose();
-            saved.map_err(describe)
-        };
+        let replace = || ready.map(Ready::save).transpose();
         let kept = job.library.as_ref().filter(|(_, kept)| !kept.is_empty());
         let Some((file, kept)) = kept else {
             *tags = replace()?;
@@ -355,8 +386,9 @@ fn is_still(entry: &Entry, read: &Metadata) -> bool {
     }
 }
 
-fn not_kept(error: &super::Error) -> String {
-    format!("The library cannot keep what does not fit into the file: {error}")
+fn not_kept(error: &super::Error) -> Failure {
+    let error = format!("The library cannot keep what does not fit into the file: {error}");
+    Failure::Other(error)
 }
 
 #[cfg(test)]
@@ -372,7 +404,7 @@ mod tests {
     use crate::{
         library::{Refresh, RootId, refresh},
         tags::{
-            Field::{Favorite, Rating, Title, TrackNumber, TrackTotal},
+            Field::{Artist, Favorite, Rating, Title, TrackNumber, TrackTotal},
             Kept, Use,
         },
     };
@@ -464,16 +496,7 @@ mod tests {
             assert_eq!(in_file(&saved, Rating, &custom), "4");
         }
 
-        // The same sound twice makes another song.
-        let mut bytes = fs::read(fixtures.join("tone.wav")).unwrap();
-        let data = bytes.windows(4).position(|part| part == b"data").unwrap();
-        let size = u32::from_le_bytes(bytes[data + 4..data + 8].try_into().unwrap());
-        let sound = bytes[data + 8..][..size as usize].to_vec();
-        bytes.truncate(data + 8);
-        bytes.extend(sound.repeat(2));
-        bytes[data + 4..data + 8].copy_from_slice(&(size * 2).to_le_bytes());
-        let riff = u32::try_from(bytes.len() - 8).unwrap();
-        bytes[4..8].copy_from_slice(&riff.to_le_bytes());
+        let bytes = another_song();
         // It can take the place of the file, or be written into it as `cp` does.
         let before = fs::read(&path).unwrap();
         for replace in [
@@ -542,6 +565,69 @@ mod tests {
         assert_ne!(song.0.stamp.unwrap().inode, song.1.versions[0].file_id.1);
     }
 
+    /// The sound of `tone.wav` twice, without its tags.
+    fn another_song() -> Vec<u8> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone.wav");
+        let mut bytes = fs::read(path).unwrap();
+        let data = bytes.windows(4).position(|part| part == b"data").unwrap();
+        let size = u32::from_le_bytes(bytes[data + 4..data + 8].try_into().unwrap());
+        let sound = bytes[data + 8..][..size as usize].to_vec();
+        bytes.truncate(data + 8);
+        bytes.extend(sound.repeat(2));
+        bytes[data + 4..data + 8].copy_from_slice(&(size * 2).to_le_bytes());
+        let riff = u32::try_from(bytes.len() - 8).unwrap();
+        bytes[4..8].copy_from_slice(&riff.to_le_bytes());
+        bytes
+    }
+
+    /// Another program saves a file while it is open in the tag editor. Its changes show, and the
+    /// edits go on top of them with the next save. They do not go into another song.
+    #[test]
+    fn edits_survive_the_save_of_another_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let path = dir.path().join("a.wav");
+        fs::copy(fixtures.join("tone.wav"), &path).unwrap();
+        let custom = Custom::default();
+        let text = |text: &str| vec![text.to_owned()];
+        let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone());
+        let record = RecordId(0);
+        records.set(record, tags::read(&path, &custom));
+        let mut save = |title: &str| {
+            let edits = Fields::from([(Title, text(title))]);
+            let job = Job::new(&records, record, &edits, None);
+            let outcome = Saver::new(PathBuf::new()).write_job(&job, &custom);
+            let result = outcome.result.clone().map(|_| ());
+            records.saved(record, outcome.tags, outcome.result);
+            let shown = records.metadata(record).unwrap().fields.clone();
+            (result, shown)
+        };
+        let in_file = || tags::read(&path, &custom).unwrap().fields;
+
+        let others = Fields::from([(Artist, text("Other")), (Title, text("Other title"))]);
+        tags::write(&path, &others, &custom).unwrap();
+        let (result, shown) = save("Edited");
+        assert_eq!(result, Err(CHANGED.to_owned()));
+        assert_eq!(shown[&Artist], ["Other"]);
+        assert_eq!(in_file(), shown);
+        let (result, shown) = save("Edited");
+        assert_eq!(result, Ok(()));
+        assert_eq!(
+            (&shown[&Artist], &shown[&Title]),
+            (&text("Other"), &text("Edited"))
+        );
+        assert_eq!(in_file(), shown);
+
+        let another = another_song();
+        fs::write(&path, &another).unwrap();
+        for _ in 0..2 {
+            let (result, still) = save("Too late");
+            assert_eq!(result.unwrap_err(), tags::Error::Replaced.to_string());
+            assert_eq!(still, shown);
+        }
+        assert_eq!(fs::read(&path).unwrap(), another);
+    }
+
     /// The other row of a file that is written has its new tags. Nothing is written once the user
     /// has stopped the save.
     #[test]
@@ -565,6 +651,7 @@ mod tests {
                 Job {
                     record: RecordId(record),
                     path: path.clone(),
+                    read: (&data).into(),
                     edited: !edits.is_empty(),
                     change: Ok(Some(Change::new(&data, plan))),
                     library: None,
@@ -717,6 +804,7 @@ mod tests {
                 Job {
                     record: RecordId(record),
                     path,
+                    read: (&data).into(),
                     edited: true,
                     library: Some((file, mem::take(&mut plan.library))),
                     change: Ok(Some(Change::new(&data, plan))),
@@ -811,6 +899,7 @@ mod tests {
             Job {
                 record: RecordId(0),
                 path: path.clone(),
+                read: (&data).into(),
                 edited: true,
                 library: Some((file, plan.library.clone())),
                 change: Ok(Some(Change::new(&data, plan))),
@@ -820,7 +909,8 @@ mod tests {
         let original = fs::read(&path).unwrap();
         let refused = |job: &Job, reason: &str| {
             let outcome = save(job);
-            assert!(outcome.tags.is_none());
+            // The new tags come along if they could be others than those that were read.
+            assert_eq!(outcome.tags.is_some(), reason == CHANGED);
             let error = outcome.result.unwrap_err();
             assert!(error.contains(reason), "{error}");
             assert_eq!(fs::read(&path).unwrap(), original);
@@ -843,7 +933,7 @@ mod tests {
         copy.set_modified(SystemTime::UNIX_EPOCH).unwrap();
         // Windows does not replace a file that is open.
         drop(copy);
-        refused(&late, "");
+        refused(&late, CHANGED);
         refused(&job(file), "does not know the file");
         assert_eq!(store.kept(&[file]).unwrap(), [(file, Kept::default())]);
         // The file has been removed from the library.
