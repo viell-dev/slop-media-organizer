@@ -20,8 +20,9 @@ formatting options accepted by stable rustfmt.
 
 Local changes to Lofty include the following.
 
-- The MP4 writer updates the absolute data offsets of all fragments that move together after `moov`.
-  It refuses to move fragments with indexes or layouts it cannot update. It also refuses to rewrite
+- The MP4 writer updates the absolute data offsets of all fragments that move together after `moov`,
+  and the index in `mfra` at the end of the file, which says where fragments start. It refuses to
+  move fragments in layouts it cannot update. It also refuses to rewrite
   an item list with a QuickTime `keys` table because the reader skips numeric item IDs.
 - The MP4 writer only reads the `moov` atom into memory, and moves what follows it in small pieces.
   Upstream loads the whole file, which can be a video of many gigabytes. It refuses to move media
